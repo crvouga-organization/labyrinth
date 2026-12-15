@@ -85,6 +85,9 @@ fn installed_native_reconnect() -> Result<()> {
     let (send, exit) = mpsc::channel();
     let observer = root.join("session.log");
     thread::spawn(move || {
+        // Also cover a slow renderer that finishes its first frames after
+        // the walk has stopped. Leave time for at least one periodic check.
+        thread::sleep(Duration::from_secs(5));
         while Instant::now() < deadline {
             if fs::read_to_string(&observer).is_ok_and(|s| {
                 s.lines()

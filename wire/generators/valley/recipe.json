@@ -1,5 +1,6 @@
 {
-  "name": "valley", "version": 3, "format": "MILLv003", "limit": 64000,
+  "name": "valley", "version": 4, "format": "MILLv004", "limit": 700000,
+  "requires":["town","basin","haven"],
   "package": "wire", "example": "valley",
-  "inputs": ["wire/examples/valley.rs", "wire/generators/valley/compile.rs", "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/valley.rs", "wire/src/country.rs"]
+  "inputs": ["wire/examples/valley.rs", "wire/generators/valley/*.rs", "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/valley.rs", "wire/src/valley/*.rs", "wire/src/region.rs", "wire/src/region/*.rs", "wire/src/country.rs","wire/src/terrain.rs","wire/src/basin.rs"]
 }

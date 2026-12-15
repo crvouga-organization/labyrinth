@@ -5,13 +5,15 @@ pub mod country;
 pub mod grove;
 pub mod harbor;
 pub mod haven;
+pub mod lanes;
+pub mod port;
 pub mod region;
 pub mod terrain;
 pub mod valley;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 pub const COUNTRY: f32 = 288.;
 pub const VILLAGE_Z: f32 = -46. - COUNTRY;
 pub const START: P = p(-4., -69. - COUNTRY);
@@ -19,7 +21,7 @@ pub const WHEEL: P = p(-5.6, VILLAGE_Z + 9.5);
 pub const fn village(x: f32, z: f32) -> P {
     p(x, VILLAGE_Z + z)
 }
-pub const RESIDENTS: usize = 4;
+pub const RESIDENTS: usize = lanes::HOUSEHOLDS;
 pub const BIRDS: usize = 7;
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
 pub struct Bird {
@@ -32,6 +34,7 @@ pub struct Bird {
     pub sing: bool,
 }
 mod flight;
+mod townsfolk;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Job {
@@ -49,6 +52,8 @@ pub struct Resident {
     pub body: Actor,
     pub job: Job,
     pub phase: f32,
+    /// The load actually supported by this person's hands in kilograms.
+    pub load_kg: u8,
 }
 /// Advected world-space wind, mirrored in client/assets/wind.wgsl.
 pub fn gust(q: P, t: f32) -> f32 {
@@ -308,6 +313,7 @@ pub enum Reply {
 pub struct Update {
     #[serde(with = "flight")]
     pub birds: [Bird; BIRDS],
+    #[serde(with = "townsfolk")]
     pub residents: [Resident; RESIDENTS],
     #[serde(with = "snapshot")]
     pub view: View,

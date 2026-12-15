@@ -12,7 +12,8 @@ pub(super) struct Pan {
 
 impl Pan {
     pub(super) fn mix(&mut self, out: &mut Stereo, mono: f32) {
-        if self.target.0 == 0. && self.current.0 < 0.00001 {
+        if self.target.0 == 0. && self.target.1 == 0.
+            && self.current.0.max(self.current.1) < 0.00001 {
             self.current = Stereo::default();
             return;
         }

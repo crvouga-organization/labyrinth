@@ -11,10 +11,15 @@
 | wire/generators/haven, wire/src/haven.rs | ecology owner, land-use scores, waterline and bank displacement in metres |
 | wire/generators/grove, wire/src/grove.rs | vegetation owner, millimetre trunk inventory consumed by collision and art |
 | wire/generators/valley, wire/src/valley.rs | world owner, compiled passages and perimeter coordinates in metres |
+| wire/generators/town, wire/src/terrain | land planner, half-metre port grid, house plots, approach points and historical wear |
+| wire/src/port.rs, wire/generators/lanes, wire/src/lanes.rs | navigation owner, footprints and compiled pedestrian fields based on that survey |
+| domain/src/village | life owner, observation, needs, memory, local inventories, errands and resolved deliveries |
+| client/generators/people, client/src/locals | character owner, fitted skins, contacts, load and gaze from live residents |
+| client/generators/pigments, client/assets/pigments.wgsl | material owner, baked surface families and filtered sampling |
 | physics/src/perimeter.rs, client/src/rampart.rs, client/src/sound/doors.rs | contact, presentation and mix owners each consume the same threshold and measured lift |
 | client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
 | tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
-| domain/src/flock.rs | wildlife owner, saved motives, local steering and bird observations |
+| domain/src/flock.rs, domain/src/flock | wildlife owner, saved motives, finite grain, local steering and bird observations |
 | sim | integrator, fixed schedule and checkpoint. Interactions and inhabitants submit commands here |
 | scenario | test owner, reads replicated views and emits only legal inputs |
 | net | network owner, binary codec and client transport |

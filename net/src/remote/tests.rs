@@ -16,6 +16,17 @@ impl Drop for Temp {
     }
 }
 
+fn player_path(root: &Temp, uri: &Uri) -> Result<PathBuf> {
+    let dir = root.0.join("remote");
+    private_dir(&dir)?;
+    Ok(dir.join(format!("{}.ticket", ticket_key(uri, "player")?.to_hex())))
+}
+
+fn put_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    private_writer().create_new(true).open(path)?.write_all(bytes)?;
+    Ok(())
+}
+
 #[test]
 fn only_the_worker_route_is_a_valid_remote_destination() {
     assert!(endpoint("wss://test.example:8443/rooms/blue_1-x/join").is_ok());
@@ -49,7 +60,73 @@ fn a_failed_or_parallel_first_join_never_overwrites_a_seat() -> Result<()> {
         Err("room is full".into())
     });
     assert!(failed.is_err());
-    assert_eq!(root.0.join("remote").read_dir()?.count(), 0);
+    let path = player_path(&root, &uri)?;
+    assert!(!path.exists() && !path.with_extension("pending").exists());
+    assert_eq!(private_len(&path.with_extension("lease"))?, Some(0));
+    Ok(())
+}
+
+#[test]
+fn process_exit_releases_the_reservation_without_discarding_written_bytes() -> Result<()> {
+    let uri = endpoint("wss://example.test/rooms/red/join")?;
+    const CHILD: &str = "LAB_TEST_RESERVATION_ROOT";
+    if let Some(root) = env::var_os(CHILD) {
+        // Exit without running any Rust destructor or cleaning up .pending.
+        saved(Path::new(&root), &uri, "player", |_| std::process::exit(0))?;
+        unreachable!();
+    }
+    let root = Temp::new("lease");
+    let status = std::process::Command::new(env::current_exe()?)
+        .arg("process_exit_releases_the_reservation_without_discarding_written_bytes")
+        .env(CHILD, &root.0)
+        .output()?;
+    assert!(status.status.success());
+    let path = player_path(&root, &uri)?;
+    let pending = path.with_extension("pending");
+    assert!(pending.is_file());
+    for (i, expected) in [0, 17, 23].into_iter().enumerate() {
+        if i != 0 {
+            put_private(&pending, &[i as u8; 40])?;
+        }
+        let imported = (expected != 0).then_some(expected);
+        let result = resume(&root.0, &uri, "player", imported, |token| {
+            assert!(token == expected);
+            Err("offline".into())
+        });
+        assert!(matches!(result, Err(e) if e.to_string() == "offline"));
+        assert!(!path.exists() && !pending.exists());
+    }
+    assert_eq!(fs::read(path.with_extension("partial"))?, [1; 40]);
+    assert_eq!(fs::read(path.with_extension("partial.1"))?, [2; 40]);
+    Ok(())
+}
+
+#[test]
+fn interrupted_tickets_retain_origin_and_never_replace_a_saved_seat() -> Result<()> {
+    let root = Temp::new("recovery");
+    let uri = endpoint("wss://example.test/rooms/red/join")?;
+    let path = player_path(&root, &uri)?;
+    let pending = path.with_extension("pending");
+    let mut bytes = [0; 48];
+    bytes[32..].copy_from_slice(&42u128.to_le_bytes());
+    put_private(&pending, &bytes)?;
+    assert!(saved(&root.0, &uri, "player", |_| panic!("wrong origin")).is_err());
+    assert_eq!(fs::read(&pending)?, bytes);
+    bytes[..32].copy_from_slice(ticket_key(&uri, "player")?.as_bytes());
+    fs::write(&pending, bytes)?;
+    assert!(resume(&root.0, &uri, "player", Some(43), |_| panic!("conflict")).is_err());
+    assert_eq!(fs::read(&path)?, bytes);
+    assert!(!pending.exists());
+    let mut conflict = bytes;
+    conflict[32..].copy_from_slice(&43u128.to_le_bytes());
+    put_private(&pending, &conflict)?;
+    let result = saved(&root.0, &uri, "player", |token| {
+        assert!(token == 42);
+        Err("offline".into())
+    });
+    assert!(matches!(result, Err(e) if e.to_string() == "offline"));
+    assert_eq!(fs::read(&path)?, bytes);
+    assert_eq!(fs::read(&pending)?, conflict);
     Ok(())
 }
 
@@ -60,6 +137,17 @@ fn rejects_symlinks_before_slot_allocation() -> Result<()> {
     std::os::unix::fs::symlink(&root.0, root.0.join("remote"))?;
     let uri = endpoint("wss://example.test/rooms/red/join")?;
     assert!(saved(&root.0, &uri, "player", |_| panic!("unsafe directory")).is_err());
+    fs::remove_file(root.0.join("remote"))?;
+    let path = player_path(&root, &uri)?;
+    let target = root.0.join("target");
+    put_private(&target, b"")?;
+    for extension in ["lease", "ticket", "pending"] {
+        let link = path.with_extension(extension);
+        std::os::unix::fs::symlink(&target, &link)?;
+        assert!(saved(&root.0, &uri, "player", |_| panic!("unsafe file")).is_err());
+        fs::remove_file(link)?;
+    }
+    assert!(target.is_file());
     Ok(())
 }
 
@@ -153,7 +241,7 @@ fn secure_join_and_reconnect() -> Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let relay = thread::spawn(move || -> Result<()> {
-        for attempt in 0..4 {
+        for attempt in 0..5 {
             let socket = listener.accept()?.0;
             socket.set_read_timeout(Some(Duration::from_secs(5)))?;
             let mut encrypted = StreamOwned::new(ServerConnection::new(tls.clone())?, socket);
@@ -191,18 +279,28 @@ fn secure_join_and_reconnect() -> Result<()> {
     assert!(dial(&uri, None).is_err(), "untrusted issuer");
     assert!(dial(&ip, Some(roots.clone())).is_err(), "wrong host");
     let mut seat = None;
-    for i in 0..2 {
+    let path = player_path(&root, &uri)?;
+    for i in 0..3 {
         let browser = if i == 1 {
-            let path = root.0.join("remote").read_dir()?.next().unwrap()?.path();
-            fs::remove_file(path)?;
+            fs::remove_file(&path)?;
             seat.map(|(_, token)| token)
         } else {
             None
         };
+        let mut interrupted = None;
+        if i == 2 {
+            // Simulate a process exit after writing and before publishing.
+            interrupted = Some(fs::read(&path)?);
+            fs::rename(&path, path.with_extension("pending"))?;
+        }
         let mut peer = resume(&root.0, &uri, "player", browser, |token| {
             Client::hello(dial(&uri, Some(roots.clone()))?, token)
         })?;
         assert!(seat.get_or_insert((peer.id, peer.token)) == &(peer.id, peer.token));
+        if let Some(original) = interrupted {
+            assert!(fs::read(&path)? == original);
+            assert!(!path.with_extension("pending").exists());
+        }
         let seq = peer.view.players[peer.id].ack + 1;
         peer.exchange(wire::Input {
             seq,
@@ -232,7 +330,6 @@ fn secure_join_and_reconnect() -> Result<()> {
             Err("expected separate seat".into())
         });
     }
-    let path = root.0.join("remote").read_dir()?.next().unwrap()?.path();
     #[cfg(unix)]
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(&path.metadata()?.permissions()) & 0o777,

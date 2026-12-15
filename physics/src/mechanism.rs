@@ -121,7 +121,11 @@ impl World {
     /// A pawl on the guide can catch only teeth already passed. The lower
     /// limit persists with the other physical constraints in the checkpoint.
     pub fn catch_pawl(&mut self) {
-        let lift = (self.opening() * 28.).floor() * (TRAVEL / 28.);
+        // The pawl has a 5 mm bevel. A passive guide can stop just shy
+        // of the nominal final tooth at the upper limit.
+        const PITCH: f32 = 0.125;
+        const BEVEL: f32 = 0.005;
+        let lift = ((self.opening() * TRAVEL + BEVEL) / PITCH).floor() * PITCH;
         self.joints.map_attached_joints_mut(self.gate, |_, _, _, joint| {
             if let Some(guide) = joint.data.as_prismatic_mut() {
                 let min = guide.limits().map_or(0., |range| range.min);

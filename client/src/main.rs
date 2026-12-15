@@ -39,7 +39,7 @@ use std::sync::Mutex;
 use std::{env, sync::mpsc};
 use wire::*;
 use {
-    bevy::render::view::screenshot::{Screenshot, save_to_disk},
+    bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     std::time::Instant,
 };
 #[derive(Resource)]
@@ -60,6 +60,7 @@ struct Game {
     frames: Vec<f32>,
     duration: f32,
     photo_tick: u64,
+    photo_written: Option<bool>,
     last: u64,
     eye: Vec3,
 }
@@ -264,6 +265,7 @@ fn main() -> wire::Result<()> {
                 306.
             }),
         photo_tick,
+        photo_written: None,
         last: 0,
         eye: Vec3::ZERO,
     })
@@ -445,6 +447,7 @@ fn build(
     mut commands: Commands,
     g: Res<Game>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut poses: ResMut<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>,
     mut mats: ResMut<Assets<Surface>>,
     mut images: ResMut<Assets<Image>>,
     clouds: Res<sky::CloudMap>,
@@ -491,7 +494,6 @@ fn build(
         quay::read().expect("python3 tools/content.py bake harbor");
     draw(pier, None);
     draw(light, None);
-    draw(water, None);
     draw(boat, Some(Thing::Boat));
     draw(relic, Some(Thing::Prize));
     draw(clasp, Some(Thing::Clasp));
@@ -520,6 +522,14 @@ fn build(
     for (shape, kind) in craft::moving(m) {
         draw(shape, Some(kind))
     }
+    // The displaced inlet receives the wharf's shadow. A flat depth
+    // surrogate of the waves would instead paint bands across the sea.
+    commands.spawn((
+        District,
+        Mesh3d(meshes.add(water.mesh())),
+        MeshMaterial3d(surface.clone()),
+        bevy::light::NotShadowCaster,
+    ));
     for (mesh, part) in mill::moving() {
         commands.spawn((
             District,
@@ -528,14 +538,7 @@ fn build(
             part,
         ));
     }
-    for (mesh, local) in locals::models() {
-        commands.spawn((
-            District,
-            Mesh3d(meshes.add(mesh.mesh())),
-            MeshMaterial3d(surface.clone()),
-            local,
-        ));
-    }
+    locals::spawn(&mut commands, &mut meshes, &surface, &mut poses);
     for (mesh, figure) in figures::models() {
         commands.spawn((
             District,
@@ -849,6 +852,7 @@ fn animate(
 
 fn report(
     mut g: ResMut<Game>,
+    ready: Option<Res<wild::Ready>>,
     time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
     mut c: Commands,
@@ -880,11 +884,10 @@ fn report(
     }
     let tick = g.view.tick;
     if keys.just_pressed(KeyCode::F12)
-        || (g.mode.contains("photo") && tick >= g.photo_tick && g.frames.len() >= 12 && g.last == 0)
+        || (g.mode.contains("photo") && ready.is_some() && tick >= g.photo_tick && g.frames.len() >= 12 && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
-        c.spawn(Screenshot(camera.target.clone())).observe(save_to_disk(
-            env::var("LAB_STILL").unwrap_or_else(|_| {
+        let path = env::var("LAB_STILL").unwrap_or_else(|_| {
                 format!(
                     ".local/photos/s{}-{}-{tick:05}.png",
                     g.map.seed,
@@ -894,12 +897,32 @@ fn report(
                         "day"
                     }
                 )
-            }),
-        ));
+            });
+        let mut photo = c.spawn(Screenshot(camera.target.clone()));
+        if g.mode.contains("photo") {
+            // Render readback is asynchronous. Never leave before the pixels
+            // have reached disk, even if the system missed its target tick.
+            photo.observe(move |capture: On<ScreenshotCaptured>, mut state: ResMut<Game>| {
+                let result = capture.image.clone().try_into_dynamic()
+                    .map_err(|e| format!("{e:?}"))
+                    .and_then(|img| img.to_rgb8().save(&path).map_err(|e| e.to_string()));
+                if let Err(ref error) = result {
+                    eprintln!("Cannot write {path}: {error}");
+                }
+                state.photo_written = Some(result.is_ok());
+            });
+        } else {
+            photo.observe(save_to_disk(path));
+        }
         g.last = tick;
     }
-    if (g.mode.contains("photo")
-        && ((g.last > 0 && g.frames.len() > 24 && elapsed > 2.8) || elapsed > 20.))
+    if g.mode.contains("photo") && (g.photo_written == Some(false)
+        || (elapsed > 20. && g.photo_written.is_none())) {
+        eprintln!("Photo capture did not complete in the allotted time");
+        exit.write(AppExit::error());
+        return;
+    }
+    if (g.mode.contains("photo") && g.photo_written == Some(true))
         || (g.mode.contains("walk") && elapsed > g.duration)
         || keys.just_pressed(KeyCode::Escape)
     {

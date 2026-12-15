@@ -78,8 +78,13 @@ fn follow(
     camera: Single<&Transform, With<Camera3d>>,
     mut sky: Single<&mut Transform, (With<MeshMaterial3d<Sky>>, Without<Camera3d>)>,
 ) {
-    sky.translation = camera.translation;
-    for (_, sky) in skies.iter_mut() {
-        sky.front = front(game.view.tick as f32 / wire::HZ as f32);
+    if sky.translation != camera.translation {
+        sky.translation = camera.translation;
+    }
+    let weather = front(game.view.tick as f32 / wire::HZ as f32);
+    if skies.iter().any(|(_, sky)| sky.front != weather) {
+        for (_, sky) in skies.iter_mut() {
+            sky.front = weather;
+        }
     }
 }

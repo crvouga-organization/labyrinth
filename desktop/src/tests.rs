@@ -47,11 +47,19 @@ impl Source for Local {
 fn build(tmp: &Path, id: u64, protocol: u32, paths: BTreeMap<String, PathBuf>) -> Result<Local> {
     let archive = tmp.join(format!("game-{id}.zip"));
     let mut writer = zip::ZipWriter::new(File::create(&archive)?);
-    let options =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let mut files = BTreeMap::new();
     for (name, path) in paths {
-        writer.start_file(&name, options)?;
+        // Exercise the production decompressor on assets and tiny fixtures.
+        // Avoid recompressing gigabytes of local executables on every trial.
+        let method = if path.metadata()?.len() < 1 << 20 {
+            zip::CompressionMethod::Deflated
+        } else {
+            zip::CompressionMethod::Stored
+        };
+        writer.start_file(
+            &name,
+            zip::write::SimpleFileOptions::default().compression_method(method),
+        )?;
         io::copy(&mut File::open(&path)?, &mut writer)?;
         files.insert(name, Blob::measure(File::open(&path)?)?);
     }

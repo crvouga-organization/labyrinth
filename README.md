@@ -1,22 +1,24 @@
 # Labyrinth · The Saffron Mill
 
-**Find a way out.**
+**Sail to the island. Find the Tideglass. Bring it home.**
 
-You wake up in the Haven. Generations have farmed this valley, worked its
-mill and raised families beneath the walls. Each morning the gates open on
-an ancient labyrinth. Each evening they close. No one knows a way out.
+One to four treasure hunters arrive in a fishing village beneath ancient
+walls. Take a look at the empty cradle on deck before you head ashore.
+The road leads uphill past the mill and through a gate that closes at night.
+The villagers have their own business. Listen for the bell and look for
+the lighthouse to find your way back.
 
-This checkout is a local development study for one to four players.
-The native and WebGPU Bevy clients share a 30 Hz Rapier authority.
-The public build follows main and can differ from this checkout.
+The desktop game uses Bevy and a shared 30 Hz Rapier authority. This
+checkout is a development study of the first district. The public build
+follows `main` and may be different. Browser gameplay is paused.
 
-Open [Labyrinth](https://labyrinth.chrisvouga.dev/) in a desktop browser with
-WebGPU. Choose **Create room** or open a friend's private invitation and
-select **Join room**. Click to play. Press Escape for **Copy invite** and
-**Save & leave**. Each room autosaves and seats up to four. Play, invite or
-delete from **Saved rooms** in the same browser. Clearing the site's cookies
-removes your management access. For local play use the native launcher below.
-Feature branches merge into `main`, which [deploys the game](docs/deployment.md).
+The [hosted lobby](https://labyrinth.chrisvouga.dev/) manages saved
+rooms and invitations. Use the standalone launcher to play. Each room
+autosaves and seats up to four. Keep your invitation private and use the
+same browser for room management. Clearing cookies removes management
+access. See [online play](net/README.md) and [desktop delivery](docs/deployment.md)
+for the installed channel and compatibility checks. Local play from a
+checkout needs no account or installed game.
 
 ## Play the selected checkout
 
@@ -32,17 +34,20 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | Control | Use |
 |---|---|
 | Mouse, WASD | Look and walk |
-| E | Pick up, grip, release, rescue, secure a latch or take the sun seal |
-| 1 to 4, Q | Choose a slot and set down its contents |
+| E | Pick up, grip, work the latch, rescue, pass or stow the Tideglass |
+| 1 to 4, Q | Choose a slot or set down what you carry |
 | F | Call out within earshot of workers or animals |
 | R | Recover a lost barrel near its original spot |
 | Z | Sleep at the last cottage |
 | N | Begin another expedition after a win or wipe |
 | F12, Escape | Save a first-person screenshot, leave |
 
-Explore at your own pace. Learn the landmarks, notice what the residents
-do and listen for the gates. You can come back another day. Opening a
-mechanism or finding a keepsake does not end the expedition.
+The first district holds one physical Tideglass beyond the sluice.
+Lifting it takes both hands. Look at a nearby friend to pass it, or put
+it down to free your hands. A dropped treasure stays in the world and
+someone nearby may take an interest. Hold the way open or work the latch
+from beyond the gate. Secure the treasure in the cradle aboard your boat
+to finish. Everyone who took part earns the trophy, including fallen crew.
 
 ### Iterating
 
@@ -59,11 +64,11 @@ mechanism or finding a keepsake does not end the expedition.
   or deleting a pack rebuilds the generated index. Imported models and
   art made in Rust rebuild and restart. Re-bake changed artwork first.
 
-Version 7 reads the earlier save formats and rebuilds collision for the
-enclosing maze and its six moving gates. It preserves earlier trophies as
-history and carries forward the grain from version 6. Completing
-the old seal challenge never awards an escape in the new world. Old input
-traces must be regenerated.
+Protocol 9 carries twelve residents independently of the four player
+seats. Earlier saves retain the party, trophies and standing grain.
+Past seal wins remain history and cannot produce a second delivery.
+Keep the original save when testing an upgrade. Record new input traces
+after an authority or content change.
 
 - `cargo xtask play 7` runs once without the development watcher.
   `cargo xtask four 7` launches four independent windows sharing that room.
@@ -103,8 +108,10 @@ for one pack, `cargo xtask packs` for all definitions, and
 `cargo xtask sim 7 fruit` records ordered inputs and full checkpoint digests
 under .local/7.json. `cargo xtask replay 7` replays them through a mid-walk
 restore and stops at the first mismatch. Omit fruit for the solo barrel route.
-Run `cargo test --locked -p sim --test escape -- --ignored --nocapture` to
-walk all 32 compiled labyrinths through physical exits. Run
+Run `cargo test --locked --release -p sim --test voyage -- --ignored --nocapture`
+to carry the treasure through every compiled layout and back aboard.
+Run `cargo test --locked --release -p domain settlement_sweep -- --ignored --nocapture`
+to watch the residents through five minutes per page. Run
 `cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
 to certify one case from each of the 144 puzzle layout classes. To drive a real server with
 four synthetic socket clients, run `cargo build --locked -p server` then

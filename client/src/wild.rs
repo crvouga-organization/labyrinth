@@ -1,9 +1,16 @@
 //! Country tiles travel with the viewer. Foliage density changes with distance,
 //! but every ground diagonal and trunk comes from the same survey as Rapier.
 use super::*;
-use bevy::tasks::{AsyncComputeTaskPool, ComputeTaskPool, Task, block_on, poll_once};
 use std::collections::BTreeMap;
 use wire::region::{self, CELLS, STEP, Tile};
+
+mod residency;
+mod stands;
+pub(super) use residency::update;
+
+/// An observation for the photo tools. Play always streams the same patches.
+#[derive(Resource)]
+pub(super) struct Ready;
 
 #[derive(Resource)]
 pub(super) struct Cover(pub Handle<Surface>, pub Handle<Surface>);
@@ -21,9 +28,6 @@ pub(super) fn crowns(mats: &mut Assets<Surface>, opaque: &Handle<Surface>) -> Ha
 // geometry clipmaps, only the strips that change need work on a walk.
 // https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry
 const SIDE: i32 = 3;
-const AREA: usize = (SIDE * SIDE) as usize;
-type Sheet = [i32; AREA];
-
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
 enum Layer {
     Land,
@@ -33,176 +37,49 @@ type Key = (Tile, Layer);
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Patch {
-    Ground(Sheet),
+    Ground,
     Growth(i32),
 }
 
-#[derive(Default)]
-pub(super) struct Wood {
-    center: Option<(u64, Tile)>,
-    tiles: BTreeMap<Key, (Patch, [Option<Entity>; 2])>,
-    pending: std::collections::VecDeque<(Key, Patch)>,
-    running: Vec<(Key, Patch, Task<[Paint; 2]>)>,
-}
 fn level((x, z): Tile, (i, j): Tile) -> i32 {
     let d = (x - i).pow(2) + (z - j).pow(2);
     match d {
         0..=2 => 2,
         3..=9 => 1,
-        10..=196 => 0,
-        _ => -1,
+        _ => 0,
     }
 }
 
-// Even the longest cape is under two survey tiles deep. Test the
-// landward edge, retaining whole tiles at the waterline.
-fn offshore(z: i32) -> bool {
-    (z + 1) as f32 * region::SIZE <= region::MILL_START - 2. * region::SIZE
+fn sheet_origin((x, z): Tile) -> Tile {
+    (x.div_euclid(SIDE) * SIDE, z.div_euclid(SIDE) * SIDE)
 }
 
-fn layout(center: Tile, basin: bool) -> BTreeMap<Key, Patch> {
-    let mut land = BTreeMap::new();
+// Do not switch terrain resolution or clip a cape to the camera radius.
+// From a ridge the player can look across the full width of the island.
+fn sheet((x, z): Tile) -> impl Iterator<Item = Tile> {
+    (0..SIDE * SIDE)
+        .map(move |k| (x + k % SIDE, z + k / SIDE))
+        .filter(|&key| !offshore(key))
+}
+
+use region::{offshore,sea_depth};
+
+fn layout(seed:u64, center: Tile) -> BTreeMap<Key, Patch> {
     let mut patches = BTreeMap::new();
-    let radius: i32 = if basin { 33 } else { 14 };
-    for j in -radius..=radius {
-        let z = center.1 + j;
-        if offshore(z) {
-            continue;
-        }
-        for i in -radius..=radius {
-            let x = center.0 + i;
-            let lod = match (basin, i.abs().max(j.abs()) > 14) {
-                (true, true) => 3,
-                (true, false) => level((x, z), center).max(0),
-                (false, _) => level((x, z), center),
-            };
-            if lod < 0 {
+    for z in wire::grove::Z {
+        for x in wire::grove::X {
+            let tile=(x,z);
+            if offshore(tile) {
                 continue;
             }
-            let origin = (x.div_euclid(SIDE) * SIDE, z.div_euclid(SIDE) * SIDE);
-            // A clipped sheet at the draw radius would be rebuilt every
-            // time one of its cells entered or left the view. Finish the
-            // sheet once, preserving the exact crop for the aerial camera.
-            let sheet = land.entry(origin).or_insert_with(|| {
-                std::array::from_fn(|k| {
-                    if basin || offshore(origin.1 + k as i32 / SIDE) {
-                        -1
-                    } else {
-                        0
-                    }
-                })
-            });
-            if basin {
-                let offset = (x - origin.0) + (z - origin.1) * SIDE;
-                sheet[offset as usize] = if lod == 3 { 3 } else { 0 };
-            }
-            if matches!(lod, 1 | 2)
-                || lod == 0 && wire::grove::X.contains(&x) && wire::grove::Z.contains(&z)
-            {
-                patches.insert(((x, z), Layer::Plants), Patch::Growth(lod));
+            patches.insert((sheet_origin(tile), Layer::Land), Patch::Ground);
+            let lod=level(tile,center);
+            if lod>0 || wire::grove::occupied(seed,tile) {
+                patches.insert((tile, Layer::Plants), Patch::Growth(lod));
             }
         }
-    }
-    for (origin, sheet) in land {
-        patches.insert((origin, Layer::Land), Patch::Ground(sheet));
     }
     patches
-}
-
-pub(super) fn update(
-    mut commands: Commands,
-    g: Res<Game>,
-    cover: Res<Cover>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut wood: Local<Wood>,
-) {
-    let seed = g.map.seed;
-    let eye = p(g.eye.x, -g.eye.z);
-    let tile = region::key(eye);
-    // Give the traveller five metres to turn back before changing ownership.
-    // This also stops churn when the road centre follows a tile boundary.
-    let nearest = wood.center.filter(|&(old, cell)| {
-        let d = eye - region::corner(cell);
-        let inside = |x| (-5. ..region::SIZE + 5.).contains(&x);
-        old == seed && inside(d.x) && inside(d.z)
-    });
-    let mut fresh = Vec::new();
-    if nearest.is_none() {
-        let initial = wood.center.is_none_or(|(old, _)| old != seed);
-        wood.center = Some((seed, tile));
-        let mut wanted = layout(tile, g.mode == "photo-basin");
-        wood.pending.clear();
-        wood.tiles.retain(|cell, (lod, entities)| {
-            if !initial && let Some(next) = wanted.get(cell) {
-                if next == lod {
-                    wanted.remove(cell);
-                }
-                return true;
-            }
-            for entity in entities.iter().flatten() {
-                commands.entity(*entity).despawn();
-            }
-            false
-        });
-        // A second boundary crossing can happen before a distant strip
-        // finishes. Only cancel work that no longer belongs to this view.
-        wood.running.retain(|(cell, lod, _)| {
-            !initial && wanted.get(cell) == Some(lod) && wanted.remove(cell).is_some()
-        });
-        wood.pending.extend(wanted);
-        if initial {
-            // Join only for first visibility or a new expedition, never on a walk.
-            fresh = ComputeTaskPool::get().scope(|scope| {
-                for (cell, lod) in wood.pending.drain(..) {
-                    scope.spawn(async move { (cell, lod, paint(seed, cell.0, lod)) });
-                }
-            });
-        } else {
-            wood.pending
-                .make_contiguous()
-                .sort_by_key(|&(((x, z), _), _)| (x - tile.0).pow(2) + (z - tile.1).pow(2));
-        }
-    }
-    // Keep lower detail visible until its replacement is ready. The queue
-    // covers at most the active disc, even if the viewer doubles back.
-    while wood.running.len() < 6
-        && let Some((cell, lod)) = wood.pending.pop_front()
-    {
-        let job = AsyncComputeTaskPool::get().spawn(async move { paint(seed, cell.0, lod) });
-        wood.running.push((cell, lod, job));
-    }
-    // A dense grove can be several megabytes. Spread arrivals over the
-    // walk rather than uploading an entire new row of close foliage at once.
-    let mut close_ready = false;
-    wood.running.retain_mut(|(cell, lod, job)| {
-        let close = matches!(lod, Patch::Growth(2));
-        if fresh.len() < 3
-            && !(close && close_ready)
-            && let Some(b) = block_on(poll_once(job))
-        {
-            close_ready |= close;
-            fresh.push((*cell, *lod, b));
-            return false;
-        }
-        true
-    });
-    for (cell, lod, [ground, trees]) in fresh {
-        let pair = [(ground, &cover.0), (trees, &cover.1)].map(|(b, material)| {
-            (b.len() > 0).then(|| {
-                commands
-                    .spawn((
-                        Mesh3d(meshes.add(b.mesh())),
-                        MeshMaterial3d(material.clone()),
-                    ))
-                    .id()
-            })
-        });
-        if let Some((_, old)) = wood.tiles.insert(cell, (lod, pair)) {
-            for entity in old.into_iter().flatten() {
-                commands.entity(entity).despawn();
-            }
-        }
-    }
 }
 
 fn colour(a: u32, b: u32, t: f32) -> u32 {
@@ -212,10 +89,8 @@ fn colour(a: u32, b: u32, t: f32) -> u32 {
     blend(16) | blend(8) | blend(0)
 }
 fn verge(seed: u64, x: f32, z: f32) -> f32 {
-    let road = if (region::MILL_END..=region::WALL_START).contains(&z) {
-        (x - country::trail(z)).abs()
-    } else if (region::WALL_START..=wire::terrain::NORTH).contains(&z) {
-        (x - wire::path_x(z)).abs()
+    let road = if (region::MILL_END..=wire::valley::gates(seed)[0].center.z).contains(&z) {
+        (x - country::path(seed,z)).abs()
     } else {
         100.
     };
@@ -225,7 +100,7 @@ fn verge(seed: u64, x: f32, z: f32) -> f32 {
 // The catchment feeds a green shoulder first. Only the strongest channels
 // scour the soil bare. Both meshes use these weights at construction time.
 pub(super) fn growth(seed: u64, x: f32, z: f32) -> (f32, f32) {
-    if let Some(soil) = wire::basin::sample(seed, x, z) {
+    if let Some(soil) = wire::basin::island_soil(seed, x, z) {
         let wet = (soil.damp + soil.runoff * 0.43).min(1.);
         let scour = ((soil.runoff - 0.43) * 2.3).clamp(0., 1.);
         (wet, scour)
@@ -239,11 +114,14 @@ pub(super) fn blade(wet: f32) -> u32 {
 }
 
 pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
+    soil_colour(seed, x, z, h, growth(seed, x, z), verge(seed, x, z))
+}
+
+fn soil_colour(seed: u64, x: f32, z: f32, h: f32, (wet, scour): (f32, f32), path: f32) -> u32 {
     if let Some(stone) = crate::shore::colour(x, z, h) {
         return stone;
     }
     let land = wire::haven::site(seed);
-    let (wet, scour) = growth(seed, x, z);
     let grain = (x * 0.758 + z * 0.33).sin() * (x * 0.241 - z * 0.74).cos();
     let grass = colour(0x969e45, 0x345e40, wet + 0.14 * grain);
     let grass = colour(grass, 0x91914d, (h - 8.) * 0.055);
@@ -257,48 +135,8 @@ pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
     colour(
         dirt,
         grass,
-        (verge(seed, x, z) - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
+        (path - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
     )
-}
-fn paint(seed: u64, origin: Tile, patch: Patch) -> [Paint; 2] {
-    let mut ground = Paint::default();
-    let mut crowns = Paint::default();
-    match patch {
-        Patch::Ground(sheet) => {
-            for (index, lod) in sheet.into_iter().enumerate() {
-                if lod < 0 {
-                    continue;
-                }
-                let i = index as i32;
-                let key = (origin.0 + i % SIDE, origin.1 + i / SIDE);
-                terrain_mesh(seed, key, lod, &mut ground);
-            }
-        }
-        Patch::Growth(lod) => {
-            if lod > 0 {
-                let rows = heights(seed, origin);
-                if !submerged(origin, &rows) {
-                    sward(&mut ground, seed, origin, lod, &rows);
-                }
-            }
-            for tree in region::trees(seed, origin) {
-                let P { x, z } = tree.pos;
-                let quality = if tree.pos == country::OAK {
-                    3
-                } else {
-                    lod as u8
-                };
-                woodland::tree(
-                    &mut crowns,
-                    tree.seed,
-                    v(x, region::height(seed, x, z), z),
-                    tree.height,
-                    quality,
-                );
-            }
-        }
-    }
-    [ground, crowns]
 }
 
 type Heights = [[f32; CELLS + 1]; CELLS + 1];
@@ -309,29 +147,26 @@ fn heights(seed: u64, key: Tile) -> Heights {
     })
 }
 
-fn submerged(key: Tile, rows: &Heights) -> bool {
-    region::corner(key).z + region::SIZE <= region::MILL_START
-        && rows.iter().flatten().all(|h| *h < SEA_FLOOR)
+fn submerged(seed: u64, key: Tile, rows: &Heights) -> bool {
+    rows.iter().flatten().all(|h| *h < SEA_FLOOR)
+        && sea_depth(
+            seed,
+            region::corner(key) + p(0.5 * region::SIZE, 0.5 * region::SIZE),
+        ) > 0.
 }
 
-fn terrain_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint) {
+// Squared rise/run of each half-cell, in the same order and with the
+// same diagonal as the collision survey. Independent of smoothing normals.
+fn grades(rows: &Heights, x: usize, z: usize) -> [f32; 2] {
+    let a = rows[z][x];
+    let diag = rows[z + 1][x + 1];
+    [rows[z][x + 1], rows[z + 1][x]].map(|h| ((a - h).powi(2) + (diag - h).powi(2)) / (STEP * STEP))
+}
+
+fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
     let q = region::corner(key);
-    let grid = |i: usize, j: usize| {
-        let x = q.x + i as f32 * STEP;
-        let z = q.z + j as f32 * STEP;
-        let h = region::sample(seed, x, z);
-        (v(x, h, z), pigment(seed, x, z, h))
-    };
-    if lod == 3 {
-        let (a, ca) = grid(0, 0);
-        let (f, cf) = grid(CELLS, CELLS);
-        for (e, ce) in [grid(CELLS, 0), grid(0, CELLS)] {
-            b.face(&[a, e, f], &[ca, ce, cf], Y);
-        }
-        return;
-    }
     let rows = heights(seed, key);
-    if submerged(key, &rows) {
+    if submerged(seed, key, &rows) {
         return;
     }
 
@@ -345,9 +180,11 @@ fn terrain_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint) {
             region::sample(seed, q.x + i as f32 * STEP, q.z + j as f32 * STEP)
         }
     };
-    let mut indices = [[u32::MAX; CELLS + 1]; CELLS + 1];
-    let mut vertex = |b: &mut Paint, i: usize, j: usize| {
-        let index = &mut indices[j][i];
+    // Do not interpolate integer surface families across the same triangle.
+    // Split only where a continuous slope turns into exposed bedrock.
+    let mut indices = [[[u32::MAX; 2]; CELLS + 1]; CELLS + 1];
+    let mut vertex = |b: &mut Paint, i: usize, j: usize, rock: bool| {
+        let index = &mut indices[j][i][rock as usize];
         if *index == u32::MAX {
             let x = q.x + i as f32 * STEP;
             let z = q.z + j as f32 * STEP;
@@ -360,7 +197,19 @@ fn terrain_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint) {
             )
             .normalize();
             *index = b.len() as u32;
-            b.point(v(x, y, z), n, pigment(seed, x, z, y));
+            let soil = growth(seed, x, z);
+            let path = verge(seed, x, z);
+            let history = (1. - 0.43 * path).clamp(0., 1.);
+            let bowl = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1)) * 0.25 - y;
+            let contact = (bowl / STEP).clamp(0., 1.);
+            b.surface(if rock { 1 } else { 6 });
+            b.exposure(contact, soil.0, history);
+            let color = if rock {
+                crate::shore::colour(x, z, y).unwrap_or_else(|| colour(0xb09a81, 0x534f4d, soil.0))
+            } else {
+                soil_colour(seed, x, z, y, soil, path)
+            };
+            b.point(v(x, y, z), n, color);
         }
         *index
     };
@@ -372,19 +221,20 @@ fn terrain_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint) {
             if region::detailed(x + STEP * 0.5, z + STEP * 0.5) {
                 continue;
             }
-            if z + STEP <= region::MILL_START
-                && rows[j][i]
-                    .max(rows[j + 1][i + 1])
-                    .max(rows[j][i + 1])
-                    .max(rows[j + 1][i])
-                    < SEA_FLOOR
+            if rows[j][i]
+                .max(rows[j + 1][i + 1])
+                .max(rows[j][i + 1])
+                .max(rows[j + 1][i])
+                < SEA_FLOOR
+                && sea_depth(seed, p(x + STEP * 0.5, z + STEP * 0.5)) > 0.
             {
                 continue;
             }
-            let a = vertex(b, i, j);
-            let e = vertex(b, i + 1, j);
-            let f = vertex(b, i + 1, j + 1);
-            let n = vertex(b, i, j + 1);
+            let rock = grades(&rows, i, j).into_iter().any(|g| g > 1.);
+            let a = vertex(b, i, j, rock);
+            let e = vertex(b, i + 1, j, rock);
+            let f = vertex(b, i + 1, j + 1, rock);
+            let n = vertex(b, i, j + 1, rock);
             b.indices.extend([a, e, f, a, f, n]);
         }
     }
@@ -399,7 +249,7 @@ const ROOT_DEPTH: f32 = 0.009;
 
 // Keep every root on the same triangle as the walker, including the spread
 // of a clump on steep ground. Only reach outside the tile for a border leaf.
-fn sward(b: &mut Paint, seed: u64, key: Tile, lod: i32, rows: &Heights) {
+fn sward(plots: &mut [Paint], seed: u64, key: Tile, lod: i32, rows: &Heights) {
     use std::f32::consts::TAU;
     let corner = region::corner(key);
     let anchor = |p: Vec3| {
@@ -429,6 +279,10 @@ fn sward(b: &mut Paint, seed: u64, key: Tile, lod: i32, rows: &Heights) {
     // out the whole tile evenly instead of leaving a bare northern strip.
     for slot in 0..ROW * ROW {
         let patch = slot * 355 % (ROW * ROW);
+        // Split dense grass along a spatial seam for upload and culling.
+        // Its sampling stream is unchanged at either resolution.
+        let quadrant = (patch % ROW) / (ROW / 2) + 2 * ((patch / ROW) / (ROW / 2));
+        let b = &mut plots[if lod == 2 { quadrant } else { 0 }];
         let patch_seed = stream(tile, patch as u64);
         let rotation = (patch_seed >> 48) as usize;
         for child in 0..if lod == 2 { 4 } else { 1 } {
@@ -439,9 +293,18 @@ fn sward(b: &mut Paint, seed: u64, key: Tile, lod: i32, rows: &Heights) {
             let z = corner.z + delta(patch / ROW, cell / 2, d.r());
             let center = v(x, 0., z);
             if region::detailed(x, z)
-                || (wire::harbor::water(p(x, z)) && anchor(center).y < wire::harbor::SEA + 0.18)
+                || (anchor(center).y < harbor::SEA && sea_depth(seed, p(x, z)) > 0.)
                 || land.field(p(x, z))
                 || (land.wet(p(x, z)) > 0. && region::height(seed, x, z) < land.water_y + 0.12)
+            {
+                continue;
+            }
+            let u = ((x - corner.x) / STEP).min(CELLS as f32 - 0.0001);
+            let w = ((z - corner.z) / STEP).min(CELLS as f32 - 0.0001);
+            let grade = grades(rows, u as usize, w as usize)[usize::from(u.fract() <= w.fract())];
+            // Thin the soil layer continuously approaching the angle of
+            // repose. A separate stream keeps neighbouring clumps stable.
+            if grade > 0.25 && grade > 0.25 + Dice(stream(patch_seed, child as u64 + 81)).r() * 0.75
             {
                 continue;
             }
@@ -496,7 +359,10 @@ fn sward(b: &mut Paint, seed: u64, key: Tile, lod: i32, rows: &Heights) {
                 let w = radial.cross(Y) * d.between(0.024, 0.068);
                 let left = anchor(foot - w) - Y * ROOT_DEPTH;
                 let right = anchor(foot + w) - Y * ROOT_DEPTH;
-                if wire::harbor::water(p(x, z)) && left.y.min(right.y) < wire::harbor::SEA {
+                if [left, right]
+                    .iter()
+                    .any(|q| q.y < harbor::SEA && sea_depth(seed, p(q.x, q.z)) > 0.)
+                {
                     continue;
                 }
                 let base = (left + right) * 0.5;
@@ -590,8 +456,8 @@ fn bloom(
 }
 
 #[test]
-fn grass_at_the_survey_edge_matches_unsurveyed_country() {
-    for (seed, x, z) in [(7, 192., -180.), (118, 42., -448.), (42, 194., -38.)] {
+fn grass_beyond_the_survey_matches_unsurveyed_country() {
+    for (seed, x, z) in [(7, 640., -180.), (118, 42., -552.), (42, -570., -38.)] {
         assert_eq!(
             growth(seed, x, z),
             (country::moisture(seed % valley::PAGES as u64, x, z), 0.)
@@ -606,34 +472,36 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     let key = (-1, -8);
     let rows = heights(seed, key);
     for lod in [1, 2] {
-        let mut b = Paint::default();
-        sward(&mut b, seed, key, lod, &rows);
-        let mesh = b.mesh();
-        let tris = mesh.indices().unwrap().len() / 3;
+        let mut plots = [(); 4].map(|_| Paint::default());
+        sward(&mut plots, seed, key, lod, &rows);
+        let tris = plots.iter().map(|b| b.indices.len() / 3).sum::<usize>();
         assert!(
             tris <= if lod == 1 { 1_152 } else { 15_000 },
             "level {lod} used {tris} triangles"
         );
-        let pos = mesh
-            .attribute(Mesh::ATTRIBUTE_POSITION)
-            .unwrap()
-            .as_float3()
-            .unwrap();
-        let VertexAttributeValues::Float32x4(colors) =
-            mesh.attribute(Mesh::ATTRIBUTE_COLOR).unwrap()
-        else {
-            panic!("missing wind weights")
-        };
         let mut roots = 0;
-        for (&[x, y, z], color) in pos.iter().zip(colors) {
-            if color[3] == 1. - ROOT_FLEX {
-                let burial = region::height(seed, x, -z) - y;
-                assert!(
-                    (burial - ROOT_DEPTH).abs() < 0.0001,
-                    "root at {x}, {} is {burial} m below the surface",
-                    -z
-                );
-                roots += 1;
+        for b in plots {
+            let mesh = b.mesh();
+            let pos = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .unwrap()
+                .as_float3()
+                .unwrap();
+            let VertexAttributeValues::Float32x4(colors) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR).unwrap()
+            else {
+                panic!("missing wind weights")
+            };
+            for (&[x, y, z], color) in pos.iter().zip(colors) {
+                if color[3] == 1. - ROOT_FLEX {
+                    let burial = region::height(seed, x, -z) - y;
+                    assert!(
+                        (burial - ROOT_DEPTH).abs() < 0.0001,
+                        "root at {x}, {} is {burial} m below the surface",
+                        -z
+                    );
+                    roots += 1;
+                }
             }
         }
         assert!(roots > 1000);

@@ -7,11 +7,16 @@ pub trait Upload {
     fn mesh(self) -> Mesh;
 }
 impl Upload for Paint {
-    fn mesh(self) -> Mesh {
-        Mesh::new(
+    fn mesh(mut self) -> Mesh {
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
-        )
+        );
+        if !self.detail.is_empty() {
+            self.detail.resize(self.points.len(), [0.;2]);
+            mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.detail);
+        }
+        mesh
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)

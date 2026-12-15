@@ -25,8 +25,12 @@ worktree. The filename hashes the host, effective port, room and profile.
 Run the same command from this checkout to rejoin. Do not copy, publish or
 attach tickets to reviews. A corrupted or rejected ticket stops the join.
 After a room reset, archive the matching ticket privately before deliberately
-claiming a new seat. An interrupted first join can leave a `.pending` file.
-Check that the first process is gone before moving that file aside.
+claiming a new seat. Retry after an interrupted first join. The process lock
+expires on exit. A complete `.pending` ticket is recovered automatically.
+An incomplete write stays private as `.partial` while the game retries.
+If no usable bytes reached disk, the server may already have reserved a
+seat that the client cannot recover without an imported ticket. Leave
+the empty `.lease` file in place so two clients cannot claim the same seat.
 
 ## Headless probe
 

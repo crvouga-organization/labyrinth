@@ -1,0 +1,109 @@
+//! The village is a checkpoint tail. The old count, array order and numeric
+//! types are deliberately frozen here. New households exist only in v9+.
+use super::*;
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+struct Former {
+    id: u8,
+    body: Actor,
+    job: Job,
+    phase: f32,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+struct Memory {
+    stop: u8,
+    work: u16,
+    glance: u16,
+    next_greeting: u64,
+    attention: P,
+    heard_call: bool,
+    previous_slot: Option<u8>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct LegacyVillage {
+    people: [Former; 4],
+    memory: [Memory; 4],
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Round {
+    speed: f32,
+    due: [i32; 3],
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct InlandVillage {
+    village: LegacyVillage,
+    rounds: [Round; 4],
+}
+
+impl From<&Village> for LegacyVillage {
+    fn from(v: &Village) -> Self {
+        Self {
+            people: std::array::from_fn(|i| {
+                let r = v.people[i];
+                Former {
+                    id: i as u8,
+                    body: r.body,
+                    job: r.job,
+                    phase: r.phase,
+                }
+            }),
+            memory: std::array::from_fn(|i| {
+                let m = &v.minds[i];
+                Memory {
+                    work: m.work,
+                    glance: m.glance,
+                    next_greeting: m.cooldown,
+                    attention: m.attention,
+                    ..Default::default()
+                }
+            }),
+        }
+    }
+}
+
+impl From<&Village> for InlandVillage {
+    fn from(v: &Village) -> Self {
+        Self {
+            village: v.into(),
+            rounds: std::array::from_fn(|i| Round {
+                speed: v.minds[i].speed,
+                ..Default::default()
+            }),
+        }
+    }
+}
+
+impl LegacyVillage {
+    pub fn settle(self, seed: u64) -> Village {
+        let mut v = Village::new(seed);
+        let district = streets(seed);
+        for (i, former) in self.people.into_iter().enumerate() {
+            if district.clear(former.body.pos) {
+                let r = &mut v.people[i];
+                r.body = former.body;
+                r.body.y = port::floor(seed, r.body.pos);
+                r.job = former.job;
+                r.phase = former.phase;
+                let m = &mut v.minds[i];
+                m.work = self.memory[i].work;
+                m.cooldown = self.memory[i].next_greeting;
+                m.attention = self.memory[i].attention;
+                m.glance = self.memory[i].glance;
+            }
+        }
+        v
+    }
+}
+impl InlandVillage {
+    pub fn settle(self, seed: u64) -> Village {
+        let mut v = self.village.settle(seed);
+        for (i, round) in self.rounds.into_iter().enumerate() {
+            v.minds[i].speed = round.speed;
+        }
+        v
+    }
+}

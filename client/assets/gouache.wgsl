@@ -3,8 +3,7 @@
     mesh_view_bindings::{view, lights, clusterable_objects},
     pbr_types, mesh_view_types, shadows, clustered_forward as clustering,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{main_pass_post_lighting_processing},
-
+    pbr_functions::main_pass_post_lighting_processing,
 }
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> world_seconds: f32;
@@ -55,8 +54,8 @@ fn illuminate(s: pbr_types::PbrInput) -> vec4<f32> {
     }
     let sky = lights.ambient_color.rgb * (0.405 + 0.10 * n.y);
     let reflected = s.material.base_color.rgb * (sky + light_flux * 0.31831);
-    let half = normalize(light.direction_to_light + s.V);
-    let glint = max(dot(n,half),0.);
+    let bisector = normalize(light.direction_to_light + s.V);
+    let glint = max(dot(n, bisector), 0.);
     let lobe = glint*glint*glint*glint;
     let polish = 1. - s.material.perceptual_roughness;
     let glow = light.color.rgb * (shade * facing * (0.002 + lobe * (0.002 + 0.05*polish*polish*lobe)));
@@ -120,19 +119,19 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     // Light reaches beneath the canopy only in irregular shafts. Give the
     // first turn a cool recess even when the distant shadow cascade ends.
     if abs(world.x) < 155. && world.z > -80. && world.z < -5.9 {
-    let inside = (1. - smoothstep(125., 155., abs(world.x))) * (1. - smoothstep(58., 80., -world.z));
-    let forest = inside * smoothstep(5.9, 11.6, -world.z);
-    let portico = inside * smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
-    let shade = forest * (1. - smoothstep(7., 21., world.y));
-    // A sliver of sky crosses the root wall and the first landing.
-    let slit = abs(-world.z - 14.87 + world.x * 0.46 + world.y * 0.37);
-    let broken = 0.53 * base + 0.47 * wash(world.xz * 0.72 + world.yy * 0.4);
-    let spill = 1. - smoothstep(0.24, 1.95, slit + 0.54*broken);
-    let shaft = smoothstep(0.52, 0.8, cloud + 0.16 * base) * 0.48 + spill*(0.85 + broken);
-    surface.material.perceptual_roughness -= 0.21 * shade * broken;
-    let canopy = vec3(0.48, 0.70, 0.79) + shaft;
-    let paint = mix(albedo, mix(albedo,vec3(dot(albedo,vec3(0.26,0.64,0.1))),0.26) * canopy, shade);
-    surface.material.base_color = vec4(paint * (1. - 0.29 * portico), 1.);
+        let inside = (1. - smoothstep(125., 155., abs(world.x))) * (1. - smoothstep(58., 80., -world.z));
+        let forest = inside * smoothstep(5.9, 11.6, -world.z);
+        let portico = inside * smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
+        let shade = forest * (1. - smoothstep(7., 21., world.y));
+        // A sliver of sky crosses the root wall and the first landing.
+        let slit = abs(-world.z - 14.87 + world.x * 0.46 + world.y * 0.37);
+        let broken = 0.53 * base + 0.47 * wash(world.xz * 0.72 + world.yy * 0.4);
+        let spill = 1. - smoothstep(0.24, 1.95, slit + 0.54*broken);
+        let shaft = smoothstep(0.52, 0.8, cloud + 0.16 * base) * 0.48 + spill*(0.85 + broken);
+        surface.material.perceptual_roughness -= 0.21 * shade * broken;
+        let canopy = vec3(0.48, 0.70, 0.79) + shaft;
+        let paint = mix(albedo, mix(albedo,vec3(dot(albedo,vec3(0.26,0.64,0.1))),0.26) * canopy, shade);
+        surface.material.base_color = vec4(paint * (1. - 0.29 * portico), 1.);
     } else {
         surface.material.base_color = vec4(albedo, 1.);
     }

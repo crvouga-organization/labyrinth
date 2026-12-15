@@ -1,47 +1,43 @@
 use super::*;
 
 #[test]
-fn land_and_trees_keep_their_full_range_from_both_cameras() {
+fn walking_between_the_quay_and_the_high_ridge_preserves_the_entire_horizon() {
     let boat = region::key(wire::harbor::seat(0, 0));
-    for center in [boat, (0, -10), (1, -7), (-1, 0)] {
-        for basin in [false, true] {
-            let patches = layout(center, basin);
+    for seed in [7, 0x40_23_80] {
+        let mut previous = None;
+        for eye in [
+            boat,
+            region::key(wire::haven::site(seed).forest),
+            (-1, 0),
+            (9, -3),
+        ] {
+            let patches = layout(seed, eye);
             let mut ground = BTreeMap::new();
-            for (&((x, z), _), patch) in &patches {
-                if let Patch::Ground(sheet) = patch {
-                    for (i, &lod) in sheet.iter().enumerate() {
-                        if lod >= 0 {
-                            let key = (x + i as i32 % SIDE, z + i as i32 / SIDE);
-                            assert!(ground.insert(key, lod).is_none(), "overlap at {key:?}");
-                        }
+            for (&(origin, _), patch) in &patches {
+                if matches!(patch, Patch::Ground) {
+                    for key in sheet(origin) {
+                        assert!(ground.insert(key, origin).is_none(), "overlap at {key:?}");
                     }
                 }
             }
-            let radius: i32 = if basin { 33 } else { 14 };
-            for i in -radius..=radius {
-                for j in -radius..=radius {
-                    let key = (center.0 + i, center.1 + j);
-                    let lod = level(key, center);
-                    if lod < 0 && !basin {
-                        // A resident sheet may have a narrow apron past
-                        // the radius. Only ground is padded, never trees.
-                        assert!(!patches.contains_key(&(key, Layer::Plants)));
-                        continue;
-                    }
-                    if region::corner(key).z + region::SIZE
-                        <= region::MILL_START - 2. * region::SIZE
-                    {
+            for x in wire::grove::X {
+                for z in wire::grove::Z {
+                    let key = (x, z);
+                    if offshore(key) {
                         assert!(!ground.contains_key(&key));
                         continue;
                     }
-                    let distant = i.abs().max(j.abs()) > 14;
-                    assert_eq!(ground[&key], if distant { 3 } else { 0 });
-                    if !distant && (lod > 0 || !region::trees(7, key).is_empty()) {
-                        assert!(
-                            matches!(patches[&(key, Layer::Plants)], Patch::Growth(n) if n == lod.max(0))
-                        );
+                    assert_eq!(ground[&key], sheet_origin(key));
+                    let lod = level(key, eye);
+                    if lod > 0 || !region::trees(seed, key).is_empty() {
+                        assert!(matches!(patches[&(key,Layer::Plants)],Patch::Growth(n) if n==lod));
+                    } else {
+                        assert!(!patches.contains_key(&(key, Layer::Plants)));
                     }
                 }
+            }
+            if let Some(first) = previous.replace(ground.clone()) {
+                assert_eq!(first, ground);
             }
         }
     }
@@ -49,13 +45,17 @@ fn land_and_trees_keep_their_full_range_from_both_cameras() {
 
 #[test]
 fn only_empty_seafloor_is_skipped_on_every_page() {
-    let z = region::key(p(0., region::MILL_START - 2. * region::SIZE)).1;
+    let x=wire::grove::X;
+    let z=wire::grove::Z;
+    let edges=x.clone().flat_map(|i|[(i,z.start-1),(i,z.end)])
+        .chain(z.clone().flat_map(|j|[(x.start-1,j),(x.end,j)]))
+        .collect::<Vec<_>>();
     for seed in 0..valley::PAGES as u64 {
-        for i in -16..16 {
-            let key = (i, z - 1);
+        for &key in &edges {
+            assert!(offshore(key));
             assert!(region::trees(seed, key).is_empty());
             assert!(
-                submerged(key, &heights(seed, key)),
+                submerged(seed, key, &heights(seed, key)),
                 "exposed {seed} {key:?}"
             );
         }
@@ -64,13 +64,21 @@ fn only_empty_seafloor_is_skipped_on_every_page() {
 
 #[test]
 fn indexed_ground_keeps_the_diagonal_and_matches_light_across_edges() {
-    let mut seam = BTreeMap::new();
+    let mut seams = [BTreeMap::new(), BTreeMap::new()];
     for x in [0, 1] {
         let mut b = Paint::default();
-        terrain_mesh(7, (x, -8), 0, &mut b);
-        assert_eq!(b.len(), (CELLS + 1).pow(2));
+        terrain_mesh(7, (x, -8), &mut b);
+        let vertices = b
+            .points
+            .iter()
+            .map(|&[x, _, z]| (x as i32, z as i32))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(vertices.len(), (CELLS + 1).pow(2));
+        assert!(b.len() <= 3 * vertices.len());
         assert_eq!(b.indices.len(), CELLS * CELLS * 6);
         for tri in b.indices.chunks_exact(3) {
+            let family = b.detail[tri[0] as usize][0].floor();
+            assert!(tri.iter().all(|&k|b.detail[k as usize][0].floor()==family));
             let point = |i: usize| Vec3::from(b.points[tri[i] as usize]);
             let (a, c, f) = (point(0), point(1), point(2));
             assert!((c - a).cross(f - a).y > 0.);
@@ -79,16 +87,15 @@ fn indexed_ground_keeps_the_diagonal_and_matches_light_across_edges() {
         }
         for (i, &[px, y, z]) in b.points.iter().enumerate() {
             if px == region::SIZE {
-                let data = (y, b.normals[i], b.colors[i]);
-                if x == 0 {
-                    seam.insert(z as i32, data);
-                } else {
-                    assert_eq!(seam.remove(&(z as i32)), Some(data));
+                let data = (y, b.normals[i]);
+                if let Some(previous) = seams[x as usize].insert(z as i32, data) {
+                    assert_eq!(previous, data);
                 }
             }
         }
     }
-    assert!(seam.is_empty());
+    assert_eq!(seams[0].len(), CELLS + 1);
+    assert_eq!(seams[0], seams[1]);
 }
 
 #[test]
@@ -102,7 +109,7 @@ fn the_tide_covers_no_grass_roots_and_cuts_no_visible_ground() {
             let rows = heights(seed, key);
             let q = region::corner(key);
             let mut ground = Paint::default();
-            terrain_mesh(seed, key, 0, &mut ground);
+            terrain_mesh(seed, key, &mut ground);
             let mut expected = 0;
             for j in 0..CELLS {
                 for i in 0..CELLS {
@@ -116,9 +123,7 @@ fn the_tide_covers_no_grass_roots_and_cuts_no_visible_ground() {
                         rows[j + 1][i],
                         rows[j + 1][i + 1],
                     ];
-                    if h.iter().any(|&y| y >= SEA_FLOOR)
-                        || center.z + STEP * 0.5 > region::MILL_START
-                    {
+                    if h.iter().any(|&y| y >= SEA_FLOOR) || sea_depth(seed, center) <= 0. {
                         expected += 6;
                     }
                     if h.iter().any(|&y| y > harbor::SEA) && h.iter().any(|&y| y < harbor::SEA) {
@@ -127,11 +132,18 @@ fn the_tide_covers_no_grass_roots_and_cuts_no_visible_ground() {
                 }
             }
             assert_eq!(ground.indices.len(), expected);
-            let [grass, _] = paint(seed, key, Patch::Growth(2));
-            for (pos, col) in grass.points.iter().zip(&grass.colors) {
-                if col[3] == 1. - ROOT_FLEX && harbor::water(p(pos[0], -pos[2])) {
-                    assert!(pos[1] >= harbor::SEA, "submerged root {pos:?}");
-                    roots += 1;
+            let mut plots = [(); 4].map(|_| Paint::default());
+            sward(&mut plots, seed, key, 2, &rows);
+            for grass in plots {
+                for (pos, col) in grass.points.iter().zip(&grass.colors) {
+                    if col[3] == 1. - ROOT_FLEX {
+                        assert_eq!(
+                            sea_depth(seed, p(pos[0], -pos[2])),
+                            0.,
+                            "submerged root {pos:?}"
+                        );
+                        roots += 1;
+                    }
                 }
             }
         }

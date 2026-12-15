@@ -22,6 +22,8 @@ pub const HALF_HEIGHT: f32 = 0.33;
 pub const MASS: f32 = 16.;
 pub const REACH: f32 = 1.9;
 pub const HANDS: f32 = 0.89;
+pub const LOCAL_HANDS: f32 = 0.66;
+pub const GRIP_BASE: f32 = 0.71;
 
 pub fn boat(tick: u64) -> P {
     // Quadratic deceleration to a dead stop alongside the landing.
@@ -98,6 +100,24 @@ pub enum Handling {
     Lowering,
     Occupied,
 }
+/// One physical reach test for residents and travelers. Actor.y is the
+/// foot of its body. Match the grip and object's centre across a slope.
+pub fn reachable(
+    map: &super::Layout,
+    view: &super::View,
+    who: Actor,
+    object: Actor,
+    limit: f32,
+) -> bool {
+    object.alive
+        && who
+            .pos
+            .dist(object.pos)
+            .hypot(who.y + 0.8 - (object.y + HALF_HEIGHT))
+            < limit
+        && map.unobstructed(who.pos, object.pos, view.gate, view.doors, 0.70)
+}
+
 impl super::View {
     /// One answer for the hand prompt and the server. The object and both
     /// hands must be accessible. A distant teammate cannot summon the cargo.
@@ -117,12 +137,7 @@ impl super::View {
         let object = self.cargo.item;
         let visible = |p: P, q: P| m.unobstructed(p, q, self.gate, self.doors, 0.70);
         let facing = |q: P| (q - a.pos).unit().dot(forward(a.yaw));
-        let reachable = |who: Actor| {
-            object.alive
-                && who.pos.dist(object.pos) < REACH
-                && (who.y + 0.8 - (object.y + HALF_HEIGHT)).abs() < 1.4
-                && visible(who.pos, object.pos)
-        };
+        let reachable = |who: Actor| reachable(m, self, who, object, REACH);
         if g.held_by(i) {
             if matches!(g, Grip::Stowing(_)) {
                 return Some(Handling::Lowering);

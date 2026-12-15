@@ -54,7 +54,7 @@ impl Glance {
                 })
                 .map(|(id, _)| id);
             if self.bird.is_some() {
-                self.until = tick + [27, 22, 37, 25][who];
+                self.until = tick + 21 + wire::stream(map.seed, who as u64 + 218) % 17;
                 self.next = self.until + 4 * HZ as u64;
             }
         }
@@ -68,7 +68,8 @@ impl Glance {
                 d.y.atan2(d.x.hypot(d.z)).clamp(-0.63, 0.61),
             )
         });
-        let follow = 1. - (-[11., 16., 9., 12.][who] * dt).exp();
+        let ease = 9. + (wire::stream(map.seed, who as u64 + 743) % 8) as f32;
+        let follow = 1. - (-ease * dt).exp();
         self.eyes = self.eyes.lerp(target, 1. - (-37. * dt).exp());
         self.chin = self.chin.lerp(target * 0.79, follow);
         self.weight += (f32::from(self.bird.is_some()) - self.weight) * follow;

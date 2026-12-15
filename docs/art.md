@@ -1,22 +1,29 @@
-# Saffron Mill • art direction v5
+# The Tideglass • art direction v6
+
+**Sail to a living island. Bring the Tideglass back to your boat.**
+The village earns a living from its harbor. From the moving deck you can see
+what the crew came to fill. The pier joins a town grown around a sheltered
+landing, fresh water and a mill. Weather reaches roofs long before sheltered
+doorways. Shortcuts lead to real work. Residents go about their lives whether
+or not a ship comes in. Follow an errand up a side street and back and it
+should explain both the wear underfoot and the goods in somebody’s hands.
+
+Go wherever you can see. Explore beyond the busy streets, into woodland and up
+a headland. Between the vast walls the wind loses its warmth. The terrain hides
+a misty hollow. On the return, listen for the bell and watch for the lighthouse
+through the stone. Protect that moment across whole families of generated
+islands. No beacon for the treasure, staged pursuit or forced nightfall. The
+single tangible Tideglass must make it onto the cradle for the crew to win.
+Lifting it, crossing a wall and reaching the pier are still unfinished business.
 
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
-are historical seed 7 studies. Reject their flat street, short approach and
-repeated walls. The Haven is home and prison. A beautiful working village has survived
-for generations beneath the walls. The valley sits deep inside the labyrinth
-with its offset varying across surveys. The player's only objective is
-**Find a way out.** Leave the direction a mystery. Let weather, wear,
-habits and shared history hint at what lies beyond. No glowing destination,
-highlighted solution or five compulsory stages. Express acceptance, curiosity
-and opposition to exploration in different responses to the same traveller.
-A resident's memory must come from their own experience. Long farm
-roads lead to four openings in the encircling labyrinth. From any hill,
-the next ridge should reveal stone at a different distance and scale.
-Keep the interior forbidding. Each threshold needs a distinct silhouette,
-an audible warning from either side, readable travel and a ground contact.
-Show what shut a passage and what might hold it open. Preserve player agency
-outside at night. Escape means getting beyond the outermost wall.
+are historical studies. Reject repeated facades, glazed rock, rigid limbs,
+sheet-like ground cover and a quiet harbor where work should be audible.
+Assess the ordinary island and the worst in each batch on foot, on a detour
+and standing still. Require sustained 60 FPS on the M5 MacBook Air at the
+reviewed quality. Record the actual resolution and spikes.
+
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
 **The Legend of Zelda: Twilight Princess is the sole minimum for graphics, animation,
 character quality, sound design, music and overall audiovisual fidelity.** Create original designs,

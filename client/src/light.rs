@@ -24,7 +24,7 @@ pub struct Lighting {
     next: f32,
     source: String,
     previous: Option<(u64, valley::Lifts)>,
-    drive: [f32; valley::PORTALS.len()],
+    drive: [f32; valley::DRIVES],
 }
 impl Default for Lighting {
     fn default() -> Self {
@@ -33,7 +33,7 @@ impl Default for Lighting {
             next: 0.,
             source: String::new(),
             previous: None,
-            drive: [0.; valley::PORTALS.len()],
+            drive: [0.; valley::DRIVES],
         }
     }
 }
@@ -59,6 +59,46 @@ impl Lighting {
         }
     }
 }
+fn smooth(t: f32) -> f32 {
+    let x = t.clamp(0., 1.);
+    x * x * (3. - 2. * x)
+}
+
+// Blend the four nearest bay centres. A binary works test would change
+// the colour of the entire view with one footstep across a survey line.
+fn enclosure(seed: u64, eye: P) -> f32 {
+    use valley::grid::{EAST, NORTH, SOUTH, SPAN, WEST};
+    let rim = (eye.x - WEST)
+        .min(EAST - eye.x)
+        .min(eye.z - SOUTH)
+        .min(NORTH - eye.z);
+    if rim <= 0. {
+        return 0.;
+    }
+    let axis = |v: f32, edge: f32| {
+        let u = (v - edge) / SPAN - 0.5;
+        (edge + (u.floor() + 0.5) * SPAN, smooth(u - u.floor()))
+    };
+    let (x, tx) = axis(eye.x, WEST);
+    let (z, tz) = axis(eye.z, SOUTH);
+    let row = |z| {
+        let bay = |x| u8::from(valley::works(seed, p(x, z))) as f32;
+        bay(x) * (1. - tx) + bay(x + SPAN) * tx
+    };
+    let stone = row(z) * (1. - tz) + row(z + SPAN) * tz;
+    let depth = valley::depth_at(seed, eye);
+    let (_, side) = valley::gates(seed)[0].offset(eye);
+    let throat = smooth((18. - side) / 14.) * smooth((18. - depth.abs()) / 12.);
+    let bank = stone * (0.15 + 0.23 * smooth((depth + 5.) / 18.));
+    smooth(rim / SPAN) * bank.max(0.62 * throat)
+}
+
+// Cool spray stays in the low waterworks. The hilltops behind them must
+// remain readable in daylight, including from within the stepped maze.
+fn spray(eye: P) -> f32 {
+    smooth((14. - eye.x.abs()) / 6.) * smooth((eye.z - 8.) / 8.) * smooth((56. - eye.z) / 12.)
+}
+
 pub fn update(
     g: Res<Game>,
     time: Res<Time>,
@@ -68,7 +108,7 @@ pub fn update(
     mut lamp: Single<(&mut PointLight, &mut Transform), With<Lantern>>,
     mut ambient: ResMut<AmbientLight>,
     mut sky: ResMut<ClearColor>,
-    mut fog: Single<&mut DistanceFog>,
+    fog: Single<(&mut DistanceFog, &Transform), (With<Camera3d>, Without<Lantern>)>,
     mut materials: ResMut<Assets<Surface>>,
     assets: Res<AssetServer>,
     mut modified: Local<[Option<std::time::SystemTime>; 3]>,
@@ -109,16 +149,21 @@ pub fn update(
     // The same 30 Hz source drives cloth, grass, wheel, water and spatial audio.
     // Keep the simulation and render clocks aligned across reconnects.
     let clock = g.view.tick as f32 / HZ as f32;
-    for (_, surface) in materials.iter_mut() {
-        surface.extension.world_seconds = clock;
-        surface.extension.front = super::sky::front(clock);
+    // Assets::iter_mut marks every yielded material modified. Only upload
+    // fresh wind and cloud uniforms when the server advances or a new
+    // material arrives, even if several frames show the same tick.
+    let front = super::sky::front(clock);
+    if materials
+        .iter()
+        .any(|(_, s)| s.extension.world_seconds != clock || s.extension.front != front)
+    {
+        for (_, surface) in materials.iter_mut() {
+            surface.extension.world_seconds = clock;
+            surface.extension.front = front;
+        }
     }
     let l = &state.look;
     let clock = g.view.clock as f32;
-    let smooth = |v: f32| {
-        let x = v.clamp(0., 1.);
-        x * x * (3. - 2. * x)
-    };
     let dusk = smooth((clock - DUSK as f32 + 1800.) / 1800.);
     let dark = smooth((clock - DUSK as f32) / ((NIGHT - DUSK) as f32))
         * (1. - smooth((clock - DAY as f32 + 1200.) / 1200.));
@@ -130,12 +175,13 @@ pub fn update(
     ambient.color = blend([177, 201, 255], [186, 155, 231], [130, 154, 227]);
     ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
-    fog.color = blend([172, 204, 219], [229, 167, 149], [50, 62, 99]);
-    let eye = p(g.eye.x, -g.eye.z);
-    let depth = valley::depth(eye);
-    let within = smooth((118. - eye.x.abs()) / 28.);
-    let shadow = within * smooth((depth + 14.) / 19.);
-    let interior = within * smooth((depth - 2.) / 11.);
+    let (mut fog, camera) = fog.into_inner();
+    fog.color = blend([180, 202, 215], [235, 176, 142], [50, 62, 99]);
+    let eye = p(camera.translation.x, -camera.translation.z);
+    let clearance = camera.translation.y - region::height(g.map.seed, eye.x, eye.z);
+    let low = 1. - smooth((clearance - 8.) / 20.);
+    let interior = spray(eye) * low;
+    let shadow = interior.max(enclosure(g.map.seed, eye) * low);
     let mix_color =
         |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
     fog.color = mix_color(
@@ -146,12 +192,11 @@ pub fn update(
     sun.color = mix_color(sun.color, Color::srgb_u8(175, 203, 196), shadow * 0.76);
     sun.illuminance *= 1. - 0.44 * shadow;
     ambient.brightness *= 1. + 0.21 * interior;
+    // At the default daylight setting exp(-(density * distance)^2)
+    // keeps 92% of open-air contrast at 150 m and 49% at 430 m.
+    let high = smooth((clearance - 14.) / 160.);
     fog.falloff = FogFalloff::ExponentialSquared {
-        density: if g.mode == "photo-basin" {
-            0.00051
-        } else {
-            l.haze * 0.82 + dark * 0.011 + interior * (0.006 + 0.013 * smooth((eye.z + 40.) / 55.))
-        },
+        density: l.haze * (0.63 - 0.465 * high) + dark * 0.0045 + interior * 0.019,
     };
     let (light, tr) = &mut *lamp;
     tr.translation = g.eye + v(0.14, -0.26, 0.);
@@ -168,6 +213,35 @@ pub fn update(
             bulb.intensity = 265000. * (dark + amber * 0.76) + 215000. * drive.abs();
         } else {
             bulb.intensity = 83000. * (dark + amber * 0.4);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spray_does_not_follow_the_player_onto_the_hills() {
+        assert_eq!(spray(p(0., 21.)), 1.);
+        for pos in [p(-14., 21.), p(14., 21.), p(0., 8.), p(0., 56.)] {
+            assert_eq!(spray(pos), 0.);
+        }
+    }
+
+    #[test]
+    fn survey_shade_blends_at_the_mouth_and_across_each_row() {
+        use valley::grid::{NORTH, ROWS, SOUTH, SPAN};
+        for seed in 0..valley::PAGES as u64 {
+            let gate = valley::gates(seed)[0].center;
+            assert_eq!(enclosure(seed, START), 0.);
+            assert_eq!(enclosure(seed, p(gate.x, NORTH)), 0.);
+            for row in 0..=ROWS {
+                let z = SOUTH + row as f32 * SPAN;
+                let a = enclosure(seed, p(gate.x, z - 0.01));
+                let b = enclosure(seed, p(gate.x, z + 0.01));
+                assert!((a - b).abs() < 0.01, "seed {seed}, z={z}");
+            }
         }
     }
 }

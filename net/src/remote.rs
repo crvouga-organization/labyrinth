@@ -130,6 +130,108 @@ fn saved(
     resume(root, uri, profile, None, join)
 }
 
+fn ticket_key(uri: &Uri, profile: &str) -> Result<blake3::Hash> {
+    Ok(blake3::hash(
+        format!(
+            "wss://{}:{}{}\n{profile}",
+            uri.host().ok_or(USAGE)?.to_ascii_lowercase(),
+            uri.port_u16().unwrap_or(443),
+            uri.path(),
+        )
+        .as_bytes(),
+    ))
+}
+
+fn private_len(path: &Path) -> Result<Option<u64>> {
+    match path.symlink_metadata() {
+        Ok(meta) => {
+            if !meta.is_file() {
+                return Err("remote ticket is not a valid private file".into());
+            }
+            #[cfg(unix)]
+            if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o077 != 0 {
+                return Err("remote ticket must be readable only by its owner (chmod 600)".into());
+            }
+            Ok(Some(meta.len()))
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn private_writer() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+// Keep this file in place. Renaming or unlinking an active lock would let a
+// competing join lock a different file. The OS releases the lock on exit.
+fn reserve(path: &Path) -> Result<fs::File> {
+    let lease = path.with_extension("lease");
+    private_len(&lease)?;
+    let file = private_writer().create(true).truncate(false).open(lease)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(fs::TryLockError::WouldBlock) => Err("a join for this seat is in progress".into()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn ticket(path: &Path, key: &blake3::Hash) -> Result<u128> {
+    let bytes: [u8; 48] = fs::read(path)?
+        .try_into()
+        .map_err(|_| "incomplete remote ticket")?;
+    let token = u128::from_le_bytes(bytes[32..].try_into()?);
+    if bytes[..32] != key.as_bytes()[..] || token == 0 {
+        return Err("invalid ticket for this remote room and profile".into());
+    }
+    Ok(token)
+}
+
+fn publish(pending: &Path, path: &Path) -> Result<()> {
+    if private_len(path)?.is_some() {
+        return Err("another client already saved a seat".into());
+    }
+    fs::rename(pending, path)?;
+    #[cfg(unix)]
+    fs::File::open(path.parent().ok_or("missing ticket directory")?)?.sync_all()?;
+    Ok(())
+}
+
+fn recover(path: &Path, pending: &Path, key: &blake3::Hash) -> Result<Option<u128>> {
+    match private_len(path)? {
+        Some(48) => return ticket(path, key).map(Some),
+        Some(_) => return Err("incomplete remote ticket".into()),
+        None => {}
+    }
+    match private_len(pending)? {
+        None => {}
+        Some(0) => fs::remove_file(pending)?,
+        Some(1..48) => {
+            // A torn write is not a usable ticket. Keep the original bytes
+            // private without letting a future failed attempt overwrite them.
+            let mut n = 1;
+            let mut backup = path.with_extension("partial");
+            while private_len(&backup)?.is_some() {
+                backup = path.with_extension(format!("partial.{n}"));
+                n += 1;
+            }
+            fs::rename(pending, backup)?;
+        }
+        Some(48) => {
+            // Complete a durable write that was interrupted before rename.
+            let token = ticket(pending, key)?;
+            publish(pending, path)?;
+            return Ok(Some(token));
+        }
+        Some(_) => return Err("invalid pending remote ticket".into()),
+    }
+    Ok(None)
+}
+
 fn resume(
     root: &Path,
     uri: &Uri,
@@ -147,75 +249,43 @@ fn resume(
     if std::os::unix::fs::PermissionsExt::mode(&dir.metadata()?.permissions()) & 0o077 != 0 {
         return Err("make .local/remote private (chmod 700) before reconnecting".into());
     }
-    let key = blake3::hash(
-        format!(
-            "wss://{}:{}{}\n{profile}",
-            uri.host().ok_or(USAGE)?.to_ascii_lowercase(),
-            uri.port_u16().unwrap_or(443),
-            uri.path(),
-        )
-        .as_bytes(),
-    );
+    let key = ticket_key(uri, profile)?;
     let path = dir.join(format!("{}.ticket", key.to_hex()));
-    match path.symlink_metadata() {
-        Ok(meta) => {
-            if !meta.is_file() || meta.len() != 48 {
-                return Err("remote ticket is not a valid private file".into());
-            }
-            #[cfg(unix)]
-            if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o077 != 0 {
-                return Err("remote ticket must be readable only by its owner (chmod 600)".into());
-            }
-            let bytes: [u8; 48] = fs::read(&path)?
-                .try_into()
-                .map_err(|_| "incomplete remote ticket")?;
-            let token = u128::from_le_bytes(bytes[32..].try_into()?);
-            if bytes[..32] != key.as_bytes()[..] || token == 0 {
-                return Err("invalid ticket for this remote room and profile".into());
-            }
-            if import.is_some_and(|other| other != token) {
-                return Err("this device already has a different seat in this room".into());
-            }
-            let peer = join(token)?;
-            if peer.token != token {
-                return Err("room did not return the saved seat".into());
-            }
-            return Ok(peer);
+    let pending = path.with_extension("pending");
+    let _lease = reserve(&path)?;
+    if let Some(token) = recover(&path, &pending, &key)? {
+        if import.is_some_and(|other| other != token) {
+            return Err("this device already has a different seat in this room".into());
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => {}
-        Err(e) => return Err(e.into()),
+        let peer = join(token)?;
+        if peer.token != token {
+            return Err("room did not return the saved seat".into());
+        }
+        return Ok(peer);
     }
 
-    // Reserve the first join before requesting a new seat. A second client
-    // must never replace its sibling's return ticket.
-    let pending = path.with_extension("pending");
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&pending).map_err(|e| match e.kind() {
-        ErrorKind::AlreadyExists => {
-            "remote join in progress or interrupted, inspect .local/remote before retrying".into()
+    // Check write access before allocating a seat. Preserve any bytes written
+    // if sync or publication fails, so the next attempt can recover them.
+    let mut file = private_writer().create_new(true).open(&pending)?;
+    let peer = match join(import.unwrap_or_default()) {
+        Ok(peer) => peer,
+        Err(e) => {
+            drop(file);
+            fs::remove_file(pending)?;
+            return Err(e);
         }
-        _ => wire::Error::from(e),
-    })?;
-    let result = (|| {
-        if path.try_exists()? {
-            return Err("another client claimed this seat, retry after it leaves".into());
-        }
-        let peer = join(import.unwrap_or_default())?;
-        if import.is_some_and(|token| token != peer.token) {
-            return Err("room did not return the imported seat".into());
-        }
-        file.write_all(key.as_bytes())?;
-        file.write_all(&peer.token.to_le_bytes())?;
-        file.sync_all()?;
+    };
+    if peer.token == 0 || import.is_some_and(|v| v != peer.token) {
         drop(file);
-        fs::rename(&pending, &path)?;
-        Ok(peer)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(pending);
+        fs::remove_file(pending)?;
+        return Err("room did not return the requested seat".into());
     }
-    result
+    let mut bytes = [0; 48];
+    bytes[..32].copy_from_slice(key.as_bytes());
+    bytes[32..].copy_from_slice(&peer.token.to_le_bytes());
+    file.write_all(&bytes)?;
+    file.sync_all()?;
+    drop(file);
+    publish(&pending, &path)?;
+    Ok(peer)
 }

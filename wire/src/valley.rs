@@ -1,35 +1,24 @@
-//! Shared immutable wall survey. Metres, positive z north. A world seed
-//! selects an offline page. No path, prize or quest order is in the data.
+//! Immutable blocks, openings and street survey. Every coordinate is in
+//! world metres. Sensors, contact, sound and foliage read the same page.
 use crate::{Block, P, p, region::Tile};
 use std::sync::OnceLock;
+pub mod grid;
+use grid::*;
 
 pub const LIFT: f32 = 5.;
 pub const PAGES: usize = 32;
-pub const DRIVES: usize = PORTALS.len();
+pub const DRIVES: usize = 1;
 pub type Lifts = [f32; DRIVES];
 pub const fn rises_in_daylight(_i: usize) -> bool {
     true
 }
-pub fn gates(_seed: u64) -> [Portal; DRIVES] {
-    PORTALS
-}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Portal {
     pub center: P,
     pub outward: P,
     pub half_width: f32,
     pub base: f32,
-}
-/// A single defended cut just uphill of the last houses.
-pub const PORTALS: [Portal; 1] = [Portal {
-    center: p(0., -24. - crate::COUNTRY),
-    outward: p(0., 1.),
-    half_width: 2.,
-    base: 0.,
-}];
-/// Signed distance along the road axis, positive towards the hollow.
-pub fn depth(pos: P) -> f32 {
-    pos.z - PORTALS[0].center.z
 }
 impl Portal {
     pub fn offset(self, pos: P) -> (f32, f32) {
@@ -46,41 +35,96 @@ impl Portal {
             .max(0.)
     }
 }
-static SURVEYS: OnceLock<Vec<Vec<Block>>> = OnceLock::new();
-pub fn walls(seed: u64) -> &'static [Block] {
-    &SURVEYS.get_or_init(|| {
-        let bundled = include_bytes!("../../content/current/valley.pack");
-        let bytes = crate::content::read("valley", bundled, b"MILLv003", 64_000)
-            .expect("validate island survey");
+
+struct Survey {
+    gate: Portal,
+    divide: f32,
+    trail: [f32; SAMPLES],
+    bays: [u8; BAYS],
+    walls: Vec<Block>,
+}
+
+fn page(seed: u64) -> &'static Survey {
+    static SITES: OnceLock<[Survey; PAGES]> = OnceLock::new();
+    let sites = SITES.get_or_init(|| {
+        static BUNDLED: &[u8] = include_bytes!("../../content/current/valley.pack");
+        let bytes = crate::content::read("valley", BUNDLED, FORMAT, 700_000)
+            .expect("validate hillside masonry");
         assert_eq!(
             bytes.as_ref(),
-            &bundled[8..bundled.len() - 32],
+            &BUNDLED[8..BUNDLED.len() - 32],
             "island collision release differs from the connected build"
         );
-        let mut data = bytes.chunks_exact(2);
-        let mut read = || i16::from_le_bytes(data.next().unwrap().try_into().unwrap());
-        let result = (0..PAGES)
-            .map(|_| {
-                let n = read();
-                assert!((1..=190).contains(&n));
-                (0..n)
-                    .map(|_| {
-                        let a = p(read() as f32, read() as f32);
-                        let b = p(read() as f32, read() as f32);
-                        let top = read() as f32;
-                        assert!(a.x < b.x && a.z < b.z && (24. ..=110.).contains(&top));
-                        Block {
-                            center: (a + b) * 0.5,
-                            half: (b - a) * 0.5,
-                            top,
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
-        assert!(data.next().is_none() && data.remainder().is_empty());
-        result
-    })[(seed % PAGES as u64) as usize]
+        let mut data = bytes.as_ref();
+        fn word(data: &mut &[u8]) -> i16 {
+            let (head, rest) = data.split_first_chunk::<2>().expect("incomplete plan");
+            *data = rest;
+            i16::from_le_bytes(*head)
+        }
+        let surveys = std::array::from_fn(|_| {
+            let read = |data: &mut &[u8]| f32::from(word(data)) * 0.01;
+            let n = word(&mut data) as usize;
+            assert!((1..=MAX_RUNS).contains(&n));
+            let gate = Portal {
+                center: p(read(&mut data), read(&mut data)),
+                outward: p(0., 1.),
+                half_width: 2.,
+                base: read(&mut data),
+            };
+            let divide = read(&mut data);
+            let trail = std::array::from_fn(|_| read(&mut data));
+            let (plan, tail) = data.split_first_chunk::<BAYS>().expect("incomplete works");
+            data = tail;
+            let walls = (0..n)
+                .map(|_| {
+                    let a = p(read(&mut data), read(&mut data));
+                    let b = p(read(&mut data), read(&mut data));
+                    let top = read(&mut data);
+                    assert!(a.x < b.x && a.z < b.z && top.is_finite());
+                    Block {
+                        center: (a + b) * 0.5,
+                        half: (b - a) * 0.5,
+                        top,
+                    }
+                })
+                .collect();
+            Survey {
+                gate,
+                divide,
+                trail,
+                bays: *plan,
+                walls,
+            }
+        });
+        assert!(data.is_empty());
+        surveys
+    });
+    &sites[(seed % PAGES as u64) as usize]
+}
+
+pub fn gates(seed: u64) -> [Portal; DRIVES] {
+    [page(seed).gate]
+}
+pub fn divide(seed: u64) -> f32 {
+    page(seed).divide
+}
+pub fn depth_at(seed: u64, q: P) -> f32 {
+    q.z - page(seed).gate.center.z
+}
+pub fn path(seed: u64, z: f32) -> f32 {
+    let u = ((z - crate::region::MILL_END) * 0.5).clamp(0., (SAMPLES - 1) as f32);
+    let i = (u as usize).min(SAMPLES - 2);
+    let road = &page(seed).trail;
+    road[i] + (u - i as f32) * (road[i + 1] - road[i])
+}
+pub fn bays(seed: u64) -> &'static [u8; BAYS] {
+    &page(seed).bays
+}
+pub fn works(seed: u64, q: P) -> bool {
+    grid::inside_yard(q) || index(q).is_some_and(|i| bays(seed)[i] & ACTIVE != 0)
+}
+pub fn walls(seed: u64) -> &'static [Block] {
+    &page(seed).walls
 }
 pub fn local_walls(seed: u64, cell: Tile) -> impl Iterator<Item = &'static Block> {
     let centre = crate::region::corner(cell) + p(16., 16.);
@@ -96,7 +140,11 @@ fn hits(mid: P, half: P, center: P, radius: P) -> bool {
 }
 
 pub fn blocked(seed: u64, a: P, b: P, doors: Lifts, height: f32) -> bool {
-    if depth(a).max(depth(b)) < -4. {
+    if a.z.max(b.z) < grid::SOUTH - 3.
+        || a.z.min(b.z) > grid::NORTH + 3.
+        || a.x.min(b.x) > grid::EAST + 3.
+        || a.x.max(b.x) < grid::WEST - 3.
+    {
         return false;
     }
     let mid = (a + b) * 0.5;
@@ -111,7 +159,7 @@ pub fn blocked(seed: u64, a: P, b: P, doors: Lifts, height: f32) -> bool {
     }) || {
         // The northern waterworks has its own detailed footprint. No
         // perimeter stone inside this cutout, even at the overlapping joints.
-        let yard = |q: P| q.x.abs() < 96. && (-1. ..68.).contains(&q.z);
+        let yard = |q: P| q.x.abs() < 14. && (0. ..54.).contains(&q.z);
         !(yard(a) && yard(b))
             && walls(seed)
                 .iter()
@@ -119,6 +167,6 @@ pub fn blocked(seed: u64, a: P, b: P, doors: Lifts, height: f32) -> bool {
     }
 }
 
-pub fn passage_distance(_seed: u64, pos: P) -> f32 {
-    PORTALS[0].path(pos)
+pub fn passage_distance(seed: u64, pos: P) -> f32 {
+    page(seed).gate.path(pos)
 }

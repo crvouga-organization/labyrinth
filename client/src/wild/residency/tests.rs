@@ -1,0 +1,204 @@
+use super::*;
+
+fn resident(n: usize) -> Resident {
+    Resident {
+        unique_bytes: n,
+        batches: vec![Draw {
+            geometry: Geometry {
+                mesh: Handle::default(),
+                bounds: Aabb::from_min_max(Vec3::ZERO, Vec3::ONE),
+            },
+            pose: Transform::IDENTITY,
+            crown: false,
+        }],
+        instances: 0,
+    }
+}
+
+#[test]
+fn full_frames_delay_upload_and_publication_without_rebuilding_or_dropping_the_old_patch() {
+    let origin = sheet_origin(region::key(country::OAK));
+    let incoming = stands::prepare(7, origin, Patch::Ground, 0);
+    assert_eq!(incoming.parts.len(), 1);
+    let byte_cost = incoming.parts[0].bytes;
+    let mut flight = Flight {
+        request: ((origin, Layer::Land), Patch::Ground),
+        job: None,
+        incoming,
+        assets: Resident::default(),
+    };
+    let mut meshes = Assets::<Mesh>::default();
+    let mut bank = Bank::default();
+    let mut full = Frame {
+        bytes: FRAME_BYTES - 1,
+        draws: 0,
+    };
+    assert!(!flight.ready(&mut meshes, &mut bank, &mut full, 1));
+    assert!(meshes.is_empty());
+    let mut crowded = Frame {
+        bytes: 0,
+        draws: FRAME_DRAWS - 1,
+    };
+    assert!(!flight.ready(&mut meshes, &mut bank, &mut crowded, 1));
+    assert_eq!(crowded.bytes, byte_cost);
+    assert_eq!(meshes.len(), 1);
+    let mut free = Frame::default();
+    assert!(flight.ready(&mut meshes, &mut bank, &mut free, 1));
+    assert_eq!((free.bytes, free.draws), (0, 2));
+    assert_eq!(meshes.len(), 1);
+    assert_eq!(flight.assets.unique_bytes, byte_cost);
+}
+
+#[test]
+fn an_immediate_return_cancels_an_upgrade_and_a_new_seed_drops_its_old_handles() {
+    let seed = 7;
+    let center = region::key(country::OAK);
+    let cell = (center, Layer::Plants);
+    let old = Patch::Growth(2);
+    let mut wood = Wood {
+        center: Some((seed, center)),
+        ..Wood::default()
+    };
+    wood.tiles.insert(
+        cell,
+        Visible {
+            patch: old,
+            assets: resident(8),
+            entities: vec![],
+        },
+    );
+    wood.flights.push(Flight {
+        request: (cell, Patch::Growth(1)),
+        job: None,
+        incoming: Stand::default(),
+        assets: resident(4),
+    });
+    let mut world = World::new();
+    wood.move_to(&mut world.commands(), country::OAK, seed);
+    assert!(wood.flights.is_empty());
+    assert!(wood.retiring.is_empty());
+    assert!(!wood.pending.iter().any(|r| r.0 == cell));
+    assert_eq!(wood.tiles[&cell].assets.unique_bytes, 8);
+    wood.recent.insert((cell, Patch::Growth(0)), resident(2));
+    wood.bank.known = 1;
+    wood.move_to(&mut world.commands(), country::OAK, seed + 1);
+    assert_eq!(wood.bank.known, 0);
+    assert_eq!(wood.recent.bytes, 0);
+    assert!(wood.tiles.is_empty());
+    assert!(wood.pending.contains(&(cell, old)));
+}
+
+#[test]
+fn returning_over_a_seam_reuses_the_exact_lod_and_keeps_two_independent_bounds() {
+    let center = (-2, -7);
+    let near = ((center, Layer::Plants), Patch::Growth(2));
+    let other = ((center, Layer::Plants), Patch::Growth(1));
+    let mut cache = Recent::default();
+    cache.insert(near, resident(CACHE_BYTES - 1));
+    assert!(cache.take(other).is_none());
+    assert_eq!(cache.take(near).unwrap().unique_bytes, CACHE_BYTES - 1);
+    assert_eq!(cache.bytes, 0);
+    assert_eq!(cache.hits, 1);
+    cache.insert(near, resident(CACHE_BYTES - 1));
+    cache.insert(other, resident(2));
+    assert!(cache.take(near).is_none());
+    assert_eq!(cache.bytes, 2);
+    // A forest of cheap shared placements still has a finite tile cap.
+    for x in 0..=CACHE_SLOTS {
+        cache.insert(
+            (((x as i32, 0), Layer::Plants), Patch::Growth(0)),
+            resident(0),
+        );
+    }
+    assert_eq!(cache.entries.len(), CACHE_SLOTS);
+    assert_eq!(cache.bytes, 0);
+    assert!(cache.take(other).is_none());
+}
+
+#[test]
+fn near_ground_and_stability_on_both_sides_of_signed_boundaries() {
+    let eye = (-2, -13);
+    let underfoot = (((-3, -15), Layer::Land), Patch::Ground);
+    let plants = ((eye, Layer::Plants), Patch::Growth(2));
+    assert!(priority(underfoot, eye) < priority(plants, eye));
+    for dx in [-4.99, 0., region::SIZE + 4.99] {
+        assert!(owns(region::corner(eye) + p(dx, 1.), eye));
+    }
+    assert!(!owns(region::corner(eye) - p(5.1, 1.), eye));
+}
+
+#[test]
+fn a_cold_and_repeated_stand_share_one_mesh_per_shape_and_quality() {
+    let seed = 0x3d_9a_b4_11_75;
+    let origin = region::key(wire::haven::site(seed).forest);
+    let mut patches = Vec::new();
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let at = (origin.0 + i, origin.1 + j);
+            patches.push((region::trees(seed, at).len(), at));
+        }
+    }
+    // Exercise the densest stand in the first unseen survey.
+    let (num, tile) = patches.into_iter().max().unwrap();
+    assert!(num > 1);
+    let trees = region::trees(seed, tile);
+    let cold = || stands::prepare(seed, tile, Patch::Growth(0), 0);
+    let mut first = cold();
+    let mut delayed = cold();
+    let mut bank = Bank::default();
+    let mut meshes = Assets::<Mesh>::default();
+    let mut a = Resident::default();
+    let mut frame = Frame::default();
+    assert!(frame.upload(&mut meshes, &mut bank, &mut first, &mut a));
+    assert!(frame.bytes > 0 && frame.bytes <= FRAME_BYTES);
+    assert_eq!(a.batches.len(), num);
+    assert!(a.instances > 0);
+    for tree in &trees {
+        let root = v(
+            tree.pos.x,
+            region::height(seed, tree.pos.x, tree.pos.z),
+            -tree.pos.z,
+        );
+        if tree.radius() <= tree.height * 0.04 {
+            assert!(a.batches.iter().any(|d| d.pose.translation == root && d.pose.scale==Vec3::splat(tree.height)));
+        }
+    }
+    let mut b = Resident::default();
+    let mut next = Frame::default();
+    assert!(next.upload(&mut meshes, &mut bank, &mut delayed, &mut b));
+    assert_eq!(next.bytes, b.unique_bytes);
+    assert_eq!(b.instances, a.instances);
+    for (a, b) in a.batches.iter().zip(&b.batches) {
+        if a.pose != Transform::IDENTITY {
+            assert_eq!(a.geometry.mesh.id(), b.geometry.mesh.id());
+            assert_eq!(a.pose, b.pose);
+        }
+    }
+    let warm = stands::prepare(seed, tile, Patch::Growth(0), bank.known);
+    assert_eq!(warm.stems.len(), a.instances);
+    assert!(
+        warm.parts
+            .iter()
+            .all(|p| !matches!(p.kind, Kind::Shared(_)))
+    );
+}
+
+#[test]
+fn established_lod_payloads_never_need_a_single_unbounded_upload() {
+    for seed in [7, 0x0635_42d4_9b31] {
+        let forest = region::key(wire::haven::site(seed).forest);
+        let held = region::key(country::OAK);
+        for tile in [held, forest, (-1, -8)] {
+            for level in 0..=2 {
+                let stand = stands::prepare(seed, tile, Patch::Growth(level), 0);
+                for part in &stand.parts {
+                    assert!(
+                        part.bytes <= FRAME_BYTES,
+                        "seed {seed} tile {tile:?} level {level} uses {} bytes",
+                        part.bytes
+                    );
+                }
+            }
+        }
+    }
+}

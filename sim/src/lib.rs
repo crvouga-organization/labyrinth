@@ -95,7 +95,7 @@ impl Expedition {
             ..Default::default()
         };
         Self {
-            village: domain::village::Village::default(),
+            village: domain::village::Village::new(map.seed),
             flock: domain::flock::Flock::new(map.seed),
             version: VERSION,
             map,
@@ -144,6 +144,12 @@ impl Expedition {
         self.bodies.place(i, pl.body.pos, false);
         self.release_hands(i);
     }
+    /// Transfer a paused single-player pre-roll to its first local socket.
+    /// No tick intervenes. A real socket departure always calls leave().
+    pub fn into_fixture(mut self) -> Self {
+        for pl in &mut self.view.players { pl.online=false; }
+        self
+    }
     pub fn checkpoint(&self) -> Vec<u8> {
         // serialize() walks the whole terrain twice to pre-compute its size.
         // Grow on demand instead, retaining identical checkpoint bytes.
@@ -155,10 +161,19 @@ impl Expedition {
                 &domain::village::LegacyVillage::from(&self.village),
             )
             .expect("legacy residents");
+        } else if self.version < 9 {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::village::InlandVillage::from(&self.village),
+            )
+            .expect("inland residents");
         } else {
             bincode::serialize_into(&mut bytes, &self.village).expect("residents");
         }
-        if self.version >= 4 {
+        if (4..9).contains(&self.version) {
+            bincode::serialize_into(&mut bytes, &domain::flock::LegacyFlock::from(&self.flock))
+                .expect("legacy flock");
+        } else if self.version >= 9 {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
         if self.version >= 6 {
@@ -174,19 +189,26 @@ impl Expedition {
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
         game.bodies.resume(game.map.seed);
         match game.version {
-            1 => (),
+            1 => game.village = domain::village::Village::new(game.map.seed),
             2..=4 => {
                 game.village =
                     bincode::deserialize_from::<_, domain::village::LegacyVillage>(&mut reader)?
-                        .into()
+                        .settle(game.map.seed)
             }
-            5..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            5..=8 => {
+                game.village =
+                    bincode::deserialize_from::<_, domain::village::InlandVillage>(&mut reader)?
+                        .settle(game.map.seed)
+            }
+            9..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         // Initial v4 builds ended exactly after the legacy residents. Reject
         // partial flock payloads and all short v5 saves.
         let early_four = game.version == 4 && reader.position() == bytes.len() as u64;
-        game.flock = if game.version >= 4 && !early_four {
+        game.flock = if (4..9).contains(&game.version) && !early_four {
+            bincode::deserialize_from::<_, domain::flock::LegacyFlock>(&mut reader)?.into()
+        } else if game.version >= 9 {
             bincode::deserialize_from(&mut reader)?
         } else {
             domain::flock::Flock::new(game.map.seed)
@@ -241,7 +263,7 @@ impl Expedition {
         let old_village = self.map.refuge.z > -1.;
         self.map = layout(self.map.seed, self.rules);
         if relocate {
-            self.village = domain::village::Village::default();
+            self.village = domain::village::Village::new(self.map.seed);
         }
         self.bodies = World::new(
             &self.map,
@@ -383,7 +405,14 @@ impl Expedition {
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
         self.survival();
         self.resolve_cargo();
-        self.village.step(&self.map, &self.view, calls);
+        for delivery in self.village.step(&self.map, &self.view, calls) {
+            if delivery.spill_g > 0 {
+                self.flock.spill(delivery.at, delivery.spill_g);
+            }
+        }
+        if let Some(id) = self.village.claimant(&self.map, &self.view) {
+            self.view.cargo.grip = harbor::Grip::Resident(id);
+        }
         let field = haven::site(self.map.seed).farm;
         if self
             .village
@@ -450,7 +479,9 @@ mod migration {
             game.step([None; MAX]);
         }
         let full = game.checkpoint();
-        let len = full.len() - bincode::serialized_size(&game.flock).unwrap() as usize;
+        let len = full.len()
+            - bincode::serialized_size(&domain::flock::LegacyFlock::from(&game.flock)).unwrap()
+                as usize;
         for bytes in [&full[..len], &full[..]] {
             let restored = Expedition::restore(bytes).unwrap();
             assert_eq!(
@@ -515,8 +546,15 @@ mod migration {
             old.view.players[0].body.pos,
             current.view.players[0].body.pos
         );
-        current.step([None; MAX]);
-        assert_eq!(current.residents()[0].job, Job::Greet);
+        // A household's door and workday vary by survey. Save a real
+        // conversation in progress instead of requiring a greeter at spawn.
+        for _ in 0..30 * HZ {
+            current.step([None; MAX]);
+            if current.residents().iter().any(|r| r.job == Job::Greet) {
+                break;
+            }
+        }
+        assert!(current.residents().iter().any(|r| r.job == Job::Greet));
         let mut resumed = Expedition::restore(&current.checkpoint()).unwrap();
         for _ in 0..70 {
             current.step([None; MAX]);

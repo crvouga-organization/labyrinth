@@ -1,43 +1,194 @@
 use super::*;
+use wire::{P, START, haven, p, terrain};
+
+fn nearest(q: P) -> usize {
+    let col = ((q.x - basin::WEST) / region::STEP).round() as usize;
+    let row = ((q.z - basin::SOUTH) / region::STEP).round() as usize;
+    row * WIDTH + col
+}
+
+// A dry, two-way walk on actual triangle edges. Refine each step in the
+// settlement to the half-metre surface. This measures the land before
+// buildings, trunks, the local pond bed and dynamic obstructions.
+fn connected(vertices: &[Vertex]) -> Vec<bool> {
+    let start = nearest(START);
+    let mut seen = vec![false; vertices.len()];
+    seen[start] = true;
+    let mut walk = vec![start];
+    while let Some(i) = walk.pop() {
+        let h = vertices[i].sample.h;
+        for j in [i - WIDTH, i + WIDTH, i - 1, i + 1] {
+            let other = vertices[j].sample.h;
+            if seen[j] || other <= harbor::SEA || (other - h).abs() > 0.5 * region::STEP {
+                continue;
+            }
+            let a = point(i);
+            let b = point(j);
+            if region::site(a.x, a.z) && region::site(b.x, b.z) {
+                let mut last = h;
+                let n = (region::STEP / terrain::SPACING) as usize;
+                if !(1..=n).all(|k| {
+                    let q = a + (b - a) * (k as f32 / n as f32);
+                    let y = terrain::ground(q.x, q.z);
+                    let rise = (y - last).abs();
+                    last = y;
+                    rise <= 0.5 * terrain::SPACING && y > harbor::SEA
+                }) {
+                    continue;
+                }
+            }
+            seen[j] = true;
+            walk.push(j);
+        }
+    }
+    seen
+}
+
+fn check(seed: u64, vertices: &[Vertex]) {
+    let walk = connected(vertices);
+    let count = walk.iter().filter(|&&b| b).count();
+    let mut dry = 0usize;
+    let mut tidal = 0;
+    let mut bias = 0.;
+    let mut channels = 0;
+    let mut wetter = 0;
+    let mut drier = 0;
+    let mut headland = 0;
+    let mut beach = 0;
+    for (i, v) in vertices.iter().enumerate() {
+        if v.sample.h <= harbor::SEA {
+            assert_eq!((v.damp, v.runoff), (0, 0));
+            continue;
+        }
+        dry += 1;
+        let q = point(i);
+        if walk[i] && q.z < region::MILL_START && q.x.abs() < 80. {
+            headland += usize::from(q.x > harbor::BEACON.x && q.z < harbor::BERTH.z);
+            beach += usize::from(q.x < harbor::BERTH.x && v.sample.h < harbor::SEA + 1.);
+        }
+        tidal += usize::from(v.sample.h < harbor::SEA + 0.75);
+        let delta = v.damp as f32 / 255. - v.sample.climate;
+        bias += delta;
+        wetter += usize::from(delta > 0.04);
+        drier += usize::from(delta < -0.04);
+        channels += usize::from(v.runoff >= 128);
+    }
+    let fraction = count as f32 / dry as f32;
+    let mean = bias / dry as f32;
+    let shore = |x| {
+        let start = nearest(p(x, basin::SOUTH));
+        let i = (start..vertices.len())
+            .step_by(WIDTH)
+            .find(|&i| vertices[i].sample.h > harbor::SEA)
+            .unwrap();
+        point(i).z
+    };
+    let west = (20..=58)
+        .step_by(2)
+        .map(|d| shore(harbor::BERTH.x - d as f32))
+        .sum::<f32>()
+        / 20.;
+    let east = (20..=58)
+        .step_by(2)
+        .map(|d| shore(harbor::BERTH.x + d as f32))
+        .sum::<f32>()
+        / 20.;
+    let depth = approach_depth(|i| vertices[i].sample.h);
+    let mut grade: f32 = 0.;
+    for z in (wire::valley::PORTALS[0].center.z as i32..region::WALL_START as i32).step_by(2) {
+        let x = country::trail(z as f32);
+        for dx in [-4., -2., 0., 2., 4.] {
+            let i = nearest(p(x + dx, z as f32));
+            // Each pair of triangles shares the southwest-northeast diagonal.
+            let sw = vertices[i].sample.h;
+            let ne = vertices[i + WIDTH + 1].sample.h;
+            for j in [i + 1, i + WIDTH] {
+                let h = vertices[j].sample.h;
+                grade = grade.max((sw - h).hypot(ne - h) / region::STEP);
+            }
+        }
+    }
+    let mut spur: f32 = 0.;
+    for x in (country::trail(country::OAK.z) as i32..country::OAK.x as i32).step_by(2) {
+        let i = nearest(p(x as f32, country::OAK.z));
+        spur = spur.max((vertices[i].sample.h - vertices[i + 1].sample.h).abs() / region::STEP);
+    }
+    println!(
+        "seed {seed}: land {} m², reachable {:.2}%, saddle {grade:.3}, spur {spur:.3}, depth {depth:.2}, west {west:.1}, east {east:.1}, tidal {tidal}, headland {headland}, beach {beach}, moisture change {mean:.3}, wetter {wetter}, drier {drier}, channels {channels}",
+        dry * 4,
+        fraction * 100.
+    );
+    assert!(fraction > 0.94, "seed {seed}: {fraction} reachable");
+    assert!(mean.abs() < 0.05 && wetter > 500 && drier > 500 && channels > 100);
+    assert!(
+        tidal > 500 && headland > 50 && beach > 10,
+        "seed {seed}: shore access"
+    );
+    assert!(
+        west - east > 6.,
+        "seed {seed}: lost the lee of the eastern cape"
+    );
+    assert!(grade < 0.4, "seed {seed}: saddle grade {grade}");
+    assert!(spur < 0.5, "seed {seed}: oak grade {spur}");
+    let site = haven::site(seed);
+    for q in [
+        country::OAK,
+        site.farm,
+        site.pond,
+        site.forest,
+        site.plain,
+        p(0., 54.),
+    ] {
+        assert!(walk[nearest(q)], "seed {seed}: no dry access to {q:?}");
+    }
+}
 
 #[test]
-fn bank_keeps_exact_vertex_bits_and_blends_to_ordinary_country() {
-    let bytes = bake(seeds(), |_, _| {});
-    assert_eq!(bytes.len(), 10_116_584);
-    assert_eq!(bytes, bake(seeds(), |_, _| {}));
+fn bank_keeps_exact_vertex_bits_and_all_pages_are_repeatable() {
+    let bytes = bake(seeds(), check);
+    assert_eq!(bytes.len(), 26_293_736);
     let (content, checksum) = bytes.split_at(bytes.len() - 32);
     assert_eq!(checksum, blake3::hash(content).as_bytes());
-    assert!(content.starts_with(b"MILLb002"));
+    assert!(content.starts_with(basin::FORMAT));
     let mut cursor = 8;
     for seed in seeds() {
         assert_eq!(&content[cursor..cursor + 8], &seed.to_le_bytes());
         cursor += 8;
-        let mut bias = 0.;
-        let mut runoff = 0;
-        let mut wetter = 0;
-        let mut drier = 0;
-        for z in (-448..=96).step_by(2) {
-            for x in (-192..=192).step_by(2) {
-                let h = region::source_sample(seed, x as f32, z as f32);
-                assert_eq!(&content[cursor..cursor + 4], &h.to_le_bytes());
-                let climate = country::moisture(seed, x as f32, z as f32);
-                let damp = content[cursor + 4];
-                if x == 192 || x == -192 || z == -448 || z == 96 {
-                    assert_eq!(damp, quantize(climate));
-                }
-                let delta = damp as f32 / 255. - climate;
-                bias += delta;
-                wetter += usize::from(delta > 0.04);
-                drier += usize::from(delta < -0.04);
-                runoff += usize::from(content[cursor + 5] >= 128);
-                cursor += 6;
-            }
+        for i in 0..WIDTH * ROWS {
+            let q = point(i);
+            let h = region::source_sample(seed, q.x, q.z);
+            assert_eq!(&content[cursor..cursor + 4], &h.to_le_bytes());
+            cursor += 6;
         }
-        let mean = bias / (WIDTH * ROWS) as f32;
-        println!(
-            "seed {seed}, mean moisture change {mean:.3}, wetter {wetter}, drier {drier}, channels {runoff}"
-        );
-        assert!(mean.abs() < 0.05 && wetter > 500 && drier > 500 && runoff > 100);
     }
     assert_eq!(cursor, content.len());
+    assert!(bytes == bake(seeds(), |_, _| {}));
+}
+
+#[test]
+fn new_source_surveys_do_not_alias_the_release_pages() {
+    for seed in [
+        2_137_085_957_130_917_256,
+        4_079_313_425_954_814_969,
+        u64::MAX,
+    ] {
+        let page = survey(seed);
+        check(seed, &page);
+        let q = p(160., -220.);
+        let alias = region::source_sample(seed % PAGES as u64, q.x, q.z);
+        assert_ne!(page[nearest(q)].sample.h, alias);
+    }
+}
+
+#[test]
+#[ignore = "extended survey of independent source seeds"]
+fn unseen_islands() {
+    let mut failures = Vec::new();
+    for i in 0..128 {
+        let seed = wire::stream(0x1ced_51a7, i);
+        if std::panic::catch_unwind(|| check(seed, &survey(seed))).is_err() {
+            failures.push(seed);
+        }
+    }
+    assert!(failures.is_empty(), "broken source surveys {failures:?}");
 }

@@ -9,6 +9,7 @@ pub(super) struct Inlet {
     wake: Pan,
     bell: Hit,
     wood: Hit,
+    wood_at: wire::P,
     chain: Hit,
     cargo: Hit,
     lock: Hit,
@@ -28,6 +29,7 @@ impl Inlet {
         }
         if dt > 0 && dt <= HZ as u64 {
             if old.tick < harbor::ARRIVAL && v.tick >= harbor::ARRIVAL {
+                self.wood_at = origin + p(0., harbor::HALF.z);
                 self.wood.strike();
             }
             // A navigation bell rings for everyone, even when the road is empty.
@@ -43,6 +45,7 @@ impl Inlet {
                 }
             }
             if matches!(v.cargo.grip, Grip::Free) && old.cargo.item.moving && !v.cargo.item.moving {
+                self.wood_at = v.cargo.item.pos;
                 self.wood.strike();
             }
         }
@@ -55,9 +58,7 @@ impl Inlet {
                 0.85 * direction.dot(ears.right) / distance.max(1.));
         }
         let cargo = ears.at(v.cargo.item.pos, 5.);
-        self.wood.pan.target = if v.tick < harbor::ARRIVAL + HZ as u64 {
-            self.wake.target
-        } else { cargo };
+        self.wood.pan.target = ears.at(self.wood_at, 7.);
         self.chain.pan.target = cargo;
         self.cargo.pan.target = cargo;
         self.lock.pan.target = ears.at(harbor::cradle(v.tick), 18.);

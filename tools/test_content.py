@@ -48,6 +48,25 @@ class Content(unittest.TestCase):
         rows[2]["checksum"] = "active version"
         self.assertNotEqual(original, key())
 
+    def test_topology_tracks_real_dependencies_and_rejects_cycles(self):
+        specs = {"paths": {"requires": ["town", "rain"]},
+                 "town": {"requires": ["rain"]}, "rain": {}}
+        self.assertEqual(list(content.ordered(specs)), ["rain", "town", "paths"])
+        specs["rain"]["requires"] = ["paths"]
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            content.ordered(specs)
+        del specs["rain"]
+        with self.assertRaisesRegex(ValueError, "town requires missing content domain rain"):
+            content.ordered(specs)
+
+    def test_only_a_change_to_consumed_bytes_invalidates_a_downstream_pack(self):
+        spec = dict(self.houses, requires=["basin"])
+        first = content.key(spec, self.current)
+        (self.current / "basin.json").write_text("updated compiler provenance")
+        self.assertEqual(first, content.key(spec, self.current))
+        (self.current / "basin.pack").write_bytes(b"different river")
+        self.assertNotEqual(first, content.key(spec, self.current))
+
     def test_cache_is_verified_and_never_runs_on_a_hit(self):
         receipt = content.check(self.houses, self.current)
         cache = self.root / "cache"

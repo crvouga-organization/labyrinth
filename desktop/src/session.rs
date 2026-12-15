@@ -207,7 +207,7 @@ impl Game {
                 let addr = room.address()?;
                 #[cfg(test)]
                 let mode = if install.root.join("walk").is_file() {
-                    "walk-fruit-film"
+                    "walk-watch-film"
                 } else {
                     ""
                 };

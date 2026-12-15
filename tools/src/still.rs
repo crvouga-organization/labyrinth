@@ -90,6 +90,10 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
                 player.pos.z >= VILLAGE_Z + 6.0 && forward(player.yaw).x < -0.83
             }
             "cistern" => v.latched && player.pos.z < 33.,
+            "cradle" => v.tick>=wire::harbor::ARRIVAL/2,
+            "carry" => v.cargo.grip.held_by(0) && player.pos.z<33.,
+            "lighthouse" => v.cargo.grip.held_by(0) && player.pos.z<wire::valley::PORTALS[0].center.z+9.,
+            "payoff" => v.won,
             "return" => v.latched && player.pos.z < VILLAGE_Z - 2.,
             _ => return Err("expected entry, overview, market, cloth, crossing, mill, edge, road, valley, oak, overlook, ridge, hollow, field, trail, crest, threshold, inside, bend, yard, cistern or return".into()),
         };
@@ -98,15 +102,16 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
                 "{}",
                 json!({"pose":view,"seed":game.map().seed,"tick":v.tick,"position":player.pos,"yaw":player.yaw,"pitch":v.players[0].pitch})
             );
-            game.leave(0);
             game.fixture_light(if night { NIGHT + 120 } else { 1200 });
-            return Ok(server::Room::fixture(game));
+            return Ok(server::Room::fixture(game.into_fixture()));
         }
         if walk.done() {
             break;
         }
         let mut input = walk.next(v, 0);
         match view {
+            "cradle" => input.pitch=-0.39,
+            "carry" => input.pitch=-0.41,
             "edge" | "field" | "hollow" => input.pitch = 0.19,
             "road" | "ridge" => {
                 input.pitch = 0.035;
@@ -149,8 +154,7 @@ pub(super) fn last_turn(seed: u64) -> Result<()> {
         return Err("full return failed before capture".into());
     }
     let (bytes, index) = samples.pop_front().ok_or("no progress")?;
-    let mut resumed = Expedition::restore(&bytes)?;
-    resumed.leave(0);
+    let resumed = Expedition::restore(&bytes)?.into_fixture();
     let listener = TcpListener::bind("127.0.0.1:0")?;
     println!("{} {index} {}", listener.local_addr()?, resumed.view().tick);
     server::serve(listener, server::Room::fixture(resumed), None)?;

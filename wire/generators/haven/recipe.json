@@ -5,9 +5,10 @@
   "limit": 283336,
   "package": "wire",
   "example": "haven",
+  "requires":["town","basin"],
   "inputs": [
     "wire/examples/haven.rs", "wire/generators/haven/compile.rs", "wire/src/haven.rs",
     "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/region.rs", "wire/src/country.rs",
-    "wire/src/valley.rs", "wire/generators/basin/flow.rs"
+    "wire/src/valley.rs", "wire/src/region/*.rs","wire/generators/basin/flow.rs"
   ]
 }

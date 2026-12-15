@@ -1,25 +1,145 @@
-//! Shared collision and canopy inventory. Each tile is one contiguous run
-//! of stems. Visiting a tile never runs the land-use or spacing models.
+//! One immutable stem run per tile. Rapier reads the millimetre positions
+//! and sizes. The canopy gets the same row's growth history in Tree::seed.
 use crate::{
-    p,
+    P, p,
     region::{self, Tile, Tree},
-    stream,
     valley::PAGES,
 };
 use std::sync::OnceLock;
 
-pub const X: std::ops::Range<i32> = -12..12;
-pub const Z: std::ops::Range<i32> = -22..1;
+pub const X: std::ops::Range<i32> = -14..14;
+pub const Z: std::ops::Range<i32> = -14..5;
 const WIDTH: usize = (X.end - X.start) as usize;
 const CELLS: usize = WIDTH * (Z.end - Z.start) as usize;
 const DIRECTORY: usize = 4 * (CELLS * PAGES + 1);
-const RECORD: usize = 7;
-const BUNDLED: &[u8] = include_bytes!("../../content/current/grove.pack");
+const RECORD: usize = 12;
+static BUNDLED: &[u8] = include_bytes!("../../content/current/grove.pack");
+
+/// Each sector runs counterclockwise in survey x,z, starting at +X.
+/// The same axes are used to sample shelter and grow the supporting limb.
+pub const DIRECTIONS: [P; 8] = {
+    const D: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    [
+        p(1., 0.),
+        p(D, D),
+        p(0., 1.),
+        p(-D, D),
+        p(-1., 0.),
+        p(-D, -D),
+        p(0., -1.),
+        p(D, -D),
+    ]
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Species {
+    Oak,
+    Willow,
+    Birch,
+    Pine,
+}
+
+/// Eight branch patterns, from an open-grown crown to a wind-pruned fan.
+/// The compiler rotates each looking for the closest match to the surviving
+/// buds. Four species and two life stages share 64 normalized silhouettes.
+#[derive(Clone, Copy)]
+pub struct Form {
+    pub species: Species,
+    pub mature: bool,
+    pub branches: [u8; 8],
+    pub sweep: f32,
+}
+
+impl Form {
+    pub const COUNT: u16 = 64;
+
+    pub fn new(key: u16) -> Self {
+        assert!(key < Self::COUNT);
+        let (branches, sweep) = [
+            ([3, 2, 2, 3, 1, 2, 3, 0], 0.08),
+            ([2, 3, 1, 0, 3, 2, 1, 2], 0.12),
+            ([3, 1, 0, 3, 0, 2, 2, 1], 0.21),
+            ([3, 0, 2, 1, 0, 2, 0, 2], 0.36),
+            ([3, 2, 2, 0, 1, 0, 2, 3], 0.52),
+            ([3, 2, 0, 1, 0, 1, 2, 0], 0.63),
+            ([3, 1, 2, 0, 0, 0, 1, 3], 0.81),
+            ([3, 2, 0, 0, 0, 0, 2, 1], 0.96),
+        ][key as usize % 8];
+        Self {
+            species: [Species::Oak, Species::Willow, Species::Birch, Species::Pine]
+                [key as usize / 16],
+            mature: key & 8 != 0,
+            branches,
+            sweep,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crown {
+    pub model: u16,
+    /// Rotation of the model in eighths of a turn towards survey +Z.
+    pub turn: u8,
+    pub years: u8,
+    /// Relative incident light and available water, 0..1.
+    pub light: f32,
+    pub water: f32,
+    /// Residual lean towards the opening, relative to the shared form.
+    pub sweep: f32,
+    /// Pruned, short, full and dominant laterals, in DIRECTIONS order.
+    pub buds: [u8; 8],
+}
+
+impl Crown {
+    pub fn encode(self) -> [u8; 5] {
+        let level = |v: f32| (v.clamp(0., 1.) * 15.).round() as u8;
+        assert!(self.model < Form::COUNT && self.turn < 8);
+        let mut buds = 0u16;
+        for (i, bud) in self.buds.into_iter().enumerate() {
+            assert!(bud <= 3);
+            buds |= (bud as u16) << (2 * i);
+        }
+        let [a, b] = buds.to_le_bytes();
+        [
+            (self.years.clamp(4, 124) / 4) << 3 | self.turn,
+            level(self.light) << 4 | level(self.water),
+            self.model as u8 | (((self.sweep.clamp(0., 1.) * 3.).round() as u8) << 6),
+            a,
+            b,
+        ]
+    }
+
+    /// No second look-up or neighbourhood search when a plant changes detail.
+    pub fn from_seed(seed: u64) -> Self {
+        let [_, _, _, kind, soil, drift, a, b] = seed.to_le_bytes();
+        let buds = u16::from_le_bytes([a, b]);
+        Self {
+            model: (drift & 63) as u16,
+            turn: kind & 7,
+            years: (kind >> 3) * 4,
+            light: (soil >> 4) as f32 / 15.,
+            water: (soil & 15) as f32 / 15.,
+            sweep: (drift >> 6) as f32 / 3.,
+            buds: std::array::from_fn(|i| ((buds >> (2 * i)) & 3) as u8),
+        }
+    }
+
+    /// The seed source and original microsite remain fixed when neighbouring
+    /// plants alter the light or a finer representation adds more leaflets.
+    pub fn identity(seed: u64) -> u64 {
+        seed & 0xff_ffff
+    }
+
+    pub fn page(seed: u64) -> u64 {
+        (Self::identity(seed) >> 8) / CELLS as u64
+    }
+}
 
 fn inventory() -> &'static [u8] {
     static DATA: OnceLock<&[u8]> = OnceLock::new();
     DATA.get_or_init(|| {
-        let data = crate::content::read("grove", BUNDLED, b"MILLg001", 2_000_000)
+        let data = crate::content::read("grove", BUNDLED, b"MILLg002", 2_000_000)
             .expect("validate grove bank");
         let bundled = &BUNDLED[8..BUNDLED.len() - 32];
         assert!(
@@ -38,32 +158,68 @@ fn inventory() -> &'static [u8] {
     })
 }
 
-pub fn trees(seed: u64, cell: Tile) -> Vec<Tree> {
+fn decode(cell: Tile, index: usize, rows: &[u8]) -> Vec<Tree> {
+    const { assert!(CELLS * PAGES <= 65536) };
+    let [lo, hi] = (index as u16).to_le_bytes();
+    let base = region::corner(cell);
+    rows.chunks_exact(RECORD)
+        .map(|r| {
+            let metres = |i: usize| u16::from_le_bytes([r[i], r[i + 1]]) as f32 / 1000.;
+            Tree {
+                pos: base + p(metres(0), metres(2)),
+                height: metres(4),
+                seed: u64::from_le_bytes([r[6], lo, hi, r[7], r[8], r[9], r[10], r[11]]),
+            }
+        })
+        .collect()
+}
+
+fn rows(seed: u64, cell: Tile) -> Option<(usize, &'static [u8])> {
     if !X.contains(&cell.0) || !Z.contains(&cell.1) {
-        return Vec::new();
+        return None;
     }
     let page = seed % PAGES as u64;
     let tile = (cell.1 - Z.start) as usize * WIDTH + (cell.0 - X.start) as usize;
     let (directory, stems) = inventory().split_at(DIRECTORY);
-    let i = 4 * (page as usize * CELLS + tile);
+    let index = page as usize * CELLS + tile;
+    let i = 4 * index;
     let offset =
         |k: usize| u32::from_le_bytes(directory[k..k + 4].try_into().unwrap()) as usize * RECORD;
     let rows = &stems[offset(i)..offset(i + 4)];
-    let base = region::corner(cell);
-    let prefix = stream(stream(page, cell.0 as u64), cell.1 as u64);
-    rows.chunks_exact(RECORD)
-        .map(|r| {
-            let metres = |i: usize| u16::from_le_bytes([r[i], r[i + 1]]) as f32 / 1000.;
-            // The low byte is a dictionary key within a tile. Zero names the old oak.
-            Tree {
-                pos: base + p(metres(0), metres(2)),
-                height: metres(4),
-                seed: if r[6] == 0 {
-                    stream(page, 2711)
-                } else {
-                    stream(prefix, r[6] as u64)
-                },
-            }
-        })
-        .collect()
+    (!rows.is_empty()).then_some((index, rows))
+}
+
+/// Let a streaming pass skip empty tiles without allocating or decoding.
+pub fn occupied(seed: u64, tile: Tile) -> bool {
+    rows(seed, tile).is_some()
+}
+
+pub fn trees(seed: u64, cell: Tile) -> Vec<Tree> {
+    rows(seed, cell).map_or_else(Vec::new, |(index, rows)| decode(cell, index, rows))
+}
+
+#[test]
+fn growth_record_round_trip_at_a_tile_seam() {
+    let crown = Crown {
+        model: 27,
+        turn: 7,
+        years: 56,
+        light: 0.8,
+        water: 1.,
+        sweep: 1.,
+        buds: [0, 2, 1, 3, 3, 0, 2, 0],
+    };
+    let mut row = vec![];
+    for value in [31_999u16, 0, 8_520] {
+        row.extend(value.to_le_bytes());
+    }
+    row.push(28);
+    row.extend(crown.encode());
+    let cell = (X.start, Z.start);
+    let tree = decode(cell, 31 * CELLS, &row)[0];
+    assert_eq!(region::key(tree.pos), cell);
+    assert_eq!(tree.height, 8.52);
+    assert_eq!(Crown::from_seed(tree.seed), crown);
+    assert_eq!(Crown::page(tree.seed), 31);
+    assert_eq!(Crown::identity(tree.seed), 31 * CELLS as u64 * 256 + 28);
 }

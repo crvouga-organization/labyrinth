@@ -1,7 +1,7 @@
 #import bevy_pbr::{
     forward_io::{Vertex, VertexOutput},
     mesh_functions,
-
+    skinning,
     view_transformations::position_world_to_clip,
 }
 
@@ -12,10 +12,20 @@
 @vertex
 fn vertex(v: Vertex) -> VertexOutput {
     var out: VertexOutput;
+#ifdef SKINNED
+    // The skeleton already carries the world transform. Apply it once to
+    // both the silhouette and its lighting, as in Bevy's mesh vertex pass.
+    let model = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
+    var normal = skinning::skin_normals(model, v.normal);
+#else
     let model = mesh_functions::get_world_from_local(v.instance_index);
-    var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     var normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
+#endif
+    var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     out.color = v.color;
+#ifdef VERTEX_UVS_A
+    out.uv = v.uv;
+#endif
     if (v.color.a > 1.9) {
         // Travelling swells. The near shore loses energy at the shingle.
         let a = dot(pos.xz,vec2(0.37,1.184)) + 2.31*world_seconds;

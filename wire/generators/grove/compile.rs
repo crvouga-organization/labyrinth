@@ -1,203 +1,328 @@
-//! Candidate scatter belongs to the content build. Rank on the unmodified
-//! survey and derive the land-use page here, never from a previous bake.
-use std::collections::{BTreeMap, BTreeSet};
+//! Stand history is compiled on the same pages the walker sees. Older
+//! colonists shed seed into nearby openings. Resolve competition in age
+//! order across the whole page, including each tile's eight neighbours.
+use std::collections::BTreeMap;
 use wire::{
-    P, country, grove,
-    haven::Site,
+    P, country,
+    grove::{self, Crown, DIRECTIONS, Form, Species},
     p,
-    region::{self, Tile, Tree, source_sample},
+    region::{self, Tile},
     stream, valley,
 };
 
-#[allow(dead_code)]
-#[path = "../haven/compile.rs"]
-mod haven;
-#[allow(dead_code)]
-#[path = "../valley/compile.rs"]
-mod stone;
+mod survey;
+use survey::{SiteLight, Survey, WIND, daylight, reserved};
+#[cfg(test)]
+mod tests;
 
-fn reserved(land: &Site, q: P) -> bool {
-    let P { x, z } = q;
-    z < region::MILL_START
-        || z > 80.
-        || valley::PORTALS.iter().any(|portal| {
-            let (along, side) = portal.offset(q);
-            along.abs() < 16. && side < portal.half_width + 3.
-        })
-        || ((z + 300.).abs() < 3. && x.abs() < 365.)
-        || ((x.abs() - 360.).abs() < 3. && (-348. ..-296.).contains(&z))
-        || ((z + 344.).abs() < 3. && x.abs() > 354.)
-        || (x.abs() < 3. && (-336. ..-296.).contains(&z))
-        || region::site(x, z)
-        || (x.abs() < 155. && z > -1.)
-        || (x - country::trail(z)).abs() < 4.3 && z > -329.
-        || q.dist(country::OAK) < 13.
-        || (z + 218.).abs() < 3.8 && x > -20. && x < 50.
-        || land.field(q)
-        || land.wet(q) > 0.45
-        || land.plain(q) > 0.45
-}
+const SPACING: f32 = 4.3;
+const MICROSITES: u8 = 64;
+type Stands = BTreeMap<Tile, Vec<Plant>>;
 
-// A radius shorter than one tile can only touch the eight neighbours.
-// Check after rounding so the shipping centres honour the same clearance.
-type Stands = BTreeMap<Tile, Vec<P>>;
-fn spaced(stands: &Stands, (x, z): Tile, q: P) -> bool {
-    for row in z - 1..=z + 1 {
-        for col in x - 1..=x + 1 {
-            if let Some(trees) = stands.get(&(col, row))
-                && trees.iter().any(|t| t.dist(q) < 4.3)
-            {
-                return false;
-            }
-        }
-    }
-    true
-}
-
-fn mm(v: f32) -> u16 {
-    assert!((0.0..32.).contains(&v));
-    (v * 1000.).round() as u16
-}
-
-fn candidates(seed: u64, land: &Site, cell: Tile) -> Vec<(Tree, u8)> {
-    let mut batch = Vec::new();
-    if region::key(country::OAK) == cell {
-        batch.push((
-            Tree {
-                pos: country::OAK,
-                height: 19.,
-                seed: stream(seed, 2711),
-            },
-            0,
-        ));
-    }
-    let origin = region::corner(cell);
-    let prefix = stream(stream(seed, cell.0 as u64), cell.1 as u64);
-    let unit = |n: u64| (n >> 40) as f32 / (1u32 << 24) as f32;
-    let local = |n| mm(0.55 + unit(n) * 30.9) as f32 / 1000.;
-    let attempts = if land.forest(origin + p(16., 16.)) > 0.3 {
-        42
-    } else {
-        24
-    };
-    for tag in 100..100 + attempts {
-        let id = stream(prefix, tag);
-        let pos = origin + p(local(id), local(stream(id, 11)));
-        if reserved(land, pos) {
-            continue;
-        }
-        let P { x, z } = pos;
-        let wet = country::moisture(seed, x, z);
-        let woods = land.forest(pos);
-        let density = (wet * 1.3 - 0.48).clamp(0.024, 0.65).max(0.94 * woods);
-        if unit(stream(id, 14)) > density {
-            continue;
-        }
-        let h = source_sample(seed, x, z);
-        let grade = ((h - source_sample(seed, x + 2., z)).abs()
-            + (h - source_sample(seed, x, z + 2.)).abs())
-            * 0.5;
-        if grade <= 0.67 {
-            let height = 4.7 + 5. * woods + 3.25 * wet + 3.5 * unit(stream(id, 21));
-            batch.push((
-                Tree {
-                    pos,
-                    height,
-                    seed: id,
-                },
-                tag as u8,
-            ));
-        }
-    }
-    batch
+#[derive(Clone, Copy)]
+struct Plant {
+    q: P,
+    id: u64,
+    tag: u8,
+    years: u8,
+    species: Species,
+    site: SiteLight,
+    height: f32,
 }
 
 fn cells() -> impl Iterator<Item = Tile> {
     grove::Z.flat_map(|z| grove::X.map(move |x| (x, z)))
 }
 
-pub fn build() {
-    let mut directory = b"MILLg001".to_vec();
-    let mut stems = Vec::new();
-    let mut ids = BTreeSet::new();
-    directory.extend(0u32.to_le_bytes());
-    for seed in 0..valley::PAGES as u64 {
-        let mut page = Vec::new();
-        haven::page(seed, &mut page);
-        let land = Site::decode(page.leak());
-        let mut stands = Stands::new();
-        let walls = stone::generate(seed);
-        let mut interior = 0;
-        for cell in cells() {
-            for (tree, tag) in candidates(seed, &land, cell) {
-                if walls.iter().any(|&[x0, z0, x1, z1, _]| {
-                    tree.pos.x >= x0 as f32 - 1.
-                        && tree.pos.x <= x1 as f32 + 1.
-                        && tree.pos.z >= z0 as f32 - 1.
-                        && tree.pos.z <= z1 as f32 + 1.
-                }) || !spaced(&stands, cell, tree.pos)
-                {
-                    continue;
-                }
-                assert_eq!(region::key(tree.pos), cell);
-                assert!(ids.insert(tree.seed), "duplicate variant ID on page {seed}");
-                stands.entry(cell).or_default().push(tree.pos);
-                interior += usize::from(land.forest(tree.pos) > 0.8);
-                let d = tree.pos - region::corner(cell);
-                for value in [d.x, d.z, tree.height] {
-                    stems.extend(mm(value).to_le_bytes());
-                }
-                stems.push(tag);
-            }
-            directory.extend((ids.len() as u32).to_le_bytes());
-        }
-        assert!(
-            interior >= 350,
-            "page {seed}: only {interior} inner forest trees"
-        );
+fn near(stands: &Stands, q: P) -> impl Iterator<Item = &Plant> {
+    let (x, z) = region::key(q);
+    (z - 1..=z + 1)
+        .flat_map(move |j| (x - 1..=x + 1).filter_map(move |i| stands.get(&(i, j))))
+        .flatten()
+}
+
+fn unit(id: u64, purpose: u64) -> f32 {
+    (stream(id, purpose) >> 40) as f32 / 16_777_216.
+}
+
+fn millimetres(v: f32) -> u16 {
+    assert!((0. ..region::SIZE).contains(&v));
+    (v * 1000.).round() as u16
+}
+
+// Wet feet favour willow. The exposed, drier shoulders favour pine.
+// Dispersal from a local parent biases the mix, but the site can veto it.
+fn species(id: u64, site: SiteLight, parent: Option<Species>) -> Species {
+    let wet = site.water;
+    let lee = 1. - site.exposure;
+    let mut weights = [
+        (1. - (wet - 0.55).abs() * 1.8).max(0.04) * (0.18 + 1.5 * lee),
+        6. * (wet - 0.46).max(0.).powi(2) * (0.5 + lee),
+        (0.21 + 0.6 * site.light) * (1. - (wet - 0.39).abs()),
+        (0.12 + 2.7 * site.exposure) * (1. - wet).powi(2),
+    ];
+    if let Some(family) = parent {
+        weights[family as usize] *= 5.;
     }
-    assert_eq!(stems.len(), ids.len() * 7);
+    let kinds = [Species::Oak, Species::Willow, Species::Birch, Species::Pine];
+    let mut draw = unit(id, 73) * weights.iter().sum::<f32>();
+    for (kind, weight) in kinds.into_iter().zip(weights) {
+        draw -= weight;
+        if draw <= 0. {
+            return kind;
+        }
+    }
+    Species::Pine
+}
+
+fn stature(kind: Species, years: u8, site: SiteLight, light: f32) -> f32 {
+    let potential = [13.9, 10.7, 12.4, 12.8][kind as usize];
+    let age = years as f32 / (years as f32 + 24.);
+    let growth = (0.29 + 0.71 * site.fitness) * (0.64 + 0.36 * light) * (1. - 0.3 * site.exposure);
+    4.7 + potential * age * growth
+}
+
+fn microsites(survey: &Survey) -> Vec<Plant> {
+    let mut sites = Vec::new();
+    for cell in cells() {
+        let origin = region::corner(cell);
+        let tile = stream(stream(survey.seed, cell.0 as u64), cell.1 as u64);
+        for tag in 1..=MICROSITES {
+            let id = stream(tile, tag as u64);
+            // Draw on the final integer lattice, including the very edge.
+            // A guard band around each tile would leave a visible grid.
+            let local = |purpose| (((stream(id, purpose) >> 32) * 32_000) >> 32) as f32 / 1000.;
+            let q = origin + p(local(11), local(12));
+            if reserved(survey.seed, survey.land, q) {
+                continue;
+            }
+            let Some(site) = survey.sample(q) else {
+                continue;
+            };
+            let woods = survey.land.forest(q);
+            let colonise =
+                (0.004 + 0.028 * site.water.powi(2) + 0.82 * woods.powi(2)) * site.fitness;
+            let years = if unit(id, 14) < colonise {
+                44 + (unit(id, 15) * 72.) as u8
+            } else {
+                6 + (unit(id, 16) * 36.) as u8
+            };
+            sites.push(Plant {
+                q,
+                id,
+                tag,
+                years,
+                site,
+                species: Species::Oak,
+                height: 0.,
+            });
+        }
+    }
+    sites.sort_unstable_by_key(|s| (std::cmp::Reverse(s.years), s.id));
+    sites
+}
+
+// The age gap limits propagation to a few generations. Within one generation
+// a newer seedling cannot itself become a seed source.
+fn recruit(candidate: Plant, stands: &Stands) -> Option<Plant> {
+    let Plant {
+        q, id, years, site, ..
+    } = candidate;
+    let mut parent = None;
+    let mut seed_rain = 0.;
+    let mut shade = 0.;
+    for tree in near(stands, q) {
+        let delta = q - tree.q;
+        let distance = delta.len();
+        if distance < SPACING {
+            return None;
+        }
+        if distance > 24. {
+            continue;
+        }
+        let downwind = WIND.dot(delta.unit());
+        if tree.years >= years + 18 {
+            let reach = (8. + 0.85 * tree.height) * (1. + 0.18 * downwind);
+            let supply = (1. - distance / reach).max(0.) * (0.53 + 0.47 * tree.site.fitness);
+            if supply > seed_rain {
+                parent = Some(tree.species);
+                seed_rain = supply;
+            }
+        }
+        let above = tree.site.ground + tree.height - site.ground;
+        shade += ((above * 0.66 + 2. - distance) / 6.).clamp(0., 1.) * 0.53;
+    }
+    let light = site.light / (1. + shade);
+    if years < 44 && unit(id, 23) >= seed_rain * 0.44 * site.fitness * (0.4 + 0.6 * light) {
+        return None;
+    }
+    let kind = species(id, site, parent);
+    if light < [0.16, 0.23, 0.29, 0.31][kind as usize] {
+        return None;
+    }
+    let h = stature(kind, years, site, light);
+    let height = millimetres(h) as f32 / 1000.;
+    Some(Plant {
+        species: kind,
+        height,
+        ..candidate
+    })
+}
+
+fn grow(survey: &Survey) -> Stands {
+    let mut stands = Stands::new();
+    let oak = Plant {
+        q: country::OAK,
+        site: survey
+            .sample(country::OAK)
+            .expect("old oak needs dry, stable ground"),
+        tag: 0,
+        id: stream(survey.seed, 2711),
+        years: 124,
+        height: 19.,
+        species: Species::Oak,
+    };
+    stands.entry(region::key(oak.q)).or_default().push(oak);
+    for site in microsites(survey) {
+        let Some(tree) = recruit(site, &stands) else {
+            continue;
+        };
+        // Keep the crown, roots and trunk outside the stone, including walls
+        // in a neighbouring cell. The wet, spreading forms need the most room.
+        let pad = tree.height * [0.56, 0.57, 0.43, 0.48][tree.species as usize];
+        if valley::walls(survey.seed)
+            .iter()
+            .any(|b| b.contains(tree.q, pad))
+        {
+            continue;
+        }
+        // The cargo lane needs sky above its verges. Wind and thin soil
+        // widen breaks along exposed shoulders, away from sheltered woods.
+        let q = tree.q;
+        let opening = (1. - survey.land.forest(q)) * (tree.site.exposure + tree.site.grade);
+        if survey::road_distance(survey.seed, q) < 1.9 + pad + opening * 2.4 {
+            continue;
+        }
+        stands.entry(region::key(tree.q)).or_default().push(tree);
+    }
+    stands
+}
+
+// Choose the nearest rotated, normalized form once, during compilation.
+// Retain the actual sector strengths so the close model can open smaller forks.
+fn fit(tree: &Plant, buds: [u8; 8], growth: P, light: f32) -> Crown {
+    let mature = tree.years >= [44, 26, 30, 38][tree.species as usize];
+    let base = tree.species as u16 * 16 + u16::from(mature) * 8;
+    let mut best = f32::INFINITY;
+    let mut result = Crown {
+        model: base,
+        turn: 0,
+        years: tree.years,
+        light,
+        water: tree.site.water,
+        sweep: growth.len().min(1.),
+        buds,
+    };
+    for key in base..base + 8 {
+        let form = Form::new(key);
+        for (turn, axis) in DIRECTIONS.iter().enumerate() {
+            let offset = growth - *axis * form.sweep;
+            let mut error = 9. * offset.dot(offset);
+            for (i, &branch) in form.branches.iter().enumerate() {
+                let delta = branch as f32 - buds[(i + turn) % 8] as f32;
+                error += delta * delta;
+            }
+            if error < best {
+                best = error;
+                result.model = key;
+                result.turn = turn as u8;
+            }
+        }
+    }
+    result
+}
+
+fn crown(tree: &Plant, stands: &Stands) -> Crown {
+    let mut sky = tree.site.sky;
+    for other in near(stands, tree.q) {
+        let delta = other.q - tree.q;
+        let d = delta.len();
+        if d < SPACING || d > 18. {
+            continue;
+        }
+        let overlap = ((0.51 * (tree.height + other.height) - d) / 6.).clamp(0., 1.);
+        let rise = other.site.ground + other.height - (tree.site.ground + 0.52 * tree.height);
+        let shade = overlap * (rise / 4.).clamp(0., 1.);
+        for (open, axis) in sky.iter_mut().zip(DIRECTIONS) {
+            let facing = (delta.dot(axis) / d).max(0.);
+            *open *= 1. - shade * facing.powi(4);
+        }
+    }
+    let light = daylight(sky);
+    let mut growth = WIND * (0.74 * tree.site.exposure);
+    let mut buds = [0; 8];
+    for (i, axis) in DIRECTIONS.iter().enumerate() {
+        growth = growth + *axis * (0.38 * sky[i]);
+        let pressure = (-axis.dot(WIND)).max(0.) * tree.site.exposure;
+        let value = sky[i] - 0.65 * pressure + 0.61 * unit(tree.id, 90 + i as u64)
+            - if tree.years < 24 { 0.22 } else { 0. };
+        buds[i] = match value {
+            v if v > 1.36 => 3,
+            v if v > 1.07 => 2,
+            v if v > 0.75 => 1,
+            _ => 0,
+        };
+    }
+    fit(tree, buds, growth, light)
+}
+
+fn bake() -> Vec<u8> {
+    let mut directory = b"MILLg002".to_vec();
+    let mut stems = Vec::new();
+    let mut count = 0u32;
+    directory.extend(count.to_le_bytes());
+    for seed in 0..valley::PAGES as u64 {
+        let survey = Survey::new(seed);
+        let stands = grow(&survey);
+        let mut interior = 0;
+        let first = count;
+        let mut busiest = 0;
+        for cell in cells() {
+            let trees = stands.get(&cell).map_or(&[][..], Vec::as_slice);
+            busiest = busiest.max(trees.len());
+            assert!(trees.len() <= 42, "page {seed} overloaded cell {cell:?}");
+            let mut tags = [false; MICROSITES as usize + 1];
+            for tree in trees {
+                assert!(!std::mem::replace(&mut tags[tree.tag as usize], true));
+                assert_eq!(region::key(tree.q), cell);
+                assert!(tree.site.ground > wire::harbor::SEA);
+                assert!(
+                    near(&stands, tree.q).all(|t| t.id == tree.id || t.q.dist(tree.q) >= SPACING)
+                );
+                interior += usize::from(survey.land.forest(tree.q) > 0.8);
+                let d = tree.q - region::corner(cell);
+                for value in [d.x, d.z, tree.height] {
+                    stems.extend(millimetres(value).to_le_bytes());
+                }
+                stems.push(tree.tag);
+                stems.extend(crown(tree, &stands).encode());
+                count += 1;
+            }
+            directory.extend(count.to_le_bytes());
+        }
+        eprintln!(
+            "page {seed}: {} stems, {interior} inner forest, {busiest} busiest tile",
+            count - first
+        );
+        survey.check_density(interior);
+    }
+    assert_eq!(stems.len(), count as usize * 12);
     directory.extend(stems);
     directory.extend(blake3::hash(&directory).as_bytes());
     assert!(directory.len() <= 2_000_000);
-    std::fs::write(std::env::args().nth(1).unwrap(), directory).unwrap();
+    directory
 }
 
-#[test]
-fn all_compiled_stands_keep_their_spacing_and_identity() {
-    let mut ids = BTreeSet::new();
-    for seed in 0..valley::PAGES as u64 {
-        let land = wire::haven::site(seed);
-        let mut stands = Stands::new();
-        let (mut oaks, mut interior) = (0, 0);
-        for cell in cells() {
-            let trees = region::trees(seed, cell);
-            let repeat = region::trees(seed + valley::PAGES as u64, cell);
-            assert_eq!(trees.len(), repeat.len());
-            for (tree, other) in trees.into_iter().zip(repeat) {
-                let q = tree.pos;
-                assert_eq!(
-                    (q, tree.height, tree.seed),
-                    (other.pos, other.height, other.seed)
-                );
-                assert_eq!(region::key(q), cell);
-                assert!((4.7..=19.).contains(&tree.height) && ids.insert(tree.seed));
-                assert!(spaced(&stands, cell, q), "page {seed}: crowding at {q:?}");
-                stands.entry(cell).or_default().push(q);
-                if q == country::OAK {
-                    assert_eq!((tree.height, tree.seed), (19., stream(seed, 2711)));
-                    oaks += 1;
-                } else {
-                    assert!(!reserved(land, q), "page {seed}: blocked at {q:?}");
-                }
-                interior += usize::from(land.forest(q) > 0.8);
-            }
-        }
-        assert_eq!(oaks, 1);
-        assert!(interior >= 350);
-        for cell in [(-13, -10), (12, -10), (0, -23), (0, 1)] {
-            assert!(region::trees(seed, cell).is_empty());
-        }
-    }
-    println!("{} trees across {} pages", ids.len(), valley::PAGES);
+pub fn build() {
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
 }

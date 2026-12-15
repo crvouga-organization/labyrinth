@@ -1,0 +1,202 @@
+//! A shortage makes an errand useful. A worker knows their own job and
+//! the last stock they saw. Nobody can see through a wall into the mill.
+use super::*;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) enum Goods {
+    Water,
+    Grain,
+    Meal,
+    Fish,
+}
+use Goods::*;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct Load {
+    pub goods: Goods,
+    pub kg: u8,
+    pub destination: u8,
+}
+
+// Fixed trade identities are a wardrobe contract. Capacities and speed are
+// traits, rather than a prescribed daily schedule or circuit of coordinates.
+#[derive(Clone, Copy)]
+pub(super) struct Trade {
+    pub pace: f32,
+    pub stride: f32,
+    pub capacity: u8,
+    pub workplaces: &'static [usize],
+    pub curiosity: u8,
+    pub appetite: u8,
+}
+impl Trade {
+    pub fn for_id(id: usize) -> Self {
+        let (pace, stride, capacity, workplaces, curiosity, appetite): (
+            f32,
+            f32,
+            u8,
+            &'static [usize],
+            u8,
+            u8,
+        ) = match id {
+            0 => (0.96, 1.10, 6, &[GARDEN, WELL, MARKET], 3, 0),
+            1 => (1.39, 1.30, 4, &[MARKET, MILL, QUAY, INN], 6, 1),
+            2 => (0.78, 0.96, 4, &[WELL, MARKET, INN], 4, 0),
+            3 => (1.08, 1.15, 10, &[MILL, GARDEN, MARKET], 3, 0),
+            4 | 9 => (1.19, 1.23, 7, &[SHORE, QUAY, MARKET], 4, 0),
+            5 => (1.42, 1.31, 0, &[SILL, MARKET, LIGHT, QUAY, INN], 12, 10),
+            6 => (0.86, 1.05, 0, &[SILL, LIGHT, INN, WELL], 8, 2),
+            7 => (1.04, 1.16, 0, &[INN, MARKET, QUAY, WELL], 4, 0),
+            8 => (1.11, 1.19, 6, &[MARKET, INN, QUAY, MILL], 8, 5),
+            10 => (1.16, 1.21, 12, &[QUAY, MILL, GARDEN, MARKET], 4, 1),
+            _ => (1.07, 1.14, 5, &[INN, MARKET, WELL], 5, 0),
+        };
+        Self {
+            pace,
+            stride,
+            capacity,
+            workplaces,
+            curiosity,
+            appetite,
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Stores {
+    // All weights are whole kg. Processing and meals are the only sinks.
+    quantities: [[u16; 4]; HOMES],
+    pub grain_arrivals: u32,
+    pub eaten_kg: u32,
+    ripening: u16,
+}
+impl Stores {
+    pub fn open(seed: u64) -> Self {
+        let mut stores = Self::default();
+        // Grain from the previous harvest, drinking water and food. The
+        // actual balances are serialized and survive joining mid-day.
+        stores.quantities[GARDEN][Grain as usize] = 18 + (stream(seed, 534) % 8) as u16;
+        stores.quantities[MILL][Grain as usize] = 7;
+        stores.quantities[MILL][Meal as usize] = 5;
+        stores.quantities[MARKET][Meal as usize] = 3;
+        stores.quantities[INN][Water as usize] = 3;
+        stores
+    }
+
+    pub fn grow(&mut self, daylight: bool) {
+        // This is the kitchen plot, independent of the upland field.
+        if daylight && self.quantities[GARDEN][Water as usize] >= 2 {
+            self.ripening = self.ripening.saturating_add(1);
+        }
+    }
+
+    pub fn visit(&mut self, here: usize, id: usize, mind: &mut Mind, daylight: bool) -> Delivery {
+        let mut delivery = Delivery::default();
+        let trade = Trade::for_id(id);
+        if here >= HOMES {
+            return delivery;
+        }
+        let stock = &mut self.quantities[here];
+        if let Some(load) = mind.load {
+            if load.destination as usize == here {
+                let shelf = &mut stock[load.goods as usize];
+                *shelf = shelf.saturating_add(u16::from(load.kg));
+                if matches!(load.goods, Grain | Meal) {
+                    self.grain_arrivals += 1;
+                    delivery.spill_g = u16::from(load.kg) * 3;
+                }
+                mind.load = None;
+            }
+        } else if trade.capacity > 0 && daylight {
+            let mut send = |goods: Goods, kg: u8, destination: usize| {
+                if kg > 0 {
+                    mind.load = Some(Load {
+                        goods,
+                        kg,
+                        destination: destination as u8,
+                    });
+                }
+            };
+            match here {
+                WELL => {
+                    let target = if trade.workplaces.contains(&GARDEN) {
+                        GARDEN
+                    } else {
+                        INN
+                    };
+                    send(Water, trade.capacity, target);
+                }
+                SHORE | QUAY if trade.workplaces.contains(&SHORE) => {
+                    // Fishing effort produces a modest catch. Patience matters
+                    // more than capacity. A failed trip has a real cost in time.
+                    let landed = (stream(mind.random, mind.trips as u64) % 8) as u8;
+                    send(Fish, landed.min(trade.capacity), MARKET);
+                }
+                GARDEN => {
+                    if self.ripening >= HZ as u16 * 190
+                        && stock[Water as usize] >= 2
+                        && stock[Grain as usize] < 10
+                    {
+                        self.ripening = 0;
+                        stock[Water as usize] -= 2;
+                        stock[Grain as usize] += 15;
+                        delivery.harvested = true;
+                    }
+                    if trade.workplaces.contains(&MILL) {
+                        let amount = stock[Grain as usize].min(trade.capacity as u16);
+                        stock[Grain as usize] -= amount;
+                        send(Grain, amount as u8, MILL);
+                    }
+                }
+                MILL => {
+                    if trade.workplaces.contains(&GARDEN) {
+                        let ground = stock[Grain as usize].min(8);
+                        stock[Grain as usize] -= ground;
+                        stock[Meal as usize] += ground;
+                    }
+                    let amount = stock[Meal as usize].min(trade.capacity as u16);
+                    stock[Meal as usize] -= amount;
+                    send(Meal, amount as u8, MARKET);
+                }
+                MARKET if trade.workplaces.contains(&INN) => {
+                    let food = if stock[Fish as usize] > stock[Meal as usize] {
+                        Fish
+                    } else {
+                        Meal
+                    };
+                    let amount = stock[food as usize].min(trade.capacity as u16);
+                    stock[food as usize] -= amount;
+                    send(food, amount as u8, INN);
+                }
+                _ => (),
+            }
+        }
+        if here == INN && mind.hunger > 20 * HZ as u16 {
+            let food = if stock[Fish as usize] > 0 { Fish } else { Meal };
+            if stock[food as usize] > 0 && stock[Water as usize] > 0 {
+                stock[food as usize] -= 1;
+                stock[Water as usize] -= 1;
+                self.eaten_kg += 1;
+                mind.hunger = 0;
+            }
+        }
+        // Remember the actual local situation even when somebody else took
+        // the last sack in front of this person. The next trip can change.
+        mind.observed[here] = match here {
+            GARDEN => stock[Grain as usize],
+            MILL => stock[Meal as usize] + stock[Grain as usize],
+            MARKET => stock[Fish as usize] + stock[Meal as usize],
+            INN => stock[Water as usize],
+            _ => 0,
+        }
+        .min(120) as u8;
+        delivery
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Delivery {
+    pub at: P,
+    pub spill_g: u16,
+    pub harvested: bool,
+}

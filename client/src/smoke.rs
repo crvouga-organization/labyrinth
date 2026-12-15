@@ -8,6 +8,8 @@ pub(super) fn check(addr: &str) -> Result<()> {
     }
     let mut peer = net::Client::join(addr, 0)?;
     let _ = crate::quay::read()?;
+    let _ = crate::locals::read()?;
+    let _ = wire::lanes::streets(peer.map.seed);
     let _ = crate::paint::leafage();
     let here = peer.view.players[peer.id].body.pos;
     if !wire::region::height(peer.map.seed, here.x, here.z).is_finite() {

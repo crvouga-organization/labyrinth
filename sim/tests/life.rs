@@ -3,26 +3,33 @@ use wire::*;
 
 #[test]
 fn a_call_changes_a_nearby_workers_position_and_next_departure() {
-    let mut scene = Expedition::fixture_at(7, 0, START, 0.31);
+    let streets = lanes::streets(7);
+    let site = streets.destination(lanes::MARKET);
+    // Stand on the stall side so the interrupted worker has a free
+    // backward step into the court. Wait for whoever actually unloads.
+    let lookout = site + (terrain::MARKET - site).unit() * 0.24;
+    let mut scene = Expedition::fixture_at(7, 0, lookout, 0.31);
     scene.join(0);
-    let origin = scene.view().players[0].body.pos;
-    let (index, _) = scene
-        .residents()
-        .into_iter()
-        .enumerate()
-        .min_by(|(_, a), (_, b)| a.body.pos.dist(origin).total_cmp(&b.body.pos.dist(origin)))
-        .unwrap();
-
-    // Wait for a greeting to pass and for actual work to be underway.
-    for _ in 0..5 * HZ {
+    let mut unloading = None;
+    let mut prior = scene.residents();
+    for _ in 0..120 * HZ {
         scene.step([None; MAX]);
-        let worker = scene.residents()[index];
-        if worker.job == Job::Tend && worker.phase > 0.25 {
+        let eye = scene.view().players[0].body.pos;
+        let current = scene.residents();
+        unloading = current.into_iter().enumerate().find(|(i, r)| {
+            let away = (r.body.pos - eye).unit();
+            r.job == Job::Tend
+                && prior[*i].job == Job::Walk
+                && r.load_kg > 0
+                && r.body.pos.dist(eye) < 2.2
+                && streets.clear(r.body.pos + away * 0.64)
+        });
+        if unloading.is_some() {
             break;
         }
+        prior = current;
     }
-    let worker = scene.residents()[index];
-    assert_eq!(worker.job, Job::Tend);
+    let (index, worker) = unloading.expect("no working carrier in the market");
     let checkpoint = scene.checkpoint();
     let mut watch = Expedition::restore(&checkpoint).unwrap();
     let mut call = Expedition::restore(&checkpoint).unwrap();

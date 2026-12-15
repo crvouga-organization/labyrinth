@@ -1,0 +1,28 @@
+{
+  "name": "meadow",
+  "version": 1,
+  "format": "MILLm001",
+  "package": "lab-paint",
+  "example": "meadow",
+  "args": [16837],
+  "limit": 30000000,
+  "requires": ["town", "basin", "haven", "valley", "grove"],
+  "inputs": [
+    "client/geometry/Cargo.toml",
+    "client/geometry/examples/meadow.rs",
+    "client/geometry/src/lib.rs",
+    "client/generators/meadow/*.rs",
+    "client/src/wild/atlas.rs",
+    "wire/src/lib.rs",
+    "wire/src/basin.rs",
+    "wire/src/country.rs",
+    "wire/src/grove.rs",
+    "wire/src/harbor.rs",
+    "wire/src/haven.rs",
+    "wire/src/region.rs",
+    "wire/src/terrain.rs",
+    "wire/src/terrain/*.rs",
+    "wire/src/valley.rs",
+    "wire/src/valley/grid.rs"
+  ]
+}

@@ -257,28 +257,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
             rect(l, r, z, back, 42.);
         }
     }
-    rect(-1.44, -1.29, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
-    rect(1.29, 1.44, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
-    let lamp = harbor::BEACON;
-    rect(
-        lamp.x - 1.85,
-        lamp.x + 1.85,
-        lamp.z - 1.85,
-        lamp.z + 1.85,
-        harbor::LIGHT,
-    );
-    blocks.extend(terrain::homes());
-    blocks.push(MILL_RACE);
-    blocks.push(Block {
-        center: terrain::WELL,
-        half: p(0.94, 0.94),
-        top: terrain::town_height(terrain::WELL.x, -54.) + 3.17,
-    });
-    blocks.push(Block {
-        center: terrain::MARKET,
-        half: p(1.2, 1.5),
-        top: terrain::town_height(terrain::MARKET.x, -54.) + 2.77,
-    });
+    blocks.extend(port::buildings(seed));
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {
         seed,

@@ -1,0 +1,8 @@
+{
+  "name": "pigments", "version": 1, "format": "MILLm101", "limit": 4000000,
+  "package": "lab-paint", "example": "pigments", "args": [1649],
+  "inputs": [
+    "client/geometry/Cargo.toml", "client/geometry/examples/pigments.rs",
+    "client/generators/pigments/*.rs", "wire/src/lib.rs"
+  ]
+}

@@ -1,5 +1,6 @@
 //! Geometry for the offline workshop and the legacy in-game builders.
 //! Inputs use survey coordinates. Stored points and normals use Bevy -Z.
+pub mod people;
 pub use glam::{Vec3, vec3 as v};
 pub const Y: Vec3 = Vec3::Y;
 pub const X: Vec3 = Vec3::X;
@@ -43,8 +44,26 @@ pub struct Paint {
     pub normals: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
+    /// Optional material coordinates for tagged surfaces. Existing compact
+    /// geometry streams retain their previous layout, with tags supplied by
+    /// the containing asset or by the indexed kit at assembly time.
+    #[serde(skip)]
+    pub detail: Vec<[f32; 2]>,
+    #[serde(skip)]
+    pub material: u8,
+    #[serde(skip)]
+    pub conditions: [f32; 3],
 }
 impl Paint {
+    /// Opaque surface family. Every vertex of a triangle shares the same
+    /// family. Zero keeps the ordinary untextured vertex pigment.
+    pub fn surface(&mut self, id: u8) {
+        self.material = id;
+        self.conditions = [0.; 3];
+    }
+    pub fn exposure(&mut self, contact: f32, damp: f32, wear: f32) {
+        self.conditions = [contact, damp, wear].map(|v| v.clamp(0., 1.));
+    }
     pub fn translate(&mut self, delta: Vec3) {
         for [x, y, z] in &mut self.points {
             *x += delta.x;
@@ -87,13 +106,21 @@ impl Paint {
         }
     }
     pub fn point(&mut self, a: Vec3, n: Vec3, c: u32) {
+        let [contact, damp, wear] = self.conditions;
+        if self.material != 0 || !self.detail.is_empty() {
+            self.detail.resize(self.points.len(), [0.; 2]);
+            self.detail.push([self.material as f32 + contact * 0.5, damp]);
+        }
         self.points.push([a.x, a.y, -a.z]);
         self.normals.push([n.x, n.y, -n.z]);
         let ch = |i: u32| {
             let x = ((c >> i) & 255) as f32 / 255.;
             x * x * (0.62 + 0.38 * x)
         };
-        self.colors.push([ch(16), ch(8), ch(0), 1.]);
+        // Abrasion exposes the lighter, duller inner material. Bake the
+        // colour change once, leaving separate channels for wetness and AO.
+        self.colors.push([ch(16) * (1. + 0.17 * wear), ch(8) * (1. + 0.19 * wear),
+            ch(0) * (1. + 0.23 * wear), 1.]);
     }
     pub fn face(&mut self, ps: &[Vec3], cs: &[u32], out: Vec3) {
         let mut n = (ps[1] - ps[0]).cross(ps[2] - ps[0]).normalize_or_zero();

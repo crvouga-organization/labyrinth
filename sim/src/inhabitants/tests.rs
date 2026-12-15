@@ -261,9 +261,17 @@ fn far_lever_recovers_a_closed_gate_one_physical_stroke_at_a_time() {
         for _ in 0..14 {
             let old = world.view.gate;
             act(world, 0, Action::Use);
-            if old == 1. { break; }
+            if old == 1. {
+                break;
+            }
             wait(world, HZ);
-            assert!(world.view.gate > old,"{old} -> {} limit {} pos {:?}",world.view.gate, world.view.latched, world.view.players[0]);
+            assert!(
+                world.view.gate > old,
+                "{old} -> {} limit {} pos {:?}",
+                world.view.gate,
+                world.view.latched,
+                world.view.players[0]
+            );
             assert_eq!(world.view.load, 0.);
         }
         assert_eq!(world.view.gate, 1.);

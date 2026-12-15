@@ -67,11 +67,24 @@ impl Expedition {
                 return (harbor::aboard(a.pos, harbor::boat(v.tick)) && a.pos.dist(seat) < 1.78)
                     .then_some((seat, harbor::DECK + harbor::LIP - 0.05));
             }
-            let forward = forward(a.yaw);
-            Some((
-                a.pos + forward * harbor::HANDS + p(forward.z, -forward.x) * 0.19,
-                a.y + 0.71,
-            ))
+            let face = forward(a.yaw);
+            let hands = if matches!(grip, Grip::Resident(_)) {
+                face * harbor::LOCAL_HANDS
+            } else {
+                face * harbor::HANDS + p(face.z, -face.x) * 0.19
+            };
+            // Pull around the holder's own body. A straight line from the
+            // old to the new grip can intersect the capsule on a fast turn.
+            let radial = item.pos - a.pos;
+            let arc = (hands.yaw() - radial.yaw() + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            let target = if radial.len() > harbor::RADIUS && arc.abs() > 0.68 {
+                forward(radial.yaw() + arc.signum() * 0.68) * hands.len()
+            } else {
+                hands
+            };
+            Some((a.pos + target, a.y + harbor::GRIP_BASE))
         });
         if target.is_none() && grip != Grip::Secured {
             v.cargo.grip = Grip::Free;

@@ -7,7 +7,11 @@ use bevy::{
     app::{PluginGroupBuilder, ScheduleRunnerPlugin},
     camera::RenderTarget,
     prelude::*,
-    render::render_resource::{TextureFormat, TextureUsages},
+    render::{
+        Render, RenderApp, RenderSystems,
+        render_resource::{PollType, TextureFormat, TextureUsages},
+        renderer::{RenderDevice, RenderQueue},
+    },
     window::ExitCondition,
     winit::WinitPlugin,
 };
@@ -54,21 +58,43 @@ impl Plugin for FrameCost {
         if std::env::var("LAB_FRAME_COST").as_deref() == Ok("1") {
             app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin)
                 .init_resource::<native::Samples>()
+                .add_systems(First, native::quality.run_if(run_once))
                 .add_systems(First, native::begin)
                 .add_systems(Last, native::end);
         }
     }
 
     fn finish(&self, app: &mut App) {
+        if offscreen()
+            && let Some(render) = app.get_sub_app_mut(RenderApp)
+        {
+            render.add_systems(Render, bound_queue.in_set(RenderSystems::Cleanup));
+        }
         if app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>() {
             boundaries::install(app);
         }
     }
 }
 
-// Apple GPUs can timestamp command boundaries without supporting queries
-// inside the active draw pass. In that case bracket Bevy's opaque command
-// buffer in the same queue, keeping the actual draw calls unchanged.
+// A texture target has no swapchain to limit work in flight. Allow one
+// frame of overlap, then wait for the previous frame's submission marker.
+// This bounds Metal counter buffers and prevents timing CPU submissions
+// while the GPU falls ever further behind.
+fn bound_queue(
+    queue: Res<RenderQueue>,
+    device: Res<RenderDevice>,
+    mut previous: Local<Option<PollType>>,
+) {
+    let current = PollType::WaitForSubmissionIndex(queue.submit([]));
+    if let Some(earlier) = previous.replace(current) {
+        device.poll(earlier).expect("offscreen GPU completion");
+    }
+}
+
+// Bracket the gameplay camera graph as a whole, including shadows and
+// post-processing. Apple GPUs can timestamp command boundaries without
+// supporting queries inside an active draw pass. In that case bracket
+// Bevy's opaque command buffer separately in the same queue.
 mod boundaries {
     use bevy::{
         app::App,
@@ -77,6 +103,7 @@ mod boundaries {
         render::{
             RenderApp,
             diagnostic::RecordDiagnostics,
+            graph::CameraDriverLabel,
             render_graph::{Node, NodeRunError, RenderGraph, RenderGraphContext, RenderLabel},
             renderer::{RenderContext, RenderDevice},
             settings::WgpuFeatures,
@@ -85,8 +112,10 @@ mod boundaries {
 
     #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, RenderLabel)]
     enum Edge {
-        Start,
-        End,
+        CameraStart,
+        CameraEnd,
+        OpaqueStart,
+        OpaqueEnd,
     }
 
     pub(super) fn install(app: &mut App) {
@@ -94,22 +123,26 @@ mod boundaries {
             return;
         };
         let features = render.world().resource::<RenderDevice>().features();
-        if features.contains(WgpuFeatures::TIMESTAMP_QUERY_INSIDE_PASSES)
-            || !features.contains(WgpuFeatures::TIMESTAMP_QUERY_INSIDE_ENCODERS)
-        {
+        if !features.contains(WgpuFeatures::TIMESTAMP_QUERY_INSIDE_ENCODERS) {
             return;
         }
         let mut graph = render.world_mut().resource_mut::<RenderGraph>();
+        graph.add_node(Edge::CameraStart, Edge::CameraStart);
+        graph.add_node(Edge::CameraEnd, Edge::CameraEnd);
+        graph.add_node_edges((Edge::CameraStart, CameraDriverLabel, Edge::CameraEnd));
+        if features.contains(WgpuFeatures::TIMESTAMP_QUERY_INSIDE_PASSES) {
+            return;
+        }
         let Some(core) = graph.get_sub_graph_mut(Core3d) else {
             return;
         };
-        core.add_node(Edge::Start, Edge::Start);
-        core.add_node(Edge::End, Edge::End);
+        core.add_node(Edge::OpaqueStart, Edge::OpaqueStart);
+        core.add_node(Edge::OpaqueEnd, Edge::OpaqueEnd);
         core.add_node_edges((
             Node3d::StartMainPass,
-            Edge::Start,
+            Edge::OpaqueStart,
             Node3d::MainOpaquePass,
-            Edge::End,
+            Edge::OpaqueEnd,
             Node3d::MainTransmissivePass,
         ));
         bevy::log::info!("profiling opaque GPU command boundaries");
@@ -124,10 +157,13 @@ mod boundaries {
         ) -> Result<(), NodeRunError> {
             let timer = context.diagnostic_recorder();
             match self {
-                Self::Start => {
+                Self::CameraStart => {
+                    timer.begin_time_span(context.command_encoder(), "camera_commands".into())
+                }
+                Self::OpaqueStart => {
                     timer.begin_time_span(context.command_encoder(), "opaque_commands".into())
                 }
-                Self::End => timer.end_time_span(context.command_encoder()),
+                Self::OpaqueEnd | Self::CameraEnd => timer.end_time_span(context.command_encoder()),
             }
             Ok(())
         }
@@ -137,12 +173,50 @@ mod boundaries {
 mod native {
     use super::*;
     use crate::Game;
-    use bevy::diagnostic::DiagnosticsStore;
+    use bevy::{
+        anti_alias::fxaa::Fxaa,
+        core_pipeline::{prepass::DepthPrepass, tonemapping::Tonemapping},
+        diagnostic::DiagnosticsStore,
+        light::{CascadeShadowConfig, DirectionalLightShadowMap},
+        render::view::Hdr,
+    };
     use std::{collections::BTreeMap, time::Instant};
 
-    const OPAQUE_GPU: &str = "render/main_opaque_pass_3d/elapsed_gpu";
-    const OPAQUE_COMMANDS: &str = "render/opaque_commands/elapsed_gpu";
+    const CAMERA_GPU: &str = "render/camera_commands/elapsed_gpu";
+    const OPAQUE_GPU: &str = "/main_opaque_pass_3d/elapsed_gpu";
+    const OPAQUE_COMMANDS: &str = "/opaque_commands/elapsed_gpu";
     const WINDOW_MS: f64 = 5_000.;
+
+    type CameraSettings<'a> = (
+        Has<Hdr>,
+        Has<DepthPrepass>,
+        &'a Msaa,
+        Option<&'a Fxaa>,
+        &'a Tonemapping,
+    );
+
+    // Sample the actual camera after startup, including plugin overrides.
+    pub(super) fn quality(
+        camera: Single<CameraSettings, With<Camera3d>>,
+        sun: Single<(&DirectionalLight, &CascadeShadowConfig)>,
+        shadows: Res<DirectionalLightShadowMap>,
+    ) {
+        let (hdr, prepass, msaa, fxaa, tone) = camera.into_inner();
+        let fxaa = match fxaa {
+            Some(f) if f.enabled => format!("{:?}/{:?}", f.edge_threshold, f.edge_threshold_min),
+            _ => "Off".to_owned(),
+        };
+        let (light, cascades) = sun.into_inner();
+        println!(
+            "lab_quality hdr={hdr} prepass={prepass} samples={} fxaa={fxaa} tone={tone:?} \
+            shadows={} cascades={} shadow_px={} shadow_m={}",
+            msaa.samples(),
+            light.shadows_enabled,
+            cascades.bounds.len(),
+            shadows.size,
+            cascades.bounds.last().copied().unwrap_or_default()
+        );
+    }
 
     // Frame intervals and GPU diagnostics are independent streams. A GPU
     // batch may arrive late or be unsupported. Never substitute a CPU time.
@@ -150,8 +224,10 @@ mod native {
         ms: f64,
         cpu_ms: f64,
         gpu_ms: Option<f64>,
+        camera_gpu_ms: Option<f64>,
         players: usize,
         size: UVec2,
+        pose: (f32, f32, f32),
     }
 
     #[derive(Default)]
@@ -203,9 +279,34 @@ mod native {
         println!("{}", metrics(label, frames, start_ms, tick));
     }
 
+    // Inspect the shortest run of complete frames spanning at least five
+    // seconds up to every frame boundary. A sustained dip can otherwise
+    // hide across two adjacent reporting windows.
+    fn slowest_window(frames: &[Frame]) -> Option<(f64, f64)> {
+        let (mut first, mut start_ms, mut duration) = (0, 0., 0.);
+        let mut worst = None;
+        for (last, frame) in frames.iter().enumerate() {
+            duration += frame.ms;
+            if duration < WINDOW_MS {
+                continue;
+            }
+            while duration - frames[first].ms >= WINDOW_MS {
+                duration -= frames[first].ms;
+                start_ms += frames[first].ms;
+                first += 1;
+            }
+            let fps = (last + 1 - first) as f64 * 1000. / duration;
+            if worst.is_none_or(|(prior, _)| fps < prior) {
+                worst = Some((fps, start_ms / 1000.));
+            }
+        }
+        worst
+    }
+
     fn metrics(label: &str, frames: &[Frame], start_ms: f64, tick: u64) -> String {
         let n = frames.len();
         let size = frames[0].size;
+        let (x, z, yaw) = frames[n - 1].pose;
         let resized = frames.iter().any(|frame| frame.size != size);
         let players = frames.iter().map(|f| f.players).min().unwrap();
         let elapsed = frames.iter().map(|f| f.ms).sum::<f64>();
@@ -216,10 +317,25 @@ mod native {
         let gpu = frames.iter().filter_map(|f| f.gpu_ms).collect::<Vec<_>>();
         let gpu_n = gpu.len();
         let [g50, g95, g99] = percentiles(gpu);
+        let camera = frames
+            .iter()
+            .filter_map(|f| f.camera_gpu_ms)
+            .collect::<Vec<_>>();
+        let camera_n = camera.len();
+        let [v50, v95, v99] = percentiles(camera);
+        let rolling = if label == "lab_frame_total"
+            && let Some((fps, begin)) = slowest_window(frames)
+        {
+            format!(" rolling_fps={fps:.3} rolling_start_s={begin:.3}")
+        } else {
+            String::new()
+        };
         format!(
             "{label} start_s={:.3} end_s={:.3} n={n} fps={:.3} p50={p50:.3} p95={p95:.3} p99={p99:.3} max={max:.3} \
             missed={} over33={} over50={} width={} height={} offscreen={} resized={} players={players} tick={tick} \
-            cpu_p50={c50:.3} cpu_p95={c95:.3} cpu_p99={c99:.3} gpu_p50={g50:.3} gpu_p95={g95:.3} gpu_p99={g99:.3} gpu_n={gpu_n}",
+            cpu_p50={c50:.3} cpu_p95={c95:.3} cpu_p99={c99:.3} gpu_p50={g50:.3} gpu_p95={g95:.3} gpu_p99={g99:.3} gpu_n={gpu_n} \
+            camera_gpu_p50={v50:.3} camera_gpu_p95={v95:.3} camera_gpu_p99={v99:.3} camera_gpu_n={camera_n} \
+            x={x:.3} z={z:.3} yaw={yaw:.3}{rolling}",
             start_ms / 1000.,
             (start_ms + elapsed) / 1000.,
             n as f64 * 1000. / elapsed,
@@ -242,8 +358,10 @@ mod native {
                 ms,
                 cpu_ms: 1.,
                 gpu_ms: None,
+                camera_gpu_ms: None,
                 players: 4,
                 size: UVec2::new(1280, 720),
+                pose: (0., 0., 0.),
             }
         }
 
@@ -257,9 +375,23 @@ mod native {
             frames[2].size = UVec2::new(2560, 1440);
             frames[2].players = 3;
             frames[3].gpu_ms = Some(4.125);
+            frames[3].camera_gpu_ms = Some(7.125);
             let line = metrics("lab_frame_total", &frames, 0., 75);
             assert!(line.contains("resized=1 players=3"));
             assert!(line.contains("gpu_p50=4.125 gpu_p95=4.125 gpu_p99=4.125 gpu_n=1"));
+            assert!(line.contains("camera_gpu_p95=7.125 camera_gpu_p99=7.125 camera_gpu_n=1"));
+        }
+
+        #[test]
+        fn finds_a_sustained_dip_across_reporting_boundaries() {
+            let frames = (0..750)
+                .map(|i| frame(if (250..500).contains(&i) { 20. } else { 10. }))
+                .collect::<Vec<_>>();
+            assert_eq!(slowest_window(&frames[..374]), None);
+            assert_eq!(slowest_window(&frames[..375]), Some((75., 0.)));
+            assert_eq!(slowest_window(&frames[375..]), Some((75., 0.)));
+            let line = metrics("lab_frame_total", &frames, 0., 300);
+            assert!(line.contains("rolling_fps=50.000 rolling_start_s=2.500"));
         }
 
         #[test]
@@ -281,6 +413,7 @@ mod native {
     pub(super) struct Samples {
         start: Option<Instant>,
         timeline: Timeline,
+        first_render: bool,
         last_render: Option<Instant>,
         values: BTreeMap<String, Vec<f64>>,
     }
@@ -307,7 +440,16 @@ mod native {
         mut samples: ResMut<Samples>,
         mut exit: MessageReader<AppExit>,
     ) {
-        if game.start.elapsed().as_secs_f32() <= 2. || time.delta().is_zero() {
+        let elapsed = game.start.elapsed().as_secs_f64();
+        if !samples.first_render
+            && diagnostics
+                .iter()
+                .any(|d| d.path().as_str().starts_with("render/") && d.measurement().is_some())
+        {
+            println!("lab_first_render after_join_ms={:.3}", elapsed * 1000.);
+            samples.first_render = true;
+        }
+        if elapsed <= 2. || time.delta().is_zero() {
             return;
         }
         let update = samples.start.unwrap().elapsed().as_secs_f64() * 1000.;
@@ -316,6 +458,7 @@ mod native {
         // Bevy stamps a whole batch together. GPU results can arrive late,
         // so count new measurements once, never repeat a stale value.
         let mut gpu_ms = None;
+        let mut camera_gpu_ms = None;
         let mut latest = samples.last_render;
         for d in diagnostics.iter() {
             let path = d.path().as_str();
@@ -325,11 +468,12 @@ mod native {
             if let Some(m) = d.measurement()
                 && Some(m.time) > samples.last_render
             {
-                if matches!(path, OPAQUE_GPU | OPAQUE_COMMANDS)
-                    && m.value > 0.
-                    && m.value.is_finite()
-                {
-                    gpu_ms = Some(m.value);
+                if m.value > 0. && m.value.is_finite() {
+                    if path == CAMERA_GPU {
+                        camera_gpu_ms = Some(m.value);
+                    } else if path.ends_with(OPAQUE_GPU) || path.ends_with(OPAQUE_COMMANDS) {
+                        gpu_ms = Some(m.value);
+                    }
                 }
                 samples.add(path, m.value);
                 latest = latest.max(Some(m.time));
@@ -337,14 +481,17 @@ mod native {
         }
         samples.last_render = latest;
         let tick = game.view.tick;
+        let pos = game.view.players[game.id].body.pos;
         let finished = exit.read().next().is_some();
         samples.timeline.push(
             Frame {
                 ms: time.delta_secs_f64() * 1000.,
                 cpu_ms: update,
                 gpu_ms,
+                camera_gpu_ms,
                 players: game.view.players.iter().filter(|p| p.online).count(),
                 size: camera.physical_viewport_size().unwrap_or_default(),
+                pose: (pos.x, pos.z, game.yaw),
             },
             tick,
         );
