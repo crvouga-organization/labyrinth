@@ -33,3 +33,22 @@ Use seeds 7, 42 and 93 for the comparison sheet. Review the entry, both bends,
 the weight, the latch, the hill beyond the wheel and the way back. Compare lit
 and unlit scenes. Document the weakest moment, the underlying change and the
 new capture. Record gaps explicitly, especially Mac hardware and real voice.
+
+## Immersion review
+
+Use the same criteria for every treatment. At walking speed, pause and watch
+the street long enough for a task or greeting to finish. Change something the
+world can sense. Return through the same street. Look for a fixed face, missed
+footfall, recurring pose, unmotivated light, silent mechanism, musical seam or
+hitch. Rank the most distracting break irrespective of discipline. Fix it and
+repeat the capture before moving to a new area. Test free play separately from
+the repeatable input walk.
+
+On Linux run `python3 tools/studio.py entry 7`, `python3 tools/studio.py sheet`,
+and `python3 tools/studio.py film 7 day` or substitute dusk. The sheet pairs six
+locations under both lights. Save the base files before repeating in a checkout.
+Check builds with the same preset and without competing captures. Share the
+shortest useful clip with synchronized sound early. Ask someone who did not
+author the change to review it. Separate what was seen, what was heard and on
+what device, what was measured and what could not be verified. Record dissent.
+No automated score or agent vote approves the work.

@@ -1,11 +1,29 @@
-# Saffron Mill • reference 1
+# Saffron Mill • art direction v2
 
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
 are real seed 7 views at 1280 × 720. These are working studies awaiting polish.
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
-Sources in client/src are original geometric studies generated in metres at
-startup. No external models, sounds or import tools.
+Our bar for character, composition, musical development and animation is the
+level of care in The Wind Waker and Twilight Princess. Create original designs,
+sounds and melodies. No current study has human approval. Only the creative
+director can promote a capture. Approved references will carry the review
+decision, revision, seed, input route and time of day.
+
+Use [the cloth pack](../client/AGENTS.md) as a verified production example.
+The two swift banners carry the far mural's silhouette into the foreground.
+Use that economy of shape and value. The older unmarked striped rectangles
+obscured the arch and could belong anywhere. The copper sheaves on the wheel
+and the sign over the miller's door should explain a trade at walking speed.
+The score's six-beat phrase thins behind stone and returns changed after the
+seal. Keep space for speech and let players hear the approaching wheel before
+they see it. A lifting gate must sound distinct from a latched one.
+
+Choose the technique by its effect in play. Scripted Blender, rigging, painted
+art, shaders, original recordings, permissioned samples and synthesis are all
+welcome. No purchase, asset upload, editor step or authoring dependencies on
+the headless path. Keep the originals, author, rights and exact export recipe
+beside the owning asset. Validate the actual runtime import.
 
 | Value | Use | sRGB |
 |---|---|---|

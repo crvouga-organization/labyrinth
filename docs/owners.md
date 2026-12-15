@@ -24,3 +24,24 @@ Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
 with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
 Do not change NON_GOALS. Run CHECK. Commit only these paths when CRITERIA pass.
 Report the commit, checks, integration order and any limitations.
+
+## Creative ownership
+
+Immersion decides priority across disciplines. The presentation owner maintains
+shared camera, light, shader families, scale, master mix and technical budgets.
+The user decides artistic acceptance. Each brief names just one owned path and
+one moment the player should notice. Present competing treatments in isolated
+worktrees with matched inputs. Integrate only after checking in game.
+
+| Discipline | Working boundary |
+|---|---|
+| Art direction | docs/art.md and approved reference decisions separate from studies |
+| Technical art | client/src/light.rs, sky.rs, exhibit.rs and shared shaders |
+| Environment | One local pack in client/assets/packs or one landmark module |
+| Character | One model family in client/src/locals or client/src/figures |
+| Animation | Pose and gait in that family's motion module, consuming replicated state |
+| NPC behavior | domain/src/village.rs or one pack fixture, independent of appearance |
+| Composition | client/src/sound/music, including players and parts |
+| Sound design | client/src/sound/synth.rs and individual cue layers within agreed levels |
+| Independent review | A fresh reviewer uses local evidence and owns no production files |
+| Hosting | platform/cloudflare, coupled only to public network and persistence formats |
