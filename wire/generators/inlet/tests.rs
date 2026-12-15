@@ -52,6 +52,74 @@ fn loaded_access_checks_both_shoulder_lines_and_crossfall() {
     assert!(!exterior::strip(&land, i, j));
 }
 
+#[test]
+fn the_fine_yard_cannot_join_two_arms_of_the_maze() {
+    use wire::valley::grid;
+    let mut mask = vec![true; grid::BAYS];
+    let intake = grid::index(p(0., -42.)).unwrap();
+    let gate = p(0., -122.);
+    assert!(bays::apron(&bays::intake(&mask), gate));
+    mask[intake] = false;
+    assert!(!bays::apron(&bays::intake(&mask), gate));
+    mask[intake] = true;
+    mask[grid::index(gate + p(0., grid::SPAN)).unwrap()] = false;
+    assert!(!bays::apron(&bays::intake(&mask), gate));
+    mask.fill(true);
+    // The only connection from the intake now crosses the fine yard.
+    for q in [p(-8., -42.), p(8., -42.), p(0., -50.)] {
+        mask[grid::index(q).unwrap()] = false;
+    }
+    assert_eq!(bays::intake(&mask).into_iter().filter(|&v| v).count(), 1);
+}
+
+#[test]
+fn post_reserve_access_needs_a_real_span_and_cannot_cross_an_occupied_neck() {
+    use wire::valley::grid;
+    let mut land = Land {
+        cells: vec![Cell::ground(country::SEABED); CELLS],
+        rivers: vec![],
+        wind: p(0., 1.),
+        frame: Frame {
+            origin: p(0., 0.),
+            north: p(0., 1.),
+        },
+    };
+    for z in (-92..=-72).step_by(2) {
+        for x in (-200..=200).step_by(2) {
+            let c = &mut land.cells[node(p(x as f32, z as f32))];
+            *c = Cell::ground(SEA + 4.);
+            if x == 0 {
+                c.h = SEA + 1.;
+                c.stage = code(SEA + 2.);
+            }
+        }
+    }
+    let at = p(0., -82.);
+    let s = Site {
+        origin: at,
+        exit: at - p(36., 0.),
+        bridge: at,
+        across: p(1., 0.),
+        ..Default::default()
+    };
+    let ways = outskirts::Ways::new(&land, s);
+    let mut bays = vec![false; grid::BAYS];
+    let centre = p(0., 0.);
+    let far = node(p(170., at.z));
+    let near = node(p(70., at.z));
+    let bank = ways.reach(centre, &bays, false);
+    let crossed = ways.reach(centre, &bays, true);
+    assert!(!bank.linked[far] && crossed.linked[far] && crossed.area > bank.area);
+    bays[grid::index(p(104., at.z)).unwrap()] = true;
+    let blocked = ways.reach(centre, &bays, true);
+    assert!(blocked.linked[near] && !blocked.linked[far] && blocked.area < crossed.area);
+    // Removing a bearing breaks the span even when both endpoint
+    // vertices happen to be dry.
+    land.cells[node(at + p(8., 0.))].stage = code(SEA + 5.);
+    let broken = outskirts::Ways::new(&land, s);
+    assert!(!broken.reach(centre, &bays, true).linked[near]);
+}
+
 fn bytes(seed: u64, land: &Land, site: Site) -> Vec<u8> {
     let mut out = Vec::with_capacity(PAGE);
     land.write(seed, site, &mut out);

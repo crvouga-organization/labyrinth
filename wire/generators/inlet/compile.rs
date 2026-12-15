@@ -28,6 +28,7 @@ mod exterior;
 mod geology;
 mod habitat;
 mod navigation;
+mod outskirts;
 mod plateau;
 mod reserve;
 mod river;
@@ -277,6 +278,12 @@ pub fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
 
 pub fn build() {
     let path = env::args_os().nth(1).expect("inlet OUTFILE");
+    if path == "--exterior" {
+        outskirts::audit(
+            &fs::read(env::args_os().nth(2).expect("inlet --exterior INLET_PACK")).unwrap(),
+        );
+        return;
+    }
     if path == "--capacity" {
         study::capacity();
         return;

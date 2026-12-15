@@ -512,6 +512,21 @@ pub(super) fn settle(
     coast: &navigation::Coast,
     closed: Option<P>,
 ) -> Result<(Land, Plan), Rejections> {
+    let first = search(survey, coast, closed, false);
+    if let Err(rejected) = first {
+        eprintln!("REFINE {rejected:?}");
+        search(survey, coast, closed, true)
+    } else {
+        first
+    }
+}
+
+fn search(
+    survey: &Survey,
+    coast: &navigation::Coast,
+    closed: Option<P>,
+    fine: bool,
+) -> Result<(Land, Plan), Rejections> {
     let prospects = coast.ranked.len();
     // Group identical frames to reuse the projection and walking graph.
     // A lower-ranking solution cannot displace a better one, regardless
@@ -530,7 +545,11 @@ pub(super) fn settle(
         done[a.heading] = true;
         let mut land = survey.project(a.frame);
         // The uninhabited frame is surveyed before a town is tested.
-        let reserve = reserve::Reserve::measure(&land);
+        let reserve = if fine {
+            reserve::Reserve::survey(&land, 1)
+        } else {
+            reserve::Reserve::measure(&land)
+        };
         if reserve.choices.is_empty() {
             for rank in i..best {
                 if coast.ranked[rank].heading == a.heading {

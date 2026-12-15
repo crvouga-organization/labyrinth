@@ -8,6 +8,35 @@ pub const MIN_BAYS: usize = 1200;
 pub const FREEBOARD: f32 = 0.35;
 pub const GRADE: f32 = 0.48;
 
+/// Reachable ground after handing the fine yard to the waterworks.
+/// Keep the full reservation for measuring space outside the walls.
+pub fn intake(reserved: &[bool]) -> Vec<bool> {
+    let start = grid::index(p(0., -42.)).unwrap();
+    let mut seen = vec![false; grid::BAYS];
+    if reserved[start] && !grid::inside_yard(grid::centre(start)) {
+        let mut stack = vec![start];
+        seen[start] = true;
+        while let Some(i) = stack.pop() {
+            for d in 0..grid::EDGES.len() {
+                let Some(j) = grid::step(i, d) else {
+                    continue;
+                };
+                if !seen[j] && reserved[j] && !grid::inside_yard(grid::centre(j)) {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+    }
+    seen
+}
+
+pub(crate) fn apron(connected: &[bool], gate: P) -> bool {
+    [gate, gate + p(0., grid::SPAN)]
+        .into_iter()
+        .all(|q| grid::index(q).is_some_and(|i| connected[i]))
+}
+
 // Test all 25 vertices, including the common edge with a neighbour, and
 // the 40 grades *inside* the closed 8 m square. A cliff just beyond its
 // far edge must not remove another full bay of usable land.

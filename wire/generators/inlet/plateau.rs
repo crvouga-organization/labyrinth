@@ -64,6 +64,7 @@ pub(super) fn choose(land: &Land, s: Site, uplands: &Reserve) -> Result<(P, Reac
     }
     candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
     let country = Country::measure(land, s);
+    let mut ways = None;
     for (score, site, gap) in candidates {
         if score + 6. <= best {
             break;
@@ -72,19 +73,42 @@ pub(super) fn choose(land: &Land, s: Site, uplands: &Reserve) -> Result<(P, Reac
         if steps == u32::MAX {
             continue;
         }
-        let area = country.outside(site.at);
-        if area < 55000 {
+        let outer = country.outside(site.at);
+        if outer < 55_000 {
             if matches!(reason, Rejection::GateAccess) {
                 reason = Rejection::Exterior;
             }
             continue;
         }
-        let (plots, pond) = country.capacity(site.at);
+        // Keep the natural spread and pond preferences among sites with
+        // abundant room. The old radius alone cannot tell whether a wall
+        // will leave a field, wood or whole valley on the opposite side.
+        let score = score + 3. * ease((outer as f32 - 55_000.) / 50_000.);
+        if score + 3. <= best {
+            continue;
+        }
+        let access = ways
+            .get_or_insert_with(|| outskirts::Ways::new(land, s))
+            .reach(site.at, &site.mask, true);
+        let area = access.area;
+        if area < outskirts::MIN_AREA {
+            if matches!(reason, Rejection::GateAccess) {
+                reason = Rejection::Exterior;
+            }
+            continue;
+        }
+        let headroom = (area - outskirts::MIN_AREA) as f32
+            / (outskirts::PREFERRED - outskirts::MIN_AREA) as f32;
+        let score = score - 4. * (1. - ease(headroom));
+        if score + 3. <= best {
+            continue;
+        }
+        let (plots, pond) = country.capacity(site.at, &access.linked);
         if plots == 0 {
             reason = Rejection::Field;
             continue;
         }
-        let score = score + if pond { 3. } else { 0. } + 3. * ease((area as f32 - 55000.) / 50000.);
+        let score = score + if pond { 3. } else { 0. };
         if score <= best {
             continue;
         }

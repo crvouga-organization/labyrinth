@@ -130,6 +130,11 @@ pub(super) fn certify(seed: u64, land: &Land, plan: &choices::Plan, page: Page) 
         (page.ground(t), page.water(t).is_some())
     });
     assert_eq!(r.bays, mask.iter().filter(|&&ok| ok).count());
+    let arm = bays::intake(&mask);
+    assert!(bays::apron(&arm, r.gate));
+    eprintln!("INTAKE {seed} {}", arm.iter().filter(|&&ok| ok).count());
+    let country = outskirts::Ways::new(land, s).reach(p(0., 0.), &mask, true);
+    assert_eq!(country.area, r.exterior);
     assert!(mask[wire::valley::grid::index(r.gate).unwrap()]);
     eprintln!("REJECTIONS {seed} {:?}", plan.rejected);
     eprintln!(
@@ -137,7 +142,10 @@ pub(super) fn certify(seed: u64, land: &Land, plan: &choices::Plan, page: Page) 
         r.bays, r.exterior, r.gap, r.gate.x, r.gate.z, r.plots, r.pond
     );
     assert!(
-        r.bays >= reserve::MIN_BAYS && r.gap >= reserve::GAP && r.exterior >= 55_000 && r.plots > 0
+        r.bays >= reserve::MIN_BAYS
+            && r.gap >= reserve::GAP
+            && r.exterior >= outskirts::MIN_AREA
+            && r.plots > 0
     );
     eprintln!(
         "FRAME {seed} {} {} {} {} {} {} {} {} {} {} {:.1} {} {:.1} {}",

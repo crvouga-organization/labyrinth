@@ -55,6 +55,7 @@ impl Counts {
 #[derive(Debug)]
 pub(super) struct Upland {
     pub at: P,
+    pub mask: Vec<bool>,
     pub bays: usize,
     pub valleys: usize,
     pub quality: f32,
@@ -127,6 +128,13 @@ fn valley_axes(land: &Land, i: usize) -> u8 {
 
 impl Reserve {
     pub fn measure(land: &Land) -> Self {
+        Self::survey(land, STRIDE)
+    }
+
+    // Changing the survey pitch only shifts the origin by whole terrain
+    // vertices. Neither the 8 m bay nor a single river vertex moves.
+    pub fn survey(land: &Land, pitch: usize) -> Self {
+        assert_eq!(STRIDE % pitch, 0);
         let (low, high) = fits(land);
         let wet = |i: usize| {
             let c = land.cells[i];
@@ -142,8 +150,8 @@ impl Reserve {
         let datum = grid::centre(grid::index(p(0., 0.)).unwrap());
         let phase = (datum.x / STEP) as isize + WIDTH as isize * (datum.z / STEP) as isize;
         let mut band = bays::Band::new();
-        for z in (STRIDE..ROWS - STRIDE).step_by(STRIDE) {
-            for x in (STRIDE..WIDTH - STRIDE).step_by(STRIDE) {
+        for z in (STRIDE..ROWS - STRIDE).step_by(pitch) {
+            for x in (STRIDE..WIDTH - STRIDE).step_by(pitch) {
                 let i = z * WIDTH + x;
                 let bay = i.wrapping_add_signed(phase);
                 free[bay] = bays::supported(|x, z| {
@@ -183,12 +191,14 @@ impl Reserve {
                 continue;
             }
             let mut rows = [(f32::INFINITY, f32::NEG_INFINITY); grid::ROWS];
+            let mut mask = vec![false; grid::BAYS];
             let mut approaches = [0usize; 8];
             let mut hollows = [0usize; 4];
             let mut height = 0.;
             let mut gate = None;
             let mut gate_cost = f32::INFINITY;
             for &index in nodes {
+                mask[index] = true;
                 let d = grid::centre(index);
                 let v = q + d;
                 let k = node(v);
@@ -225,6 +235,9 @@ impl Reserve {
             let Some(gate) = gate else {
                 continue;
             };
+            if !bays::apron(&bays::intake(&mask), gate - q) {
+                continue;
+            }
             let sectors = approaches.iter().filter(|&&n| n >= 24).count();
             let valleys = hollows.iter().filter(|&&n| n >= 2).count();
             if sectors < 3 || valleys < 2 {
@@ -245,6 +258,7 @@ impl Reserve {
                 .collect();
             choices.push(Upland {
                 at: q,
+                mask,
                 bays,
                 valleys,
                 quality,

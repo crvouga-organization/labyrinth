@@ -15,6 +15,7 @@ cargo test --locked --release -j 1 -p wire --example inlet -- --test-threads=1
 cargo build --locked --release -j 1 -p wire --example inlet
 mkdir -p .local/inlet
 target/release/examples/inlet --capacity 0 1 2 32 33 8071651 12031197
+target/release/examples/inlet --exterior content/current/inlet.pack
 target/release/examples/inlet --audit 0 96
 target/release/examples/inlet --audit-ids 8071651 12031197 6182856564822687579 16662648413935325156
 ids="$(seq 0 33) 8071651 12031197 6182856564822687579 16662648413935325156"
@@ -36,7 +37,31 @@ or reduce discharge in just the winning watershed to 5%. The latter is an
 abrupt supply change at fixed stage, bed shape, deposited sediment and
 vegetation. Only velocity and the available hydraulic power respond.
 
-## Headless findings
+## Post-reservation check on the 38 catalogue islands
+
+On the original d3f9ce4 pages the new inlet probe reproduced the habitat
+workshop's reached area on all 38 islands. Eighteen were below 68,000 m².
+The worst were 20 and 25 with 31,212 and 33,040 m². Searching other viable
+placements alone rescued 17 of the 18. On 24 the 2 m origin search still
+lost all 4,484 coastal proposals, including 58 at the exterior test.
+
+The platform budget below changed three unbuilt surveys. The horizontal
+factors were 1.004609 on 0, 1.042778 on 12 and 1.108522 on 24. All 38
+pages passed the new tests, including on a second read of the packed
+terrain. Connected exterior reached 115,496 m² on 20 and 92,928 m² on
+25. The lower bound was 69,096 m² on 33. The new 24 has 71,544 m² and
+1,255 reserved bays, of which 1,196 can be reached from the intake with
+the yard closed. The minimum global reservation was 1,200 bays on 12.
+The smallest intake component was 1,089 bays on 1. The minimum town gap
+was 90.6 m on 5. Closing the bridge alone did not change total exterior
+area on these 38 islands. The bridge still affects freight distances.
+A synthetic divided valley tests closure where only the bridge connects
+the two banks.
+
+## Matched baseline at d3f9ce4
+
+The following comparison predates the new reservation and platform tests.
+Use the original generator revision to reproduce those measurements.
 
 On the 38 exact keys, the compiler considered 188,934 ranked
 shore, heading and catchment combinations. It passed over 1,025 before
@@ -51,7 +76,7 @@ loaded clearance was 1.35 m on island 21. Its longest freight walk was
 | --- | ---: | ---: | ---: |
 | Connected 8 m bays | 1,207 | 1,450 | 1,603 |
 | Town gap in metres | 90 | 106.66 | 214 |
-| Connected exterior in m² | 64,184 | 150,278 | 227,968 |
+| Gross outer land before blocking the works in m² | 64,184 | 150,278 | 227,968 |
 | Cardinal loaded route to a possible apron in metres | 152 | 335 | 730 |
 
 The longest approach was on 20. The tightest reserve was on 24, whose
@@ -86,9 +111,9 @@ drainage even after rounding its bends. The mill requires a west-bank
 building in ship coordinates, the bridge spans local x and the town exits
 on its local +z edge.
 
-The exterior threshold is 55,000 m². Connectivity is measured from the
-clear exit before subtracting the inner 200 m. Two exterior pieces can
-therefore share a path through the future maze. A field option is a dry,
+The earlier 55,000 m² test counted land from the clear exit before
+subtracting the inner 200 m. Two exterior pieces could therefore share
+a path through the future maze. A field option is a dry,
 reachable alignment, so neighboring options can overlap. Pond space is
 a preference. These tests make no claim about the continuous woodland
 area remaining after the actual holdings, tracks and walls are laid out.
@@ -148,6 +173,36 @@ area remaining after the actual holdings, tracks and walls are laid out.
    resampling, grading or clipping the shelf.
 
 ## Interface and limits
+
+The unweathered platform budget uses 76,800 m² of connected bays, a
+90,000 m² countryside target and the 112 × 96 m port survey. Reserve one
+fifth of gross land for inundation, slopes, disconnected spurs and the wall
+apron. Measure vertices more than 35 cm above sea level. If the resulting
+area is less than 221,940 m², resample the same geological field with a
+uniform horizontal scale of √(221,940 / area) before storms or river
+routing. This estimates gross space to within the lattice error. It does
+not establish connectivity. `PLATFORM` records both measured areas and
+the linear factor whenever this applies.
+
+Retain the complete dry bay component. From the intake at (0, −42), test
+the same component again with the fine yard removed. The preflight gate
+and the first bay inland must both remain reachable. `INTAKE` counts this
+second component. The normal origin search uses an 8 m pitch. If it cannot
+place a port, `REFINE` logs the failed counts and the compiler checks every
+2 m terrain alignment. No resampling or change to bay dimensions is involved.
+
+Block the connected reservation, the yard and an extra 8 m around both
+**before** measuring exterior access from the village exit. The surveyed
+bridge can connect its actual dry bearings. The known mill, wheel, market,
+well and light occupy space. Count dry vertices outside town, allowing
+48% slopes on cardinal edges. Any diagonal admitted by the habitat survey
+also has both side vertices free and all four edge grades within that
+limit. Its shortcuts affect travel cost only. Require 68,000 m² connected
+and favor 90,000 m². Recheck entire prospective fields in the reached set
+and the core and surrounding area of each prospective pond. Finished plots
+and street grades are still unknown, so verify access again after building
+the town. `--exterior` reads a checksummed inlet pack and compares the
+available area with the same bridge closed and open, without rebaking.
 
 `build_page(seed, bytes)` accepts the exact unsigned 64-bit key and appends
 one page only on success. An unavailable key cannot silently select another

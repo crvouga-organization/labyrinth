@@ -336,6 +336,25 @@ fn creep(rock: &mut [Rock]) {
 pub(super) fn erode(seed: u64) -> Vec<Rock> {
     let bed = Basement::new(seed);
     let mut rock: Vec<_> = (0..CELLS).map(|i| bed.section(point(i))).collect();
+    // Estimate the minimum gross dry platform before even the first
+    // storm. Keep one fifth for shoreline, river cuts, the wall apron
+    // and detached spurs. This is a budget, not a claim that distant
+    // land will be reachable. Check that on the finished island.
+    let demand = reserve::MIN_BAYS as f32 * reserve::BAY.powi(2)
+        + outskirts::PREFERRED as f32
+        + 4. * HALF.x * HALF.z;
+    let gross = demand / 0.80;
+    let dry = |land: &[Rock]| {
+        land.iter().filter(|r| r.h > SEA + bays::FREEBOARD).count() as f32 * STEP * STEP
+    };
+    let before = dry(&rock);
+    if before < gross {
+        let stretch = (gross / before).sqrt();
+        for (i, r) in rock.iter_mut().enumerate() {
+            *r = bed.section(point(i) * (1. / stretch));
+        }
+        eprintln!("PLATFORM {seed} {before} {} {stretch:.6}", dry(&rock));
+    }
     weather(&mut rock);
     creep(&mut rock);
     // Storm runoff weighs incision by contributing area and local gradient.

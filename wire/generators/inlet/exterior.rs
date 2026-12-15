@@ -146,10 +146,12 @@ impl Country {
         self.area - inner * 4
     }
 
-    pub fn capacity(&self, center: P) -> (usize, bool) {
+    pub fn capacity(&self, center: P, linked: &[bool]) -> (usize, bool) {
+        let reached = Counts::new(|i| linked[i]);
         let far = |&&q: &&P| {
             let d = q - center;
             p((d.x.abs() - 34.).max(0.), (d.z.abs() - 20.).max(0.)).len() >= 200.
+                && reached.over(node(q), 17, 10, 10) == 35 * 21
         };
         let mut low = p(EAST, NORTH);
         let mut high = p(WEST, SOUTH);
@@ -164,6 +166,8 @@ impl Country {
         let pond = plots > 0
             && self.hollows.iter().any(|&q| {
                 q.dist(center) >= 236.
+                    && reached.over(node(q), 12, 12, 12) == 25 * 25
+                    && reached.over(node(q), 18, 18, 18) >= 1178
                     && ((q.x - low.x).abs().max((q.x - high.x).abs()) >= 72.
                         || (q.z - low.z).abs().max((q.z - high.z).abs()) >= 58.)
             });
