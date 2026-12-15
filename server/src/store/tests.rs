@@ -29,7 +29,8 @@ impl Exchange {
                 size = Some(value.trim().parse::<usize>().unwrap());
             }
         }
-        let mut body = vec![0; size.unwrap()];
+        assert_eq!(size.is_none(), expected.starts_with("GET "));
+        let mut body = vec![0; size.unwrap_or_default()];
         r.read_exact(&mut body).unwrap();
         Self { stream, body }
     }

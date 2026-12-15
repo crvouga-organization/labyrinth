@@ -101,6 +101,9 @@ def main():
     LOCAL.mkdir(exist_ok=True)
     os.environ.setdefault("CARGO_BUILD_JOBS", "4")
     linux_dependencies()
+    if sys.argv[1:2] == ["online"]:
+        return subprocess.call(["cargo", "run", "--locked", "-p", "client",
+                                "--features", "remote", "--", "--online"])
     stop = LOCAL / f"close-{uuid.uuid4().hex}"
     os.environ["LAB_STOP"] = str(stop)
     os.environ["LAB_DEV"] = "1"

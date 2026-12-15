@@ -1,5 +1,12 @@
 # Secure room joins
 
+Run `python3 tools/play.py online` from a graphical session. It uses
+`LABYRINTH_JOIN` or a one-line WSS invitation in the ignored
+`.local/hosted-room` file. The invitation stays off the command line.
+Treat it as private. A room name limits discovery but anyone with the link
+can try to join. The participant's saved ticket is separate. For the operator
+workflow see [deployment access](../docs/deployment.md).
+
 Build the native client with the optional remote transport. From the checkout
 root, substitute an authorized room URL for the example below.
 

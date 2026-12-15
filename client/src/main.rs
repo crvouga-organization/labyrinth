@@ -76,9 +76,22 @@ struct Lantern;
 struct Hint;
 fn main() -> wire::Result<()> {
     let mut args = env::args().skip(1);
-    let addr = args
-        .next()
-        .ok_or("usage: client HOST:PORT|wss://HOST/rooms/ROOM/join [mode] [local-ticket-file]")?;
+    let addr = args.next().ok_or(
+        "usage: client HOST:PORT|wss://HOST/rooms/ROOM/join|--online [mode] [local-ticket-file]",
+    )?;
+    let addr = if addr == "--online" {
+        let endpoint = env::var("LABYRINTH_JOIN")
+            .ok()
+            .or_else(|| std::fs::read_to_string(".local/hosted-room").ok())
+            .ok_or("Set LABYRINTH_JOIN or install a room invitation. See net/README.md.")?;
+        let endpoint = endpoint.trim();
+        if !endpoint.starts_with("wss://") {
+            return Err("Online play needs a secure room invitation".into());
+        }
+        endpoint.to_owned()
+    } else {
+        addr
+    };
     let mode = args.next().unwrap_or_default();
     let ticket = args.next();
     let mut peer = net::Client::join_saved(&addr, ticket.as_deref())?;

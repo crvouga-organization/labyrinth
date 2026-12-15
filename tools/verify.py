@@ -16,6 +16,8 @@ def main():
     os.chdir(Path(__file__).resolve().parents[1])
     os.environ.setdefault("CARGO_BUILD_JOBS", "2")
     steps = [
+        [sys.executable, "tools/content.py", "check"],
+        [sys.executable, "tools/test_content.py"],
         ["cargo", "fmt", "--all", "--", "--check"],
         [sys.executable, "tools/boundaries.py"],
         [sys.executable, "tools/art.py"],

@@ -60,9 +60,9 @@ out before securing the gate. Try the same thing after latching it.
   fresh seed. Old traces must be regenerated.
 - `cargo xtask play 7` runs once without the development watcher.
   `cargo xtask four 7` launches four independent windows sharing that room.
-  For separate machines, the standalone server prints its assigned address.
-  Only use loopback or an isolated trusted network. The local protocol has
-  no public login or TLS.
+  Loopback play needs no account. For the [hosted room](net/README.md), run
+  `python3 tools/play.py online` with a private invitation. Remote play uses
+  WSS. It joins the deployed server and leaves local saves alone.
 - `cargo xtask preview 7` takes an entry shot. `cargo xtask capture 7 walk-fruit-friend`
   runs a networked input walk with a companion and saves stills under .local/photos.
   Add `-dusk` or `-night` to the last argument for a time-of-day fixture.
@@ -84,7 +84,8 @@ Run `cargo run --locked -p houses` for an [offline set of fitted house
 fronts](client/generators/houses/README.md). No Bevy or Blender required.
 See [the next three worktree briefs](docs/tasks.md).
 
-Run `cargo test --locked --workspace --exclude client` without a display,
+Run `python3 tools/content.py check` to verify [compiled releases](docs/content.md).
+Run `cargo test --locked --workspace --exclude client --exclude houses` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`
 for one pack, `cargo xtask packs` for all definitions, and
 `python3 tools/boundaries.py` for dependency checks.

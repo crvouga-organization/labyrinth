@@ -73,10 +73,19 @@ impl Http {
         socket.set_read_timeout(Some(TIMEOUT))?;
         write!(
             socket,
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n",
-            self.authority,
-            body.len()
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
+            self.authority
         )?;
+        // Cloudflare forwards even Content-Length: 0 as a body stream. A
+        // streamed GET is invalid when forwarded to the Durable Object.
+        if method != "GET" {
+            write!(
+                socket,
+                "Content-Type: application/octet-stream\r\nContent-Length: {}\r\n",
+                body.len()
+            )?;
+        }
+        socket.write_all(b"\r\n")?;
         socket.write_all(body)?;
         response(BufReader::new(socket))
     }

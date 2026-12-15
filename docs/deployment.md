@@ -1,0 +1,75 @@
+# Deploying the hosted room
+
+The room runs a native Rust authority inside Cloudflare Containers. The
+[adapter](../platform/cloudflare/README.md) describes its one-room limit,
+data model, local image test and storage fences. A deployment uses an existing
+account with [metered Containers](https://developers.cloudflare.com/containers/platform/pricing/).
+A room name is a discovery barrier. Anyone with the link can occupy a seat.
+Use the bounded pilot for invited play only. Do not publish room names,
+return tickets, private links or traffic dumps.
+
+## Credentials and rotation
+
+[Vault](https://vault.chrisvouga.dev) is the operator's source of credentials.
+Use an authorized individual login or a short-lived, scoped Vault token.
+The KV v2 mount is `secret`. Operators seed GitHub Actions environment
+secrets from Vault. The deployment needs no Vault session. Never put a
+credential in a prompt, command argument, workflow input, repository file,
+log or build artifact. Disable shell tracing. Never grant fork builds access.
+
+| GitHub environment | Values | Source |
+|---|---|---|
+| labyrinth-production | CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN | Operator's Cloudflare record in Vault |
+| labyrinth-production | LABYRINTH_D1_ID, LABYRINTH_ROOM | Vault path secret/projects/labyrinth |
+| labyrinth-vault | VAULT_PASSWORD | Operator-supplied recovery credential, isolated from deployment |
+
+Both environments allow deployments from the `main` branch only. Preserve this
+restriction during rotation. No repository workflow consumes the recovery
+password. Keep the operator password out of routine automation. Prefer a
+dedicated Cloudflare token scoped to the Worker, Containers and D1 when
+rotating. Verify GitHub environment policies before writing. In a private
+operator shell with the appropriate Vault session and GitHub access, the pattern
+for a single value is
+
+```bash
+set -euo pipefail
+set +x
+export VAULT_ADDR=https://vault.chrisvouga.dev
+value="$(vault kv get -field=LABYRINTH_D1_ID secret/projects/labyrinth)"
+test -n "$value"
+printf '%s' "$value" | gh secret set LABYRINTH_D1_ID --env labyrinth-production
+unset value
+```
+
+Confirm the secret name and update time only. Protect the generated Wrangler
+config, temporary Docker registry credentials and local invitation. For a
+new trusted checkout on Linux, populate the invitation in a private shell.
+
+```bash
+set -euo pipefail
+set +x
+umask 077
+export VAULT_ADDR=https://vault.chrisvouga.dev
+room="$(vault kv get -field=LABYRINTH_ROOM secret/projects/labyrinth)"
+test -n "$room"
+mkdir -p .local
+printf 'wss://labyrinth-rooms.crvouga.workers.dev/rooms/%s/join\n' "$room" > .local/hosted-room
+unset room
+python3 tools/play.py online
+```
+
+## Release procedure
+
+After review, run **Deploy Labyrinth** on main. A fresh Linux runner builds
+the pinned server, checks the Worker, executes the authority against local
+SQLite and opens the non-root Docker image to exchange a real tick. The final
+step alone receives production secrets. It migrates the existing D1 database
+and publishes the Worker and image. No pull request or scheduled job deploys.
+The first rollout used the same locked tools from the integration checkout.
+
+Join, disconnect and rejoin with the [real probe](../net/README.md). After
+the idle timeout, confirm a fresh process restores the same ticket and tick.
+Monitor startup, authority disconnects and storage errors without logging
+message bodies. To recover, redeploy a known compatible revision after
+checking its checkpoint reader and D1 schema. Never delete state to recover
+from an incompatible release.

@@ -38,7 +38,8 @@ export class Store extends WorkerEntrypoint<Env, Writer> {
   fetch(request: Request): Response | Promise<Response> {
     if (new URL(request.url).origin !== "http://store.internal") return status(403);
     const { id, epoch } = this.ctx.props;
-    return this.env.ROOMS.get(this.env.ROOMS.idFromString(id)).control(epoch, request);
+    const room = this.env.ROOMS.get(this.env.ROOMS.idFromString(id));
+    return room.control(epoch, request.method === "GET" ? new Request(request.url) : request);
   }
 }
 

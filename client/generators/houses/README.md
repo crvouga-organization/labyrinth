@@ -7,12 +7,14 @@ Run from the checkout root.
 ```sh
 cargo test --locked -p houses -- --nocapture
 cargo run --locked -p houses -- 0 1 2 3
+python3 tools/content.py bake houses
+python3 tools/content.py check houses
 python3 tools/studio.py entry 7
 python3 tools/studio.py edge 7
 ```
 
 Open `.local/review/houses/index.html` for orthographic comparisons. Supply
-any construction seeds for exploration. The client build uses four of these
+any construction seeds for exploration. The offline release uses four of these
 families. Terrain seed and construction seed are separate. The client chooses
 a baked family from the world seed. Change `front.rs` to change its recipe.
 Compare the ordinary middle lot, the shallowest house and the high loft in the
@@ -28,7 +30,7 @@ sequence. The gallery and the build call the same generator.
 
 The batch validates finite, nondegenerate faces, lot limits, projection depth,
 positive stock dimensions, repeatability and a maximum of 1,800 triangles
-per facade. The build caps the set at 2 MB. Cargo caches the host generator and
-output in the checkout target. Only the compact baked faces ship. No file
+per facade. The compiler caps the set at 2 MB. The compiler caches its
+output by hash in .local/content-cache. Only the compact baked faces ship. No file
 index or generated Rust is committed. The ordinary server never builds this
 crate. These buildings currently have closed doors and exterior facades only.
