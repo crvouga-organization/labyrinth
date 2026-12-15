@@ -1,0 +1,9 @@
+{
+  "name": "town", "version": 1, "format": "MILLt001", "limit": 450000,
+  "package": "wire", "example": "town",
+  "inputs": [
+    "wire/examples/town.rs", "wire/generators/town/*.rs", "wire/src/terrain.rs",
+    "wire/src/terrain/format.rs", "wire/src/lib.rs", "wire/src/harbor.rs",
+    "wire/src/region.rs", "wire/src/country.rs", "wire/src/valley.rs"
+  ]
+}
