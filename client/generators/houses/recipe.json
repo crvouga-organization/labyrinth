@@ -5,5 +5,9 @@
   "limit": 2000000,
   "package": "houses",
   "example": "fronts",
-  "inputs": ["client/generators/houses/*.rs", "client/generators/houses/Cargo.toml", "wire/src/*.rs", "wire/Cargo.toml"]
+  "inputs": [
+    "client/generators/houses/lib.rs", "client/generators/houses/front.rs",
+    "client/generators/houses/compile.rs", "client/generators/houses/Cargo.toml",
+    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/region.rs", "wire/Cargo.toml"
+  ]
 }

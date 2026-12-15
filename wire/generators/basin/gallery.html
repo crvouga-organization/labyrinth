@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saffron Mill · Catchment studies</title>
+<style>
+  body{margin:3vw auto;padding:0 3vw;max-width:1200px;color:#343729;background:#f8f3e6;font:16px/1.45 system-ui}
+  h1,h2{font:normal 2rem Georgia,serif;margin:0}
+  h2{font-size:1.45rem;margin:1.7em 0 .5em}
+  p{max-width:72ch}section{border-top:1px solid #bea988;padding-bottom:1.4em}
+  .maps{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2rem}
+  figure{margin:0}canvas{width:100%;display:block;cursor:crosshair}figcaption{margin-bottom:.45em;font-weight:600}
+  output{font:14px/1.4 monospace;display:block;margin:.8em 0}
+  @media(max-width:720px){.maps{grid-template-columns:repeat(2,1fr)}}
+</style>
+<h1>The rain above Saffron Mill</h1>
+<p>Each sheet covers 384 × 544 metres. North is up. Compare the same hillside before and after the rains. Dry grass is ochre and damp grass is green. Light blue traces drainage. Copper marks settled silt.</p>
+$MAPS
+<script>
+const width=$WIDTH, height=$ROWS;
+const labels=['Ordinary field','Contributing area','Retained silt','After the rains'];
+const grass=[[188,166,81],[40,88,66]];
+const ramp=[grass,[[32,57,73],[171,241,248]],[[61,51,47],[250,163,77]],grass];
+for(const section of document.querySelectorAll('section')){
+  const hex=section.querySelector('script').textContent;
+  const data=new DataView(new ArrayBuffer(width*height*8));
+  for(let i=0;i<data.byteLength;i++) data.setUint8(i,parseInt(hex.slice(2*i,2*i+2),16));
+  const y=i=>data.getFloat32(8*i);
+  const value=(i,k)=>data.getUint8(8*i+4+k);
+  labels.forEach((label,k)=>{
+    const fig=document.createElement('figure');
+    const caption=document.createElement('figcaption');caption.textContent=label;
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+    fig.append(caption,canvas);section.querySelector('.maps').append(fig);
+    const ctx=canvas.getContext('2d'), image=ctx.createImageData(width,height);
+    for(let row=0;row<height;row++) for(let col=0;col<width;col++){
+      const i=row*width+col, j=((height-1-row)*width+col)*4;
+      const t=value(i,k)/255;
+      const slope=(col && row && col+1<width && row+1<height) ? (y(i+1)-y(i-1)+y(i-width)-y(i+width))/4 : 0;
+      const light=1+Math.max(-.34,Math.min(.27,slope*.83));
+      for(let c=0;c<3;c++) image.data[j+c]=(ramp[k][0][c]*(1-t)+ramp[k][1][c]*t)*light;
+      image.data[j+3]=255;
+    }
+    ctx.putImageData(image,0,0);
+    canvas.onpointermove=e=>{
+      const col=Math.min(width-1,Math.floor(e.offsetX*width/canvas.clientWidth));
+      const row=Math.max(0,height-1-Math.floor(e.offsetY*height/canvas.clientHeight));
+      const i=row*width+col;
+      section.querySelector('output').textContent=
+        'x '+(2*col-192)+' m · z '+(2*row-448)+' m · ground '+y(i).toFixed(2)+' m · '+
+        ['climate','runoff','silt','dampness'].map((s,k)=>s+' '+value(i,k)).join(' · ');
+    };
+  });
+}
+</script>

@@ -10,6 +10,7 @@ mod residents;
 mod synth;
 #[cfg(test)]
 mod tests;
+mod wet;
 
 use wire::{COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region};
 
@@ -395,6 +396,13 @@ impl Mixer {
                 step.hit.strike();
                 step.left = !step.left;
                 step.surface = Surface::at(map, pl.body.pos);
+                step.wet = wet::Contact::at(
+                    map.seed,
+                    step.surface,
+                    pl.body,
+                    distance,
+                    view.tick.saturating_sub(prev.tick),
+                );
                 step.variation =
                     (wire::stream(view.tick, i as u64) as i64) as f32 / i64::MAX as f32;
                 step.hit.pan.target = if i == listener {

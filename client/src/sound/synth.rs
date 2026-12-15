@@ -53,11 +53,12 @@ pub(super) struct Step {
     pub hit: Hit,
     pub left: bool,
     pub surface: Surface,
+    pub wet: super::wet::Contact,
     pub variation: f32,
 }
 
 impl Step {
-    fn play(&mut self, out: &mut Stereo, low: f32, grit: f32) {
+    fn play(&mut self, out: &mut Stereo, low: f32, grit: f32, foam: f32) {
         self.hit.play(out, 0.27, |t| {
             // A heel strike followed by a lighter toe roll. Left and right
             // shoes have different resonances and the sole flexes each time.
@@ -78,7 +79,7 @@ impl Step {
                     sole + 0.093 * grit * grains * ((-37. * t).exp() + 0.68 * roll)
                 }
             };
-            sound * (0.83 + 0.12 * self.variation)
+            self.wet.color(sound, t, self.variation, low, foam) * (0.83 + 0.12 * self.variation)
         });
     }
 }
@@ -320,7 +321,7 @@ impl Synth {
             (0.068 * wave(x) + 0.046 * wave(x * 2.) + 0.31 * eddy) * (PI * t / 1.1).sin()
         });
         for step in &mut self.steps {
-            step.play(&mut out, wind, grit);
+            step.play(&mut out, wind, grit, foam);
         }
         for resident in &mut self.residents {
             resident.play(&mut out, eddy, grit);

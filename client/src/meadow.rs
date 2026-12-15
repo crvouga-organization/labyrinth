@@ -1,23 +1,26 @@
 //! The long breath between the mill and the roots. Every root sits on the shared triangle surface.
 //! Grass bends toward the east, with longer pale sheaves on the crests of gusts.
 use super::paint::*;
+use super::wild;
 use bevy::prelude::Vec3;
 use std::f32::consts::TAU;
 use wire::terrain::{BANK, NORTH, SPACING};
 use wire::{Layout, MILL_RACE, meadow_height, p, path_x, stream};
 
 const SOUTH: f32 = wire::region::WALL_START;
+const COLUMNS: usize = (2. * BANK / SPACING) as usize;
+const ROWS: usize = ((NORTH - SOUTH) / SPACING) as usize;
 
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    turf(&mut b);
-    scuffs(&mut b, m.seed);
-    scree(&mut b, m.seed);
+    let colors = turf(&mut b, m.seed);
+    scuffs(&mut b, m.seed, &colors);
+    scree(&mut b, m.seed, &colors);
     let index = b.len();
     let mut d = Dice(stream(m.seed, 1231));
     for i in 0..7340 {
         // Use the same field at every distance. More fine strokes beside the trail.
-        let span = if i < 3900 { 6.4 } else { BANK };
+        let span = if i < 3900 { d.between(4.3, 9.) } else { BANK };
         let x = d.between(-span, span);
         let z = d.between(SOUTH, NORTH);
         let q = ground(v(x, 0., z));
@@ -26,13 +29,22 @@ pub(super) fn build(m: &Layout) -> Paint {
             continue;
         }
         let crest = comb(x, z);
+        let (wet, scour) = wild::growth(m.seed, x, z);
+        // The extra clumps beside the trail grow in over several metres.
+        // Match the ordinary country density at the edge of the finer grid.
+        if (i < 3900 && d.r() > shelter(x, z) * (0.66 + wet * 0.53))
+            || (scour > 0. && d.r() < scour * 0.78)
+        {
+            continue;
+        }
         let h = (0.16 + 0.42 * crest)
+            * (0.8 + wet * 0.51 - scour * 0.38)
             * (1. - 0.44 * ((z + 1.) * 0.12).clamp(0., 1.))
             * (edge - 0.65).clamp(0.13, 1.2)
             * x.abs().clamp(0.55, 1.)
             * d.between(0.76, 1.18);
-        let width = if x.abs() < 6.4 { 0.23 } else { 0.54 };
-        sheaf(&mut b, &mut d, q, h, width, crest);
+        let width = 0.23 + 0.31 * ((x.abs() - 4.) / 5.).clamp(0., 1.);
+        sheaf(&mut b, &mut d, q, h, width, crest, wet);
     }
     plantain(&mut b, m);
     oat_grass(&mut b, m);
@@ -68,56 +80,82 @@ fn dye(a: u32, b: u32, t: f32) -> u32 {
     mix(16) | mix(8) | mix(0)
 }
 
-pub(super) fn surface(x: f32, z: f32) -> u32 {
-    // The village builder also calls this at its outer edge.
-    if z < SOUTH {
-        return hillside_tint(x, z, wire::ground(x, z));
+// Exposure at the edge of the hollow varies with the existing comb of grass.
+// Leave the passage into the dark wall alone at the northern end.
+fn shelter(x: f32, z: f32) -> f32 {
+    let north = (NORTH - z).max((14. - x.abs()) * 4.);
+    let inset = (z - SOUTH).min(BANK - x.abs()).min(north);
+    let reach = 7. + 9. * comb(x * 0.31, z * 0.24);
+    let t = (inset / reach).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn field(seed: u64, x: f32, z: f32) -> u32 {
+    // Along the join, follow the colour ramp between the country's two-metre
+    // samples. Independent half-metre samples would leave a dotted seam.
+    let step = wire::region::STEP;
+    let coarse = |x, z| wild::pigment(seed, x, z, wire::region::sample(seed, x, z));
+    if z == SOUTH || (z == NORTH && x.abs() >= 14.) {
+        let a = (x / step).floor() * step;
+        return dye(coarse(a, z), coarse(a + step, z), (x - a) / step);
+    }
+    if x.abs() == BANK {
+        let a = (z / step).floor() * step;
+        return dye(coarse(x, a), coarse(x, a + step), (z - a) / step);
     }
     let edge = worn(x, z);
     let crest = comb(x, z);
+    let (wet, scour) = wild::growth(seed, x, z);
     let end = ((z + 6.) * 0.083).clamp(0., 1.);
     // A patch of exposed ochre follows the worn cuts. The hollow keeps
     // cooler mud in the ruts, while the raised centre dries to pale clay.
     let grit = (4.13 * x + z * 8.39).sin() * (x * 13.4 - z * 1.21).cos();
     let cut = (1.8 * x + 0.53 * z).cos() * (z * 2.3 - x * 0.8).sin();
-    let damp = ((-z - 18.) * 0.11).clamp(0., 1.) * (0.5 + cut * 0.32);
     let green = dye(
-        dye(0x346238, 0x92a143, crest + 0.21 * cut),
+        dye(
+            0x346238,
+            0x92a143,
+            crest * 0.62 + 0.21 * cut + (1. - wet) * 0.38,
+        ),
         dye(0x324c40, 0x68744f, crest),
         end,
     );
+    let green = dye(green, 0x574c3d, scour * 0.9);
     let clay = dye(0x996445, 0xa98659, 0.52 + 0.58 * cut);
-    let sand = dye(dye(clay, 0x724f3b, damp), 0x675649, end);
+    let sand = dye(
+        dye(clay, 0x69493b, wet * 0.38 + scour * 0.67),
+        0x675649,
+        end,
+    );
     let rut = ((edge - 0.49 + cut * 0.12).abs() * 2.11 + grit * 0.26).clamp(0., 1.);
     let soil = tint(sand, 0.86 + 0.27 * rut + 0.095 * grit);
     let verge = dye(0x9c8d45, 0x646144, end);
     let edge = edge - 0.27 * cut + 0.14 * grit;
     let c = dye(soil, verge, (edge - 0.65) * 2.62);
     let turf = dye(c, green, (edge - 0.91 + 0.28 * (crest - 0.5)) * 1.76);
-    if x.abs() > BANK - 4. {
-        dye(
-            turf,
-            hillside_tint(x, z, meadow_height(x, z)),
-            1. - (BANK - x.abs()) * 0.25,
-        )
+    let amount = shelter(x, z);
+    if amount < 1. {
+        dye(wild::pigment(seed, x, z, meadow_height(x, z)), turf, amount)
     } else {
         turf
     }
 }
-fn turf(b: &mut Paint) {
+fn turf(b: &mut Paint, seed: u64) -> Vec<u32> {
     // Use the same diagonal and half-metre samples as the Rapier surface.
-    let half = (BANK / SPACING) as i32;
-    let row = |j: i32| {
+    let mut colors = Vec::with_capacity((COLUMNS + 1) * (ROWS + 1));
+    let mut row = |j: usize| {
         let z = SOUTH + j as f32 * SPACING;
-        (-half..=half)
+        (0..=COLUMNS)
             .map(|i| {
-                let x = i as f32 * SPACING;
-                (ground(v(x, 0., z)), surface(x, z))
+                let x = i as f32 * SPACING - BANK;
+                let color = field(seed, x, z);
+                colors.push(color);
+                (ground(v(x, 0., z)), color)
             })
             .collect::<Vec<_>>()
     };
     let mut previous = row(0);
-    for j in 1..=((NORTH - SOUTH) / SPACING) as i32 {
+    for j in 1..=ROWS {
         let next = row(j);
         for (lower, upper) in previous.windows(2).zip(next.windows(2)) {
             let (q, a) = lower[0];
@@ -129,16 +167,22 @@ fn turf(b: &mut Paint) {
         }
         previous = next;
     }
+    colors
 }
 
 // The crowns of the stalks all lean in one wind. Different heights catch
 // different hues, giving a pale lip to the downwind edge of a swathe.
-fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32) {
+fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32, wet: f32) {
     let lean = X * (0.09 + 0.62 * crest) + Z * (0.18 * (q.z + q.x * 0.27).cos());
     let end = ((q.z + 5.) * 0.08).clamp(0., 1.);
-    let root = dye(0x437039, 0x324d3a, end);
-    let pale = dye(0xb4c950, 0x77986c, end);
-    let tip = dye(0x669746, pale, crest + 0.22 * (q.x * 2.9 + q.z * 1.8).sin());
+    let grass = wild::blade(wet);
+    let root = dye(tint(grass, 0.66), 0x324d3a, end);
+    let pale = dye(0xc1c755, 0x77986c, end);
+    let tip = dye(
+        grass,
+        pale,
+        0.55 * crest + 0.22 * (q.x * 2.9 + q.z * 1.8).sin(),
+    );
     let width = w.min(h * 1.75) * d.between(0.08, 0.16);
     for i in 0..6 {
         let skew = i as f32 * 0.4 - 1.;
@@ -155,6 +199,7 @@ fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32) {
         let left = ground(start - across) - Y * 0.006;
         let right = ground(start + across) - Y * 0.006;
         let color = tint(tip, d.between(0.86, 1.12));
+        let first = b.len();
         if i == 0 || (i == 4 && w < 0.5) {
             let knee = start + (Y * 0.66 + wind * 0.33) * length;
             b.face(
@@ -170,6 +215,7 @@ fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32) {
         } else {
             b.face(&[left, right, top], &[root, tint(root, 1.24), color], Y);
         }
+        b.normals_from(first, |_| Y + u * 0.38);
     }
 }
 
@@ -291,20 +337,21 @@ fn flowers(b: &mut Paint, m: &Layout) {
     }
 }
 
-fn hillside_tint(x: f32, z: f32, y: f32) -> u32 {
+// The hamlet's outer plots are in village-local coordinates.
+pub(super) fn surface(x: f32, z: f32) -> u32 {
     let c = dye(0x3d6842, 0x90a045, comb(x * 0.27, z * 0.17));
-    dye(c, 0x587c7b, (y - 3.) * 0.10)
+    dye(c, 0x587c7b, (wire::ground(x, z) - 3.) * 0.10)
 }
 
 // Fieldstone and scuffed dirt mark the hollow. Re-sample the footprint,
 // including each shard of exposed rock, where it crosses a steep facet.
-fn scuffs(b: &mut Paint, seed: u64) {
+fn scuffs(b: &mut Paint, seed: u64, colors: &[u32]) {
     let mut d = Dice(stream(seed, 1234));
     for _ in 0..1760 {
         let z = d.between(SOUTH + 0.20, NORTH - 0.20);
         let x = path_x(z) + d.between(-1.67, 1.67);
         let pt = v(x, 0., z);
-        let col = surface(x, z);
+        let col = pigment(colors, pt);
         let c = tint(col, d.between(0.79, 1.13));
         let u = (Z + X * d.between(-0.72, 1.12)) * d.between(0.012, 0.093);
         let w = u.cross(Y) * d.between(0.06, 0.43);
@@ -315,34 +362,35 @@ fn scuffs(b: &mut Paint, seed: u64) {
     }
 }
 
-// Match the colour interpolated across the actual turf triangle. Sampling
-// surface() directly between grid points leaves hard halos at the verge.
-fn pigment(q: Vec3) -> u32 {
-    let x = (q.x / SPACING).floor() * SPACING;
-    let z = (q.z / SPACING).floor() * SPACING;
-    let u = (q.x - x) / SPACING;
-    let v = (q.z - z) / SPACING;
+// Reuse the ground's actual vertex colours for scuffs and contact shadows.
+fn pigment(colors: &[u32], q: Vec3) -> u32 {
+    let x = ((q.x + BANK) / SPACING).clamp(0., COLUMNS as f32);
+    let z = ((q.z - SOUTH) / SPACING).clamp(0., ROWS as f32);
+    let i = (x as usize).min(COLUMNS - 1);
+    let j = (z as usize).min(ROWS - 1);
+    let (u, v) = (x - i as f32, z - j as f32);
+    let stride = COLUMNS + 1;
+    let k = j * stride + i;
     let t = u.max(v);
     if t == 0. {
-        return surface(x, z);
+        return colors[k];
     }
-    let side = if u > v {
-        surface(x + SPACING, z)
-    } else {
-        surface(x, z + SPACING)
-    };
-    let far = surface(x + SPACING, z + SPACING);
-    dye(surface(x, z), dye(side, far, u.min(v) / t), t)
+    let side = colors[k + if u > v { 1 } else { stride }];
+    dye(
+        colors[k],
+        dye(side, colors[k + stride + 1], u.min(v) / t),
+        t,
+    )
 }
 
 // Darken the narrow crease where soil meets a stone or exposed root.
-fn crease(b: &mut Paint, inner: [Vec3; 2], outer: [Vec3; 2], lift: f32) {
+fn crease(b: &mut Paint, colors: &[u32], inner: [Vec3; 2], outer: [Vec3; 2], lift: f32) {
     let patch = [inner[0], inner[1], outer[1], outer[0]].map(|q| ground(q) + Y * lift);
-    let [a, e, f, g] = patch.map(pigment);
+    let [a, e, f, g] = patch.map(|q| pigment(colors, q));
     b.face(&patch, &[tint(a, 0.54), tint(e, 0.54), f, g], Y);
 }
 
-fn scree(b: &mut Paint, seed: u64) {
+fn scree(b: &mut Paint, seed: u64, colors: &[u32]) {
     let mut d = Dice(stream(seed, 1236));
     // Pale broken chalk shows in eroded cuts. A few larger, lichen-stained
     // stones follow the roots down from the outermost pillars.
@@ -382,7 +430,7 @@ fn scree(b: &mut Paint, seed: u64) {
                 let k = (n + 1) % 6;
                 if size > 0.086 && j < 2 {
                     let ring = |s| [n, k].map(|i| q + rim[i] * s);
-                    crease(b, ring(0.85), ring(1.31), 0.0035 + size * 0.006);
+                    crease(b, colors, ring(0.85), ring(1.31), 0.0035 + size * 0.006);
                 }
                 let a = ground(q + rim[n]) - Y * 0.008;
                 let e = ground(q + rim[k]) - Y * 0.008;
@@ -403,11 +451,11 @@ fn scree(b: &mut Paint, seed: u64) {
     ] {
         let start = v(path_x(z) + side * 2., 0., z);
         let direction = v(-side * reach, 0., -0.82);
-        let fork = root(b, start, direction, 0.079);
-        root(b, fork, direction * 0.46 + Z * 0.65, 0.044);
+        let fork = root(b, colors, start, direction, 0.079);
+        root(b, colors, fork, direction * 0.46 + Z * 0.65, 0.044);
     }
 }
-fn root(b: &mut Paint, q: Vec3, direction: Vec3, r: f32) -> Vec3 {
+fn root(b: &mut Paint, colors: &[u32], q: Vec3, direction: Vec3, r: f32) -> Vec3 {
     let path = |t: f32| {
         let wave = 0.12 * ((t * 7.8 + q.z).sin() - q.z.sin()) + 0.025 * (t * 18.).sin();
         q + direction * t + Z * wave
@@ -432,7 +480,7 @@ fn root(b: &mut Paint, q: Vec3, direction: Vec3, r: f32) -> Vec3 {
         for n in 0..2 {
             let j = n * 2;
             let inner = [prev[j].lerp(prev[1], 0.45), next[j].lerp(next[1], 0.45)];
-            crease(b, inner, [prev[n + 3], next[n + 3]], 0.003);
+            crease(b, colors, inner, [prev[n + 3], next[n + 3]], 0.003);
             let colors = [0x523d35, 0x927250, 0x463831];
             b.face(
                 &[prev[n], prev[n + 1], next[n + 1], next[n]],
@@ -481,10 +529,36 @@ fn oat_grass(b: &mut Paint, m: &Layout) {
 }
 
 #[test]
+fn fine_meadow_edge_follows_the_coarse_field_between_vertices() {
+    let step = wire::region::STEP;
+    for seed in [7, 118, 241, 42] {
+        let sample = |x, z| wild::pigment(seed, x, z, wire::region::sample(seed, x, z));
+        for i in 0..COLUMNS {
+            let x = i as f32 * SPACING - BANK;
+            let a = (x / step).floor() * step;
+            assert_eq!(
+                field(seed, x, SOUTH),
+                dye(sample(a, SOUTH), sample(a + step, SOUTH), (x - a) / step)
+            );
+        }
+        for x in [-BANK, BANK] {
+            for j in 0..=ROWS {
+                let z = j as f32 * SPACING + SOUTH;
+                let a = (z / step).floor() * step;
+                assert_eq!(
+                    field(seed, x, z),
+                    dye(sample(x, a), sample(x, a + step), (z - a) / step)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn turf_matches_the_collision_diagonal() {
     use bevy::prelude::Mesh;
     let mut b = Paint::default();
-    turf(&mut b);
+    turf(&mut b, 7);
     let mesh = b.mesh();
     let vertices = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)

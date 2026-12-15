@@ -9,7 +9,7 @@ damage. They do not authenticate the author.
 
 ## Work on one domain
 
-From the repository root, use Python 3 and the pinned Rust toolchain.
+From the repository root, use Python 3.11 or newer and the pinned Rust toolchain.
 
 ```sh
 python3 tools/content.py list
@@ -18,6 +18,8 @@ python3 tools/content.py bake houses
 python3 tools/content.py bake houses --rebuild
 cargo test --locked -p houses
 cargo run --locked -p houses -- 0 1 2 3
+python3 tools/content.py bake basin
+cargo test --locked -p wire --example basin
 python3 tools/studio.py entry 7
 ```
 
@@ -38,7 +40,9 @@ Avoid dependency edges to generator code from the server or client. The
 headless path may consume physical facts without loading presentation data.
 
 The cache index keys the recipe, declared sources, toolchain, workspace
-manifest and lockfile. Objects key the exact output bytes by SHA-256. Hits
+settings and the compiler's own locked dependency graph. Adding a networking
+library or editing a gallery should not evict the terrain bank.
+Objects key the exact output bytes by SHA-256. Hits
 verify the object before use. Compilation writes to a private temporary
 directory and replaces individual files atomically. Independent runners
 can return their pack and receipt to an empty staging directory. One owner
@@ -46,19 +50,21 @@ assembles the release after verifying every pair. Supply `--cache DIR` to
 reuse a local cache. Only restore trusted cache entries. No runtime network
 fetch or fallback generation runs when an asset fails validation.
 
-## Assemble and use a release
+## Assemble and use an independent content snapshot
 
 ```sh
-python3 tools/content.py release --version brook-1
-(cd .local/releases && sha256sum -c labyrinth-brook-1.sha256)
-unzip .local/releases/labyrinth-brook-1.zip -d .local/brook-1
-python3 tools/content.py verify-release --out .local/brook-1
-LAB_CONTENT="$PWD/.local/brook-1" cargo xtask play 7
+python3 tools/content.py release
+# Substitute the printed content digest for ID.
+(cd .local/releases && sha256sum -c labyrinth-ID.sha256)
+unzip .local/releases/labyrinth-ID.zip -d .local/ID
+python3 tools/content.py verify-release --out .local/ID
+LAB_CONTENT="$PWD/.local/ID" cargo xtask play 7
 ```
 
-The version names a complete immutable set. Keep old releases available.
-To roll back, select the previous directory and restart. Reusing a name
-for different bytes is an error. Compatible data may ship independently.
+The content digest names a complete immutable set. This takes no game version,
+Git tag or branch. To roll back, select the previous directory and restart.
+Reusing an optional label for different bytes is an error. Compatible data
+can ship independently.
 Changes to collision, layout, replay or saved identity require a coordinated
 schema migration and matching authority before distribution.
 
@@ -70,10 +76,29 @@ Ordinary PRs check receipts and fixtures without running the generators.
 The nightly **Expedition** workflow tests the runtime reader, authority and
 native clients. See [deployment access](deployment.md) for the hosted authority.
 
+## Shared ground
+
+The [catchment workshop](../wire/generators/basin/README.md) compiles a
+384 × 544 metre region for each of seeds 7, 118 and 241. A 32 metre halo
+contributes runoff at the boundary. `wire::basin::sample` supplies moisture
+and contributing area to the ground surface, blades and footstep mixer.
+Only moisture and runoff are interpolated continuously. Collision uses the
+exact two-metre samples and the same triangles as the rendered ground. A
+release changing a height or seed cannot silently replace the server survey.
+The detailed village and gate retain their half-metre sampling.
+
+For a byte comparison, use `python3 tools/content.py bake basin --rebuild`.
+In the native game, cross the low stretch from z = −232 m to −215 m,
+turn aside toward the oak, and compare with the dry exposed crest. Inspect
+the transition back into the fine meadow mesh in both directions. Keep
+music, time of day and walking speed fixed when comparing steps.
+
 ## Remaining migration
 
-This first release covers the cottage fronts. The district still constructs
-other static meshes, places plants and certifies new layouts in play.
+The release covers cottage fronts and the surveyed land and soil. The
+district still constructs other static meshes, places plants and certifies
+new layouts in play. Unsurveyed seeds and remote terrain still use the
+original continuous mathematical land model.
 Those are migration targets. Preserve free roaming while moving reusable
 facts into bounded offline tiles. Never quietly cap movement to fit a pack.
 Retain live decisions, movement, weather, contact and consequences in play.

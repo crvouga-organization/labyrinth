@@ -1,4 +1,4 @@
-"""Compile one offline domain, check prebuilt packs, or assemble a versioned release."""
+"""Compile one offline domain, check prebuilt packs, or bundle content by digest."""
 import argparse
 import hashlib
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,10 +33,38 @@ def recipes():
     return result
 
 
+def dependencies(package, lock, manifest):
+    # A change to the renderer or host must not invalidate every offline pack.
+    # Cargo.lock uses "name", "name version" or "name version (source)" edges.
+    by_name = {}
+    for row in lock["package"]:
+        by_name.setdefault(row["name"], []).append(row)
+    pending = [package]
+    selected = {}
+    while pending:
+        name, *qualifiers = pending.pop().split(" ", 2)
+        for row in by_name[name]:
+            if qualifiers and row["version"] != qualifiers[0]:
+                continue
+            if len(qualifiers) > 1 and f"({row.get('source')})" != qualifiers[1]:
+                continue
+            ident = (name, row["version"], row.get("source", ""))
+            if ident not in selected:
+                selected[ident] = row
+                pending.extend(row.get("dependencies", []))
+    workspace = manifest["workspace"]
+    deps = workspace["dependencies"]
+    used = {k: deps[k] for k, _, _ in selected if k in deps}
+    return [workspace["package"], workspace["resolver"], used,
+            *[selected[k] for k in sorted(selected)]]
+
+
 def key(spec):
-    # The generator, its toolchain, parameters and declared sources travel together.
-    inputs = {"recipe": spec}
-    for pattern in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", *spec["inputs"]]:
+    def load(name):
+        return tomllib.loads((ROOT / name).read_text(encoding="utf-8"))
+    inputs = {"recipe": spec,
+              "deps": dependencies(spec["package"], load("Cargo.lock"), load("Cargo.toml"))}
+    for pattern in ["rust-toolchain.toml", *spec["inputs"]]:
         files = sorted(ROOT.glob(pattern))
         if not files:
             raise ValueError(f"No inputs match {pattern}")
@@ -112,9 +141,10 @@ def bake(spec, out, cache, rebuild=False):
 
 
 def bundle(specs, out, version, dest):
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}", version):
+    if version and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}", version):
         raise ValueError("Choose a short version such as brook-1")
     items = {k: check(v, out) for k, v in specs.items()}
+    version = version or digest(encode(items))[:16]
     manifest = encode({"schema": 1, "release": version, "packs": items})
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / f"labyrinth-{version}.zip"
@@ -154,7 +184,7 @@ def main():
     ap.add_argument("--out", type=Path, default=BUNDLED)
     ap.add_argument("--cache", type=Path, default=CACHE)
     ap.add_argument("--rebuild", action="store_true", help="ignore cache and compare hashes")
-    ap.add_argument("--version", help="required for release")
+    ap.add_argument("--version", help="optional label, defaults to the content digest")
     ap.add_argument("--dest", type=Path, default=ROOT / ".local/releases")
     args = ap.parse_args()
     if args.action == "list":
@@ -164,8 +194,8 @@ def main():
         verify_release(specs, args.out)
         return
     if args.action == "release":
-        if not args.version or args.domain:
-            ap.error("release needs --version and all domains")
+        if args.domain:
+            ap.error("release needs all domains")
         bundle(specs, args.out, args.version, args.dest)
         return
     for name, spec in specs.items():
