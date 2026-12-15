@@ -1,5 +1,7 @@
 # A first creative change
 
+Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
+animation, sound design, music and overall fidelity. Keep all work original.
 Immersion comes first. Treat visuals and movement, sound and music, and NPC
 quality as equal contributors. Read [art direction](../docs/art.md) and
 [review criteria](../docs/review.md). The examples below are technical studies.

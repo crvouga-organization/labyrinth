@@ -14,7 +14,7 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def check(folder):
+def check(folder, anchors=None):
     data = json.loads((folder / "asset.json").read_bytes())
     name = f"{folder.parent.name}.{folder.name}"
     require(data["id"] == name and re.fullmatch(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*", name),
@@ -58,11 +58,16 @@ def check(folder):
     require(len(data["size_m"]) == 3 and all(
         0 < declared <= 3 and abs(measured - declared) <= .035
         for measured, declared in zip(dims, data["size_m"])), f"size_m disagrees with measured {dims}")
-    for anchor in data["placements"]:
+    if anchors is None:
+        anchors = {}
+    for index, anchor in enumerate(data["placements"]):
         x,y,z = anchor
         require(all(map(math.isfinite, anchor)) and y + low[1] >= 2.15,
                 "allow 2.15 m clearance under the cloth in the village")
         require(abs(x) < 3.5 and -2 <= z <= 7, "hanging must be in the village lane")
+        label = f"{name} placements[{index}]"
+        prev = anchors.setdefault(tuple(anchor), label)
+        require(label == prev, f"{label} conflicts at {anchor} with {prev}")
     mat = gltf["materials"][0]
     require(mat["name"] == data["material"] and mat.get("doubleSided"), "expected named two-sided cloth")
     texture = mat["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -79,10 +84,11 @@ def check(folder):
 
 def main():
     results = []
+    anchors = {}
     for manifest in sorted(ROOT.rglob("asset.json")):
         try:
             require(len(manifest.relative_to(ROOT).parts) == 3, "use namespace/name/asset.json")
-            results.append(check(manifest.parent))
+            results.append(check(manifest.parent, anchors))
         except (KeyError, TypeError, AttributeError, IndexError, ValueError, OSError, struct.error) as error:
             print(f"{manifest}: {error}. Correct or rebake this pack, then run python3 tools/art.py",
                   file=sys.stderr)

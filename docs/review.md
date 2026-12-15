@@ -36,6 +36,13 @@ new capture. Record gaps explicitly, especially Mac hardware and real voice.
 
 ## Immersion review
 
+Judge integrated play against the single minimum of The Legend of Zelda:
+Twilight Princess. Inspect light and material detail at arm’s length and at
+the horizon, acting in the face and hands, audible work in the street, the
+musical phrase across thresholds and contact sounds against exact motion.
+Rate each as below, unverified or ready for the user's review. A standout
+image cannot compensate for a lifeless action. Preserve original designs.
+
 Use the same criteria for every treatment. At walking speed, pause and watch
 the street long enough for a task or greeting to finish. Change something the
 world can sense. Return through the same street. Look for a fixed face, missed

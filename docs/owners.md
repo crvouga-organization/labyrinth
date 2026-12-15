@@ -20,6 +20,9 @@ trace and ticket files are under .local in the checkout.
 
 ## Copy for one task
 
+Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
+animation, sound design, music and overall fidelity. Keep all work original.
+Name the biggest break in immersion and keep the user’s approval pending.
 Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
 with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
 Do not change NON_GOALS. Run CHECK. Commit only these paths when CRITERIA pass.

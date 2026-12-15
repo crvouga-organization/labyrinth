@@ -4,8 +4,8 @@ The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
 are real seed 7 views at 1280 × 720. These are working studies awaiting polish.
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
-Our bar for character, composition, musical development and animation is the
-level of care in The Wind Waker and Twilight Princess. Create original designs,
+**The Legend of Zelda: Twilight Princess is the sole minimum for graphics, animation,
+character quality, sound design, music and overall audiovisual fidelity.** Create original designs,
 sounds and melodies. No current study has human approval. Only the creative
 director can promote a capture. Approved references will carry the review
 decision, revision, seed, input route and time of day.

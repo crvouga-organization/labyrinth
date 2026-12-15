@@ -1,6 +1,9 @@
 # Labyrinth
 
-**Player immersion is the highest priority.** Visuals and animation, sound and
+**Player immersion is the highest priority.**
+Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
+animation, sound design, music and overall fidelity. Keep all work original.
+Visuals and animation, sound and
 music, and the quality of inhabitants matter equally. Fix the most obvious break
 on a normal walk before widening scope. Preserve player control. The user is
 creative director and approves references. Every current capture is a study.

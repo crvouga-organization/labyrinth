@@ -160,10 +160,9 @@ pub fn landmarks(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 611));
     for (x, z, h) in [
-        (-2.83, 5.5, 5.3),
+        (-3.85, 5.63, 5.4),
         (-5., -3.2, 5.3),
         (3.8, -2.6, 4.7),
-        (2.77, 7., 4.),
         (-7.8, 31., 5.),
         (7.3, 43., 7.),
         (-2.96, 51., 5.75),

@@ -120,17 +120,30 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
         let u = (e - a).normalize().cross(n) * w;
         b.face(&[a, shoulder + u, e, shoulder - u], &[BRASS, c, MILK, c], n);
     };
-    for (x, y) in [(-1.03, 0.369), (1.07, -0.408), (-1.19, -0.761)] {
+    for (x, y, span, tilt, spread) in [
+        (-1.03, 0.369, 0.288, -0.33, 2_i32),
+        (1.07, -0.408, 0.433, 0.167, 3),
+        (-1.247, -0.773, 0.251, 0.241, 1),
+    ] {
         let a = p(x, y, 0.161);
-        for i in -3i32..4 {
-            let t = i as f32 * 0.47;
-            let e = a + (Z * t.sin() + Y * t.cos()) * (0.397 - 0.036 * (i as f32).abs());
+        for i in -spread..=spread {
+            let t = i as f32 * 0.47 + tilt;
+            let e = a + (Z * t.sin() + Y * t.cos()) * (span - 0.036 * (i as f32).abs());
             petal(
                 b,
                 a,
                 e + n * (i + 3) as f32 * 0.002,
-                0.064,
+                0.045 + 0.062 * span,
                 if i.abs() < 2 { MILK } else { ROSE },
+            );
+        }
+        for s in [-1., 1.] {
+            petal(
+                b,
+                a,
+                p(x + span * s * 0.845, y - 0.037, 0.17),
+                span * 0.076,
+                VERDIGRIS,
             );
         }
     }
@@ -160,6 +173,7 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
     for seg in body.windows(2) {
         let (x, y, h) = seg[0];
         let (u, v, r) = seg[1];
+        let enamel = |x: f32| tint(ROSE, 1.05 - (x * 1.32).abs() * 0.24);
         b.face(
             &[
                 p(x, y - h, 0.192),
@@ -167,16 +181,19 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
                 p(u, v + r, 0.192),
                 p(x, y + h, 0.192),
             ],
-            &[MILK, CREAM, ROSE, 0xe86031],
+            &[MILK, MILK, enamel(u), enamel(x)],
             n,
         );
     }
     for i in 0..4 {
         let (x, y, _) = body[i + 2];
         for j in -1..=1 {
+            if i == 0 && j == -1 {
+                continue;
+            }
             let t = j as f32;
             b.band(
-                p(x + 0.062 * t, y + 0.111 * t, 0.197),
+                p(x + 0.012 * t, y + 0.116 * t + 0.014, 0.197),
                 Z,
                 Y,
                 0.077,
@@ -190,6 +207,27 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
     let eye = p(0.727, 0.411, 0.201);
     b.band(eye, Z, Y, 0.044, 0.086, 0., TAU, MILK);
     b.band(eye, Z, Y, 0.001, 0.044, 0., TAU, INDIGO);
+    let glint = eye + Z * 0.018 + Y * 0.014;
+    b.spar(glint, glint + n * 0.008, 0.013, 0.011, MILK, 6);
+    b.band(
+        p(0.948, 0.319, 0.197),
+        Z,
+        Y,
+        0.431,
+        0.453,
+        2.48,
+        3.86,
+        BRASS,
+    );
+    for (x, y, r) in [
+        (1.143, 0.311, 0.041),
+        (1.258, 0.398, 0.018),
+        (1.324, 0.527, 0.064),
+    ] {
+        let a = p(x, y, 0.197);
+        b.band(a, Z, Y, r * 0.84, r, 0.7, 5.986, VERDIGRIS);
+        b.band(a, Z, Y, r * 0.755, r, 0.7, 2.1, MILK);
+    }
     petal(
         b,
         p(0.376, 0.219, 0.204),
@@ -199,7 +237,7 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
     );
     for x in [-1.653, -1.477, 1.492, 1.63] {
         let len = d.between(0.79, 1.35);
-        runner(b, d, p(x, edge(x) + 1.254, 0.175), n, len, 0.033);
+        runner(b, d, p(x, edge(x) + 1.112, 0.175), n, len, 0.033);
     }
 }
 
@@ -555,18 +593,19 @@ fn heron(b: &mut Paint, wall: Vec3, right: Vec3, n: Vec3, dawn: bool) {
 }
 
 fn pipe(b: &mut Paint, a: Vec3, e: Vec3, radius: f32) {
-    b.spar(a, e, radius, radius, COPPER, 10);
+    b.spar(a, e, radius, radius, COPPER, 8);
     let u = (e - a).normalize() * 0.085;
     for s in [0.08, 0.92] {
         let q = a.lerp(e, s);
-        b.spar(q - u, q + u, radius * 1.26, radius * 1.26, JADE, 8);
+        // Forged hexagonal collars, with a narrow line of brass around the nut.
+        b.spar(q - u, q + u, radius * 1.26, radius * 1.26, JADE, 6);
         b.spar(
             q - u * 0.2,
             q + u * 0.2,
             radius * 1.3,
             radius * 1.3,
             GOLD,
-            8,
+            6,
         );
     }
 }

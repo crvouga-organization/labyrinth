@@ -8,6 +8,18 @@ import art
 
 
 class Hanging(unittest.TestCase):
+    def test_two_contributors_cannot_fill_one_socket(self):
+        anchors = {}
+        source = art.ROOT / "brook/flight"
+        art.check(source, anchors)
+        with tempfile.TemporaryDirectory() as work:
+            other = Path(work) / "uphill/poppy"
+            shutil.copytree(source, other)
+            meta = other / "asset.json"
+            meta.write_text(meta.read_text().replace("brook.flight", "uphill.poppy"))
+            with self.assertRaisesRegex(ValueError, r"uphill.poppy.*brook.flight"):
+                art.check(other, anchors)
+
     def test_flight(self):
         folder = art.ROOT / "brook/flight"
         self.assertEqual(art.check(folder)["triangles"], 1408)
