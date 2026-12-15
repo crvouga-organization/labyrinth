@@ -51,3 +51,5 @@ jobs:
           node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
           node_modules/.bin/wrangler deploy --config wrangler.generated.json --no-autoconfig
           node domain.mjs
+      - name: Check the public page
+        run: curl -fsS --retry 5 --retry-all-errors --max-time 10 -o /dev/null https://labyrinth.chrisvouga.dev/
