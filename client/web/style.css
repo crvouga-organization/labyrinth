@@ -25,7 +25,7 @@ main {
   overflow: auto;
   padding: 2rem 9vw;
   background:
-    linear-gradient(90deg, #081f28f7, #081e27da 24%, #081e2738 72%, transparent),
+    linear-gradient(90deg, #081f28fa, #081e27e0 34%, #081e2738 73%, transparent),
     linear-gradient(transparent 52%, #06182277), url(./village.webp) center / cover, var(--ink);
 }
 section { margin: auto 0; width: min(100%, 35rem) }
@@ -40,11 +40,14 @@ section { margin: auto 0; width: min(100%, 35rem) }
   color: var(--gold);
 }
 h1 {
-  font: normal clamp(3.2rem, min(10vw, 15dvh), 7.6rem)/1.12 Georgia, serif;
-  margin: .07em 0 .5em -.035em;
+  font: normal clamp(3.2rem, min(10vw, 13dvh), 7.6rem)/1.12 Georgia, serif;
+  margin: .07em 0 .33em -.035em;
   letter-spacing: -.045em;
 }
-form, p { width: min(100%, 21rem) }
+fieldset, p { width: min(100%, 28rem) }
+fieldset, ul { padding: 0; margin: 0; border: 0; min-width: 0 }
+.line { display: flex; align-items: stretch; gap: .55rem; margin-top: .34rem }
+#join, #library { margin-top: 1.25rem }
 label { font-size: .92rem; font-weight: 500 }
 input, button {
   display: block;
@@ -54,25 +57,40 @@ input, button {
   font: inherit;
   color: inherit;
 }
-input { width: 100%; margin: .45rem 0 .85rem; background: #081d26ac; border-color: #ffe3a27d }
+input { width: 100%; min-width: 0; background: #081d26ac; border-color: #ffe3a27d }
 input::placeholder { color: #c2cfc9 }
 button { font-weight: 650; color: var(--ink); background: var(--gold); cursor: pointer }
-form button { width: 100%; display: flex; align-items: center; justify-content: space-between }
+button { white-space: nowrap }
+#create button { display: flex; align-items: center; gap: 1rem }
+.secondary { background: #102e39e6; border-color: #ffe3a27d; color: var(--linen) }
 span { font-size: 1.45em; line-height: 1 }
-button:hover { background: var(--linen) }
+button:hover { background: var(--linen); color: var(--ink) }
 button:disabled { cursor: wait; opacity: .68 }
 :focus-visible { outline: 2px solid var(--linen); outline-offset: 4px }
 p { color: #e8e6d8; font-size: .92rem }
+h2 { margin: 0; font: normal 1.45rem Georgia, serif; color: var(--linen) }
+ul { max-height: min(22dvh, 12rem); overflow: auto; margin-top: .5rem }
+li { display: flex; align-items: center; border-top: 1px solid #ffefbf38; padding-block: .37rem }
+li strong { flex: 1; overflow-wrap: anywhere; font-weight: 500; margin-right: .45rem }
+li button { padding: .45rem .53rem; font-size: .88rem; background: transparent; color: var(--gold) }
+li button:last-child { color: #ffc4a0 }
+li button:hover { color: var(--ink) }
+li button:focus-visible { outline-offset: -2px }
+dialog { color: var(--linen); border: 1px solid #ffe3a27d; background: var(--ink); padding: 1.7rem; max-width: min(90vw, 25rem) }
+dialog p { overflow-wrap: anywhere }
+dialog::backdrop { background: #041218c4 }
+dialog .line { justify-content: end }
 #resume {
   position: fixed;
   inset: 0;
   pointer-events: none;
   text-align: center;
-  background: linear-gradient(transparent 40%, #061720ce);
+  background: linear-gradient(transparent 40%, #061720ef);
   align-content: end;
   padding: 0 1rem 8dvh;
 }
-#resume button { pointer-events: auto; margin: 0 auto 1.1rem; padding-inline: 2rem }
+#resume .line { justify-content: center; flex-wrap: wrap; margin-bottom: 1rem }
+#resume button { pointer-events: auto; padding-inline: 1.4rem }
 .keys { font-size: .9rem; line-height: 2 }
 b { color: var(--gold); margin: 0 .22rem 0 .95rem }
 b:first-child { margin-left: 0 }
@@ -83,4 +101,11 @@ b:first-child { margin-left: 0 }
   }
   section { margin: auto 0 5dvh }
   h1 { font-size: 17vw }
+}
+@media (max-width: 30rem) {
+  main { padding: 2rem 5vw }
+  #lobby .line { flex-direction: column }
+  #create button { justify-content: space-between }
+  li { flex-wrap: wrap }
+  li strong { flex-basis: 100% }
 }

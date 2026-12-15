@@ -51,7 +51,7 @@ export class LocalRoom extends Room {
 
   fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/join") return super.fetch();
+    if (url.pathname === "/join" || url.pathname === "/delete") return super.fetch(request);
     if (url.pathname === "/expire") {
       return this.alarm().then(() => new Response(String(this.container.running)));
     }

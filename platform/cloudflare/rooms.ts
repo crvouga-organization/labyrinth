@@ -1,0 +1,87 @@
+// The invitation grants play. Only the separate browser cookie grants management.
+// https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
+interface Directory {
+  TROPHIES: D1Database;
+  ROOMS: { getByName(id: string): Pick<Fetcher, "fetch"> };
+}
+
+const cookie = "__Host-labyrinth";
+const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+const empty = (status: number) => new Response(null, { status, headers });
+const random = (length: number) => Array.from(crypto.getRandomValues(new Uint8Array(length)),
+  byte => byte.toString(16).padStart(2, "0")).join("");
+
+export async function exists(db: D1Database, id: string): Promise<boolean> {
+  return /^[0-9a-f]{32}$/.test(id) &&
+    await db.prepare("SELECT 1 FROM rooms WHERE id = ?").bind(id).first() !== null;
+}
+
+async function roomName(request: Request) {
+  // Also bound chunked requests with no Content-Length.
+  if (!request.body) return "";
+  const bytes = new Uint8Array(1024);
+  let size = 0;
+  for await (const part of request.body) {
+    if (size + part.byteLength > bytes.length) return "";
+    bytes.set(part, size);
+    size += part.byteLength;
+  }
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+  const value = JSON.parse(decoder.decode(bytes.subarray(0, size)))?.name;
+  if (typeof value !== "string") return "";
+  const name = value.trim();
+  return [...name].length <= 48 && !/\p{Cc}/u.test(name) ? name : "";
+}
+
+export async function manage(request: Request, env: Directory): Promise<Response> {
+  const url = new URL(request.url);
+  const remove = /^\/api\/rooms\/([a-f0-9]{32})$/.exec(url.pathname);
+  if (url.search || (!remove && url.pathname !== "/api/rooms")) return empty(404);
+  const method = request.method;
+  if (remove ? method !== "DELETE" : method !== "GET" && method !== "POST") return empty(405);
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin" && site !== "none") return empty(403);
+  if (method !== "GET" && request.headers.get("Origin") !== url.origin) return empty(403);
+
+  const existing = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-labyrinth=([a-f0-9]{64})(?:;|$)/)?.[1];
+  if (remove && !existing) return empty(404);
+  // Refuse an orphaned save if the browser did not retain the lobby cookie.
+  if (method === "POST" && !existing) return empty(409);
+  const token = existing ?? random(32);
+  const owner = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const reply = (data: unknown, status = 200) => Response.json(data, {
+    status,
+    headers: { ...headers, "Set-Cookie": cookie + "=" + token +
+      "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000" },
+  });
+
+  const db = env.TROPHIES;
+  if (remove) {
+    const id = remove[1];
+    const match = await db.prepare("SELECT 1 FROM rooms WHERE id = ? AND owner = ?").bind(id, owner).first();
+    if (!match) return empty(404);
+    // The DO fences old writers first. A partial failure leaves the owner
+    // able to retry the same deletion without resurrecting a checkpoint.
+    const result = await env.ROOMS.getByName(id).fetch("http://room/delete", { method: "DELETE" });
+    if (!result.ok) return empty(503);
+    await db.prepare("DELETE FROM rooms WHERE id = ? AND owner = ?").bind(id, owner).run();
+    return empty(204);
+  }
+  if (method === "GET") {
+    if (!existing) return reply({ rooms: [] });
+    const { results } = await db.prepare(
+      "SELECT id, name, created_at AS createdAt FROM rooms WHERE owner = ? ORDER BY created_at DESC, rowid DESC",
+    ).bind(owner).all();
+    return reply({ rooms: results });
+  }
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return empty(415);
+  }
+  const name = await roomName(request).catch(() => "");
+  if (!name) return empty(400);
+  const id = random(16);
+  const createdAt = Date.now();
+  await db.prepare("INSERT INTO rooms (id, owner, name, created_at) VALUES (?, ?, ?, ?)")
+    .bind(id, owner, name, createdAt).run();
+  return reply({ id, name, createdAt }, 201);
+}

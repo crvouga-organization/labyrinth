@@ -1,9 +1,11 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { exists, manage } from "./rooms.js";
 
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
   LABYRINTH_ROOM: string;
+  CREATIONS: RateLimit;
 }
 
 declare global {
@@ -19,16 +21,25 @@ const portWaitMs = 12_000;
 const status = (code: number) => new Response(null, { status: code });
 
 export default {
-  fetch(request, env) {
-    // Reject before looking up a DO. A path supplied by a stranger must
-    // never allocate another room, even with an unset or malformed binding.
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.search) return status(404);
+    if (url.pathname === "/api/rooms" || url.pathname.startsWith("/api/rooms/")) {
+      if (request.method === "POST") {
+        const key = request.headers.get("CF-Connecting-IP");
+        if (key && !(await env.CREATIONS.limit({ key })).success) return status(429);
+      }
+      return manage(request, env);
+    }
+    // Invitations can select an existing room, never allocate arbitrary Containers.
+    // Preserve the original named expedition and its checkpoints.
     const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room || room[1] !== env.LABYRINTH_ROOM) return status(404);
+    if (!room || (room[1] !== env.LABYRINTH_ROOM && !await exists(env.TROPHIES, room[1]))) return status(404);
     if (request.method !== "GET") return status(405);
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return status(403);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
-    return env.ROOMS.getByName(env.LABYRINTH_ROOM).fetch("http://room/join", upgrade);
+    return env.ROOMS.getByName(room[1]).fetch("http://room/join", upgrade);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -48,6 +59,7 @@ export class Room extends DurableObject<Env> {
   protected readonly container = this.ctx.container!;
   private readonly sql = this.ctx.storage.sql;
   private starting?: Promise<void>;
+  private readonly connections = new Map<string, () => void>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -69,6 +81,7 @@ export class Room extends DurableObject<Env> {
     ).one();
     const store = this.ctx.exports.Store({ props: { id: this.ctx.id.toString(), epoch } });
     await this.container.interceptOutboundHttp("store.internal", store);
+    if (this.deleted()) return;
     this.container.start({
       image: this.container.images.server,
       instance: "lite",
@@ -123,19 +136,46 @@ export class Room extends DurableObject<Env> {
     });
   }
 
-  async fetch() {
+  private deleted() {
+    return this.sql.exec("SELECT epoch FROM state").one().epoch === -1;
+  }
+
+  // Only the owner-checked API can reach this internal request. A tombstone
+  // fences stale lookups, delayed writes and pending upgrades across eviction.
+  private async erase() {
+    this.sql.exec("UPDATE state SET epoch = -1, generation = 0, save = NULL");
+    for (const close of this.connections.values()) close();
+    this.sql.exec("DELETE FROM seats");
+    await this.ctx.storage.deleteAlarm();
+    if (this.container.running) await this.container.destroy();
+    return status(204);
+  }
+
+  async fetch(request: Request) {
+    const path = new URL(request.url).pathname;
+    if (request.method === "DELETE" && path === "/delete") return this.erase();
+    if (path !== "/join" || this.deleted()) return status(404);
     const id = crypto.randomUUID();
     const seat = this.sql.exec(
       "INSERT INTO seats SELECT ? WHERE (SELECT count(*) FROM seats) < 4", id,
     );
     if (!seat.rowsWritten) return status(409);
     const release = () => {
+      this.connections.delete(id);
       this.sql.exec("DELETE FROM seats WHERE id = ?", id);
-      if (this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
+      if (!this.deleted() && this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
     };
     try {
       const server = await this.openSocket();
-      if (server) return relay(server, release);
+      if (server) {
+        const { response, close } = relay(server, release);
+        if (this.deleted()) {
+          close();
+          return status(404);
+        }
+        this.connections.set(id, close);
+        return response;
+      }
     } catch (error) {
       console.error("Authority launch failed", String(error));
     }
@@ -145,7 +185,7 @@ export class Room extends DurableObject<Env> {
 
   async control(epoch: number, request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const current = () => this.container.running &&
+    const current = () => epoch > 0 && this.container.running &&
       this.sql.exec("SELECT epoch FROM state").one().epoch === epoch;
     if (!current()) return status(409);
     if (path === "/checkpoint" && request.method === "GET") {
@@ -210,5 +250,5 @@ function relay(server: WebSocket, release: () => void) {
     });
     from.accept();
   }
-  return new Response(null, { status: 101, webSocket: client });
+  return { response: new Response(null, { status: 101, webSocket: client }), close: () => close(1000) };
 }
