@@ -1,0 +1,10 @@
+{
+  "name": "cumulus",
+  "version": 1,
+  "format": "MILLc001",
+  "limit": 699090,
+  "package": "wire",
+  "example": "cumulus",
+  "args": [913, 40],
+  "inputs": ["wire/examples/cumulus.rs", "client/generators/cumulus/compile.rs", "wire/src/lib.rs", "client/generators/tile.rs"]
+}

@@ -85,6 +85,7 @@ pub fn update(
     let clock = g.view.tick as f32 / HZ as f32;
     for (_, surface) in materials.iter_mut() {
         surface.extension.world_seconds = clock;
+        surface.extension.front = super::sky::front(clock);
     }
     let l = &state.look;
     let clock = g.view.clock as f32;

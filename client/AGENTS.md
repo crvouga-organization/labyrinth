@@ -15,6 +15,13 @@ return as well as from above. For acting or sound, compare `python3 tools/studio
 film 7 watch` and the `interrupt` variation. Keep footsteps, wingbeats and
 machinery attached to the world events that caused them.
 
+## Shape wind and light
+
+Compare [tree crowns](generators/leafage/README.md) and the
+[cloud deck](generators/cumulus/README.md) from the village edge and from
+under the branches. Keep the sky and cast shade on one moving map.
+Check the market at eye level for low branches hiding residents.
+
 ## Derive ground effects
 
 Use `wire::basin::sample(seed, x, z)` for the local soil. A damp hollow should

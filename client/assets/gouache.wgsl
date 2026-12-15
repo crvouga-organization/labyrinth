@@ -1,11 +1,16 @@
 #import bevy_pbr::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::{view, lights},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> world_seconds: f32;
+@group(#{MATERIAL_BIND_GROUP}) @binding(103) var clouds: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(104) var sky_filter: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> weather: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var leafage: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(102) var leaf_filter: sampler;
 
 fn pigment(p: vec2<f32>) -> f32 {
     var f = fract(vec3(p.xyx) * vec3(0.11369, 0.13787, 0.09987));
@@ -30,14 +35,42 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let leaf = v.color.a < 0.99999;
     var surface = pbr_input_from_standard_material(opaque, front || leaf);
     let world = v.world_position.xyz;
+    if v.color.a < 0. {
+        let fringe = step(1.5, -v.color.a);
+        let bend = -v.color.a - 1. - fringe;
+        let rest = world - vec3(1., -0.21, 0.23) * bend;
+        // Crossing two differently scaled sprays hides planar streaks. The
+        // first lies along the bough, the other threads behind it.
+        let uv = vec2(rest.x + 0.38 * rest.z, rest.y - 0.34 * rest.z);
+        let across = vec2(rest.z - 0.42 * rest.x, -rest.y + 0.58 * rest.x);
+        let pixels = 0.5 * view.viewport.w * view.clip_from_view[1][1] * v.position.w;
+        let mip = log2(125. / max(1., pixels));
+        let a = textureSampleLevel(leafage, leaf_filter, uv * 0.245, mip).rg;
+        let b = textureSampleLevel(leafage, leaf_filter, across * 0.148, mip - 0.72).rg;
+        let n = normalize(v.world_normal);
+        let side = smoothstep(-0.35, 0.35, abs(n.z) - abs(n.x));
+        let marks = mix(a, b, 0.90 - 0.80 * side);
+        let rim = 1. - abs(dot(n, surface.V));
+        // Leave a darker heart where branches overlap. The thinnest parts of
+        // the crown break up first, especially against a bright strip of sky.
+        if marks.r < 0.34 + 0.25 * rim + 0.13 * fringe { discard; }
+        let sun = lights.directional_lights[0].direction_to_light;
+        let back = max(0., -dot(surface.V, sun)) * rim;
+        let fold = marks.g + 0.23 * back * marks.r;
+        let pigment_leaf = vec3(0.19, 0.29, 0.55) + fold * vec3(1.63, 1.45, 0.91);
+        surface.material.base_color = vec4(surface.material.base_color.rgb * pigment_leaf, 1.);
+    }
     let q = vec2(world.x + world.z * 0.65, world.y + world.z * 0.74);
     let base = wash(q * 2.3);
     let grain = wash((q + 0.018 * base) * vec2(6., 34.));
     let stroke = pigment(floor((q + 0.007 * grain) * vec2(26., 89.)));
-    let cloud = wash(world.xz * 0.065 + vec2(world_seconds * 0.022, 0.1));
+    let sun = lights.directional_lights[0].direction_to_light;
+    let upwind = world.xz + sun.xz * (max(0., weather.z - world.y) / max(0.1, sun.y));
+    let vapor = textureSampleLevel(clouds, sky_filter, upwind * weather.w + weather.xy, 2.).r;
+    let cloud = 1. - smoothstep(0.43, 0.74, vapor);
     let stain = 0.82 + 0.20 * base + 0.14 * floor(grain * 4.) * 0.33 + 0.095 * (stroke - 0.5);
     let fleck = smoothstep(0.79, 0.89, 0.5 * base + 0.35 * grain + 0.15 * stroke);
-    let light = mix(vec3(0.78, 0.84, 0.93), vec3(1.07, 1.02, 0.96), smoothstep(0.23,0.61,cloud));
+    let light = mix(vec3(0.50, 0.64, 0.82), vec3(1.07, 1.03, 0.96), cloud);
     let albedo = surface.material.base_color.rgb * light * stain + fleck * vec3(0.09,0.063,0.04);
     // Light reaches beneath the canopy only in irregular shafts. Give the
     // first turn a cool recess even when the distant shadow cascade ends.
