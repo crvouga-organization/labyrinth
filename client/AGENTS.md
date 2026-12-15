@@ -7,6 +7,14 @@ quality as equal contributors. Read [art direction](../docs/art.md) and
 [review criteria](../docs/review.md). The examples below are technical studies.
 Protect the common palette and mix. Never adjust global exposure for one piece.
 
+## Generate an elevation
+
+For a change to the houses, start in the [offline workshop](generators/houses/README.md).
+Use the same seed in two checkouts. Inspect the fitted openings in game on the
+return as well as from above. For acting or sound, compare `python3 tools/studio.py
+film 7 watch` and the `interrupt` variation. Keep footsteps, wingbeats and
+machinery attached to the world events that caused them.
+
 ## Paint and import the village cloth
 
 Work from the repository root in your assigned worktree. The working example

@@ -1,4 +1,4 @@
-# Saffron Mill • art direction v3
+# Saffron Mill • art direction v5
 
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
@@ -31,7 +31,7 @@ speech and a mechanical response distinct from the latch.
 
 Run `python3 tools/studio.py overview 7` for a layout diagram rendered in game.
 Use the ordinary camera for acceptance. Inspect `entry`, `market`, `cloth`,
-`mill`, `edge`, `hollow`, `trail`, `crest`, `threshold`, `inside`, `bend` and
+`mill`, `edge`, `road`, `valley`, `oak`, `overlook`, `ridge`, `hollow`, `trail`, `crest`, `threshold`, `inside`, `bend` and
 `return` with the same command. Use the film command in [review](review.md)
 to judge the crossing and changed homecoming.
 
@@ -60,3 +60,67 @@ Reject foliage through stone, bright flat planes at the horizon, identical
 idle timing, weightless sliding, high frequency shimmer or a cue that hides
 the load. In the first study the trees obscure the arch. In the yard the
 bare wall tops need a stronger silhouette. Judge the route in reverse too.
+
+## Give the place a history
+
+One district has to hold up for five minutes with the player standing still.
+Give water a source and an outlet, a path a destination, each building a use,
+every room circulation and each person a reason to cross the square. Set wear
+where the water, boots, hands and repairs would leave it. Let time, shelter,
+moisture, access and occupation connect systems. Preserve quiet spaces and
+unhurried intervals. No spire, beacon or objective dressing to explain a weak
+silhouette. Friends supply the comedy.
+
+Use these rules when choosing where computation belongs.
+
+- **Development.** Research a few excellent sources. Measure proportions,
+  lighting, material response, anatomy, gait, acoustics and plausible variation.
+  Generate candidates in batches. Explore a range, an ordinary case and the
+  worst failure. Keep the better fixed hero asset whenever variation hurts.
+- **Build.** Bake static structure, erosion, branching, interiors, wear, rigs,
+  textures, ambient occlusion, musical performances and recordings when useful.
+  Cache by source, tool version, parameters and seed. Require local execution,
+  budgets, fixtures, a gallery or listening comparison and deterministic
+  regeneration. Keep heavy authoring off the ordinary headless build.
+- **Creation.** Fit designed landforms, watercourses, paths, houses, plants
+  and a connected puzzle route together. Preserve the world revision in saves.
+  Validate clearance, contact and recovery after fitting. Test a detour to a
+  distant landmark, both flanks and the return. All visible land is a place
+  the player should be able to reach. Give obstacles credible ways around.
+- **Play.** Simulate decisions, perception, relationships, wildlife, changing
+  weather and physical consequences. Branch a checkpoint to demonstrate cause.
+  Use local neighborhoods, stable streams per purpose, fixed steps and bounded
+  active work. Stream by distance and retain the old detail until replacement
+  arrives. Sleeping or unloading must preserve identity and consequences.
+  Never couple a discovery or behavior to the route used to film it.
+
+A moving character should show intent before contact. Give feet a support
+phase, turn eyes before shoulders, vary stride with slope, shift the pelvis
+over a planted foot and let sleeves, ears and carried loads follow. Test backing
+up, stopping, passing, lifting, turning in a doorway and walking on a bank.
+Use authored motion, IK, blending and motion matching when the available
+animation library warrants it. Let wind move across leaves, cloth, grass,
+water and the audible field. Keep sun, celestial bodies, shade and mist in
+the same weather. Synchronize contacts with audio. Leave room for conversation.
+
+## Study notes
+
+The following inform methods. No outside geometry, scores, recordings or
+textures from these publications are distributed.
+
+- [Reynolds on local flocking](https://www.red3d.com/cwr/boids/) and
+  [steering](https://www.red3d.com/cwr/steer/gdc99/) inform the martins'
+  separation, alignment, cohesion and goal seeking. Each observes the previous
+  flock. Feeding sites, passing feet and sounds affect the next step.
+- [Holden on foot locking](https://theorangeduck.com/page/inverse-kinematics-foot-locking)
+  explains how to retain a world anchor through contact and release into swing.
+  Look for skating and abrupt unlocks on an actual slope.
+- [GPU Gems on wind](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees)
+  motivates spatially varying gusts and different response by stiffness.
+  Study [space colonization](https://www.algorithmicbotany.org/papers/colonization.egwnp2007.html)
+  before investing in a denser offline canopy. Current branches use fitted curves.
+- [Müller et al. on building grammars](https://doi.org/10.1145/1141911.1141931)
+  informed [the working elevation recipe](../client/generators/houses/README.md).
+  [Dorsey et al. on flow weathering](https://graphics.stanford.edu/papers/flow/)
+  is a reference for deposition below joints and wet masonry. Current splash
+  courses use the location of the lot, without a fluid solver.
