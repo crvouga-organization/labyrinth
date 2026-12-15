@@ -1,4 +1,4 @@
-//! Reach the back of the labyrinth on foot without entering its galleries.
+//! A walk along the inner perimeter may no longer go around the maze.
 use sim::Expedition;
 use wire::{HZ, Input, P, p, region};
 
@@ -52,7 +52,7 @@ fn walk(game: &mut Expedition, target: P, mut replay: Option<&mut Expedition>) {
 }
 
 #[test]
-fn round_the_east_flank_and_resume_across_unloaded_tiles() {
+fn east_flank_blocks_escape_and_resumes_across_unloaded_tiles() {
     let mut game = Expedition::new(7);
     game.join(0);
     let map = game.map();
@@ -62,33 +62,34 @@ fn round_the_east_flank_and_resume_across_unloaded_tiles() {
         .map(|b| b.center + b.half)
         .fold(P::default(), |a, b| p(a.x.max(b.x), a.z.max(b.z)));
     let front = p(0., 4.);
-    let behind = p(0., wall.z + 5.);
-    let bend = (9..=32)
-        .map(|offset| wall.x + offset as f32)
-        .find(|&x| {
-            let a = p(x, front.z);
-            let b = p(x, behind.z);
-            clear(map.seed, front, a) && clear(map.seed, a, b) && clear(map.seed, b, behind)
-        })
-        .expect("no clear lane around the east flank");
-    let flank = p(bend, wall.z * 0.5);
-    assert!(flank.x - behind.x > 2. * region::SIZE);
+    let flank = (9..=32)
+        .map(|offset| p(wall.x + offset as f32, front.z))
+        .find(|&q| clear(map.seed, front, q))
+        .expect("lane along north wall");
     for q in map.route().into_iter().take_while(|q| q.z < 0.) {
         walk(&mut game, q, None);
     }
     walk(&mut game, front, None);
-    walk(&mut game, p(bend, front.z), None);
     walk(&mut game, flank, None);
     let mut resumed = Expedition::restore(&game.checkpoint()).unwrap();
-    // Passing behind the centre unloads the eastern tiles. Double back
-    // along the rear to force both worlds to recreate their colliders.
-    let corner = p(bend, behind.z);
-    for target in [corner, behind, corner, flank] {
-        walk(&mut game, target, Some(&mut resumed));
-        assert_eq!(game.hash(), resumed.hash(), "diverged at {target:?}");
+    for _ in 0..HZ * 2 {
+        let input = Input {
+            seq: game.view().players[0].ack + 1,
+            walk: p(0., 1.),
+            ..Input::default()
+        };
+        for w in [&mut game, &mut resumed] {
+            w.step([Some(input), None, None, None]);
+            let q = w.view().players[0].body.pos;
+            assert!(
+                q.z < 5. && !w.view().won,
+                "escaped through solid stone at {q:?}"
+            );
+        }
     }
-    println!(
-        "Reached {flank:?}, walked to {behind:?} and back in {} total ticks",
-        game.view().tick
-    );
+    // Return across five unloaded tiles then revisit the same solid.
+    for q in [flank, front, flank] {
+        walk(&mut game, q, Some(&mut resumed));
+        assert_eq!(game.hash(), resumed.hash(), "diverged at {q:?}");
+    }
 }

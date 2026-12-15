@@ -1,4 +1,5 @@
 //! A black-box walker. It receives exactly the view a remote player gets.
+pub mod escape;
 use wire::*;
 #[derive(Debug, Clone, Copy)]
 enum Step {
@@ -9,6 +10,7 @@ enum Step {
     Use(Action),
     Wait(u32),
     Open,
+    Passage(usize),
 }
 #[derive(Default)]
 pub struct Walk {
@@ -236,6 +238,7 @@ impl Walk {
                     done = *t == 0
                 }
                 Step::Open => done = v.gate > 0.96,
+                Step::Passage(i) => done = v.doors[*i] > 2.2,
             }
             if done {
                 self.steps.pop_front();

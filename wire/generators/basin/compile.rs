@@ -8,10 +8,13 @@ mod tests;
 use std::{env, fs, io, path::PathBuf};
 use wire::{country, region};
 
-const SEEDS: [u64; 3] = [7, 118, 241];
+const PAGES: usize = wire::valley::PAGES;
+fn seeds() -> [u64; PAGES] {
+    std::array::from_fn(|i| i as u64)
+}
 const WIDTH: usize = 193;
 const ROWS: usize = 273;
-const BYTES: usize = 8 + 3 * (8 + WIDTH * ROWS * 6) + 32;
+const PAGE_BYTES: usize = 8 + WIDTH * ROWS * 6;
 const HALO: usize = 16;
 const PITCH: usize = WIDTH + 2 * HALO;
 
@@ -87,10 +90,11 @@ fn survey(seed: u64) -> Vec<Vertex> {
     out
 }
 
-fn bake(seeds: [u64; 3], mut review: impl FnMut(u64, &[Vertex])) -> Vec<u8> {
-    let mut data = Vec::with_capacity(BYTES);
-    data.extend_from_slice(b"MILLb001");
-    for seed in seeds {
+fn bake(seeds: impl AsRef<[u64]>, mut review: impl FnMut(u64, &[Vertex])) -> Vec<u8> {
+    let bytes = 40 + seeds.as_ref().len() * PAGE_BYTES;
+    let mut data = Vec::with_capacity(bytes);
+    data.extend_from_slice(b"MILLb002");
+    for &seed in seeds.as_ref() {
         let vertices = survey(seed);
         review(seed, &vertices);
         data.extend_from_slice(&seed.to_le_bytes());
@@ -100,7 +104,7 @@ fn bake(seeds: [u64; 3], mut review: impl FnMut(u64, &[Vertex])) -> Vec<u8> {
         }
     }
     data.extend_from_slice(blake3::hash(&data).as_bytes());
-    debug_assert_eq!(data.len(), BYTES);
+    debug_assert_eq!(data.len(), bytes);
     data
 }
 
@@ -112,8 +116,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|a| a.to_string_lossy().parse::<u64>())
         .collect::<Result<Vec<_>, _>>()?;
     let seeds = match requested.as_slice() {
-        [] => SEEDS,
-        &[a, b, c] if a != b && b != c && a != c => [a, b, c],
+        [] => seeds().to_vec(),
+        &[a, b, c] if a != b && b != c && a != c => vec![a, b, c],
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

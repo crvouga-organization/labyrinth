@@ -29,7 +29,8 @@ impl Expedition {
             v.scared = self.fear > 0;
             let fruit = v
                 .apple
-                .filter(|q| m.clear_at(v.goat.pos, *q, v.gate, 0.42))
+                .filter(|q| v.goat.pos.dist(*q) <= self.rules.food.scent_m)
+                .filter(|q| m.unobstructed(v.goat.pos, *q, v.gate, v.doors, 0.42))
                 .map(|q| (q, self.rules.food.scent_m));
             let home = if v.clock < DUSK && !v.scared && (v.tick / 300) % 2 == 1 {
                 m.pen + p(-m.side * 1.25, -2.)
@@ -57,7 +58,7 @@ impl Expedition {
         }
         if v.hunter.alive {
             let mut target = m.den;
-            if v.clock >= NIGHT {
+            if v.clock >= DUSK {
                 target = p(0., 32.);
                 if let Some(pl) = v
                     .players
@@ -65,8 +66,8 @@ impl Expedition {
                     .filter(|pl| {
                         pl.online
                             && pl.life == Life::Awake
-                            && pl.body.pos.z > 24.
-                            && m.clear(v.hunter.pos, pl.body.pos, v.gate)
+                            && pl.body.pos.dist(v.hunter.pos) < 24.
+                            && m.unobstructed(v.hunter.pos, pl.body.pos, v.gate, v.doors, 1.08)
                     })
                     .min_by(|a, b| {
                         a.body

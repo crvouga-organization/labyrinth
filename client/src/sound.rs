@@ -3,6 +3,7 @@
 mod birds;
 #[cfg(not(target_arch = "wasm32"))]
 mod capture;
+mod doors;
 mod music;
 #[cfg_attr(target_arch = "wasm32", path = "sound/browser.rs")]
 mod output;
@@ -12,7 +13,9 @@ mod synth;
 mod tests;
 mod wet;
 
-use wire::{COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region};
+use wire::{
+    COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region, valley,
+};
 
 const RATE: usize = 48_000;
 const FRAMES: usize = RATE / HZ as usize;
@@ -63,9 +66,16 @@ impl Sound {
                     pos: view.players[listener].body.pos,
                     right: p(f.z, -f.x),
                     gate: view.gate,
+                    doors: view.doors,
                 };
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
-                    layer.observe(npc, ears.village(npc.body.pos, 3.7));
+                    let pan = ears.at(npc.body.pos, 3.7);
+                    layer.observe(npc, pan);
+                    if npc.job == wire::Job::Tend
+                        && npc.body.pos.dist(wire::haven::site(map.seed).farm) < 1.
+                    {
+                        layer.gather(view.crop, pan);
+                    }
                 }
                 let head = view.players[listener].body.y + 1.6;
                 for (bird, voice) in birds.iter().zip(&mut self.mixer.synth.birds) {
@@ -119,8 +129,18 @@ impl Surface {
         if pos.dist(wire::terrain::WELL) < 4.4 && x < 4.6 && (local + 54.).abs() < 3.5 {
             return Self::Stone;
         }
-        if x.abs() < 14. && (8. ..26.).contains(&z) {
+        if x.abs() < 14. && (8. ..26.).contains(&z)
+            || valley::PORTALS.iter().any(|door| {
+                let (along, side) = door.offset(pos);
+                along.abs() <= 3. && side <= door.half_width
+            })
+        {
             return Self::Stone;
+        }
+        // The same packed soil that clears grass from a sill or furrow
+        // changes the footfall, including at the unguarded outer breach.
+        if valley::passage_distance(map.seed, pos) < 1. || wire::haven::site(map.seed).field(pos) {
+            return Self::Earth;
         }
         let earth = if z < region::MILL_END {
             local >= -73. && (x - wire::lane(local)).abs() < 1.55
@@ -151,24 +171,22 @@ struct Surroundings {
     village: f32,
     interior: f32,
     wall: f32,
+    outside: bool,
+    gallery: bool,
 }
 
 impl Surroundings {
     fn at(map: &Layout, pos: P) -> Self {
-        // Walking the flanks can bring the listener within touching distance
-        // of a slab without ever crossing the threshold into the galleries.
-        let interior = (14. - pos.x.abs()).min(pos.z - 8.).min(56. - pos.z);
-        let mut wall_squared = (-interior).max(0.).powi(2);
-        for b in map.blocks.iter().filter(|b| b.center.z > 0.) {
-            let d = b.center - pos;
-            let dx = (d.x.abs() - b.half.x).max(0.);
-            let dz = (d.z.abs() - b.half.z).max(0.);
-            wall_squared = wall_squared.min(dx * dx + dz * dz);
-        }
+        // Use the same inner and outer boundaries as collision and escape.
+        // The far side of the old seal room is now deep inside the maze.
+        let depth = valley::depth(pos);
+        let interior = depth.min(3. - valley::outer_depth(map.seed, pos));
         Self {
             village: village_depth(pos),
             interior,
-            wall: wall_squared.sqrt(),
+            wall: (-interior).max(0.),
+            outside: valley::outside(map.seed, pos),
+            gallery: pos.dist(p(0., GATE)) < 22. || pos.dist(map.prize) < 12.,
         }
     }
 }
@@ -187,6 +205,7 @@ struct Ears<'a> {
     pos: P,
     right: P,
     gate: f32,
+    doors: valley::Lifts,
 }
 
 impl Ears<'_> {
@@ -214,7 +233,10 @@ impl Ears<'_> {
         }
         let fade = ((limit - distance) / (limit * 0.25)).min(1.);
         let range = distance / radius;
-        let transmission = if self.map.clear(self.pos, source, self.gate) {
+        let transmission = if self
+            .map
+            .unobstructed(self.pos, source, self.gate, self.doors, 1.6)
+        {
             1.
         } else {
             0.24
@@ -253,10 +275,12 @@ impl Mixer {
             pos,
             right: p(f.z, -f.x),
             gate: view.gate,
+            doors: view.doors,
         };
         let s = &mut self.synth;
         let here = Surroundings::at(map, pos);
         s.music.follow(here, view, prev, first);
+        s.doors.observe(&ears, view, prev);
         s.water.target = ears.village(wire::WHEEL, 8.);
         // Each slab slips on the shared world clock, even if no one is
         // listening. Crossing a time boundary handles dropped packets.
@@ -276,6 +300,8 @@ impl Mixer {
                 .blocks
                 .iter()
                 .filter(|b| b.center.z > 0. && b.center.x.abs() > 14.)
+                .copied()
+                .chain(valley::local_walls(map.seed, region::key(pos)).copied())
             {
                 let joint = b.center
                     + p(
@@ -290,7 +316,11 @@ impl Mixer {
         if s.stone.active() {
             s.stone.pan.target = ears.at(self.joint, 23.);
         }
-        let shelter = (here.village / 9.).clamp(0., 1.);
+        let site = wire::haven::site(map.seed);
+        let shelter = (here.village / 9.)
+            .clamp(0., 1.)
+            .max(0.71 * site.forest(pos))
+            .max(if site.field(pos) { 0.32 } else { 0. });
         let exposure = (here.wall / 14.).min(1.);
         // Follow the travelling wave in wind.wgsl (render-space Z is reversed).
         // Use replicated time so a neighbour hears the same passing gust.

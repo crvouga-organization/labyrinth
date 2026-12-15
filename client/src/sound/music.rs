@@ -27,7 +27,8 @@ impl Place {
     fn follow(self, here: Surroundings) -> Self {
         // Leave warmth behind at the last house. Give the darker side
         // of each threshold half a metre of grace on the way back.
-        if here.interior >= 0. || (self == Self::Forest && here.interior > -0.5) {
+        if !here.outside && (here.interior >= 0. || (self == Self::Forest && here.interior > -0.5))
+        {
             Self::Forest
         } else if here.village >= 0.5 || (self == Self::Village && here.village >= 0.) {
             Self::Village
@@ -81,6 +82,15 @@ const TREASURE: Phrase = &[
     (6, Drum, 26, 1.65, 0.097, 0.09),
     (8, Harmonic, 68, 2.98, 0.026, 0.52),
 ];
+// The two opening voices finally agree on D beyond the last stone.
+// Leave a breath before the upper voice, then let the landscape take over.
+const ESCAPE: Phrase = &[
+    (0, Viol, 38, 3.50, 0.074, -0.21),
+    (0, Harmonic, 57, 3.72, 0.043, 0.34),
+    (4, Choir, 62, 3.28, 0.058, -0.19),
+    (6, Wire, 69, 1.87, 0.031, 0.16),
+    (9, Harmonic, 74, 3.08, 0.034, 0.45),
+];
 
 impl Score {
     pub fn follow(&mut self, here: Surroundings, v: &View, prev: &View, first: bool) {
@@ -105,10 +115,12 @@ impl Score {
             self.remaining = FRAMES * 2;
             self.gain = 0.65;
             self.backing = 1.;
+        } else if here.outside && v.won && !prev.won {
+            self.gesture(ESCAPE);
         } else if next == Place::Forest {
-            if v.won && !prev.won {
+            if here.gallery && v.seal && !prev.seal {
                 self.gesture(TREASURE);
-            } else if lifted {
+            } else if here.gallery && lifted {
                 self.gesture(LIFT);
             } else if arrival {
                 self.gesture(THRESHOLD);
@@ -119,7 +131,7 @@ impl Score {
             0.15
         } else if v.players.iter().any(|p| p.online && p.voice > 0) {
             0.34
-        } else if (here.wall < 12. && (v.gate != prev.gate || v.scared)) || (self.dusk && !night) {
+        } else if (here.gallery && (v.gate != prev.gate || v.scared)) || (self.dusk && !night) {
             0.65
         } else {
             1.

@@ -25,7 +25,7 @@ shows the data behind the terrain. Judge the vegetation in the game at
 walking height before accepting a change.
 
 To compare other surveys, append exactly three distinct unsigned seeds to
-the Cargo run command. The normal recipe uses 7, 118 and 241. Keep trials
+the Cargo run command. The normal recipe uses all pages from 0 through 31. Keep trials
 separate from the shared release. For a deliberate release update run
 `python3 tools/content.py bake basin`, then `python3 tools/content.py check basin`.
 
@@ -46,10 +46,10 @@ The effect fades to the original climate over the last 16 m of the grid.
 The storms and soil response are original art controls, with no imported
 terrain data, runtime fluid simulation or claim of physical calibration.
 
-## MILLb001
+## MILLb002
 
-The bank is exactly 948,466 bytes. It starts with the eight ASCII magic
-bytes, followed by three records in seed order. Each record begins with a
+The bank is exactly 10,116,584 bytes. It starts with the eight ASCII magic
+bytes, followed by 32 records in seed order. Each record begins with a
 little-endian u64 seed, then 193 × 273 vertices. Rows run from z = −448 to
 96 m, x fastest from −192 to 192 m, both inclusive at 2 m intervals.
 

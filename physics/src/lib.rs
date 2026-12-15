@@ -1,6 +1,7 @@
 //! All lengths in metres, masses in kg. The last three stable body slots are props/inhabitants.
 mod land;
 mod mechanism;
+mod perimeter;
 use rapier3d::{
     parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
     prelude::*,
@@ -113,6 +114,7 @@ impl World {
             );
             body
         });
+        perimeter::install(m.seed, &mut bodies, &mut shapes, &mut joints);
         let mut world = Self {
             land: land::Land::default(),
             pipe: PhysicsPipeline::new(),

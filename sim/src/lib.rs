@@ -1,5 +1,4 @@
 //! Single writer schedule. Only this module can step a world.
-mod generation;
 mod inhabitants;
 mod interactions;
 pub use domain::Rules;
@@ -20,7 +19,7 @@ pub struct Expedition {
     rules: Rules,
     bodies: World,
     view: View,
-    release: u16, // Reserved checkpoint slot from the former release timer.
+    crop: u16, // Reuses the reserved v5 timer slot.
     fear: u16,
     bleed: [u16; MAX],
     occupied: [bool; MAX],
@@ -64,14 +63,26 @@ impl Expedition {
     pub fn fixture_light(&mut self, clock: u32) {
         assert!(clock < DAY && !self.view.players.iter().any(|p| p.online));
         self.view.clock = clock;
+        self.bodies.set_daylight(clock < NIGHT);
+        self.view.doors = self.bodies.door_lifts();
+    }
+    /// Initial condition for ephemeral integration rooms only. Never used on a live save.
+    pub fn fixture_at(seed: u64, clock: u32, pos: P, yaw: f32) -> Self {
+        let mut game = Self::fixture_at_clock(seed, clock);
+        game.occupied[0] = true;
+        game.view.players[0].body.pos = pos;
+        game.view.players[0].body.yaw = yaw;
+        game
     }
     fn with_rules(seed: u64, rules: Rules) -> Self {
-        let map = generation::select(seed, rules);
+        let map = layout(seed, rules);
         Self::from_layout(map, rules)
     }
     fn from_layout(map: Layout, rules: Rules) -> Self {
         let bodies = World::new(&map, rules.grazer.mass_kg, rules.scale.weight_kg);
         let view = View {
+            doors: bodies.door_lifts(),
+            crop: DAY as u16,
             apple: (rules.food.scent_m > 0.).then_some(map.food),
             barrel: bodies.read(WEIGHT, 0.),
             goat: bodies.read(GRAZER, 0.),
@@ -86,7 +97,7 @@ impl Expedition {
             rules,
             bodies,
             view,
-            release: 0,
+            crop: DAY as u16,
             fear: 0,
             bleed: [0; MAX],
             occupied: [false; MAX],
@@ -146,6 +157,9 @@ impl Expedition {
         if self.version >= 4 {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
+        if self.version >= 6 {
+            bincode::serialize_into(&mut bytes, &self.view.won).expect("escape flag");
+        }
         bytes
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
@@ -159,7 +173,7 @@ impl Expedition {
                     bincode::deserialize_from::<_, domain::village::LegacyVillage>(&mut reader)?
                         .into()
             }
-            VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            5..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         // Initial v4 builds ended exactly after the legacy residents. Reject
@@ -170,16 +184,25 @@ impl Expedition {
         } else {
             domain::flock::Flock::new(game.map.seed)
         };
+        if game.version >= 6 {
+            game.view.won = bincode::deserialize_from(&mut reader)?;
+        }
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
         if game.version < VERSION {
+            // v5 used this slot as a timer. v6 already tracked grain but
+            // only installed the four inner drives in its physics checkpoint.
+            if game.version < 6 {
+                game.crop = DAY as u16;
+            }
             game.version = VERSION;
             let relocate = game.map.refuge.z > -100.;
-            if relocate || game.bodies.legacy_gate() {
-                game.rebuild_sites(relocate);
-            }
+            game.rebuild_sites(relocate);
+            game.bodies.set_daylight(game.view.clock < NIGHT);
         }
+        game.view.crop = game.crop;
+        game.view.doors = game.bodies.door_lifts();
         Ok(game)
     }
     // Version 4 opens the country where the old village met the entrance. Rebuild
@@ -262,9 +285,13 @@ impl Expedition {
                     self.interact(i, c);
                     calls[i] = c.action == Action::Call;
                     if player.body.pos.dist(self.view.goat.pos) < 7.
-                        && self
-                            .map
-                            .clear(player.body.pos, self.view.goat.pos, self.view.gate)
+                        && self.map.unobstructed(
+                            player.body.pos,
+                            self.view.goat.pos,
+                            self.view.gate,
+                            self.view.doors,
+                            1.6,
+                        )
                     {
                         noise = noise.max(if c.action == Action::Call {
                             100
@@ -285,10 +312,28 @@ impl Expedition {
         self.decide(noise);
         let v = &mut self.view;
         let scale = self.rules.scale;
+        self.bodies.sun_doors(v.clock < NIGHT);
         (v.load, v.gate) = self.bodies.step(scale.threshold_kg, scale.travel_ticks);
+        v.doors = self.bodies.door_lifts();
+        let mut escaped = false;
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
-                pl.body = self.bodies.read(i, pl.body.yaw)
+                let prior = pl.body.pos;
+                pl.body = self.bodies.read(i, pl.body.yaw);
+                if !v.won
+                    && pl.life == Life::Awake
+                    && valley::crossed(self.map.seed, prior, pl.body.pos)
+                {
+                    escaped = true;
+                }
+            }
+        }
+        if escaped {
+            v.won = true;
+            for player in &mut v.players {
+                if player.online {
+                    player.trophy = true;
+                }
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
@@ -296,6 +341,18 @@ impl Expedition {
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
         self.survival();
         self.village.step(&self.map, &self.view, calls);
+        let field = haven::site(self.map.seed).farm;
+        if self
+            .village
+            .people()
+            .iter()
+            .any(|r| r.job == Job::Tend && r.body.pos.dist(field) < 1.)
+        {
+            self.crop = self.crop.saturating_sub(DAY.div_ceil(7 * HZ) as u16);
+        } else if self.view.clock < DUSK && self.crop < DAY as u16 {
+            self.crop += 1;
+        }
+        self.view.crop = self.crop;
         self.flock
             .step(&self.map, &self.view, &self.village.people(), calls);
     }
@@ -316,6 +373,31 @@ impl Expedition {
 #[cfg(test)]
 mod migration {
     use super::*;
+    #[test]
+    fn upgrading_drives_preserves_harvest_and_uses_the_saved_clock() {
+        for version in [5, 6] {
+            let mut game = Expedition::new(7);
+            game.join(0);
+            game.version = version;
+            game.crop = 591;
+            game.view.clock = NIGHT + HZ;
+            game.view.seal = true;
+            let restored = Expedition::restore(&game.checkpoint()).unwrap();
+            assert_eq!(restored.crop, if version == 5 { DAY as u16 } else { 591 });
+            assert!(restored.view.seal && !restored.view.won);
+            for (i, lift) in restored.view.doors.into_iter().enumerate() {
+                assert_eq!(
+                    lift,
+                    if valley::rises_in_daylight(i) {
+                        0.
+                    } else {
+                        valley::LIFT
+                    }
+                );
+            }
+        }
+    }
+
     #[test]
     fn both_v4_checkpoint_tails_resume_at_the_original_site() {
         let mut game = Expedition::new(7);

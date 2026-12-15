@@ -2,12 +2,15 @@
 pub mod basin;
 pub mod content;
 pub mod country;
+pub mod grove;
+pub mod haven;
 pub mod region;
 pub mod terrain;
+pub mod valley;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 7;
 pub const COUNTRY: f32 = 288.;
 pub const VILLAGE_Z: f32 = -46. - COUNTRY;
 pub const START: P = p(-4., -69. - COUNTRY);
@@ -152,6 +155,19 @@ impl Layout {
         self.clear_at(a, b, gate, 1.6)
     }
     pub fn clear_at(&self, a: P, b: P, gate: f32, sight_height: f32) -> bool {
+        self.unobstructed(a, b, gate, [valley::LIFT; valley::DRIVES], sight_height)
+    }
+    pub fn unobstructed(
+        &self,
+        a: P,
+        b: P,
+        gate: f32,
+        doors: valley::Lifts,
+        sight_height: f32,
+    ) -> bool {
+        if valley::blocked(self.seed, a, b, doors, sight_height) {
+            return false;
+        }
         let n = (a.dist(b) * 10.).ceil().max(1.) as i32;
         (1..n).all(|i| {
             let q = a + (b - a) * (i as f32 / n as f32);
@@ -226,7 +242,14 @@ pub struct View {
     pub apple: Option<P>,
     pub goat: Actor,
     pub hunter: Actor,
+    pub seal: bool,
+    #[serde(skip)]
     pub won: bool,
+    #[serde(skip)]
+    pub doors: valley::Lifts,
+    /// Standing grain, measured in daylight ticks to maturity.
+    #[serde(skip)]
+    pub crop: u16,
     pub wipe: bool,
     pub run: u32,
     pub scared: bool,
@@ -272,6 +295,7 @@ pub enum Reply {
         slot: u8,
         token: u128,
         map: Layout,
+        #[serde(with = "snapshot")]
         view: View,
     },
     Denied(String),
@@ -281,8 +305,26 @@ pub struct Update {
     #[serde(with = "flight")]
     pub birds: [Bird; BIRDS],
     pub residents: [Resident; RESIDENTS],
+    #[serde(with = "snapshot")]
     pub view: View,
     pub map: Option<Layout>,
+}
+
+// Checkpoints own the Rapier door poses. Network peers need just the
+// resulting clearances. Keep the old fixed-width checkpoint prefix readable.
+mod snapshot {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &View, s: S) -> std::result::Result<S::Ok, S::Error> {
+        (v, v.won, v.doors, v.crop).serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<View, D::Error> {
+        let (mut v, won, doors, crop) = <(View, bool, valley::Lifts, u16)>::deserialize(d)?;
+        v.won = won;
+        v.doors = doors;
+        v.crop = crop;
+        Ok(v)
+    }
 }
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;

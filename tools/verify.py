@@ -12,12 +12,14 @@ import time
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sweep", action="store_true", help="certify every distinct district")
+    parser.add_argument("--client", action="store_true", help="also test the native presentation")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
     os.environ.setdefault("CARGO_BUILD_JOBS", "2")
     steps = [
         [sys.executable, "tools/content.py", "check"],
         [sys.executable, "tools/test_content.py"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_systemic.py"],
         ["cargo", "fmt", "--all", "--", "--check"],
         [sys.executable, "tools/boundaries.py"],
         [sys.executable, "tools/art.py"],
@@ -29,8 +31,12 @@ def main():
     for method in ("barrel", "fruit"):
         steps.extend([["cargo", "xtask", "sim", "7", method], ["cargo", "xtask", "replay", "7"]])
     if args.sweep:
+        steps.append(["cargo", "test", "--locked", "-p", "sim", "--test", "escape",
+                      "--", "--ignored", "--nocapture"])
         steps.append(["cargo", "test", "--locked", "-p", "sim", "layout_sweep",
                       "--", "--ignored", "--nocapture"])
+    if args.client:
+        steps.append(["cargo", "test", "--locked", "-p", "client"])
     steps.extend([["cargo", "build", "--locked", "-p", "server"],
                   ["cargo", "run", "--locked", "-p", "server", "--example", "probe"]])
     start = time.monotonic()

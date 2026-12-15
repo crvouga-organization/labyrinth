@@ -8,6 +8,10 @@
 | physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |
 | wire/src/country.rs and region.rs | world owner, metre grid, ground interpolation and trunk survey |
 | wire/generators/basin, wire/src/basin.rs | watershed owner, precompiled heights, soil moisture and catchment area |
+| wire/generators/haven, wire/src/haven.rs | ecology owner, land-use scores, waterline and bank displacement in metres |
+| wire/generators/grove, wire/src/grove.rs | vegetation owner, millimetre trunk inventory consumed by collision and art |
+| wire/generators/valley, wire/src/valley.rs | world owner, compiled passages and perimeter coordinates in metres |
+| physics/src/perimeter.rs, client/src/rampart.rs, client/src/sound/doors.rs | contact, presentation and mix owners each consume the same threshold and measured lift |
 | client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
 | tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
 | domain/src/flock.rs | wildlife owner, saved motives, local steering and bird observations |
@@ -25,6 +29,8 @@ trace and ticket files are under .local in the checkout.
 
 ## Copy for one task
 
+Name the source facts, shared primitives, offline outputs, live state and tests.
+Change one cause and show the consequence. Escape requires an outer crossing.
 Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
 animation, sound design, music and overall fidelity. Keep all work original.
 Name the biggest break in immersion and keep the user’s approval pending.

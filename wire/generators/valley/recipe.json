@@ -1,0 +1,5 @@
+{
+  "name": "valley", "version": 2, "format": "MILLv002", "limit": 820000,
+  "package": "wire", "example": "valley",
+  "inputs": ["wire/examples/valley.rs", "wire/generators/valley/compile.rs", "wire/src/lib.rs", "wire/src/valley.rs"]
+}

@@ -23,7 +23,13 @@ impl Contact {
         {
             return Self::default();
         }
-        let Some(soil) = wire::basin::sample(seed, x, z) else {
+        let bank = wire::haven::site(seed).wet(foot.pos);
+        let Some(soil) = wire::basin::sample(seed, x, z).or_else(|| {
+            (bank > 0.).then_some(wire::basin::Soil {
+                damp: bank,
+                runoff: bank,
+            })
+        }) else {
             return Self::default();
         };
         // The authority reports the bottom of the capsule. A running player
@@ -154,7 +160,15 @@ mod tests {
         assert!(contact(foot, 0.12, 1) > 0.);
         assert_eq!(contact(foot, 0., 1), 0.);
         assert_eq!(contact(foot, 0.12, 0), 0.);
-        assert_eq!(Contact::at(8, Surface::Grass, foot, 0.12, 1).softness, 0.);
+        assert_eq!(
+            Contact::at(39, Surface::Grass, foot, 0.12, 1).softness,
+            contact(foot, 0.12, 1)
+        );
+        let pond = wire::haven::site(seed).pond;
+        let mut wading = foot;
+        wading.pos = pond;
+        wading.y = region::height(seed, pond.x, pond.z);
+        assert!(contact(wading, 0.08, 1) > 0.);
         foot.moving = false;
         assert_eq!(contact(foot, 0.12, 1), 0.);
         foot.moving = true;

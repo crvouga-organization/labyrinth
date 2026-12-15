@@ -23,6 +23,8 @@ pub struct Lighting {
     look: Look,
     next: f32,
     source: String,
+    previous: Option<(u64, valley::Lifts)>,
+    drive: [f32; valley::PORTALS.len()],
 }
 impl Default for Lighting {
     fn default() -> Self {
@@ -30,6 +32,30 @@ impl Default for Lighting {
             look: serde_json::from_str(include_str!("../look.json")).unwrap(),
             next: 0.,
             source: String::new(),
+            previous: None,
+            drive: [0.; valley::PORTALS.len()],
+        }
+    }
+}
+impl Lighting {
+    // Hold between network updates. A jammed gate loses its extra light even
+    // halfway down, and reconnects never produce a false flash of movement.
+    fn observe_lifts(&mut self, view: &View) {
+        let Some((tick, lifts)) = self.previous.replace((view.tick, view.doors)) else {
+            return;
+        };
+        if tick == view.tick {
+            return;
+        }
+        let elapsed = view.tick.saturating_sub(tick) as f32 / HZ as f32;
+        if elapsed == 0. || elapsed > 0.5 {
+            self.drive.fill(0.);
+            return;
+        }
+        for (i, drive) in self.drive.iter_mut().enumerate() {
+            let speed = (view.doors[i] - lifts[i]) / elapsed;
+            let target = (speed / 0.72).clamp(-1., 1.);
+            *drive += (target - *drive) * (elapsed * 6.).min(1.);
         }
     }
 }
@@ -38,7 +64,7 @@ pub fn update(
     time: Res<Time>,
     mut state: ResMut<Lighting>,
     mut sun: Single<&mut DirectionalLight>,
-    mut porch: Query<&mut PointLight, Without<Lantern>>,
+    mut porch: Query<(&mut PointLight, Option<&GateLamp>), Without<Lantern>>,
     mut lamp: Single<(&mut PointLight, &mut Transform), With<Lantern>>,
     mut ambient: ResMut<AmbientLight>,
     mut sky: ResMut<ClearColor>,
@@ -105,9 +131,11 @@ pub fn update(
     ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
     fog.color = blend([172, 204, 219], [229, 167, 149], [50, 62, 99]);
-    let within = smooth((156. - g.eye.x.abs()) / 40.) * smooth((80. + g.eye.z) / 22.);
-    let shadow = within * smooth((-g.eye.z + 6.) / 19.);
-    let interior = within * smooth((-g.eye.z - 5.) / 11.);
+    let eye = p(g.eye.x, -g.eye.z);
+    let depth = valley::depth(eye);
+    let within = smooth((9. - valley::outer_depth(g.map.seed, eye)) / 12.);
+    let shadow = within * smooth((depth + 14.) / 19.);
+    let interior = within * smooth((depth - 2.) / 11.);
     let mix_color =
         |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
     fog.color = mix_color(
@@ -119,12 +147,27 @@ pub fn update(
     sun.illuminance *= 1. - 0.44 * shadow;
     ambient.brightness *= 1. + 0.21 * interior;
     fog.falloff = FogFalloff::ExponentialSquared {
-        density: l.haze + dark * 0.011 + interior * 0.025,
+        density: if g.mode == "photo-basin" {
+            0.00051
+        } else {
+            l.haze * 0.82 + dark * 0.011 + interior * 0.021
+        },
     };
     let (light, tr) = &mut *lamp;
     tr.translation = g.eye + v(0.14, -0.26, 0.);
     light.intensity = l.lantern_lumens * dark;
-    for mut bulb in &mut porch {
-        bulb.intensity = 83000. * (dark + amber * 0.4);
+    state.observe_lifts(&g.view);
+    for (mut bulb, gate) in &mut porch {
+        if let Some(GateLamp(i)) = gate {
+            let drive = state.drive[*i];
+            bulb.color = mix_color(
+                Color::srgb_u8(255, 171, 90),
+                Color::srgb_u8(255, 100, 48),
+                (-drive).max(0.),
+            );
+            bulb.intensity = 265000. * (dark + amber * 0.76) + 215000. * drive.abs();
+        } else {
+            bulb.intensity = 83000. * (dark + amber * 0.4);
+        }
     }
 }

@@ -130,6 +130,47 @@ const ROUTES: [Circuit; RESIDENTS] = [
         work: 186,
     },
 ];
+
+// The miller's intake can be supplied by a ripe field. Keep the assignment
+// in the saved stop slot so a reload mid-haul preserves the return journey.
+const COURIER: usize = 1;
+const POTTER: usize = 2;
+const MILLER: usize = 3;
+const INTAKE: usize = 0;
+const FIELD: usize = 3;
+const CARTWAY: f32 = -300.;
+const MILL_TURN: P = town(0., -35.);
+
+fn can_collect(v: &View, farm: P, r: &Circuit, demand: i32) -> bool {
+    if demand <= 0 || u32::from(v.crop) * 10 < DAY * 9 {
+        return false;
+    }
+    let metres = (CARTWAY - MILL_TURN.z) + farm.x.abs() + (CARTWAY - farm.z);
+    let travel = (metres / r.speed * HZ as f32).ceil() as u32;
+    // The mill opens with one trip's worth of grist. Keep time for unloading,
+    // work in the field and a return through the village before dusk.
+    v.clock >= travel && DUSK.saturating_sub(v.clock) > travel * 2 + 40 * HZ
+}
+
+// Both directions use the same three clear stretches. Recover the next
+// corner from position so an interruption can reverse the trip at any point.
+fn cartway(here: P, farm: P, outbound: bool) -> P {
+    let (from, to) = if outbound { (0., farm.x) } else { (farm.x, 0.) };
+    if outbound && here.x.abs() < 5. && here.z < MILL_TURN.z {
+        return towards(here, MILL_TURN + p(0., 1.));
+    }
+    let aim = if (here.x - from).abs() < 5. && here.z < CARTWAY - 1. {
+        p(from, CARTWAY)
+    } else if (here.x - to).abs() > 1. {
+        p(to, CARTWAY)
+    } else if outbound {
+        farm
+    } else {
+        MILL_TURN - p(0., 1.)
+    };
+    aim - here
+}
+
 // The bridge approach is a shared choke point. The return lane from the
 // square bends uphill before the well, even if dusk interrupts a delivery.
 fn towards(here: P, goal: P) -> P {
@@ -155,7 +196,7 @@ fn advance(map: &Layout, a: &mut Actor, shift: P) -> f32 {
         return 0.;
     }
     a.pos = to;
-    a.y = ground(to.x, to.z);
+    a.y = region::height(map.seed, to.x, to.z);
     a.moving = true;
     d
 }
@@ -232,6 +273,7 @@ impl Village {
     pub fn step(&mut self, map: &Layout, v: &View, callers: [bool; MAX]) {
         let previous = self.people;
         let prior = self.memory;
+        let farm = haven::site(map.seed).farm;
         for (i, person) in self.people.iter_mut().enumerate() {
             if !person.body.alive {
                 continue;
@@ -242,7 +284,7 @@ impl Village {
             let a = &mut person.body;
             let here = a.pos;
             let mut nearest = None;
-            let mut distance = if v.won { 4.4 } else { 2.75 };
+            let mut distance = 2.75;
             for (slot, pl) in v.players.iter().enumerate() {
                 if !pl.online || pl.life != Life::Awake {
                     continue;
@@ -264,10 +306,24 @@ impl Village {
                     || (mem.previous_slot != Some(who as u8) && v.tick >= mem.next_greeting)
                 {
                     mem.attention = where_to;
-                    mem.glance = if loud { 28 } else { 41 };
+                    // From the square they can see an arrival from the gate
+                    // road, never where the traveler has actually been. The
+                    // potter backs away. The courier lingers for news.
+                    let traveler = v.players[who].body;
+                    let inbound = traveler.moving
+                        && where_to.z > here.z + 0.25
+                        && forward(traveler.yaw).dot((here - where_to).unit()) > 0.6;
+                    let recoil = loud || inbound && i == POTTER;
+                    mem.glance = if recoil {
+                        28
+                    } else if inbound && i == COURIER {
+                        72
+                    } else {
+                        41
+                    };
                     mem.previous_slot = Some(who as u8);
                     mem.next_greeting = v.tick + HZ as u64 * 6;
-                    person.job = if loud { Job::Startled } else { Job::Greet };
+                    person.job = if recoil { Job::Startled } else { Job::Greet };
                     person.phase = 0.;
                 } else if mem.previous_slot == Some(who as u8) && mem.glance > 0 {
                     mem.attention = where_to;
@@ -300,18 +356,32 @@ impl Village {
                 person.phase = 0.;
             }
             let mut stop = mem.stop as usize;
+            if stop == FIELD && (sleeping || v.crop == 0) {
+                stop = INTAKE;
+                mem.stop = stop as u8;
+                mem.work = 0;
+            }
             if !sleeping {
                 for (site, due) in r.stops.iter().zip(&mut round.due) {
                     let busy = visitors.clone().any(|p| p.dist(*site) < 1.7);
                     *due = due.saturating_add(1 + i32::from(busy));
                 }
-                if mem.work == 0 && here.dist(r.stops[stop]) < 0.08 {
+                if stop != FIELD && mem.work == 0 && here.dist(r.stops[stop]) < 0.08 {
                     let draw = stream(map.seed, v.tick * RESIDENTS as u64 + i as u64);
                     stop = round.next(r, here, stop, visitors.clone(), draw);
+                    if i == MILLER && stop == INTAKE && can_collect(v, farm, r, round.due[INTAKE]) {
+                        stop = FIELD;
+                    }
                     mem.stop = stop as u8;
                 }
             }
-            let target = if sleeping { r.home } else { r.stops[stop] };
+            let target = if sleeping {
+                r.home
+            } else if stop == FIELD {
+                farm
+            } else {
+                r.stops[stop]
+            };
             a.moving = false;
             if mem.glance > 0 && !sleeping {
                 if person.job == Job::Greet && round.speed > 0. {
@@ -331,13 +401,19 @@ impl Village {
                 person.phase += (1. - person.phase) / mem.glance as f32;
                 mem.glance -= 1;
             } else if here.dist(target) > 0.08 {
-                let delta = towards(here, target);
+                let hauling = i == MILLER
+                    && (stop == FIELD || here.z > MILL_TURN.z + 2. || here.x.abs() > 5.);
+                let delta = if hauling {
+                    cartway(here, farm, stop == FIELD)
+                } else {
+                    towards(here, target)
+                };
                 let dir = delta.unit();
                 let side = p(dir.z, -dir.x);
                 // Ease back onto the direct line at the destination. On the
                 // bridge the railing determines the course instead.
                 let span = (-41.9..-37.9).contains(&(here.z + COUNTRY));
-                let mut drift = if span {
+                let mut drift = if span || hauling {
                     0.
                 } else {
                     0.19 * (delta.len() * 0.55).min(1.)
@@ -377,7 +453,7 @@ impl Village {
                 }
                 round.speed = walked * HZ as f32;
                 person.phase = (person.phase + walked / r.pace).fract();
-                if a.pos.dist(target) <= 0.08 && mem.work == 0 {
+                if stop != FIELD && a.pos.dist(target) <= 0.08 && mem.work == 0 {
                     let draw = stream(map.seed, v.tick * RESIDENTS as u64 + i as u64);
                     mem.work = (r.work as u32 * (82 + (draw % 37) as u32) / 100) as u16;
                 }
@@ -387,7 +463,12 @@ impl Village {
                 person.job = Job::Rest;
             } else {
                 round.speed = 0.;
-                let turn = face(a, r.face[stop]);
+                let heading = if stop == FIELD {
+                    std::f32::consts::FRAC_PI_2 * farm.x.signum()
+                } else {
+                    r.face[stop]
+                };
+                let turn = face(a, heading);
                 if person.job != Job::Tend {
                     person.phase = 0.;
                 }
@@ -409,7 +490,11 @@ mod tests {
     fn five_minutes_of_work_show_returned_greetings_and_different_departures() {
         let mut village = Village::default();
         let map = crate::layout(7, crate::Rules::load());
-        let mut v = View::default();
+        // Observe the local rounds while the field is still green.
+        let mut v = View {
+            crop: 0,
+            ..View::default()
+        };
         let mut visits: [Vec<usize>; RESIDENTS] = Default::default();
         let mut waves = [0; RESIDENTS];
         let mut replies = 0;
@@ -468,6 +553,68 @@ mod tests {
                 "each stop always led to the same next stop in {round:?}"
             );
         }
+    }
+
+    #[test]
+    fn miller_walks_to_ripe_grain_and_back_to_the_intake() {
+        let map = crate::layout(7, crate::Rules::load());
+        let farm = haven::site(map.seed).farm;
+        let r = &ROUTES[MILLER];
+        let mut village = Village::default();
+        let mut v = View {
+            crop: DAY as u16,
+            ..View::default()
+        };
+        let mut tending = 0;
+        for clock in 0..DUSK {
+            v.clock = clock;
+            v.tick = clock.into();
+            let before = village.people[MILLER].body.pos;
+            village.step(&map, &v, [false; MAX]);
+            let worker = village.people[MILLER];
+            let q = worker.body.pos;
+            assert!(q.dist(before) <= r.speed / HZ as f32 + 0.0001);
+            assert!((worker.body.y - region::height(map.seed, q.x, q.z)).abs() < 1e-4);
+            assert!(!map.blocks.iter().any(|b| b.contains(q, 0.2)));
+            if clock < 60 * HZ {
+                assert!(q.z < -320. && q.x.abs() < 5.);
+            }
+            if worker.job == Job::Tend && q.dist(farm) < 1. {
+                tending += 1;
+                // The simulation owns harvest. Supply its observation here.
+                if tending == 7 * HZ {
+                    v.crop = 0;
+                }
+            }
+            if v.crop == 0 && worker.job == Job::Tend && q.dist(r.stops[INTAKE]) < 0.09 {
+                assert_eq!(tending, 7 * HZ);
+                return;
+            }
+        }
+        panic!(
+            "mill intake still waiting at dusk, miller at {:?}",
+            village.people[MILLER].body.pos
+        );
+    }
+
+    #[test]
+    fn a_traveler_approaching_from_the_gate_road_draws_different_responses() {
+        let map = crate::layout(7, crate::Rules::load());
+        let meet = |i: usize, inbound: bool| {
+            let mut village = Village::default();
+            let mut v = View::default();
+            v.players[0].online = true;
+            v.players[0].body.pos = ROUTES[i].stops[0] + p(0., 0.5);
+            v.players[0].body.moving = true;
+            v.players[0].body.yaw = if inbound { std::f32::consts::PI } else { 0. };
+            village.step(&map, &v, [false; MAX]);
+            (village.people[i].job, village.memory[i].glance)
+        };
+        assert_eq!(meet(POTTER, false).0, Job::Greet);
+        assert_eq!(meet(POTTER, true).0, Job::Startled);
+        assert_eq!(meet(COURIER, true).0, Job::Greet);
+        assert!(meet(COURIER, true).1 > meet(COURIER, false).1);
+        assert_eq!(meet(MILLER, true), meet(MILLER, false));
     }
 
     #[test]

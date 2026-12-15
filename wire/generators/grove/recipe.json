@@ -1,0 +1,10 @@
+{
+  "name": "grove", "version": 1, "format": "MILLg001", "limit": 2000000,
+  "package": "wire", "example": "grove",
+  "inputs": [
+    "wire/examples/grove.rs", "wire/generators/grove/compile.rs", "wire/src/grove.rs",
+    "wire/generators/haven/compile.rs", "wire/src/haven.rs", "wire/generators/basin/flow.rs",
+    "wire/src/lib.rs", "wire/src/region.rs", "wire/src/terrain.rs",
+    "wire/src/country.rs", "wire/src/valley.rs"
+  ]
+}

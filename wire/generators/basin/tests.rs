@@ -2,14 +2,14 @@ use super::*;
 
 #[test]
 fn bank_keeps_exact_vertex_bits_and_blends_to_ordinary_country() {
-    let bytes = bake(SEEDS, |_, _| {});
-    assert_eq!(bytes.len(), 948_466);
-    assert_eq!(bytes, bake(SEEDS, |_, _| {}));
+    let bytes = bake(seeds(), |_, _| {});
+    assert_eq!(bytes.len(), 10_116_584);
+    assert_eq!(bytes, bake(seeds(), |_, _| {}));
     let (content, checksum) = bytes.split_at(bytes.len() - 32);
     assert_eq!(checksum, blake3::hash(content).as_bytes());
-    assert!(content.starts_with(b"MILLb001"));
+    assert!(content.starts_with(b"MILLb002"));
     let mut cursor = 8;
-    for seed in SEEDS {
+    for seed in seeds() {
         assert_eq!(&content[cursor..cursor + 8], &seed.to_le_bytes());
         cursor += 8;
         let mut bias = 0.;

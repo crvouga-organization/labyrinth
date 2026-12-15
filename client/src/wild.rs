@@ -6,13 +6,22 @@ use std::collections::BTreeMap;
 use wire::region::{self, CELLS, STEP, Tile};
 
 #[derive(Resource)]
-pub(super) struct Cover(pub Handle<Surface>);
+pub(super) struct Cover(pub Handle<Surface>, pub Handle<Surface>);
+
+/// Bevy specializes the masked pass with MAY_DISCARD. The foliage shader
+/// computes coverage from the atlas, not from the vertex bend weights.
+pub(super) fn crowns(mats: &mut Assets<Surface>, opaque: &Handle<Surface>) -> Handle<Surface> {
+    let mut mask = mats.get(opaque).expect("district material").clone();
+    mask.base.alpha_mode = AlphaMode::Mask(0.5);
+    mats.add(mask)
+}
+
 #[derive(Default)]
 pub(super) struct Wood {
     center: Option<(u64, Tile)>,
-    tiles: BTreeMap<Tile, (i32, Option<Entity>)>,
+    tiles: BTreeMap<Tile, (i32, [Option<Entity>; 2])>,
     pending: std::collections::VecDeque<(Tile, i32)>,
-    running: Vec<(Tile, i32, Task<Paint>)>,
+    running: Vec<(Tile, i32, Task<[Paint; 2]>)>,
 }
 fn level((x, z): Tile, (i, j): Tile) -> i32 {
     let d = (x - i).pow(2) + (z - j).pow(2);
@@ -50,15 +59,24 @@ pub(super) fn update(
             if !initial && level(cell, tile) >= 0 {
                 return true;
             }
-            if let Some(entity) = e {
+            for entity in e.iter().flatten() {
                 commands.entity(*entity).despawn();
             }
             false
         });
-        for i in -14..=14 {
-            for j in -14..=14 {
+        let radius: i32 = if g.mode == "photo-basin" { 33 } else { 14 };
+        for i in -radius..=radius {
+            for j in -radius..=radius {
                 let cell = (tile.0 + i, tile.1 + j);
-                let lod = level(cell, tile);
+                let lod = if g.mode == "photo-basin" {
+                    if i.abs().max(j.abs()) > 14 {
+                        3
+                    } else {
+                        level(cell, tile).max(0)
+                    }
+                } else {
+                    level(cell, tile)
+                };
                 if lod >= 0 && !wood.tiles.get(&cell).is_some_and(|&(old, _)| old == lod) {
                     wood.pending.push_back((cell, lod));
                 }
@@ -94,17 +112,21 @@ pub(super) fn update(
         }
         true
     });
-    for (cell, lod, b) in fresh {
-        let e = (b.len() > 0).then(|| {
-            commands
-                .spawn((
-                    Mesh3d(meshes.add(b.mesh())),
-                    MeshMaterial3d(cover.0.clone()),
-                ))
-                .id()
+    for (cell, lod, [ground, trees]) in fresh {
+        let pair = [(ground, &cover.0), (trees, &cover.1)].map(|(b, material)| {
+            (b.len() > 0).then(|| {
+                commands
+                    .spawn((
+                        Mesh3d(meshes.add(b.mesh())),
+                        MeshMaterial3d(material.clone()),
+                    ))
+                    .id()
+            })
         });
-        if let Some((_, Some(old))) = wood.tiles.insert(cell, (lod, e)) {
-            commands.entity(old).despawn();
+        if let Some((_, old)) = wood.tiles.insert(cell, (lod, pair)) {
+            for entity in old.into_iter().flatten() {
+                commands.entity(entity).despawn();
+            }
         }
     }
 }
@@ -115,14 +137,15 @@ fn colour(a: u32, b: u32, t: f32) -> u32 {
         |i| ((((a >> i) & 255u32) as f32 * (1. - t) + ((b >> i) & 255u32) as f32 * t) as u32) << i;
     blend(16) | blend(8) | blend(0)
 }
-fn verge(x: f32, z: f32) -> f32 {
-    if (region::MILL_END..=region::WALL_START).contains(&z) {
+fn verge(seed: u64, x: f32, z: f32) -> f32 {
+    let road = if (region::MILL_END..=region::WALL_START).contains(&z) {
         (x - country::trail(z)).abs()
     } else if (region::WALL_START..=wire::terrain::NORTH).contains(&z) {
         (x - wire::path_x(z)).abs()
     } else {
         100.
-    }
+    };
+    road.min(wire::valley::passage_distance(seed, p(x, z)))
 }
 
 // The catchment feeds a green shoulder first. Only the strongest channels
@@ -133,7 +156,7 @@ pub(super) fn growth(seed: u64, x: f32, z: f32) -> (f32, f32) {
         let scour = ((soil.runoff - 0.43) * 2.3).clamp(0., 1.);
         (wet, scour)
     } else {
-        (country::moisture(seed, x, z), 0.)
+        (country::moisture(seed % valley::PAGES as u64, x, z), 0.)
     }
 }
 
@@ -142,20 +165,25 @@ pub(super) fn blade(wet: f32) -> u32 {
 }
 
 pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
+    let land = wire::haven::site(seed);
     let (wet, scour) = growth(seed, x, z);
     let grain = (x * 0.758 + z * 0.33).sin() * (x * 0.241 - z * 0.74).cos();
     let grass = colour(0x969e45, 0x345e40, wet + 0.14 * grain);
     let grass = colour(grass, 0x91914d, (h - 8.) * 0.055);
     let grass = colour(grass, 0x574c3d, scour * 0.9);
+    let grass = colour(grass, 0x725541, land.wet(p(x, z)) * 0.76);
+    if land.field(p(x, z)) {
+        return colour(0x88643b, 0xa16e40, grain * 0.42 + 0.46);
+    }
     let clay = colour(0x9b673f, 0xd7ad70, 0.49 + 0.34 * grain);
     let dirt = colour(clay, 0x674939, wet * 0.31 + scour * 0.66);
     colour(
         dirt,
         grass,
-        (verge(x, z) - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
+        (verge(seed, x, z) - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
     )
 }
-fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
+fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
     let mut b = Paint::default();
     let q = region::corner(key);
     let grid = |i: usize, j: usize| {
@@ -164,6 +192,14 @@ fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
         let h = region::sample(seed, x, z);
         (v(x, h, z), pigment(seed, x, z, h))
     };
+    if lod == 3 {
+        let (a, ca) = grid(0, 0);
+        let (f, cf) = grid(CELLS, CELLS);
+        for (e, ce) in [grid(CELLS, 0), grid(0, CELLS)] {
+            b.face(&[a, e, f], &[ca, ce, cf], Y);
+        }
+        return [b, Paint::default()];
+    }
     let rows: [[_; CELLS + 1]; CELLS + 1] =
         std::array::from_fn(|j| std::array::from_fn(|i| grid(i, j)));
     for j in 0..CELLS {
@@ -178,6 +214,7 @@ fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
             }
         }
     }
+    let mut trees = Paint::default();
     for tree in region::trees(seed, key) {
         let P { x, z } = tree.pos;
         let quality = if tree.pos == country::OAK {
@@ -186,18 +223,17 @@ fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
             lod as u8
         };
         woodland::tree(
-            &mut b,
+            &mut trees,
             tree.seed,
             v(x, region::height(seed, x, z), z),
             tree.height,
             quality,
         );
     }
-    if lod == 0 {
-        return b;
+    if lod > 0 {
+        sward(&mut b, seed, key, lod, &rows);
     }
-    sward(&mut b, seed, key, lod, &rows);
-    b
+    [b, trees]
 }
 
 // Mark the lower edge as foliage while keeping its movement under a millimetre.
@@ -249,7 +285,11 @@ fn sward(
             let delta = |i: usize, k: usize, r: f32| (i as f32 + (k as f32 + r) * 0.5) * step;
             let x = corner.x + delta(patch % ROW, cell % 2, d.r());
             let z = corner.z + delta(patch / ROW, cell / 2, d.r());
-            if region::detailed(x, z) {
+            let land = wire::haven::site(seed);
+            if region::detailed(x, z)
+                || land.field(p(x, z))
+                || (land.wet(p(x, z)) > 0. && region::height(seed, x, z) < land.water_y + 0.12)
+            {
                 continue;
             }
             let center = v(x, 0., z);
@@ -259,7 +299,7 @@ fn sward(
                 (0.61 * x + 0.94 * z + (x * 0.51).sin() * 2.4).sin() * (z * 0.33 - x * 0.17).cos();
             let fold = (0.53 * x - 2.5 * z + (x * 0.86 + z * 1.35).sin()).cos();
             let (wet, scour) = growth(seed, x, z);
-            let edge = verge(x, z) + wave * 0.23 - scour * 0.4;
+            let edge = verge(seed, x, z) + wave * 0.23 - scour * 0.4;
             if edge < d.between(0.74, 1.62) {
                 if lod == 2 && d.r() < 0.53 {
                     let radius = d.between(0.025, 0.14);
@@ -396,8 +436,11 @@ fn bloom(
 
 #[test]
 fn grass_at_the_survey_edge_matches_unsurveyed_country() {
-    for (seed, x, z) in [(7, 192., -180.), (118, 42., -448.), (42, 0., -38.)] {
-        assert_eq!(growth(seed, x, z), (country::moisture(seed, x, z), 0.));
+    for (seed, x, z) in [(7, 192., -180.), (118, 42., -448.), (42, 194., -38.)] {
+        assert_eq!(
+            growth(seed, x, z),
+            (country::moisture(seed % valley::PAGES as u64, x, z), 0.)
+        );
     }
 }
 

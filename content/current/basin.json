@@ -1,8 +1,8 @@
 {
-  "bytes": 948466,
+  "bytes": 10116584,
   "domain": "basin",
-  "format": "MILLb001",
-  "inputs": "b5a7cc7f139e572168de79d65d825429edfa28f7e6951e1dfe487d3841c885fe",
-  "sha256": "f9a6c06aaf4b4e529d996be0a494852f1b74700892a065f3c7080df9531d3281",
-  "version": 1
+  "format": "MILLb002",
+  "inputs": "cdc865a6598fb4702271859cee1a58bfdd0bd4d22e89856104e2f8e790849e11",
+  "sha256": "b53afc835492be30f9f6a2c768eac7d80c6f4a5d80eae9b761f1468c20e37ce9",
+  "version": 2
 }

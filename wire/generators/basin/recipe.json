@@ -1,12 +1,12 @@
 {
   "name": "basin",
-  "version": 1,
-  "format": "MILLb001",
-  "limit": 948466,
+  "version": 2,
+  "format": "MILLb002",
+  "limit": 10116584,
   "package": "wire",
   "example": "basin",
   "inputs": [
     "wire/generators/basin/compile.rs", "wire/generators/basin/flow.rs",
-    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/country.rs", "wire/src/region.rs", "wire/Cargo.toml"
+    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/country.rs", "wire/src/region.rs", "wire/src/valley.rs", "wire/Cargo.toml"
   ]
 }

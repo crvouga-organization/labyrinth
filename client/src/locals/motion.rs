@@ -24,6 +24,8 @@ pub(crate) struct Performance {
     boots: [Boot; 2],
     glance: attention::Glance,
     wind: Vec3,
+    field: f32,
+    grain: f32,
 }
 
 impl Performance {
@@ -32,6 +34,12 @@ impl Performance {
             return;
         }
         let r = &game.residents[index];
+        // Use the measured cut, including mid-harvest joins. A folded empty
+        // sack settles over the shoulder as the patch is gathered.
+        let farm = wire::haven::site(game.map.seed).farm;
+        self.field = ((3. - r.body.pos.dist(farm)) * 0.5).clamp(0., 1.);
+        let trip = (r.body.pos.x.abs() / 16.).clamp(0., 1.);
+        self.grain = 1. - (trip * game.view.crop as f32 / DAY as f32);
         self.glance
             .update(r, &self.root, &game.birds, &game.map, &game.view, dt);
         // Project the same travelling gust as the meadow into the coat's
@@ -41,7 +49,7 @@ impl Performance {
         self.wind = self.wind.lerp(breeze, 1. - (-8. * dt).exp());
     }
 
-    pub(super) fn update(&mut self, index: usize, resident: &Resident, dt: f32) {
+    pub(super) fn update(&mut self, index: usize, resident: &Resident, dt: f32, seed: u64) {
         use Job::*;
         let a = resident.body;
         if !a.alive || index != resident.id as usize {
@@ -75,7 +83,7 @@ impl Performance {
         if walk {
             for (boot, side) in self.boots.iter_mut().zip(SIDES) {
                 let last = boot.pose;
-                boot.step(index, &self.root, side, self.gait, self.walking);
+                boot.step(index, &self.root, side, self.gait, self.walking, seed);
                 // Unwind the last stance into the first stride. A recovery
                 // step can still be airborne when we start walking again.
                 if self.walking < 0.85 {
@@ -86,7 +94,8 @@ impl Performance {
             }
             self.stance.remember(&self.root, &self.boots);
         } else {
-            self.stance.settle(&self.root, &mut self.boots, dt, reset);
+            self.stance
+                .settle(&self.root, &mut self.boots, dt, reset, seed);
         }
         // Let the pelvis follow the lower ankle on a bank. Leave room for
         // the natural dip at heel strike and damp changes over paving edges.
@@ -141,7 +150,11 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
         Gardener => (0.036, 0.302, 0.009),
         Courier => (0.072, 0.149, 0.044),
         Potter => (0.184, 0.078, -0.03),
-        Miller => (0.091, 0.194, -0.105),
+        Miller => (
+            0.042 + actor.grain * 0.049,
+            0.194 + 0.13 * actor.field,
+            -0.04 - 0.065 * actor.grain,
+        ),
     };
     let shift = sway - 0.035 * work + 0.032 * rest;
     let bob = bounce - 0.029 * work + 0.032 * shock - 0.032 * rest - actor.crouch;
@@ -205,6 +218,7 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
             // stays clear of the high collar even at the bottom of the pour.
             let (look, dip) = match trade {
                 Gardener => (0.61 + 0.14 * (idle * 0.63).sin(), 0.182),
+                Miller => (-0.19, 0.36 + 0.21 * actor.field),
                 _ => (-0.19, 0.36),
             };
             let task = 1. - attention.weight;
@@ -322,6 +336,14 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
         );
     }
     let Part::Arm(s, j) = f.part else {
+        if matches!(trade, Miller) {
+            let fill = actor.grain;
+            return Some(load.with_scale(v(
+                0.42 + 0.58 * fill,
+                0.32 + 0.68 * fill,
+                0.76 + 0.24 * fill,
+            )));
+        }
         return Some(load);
     };
     let shoulder = body.transform_point(v(s * trade.shoulder(), 0.374, 0.));
@@ -336,7 +358,10 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
                 body.transform_point(free.lerp(v(0.024, 0.232, -0.42), work))
             }
             Potter => load.transform_point(v(-0.294, 0.032 + 0.08 * work, -0.06 - 0.043 * work)),
-            Miller => body.transform_point(idle_hand.lerp(v(-0.12, 0.593, -0.27), work)),
+            Miller => {
+                let reach = v(-0.12, 0.593, -0.27).lerp(v(-0.164, 0.19, -0.43), actor.field);
+                body.transform_point(idle_hand.lerp(reach, work))
+            }
         };
         let hello = (beat * 2.).sin();
         let raised = body.transform_point(match trade {
@@ -380,7 +405,7 @@ struct Boot {
 }
 
 impl Boot {
-    fn step(&mut self, index: usize, root: &Transform, side: f32, gait: f32, walk: f32) {
+    fn step(&mut self, index: usize, root: &Transform, side: f32, gait: f32, walk: f32, seed: u64) {
         // Half the cycle is planted. Pin that contact in world space through
         // bends and let it go smoothly as the heel lifts into the next step.
         let pace = [1.10, 1.30, 0.96, 1.15][index] / root.scale.y;
@@ -410,7 +435,7 @@ impl Boot {
             self.anchor = None;
         }
         self.lift = lift;
-        self.pose = crate::figures::plant(root, foot);
+        self.pose = crate::figures::plant(root, foot, seed);
         self.pose.rotation *= Quat::from_rotation_x(pitch) * Quat::from_rotation_y(-side * 0.073);
     }
 }

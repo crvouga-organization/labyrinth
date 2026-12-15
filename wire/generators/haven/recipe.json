@@ -1,0 +1,13 @@
+{
+  "name": "haven",
+  "version": 1,
+  "format": "MILLn001",
+  "limit": 283336,
+  "package": "wire",
+  "example": "haven",
+  "inputs": [
+    "wire/examples/haven.rs", "wire/generators/haven/compile.rs", "wire/src/haven.rs",
+    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/region.rs", "wire/src/country.rs",
+    "wire/src/valley.rs", "wire/generators/basin/flow.rs"
+  ]
+}

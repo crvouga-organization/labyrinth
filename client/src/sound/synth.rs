@@ -11,7 +11,7 @@ pub(super) struct Pan {
 }
 
 impl Pan {
-    fn mix(&mut self, out: &mut Stereo, mono: f32) {
+    pub(super) fn mix(&mut self, out: &mut Stereo, mono: f32) {
         if self.target.0 == 0. && self.current.0 < 0.00001 {
             self.current = Stereo::default();
             return;
@@ -106,6 +106,7 @@ pub(super) struct Synth {
     pub wind: Pan,
     pub water: Pan,
     pub stone: Hit,
+    pub doors: super::doors::Doors,
     pub detune: f32,
     pub birds: [super::birds::Voice; wire::BIRDS],
     pub timber: Pan,
@@ -230,6 +231,7 @@ impl Synth {
         for (id, bird) in self.birds.iter_mut().enumerate() {
             bird.play(&mut out, id, wind, foam);
         }
+        self.doors.play(&mut out, eddy, grit);
 
         // Stress gathers in the joint, the heavy section drops, then grit
         // skitters down its face. A second, softer impact returns off stone.

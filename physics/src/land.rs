@@ -2,6 +2,7 @@
 //! tile key rides on the collider so checkpoint restore reuses identical handles.
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
+use wire::Block;
 use wire::region::{self, CELLS, SIZE, STEP, Tile};
 
 const TAG: u128 = 0x4c414e44u128 << 64;
@@ -9,6 +10,42 @@ const TAG: u128 = 0x4c414e44u128 << 64;
 pub(super) struct Land {
     pub seed: u64,
     loaded: BTreeMap<Tile, Vec<ColliderHandle>>,
+}
+
+// A single long wall can cross several active tiles. Split it at the grid
+// boundaries so unloading one tile never leaves overlapping faces in another.
+fn wall_piece(corner: P, wall: &Block) -> Option<(Isometry<f32>, SharedShape)> {
+    let low = wall.center - wall.half;
+    let high = wall.center + wall.half;
+    let x0 = low.x.max(corner.x);
+    let z0 = low.z.max(corner.z);
+    let x1 = high.x.min(corner.x + SIZE);
+    let z1 = high.z.min(corner.z + SIZE);
+    if x0 >= x1 || z0 >= z1 {
+        return None;
+    }
+    const FOOT: f32 = -64.;
+    Some((
+        Isometry::translation((x0 + x1) * 0.5, (FOOT + wall.top) * 0.5, (z0 + z1) * 0.5),
+        SharedShape::cuboid((x1 - x0) * 0.5, (wall.top - FOOT) * 0.5, (z1 - z0) * 0.5),
+    ))
+}
+
+#[test]
+fn wall_sections_meet_at_the_tile_boundary_without_double_contacts() {
+    let wall = Block {
+        center: p(0., 8.),
+        half: p(50., 1.),
+        top: 72.,
+    };
+    let bounds = |i| {
+        let (pose, shape) = wall_piece(region::corner((i, 0)), &wall).unwrap();
+        shape.compute_aabb(&pose)
+    };
+    assert_eq!(bounds(-1).maxs.x, bounds(0).mins.x);
+    assert_eq!(bounds(-2).mins, point![-50., -64., 7.]);
+    assert_eq!(bounds(1).maxs, point![50., 72., 9.]);
+    assert!(wall_piece(region::corner((2, 0)), &wall).is_none());
 }
 
 pub(super) fn fine(shapes: &mut ColliderSet) {
@@ -125,7 +162,7 @@ impl World {
                     .build(),
             );
             let mut handles = vec![handle];
-            let trees: Vec<_> = region::trees(seed, cell)
+            let solids: Vec<_> = region::trees(seed, cell)
                 .into_iter()
                 .map(|tree| {
                     let q = tree.pos;
@@ -136,11 +173,12 @@ impl World {
                         SharedShape::cylinder(h * 0.5 + 0.2, tree.radius()),
                     )
                 })
+                .chain(wire::valley::local_walls(seed, cell).filter_map(|w| wall_piece(corner, w)))
                 .collect();
-            if !trees.is_empty() {
+            if !solids.is_empty() {
                 handles.push(
                     self.shapes
-                        .insert(ColliderBuilder::compound(trees).user_data(tag).build()),
+                        .insert(ColliderBuilder::compound(solids).user_data(tag).build()),
                 );
             }
             handles.sort_by_key(|h| h.into_raw_parts());
