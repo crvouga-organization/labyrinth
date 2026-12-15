@@ -1,0 +1,11 @@
+[package]
+name = "net"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wire.workspace = true
+tungstenite.workspace = true
+serde.workspace = true
+bincode.workspace = true

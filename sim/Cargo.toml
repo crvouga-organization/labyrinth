@@ -1,0 +1,16 @@
+[package]
+name = "sim"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+physics.workspace = true
+domain.workspace = true
+wire.workspace = true
+serde.workspace = true
+bincode.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+scenario.workspace = true

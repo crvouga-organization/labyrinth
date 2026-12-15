@@ -1,0 +1,63 @@
+"""Check the resolved deployment graph as well as manifest edges, including optional paths."""
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+EDGES = {
+    "wire": "serde bincode",
+    "domain": "wire serde serde_json",
+    "physics": "wire rapier3d serde",
+    "sim": "domain wire physics serde bincode blake3",
+    "server": "sim wire net getrandom serde bincode",
+    "net": "wire tungstenite serde bincode",
+    "scenario": "wire",
+    "tools": "wire net scenario domain sim server serde serde_json bincode",
+    "client": "wire net scenario bevy cpal",
+}
+def edge(owner, dep, kind):
+    allowed = EDGES[owner].split()
+    if (owner, dep, kind) == ("sim", "scenario", "dev"):
+        return
+    if dep not in allowed:
+        raise ValueError(f"forbidden dependency {owner} -> {dep} ({kind})")
+
+def headless(path):
+    name = path[-1]
+    if name.startswith(("bevy", "wgpu", "winit", "cpal", "rodio", "kira", "alsa", "image", "naga")) or name == "client":
+        raise ValueError(f"render/audio in headless graph {' -> '.join(path)}")
+
+def check():
+    meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"], cwd=ROOT))
+    packages = {p["id"]: p for p in meta["packages"]}
+    for member in meta["workspace_members"]:
+        pkg = packages[member]
+        for dep in pkg["dependencies"]:
+            edge(pkg["name"], dep["name"], dep["kind"])
+    graph = {n["id"]: n["deps"] for n in meta["resolve"]["nodes"]}
+    visited = set()
+    def visit(node, path):
+        if node in visited:
+            return
+        visited.add(node)
+        path = path + [packages[node]["name"]]
+        headless(path)
+        for d in graph[node]:
+            if any(k["kind"] != "dev" for k in d["dep_kinds"]):
+                visit(d["pkg"], path)
+    for member in meta["workspace_members"]:
+        if packages[member]["name"] in ("server", "tools"):
+            visit(member, [])
+    for negative in (lambda: edge("domain", "physics", None), lambda: headless(["server","wrapper","wgpu-core"])):
+        try:
+            negative()
+        except ValueError:
+            continue
+        raise RuntimeError("negative control passed unexpectedly")
+    print(json.dumps({"headless_packages": len(visited), "negative_controls": 2}))
+
+if __name__ == "__main__":
+    if "--forbidden" in sys.argv:
+        edge("client", "sim", None)
+    check()

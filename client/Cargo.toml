@@ -1,0 +1,12 @@
+[package]
+name = "client"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wire.workspace = true
+bevy.workspace = true
+cpal.workspace = true
+scenario.workspace = true
+net.workspace = true

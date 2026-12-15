@@ -1,0 +1,212 @@
+//! Data crossing the authority boundary. Positive z goes toward the mill.
+use serde::{Deserialize, Serialize};
+use std::ops::{Add, Mul, Sub};
+pub const VERSION: u32 = 1;
+pub const HZ: u32 = 30;
+pub const DAY: u32 = HZ * 60 * 16;
+pub const DUSK: u32 = DAY * 2 / 3;
+pub const NIGHT: u32 = DUSK + 30 * HZ;
+pub const GATE: f32 = 40.;
+pub const MAX: usize = 4;
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct P {
+    pub x: f32,
+    pub z: f32,
+}
+pub const fn p(x: f32, z: f32) -> P {
+    P { x, z }
+}
+impl Add for P {
+    type Output = P;
+    fn add(self, b: P) -> P {
+        p(self.x + b.x, self.z + b.z)
+    }
+}
+impl Sub for P {
+    type Output = P;
+    fn sub(self, b: P) -> P {
+        p(self.x - b.x, self.z - b.z)
+    }
+}
+impl Mul<f32> for P {
+    type Output = P;
+    fn mul(self, k: f32) -> P {
+        p(self.x * k, self.z * k)
+    }
+}
+impl P {
+    pub fn len(self) -> f32 {
+        (self.x * self.x + self.z * self.z).sqrt()
+    }
+    pub fn unit(self) -> P {
+        self * (1. / self.len().max(0.0001))
+    }
+    pub fn dist(self, b: P) -> f32 {
+        (self - b).len()
+    }
+    pub fn yaw(self) -> f32 {
+        self.x.atan2(self.z)
+    }
+    pub fn dot(self, b: P) -> f32 {
+        self.x * b.x + self.z * b.z
+    }
+}
+pub fn forward(yaw: f32) -> P {
+    p(yaw.sin(), yaw.cos())
+}
+pub fn height(z: f32) -> f32 {
+    (z - 10.).clamp(0., 14.) * 0.2
+}
+pub fn stream(seed: u64, tag: u64) -> u64 {
+    let mut x = seed ^ tag.wrapping_mul(0x9e3779b97f4a7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^ (x >> 31)
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Block {
+    pub center: P,
+    pub half: P,
+    pub top: f32,
+}
+impl Block {
+    pub fn contains(&self, a: P, pad: f32) -> bool {
+        let d = a - self.center;
+        d.x.abs() < self.half.x + pad && d.z.abs() < self.half.z + pad
+    }
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Layout {
+    pub seed: u64,
+    pub bend: f32,
+    pub side: f32,
+    pub width: f32,
+    pub blocks: Vec<Block>,
+    pub plate: P,
+    pub barrel: P,
+    pub food: P,
+    pub pen: P,
+    pub den: P,
+    pub refuge: P,
+    pub latch: P,
+    pub prize: P,
+    pub half_plate: f32,
+}
+impl Layout {
+    pub fn clear(&self, a: P, b: P, gate: f32) -> bool {
+        let n = (a.dist(b) * 10.).ceil().max(1.) as i32;
+        (1..n).all(|i| {
+            let q = a + (b - a) * (i as f32 / n as f32);
+            !(self.blocks.iter().any(|r| r.contains(q, 0.))
+                || ((q.z - GATE).abs() < 0.22 && gate < 0.59))
+        })
+    }
+    pub fn route(&self) -> [P; 6] {
+        [
+            p(0., 6.),
+            p(0., 14.5),
+            p(self.bend, 14.5),
+            p(self.bend, 21.5),
+            p(0., 21.5),
+            p(0., 27.),
+        ]
+    }
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Life {
+    #[default]
+    Awake,
+    Down,
+    Dead,
+    Asleep,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Actor {
+    pub pos: P,
+    pub y: f32,
+    pub yaw: f32,
+    pub alive: bool,
+    pub moving: bool,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Player {
+    pub body: Actor,
+    pub online: bool,
+    pub life: Life,
+    pub ack: u64,
+    pub slots: [bool; 4],
+    pub selected: u8,
+    pub trophy: bool,
+    pub voice: u8,
+    pub pitch: f32,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct View {
+    pub tick: u64,
+    pub clock: u32,
+    pub players: [Player; MAX],
+    pub load: f32,
+    pub gate: f32,
+    pub latched: bool,
+    pub barrel: Actor,
+    pub holder: Option<u8>,
+    pub apple: Option<P>,
+    pub goat: Actor,
+    pub hunter: Actor,
+    pub won: bool,
+    pub wipe: bool,
+    pub run: u32,
+    pub scared: bool,
+    pub feeding: bool,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Action {
+    #[default]
+    None,
+    Use,
+    Drop,
+    Call,
+    ResetWeight,
+    Sleep,
+    New,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Input {
+    pub seq: u64,
+    pub walk: P,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub action: Action,
+    pub slot: u8,
+    pub loud: u8,
+}
+impl Input {
+    pub fn valid(&self) -> bool {
+        self.walk.len() <= 1.001
+            && self.pitch.abs() <= 1.55
+            && self.yaw.abs() <= 10000.
+            && self.slot < 4
+    }
+}
+#[derive(Serialize, Deserialize)]
+pub struct Hello {
+    pub version: u32,
+    pub token: u128,
+}
+#[derive(Serialize, Deserialize)]
+pub enum Reply {
+    Welcome {
+        slot: u8,
+        token: u128,
+        map: Layout,
+        view: View,
+    },
+    Denied(String),
+}
+#[derive(Serialize, Deserialize)]
+pub struct Update {
+    pub view: View,
+    pub map: Option<Layout>,
+}
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
+pub type Result<T> = std::result::Result<T, Error>;

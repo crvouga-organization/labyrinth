@@ -1,0 +1,253 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use wire::*;
+pub const PACKS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
+#[derive(Deserialize, Debug)]
+pub struct Pack {
+    pub id: String,
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    District {
+        width_m: f32,
+        bend_m: f32,
+    },
+    Art {
+        family: String,
+        radius_m: f32,
+        pivot: String,
+        triangles: u32,
+        clip: String,
+    },
+    Inhabitant(Grazer),
+    Gadget(Food),
+    Puzzle(Scale),
+}
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Grazer {
+    pub mass_kg: f32,
+    pub follows_fruit_m: f32,
+    pub speed_mps: f32,
+    pub flees_db: u8,
+}
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Food {
+    pub scent_m: f32,
+    pub drop_m: f32,
+}
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Scale {
+    pub weight_kg: f32,
+    pub threshold_kg: f32,
+    pub half_m: f32,
+    pub travel_ticks: u16,
+}
+impl Default for Scale {
+    fn default() -> Self {
+        Self {
+            weight_kg: 55.,
+            threshold_kg: 32.,
+            half_m: 1.15,
+            travel_ticks: 48,
+        }
+    }
+}
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+pub struct Rules {
+    pub grazer: Grazer,
+    pub food: Food,
+    pub scale: Scale,
+    pub width: f32,
+    pub bend: f32,
+    pub pot: f32,
+}
+impl Rules {
+    pub fn load() -> Self {
+        Self::read(PACKS).unwrap_or_else(|e| panic!("{e}"))
+    }
+    pub fn read(rows: &[(&str, &str)]) -> std::result::Result<Self, String> {
+        let mut defs = BTreeMap::new();
+        for &(path, text) in rows {
+            let pack: Pack = serde_json::from_str(text).map_err(|e| format!("{path}: {e}"))?;
+            if !pack.id.contains('.')
+                || !pack
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b == b'.' || b == b'_')
+            {
+                return Err(format!("{path}: expected namespace.name"));
+            }
+            if let Some((origin, _)) = defs.insert(pack.id.clone(), (path, pack)) {
+                return Err(format!("{path}: duplicate id from {origin}"));
+            }
+        }
+        let mut r = Self {
+            grazer: Grazer::default(),
+            food: Food::default(),
+            scale: Scale::default(),
+            width: 8.,
+            bend: 5.,
+            pot: 0.3,
+        };
+        for (path, pack) in defs.values() {
+            for dep in &pack.requires {
+                if !defs.contains_key(dep) {
+                    return Err(format!("{path}: missing {dep}"));
+                }
+            }
+            match &pack.kind {
+                Kind::District { width_m, bend_m }
+                    if (7.5..=10.).contains(width_m) && (4.0..=6.).contains(bend_m) =>
+                {
+                    r.width = *width_m;
+                    r.bend = *bend_m
+                }
+                Kind::Art {
+                    family,
+                    radius_m,
+                    pivot,
+                    triangles,
+                    clip,
+                } if family == "terracotta"
+                    && pivot == "base"
+                    && clip == "still"
+                    && (12..=600).contains(triangles)
+                    && (0.1..=0.5).contains(radius_m) =>
+                {
+                    r.pot = *radius_m
+                }
+                Kind::Inhabitant(g)
+                    if (10.0..=100.).contains(&g.mass_kg)
+                        && (2.0..=20.).contains(&g.follows_fruit_m)
+                        && (0.5..=3.).contains(&g.speed_mps)
+                        && (10..=100).contains(&g.flees_db) =>
+                {
+                    r.grazer = *g
+                }
+                Kind::Gadget(f)
+                    if (1.0..=20.).contains(&f.scent_m) && (0.6..=1.7).contains(&f.drop_m) =>
+                {
+                    r.food = *f
+                }
+                Kind::Puzzle(s)
+                    if (12.0..=65.).contains(&s.threshold_kg)
+                        && (s.threshold_kg + 1.0..=100.).contains(&s.weight_kg)
+                        && (1.0..=1.4).contains(&s.half_m)
+                        && (30..=90).contains(&s.travel_ticks) =>
+                {
+                    r.scale = *s
+                }
+                _ => {
+                    return Err(format!(
+                        "{path}: invalid units, bounds, material, pivot, clip or budget for {:?}",
+                        pack.kind
+                    ));
+                }
+            }
+        }
+        Ok(r)
+    }
+}
+pub fn layout(seed: u64, r: Rules) -> Layout {
+    let a = stream(seed, 47);
+    let sign = if a & 1 == 0 { 1. } else { -1. };
+    let s = if a & 2 == 0 { 1. } else { -1. };
+    let bend = sign * (r.bend + ((a >> 2) % 3) as f32 * 0.45);
+    let w = r.width + ((a >> 5) % 4) as f32 * 0.45;
+    let mut blocks = vec![];
+    let mut rect = |x0: f32, x1: f32, z0: f32, z1: f32, top: f32| {
+        blocks.push(Block {
+            center: p((x0 + x1) * 0.5, (z0 + z1) * 0.5),
+            half: p((x1 - x0) * 0.5, (z1 - z0) * 0.5),
+            top,
+        })
+    };
+    rect(-12., 12., -5., -4., 1.);
+    rect(-12., -7., -4., 8., 1.1);
+    rect(7., 12., -4., 8., 1.1);
+    rect(-7., -2.9, -2., 4., 3.3);
+    rect(3.35, 7., 1., 6.5, 3.05);
+    for (z0, z1, l, h, top) in [
+        (8., 12.4, -1.97, 1.97, 10.4),
+        (12.4, 16.6, bend.min(0.) - 2., bend.max(0.) + 2., 11.6),
+        (16.6, 19.4, bend - 2., bend + 2., 13.2),
+        (19.4, 23.6, bend.min(0.) - 2., bend.max(0.) + 2., 10.7),
+        (23.6, 26., -2.25, 2.25, 7.8),
+        (26., 39.6, -w, w, 4.0),
+        (39.6, 40.4, -1.8, 1.8, 10.2),
+        (40.4, 54., -w, w, 4.1),
+    ] {
+        rect(-14., l, z0, z1, top);
+        rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
+    }
+    rect(-14., 14., 54., 56., 4.1);
+    rect(-w, -3.6, 45., 52., 8.);
+    rect(w - 2.1, w, 47., 54., 6.2);
+    let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
+    Layout {
+        seed,
+        bend,
+        side: s,
+        width: w,
+        blocks,
+        plate: p(s * 2.65, z),
+        barrel: p(s * 2.65, z - 4.2),
+        food: p(-s * 1.75, 29.),
+        pen: p(s * (w - 1.9), z + 1.),
+        den: p(-s * (w - 1.), 37.),
+        refuge: p(-1.95, 3.5),
+        latch: p(1.42, 41.1),
+        prize: p(0., 47.),
+        half_plate: r.scale.half_m,
+    }
+}
+/// Resolve competing stimuli without any knowledge of a mechanism.
+pub fn forage(g: Grazer, pos: P, home: P, fruit: Option<(P, f32)>, noise: u8, evening: bool) -> P {
+    if evening || noise >= g.flees_db {
+        return home;
+    }
+    fruit
+        .filter(|(q, r)| pos.dist(*q) <= r.min(g.follows_fruit_m))
+        .map_or(home, |(q, _)| q)
+}
+/// A delayed release prevents chatter at plank seams.
+pub fn lift(scale: Scale, load: f32, latched: bool, grace: &mut u16, gate: &mut f32) {
+    if load >= scale.threshold_kg {
+        *grace = 12
+    } else {
+        *grace = grace.saturating_sub(1)
+    }
+    *gate = (*gate + (if latched || *grace > 0 { 1. } else { -1. }) / scale.travel_ticks as f32)
+        .clamp(0., 1.);
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn packs() {
+        Rules::load();
+    }
+    #[test]
+    fn invalid() {
+        assert!(
+            Rules::read(&[(
+                "wrong",
+                r#"{"id":"x.y","gadget":{"scent_m":2,"drop_m":-1}}"#
+            )])
+            .unwrap_err()
+            .contains("wrong")
+        );
+    }
+}
+#[cfg(test)]
+mod pack_cases {
+    include!(concat!(env!("OUT_DIR"), "/cases.rs"));
+}

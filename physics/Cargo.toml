@@ -1,0 +1,10 @@
+[package]
+name = "physics"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+rapier3d.workspace = true
+wire.workspace = true

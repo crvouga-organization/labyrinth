@@ -1,0 +1,489 @@
+mod craft;
+mod landscape;
+mod paint;
+use bevy::{
+    core_pipeline::tonemapping::Tonemapping,
+    input::mouse::AccumulatedMouseMotion,
+    light::CascadeShadowConfigBuilder,
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+    window::{CursorGrabMode, CursorOptions},
+};
+use paint::*;
+use std::{
+    env,
+    sync::{Mutex, mpsc},
+    time::Instant,
+};
+use wire::*;
+#[derive(Resource)]
+struct Game {
+    id: usize,
+    map: Layout,
+    view: View,
+    tx: mpsc::SyncSender<Input>,
+    rx: Mutex<mpsc::Receiver<wire::Update>>,
+    yaw: f32,
+    pitch: f32,
+    action: Action,
+    slot: u8,
+    mode: String,
+    start: Instant,
+    frames: Vec<f32>,
+    last: u64,
+    eye: Vec3,
+}
+#[derive(Component)]
+enum Thing {
+    Gate,
+    Weight,
+    Prize,
+    Goat,
+    Fruit,
+    Hunter,
+    Friend(usize),
+    Vane,
+    Wheel,
+    Latch,
+    Rope,
+    Flag,
+    Showcase,
+}
+#[derive(Component)]
+struct Lantern;
+#[derive(Component)]
+struct Hint;
+fn main() -> wire::Result<()> {
+    let mut args = env::args().skip(1);
+    let addr = args
+        .next()
+        .ok_or("usage: client HOST:PORT [mode] [ticket-file]")?;
+    let mode = args.next().unwrap_or_default();
+    let ticket = args.next();
+    let token = ticket
+        .as_ref()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or_default();
+    let mut peer = net::Client::join(&addr, token)?;
+    if let Some(f) = &ticket {
+        std::fs::write(f, peer.token.to_string())?
+    }
+    let (tx, inputs) = mpsc::sync_channel::<Input>(1);
+    let (views, rx) = mpsc::channel();
+    let id = peer.id;
+    let map = peer.map.clone();
+    let view = peer.view.clone();
+    let auto = mode.contains("walk");
+    let fruit = mode.contains("fruit");
+    std::thread::spawn(move || {
+        let mut bot = scenario::Walk::route(&peer.map, fruit);
+        let mut waiting = 0;
+        let mut c = Input::default();
+        loop {
+            if let Ok(input) = inputs.try_recv() {
+                c = input;
+            }
+            if auto && waiting > 90 && !bot.done() {
+                c = bot.next(&peer.view, id)
+            }
+            waiting += 1;
+            c.seq = peer.view.players[id].ack + 1;
+            let run = peer.view.run;
+            if let Err(e) = peer.exchange(c) {
+                eprintln!("connection ended: {e}");
+                break;
+            }
+            c.action = Action::None;
+            if views
+                .send(wire::Update {
+                    map: (peer.view.run != run).then(|| peer.map.clone()),
+                    view: peer.view.clone(),
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    App::new()
+        .insert_resource(Game {
+            id,
+            map,
+            view,
+            tx,
+            rx: Mutex::new(rx),
+            yaw: 0.,
+            pitch: 0.065,
+            action: Action::None,
+            slot: 0,
+            mode,
+            start: Instant::now(),
+            frames: vec![],
+            last: 0,
+            eye: Vec3::ZERO,
+        })
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Labyrinth  •  The Saffron Mill".into(),
+                resolution: (1280, 720).into(),
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(ClearColor(Color::srgb_u8(156, 208, 221)))
+        .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
+        .insert_resource(AmbientLight {
+            color: Color::srgb_u8(182, 210, 252),
+            brightness: 870.,
+            ..default()
+        })
+        .add_systems(Startup, (setup, build))
+        .add_systems(Update, (control, animate, report).chain())
+        .run();
+    Ok(())
+}
+fn at(p: P, y: f32) -> Vec3 {
+    v(p.x, y, -p.z)
+}
+fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) {
+    if g.mode.is_empty() {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
+    }
+    c.spawn((
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection {
+            fov: 1.17,
+            near: 0.035,
+            ..default()
+        }),
+        Msaa::Off,
+        Tonemapping::TonyMcMapface,
+        DistanceFog {
+            color: Color::srgb_u8(171, 204, 222),
+            falloff: FogFalloff::ExponentialSquared { density: 0.018 },
+            ..default()
+        },
+    ));
+    c.spawn((
+        DirectionalLight {
+            color: Color::srgb_u8(255, 222, 167),
+            illuminance: 13300.,
+            shadows_enabled: true,
+            ..default()
+        },
+        CascadeShadowConfigBuilder {
+            num_cascades: 2,
+            minimum_distance: 0.1,
+            maximum_distance: 36.,
+            first_cascade_far_bound: 9.,
+            ..default()
+        }
+        .build(),
+        Transform::from_xyz(-8., 13., 5.).looking_at(Vec3::ZERO, Y),
+    ));
+    c.spawn((
+        Lantern,
+        PointLight {
+            color: Color::srgb_u8(255, 165, 75),
+            intensity: 0.,
+            range: 10.,
+            ..default()
+        },
+    ));
+    c.spawn((
+        Text::new(""),
+        Hint,
+        TextFont {
+            font_size: 16.,
+            ..default()
+        },
+        TextColor(Color::srgb_u8(255, 242, 198)),
+        TextShadow::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(34),
+            justify_self: JustifySelf::Center,
+            ..default()
+        },
+    ));
+    c.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(50),
+            top: percent(50),
+            width: px(4),
+            height: px(4),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(1., 0.97, 0.8, 0.8)),
+    ));
+}
+#[derive(Component)]
+struct District;
+fn build(
+    mut commands: Commands,
+    g: Res<Game>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let m = &g.map;
+    let surface = mats.add(StandardMaterial {
+        perceptual_roughness: 0.92,
+        cull_mode: None,
+        double_sided: true,
+        ..default()
+    });
+    let mut draw = |mesh: Paint, kind: Option<Thing>| {
+        let mut entity = commands.spawn((
+            District,
+            Mesh3d(meshes.add(mesh.mesh())),
+            MeshMaterial3d(surface.clone()),
+        ));
+        if let Some(k) = kind {
+            entity.insert(k);
+        }
+    };
+    draw(landscape::terrain(m), None);
+    draw(craft::buildings(m), None);
+    for (shape, kind) in craft::moving(m) {
+        draw(shape, Some(kind))
+    }
+}
+fn control(
+    mut g: ResMut<Game>,
+    keys: Res<ButtonInput<KeyCode>>,
+    motion: Res<AccumulatedMouseMotion>,
+    mut exit: MessageWriter<AppExit>,
+    mut c: Commands,
+    old: Query<Entity, With<District>>,
+    mut rebuild: Local<Option<bevy::ecs::system::SystemId>>,
+) {
+    use KeyCode::*;
+    if keys.just_pressed(Escape) {
+        exit.write(AppExit::Success);
+    }
+    loop {
+        let packet = g.rx.lock().unwrap().try_recv();
+        match packet {
+            Ok(u) => {
+                if let Some(map) = u.map {
+                    g.map = map;
+                    for e in &old {
+                        c.entity(e).despawn()
+                    }
+                    let system = *rebuild.get_or_insert_with(|| c.register_system(build));
+                    c.run_system(system);
+                }
+                g.view = u.view;
+            }
+            Err(mpsc::TryRecvError::Empty) => break,
+            Err(_) => {
+                exit.write(AppExit::Success);
+                break;
+            }
+        }
+    }
+    if g.mode.contains("walk") {
+        let pl = g.view.players[g.id];
+        g.yaw = pl.body.yaw;
+        g.pitch = pl.pitch;
+        return;
+    }
+    g.yaw += motion.delta.x * 0.0024;
+    g.pitch = (g.pitch - motion.delta.y * 0.0024).clamp(-1.48, 1.48);
+    let f = forward(g.yaw);
+    let key = |k| if keys.pressed(k) { 1. } else { 0. };
+    let walk = (f * (key(KeyW) - key(KeyS)) + p(f.z, -f.x) * (key(KeyD) - key(KeyA))).unit();
+    for (k, a) in [
+        (KeyE, Action::Use),
+        (KeyQ, Action::Drop),
+        (KeyF, Action::Call),
+        (KeyR, Action::ResetWeight),
+        (KeyZ, Action::Sleep),
+        (KeyN, Action::New),
+    ] {
+        if keys.just_pressed(k) {
+            g.action = a;
+        }
+    }
+    for (i, k) in [Digit1, Digit2, Digit3, Digit4].into_iter().enumerate() {
+        if keys.just_pressed(k) {
+            g.slot = i as u8;
+        }
+    }
+    if g.tx
+        .try_send(Input {
+            walk,
+            yaw: g.yaw,
+            pitch: g.pitch,
+            action: g.action,
+            slot: g.slot,
+            ..default()
+        })
+        .is_ok()
+    {
+        g.action = Action::None
+    }
+}
+fn animate(
+    mut g: ResMut<Game>,
+    time: Res<Time>,
+    mut cam: Single<&mut Transform, With<Camera3d>>,
+    mut things: Query<(&Thing, &mut Transform, &mut Visibility), Without<Camera3d>>,
+    mut text: Single<&mut Text, With<Hint>>,
+) {
+    let pl = g.view.players[g.id];
+    let mut body = pl.body;
+    if pl.life == Life::Dead
+        && let Some(other) = g
+            .view
+            .players
+            .iter()
+            .find(|p| p.online && p.life == Life::Awake)
+    {
+        body = other.body
+    }
+    let eye = at(
+        body.pos,
+        body.y + if pl.life == Life::Down { 0.56 } else { 1.6 },
+    );
+    if g.eye.distance(eye) > 1. || g.eye == Vec3::ZERO {
+        g.eye = eye
+    }
+    g.eye = g.eye.lerp(eye, 1. - (-time.delta_secs() * 31.).exp());
+    cam.translation = g.eye;
+    cam.rotation = Quat::from_rotation_y(-g.yaw) * Quat::from_rotation_x(g.pitch);
+    let t = time.elapsed_secs();
+    let m = &g.map;
+    let a = &g.view;
+    for (k, mut tr, mut vis) in &mut things {
+        let mut on = true;
+        let mut rot = Quat::IDENTITY;
+        let pos = match *k {
+            Thing::Gate => at(p(0., GATE), 2.8 + a.gate * 3.5),
+            Thing::Weight => at(a.barrel.pos, a.barrel.y),
+            Thing::Prize => {
+                on = !a.won;
+                at(m.prize, 3.85)
+            }
+            Thing::Showcase => {
+                on = pl.trophy;
+                at(p(2.3, 3.), 1.05)
+            }
+            Thing::Fruit => {
+                on = a.apple.is_some();
+                let q = a.apple.unwrap_or_default();
+                at(q, height(q.z) + 0.12)
+            }
+            Thing::Goat | Thing::Hunter | Thing::Friend(_) => {
+                let actor = match *k {
+                    Thing::Goat => a.goat,
+                    Thing::Hunter => a.hunter,
+                    Thing::Friend(i) => {
+                        on = i != g.id && a.players[i].online;
+                        a.players[i].body
+                    }
+                    _ => unreachable!(),
+                };
+                on &= actor.alive;
+                rot = Quat::from_rotation_y(-actor.yaw);
+                at(actor.pos, actor.y)
+            }
+            Thing::Vane => {
+                rot = Quat::from_rotation_y(0.4 + (t * 0.65).sin() * 0.45);
+                at(p(-4.3, 2.2), 6.25)
+            }
+            Thing::Wheel => {
+                rot = Quat::from_rotation_z(t * 0.26);
+                at(p(-5.6, 44.5), 5.03)
+            }
+            Thing::Latch => {
+                rot = Quat::from_rotation_z(if a.latched { 1. } else { -1. });
+                at(m.latch, 4.)
+            }
+            Thing::Flag => {
+                rot = Quat::from_rotation_x(0.12 + (t * 1.8).sin() * 0.09);
+                at(p(0.2, 5.9), 4.3)
+            }
+            Thing::Rope => {
+                tr.scale.y = 1. - a.gate * 0.8;
+                at(p(0., GATE), 8.45)
+            }
+        };
+        tr.translation = pos;
+        tr.rotation = rot;
+        *vis = if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
+    }
+    let near = |q: P| pl.body.pos.dist(q) < 2.05;
+    let hint = if a.wipe {
+        "Expedition lost    ·    N   Begin again"
+    } else if pl.life == Life::Down {
+        "Down    ·    A friend can help"
+    } else if a.holder == Some(g.id as u8) {
+        "E   Let go"
+    } else if near(m.latch) && pl.body.pos.z > GATE && !a.latched {
+        "E   Secure the latch"
+    } else if near(m.prize) && !a.won {
+        "E   Take the sun seal"
+    } else if near(m.refuge) {
+        "Z   Rest until dawn"
+    } else if a.apple.is_some_and(near) {
+        "E   Take apple"
+    } else if near(a.barrel.pos) {
+        "E   Grip barrel"
+    } else if pl.slots[g.slot as usize] {
+        "Q   Set down apple"
+    } else if a.won {
+        "Sun seal recovered    ·    N   Next expedition"
+    } else {
+        ""
+    };
+    text.0 = hint.into();
+}
+fn report(
+    mut g: ResMut<Game>,
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut c: Commands,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let elapsed = g.start.elapsed().as_secs_f32();
+    if elapsed > 2. {
+        g.frames.push(time.delta_secs() * 1000.)
+    }
+    let tick = g.view.tick;
+    if keys.just_pressed(KeyCode::F12)
+        || (g.mode.contains("photo") && elapsed > 2. && g.last == 0)
+        || (g.mode.contains("walk") && tick >= g.last + 60)
+    {
+        c.spawn(Screenshot::primary_window())
+            .observe(save_to_disk(format!(
+                ".local/photos/s{}-{tick:05}.png",
+                g.map.seed
+            )));
+        g.last = tick;
+    }
+    if (g.mode == "photo" && elapsed > 4.)
+        || (g.mode.contains("walk") && elapsed > 55.)
+        || keys.just_pressed(KeyCode::Escape)
+    {
+        g.frames.sort_by(f32::total_cmp);
+        let n = g.frames.len();
+        if n > 0 {
+            println!(
+                "frames={n} ms p50={} p95={} p99={} tick={tick} won={}",
+                g.frames[n / 2],
+                g.frames[n * 95 / 100],
+                g.frames[n * 99 / 100],
+                g.view.won
+            );
+        }
+        exit.write(AppExit::Success);
+    }
+}
