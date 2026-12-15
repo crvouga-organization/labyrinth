@@ -1,8 +1,10 @@
 //! Presentation only. The optional LAB_AUDIO file contains the same interleaved
 //! 48 kHz signed little-endian stereo samples sent to the playback queue.
 mod birds;
+#[cfg(not(target_arch = "wasm32"))]
 mod capture;
 mod music;
+#[cfg_attr(target_arch = "wasm32", path = "sound/browser.rs")]
 mod output;
 mod residents;
 mod synth;
@@ -17,16 +19,17 @@ type Pcm = [u8; FRAMES * 4];
 
 pub struct Sound {
     output: Option<output::Output>,
+    #[cfg(not(target_arch = "wasm32"))]
     capture: Option<capture::Capture>,
     mixer: Mixer,
 }
 
 impl Sound {
     pub fn start() -> Self {
-        let capture = capture::Capture::start();
         Self {
             output: output::Output::start(),
-            capture,
+            #[cfg(not(target_arch = "wasm32"))]
+            capture: capture::Capture::start(),
             mixer: Mixer::default(),
         }
     }
@@ -40,7 +43,11 @@ impl Sound {
         people: &[wire::Resident; wire::RESIDENTS],
         birds: &[wire::Bird; wire::BIRDS],
     ) {
-        if (self.output.is_none() && self.capture.is_none()) || listener >= MAX {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.output.is_none() && self.capture.is_none() {
+            return;
+        }
+        if listener >= MAX {
             return;
         }
         // Cover skipped packets, bounding catch-up work after a long stall.
@@ -65,6 +72,7 @@ impl Sound {
                 }
             }
             let pcm = self.mixer.synth.render();
+            #[cfg(not(target_arch = "wasm32"))]
             if let Some(file) = &mut self.capture
                 && let Err(e) = file.push(pcm)
             {
