@@ -1,7 +1,8 @@
 const hostname = "labyrinth.chrisvouga.dev";
-const worker = "labyrinth-rooms";
+const worker = "labyrinth";
+const previous = "labyrinth-rooms";
 
-export async function attachDomain(env, request) {
+export async function ensureWorker(env, request) {
   if (env.LABYRINTH_CUSTOM_DOMAIN !== hostname || (env.LABYRINTH_WORKER_NAME ?? worker) !== worker) {
     throw new Error(`Only LABYRINTH_CUSTOM_DOMAIN=${hostname} on ${worker} is supported`);
   }
@@ -9,46 +10,63 @@ export async function attachDomain(env, request) {
   const token = env.CLOUDFLARE_API_TOKEN;
   if (!/^[a-f0-9]{32}$/i.test(account) || !token) throw new Error("Missing Cloudflare credentials");
 
-  const api = async (path, options) => {
-    const response = await request(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/${path}`, {
+  const api = async (path, options = { method: "GET" }, allowMissing = false) => {
+    const response = await request(`https://api.cloudflare.com/client/v4/accounts/${account}/${path}`, {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
       ...options,
     });
+    if (allowMissing && response.status === 404) return null;
     const data = await response.json().catch(() => null);
     if (!response.ok || data?.success !== true) {
       const code = data?.errors?.[0]?.code;
       const reason = Number.isInteger(code) ? `, code ${code}` : "";
-      throw new Error(`Cloudflare domain request failed (HTTP ${response.status}${reason})`);
+      throw new Error(`Cloudflare ${options.method} ${path.split("/")[1]} failed (HTTP ${response.status}${reason})`);
     }
     return data.result;
   };
 
-  const records = await api(`domains?hostname=${hostname}`, { method: "GET" });
-  if (!Array.isArray(records)) throw new Error("Invalid Cloudflare domain list");
-  if (records.length) {
-    const [domain] = records;
-    if (records.length === 1 && domain.hostname === hostname && domain.service === worker &&
-        (domain.environment ?? "production") === "production" &&
-        domain.enabled !== false && !domain.previews_enabled) return;
-    throw new Error(`Conflicting Worker domain for ${hostname}`);
+  const domain = async () => {
+    const rows = await api("workers/domains?hostname=" + hostname);
+    const [record] = rows;
+    if (rows.length !== 1 || record.hostname !== hostname || !record.id || record.enabled === false ||
+        record.previews_enabled || (record.environment ?? "production") !== "production") {
+      throw new Error("Expected the existing production domain");
+    }
+    return record;
+  };
+
+  const current = await domain();
+  if (current.service === worker) return;
+  if (current.service !== previous) throw new Error("Unexpected Worker on the production domain");
+
+  // This is an in-place migration. A deploy by a new name alone creates a new room.
+  async function identity(name) {
+    const info = await api("workers/workers/" + name);
+    if (info.name !== name || !/^[a-f0-9-]{32,36}$/i.test(info.id)) throw new Error("Unknown Worker identity");
+    const namespaces = await api("workers/durable_objects/namespaces?per_page=1000");
+    const rooms = namespaces.filter(n => n.script === name && n.class === "Room" && !n.preview && !n.dispatch_namespace);
+    if (rooms.length !== 1 || !rooms[0].id) throw new Error("Expected one Room namespace");
+    const room = rooms[0].id;
+    const app = await api("containers/applications/" + room);
+    if (app.name !== "labyrinth-rooms-room" || app.id !== room ||
+        app.durable_objects?.namespace_id !== room || app.scheduling_policy !== "durable_object") {
+      throw new Error("Unexpected Room Container");
+    }
+    return { workerId: info.id, room };
   }
 
-  // Wrangler's noninteractive custom_domain deploy sets all three overrides
-  // to true. Use its endpoint directly so even a concurrent claim is protected.
-  await api(`scripts/${worker}/domains/records`, {
-    method: "PUT",
-    body: JSON.stringify({
-      override_scope: false,
-      override_existing_origin: false,
-      override_existing_dns_record: false,
-      origins: [{ hostname, enabled: true, previews_enabled: false }],
-    }),
+  if (await api("workers/workers/" + worker, undefined, true)) throw new Error("Worker name already in use");
+  const before = await identity(previous);
+  await api("workers/workers/" + before.workerId, {
+    method: "PATCH", body: JSON.stringify({ name: worker }),
   });
+  const after = await identity(worker);
+  const updated = await domain();
+  if (before.workerId !== after.workerId || before.room !== after.room ||
+      updated.id !== current.id || updated.service !== worker) throw new Error("Check the production bindings");
+  if (import.meta.main) console.log("Renamed the same Worker. Room namespace, Container and domain IDs unchanged.");
 }
 
-if (import.meta.main) {
-  await attachDomain(process.env, fetch);
-  console.log(`${hostname} is attached to ${worker}`);
-}
+if (import.meta.main) await ensureWorker(process.env, fetch);

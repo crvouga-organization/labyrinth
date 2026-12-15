@@ -63,8 +63,9 @@ unset room
 python3 tools/play.py online
 ```
 
-Existing workers.dev invitations still work. Keep the original hostname for
-returning players because the client uses the host to locate their tickets.
+Use the custom hostname for all invitations. A Worker rename changes its
+workers.dev address. The client stores separate tickets per host, so changing
+hosts may assign a new seat. The expedition stays in the same Room namespace.
 
 ## Continuous deployment
 

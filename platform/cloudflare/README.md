@@ -60,7 +60,7 @@ return after container shutdown when deploying.
 Use an existing D1 database. Supply its UUID in `LABYRINTH_D1_ID` and one
 name matching `[a-z0-9_-]{1,32}` in `LABYRINTH_ROOM`. Optional
 `LABYRINTH_WORKER_NAME` and `LABYRINTH_D1_NAME` default to
-`labyrinth-rooms` and `labyrinth-trophies`. Keep the same environment
+`labyrinth` and `labyrinth-trophies`. Keep the same environment
 through the release. Generated configuration is ignored, enables the
 Worker's public workers.dev endpoint and disables preview URLs.
 
@@ -73,23 +73,19 @@ with Wrangler locally. Run `npm run config` to generate configuration alone.
 Only a release owner with publication approval should run the remote steps.
 
 ```sh
+LABYRINTH_CUSTOM_DOMAIN=labyrinth.chrisvouga.dev node domain.mjs
 ./node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
 npm run deploy
-LABYRINTH_CUSTOM_DOMAIN=labyrinth.chrisvouga.dev node domain.mjs
 ```
 
-Run the last command only in the production deploy step with its existing
-`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It checks the exact
-[Worker domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)
-and attaches it to `labyrinth-rooms` only if missing. Cloudflare manages
-[DNS and TLS](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
-Keep custom domains out of Wrangler routes. The pinned CLI enables DNS and
-origin replacement in noninteractive deployments. The script uses the same
-domain endpoint with all overrides disabled. Stop on conflicts.
-
-Keep [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
-enabled for existing invitations. Clients save return tickets per host,
-so returning players should keep using the address they first joined.
+The public page and the private room share the `labyrinth` Worker. Check the
+existing [domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)
+before deploying. Use the [Worker edit API](https://developers.cloudflare.com/api/workers/methods/edit/)
+to rename by immutable ID. Keep the existing Container application name
+`labyrinth-rooms-room` pinned. Wrangler derives it from the Worker name if
+omitted and rejects an application name that differs from the saved Room.
+Use `labyrinth.chrisvouga.dev` for invitations so that future Worker renames
+do not change the client’s ticket location.
 
 ## Private storage
 
