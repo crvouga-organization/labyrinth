@@ -1,5 +1,6 @@
 //! Presentation only. The optional LAB_AUDIO file contains the same interleaved
 //! 48 kHz signed little-endian stereo samples sent to the playback queue.
+mod music;
 mod output;
 mod synth;
 #[cfg(test)]
@@ -61,7 +62,44 @@ impl Sound {
 struct Mixer {
     previous: Option<View>,
     stride: [f32; MAX],
+    hoof_stride: f32,
     synth: synth::Synth,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Surface {
+    #[default]
+    Earth,
+    Grass,
+    Stone,
+    Planks,
+}
+
+impl Surface {
+    fn at(map: &Layout, pos: P) -> Self {
+        let P { x, z } = pos;
+        let plate = pos - map.plate;
+        if plate.x.abs().max(plate.z.abs()) < map.half_plate {
+            return Self::Planks;
+        }
+        if (8. ..26.).contains(&z) {
+            return Self::Stone;
+        }
+        // Match the winding orchard path and the spur to the scale in terrain().
+        let distance = if z < 8. {
+            (x - 0.32 * (z * 0.8).sin()).abs()
+        } else if z < 39. {
+            x.abs()
+                .min((x - map.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
+        } else {
+            x.abs()
+        };
+        if distance < 1.42 {
+            Self::Earth
+        } else {
+            Self::Grass
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -105,12 +143,13 @@ impl Mixer {
     }
 
     fn update(&mut self, map: &Layout, view: &View, listener: usize, yaw: f32) {
-        if self
+        let first = self
             .previous
             .as_ref()
-            .is_none_or(|v| v.run != view.run || view.tick < v.tick)
-        {
+            .is_none_or(|v| v.run != view.run || view.tick < v.tick);
+        if first {
             self.stride = [0.; MAX];
+            self.hoof_stride = 0.;
             self.synth = synth::Synth::new(map.seed);
             self.previous = Some(view.clone());
         }
@@ -124,6 +163,7 @@ impl Mixer {
             gate: view.gate,
         };
         let s = &mut self.synth;
+        s.music.follow(pos.z, view, prev, first);
         s.water.target = ears.at(p(-5.6, 44.5), 8.);
         s.wind.target = Stereo::pan(
             if (8. ..26.).contains(&pos.z) {
@@ -155,6 +195,10 @@ impl Mixer {
             s.timber.target = gate;
             s.rope.target = ears.at(map.plate, 6.);
             s.pitch = 72. + 13. * view.gate + 4. * travel.signum();
+            if (view.gate * 7.) as u8 != (prev.gate * 7.) as u8 {
+                s.pawl.strike();
+                s.pawl.pan.target = gate;
+            }
         } else {
             s.timber.target = Stereo::default();
             s.rope.target = Stereo::default();
@@ -167,6 +211,15 @@ impl Mixer {
             s.latch.strike();
             s.latch.pan.target = ears.at(map.latch, 5.);
         }
+        if view.load > 0. && prev.load == 0. && !s.plate.active() {
+            s.plate.strike();
+            s.plate.pan.target = ears.at(map.plate, 6.);
+        }
+        if view.apple.is_some() != prev.apple.is_some() {
+            s.pickup = view.apple.is_none();
+            s.fruit.strike();
+            s.fruit.pan.target = ears.at(view.apple.or(prev.apple).unwrap(), 3.5);
+        }
         if view.goat.alive {
             if view.scared && !prev.scared {
                 s.bleat.strike();
@@ -174,8 +227,19 @@ impl Mixer {
             if view.feeding && !prev.feeding {
                 s.crunch.strike();
             }
+            let moved = view.goat.pos.dist(prev.goat.pos);
+            if view.goat.moving && prev.goat.alive && moved < 1. {
+                self.hoof_stride += moved;
+                if self.hoof_stride >= 0.78 {
+                    self.hoof_stride -= 0.78;
+                    s.hooves.strike();
+                }
+            } else {
+                self.hoof_stride = 0.;
+            }
             s.bleat.pan.target = ears.at(view.goat.pos, 7.);
             s.crunch.pan.target = s.bleat.pan.target;
+            s.hooves.pan.target = s.bleat.pan.target;
         }
         if view.hunter.alive && view.clock >= NIGHT {
             if prev.clock < NIGHT || (view.hunter.moving && !prev.hunter.moving) {
@@ -205,7 +269,9 @@ impl Mixer {
                 let step = &mut s.steps[i];
                 step.hit.strike();
                 step.left = !step.left;
-                step.stone = (8. ..26.).contains(&pl.body.pos.z);
+                step.surface = Surface::at(map, pl.body.pos);
+                step.variation =
+                    (wire::stream(view.tick, i as u64) as i64) as f32 / i64::MAX as f32;
                 step.hit.pan.target = if i == listener {
                     Stereo::pan(1., if step.left { -0.12 } else { 0.12 })
                 } else {

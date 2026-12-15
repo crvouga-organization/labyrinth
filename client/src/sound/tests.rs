@@ -141,5 +141,42 @@ fn steps_are_driven_by_distance_and_skip_teleports() {
     }
     v.players[0].body.pos.z = 13.5;
     mixer.update(&map, &v, 0, 0.);
-    assert!(mixer.synth.steps[0].hit.active() && mixer.synth.steps[0].stone);
+    assert!(mixer.synth.steps[0].hit.active() && mixer.synth.steps[0].surface == Surface::Stone);
+}
+
+#[test]
+fn shoe_material_tracks_path_verge_stone_and_scale() {
+    let map = Layout {
+        plate: p(-2.65, 35.),
+        half_plate: 0.8,
+        side: -1.,
+        ..Layout::default()
+    };
+    assert!(Surface::at(&map, p(0., 5.)) == Surface::Earth);
+    assert!(Surface::at(&map, p(-2.65, 31.)) == Surface::Earth);
+    assert!(Surface::at(&map, p(2.65, 31.)) == Surface::Grass);
+    assert!(Surface::at(&map, p(4., 18.)) == Surface::Stone);
+    assert!(Surface::at(&map, map.plate) == Surface::Planks);
+}
+
+#[test]
+fn hoofbeats_follow_motion_and_the_scale_knocks_only_on_contact() {
+    let mut mixer = Mixer::default();
+    let map = Layout::default();
+    let mut v = View::default();
+    v.goat.alive = true;
+    v.goat.moving = true;
+    mixer.update(&map, &v, 0, 0.);
+    v.goat.pos.z = 1.5;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.hooves.active());
+    v.goat.pos.z = 2.3;
+    v.load = 30.;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(mixer.synth.hooves.active() && mixer.synth.plate.active());
+    for _ in 0..HZ / 2 {
+        mixer.synth.render();
+    }
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.hooves.active() && !mixer.synth.plate.active());
 }
