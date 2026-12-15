@@ -1,0 +1,13 @@
+{
+  "name": "ashlar",
+  "version": 1,
+  "format": "MILLa001",
+  "limit": 800000,
+  "package": "lab-paint",
+  "example": "ashlar",
+  "inputs": [
+    "client/geometry/Cargo.toml", "client/geometry/src/lib.rs",
+    "client/geometry/examples/ashlar.rs", "client/generators/ashlar/*.rs",
+    "wire/src/lib.rs"
+  ]
+}
