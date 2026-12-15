@@ -6,6 +6,7 @@ mod entrance_swifts;
 mod exhibit;
 mod figures;
 mod forbidden;
+mod frame_cost;
 mod gear;
 mod hamlet;
 mod hoist;
@@ -271,6 +272,7 @@ fn play(game: Game) -> wire::Result<()> {
             brightness: 870.,
             ..default()
         })
+        .add_plugins(frame_cost::FrameCost)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(MaterialPlugin::<Surface>::default())
         .init_resource::<light::Lighting>()

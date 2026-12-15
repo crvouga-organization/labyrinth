@@ -109,6 +109,9 @@ def main():
     os.environ["LAB_DEV"] = "1"
     seed = str(int(sys.argv[1] if len(sys.argv)>1 else 7))
     def finish(*_):
+        # A terminal can signal both the process group and the foreground
+        # command. Let the first request finish checkpointing uninterrupted.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, finish)
     print(f"Play Labyrinth | {ROOT} | seed {seed} | {platform.system()}", flush=True)
