@@ -96,6 +96,7 @@ enum Event {
     Join(Hello, SyncSender<Reply>),
     Step(usize, Input, SyncSender<Update>),
     Leave(usize),
+    Shutdown,
 }
 fn session(s: TcpStream, tx: SyncSender<Event>) -> Result<()> {
     let mut socket = Socket::accept(s)?;
@@ -121,6 +122,17 @@ fn session(s: TcpStream, tx: SyncSender<Event>) -> Result<()> {
 }
 pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> Result<()> {
     let (tx, rx) = mpsc::sync_channel(32);
+    // The installed game owns a private loopback room. EOF also fires if
+    // the launcher crashes. Hosted rooms have a different lifecycle.
+    if matches!(room.storage, Storage::Local { .. })
+        && std::env::var_os("LAB_DESKTOP_PIPE").is_some()
+    {
+        let owner = tx.clone();
+        thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            let _ = owner.send(Event::Shutdown);
+        });
+    }
     thread::spawn(move || {
         for s in listener.incoming().flatten() {
             let t = tx.clone();
@@ -140,6 +152,14 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         let mut dirty = false;
         while let Ok(e) = rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
             match e {
+                Event::Shutdown => {
+                    for i in 0..MAX {
+                        if room.game.view().players[i].online {
+                            room.leave(i);
+                        }
+                    }
+                    return room.save();
+                }
                 Event::Join(h, out) => {
                     let reply = room.join(h);
                     if let Reply::Welcome { slot, ref view, .. } = reply {

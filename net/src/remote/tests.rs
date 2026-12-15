@@ -191,8 +191,15 @@ fn secure_join_and_reconnect() -> Result<()> {
     assert!(dial(&uri, None).is_err(), "untrusted issuer");
     assert!(dial(&ip, Some(roots.clone())).is_err(), "wrong host");
     let mut seat = None;
-    for _ in 0..2 {
-        let mut peer = saved(&root.0, &uri, "player", |token| {
+    for i in 0..2 {
+        let browser = if i == 1 {
+            let path = root.0.join("remote").read_dir()?.next().unwrap()?.path();
+            fs::remove_file(path)?;
+            seat.map(|(_, token)| token)
+        } else {
+            None
+        };
+        let mut peer = resume(&root.0, &uri, "player", browser, |token| {
             Client::hello(dial(&uri, Some(roots.clone()))?, token)
         })?;
         assert!(seat.get_or_insert((peer.id, peer.token)) == &(peer.id, peer.token));
@@ -205,6 +212,9 @@ fn secure_join_and_reconnect() -> Result<()> {
         peer.close()?;
     }
     relay.join().unwrap()?;
+    assert!(resume(&root.0, &uri, "player", Some(0), |_| panic!("empty ticket")).is_err());
+    let other = seat.unwrap().1.wrapping_add(1);
+    assert!(resume(&root.0, &uri, "player", Some(other), |_| panic!("different seat")).is_err());
 
     // Changing profiles, hosts, ports or room names must never send a saved
     // ticket. Reject a damaged ticket rather than creating another player.

@@ -101,8 +101,10 @@ def main():
     LOCAL.mkdir(exist_ok=True)
     os.environ.setdefault("CARGO_BUILD_JOBS", "4")
     linux_dependencies()
+    profile = [] if os.getenv("LAB_FAST_DEV") == "1" else ["--release"]
+    launch = ["cargo", "run", "--quiet", "--locked", *profile, "-p", "tools", "--"]
     if sys.argv[1:2] == ["online"]:
-        return subprocess.call(["cargo", "run", "--locked", "-p", "client",
+        return subprocess.call(["cargo", "run", "--locked", *profile, "-p", "client",
                                 "--features", "remote", "--", "--online"])
     stop = LOCAL / f"close-{uuid.uuid4().hex}"
     os.environ["LAB_STOP"] = str(stop)
@@ -140,13 +142,14 @@ def main():
                 print("Checking changes before relaunch…", flush=True)
                 if art.main():
                     print("Invalid hanging art. Keeping current session.", flush=True)
-                elif subprocess.call(["cargo", "build", "--locked", "-p", "client"]):
+                elif subprocess.call(["cargo", "build", "--locked", *profile, "-p", "tools", "-p", "client"]):
                     print("Build failed. Edit a source to retry.", flush=True)
-                elif subprocess.call(["cargo", "xtask", "packs"]):
+                elif subprocess.call([*launch, "packs"]):
                     print("Invalid content. Keeping current session.", flush=True)
                 else:
                     close()
-                    current = subprocess.Popen(["cargo", "xtask", "play", seed])
+                    current = subprocess.Popen([*launch, "play", seed],
+                                               env=dict(os.environ, LAB_CLIENT_PREBUILT="1"))
                     live = True
                     last = {p: 0 if p.name == "pack.json" else stamp for p, stamp in last.items()}
             time.sleep(.5)

@@ -88,7 +88,21 @@ pub(super) fn guest(addr: &str) -> Result<Client> {
 /// different seat from the native player, even if both run in one checkout.
 pub fn join_saved(addr: &str, profile: &str) -> Result<Client> {
     let uri = endpoint(addr)?;
-    saved(Path::new(".local"), &uri, profile, |token| {
+    let root = std::env::var_os("LAB_STATE_DIR").unwrap_or_else(|| ".local".into());
+    // Only the installed companion can export a seat. The launcher validates
+    // the room, then transfers the 16 private bytes through an inherited pipe.
+    let import = if profile == "player" && std::env::var_os("LAB_TICKET_STDIN").is_some() {
+        if uri.authority().map(|s| s.as_str()) != Some("labyrinth.chrisvouga.dev") {
+            return Err("this ticket belongs to the hosted game".into());
+        }
+        use std::io::Read;
+        let mut bytes = [0; 16];
+        std::io::stdin().read_exact(&mut bytes)?;
+        Some(u128::from_le_bytes(bytes))
+    } else {
+        None
+    };
+    resume(Path::new(&root), &uri, profile, import, |token| {
         Client::hello(dial(&uri, None)?, token)
     })
 }
@@ -106,12 +120,26 @@ fn private_dir(path: &Path) -> Result<()> {
     }
 }
 
+#[cfg(test)]
 fn saved(
     root: &Path,
     uri: &Uri,
     profile: &str,
     join: impl FnOnce(u128) -> Result<Client>,
 ) -> Result<Client> {
+    resume(root, uri, profile, None, join)
+}
+
+fn resume(
+    root: &Path,
+    uri: &Uri,
+    profile: &str,
+    import: Option<u128>,
+    join: impl FnOnce(u128) -> Result<Client>,
+) -> Result<Client> {
+    if import == Some(0) {
+        return Err("empty return ticket".into());
+    }
     let dir = root.join("remote");
     private_dir(root)?;
     private_dir(&dir)?;
@@ -145,6 +173,9 @@ fn saved(
             if bytes[..32] != key.as_bytes()[..] || token == 0 {
                 return Err("invalid ticket for this remote room and profile".into());
             }
+            if import.is_some_and(|other| other != token) {
+                return Err("this device already has a different seat in this room".into());
+            }
             let peer = join(token)?;
             if peer.token != token {
                 return Err("room did not return the saved seat".into());
@@ -172,7 +203,10 @@ fn saved(
         if path.try_exists()? {
             return Err("another client claimed this seat, retry after it leaves".into());
         }
-        let peer = join(0)?;
+        let peer = join(import.unwrap_or_default())?;
+        if import.is_some_and(|token| token != peer.token) {
+            return Err("room did not return the imported seat".into());
+        }
         file.write_all(key.as_bytes())?;
         file.write_all(&peer.token.to_le_bytes())?;
         file.sync_all()?;

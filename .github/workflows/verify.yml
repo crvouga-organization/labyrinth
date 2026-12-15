@@ -27,7 +27,7 @@ jobs:
       - run: cargo xtask sim 7 fruit && cargo xtask replay 7
       - run: cargo build --locked -p server && cargo run --locked -p server --example probe
       - run: cargo test --locked -p sim layout_sweep -- --ignored --nocapture
-      - run: cargo test --locked -p sim --test escape -- --ignored --nocapture
+      - run: cargo test --locked -p sim --test voyage -- --ignored --nocapture
 
   hosted:
     runs-on: ubuntu-latest

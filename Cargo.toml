@@ -33,8 +33,3 @@ debug = 0
 opt-level = 2
 [profile.dev.package.parry3d]
 opt-level = 2
-
-[profile.browser]
-inherits = "release"
-opt-level = "s"
-strip = "debuginfo"

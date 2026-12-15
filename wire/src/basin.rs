@@ -9,7 +9,7 @@ const ROWS: usize = 273;
 const CELL: usize = 6;
 const PAGE: usize = 8 + WIDTH * ROWS * CELL;
 // One address across codegen units. Inlining the byte slice as a const can
-// embed a second complete copy of the survey in the browser module.
+// embed a second complete copy of the survey in each executable.
 static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
 
 #[derive(Clone, Copy, Debug)]

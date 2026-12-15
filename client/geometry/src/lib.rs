@@ -79,7 +79,7 @@ impl Paint {
             color[3] = 1. - flex * flex;
         }
     }
-    fn point(&mut self, a: Vec3, n: Vec3, c: u32) {
+    pub fn point(&mut self, a: Vec3, n: Vec3, c: u32) {
         self.points.push([a.x, a.y, -a.z]);
         self.normals.push([n.x, n.y, -n.z]);
         let ch = |i: u32| {

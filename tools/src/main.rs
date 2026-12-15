@@ -91,6 +91,18 @@ fn main() -> Result<()> {
     fs::create_dir_all(".local/photos")?;
     let mut args = env::args().skip(1);
     let command = args.next().unwrap_or_default();
+    // Keep edit/test builds light, but play on the shipping profile by default.
+    if cfg!(debug_assertions)
+        && matches!(command.as_str(), "play" | "four" | "capture")
+        && env::var("LAB_FAST_DEV").as_deref() != Ok("1")
+        && env::var_os("LAB_CLIENT_PREBUILT").is_none()
+    {
+        let status = Command::new(env!("CARGO"))
+            .args(["run", "--locked", "--release", "-q", "-p", "tools", "--"])
+            .args(env::args_os().skip(1))
+            .status()?;
+        return if status.success() { Ok(()) } else { Err("native session failed".into()) };
+    }
     let arg = args.next().unwrap_or_else(|| "7".into());
     match command.as_str() {
         "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
@@ -140,6 +152,7 @@ fn main() -> Result<()> {
             if env::var_os("LAB_CLIENT_PREBUILT").is_none() {
                 let status = Command::new(env!("CARGO"))
                     .args(["build", "--locked", "-p", "client"])
+                    .args((!cfg!(debug_assertions)).then_some("--release"))
                     .status()?;
                 if !status.success() {
                     return Err("client build failed".into());

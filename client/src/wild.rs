@@ -16,18 +16,32 @@ pub(super) fn crowns(mats: &mut Assets<Surface>, opaque: &Handle<Surface>) -> Ha
     mats.add(mask)
 }
 
-// Keep the survey's 32 m detail rings. Pack four neighbours into a single
-// opaque mesh and a single crown mesh, never across a material boundary.
-// Like geometry clipmaps, only the changed strips need work on a walk.
+// Static land shares an upload across a 96 m square. Keep individual
+// 32 m plant tiles for frustum culling and cheap changes of detail. Like
+// geometry clipmaps, only the strips that change need work on a walk.
 // https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry
-type Patch = [i32; 4];
+const SIDE: i32 = 3;
+type Sheet = [i32; (SIDE * SIDE) as usize];
+
+#[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
+enum Layer {
+    Land,
+    Plants,
+}
+type Key = (Tile, Layer);
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Patch {
+    Ground(Sheet),
+    Growth(i32),
+}
 
 #[derive(Default)]
 pub(super) struct Wood {
     center: Option<(u64, Tile)>,
-    tiles: BTreeMap<Tile, (Patch, [Option<Entity>; 2])>,
-    pending: std::collections::VecDeque<(Tile, Patch)>,
-    running: Vec<(Tile, Patch, Task<[Paint; 2]>)>,
+    tiles: BTreeMap<Key, (Patch, [Option<Entity>; 2])>,
+    pending: std::collections::VecDeque<(Key, Patch)>,
+    running: Vec<(Key, Patch, Task<[Paint; 2]>)>,
 }
 fn level((x, z): Tile, (i, j): Tile) -> i32 {
     let d = (x - i).pow(2) + (z - j).pow(2);
@@ -38,7 +52,8 @@ fn level((x, z): Tile, (i, j): Tile) -> i32 {
         _ => -1,
     }
 }
-fn layout(center: Tile, basin: bool) -> BTreeMap<Tile, Patch> {
+fn layout(center: Tile, basin: bool) -> BTreeMap<Key, Patch> {
+    let mut land = BTreeMap::new();
     let mut patches = BTreeMap::new();
     let radius: i32 = if basin { 33 } else { 14 };
     for j in -radius..=radius {
@@ -55,12 +70,22 @@ fn layout(center: Tile, basin: bool) -> BTreeMap<Tile, Patch> {
                 (true, false) => level((x, z), center).max(0),
                 (false, _) => level((x, z), center),
             };
-            if lod >= 0 {
-                let origin = (x & !1, z & !1);
-                let offset = (x - origin.0) + (z - origin.1) * 2;
-                patches.entry(origin).or_insert([-1; 4])[offset as usize] = lod;
+            if lod < 0 {
+                continue;
+            }
+            let origin = (x.div_euclid(SIDE) * SIDE, z.div_euclid(SIDE) * SIDE);
+            let offset = (x - origin.0) + (z - origin.1) * SIDE;
+            let sheet: &mut Sheet = land.entry(origin).or_insert([-1; (SIDE * SIDE) as usize]);
+            sheet[offset as usize] = if lod == 3 { 3 } else { 0 };
+            if matches!(lod, 1 | 2)
+                || lod == 0 && wire::grove::X.contains(&x) && wire::grove::Z.contains(&z)
+            {
+                patches.insert(((x, z), Layer::Plants), Patch::Growth(lod));
             }
         }
+    }
+    for (origin, sheet) in land {
+        patches.insert((origin, Layer::Land), Patch::Ground(sheet));
     }
     patches
 }
@@ -110,13 +135,13 @@ pub(super) fn update(
             // Join only for first visibility or a new expedition, never on a walk.
             fresh = ComputeTaskPool::get().scope(|scope| {
                 for (cell, lod) in wood.pending.drain(..) {
-                    scope.spawn(async move { (cell, lod, paint(seed, cell, lod)) });
+                    scope.spawn(async move { (cell, lod, paint(seed, cell.0, lod)) });
                 }
             });
         } else {
             wood.pending
                 .make_contiguous()
-                .sort_by_key(|&((x, z), _)| (x - tile.0).pow(2) + (z - tile.1).pow(2));
+                .sort_by_key(|&(((x, z), _), _)| (x - tile.0).pow(2) + (z - tile.1).pow(2));
         }
     }
     // Keep lower detail visible until its replacement is ready. The queue
@@ -124,13 +149,19 @@ pub(super) fn update(
     while wood.running.len() < 6
         && let Some((cell, lod)) = wood.pending.pop_front()
     {
-        let job = AsyncComputeTaskPool::get().spawn(async move { paint(seed, cell, lod) });
+        let job = AsyncComputeTaskPool::get().spawn(async move { paint(seed, cell.0, lod) });
         wood.running.push((cell, lod, job));
     }
+    // A dense grove can be several megabytes. Spread arrivals over the
+    // walk rather than uploading an entire new row of close foliage at once.
+    let mut close_ready = false;
     wood.running.retain_mut(|(cell, lod, job)| {
-        if fresh.len() < 2
+        let close = matches!(lod, Patch::Growth(2));
+        if fresh.len() < 3
+            && !(close && close_ready)
             && let Some(b) = block_on(poll_once(job))
         {
+            close_ready |= close;
             fresh.push((*cell, *lod, b));
             return false;
         }
@@ -210,17 +241,58 @@ pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
 fn paint(seed: u64, origin: Tile, patch: Patch) -> [Paint; 2] {
     let mut ground = Paint::default();
     let mut crowns = Paint::default();
-    for (offset, lod) in patch.into_iter().enumerate() {
-        if lod >= 0 {
-            let i = offset as i32;
-            let key = (origin.0 + i % 2, origin.1 + i / 2);
-            tile_mesh(seed, key, lod, &mut ground, &mut crowns);
+    match patch {
+        Patch::Ground(sheet) => {
+            for (index, lod) in sheet.into_iter().enumerate() {
+                if lod < 0 {
+                    continue;
+                }
+                let i = index as i32;
+                let key = (origin.0 + i % SIDE, origin.1 + i / SIDE);
+                terrain_mesh(seed, key, lod, &mut ground);
+            }
+        }
+        Patch::Growth(lod) => {
+            if lod > 0 {
+                let rows = heights(seed, origin);
+                if !submerged(origin, &rows) {
+                    sward(&mut ground, seed, origin, lod, &rows);
+                }
+            }
+            for tree in region::trees(seed, origin) {
+                let P { x, z } = tree.pos;
+                let quality = if tree.pos == country::OAK {
+                    3
+                } else {
+                    lod as u8
+                };
+                woodland::tree(
+                    &mut crowns,
+                    tree.seed,
+                    v(x, region::height(seed, x, z), z),
+                    tree.height,
+                    quality,
+                );
+            }
         }
     }
     [ground, crowns]
 }
 
-fn tile_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint, trees: &mut Paint) {
+type Heights = [[f32; CELLS + 1]; CELLS + 1];
+fn heights(seed: u64, key: Tile) -> Heights {
+    let q = region::corner(key);
+    std::array::from_fn(|j| {
+        std::array::from_fn(|i| region::sample(seed, q.x + i as f32 * STEP, q.z + j as f32 * STEP))
+    })
+}
+
+fn submerged(key: Tile, rows: &Heights) -> bool {
+    region::corner(key).z + region::SIZE <= region::MILL_START
+        && rows.iter().flatten().all(|h| *h < SEA_FLOOR)
+}
+
+fn terrain_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint) {
     let q = region::corner(key);
     let grid = |i: usize, j: usize| {
         let x = q.x + i as f32 * STEP;
@@ -236,47 +308,63 @@ fn tile_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint, trees: &mut Paint) {
         }
         return;
     }
-    let rows: [[_; CELLS + 1]; CELLS + 1] =
-        std::array::from_fn(|j| std::array::from_fn(|i| grid(i, j)));
-    if q.z + region::SIZE <= region::MILL_START
-        && rows.iter().flatten().all(|(point, _)| point.y < SEA_FLOOR)
-    {
+    let rows = heights(seed, key);
+    if submerged(key, &rows) {
         return;
     }
+
+    // One vertex per survey sample, shared by up to six triangles. Fetch
+    // the next sample across each edge so neighbouring tiles derive the
+    // same slope even when they are uploaded in different frames.
+    let h = |i: i32, j: i32| {
+        if (0..=CELLS as i32).contains(&i) && (0..=CELLS as i32).contains(&j) {
+            rows[j as usize][i as usize]
+        } else {
+            region::sample(seed, q.x + i as f32 * STEP, q.z + j as f32 * STEP)
+        }
+    };
+    let mut indices = [[u32::MAX; CELLS + 1]; CELLS + 1];
+    let mut vertex = |b: &mut Paint, i: usize, j: usize| {
+        let index = &mut indices[j][i];
+        if *index == u32::MAX {
+            let x = q.x + i as f32 * STEP;
+            let z = q.z + j as f32 * STEP;
+            let y = rows[j][i];
+            let (i, j) = (i as i32, j as i32);
+            let n = v(
+                h(i - 1, j) - h(i + 1, j),
+                2. * STEP,
+                h(i, j - 1) - h(i, j + 1),
+            )
+            .normalize();
+            *index = b.len() as u32;
+            b.point(v(x, y, z), n, pigment(seed, x, z, y));
+        }
+        *index
+    };
+    // The diagonal and winding are fixed by region::height and Paint::face.
     for j in 0..CELLS {
+        let z = q.z + j as f32 * STEP;
         for i in 0..CELLS {
-            let (a, ca) = rows[j][i];
-            if region::detailed(a.x + STEP * 0.5, a.z + STEP * 0.5) {
+            let x = q.x + i as f32 * STEP;
+            if region::detailed(x + STEP * 0.5, z + STEP * 0.5) {
                 continue;
             }
-            let (f, cf) = rows[j + 1][i + 1];
-            if f.z <= region::MILL_START
-                && a.y.max(f.y).max(rows[j][i + 1].0.y).max(rows[j + 1][i].0.y) < SEA_FLOOR
+            if z + STEP <= region::MILL_START
+                && rows[j][i]
+                    .max(rows[j + 1][i + 1])
+                    .max(rows[j][i + 1])
+                    .max(rows[j + 1][i])
+                    < SEA_FLOOR
             {
                 continue;
             }
-            for (e, ce) in [rows[j][i + 1], rows[j + 1][i]] {
-                b.face(&[a, e, f], &[ca, ce, cf], Y);
-            }
+            let a = vertex(b, i, j);
+            let e = vertex(b, i + 1, j);
+            let f = vertex(b, i + 1, j + 1);
+            let n = vertex(b, i, j + 1);
+            b.indices.extend([a, e, f, a, f, n]);
         }
-    }
-    for tree in region::trees(seed, key) {
-        let P { x, z } = tree.pos;
-        let quality = if tree.pos == country::OAK {
-            3
-        } else {
-            lod as u8
-        };
-        woodland::tree(
-            trees,
-            tree.seed,
-            v(x, region::height(seed, x, z), z),
-            tree.height,
-            quality,
-        );
-    }
-    if lod > 0 {
-        sward(b, seed, key, lod, &rows);
     }
 }
 
@@ -289,13 +377,7 @@ const ROOT_DEPTH: f32 = 0.009;
 
 // Keep every root on the same triangle as the walker, including the spread
 // of a clump on steep ground. Only reach outside the tile for a border leaf.
-fn sward(
-    b: &mut Paint,
-    seed: u64,
-    key: Tile,
-    lod: i32,
-    rows: &[[(Vec3, u32); CELLS + 1]; CELLS + 1],
-) {
+fn sward(b: &mut Paint, seed: u64, key: Tile, lod: i32, rows: &Heights) {
     use std::f32::consts::TAU;
     let corner = region::corner(key);
     let anchor = |p: Vec3| {
@@ -307,7 +389,7 @@ fn sward(
         }
         let (i, j) = (u as usize, w as usize);
         let (u, w) = (u.fract(), w.fract());
-        let h = |i: usize, j: usize| rows[j][i].0.y;
+        let h = |i: usize, j: usize| rows[j][i];
         let y = h(i, j) * (1. - u.max(w))
             + h(i + 1, j + 1) * u.min(w)
             + h(i + 1, j) * (u - w).max(0.)
@@ -392,6 +474,9 @@ fn sward(
                 let w = radial.cross(Y) * d.between(0.024, 0.068);
                 let left = anchor(foot - w) - Y * ROOT_DEPTH;
                 let right = anchor(foot + w) - Y * ROOT_DEPTH;
+                if wire::harbor::water(p(x, z)) && left.y.min(right.y) < wire::harbor::SEA {
+                    continue;
+                }
                 let base = (left + right) * 0.5;
                 let bend = lean + radial * if i == 2 { 1.3 } else { 0.48 };
                 let top = base + (Y + bend) * h;
@@ -497,17 +582,10 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     use bevy::mesh::VertexAttributeValues;
     let seed = 7;
     let key = (-1, -8);
-    let q = region::corner(key);
-    let rows = std::array::from_fn(|j| {
-        std::array::from_fn(|i| {
-            let x = q.x + i as f32 * STEP;
-            let z = q.z + j as f32 * STEP;
-            (v(x, region::sample(seed, x, z), z), 0)
-        })
-    });
+    let rows = heights(seed, key);
     for lod in [1, 2] {
         let mut b = Paint::default();
-        sward(b, seed, key, lod, &rows);
+        sward(&mut b, seed, key, lod, &rows);
         let mesh = b.mesh();
         let tris = mesh.indices().unwrap().len() / 3;
         assert!(
@@ -539,3 +617,6 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
         assert!(roots > 1000);
     }
 }
+
+#[cfg(test)]
+mod tests;

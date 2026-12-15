@@ -6,7 +6,6 @@ pub(super) struct FrameCost;
 
 impl Plugin for FrameCost {
     fn build(&self, _app: &mut App) {
-        #[cfg(not(target_arch = "wasm32"))]
         if std::env::var("LAB_FRAME_COST").as_deref() == Ok("1") {
             _app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin)
                 .init_resource::<native::Samples>()
@@ -16,7 +15,6 @@ impl Plugin for FrameCost {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 mod native {
     use super::*;
     use crate::Game;

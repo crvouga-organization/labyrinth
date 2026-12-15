@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
-import { gunzipSync } from "node:zlib";
+import "../../client/web/lobby.test.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration, verifyDatabase } from "./configure.mjs";
@@ -15,19 +15,18 @@ import { hello, input, tick } from "./probe.mjs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
 
-test("the static client loads, speaks the Rust protocol and ships its art", {
+test("Worker assets contain the desktop lobby and no retired browser client", {
   skip: !existsSync(new URL("./public", import.meta.url)),
-}, async () => {
-  const client = await import("./public/client.js");
-  const gzip = readFileSync(new URL("./public/client.wasm.gz", import.meta.url));
-  await client.default({ module_or_path: gunzipSync(gzip) });
-  assert.deepEqual(Buffer.from(client.hello("0")), Buffer.from(hello()));
-  assert.throws(() => client.welcome(new Uint8Array([1])), /Invalid room packet/);
-  assert.match(read("public/index.html"), /id="game"/);
-  assert.match(read("public/_headers"), /wasm-unsafe-eval/);
-  for (const asset of ["sky.wgsl", "gouache.wgsl", "wind.wgsl", "packs/brook/flight/model.glb"]) {
-    assert.ok(existsSync(new URL("./public/assets/" + asset, import.meta.url)), asset);
+}, () => {
+  for (const file of ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"]) {
+    assert.deepEqual(readFileSync(new URL("./public/" + file, import.meta.url)),
+      readFileSync(new URL("../../client/web/" + file, import.meta.url)), file);
   }
+  for (const file of ["assets", "art.js", "play.js", "client.js", "client.wasm.gz", "client_bg.wasm"]) {
+    assert.equal(existsSync(new URL("./public/" + file, import.meta.url)), false, file);
+  }
+  assert.doesNotMatch(read("public/_headers"), /unsafe-eval/);
+  assert.doesNotMatch(read("public/lobby.js"), /navigator\.gpu|WebAssembly|new WebSocket/);
 });
 
 test("deployment requires one exact room and an existing D1 identifier", () => {

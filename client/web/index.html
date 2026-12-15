@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Labyrinth · Saffron Mill</title>
+  <meta name="theme-color" content="#081e27">
+  <title>Labyrinth · Island expeditions</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./play.js"></script>
+  <script type="module" src="./lobby.js"></script>
 </head>
 <body>
-  <canvas id="game" width="1280" height="720" tabindex="-1" aria-label="Labyrinth"></canvas>
   <main>
-    <section>
+    <header>
       <div class="place">
         <svg width="43" height="43" viewBox="-24 -24 48 48" fill="currentColor" aria-hidden="true">
           <path id="ray" d="M0-23 2.6-12 0-9-2.6-12Z M6-16 5.2-10 8.1-13Z"/>
@@ -21,56 +21,78 @@
           <use href="#ray" transform="rotate(315)"/>
           <circle r="6" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="23 4 7 4"/>
         </svg>
-        Saffron Mill
+        Island expedition <span>1–4 players</span>
       </div>
       <h1>Labyrinth</h1>
-      <p class="premise">Generations have lived inside these walls.<br><em>Find a way out.</em></p>
-      <fieldset id="lobby">
-        <form id="create">
-          <label for="roomName">Room name</label>
-          <div class="line">
-            <input id="roomName" maxlength="48" placeholder="Saffron Mill" autocomplete="off">
-            <button>Create room <span aria-hidden="true">→</span></button>
-          </div>
-        </form>
-        <form id="join" autocomplete="off">
-          <label for="room">Have an invitation?</label>
-          <div class="line">
-            <input id="room" type="password" placeholder="Paste link or room code"
-                   autocomplete="off" autocapitalize="none" spellcheck="false" required>
-            <button class="secondary">Join room</button>
-          </div>
-        </form>
-        <div id="library" hidden>
-          <h2>Saved rooms</h2>
-          <ul id="saved"></ul>
+      <p class="premise">Sail to the island. Find the treasure.<br><em>Bring it back to your boat.</em></p>
+    </header>
+
+    <fieldset id="lobby" aria-label="Manage rooms" hidden>
+      <form id="create">
+        <label for="roomName">Room name</label>
+        <div class="line">
+          <input id="roomName" maxlength="48" placeholder="Saltwater Bay" autocomplete="off">
+          <button>Create room <span aria-hidden="true">→</span></button>
         </div>
-      </fieldset>
-      <p id="status" role="status">Rooms autosave as you play. Return in this browser to manage them.</p>
-      <button id="reload" hidden>Back to rooms</button>
-      <noscript>Enable JavaScript to play.</noscript>
+      </form>
+      <form id="join">
+        <label for="room">Have an invitation?</label>
+        <div class="line">
+          <input id="room" placeholder="Paste link or room code" autocomplete="off"
+                 autocapitalize="none" spellcheck="false" required>
+          <button class="secondary">Join room</button>
+        </div>
+      </form>
+      <section id="library" hidden>
+        <h2>Saved rooms</h2>
+        <ul id="saved"></ul>
+      </section>
+      <p>Rooms autosave. Use this browser to manage rooms you create.</p>
+    </fieldset>
+
+    <section id="departure" hidden>
+      <button class="text" id="back"><span aria-hidden="true">←</span> Back to rooms</button>
+      <h2 id="destination" tabindex="-1"></h2>
+      <div id="migration" hidden>
+        <h3>Your previous seat</h3>
+        <p>Before joining, open the ticket with Labyrinth or drop it onto the launcher.
+           <strong>Keep it private.</strong> Anyone with this file can take your seat.</p>
+        <button id="transfer" class="secondary">Download private ticket</button>
+      </div>
+      <div class="line">
+        <a id="launch" class="button">Open in Labyrinth <span aria-hidden="true">↗</span></a>
+        <button id="share" class="secondary">Copy invite</button>
+      </div>
+      <p>If the game doesn’t open, paste the invitation into the desktop launcher.</p>
+    </section>
+    <p id="status" role="status"></p>
+    <div id="manual" hidden>
+      <label for="invite">Copy this invitation to share with your crew</label>
+      <input id="invite" readonly spellcheck="false">
+    </div>
+    <noscript>Enable JavaScript to create or manage rooms and open invitations.</noscript>
+
+    <section class="downloads" aria-labelledby="download">
+      <h2 id="download">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+        </svg>
+        Download the desktop game
+      </h2>
+      <div class="platforms">
+        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-windows-x64.zip">Windows x64</a>
+        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-linux-x64.zip">Linux x64</a>
+        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-macos-arm64.zip">Mac · Apple silicon</a>
+        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-macos-x64.zip">Mac · Intel</a>
+      </div>
     </section>
   </main>
-  <div id="resume" hidden>
-    <div class="line">
-      <button id="capture">Click to play</button>
-      <button id="share" class="secondary">Copy invite</button>
-      <button id="leave" class="secondary">Save &amp; leave</button>
-    </div>
-    <div class="keys">
-      <span><b>Mouse</b> Look</span>
-      <span><b>WASD</b> Walk</span>
-      <span><b>E</b> Interact</span>
-      <span><b>1–4</b> Slot</span>
-      <span><b>Q</b> Set down</span>
-      <span><b>F</b> Call</span>
-      <span><b>Esc</b> Room menu</span>
-    </div>
-    <div id="audio" role="status"></div>
-  </div>
-  <dialog aria-labelledby="deletion">
+
+  <dialog aria-labelledby="deletion" aria-describedby="warning">
     <h2 id="deletion">Delete this room?</h2>
-    <p>Delete <strong id="deleting"></strong>, its saved game and its invitation? This cannot be undone.</p>
+    <p id="warning">This permanently deletes <strong id="deleting"></strong> and its saved game
+       for everyone. Its invitation will stop working.</p>
     <form method="dialog" class="line">
       <button value="cancel" class="secondary" autofocus>Cancel</button>
       <button value="delete">Delete room</button>
