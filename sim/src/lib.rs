@@ -162,7 +162,10 @@ impl Expedition {
             VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
-        game.flock = if game.version >= 4 {
+        // Initial v4 builds ended exactly after the legacy residents. Reject
+        // partial flock payloads and all short v5 saves.
+        let early_four = game.version == 4 && reader.position() == bytes.len() as u64;
+        game.flock = if game.version >= 4 && !early_four {
             bincode::deserialize_from(&mut reader)?
         } else {
             domain::flock::Flock::new(game.map.seed)
@@ -172,18 +175,21 @@ impl Expedition {
         }
         if game.version < VERSION {
             game.version = VERSION;
-            if game.map.refuge.z > -100. {
-                game.move_village();
+            let relocate = game.map.refuge.z > -100.;
+            if relocate || game.bodies.legacy_gate() {
+                game.rebuild_sites(relocate);
             }
         }
         Ok(game)
     }
     // Version 4 opens the country where the old village met the entrance. Rebuild
     // static geometry once. Retain ownership, deaths, gate, clock and rewards.
-    fn move_village(&mut self) {
+    fn rebuild_sites(&mut self, relocate: bool) {
         let old_village = self.map.refuge.z > -1.;
         self.map = layout(self.map.seed, self.rules);
-        self.village = domain::village::Village::default();
+        if relocate {
+            self.village = domain::village::Village::default();
+        }
         self.bodies = World::new(
             &self.map,
             self.rules.grazer.mass_kg,
@@ -191,6 +197,9 @@ impl Expedition {
         );
         self.bodies.migrate_gate(self.view.gate, self.view.latched);
         let shift = |q: &mut P| {
+            if !relocate {
+                return;
+            }
             if old_village && q.z < 8. {
                 q.z += VILLAGE_Z;
             } else if q.z < -28. {
@@ -307,6 +316,33 @@ impl Expedition {
 #[cfg(test)]
 mod migration {
     use super::*;
+    #[test]
+    fn both_v4_checkpoint_tails_resume_at_the_original_site() {
+        let mut game = Expedition::new(7);
+        game.join(0);
+        game.version = 4;
+        for _ in 0..95 {
+            game.step([None; MAX]);
+        }
+        let full = game.checkpoint();
+        let len = full.len() - bincode::serialized_size(&game.flock).unwrap() as usize;
+        for bytes in [&full[..len], &full[..]] {
+            let restored = Expedition::restore(bytes).unwrap();
+            assert_eq!(
+                restored.view.players[0].body.pos,
+                game.view.players[0].body.pos
+            );
+            assert_eq!(
+                restored.village.people()[0].body.pos,
+                game.village.people()[0].body.pos
+            );
+            let next = Expedition::restore(&restored.checkpoint()).unwrap();
+            assert_eq!(next.hash(), restored.hash());
+        }
+        assert!(Expedition::restore(&full[..len + 1]).is_err());
+        assert!(Expedition::restore(&full[..full.len() - 1]).is_err());
+    }
+
     #[test]
     fn moving_the_village_keeps_inventory_deaths_and_progress() {
         let mut old = Expedition::new(7);

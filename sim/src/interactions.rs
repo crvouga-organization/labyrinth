@@ -78,8 +78,24 @@ impl Expedition {
                     .drive(WEIGHT, diff.unit() * (diff.len() * 9.).min(5.));
             }
         }
-        if v.barrel.y < -3. {
+        let q = v.barrel.pos;
+        if v.barrel.y < region::height(self.map.seed, q.x, q.z) - 3. {
+            v.holder = None;
             self.bodies.place(WEIGHT, self.map.barrel, true)
         }
     }
+}
+
+#[test]
+fn recovery_uses_the_local_valley_floor() {
+    let mut game = Expedition::new(7);
+    let q = p(country::trail(-218.), -218.);
+    game.bodies.place(WEIGHT, q, true);
+    game.view.barrel = game.bodies.read(WEIGHT, 0.);
+    assert!(game.view.barrel.y < -3.);
+    game.pull();
+    assert_eq!(game.bodies.read(WEIGHT, 0.).pos, q);
+    game.view.barrel.y -= 5.;
+    game.pull();
+    assert_eq!(game.bodies.read(WEIGHT, 0.).pos, game.map.barrel);
 }

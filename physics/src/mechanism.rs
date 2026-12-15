@@ -89,6 +89,10 @@ impl World {
         (y / TRAVEL).clamp(0., 1.)
     }
 
+    pub fn legacy_gate(&self) -> bool {
+        self.bodies[self.gate].is_kinematic()
+    }
+
     /// Versions 1–3 carried only normalized clearance and a latch flag.
     /// Seed the new body and guide once when rebuilding those old sites.
     pub fn migrate_gate(&mut self, fraction: f32, latched: bool) {
