@@ -135,14 +135,23 @@ fn service(land: &Island, road: &[P]) -> Option<Branch> {
     result
 }
 
-fn plan(land: &Island) -> Option<Network> {
-    let (mut survey, road) = [region::STEP, region::STEP * 0.5]
+// A ridge can span the entire local search box. Let the porter look two
+// more terrain tiles to either side before refining a narrow crossing.
+// Whole tiles preserve the original lattice, edge costs and body tests.
+fn freight(land: &impl Land, a: P, b: P) -> Option<(Survey, Vec<P>)> {
+    let step = region::STEP;
+    let extra = 2. * region::SIZE;
+    [(step, 0.), (step, extra), (step * 0.5, extra)]
         .into_iter()
-        .find_map(|step| {
-            let mut survey = Survey::new(land, land.start, land.end, step);
+        .find_map(|(spacing, margin)| {
+            let mut survey = Survey::with_margin(land, a, b, spacing, margin);
             let path = survey.route(land, Traffic::Goods)?;
             Some((survey, path))
-        })?;
+        })
+}
+
+fn plan(land: &Island) -> Option<Network> {
+    let (mut survey, road) = freight(land, land.start, land.end)?;
     let journey = measure(land, &road).unwrap();
     let foot = survey.route(land, Traffic::Foot).unwrap();
     let short = shortcut(land, &road, &foot);

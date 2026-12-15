@@ -136,6 +136,24 @@ fn independent_unbaked_catchments_route_around_the_water() {
 }
 
 #[test]
+fn a_distant_pass_can_be_the_only_dry_crossing() {
+    let (a, b) = (p(0., -30.), p(0., 30.));
+    let mut land = study(|_| Some(0.));
+    land.blocks.push(Block {
+        center: p(-10., 0.),
+        half: p(52., 1.),
+        top: 5.,
+    });
+    let mut near = Survey::new(&land, a, b, region::STEP);
+    assert!(near.route(&land, Traffic::Goods).is_none());
+    let road = freight(&land, a, b)
+        .expect("pass beyond the local horizon")
+        .1;
+    assert!(road.iter().any(|q| q.x > 42. + CLEAR));
+    assert!(measure(&land, &road).is_some());
+}
+
+#[test]
 #[ignore = "extended all-page survey and byte replay, run optimized"]
 fn every_trade_cycle_on_the_release_replays() {
     for seed in 0..valley::PAGES as u64 {

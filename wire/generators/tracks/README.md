@@ -31,8 +31,10 @@ expanded by the hand offset, cargo radius and 6 cm clearance. That envelope
 is 1.25 m on either side, compared with a 0.31 m player radius.
 
 Failed edges are removed in both directions. If the failures persist the
-search checks every new approach before expanding it. Retry narrow ground
-with one-metre spacing. A disconnected page rejects the complete bank.
+search checks every new approach before expanding it. When a ridge spans
+the local search, look two more 32 m tiles beyond the original rectangle
+at the same spacing, then retry narrow ground with one-metre spacing.
+A disconnected page rejects the complete bank.
 Shorten a line of travel only if its clearance and measured effort permit it.
 Round the remaining corners by moving them partway towards the midpoint of
 their neighbours, checking both new spans after each move.

@@ -61,7 +61,11 @@ pub(super) struct Survey {
 
 impl Survey {
     pub fn new(land: &impl Land, a: P, b: P, spacing: f32) -> Self {
-        let room = (a.dist(b) * 0.5).max(36.);
+        Self::with_margin(land, a, b, spacing, 0.)
+    }
+
+    pub fn with_margin(land: &impl Land, a: P, b: P, spacing: f32, extra: f32) -> Self {
+        let room = (a.dist(b) * 0.5).max(36.) + extra;
         let lo = p(a.x.min(b.x) - room, a.z.min(b.z) - room);
         let size = p(a.x.max(b.x) + room, a.z.max(b.z) + room) - lo;
         let width = (size.x / spacing).ceil() as usize + 1;
