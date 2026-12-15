@@ -203,13 +203,27 @@ jobs:
       - name: Check the public desktop channel and invitations
         run: |
           origin=https://labyrinth.chrisvouga.dev
-          curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/" -o "$RUNNER_TEMP/index.html"
-          grep -Fq 'src="./lobby.js"' "$RUNNER_TEMP/index.html"
-          grep -Fq 'Labyrinth-macos-arm64.zip' "$RUNNER_TEMP/index.html"
-          for file in lobby.js invites.js style.css desktop/current.json; do
-            curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/asset"
-            cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/asset"
+          # Some edges serve the previous version briefly after publication.
+          # Recheck the complete lobby, API and signed channel pointer together.
+          check_lobby() {
+            local file
+            curl -fsS --max-time 30 "$origin/" -o "$RUNNER_TEMP/index.html" || return 1
+            # Cloudflare may add a challenge script to HTML.
+            grep -Fq 'src="./lobby.js"' "$RUNNER_TEMP/index.html" || return 1
+            grep -Fq 'Labyrinth-macos-arm64.zip' "$RUNNER_TEMP/index.html" || return 1
+            grep -Fq 'id="create"' "$RUNNER_TEMP/index.html" || return 1
+            curl -fsS --max-time 30 "$origin/api/rooms" | jq -e '.rooms == []' >/dev/null || return 1
+            for file in lobby.js invites.js style.css desktop/current.json; do
+              curl -fsS --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/asset" || return 1
+              cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/asset" || return 1
+            done
+          }
+          for delay in 2 4 8 16; do
+            if check_lobby; then exit 0; fi
+            echo "Waiting ${delay}s for the new lobby at $origin"
+            sleep "$delay"
           done
+          check_lobby
 
   cleanup:
     needs: [prepare, deploy]
