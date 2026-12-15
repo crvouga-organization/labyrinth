@@ -5,5 +5,8 @@
   "limit": 948466,
   "package": "wire",
   "example": "basin",
-  "inputs": ["wire/generators/basin/*.rs", "wire/generators/basin/gallery.html", "wire/src/*.rs", "wire/Cargo.toml"]
+  "inputs": [
+    "wire/generators/basin/compile.rs", "wire/generators/basin/flow.rs",
+    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/country.rs", "wire/src/region.rs", "wire/Cargo.toml"
+  ]
 }

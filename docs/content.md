@@ -9,7 +9,7 @@ damage. They do not authenticate the author.
 
 ## Work on one domain
 
-From the repository root, use Python 3 and the pinned Rust toolchain.
+From the repository root, use Python 3.11 or newer and the pinned Rust toolchain.
 
 ```sh
 python3 tools/content.py list
@@ -40,7 +40,9 @@ Avoid dependency edges to generator code from the server or client. The
 headless path may consume physical facts without loading presentation data.
 
 The cache index keys the recipe, declared sources, toolchain, workspace
-manifest and lockfile. Objects key the exact output bytes by SHA-256. Hits
+settings and the compiler's own locked dependency graph. Adding a networking
+library or editing a gallery should not evict the terrain bank.
+Objects key the exact output bytes by SHA-256. Hits
 verify the object before use. Compilation writes to a private temporary
 directory and replaces individual files atomically. Independent runners
 can return their pack and receipt to an empty staging directory. One owner
@@ -48,19 +50,21 @@ assembles the release after verifying every pair. Supply `--cache DIR` to
 reuse a local cache. Only restore trusted cache entries. No runtime network
 fetch or fallback generation runs when an asset fails validation.
 
-## Assemble and use a release
+## Assemble and use an independent content snapshot
 
 ```sh
-python3 tools/content.py release --version brook-1
-(cd .local/releases && sha256sum -c labyrinth-brook-1.sha256)
-unzip .local/releases/labyrinth-brook-1.zip -d .local/brook-1
-python3 tools/content.py verify-release --out .local/brook-1
-LAB_CONTENT="$PWD/.local/brook-1" cargo xtask play 7
+python3 tools/content.py release
+# Substitute the printed content digest for ID.
+(cd .local/releases && sha256sum -c labyrinth-ID.sha256)
+unzip .local/releases/labyrinth-ID.zip -d .local/ID
+python3 tools/content.py verify-release --out .local/ID
+LAB_CONTENT="$PWD/.local/ID" cargo xtask play 7
 ```
 
-The version names a complete immutable set. Keep old releases available.
-To roll back, select the previous directory and restart. Reusing a name
-for different bytes is an error. Compatible data may ship independently.
+The content digest names a complete immutable set. This takes no game version,
+Git tag or branch. To roll back, select the previous directory and restart.
+Reusing an optional label for different bytes is an error. Compatible data
+can ship independently.
 Changes to collision, layout, replay or saved identity require a coordinated
 schema migration and matching authority before distribution.
 

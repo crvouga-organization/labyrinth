@@ -35,6 +35,19 @@ class Content(unittest.TestCase):
         with self.assertRaises(ValueError):
             content.receipt(dict(self.houses, limit=100), "input", raw)
 
+    def test_cache_is_local_to_the_compiler_graph(self):
+        root = {"name": "workshop", "version": "1", "dependencies": ["codec 2"]}
+        rows = [root, {"name": "codec", "version": "1"}, {"name": "codec", "version": "2"}]
+        meta = {"workspace": {"package": {}, "resolver": "2", "dependencies": {}}}
+        def key():
+            return content.encode(content.dependencies("workshop", {"package": rows}, meta))
+        original = key()
+        rows[1]["checksum"] = "other version"
+        rows.append({"name": "renderer", "version": "8"})
+        self.assertEqual(original, key())
+        rows[2]["checksum"] = "active version"
+        self.assertNotEqual(original, key())
+
     def test_cache_is_verified_and_never_runs_on_a_hit(self):
         receipt = content.check(self.houses, self.current)
         cache = self.root / "cache"
@@ -51,8 +64,8 @@ class Content(unittest.TestCase):
 
     def test_release_fresh_checkout_version_and_mixed_objects(self):
         for dest in ["runner-a", "runner-b"]:
-            content.bundle(self.specs, self.current, "brook-1", self.root / dest)
-        name = "labyrinth-brook-1.zip"
+            content.bundle(self.specs, self.current, None, self.root / dest)
+        name = next((self.root / "runner-a").glob("*.zip")).name
         path = self.root / "runner-a" / name
         self.assertEqual(path.read_bytes(), (self.root / "runner-b" / name).read_bytes())
         with zipfile.ZipFile(path) as archive:
