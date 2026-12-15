@@ -1,0 +1,86 @@
+:root {
+  color-scheme: dark;
+  --gold: #ffbe62;
+  --linen: #fff2cf;
+  --ink: #0d242a;
+  color: var(--linen);
+  background: #050f14;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+[hidden] { display: none }
+body { margin: 0 }
+canvas {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 177.7778dvh) !important;
+  height: min(100dvh, 56.25vw) !important;
+  outline: none;
+}
+main {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  padding: 2rem 9vw;
+  background:
+    linear-gradient(90deg, #081f28f7, #081e27da 24%, #081e2738 72%, transparent),
+    linear-gradient(transparent 52%, #06182277), url(./village.webp) center / cover, var(--ink);
+}
+section { margin: auto 0; width: min(100%, 35rem) }
+.place {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  text-transform: uppercase;
+  font-size: .77rem;
+  font-weight: 600;
+  letter-spacing: .29em;
+  color: var(--gold);
+}
+h1 {
+  font: normal clamp(3.2rem, min(10vw, 15dvh), 7.6rem)/1.12 Georgia, serif;
+  margin: .07em 0 .5em -.035em;
+  letter-spacing: -.045em;
+}
+form, p { width: min(100%, 21rem) }
+label { font-size: .92rem; font-weight: 500 }
+input, button {
+  display: block;
+  border-radius: .2rem;
+  border: 1px solid transparent;
+  padding: .86rem 1rem;
+  font: inherit;
+  color: inherit;
+}
+input { width: 100%; margin: .45rem 0 .85rem; background: #081d26ac; border-color: #ffe3a27d }
+input::placeholder { color: #c2cfc9 }
+button { font-weight: 650; color: var(--ink); background: var(--gold); cursor: pointer }
+form button { width: 100%; display: flex; align-items: center; justify-content: space-between }
+span { font-size: 1.45em; line-height: 1 }
+button:hover { background: var(--linen) }
+button:disabled { cursor: wait; opacity: .68 }
+:focus-visible { outline: 2px solid var(--linen); outline-offset: 4px }
+p { color: #e8e6d8; font-size: .92rem }
+#resume {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  text-align: center;
+  background: linear-gradient(transparent 40%, #061720ce);
+  align-content: end;
+  padding: 0 1rem 8dvh;
+}
+#resume button { pointer-events: auto; margin: 0 auto 1.1rem; padding-inline: 2rem }
+.keys { font-size: .9rem; line-height: 2 }
+b { color: var(--gold); margin: 0 .22rem 0 .95rem }
+b:first-child { margin-left: 0 }
+@media (max-width: 45rem) {
+  main {
+    background: linear-gradient(#081f2840, #081e27e8 45%, #081e27ed),
+      url(./village.webp) center / cover, var(--ink);
+  }
+  section { margin: auto 0 5dvh }
+  h1 { font-size: 17vw }
+}

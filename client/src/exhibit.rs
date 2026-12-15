@@ -1,6 +1,8 @@
 //! Small, non-colliding hanging pieces. Builds use the checked-in GLB, never Blender.
 use super::*;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(serde::Deserialize)]
 struct Hanging {
@@ -10,6 +12,7 @@ struct Hanging {
 #[derive(Component)]
 pub(super) struct Cloth(f32);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn folders(parent: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut dirs = vec![];
     for entry in parent.read_dir()? {
@@ -22,7 +25,9 @@ fn folders(parent: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(dirs)
 }
 
-pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::prelude::Result {
+#[cfg(not(target_arch = "wasm32"))]
+fn catalogue() -> bevy::prelude::Result<Vec<(PathBuf, Hanging)>> {
+    let mut entries = Vec::new();
     let root = Path::new("client/assets");
     for ns in folders(&root.join("packs"))? {
         for dir in folders(&ns)? {
@@ -34,29 +39,47 @@ pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::pr
                 std::io::Error::other(format!("{}: {e}. Run python3 tools/art.py", meta.display()))
             })?;
             let path = dir.strip_prefix(root).unwrap().join("model.glb");
-            let mesh = assets.load(
-                GltfAssetLabel::Primitive {
-                    mesh: 0,
-                    primitive: 0,
-                }
-                .from_asset(path.clone()),
-            );
-            let mat: Handle<StandardMaterial> = assets.load(
-                GltfAssetLabel::Material {
-                    index: 0,
-                    is_scale_inverted: false,
-                }
-                .from_asset(path),
-            );
-            for [x, y, z] in asset.placements {
-                let mut entity = commands.spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(mat.clone()),
-                    Transform::from_xyz(x, y, -z - VILLAGE_Z),
-                ));
-                if asset.motion == "wind" {
-                    entity.insert(Cloth(x * 0.95));
-                }
+            entries.push((path, asset));
+        }
+    }
+    Ok(entries)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn catalogue() -> bevy::prelude::Result<Vec<(PathBuf, Hanging)>> {
+    use wasm_bindgen::prelude::*;
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = window, js_name = labHanging)]
+        fn catalogue_json() -> String;
+    }
+    Ok(serde_json::from_str(&catalogue_json())?)
+}
+
+pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::prelude::Result {
+    for (path, asset) in catalogue()? {
+        let mesh = assets.load(
+            GltfAssetLabel::Primitive {
+                mesh: 0,
+                primitive: 0,
+            }
+            .from_asset(path.clone()),
+        );
+        let mat: Handle<StandardMaterial> = assets.load(
+            GltfAssetLabel::Material {
+                index: 0,
+                is_scale_inverted: false,
+            }
+            .from_asset(path),
+        );
+        for [x, y, z] in asset.placements {
+            let mut entity = commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_xyz(x, y, -z - VILLAGE_Z),
+            ));
+            if asset.motion == "wind" {
+                entity.insert(Cloth(x * 0.95));
             }
         }
     }

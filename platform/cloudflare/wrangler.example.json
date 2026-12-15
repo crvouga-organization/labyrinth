@@ -1,6 +1,7 @@
 {
-  "name": "labyrinth-rooms",
+  "name": "labyrinth",
   "main": "worker.ts",
+  "assets": { "directory": "./public", "not_found_handling": "none" },
   "compatibility_date": "2026-12-08",
   "workers_dev": false,
   "preview_urls": false,
@@ -11,6 +12,7 @@
   "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
   "containers": [{
     "class_name": "Room",
+    "name": "labyrinth-rooms-room",
     "scheduling_policy": "durable_object",
     "images": { "server": { "dockerfile": "./Dockerfile" } }
   }],

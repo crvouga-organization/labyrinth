@@ -4,6 +4,12 @@ A small first-person expedition for one to four players. The native Bevy client
 joins a headless 30 Hz Rapier authority. Artwork and sound are made from source.
 No editor, external assets or hosted account are required.
 
+Open [Labyrinth](https://labyrinth.chrisvouga.dev/) in a desktop browser with
+WebGPU. Enter your private invitation, join, then click to capture the mouse.
+Escape releases it. Rejoin from the same browser and hostname to keep your
+seat. For a new local expedition use the native launcher below.
+Feature branches merge into `main`, which [deploys the game](docs/deployment.md).
+
 ## Play the selected checkout
 
 Click **Play Labyrinth** in the T3 project scripts, or run `python3 tools/play.py`.

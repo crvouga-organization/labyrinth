@@ -23,8 +23,9 @@ export default {
     // Reject before looking up a DO. A path supplied by a stranger must
     // never allocate another room, even with an unset or malformed binding.
     const url = new URL(request.url);
+    if (url.search) return status(404);
     const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room || room[1] !== env.LABYRINTH_ROOM || url.search) return status(404);
+    if (!room || room[1] !== env.LABYRINTH_ROOM) return status(404);
     if (request.method !== "GET") return status(405);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
     return env.ROOMS.getByName(env.LABYRINTH_ROOM).fetch("http://room/join", upgrade);

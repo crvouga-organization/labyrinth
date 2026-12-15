@@ -1,4 +1,9 @@
-# Deploying the hosted room
+# Deploying Labyrinth
+
+Open a feature PR into `main`. Its one check verifies the committed world
+and artwork, runs the Python tests and checks Rust formatting. Merge to
+deploy. The [public page](https://labyrinth.chrisvouga.dev/) explains how
+to start the native game. Multiplayer invitations stay private.
 
 The room runs a native Rust authority inside Cloudflare Containers. The
 [adapter](../platform/cloudflare/README.md) describes its one-room limit,
@@ -53,19 +58,48 @@ export VAULT_ADDR=https://vault.chrisvouga.dev
 room="$(vault kv get -field=LABYRINTH_ROOM secret/projects/labyrinth)"
 test -n "$room"
 mkdir -p .local
-printf 'wss://labyrinth-rooms.crvouga.workers.dev/rooms/%s/join\n' "$room" > .local/hosted-room
+printf 'wss://labyrinth.chrisvouga.dev/rooms/%s/join\n' "$room" > .local/hosted-room
 unset room
 python3 tools/play.py online
 ```
 
-## Release procedure
+Use the custom hostname for all invitations. A Worker rename changes its
+workers.dev address. The client stores separate tickets per host, so changing
+hosts may assign a new seat. The expedition stays in the same Room namespace.
 
-After review, run **Deploy Labyrinth** on main. A fresh Linux runner builds
-the pinned server, checks the Worker, executes the authority against local
-SQLite and opens the non-root Docker image to exchange a real tick. The final
-step alone receives production secrets. It migrates the existing D1 database
-and publishes the Worker and image. No pull request or scheduled job deploys.
-The first rollout used the same locked tools from the integration checkout.
+## Browser build
+
+The same Worker serves the static client and accepts the private WebSocket
+upgrade. The browser runs the native game's Bevy scene, controls and mixer
+with WebGPU and Web Audio. Physics and persistent state stay in the room.
+Use a desktop browser with hardware acceleration. Paste the room name or
+its custom-domain WSS invitation at [Labyrinth](https://labyrinth.chrisvouga.dev/).
+The client stores a return ticket in browser storage for this origin and
+room. Clearing site data loses the ticket. Native tickets stay separate.
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.130
+python3 tools/web.py
+```
+
+The command assembles only runtime files in ignored `platform/cloudflare/public/`.
+It uses the same precompiled packs as the desktop. The browser streams
+the compressed module through DecompressionStream. Keep the gzip file intact
+as an asset under the [per-file limit](https://developers.cloudflare.com/workers/static-assets/platform/limits/).
+Build before any manual Wrangler deploy. No room name or credential belongs
+in the bundle. A normal desktop or server build skips this target.
+
+## Continuous deployment
+
+Each push to `main` starts **Deploy Labyrinth**. GitHub keeps one deployment
+running and the latest push queued. Use the manual run on `main` to retry.
+The runner verifies precompiled content, builds the server with cached Rust
+dependencies, builds the static client and tests the Worker against the server.
+Only the publish step receives
+production credentials. It applies D1 migrations, deploys the Worker and
+Container, and checks the custom domain. The nightly **Expedition** workflow
+and manual runs cover the Docker smoke test, replay and desktop builds.
 
 Join, disconnect and rejoin with the [real probe](../net/README.md). After
 the idle timeout, confirm a fresh process restores the same ticket and tick.

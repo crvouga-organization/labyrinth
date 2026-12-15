@@ -14,7 +14,7 @@ EDGES = {
     "net": "wire tungstenite serde bincode rustls blake3",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
-    "client": "wire net scenario bevy cpal serde serde_json bincode",
+    "client": "wire net scenario bevy cpal serde serde_json bincode getrandom wasm-bindgen",
     "houses": "wire bincode blake3",
 }
 def edge(owner, dep, kind):

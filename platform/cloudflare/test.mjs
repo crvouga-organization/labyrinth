@@ -6,25 +6,67 @@ import { createServer } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration } from "./configure.mjs";
+import { ensureWorker } from "./domain.mjs";
 import { hello, input, tick } from "./probe.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
+
+test("the static client loads, speaks the Rust protocol and ships its art", {
+  skip: !existsSync(new URL("./public", import.meta.url)),
+}, async () => {
+  const client = await import("./public/client.js");
+  const gzip = readFileSync(new URL("./public/client.wasm.gz", import.meta.url));
+  await client.default({ module_or_path: gunzipSync(gzip) });
+  assert.deepEqual(Buffer.from(client.hello("0")), Buffer.from(hello()));
+  assert.throws(() => client.welcome(new Uint8Array([1])), /Invalid room packet/);
+  assert.match(read("public/index.html"), /id="game"/);
+  assert.match(read("public/_headers"), /wasm-unsafe-eval/);
+  for (const asset of ["sky.wgsl", "gouache.wgsl", "wind.wgsl", "packs/brook/flight/model.glb"]) {
+    assert.ok(existsSync(new URL("./public/assets/" + asset, import.meta.url)), asset);
+  }
+});
+
 test("deployment requires one exact room and an existing D1 identifier", () => {
   const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
   const actual = configuration(env);
   assert.equal(actual.vars.LABYRINTH_ROOM, env.LABYRINTH_ROOM);
   assert.equal(actual.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
+  assert.equal(actual.name, "labyrinth");
+  assert.equal(actual.containers.length, 1);
+  assert.equal(actual.containers[0].name, "labyrinth-rooms-room");
   assert.equal(actual.containers[0].scheduling_policy, "durable_object");
   assert.equal(actual.preview_urls, false);
+  assert.equal(actual.workers_dev, true);
+  assert.deepEqual(configuration({ ...env, LABYRINTH_CUSTOM_DOMAIN: "labyrinth.chrisvouga.dev" }), actual);
+  assert.equal(actual.routes, undefined);
+  assert.equal(actual.route, undefined);
   for (const name of ["", "*", "brook/7", "brook,7", "Hill", "a".repeat(33), undefined]) {
     assert.throws(() => configuration({ ...env, LABYRINTH_ROOM: name }), /LABYRINTH_ROOM/);
   }
   assert.throws(() => configuration({ LABYRINTH_ROOM: "brook" }), /LABYRINTH_D1_ID/);
   assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
+});
+
+test("deployment only reads the domain and refuses missing or mismatched ownership", async () => {
+  const hostname = "labyrinth.chrisvouga.dev";
+  const account = "0".repeat(32);
+  const env = { LABYRINTH_CUSTOM_DOMAIN: hostname, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" };
+  const live = { hostname, service: config.name, environment: "production", enabled: true };
+  const check = records => ensureWorker(env, async (url, options) => {
+    assert.equal(url, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/domains?hostname=" + hostname);
+    assert.equal(options.method ?? "GET", "GET");
+    assert.equal(options.redirect, "error");
+    return Response.json({ success: true, result: records });
+  });
+  await check([live]);
+  for (const rows of [[], [live, live], [{ ...live, service: "other" }], [{ ...live, enabled: false }]]) {
+    await assert.rejects(check(rows), /Expected the existing/);
+  }
 });
 
 async function locally(t, server = "", allowed = "mill") {
@@ -60,6 +102,18 @@ async function locally(t, server = "", allowed = "mill") {
     { headers: { Upgrade: "websocket" } });
   return { mf, db, room, join };
 }
+
+test("static requests never reach a room and missing files never fall back to HTML", async t => {
+  const { mf } = await locally(t, "", "hidden-room");
+  const home = "https://labyrinth.chrisvouga.dev/";
+  assert.equal(config.assets.directory, "./public");
+  assert.equal(config.assets.not_found_handling, "none");
+  // Test the fallback Worker directly. Cloudflare handles matching assets before fetch.
+  for (const path of ["", "?room=test", "index.html", "missing.js", "rooms/hidden-room/join/", "claim/0"]) {
+    assert.equal((await mf.dispatchFetch(home + path)).status, 404);
+  }
+  assert.deepEqual(await mf.listDurableObjectIds("LocalRoom"), []);
+});
 
 function exchange(ws, data) {
   const result = once(ws, "message", { signal: AbortSignal.timeout(3000) });

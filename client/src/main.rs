@@ -1,3 +1,5 @@
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod craft;
 mod entrance_garden;
 mod entrance_swifts;
@@ -26,16 +28,18 @@ use bevy::{
     input::mouse::AccumulatedMouseMotion,
     light::CascadeShadowConfigBuilder,
     prelude::*,
-    render::view::screenshot::{Screenshot, save_to_disk},
     window::{CursorGrabMode, CursorOptions},
 };
 use paint::*;
-use std::{
-    env,
-    sync::{Mutex, mpsc},
-    time::Instant,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+use std::{env, sync::mpsc};
 use wire::*;
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    bevy::render::view::screenshot::{Screenshot, save_to_disk},
+    std::time::Instant,
+};
 #[derive(Resource)]
 struct Game {
     birds: [Bird; BIRDS],
@@ -43,17 +47,23 @@ struct Game {
     id: usize,
     map: Layout,
     view: View,
+    #[cfg(not(target_arch = "wasm32"))]
     tx: mpsc::SyncSender<Input>,
+    #[cfg(not(target_arch = "wasm32"))]
     rx: Mutex<mpsc::Receiver<wire::Update>>,
     yaw: f32,
     pitch: f32,
     action: Action,
     slot: u8,
     mode: String,
+    #[cfg(not(target_arch = "wasm32"))]
     start: Instant,
+    #[cfg(not(target_arch = "wasm32"))]
     frames: Vec<f32>,
+    #[cfg(not(target_arch = "wasm32"))]
     duration: f32,
     photo_tick: u64,
+    #[cfg(not(target_arch = "wasm32"))]
     last: u64,
     eye: Vec3,
 }
@@ -74,6 +84,10 @@ enum Thing {
 struct Lantern;
 #[derive(Component)]
 struct Hint;
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> wire::Result<()> {
     let mut args = env::args().skip(1);
     let addr = args.next().ok_or(
@@ -195,55 +209,61 @@ fn main() -> wire::Result<()> {
             }
         }
     });
+    play(Game {
+        birds: Default::default(),
+        residents: Default::default(),
+        id,
+        map,
+        view,
+        tx,
+        rx: Mutex::new(rx),
+        yaw: previous.body.yaw,
+        pitch: previous.pitch,
+        action: Action::None,
+        slot: 0,
+        mode,
+        start: Instant::now(),
+        frames: vec![],
+        duration: env::var("LAB_SECONDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(if observe {
+                316.
+            } else if ramble {
+                306.
+            } else {
+                272.
+            }),
+        photo_tick,
+        last: 0,
+        eye: Vec3::ZERO,
+    })
+}
+
+fn play(game: Game) -> wire::Result<()> {
+    let assets = AssetPlugin {
+        #[cfg(not(target_arch = "wasm32"))]
+        file_path: std::env::current_dir()?
+            .join("client/assets")
+            .to_string_lossy()
+            .into_owned(),
+        #[cfg(target_arch = "wasm32")]
+        meta_check: bevy::asset::AssetMetaCheck::Never,
+        ..default()
+    };
     App::new()
-        .insert_resource(Game {
-            birds: Default::default(),
-            residents: Default::default(),
-            id,
-            map,
-            view,
-            tx,
-            rx: Mutex::new(rx),
-            yaw: previous.body.yaw,
-            pitch: previous.pitch,
-            action: Action::None,
-            slot: 0,
-            mode,
-            start: Instant::now(),
-            frames: vec![],
-            duration: env::var("LAB_SECONDS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(if observe {
-                    316.
-                } else if ramble {
-                    306.
-                } else {
-                    272.
-                }),
-            photo_tick,
-            last: 0,
-            eye: Vec3::ZERO,
-        })
-        .add_plugins(
-            DefaultPlugins
-                .set(AssetPlugin {
-                    file_path: std::env::current_dir()?
-                        .join("client/assets")
-                        .to_string_lossy()
-                        .into_owned(),
-                    ..default()
-                })
-                .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title: "Labyrinth  •  The Saffron Mill".into(),
-                        resolution: (1280, 720).into(),
-                        present_mode: bevy::window::PresentMode::AutoNoVsync,
-                        ..default()
-                    }),
-                    ..default()
-                }),
-        )
+        .insert_resource(game)
+        .add_plugins(DefaultPlugins.set(assets).set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Labyrinth  •  The Saffron Mill".into(),
+                #[cfg(target_arch = "wasm32")]
+                canvas: Some("#game".into()),
+                resolution: (1280, 720).into(),
+                present_mode: bevy::window::PresentMode::AutoNoVsync,
+                ..default()
+            }),
+            ..default()
+        }))
         .insert_resource(ClearColor(Color::srgb_u8(156, 208, 221)))
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(AmbientLight {
@@ -279,7 +299,7 @@ fn at(p: P, y: f32) -> Vec3 {
     v(p.x, y, -p.z)
 }
 fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) {
-    if g.mode.is_empty() {
+    if !cfg!(target_arch = "wasm32") && g.mode.is_empty() {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
@@ -479,6 +499,7 @@ fn pose_figures(
 }
 fn control(
     mut g: ResMut<Game>,
+    #[cfg(target_arch = "wasm32")] mut captured: Local<bool>,
     keys: Res<ButtonInput<KeyCode>>,
     motion: Res<AccumulatedMouseMotion>,
     mut exit: MessageWriter<AppExit>,
@@ -487,6 +508,7 @@ fn control(
     mut rebuild: Local<Option<bevy::ecs::system::SystemId>>,
 ) {
     use KeyCode::*;
+    #[cfg(not(target_arch = "wasm32"))]
     if keys.just_pressed(Escape)
         || env::var_os("LAB_STOP").is_some_and(|f| std::path::Path::new(&f).is_file())
     {
@@ -496,7 +518,10 @@ fn control(
         if g.mode.starts_with("photo") && g.view.tick >= g.photo_tick {
             break;
         }
+        #[cfg(not(target_arch = "wasm32"))]
         let packet = g.rx.lock().unwrap().try_recv();
+        #[cfg(target_arch = "wasm32")]
+        let packet = browser::take_view();
         match packet {
             Ok(u) => {
                 if let Some(map) = u.map {
@@ -524,6 +549,17 @@ fn control(
         g.pitch = pl.pitch;
         return;
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let playing = browser::playing();
+        // The capture click can deliver a full window's worth of mouse motion.
+        let just_locked = playing && !*captured;
+        *captured = playing;
+        if !playing || just_locked {
+            g.action = Action::None;
+            return;
+        }
+    }
     g.yaw += motion.delta.x * 0.0024;
     g.pitch = (g.pitch - motion.delta.y * 0.0024).clamp(-1.48, 1.48);
     let f = forward(g.yaw);
@@ -546,17 +582,19 @@ fn control(
             g.slot = i as u8;
         }
     }
-    if g.tx
-        .try_send(Input {
-            walk,
-            yaw: g.yaw,
-            pitch: g.pitch,
-            action: g.action,
-            slot: g.slot,
-            ..default()
-        })
-        .is_ok()
-    {
+    let input = Input {
+        walk,
+        yaw: g.yaw,
+        pitch: g.pitch,
+        action: g.action,
+        slot: g.slot,
+        ..default()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let sent = g.tx.try_send(input).is_ok();
+    #[cfg(target_arch = "wasm32")]
+    let sent = browser::submit(input);
+    if sent {
         g.action = Action::None
     }
 }
@@ -740,6 +778,10 @@ fn animate(
         text.0 = message;
     }
 }
+#[cfg(target_arch = "wasm32")]
+use browser::report;
+
+#[cfg(not(target_arch = "wasm32"))]
 fn report(
     mut g: ResMut<Game>,
     time: Res<Time<Real>>,

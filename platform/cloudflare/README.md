@@ -1,5 +1,11 @@
 # Labyrinth room adapter
 
+The `labyrinth` Worker serves the Bevy client at `/` using
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/).
+Wrangler uploads the [browser build](../../docs/deployment.md#browser-build)
+with this Worker. A matching static file bypasses the room code. Missing
+files fall through to the handler and get 404. Opening the site uses no seat.
+
 A single public `GET /rooms/<name>/join` WebSocket route accepts the exact
 `LABYRINTH_ROOM` binding. The Worker rejects unknown names before looking
 up a Durable Object. One SQLite object owns this room, its saved expedition
@@ -7,10 +13,11 @@ and one `lite` server. Four reservations include pending upgrades. A full
 room returns 409 and a failed start returns 503. Retry a cold start with
 backoff. Binary messages from the client are capped at 256 bytes.
 
-Rust handles Hello, tickets, player slots, idle sockets and every tick. A
-room name is public. Anyone who knows it can try to join or keep the room
-active. Treat return tickets as credentials and keep message bodies out of
-logs. Changing the room name selects different persistent data.
+Rust handles Hello, tickets, player slots, idle sockets and every tick.
+Keep invitation URLs and room names private. Anyone who knows the name can
+try to join or keep the room active. Treat return tickets as credentials
+and keep message bodies out of logs. Changing the room name selects
+different persistent data.
 
 The [Durable Object scheduling policy](https://developers.cloudflare.com/containers/guides/migrate-to-durable-object-scheduling-policy/)
 requires enforcing the instance limit in code. The only public lookup uses
@@ -55,11 +62,12 @@ return after container shutdown when deploying.
 Use an existing D1 database. Supply its UUID in `LABYRINTH_D1_ID` and one
 name matching `[a-z0-9_-]{1,32}` in `LABYRINTH_ROOM`. Optional
 `LABYRINTH_WORKER_NAME` and `LABYRINTH_D1_NAME` default to
-`labyrinth-rooms` and `labyrinth-trophies`. Keep the same environment
+`labyrinth` and `labyrinth-trophies`. Keep the same environment
 through the release. Generated configuration is ignored, enables the
 Worker's public workers.dev endpoint and disables preview URLs.
 
 ```sh
+python3 ../../tools/web.py
 npm run dry-run
 ```
 
@@ -68,9 +76,19 @@ with Wrangler locally. Run `npm run config` to generate configuration alone.
 Only a release owner with publication approval should run the remote steps.
 
 ```sh
+LABYRINTH_CUSTOM_DOMAIN=labyrinth.chrisvouga.dev node domain.mjs
 ./node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
 npm run deploy
 ```
+
+The public page and the private room share the `labyrinth` Worker. Check the
+existing [domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)
+before deploying. Use the [Worker edit API](https://developers.cloudflare.com/api/workers/methods/edit/)
+to rename by immutable ID. Keep the existing Container application name
+`labyrinth-rooms-room` pinned. Wrangler derives it from the Worker name if
+omitted and rejects an application name that differs from the saved Room.
+Use `labyrinth.chrisvouga.dev` for invitations so that future Worker renames
+do not change the client’s ticket location.
 
 ## Private storage
 

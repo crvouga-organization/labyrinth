@@ -72,9 +72,9 @@ GitHub's **Offline content** workflow fans out across domains on manual
 dispatch or the weekly audit. Each runner checks its result against the
 committed bank. One job reassembles and checks the downloadable ZIP and
 digest. Keep artifacts local to the team until publication is authorized.
-Ordinary PRs check receipts, fixtures and the runtime reader without running
-the generators. The nightly authority sweep and native platform matrix are
-separate. See [deployment access](deployment.md) for the hosted authority.
+Ordinary PRs check receipts and fixtures without running the generators.
+The nightly **Expedition** workflow tests the runtime reader, authority and
+native clients. See [deployment access](deployment.md) for the hosted authority.
 
 ## Shared ground
 
