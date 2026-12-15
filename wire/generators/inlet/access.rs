@@ -44,12 +44,15 @@ pub(super) fn contains(origin: P, q: P, margin: f32) -> bool {
 pub(super) struct Walk {
     edges: Vec<Vec<(usize, u32)>>,
     wide: Vec<bool>,
+    inland: Vec<bool>,
+    usable: Vec<u32>,
+    pub fresh: Vec<f32>,
 }
 
-pub(super) struct Cost(Vec<u32>);
+pub(super) struct Cost(Vec<u32>, usize);
 impl Cost {
     pub fn to(&self, q: P) -> f32 {
-        let d = self.0[node(q)];
+        let d = self.0[node(q) - self.1];
         if d == u32::MAX {
             f32::INFINITY
         } else {
@@ -59,12 +62,12 @@ impl Cost {
 }
 
 impl Walk {
-    pub fn survey(land: &Land) -> Self {
+    pub fn survey(land: &Land, reserve: &reserve::Reserve) -> Self {
         let open: Vec<_> = (0..CELLS).map(|i| dry(land, point(i), 0.16)).collect();
         // A two-metre lattice point and its entire one-cell halo sit on
         // the same gentle dry ground. This conservative 4 m corridor
         // admits the downstream 2.68 m swept load with clearance to spare.
-        let wide = (0..CELLS)
+        let wide: Vec<_> = (0..CELLS)
             .map(|i| open[i] && land.grade(i) <= 0.34 && neighbors(i).all(|j| open[j]))
             .collect();
         let mut edges = vec![Vec::new(); CELLS];
@@ -95,14 +98,70 @@ impl Walk {
                 edges[j].push((i, cost));
             }
         }
-        Self { edges, wide }
+        // Flood from actual upstream approaches, independent of the
+        // provisional chart origin. After a town wins, check again from
+        // its door with every other way through the town closed.
+        let starts = reserve.choices.iter().map(|r| node(r.gate)).collect();
+        let inland = exterior::carry(land, starts, &open)
+            .into_iter()
+            .map(|d| d != u32::MAX)
+            .collect();
+        // An integral image in square metres lets the fine survey choose
+        // which side of a bend can actually accommodate substantial growth.
+        let mut usable = vec![0u32; CELLS];
+        for i in 0..CELLS {
+            let c = land.cells[i];
+            if wide[i] && c.h > SEA + 0.8 && c.soil.flood <= 0.25 && land.grade(i) < 0.23 {
+                usable[i] = (STEP * STEP) as u32;
+            }
+            if i % WIDTH > 0 {
+                usable[i] += usable[i - 1];
+            }
+        }
+        for i in WIDTH..CELLS {
+            usable[i] += usable[i - WIDTH];
+        }
+        let mut fresh = vec![f32::INFINITY; CELLS];
+        for r in land
+            .rivers
+            .iter()
+            .flatten()
+            .filter(|s| s.level > SEA + 0.94)
+        {
+            for i in around(node(r.at), 8) {
+                fresh[i] = fresh[i].min(point(i).dist(r.at));
+            }
+        }
+        Self {
+            edges,
+            wide,
+            inland,
+            usable,
+            fresh,
+        }
+    }
+
+    pub fn usable(&self, origin: P) -> f32 {
+        let a = node(origin - HALF + p(2., 2.));
+        let b = node(origin + HALF - p(4., 4.));
+        (self.usable[a] + self.usable[b]
+            - self.usable[a / WIDTH * WIDTH + b % WIDTH]
+            - self.usable[b / WIDTH * WIDTH + a % WIDTH]) as f32
+    }
+
+    pub fn inland(&self, q: P) -> bool {
+        inside(q) && self.inland[node(q)]
     }
 
     pub fn loaded(&self, q: P, origin: P) -> Vec<bool> {
+        self.reach(q, Some(origin))
+    }
+
+    pub fn reach(&self, q: P, bounds: Option<P>) -> Vec<bool> {
         let mut seen = vec![false; CELLS];
         let mut pending = vec![node(q)];
         while let Some(i) = pending.pop() {
-            if seen[i] || !self.wide[i] || !contains(origin, point(i), 2.) {
+            if seen[i] || !self.wide[i] || bounds.is_some_and(|o| !contains(o, point(i), 2.)) {
                 continue;
             }
             seen[i] = true;
@@ -116,14 +175,16 @@ impl Walk {
     }
 
     pub fn cost(&self, from: P, bounds: Option<P>, bridge: Option<[P; 2]>) -> Cost {
-        let mut cost = vec![u32::MAX; CELLS];
+        let first = bounds.map_or(0, |o| node(o - HALF));
+        let end = bounds.map_or(CELLS, |o| node(o + HALF) + 1);
+        let mut cost = vec![u32::MAX; end - first];
         let mut queue = BinaryHeap::new();
         let start = node(from);
-        cost[start] = 0;
+        cost[start - first] = 0;
         queue.push(Reverse((0, start)));
         let span = bridge.map(|[a, b]| (node(a), node(b), (a.dist(b) * 100.) as u32));
         while let Some(Reverse((d, i))) = queue.pop() {
-            if d != cost[i] {
+            if d != cost[i - first] {
                 continue;
             }
             let mut visit = |j, weight| {
@@ -131,8 +192,11 @@ impl Walk {
                     return;
                 }
                 let next = d + weight;
-                if next < cost[j] {
-                    cost[j] = next;
+                if bounds.is_none() && next > 20_000 {
+                    return;
+                }
+                if next < cost[j - first] {
+                    cost[j - first] = next;
                     queue.push(Reverse((next, j)));
                 }
             };
@@ -148,7 +212,7 @@ impl Walk {
                 }
             }
         }
-        Cost(cost)
+        Cost(cost, first)
     }
 }
 

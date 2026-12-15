@@ -15,8 +15,9 @@ pub(super) fn check(addr: &str) -> Result<()> {
     let _ = crate::paint::glazes();
     let _ = crate::skerries::load();
     let _ = crate::bower::load();
-    let _ = wire::regrowth::all(0);
+    let _ = wire::regrowth::all(peer.map.seed);
     let _ = crate::hamlet::bank()?;
+    let _ = crate::hamlet::build(peer.map.seed)?;
     let here = peer.view.players[peer.id].body.pos;
     if !wire::region::height(peer.map.seed, here.x, here.z).is_finite() {
         return Err("missing ground survey".into());

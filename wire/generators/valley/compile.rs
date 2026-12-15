@@ -6,7 +6,7 @@ use wire::{
     P, harbor, p,
     region::{self, strata::Formation},
     stream,
-    valley::{PAGES, grid::*},
+    valley::grid::*,
 };
 
 type Plan = [u8; BAYS];
@@ -16,14 +16,9 @@ fn height(page: u64, q: P) -> f32 {
     region::height(page, q.x, q.z)
 }
 
-/// A retaining course separates the lower catchment from the upper
-/// reservoirs. Follow the strike of the bed outside the level court.
+/// The watershed cut was chosen before the settlement was built.
 fn upper(f: Formation, q: P) -> bool {
-    let a = f.lock().gate.center;
-    let x = q.x - a.x;
-    let t = ((x.abs() - 16.) / 42.).clamp(0., 1.);
-    let bend = (x * 0.058 + f.heading * 6.).sin() * 13. + x * f.heading * 0.51;
-    q.z > a.z + t * bend.clamp(-22., 22.)
+    f.upper[index(q).unwrap()] != 0
 }
 fn court(f: Formation, q: P) -> bool {
     let r = q - f.lock().gate.center;
@@ -31,49 +26,23 @@ fn court(f: Formation, q: P) -> bool {
 }
 fn address(seed: u64, f: Formation, i: usize) -> bool {
     let q = centre(i);
-    if inside_yard(q) {
+    if inside_yard(q) || f.zones[i] == 0 {
         return false;
     }
-    if court(f, q) || q == f.lock().gate.center + p(0., 4.) {
-        return true;
-    }
-    let lateral = q.x - f.gate.center.x;
-    let margin = ((lateral.abs() - SPAN) / 54.).clamp(0., 1.);
-    let phase = ((stream(seed, 0x11a) >> 40) as f32 / 16_777_216.) * std::f32::consts::TAU;
-    let bend = (phase + q.z * 0.035).sin();
-    let flank = q.x - f.shoulder * (q.z * 0.13 + 12. * bend + f.heading * 39.);
-    // The walls run out along the harder beds. Short promontories reach
-    // down the dipping face. Channels eat farther into the lee side.
-    let wing = (flank * f.shoulder / f.width).clamp(-1., 1.);
-    let crest = (0.032 * lateral + phase + wing).sin();
-    let lobe = ((q.z + 16.) / 148.).powi(2);
-    let edge =
-        f.width * (1. - 0.34 * lobe + wing * 0.12) + 19. * bend + 8. * (0.12 * q.z + phase).cos();
-    let drainage = (lateral * 0.049 + 0.73 * phase + wing * 1.75).cos();
-    let shelf = f.heading * lateral * 0.52
-        + 32. * crest
-        + 19. * drainage
-        + 15. * (lateral * 0.081 + phase).cos();
-    // Leave enough bed immediately below the divide for circulation.
-    // Erosion can cut deep lobes in this shore, never sever the apron.
-    let bed = f.lock().gate.center;
-    let toes = ((q.x - bed.x).abs() - (f.gate.center.x - bed.x).abs()).max(0.);
-    let low =
-        (f.gate.center.z + margin * (shelf + 0.18 * lateral.abs())).min(bed.z - 24. + toes * 0.67);
-    let high = 110. - 0.21 * q.x.abs() + 25. * crest + 19. * wing + 14. * drainage;
-    if lateral.abs() < 54. && q.z < f.gate.center.z && (q.x - f.path(q.z)).abs() < 10. {
+    // Expose the foot of the portal. No authored path to the harbor.
+    // The cut is never wider than required for turning the crate.
+    let (along, side) = f.gate.offset(q);
+    if (-f.recess..0.).contains(&along) && side < 12. {
         return false;
     }
-    if q.x.abs() > 186.
-        && (wire::haven::site(seed).pond.dist(q) < 49.
-            || wire::haven::site(seed).forest.dist(q) < 83.)
-    {
-        return false;
-    }
-    (flank.abs() <= edge || lateral.abs() < 20. && q.z <= f.gate.center.z + 16.)
-        && q.z >= low
-        && q.z < high
-        && height(seed, q) > harbor::SEA + 1.
+    let town = q - wire::inlet::site(seed).origin;
+    assert!(
+        (town.x.abs() - wire::inlet::HALF.x - 4.)
+            .max(0.)
+            .hypot((town.z.abs() - wire::inlet::HALF.z - 4.).max(0.))
+            >= 89.999
+    );
+    height(seed, q) > harbor::SEA + 0.30
 }
 
 fn slope(seed: u64, a: P, b: P) -> bool {
@@ -101,7 +70,7 @@ fn carve(cells: &mut Plan, i: usize, d: usize) {
 }
 
 fn grow(page: u64, f: Formation) -> Plan {
-    let first = index(f.gate.center + p(0., 4.)).unwrap();
+    let first = index(f.gate.along(SPAN * 0.5)).unwrap();
     let intake = index(p(0., region::WALL_START - 4.)).unwrap();
     let mut graph = [0_u8; BAYS];
     let mut cells = [0_u8; BAYS];
@@ -197,10 +166,17 @@ fn courses(
     let gate = f.gate;
     let landing = p(0., region::WALL_START);
     for (i, &open) in cells.iter().enumerate() {
-        if open == 0 {
+        // Erosion sometimes removes every buildable bay on one side of
+        // the central court. Its exposed foundation still has a wall.
+        // A steep bank, thicket or empty future district is never a seal.
+        let yard = inside_yard(centre(i));
+        if open == 0 && !yard {
             continue;
         }
         for (d, (dx, dz)) in EDGES.into_iter().enumerate() {
+            if yard && step(i, d).is_some_and(|n| cells[n] != 0 || inside_yard(centre(n))) {
+                continue;
+            }
             let neighbour = step(i, d).filter(|&n| cells[n] != 0);
             if neighbour.is_some_and(|j| j < i) {
                 continue;
@@ -218,7 +194,9 @@ fn courses(
             let cut = cross == landing;
             let wicket = escapes.iter().any(|w| w.center == cross);
             let noise = stream(page, 4193 + 4 * i as u64 + d as u64);
-            let bed = (0.05 * cross.x + 0.031 * cross.z + page as f32).sin();
+            let phase =
+                (stream(page, 0x6265_6473) >> 40) as f32 * (std::f32::consts::TAU / 16777216.);
+            let bed = (0.05 * cross.x + 0.031 * cross.z + phase).sin();
             let outer = neighbour.is_none();
             let thick = if wicket {
                 wire::valley::wicket::JAMB
@@ -306,7 +284,13 @@ fn page(seed: u64) -> Vec<u8> {
         "undersized or over-budget works for page {seed}"
     );
     data.extend((blocks.len() as i16).to_le_bytes());
-    for v in [f.gate.center.x, f.gate.center.z, f.gate.base, f.divide] {
+    for v in [
+        f.gate.center.x,
+        f.gate.center.z,
+        f.gate.outward.x,
+        f.gate.outward.z,
+        f.gate.base,
+    ] {
         data.extend(word(v).to_le_bytes());
     }
     let main = f.lock().gate;
@@ -336,8 +320,8 @@ fn page(seed: u64) -> Vec<u8> {
 }
 pub fn build() {
     let mut bytes = FORMAT.to_vec();
-    for page_id in 0..PAGES {
-        bytes.extend(page(page_id as u64));
+    for &page_id in wire::worlds::installed() {
+        bytes.extend(page(page_id));
     }
     bytes.extend(blake3::hash(&bytes).as_bytes());
     std::fs::write(std::env::args().nth(1).unwrap(), bytes).unwrap();
@@ -346,7 +330,7 @@ pub fn build() {
 #[test]
 fn replay_produces_the_same_bays_across_the_full_bank() {
     let mut distinct = std::collections::BTreeSet::new();
-    for id in 0..PAGES as u64 {
+    for &id in wire::worlds::installed() {
         let a = page(id);
         assert_eq!(a, page(id));
         assert!(distinct.insert(a));

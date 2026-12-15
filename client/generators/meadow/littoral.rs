@@ -3,6 +3,12 @@
 use lab_paint::tint;
 use wire::{harbor::SEA, region};
 
+/// Live soil fraction in the final fine survey. Steep or wave-scoured
+/// ground reveals the underlying slate both in pigment and in plant cover.
+pub fn turf(slope: f32, tide: f32) -> f32 {
+    (1. - slope * 1.44).clamp(0., 1.) * (1. - tide)
+}
+
 fn mix(a: u32, b: u32, t: f32) -> u32 {
     let t = t.clamp(0., 1.);
     let ch = |i: u32| {

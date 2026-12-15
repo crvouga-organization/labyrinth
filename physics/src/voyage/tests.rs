@@ -24,6 +24,41 @@ fn drop_at(world: &mut World, q: P, bottom: f32) {
 }
 
 #[test]
+fn exposed_round_shaft_supports_real_cargo_at_the_surveyed_height() {
+    for &seed in worlds::installed() {
+        let mut world = port(seed);
+        let shaft = wire::port::shaft(seed);
+        let (id, shape) = world
+            .shapes
+            .iter()
+            .find(|(_, shape)| {
+                let t = shape.translation();
+                shape.parent().is_none()
+                    && shape.shape().as_cylinder().is_some()
+                    && p(t.x, t.z) == shaft.center
+            })
+            .expect("round mill spindle");
+        let size = shape.compute_aabb().half_extents();
+        assert!((size.x - shaft.half.x).abs() < 0.0001 && (size.z - shaft.half.z).abs() < 0.0001);
+        assert!(!shaft.contains(terrain::door(seed, terrain::MILL), RADIUS));
+        drop_at(&mut world, shaft.center, shaft.top + 0.075);
+        let hull = world.bodies[world.voyage.relic].colliders()[0];
+        let caught = (0..HZ).any(|_| {
+            world.guide_cargo(None);
+            world.step(36., 46);
+            world.narrow.contact_pair(hull, id).is_some_and(|pair| {
+                pair.has_any_active_contact && pair.total_impulse_magnitude() > 0.
+            })
+        });
+        let gap = (world.cargo().y - shaft.top).abs();
+        assert!(
+            caught && gap < 0.03,
+            "spindle contact world {seed}, gap {gap}"
+        );
+    }
+}
+
+#[test]
 fn walking_and_unloaded_cargo_stay_dry_over_a_live_channel() {
     for &seed in worlds::installed() {
         let b = terrain::town::bridge(seed);

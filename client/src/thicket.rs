@@ -34,7 +34,7 @@ fn hanging(b: &mut Paint, d: &mut Dice, from: Vec3, length: f32) {
     }
 }
 
-fn root(b: &mut Paint, d: &mut Dice, a: Vec3, via: Vec3, end: Vec3, r: f32) {
+fn root(sill: f32, b: &mut Paint, d: &mut Dice, a: Vec3, via: Vec3, end: Vec3, r: f32) {
     let mut prev = a;
     for j in 1..=9 {
         let t = j as f32 / 9.;
@@ -57,7 +57,7 @@ fn root(b: &mut Paint, d: &mut Dice, a: Vec3, via: Vec3, end: Vec3, r: f32) {
             OLD,
             4,
         );
-        if j % 3 == 1 && q.y > wire::WORKS_BED + 5. {
+        if j % 3 == 1 && q.y > sill + 5. {
             let l = d.between(0.37, 2.6);
             hanging(b, d, q, l);
         }
@@ -68,13 +68,14 @@ fn root(b: &mut Paint, d: &mut Dice, a: Vec3, via: Vec3, end: Vec3, r: f32) {
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 7471));
+    let sill = wire::works_bed(m.seed);
     let side = m.bend.signum();
-    let bare = v(-side * 1.21, height(16.43) - 0.07, 16.43);
+    let bare = v(-side * 1.21, height(m.seed, 16.43) - 0.07, 16.43);
     // Layer broken, dark slate fins into the wall behind the strangler.
     for i in -4..=5 {
         let x = i as f32 * 0.44;
         let fin = 8.7;
-        let a = v(x, height(16.55) - 0.06 + fin * 0.5, 16.55);
+        let a = v(x, height(m.seed, 16.55) - 0.06 + fin * 0.5, 16.55);
         b.block(
             a,
             v(0.426, fin, d.between(0.11, 0.28)),
@@ -85,6 +86,7 @@ pub(super) fn build(m: &Layout) -> Paint {
         let t = i as f32 * 0.1;
         let q = bare + v(side * (t - 0.5) * 1.45, -0.17, -0.03);
         root(
+            sill,
             &mut b,
             &mut d,
             q,
@@ -96,8 +98,9 @@ pub(super) fn build(m: &Layout) -> Paint {
     for j in 0..6 {
         let z = 9.8 + j as f32 * 1.2;
         let dir = if j % 2 == 0 { 1. } else { -1. };
-        let p = v(dir * 1.97, 4.27 + height(z), z);
+        let p = v(dir * 1.97, 4.27 + height(m.seed, z), z);
         root(
+            sill,
             &mut b,
             &mut d,
             p,
@@ -115,13 +118,13 @@ pub(super) fn build(m: &Layout) -> Paint {
         let x = d.between(-2., m.bend.abs() + 1.96) * side;
         let y = d.between(6.4, 8.1);
         let l = d.between(1.6, 4.72);
-        let hook = v(x, wire::WORKS_BED + y, 15.73 + j as f32 * 0.013);
+        let hook = v(x, sill + y, 15.73 + j as f32 * 0.013);
         hanging(&mut b, &mut d, hook, l);
     }
     for _ in 0..80 {
         let z = d.between(8.1, 15.7);
         let dir = if d.r() < 0.5 { 1. } else { -1. };
-        let q = v(dir * d.between(1.52, 1.94), height(z) - 0.02, z);
+        let q = v(dir * d.between(1.52, 1.94), height(m.seed, z) - 0.02, z);
         if dir == side && z > 12.3 {
             continue;
         }
@@ -154,13 +157,13 @@ pub(super) fn build(m: &Layout) -> Paint {
                 continue;
             }
             let reach = debris.between(0.38, 1.35);
-            let mut old = v(s * 1.98, height(z) + 0.16, z);
+            let mut old = v(s * 1.98, height(m.seed, z) + 0.16, z);
             for j in 1..=7 {
                 let t = j as f32 / 7.;
                 let mut a = old;
                 a.x = s * (1.98 - reach * t);
                 a.z += debris.between(-0.13, 0.18);
-                a.y = height(a.z) + 0.022 + 0.042 * (t * 7. + i as f32).sin().abs();
+                a.y = height(m.seed, a.z) + 0.022 + 0.042 * (t * 7. + i as f32).sin().abs();
                 let radius = 0.067 * (1. - t) + 0.012;
                 b.spar(old, a, radius + 0.017, radius, BARK, 6);
                 old = a;
@@ -172,11 +175,11 @@ pub(super) fn build(m: &Layout) -> Paint {
             if s == side && z > 12.3 && debris.r() < 0.81 {
                 continue;
             }
-            let a = v(x, height(z) + debris.between(0.009, 0.02), z);
+            let a = v(x, height(m.seed, z) + debris.between(0.009, 0.02), z);
             let angle = debris.r() * std::f32::consts::TAU;
             let along = v(angle.cos(), 0., angle.sin()) * debris.between(0.061, 0.21);
             let across = along.cross(Y) * 0.23;
-            let on_floor = |q: Vec3| a + q + Y * (height(z + q.z) - height(z));
+            let on_floor = |q: Vec3| a + q + Y * (height(m.seed, z + q.z) - height(m.seed, z));
             let tip = on_floor(along) + Y * debris.between(0., 0.046);
             let mid = on_floor(along * 0.43);
             let color = debris.pick(&[0x59623d, 0x9d7243, 0x784739, 0x585434, 0xa47c41]);

@@ -48,7 +48,7 @@ impl Mind {
     pub(super) fn next_goal(&mut self, r: Resident, scene: &Scene<'_>) -> usize {
         let v = scene.view;
         let id = r.id as usize;
-        let trade = Trade::for_id(id);
+        let trade = Trade::at(scene.streets, id);
         let home = HOMES + id;
         if self.trip == Some(haul::Trip::Leaving) {
             return SILL;
@@ -106,7 +106,7 @@ impl Mind {
         scene: &Scene<'_>,
     ) {
         let v = scene.view;
-        let trade = Trade::for_id(r.id as usize);
+        let trade = Trade::at(scene.streets, r.id as usize);
         let from = r.body.pos;
         let facing = forward(r.body.yaw);
         for (i, pl) in v.players.iter().enumerate() {

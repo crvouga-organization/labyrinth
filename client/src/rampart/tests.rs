@@ -7,7 +7,7 @@ fn world([x, y, z]: [f32; 3]) -> Vec3 {
 
 #[test]
 fn each_moving_relief_fits_the_physical_slab() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         for (i, g) in valley::gates(seed).iter().enumerate() {
             let (x, z) = axes(g);
             let b = door(i, g);
@@ -49,7 +49,7 @@ fn clear(b: &Paint, gate: &Portal) {
 
 #[test]
 fn both_frames_leave_the_passage_and_complete_sweep_clear() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let walls = valley::walls(seed);
         for (i, g) in valley::gates(seed).iter().enumerate() {
             for detail in [true, false] {
@@ -193,7 +193,7 @@ fn one_pair_per_occupied_tile() {
 #[test]
 #[ignore = "extended survey of every placement and both meshes"]
 fn every_surveyed_block() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         check_batches(seed);
         for r in valley::walls(seed) {
             check_fit(seed, r);

@@ -156,13 +156,13 @@ fn a_distant_pass_can_be_the_only_dry_crossing() {
 #[test]
 #[ignore = "extended all-page survey and byte replay, run optimized"]
 fn every_trade_cycle_on_the_release_replays() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let land = Island::new(seed);
         let network = plan(&land).unwrap_or_else(|| panic!("disconnected page {seed}"));
         assert_eq!(network.road.first().unwrap(), &inlet::site(seed).exit);
         assert_eq!(
             network.road.last().unwrap(),
-            &(valley::gates(seed)[0].center - p(0., 3.))
+            &(valley::gates(seed)[0].along(-3.))
         );
         for path in marks(&land, &network) {
             let points: Vec<_> = path.iter().rev().map(|x| x.0).collect();
@@ -171,10 +171,10 @@ fn every_trade_cycle_on_the_release_replays() {
                 "return blocked on page {seed}"
             );
         }
-        let alias = Island::new(seed + valley::PAGES as u64);
+        let replay = Island::new(seed);
         assert_eq!(
             encode(&land, &network),
-            encode(&alias, &plan(&alias).unwrap()),
+            encode(&replay, &plan(&replay).unwrap()),
             "page {seed}"
         );
     }

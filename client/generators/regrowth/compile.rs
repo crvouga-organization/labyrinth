@@ -12,6 +12,11 @@ use wire::{
 
 use lab_paint::bower;
 mod fit;
+#[path = "../meadow/littoral.rs"]
+#[allow(dead_code)]
+mod littoral;
+#[path = "../meadow/yards.rs"]
+mod yards;
 use fit::*;
 use lab_paint::skerries;
 
@@ -61,11 +66,12 @@ fn bake() -> Vec<u8> {
     let mut bank = regrowth::MAGIC.to_vec();
     write_meshes(&mut bank, &stones);
     let mut body = Vec::new();
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let mut bins = vec![Vec::new(); regrowth::CELLS];
         let mut totals = [0; regrowth::FORMS];
         let mut restored = 0;
         let survey = Survey::grow(seed, &plants, &stones);
+        let mut bank_plants = 0;
         for root in survey {
             let tile = region::key(root.pos);
             let address = regrowth::address(tile).expect("outside island survey");
@@ -73,11 +79,16 @@ fn bake() -> Vec<u8> {
             if root.model == TREE && valley::works(seed, root.pos) {
                 restored += 1;
             }
+            if wire::terrain::town::inside(seed, root.pos) {
+                assert!(matches!(root.model, SHRUB | FERN));
+                bank_plants += 1;
+            }
             bins[address].push(root);
         }
         let n: usize = totals.iter().sum();
+        assert!(bank_plants <= 32, "riparian plant cap exceeded on {seed}");
         println!(
-            "page {seed} candidates retained {n} by form {totals:?} including {restored} intramural trees"
+            "page {seed} candidates retained {n} by form {totals:?} including {restored} intramural trees and {bank_plants} port bank plants"
         );
         assert!(totals.iter().all(|&n| n > 0) && n < 5100);
         for bin in bins {

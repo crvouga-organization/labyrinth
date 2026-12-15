@@ -5,12 +5,15 @@ fn main() -> wire::Result<()> {
     let seed = a.next().unwrap_or_else(|| "7".into()).parse()?;
     let save = a.next().filter(|s| s != "-").map(PathBuf::from);
     let metrics = a.next().map(PathBuf::from);
+    if env::var_os("LABYRINTH_STORE").is_none() && save.is_none() {
+        wire::worlds::try_slot(seed)?;
+    }
     let room = match (env::var_os("LABYRINTH_STORE"), save, a.next().as_deref()) {
         (Some(url), None, None) => {
             let mut bytes = [0; 8];
             getrandom::fill(&mut bytes).map_err(|_| "cannot choose a room seed")?;
             server::Room::hosted(
-                u64::from_le_bytes(bytes),
+                wire::worlds::choose(u64::from_le_bytes(bytes)),
                 url.to_str().ok_or("invalid private store URL")?,
             )?
         }

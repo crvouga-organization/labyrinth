@@ -61,6 +61,6 @@ fn lowering_a_load_down_a_step_is_continuous() {
             }
         }
     }
-    assert!(count > 0,"no legal pier-to-shore step was exercised");
+    assert!(count > 0, "no legal pier-to-shore step was exercised");
     println!("{count} pier samples, maximum vertical hip velocity {peak} m/s");
 }

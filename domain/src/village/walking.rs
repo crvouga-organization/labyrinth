@@ -6,7 +6,7 @@ use super::*;
 // A 53 cm footprint matches the clearance of the street survey. Leave a
 // little room for elbows, more for a laden basket swinging beside the hip.
 const RADIUS: f32 = 0.265;
-const SPACE: f32 = 2. * RADIUS + 0.06;
+pub(super) const SPACE: f32 = 2. * RADIUS + 0.06;
 
 fn neighbours<'a>(
     person: Resident,
@@ -95,7 +95,7 @@ impl Mind {
         arrival: f32,
     ) {
         let here = person.body.pos;
-        let trade = Trade::for_id(person.id as usize);
+        let trade = Trade::at(scene.streets, person.id as usize);
         let heading = (toward - here).unit();
         let mut steer = heading;
         let mut speed = 1.0_f32;

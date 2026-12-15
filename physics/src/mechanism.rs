@@ -14,7 +14,12 @@ pub(super) const IMBALANCE_KG: f32 = GATE_KG - COUNTERWEIGHT_KG;
 const HALF_HEIGHT: f32 = 1.8;
 const TRAVEL: f32 = 3.5;
 
+fn closed_gate(seed: u64) -> Vector<f32> {
+    vector![0., height(seed, GATE) + HALF_HEIGHT, GATE]
+}
+
 pub(super) fn install(
+    seed: u64,
     bodies: &mut RigidBodySet,
     shapes: &mut ColliderSet,
     joints: &mut ImpulseJointSet,
@@ -24,7 +29,7 @@ pub(super) fn install(
         shapes,
         joints,
         Shutter {
-            seat: vector![0., height(GATE) + HALF_HEIGHT, GATE],
+            seat: closed_gate(seed),
             // Leave 1 cm of clearance at each jamb of the 3.6 m opening.
             half: vector![1.79, HALF_HEIGHT, 0.19],
             travel: TRAVEL,
@@ -128,8 +133,15 @@ impl World {
     /// View.gate is bottom clearance / 3.5 m. Render and sound can follow
     /// the actual displacement, including reversals and stalls at obstacles.
     pub(super) fn opening(&self) -> f32 {
-        let y = self.bodies[self.gate].translation().y - (height(GATE) + HALF_HEIGHT);
-        (y / TRAVEL).clamp(0., 1.)
+        let seat = closed_gate(self.land.seed).y;
+        let y = self.bodies[self.gate].translation().y;
+        // Compare in the body's coordinates first. At some elevations
+        // (seat + TRAVEL) - seat rounds just short of the upper stop.
+        if y >= seat + TRAVEL {
+            1.
+        } else {
+            ((y - seat) / TRAVEL).clamp(0., 1.)
+        }
     }
 
     pub fn legacy_gate(&self) -> bool {
@@ -144,8 +156,8 @@ impl World {
         } else {
             TRAVEL * fraction.clamp(0., 1.)
         };
-        self.bodies[self.gate]
-            .set_translation(vector![0., height(GATE) + HALF_HEIGHT + lift, GATE], true);
+        let center = closed_gate(self.land.seed) + Vector::y() * lift;
+        self.bodies[self.gate].set_translation(center, true);
         if latched {
             self.catch_pawl();
         }
@@ -206,7 +218,8 @@ mod tests {
         };
         let low = terrain::NORTH - 1.;
         let high = RAMP_END + 2.;
-        let grade = (height(RAMP_END) - height(RAMP_START)) / (RAMP_END - RAMP_START);
+        let grade =
+            (height(map.seed, RAMP_END) - height(map.seed, RAMP_START)) / (RAMP_END - RAMP_START);
         for id in [0, crate::WEIGHT] {
             let mut world = World::new(&map, 0., 58.);
             world.place(id, p(0., low), true);
@@ -250,12 +263,12 @@ mod tests {
         };
         let mut world = World::new(&map, left_kg, right_kg);
         let top = world.shapes[world.plate].compute_aabb().maxs.y;
-        assert!((top - height(map.plate.z) - 0.012).abs() < 0.0001);
+        assert!((top - height(map.seed, map.plate.z) - 0.012).abs() < 0.0001);
         let mut partial = 0.;
         for tick in 1..=4 * HZ {
             let (load, opening) = world.step(36., 46);
             let pos = world.bodies[world.gate].translation();
-            let rise = pos.y - (height(GATE) + HALF_HEIGHT);
+            let rise = pos.y - (height(map.seed, GATE) + HALF_HEIGHT);
             assert!(pos.x.abs() < 0.001 && (pos.z - GATE).abs() < 0.001);
             assert!((-0.001..=TRAVEL + 0.001).contains(&rise));
             assert!((opening * TRAVEL - rise).abs() < 0.001);

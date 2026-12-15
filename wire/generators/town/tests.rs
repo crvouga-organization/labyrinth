@@ -7,20 +7,28 @@ fn bytes(plan: &Plan, seed: u64) -> Vec<u8> {
 }
 
 #[test]
-fn replay_the_same_island_then_change_only_fishing_demand() {
+fn replay_the_same_island_then_change_only_the_export_price() {
     let seed = 7;
-    let site = inlet::site(seed);
-    let fleet = settle::boats(seed);
-    let first = settle::grow(seed, site, fleet);
+    let first = build_page(seed);
     verify::Batch::default().check(seed, &first);
-    let replay = settle::grow(seed, site, fleet);
+    let replay = build_page(seed);
     assert_eq!(
         blake3::hash(&bytes(&first, seed)),
         blake3::hash(&bytes(&replay, seed))
     );
 
-    let boats = if fleet > 5 { fleet - 2 } else { fleet + 2 };
-    let changed = settle::grow(seed, site, boats);
+    assert_eq!(first.early.height, replay.early.height);
+    assert_eq!(first.early.wear, replay.early.wear);
+    assert_eq!(first.early.history, replay.early.history);
+    assert!(first.early.lots.len() < first.lots.len());
+    assert!(
+        first
+            .history
+            .generations
+            .iter()
+            .any(|g| g.births > 0 && g.deaths > 0)
+    );
+    let changed = settle::grow(seed, seed, study::CHANGED_PRICE);
     verify::Batch::default().check(seed, &changed);
     assert_eq!(first.land.natural, changed.land.natural);
     assert_eq!(first.land.river, changed.land.river);
@@ -48,11 +56,13 @@ fn replay_the_same_island_then_change_only_fishing_demand() {
         .filter(|(a, b)| a != b)
         .count();
     println!(
-        "same natural site, {fleet} → {boats} boats, {} → {} fishing households, {moved} changed or lost claims, {different} changed tread samples",
+        "same natural site, changed selling price, {} → {} fishing households, {moved} changed or lost claims, {different} changed tread samples",
         fish(&first),
         fish(&changed)
     );
-    assert_ne!(fish(&first), fish(&changed));
+    assert_ne!(first.history.generations, changed.history.generations);
+    let sold = |p: &Plan| p.history.generations.iter().map(|g| g.exports).sum::<u16>();
+    assert!(sold(&first) > sold(&changed));
     assert!(moved > 0 && different > 100);
     assert_ne!(first.land.height, changed.land.height);
 }
@@ -108,25 +118,67 @@ fn heavier_use_broadens_an_existing_path() {
     assert!(path.iter().all(|&i| quiet[i] < busy[i]));
     let width = |v: &[u8]| v.iter().filter(|&&x| x >= 64).count();
     assert!(width(&busy) > width(&quiet));
+    for _ in 0..4 {
+        streets.age();
+    }
+    let disused = streets.wear(&land);
+    assert!(
+        path.iter()
+            .all(|&i| disused[i] >= 64 && disused[i] < busy[i])
+    );
+    assert!(width(&disused) < width(&busy));
+}
+
+#[test]
+fn zero_padding_is_legacy_and_new_history_must_fit_and_balance() {
+    let seed = 0;
+    let plan = build_page(seed);
+    let raw = bytes(&plan, seed);
+    let start = HEADER + MAX * RECORD;
+    let mut tail = raw[start + 8 * plan.route.len()..start + 8 * WAYPOINTS].to_vec();
+    let read = |data: &[u8]| History::read(data, plan.lots.len(), plan.land.grid);
+    assert_eq!(read(&tail).unwrap(), plan.history);
+    tail.fill(0);
+    assert!(read(&tail).is_none());
+    let mut changed = plan.history.clone();
+    changed.generations[0].arrivals += 1;
+    let mut bad = Vec::new();
+    write_history(&changed, &mut bad);
+    assert!(std::panic::catch_unwind(|| read(&bad)).is_err());
+}
+
+#[test]
+#[should_panic(expected = "route and history overflow")]
+fn history_never_truncates_the_freight_route() {
+    let mut plan = build_page(1);
+    plan.route.resize(WAYPOINTS, plan.land.site.exit);
+    bytes(&plan, 1);
+}
+
+#[test]
+fn full_history_key_changes_successors_on_identical_soil() {
+    for seed in [0, 1] {
+        let base = build_page(seed);
+        let key = seed + 32;
+        let alternative = settle::grow(seed, key, 100);
+        assert_eq!(base.land.site, alternative.land.site);
+        assert_eq!(base.land.natural, alternative.land.natural);
+        assert_ne!(base.history, alternative.history);
+        assert_ne!(base.wear, alternative.wear);
+        verify::Batch::default().check(seed, &alternative);
+    }
 }
 
 #[test]
 #[ignore = "extended survey of settlement histories on every physical page"]
 fn fresh_histories() {
-    // Every page gets four unshipped histories. Every failure is fatal.
-    for series in 0..4 {
+    // Hold each installed island fixed. Only succession and trade streams vary.
+    for key in [9_130_617_016_477, 16_866_438_420_112_199_329, u64::MAX] {
         let mut batch = verify::Batch::default();
-        for page in 0..valley::PAGES as u64 {
-            let seed = (stream(0x7368_6f61_6c73 + series, page) / valley::PAGES as u64)
-                * valley::PAGES as u64
-                + page;
-            let plan = settle::grow(seed, inlet::site(seed), settle::boats(seed));
+        for seed in installed() {
+            let plan = settle::grow(seed, stream(key, seed), 100);
             batch.check(seed, &plan);
         }
         batch.finish();
-    }
-    for seed in [4_960_213, 15_111_609, u64::MAX] {
-        let plan = settle::grow(seed, inlet::site(seed), settle::boats(seed));
-        verify::Batch::default().check(seed, &plan);
     }
 }

@@ -1,14 +1,18 @@
 {
   "name": "regrowth", "version": 1, "format": "MILLk001", "limit": 3000000,
   "package": "lab-paint", "example": "regrowth",
-  "requires": ["inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "skerries"],
+  "requires": ["worlds","inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "skerries"],
   "inputs": [
+    "wire/src/worlds.rs","wire/src/worlds/*.rs",
     "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs", "wire/src/terrain/*.rs",
     "client/geometry/Cargo.toml", "client/geometry/examples/regrowth.rs",
     "client/geometry/src/lib.rs", "client/generators/regrowth/*.rs",
+    "client/generators/meadow/yards.rs", "client/generators/meadow/littoral.rs",
     "client/geometry/src/bower.rs", "client/geometry/src/skerries.rs",
     "wire/src/lib.rs", "wire/src/grove.rs", "wire/src/region.rs", "wire/src/valley.rs",
     "wire/src/valley/*.rs", "wire/src/terrain.rs", "wire/src/country.rs",
+    "wire/src/port.rs", "wire/src/port/*.rs",
+    "wire/src/basin.rs", "wire/src/harbor.rs", "wire/src/haven.rs",
     "wire/src/regrowth.rs"
   ]
 }

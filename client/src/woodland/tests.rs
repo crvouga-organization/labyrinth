@@ -12,7 +12,7 @@ fn specimen(key: u16, turn: u8) -> u64 {
         light: 0.72,
     };
     let [a, b, c, d, e] = crown.encode();
-    u64::from_le_bytes([key as u8 + 1, 71, 15, a, b, c, d, e])
+    u64::from_le_bytes([key as u8 + 1, 71, 0, a, b, c, d, e])
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn woodland_lod_budget_and_height() {
     for key in 0..Form::COUNT {
         let seed = specimen(key, (key % 8) as u8);
         let p = match key % 3 {
-            0 => wire::country::OAK,
+            0 => wire::haven::site(Crown::page(seed)).forest,
             1 => p(32.01, -193.),
             _ => p(-64.04, -146.),
         };
@@ -109,27 +109,47 @@ fn woodland_lod_budget_and_height() {
 }
 
 #[test]
-fn stone_checks_growth_on_its_own_side_of_the_fixed_trunk() {
-    let seed = specimen(8, 0);
-    let oak = Tree::new(Crown::from_seed(seed), seed, Vec3::ZERO, 19., 0., 3);
-    let wall = wire::Block {
-        center: p(0., 5.),
-        half: p(18., 2.),
-        top: 26.,
-    };
-    let mut b = Paint::default();
-    oak.draw(&mut b);
-    let original = b.points.clone();
-    let n = b.len();
-    let touching = |&[x, _, z]: &[f32; 3]| wall.contains(p(x, -z), wire::grove::SWAY);
-    assert!(original.iter().any(touching));
-    wood::fit_stone(&mut b, &oak, 0, n, &[wall]);
-    assert!(!b.points.iter().any(touching));
-    for (a, q) in original.iter().zip(&b.points) {
-        if a[2] >= 0. {
-            assert_eq!(a, q);
+#[ignore = "all installed trees and walls, checking actual swept meshes"]
+fn installed_canopies_keep_clear_of_stone_without_per_tree_repairs() {
+    use wire::{grove, valley, worlds};
+    let mut observed = 0;
+    for &world in worlds::installed() {
+        let walls = valley::walls(world);
+        for x in grove::X {
+            for z in grove::Z {
+                for sample in region::trees(world, (x, z)) {
+                    assert_eq!(Crown::page(sample.seed), world);
+                    let (key, _) = instance(sample.seed);
+                    let reach = Form::new(key).species.clearance(sample.height);
+                    // Ignore remote walls. For every nearby cutting, compare
+                    // the swept crown itself against the real wall footprint.
+                    let mut near = walls
+                        .iter()
+                        .filter(|wall| wall.contains(sample.pos, reach + 2.))
+                        .peekable();
+                    if near.peek().is_none() {
+                        continue;
+                    }
+                    let q = sample.pos;
+                    let base = v(q.x, region::height(world, q.x, q.z), q.z);
+                    let mut b = Paint::default();
+                    tree(&mut b, sample.seed, base, sample.height, 2);
+                    for wall in near {
+                        for (&[a, y, c], color) in b.points.iter().zip(&b.colors) {
+                            let margin = if color[3] < 0. { grove::SWAY } else { 0. };
+                            assert!(
+                                y > wall.top || !wall.contains(p(a, -c), margin),
+                                "world {world} at {q:?} grows into stone"
+                            );
+                        }
+                    }
+                    observed += 1;
+                }
+            }
         }
     }
+    assert!(observed > 0, "no canopies near any surveyed wall");
+    eprintln!("{observed} wall-adjacent tree meshes checked");
 }
 
 #[test]

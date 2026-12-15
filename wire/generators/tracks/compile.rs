@@ -285,7 +285,7 @@ fn encode(land: &impl Land, network: &Network) -> Vec<u8> {
 pub fn build() {
     let mut out = FORMAT.to_vec();
     let mut batch = Vec::new();
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let land = Island::new(seed);
         let Some(network) = plan(&land) else {
             eprintln!(

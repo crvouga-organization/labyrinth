@@ -137,7 +137,7 @@ fn all_four_travel_to_the_counterweight_and_return_to_the_cutter() {
 #[test]
 #[ignore = "run python3 tools/verify.py --sweep to exercise each compiled page"]
 fn both_directions_with_real_cargo_on_every_page() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         voyage(seed, 1);
     }
 }

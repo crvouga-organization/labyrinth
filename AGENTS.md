@@ -40,6 +40,17 @@ rotating the survey into the boat's frame. Search the whole navigable coast.
 A failed player route is evidence against a rule, never a reason to
 silently substitute a favorite seed or stamp out a fixed southern port.
 
+**Reserve the labyrinth before founding a port.** On the unoccupied
+island measure the connected land a loaded expedition can actually use.
+Protect room for five irregular rings, puzzle courts, branches, shortcuts
+and concealed places at different elevations. Leave open country between
+the outer works and settlement. Islands away from the main component,
+thin strips and inaccessible slopes cannot pay that budget. If it fails,
+repair the underlying geology or scale rule for the same seeds. Check
+the narrowest joins, depth and worst usable areas. Show an allocation map
+and distinguish future room from the first playable ring. Never create
+five empty levels to fill the space.
+
 Each release lists the full 64-bit IDs it carries. Compile independent
 worlds offline. A storage slot is private to a pack. Use
 `wire::worlds::installed()` for runtime surveys, validate external IDs

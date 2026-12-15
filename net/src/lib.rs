@@ -121,6 +121,7 @@ impl Client {
         socket
             .send(&Hello {
                 version: VERSION,
+                survey: worlds::signature(),
                 token,
             })
             .map_err(|_| "could not send room greeting")?;
@@ -130,19 +131,23 @@ impl Client {
                 token,
                 map,
                 view,
-            } if (slot as usize) < MAX && token != 0 => Ok(Self {
-                birds: Default::default(),
-                residents: Default::default(),
-                socket,
-                id: slot as usize,
-                token,
-                map,
-                view,
-                bytes: 0,
-            }),
+            } if (slot as usize) < MAX && token != 0 => {
+                worlds::try_slot(map.seed)?;
+                Ok(Self {
+                    birds: Default::default(),
+                    residents: Default::default(),
+                    socket,
+                    id: slot as usize,
+                    token,
+                    map,
+                    view,
+                    bytes: 0,
+                })
+            }
             Reply::Welcome { .. } => Err("server sent an invalid seat or ticket".into()),
             Reply::Denied(e) => Err(match e.as_str() {
                 "incompatible protocol"
+                | "world content differs, update Labyrinth before joining"
                 | "room full or unknown return ticket"
                 | "already connected" => e.into(),
                 _ => "room denied the connection".into(),
@@ -162,6 +167,7 @@ impl Client {
         let u: Update = self.socket.recv()?;
         self.bytes += bincode::serialized_size(&u)? as usize;
         if let Some(m) = u.map {
+            worlds::try_slot(m.seed)?;
             self.map = m
         }
         self.birds = u.birds;

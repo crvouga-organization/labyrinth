@@ -10,6 +10,7 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     surface: &Handle<Surface>,
     m: &Layout,
+    houses: &[hamlet::House],
 ) {
     let mut pair = |center: P, near: Paint, far: Paint, metres: f32| {
         let y = region::height(m.seed, center.x, center.z);
@@ -33,7 +34,7 @@ pub(super) fn spawn(
         }
     };
     let body = hamlet::bank().expect("python3 tools/content.py bake houses");
-    hamlet::house_batches(m.seed, &body, |q, a, b| pair(q, a, b, 73.))
+    hamlet::house_batches(houses, &body, |q, a, b| pair(q, a, b, 73.))
         .expect("compiled house catalogue");
     // A tile extends a further 23 m from its origin. Retain relief beyond
     // the last shadow cascade and across the first tier of the approach.

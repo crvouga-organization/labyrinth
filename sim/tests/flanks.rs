@@ -151,7 +151,7 @@ fn east_flank_stops_at_stone_and_resumes_across_unloaded_tiles() {
 #[test]
 #[ignore = "full east-coast traversal and checkpoint survey"]
 fn east_flank_on_every_page() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         traverse(seed);
     }
 }

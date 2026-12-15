@@ -93,13 +93,13 @@ impl Paint {
             c[3] = if fringe { -1. - flex } else { -flex };
         }
     }
-    pub fn wind_from(&mut self, start: usize) {
-        self.wind_from_site(start, 0.);
+    pub fn wind_from(&mut self, seed: u64, start: usize) {
+        self.wind_from_site(seed, start, 0.);
     }
-    pub fn wind_from_site(&mut self, start: usize, dz: f32) {
+    pub fn wind_from_site(&mut self, seed: u64, start: usize, dz: f32) {
         for (point, color) in self.points[start..].iter().zip(&mut self.colors[start..]) {
             let [x, y, z] = *point;
-            let flex = ((y - wire::ground(x, -z + dz)) / 0.79).clamp(0., 1.);
+            let flex = ((y - wire::ground(seed, x, -z + dz)) / 0.79).clamp(0., 1.);
             color[3] = 1. - flex * flex;
         }
     }

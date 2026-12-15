@@ -1,8 +1,9 @@
 {
   "name": "tracks", "version": 10, "format": "MILLr010", "limit": 384000,
   "package": "wire", "example": "tracks",
-  "requires": ["inlet", "town", "basin", "haven", "valley"],
+  "requires": ["worlds","inlet", "town", "basin", "haven", "valley"],
   "inputs": [
+    "wire/src/worlds.rs","wire/src/worlds/*.rs",
     "wire/examples/tracks.rs", "wire/generators/tracks/*.rs",
     "wire/src/tracks.rs", "wire/src/tracks/*.rs",
     "wire/src/lib.rs", "wire/src/harbor.rs", "wire/src/inlet.rs", "wire/src/inlet/*.rs",

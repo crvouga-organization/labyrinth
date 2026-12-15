@@ -1,0 +1,11 @@
+{
+  "name": "reserve", "package": "wire", "example": "reserve",
+  "version": 2, "format": "MILLr102", "limit": 180000,
+  "requires": ["worlds", "inlet"],
+  "inputs": [
+    "wire/examples/reserve.rs", "wire/generators/reserve/*.rs",
+    "wire/generators/inlet/bays.rs", "wire/src/inlet.rs", "wire/src/inlet/*.rs",
+    "wire/src/worlds.rs", "wire/src/worlds/*.rs", "wire/src/lib.rs",
+    "wire/src/harbor.rs", "wire/src/valley/grid.rs", "wire/src/valley/lock.rs"
+  ]
+}

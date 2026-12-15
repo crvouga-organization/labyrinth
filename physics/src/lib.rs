@@ -71,9 +71,9 @@ impl World {
         // the survey. Keep the top faces aligned even as the works rise.
         let toe = wire::RAMP_START;
         let apron = (toe - terrain::NORTH) * 0.5;
-        block(0., height(toe) - 1., toe - apron, 14., 1., apron);
+        block(0., height(m.seed, toe) - 1., toe - apron, 14., 1., apron);
         let (x, z, h) = (m.plate.x, m.plate.z, m.half_plate);
-        let floor = height(z);
+        let floor = height(m.seed, z);
         let mut slab = |a: f32, b: f32, c: f32, d: f32, dy: f32| {
             block(
                 (a + b) * 0.5,
@@ -89,9 +89,9 @@ impl World {
         slab(-14., x - h, z - h, z + h, 0.);
         slab(x + h, 14., z - h, z + h, 0.);
         let plate = slab(x - h, x + h, z - h, z + h, 0.012);
-        land::fine(&mut shapes);
+        land::fine(m.seed, &mut shapes);
         let mut joints = ImpulseJointSet::new();
-        let gate = mechanism::install(&mut bodies, &mut shapes, &mut joints);
+        let gate = mechanism::install(m.seed, &mut bodies, &mut shapes, &mut joints);
         let ids = std::array::from_fn(|i| {
             let (q, r, y, kg) = match i {
                 WEIGHT => (m.barrel, 0.38, 0.51, weight_kg),

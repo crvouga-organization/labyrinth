@@ -18,7 +18,7 @@ pub const MAGIC: &[u8; 8] = b"MILLk001";
 pub const LIMIT: usize = 3_000_000;
 pub const CELLS: usize = (X.end - X.start) as usize * (Z.end - Z.start) as usize;
 const INDEX: usize = CELLS * PAGES + 1;
-static BUNDLED: &[u8] = include_bytes!("../../content/current/regrowth.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/regrowth.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Instance {
@@ -48,12 +48,12 @@ pub fn address((x, z): Tile) -> Option<usize> {
 pub fn in_tile(seed: u64, tile: Tile) -> &'static [Instance] {
     let Some(i) = address(tile) else { return &[] };
     let a = inventory();
-    let k = (seed % PAGES as u64) as usize * CELLS + i;
+    let k = crate::worlds::slot(seed) * CELLS + i;
     &a.instances[a.index[k]..a.index[k + 1]]
 }
 pub fn all(seed: u64) -> &'static [Instance] {
     let a = inventory();
-    let start = (seed % PAGES as u64) as usize * CELLS;
+    let start = crate::worlds::slot(seed) * CELLS;
     &a.instances[a.index[start]..a.index[start + CELLS]]
 }
 pub fn collision(model: u8) -> &'static Mesh {

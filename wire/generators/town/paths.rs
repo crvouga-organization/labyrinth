@@ -20,6 +20,15 @@ fn lower_bound(i: usize, j: usize) -> u32 {
 }
 
 impl Streets {
+    // A disused lane grows over. The last trace remains a right of way to a
+    // standing door. New frontage prices follow today's trade very quickly.
+    pub fn age(&mut self) {
+        for t in &mut self.traffic {
+            *t = (*t / 3).max(u16::from(*t > 0));
+        }
+        self.frontage.iter_mut().for_each(|price| *price *= 0.35);
+    }
+
     pub fn new(land: &Land) -> Self {
         let obstacles = civic(land.site, land.deck);
         let loaded = (0..CELLS)
@@ -144,6 +153,9 @@ impl Streets {
     }
 
     pub fn use_path(&mut self, land: &Land, path: &[usize], trips: u16, freight: bool) {
+        if trips == 0 {
+            return;
+        }
         let mut banks = [false; 2];
         let span = land.deck.half.x.max(land.deck.half.z);
         for edge in path.windows(2) {
@@ -167,7 +179,9 @@ impl Streets {
                     banks[(d > 0.) as usize] = true;
                 }
             }
-            self.traffic[i] += trips;
+            self.traffic[i] = self.traffic[i]
+                .checked_add(trips)
+                .expect("lane traffic overflow");
             let junction = self.links[i].count_ones() >= 3;
             let load = self.traffic[i] as f32 / (self.traffic[i] as f32 + 11.);
             let commerce = load * if junction { 1.40 } else { 1. };

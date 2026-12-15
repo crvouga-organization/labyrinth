@@ -303,7 +303,7 @@ fn pond(b: &mut Paint, seed: u64) {
 fn harvest_faces_outward_and_leaves_the_approach_clear() {
     use bevy::prelude::Mesh;
     let mut sides = [false; 2];
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let m = Layout {
             seed,
             ..Layout::default()
@@ -331,7 +331,7 @@ fn harvest_faces_outward_and_leaves_the_approach_clear() {
     }
     assert_eq!(sides, [true; 2]);
     let m = Layout {
-        seed: 7,
+        seed: wire::worlds::id(0),
         ..Layout::default()
     };
     assert!((39_000..70_000).contains(&build(&m).len()));

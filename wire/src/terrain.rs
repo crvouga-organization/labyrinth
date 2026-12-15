@@ -39,23 +39,23 @@ fn hill(x: f32, z: f32) -> f32 {
             + 0.09 * (x * 0.71 + z * 0.5).sin()
             + worn * (0.14 + 0.063 * (x * 1.29 - z * 0.94).sin()))
 }
-pub(crate) fn raw(x: f32, z: f32) -> f32 {
+pub(crate) fn raw(seed: u64, x: f32, z: f32) -> f32 {
     if z >= NORTH {
-        height(z)
+        height(seed, z)
     } else if z >= region::WALL_START {
-        crate::WORKS_BED + hill(x, z)
+        crate::works_bed(seed) + hill(x, z)
     } else {
         0.
     }
 }
 
 #[doc(hidden)]
-pub fn source_survey(x: f32, z: f32) -> f32 {
+pub fn source_survey(seed: u64, x: f32, z: f32) -> f32 {
     // The fine border follows the same straight edges as its larger neighbour.
     if x.abs() == BANK || z == region::WALL_START || z == NORTH {
-        return interpolate(x, z, region::STEP, raw);
+        return interpolate(x, z, region::STEP, |u, v| raw(seed, u, v));
     }
-    raw(x, z)
+    raw(seed, x, z)
 }
 pub fn interpolate(x: f32, z: f32, grid: f32, f: impl Fn(f32, f32) -> f32) -> f32 {
     let a = (x / grid).floor() * grid;
@@ -73,12 +73,12 @@ pub fn interpolate(x: f32, z: f32, grid: f32, f: impl Fn(f32, f32) -> f32) -> f3
         h * (1. - v) + (v - u) * f(a, b + grid) + u * far
     }
 }
-pub fn ground(x: f32, z: f32) -> f32 {
+pub fn ground(seed: u64, x: f32, z: f32) -> f32 {
     if z >= NORTH {
-        return height(z);
+        return height(seed, z);
     }
-    interpolate(x, z, SPACING, source_survey)
+    interpolate(x, z, SPACING, |u, v| source_survey(seed, u, v))
 }
-pub fn meadow_height(x: f32, z: f32) -> f32 {
-    ground(x.clamp(-BANK, BANK), z.clamp(-38., NORTH))
+pub fn meadow_height(seed: u64, x: f32, z: f32) -> f32 {
+    ground(seed, x.clamp(-BANK, BANK), z.clamp(-38., NORTH))
 }

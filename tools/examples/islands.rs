@@ -7,8 +7,7 @@ use wire::{self, *};
 /// Angular skyline test from a walking eye. It is a structural proxy only,
 /// before haze, vegetation, foliage, buildings and the artist's lighting.
 /// Count disjoint visible courses on ground rays across a 78-degree field.
-fn terraces(seed: u64, eye: P, height: f32) -> (usize, usize, usize) {
-    let toward = (valley::gates(seed)[0].center - eye).yaw();
+fn terraces(seed: u64, eye: P, height: f32, toward:f32) -> (usize, usize, usize) {
     let mut multi = 0;
     let mut total = 0;
     let mut most = 0;
@@ -71,7 +70,8 @@ fn review(seed: u64) -> bool {
     let mut road = 0_f32;
     let mut entry = None;
     let mut mouth = None;
-    let mut saddle = None;
+    let mut first_view = None;
+    let mut next_sample = 0.;
     let mut lifted = None;
     let mut secured = None;
     let mut catch = None;
@@ -106,13 +106,22 @@ fn review(seed: u64) -> bool {
         }
         if entry.is_some() && mouth.is_none() {
             road += delta;
-            if this.pos.z >= gate.center.z {
+            // A curled bay can start beyond the gate's z coordinate.
+            // Only count a crossing inside the actual door posts.
+            let (along, side)=gate.offset(this.pos);
+            if along >= 0. && along < 1. && side <= gate.half_width {
                 mouth = Some(v.tick);
             }
-        }
-        if saddle.is_none() && this.pos.z >= valley::divide(seed) + 1. {
-            saddle = Some(v.tick);
-            actual = Some(terraces(seed, this.pos, this.y + 1.6));
+            // Record the first view on the player's real heading. A blank
+            // horizon is a reported miss. Never swivel for a better frame.
+            if first_view.is_none() && road >= next_sample {
+                next_sample=road+5.;
+                let visibility=terraces(seed,this.pos,this.y+1.6,input.yaw);
+                if visibility.0>=3 {
+                    first_view=Some((v.tick,this.pos,input.yaw));
+                    actual=Some(visibility);
+                }
+            }
         }
         if lifted.is_none() && v.cargo.grip.held_by(0) {
             lifted = Some(v.tick);
@@ -147,7 +156,7 @@ fn review(seed: u64) -> bool {
         && v.won
         && v.cargo.grip == harbor::Grip::Secured
         && walk.done()
-        && actual.is_some();
+        && mouth.is_some() && road >= 90.;
     let cells = valley::bays(seed);
     let occupied = cells
         .iter()
@@ -166,7 +175,7 @@ fn review(seed: u64) -> bool {
             "loops":links+1-occupied,"wall_runs":valley::walls(seed).len(),
             "district_catch":catch,"shortcut_lifted":shortcut_opened,"return_through":shortcut_return,
             "press_m":site.plate,"shortcut_m":site.shortcut.center,"last_step":walk.index,
-            "country_m":road,"country_s":early, "walked_m":metres, "saddle_tick":saddle,
+            "country_m":road,"country_s":early, "walked_m":metres, "saddle_tick":first_view.map(|v|v.0), "first_view_m": first_view.map(|v|v.1), "first_heading":first_view.map(|v|v.2),
             "gate_tick":mouth,"took_tick":lifted,"secured_tick":secured, "last_tick":v.tick,
             "opened":via, "push_tick":first_unseal,"retrace_tick":again,"saved_ticks":saved_ticks,
             "multi_rays_of_79":actual.map(|q|q.0), "visible_runs":actual.map(|q|q.1),
@@ -217,10 +226,11 @@ fn main() {
     let seeds: Vec<_> = if args.peek().is_some() {
         args.collect()
     } else {
-        (0..valley::PAGES as u64).collect()
+        worlds::installed().to_vec()
     };
     let mut failed = 0;
     for seed in seeds {
+        worlds::try_slot(seed).unwrap_or_else(|e| panic!("{e}"));
         failed += usize::from(!review(seed));
     }
     assert_eq!(

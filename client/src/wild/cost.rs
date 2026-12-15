@@ -13,10 +13,16 @@ fn offline_cover_decode() {
     terrain_mesh(7, (0, -8), &mut warm);
     for &seed in wire::worlds::installed() {
         let site = wire::haven::site(seed);
-        let mut path = vec![region::key(harbor::seat(seed,0,0))];
+        let mut path = vec![region::key(harbor::seat(seed, 0, 0))];
         path.extend(wire::tracks::road(seed).iter().copied().map(region::key));
         path.dedup();
-        let detours = [site.forest, site.plain, site.pond, wire::inlet::site(seed).bridge].map(region::key);
+        let detours = [
+            site.forest,
+            site.plain,
+            site.pond,
+            wire::inlet::site(seed).bridge,
+        ]
+        .map(region::key);
         for tile in path.into_iter().chain(detours) {
             let mut b = Paint::default();
             let begin = Instant::now();

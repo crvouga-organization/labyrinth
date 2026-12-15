@@ -1,8 +1,8 @@
 {
-  "bytes": 1832,
+  "bytes": 2168,
   "domain": "millrace",
   "format": "MILLR001",
-  "inputs": "5b01ba0b73b966acadf3bd4c03b3715a492c73334cd98cc363f6017d03118095",
-  "sha256": "e3bef1535898ad0395ec843656ca18340dc554de848ef0e167bb5908b47f8e69",
+  "inputs": "cf568ad275007680e8d2ccce74c58e940703cf9602dfd5dab6d27323c85cd0de",
+  "sha256": "66a23657c8df0e16a6e4c84c9c6cd8ca7101cfe409f60b8638fa1130418f41d6",
   "version": 1
 }

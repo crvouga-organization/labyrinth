@@ -233,9 +233,9 @@ mod tests {
     #[test]
     fn survey_shade_blends_at_the_mouth_and_across_each_row() {
         use valley::grid::{NORTH, ROWS, SOUTH, SPAN};
-        for seed in 0..valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let gate = valley::gates(seed)[0].center;
-            assert_eq!(enclosure(seed, START), 0.);
+            assert_eq!(enclosure(seed, harbor::berth(seed)), 0.);
             assert_eq!(enclosure(seed, p(gate.x, NORTH)), 0.);
             for row in 0..=ROWS {
                 let z = SOUTH + row as f32 * SPAN;

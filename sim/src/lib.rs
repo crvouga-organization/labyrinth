@@ -27,14 +27,20 @@ pub struct Expedition {
     occupied: [bool; MAX],
 }
 fn empty_flock() -> domain::flock::Flock {
-    domain::flock::Flock::new(0)
+    domain::flock::Flock::new(worlds::id(0))
 }
 impl Expedition {
     pub fn birds(&self) -> [Bird; BIRDS] {
         self.flock.birds()
     }
     pub fn new(seed: u64) -> Self {
-        Self::with_rules(seed, Rules::load())
+        Self::try_new(seed).unwrap_or_else(|e| panic!("{e}"))
+    }
+    /// For untrusted room and command-line requests. No spatial reader is
+    /// touched until the exact ID has been found in this release.
+    pub fn try_new(seed: u64) -> Result<Self> {
+        worlds::try_slot(seed)?;
+        Ok(Self::with_rules(seed, Rules::load()))
     }
     /// Tooling injects the selected definitions here. Game code never reads process settings.
     pub fn configured(seed: u64, rules: Rules) -> Self {
@@ -159,28 +165,43 @@ impl Expedition {
         // Grow on demand instead, retaining identical checkpoint bytes.
         let mut bytes = Vec::with_capacity(128 * 1024);
         bincode::serialize_into(&mut bytes, self).expect("serializable world");
+        // Only synthetic migration fixtures write historic payloads. Restore
+        // expects the original market-relative coordinate system there.
+        let prior = || p(0., 0.) - domain::village::legacy_offset(self.map.seed % 32);
         if self.version < 5 {
             bincode::serialize_into(
                 &mut bytes,
-                &domain::village::LegacyVillage::from(&self.village),
+                &domain::village::LegacyVillage::from(&self.village).translated(prior()),
             )
             .expect("legacy residents");
         } else if self.version < 9 {
             bincode::serialize_into(
                 &mut bytes,
-                &domain::village::InlandVillage::from(&self.village),
+                &domain::village::InlandVillage::from(&self.village).translated(prior()),
             )
             .expect("inland residents");
         } else if self.version == 9 {
-            bincode::serialize_into(&mut bytes, &domain::village::VillageV9::from(&self.village))
-                .expect("original fishing town");
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::village::VillageV9::from(&self.village).translated(prior()),
+            )
+            .expect("original fishing town");
+        } else if self.version == 10 {
+            bincode::serialize_into(&mut bytes, &self.village.translated(prior()))
+                .expect("inland village");
         } else {
             bincode::serialize_into(&mut bytes, &self.village).expect("residents");
         }
         if (4..9).contains(&self.version) {
-            bincode::serialize_into(&mut bytes, &domain::flock::LegacyFlock::from(&self.flock))
-                .expect("legacy flock");
-        } else if self.version >= 9 {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::flock::LegacyFlock::from(&self.flock).translated(prior()),
+            )
+            .expect("legacy flock");
+        } else if (9..11).contains(&self.version) {
+            bincode::serialize_into(&mut bytes, &self.flock.translated(prior()))
+                .expect("inland flock");
+        } else if self.version >= 11 {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
         if self.version >= 6 {
@@ -189,6 +210,9 @@ impl Expedition {
         if self.version >= 8 {
             bincode::serialize_into(&mut bytes, &self.view.cargo.grip).expect("grip");
         }
+        if self.version >= 12 {
+            bincode::serialize_into(&mut bytes, &worlds::signature()).expect("spatial revision");
+        }
         self.bodies.pack_terrain(bytes)
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
@@ -196,6 +220,17 @@ impl Expedition {
         let bytes = expanded.as_ref();
         let mut reader = std::io::Cursor::new(bytes);
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
+        if !(1..=VERSION).contains(&game.version) {
+            return Err("unsupported expedition revision".into());
+        }
+        // A pre-catalog save stored the original room draw, even when it
+        // exceeded the old bank size. Convert that legacy representation
+        // once. In particular an old draw of 32 belongs to island 0, even
+        // if this edition includes a genuinely different world with ID 32.
+        if game.version < 12 {
+            game.map.seed %= 32;
+        }
+        worlds::try_slot(game.map.seed)?;
         game.bodies.resume(game.map.seed);
         match game.version {
             1 => game.village = domain::village::Village::new(game.map.seed),
@@ -245,10 +280,13 @@ impl Expedition {
                 grip,
             };
         }
+        let revised = game.version >= 12
+            && bincode::deserialize_from::<_, worlds::Signature>(&mut reader)?
+                != worlds::signature();
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
-        if game.version < VERSION {
+        if game.version < VERSION || revised {
             game.rebuild_sites()?;
         }
         game.version = VERSION;
@@ -374,7 +412,10 @@ impl Expedition {
             .step(&self.map, &self.view, &self.village.people(), calls);
     }
     fn restart(&mut self) {
-        let mut next = Self::with_rules(worlds::next(self.map.seed, self.view.run as u64), self.rules);
+        let mut next = Self::with_rules(
+            worlds::next(self.map.seed, self.view.run as u64),
+            self.rules,
+        );
         next.view.run = self.view.run + 1;
         for (i, pl) in self.view.players.iter().enumerate() {
             if pl.online {
@@ -433,10 +474,13 @@ mod migration_tests {
                 restored.view.players[0].body.pos,
                 game.view.players[0].body.pos
             );
-            assert_eq!(
-                restored.village.people()[0].body.pos,
-                game.village.people()[0].body.pos
+            let before = game.village.people()[0];
+            let after = restored.village.people()[0];
+            assert!(
+                before.body.pos.dist(after.body.pos) < 0.001,
+                "{before:?} -> {after:?}"
             );
+            assert_eq!(after.job, before.job);
             let next = Expedition::restore(&restored.checkpoint()).unwrap();
             assert_eq!(next.hash(), restored.hash());
         }

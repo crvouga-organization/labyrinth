@@ -1,8 +1,22 @@
-// Fixed-width bincode v9. Keep the small subset used by both live probes here.
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+
+// Fixed-width bincode v12. Mirror wire::worlds::signature from the same tree.
+const banks = ["worlds", "inlet", "town", "basin", "haven", "valley", "tracks",
+  "grove", "regrowth", "lanes", "millrace"];
 export function hello(ticket) {
-  const packet = Buffer.alloc(20);
-  packet.writeUInt32LE(9);
+  const packet = Buffer.alloc(20 + 8 * banks.length);
+  packet.writeUInt32LE(12);
   ticket?.copy(packet, 4);
+  banks.forEach((name, i) => {
+    const fd = openSync(new URL(`../../content/current/${name}.pack`, import.meta.url), "r");
+    try {
+      if (readSync(fd, packet, 20 + 8*i, 8, fstatSync(fd).size - 32) !== 8) {
+        throw new Error(`Missing ${name} checksum`);
+      }
+    } finally {
+      closeSync(fd);
+    }
+  });
   return packet;
 }
 

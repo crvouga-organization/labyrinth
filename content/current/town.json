@@ -1,8 +1,8 @@
 {
-  "bytes": 7082728,
+  "bytes": 8410732,
   "domain": "town",
   "format": "MILLt002",
-  "inputs": "a0bf269240488ad9a6e017403cb4e002b05425c2974da6fb294fbf0943652856",
-  "sha256": "22366b7ea82b897104839dfc3ebb96049631256d621b1856bca188e25401362b",
+  "inputs": "2de2fac6f9daed4909a236e79a78fc31e1110059a5a99632bf065e643851b751",
+  "sha256": "1c235d4f492b46a385e67ad2ebf1db672550e2f696e5cb7fff99f4e720f73a0c",
   "version": 2
 }

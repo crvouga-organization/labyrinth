@@ -91,7 +91,7 @@ pub fn build() {
     }
     let start = buf.len();
     let mut survey = Vec::new();
-    for page in 0..wire::valley::PAGES as u64 {
+    for &page in wire::worlds::installed() {
         let water = sea::survey(page);
         let data = bincode::serialize(&water).unwrap();
         buf.extend((data.len() as u32).to_le_bytes());
@@ -103,7 +103,7 @@ pub fn build() {
         ));
     }
     survey.sort();
-    let page = tide::select(&buf[start..], seed).expect("harbor directory");
+    let page = tide::select(&buf[start..], wire::worlds::id(0)).expect("harbor directory");
     let water: tide::Tide = bincode::deserialize(page).unwrap();
     assert!(water.paint().unwrap().points.iter().all(|p| p[1] == SEA));
     println!(

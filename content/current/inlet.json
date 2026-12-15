@@ -1,8 +1,8 @@
 {
-  "bytes": 8821928,
+  "bytes": 73103642,
   "domain": "inlet",
-  "format": "MILLi001",
-  "inputs": "ecd5da3b622c3a87a0639cfb8b8915f8bfca81dc1299063fe6c36c2aadd51514",
-  "sha256": "65ead6c66f76a9ce0296c3fba1ab926f5b34bfd2d867a28c0bda62b269edac3c",
-  "version": 1
+  "format": "MILLi002",
+  "inputs": "b3c34376fcbe321b32eb9b29366e46708e6e405d81c3983a3b8af3b718dd9193",
+  "sha256": "a87c93973d7b15155bff89a4bea028b59ccdd2ad643c3b7c06c9ee021772dddf",
+  "version": 2
 }

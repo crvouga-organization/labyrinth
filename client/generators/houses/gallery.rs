@@ -4,6 +4,8 @@
 #[path = "../../src/hamlet/kit.rs"]
 #[allow(dead_code)]
 mod reader;
+#[allow(dead_code)]
+mod survey;
 use reader::*;
 use std::{fmt::Write, fs, path::PathBuf};
 use wire::{Block, p};

@@ -13,9 +13,13 @@ impl Expedition {
         // Historic saves used three origins. Keep positions relative to
         // their own landing. The physics transplant separately moves any
         // passengers or objects riding the old hull and pier.
+        let modern = self.version >= 11;
         let shift = |q: &mut P| {
             let local = *q - refuge;
-            let in_yard = if refuge.z > -1. {
+            let in_yard = if modern {
+                local.x.abs() <= inlet::HALF.x + 8.
+                    && (-harbor::HALF.z * 2. - 15. ..=inlet::HALF.z * 2.).contains(&local.z)
+            } else if refuge.z > -1. {
                 q.z < 8.
             } else if refuge.z > -100. {
                 q.z < -28.
@@ -59,11 +63,19 @@ impl Expedition {
             _ => None,
         };
         let prior = carrier(v, &self.village);
-        if self.version >= 9 {
-            self.village.resurvey_v9(&self.map)?;
-        }
-        if self.version >= 4 {
-            self.flock.resurvey(&self.map);
+        if modern {
+            // Changes to the catalogue can leave the same town in place.
+            // Never apply the old inland-market translation a second time.
+            let delta = self.map.refuge - refuge;
+            self.village.resurvey_at(&self.map, delta)?;
+            self.flock.resurvey_at(&self.map, delta);
+        } else {
+            if self.version >= 9 {
+                self.village.resurvey_v9(&self.map)?;
+            }
+            if self.version >= 4 {
+                self.flock.resurvey(&self.map);
+            }
         }
         let mut sites = next.sites(&self.bodies, &self.map, voyage);
         let actors = v

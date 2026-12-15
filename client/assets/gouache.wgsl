@@ -102,7 +102,7 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let canvas = select(0u,family,family==5u || family==7u);
     let paint = pigment_surface(canvas, world, normalize(v.world_normal),
         surface.material.base_color.rgb, vec3(1.), 2. * fract(v.uv.x), v.uv.y, 0.);
-    let finish = glaze(family,world,surface.N,paint,2.*fract(v.uv.x),v.uv.y,
+    let finish = glaze(select(family,0u,family==12u),world,surface.N,paint,2.*fract(v.uv.x),v.uv.y,
         distance(view.world_position.xyz,world));
     surface.material.base_color = vec4(finish.dye,1.);
     surface.N = finish.normal;
@@ -173,6 +173,36 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     } else {
         surface.material.base_color = vec4(albedo, 1.);
     }
+#ifdef VERTEX_UVS_A
+    if (family == 12u) {
+        // UV0 contains the surveyed stream velocity in Bevy space. Two
+        // overlapping parcels fade before flow distortion can stretch them.
+        let current = vec2((v.uv.x - 12.5)*8.,v.uv.y);
+        let strength = clamp(length(current)*0.66,0.,1.);
+        let wind = vec2(0.82,0.40);
+        let velocity = current + 0.09 * wind;
+        let t0 = fract(world_seconds * 0.45);
+        let t1 = fract(t0 + 0.5);
+        let footprint = max(0.0001, view.viewport.w * view.clip_from_view[1][1]
+            * v.position.w * max(0.12, abs(surface.V.y)));
+        let mip = log2(116./footprint);
+        let a = textureSampleLevel(clouds,sky_filter,
+            (world.xz-velocity*(t0-0.5)/0.45)*0.118, mip).rg;
+        let b = textureSampleLevel(clouds,sky_filter,
+            (world.xz-velocity*(t1-0.5)/0.45)*0.118+vec2(0.37,0.16), mip).rg;
+        let ribbon = mix(b,a,1.-abs(2.*t0-1.));
+        let slope = (ribbon-vec2(0.5))*(0.14+0.23*strength);
+        let n = normalize(vec3(slope.x,1.,slope.y));
+        let ray = reflect(-surface.V,n);
+        let glint = smoothstep(0.965,1.,dot(ray,sun))*cloud;
+        let rim = 1.-clamp(dot(surface.V,n),0.,1.);
+        let eddy = smoothstep(0.65,0.86,ribbon.y)*strength;
+        let green = mix(albedo,vec3(0.23,0.39,0.39)*light,0.11+0.56*rim*rim);
+        surface.N = n;
+        surface.material.base_color = vec4(green+light*(glint*0.51+eddy*0.18),1.);
+        surface.material.perceptual_roughness=0.39;
+    }
+#endif
     if (v.color.a > 1.9) {
         // Project the pixel onto the mean water plane. At a grazing angle
         // the footprint grows rapidly, filtering out unresolved highlights.

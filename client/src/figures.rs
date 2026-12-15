@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
-        let seed = 7;
+        let seed = wire::worlds::id(0);
         let site = wire::inlet::site(seed);
         let floor = |x, z| wire::port::floor(seed, wire::p(x, z));
         for (q, yaw, scale) in [

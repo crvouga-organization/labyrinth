@@ -133,8 +133,8 @@ impl World {
 
     /// Use the new scene's real slab bounds before its first solver step.
     pub fn sites<'a>(&'a mut self, old: &'a Self, map: &'a Layout, island: bool) -> Sites<'a> {
-        // The mill and its approach rose together. Measure the change at
-        // the fixed guide, independent of the saved shutter's stroke.
+        // The fixed guide retains the bed height used when the room was
+        // saved. The current survey can have moved either up or down.
         let frame = |world: &World| {
             world
                 .joints
@@ -142,15 +142,26 @@ impl World {
                 .find(|(_, _, _, j)| j.data.as_prismatic().is_some())
                 .map(|(_, _, _, joint)| world.bodies[joint.body1].translation().y)
         };
+        let bed_shift = if let Some((now, was)) = frame(self).zip(frame(old)) {
+            now - was
+        } else {
+            // Kinematic gates had no fixed guide. The upper face of the
+            // pressure plate still records the level of the original yard.
+            let top = |world: &World| {
+                world
+                    .shapes
+                    .get(world.plate)
+                    .map(|plate| plate.compute_aabb().maxs.y)
+            };
+            top(self).zip(top(old)).map_or(0., |(now, was)| now - was)
+        };
         let pier = if island { old.saved_pier() } else { None };
         Sites {
             map,
             old,
             island,
             pier,
-            bed_shift: frame(self)
-                .zip(frame(old))
-                .map_or(0., |(now, was)| now - was),
+            bed_shift,
             // Use the transferred poses even before the next contact solve.
             doors: self
                 .joints
@@ -221,10 +232,8 @@ impl Sites<'_> {
     }
 
     fn elevation_change(&self, at: P) -> f32 {
-        if at.z >= region::WALL_START
-            && (region::site(self.map.seed, at.x, at.z)
-                || region::detailed(self.map.seed, at.x, at.z))
-        {
+        // A northern harbour can also have a fine ground mesh.
+        if region::works(at.x, at.z) {
             self.bed_shift
         } else {
             0.

@@ -22,7 +22,7 @@ fn detour_to_a_mature_tree_and_return_before_close() {
         let milestones = [
             p.dist(inlet::site(w.map().seed).exit) < 0.5,
             p.dist(tree) < 4.3,
-            p.z >= valley::gates(w.map().seed)[0].center.z,
+            valley::gates(w.map().seed)[0].center.dist(p) < 1.8,
             v.found,
             v.won && harbor::aboard(p, harbor::berth(w.map().seed)),
         ];

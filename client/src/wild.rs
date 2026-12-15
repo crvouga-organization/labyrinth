@@ -195,11 +195,15 @@ const ROOT_DEPTH: f32 = 0.009;
 #[test]
 fn grass_beyond_the_survey_matches_unsurveyed_country() {
     for &seed in wire::worlds::installed() {
-        for (x,z) in [(640., -180.), (42., -552.), (-570., -38.)] {
-        assert_eq!(
-            growth(seed, x, z),
-            (wire::country::moisture(seed, x, z), 0.)
-        );
+        for (x, z) in [
+            (wire::basin::EAST + 2., -180.),
+            (42., wire::basin::SOUTH - 2.),
+            (wire::basin::WEST - 2., -38.),
+        ] {
+            assert_eq!(
+                growth(seed, x, z),
+                (wire::country::moisture(seed, x, z), 0.)
+            );
         }
     }
 }
@@ -207,8 +211,8 @@ fn grass_beyond_the_survey_matches_unsurveyed_country() {
 #[test]
 fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     use bevy::mesh::VertexAttributeValues;
-    let seed = 7;
-    let key = (-1, -8);
+    let seed = wire::worlds::id(0);
+    let key = region::key(wire::haven::site(seed).plain);
     let rows = heights(seed, key);
     let mut retained = std::collections::HashSet::new();
     for lod in [1, 2] {

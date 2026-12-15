@@ -8,7 +8,7 @@ pub fn terrain(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 701));
     // Broad strokes vary in both hue and value. Path edges feather into the orchard.
-    let ground = |x: f32, z: f32| v(x, height(z), z);
+    let ground = |x: f32, z: f32| v(x, height(m.seed, z), z);
     let distance = |x: f32, z: f32| {
         let mut dist = x.abs();
         if z < 8. {
@@ -62,8 +62,7 @@ pub fn terrain(m: &Layout) -> Paint {
     let open = |x: f32, z: f32| {
         let pt = p(x, z);
         let d = pt - m.plate;
-        !wire::MILL_RACE.contains(pt, 0.32)
-            && !m.blocks.iter().any(|a| a.contains(pt, 0.16))
+        !m.blocks.iter().any(|a| a.contains(pt, 0.16))
             && d.x.abs().max(d.z.abs()) > m.half_plate + 0.14
             && pt.dist(m.food) > 0.5
     };
@@ -103,6 +102,7 @@ pub fn terrain(m: &Layout) -> Paint {
         // A new flower shouldn't rearrange the stone courses or the other trees.
         b.surface(1);
         stone(
+            m.seed,
             &mut b,
             &mut Dice(stream(m.seed, 800 + i as u64)),
             a,
@@ -136,7 +136,7 @@ pub(super) fn trees(m: &Layout) -> Paint {
         tree(
             &mut b,
             &mut Dice(stream(m.seed, 900 + i as u64)),
-            v(x, wire::ground(x, z), z),
+            v(x, wire::ground(m.seed, x, z), z),
             s,
         );
     }
@@ -392,11 +392,11 @@ fn crown(b: &mut Paint, d: &mut Dice, q: Vec3, radius: f32, green: u32, stretch:
         }
     }
 }
-fn stone(b: &mut Paint, d: &mut Dice, a: &Block, blocks: &[Block]) {
+fn stone(seed: u64, b: &mut Paint, d: &mut Dice, a: &Block, blocks: &[Block]) {
     let x = a.center.x;
     let z = a.center.z;
     let top = a.top;
-    let low = height(z - a.half.z) - 0.32;
+    let low = height(seed, z - a.half.z) - 0.32;
     let color = if z < 12. {
         0xdeb276
     } else if z < 26. {

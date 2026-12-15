@@ -100,11 +100,13 @@ fn seed_rain_spacing_and_pruning_cross_the_same_seam() {
 }
 
 #[test]
-fn fixed_and_unseen_worlds_repeat_without_crossing_the_water_or_the_road() {
-    for seed in [7, 118, 241, 739142, 1749013] {
+fn installed_worlds_repeat_without_crossing_the_water_or_the_road() {
+    let ids=wire::worlds::installed();
+    for i in 0..5 {
+        let seed=ids[i*(ids.len()-1)/4];
         let survey = Survey::new(seed);
         let stands = grow(&survey);
-        let repeat = grow(&Survey::new(seed + valley::PAGES as u64));
+        let repeat = grow(&Survey::new(seed));
         assert_eq!(stands.len(), repeat.len());
         let mut families = BTreeSet::new();
         let mut interior = 0;
@@ -154,7 +156,7 @@ fn stand_survey() {
     println!(
         "page,dry_m2,interior,stems,recruits,busiest,oak,willow,birch,pine,wet,light,height_m,fertile_m2"
     );
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let survey = Survey::new(seed);
         let stands = grow(&survey);
         let (usable, fertile) = survey.woodland();

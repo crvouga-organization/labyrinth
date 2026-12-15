@@ -80,40 +80,63 @@ Ordinary PRs check receipts and fixtures without running the generators.
 The nightly **Expedition** workflow tests the runtime reader, authority and
 native clients. See [deployment access](deployment.md) for the hosted authority.
 
-## Shared ground
+## One island, one identity
 
-The [catchment workshop](../wire/generators/basin/README.md) compiles a
-384 × 544 metre region for each of 32 survey pages. A 32 metre halo
-contributes runoff at the boundary. `wire::basin::sample` supplies moisture
-and contributing area to the ground surface, blades and footstep mixer.
-Only moisture and runoff are interpolated continuously. Collision uses the
-exact two-metre samples and the same triangles as the rendered ground. A
-release changing a height or seed cannot silently replace the server survey.
-The detailed village and gate retain their half-metre sampling.
+A persistent room keeps its full 64-bit world ID. `cargo xtask worlds`
+lists the exact IDs in the installed release. The [registry recipe](../wire/generators/worlds/recipe.json)
+selects a finite set to build. New-room selection draws from that set.
+Supplying an unavailable ID fails with an explicit error. Page offsets
+are private storage locations. Only the save reader for revisions before
+12 decodes the former 32-page draw. Keep those historical IDs available
+when assembling upgrades for existing rooms.
 
-For a byte comparison, use `python3 tools/content.py bake basin --rebuild`.
-In the native game, cross the low stretch from z = −232 m to −215 m,
-turn aside toward the oak, and compare with the dry exposed crest. Inspect
-the transition back into the fine meadow mesh in both directions. Keep
-music, time of day and walking speed fixed when comparing steps.
+Change the explicit input list to exercise unseen IDs offline. Keep 0 and
+32 and 1 and 33 in the regression group so modulo aliases become visible.
+Collect the first failure before fitting another island. A failed candidate
+must drive a rule or scale correction. Never quietly choose another seed.
+The number of surveyed worlds in a release is limited by the pack budgets.
+Admitting an identifier in the registry alone does not make it playable.
 
-## One survey, several consumers
+## From a coastline to a voyage
 
-A persistent room keeps its seed. The seed selects one of 32 compiled
-physical pages by remainder. Each page combines [the enclosing labyrinth](../wire/generators/valley/README.md),
-[land use](../wire/generators/haven/README.md), the catchment and
-[the trunk inventory](../wire/generators/grove/README.md). To rebake
-the same sources run `python3 tools/content.py bake`. The grove recipe
-calls the land-use compiler on the same inputs so it can run independently.
-All content review and generation tools stay outside the authority.
+- Bake the island before roads. The inlet compiler simulates relief,
+  inundation, drainage, soil and vegetation potential. It compares possible
+  high ground and usable shorelines in the original geographic frame.
+  The rigid boat transform preserves distances and true north.
+- The [land reservation](../wire/generators/reserve/README.md) checks
+  connected ground for five future rings, machinery, choices and a loaded
+  return. The first playable district is a separate claim to test in motion.
+- [The town](../wire/generators/town/README.md) grows from access to fish,
+  arable ground, woodlots, mill power and trade. Each census records the
+  population, stores, vacancies, reuse and travel. Its population is a
+  historical model. The runtime follows a smaller number of individuals.
+- The catchment compiler merges local supports and surveyed earthworks.
+  `wire::basin::sample` supplies moisture and upstream area. Collision and
+  rendering share exact two-metre triangle vertices and the half-metre
+  settlement and central court. The seabed continues beyond the outer
+  samples. A far view cannot add an unreachable scenic island.
+- Habitat, walls, tracks, trunks, household lanes, ground cover, the
+  estuary and house appearances depend on the upstream data. Mechanics,
+  physical reactions, weather and resident decisions remain live.
 
-## Remaining migration
+Use `python3 tools/content.py list` to see the dependency order.
+One isolated bake needs current installed prerequisites. The full explicit
+`python3 tools/content.py bake` uses the cache between stages. Verify
+receipts, replay a voyage, restore a checkpoint inside the works and
+check the first puzzle from both sides before promoting changed geometry.
 
-The full survey, fitting of plants to soil, detailed building lots and
-other static meshes still include runtime work. Outside the baked grid
-the terrain uses the original continuous model. The enclosing walls,
-bank relief, ripeness, actual gate clearance and passage conditions feed
-both physics and presentation. Preserve free roaming when baking further
-tiles. Never quietly cap movement to fit a pack.
+## Delivery
 
-Retain live decisions, movement, weather, contact and consequences in play.
+Produce fingerprints and candidate bytes in the offline jobs. Continuous
+delivery of a changed spatial catalogue needs the same verified packs in
+the desktop package and room authority. The join handshake compares the
+spatial signatures before assigning a seat. Keep the earlier signed
+package and room data for rollback. Only activate the desktop update at a
+safe session boundary. A content archive alone cannot install an incompatible
+geography into an older binary. Report build, delivery and actual client
+activation separately.
+
+Static placement still has to be decoded and uploaded. Keep that work
+bounded by visible tiles and measure first turns and revisits on the
+real player build. Outside review tools, no new world should be generated
+on launch, join, restoration, first visibility or during a frame.

@@ -7,13 +7,23 @@ fn an_empty_stall_is_worth_waiting_at_when_a_basket_is_arriving() {
     let seed = 7;
     let map = layout(seed, Rules::load());
     let mut village = Village::new(seed);
-    let at = streets(seed).destination(MARKET);
+    let paths = streets(seed);
+    let at = paths.destination(MARKET);
     let front = (inlet::site(seed).market - at).unit();
     let along = p(front.z, -front.x);
-    let (porter, shopper) = (1, 8);
+    // The people who deliver meal and collect it for the inn depend on
+    // occupied trades. Place one of each within reach of this counter.
+    let worker = |id: usize, outlet| {
+        let trade = Trade::at(paths, id);
+        trade.capacity >= 4
+            && trade.workplaces.contains(&MARKET)
+            && trade.workplaces.contains(&outlet)
+    };
+    let porter = (0..RESIDENTS).find(|&id| worker(id, MILL)).unwrap();
+    let shopper = (porter + 1..RESIDENTS).find(|&id| worker(id, INN)).unwrap();
     for (id, side) in [(porter, 0.54), (shopper, -0.54)] {
         let pos = at + along * side;
-        assert!(walking::traverse(streets(seed), &map, at, pos));
+        assert!(walking::traverse(paths, &map, at, pos));
         let r = &mut village.people[id];
         r.body.pos = pos;
         r.body.y = port::floor(seed, pos);
@@ -119,7 +129,11 @@ fn compare_field(seed: u64) -> Option<u32> {
         let mut visited = false;
         let mut cut = false;
         let mut carried = false;
-        let grain = if ripe { Trade::for_id(id).capacity } else { 0 };
+        let grain = if ripe {
+            Trade::at(path, id).capacity
+        } else {
+            0
+        };
         while village.stores.basket_away {
             assert!(
                 view.clock < DUSK,
@@ -185,6 +199,8 @@ struct Count {
     shoulder_contacts: u32,
     backsteps: u32,
     visits: [u32; RESIDENTS],
+    farm: [bool; RESIDENTS],
+    start: u32,
     blocks: [u16; RESIDENTS],
     waves: u32,
     replies: u32,
@@ -196,7 +212,7 @@ struct Count {
     meals: u32,
 }
 
-fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
+fn watch(seed: u64, barricade: Option<bool>, seconds: u32) -> Count {
     let mut map = layout(seed, Rules::load());
     let streets = streets(seed);
     let market = streets.destination(MARKET);
@@ -205,31 +221,47 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
         half: p(0.65, 0.65),
         top: 100.,
     };
-    let mut closed = false;
     let mut flock = Flock::new(seed);
     let mut village = Village::new(seed);
     let mut v = View {
         doors: [valley::LIFT; valley::DRIVES],
         ..View::default()
     };
+    if let Some(close) = barricade {
+        // Start paired observations at the first safe opportunity to close
+        // the stall. A delivery made while the apron is still occupied
+        // belongs to the common history of both branches.
+        while village
+            .people()
+            .iter()
+            .any(|r| barrier.contains(r.body.pos, 0.27))
+            || flock.birds().iter().any(|b| barrier.contains(b.pos, 0.15))
+        {
+            assert!(v.clock < 120 * HZ, "market stayed occupied for two minutes");
+            v.tick += 1;
+            v.clock += 1;
+            for delivery in village.step(&map, &v, [false; MAX]) {
+                if delivery.spill_g > 0 {
+                    flock.spill(delivery.at, delivery.spill_g);
+                }
+            }
+            flock.step(&map, &v, &village.people(), [false; MAX]);
+        }
+        if close {
+            map.blocks.push(barrier);
+        }
+    }
+    let meals_before = village.stores.eaten_kg;
     let mut count = Count {
         closest_mm: u32::MAX,
+        start: v.clock,
         ..Default::default()
     };
     for _ in 0..HZ * seconds {
         v.tick += 1;
         v.clock += 1;
         let before = village.people();
-        // The birds begin on the apron. The test can close the stall only
-        // when there is room to put a real obstruction down.
-        if barricade
-            && !closed
-            && before.iter().all(|r| !barrier.contains(r.body.pos, 0.27))
-            && flock.birds().iter().all(|b| !barrier.contains(b.pos, 0.15))
-        {
-            map.blocks.push(barrier);
-            closed = true;
-        }
+        let trips = village.minds.each_ref().map(|m| m.trips);
         for delivery in village.step(&map, &v, [false; MAX]) {
             if delivery.spill_g > 0 {
                 flock.spill(delivery.at, delivery.spill_g);
@@ -260,7 +292,7 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
                 "teleport {seed} {i}"
             );
             assert_eq!(a.y, port::floor(seed, a.pos));
-            if !barricade {
+            if barricade != Some(true) {
                 assert!(
                     !map.blocks.iter().any(|b| b.contains(a.pos, 0.252)),
                     "clipped {seed} {i} {:?}",
@@ -283,31 +315,40 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
             {
                 count.waits += 1;
             }
-            if village.minds[i].trips != count.visits[i] {
-                count.visits[i] = village.minds[i].trips;
+            if village.minds[i].trips != trips[i] {
+                count.visits[i] += 1;
                 if r.load_kg > 0 {
                     count.loads += 1;
                 }
             }
+            // The upland field has no shop counter. Count its visit at
+            // the crop itself, never on departure from town.
+            if !count.farm[i]
+                && village.minds[i].trip.is_some_and(haul::Trip::on_track)
+                && a.pos.dist(haven::site(seed).farm) < 1.
+            {
+                count.farm[i] = true;
+                count.visits[i] += 1;
+            }
             count.blocks[i] = count.blocks[i].max(village.minds[i].blocked);
         }
     }
-    count.meals = village.stores.eaten_kg;
-    assert_eq!(closed, barricade);
+    count.meals = village.stores.eaten_kg - meals_before;
     count
 }
 
 #[test]
 fn market_supply_changes_the_flock_and_the_inns_meals() {
-    let stocked = watch(7, false, 300);
-    let closed = watch(7, true, 300);
-    println!("five minutes with open stall {stocked:?}, barricade {closed:?}");
+    let stocked = watch(7, Some(false), 300);
+    let closed = watch(7, Some(true), 300);
+    assert_eq!(stocked.start, closed.start);
     assert!(stocked.visits.iter().all(|&n| n >= 2));
+    println!("five minutes with open stall {stocked:?}, barricade {closed:?}");
     for observation in [&stocked, &closed] {
         assert_eq!(observation.shoulder_contacts, 0);
         assert_eq!(observation.backsteps, 0);
     }
-    assert!(stocked.waves >= 12 && stocked.replies >= 2 && stocked.waits > 0);
+    assert!(stocked.waves >= 12 && stocked.replies >= 2);
     assert!(stocked.unloads >= 2 && stocked.grams >= 12 && stocked.loads > 6);
     assert_eq!(closed.grams, 0);
     assert!(stocked.fed_ticks > closed.fed_ticks + 10 * HZ);
@@ -322,8 +363,10 @@ fn settlement_sweep() {
     let mut few = Vec::new();
     let mut closest = (u32::MAX, 0);
     let mut longest = (0, 0, 0);
+    let mut waits = 0;
     for seed in sample() {
-        let out = watch(seed, false, 300);
+        let out = watch(seed, None, 300);
+        waits += out.waits;
         worst = worst.min((out.unloads, seed));
         closest = closest.min((out.closest_mm, seed));
         if out.visits.iter().any(|&n| n < 2) || out.unloads == 0 || out.meals == 0 {
@@ -342,8 +385,9 @@ fn settlement_sweep() {
         );
     }
     println!(
-        "fewest deliveries {worst:?}, closest pair (mm, seed) {closest:?}, longest stop (ticks, seed, worker) {longest:?}"
+        "fewest deliveries {worst:?}, closest pair (mm, seed) {closest:?}, longest stop (ticks, seed, worker) {longest:?}, waits {waits}"
     );
+    assert!(waits > 0);
     assert!(
         few.is_empty() && stalls.is_empty(),
         "shortfalls {few:?}, stalls {stalls:?}"

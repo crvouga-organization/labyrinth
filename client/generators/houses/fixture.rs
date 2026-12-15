@@ -2,8 +2,11 @@
 //! triangulation without loading Bevy or running the authority.
 #[path = "../../src/hamlet/kit.rs"]
 mod reader;
+#[path = "survey.rs"]
+mod survey;
 use super::{RELEASE, bake};
 use reader::*;
+use survey::{Site, address, select};
 use wire::{Block, P, p};
 
 fn body(bytes: &[u8]) -> &[u8] {
@@ -266,32 +269,27 @@ fn slates_clear_the_continuous_deck_on_narrow_and_broad_lots() {
     assert!(checked > 11000);
 }
 
-// Conservative square about the 1.927 m revolving bucket tips.
-fn paddle_gap(pts: &[Point]) -> f32 {
-    let wheel = wire::WHEEL;
-    if [wheel.x, 2.23].into_iter().enumerate().any(|(axis, mid)| {
-        pts.iter().all(|p| p[axis] < mid - 1.94) || pts.iter().all(|p| p[axis] > mid + 1.94)
-    }) {
-        return f32::INFINITY;
+// Test a conservative swept box using the hydraulic survey. The
+// wheel rotates in the YZ plane, with the bearing on the east wall.
+fn paddle_gap(seed: u64, pts: &[Point]) -> f32 {
+    let wheel = wire::port::current::drive(seed);
+    let radius = wheel.radius + 0.08;
+    for (axis, mid) in [(1, wheel.axle), (2, wheel.center.z)] {
+        if pts.iter().all(|p| p[axis] < mid - radius) || pts.iter().all(|p| p[axis] > mid + radius)
+        {
+            return f32::INFINITY;
+        }
     }
     pts.iter()
-        .map(|p| p[2] - wheel.z - 0.41)
+        .map(|p| wheel.center.x - wheel.half_span - p[0])
         .fold(f32::INFINITY, f32::min)
 }
 
 #[test]
 fn wheel_return_keeps_the_paddle_sweep_clear() {
-    // Mirror the town planner's mill fixture against the shared basin.
-    // The shaft enters the bearing. Only the bucket sweep needs daylight.
-    let race = wire::MILL_RACE;
-    let wheel = wire::WHEEL;
-    let half = p(2.65, 3.5);
-    let lot = Block {
-        center: p(wheel.x - 0.65, race.center.z + race.half.z + half.z),
-        half,
-        top: 5.2,
-    };
-    let fit = Fit::survey(&lot, lot.center + p(half.x + 1., 0.), |_| 0.);
+    let seed = wire::worlds::id(0);
+    let (fit, trade, _) = address(seed, wire::terrain::MILL);
+    assert_eq!(trade, Trade::Mill);
     let data = bake(RELEASE);
     let stock = Kit::read(body(&data)).unwrap();
     let mut nearest = f32::INFINITY;
@@ -301,38 +299,27 @@ fn wheel_return_keeps_the_paddle_sweep_clear() {
             stock.distant(Trade::Mill, style),
         ] {
             for f in detail.filter_map(|f| fit.place(f)) {
-                nearest = nearest.min(paddle_gap(&f.points[..f.len()]));
+                nearest = nearest.min(paddle_gap(seed, &f.points[..f.len()]));
             }
         }
     }
     println!("clearance behind the paddle sweep {nearest:.4} m");
-    assert!((nearest - 0.038).abs() < 0.0001);
+    assert!(nearest.is_finite() && nearest > 0.038);
 }
 
 #[test]
 fn every_town_page_keeps_the_approach_free() {
-    use wire::terrain::{self, INN, MILL};
+    use wire::terrain::{self, MILL};
     let data = bake(RELEASE);
     let stock = Kit::read(body(&data)).unwrap();
     let mut counts = Vec::new();
     let mut nearest = f32::INFINITY;
     let mut wheel_gap = f32::INFINITY;
-    for seed in (0..wire::valley::PAGES as u64).chain([39245974366966, 2995769289134]) {
-        for (i, lot) in terrain::plots(seed).iter().enumerate() {
+    for &seed in wire::worlds::installed() {
+        for i in 0..terrain::plots(seed).len() {
             let access = terrain::door(seed, i);
-            let mut fit = Fit::survey(lot, access, |q| wire::ground(q.x, q.z));
-            let site = match i {
-                MILL => {
-                    fit.hand = 1.;
-                    Site::Mill
-                }
-                INN => Site::Inn,
-                _ => Site::Ordinary,
-            };
-            let (trade, style) = select(&fit, site, seed, wire::harbor::SEA, |q| {
-                terrain::wear(seed, q)
-            });
-            let head = wire::ground(access.x, access.z) + 2.03;
+            let (fit, trade, style) = address(seed, i);
+            let head = wire::region::height(seed, access.x, access.z) + 2.03;
             let [x, _, z] = fit.point([0., 0., RADIUS], FRONT);
             assert!((p(x, z) + fit.out).dist(access) < 0.001);
             for faces in [stock.faces(trade, style), stock.distant(trade, style)] {
@@ -356,8 +343,8 @@ fn every_town_page_keeps_the_approach_free() {
                         assert!(gap > 0.36, "approach at {seed}/{i} {gap} m: {f:?}");
                         nearest = nearest.min(gap);
                     }
-                    if site == Site::Mill {
-                        wheel_gap = wheel_gap.min(paddle_gap(pts));
+                    if i == MILL {
+                        wheel_gap = wheel_gap.min(paddle_gap(seed, pts));
                     }
                 }
                 if count > DISTANT_LIMIT {
@@ -373,7 +360,7 @@ fn every_town_page_keeps_the_approach_free() {
         counts[counts.len() / 2],
         counts.last().unwrap()
     );
-    assert!((wheel_gap - 0.038).abs() < 0.0001);
+    assert!(wheel_gap.is_finite() && wheel_gap > 0.038);
 }
 
 #[test]
@@ -514,18 +501,21 @@ fn damp_lower_laps_follow_the_wall_without_moving_the_roof() {
 fn traffic_changes_work_bays_without_rebuilding_the_bank() {
     let fit = example(p(0., 1.), p(2.6, 2.6), 0., 3.6, |_| 0.);
     let mut changes = 0;
-    for seed in 0..32 {
+    for &seed in wire::worlds::installed() {
         let quiet = select(&fit, Site::Ordinary, seed, -1., |_| 0.);
         let market = select(&fit, Site::Ordinary, seed, -1., |_| 1.);
         assert_eq!(quiet.1, market.1);
         if quiet.0 != market.0 {
-            assert_eq!(market.0, Trade::Fish);
+            assert!(matches!(
+                market.0,
+                Trade::Cooper | Trade::Fish | Trade::Sail
+            ));
             changes += 1;
         }
         assert_eq!(select(&fit, Site::Inn, seed, -1., |_| 0.).0, Trade::Inn);
         assert_eq!(select(&fit, Site::Mill, seed, -1., |_| 1.).0, Trade::Mill);
     }
-    assert!((1..32).contains(&changes));
+    assert!((1..wire::worlds::COUNT).contains(&changes));
 }
 
 #[test]

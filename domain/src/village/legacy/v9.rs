@@ -71,6 +71,18 @@ impl From<&Village> for VillageV9 {
     }
 }
 
+impl VillageV9 {
+    pub fn translated(mut self, delta: P) -> Self {
+        for (r, m) in self.people.iter_mut().zip(&mut self.minds) {
+            r.body.pos = r.body.pos + delta;
+            m.attention = m.attention + delta;
+            m.interrupted = m.interrupted.map(|q| q + delta);
+            m.last_object = m.last_object.map(|(q, tick)| (q + delta, tick));
+        }
+        self
+    }
+}
+
 impl TryFrom<VillageV9> for Village {
     type Error = wire::Error;
     fn try_from(v: VillageV9) -> Result<Self> {
@@ -95,13 +107,33 @@ impl TryFrom<VillageV9> for Village {
 }
 
 impl Village {
+    /// Write a synthetic old town without touching a live resident or a
+    /// field carrier whose track already uses country coordinates.
+    pub fn translated(&self, delta: P) -> Self {
+        let mut copy = self.clone();
+        for (r, m) in copy.people.iter_mut().zip(&mut copy.minds) {
+            if !m.trip.is_some_and(haul::Trip::on_track) {
+                r.body.pos = r.body.pos + delta;
+                m.attention = m.attention + delta;
+                m.interrupted = m.interrupted.map(|q| q + delta);
+                m.last_object = m.last_object.map(|(q, tick)| (q + delta, tick));
+            }
+        }
+        copy
+    }
+
     /// v9 and v10 used fixed town coordinates. Goals, deliveries and basket
     /// custody remain unchanged. A carrier already out in the country stays
     /// on the nearest leg of the new track, going in the same direction.
     pub fn resurvey_v9(&mut self, map: &Layout) -> Result<()> {
+        self.resurvey_at(map, market_shift(map.seed))
+    }
+
+    /// Since v11 the old room already has an inlet. Use only the measured
+    /// difference between its saved landing and the revised landing.
+    pub fn resurvey_at(&mut self, map: &Layout, shift: P) -> Result<()> {
         use haul::Trip;
         let district = streets(map.seed);
-        let shift = market_shift(map.seed);
         let mut taken = Vec::with_capacity(RESIDENTS);
         // Reserve the occupied farm leg before fitting any returning
         // pedestrians near the town end of that same track.
@@ -112,27 +144,43 @@ impl Village {
                 }
                 let old = person.body.pos;
                 let at = match mind.trip {
+                    Some(trip @ (Trip::Out(_) | Trip::Back(_)))
+                        if trip.fits(district, map, old) =>
+                    {
+                        old
+                    }
                     Some(Trip::Out(_) | Trip::Back(_)) => {
-                        let (i, q) = (1..district.trail_len())
-                            .map(|i| {
-                                let a = district.trail(i - 1);
-                                let edge = district.trail(i) - a;
-                                let t =
-                                    ((old - a).dot(edge) / edge.dot(edge).max(0.001)).clamp(0., 1.);
-                                (i as u16, a + edge * t)
+                        let outbound = matches!(mind.trip, Some(Trip::Out(_)));
+                        let (trip, q) = (1..district.trail_len() as u16)
+                            .filter_map(|i| {
+                                let leg = if outbound {
+                                    Trip::Out(i)
+                                } else {
+                                    Trip::Back(i - 1)
+                                };
+                                leg.project(district, old).map(|q| (leg, q))
                             })
                             .min_by(|(_, a), (_, b)| old.dist(*a).total_cmp(&old.dist(*b)))
                             .ok_or("saved carrier has no field track")?;
-                        mind.trip = Some(if matches!(mind.trip, Some(Trip::Out(_))) {
-                            Trip::Out(i)
-                        } else {
-                            Trip::Back(i - 1)
-                        });
+                        mind.trip = Some(trip);
                         q
                     }
-                    Some(Trip::Reaping) => district.trail(district.trail_len() - 1),
-                    _ => resettle(district, old + shift, &taken, 0.69)
-                        .ok_or("no available street for saved resident")?,
+                    Some(Trip::Reaping) => {
+                        let crop = district.trail(district.trail_len() - 1);
+                        if old.dist(crop) < 0.27 { old } else { crop }
+                    }
+                    _ => {
+                        let q = old + shift;
+                        let at = if !walking::traverse(district, map, q, q)
+                            && let Some(i) = district.grid.cell(q)
+                        {
+                            district.grid.position(i)
+                        } else {
+                            q
+                        };
+                        resettle(district, at, &taken, walking::SPACE - 0.0001)
+                            .ok_or("no available street for saved resident")?
+                    }
                 };
                 person.body.pos = at;
                 person.body.y = port::floor(map.seed, at);
@@ -156,10 +204,33 @@ impl Village {
 }
 
 #[test]
+fn a_surveyed_market_uses_the_actual_landing_shift_only_once() {
+    let seed = 7;
+    let map = crate::layout(seed, crate::Rules::load());
+    let mut village = Village::new(seed);
+    village.minds[1].trips = 41;
+    village.minds[1].attention = village.people[2].body.pos;
+    village.minds[1].last_object = Some((village.people[5].body.pos, 102));
+    village.stores.eaten_kg = 18;
+    let snapshot = serde_json::to_vec(&village).unwrap();
+    let delta = p(7., -3.);
+    let mut revised = village.translated(delta * -1.);
+    revised.resurvey_at(&map, delta).unwrap();
+    assert_eq!(serde_json::to_vec(&revised).unwrap(), snapshot);
+    revised.resurvey_at(&map, P::default()).unwrap();
+    assert_eq!(serde_json::to_vec(&revised).unwrap(), snapshot);
+    let old = LegacyVillage::from(&village).translated(market_shift(seed) * -1.);
+    let settled = old.settle(seed);
+    for (r, expected) in settled.people[..4].iter().zip(village.people) {
+        assert!(r.body.pos.dist(expected.body.pos) < 0.0001);
+    }
+}
+
+#[test]
 fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
     let seed = 25;
     let map = crate::layout(seed, crate::Rules::load());
-    let mut old = VillageV9::from(&Village::new(seed));
+    let mut old = VillageV9::from(&Village::new(seed)).translated(market_shift(seed) * -1.);
     let id = 3;
     let blocked = terrain::plots(seed)[terrain::INN].center;
     let old_position = blocked - market_shift(seed);
@@ -228,6 +299,9 @@ fn returning_basket_keeps_its_grain_and_direction_when_the_trail_changes() {
         }
     }
     assert!(town.people[id].body.pos.dist(path.trail(i + 1)) > 0.5);
+    // A matching survey keeps the actual lateral offset and the worker's
+    // current direction even between samples of the country path.
+    town.resurvey_at(&map, P::default()).unwrap();
     assert_eq!(
         serde_json::to_vec(&town).unwrap(),
         serde_json::to_vec(&replay).unwrap()

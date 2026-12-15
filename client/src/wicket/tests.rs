@@ -16,7 +16,7 @@ fn shutter_relief_stays_within_the_physical_leaf() {
 
 #[test]
 fn frames_and_ground_clear_the_swing_on_every_survey() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         for &w in valley::wicket::sites(seed) {
             let b = frame(w);
             assert!(b.indices.len() / 3 <= 1_100);

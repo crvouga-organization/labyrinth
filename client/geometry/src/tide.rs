@@ -68,6 +68,7 @@ impl Tide {
 
 /// Skip the other pages without allocating or uploading their geometry.
 pub fn select(mut bank: &[u8], seed: u64) -> Option<&[u8]> {
+    let selected = wire::worlds::try_slot(seed).ok()?;
     let mut page = None;
     for i in 0..PAGES {
         let (size, rest) = bank.split_first_chunk::<4>()?;
@@ -75,7 +76,7 @@ pub fn select(mut bank: &[u8], seed: u64) -> Option<&[u8]> {
         if data.is_empty() {
             return None;
         }
-        if i == (seed % PAGES as u64) as usize {
+        if i == selected {
             page = Some(data);
         }
         bank = tail;

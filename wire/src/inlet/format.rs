@@ -1,10 +1,10 @@
 //! Shared between the reader and the standalone (first bake) example.
 use super::{P, p};
 
-pub const WEST: f32 = -192.;
-pub const EAST: f32 = 192.;
-pub const SOUTH: f32 = -448.;
-pub const NORTH: f32 = -246.;
+pub const EAST: f32 = 576.;
+pub const WEST: f32 = -EAST;
+pub const NORTH: f32 = EAST;
+pub const SOUTH: f32 = -NORTH;
 pub const STEP: f32 = 2.;
 pub const WIDTH: usize = ((EAST - WEST) / STEP) as usize + 1;
 pub const ROWS: usize = ((NORTH - SOUTH) / STEP) as usize + 1;
@@ -14,7 +14,27 @@ pub const MILL_OFFSET: P = p(-5.5, 0.);
 pub const MILL_HALF: P = p(2.65, 3.5);
 pub const HALF: P = p(56., 48.);
 
-/// All points in island metres. A boat travels north towards the landing.
+/// The inland survey origin in geographic metres, and true north in game
+/// coordinates. The vessel travels along game +z. No reflection or scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub origin: P,
+    pub north: P,
+}
+
+impl Frame {
+    pub fn game(self, geographic: P) -> P {
+        let d = geographic - self.origin;
+        p(self.north.z, -self.north.x) * d.x + self.north * d.z
+    }
+
+    pub fn geographic(self, game: P) -> P {
+        let east = p(self.north.z, -self.north.x);
+        self.origin + p(game.dot(east), game.dot(self.north))
+    }
+}
+
+/// All points in game metres. A boat travels along +z towards the landing.
 /// `across` is the unit vector along the span, from one abutment to the other.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Site {
@@ -41,11 +61,20 @@ pub struct Soil {
     pub cover: f32,
 }
 
-pub const FORMAT: &[u8; 8] = b"MILLi001";
-pub const HEADER: usize = 8 + 9 * 8;
-pub const CELL: usize = 14;
-pub const PAGE: usize = HEADER + CELLS * CELL;
-pub const NO_RIVER: i16 = i16::MIN;
+pub const FORMAT: &[u8; 8] = b"MILLi002";
+pub const HEADER: usize = 8 + 11 * 8;
+// Each vertex has a 2 mm elevation and four six-bit soil channels.
+// Only riparian vertices need a stage and two signed mm/s velocities.
+pub const CELL: usize = 5;
+pub const INDEX: usize = HEADER + CELLS * CELL;
+pub const WATER: usize = INDEX + CELLS.div_ceil(32) * 6;
+pub const STATIONS: usize = 32_768;
+pub const PAGE: usize = WATER + STATIONS * 6;
+pub const NO_RIVER: u16 = u16::MAX;
+
+pub fn elevation(code: u16) -> f32 {
+    super::SEA + (i32::from(code) - 2250) as f32 * 0.002
+}
 
 pub fn inside(q: P) -> bool {
     (WEST..=EAST).contains(&q.x) && (SOUTH..=NORTH).contains(&q.z)
@@ -89,15 +118,15 @@ impl Triangle {
         a * f(i) + b * f(j) + c * f(k)
     }
 
-    pub fn stage(self, f: impl Fn(usize) -> i16) -> Option<f32> {
+    pub fn stage(self, f: impl Fn(usize) -> u16) -> Option<f32> {
         let mut level = 0.;
         for (i, w) in self.index.into_iter().zip(self.weight) {
             if w > 0. {
-                let mm = f(i);
-                if mm == NO_RIVER {
+                let code = f(i);
+                if code == NO_RIVER {
                     return None;
                 }
-                level += w * (mm as f32 * 0.001);
+                level += w * elevation(code);
             }
         }
         Some(level)
@@ -125,20 +154,36 @@ impl Page<'_> {
         }
     }
 
-    fn short(self, i: usize, field: usize) -> i16 {
-        let offset = HEADER + i * CELL + field;
-        i16::from_le_bytes([self.0[offset], self.0[offset + 1]])
+    pub fn frame(self) -> Frame {
+        let mut values = self.0[HEADER - 16..HEADER].as_chunks::<4>().0.iter();
+        let mut read = || f32::from_le_bytes(*values.next().unwrap());
+        Frame {
+            origin: p(read(), read()),
+            north: p(read(), read()),
+        }
+    }
+
+    fn short(self, offset: usize) -> u16 {
+        u16::from_le_bytes([self.0[offset], self.0[offset + 1]])
+    }
+
+    fn channel(self, i: usize) -> Option<usize> {
+        let group = INDEX + (i / 32) * 6;
+        let mask = u32::from_le_bytes(self.0[group..group + 4].try_into().unwrap());
+        let bit = 1 << (i % 32);
+        if mask & bit == 0 {
+            return None;
+        }
+        let rank = self.short(group + 4) as usize + (mask & (bit - 1)).count_ones() as usize;
+        Some(WATER + rank * 6)
     }
 
     pub fn ground(self, tri: Triangle) -> f32 {
-        tri.sample(|i| {
-            let offset = HEADER + i * CELL;
-            f32::from_le_bytes(self.0[offset..offset + 4].try_into().unwrap())
-        })
+        tri.sample(|i| elevation(self.short(HEADER + i * CELL)))
     }
 
     pub fn stage(self, tri: Triangle) -> Option<f32> {
-        tri.stage(|i| self.short(i, 4))
+        tri.stage(|i| self.channel(i).map_or(NO_RIVER, |at| self.short(at)))
     }
 
     pub fn water(self, tri: Triangle) -> Option<f32> {
@@ -147,17 +192,30 @@ impl Page<'_> {
 
     pub fn flow(self, tri: Triangle) -> Option<P> {
         self.water(tri)?;
-        let speed = |field| tri.sample(|i| self.short(i, field) as f32) * 0.001;
-        Some(p(speed(6), speed(8)))
+        let speed = |field: usize| {
+            tri.sample(|i| {
+                self.channel(i)
+                    .map_or(0., |at| self.short(at + field) as i16 as f32)
+            }) * 0.001
+        };
+        Some(p(speed(2), speed(4)))
     }
 
     pub fn soil(self, tri: Triangle) -> Soil {
-        let scalar = |field: usize| tri.sample(|i| self.0[HEADER + CELL * i + field] as f32) / 255.;
+        let values = tri.index.map(|i| {
+            let at = HEADER + CELL * i + 2;
+            u32::from_le_bytes([self.0[at], self.0[at + 1], self.0[at + 2], 0])
+        });
+        let scalar = |shift: u32| {
+            let [a, b, c] = values.map(|v| ((v >> shift) & 63) as f32);
+            let [x, y, z] = tri.weight;
+            (a * x + b * y + c * z) / 63.
+        };
         Soil {
-            moisture: scalar(10),
-            fertility: scalar(11),
+            moisture: scalar(0),
+            fertility: scalar(6),
             flood: scalar(12),
-            cover: scalar(13),
+            cover: scalar(18),
         }
     }
 }

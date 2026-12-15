@@ -8,6 +8,7 @@ static BUNDLED: &[u8] = include_bytes!("../../../content/current/meadow.pack");
 struct Meadow {
     bytes: Cow<'static, [u8]>,
     offset: usize,
+    tiles: Tiles,
     forms: Vec<Stamp>,
 }
 
@@ -36,34 +37,17 @@ impl Meadow {
             return Err("trailing stamp data");
         }
         let offset = 8 + n;
-        let Some((index, data)) = rest.split_at_checked(DIRECTORY) else {
-            return Err("truncated directory");
-        };
-        let mut n = 0;
-        for item in index.chunks_exact(2) {
-            let block = u16::from_le_bytes([item[0], item[1]]);
-            if block != 0 {
-                n += 1;
-                if block != n {
-                    return Err("invalid meadow block order");
-                }
-            }
-        }
-        if n == 0 || n as usize * BLOCK != data.len() {
-            return Err("wrong meadow extent");
-        }
+        let tiles = Tiles::read(rest)?;
         Ok(Self {
             bytes,
             offset,
+            tiles,
             forms,
         })
     }
 
-    fn block(&self, seed: u64, key: Tile) -> Option<&[u8]> {
-        let i = self.offset + index(seed, key)?;
-        let k = u16::from_le_bytes([self.bytes[i], self.bytes[i + 1]]) as usize;
-        let pos = self.offset + DIRECTORY + k.checked_sub(1)? * BLOCK;
-        Some(&self.bytes[pos..pos + BLOCK])
+    fn block(&self, seed: u64, key: Tile) -> Option<(&[u8], &[u8])> {
+        self.tiles.block(&self.bytes[self.offset..], seed, key)
     }
 }
 
@@ -83,6 +67,9 @@ pub(super) enum Bed {
 pub(super) struct CoverTile {
     stamps: &'static [Stamp],
     data: &'static [u8],
+    palette: &'static [u8],
+    pub(super) corner: wire::P,
+    pub(super) town: wire::terrain::format::Grid,
 }
 
 pub(super) fn lookup(seed: u64, key: Tile) -> Option<CoverTile> {
@@ -93,16 +80,19 @@ pub(super) fn lookup(seed: u64, key: Tile) -> Option<CoverTile> {
             panic!("{e}. Verify meadow.pack with python3 tools/content.py check meadow")
         })
     });
+    let (data, palette) = meadow.block(seed, key)?;
     Some(CoverTile {
         stamps: &meadow.forms,
-        data: meadow.block(seed, key)?,
+        data,
+        palette,
+        corner: region::corner(key),
+        town: wire::terrain::format::Grid(wire::inlet::site(seed).origin),
     })
 }
 
 impl CoverTile {
     pub fn vertex(&self, x: usize, z: usize) -> Surface {
-        let k = ((CELLS + 1) * z + x) * 4;
-        let p = &self.data[k..k + 4];
+        let p = vertex(self.data, self.palette, x, z);
         Surface {
             pigment: u32::from_be_bytes([0, p[0], p[1], p[2]]),
             shade: (p[3] >> 4) as f32 / 15.,
@@ -114,6 +104,12 @@ impl CoverTile {
         u16::from_le_bytes([self.data[k], self.data[k + 1]])
     }
     pub fn bed(&self, x: usize, z: usize) -> Option<Bed> {
+        // A town cell may have living roots. Its triangles still belong to
+        // the half-metre estuary surface. The two grids share their edges.
+        let center = self.corner + wire::p(x as f32 + 0.5, z as f32 + 0.5) * STEP;
+        if self.town.contains(center) {
+            return None;
+        }
         match self.code(x, z) {
             OMIT => None,
             PAVING => Some(Bed::Paving),
@@ -167,29 +163,67 @@ mod tests {
         let mut roots = 0;
         let mut paving = 0;
         for &seed in wire::worlds::installed() {
+            let mut port_roots = 0;
             let site = haven::site(seed);
+            let mut streets = wire::port::buildings(seed);
+            streets.extend([wire::harbor::pier(seed), wire::terrain::town::bridge(seed)]);
             let check = |q: P| {
                 // Growth in an abandoned court is intentional. Wet
                 // ground and the moving works must still stay clear.
-                assert!(wire::inlet::water(seed,q).is_none(),"river over root at {seed} {q:?}");
+                assert!(
+                    wire::inlet::water(seed, q).is_none(),
+                    "river over root at {seed} {q:?}"
+                );
                 assert!(q.dist(wire::harbor::beacon(seed)) > 2.4);
-                if valley::works(seed,q) {
+                if valley::works(seed, q) {
                     let lock = valley::lock::site(seed);
                     let delta = q - lock.plate;
-                    assert!(delta.x.abs() >= valley::lock::PAN+1.
-                        || !(-valley::lock::RUN-2.0..=valley::lock::PAN+1.).contains(&delta.z),
-                        "root in counterweight run at {seed} {q:?}");
-                    for shutter in [lock.gate,lock.shortcut,valley::gates(seed)[0]] {
-                        let (along,side)=shutter.offset(q);
-                        assert!(along.abs()>=3.5 || side>=shutter.half_width+0.8,
-                            "root across opening at {seed} {q:?}");
+                    assert!(
+                        delta.x.abs() >= valley::lock::PAN + 1.
+                            || !(-valley::lock::RUN - 2.0..=valley::lock::PAN + 1.)
+                                .contains(&delta.z),
+                        "root in counterweight run at {seed} {q:?}"
+                    );
+                    for shutter in [lock.gate, lock.shortcut, valley::gates(seed)[0]] {
+                        let (along, side) = shutter.offset(q);
+                        assert!(
+                            along.abs() >= 3.5 || side >= shutter.half_width + 0.8,
+                            "root across opening at {seed} {q:?}"
+                        );
                     }
-                    assert!(valley::wicket::sites(seed).iter().all(|w|q.dist(w.center)>=3.1));
+                    assert!(
+                        valley::wicket::sites(seed)
+                            .iter()
+                            .all(|w| q.dist(w.center) >= 3.1)
+                    );
                 }
-                assert!(
-                    !region::detailed(seed,q.x,q.z),
-                    "plant in fine survey at {seed} {q:?}"
-                );
+                if wire::terrain::town::inside(seed, q) {
+                    use wire::terrain::town;
+                    assert!(
+                        !streets.iter().any(|b| b.contains(q, 0.)),
+                        "plant in structure at {seed} {q:?}"
+                    );
+                    assert!(
+                        town::wear(seed, q).max(wire::tracks::wear(seed, q)) < 0.22,
+                        "traffic over root at {seed} {q:?}"
+                    );
+                    if let Some(history) = town::history(seed) {
+                        for field in &history.holdings {
+                            let r = field.center - q;
+                            assert!(
+                                !field.tended(&history.households)
+                                    || r.x.abs() >= field.half.x
+                                    || r.z.abs() >= field.half.z,
+                                "wild root in the crop at {seed} {q:?}"
+                            );
+                        }
+                    }
+                } else {
+                    assert!(
+                        !region::detailed(seed, q.x, q.z),
+                        "root in waterworks survey at {seed} {q:?}"
+                    );
+                }
                 assert!(!site.field(q), "plant in farm at {seed} {q:?}");
                 assert_eq!(region::sea_depth(seed, q), 0., "wet root at {seed} {q:?}");
                 if site.wet(q) > 0. {
@@ -220,21 +254,20 @@ mod tests {
                             let bed = tile.as_ref().and_then(|t| t.bed(i, j));
                             assert_eq!(
                                 bed.is_some(),
-                                above && !region::detailed(seed,center.x, center.z),
+                                (above || region::sea_depth(seed, center) <= 0.)
+                                    && !region::detailed(seed, center.x, center.z),
                                 "surface coverage at {seed} {center:?}"
                             );
-                            if bed.is_none() {
+                            let Some(tile) = tile.as_ref() else {
                                 continue;
-                            }
-                            cells += 1;
+                            };
+                            cells += usize::from(bed.is_some());
                             let inside = valley::works(seed, center);
-                            assert_eq!(
-                                bed == Some(Bed::Paving),
-                                inside,
-                                "paving disagreement at {seed} {center:?}"
-                            );
-                            paving += usize::from(inside);
-                            let (form, mask) = tile.as_ref().unwrap().square(i, j);
+                            if bed == Some(Bed::Paving) {
+                                assert!(inside, "paving beyond the works at {seed} {center:?}");
+                                paving += 1;
+                            }
+                            let (form, mask) = tile.square(i, j);
                             for (k, tuft) in form.iter().enumerate() {
                                 if mask & (1 << k) == 0 {
                                     continue;
@@ -242,6 +275,10 @@ mod tests {
                                 let stem = base + tuft.origin;
                                 check(stem);
                                 if !matches!(tuft.detail, Detail::Gravel) {
+                                    if tile.town.contains(stem) {
+                                        assert!(bed.is_none(), "coarse ground under a town root");
+                                        port_roots += 1;
+                                    }
                                     roots += 1;
                                     for foot in tuft.blades.iter().flat_map(|b| b.feet(stem)) {
                                         check(foot);
@@ -252,6 +289,7 @@ mod tests {
                     }
                 }
             }
+            assert!(port_roots > 0, "no meadow inside the port on {seed}");
         }
         assert!(roots > 0 && paving > 0);
         println!("{cells} visible cells, {paving} paved, {roots} living tufts");

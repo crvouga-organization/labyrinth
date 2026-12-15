@@ -109,8 +109,8 @@ fn sample(seed: u64) -> Vec<u8> {
 
 pub fn build() {
     let mut pack = FORMAT.to_vec();
-    for page in 0..valley::PAGES {
-        let map = sample(page as u64);
+    for &page in wire::worlds::installed() {
+        let map = sample(page);
         assert_eq!(map.len(), BYTES);
         let deep = map.chunks_exact(2).filter(|q| q[1] > 105).count();
         assert!(deep > 3000, "no deep courts on page {page}");
@@ -122,7 +122,7 @@ pub fn build() {
 
 #[test]
 fn walls_shelter_the_courts_and_leave_the_caps_exposed() {
-    for seed in 0..3 {
+    for &seed in wire::worlds::installed().iter().take(3) {
         let map = sample(seed);
         let mut open = 0;
         let mut shut = 0;

@@ -197,7 +197,7 @@ impl Fit {
 pub(super) fn place(seed: u64, r: &Block, at_gate: bool, near: &mut Paint, far: &mut Paint) {
     // A page alias or a reordered survey must not resurface the wall.
     let id = u64::from(r.center.x.to_bits()) << 32 | u64::from(r.center.z.to_bits());
-    let key = stream(seed % valley::PAGES as u64, id);
+    let key = stream(seed, id);
     let class = [5., 9., 16.].partition_point(|&length| length < 2. * r.half.x.max(r.half.z));
     let (high, low) = &bank()[class * 32 + (key as usize & 31)];
     let fit = Fit::new(seed, r, key, at_gate);

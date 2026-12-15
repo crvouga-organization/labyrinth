@@ -1,8 +1,8 @@
 {
-  "bytes": 6493940,
+  "bytes": 4167698,
   "domain": "harbor",
-  "format": "MILLq003",
-  "inputs": "aa55d65316572a592a25aea2201896f8fb7757eae8cdc73f166f40c2c006b603",
-  "sha256": "fb7ab426980dd92eb6f0abfcd78299c6ad73022f387d65f0f384b157efb9395a",
-  "version": 3
+  "format": "MILLq004",
+  "inputs": "980ad9d8207d2d1cfd47f51b7e5052e3eaf13ae85657a9e91878946585b229ff",
+  "sha256": "3cb718225c4cad27b81a567b49e34c9246ecc624bc671da89f729113efed52c9",
+  "version": 4
 }

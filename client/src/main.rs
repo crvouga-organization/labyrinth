@@ -1,3 +1,5 @@
+mod bower;
+mod counterpoise;
 mod craft;
 mod daylight;
 mod entrance_garden;
@@ -19,7 +21,8 @@ mod orchard;
 mod paint;
 mod quay;
 mod rampart;
-mod shore;
+mod regrowth;
+mod skerries;
 mod sky;
 mod smoke;
 mod sound;
@@ -27,10 +30,6 @@ mod swallows;
 mod thicket;
 mod undercroft;
 mod wicket;
-mod counterpoise;
-mod skerries;
-mod bower;
-mod regrowth;
 mod wild;
 mod woodland;
 use bevy::{
@@ -63,6 +62,7 @@ struct Game {
     slot: u8,
     mode: String,
     start: Instant,
+    received: Instant,
     frames: Vec<f32>,
     duration: f32,
     photo_tick: u64,
@@ -85,7 +85,7 @@ enum Thing {
     Hand,
     Palm,
     Vane,
-    Wheel,
+    Mill(mill::Part),
     Latch,
     Showcase,
 }
@@ -192,7 +192,7 @@ fn main() -> wire::Result<()> {
                 .unwrap_or(0);
             scenario::Walk::resume_return(&peer.map, index, &peer.view)
         } else if observe {
-            scenario::Walk::watch(call)
+            scenario::Walk::watch(&peer.map, call)
         } else if ramble {
             scenario::Walk::excursion(&peer.map, fruit)
         } else {
@@ -265,6 +265,7 @@ fn main() -> wire::Result<()> {
         slot: previous.selected.min(3),
         mode,
         start: Instant::now(),
+        received: Instant::now(),
         frames: vec![],
         duration: env::var("LAB_SECONDS")
             .ok()
@@ -326,7 +327,6 @@ fn play(game: Game) -> wire::Result<()> {
                 wild::update,
                 swallows::animate,
                 hoist::animate,
-                mill::animate,
                 exhibit::wind,
                 light::update,
                 report,
@@ -379,49 +379,6 @@ fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Gam
         .build(),
         Transform::from_translation(daylight::direction()).looking_at(Vec3::ZERO, Y),
     ));
-    let west = undercroft::lamp_center(-1.);
-    let east = undercroft::lamp_center(1.);
-    for (x, y, z) in [
-        (-2.1, 2.46, VILLAGE_Z + 4.2),
-        (2.5, 3.8, -54. - COUNTRY),
-        (-2.16, 3.6, -54. - COUNTRY),
-        (-3.6, 7.4, -68.7 - COUNTRY),
-        (1.2, height(14.5) + 1.40, 14.5),
-        (2.9, 1.7, VILLAGE_Z + 2.),
-        (-2.2, 1.55, VILLAGE_Z + 0.5),
-        (2.1, height(38.44) + 2.55, 38.44),
-        (-3., 1.8, WHEEL.z),
-        (west.x, west.y, west.z),
-        (east.x, east.y, east.z),
-    ] {
-        c.spawn((
-            PointLight {
-                color: Color::srgb_u8(255, 165, 69),
-                intensity: 0.,
-                range: 5.,
-                ..default()
-            },
-            Transform::from_xyz(x, y, -z),
-        ));
-    }
-    for (i, gate) in valley::gates(g.map.seed).iter().enumerate() {
-        for face in [-1., 1.] {
-            let lens = rampart::lamp_center(g.map.seed, i, face);
-            // Put the light just below the shade so the glass and sill catch it.
-            let spill = p(lens.x, lens.z) + gate.outward * (face * 0.39);
-            c.spawn((
-                GateLamp(i),
-                PointLight {
-                    color: Color::srgb_u8(255, 171, 90),
-                    intensity: 0.,
-                    range: 9.5,
-                    radius: 0.32,
-                    ..default()
-                },
-                Transform::from_translation(at(spill, lens.y - 0.46)),
-            ));
-        }
-    }
     c.spawn((
         Lantern,
         PointLight {
@@ -461,6 +418,56 @@ fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Gam
 }
 #[derive(Component)]
 struct District;
+fn district_lights(c: &mut Commands, seed: u64) {
+    let west = undercroft::lamp_center(seed, -1.);
+    let east = undercroft::lamp_center(seed, 1.);
+    let site = inlet::site(seed);
+    let lantern = |where_: P, lift| (where_.x, port::floor(seed, where_) + lift, where_.z);
+    let mill = terrain::door(seed, terrain::MILL);
+    let inn = terrain::door(seed, terrain::INN);
+    for (x, y, z) in [
+        lantern(terrain::town::stall(seed), 2.28),
+        lantern(terrain::town::well_side(seed), 2.15),
+        lantern(inn, 2.48),
+        lantern(mill, 2.37),
+        lantern(site.bridge, 2.92),
+        lantern(site.landing, 2.41),
+        (1.2, height(seed, 14.5) + 1.4, 14.5),
+        (2.1, height(seed, 38.44) + 2.55, 38.44),
+        (west.x, west.y, west.z),
+        (east.x, east.y, east.z),
+    ] {
+        c.spawn((
+            District,
+            PointLight {
+                color: Color::srgb_u8(255, 165, 69),
+                intensity: 0.,
+                range: 5.,
+                ..default()
+            },
+            Transform::from_xyz(x, y, -z),
+        ));
+    }
+    for (i, gate) in valley::gates(seed).iter().enumerate() {
+        for face in [-1., 1.] {
+            let lens = rampart::lamp_center(seed, i, face);
+            // Put the light just below the shade so the glass and sill catch it.
+            let spill = p(lens.x, lens.z) + gate.outward * (face * 0.39);
+            c.spawn((
+                District,
+                GateLamp(i),
+                PointLight {
+                    color: Color::srgb_u8(255, 171, 90),
+                    intensity: 0.,
+                    range: 9.5,
+                    radius: 0.32,
+                    ..default()
+                },
+                Transform::from_translation(at(spill, lens.y - 0.46)),
+            ));
+        }
+    }
+}
 fn build(
     mut commands: Commands,
     g: Res<Game>,
@@ -471,13 +478,14 @@ fn build(
     clouds: Res<sky::CloudMap>,
 ) {
     let m = &g.map;
+    district_lights(&mut commands, m.seed);
     let surface = mats.add(Surface {
         extension: Gouache {
             leafage: images.add(leafage()),
             pigments: images.add(pigments()),
             glazes: images.add(glazes()),
             daylight: images.add(daylight::image(m.seed)),
-            survey: daylight::origin(),
+            survey: daylight::origin(m.seed),
             clouds: clouds.0.clone(),
             ..default()
         },
@@ -498,7 +506,8 @@ fn build(
     ));
     hoist::spawn(&mut commands, &mut meshes, &surface, m);
     swallows::spawn(&mut commands, &mut meshes, &surface);
-    masonry::spawn(&mut commands, &mut meshes, &surface, m);
+    let port = hamlet::build(m.seed).expect("python3 tools/content.py bake estuary");
+    masonry::spawn(&mut commands, &mut meshes, &surface, m, &port.houses);
     let leaf = [0, 1].map(|i| meshes.add(wicket::leaf(i).mesh()));
     for (site, &w) in valley::wicket::sites(m.seed).iter().enumerate() {
         commands.spawn((
@@ -543,7 +552,8 @@ fn build(
     draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
     draw(meadow::build(m), None);
-    draw(hamlet::build(m), None);
+    draw(port.soil, None);
+    draw(port.village, None);
     draw(haven::build(m), None);
     draw(haven::harvest(m), Some(Thing::Harvest));
     for (i, gate) in valley::gates(m.seed).iter().enumerate() {
@@ -551,7 +561,9 @@ fn build(
         draw(rampart::door(i, gate), Some(Thing::Door(i, origin)));
     }
     draw(craft::buildings(m), None);
-    draw(mill::build(m), None);
+    for (mesh, part) in mill::build(m.seed) {
+        draw(mesh, part.map(Thing::Mill));
+    }
     draw(undercroft::build(m), None);
     draw(thicket::build(m), None);
     match env::var("LAB_ENTRANCE").as_deref() {
@@ -565,18 +577,12 @@ fn build(
     }
     // The displaced inlet receives the wharf's shadow. A flat depth
     // surrogate of the waves would instead paint bands across the sea.
-    commands.spawn((
-        District,
-        Mesh3d(meshes.add(water.mesh())),
-        MeshMaterial3d(surface.clone()),
-        bevy::light::NotShadowCaster,
-    ));
-    for (mesh, part) in mill::moving() {
+    for plane in [water, port.water] {
         commands.spawn((
             District,
-            Mesh3d(meshes.add(mesh.mesh())),
+            Mesh3d(meshes.add(plane.mesh())),
             MeshMaterial3d(surface.clone()),
-            part,
+            bevy::light::NotShadowCaster,
         ));
     }
     locals::spawn(&mut commands, &mut meshes, &surface, &mut poses);
@@ -646,6 +652,7 @@ fn control(
                 g.birds = u.birds;
                 g.residents = u.residents;
                 g.view = u.view;
+                g.received = Instant::now();
             }
             Err(mpsc::TryRecvError::Empty) => break,
             Err(_) => {
@@ -730,8 +737,9 @@ fn animate(
         facing
     };
     if g.mode == "photo-overview" {
-        **cam =
-            Transform::from_xyz(-29., 37., 108. + COUNTRY).looking_at(v(0., 0.8, 69. + COUNTRY), Y);
+        let center = inlet::site(g.map.seed).origin;
+        **cam = Transform::from_translation(at(center + p(-46., -93.), 72.))
+            .looking_at(at(center, port::floor(g.map.seed, center)), Y);
     }
     if g.mode == "photo-basin" {
         **cam = Transform::from_xyz(-73., 352., 370.).looking_at(v(0., 0., 180.), Y);
@@ -739,7 +747,12 @@ fn animate(
     if g.mode == "photo-plan" {
         **cam = Transform::from_xyz(0., 520., 166.).looking_at(v(0., 0., 146.), Y);
     }
-    let t = g.view.tick as f32 / HZ as f32;
+    let fraction = if g.mode.starts_with("photo") {
+        0.
+    } else {
+        (g.received.elapsed().as_secs_f32() * HZ as f32).min(1.)
+    };
+    let t = (g.view.tick as f32 + fraction) / HZ as f32;
     let m = &g.map;
     let a = &g.view;
     // The same body is visible at rest, in transit and after delivery.
@@ -754,7 +767,7 @@ fn animate(
             }
             Thing::Door(i, origin) => origin + Y * a.doors[i],
             Thing::Counterpoise(part) => {
-                let at = part.pose(m.seed,&a.lock);
+                let at = part.pose(m.seed, &a.lock);
                 tr.scale = at.scale;
                 rot = at.rotation;
                 at.translation
@@ -766,9 +779,9 @@ fn animate(
                 rot = Quat::from_rotation_y(edge.z.atan2(edge.x));
                 at(pin, w.base)
             }
-            Thing::Gate => at(p(0., GATE), height(GATE) + a.gate * 3.5),
+            Thing::Gate => at(p(0., GATE), height(m.seed, GATE) + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
-            Thing::Boat => at(harbor::boat(a.tick), harbor::DECK),
+            Thing::Boat => at(harbor::boat(m.seed, a.tick), harbor::DECK),
             Thing::Prize => {
                 let item = a.cargo.item;
                 on = item.alive;
@@ -776,7 +789,7 @@ fn animate(
             }
             Thing::Clasp => {
                 on = a.won;
-                at(harbor::cradle(a.tick), harbor::DECK + harbor::LIP)
+                at(harbor::cradle(m.seed, a.tick), harbor::DECK + harbor::LIP)
             }
             Thing::Palm => {
                 on = a.cargo.grip.held_by(g.id);
@@ -785,7 +798,8 @@ fn animate(
             }
             Thing::Showcase => {
                 on = pl.trophy;
-                at(village(2.8, -1.8), ground(2.8, VILLAGE_Z - 1.8) + 1.05)
+                let base = inlet::site(m.seed).market;
+                at(base, port::floor(m.seed, base) + 1.05)
             }
             Thing::Fruit => {
                 on = a.apple.is_some();
@@ -801,13 +815,16 @@ fn animate(
                 g.eye + rot * v(0.32, -0.235 + 0.006 * (t * 2.6).sin(), -0.57)
             }
             Thing::Vane => {
-                rot = Quat::from_rotation_y(0.4 + gust(village(-3.13, 3.67), t) * 0.39);
-                at(village(-3.13, 3.67), 5.21)
+                let post = craft::line(m.seed, -2.64);
+                let q = p(post.x, post.z);
+                rot = Quat::from_rotation_y(0.4 + gust(q, t) * 0.39);
+                at(q, post.y + 1.22)
             }
-            Thing::Wheel => {
-                rot = Quat::from_rotation_z(t * mill::SPEED);
-                let q = mill::AXLE + mill::PLACEMENT;
-                v(q.x, q.y, -q.z)
+            Thing::Mill(part) => {
+                let at = part.pose(t);
+                tr.scale = at.scale;
+                rot = at.rotation;
+                at.translation
             }
             Thing::Latch => {
                 rot = if a.latched {
@@ -820,7 +837,7 @@ fn animate(
                 } else {
                     Quat::from_rotation_z(-1.)
                 };
-                at(m.latch, height(m.latch.z) + 1.2)
+                at(m.latch, height(m.seed, m.latch.z) + 1.2)
             }
         };
         tr.translation = pos;
@@ -881,15 +898,15 @@ fn animate(
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
     } else if !a.found
-        && harbor::aboard(pl.body.pos, harbor::boat(a.tick))
-        && pl.body.pos.dist(harbor::cradle(a.tick)) < 5.6
+        && harbor::aboard(pl.body.pos, harbor::boat(m.seed, a.tick))
+        && pl.body.pos.dist(harbor::cradle(m.seed, a.tick)) < 5.6
         && g.pitch < -0.18
-        && forward(g.yaw).dot((harbor::cradle(a.tick) - pl.body.pos).unit()) > 0.62
+        && forward(g.yaw).dot((harbor::cradle(m.seed, a.tick) - pl.body.pos).unit()) > 0.62
     {
         "Empty cradle    /    Bring the Tideglass here"
     } else if a.tick < harbor::ARRIVAL && !g.mode.starts_with("photo") {
         "Find the Tideglass beyond the mill. Bring it back to your boat."
-    } else if !a.found && near(harbor::cradle(a.tick)) {
+    } else if !a.found && near(harbor::cradle(m.seed, a.tick)) {
         "The Tideglass belongs in this cradle"
     } else {
         ""

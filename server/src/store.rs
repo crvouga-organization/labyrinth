@@ -35,7 +35,7 @@ pub(super) enum Storage {
 impl Room {
     pub fn open(seed: u64, save: Option<PathBuf>) -> Result<Self> {
         let Some(path) = save else {
-            return Ok(Self::fixture(Expedition::new(seed)));
+            return Ok(Self::fixture(Expedition::try_new(seed)?));
         };
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -54,7 +54,7 @@ impl Room {
         let mut room = match fs::read(&path) {
             Ok(bytes) => Self::decode(&bytes)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Self::fixture(Expedition::new(seed))
+                Self::fixture(Expedition::try_new(seed)?)
             }
             Err(e) => return Err(e.into()),
         };
@@ -65,7 +65,7 @@ impl Room {
     pub fn hosted(seed: u64, url: &str) -> Result<Self> {
         let http = Http::new(url)?;
         let mut room = match http.load()? {
-            None => Self::fixture(Expedition::new(seed)),
+            None => Self::fixture(Expedition::try_new(seed)?),
             Some(bytes) => Self::decode(&bytes).map_err(|_| "invalid private checkpoint")?,
         };
         room.storage = Storage::Private(http);

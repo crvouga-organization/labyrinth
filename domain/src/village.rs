@@ -11,7 +11,7 @@ mod provisions;
 mod walking;
 
 use intent::Scene;
-pub use legacy::{InlandVillage, LegacyVillage, VillageV9};
+pub use legacy::{InlandVillage, LegacyVillage, VillageV9, market_shift as legacy_offset};
 pub(crate) use legacy::{market_shift, resettle};
 pub use provisions::Delivery;
 use provisions::{Load, Stores, Trade};
@@ -19,14 +19,14 @@ use provisions::{Load, Stores, Trade};
 // Horizontal reach from a worker's feet to the shared working frontage.
 const REACH: f32 = 0.82;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Village {
     people: [Resident; RESIDENTS],
     minds: [Mind; RESIDENTS],
     stores: Stores,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Mind {
     trip: Option<haul::Trip>,
     goal: u8,
@@ -58,7 +58,10 @@ impl Village {
         let paths = streets(seed);
         let people = std::array::from_fn(|i| {
             let pos = paths.destination(HOMES + i);
-            let aim = paths.destination(Trade::for_id(i).workplaces[0]);
+            let aim = paths
+                .household(i)
+                .map(|h| h.workplace)
+                .unwrap_or_else(|| paths.destination(Trade::at(paths, i).workplaces[0]));
             Resident {
                 id: i as u8,
                 body: Actor {
@@ -75,7 +78,7 @@ impl Village {
         });
         let minds = std::array::from_fn(|i| {
             let random = stream(seed, 117 + i as u64);
-            Mind {
+            let mut mind = Mind {
                 random,
                 goal: (HOMES + i) as u8,
                 tempo: 0.9 + (stream(random, 39) % 200) as f32 * 0.001,
@@ -89,7 +92,19 @@ impl Village {
                     (stream(random, 150 + j as u64) % (HZ as u64 * 42)) as u16
                 }),
                 ..Default::default()
+            };
+            if let Some(home) = paths.household(i) {
+                let workplaces = Trade::at(paths, i).workplaces;
+                let goal = *workplaces
+                    .iter()
+                    .min_by(|&&a, &&b| {
+                        let distance = |goal| paths.destination(goal).dist(home.workplace);
+                        distance(a).total_cmp(&distance(b))
+                    })
+                    .unwrap();
+                mind.start_day(home, goal);
             }
+            mind
         });
         Self {
             people,
@@ -180,8 +195,9 @@ impl Village {
                 continue;
             }
             let off_duty = goal >= HOMES;
+            let trade = Trade::at(scene.streets, i);
             if v.clock < DUSK
-                && self.stores.awaiting_food(goal, i, m)
+                && self.stores.awaiting_food(goal, trade, m)
                 && let Some(carrier) = scene.incoming(*r, at, &previous)
             {
                 // At an empty stall it pays to wait and watch the basket.
@@ -196,7 +212,7 @@ impl Village {
                 INN => terrain::plots(map.seed)[terrain::INN].center,
                 LIGHT => harbor::beacon(map.seed),
                 SHORE | QUAY => harbor::berth(map.seed),
-                SILL => valley::gates(map.seed)[0].center,
+                SILL => scene.streets.trail(1),
                 _ => at,
             };
             m.pause(r, if off_duty { Job::Rest } else { Job::Tend }, watch);
@@ -208,7 +224,7 @@ impl Village {
                 continue;
             }
             if !off_duty {
-                let mut event = self.stores.visit(goal, i, m, v.clock < DUSK);
+                let mut event = self.stores.visit(goal, trade, m, v.clock < DUSK);
                 if goal == MILL {
                     self.stores.basket_at_mill(m, r, &scene);
                 }
@@ -234,6 +250,21 @@ impl Village {
 }
 
 impl Mind {
+    fn start_day(&mut self, home: &Household, goal: usize) {
+        // Unmet needs increase immediate food demand. Last season's
+        // work traffic gives the familiar counter a head start in memory.
+        // Actual meetings and observed supplies take over once walking.
+        let mouths = u16::from(home.residents).max(1);
+        let missing = u16::from(home.shortfall).min(mouths);
+        self.hunger = self
+            .hunger
+            .saturating_add((24 * HZ * u32::from(missing) / u32::from(mouths)) as u16);
+        let work = home.trips.saturating_sub(mouths.div_ceil(2));
+        let per_worker = f32::from(work) / f32::from(home.adults().max(1));
+        self.since[goal] =
+            self.since[goal].saturating_add((per_worker.min(15.) * HZ as f32) as u16);
+    }
+
     fn advance_needs(&mut self, r: Resident) {
         self.hunger = self.hunger.saturating_add(1);
         self.fatigue = if r.body.moving {

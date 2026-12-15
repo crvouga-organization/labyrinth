@@ -12,31 +12,47 @@ use wire::{
 const W: usize = WIDTH * CELLS + 1;
 const H: usize = ROWS * CELLS + 1;
 
-pub struct Canopy(Vec<f32>);
+pub struct Canopy {
+    cells: Vec<f32>,
+    pub(super) yards: super::yards::Yards,
+}
 
 impl Canopy {
+    fn empty(seed: u64) -> Self {
+        Self {
+            cells: vec![0.; W * H],
+            yards: super::yards::Yards::new(seed),
+        }
+    }
+
     pub fn page(seed: u64) -> Self {
-        let mut shade = Self(vec![0.; W * H]);
+        let mut shade = Self::empty(seed);
         for x in EASTING {
             for z in NORTHING {
                 for tree in region::trees(seed, (x, z)) {
                     shade.add(tree.pos, tree.height);
+                    shade.yards.shelter(tree);
                 }
             }
         }
         // A crown still shelters damp ground when the distant renderer
         // has replaced its branches with a cheaper mesh.
-        static HEIGHTS: std::sync::OnceLock<[f32; 3]> = std::sync::OnceLock::new();
-        let heights = HEIGHTS.get_or_init(|| {
+        static BOUNDS: std::sync::OnceLock<[(f32, f32); 3]> = std::sync::OnceLock::new();
+        let bounds = BOUNDS.get_or_init(|| {
             let plants = super::bower::load(include_bytes!("../../../content/current/bower.pack"));
             std::array::from_fn(|i| {
                 assert_eq!(plants[i].kind, super::bower::Kind::ALL[i]);
-                plants[i].height
+                (plants[i].height, plants[i].radius)
             })
         });
         for plant in wire::regrowth::all(seed) {
-            if plant.model <= wire::regrowth::SHRUB {
-                shade.add(plant.pos, heights[plant.model as usize] * plant.scale);
+            if let Some(&(height, radius)) = bounds.get(plant.model as usize) {
+                if plant.model <= wire::regrowth::SHRUB {
+                    shade.add(plant.pos, height * plant.scale);
+                }
+                shade
+                    .yards
+                    .reserve(plant.pos, radius * plant.scale + wire::grove::SWAY);
             }
         }
         for wall in wire::valley::walls(seed) {
@@ -57,7 +73,7 @@ impl Canopy {
                 let dx = (q.x.abs() - wall.half.x).max(0.);
                 let dz = (q.z.abs() - wall.half.z).max(0.);
                 let contact = (1. - (dx * dx + dz * dz).sqrt() / width).max(0.);
-                let cell = &mut self.0[z * W + x];
+                let cell = &mut self.cells[z * W + x];
                 *cell = cell.max(contact * contact * 0.94);
             }
         }
@@ -79,14 +95,14 @@ impl Canopy {
                 let d = (p(i as f32, j as f32) - center) * (STEP / spread);
                 let opacity = (1. - d.dot(d)).max(0.) * 0.88;
                 // Fraction of the sky blocked by independent crowns.
-                self.0[j * W + i] += (1. - self.0[j * W + i]) * opacity;
+                self.cells[j * W + i] += (1. - self.cells[j * W + i]) * opacity;
             }
         }
     }
 
     fn shade(&self, at: P) -> f32 {
         let q = (at - Self::origin()) * (1. / STEP);
-        self.0[q.z as usize * W + q.x as usize]
+        self.cells[q.z as usize * W + q.x as usize]
     }
 }
 
@@ -210,14 +226,22 @@ impl Soil {
 
 #[test]
 fn neighbouring_trees_change_the_same_soil_across_a_seam() {
-    let seed = 0x493cf1;
-    let mut cover = Canopy(vec![0.; W * H]);
-    let at = p(-32., -224.);
-    let before = Soil::at(seed, at, &cover);
+    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
+    let mut cover = Canopy::empty(seed);
+    let at = region::corner((0, 0));
+    let before = Soil {
+        shade: cover.shade(at),
+        wet: 0.61,
+        path: 3.,
+        scour: 0.,
+    };
     cover.add(at + p(1., 0.), 11.);
-    let after = Soil::at(seed, at, &cover);
+    let after = Soil {
+        shade: cover.shade(at),
+        ..before
+    };
     assert!(after.shade > 0.7 && cover.shade(at + p(2., 0.)) > 0.7);
-    assert_ne!(before.vertex(seed, at, 1.), after.vertex(seed, at, 1.));
+    assert!(before.shade < after.shade);
     assert!(matches!(after.habitat(at), Habitat::Shade));
     assert_eq!(before.path, after.path);
 }

@@ -18,8 +18,8 @@ pub(super) struct Load {
     pub destination: u8,
 }
 
-// Fixed trade identities are a wardrobe contract. Capacities and speed are
-// traits, rather than a prescribed daily schedule or circuit of coordinates.
+// Physical traits and wardrobe identity persist. A household's occupation
+// determines which errands this person knows how to undertake.
 #[derive(Clone, Copy)]
 pub(super) struct Trade {
     pub pace: f32,
@@ -30,7 +30,26 @@ pub(super) struct Trade {
     pub appetite: u8,
 }
 impl Trade {
-    pub fn for_id(id: usize) -> Self {
+    pub fn at(streets: Streets<'_>, id: usize) -> Self {
+        let mut worker = Self::for_id(id);
+        if let Some(home) = streets.household(id) {
+            worker.workplaces = Self::workplaces(home.work);
+        }
+        worker
+    }
+
+    fn workplaces(work: terrain::town::Trade) -> &'static [usize] {
+        use terrain::town::Trade as Work;
+        match work {
+            Work::Mill => &[MILL, GARDEN, MARKET],
+            Work::Inn => &[INN, MARKET, WELL],
+            Work::Fish => &[SHORE, QUAY, MARKET],
+            Work::Market => &[MARKET, INN, MILL, QUAY, WELL],
+            Work::Garden => &[GARDEN, WELL, MILL, MARKET],
+            Work::Grain => &[MILL, SILL, GARDEN, MARKET],
+        }
+    }
+    fn for_id(id: usize) -> Self {
         let (pace, stride, capacity, workplaces, curiosity, appetite): (
             f32,
             f32,
@@ -62,7 +81,7 @@ impl Trade {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Stores {
     // A shared field basket and the returner's last report, known at the mill.
     pub(super) basket_away: bool,
@@ -75,8 +94,7 @@ pub(super) struct Stores {
 }
 impl Stores {
     // A collector can inspect these goods only on arriving at the counter.
-    pub(super) fn awaiting_food(&self, here: usize, id: usize, mind: &Mind) -> bool {
-        let trade = Trade::for_id(id);
+    pub(super) fn awaiting_food(&self, here: usize, trade: Trade, mind: &Mind) -> bool {
         let collecting = match here {
             MARKET => trade.capacity > 0 && trade.workplaces.contains(&INN),
             INN => mind.hunger > 20 * HZ as u16 && self.quantities[INN][Water as usize] > 0,
@@ -89,6 +107,9 @@ impl Stores {
     }
 
     pub fn open(seed: u64) -> Self {
+        if let Some(homes) = households(seed) {
+            return Self::from_homes(homes);
+        }
         let mut stores = Self::default();
         // Grain from the previous harvest, drinking water and food. The
         // actual balances are serialized and survive joining mid-day.
@@ -100,6 +121,27 @@ impl Stores {
         stores
     }
 
+    fn from_homes(homes: &[Household]) -> Self {
+        use terrain::town::Trade as Work;
+        let mut stores = Self::default();
+        for h in homes.iter().filter(|h| h.adults() > 0) {
+            // A census sack represents one person's seasonal provisions.
+            // For a single compressed day, release one kilogram per sack,
+            // bounded by the adults available to bring it to the counter.
+            let kg = h.stores.min(u16::from(h.adults()));
+            let (here, goods) = match h.work {
+                Work::Mill => (MILL, Meal),
+                Work::Grain => (MILL, Grain),
+                Work::Inn => (INN, Meal),
+                Work::Market => (MARKET, Meal),
+                Work::Fish => (MARKET, Fish),
+                Work::Garden => (GARDEN, Grain),
+            };
+            stores.quantities[here][goods as usize] += kg;
+        }
+        stores
+    }
+
     pub fn grow(&mut self, daylight: bool) {
         // This is the kitchen plot, independent of the upland field.
         if daylight && self.quantities[GARDEN][Water as usize] >= 2 {
@@ -107,9 +149,14 @@ impl Stores {
         }
     }
 
-    pub fn visit(&mut self, here: usize, id: usize, mind: &mut Mind, daylight: bool) -> Delivery {
+    pub fn visit(
+        &mut self,
+        here: usize,
+        trade: Trade,
+        mind: &mut Mind,
+        daylight: bool,
+    ) -> Delivery {
         let mut delivery = Delivery::default();
-        let trade = Trade::for_id(id);
         if here >= HOMES {
             return delivery;
         }
@@ -216,4 +263,53 @@ pub struct Delivery {
     pub at: P,
     pub spill_g: u16,
     pub harvested: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use terrain::town::Trade as Work;
+
+    #[test]
+    fn a_household_shortfall_changes_demand_and_the_available_load() {
+        let mut home = Household {
+            work: Work::Garden,
+            workplace: p(1., 2.),
+            work_m: 2,
+            income: 3,
+            shortfall: 0,
+            residents: 3,
+            stores: 3,
+            trips: 6,
+            founded: 1,
+            vacant_for: 0,
+        };
+        let open = |h: Household| {
+            let mut mind = Mind::default();
+            mind.start_day(&h, GARDEN);
+            let mut store = Stores::from_homes(&[h]);
+            let mut trader = Trade::for_id(3);
+            trader.workplaces = Trade::workplaces(h.work);
+            store.visit(GARDEN, trader, &mut mind, true);
+            assert_eq!(store.quantities[GARDEN][Grain as usize], 0);
+            mind
+        };
+        let supplied = open(home);
+        assert_eq!(supplied.load.unwrap().kg, home.adults());
+        assert_eq!(supplied.load.unwrap().destination, MILL as u8);
+        home.stores = 0;
+        let just_fed = open(home);
+        assert_eq!(just_fed.hunger, supplied.hunger);
+        assert!(just_fed.load.is_none());
+        home.shortfall = home.residents;
+        let scarce = open(home);
+        assert_eq!(scarce.hunger - just_fed.hunger, 24 * HZ as u16);
+        assert!(scarce.load.is_none());
+        assert_eq!(scarce.since, supplied.since);
+        home.trips = 2;
+        assert!(open(home).since[GARDEN] < scarce.since[GARDEN]);
+        home.stores = 12;
+        home.residents = 0;
+        assert_eq!(Stores::from_homes(&[home]).quantities, [[0; 4]; HOMES]);
+    }
 }

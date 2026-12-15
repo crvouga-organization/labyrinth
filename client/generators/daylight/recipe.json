@@ -1,9 +1,11 @@
 {
-  "name":"daylight","version":1,"format":"MILLd102","limit":10485800,
+  "name":"daylight","version":1,"format":"MILLd102","limit":13107240,
   "package":"lab-paint","example":"daylight",
-  "requires":["valley","basin","haven","town"],
-  "inputs":["client/geometry/examples/daylight.rs","client/geometry/Cargo.toml",
+  "requires":["worlds","inlet","valley","basin","haven","town"],
+  "inputs":[
+    "wire/src/worlds.rs","wire/src/worlds/*.rs","client/geometry/examples/daylight.rs","client/geometry/Cargo.toml",
             "client/geometry/src/horizon.rs","client/generators/daylight/*.rs",
             "wire/src/valley.rs","wire/src/valley/*.rs","wire/src/region.rs",
+            "wire/src/inlet.rs","wire/src/inlet/*.rs","wire/src/terrain/*.rs",
             "wire/src/terrain.rs","wire/src/lib.rs","wire/src/basin.rs","wire/src/haven.rs"]
 }
