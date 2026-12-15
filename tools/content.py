@@ -179,7 +179,7 @@ def verify_release(specs, out):
 def main():
     specs = recipes()
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=("list", "key", "check", "bake", "release", "verify-release"))
+    ap.add_argument("action", choices=("list", "key", "check", "test", "bake", "release", "verify-release"))
     ap.add_argument("domain", nargs="?", choices=sorted(specs))
     ap.add_argument("--out", type=Path, default=BUNDLED)
     ap.add_argument("--cache", type=Path, default=CACHE)
@@ -206,6 +206,9 @@ def main():
                 print(key(spec))
             if args.action == "check":
                 print(json.dumps(check(spec, args.out)))
+            if args.action == "test":
+                subprocess.run(["cargo", "test", "--locked", "-p", spec["package"],
+                                "--example", spec["example"]], cwd=ROOT, check=True)
             if args.action == "bake":
                 bake(spec, args.out, args.cache, args.rebuild)
         except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as e:

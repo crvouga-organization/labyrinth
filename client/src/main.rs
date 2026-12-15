@@ -403,10 +403,16 @@ fn build(
     g: Res<Game>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<Surface>>,
+    mut images: ResMut<Assets<Image>>,
+    clouds: Res<sky::CloudMap>,
 ) {
     let m = &g.map;
     let surface = mats.add(Surface {
-        extension: Gouache::default(),
+        extension: Gouache {
+            leafage: images.add(leafage()),
+            clouds: clouds.0.clone(),
+            ..default()
+        },
         base: StandardMaterial {
             perceptual_roughness: 0.92,
             cull_mode: None,

@@ -19,7 +19,9 @@ python3 tools/content.py bake houses --rebuild
 cargo test --locked -p houses
 cargo run --locked -p houses -- 0 1 2 3
 python3 tools/content.py bake basin
-cargo test --locked -p wire --example basin
+python3 tools/content.py test basin
+python3 client/generators/gallery.py leafage 7143
+python3 client/generators/gallery.py cumulus 913
 python3 tools/studio.py entry 7
 ```
 
@@ -39,6 +41,8 @@ The shared loader checks the format, byte limit and checksum before decoding.
 Avoid dependency edges to generator code from the server or client. The
 headless path may consume physical facts without loading presentation data.
 
+The offline workflow runs each recipe's example tests. Use
+`python3 tools/content.py test NAME` to run those fixtures in isolation.
 The cache index keys the recipe, declared sources, toolchain, workspace
 settings and the compiler's own locked dependency graph. Adding a networking
 library or editing a gallery should not evict the terrain bank.

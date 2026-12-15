@@ -104,10 +104,10 @@ fn spray(b: &mut Paint, d: &mut Dice, q: Vec3, axis: Vec3, width: f32, color: u3
         // The lowest leaves travel with their supporting bough. The tip can
         // flutter independently without pulling the spray away in a gust.
         if b.len() == first + 4 {
-            b.breeze_from(first, 0.31 + t * 0.47);
-            b.breeze_from(first + 1, 0.6);
-            b.breeze_from(first + 2, 0.89);
-            b.breeze_from(first + 3, 0.6);
+            b.crown_from(first, 0.31 + t * 0.47, true);
+            b.crown_from(first + 1, 0.6, true);
+            b.crown_from(first + 2, 0.89, true);
+            b.crown_from(first + 3, 0.6, true);
         }
     }
 }
@@ -143,7 +143,7 @@ fn crown(
             );
         }
         b.normals_from(start, normal);
-        b.breeze_from(start, flex);
+        b.crown_from(start, flex, false);
         return;
     }
     let n = match lod {
@@ -185,7 +185,7 @@ fn crown(
         }
     }
     b.normals_from(start, normal);
-    b.breeze_from(start, flex);
+    b.crown_from(start, flex, false);
     if lod < 2 {
         return;
     }
@@ -226,7 +226,7 @@ fn crown(
         }
     }
     b.normals_from(start, normal);
-    b.breeze_from(start, 0.51);
+    b.crown_from(start, 0.51, true);
     let (count, blades) = match (lod, outer) {
         (3, _) => (9, 4),
         (_, true) => (3, 3),
@@ -421,6 +421,14 @@ fn woodland_lod_budget_and_height() {
                 count <= cap,
                 "tree {seed} level {lod} used {count} triangles"
             );
+            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colors)) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                panic!("missing canopy weights")
+            };
+            assert!(colors.iter().any(|c| c[3] == 1.), "rigid trunk");
+            assert!(colors.iter().any(|c| (-1.0..0.).contains(&c[3])), "canopy");
+            assert_eq!(colors.iter().any(|c| c[3] < -1.), lod >= 2, "fringe");
             let points = mesh
                 .attribute(Mesh::ATTRIBUTE_POSITION)
                 .unwrap()

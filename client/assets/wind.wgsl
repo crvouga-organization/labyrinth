@@ -15,20 +15,33 @@ fn vertex(v: Vertex) -> VertexOutput {
     let model = mesh_functions::get_world_from_local(v.instance_index);
     var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     var normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
+    out.color = v.color;
     if (v.color.a < 1.) {
         let advect = pos.x * 0.78 - 3.2 * world_seconds + 0.38 * pos.z;
         let gust = sin(advect + 0.9 * sin(pos.z * 0.52 + world_seconds * 0.71));
         let flutter = sin(advect * 2.65 + pos.z * 3.81 + pos.x * 0.63);
-        let sway = (1. - v.color.a) * (0.10 + 0.135 * gust + 0.033 * flutter);
-        pos.x += sway;
-        pos.y -= 1.48 * sway * sway;
-        pos.z += 0.037 * (1. - v.color.a) * sin(advect * 1.47);
-        normal = normalize(normal + vec3(0.23 * sway, 0.75 * sway, 0.));
+        if (v.color.a < 0.) {
+            // The bough takes the broad gust. Tips turn and shiver around it.
+            let fringe = step(1., -v.color.a);
+            let flex = -v.color.a - fringe;
+            let roll = sin(advect * 2.03 + pos.y * 3.8 + pos.x);
+            let turn = (roll + flutter) * (0.24 + 0.16 * gust) * flex;
+            let bend = flex * (0.11 + 0.16 * gust) + turn * 0.074;
+            pos += vec4(1., -0.21, 0.23, 0.) * bend;
+            normal = normalize(normal + vec3(bend, turn, -0.36 * turn));
+            // Interpolate the exact displacement so ink stays on each leaf.
+            out.color.a = -1. - fringe - bend;
+        } else {
+            let sway = (1. - v.color.a) * (0.10 + 0.135 * gust + 0.033 * flutter);
+            pos.x += sway;
+            pos.y -= 1.48 * sway * sway;
+            pos.z += 0.037 * (1. - v.color.a) * sin(advect * 1.47);
+            normal = normalize(normal + vec3(0.23 * sway, 0.75 * sway, 0.));
+        }
     }
     out.world_position = pos;
     out.world_normal = normal;
     out.position = position_world_to_clip(pos.xyz);
-    out.color = v.color;
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = v.instance_index;
 #endif

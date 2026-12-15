@@ -100,7 +100,8 @@ pub fn terrain(m: &Layout) -> Paint {
         );
     }
     for (i, (x, y, z, s)) in [
-        (-4.15, 0., -57.1, 0.89),
+        // Shade the kitchen plot from its western corner, clear of the stall.
+        (-6.68, 0., -56.48, 0.89),
         (4., 0., -60.1, 1.02),
         // Above the kitchen plot, leaving the public lane clear below the crown.
         (1.24, 0., -73.15, 1.09),

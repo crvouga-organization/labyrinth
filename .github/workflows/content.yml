@@ -61,6 +61,8 @@ jobs:
           cmp ".local/stage/$DOMAIN.pack" "content/current/$DOMAIN.pack"
       - if: matrix.domain == 'houses'
         run: cargo test --locked -p houses && cargo run --locked -p houses
+      - name: Exercise this generator's fixtures
+        run: python3 tools/content.py test "$DOMAIN"
       - uses: actions/upload-artifact@v4
         with:
           name: pack-${{ matrix.domain }}
