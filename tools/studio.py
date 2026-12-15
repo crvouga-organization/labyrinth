@@ -42,7 +42,7 @@ def main():
     action = sys.argv[1] if len(sys.argv) > 1 else "entry"
     choices = "overview entry market cloth crossing mill edge road valley oak overlook ridge quiet call hollow field trail crest threshold inside bend yard cistern return sheet film"
     if action not in choices.split():
-        sys.exit(f"Use python3 tools/studio.py ACTION [seed] [day|dusk|night]. Choose from {choices}")
+        sys.exit(f"Use python3 tools/studio.py ACTION [seed] [day|dusk|night|watch]. Choose from {choices}")
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7
     if art.main():
         return 1
@@ -63,7 +63,7 @@ def main():
             sp.run([sys.executable, "tools/sheet.py"], env=env, check=True)
             print(record.OUT / "sheet.html")
         else:
-            for light in ["day","night"]:
+            for light in (["day"] if action in {"quiet","call"} else ["day","night"]):
                 output = play.LOCAL / "photos" / f"{seed}-{action}-{light}.png"
                 record.keep_previous(output)
                 sp.run(["target/debug/tools","still",str(seed),action,light], env=env, check=True)

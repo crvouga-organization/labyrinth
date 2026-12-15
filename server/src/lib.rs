@@ -267,6 +267,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         for (i, out) in replies {
             let run = room.game.view().run;
             let _ = out.send(Update {
+                birds: room.game.birds(),
                 residents: room.game.residents(),
                 view: room.game.view().clone(),
                 map: (delivered_run[i] != Some(run)).then(|| room.game.map().clone()),

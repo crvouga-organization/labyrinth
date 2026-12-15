@@ -53,9 +53,10 @@ def display(stem):
 
 
 def record(seed, light):
-    if light not in {"day", "night", "dusk"}:
-        raise SystemExit("Use day, dusk or night")
-    seconds = int(os.getenv("LAB_SECONDS", "306" if light=="day" else "272"))
+    if light not in {"day", "night", "dusk", "watch"}:
+        raise SystemExit("Use day, dusk, watch or night")
+    watch = light=="watch"
+    seconds = int(os.getenv("LAB_SECONDS", "316" if watch else "306" if light=="day" else "272"))
     if seconds < 6:
         raise SystemExit("Set LAB_SECONDS to at least six seconds")
     stem = OUT / f"walk-{seed}-{light}"
@@ -64,7 +65,7 @@ def record(seed, light):
     source = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(sp.check_output(["git","status","--porcelain"]))
     with display(stem) as (env, spawn, log, work):
-        server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), light],
+        server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), "day" if watch else light],
                        stdout=sp.PIPE)
         addr = server.stdout.readline().strip().decode()
         assert addr.startswith("127.0.0.1:")
@@ -76,7 +77,7 @@ def record(seed, light):
                          "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        mode = "walk-fruit-friend-ramble-film" if light == "day" else "walk-friend-film"
+        mode = "walk-watch-film" if watch else "walk-fruit-friend-ramble-film" if light == "day" else "walk-friend-film"
         client = spawn(["target/debug/client", addr, mode], stdout=log)
         if client.wait(timeout=seconds+27) or capture.wait(timeout=20):
             raise RuntimeError(f"Capture failed, see {log.name}")
@@ -97,7 +98,7 @@ def record(seed, light):
                 "-i", raw, "-c:v", "libx264", "-threads", "3", "-preset", "veryfast",
                 "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", "-shortest",
                 str(stem.with_suffix(".mp4"))], check=True)
-        meta = {"seed":seed, "clock":light, "preset":"native 1280x720", "input":"synthetic",
+        meta = {"seed":seed, "clock":"day" if watch else light, "preset":"native 1280x720", "input":"synthetic",
                 "route":mode, "entrance":os.getenv("LAB_ENTRANCE","forbidden"),
                 "dirty":dirty, "source":source, "audio_offset_s":offset,
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),

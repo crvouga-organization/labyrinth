@@ -103,19 +103,17 @@ fn village_sounds_fall_away_at_the_cut_and_slips_cannot_reach_home() {
     assert_eq!((l, r), (0., 0.));
     v.players[0].body.pos = p(0., 9.);
     mix.update(&map, &v, 0, 0.);
-    for layer in mix.synth.birds.iter().chain([&mix.synth.water]) {
-        assert_eq!((layer.target.0, layer.target.1), (0., 0.));
-    }
+    let Stereo(l, r) = mix.synth.water.target;
+    assert_eq!((l, r), (0., 0.));
 }
 
 #[test]
-fn bell_and_birds_come_from_the_houses_and_stop_outside_the_yards() {
+fn the_bell_fades_outside_the_yards_on_all_sides() {
     let mut mix = Mixer::default();
     let mut v = View::default();
     let map = Layout::default();
     v.players[0].body.pos = wire::START;
     mix.update(&map, &v, 0, 0.);
-    assert!(mix.synth.birds[1].target.1 > 0.8);
     let sheltered = mix.synth.wind.target.0;
     v.clock = DUSK;
     mix.update(&map, &v, 0, 0.);
@@ -131,7 +129,6 @@ fn bell_and_birds_come_from_the_houses_and_stop_outside_the_yards() {
         mix.update(&map, &v, 0, 0.);
         assert!(mix.synth.wind.target.0 > 2. * sheltered);
         assert_eq!(mix.synth.bell.pan.target.1, 0.);
-        assert_eq!(mix.synth.birds[1].target.1, 0.);
         assert_eq!(mix.synth.water.target.0, 0.);
     }
 }

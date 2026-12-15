@@ -13,6 +13,8 @@ pub type Commands = [Option<Input>; MAX];
 pub struct Expedition {
     #[serde(skip)]
     village: domain::village::Village,
+    #[serde(skip, default = "empty_flock")]
+    flock: domain::flock::Flock,
     version: u32,
     map: Layout,
     rules: Rules,
@@ -23,7 +25,13 @@ pub struct Expedition {
     bleed: [u16; MAX],
     occupied: [bool; MAX],
 }
+fn empty_flock() -> domain::flock::Flock {
+    domain::flock::Flock::new(0)
+}
 impl Expedition {
+    pub fn birds(&self) -> [Bird; BIRDS] {
+        self.flock.birds()
+    }
     pub fn new(seed: u64) -> Self {
         Self::with_rules(seed, Rules::load())
     }
@@ -72,6 +80,7 @@ impl Expedition {
         };
         Self {
             village: domain::village::Village::default(),
+            flock: domain::flock::Flock::new(map.seed),
             version: VERSION,
             map,
             rules,
@@ -126,6 +135,9 @@ impl Expedition {
         let mut bytes = Vec::with_capacity(128 * 1024);
         bincode::serialize_into(&mut bytes, self).expect("serializable world");
         bincode::serialize_into(&mut bytes, &self.village).expect("serializable residents");
+        if self.version >= 4 {
+            bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
+        }
         bytes
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
@@ -137,6 +149,11 @@ impl Expedition {
             2 | 3 | VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
+        game.flock = if game.version >= 4 {
+            bincode::deserialize_from(&mut reader)?
+        } else {
+            domain::flock::Flock::new(game.map.seed)
+        };
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
@@ -257,6 +274,8 @@ impl Expedition {
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
         self.survival();
         self.village.step(&self.map, &self.view, calls);
+        self.flock
+            .step(&self.map, &self.view, &self.village.people(), calls);
     }
     fn restart(&mut self) {
         let mut next = Self::with_rules(stream(self.map.seed, 99), self.rules);

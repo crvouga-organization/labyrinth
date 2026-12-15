@@ -14,6 +14,18 @@ pub const fn village(x: f32, z: f32) -> P {
     p(x, VILLAGE_Z + z)
 }
 pub const RESIDENTS: usize = 4;
+pub const BIRDS: usize = 7;
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
+pub struct Bird {
+    pub pos: P,
+    pub y: f32,
+    pub yaw: f32,
+    pub speed: f32,
+    pub climb: f32,
+    pub airborne: bool,
+    pub sing: bool,
+}
+mod flight;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Job {
@@ -259,6 +271,8 @@ pub enum Reply {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Update {
+    #[serde(with = "flight")]
+    pub birds: [Bird; BIRDS],
     pub residents: [Resident; RESIDENTS],
     pub view: View,
     pub map: Option<Layout>,

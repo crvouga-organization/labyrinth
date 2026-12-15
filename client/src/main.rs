@@ -15,6 +15,7 @@ mod orchard;
 mod paint;
 mod sky;
 mod sound;
+mod swallows;
 mod thicket;
 mod undercroft;
 mod wild;
@@ -36,6 +37,7 @@ use std::{
 use wire::*;
 #[derive(Resource)]
 struct Game {
+    birds: [Bird; BIRDS],
     residents: [Resident; RESIDENTS],
     id: usize,
     map: Layout,
@@ -117,11 +119,14 @@ fn main() -> wire::Result<()> {
             }
         });
     }
+    let observe = mode.contains("watch");
     let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
-        let mut bot = if ramble {
+        let mut bot = if observe {
+            scenario::Walk::watch()
+        } else if ramble {
             scenario::Walk::excursion(&peer.map, fruit)
         } else {
             scenario::Walk::tour(&peer.map, fruit)
@@ -153,10 +158,18 @@ fn main() -> wire::Result<()> {
                     peer.view.tick, pl.pos.x, pl.pos.z, pl.y, pl.yaw, peer.view.gate, peer.view.won
                 );
             }
-            stage.update(&peer.map, &peer.view, id, c.yaw, &peer.residents);
+            stage.update(
+                &peer.map,
+                &peer.view,
+                id,
+                c.yaw,
+                &peer.residents,
+                &peer.birds,
+            );
             c.action = Action::None;
             if views
                 .send(wire::Update {
+                    birds: peer.birds,
                     residents: peer.residents,
                     map: (peer.view.run != run).then(|| peer.map.clone()),
                     view: peer.view.clone(),
@@ -169,6 +182,7 @@ fn main() -> wire::Result<()> {
     });
     App::new()
         .insert_resource(Game {
+            birds: Default::default(),
             residents: Default::default(),
             id,
             map,
@@ -185,7 +199,13 @@ fn main() -> wire::Result<()> {
             duration: env::var("LAB_SECONDS")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(if ramble { 306. } else { 272. }),
+                .unwrap_or(if observe {
+                    316.
+                } else if ramble {
+                    306.
+                } else {
+                    272.
+                }),
             last: 0,
             eye: Vec3::ZERO,
         })
@@ -227,6 +247,7 @@ fn main() -> wire::Result<()> {
                 pose_figures,
                 locals::animate,
                 wild::update,
+                swallows::animate,
                 mill::animate,
                 exhibit::wind,
                 light::update,
@@ -357,6 +378,7 @@ fn build(
         },
     });
     commands.insert_resource(wild::Cover(surface.clone()));
+    swallows::spawn(&mut commands, &mut meshes, &surface);
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
             District,
@@ -467,6 +489,7 @@ fn control(
                     let system = *rebuild.get_or_insert_with(|| c.register_system(build));
                     c.run_system(system);
                 }
+                g.birds = u.birds;
                 g.residents = u.residents;
                 g.view = u.view;
             }

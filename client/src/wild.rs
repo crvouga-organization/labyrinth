@@ -81,7 +81,7 @@ fn verge(x: f32, z: f32) -> f32 {
         100.
     }
 }
-fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
+pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
     let wet = country::moisture(seed, x, z);
     let grain = (x * 0.758 + z * 0.33).sin() * (x * 0.241 - z * 0.74).cos();
     let grass = colour(0xb1b24f, 0x345e40, wet + 0.112 * grain);

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+pub mod flock;
 pub mod village;
 use std::collections::BTreeMap;
 use wire::*;

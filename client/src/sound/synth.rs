@@ -106,7 +106,7 @@ pub(super) struct Synth {
     pub water: Pan,
     pub stone: Hit,
     pub detune: f32,
-    pub birds: [Pan; 2],
+    pub birds: [super::birds::Voice; wire::BIRDS],
     pub timber: Pan,
     pub rope: Pan,
     pub pitch: f32,
@@ -129,9 +129,6 @@ pub(super) struct Synth {
     phase: f32,
     drop_age: f32,
     drop_pitch: f32,
-    song: f32,
-    singer: usize,
-    tune: f32,
 }
 
 pub(super) fn wave(cycles: f32) -> f32 {
@@ -162,8 +159,6 @@ impl Synth {
     pub fn new(seed: u64) -> Self {
         Self {
             seed: wire::stream(seed, 937) as u32,
-            song: -0.7,
-            tune: 1.,
             ..Self::default()
         }
     }
@@ -189,25 +184,6 @@ impl Synth {
         }
         let ring = wave(self.drop_pitch * t * (1. + 2.8 * t));
         0.044 * ring * ((-46. * t).exp() - (-720. * t).exp())
-    }
-
-    // Two trees trade short phrases with different rests and pitch contours.
-    fn birdsong(&mut self, out: &mut Stereo) {
-        self.song += DT;
-        if self.song > 0.69 {
-            self.singer ^= 1;
-            self.song = -6.8 - self.random() * 2.3;
-            self.tune = 0.95 + 0.12 * self.random();
-        }
-        if self.song >= 0. {
-            let note = (self.song / 0.23).floor();
-            let t = self.song - 0.23 * note;
-            if t < 0.15 {
-                let base = 2080. + 240. * note - 370. * self.singer as f32;
-                let trill = wave(self.tune * t * (base + t * (6500. - 42000. * t)));
-                self.birds[self.singer].mix(out, 0.026 * trill * (PI * t / 0.15).sin().powi(2));
-            }
-        }
     }
 
     fn sample(&mut self) -> Stereo {
@@ -250,7 +226,9 @@ impl Synth {
                 + 1.6 * timber
                 + 1.32 * spill,
         );
-        self.birdsong(&mut out);
+        for (id, bird) in self.birds.iter_mut().enumerate() {
+            bird.play(&mut out, id, wind, foam);
+        }
 
         // Stress gathers in the joint, the heavy section drops, then grit
         // skitters down its face. A second, softer impact returns off stone.

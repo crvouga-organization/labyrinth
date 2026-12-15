@@ -1,5 +1,6 @@
 //! Presentation only. The optional LAB_AUDIO file contains the same interleaved
 //! 48 kHz signed little-endian stereo samples sent to the playback queue.
+mod birds;
 mod capture;
 mod music;
 mod output;
@@ -37,6 +38,7 @@ impl Sound {
         listener: usize,
         yaw: f32,
         people: &[wire::Resident; wire::RESIDENTS],
+        birds: &[wire::Bird; wire::BIRDS],
     ) {
         if (self.output.is_none() && self.capture.is_none()) || listener >= MAX {
             return;
@@ -56,6 +58,10 @@ impl Sound {
                 };
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
                     layer.observe(npc, ears.village(npc.body.pos, 3.7));
+                }
+                let head = view.players[listener].body.y + 1.6;
+                for (bird, voice) in birds.iter().zip(&mut self.mixer.synth.birds) {
+                    voice.observe(bird, &ears, head);
                 }
             }
             let pcm = self.mixer.synth.render();
@@ -185,10 +191,14 @@ impl Ears<'_> {
     }
 
     fn at(&self, source: P, radius: f32) -> Stereo {
+        self.elevated(source, radius, 0.)
+    }
+
+    fn elevated(&self, source: P, radius: f32, rise: f32) -> Stereo {
         let offset = source - self.pos;
         // Layout::clear samples every ten centimetres. Fade to silence before
         // the cutoff and never trace across unloaded countryside.
-        let distance = offset.len();
+        let distance = (offset.dot(offset) + rise * rise).sqrt();
         let limit = (radius * 7.).min(48.);
         if distance >= limit {
             return Stereo::default();
@@ -202,7 +212,7 @@ impl Ears<'_> {
         };
         Stereo::pan(
             fade * transmission / (1. + range * range),
-            0.82 * offset.unit().dot(self.right),
+            0.82 * offset.dot(self.right) / distance.max(0.0001),
         )
     }
 }
@@ -280,17 +290,6 @@ impl Mixer {
         let gust = (wave + 0.9 * (-pos.z * 0.52 + t * 0.71).sin()).sin();
         let field = 0.72 + (1.4 + 0.29 * gust) * (1. - shelter);
         s.wind.target = Stereo::pan(0.36 + exposure * (field - 0.36), 0.);
-        for (bird, tree) in s
-            .birds
-            .iter_mut()
-            .zip([p(-4.15, -57.1 - COUNTRY), p(0.27, -69.8 - COUNTRY)])
-        {
-            bird.target = if view.clock < DUSK {
-                ears.village(tree, 8.)
-            } else {
-                Stereo::default()
-            };
-        }
         if prev.clock < DUSK && view.clock >= DUSK {
             s.bell.strike();
         }

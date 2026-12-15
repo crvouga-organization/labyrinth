@@ -35,6 +35,7 @@ impl Socket {
     }
 }
 pub struct Client {
+    pub birds: [Bird; BIRDS],
     pub residents: [Resident; RESIDENTS],
     socket: Socket,
     pub id: usize,
@@ -64,6 +65,7 @@ impl Client {
                 map,
                 view,
             } => Ok(Self {
+                birds: Default::default(),
                 residents: Default::default(),
                 socket,
                 id: slot as usize,
@@ -82,6 +84,7 @@ impl Client {
         if let Some(m) = u.map {
             self.map = m
         }
+        self.birds = u.birds;
         self.residents = u.residents;
         self.view = u.view;
         Ok(())
