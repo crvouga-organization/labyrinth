@@ -3,9 +3,9 @@
   "main": "worker.ts",
   "assets": { "directory": "./public", "not_found_handling": "none" },
   "compatibility_date": "2026-12-08",
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
-  "vars": { "LABYRINTH_ROOM": "mill" },
+  "secrets": { "required": ["LABYRINTH_ROOM"] },
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
   },
