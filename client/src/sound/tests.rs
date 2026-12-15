@@ -1,0 +1,145 @@
+use super::*;
+use std::f32::consts::PI;
+use wire::Block;
+
+fn energy(pcm: &Pcm) -> [f32; 2] {
+    [0, 2].map(|i| {
+        pcm.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|f| (i16::from_le_bytes([f[i], f[i + 1]]) as f32 / 32768.).powi(2))
+            .sum::<f32>()
+            / FRAMES as f32
+    })
+}
+
+#[test]
+fn wheel_follows_the_camera_and_fades_across_the_map() {
+    let listen = |z, yaw| {
+        let mut v = View::default();
+        v.players[0].body.pos = p(0., z);
+        let mut mixer = Mixer::default();
+        mixer.update(&Layout::default(), &v, 0, yaw);
+        mixer.synth.render();
+        energy(&mixer.synth.render())
+    };
+    let [l, r] = listen(44.5, 0.);
+    let [back_l, back_r] = listen(44.5, PI);
+    let [far_l, far_r] = listen(0., 0.);
+    assert!(l > r * 2. && back_r > back_l * 2.);
+    assert!(l + r > 2. * (far_l + far_r));
+}
+
+#[test]
+fn both_stone_and_the_lowered_gate_muffle_a_source() {
+    let mut map = Layout::default();
+    let source = p(0., GATE + 2.);
+    let level = |map: &Layout, gate| {
+        Ears {
+            map,
+            pos: p(0., GATE - 2.),
+            right: p(1., 0.),
+            gate,
+        }
+        .at(source, 6.)
+        .0
+    };
+    let open = level(&map, 1.);
+    assert!(level(&map, 0.) < open / 3.);
+    map.blocks.push(Block {
+        center: p(0., GATE + 1.),
+        half: p(2., 0.3),
+        top: 6.,
+    });
+    assert!(level(&map, 1.) < open / 3.);
+}
+
+#[test]
+fn bell_requires_a_crossing_in_the_same_expedition() {
+    let mut mixer = Mixer::default();
+    let mut v = View {
+        clock: DUSK + 3,
+        ..View::default()
+    };
+    let map = Layout::default();
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.bell.active());
+    v.clock = DUSK - 1;
+    mixer.update(&map, &v, 0, 0.);
+    v.clock += 3;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(mixer.synth.bell.active());
+    for _ in 0..6 * HZ {
+        mixer.synth.render();
+    }
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.bell.active());
+    v.clock = 0;
+    mixer.update(&map, &v, 0, 0.);
+    v.run += 1;
+    v.clock = DUSK;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.bell.active());
+}
+
+#[test]
+fn rope_tracks_travel_and_copper_sounds_once_at_each_stop() {
+    let map = Layout::default();
+    let mut v = View::default();
+    v.players[0].body.pos = p(0., GATE - 2.);
+    let mut mixer = Mixer::default();
+    mixer.update(&map, &v, 0, 0.);
+    for end in [1., 0.] {
+        v.gate = 0.5;
+        mixer.update(&map, &v, 0, 0.);
+        assert!(mixer.synth.rope.target.0 > 0. && mixer.synth.timber.target.0 > 0.);
+        assert!(!mixer.synth.knock.active());
+        v.gate = end;
+        mixer.update(&map, &v, 0, 0.);
+        assert_eq!(mixer.synth.rope.target.0, 0.);
+        assert!(mixer.synth.knock.active());
+        for _ in 0..HZ / 2 {
+            mixer.synth.render();
+        }
+        mixer.update(&map, &v, 0, 0.);
+        assert!(!mixer.synth.knock.active());
+    }
+}
+
+#[test]
+fn goat_reacts_to_changes_only() {
+    let mut mixer = Mixer::default();
+    let mut v = View::default();
+    let map = Layout::default();
+    v.goat.alive = true;
+    mixer.update(&map, &v, 0, 0.);
+    v.feeding = true;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(mixer.synth.crunch.active());
+    v.feeding = false;
+    v.scared = true;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(mixer.synth.bleat.active());
+    for _ in 0..HZ {
+        mixer.synth.render();
+    }
+    mixer.update(&map, &v, 0, 0.);
+    assert!(!mixer.synth.bleat.active() && !mixer.synth.crunch.active());
+}
+
+#[test]
+fn steps_are_driven_by_distance_and_skip_teleports() {
+    let map = Layout::default();
+    let mut mixer = Mixer::default();
+    let mut v = View::default();
+    v.players[0].online = true;
+    v.players[0].body.moving = true;
+    for z in [0., 0., 12., 12.5, 13.] {
+        v.players[0].body.pos.z = z;
+        mixer.update(&map, &v, 0, 0.);
+        assert!(!mixer.synth.steps[0].hit.active());
+    }
+    v.players[0].body.pos.z = 13.5;
+    mixer.update(&map, &v, 0, 0.);
+    assert!(mixer.synth.steps[0].hit.active() && mixer.synth.steps[0].stone);
+}
