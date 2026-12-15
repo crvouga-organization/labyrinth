@@ -34,8 +34,26 @@ fn check(seed: u64, vertices: &[Vertex]) {
     for (i, v) in vertices.iter().enumerate() {
         let q = point(i);
         let original = inlet::height(seed, q).unwrap();
-        if original <= harbor::SEA {
-            assert_eq!(v.sample.h, original, "reclaimed water at {seed} {q:?}");
+        if original <= harbor::SEA && v.sample.h != original {
+            // The basin reads the surveyed town after its pier joint was
+            // graded. Verify that exact 1:5 transition, including the last
+            // metre of feathering. All other seabed stays bit-identical.
+            let d = q - inlet::site(seed).landing;
+            let distance = (d.x.abs() - 2.).max(0.).hypot((d.z.abs() - 0.5).max(0.));
+            assert!(
+                distance < 5.,
+                "seabed changed beyond the pier at {seed} {q:?}"
+            );
+            assert!(
+                inlet::water(seed, q).is_none(),
+                "riverbed changed at {seed} {q:?}"
+            );
+            let fill = (harbor::DECK - 0.20 * distance - original).max(0.);
+            let joint = original + fill * (5. - distance).min(1.);
+            assert!(
+                (v.sample.h - joint).abs() < 1e-5,
+                "pier grade at {seed} {q:?}"
+            );
         }
         if v.sample.h <= harbor::SEA {
             assert_eq!((v.damp, v.runoff), (0, 0));
