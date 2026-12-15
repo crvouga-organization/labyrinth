@@ -1,0 +1,10 @@
+{
+  "name": "leafage",
+  "version": 1,
+  "format": "MILLl001",
+  "limit": 699090,
+  "package": "wire",
+  "example": "leafage",
+  "args": [7143, 148],
+  "inputs": ["wire/examples/leafage.rs", "client/generators/leafage/compile.rs", "wire/src/lib.rs", "client/generators/tile.rs"]
+}
