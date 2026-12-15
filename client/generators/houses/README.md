@@ -1,36 +1,134 @@
-# Mill quarter elevations
+# Fishing town house workshop
 
-This workshop owns the original street frontage. No imported art or third-party
-data. The art direction is in [the district guide](../../../docs/art.md).
-Run from the checkout root.
+The moment to check is the walk back downhill. The streets should be
+recognisable from their working elevations and changing roof profiles.
+Look under the lowest wall, at a service hatch from the side, then over the
+roofs from the uphill return. This is original geometry and pigment. No
+third-party data, art or generated Rust is shipped.
+
+## Sources and rules
+
+- Historic England's [Clovelly fish cellar](https://historicengland.org.uk/listing/the-list/list-entry/1164714)
+  records a change of storey against a steep bank. Its [Porthmeor survey](https://historicengland.org.uk/listing/the-list/list-entry/1390857)
+  relates fishing work, cooperage, curing rooms and upper net storage. This
+  study puts a working opening on the street and a dry, vented loft above.
+  On a bank, the uphill end can disappear into the slope while retaining
+  masonry remains exposed downhill.
+- The [Bassetlaw shopfront history](https://www.bassetlaw.gov.uk/media/5725/spd-shopfronts-signage-approved-1st-july-2014.pdf#page=11)
+  and [Building Conservation's shopfront study](https://www.buildingconservation.com/articles/shop/shopfronts.htm)
+  informed the paired shutter arrangement. Upper boards shed rain. The
+  lower one carries the tray on knee braces, keeping goods in the recess.
+- Historic England's [stone slate guidance](https://historicengland.org.uk/images-books/publications/stone-slate-roofing-technical-advice-note/stoneslate/#page=21)
+  informed the heavier lower courses and staggered lap. Each pitch gives
+  the rafter tails, decking, verges, covering and flashing their positions.
+  Slate sizes are exaggerated for legibility. Only the exposed edges get
+  full depth. The roof shape is a construction study, with no structural
+  simulation or interior.
+- [Müller and colleagues](https://doi.org/10.1145/1141911.1141931) informed
+  the split from mass to bays to joinery. [Dorsey, Pedersen and Hanrahan](https://graphics.stanford.edu/papers/flow/)
+  informed the wash under projecting ledges. This is a bounded approximation
+  using shading at the sheltered head, runoff at the corner, a localized
+  roof patch above the damp course, a pegged repair at a wet post and wear
+  at the latch, sill and lower door. There is no particle solver.
+
+## Reproduce and inspect
+
+From the checkout root, use the existing locked Rust toolchain. All of these
+commands work without Bevy, a graphics device or a running authority.
 
 ```sh
+export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
 cargo test --locked -p houses -- --nocapture
-cargo run --locked -p houses -- 0 1 2 3
-python3 tools/content.py bake houses
-python3 tools/content.py check houses
-python3 tools/studio.py entry 7
-python3 tools/studio.py edge 7
+python3 tools/content.py test houses
+python3 tools/content.py bake houses --out .local/house-release
+python3 tools/content.py bake houses --out .local/house-release --rebuild
+python3 tools/content.py check houses --out .local/house-release
+cargo run --locked -p houses
+cargo run --locked -p houses -- 404801890966149 375096214037096
 ```
 
-Open `.local/review/houses/index.html` for orthographic comparisons. Supply
-any construction seeds for exploration. The offline release uses four of these
-families. Terrain seed and construction seed are separate. The client chooses
-a baked family from the world seed. Change `front.rs` to change its recipe.
-Compare the ordinary middle lot, the shallowest house and the high loft in the
-gallery, then check the actual daylight and lantern frames at eye height.
+Open `.local/review/houses/index.html` after either gallery command. It
+reads the same quantized face records and applies the shipping fit on a
+synthetic slope. The release construction key is the default. Each row
+contains two trades, with both styles shown. The first pair compares the
+mill bodies. Inspect every pair and include the least convincing one in
+review. The depth-buffered CPU images omit the game shader, cast shadows,
+fog, motion, inhabitants and audio. They give no Metal frame-time evidence.
 
-Work in metres. Local +u follows the front, +y points up, depth faces the
-street. Start with the real lot, fixed sill, central door and supporting
-members. Divide remaining wall spans into bays. Fit the upper ties, sash,
-shutters, planted boxes, canopies, repairs and store openings to that structure.
-Keep splash courses higher near the stream. Preserve the stairs and collision
-footprint. Use new random keys for independent details. No single master draw
-sequence. The gallery and the build call the same generator.
+The release has twenty shared shells, each with an authored distant mesh.
+A construction seed changes detail streams within a bank. A world seed
+chooses among already compiled records. The explicit example checks the
+envelope. The sweep compares every style across 32 construction seeds,
+the release and two unfamiliar seeds. It checks winding after quantization,
+degenerate triangles, malformed records, size and triangle ceilings. The
+fit fixtures vary cardinal approach, lateral offset, grade and dimensions.
+One eroded cell at a wall midpoint must lower support without moving the
+door. Raising the ground on one return lifts its openings and preserves
+the other three elevations. Changing only road wear may change a shop
+assignment while preserving its construction variant. The distance check
+compares support in 96 directions per shell. It measures envelope changes,
+leaving material transitions and interior silhouette changes for visual review.
 
-The batch validates finite, nondegenerate faces, lot limits, projection depth,
-positive stock dimensions, repeatability and a maximum of 1,800 triangles
-per facade. The compiler caps the set at 2 MB. The compiler caches its
-output by hash in .local/content-cache. Only the compact baked faces ship. No file
-index or generated Rust is committed. The ordinary server never builds this
-crate. These buildings currently have closed doors and exterior facades only.
+## Contracts
+
+The planner owns `terrain::plots(seed)`, `terrain::door(seed, index)` and
+`terrain::wear(seed, point)`. All points are in world metres. Width and
+depth in `Fit` are half extents. The axis-aligned Block remains the solid
+volume. Its top is the plate height. The approach, 1 m beyond the facade,
+fixes its outward normal and the centre of a 1.132 m door. A level sill
+sits 65 mm above the higher of the threshold samples. The inner 1.52 m
+stays fixed while the adjoining bays take up the remaining width. On a
+compound grade the dressed opening is mirrored onto the more accessible
+side. The stone backing reaches below every vertex of every ground triangle
+touching the perimeter. This conservative bound may bury extra stone.
+Whole decorative courses below the grade bound are omitted. The first
+1.95 m retains its natural coursing. A deeper cut reveals continuous backing.
+Each return can raise low hatch and window sills by up to 1.17 m, reducing
+their opening below the fixed tie. Extreme grades can still bury details.
+
+The mill and inn are planner-owned special uses. Remaining trade selections
+approximate demand using the clear work span, available loft height, height
+above the sea, access to landing and market, and wear beyond the doorstep.
+The carry cost adds 2.7 horizontal metres per metre climbed to straight-line
+distance. This proxy does not solve routes. Netting, vessels and stock are
+static presentation. Doors are closed, with no additional runtime colliders,
+inventories, shops, schedules or changes to interactions. The approach and
+surface still belong to the world owner. The client fits the selected stock
+to these facts once when building static batches.
+
+`MILLh002` has the usual eight-byte header and trailing BLAKE3 digest.
+The payload holds each trade in `kit::TRADES` order with both styles,
+each with the near and then the distant record.
+A little-endian u32 byte count precedes each record. Each face begins with
+a control byte, then three or four vertices. A vertex is three signed
+little-endian i16 millimetre coordinates followed by three sRGB bytes.
+The low nibble is a surface ID and bit 4 denotes a triangle. Bits 5–7
+select one fitting frame. Values 0–3 mean whole shell, door-centred,
+buried masonry and door-centred masonry. Values 4–6 select right, rear
+and left returns. Value 7 is reserved. The
+reader rejects unknown flags and materials, incomplete or trailing data,
+folded or out-of-range faces, empty records, more than 3,200 near or 420
+distant triangles per shell, and banks above 2,000,000 bytes. Surface IDs are plain 0, slate 1,
+lime 2, masonry 3, long timber 4, end grain 5, cloth 7 and vertical timber 8.
+
+The fixtures, gallery and client share the pure decoder and fit in
+`client/src/hamlet/kit.rs`. The independent compiler writes only the bank.
+Load `houses.pack` via `wire::content::read` with this magic and limit, then
+pass the unwrapped payload to
+`hamlet::house_batches(m.seed, bank.as_ref(), emit)?`. The callback takes
+`(wire::P, Paint, Paint)`, the plot centre, near and distant meshes, all in
+world space. Apply a single culling bound and complementary visibility
+ranges per pair. Single-batch callers can use
+`hamlet::houses(&mut b, m.seed, bank.as_ref())?` for near meshes alone.
+Remove the old front, cottage and duplicate mill door passes. Connect
+`surface(b, id)` to `b.surface(id)`. Replace `mod terrain;` with
+`use wire::terrain;` and remove the temporary terrain adapter when the
+planner lands. The release owner rebakes the pack and receipt centrally.
+Ordinary checks and launch only read the compiled bank.
+
+The integrated study still needs all real survey pages, the mill axle and
+approach swept against the wheel and watercourse, the inn at the landing,
+an unobstructed return with cargo, and the native four-player voyage.
+Compare matched daylight, lantern and rear views in motion with the live
+mix. Measure sustained optimized Metal frame intervals, missed frames and
+stalls on the target M5 MacBook Air. The creative director decides acceptance.
