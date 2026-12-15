@@ -19,7 +19,7 @@ pub fn for_seed(seed: u64) -> Result<[Paint; 6], String> {
         .with_fixint_encoding()
         .with_limit(tide::LIMIT as u64)
         .reject_trailing_bytes();
-    let (meshes, ink): ([Paint; 5], Vec<u32>) = codec
+    let meshes: [Paint; 5] = codec
         .deserialize_from(&mut bank)
         .map_err(|e| e.to_string())?;
     let page = tide::select(bank, seed).ok_or("invalid harbor page directory")?;
@@ -40,9 +40,16 @@ pub fn for_seed(seed: u64) -> Result<[Paint; 6], String> {
             return Err("invalid geometry in harbor.pack".into());
         }
     }
-    let [pier, boat, light, relic, clasp] = meshes;
+    let [mut pier, boat, mut light, relic, clasp] = meshes;
+    let dock = wire::harbor::pier(seed).center;
+    let tower = wire::harbor::beacon(seed);
+    pier.translate(lab_paint::v(dock.x, 0., dock.z));
+    light.translate(lab_paint::v(
+        tower.x,
+        wire::harbor::light_height(seed) - wire::harbor::LIGHT,
+        tower.z,
+    ));
     let water = sea.paint().ok_or("invalid water geometry in harbor.pack")?;
-    crate::shore::install(ink)?;
     crate::shore::install_shingle(sea.shingle);
     Ok([pier, boat, light, relic, clasp, water])
 }

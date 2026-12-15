@@ -5,7 +5,7 @@ use std::ops::Range;
 use wire::{
     basin,
     country::SEABED,
-    harbor::{BERTH, SEA, boat},
+    harbor::{SEA, berth, boat},
     p, region,
 };
 
@@ -57,8 +57,8 @@ fn join(sea: &mut Tide, south: Range<usize>, north: Range<usize>) {
 }
 
 pub fn survey(seed: u64) -> Tide {
-    let near_x = |x: f32| (x - BERTH.x).abs() <= 14.;
-    let channel = boat(0).z - 8. ..=region::MILL_START + 8.;
+    let near_x = |x: f32| (x - berth(seed).x).abs() <= 14.;
+    let channel = boat(seed, 0).z - 8. ..=wire::inlet::site(seed).landing.z + 8.;
     let xs = axis(basin::WEST, basin::EAST, near_x);
     let zs = axis(basin::SOUTH, basin::NORTH, |z| channel.contains(&z));
     let depths = zs
@@ -168,9 +168,9 @@ mod tests {
                 let (u, v, _, _) = read.vertices[b as usize];
                 assert!((x == u && x.abs() == EXTENT) || (z == v && z.abs() == EXTENT));
             }
-            for q in [boat(0), BERTH] {
+            for q in [boat(seed, 0), berth(seed)] {
                 assert!(read.vertices.iter().any(|&(x, z, _, amplitude)| {
-                    q == p(x as f32, z as f32) && amplitude == 255
+                    q.dist(p(x as f32, z as f32)) <= 0.71 && amplitude == 255
                 }));
             }
         }

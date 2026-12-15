@@ -1,22 +1,26 @@
-//! Read-only fine grid and settlement pages. No planning in the authority.
-use super::{BANK, format::*};
-use crate::{Block, P, content, p, region, valley};
+//! Read-only settlement history. The heavy grids are borrowed directly from
+//! the validated release. Only the selected page's small directory is decoded.
+pub use super::format::Trade;
+use super::format::*;
+use crate::{Block, P, content, inlet, p, valley};
 use std::sync::OnceLock;
 
 static BUNDLED: &[u8] = include_bytes!("../../../content/current/town.pack");
 
 struct Page {
+    grid: Grid,
     plots: Vec<Block>,
     doors: Vec<P>,
-    wear: Box<[u8]>,
+    trades: Vec<Trade>,
+    stall: P,
+    well: P,
+    deck: Block,
+    route: Vec<P>,
+    heights: &'static [[u8; 4]],
+    wear: &'static [u8],
 }
 
-struct Survey {
-    heights: Vec<f32>,
-    pages: Vec<Page>,
-}
-
-fn metres(bytes: &[u8]) -> impl Iterator<Item = f32> {
+fn metres(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
     bytes
         .as_chunks::<4>()
         .0
@@ -25,115 +29,189 @@ fn metres(bytes: &[u8]) -> impl Iterator<Item = f32> {
         .map(f32::from_le_bytes)
 }
 
-fn decode(data: &[u8]) -> Survey {
-    assert_eq!(data.len() + 40, BYTES, "incompatible town size");
-    let (grid, pages) = data.split_at(CELLS * 4);
-    let heights: Vec<_> = metres(grid).collect();
-    assert!(heights.iter().all(|h| h.is_finite()));
-    let pages = pages
-        .as_chunks::<PAGE>()
-        .0
-        .iter()
-        .enumerate()
-        .map(|(index, page)| {
-            assert_eq!(page[..8], (index as u64).to_le_bytes());
-            let n = page[8] as usize;
-            assert!((MIN..=MAX).contains(&n));
-            let (records, wear) = page[9..].split_at(MAX * RECORD);
-            let mut plots = Vec::with_capacity(n);
-            let mut doors = Vec::with_capacity(n);
-            for bytes in &records.as_chunks::<RECORD>().0[..n] {
-                let mut words = metres(bytes);
-                let mut next = || words.next().unwrap();
-                let block = Block {
-                    center: p(next(), next()),
-                    half: p(next(), next()),
-                    top: next(),
-                };
-                let at = p(next(), next());
-                assert!(
-                    inside(at.x, at.z)
-                        && inside(block.center.x, block.center.z)
-                        && block.half.x > 0.
-                        && block.half.z > 0.
-                        && block.top.is_finite()
-                        && !block.contains(at, 0.6),
-                    "invalid town record"
-                );
-                plots.push(block);
-                doors.push(at);
-            }
-            Page {
-                plots,
-                doors,
-                wear: wear.into(),
-            }
-        })
-        .collect();
-    Survey { heights, pages }
-}
+fn decode(seed: u64, page: &'static [u8]) -> Page {
+    let site = inlet::site(seed);
+    let grid = Grid(site.origin);
+    let (header, body) = page.split_at(HEADER);
+    assert_eq!(header[..8], seed.to_le_bytes(), "wrong town page");
+    let mut values = metres(&header[8..]);
+    let mut next = || values.next().unwrap();
+    let stall = p(next(), next());
+    let well = p(next(), next());
+    let deck = bridge_block(site, next(), next());
+    assert!(grid.contains(stall) && grid.contains(well));
+    assert!(deck.half.x.max(deck.half.z) > DECK_HALF && deck.top.is_finite());
+    let n = header[HEADER - 3] as usize;
+    let points = u16::from_le_bytes(header[HEADER - 2..].try_into().unwrap()) as usize;
+    assert!((MIN..=MAX).contains(&n) && (2..=WAYPOINTS).contains(&points));
 
-fn survey() -> &'static Survey {
-    static BANK_DATA: OnceLock<Survey> = OnceLock::new();
-    BANK_DATA.get_or_init(|| {
-        let bytes = content::read("town", BUNDLED, MAGIC, BYTES).expect("validate town pack");
-        assert_eq!(BUNDLED.len(), BYTES);
+    let (lots, body) = body.split_at(MAX * RECORD);
+    let (path, body) = body.split_at(WAYPOINTS * 8);
+    let (heights, wear) = body.split_at(CELLS * 4);
+    let mut plots = Vec::with_capacity(n);
+    let mut doors = Vec::with_capacity(n);
+    let mut trades = Vec::with_capacity(n);
+    for record in &lots.as_chunks::<RECORD>().0[..n] {
+        let mut values = metres(record);
+        let mut next = || values.next().unwrap();
+        let b = Block {
+            center: p(next(), next()),
+            half: p(next(), next()),
+            top: next(),
+        };
+        let door = p(next(), next());
         assert!(
-            bytes.as_ref() == &BUNDLED[8..BYTES - 32],
-            "town collision release differs from this build"
+            grid.contains(door)
+                && grid.contains(b.center - b.half)
+                && grid.contains(b.center + b.half)
+                && b.half.x > 0.
+                && b.half.z > 0.
+                && b.top.is_finite()
+                && !b.contains(door, 0.6),
+            "invalid town record"
         );
-        decode(&bytes)
-    })
+        plots.push(b);
+        doors.push(door);
+        trades.push(
+            [
+                Trade::Mill,
+                Trade::Inn,
+                Trade::Fish,
+                Trade::Market,
+                Trade::Garden,
+                Trade::Grain,
+            ][record[RECORD - 1] as usize],
+        );
+    }
+    assert_eq!(trades[super::MILL], Trade::Mill);
+    assert_eq!(trades[super::INN], Trade::Inn);
+    let mut coords = metres(path);
+    let route: Vec<_> = (0..points)
+        .map(|_| p(coords.next().unwrap(), coords.next().unwrap()))
+        .collect();
+    assert!(route.iter().all(|&q| grid.contains(q)));
+    assert_eq!(route[0], site.landing);
+    assert_eq!(route[points - 1], site.exit);
+    assert!(metres(heights).all(f32::is_finite));
+    Page {
+        grid,
+        plots,
+        doors,
+        trades,
+        stall,
+        well,
+        deck,
+        route,
+        heights: heights.as_chunks::<4>().0,
+        wear,
+    }
 }
 
 fn page(seed: u64) -> &'static Page {
-    &survey().pages[(seed % valley::PAGES as u64) as usize]
+    static BANK: OnceLock<&[[u8; PAGE]]> = OnceLock::new();
+    static PAGES: [OnceLock<Page>; valley::PAGES] = [const { OnceLock::new() }; valley::PAGES];
+    let i = (seed % valley::PAGES as u64) as usize;
+    PAGES[i].get_or_init(|| {
+        let pages = BANK.get_or_init(|| {
+            let bytes = content::read("town", BUNDLED, MAGIC, BYTES).expect("validate town pack");
+            assert_eq!(BUNDLED.len(), BYTES, "incompatible town size");
+            let bundled = &BUNDLED[8..BYTES - 32];
+            assert!(
+                bytes.as_ref() == bundled,
+                "town collision release differs from this build"
+            );
+            bundled.as_chunks::<PAGE>().0
+        });
+        decode(i as u64, &pages[i])
+    })
 }
 
-/// Habitable footprints in world metres. Indices are stable within a survey page.
+/// Habitable footprints in world metres. Indices are stable on a page.
 pub fn plots(seed: u64) -> &'static [Block] {
     &page(seed).plots
 }
 
-/// Centre of the front yard, one metre out along the outward wall normal.
-/// The index must come from `plots(seed)`.
+/// Centre of the front yard one metre out along the outward wall normal.
 pub fn door(seed: u64, index: usize) -> P {
     page(seed).doors[index]
 }
 
-pub(super) fn inside(x: f32, z: f32) -> bool {
-    x.abs() <= BANK && (region::MILL_START..=region::MILL_END).contains(&z)
+pub fn trade(seed: u64, index: usize) -> Trade {
+    page(seed).trades[index]
 }
 
-/// Use the same diagonal as both the mesh and the height field.
-pub(super) fn height(x: f32, z: f32) -> f32 {
-    let grid = &survey().heights;
-    sample(p(x, z), |i| grid[i])
+/// The principal freight walk, from the dry pier end to the inland track.
+pub fn route(seed: u64) -> &'static [P] {
+    &page(seed).route
 }
 
-/// Historical tread on the same triangles, normalized from quiet ground to
-/// the busiest cartway. Beyond the fine site the country owns its own trails.
+/// A separate slab above the streambed. Include this floor in foot contacts.
+pub fn bridge(seed: u64) -> Block {
+    page(seed).deck
+}
+
+pub fn rails(seed: u64) -> [Block; 2] {
+    rail_blocks(bridge(seed))
+}
+
+/// Standing points for errands. The surveyed centres themselves are solid.
+pub fn well_side(seed: u64) -> P {
+    page(seed).well
+}
+
+pub fn stall(seed: u64) -> P {
+    page(seed).stall
+}
+
+pub fn inside(seed: u64, at: P) -> bool {
+    page(seed).grid.contains(at)
+}
+
+/// Ground inside the fine rectangle, including cuts and foundations. Excludes
+/// bridge and pier slabs. Use the same triangles for contact and the mesh.
+pub fn height(seed: u64, at: P) -> f32 {
+    let page = page(seed);
+    debug_assert!(page.grid.contains(at));
+    page.grid
+        .sample(at, |i| f32::from_le_bytes(page.heights[i]))
+}
+
+/// Historical use on those triangles. Outside the site the tracks own wear.
 pub fn wear(seed: u64, at: P) -> f32 {
-    if !inside(at.x, at.z) {
+    let page = page(seed);
+    if !page.grid.contains(at) {
         return 0.;
     }
-    let grid = &page(seed).wear;
-    (sample(at, |i| grid[i] as f32) / 255.).clamp(0., 1.)
+    (page.grid.sample(at, |i| page.wear[i] as f32) / 255.).clamp(0., 1.)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{START, terrain};
+    use crate::{harbor, terrain};
 
     #[test]
-    fn compiled_pages_keep_positions_and_footfall_aligned() {
+    fn selected_page_agrees_with_the_survey_and_its_footprints() {
         let period = valley::PAGES as u64;
-        for seed in (0..period).chain([18_374_613, 958_318, u64::MAX]) {
+        for seed in (0..period).chain([4_960_213, 15_111_609, u64::MAX]) {
+            let site = inlet::site(seed);
             let homes = plots(seed);
             assert!(std::ptr::eq(homes, plots(seed % period)));
-            assert!((MIN..=MAX).contains(&homes.len()));
-            assert!(wear(seed, START) > 0.75);
+            assert!(std::ptr::eq(route(seed), route(seed % period)));
+            assert_eq!(homes[terrain::MILL].center, site.wheel + inlet::MILL_OFFSET);
+            assert_eq!(route(seed).first(), Some(&site.landing));
+            assert_eq!(route(seed).last(), Some(&site.exit));
+            for &q in route(seed).iter().chain([&well_side(seed), &stall(seed)]) {
+                assert!(wear(seed, q) >= 0.25);
+                assert!(!homes.iter().any(|b| b.contains(q, 0.60)));
+            }
+            assert_eq!(bridge(seed).center, site.bridge);
+            assert!(height(seed, site.bridge) < bridge(seed).top);
+            assert!(
+                rails(seed)
+                    .iter()
+                    .all(|rail| !rail.contains(site.bridge, 1.30))
+            );
             for (i, b) in homes.iter().enumerate() {
                 let q = door(seed, i);
                 let d = q - b.center;
@@ -142,24 +220,34 @@ mod tests {
                 assert!(wear(seed, q) > 0.25);
                 assert_eq!(wear(seed, b.center), 0.);
                 assert_eq!(door(seed % period, i), q);
-                assert!(terrain::ground(q.x, q.z) > crate::harbor::SEA);
+                assert!(height(seed, q) > harbor::SEA);
+                assert!(inlet::water(seed, q).is_none());
             }
-        }
-        for q in [p(0., 0.), p(-BANK - 0.1, START.z), p(f32::NAN, START.z)] {
-            assert_eq!(wear(7, q), 0.);
+            for q in [site.origin + HALF + p(0.1, 0.), p(f32::NAN, site.origin.z)] {
+                assert!(!inside(seed, q));
+                assert_eq!(wear(seed, q), 0.);
+            }
         }
     }
 
     #[test]
-    fn shipping_heights_match_every_fine_survey_vertex() {
-        for i in 0..CELLS {
-            let x = (i % WIDTH) as f32 * terrain::SPACING - BANK;
-            let z = (i / WIDTH) as f32 * terrain::SPACING + region::MILL_START;
-            assert_eq!(
-                height(x, z),
-                terrain::source_survey(x, z),
-                "vertex {x}, {z}"
-            );
+    fn each_fine_border_uses_the_original_inlet_triangles() {
+        for seed in 0..valley::PAGES as u64 {
+            let grid = Grid(inlet::site(seed).origin);
+            for i in 0..CELLS {
+                if i % WIDTH == 0
+                    || i % WIDTH == WIDTH - 1
+                    || i / WIDTH == 0
+                    || i / WIDTH == ROWS - 1
+                {
+                    let q = grid.point(i);
+                    assert_eq!(
+                        height(seed, q),
+                        inlet::height(seed, q).unwrap(),
+                        "page {seed} at {q:?}"
+                    );
+                }
+            }
         }
     }
 }

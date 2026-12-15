@@ -6,10 +6,10 @@ use super::*;
 #[test]
 fn lowering_a_load_down_a_step_is_continuous() {
     let skins = read().unwrap();
-    let pier = harbor::PIER;
     let mut peak = 0_f32;
     let mut count = 0;
     for seed in 0..valley::PAGES as u64 {
+        let pier = harbor::pier(seed);
         let floor = |at| wire::port::floor(seed, at);
         for side in SIDES {
             let direction = p(side, 0.);

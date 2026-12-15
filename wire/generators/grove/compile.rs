@@ -3,7 +3,7 @@
 //! order across the whole page, including each tile's eight neighbours.
 use std::collections::BTreeMap;
 use wire::{
-    P, country,
+    P,
     grove::{self, Crown, DIRECTIONS, Form, Species},
     p,
     region::{self, Tile},
@@ -79,7 +79,10 @@ fn stature(kind: Species, years: u8, site: SiteLight, light: f32) -> f32 {
     let potential = [13.9, 10.7, 12.4, 12.8][kind as usize];
     let age = years as f32 / (years as f32 + 24.);
     let growth = (0.29 + 0.71 * site.fitness) * (0.64 + 0.36 * light) * (1. - 0.3 * site.exposure);
-    4.7 + potential * age * growth
+    // On a sheltered, well lit site the oldest generation grows past
+    // the ordinary canopy. There is no nominated tree or fixed clearing.
+    let veteran = ((years as f32 - 84.) / 32.).clamp(0., 1.);
+    4.7 + (potential + 3.14 * veteran * light) * age * growth
 }
 
 fn microsites(survey: &Survey) -> Vec<Plant> {
@@ -171,32 +174,6 @@ fn recruit(candidate: Plant, stands: &Stands) -> Option<Plant> {
 
 fn grow(survey: &Survey) -> Stands {
     let mut stands = Stands::new();
-    let oak = Plant {
-        q: country::OAK,
-        site: survey
-            .sample(country::OAK)
-            .expect("old oak needs dry, stable ground"),
-        tag: 0,
-        id: stream(survey.seed, 2711),
-        years: 124,
-        height: 19.,
-        species: Species::Oak,
-    };
-    // The landmark has a fixed root. Its limbs can grow away from a
-    // nearby stone face, but the flared foot of the trunk cannot move.
-    let foot = region::Tree {
-        pos: oak.q,
-        height: oak.height,
-        seed: oak.id,
-    };
-    assert!(
-        !valley::walls(survey.seed)
-            .iter()
-            .any(|b| b.contains(oak.q, foot.radius() * grove::FLARE + grove::SWAY)),
-        "page {}: stone obstructs the old oak's root",
-        survey.seed
-    );
-    stands.entry(region::key(oak.q)).or_default().push(oak);
     for site in microsites(survey) {
         let Some(tree) = recruit(site, &stands) else {
             continue;

@@ -3,8 +3,9 @@
 The authority owns the seven birds and the loose grain in one saved `Flock`.
 Call `spill(at, grams)` once when a load actually sheds grain. Use the carrier's
 ground position in metres. The market stall itself is solid. Failed deliveries
-add nothing. New and migrated flocks start without grain. A legacy bird keeps
-its body, random state, pause, flight and aim. An old aim has no food value.
+add nothing. New flocks and saves from before spills start without grain.
+Saves with spills keep their kernel counts. A legacy bird keeps its identity,
+random state, pause, flight and aim. An old aim has no food value.
 The integrator reads the old bincode tail as `LegacyFlock` and converts it with
 `.into()`. The existing `birds()` observation drives motion and sound.
 
@@ -20,9 +21,21 @@ Each bird observes the preceding flock. The first settled bird to take the
 last kernel exhausts that patch. No caller, worker or delivery addresses a
 bird directly.
 
-The search uses the existing market lane, shared ground samples, block
-footprints, sight checks and actor observations. There is no new content
-product or route input. Local steering follows [Reynolds](https://www.red3d.com/cwr/steer/gdc99/).
+The lane compiler places distinct dry starting spots around each market
+frontage. It also stores a conservative trunk footprint at half-metre
+resolution. A bird steers around buildings and avoids trunks in flight.
+It can cross open water but touches down only on dry support, including
+the deck of a bridge or pier. Grain must lie within 42 cm in three dimensions
+and within a 17 cm change of level. A ground bird checks for intervening
+crests at intervals of at most 25 cm.
+
+When the old market moves, the save reader translates birds and grain with
+the stall and projects blocked positions to connected ground. The old survey
+is no longer present. The flight target height or the remaining hop time
+estimates clearance on the new ground. This adjustment runs once during
+migration. Resuming a current expedition keeps the measured flight state.
+
+Local steering follows [Reynolds](https://www.red3d.com/cwr/steer/gdc99/).
 [Social discovery](https://doi.org/10.1038/s41598-017-00929-8) and
 [interference at food patches](https://www.sciencedirect.com/science/article/abs/pii/S000334720600039X)
 inspired the attraction and crowding rules. The numerical choices below

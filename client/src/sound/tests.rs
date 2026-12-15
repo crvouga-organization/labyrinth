@@ -15,19 +15,50 @@ fn energy(pcm: &Pcm) -> [f32; 2] {
 
 #[test]
 fn wheel_follows_the_camera_and_fades_across_the_map() {
-    let listen = |z, yaw| {
+    let map = Layout {
+        blocks: wire::port::buildings(0),
+        ..Layout::default()
+    };
+    let listen = |pos, yaw| {
         let mut v = View::default();
-        v.players[0].body.pos = p(0., z);
+        v.players[0].body.pos = pos;
         let mut mixer = Mixer::default();
-        mixer.update(&Layout::default(), &v, 0, yaw);
+        mixer.update(&map, &v, 0, yaw);
         mixer.synth.render();
         energy(&mixer.synth.render())
     };
-    let [l, r] = listen(wire::WHEEL.z, 0.);
-    let [back_l, back_r] = listen(wire::WHEEL.z, PI);
-    let [far_l, far_r] = listen(0., 0.);
+    let wheel = wire::port::wheel(0);
+    let bank = wheel.center + p(wheel.half.x + 1., 0.);
+    let [l, r] = listen(bank, 0.);
+    let [back_l, back_r] = listen(bank, PI);
+    let [far_l, far_r] = listen(valley::gates(0)[0].center, 0.);
     assert!(l > r * 2. && back_r > back_l * 2.);
     assert!(l + r > 2. * (far_l + far_r));
+}
+
+#[test]
+fn housings_pass_their_own_sound_but_walls_still_muffle_it() {
+    let seed = 0;
+    let wheel = wire::port::wheel(seed);
+    let pos = wheel.center + p(wheel.half.x + 2., 0.);
+    let listen = |map: &Layout| {
+        let mut v = View::default();
+        v.players[0].body.pos = pos;
+        let mut mixer = Mixer::default();
+        mixer.update(map, &v, 0, 0.);
+        mixer.synth.water.target.0
+    };
+    let mut map = Layout::default();
+    let full = listen(&map);
+    assert!(full > 1.);
+    map.blocks = wire::port::buildings(seed);
+    assert_eq!(listen(&map), full);
+    map.blocks.push(Block {
+        center: pos - p(1., 0.),
+        half: p(0.3, 0.3),
+        top: wheel.top + 6.,
+    });
+    assert!(listen(&map) < 0.3 * full);
 }
 
 #[test]
@@ -98,7 +129,7 @@ fn village_sounds_fall_away_at_the_cut_and_slips_cannot_reach_home() {
     let mut v = View::default();
     let mut mix = Mixer::default();
     let map = Layout::default();
-    v.players[0].body.pos = wire::START;
+    v.players[0].body.pos = town::stall(map.seed);
     mix.update(&map, &v, 0, 0.);
     mix.synth.stone.strike();
     mix.update(&map, &v, 0, 0.);
@@ -115,16 +146,17 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
     let mut mix = Mixer::default();
     let mut v = View::default();
     let map = Layout::default();
-    v.players[0].body.pos = wire::START;
+    let site = wire::inlet::site(map.seed);
+    v.players[0].body.pos = site.market - p(2., 0.);
     mix.update(&map, &v, 0, 0.);
     let sheltered = mix.synth.wind.target.0;
     v.clock = DUSK;
     mix.update(&map, &v, 0, 0.);
     assert!(mix.synth.bell.pan.target.1 > 1.);
     for pos in [
-        p(25., wire::START.z),
-        p(0., region::MILL_END + 5.),
-        wire::harbor::boat(0) - p(0., 20.),
+        site.market + p(65., 0.),
+        site.exit + p(0., 35.),
+        harbor::boat(map.seed, 0) - p(0., 20.),
     ] {
         v.players[0].body.pos = pos;
         v.clock = 0;
@@ -214,6 +246,37 @@ fn goat_reacts_to_changes_only() {
 }
 
 #[test]
+fn a_seated_passenger_does_not_walk_the_length_of_the_arrival() {
+    for seed in [0, 1, 7] {
+        let map = Layout {
+            seed,
+            ..Layout::default()
+        };
+        let mut v = View::default();
+        let mut mixer = Mixer::default();
+        v.players[0].online = true;
+        v.players[0].body.y = harbor::DECK;
+        v.players[0].body.moving = true;
+        for tick in 0..=harbor::ARRIVAL {
+            v.tick = tick;
+            v.players[0].body.pos = harbor::seat(seed, 0, tick);
+            mixer.update(&map, &v, 0, 0.);
+            assert!(
+                !mixer.synth.steps[0].hit.active(),
+                "deck drift counted as a step on {seed} at {tick}"
+            );
+        }
+        for _ in 0..3 {
+            v.tick += 1;
+            v.players[0].body.pos.z += 0.5;
+            mixer.update(&map, &v, 0, 0.);
+        }
+        assert!(mixer.synth.steps[0].hit.active());
+        assert!(mixer.synth.steps[0].surface == Surface::Planks);
+    }
+}
+
+#[test]
 fn steps_are_driven_by_distance_and_skip_teleports() {
     let map = Layout::default();
     let mut mixer = Mixer::default();
@@ -231,53 +294,81 @@ fn steps_are_driven_by_distance_and_skip_teleports() {
 }
 
 #[test]
-fn shoe_material_tracks_path_verge_stone_and_scale() {
-    let map = Layout {
-        plate: p(-2.65, 35.),
-        half_plate: 0.8,
-        side: -1.,
-        ..Layout::default()
-    };
-    assert!(Surface::at(&map, wire::village(0., 5.)) == Surface::Earth);
-    assert!(Surface::at(&map, p(-2.65, 31.)) == Surface::Earth);
-    assert!(Surface::at(&map, p(2.65, 31.)) == Surface::Grass);
-    assert!(Surface::at(&map, p(4., 18.)) == Surface::Stone);
-    assert!(Surface::at(&map, map.plate) == Surface::Planks);
-    assert!(Surface::at(&map, p(0., -39.5 - COUNTRY)) == Surface::Planks);
-    assert!(Surface::at(&map, p(0., -54. - COUNTRY)) == Surface::Stone);
-    assert!(Surface::at(&map, p(wire::path_x(-22.), -22.)) == Surface::Earth);
-    assert!(Surface::at(&map, p(6., -22.)) == Surface::Grass);
+fn shoe_material_tracks_the_survey_across_all_layouts() {
+    for seed in 0..valley::PAGES as u64 {
+        let world = Layout {
+            seed,
+            plate: p(-2.65, 35.),
+            half_plate: 0.8,
+            ..Layout::default()
+        };
+        let here = |pos| Surface::at(&world, pos);
+        let site = wire::inlet::site(seed);
+        for q in [harbor::pier(seed).center, site.bridge, world.plate] {
+            assert!(here(q) == Surface::Planks, "{seed} board at {q:?}");
+        }
+        let works = lock::site(seed);
+        for q in [
+            site.well,
+            works.plate,
+            works.plate - p(0., lock::RUN),
+            works.gate.center,
+            works.shortcut.center,
+        ] {
+            assert!(here(q) == Surface::Stone, "{seed} stone at {q:?}");
+        }
+        for w in wicket::sites(seed) {
+            assert!(here(w.center) == Surface::Stone);
+        }
+        for gate in valley::gates(seed) {
+            assert!(here(gate.center) == Surface::Stone);
+        }
+        assert!(here(wire::haven::site(seed).farm) == Surface::Earth);
+        let road = wire::tracks::road(seed);
+        let mut verges = 0;
+        for &q in &road[road.len() / 4..road.len() * 3 / 4] {
+            assert!(here(q) == Surface::Earth, "{seed} road at {q:?}");
+            for dx in [-4., 4.] {
+                let verge = q + p(dx, 0.);
+                if wire::tracks::distance(seed, verge) > 3.
+                    && !wire::haven::site(seed).field(verge)
+                    && !valley::works(seed, verge)
+                    && !town::inside(seed, verge)
+                {
+                    assert!(here(verge) == Surface::Grass, "{seed} verge at {verge:?}");
+                    verges += 1;
+                }
+            }
+        }
+        assert!(verges > 0, "no open verge on page {seed}");
+    }
+}
+
+#[test]
+fn the_soft_shoulder_is_heard_beside_the_worn_centres_in_every_maze() {
+    use valley::grid;
     for seed in 0..valley::PAGES as u64 {
         let world = Layout {
             seed,
             ..Layout::default()
         };
-        assert!(Surface::at(&world, wire::haven::site(seed).farm) == Surface::Earth);
-        for gate in valley::gates(seed) {
-            assert!(Surface::at(&world, gate.center) == Surface::Stone);
-            assert!(Surface::at(&world, gate.center - gate.outward * 9.) == Surface::Earth);
-            let span = gate.center.z - region::MILL_END;
-            for fraction in [0.22, 0.49, 0.72] {
-                let z = region::MILL_END + fraction * span;
-                let x = wire::country::path(seed, z);
-                assert!(Surface::at(&world, p(x, z)) == Surface::Earth);
-                assert!(
-                    Surface::at(&world, p(x + 3., z)) == Surface::Grass,
-                    "seed {seed} at {x},{z}"
-                );
+        let mut grass = 0;
+        for (bay, cell) in valley::bays(seed).iter().enumerate() {
+            let at = grid::centre(bay);
+            if cell & grid::ACTIVE == 0 || grid::inside_yard(at) {
+                continue;
+            }
+            assert!(
+                Surface::at(&world, at) == Surface::Stone,
+                "centre {at:?} on {seed}"
+            );
+            let verge = at + p(2., 2.);
+            if Surface::at(&world, verge) == Surface::Grass {
+                assert!(valley::tread(seed, verge) >= 1.35);
+                grass += 1;
             }
         }
-    }
-    for pos in [p(0., -39.5), p(0., -54.)] {
-        let expected = if valley::works(map.seed, pos) {
-            Surface::Stone
-        } else {
-            Surface::Grass
-        };
-        assert!(Surface::at(&map, pos) == expected);
-    }
-    for pos in [p(84., 14.), p(0., 87.), p(-4., -500.)] {
-        assert!(Surface::at(&map, pos) == Surface::Grass);
+        assert!(grass > 0, "no soft shoulder in maze {seed}");
     }
 }
 

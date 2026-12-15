@@ -1,390 +1,132 @@
-//! Saffron Mill. An elevated leat, a covered headrace and a copper-shod overshot wheel.
-//! All sculpture is in metres in the district's +Z coordinates until upload.
-use super::paint::*;
-use bevy::prelude::*;
-use std::f32::consts::{PI, TAU};
-use wire::{Layout, stream};
+//! The mill consumes compiled geometry and a shared hydraulic clock.
+//! Only the axle and water leaving the moving boards are animated here.
+use super::paint::{Paint, Vec3, v};
+use bevy::prelude::{Quat, Transform};
+use wire::{
+    inlet, p,
+    port::current::{Drive, drive},
+    valley::PAGES,
+};
 
-mod race;
-pub(super) use race::{animate, moving};
+#[path = "../generators/mill/format.rs"]
+mod stock;
 
-pub(super) const AXLE: Vec3 = v(-5.6, 5.03, 44.5);
-pub(super) const PLACEMENT: Vec3 = v(0., -2.8, wire::WHEEL.z - AXLE.z);
-const PITCH: f32 = TAU / 18.;
-pub(super) const SPEED: f32 = 0.26;
-const SHADE: u32 = 0x233b41;
-const OXIDE: u32 = 0x256462;
-const BRASS: u32 = 0xd98535;
-const WATER: u32 = 0x489ea7;
-const MINT: u32 = 0x81dbcb;
-const FOAM: u32 = 0xdaf5dd;
+const BUNDLED: &[u8] = include_bytes!("../../content/current/mill.pack");
 
-pub(super) fn build(m: &Layout) -> Paint {
-    let mut b = Paint::default();
-    // Tuning the millrace must not reshuffle the distant aqueduct.
-    millhouse(&mut b, &mut Dice(stream(m.seed, 947)));
-    water(&mut b, &mut Dice(stream(m.seed, 948)));
-    b.translate(PLACEMENT);
-    aqueduct(&mut b, &mut Dice(stream(m.seed, 949)));
-    // Inlay the broken sun flush with the paving. Its spokes surround the plinth,
-    // leaving the sightline from the gate to the real, removable seal open.
-    let q = v(m.prize.x, 2.823, m.prize.z);
-    for i in 0..12 {
-        let a = i as f32 * TAU / 12.;
-        let u = X * a.cos() + Z * a.sin();
-        let w = u.cross(Y) * 0.085;
-        b.band(q, X, -Z, 0.53, 0.73, a + 0.016, a + 0.5, OXIDE);
-        b.band(q, X, -Z, 0.76, 0.8, a + 0.016, a + 0.5, BRASS);
-        b.face(
-            &[
-                q + u * 0.83,
-                q + u * 0.91 + w,
-                q + u * if i % 2 == 0 { 1.35 } else { 1.12 },
-                q + u * 0.91 - w,
-            ],
-            &[COPPER, BRASS, GOLD, BRASS],
-            Y,
-        );
-    }
-    b
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Part {
+    page: u8,
+    motion: Motion,
 }
 
-// The middle span frames a quiet, blue-green gap behind the sun seal.
-fn aqueduct(b: &mut Paint, d: &mut Dice) {
-    const SPAN: f32 = 8.9;
-    let q = v(0., 4.16, 56.45);
-    for j in -2..=2 {
-        let center = q + X * j as f32 * SPAN;
-        for i in 0..23 {
-            let edge = |n: i32| {
-                let a = PI * (n as f32 / 23.);
-                X * a.cos() + Y * a.sin()
-            };
-            let (u, w) = (edge(i), edge(i + 1));
-            let top = |dir: Vec3| center + v(dir.x * 4.45, 4.64, 0.);
-            let (a, e) = (center + u * 3.7, center + w * 3.7);
-            let (s, t) = (center + u * 4.45, center + w * 4.45);
-            b.face(
-                &[s, t, top(w), top(u)],
-                &[0xa36c44, 0xca8957, 0xe5ad68, 0xcb8e54],
-                -Z,
-            );
-            b.face(
-                &[a, e, e + Z * 1.23, a + Z * 1.23],
-                &[SHADE, BLUE, OXIDE, SHADE],
-                -(u + w),
-            );
-            let c = if i == 11 {
-                BRASS
-            } else {
-                d.pick(&[0xf2c680, 0xe2af76, 0xd69962])
-            };
-            b.face(&[a, e, t, s], &[tint(c, 0.79), c, c, c], -Z);
-            b.beam(a - Z * 0.07, s - Z * 0.07, 0.035, 0x945937);
-        }
-        b.band(center - Z * 0.12, X, Y, 3.64, 3.84, 0., PI, OXIDE);
-        b.band(center - Z * 0.14, X, Y, 3.8, 3.85, 0., PI, GOLD);
-        let spring = center + X * (SPAN * 0.5);
-        b.block(spring + v(0., -2.7, 0.61), v(1.53, 5.4, 1.23), 0xb58250);
-        for (y, h, w, c) in [
-            (0., 0.33, 2.16, SHADE),
-            (0.21, 0.17, 1.91, GOLD),
-            (0.52, 0.5, 1.6, BRASS),
-        ] {
-            b.block(spring + v(0., y, 0.37), v(w, h, 2.), c);
-        }
-    }
-    for (y, h, w, c) in [
-        (4.65, 0.22, 1.48, SHADE),
-        (4.79, 0.09, 1.56, BRASS),
-        (5.1, 0.56, 1.28, JADE),
-        (5.43, 0.17, 1.49, OXIDE),
-    ] {
-        b.block(q + v(0., y, 0.56), v(5. * SPAN, h, w), c);
-    }
-    // Downspouts and damp foliage break the roof line at the springings.
-    for x in [-13.35, -4.45, 4.45, 13.35] {
-        let post = q + v(x, 0.48, -0.32);
-        b.spar(post, post + Y * 4.98, 0.19, 0.15, JADE, 10);
-        for h in [0.48, 1.22, 3.54, 4.4] {
-            b.spar(post + Y * h, post + Y * (h + 0.15), 0.225, 0.23, BRASS, 10);
-        }
-        for _ in 0..19 {
-            let base = post
-                + v(
-                    d.between(-1.7, 1.6),
-                    d.between(4.8, 5.45),
-                    d.between(-0.32, 0.55),
-                );
-            let c = d.pick(&[0x678141, 0x7c953e, 0x91a649, 0x456f54]);
-            b.oval(base, v(0.62, 0.38, 0.58) * d.between(0.58, 1.45), c, 6);
-            for i in 0..d.between(3., 20.) as i32 {
-                let s = i as f32 * 0.29;
-                let p = base + v(0.12 * s.sin(), -s * 0.54, -0.46);
-                let w = X * (0.23 - s * 0.024);
-                b.face(
-                    &[p + Y * 0.17, p - w, p - Y * 0.3 - Z * 0.05, p + w],
-                    &[0x304b40, c, tint(c, 1.19), c],
-                    -Z,
-                );
-            }
-        }
-    }
-    // Blue spruce on the slope across the spillway, under the masonry.
-    for j in -28..29 {
-        let x = j as f32 * 0.47;
-        let h = 3.8 + (x * 0.56).sin() * 0.58 + d.between(0.7, 1.84);
-        let foot = v(x, 0., d.between(56.1, 58.9));
-        let c = d.pick(&[0x224748, 0x325856, 0x3f6a60, 0x2d5152]);
-        b.spar(foot + Y * 2., foot + Y * h, 0.94, 0.026, c, 6);
-    }
+#[derive(Clone, Copy, Debug)]
+enum Motion {
+    Shaft,
+    Wake { rising: bool },
+    Drops(u8),
 }
 
-fn millhouse(b: &mut Paint, d: &mut Dice) {
-    // The mill's gable faces the arch. A timber bearing frame transfers the
-    // load to the wall. Keep the cladding behind the paddles.
-    let q = AXLE + Z * 0.49;
-    b.block(q, v(3.85, 4.25, 0.12), SHADE);
-    for i in -8..=8 {
-        let c = d.pick(&[0x523630, 0x58372a, 0x643d2e, 0x603629]);
-        b.block(q + v(i as f32 * 0.221, 0., -0.061), v(0.211, 4.19, 0.02), c);
-    }
-    for x in [-1., 1.] {
-        let foot = q + v(x * 2.01, -2.23, -0.08);
-        b.beam(foot, foot + Y * 5.18, 0.19, DARK);
-        b.beam(foot + Y * 3.98, foot + Y * 4.88 - X * x * 0.86, 0.15, WOOD);
-        for h in [0.44, 4.1, 4.79] {
-            b.block(foot + Y * h, v(0.23, 0.14, 0.24), BRASS);
-        }
-    }
-    b.block(q + v(0., 2.57, -0.13), v(4.19, 0.41, 0.31), WOOD);
-    // Vent with a flared, folded copper hood. The lantern of the mill can be
-    // seen above the eaves from either side of the sluice.
-    let vent = v(-5.1, 8.05, 47.35);
-    b.profile(
-        vent,
-        &[
-            (0., 0.81, 0xdeae70),
-            (1.94, 0.78, BLUE),
-            (2., 0.91, BRASS),
-            (2.11, 0.89, SHADE),
-            (2.91, 0.75, WOOD),
-            (3., 1.13, OXIDE),
-            (3.16, 1.21, JADE),
-            (3.57, 0.52, OXIDE),
-            (4.23, 0.12, BRASS),
-            (4.52, 0.055, GOLD),
-        ],
-        8,
-    );
-    for i in 0..8 {
-        let t = i as f32 * TAU / 8.;
-        let u = X * t.cos() + Z * t.sin();
-        b.beam(
-            vent + u * 0.87 + Y * 2.09,
-            vent + u * 0.78 + Y * 2.96,
-            0.13,
-            COPPER,
-        );
-        b.beam(
-            vent + u * 1.22 + Y * 3.16,
-            vent + u * 0.53 + Y * 3.57,
-            0.05,
-            GOLD,
-        );
-    }
-    b.oval(vent + Y * 4.5, Vec3::splat(0.14), GOLD, 7);
-    // A painted grain merchant's sign faces the gate. Its ear of wheat is
-    // legible in silhouette against a dark, glazed field.
-    let sign = v(-2.82, 5.82, 46.08);
-    b.beam(
-        sign + v(-0.81, 0.69, 0.),
-        sign + v(0.61, 0.69, 0.),
-        0.11,
-        WOOD,
-    );
-    b.beam(
-        sign + v(-0.8, 1.28, 0.),
-        sign + v(0.33, 0.7, 0.),
-        0.074,
-        DARK,
-    );
-    for x in [-0.27, 0.27] {
-        b.spar(
-            sign + v(x, 0.28, 0.),
-            sign + v(x, 0.69, 0.),
-            0.021,
-            0.021,
-            BRASS,
-            6,
-        );
-    }
-    b.spar(sign - Z * 0.065, sign + Z * 0.065, 0.48, 0.48, BLUE, 18);
-    for s in [-1., 1.] {
-        let a = sign + Z * s * 0.07;
-        b.band(a, X, Y, 0.4, 0.45, 0., TAU, BRASS);
-        b.beam(a - Y * 0.32, a + Y * 0.26, 0.022, GOLD);
-        for j in 0..3 {
-            for k in [-1., 1.] {
-                let p = a + Y * (j as f32 * 0.117 - 0.19) + Z * s * 0.008;
-                b.face(
-                    &[
-                        p,
-                        p + v(k * 0.05, 0.118, 0.),
-                        p + v(k * 0.197, 0.16, 0.),
-                        p + v(k * 0.134, 0.044, 0.),
-                    ],
-                    &[BRASS, CREAM, GOLD, GOLD],
-                    Z * s,
-                );
-            }
-        }
-        b.face(
-            &[
-                a + Y * 0.17,
-                a + v(-0.06, 0.25, 0.),
-                a + Y * 0.35,
-                a + v(0.06, 0.25, 0.),
-            ],
-            &[GOLD],
-            Z * s,
-        );
-    }
+fn hub(d: Drive) -> Vec3 {
+    v(d.center.x, d.axle, -d.center.z)
 }
 
-const LIP: Vec3 = v(-6.66, 7.59, 44.67);
-const POOL: Vec3 = v(-5.65, 3.149, 43.91);
+pub(super) fn build(seed: u64) -> Vec<(Paint, Option<Part>)> {
+    let data = wire::content::read("mill", BUNDLED, stock::MAGIC, stock::LIMIT)
+        .expect("invalid mill inventory");
+    let page = (seed % PAGES as u64) as u8;
+    let motion = |motion| Some(Part { page, motion });
+    let mut pieces = Vec::with_capacity(stock::STOCK + 1);
+    pieces.push((stock::mesh(&data, stock::STOCK + page as usize), None));
+    let mut bearings = stock::mesh(&data, 1);
+    let d = drive(seed);
+    bearings.translate(v(d.center.x, d.axle, d.center.z));
+    pieces.push((bearings, None));
+    pieces.push((stock::mesh(&data, 0), motion(Motion::Shaft)));
+    for j in 0..4 {
+        pieces.push((
+            stock::mesh(&data, 2 + j),
+            motion(Motion::Wake { rising: j >= 2 }),
+        ));
+    }
+    for j in 0..stock::GROUPS {
+        pieces.push((stock::mesh(&data, 6 + j), motion(Motion::Drops(j as u8))));
+    }
+    pieces
+}
 
-fn water(b: &mut Paint, d: &mut Dice) {
-    let lip = LIP;
-    b.block(lip + v(0., -0.17, 0.41), v(0.98, 0.28, 0.82), OXIDE);
-    for s in [-1., 1.] {
-        b.block(lip + v(0.45 * s, 0.04, 0.4), v(0.14, 0.53, 0.83), WOOD);
-        b.block(lip + v(0.45 * s, 0.29, 0.4), v(0.16, 0.076, 0.89), BRASS);
-    }
-    b.block(lip + v(0., -0.04, 0.37), v(0.79, 0.076, 0.76), MINT);
-    // Capture the spill in the existing stone trough. Lift its water to the
-    // paddles so each one enters the stream before rising up the other side.
-    let pool = POOL;
-    b.block(pool - Y * 0.084, v(3.66, 0.166, 1.89), 0x22606b);
-    for s in [-1., 1.] {
-        b.block(pool + v(s * 1.83, -0.13, 0.), v(0.15, 0.47, 2.14), SHADE);
-        b.block(pool + v(0., -0.13, s), v(3.81, 0.47, 0.16), 0x644943);
-        b.block(pool + v(0., 0.09, s), v(3.87, 0.092, 0.18), JADE);
-        for i in -3..4 {
-            b.block(
-                pool + v(i as f32 * 0.56, -0.13, s),
-                v(0.085, 0.5, 0.21),
-                BRASS,
-            );
-        }
-    }
-    let near = pool + v(1.92, -0.13, 0.);
-    b.block(near + Y * 0.21, v(0.16, 0.11, 2.17), JADE);
-    for i in -2..=2 {
-        let foot = near + Z * (i as f32 * 0.44);
-        b.block(foot, v(0.098, 0.47, 0.088), BRASS);
-        b.spar(foot, foot + X * 0.08, 0.042, 0.038, GOLD, 6);
-    }
-    // Yellow flag irises crowd the damp masonry at the downstream corner.
-    for i in 0..4 {
-        let foot = v(-7.57 + i as f32 * 0.21, 2.8, 42.69);
-        for j in 0..13 {
-            let a = j as f32 * 2.4;
-            let dir = X * a.cos() + Z * a.sin();
-            let blade = dir.cross(Y) * 0.052;
-            let tip = foot + Y * d.between(0.32, 0.83) + dir * d.between(0.14, 0.39);
-            b.face(
-                &[foot - blade, tip, foot + blade],
-                &[0x224d47, 0x8ca443, 0x437352],
-                dir,
-            );
-        }
-        let top = foot + Y * d.between(0.67, 0.99);
-        b.beam(foot, top, 0.018, LEAF);
-        for j in 0..6 {
-            let a = j as f32 * TAU / 6.;
-            let petal = X * a.cos() + Z * a.sin();
-            let w = petal.cross(Y) * 0.042;
-            let tip = top + petal * 0.109 + Y * if j % 2 == 0 { 0.114 } else { -0.041 };
-            let mid = top + petal * 0.076 + Y * 0.06;
-            b.face(
-                &[top, mid + w, tip, mid - w],
-                &[BRASS, GOLD, CREAM, GOLD],
-                Y,
-            );
+impl Part {
+    pub(super) fn pose(self, seconds: f32) -> Transform {
+        let seed = self.page as u64;
+        let d = drive(seed);
+        match self.motion {
+            Motion::Shaft => Transform::from_translation(hub(d))
+                .with_rotation(Quat::from_rotation_x(d.angle(seconds))),
+            Motion::Wake { rising } => wake(seed, d, seconds, rising),
+            Motion::Drops(group) => drops(seed, d, seconds, group),
         }
     }
 }
 
-// Append the bucket hardware to the existing paddle mesh, sharing its exact pivot.
-pub(super) fn rim(b: &mut Paint) {
-    let hub = -Z * 0.49;
-    b.spar(hub, hub - Z * 0.085, 0.33, 0.25, BRASS, 16);
-    b.spar(hub - Z * 0.085, hub - Z * 0.129, 0.17, 0.15, SHADE, 12);
-    b.band(-Z * 0.34, X, Y, 1.53, 1.67, 0., TAU, OXIDE);
-    b.band(-Z * 0.344, X, Y, 1.545, 1.583, 0., TAU, GOLD);
-    for i in 0..18 {
-        let a = i as f32 * PITCH;
-        let u = X * a.cos() + Y * a.sin();
-        let w = u.cross(Z);
-        // Canted bucket bottoms connect adjacent radial paddles. Iron hoops
-        // catch the light in the otherwise cool shadow of the mill roof.
-        let end = X * (a + PITCH).cos() + Y * (a + PITCH).sin();
-        b.slab(
-            (u + end) * 0.804,
-            (u - end) * 1.63,
-            Z * 0.66,
-            (u + end) * 0.028,
-            0x50342d,
-        );
-        b.slab(u * 1.9, w * 0.09, u * 0.053, Z * 0.82, BRASS);
-        b.spar(
-            u * 1.63 - Z * 0.34,
-            u * 1.63 - Z * 0.41,
-            0.069,
-            0.057,
-            GOLD,
-            6,
-        );
-        if i % 2 == 0 {
-            b.slab(u * 1.13 - Z * 0.093, u * 0.67, w * 0.067, Z * 0.031, COPPER);
-        }
+/// Advect the contact curl over the local gradient. Quaternions rotate
+/// stored -Z into the downstream direction on the Bevy side.
+fn wake(seed: u64, d: Drive, seconds: f32, rising: bool) -> Transform {
+    let (phase, angle) = if rising {
+        (d.lift_phase(seconds), d.exit)
+    } else {
+        (d.phase(seconds), -d.entry)
+    };
+    let elapsed = phase * d.pitch() / d.radians_per_second.abs();
+    let hit = d.center + p(0., d.flow.z.signum() * d.radius * angle.sin());
+    let at = hit + d.flow * elapsed;
+    let Some(stage) = inlet::water(seed, at) else {
+        return hidden(d);
+    };
+    let down = inlet::stage(seed, at + d.flow).unwrap_or(stage);
+    let tilt = (down - stage).atan2(d.flow.x.hypot(d.flow.z));
+    let bearing = (-d.flow.x).atan2(d.flow.z);
+    let rise = (phase * 8.).min(1.);
+    let fade = ((1. - phase) * 2.8).min(1.);
+    let y = stage - 0.028 * (1. - rise * fade) + 0.004;
+    Transform {
+        translation: v(at.x, y, -at.z),
+        rotation: Quat::from_rotation_y(bearing) * Quat::from_rotation_x(tilt),
+        scale: v(
+            0.71 + phase * 0.78,
+            0.63 + rise * 0.26,
+            0.24 + rise * fade * 0.84,
+        ),
     }
 }
 
-#[test]
-fn mill_geometry_stays_within_budget() {
-    fn triangles(paint: Paint) -> usize {
-        let mesh = paint.mesh();
-        let positions = mesh
-            .attribute(Mesh::ATTRIBUTE_POSITION)
-            .unwrap()
-            .as_float3()
-            .unwrap();
-        assert!(positions.iter().flatten().all(|x| x.is_finite()));
-        mesh.indices().unwrap().len() / 3
-    }
-    let mut hardware = Paint::default();
-    rim(&mut hardware);
-    let parts = moving();
-    assert!(parts.len() <= 30, "Consolidate smaller spray groups");
-    let water = parts
-        .into_iter()
-        .map(|(mesh, _)| triangles(mesh))
-        .sum::<usize>();
-    assert!(water <= 2500, "Reduce the smaller foam crests");
-    let animated = triangles(hardware) + water;
-    for seed in [7, 42, 93] {
-        let m = Layout {
-            seed,
-            prize: wire::p(0., 47.),
-            ..Layout::default()
-        };
-        let count = triangles(build(&m)) + animated;
-        assert!(
-            count < 20_000,
-            "seed {seed} uses {count} triangles. Inspect the mesh with cargo xtask still {seed} mill day"
-        );
-    }
+fn hidden(d: Drive) -> Transform {
+    Transform::from_translation(hub(d)).with_scale(Vec3::splat(0.0001))
 }
+
+/// Each strand releases from the previous board, inherits its tangential
+/// velocity and falls until it meets the channel again. No free-running
+/// particle timer, fixed splash point or independent sound loop.
+fn drops(seed: u64, d: Drive, seconds: f32, group: u8) -> Transform {
+    let speed = d.radians_per_second.abs();
+    let period = d.pitch() / speed;
+    let elapsed = d.lift_phase(seconds) * period;
+    let cycles = 4.;
+    let offset = (group as f32 + 0.6) / stock::GROUPS as f32;
+    let age = (cycles * elapsed / period - offset).rem_euclid(1.) * period / cycles;
+    let release = elapsed - age;
+    if release < 0. {
+        return hidden(d);
+    }
+    let theta = d.exit + speed * release;
+    let x = d.center.x + d.flow.x * age;
+    let z = d.center.z + d.flow.z.signum() * d.radius * (theta.sin() + speed * theta.cos() * age);
+    let y =
+        d.axle - d.radius * theta.cos() + d.radius * speed * theta.sin() * age - 4.905 * age * age;
+    if y <= inlet::stage(seed, p(x, z)).unwrap_or(d.axle) - 0.033 {
+        return hidden(d);
+    }
+    let amount = 1. - release / period * 0.64;
+    Transform::from_translation(v(x, y, -z)).with_scale(v(1., (0.5 + age * 5.) * amount, amount))
+}
+
+#[cfg(test)]
+mod tests;

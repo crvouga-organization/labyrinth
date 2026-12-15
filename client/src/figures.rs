@@ -215,16 +215,16 @@ fn leg(
     length: f32,
     seed: u64,
 ) -> Transform {
-    let ankle = plant_on(root, foot, |x, z| wire::region::height(seed, x, z));
+    let ankle = plant(root, foot, seed);
     if matches!(joint, Joint::End) {
         return ankle;
     }
     limb(joint, hip, ankle.translation, bend, length)
 }
 
-// Residents stay in the authored village. Roaming actors need the world seed.
+// A deck or bridge can be above the survey's soil or river bed.
 pub(super) fn plant(root: &Transform, foot: Vec3, seed: u64) -> Transform {
-    plant_on(root, foot, |x, z| wire::region::height(seed, x, z))
+    plant_on(root, foot, |x, z| wire::port::floor(seed, wire::p(x, z)))
 }
 
 // Feet are authored in local space, with Y equal to sole depth plus swing.
@@ -278,26 +278,32 @@ mod tests {
 
     #[test]
     fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
-        for (x, z, yaw, scale) in [
-            (-2., -62.5 - wire::COUNTRY, 0.62, 0.919),
-            (0., -39.5 - wire::COUNTRY, 0., 1.),
-            (0.4, -20., -1.48, 1.24),
-            (0., -13., 0.35, 1.),
-            (0., 15., 1.57, 1.),
+        let seed = 7;
+        let site = wire::inlet::site(seed);
+        let floor = |x, z| wire::port::floor(seed, wire::p(x, z));
+        for (q, yaw, scale) in [
+            (wire::terrain::town::stall(seed), 0.62, 0.919),
+            (site.bridge, 0., 1.),
+            (wire::harbor::pier(seed).center, -1.48, 1.24),
+            (site.exit, 0.35, 1.),
+            (wire::terrain::town::well_side(seed), 1.57, 1.),
         ] {
-            let root = Transform::from_xyz(x, wire::ground(x, z) + 0.02, -z)
+            let root = Transform::from_xyz(q.x, floor(q.x, q.z) + 0.02, -q.z)
                 .with_scale(Vec3::splat(scale))
                 .with_rotation(Quat::from_rotation_y(yaw));
             for lift in [0., 0.12] {
                 let foot = v(0.14, 0.081 + lift, -0.26);
-                let pose = root * plant(&root, foot, 7);
+                let pose = root * plant(&root, foot, seed);
                 let q = pose.translation;
                 let up = pose.rotation * Y;
-                let distance = (q.y - wire::ground(q.x, -q.z)) * up.y;
+                let distance = (q.y - floor(q.x, -q.z)) * up.y;
                 assert!((distance - foot.y * scale).abs() < 1e-5);
                 for tangent in [X, Z] {
                     let tip = pose.transform_point(tangent * 0.085 - Y * foot.y);
-                    assert!((tip.y - wire::ground(tip.x, -tip.z)).abs() < 0.015);
+                    assert!(
+                        (tip.y - floor(tip.x, -tip.z)).abs() < 0.015,
+                        "{q} yaw {yaw}"
+                    );
                 }
             }
         }
@@ -306,8 +312,13 @@ mod tests {
     #[test]
     fn roaming_soles_follow_the_seeded_surface_and_keep_body_clearance() {
         for seed in [7, 42, 93] {
-            let h = |x, z| wire::region::height(seed, x, z);
-            for (x, z) in [(45.9, -218.35), (-67.4, -173.3), (82.25, 135.8)] {
+            let h = |x, z| wire::port::floor(seed, wire::p(x, z));
+            let road = wire::tracks::road(seed);
+            for wire::P { x, z } in [
+                road[road.len() / 3],
+                wire::haven::site(seed).farm,
+                wire::valley::lock::site(seed).plate,
+            ] {
                 for gap in [0., 0.73] {
                     let root = Transform::from_xyz(x, h(x, z) + gap, -z)
                         .with_rotation(Quat::from_rotation_y(0.62));

@@ -20,7 +20,8 @@ fn encoded(id: usize) -> Option<&'static [u8]> {
     Some(MESHES[id].get_or_init(|| {
         // A subsequent survey may no longer place a previous scale. An
         // archived form must still load before the migration can run.
-        let mesh = prepare()[id].clone()
+        let mesh = prepare()[id]
+            .clone()
             .unwrap_or_else(|| super::shape(model as u8, code as f32 / 16.));
         bincode::serialize(&mesh).expect("compiled rock mesh")
     }))

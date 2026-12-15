@@ -99,30 +99,8 @@ pub fn verge(seed: u64, q: P) -> f32 {
     };
     let wear = terrain::wear(seed, q);
     road.min(wire::valley::passage_distance(seed, q))
-        .min(tread(seed, q))
+        .min(wire::valley::tread(seed, q))
         .min((1. - wear) * 3.)
-}
-
-// Reconstruct the foot-worn centres of the works from every opening.
-// More joints meet under a crossing than at the end of a blind drain.
-// Closed walls never pull wear through the soil into an adjacent bay.
-fn tread(seed: u64, q: P) -> f32 {
-    use wire::valley::{bays, grid::*};
-    let Some(i) = index(q) else { return 100. };
-    let cell = bays(seed)[i];
-    if cell & ACTIVE == 0 {
-        return 100.;
-    }
-    let r = q - centre(i);
-    let mut nearest = r.len();
-    for (dir, (x, z)) in EDGES.iter().copied().enumerate() {
-        if cell & (1 << dir) != 0 {
-            let axis = p(x as f32, z as f32);
-            nearest = nearest.min((r - axis * r.dot(axis).max(0.)).len());
-        }
-    }
-    let junctions = (cell & 15).count_ones() as f32;
-    nearest * (1.4 - 0.14 * junctions)
 }
 
 fn blend(a: u32, b: u32, t: f32) -> u32 {

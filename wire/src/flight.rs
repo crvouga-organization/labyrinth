@@ -11,7 +11,7 @@ pub(super) fn serialize<S: Serializer>(
     birds
         .map(|b| {
             (
-                [pack(b.pos.x), pack(b.y), pack(b.pos.z - VILLAGE_Z)],
+                [pack(b.pos.x), pack(b.y), pack(b.pos.z - POSE_DATUM)],
                 (b.yaw.rem_euclid(std::f32::consts::TAU) * 5000.).round() as i16,
                 (b.speed * 16.).round() as u8,
                 (b.climb * 12.).round() as i8,
@@ -27,7 +27,7 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(
     Ok(
         <[Sample; BIRDS]>::deserialize(d)?.map(|([x, y, z], yaw, speed, climb, airborne, sing)| {
             Bird {
-                pos: village(x as f32 * 0.01, z as f32 * 0.01),
+                pos: p(x as f32 * 0.01, POSE_DATUM + z as f32 * 0.01),
                 y: y as f32 * 0.01,
                 yaw: yaw as f32 / 5000.,
                 speed: speed as f32 / 16.,

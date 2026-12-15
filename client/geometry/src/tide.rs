@@ -4,7 +4,7 @@
 use crate::Paint;
 use wire::{basin, harbor::SEA, valley::PAGES};
 
-pub const MAGIC: &[u8; 8] = b"MILLq003";
+pub const MAGIC: &[u8; 8] = b"MILLq004";
 pub const LIMIT: usize = 8_000_000;
 pub const EXTENT: i16 = 4096;
 pub const VERTICES: usize = 18_000;

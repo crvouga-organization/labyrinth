@@ -39,7 +39,7 @@ fn solo_checkpoint() {
                 && v.won
                 && v.cargo.grip == wire::harbor::Grip::Secured
                 && v.players[0].trophy
-                && v.cargo.item.pos.dist(wire::harbor::cradle(v.tick)) < 0.14
+                && v.cargo.item.pos.dist(wire::harbor::cradle(seed, v.tick)) < 0.14
                 && v.clock < wire::DUSK,
             "seed {seed} step {} at {:?}, barrel {:?} plate {:?} gate {}, latch {} won {}",
             walk.index,

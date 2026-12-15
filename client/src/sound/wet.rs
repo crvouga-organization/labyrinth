@@ -19,8 +19,20 @@ impl Contact {
             || !foot.moving
             || distance <= 0.
             || ticks == 0
-            || region::detailed(x, z)
         {
+            return Self::default();
+        }
+        // A running player can briefly clear a crest. A bridge sits over
+        // the wet channel, but does not transmit mud to a boot on its deck.
+        if (foot.y - wire::port::floor(seed, foot.pos)).abs() > 0.12 {
+            return Self::default();
+        }
+        let speed = distance * wire::HZ as f32 / ticks as f32;
+        if wire::inlet::inside(foot.pos) {
+            let soil = wire::inlet::soil(seed, foot.pos);
+            return Self::from_soil(surface, speed, soil.moisture, soil.flood);
+        }
+        if region::detailed(seed, x, z) {
             return Self::default();
         }
         let bank = wire::haven::site(seed).wet(foot.pos);
@@ -32,17 +44,7 @@ impl Contact {
         }) else {
             return Self::default();
         };
-        // The authority reports the bottom of the capsule. A running player
-        // can briefly clear a crest or walk on top of a supported object.
-        if (foot.y - region::height(seed, x, z)).abs() > 0.12 {
-            return Self::default();
-        }
-        Self::from_soil(
-            surface,
-            distance * wire::HZ as f32 / ticks as f32,
-            soil.damp,
-            soil.runoff,
-        )
+        Self::from_soil(surface, speed, soil.damp, soil.runoff)
     }
 
     fn from_soil(surface: Surface, speed: f32, damp: f32, runoff: f32) -> Self {
@@ -135,15 +137,14 @@ mod tests {
     fn only_grounded_open_country_footprints_respond_to_soil() {
         let seed = 7;
         // Search within the surveyed field so a rebake can move the wet bank.
-        let pos = (-290..-65)
-            .step_by(5)
-            .find_map(|z| {
-                let z = z as f32;
-                let x = wire::country::trail(z);
+        let pos = wire::tracks::road(seed)
+            .iter()
+            .find_map(|&wire::P { x, z }| {
                 [-8., -3., 0., 3., 8.].into_iter().find_map(|dx| {
                     let q = wire::p(x + dx, z);
                     let s = wire::basin::sample(seed, q.x, q.z)?;
-                    (s.damp > 0.75).then_some(q)
+                    (s.damp > 0.75 && !wire::inlet::inside(q) && !region::detailed(seed, q.x, q.z))
+                        .then_some(q)
                 })
             })
             .expect("seed 7 has damp ground along the crossing");

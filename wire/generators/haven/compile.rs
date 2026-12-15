@@ -8,14 +8,7 @@ use wire::{
     valley::PAGES,
 };
 
-#[path = "../basin/flow.rs"]
-mod flow;
-
-#[derive(Clone, Copy)]
-struct Sample {
-    h: f32,
-    climate: f32,
-}
+mod farming;
 
 fn elevation(seed: u64, q: P) -> f32 {
     region::source_sample(seed, q.x, q.z)
@@ -89,49 +82,6 @@ fn bank(seed: u64, pond: P, level: f32, radius: f32, out: &mut Vec<u8>) {
         out.extend((delta as i16).to_le_bytes());
         out.push((ease(1. - shore / 11.) * 255.).round() as u8);
     }
-}
-
-// The north headland of a crop plot must meet the existing cartway.
-// Favour low grades and soil that retains water without becoming boggy.
-fn farm(seed: u64) -> P {
-    let mut plots = Vec::new();
-    const W: usize = 77;
-    for side in [-1., 1.] {
-        // Run the basin compiler's three storms on each shoulder, with
-        // a 16 m halo. Inputs come from land, never a previous release.
-        let grid: Vec<_> = (0..W * 37)
-            .map(|i| {
-                let q = p(
-                    side * (20. + (i % W) as f32 * 2.),
-                    -360. + (i / W) as f32 * 2.,
-                );
-                Sample {
-                    h: elevation(seed, q),
-                    climate: water(seed, q),
-                }
-            })
-            .collect();
-        let soil = flow::history(&grid, W, seed);
-        for x in (128usize..=136).step_by(8) {
-            let center = p(side * x as f32, -324.);
-            let mut cost = x as f32 * 0.045;
-            for col in ((x - 52) / 2..=(x + 12) / 2).step_by(4) {
-                for row in (8..=28).step_by(5) {
-                    let i = row * W + col;
-                    let h = grid[i].h;
-                    let grade = (grid[i + 1].h - h).hypot(grid[i + W].h - h) * 0.5;
-                    let damp = grid[i].climate + soil[i].change();
-                    cost += grade * grade * 10. + (damp - 0.58).abs();
-                }
-            }
-            plots.push((cost, center));
-        }
-    }
-    plots
-        .into_iter()
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .unwrap()
-        .1
 }
 
 // Allocate the two shoulders together so a lush, gently sloping plot
@@ -230,8 +180,8 @@ fn habitat(seed: u64, centre: P, forest: bool, out: &mut Vec<u8>) {
 
 pub fn page(seed: u64, out: &mut Vec<u8>) {
     let (pond, y, r) = catchment(seed);
-    let plot = farm(seed);
     let (forest, plain) = shoulders(seed);
+    let plot = farming::choose(seed, forest, plain);
     for value in [
         pond.x, pond.z, y, r, forest.x, forest.z, plain.x, plain.z, plot.x, plot.z,
     ] {
@@ -259,11 +209,26 @@ fn every_valley_page_separates_habitats_and_keeps_the_pond_inside_its_banks() {
         let site = wire::haven::site(seed);
         assert!(site.pond.x.abs() >= 244. && site.pond.x.abs() <= 292.);
         assert!(site.field(site.farm));
-        assert!(!site.field(p(site.farm.x, -300.)));
+        assert!(!site.field(site.farm + p(0., wire::haven::FIELD_HALF.z + 0.5)));
+        for x in -17..=17 {
+            for z in -10..=10 {
+                let q = site.farm + p(x as f32, z as f32) * 2.;
+                assert!(
+                    elevation(seed, q) > wire::harbor::SEA + 0.5
+                        && wire::inlet::water(seed, q).is_none()
+                );
+                assert!(!wire::terrain::town::inside(seed, q));
+            }
+        }
         assert_eq!(site.forest(site.forest), 1.);
         assert_eq!(site.plain(site.plain), 1.);
         assert!(site.forest.dist(site.plain) > 288.);
-        for q in [site.farm, wire::START, site.pond, p(0., -300.)] {
+        for q in [
+            site.farm,
+            wire::inlet::site(seed).landing,
+            site.pond,
+            wire::inlet::site(seed).exit,
+        ] {
             assert_eq!(site.forest(q) + site.plain(q), 0.);
         }
         for i in 0..BANK_SIDE * BANK_SIDE {

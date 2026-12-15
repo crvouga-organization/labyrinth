@@ -1,5 +1,9 @@
 use super::*;
-use wire::{COUNTRY, HZ, Layout, p, region};
+use wire::{HZ, Layout, harbor, inlet, p};
+
+fn market() -> Surroundings {
+    Surroundings::at(&Layout::default(), inlet::site(0).market)
+}
 
 fn road(z: f32) -> Surroundings {
     Surroundings::at(&Layout::default(), p(0., z))
@@ -36,14 +40,23 @@ fn the_field_and_forest_keep_their_place_when_pacing() {
     let edge = wire::valley::gates(0)[0].center.z;
     let mut score = Score::default();
     let v = View::default();
-    score.follow(road(-46. - COUNTRY), &v, &v, true);
-    score.follow(road(region::MILL_END), &v, &v, false);
+    let border = |depth| Surroundings {
+        village: depth,
+        ..market()
+    };
+    score.follow(market(), &v, &v, true);
+    score.follow(border(0.), &v, &v, false);
     assert!(score.place == Place::Village);
-    score.follow(road(region::MILL_END + 0.1), &v, &v, false);
+    score.follow(border(-0.1), &v, &v, false);
     play(&mut score, HZ);
     let field = score.pulse;
-    for z in [region::MILL_END - 0.1, edge - 52., edge - 3., edge - 0.01] {
-        score.follow(road(z), &v, &v, false);
+    for location in [
+        border(0.1),
+        road(edge - 52.),
+        road(edge - 3.),
+        road(edge - 0.01),
+    ] {
+        score.follow(location, &v, &v, false);
         assert!(score.place == Place::Field && field > 0 && score.pulse == field);
         assert!(score.answer.is_empty());
     }
@@ -61,8 +74,55 @@ fn the_field_and_forest_keep_their_place_when_pacing() {
         assert!(score.answer.is_empty());
     }
     assert!(score.place == Place::Field && score.entered);
-    score.follow(road(region::MILL_END - 1.), &v, &v, false);
+    score.follow(border(1.), &v, &v, false);
     assert!(score.place == Place::Village && score.entered);
+}
+
+#[test]
+fn all_generated_moorings_and_homes_share_the_appropriate_music() {
+    use wire::{terrain::town, tracks, valley};
+    for seed in 0..valley::PAGES as u64 {
+        let map = Layout {
+            seed,
+            ..Layout::default()
+        };
+        let here = |at| Surroundings::at(&map, at);
+        let site = inlet::site(seed);
+        let home = |at| {
+            assert!(
+                here(at).village > 1.,
+                "music falls away in port {seed} at {at:?}"
+            );
+        };
+        for tick in (0..=harbor::ARRIVAL).step_by(HZ as usize) {
+            home(harbor::boat(seed, tick));
+        }
+        for q in [
+            harbor::pier(seed).center,
+            site.landing,
+            site.bridge,
+            town::stall(seed),
+            town::well_side(seed),
+        ] {
+            home(q);
+        }
+        for i in 0..town::plots(seed).len() {
+            home(town::door(seed, i));
+        }
+        let road = tracks::road(seed);
+        let field = here(road[road.len() / 2]);
+        assert!(
+            field.village < 0. && field.interior < 0.,
+            "no crossing on {seed}"
+        );
+        for gate in valley::gates(seed) {
+            let sill = here(gate.center);
+            assert!(
+                sill.village < 0. && sill.interior >= 0.,
+                "warmth at gate {seed}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -70,15 +130,15 @@ fn the_path_darkens_on_the_approach_to_the_gate() {
     let map = Layout::default();
     let mut score = Score::default();
     let v = View::default();
-    score.follow(Surroundings::at(&map, wire::START), &v, &v, true);
+    let site = inlet::site(map.seed);
+    score.follow(market(), &v, &v, true);
     assert!(score.place == Place::Village);
 
     for pos in [
-        p(26., wire::START.z),
-        wire::harbor::boat(0) - p(0., 12.),
-        p(0., region::MILL_END + 6.),
-        p(220., region::MILL_END + 2.),
-        p(0., -555.),
+        site.market + p(65., 0.),
+        harbor::boat(map.seed, 0) - p(0., 12.),
+        site.exit + p(0., 35.),
+        site.market - p(65., 0.),
     ] {
         score.follow(Surroundings::at(&map, pos), &v, &v, false);
         assert!(score.place == Place::Field && score.target < 0.25);
@@ -100,13 +160,13 @@ fn the_path_darkens_on_the_approach_to_the_gate() {
 fn remote_treasure_and_lift_do_not_play_a_cue_or_change_the_home_tune() {
     let mut score = Score::default();
     let v = View::default();
-    score.follow(road(-42. - COUNTRY), &v, &v, true);
+    score.follow(market(), &v, &v, true);
     let done = View {
         gate: 1.,
         found: true,
         ..View::default()
     };
-    score.follow(road(-42. - COUNTRY), &done, &v, false);
+    score.follow(market(), &done, &v, false);
     assert!(score.opened && !score.entered && score.answer.is_empty());
 }
 
@@ -146,10 +206,7 @@ fn only_securing_the_treasure_on_the_boat_resolves_the_theme() {
         ..carrying.clone()
     };
     let mut score = Score::default();
-    let boat = Surroundings::at(
-        &Layout::default(),
-        wire::harbor::boat(wire::harbor::ARRIVAL),
-    );
+    let boat = Surroundings::at(&Layout::default(), harbor::boat(0, harbor::ARRIVAL));
     score.follow(road(46.), &carrying, &carrying, true);
     assert!(score.place == Place::Forest);
     score.follow(boat, &carrying, &carrying, false);
@@ -234,7 +291,7 @@ fn an_observer_at_the_shortcut_hears_the_answer_only_after_the_slab_moves() {
 
 #[test]
 fn night_slows_the_phrase_and_voice_ducks_the_actual_samples() {
-    let listen = |clock, voice, z| {
+    let listen = |clock, voice, here| {
         let mut score = Score::default();
         let mut v = View {
             clock,
@@ -242,13 +299,17 @@ fn night_slows_the_phrase_and_voice_ducks_the_actual_samples() {
         };
         v.players[0].online = true;
         v.players[0].voice = voice;
-        score.follow(road(z), &v, &v, true);
+        score.follow(here, &v, &v, true);
         (play(&mut score, 3 * HZ), score.pulse)
     };
-    for z in [-43. - COUNTRY, -14., 16.] {
-        let (day, pulse) = listen(0, 0, z);
-        let (night, slow) = listen(NIGHT, 0, z);
-        let (ducked, same) = listen(0, 60, z);
+    for here in [
+        market(),
+        road(wire::valley::gates(0)[0].center.z - 15.),
+        road(16.),
+    ] {
+        let (day, pulse) = listen(0, 0, here);
+        let (night, slow) = listen(NIGHT, 0, here);
+        let (ducked, same) = listen(0, 60, here);
         assert!(day > 0.0001 && night > 0.0001 && slow < pulse);
         assert!(ducked < day * 0.2 && same == pulse);
     }
@@ -274,23 +335,23 @@ fn distance_changes_the_field_even_at_the_same_point_in_the_phrase() {
         play(&mut score, 11 * HZ)
     };
     let edge = wire::valley::gates(0)[0].center.z;
-    assert!(listen(edge - 1.) > listen(region::MILL_END + 5.) * 1.5);
+    assert!(listen(edge - 1.) > listen(inlet::site(0).exit.z + 35.) * 1.5);
 }
 
 #[test]
 fn crossing_the_tree_line_changes_both_legs_of_the_return_without_a_win() {
-    let listen = |z, visited| {
+    let listen = |here, visited| {
         let mut score = Score::default();
         let v = View::default();
         if visited {
             score.follow(road(8.), &v, &v, true);
         }
-        score.follow(road(z), &v, &v, !visited);
+        score.follow(here, &v, &v, !visited);
         assert!(score.answer.is_empty());
         play(&mut score, 3 * HZ)
     };
-    for z in [wire::valley::gates(0)[0].center.z - 15., -43. - COUNTRY] {
-        assert_ne!(listen(z, false), listen(z, true));
+    for here in [road(wire::valley::gates(0)[0].center.z - 15.), market()] {
+        assert_ne!(listen(here, false), listen(here, true));
     }
 }
 

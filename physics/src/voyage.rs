@@ -8,6 +8,7 @@ use wire::harbor::*;
 const BOAT: u128 = 0x534b494646;
 const RELIC: u128 = 0x52454c4943;
 const SOCKET_TAG: u128 = 0x53454154;
+const PIER_TAG: u128 = 0x50494552;
 
 #[derive(Default)]
 pub(super) struct Voyage {
@@ -17,7 +18,17 @@ pub(super) struct Voyage {
 }
 impl Voyage {
     pub fn install(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, map: &Layout) -> Self {
-        let start = boat(0);
+        let shaft = wire::port::shaft(map.seed);
+        shapes.insert(
+            ColliderBuilder::cylinder(shaft.half.x, shaft.half.z)
+                .rotation(vector![0., 0., std::f32::consts::FRAC_PI_2])
+                .translation(vector![
+                    shaft.center.x,
+                    shaft.top - shaft.half.z,
+                    shaft.center.z
+                ]),
+        );
+        let start = boat(map.seed, 0);
         let hull = bodies.insert(
             RigidBodyBuilder::kinematic_position_based()
                 .translation(vector![start.x, DECK, start.z])
@@ -37,13 +48,18 @@ impl Voyage {
             hull,
             bodies,
         );
-        shapes.insert(
-            ColliderBuilder::cuboid(PIER.half.x, thickness, PIER.half.z).translation(vector![
-                PIER.center.x,
-                DECK - thickness,
-                PIER.center.z
-            ]),
-        );
+        // The bank, bed and water remain below the two independent decks.
+        // Bridge rails have their own footprints in the map's static solids.
+        for (deck, half, tag) in [
+            (pier(map.seed), thickness, PIER_TAG),
+            (terrain::town::bridge(map.seed), 0.12, 0),
+        ] {
+            shapes.insert(
+                ColliderBuilder::cuboid(deck.half.x, half, deck.half.z)
+                    .user_data(tag)
+                    .translation(vector![deck.center.x, deck.top - half, deck.center.z]),
+            );
+        }
         let prize = map.prize;
         let relic = bodies.insert(
             RigidBodyBuilder::dynamic()
@@ -73,6 +89,28 @@ impl Voyage {
 }
 
 impl World {
+    pub(super) fn saved_pier(&self) -> Option<wire::Block> {
+        // Before piers had identity, the only fixed box with its upper
+        // face flush with the skiff was the jetty directly in front of it.
+        let boat = self.deck_origin();
+        self.shapes.iter().find_map(|(_, c)| {
+            let b = c.shape().as_cuboid()?;
+            let q = c.translation();
+            let d = b.half_extents;
+            let top = q.y + d.y;
+            let old_pier = c.user_data == 0
+                && c.parent().is_none()
+                && (q.x - boat.x).abs() < 0.001
+                && q.z > boat.z
+                && (top - DECK).abs() < 0.001;
+            (c.user_data == PIER_TAG || old_pier).then_some(wire::Block {
+                center: p(q.x, q.z),
+                half: p(d.x, d.z),
+                top,
+            })
+        })
+    }
+
     pub(super) fn resume_voyage(&mut self) {
         // Keep the handles out of the old Rapier prefix. Earlier scenes are
         // rebuilt on migration, so a missing tag is only valid until then.
@@ -107,14 +145,14 @@ impl World {
         p(t.x, t.z)
     }
     pub fn dock_at(&mut self, tick: u64) {
-        let q = boat(tick);
+        let q = boat(self.land.seed, tick);
         let b = &mut self.bodies[self.voyage.boat];
         b.set_translation(vector![q.x, DECK, q.z], true);
         b.set_next_kinematic_translation(vector![q.x, DECK, q.z]);
     }
     pub fn sail(&mut self, tick: u64) {
         let current = self.deck_origin();
-        let q = boat(tick);
+        let q = boat(self.land.seed, tick);
         self.bodies[self.voyage.boat].set_next_kinematic_translation(vector![q.x, DECK, q.z]);
         for id in 0..wire::MAX {
             let a = self.read(id, 0.);
@@ -187,8 +225,12 @@ impl World {
         b.set_body_type(RigidBodyType::Fixed, true);
     }
     pub fn recover_cargo(&mut self, q: P) {
+        let floor = if aboard(q, self.deck_origin()) {
+            DECK
+        } else {
+            wire::port::floor(self.land.seed, q)
+        };
         let b = &mut self.bodies[self.voyage.relic];
-        let floor = wire::region::height(self.land.seed, q.x, q.z);
         b.set_translation(vector![q.x, floor + HALF_HEIGHT + 0.05, q.z], true);
         b.set_linvel(Vector::zeros(), true);
     }

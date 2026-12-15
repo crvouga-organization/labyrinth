@@ -101,7 +101,7 @@ fn review(seed: u64) -> bool {
         if v.tick >= harbor::ARRIVAL as u64 {
             metres += delta;
         }
-        if this.pos.z >= region::MILL_END && entry.is_none() {
+        if this.pos.dist(inlet::site(seed).exit) < 0.45 && entry.is_none() {
             entry = Some(v.tick);
         }
         if entry.is_some() && mouth.is_none() {
@@ -205,7 +205,7 @@ fn control(seed: u64) -> (Option<u64>, Option<u64>) {
         walk.index,
         game.view().players[0].body.pos,
         game.view().cargo,
-        harbor::cradle(game.view().tick)
+        harbor::cradle(seed, game.view().tick)
     );
     (None, lifted)
 }

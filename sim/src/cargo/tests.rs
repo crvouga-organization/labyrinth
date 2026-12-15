@@ -100,10 +100,10 @@ fn a_deceased_crew_member_receives_the_payoff_and_a_late_joiner_does_not() {
     wait(&mut w, HZ * 21);
     assert_eq!(w.view.players[0].life, Life::Dead);
     assert!(!w.view.wipe);
-    let seat = harbor::cradle(w.view.tick);
+    let seat = harbor::cradle(w.map.seed, w.view.tick);
     // Recover the floating body alongside the mooring, then carry it aboard.
-    let edge = harbor::BERTH + p(2.65, 2.07);
-    let on_deck = harbor::BERTH + p(1.44, 2.07);
+    let edge = harbor::berth(w.map.seed) + p(2.65, 2.07);
+    let on_deck = harbor::berth(w.map.seed) + p(1.44, 2.07);
     w.bodies.recover_cargo(edge);
     put(&mut w, 1, on_deck);
     wait(&mut w, 4 * HZ);

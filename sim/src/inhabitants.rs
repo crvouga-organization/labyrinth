@@ -273,7 +273,10 @@ impl Expedition {
             v.clock = 0;
             for (i, pl) in v.players.iter_mut().enumerate() {
                 if pl.life == Life::Dead {
-                    pl.body.pos = START + p(i as f32 * 0.8, 0.);
+                    // Wake at the berth side of the landing. Alternating
+                    // banks leave the pier edges clear even for four people.
+                    let side = [0., -0.8, 0.8, 0.][i];
+                    pl.body.pos = self.map.refuge + p(side, if i == 3 { -0.9 } else { 0. });
                     place_actor(&mut self.bodies, i, &mut pl.body, pl.online)
                 }
                 pl.life = Life::Awake;

@@ -95,36 +95,61 @@ impl TryFrom<VillageV9> for Village {
 }
 
 impl Village {
-    /// Goals index workplaces and households, so they still resolve through
-    /// the new lanes even when the compiler has assigned a different plot.
-    /// Only a blocked position needs a new spot, on the nearest usable
-    /// half-metre street sample. Keep the original order for equal distances.
+    /// v9 and v10 used fixed town coordinates. Goals, deliveries and basket
+    /// custody remain unchanged. A carrier already out in the country stays
+    /// on the nearest leg of the new track, going in the same direction.
     pub fn resurvey_v9(&mut self, map: &Layout) -> Result<()> {
+        use haul::Trip;
         let district = streets(map.seed);
-        let clear = |q| walking::traverse(district, map, q, q);
-        let mut taken: Vec<_> = self
-            .people
-            .iter()
-            .map(|r| r.body.pos)
-            .filter(|&q| clear(q))
-            .collect();
-        for person in &mut self.people {
-            let at = person.body.pos;
-            if !clear(at) {
-                let mut nearest = None;
-                let mut distance = f32::INFINITY;
-                for i in 0..CELLS {
-                    let q = position(i);
-                    let d = at.dist(q);
-                    if d < distance && clear(q) && taken.iter().all(|&p| q.dist(p) >= 0.53) {
-                        nearest = Some(q);
-                        distance = d;
-                    }
+        let shift = market_shift(map.seed);
+        let mut taken = Vec::with_capacity(RESIDENTS);
+        // Reserve the occupied farm leg before fitting any returning
+        // pedestrians near the town end of that same track.
+        for on_track in [true, false] {
+            for (person, mind) in self.people.iter_mut().zip(&mut self.minds) {
+                if mind.trip.is_some_and(Trip::on_track) != on_track {
+                    continue;
                 }
-                person.body.pos = nearest.ok_or("no available street for saved resident")?;
-                taken.push(person.body.pos);
+                let old = person.body.pos;
+                let at = match mind.trip {
+                    Some(Trip::Out(_) | Trip::Back(_)) => {
+                        let (i, q) = (1..district.trail_len())
+                            .map(|i| {
+                                let a = district.trail(i - 1);
+                                let edge = district.trail(i) - a;
+                                let t =
+                                    ((old - a).dot(edge) / edge.dot(edge).max(0.001)).clamp(0., 1.);
+                                (i as u16, a + edge * t)
+                            })
+                            .min_by(|(_, a), (_, b)| old.dist(*a).total_cmp(&old.dist(*b)))
+                            .ok_or("saved carrier has no field track")?;
+                        mind.trip = Some(if matches!(mind.trip, Some(Trip::Out(_))) {
+                            Trip::Out(i)
+                        } else {
+                            Trip::Back(i - 1)
+                        });
+                        q
+                    }
+                    Some(Trip::Reaping) => district.trail(district.trail_len() - 1),
+                    _ => resettle(district, old + shift, &taken, 0.69)
+                        .ok_or("no available street for saved resident")?,
+                };
+                person.body.pos = at;
+                person.body.y = port::floor(map.seed, at);
+                taken.push(at);
+                let offset = if on_track { at - old } else { shift };
+                mind.attention = mind.attention + offset;
+                if let Some(spot) = mind.interrupted {
+                    mind.interrupted = if on_track {
+                        Some(at)
+                    } else {
+                        resettle(district, spot + shift, &[], 0.)
+                    };
+                }
+                if let Some((spot, tick)) = mind.last_object {
+                    mind.last_object = Some((spot + offset, tick));
+                }
             }
-            person.body.y = port::floor(map.seed, person.body.pos);
         }
         Ok(())
     }
@@ -136,7 +161,8 @@ fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
     let map = crate::layout(seed, crate::Rules::load());
     let mut old = VillageV9::from(&Village::new(seed));
     let id = 3;
-    let old_position = terrain::plots(seed)[terrain::INN].center;
+    let blocked = terrain::plots(seed)[terrain::INN].center;
+    let old_position = blocked - market_shift(seed);
     old.people[id].body.pos = old_position;
     old.people[id].load_kg = 6;
     old.minds[id].goal = MILL as u8;
@@ -153,7 +179,7 @@ fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
     let mut town = Village::try_from(old).unwrap();
     town.resurvey_v9(&map).unwrap();
     let q = town.people[id].body.pos;
-    assert!(q != old_position && walking::traverse(streets(seed), &map, q, q));
+    assert!(q != blocked && walking::traverse(streets(seed), &map, q, q));
     assert_eq!(town.people[id].load_kg, 6);
     assert_eq!(town.minds[id].goal, MILL as u8);
     assert_eq!(town.minds[id].load.unwrap().kg, 6);
@@ -162,4 +188,48 @@ fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
     assert_eq!((town.stores.ripening, town.stores.eaten_kg), (120, 21));
     assert!(town.minds.iter().all(|m| m.trip.is_none()));
     assert!(!town.stores.basket_away && town.stores.check_after == 0);
+}
+
+#[test]
+fn returning_basket_keeps_its_grain_and_direction_when_the_trail_changes() {
+    use haul::Trip;
+    let seed = 7;
+    let map = crate::layout(seed, crate::Rules::load());
+    let mut town = Village::new(seed);
+    let path = streets(seed);
+    let i = path.trail_len() / 2;
+    let id = 3;
+    let shift = market_shift(seed);
+    for r in &mut town.people {
+        r.body.pos = r.body.pos - shift;
+    }
+    town.people[id].body.pos = (path.trail(i) + path.trail(i + 1)) * 0.5;
+    town.stores.basket_away = true;
+    town.minds[id].trip = Some(Trip::Back(407));
+    town.minds[id].load = Some(Load {
+        goods: provisions::Goods::Grain,
+        kg: 10,
+        destination: MILL as u8,
+    });
+    town.people[id].load_kg = 10;
+    town.resurvey_v9(&map).unwrap();
+    assert!(town.stores.basket_away);
+    assert_eq!(town.minds[id].trip, Some(Trip::Back(i as u16)));
+    assert_eq!(town.people[id].load_kg, 10);
+    assert_eq!(town.minds[id].load.unwrap().kg, 10);
+    let snapshot = serde_json::to_vec(&town).unwrap();
+    let mut replay: Village = serde_json::from_slice(&snapshot).unwrap();
+    let mut view = View::default();
+    for _ in 0..HZ {
+        view.tick += 1;
+        view.clock += 1;
+        for village in [&mut town, &mut replay] {
+            village.step(&map, &view, [false; MAX]);
+        }
+    }
+    assert!(town.people[id].body.pos.dist(path.trail(i + 1)) > 0.5);
+    assert_eq!(
+        serde_json::to_vec(&town).unwrap(),
+        serde_json::to_vec(&replay).unwrap()
+    );
 }

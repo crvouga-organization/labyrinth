@@ -1,6 +1,6 @@
 //! A tide mark on fractured slates. The same measurements decide which
 //! ledges carry soil, expose pale beds, or are scoured by the sea.
-use lab_paint::{littoral::*, tint};
+use lab_paint::tint;
 use wire::{basin, harbor::SEA, region};
 
 fn mix(a: u32, b: u32, t: f32) -> u32 {
@@ -12,20 +12,8 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
     ch(16) << 16 | ch(8) << 8 | ch(0)
 }
 
-fn tone(seed: u64, x: f32, z: f32) -> u32 {
-    let site = region::site(x, z);
-    if site && x.abs() < 11.8 && z > region::MILL_START + 5. {
-        return 0;
-    }
-    let h = |x: f32, z: f32| {
-        if site {
-            // The half-metre grid shared by all pages owns this material.
-            let bank = wire::terrain::BANK;
-            wire::terrain::ground(x.clamp(-bank, bank), z.max(region::MILL_START))
-        } else {
-            region::height(seed, x, z)
-        }
-    };
+pub fn tone(seed: u64, x: f32, z: f32) -> u32 {
+    let h = |x: f32, z: f32| region::height(seed, x, z);
     let height = h(x, z);
     let crest = height - SEA;
     let dx = h(x + 0.72, z) - h(x - 0.72, z);
@@ -52,22 +40,8 @@ fn tone(seed: u64, x: f32, z: f32) -> u32 {
     );
     let beach = mix(shingle, stone, grade - 0.1);
     let c = mix(beach, face, crest - 1.2 + 0.32 * fold);
-    if site && x.abs() < 14. && crest > 1.7 && grade < 0.65 {
-        return 0;
-    }
-    tint(c, 0.7 + 0.3 * (crest + 0.2).clamp(0., 1.))
-}
 
-pub fn survey() -> Vec<u32> {
-    (0..DEPTH)
-        .flat_map(|i| {
-            (0..WIDTH).map(move |j| {
-                let x = j as f32 * 0.5 - HALF;
-                let z = SOUTH + i as f32 * 0.5;
-                if region::site(x, z) { tone(0, x, z) } else { 0 }
-            })
-        })
-        .collect()
+    tint(c, 0.7 + 0.3 * (crest + 0.2).clamp(0., 1.))
 }
 
 /// Only keep the wet slates and exposed shingle. Meadow owns the soil above.
@@ -78,7 +52,7 @@ pub fn shingle(seed: u64) -> Vec<(u32, u32)> {
         for i in 0..basin::WIDTH {
             let x = basin::WEST + i as f32 * region::STEP;
             let elevation = region::sample(seed, x, z) - SEA;
-            if (-0.8..=2.1).contains(&elevation) && !region::site(x, z) {
+            if (-0.8..=2.1).contains(&elevation) {
                 points.push(((j * basin::WIDTH + i) as u32, tone(seed, x, z)));
             }
         }

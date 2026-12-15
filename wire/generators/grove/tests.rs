@@ -120,9 +120,8 @@ fn fixed_and_unseen_worlds_repeat_without_crossing_the_water_or_the_road() {
                 assert!((4.7..=19.).contains(&tree.height));
                 assert!(near(&stands, q).all(|t| t.id == tree.id || t.q.dist(q) >= SPACING));
                 assert!(region::height(seed, q.x, q.z) >= harbor::SEA + 0.48);
-                if tree.tag == 0 {
-                    assert_eq!((tree.q, tree.height), (country::OAK, 19.));
-                } else {
+                assert_ne!(tree.tag, 0);
+                {
                     assert!(
                         !reserved(survey.seed, survey.land, q),
                         "page {seed}: blocked at {q:?}"

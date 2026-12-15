@@ -1,8 +1,9 @@
 {
   "name": "regrowth", "version": 1, "format": "MILLk001", "limit": 3000000,
   "package": "lab-paint", "example": "regrowth",
-  "requires": ["town", "basin", "haven", "valley", "grove", "bower", "skerries"],
+  "requires": ["inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "skerries"],
   "inputs": [
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs", "wire/src/terrain/*.rs",
     "client/geometry/Cargo.toml", "client/geometry/examples/regrowth.rs",
     "client/geometry/src/lib.rs", "client/generators/regrowth/*.rs",
     "client/geometry/src/bower.rs", "client/geometry/src/skerries.rs",

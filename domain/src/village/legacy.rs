@@ -4,6 +4,31 @@ use super::*;
 mod v9;
 pub use v9::VillageV9;
 
+/// The last fixed stall before inlets became independent world surveys.
+pub(crate) fn market_shift(seed: u64) -> P {
+    inlet::site(seed).market - p(-3.8, -342.)
+}
+
+/// Keep all the precision of the old position when the same local spot
+/// remains usable. Otherwise use the nearest connected street sample.
+pub(crate) fn resettle(district: Streets<'_>, at: P, taken: &[P], spacing: f32) -> Option<P> {
+    let fits = |q: P| district.clear(q) && taken.iter().all(|&p| q.dist(p) >= spacing);
+    if fits(at) {
+        return Some(at);
+    }
+    let mut nearest = None;
+    let mut distance = f32::INFINITY;
+    for i in 0..district.grid.cells() {
+        let q = district.grid.position(i);
+        let d = at.dist(q);
+        if d < distance && fits(q) {
+            nearest = Some(q);
+            distance = d;
+        }
+    }
+    nearest
+}
+
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 struct Former {
     id: u8,
@@ -83,17 +108,21 @@ impl LegacyVillage {
     pub fn settle(self, seed: u64) -> Village {
         let mut v = Village::new(seed);
         let district = streets(seed);
+        let shift = market_shift(seed);
+        let mut taken: Vec<_> = v.people[4..].iter().map(|r| r.body.pos).collect();
         for (i, former) in self.people.into_iter().enumerate() {
-            if district.clear(former.body.pos) {
+            if let Some(at) = resettle(district, former.body.pos + shift, &taken, 0.59) {
                 let r = &mut v.people[i];
                 r.body = former.body;
+                r.body.pos = at;
+                taken.push(at);
                 r.body.y = port::floor(seed, r.body.pos);
                 r.job = former.job;
                 r.phase = former.phase;
                 let m = &mut v.minds[i];
                 m.work = self.memory[i].work;
                 m.cooldown = self.memory[i].next_greeting;
-                m.attention = self.memory[i].attention;
+                m.attention = self.memory[i].attention + shift;
                 m.glance = self.memory[i].glance;
             }
         }

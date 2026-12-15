@@ -86,7 +86,7 @@ pub fn build() {
     let parts = sculptures(seed);
     check(&parts);
     let mut buf = tide::MAGIC.to_vec();
-    bincode::serialize_into(&mut buf, &(&parts, littoral::survey())).unwrap();
+    bincode::serialize_into(&mut buf, &parts).unwrap();
     let start = buf.len();
     let mut survey = Vec::new();
     for page in 0..wire::valley::PAGES as u64 {

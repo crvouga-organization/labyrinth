@@ -2,8 +2,17 @@
 //! demands on the ground. No tour, player input or cached solution exists
 //! here. Routes only influence the pedestrians choosing to use them.
 //! https://www.redblobgames.com/pathfinding/tower-defense/
-use std::{cmp::Reverse, collections::BinaryHeap};
-use wire::{P, harbor, lanes::*, p, port, stream, terrain, valley};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BinaryHeap},
+};
+use wire::{
+    P, harbor, inlet,
+    lanes::*,
+    p, port, stream,
+    terrain::{self, town},
+    valley,
+};
 #[path = "cartway.rs"]
 mod cartway;
 
@@ -12,16 +21,75 @@ struct Floor {
     h: f32,
     walk: bool,
     wear: f32,
+    deck: bool,
+    tree: bool,
 }
 
-fn survey(seed: u64) -> Vec<Floor> {
+fn bounds(seed: u64) -> Grid {
+    let site = inlet::site(seed);
+    let mut lo = site.market;
+    let mut hi = site.market;
+    for q in town::route(seed)
+        .iter()
+        .copied()
+        .chain((0..town::plots(seed).len()).map(|i| town::door(seed, i)))
+        .chain([
+            town::stall(seed) - p(14., 14.),
+            town::stall(seed) + p(14., 14.),
+            site.well,
+            site.beacon,
+            site.bridge,
+            harbor::pier(seed).center,
+        ])
+    {
+        lo = p(lo.x.min(q.x), lo.z.min(q.z));
+        hi = p(hi.x.max(q.x), hi.z.max(q.z));
+    }
+    // Allow space for the headland's foundations and a passing pair.
+    let margin = port::LIGHT_HALF + 3.;
+    let west = ((lo.x - margin) / STEP).floor() as i16;
+    let north = ((hi.z + margin) / STEP).ceil() as i16;
+    Grid {
+        west,
+        north,
+        width: (((hi.x + margin) / STEP).ceil() - f32::from(west)) as usize + 1,
+        depth: (f32::from(north) - ((lo.z - margin) / STEP).floor()) as usize + 1,
+    }
+}
+
+fn survey(seed: u64, grid: Grid) -> Vec<Floor> {
     let solids = port::buildings(seed);
-    (0..CELLS)
+    let slabs = [harbor::pier(seed), town::bridge(seed)];
+    // Rasterize each trunk once. Its occupied ground can cross a tile seam.
+    let mut trees = vec![false; grid.cells()];
+    let (x0, z1) = wire::region::key(grid.position(0));
+    let (x1, z0) = wire::region::key(grid.position(grid.cells() - 1));
+    for x in x0 - 1..=x1 + 1 {
+        for z in z0 - 1..=z1 + 1 {
+            for t in wire::grove::trees(seed, (x, z)) {
+                let pad = t.radius() + 0.55;
+                let q = (t.pos - grid.position(0)) * (1. / STEP);
+                let r = pad / STEP;
+                for row in
+                    (-q.z - r).ceil() as usize..=((-q.z + r).floor() as usize).min(grid.depth - 1)
+                {
+                    for col in
+                        (q.x - r).ceil() as usize..=((q.x + r).floor() as usize).min(grid.width - 1)
+                    {
+                        let i = row * grid.width + col;
+                        trees[i] |= t.pos.dist(grid.position(i)) < pad;
+                    }
+                }
+            }
+        }
+    }
+    (0..grid.cells())
         .map(|i| {
-            let q = position(i);
+            let q = grid.position(i);
             let h = port::floor(seed, q);
-            let dry = h > harbor::SEA + 0.23;
-            let clear = dry && !solids.iter().any(|b| b.contains(q, 0.51));
+            let deck = slabs.iter().any(|b| b.contains(q, 0.) && h == b.top);
+            let dry = h > harbor::SEA + 0.23 && (deck || inlet::water(seed, q).is_none());
+            let clear = dry && !trees[i] && !solids.iter().any(|b| b.contains(q, 0.51));
             let walk = clear
                 && DIRECTIONS[..4].iter().all(|&(dx, dz)| {
                     let sample = q + p(dx as f32, -dz as f32) * 0.24;
@@ -30,23 +98,31 @@ fn survey(seed: u64) -> Vec<Floor> {
             Floor {
                 h,
                 walk,
-                wear: terrain::wear(seed, q).clamp(0., 1.),
+                deck,
+                tree: trees[i],
+                wear: terrain::wear(seed, q)
+                    .max(wire::tracks::wear(seed, q))
+                    .clamp(0., 1.),
             }
         })
         .collect()
 }
 
-fn nearest(at: P, open: impl Fn(usize) -> bool) -> usize {
-    (0..CELLS)
+fn nearest(grid: Grid, at: P, open: impl Fn(usize) -> bool) -> usize {
+    (0..grid.cells())
         .filter(|&i| open(i))
-        .min_by(|&i, &j| position(i).dist(at).total_cmp(&position(j).dist(at)))
+        .min_by(|&i, &j| {
+            grid.position(i)
+                .dist(at)
+                .total_cmp(&grid.position(j).dist(at))
+        })
         .expect("no connected dry land for the port")
 }
 
-fn field(grid: &[Floor], dest: usize) -> Vec<u8> {
+fn field(area: Grid, grid: &[Floor], dest: usize) -> Vec<u8> {
     assert!(grid[dest].walk);
-    let mut ways = vec![BLOCKED; CELLS];
-    let mut cost = vec![u32::MAX; CELLS];
+    let mut ways = vec![BLOCKED; grid.len()];
+    let mut cost = vec![u32::MAX; grid.len()];
     let mut pending = BinaryHeap::new();
     pending.push(Reverse((0, dest)));
     ways[dest] = STOP;
@@ -57,7 +133,7 @@ fn field(grid: &[Floor], dest: usize) -> Vec<u8> {
         }
         let dst = grid[i];
         for (turn, &(dx, dz)) in DIRECTIONS.iter().enumerate() {
-            let Some(j) = neighbour(i, (-dx, -dz)) else {
+            let Some(j) = area.neighbour(i, (-dx, -dz)) else {
                 continue;
             };
             let src = grid[j];
@@ -68,14 +144,12 @@ fn field(grid: &[Floor], dest: usize) -> Vec<u8> {
             if turn >= 4
                 && [(-dx, 0), (0, -dz)]
                     .iter()
-                    .any(|&d| !neighbour(i, d).is_some_and(|k| grid[k].walk))
+                    .any(|&d| !area.neighbour(i, d).is_some_and(|k| grid[k].walk))
             {
                 continue;
             }
             let rise = dst.h - src.h;
-            if harbor::PIER.contains(position(j), 0.) != harbor::PIER.contains(position(i), 0.)
-                && rise.abs() > 0.28
-            {
+            if src.deck != dst.deck && rise.abs() > 0.28 {
                 continue;
             }
             let grade = rise.abs() / (STEP * dist as f32 * 0.01);
@@ -97,13 +171,20 @@ fn field(grid: &[Floor], dest: usize) -> Vec<u8> {
     ways
 }
 
-fn generate(seed: u64) -> Vec<u8> {
-    let grid = survey(seed);
-    let center = nearest(terrain::MARKET, |i| grid[i].walk);
-    let reachable = field(&grid, center);
+fn settlement(seed: u64) -> (Grid, Vec<Floor>, [usize; GOALS]) {
+    let site = inlet::site(seed);
+    let area = bounds(seed);
+    let position = |i| area.position(i);
+    let grid = survey(seed, area);
+    let center = nearest(area, town::stall(seed), |i| grid[i].walk);
+    assert!(
+        position(center).dist(town::stall(seed)) < 0.45,
+        "page {seed} market"
+    );
+    let reachable = field(area, &grid, center);
     let clear = |i: usize| reachable[i] != BLOCKED;
     let near = |at: P, radius: f32| {
-        let i = nearest(at, clear);
+        let i = nearest(area, at, clear);
         let d = position(i).dist(at);
         assert!(
             d <= radius,
@@ -119,30 +200,26 @@ fn generate(seed: u64) -> Vec<u8> {
         })
         .collect();
     let mut destinations = [center; GOALS];
-    let exit = p(
-        wire::country::trail(wire::region::MILL_END),
-        wire::region::MILL_END,
-    );
-    destinations[WELL] = near(terrain::WELL, 2.45);
+    let pier = harbor::pier(seed);
+    destinations[WELL] = near(town::well_side(seed), 0.6);
     destinations[MILL] = doors[terrain::MILL].1;
     destinations[INN] = doors[terrain::INN].1;
-    destinations[QUAY] = near(harbor::PIER.center, 1.);
-    destinations[SILL] = near(exit - p(0., 2.), 4.);
-    destinations[LIGHT] = near(harbor::BEACON, 4.7);
+    destinations[QUAY] = near(pier.center, 1.);
+    destinations[SILL] = near(site.exit, 0.6);
+    destinations[LIGHT] = near(site.beacon, 4.7);
     // A sheltered stand at the edge of the shallows. Prefer a firm
     // foreshore to a sheer but closer drop off the shelf.
-    let shore = (0..CELLS)
-        .filter(|&i| clear(i) && !harbor::PIER.contains(position(i), 1.))
+    let shore = (0..grid.len())
+        .filter(|&i| clear(i) && !pier.contains(position(i), 1.) && !grid[i].deck)
         .min_by_key(|&i| {
             let q = position(i);
-            ((grid[i].h - harbor::SEA - 0.46).abs() * 1024. + q.dist(harbor::PIER.center) * 26.)
-                as i32
+            ((grid[i].h - harbor::SEA - 0.46).abs() * 1024. + q.dist(pier.center) * 26.) as i32
         })
         .unwrap();
     destinations[SHORE] = shore;
     // Find a sunny, accessible garden edge clear of all door thresholds.
     let mut garden = (f32::NEG_INFINITY, center);
-    for i in (0..CELLS).filter(|&i| clear(i)) {
+    for i in (0..grid.len()).filter(|&i| clear(i) && !grid[i].deck) {
         let q = position(i);
         let rise = grid[i].h - harbor::SEA;
         if rise < 1. || grid[i].wear > 0.34 || doors.iter().any(|&(_, j)| q.dist(position(j)) < 1.8)
@@ -152,11 +229,13 @@ fn generate(seed: u64) -> Vec<u8> {
         let apron = (0..16)
             .filter(|n| {
                 let a = *n as f32 * std::f32::consts::TAU / 16.;
-                cell(q + p(a.cos(), a.sin()) * 1.65)
+                area.cell(q + p(a.cos(), a.sin()) * 1.65)
                     .is_some_and(|k| clear(k) && grid[k].wear < 0.35)
             })
             .count() as f32;
-        let fitness = apron + (1.5 - grid[i].wear) - q.dist(terrain::WELL) * 0.26;
+        let soil = inlet::soil(seed, q);
+        let fitness = apron + (1.5 - grid[i].wear) - q.dist(site.well) * 0.26
+            + 4. * (soil.fertility + soil.moisture - soil.flood);
         if fitness > garden.0 {
             garden = (fitness, i);
         }
@@ -185,26 +264,71 @@ fn generate(seed: u64) -> Vec<u8> {
         destinations[HOMES + i] = at;
         available.retain(|&(k, _)| k != plot);
     }
-    let mut out = Vec::with_capacity(PAGE);
+    (area, grid, destinations)
+}
+
+fn generate(seed: u64) -> Vec<u8> {
+    let (area, grid, destinations) = settlement(seed);
+    let position = |i| area.position(i);
+    let mut out = Vec::new();
+    out.extend(area.west.to_le_bytes());
+    out.extend(area.north.to_le_bytes());
+    out.extend((area.width as u16).to_le_bytes());
+    out.extend((area.depth as u16).to_le_bytes());
+    cartway::append(seed, position(destinations[SILL]), &mut out);
+    for dest in destinations {
+        out.extend((dest as u32).to_le_bytes());
+    }
+    let yard = position(destinations[MARKET]);
+    let mut perches = Vec::new();
+    for k in 0..wire::BIRDS {
+        let preferred = yard + wire::forward(k as f32 * 2.4) * (0.37 + k as f32 * 0.128);
+        let at = nearest(area, preferred, |i| {
+            grid[i].walk && !perches.contains(&i) && position(i).dist(yard) < 2.
+        });
+        perches.push(at);
+        out.extend((at as u32).to_le_bytes());
+    }
+    for group in grid.chunks(8) {
+        out.push(
+            group
+                .iter()
+                .enumerate()
+                .fold(0u8, |bits, (i, f)| bits | (u8::from(f.tree) << i)),
+        );
+    }
+    // Most spans across open hillsides share the same few headings. Store
+    // a run once even when several destinations use that same approach.
+    let mut runs = Vec::new();
+    let mut addresses = BTreeMap::new();
     for (goal, &dest) in destinations.iter().enumerate() {
-        let ways = field(&grid, dest);
-        out.extend((dest as u16).to_le_bytes());
+        let ways = field(area, &grid, dest);
         assert!(
             destinations.iter().all(|&i| ways[i] != BLOCKED),
             "page {seed} disconnected {goal}"
         );
-        for slots in ways.chunks(2) {
-            out.push(slots[0] | (slots.get(1).copied().unwrap_or(BLOCKED) << 4));
+        for span in ways.chunks(SPAN) {
+            let mut packed = Vec::new();
+            for run in span.chunk_by(|a, b| a == b) {
+                for part in run.chunks(16) {
+                    packed.push(((part.len() as u8 - 1) << 4) | part[0]);
+                }
+            }
+            let address = *addresses.entry(packed).or_insert_with_key(|bytes| {
+                let start = runs.len() as u32;
+                runs.extend_from_slice(bytes);
+                start
+            });
+            out.extend(address.to_le_bytes());
         }
     }
-    cartway::append(seed, position(destinations[SILL]), &mut out);
-    assert_eq!(out.len(), PAGE);
+    out.extend(runs);
     validate(seed, &out);
     out
 }
 
 fn validate(seed: u64, data: &[u8]) {
-    let bank = Streets(data);
+    let bank = Streets::read(data);
     assert!(bank.trail(0).dist(bank.destination(SILL)) < 0.01);
     assert!(
         bank.trail(bank.trail_len() - 1)
@@ -213,10 +337,10 @@ fn validate(seed: u64, data: &[u8]) {
     );
     for from in 0..GOALS {
         for to in 0..GOALS {
-            let i = cell(bank.destination(from)).unwrap();
-            let end = bank.next(i, to, 512);
+            let i = bank.grid.cell(bank.destination(from)).unwrap();
+            let end = bank.next(i, to, bank.grid.cells());
             assert_eq!(
-                position(end),
+                bank.grid.position(end),
                 bank.destination(to),
                 "page {seed} {from} cannot reach {to}"
             );
@@ -227,10 +351,30 @@ fn validate(seed: u64, data: &[u8]) {
 pub fn build() {
     let mut data = MAGIC.to_vec();
     for seed in 0..valley::PAGES {
-        data.extend(generate(seed as u64));
+        let page = generate(seed as u64);
+        data.extend((page.len() as u32).to_le_bytes());
+        data.extend(page);
     }
     data.extend(blake3::hash(&data).as_bytes());
     std::fs::write(std::env::args().nth(1).unwrap(), data).unwrap();
+}
+
+#[test]
+fn every_home_has_a_dry_route_to_the_market() {
+    for seed in 0..valley::PAGES as u64 {
+        let (area, grid, goals) = settlement(seed);
+        let home = goals[HOMES..]
+            .iter()
+            .map(|&i| area.position(i))
+            .collect::<Vec<_>>();
+        for (i, q) in home.iter().enumerate() {
+            assert!(
+                home[..i].iter().all(|&r| q.dist(r) > 0.59),
+                "duplicate front yards on {seed}"
+            );
+        }
+        assert!(goals.iter().all(|&i| grid[i].walk));
+    }
 }
 
 #[test]

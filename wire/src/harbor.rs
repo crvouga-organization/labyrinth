@@ -1,19 +1,32 @@
 //! The road, waterline, quay and arriving vessel share one survey in metres.
 //! The boat's origin is the middle of its deck, forward is positive z.
-use super::{Actor, Block, COUNTRY, HZ, P, p};
+use super::{Actor, Block, HZ, P, inlet, p};
 use serde::{Deserialize, Serialize};
 
 pub const DECK: f32 = -5.44;
 pub const SEA: f32 = DECK - 0.74;
-pub const BERTH: P = p(-4., -91. - COUNTRY);
-pub const BEACON: P = p(7.4, -75. - COUNTRY);
+/// Lantern height above the measured base of the headland.
 pub const LIGHT: f32 = 16.8;
 pub const HALF: P = p(2.04, 4.5);
-pub const PIER: Block = Block {
-    center: p(BERTH.x, BERTH.z + HALF.z + 7.25),
-    half: p(1.55, 7.25),
-    top: DECK,
-};
+pub const PIER_HALF: P = p(1.55, 7.25);
+
+pub fn pier(seed: u64) -> Block {
+    Block {
+        center: inlet::site(seed).landing - p(0., PIER_HALF.z),
+        half: PIER_HALF,
+        top: DECK,
+    }
+}
+pub fn berth(seed: u64) -> P {
+    pier(seed).center - p(0., PIER_HALF.z + HALF.z)
+}
+pub fn beacon(seed: u64) -> P {
+    inlet::site(seed).beacon
+}
+pub fn light_height(seed: u64) -> f32 {
+    let q = beacon(seed);
+    super::region::height(seed, q.x, q.z) + LIGHT
+}
 pub const ARRIVAL: u64 = 9 * HZ as u64;
 pub const SOCKET: P = p(0.84, 2.05);
 pub const LIP: f32 = 0.115;
@@ -25,29 +38,29 @@ pub const HANDS: f32 = 0.89;
 pub const LOCAL_HANDS: f32 = 0.66;
 pub const GRIP_BASE: f32 = 0.71;
 
-pub fn boat(tick: u64) -> P {
+pub fn boat(seed: u64, tick: u64) -> P {
     // Quadratic deceleration to a dead stop alongside the landing.
     let remaining = 1. - tick.min(ARRIVAL) as f32 / ARRIVAL as f32;
-    BERTH - p(0., 27. * remaining * remaining)
+    berth(seed) - p(0., 27. * remaining * remaining)
 }
 pub fn aboard(at: P, origin: P) -> bool {
     let q = at - origin;
     q.x.abs() <= HALF.x && q.z.abs() <= HALF.z
 }
-pub fn seat(slot: usize, tick: u64) -> P {
+pub fn seat(seed: u64, slot: usize, tick: u64) -> P {
     let x = if slot.is_multiple_of(2) { -0.47 } else { 0.79 };
-    boat(tick) + p(x, -0.90 - 1.55 * (slot / 2) as f32)
+    boat(seed, tick) + p(x, -0.90 - 1.55 * (slot / 2) as f32)
 }
 /// Relative displacement matters on a moving deck, from balance to footfalls.
-pub fn deck_motion(a: Actor, from: u64, to: u64) -> P {
-    if from < ARRIVAL && (a.y - DECK).abs() < 0.2 && aboard(a.pos, boat(from)) {
-        boat(to) - boat(from)
+pub fn deck_motion(seed: u64, a: Actor, from: u64, to: u64) -> P {
+    if from < ARRIVAL && (a.y - DECK).abs() < 0.2 && aboard(a.pos, boat(seed, from)) {
+        boat(seed, to) - boat(seed, from)
     } else {
         P::default()
     }
 }
-pub fn cradle(tick: u64) -> P {
-    boat(tick) + SOCKET
+pub fn cradle(seed: u64, tick: u64) -> P {
+    boat(seed, tick) + SOCKET
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,13 +91,18 @@ mod tests {
     use super::*;
     #[test]
     fn deck_meets_the_pier_with_room_to_pass_the_cradle() {
-        assert_eq!(PIER.center.z - PIER.half.z, BERTH.z + HALF.z);
-        assert!(SOCKET.x > RADIUS + 0.31);
-        for i in 0..4 {
-            assert!(aboard(seat(i, 0), boat(0)));
+        for seed in 0..super::super::valley::PAGES as u64 {
+            let pier = pier(seed);
+            let berth = berth(seed);
+            assert_eq!(pier.center.z - pier.half.z, berth.z + HALF.z);
+            assert_eq!(pier.center + p(0., pier.half.z), inlet::site(seed).landing);
+            assert!(SOCKET.x > RADIUS + 0.31);
+            for i in 0..4 {
+                assert!(aboard(seat(seed, i, 0), boat(seed, 0)));
+            }
+            assert_eq!(boat(seed, ARRIVAL), berth);
+            assert_eq!(boat(seed, u64::MAX), berth);
         }
-        assert_eq!(boat(ARRIVAL), BERTH);
-        assert_eq!(boat(u64::MAX), BERTH);
     }
 }
 
@@ -139,8 +157,8 @@ impl super::View {
             if matches!(g, Grip::Stowing(_)) {
                 return Some(Handling::Lowering);
             }
-            let seat = cradle(self.tick);
-            if aboard(a.pos, boat(self.tick))
+            let seat = cradle(m.seed, self.tick);
+            if aboard(a.pos, boat(m.seed, self.tick))
                 && (a.y - DECK).abs() < 0.34
                 && a.pos.dist(seat) < 1.65
                 && object.pos.dist(seat) < 1.45

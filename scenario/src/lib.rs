@@ -26,31 +26,44 @@ enum Step {
 pub struct Walk {
     steps: std::collections::VecDeque<Step>,
     pub index: usize,
+    seed: u64,
 }
 impl Walk {
     /// Walk to the upper edge of the market and stop. The final zero input
     /// persists. No residents or animals can tell this apart from a player.
-    pub fn watch(call: bool) -> Self {
+    pub fn watch(m: &Layout, call: bool) -> Self {
         use Step::*;
-        let mut steps = Self::landing();
-        steps.extend([
-            Walk(village(-1.4, -16.5)),
-            Walk(village(-0.45, -11.7)),
-            Look(village(-0.3, -6.5), -0.17),
-            Wait(1),
-        ]);
+        let mut steps = Self::landing(m.seed);
+        let at = inlet::site(m.seed).market;
+        let street = terrain::town::route(m.seed);
+        let anchor = street
+            .iter()
+            .copied()
+            .min_by(|a, b| a.dist(at).total_cmp(&b.dist(at)))
+            .expect("market street");
+        for &p in street {
+            steps.push_back(Walk(p));
+            if p == anchor {
+                break;
+            }
+        }
+        steps.extend([Look(at, -0.12), Wait(1)]);
         if call {
             steps.extend([Wait(15 * HZ), Use(Action::Call), Wait(1)]);
         }
-        Self { steps, index: 0 }
+        Self {
+            steps,
+            index: 0,
+            seed: m.seed,
+        }
     }
-    fn landing() -> std::collections::VecDeque<Step> {
+    fn landing(seed: u64) -> std::collections::VecDeque<Step> {
         use Step::*;
         [
             Landfall,
-            Walk(harbor::BERTH + p(-0.40, 3.75)),
-            Walk(harbor::PIER.center),
-            Walk(START),
+            Walk(harbor::berth(seed) + p(-0.40, 3.75)),
+            Walk(harbor::pier(seed).center),
+            Walk(inlet::site(seed).landing),
         ]
         .into()
     }
@@ -59,7 +72,7 @@ impl Walk {
     /// controls. Other players can load the pan or hold it together.
     fn outward(m: &Layout, guide: bool) -> std::collections::VecDeque<Step> {
         use Step::*;
-        let mut steps = Self::landing();
+        let mut steps = Self::landing(m.seed);
         let site = valley::lock::site(m.seed);
         let at = site.gate.center - p(0., 4.);
         for q in route(m) {
@@ -93,7 +106,11 @@ impl Walk {
         let mut steps = Self::outward(m, true);
         steps.push_back(Step::Walk(m.barrel - p(0., 1.26)));
         steps.push_back(Step::Face(m.barrel));
-        Self { steps, index: 0 }
+        Self {
+            steps,
+            index: 0,
+            seed: m.seed,
+        }
     }
     pub fn route(m: &Layout, fruit: bool) -> Self {
         Self::voyage(m, fruit, return_route(m))
@@ -149,19 +166,23 @@ impl Walk {
             Walk(p(0., 29.)),
         ]);
         steps.extend(home.into_iter().map(Walk));
-        let socket = harbor::cradle(harbor::ARRIVAL);
+        let socket = harbor::cradle(m.seed, harbor::ARRIVAL);
         steps.extend([
-            Walk(START),
-            Walk(harbor::PIER.center),
-            Walk(harbor::BERTH + p(-0.15, 3.04)),
+            Walk(inlet::site(m.seed).landing),
+            Walk(harbor::pier(m.seed).center),
+            Walk(harbor::berth(m.seed) + p(-0.15, 3.04)),
             Look(socket, -0.76),
             Wait(14),
             Use(Action::Use),
             Wait(HZ * 2),
-            Look(harbor::BEACON, 0.56),
+            Look(harbor::beacon(m.seed), 0.56),
             Wait(50),
         ]);
-        Self { steps, index: 0 }
+        Self {
+            steps,
+            index: 0,
+            seed: m.seed,
+        }
     }
     /// Review the same route with time to notice the trades, the wheel and the return.
     /// These are ordinary view inputs, with no changes to the world or the player's speed.
@@ -171,40 +192,47 @@ impl Walk {
         let mut steps = std::collections::VecDeque::new();
         let route = Self::outward(m, true);
         steps.extend([
-            Look(harbor::BEACON, 0.17),
+            Look(harbor::beacon(m.seed), 0.17),
             Wait(24),
             Cradle,
             Wait(25),
-            Look(START, 0.07),
+            Look(inlet::site(m.seed).landing, 0.07),
         ]);
+        let street = terrain::town::route(m.seed);
+        let site = inlet::site(m.seed);
+        let stop = |point: P| {
+            street
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| a.dist(point).total_cmp(&b.dist(point)))
+                .map(|(i, _)| i)
+                .unwrap()
+        };
+        let market = stop(site.market);
+        let bridge = stop(site.bridge);
+        let road_end = route.len() - Self::landing(m.seed).len();
         for (leg, step) in walk.steps.into_iter().enumerate() {
             steps.push_back(step);
             if let Some(phase) = leg
-                .checked_sub(Self::landing().len())
-                .filter(|n| *n < route.len() - Self::landing().len())
+                .checked_sub(Self::landing(m.seed).len())
+                .filter(|n| *n < route.len() - Self::landing(m.seed).len())
             {
                 match phase {
-                    1 => steps.extend([
-                        Look(terrain::WELL, -0.13),
-                        Wait(51),
-                        Look(p(0., -44. - COUNTRY), -0.19),
+                    n if n == market => steps.extend([
+                        Look(site.market, -0.13),
+                        Wait(64),
+                        Look(site.well, 0.025),
+                        Wait(27),
                     ]),
-                    3 => steps.extend([
-                        Walk(p(0., -38.24 - COUNTRY)),
-                        Look(WHEEL, 0.045),
-                        Wait(50),
-                        Look(p(0., 8.), 0.19),
-                    ]),
-                    n if n == route.len() - Self::landing().len() - 8 => steps.extend([
+                    n if n == bridge => steps.extend([Look(site.wheel, 0.045), Wait(50)]),
+                    n if n == road_end - 8 => steps.extend([
                         Walk(p(0., -20.1)),
                         Look(p(-0.5, -18.5), -0.78),
                         Wait(22),
                         Look(p(0., 8.), 0.18),
                     ]),
-                    n if n == route.len() - Self::landing().len() - 7 => {
-                        steps.extend([Look(p(0., 8.), 0.35), Wait(26)])
-                    }
-                    n if n == route.len() - Self::landing().len() - 5 => steps.push_back(Wait(12)),
+                    n if n == road_end - 7 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
+                    n if n == road_end - 5 => steps.push_back(Wait(12)),
                     _ => (),
                 }
             }
@@ -252,7 +280,11 @@ impl Walk {
     pub fn scout(m: &Layout) -> Self {
         let mut steps = Self::outward(m, true);
         steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
-        Self { steps, index: 0 }
+        Self {
+            steps,
+            index: 0,
+            seed: m.seed,
+        }
     }
     /// Other players can take the road together and turn back as soon as
     /// the latch is in. Leave the narrow crossing clear for the carrier.
@@ -270,14 +302,18 @@ impl Walk {
         ]);
         steps.extend(return_route(m).into_iter().map(Walk));
         steps.extend([
-            Walk(START),
-            Walk(harbor::PIER.center),
-            Walk(harbor::BERTH + p(-0.57, 3.89)),
-            Walk(harbor::BERTH + p(-0.64, 0.13)),
-            Walk(harbor::seat(slot, harbor::ARRIVAL)),
-            Look(harbor::cradle(harbor::ARRIVAL), -0.31),
+            Walk(inlet::site(m.seed).landing),
+            Walk(harbor::pier(m.seed).center),
+            Walk(harbor::berth(m.seed) + p(-0.57, 3.89)),
+            Walk(harbor::berth(m.seed) + p(-0.64, 0.13)),
+            Walk(harbor::seat(m.seed, slot, harbor::ARRIVAL)),
+            Look(harbor::cradle(m.seed, harbor::ARRIVAL), -0.31),
         ]);
-        Self { steps, index: 0 }
+        Self {
+            steps,
+            index: 0,
+            seed: m.seed,
+        }
     }
     /// The suffix capture reconnects with empty hands. Physically reclaim
     /// the dropped relic before resuming the outstanding walking input.
@@ -323,7 +359,7 @@ impl Walk {
                     done = d.len() < 0.12;
                 }
                 Step::Cradle => {
-                    let turn = (harbor::cradle(v.tick) - pos).yaw() - c.yaw;
+                    let turn = (harbor::cradle(self.seed, v.tick) - pos).yaw() - c.yaw;
                     c.yaw += (turn * 0.24).clamp(-0.043, 0.043);
                     c.pitch += ((-0.40 - c.pitch) * 0.19).clamp(-0.033, 0.033);
                     done = turn.abs() < 0.02 && (c.pitch + 0.40).abs() < 0.02;
@@ -343,20 +379,12 @@ impl Walk {
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
                     let pitch = if moving {
-                        if d.z > 0. && pos.z < START.z {
-                            0.085
-                        } else if d.z > 0. && pos.z < -42. - COUNTRY {
-                            0.045
-                        } else if d.z < 0. && pos.z < -318. {
-                            -0.16
-                        } else if pos.z > -323. && pos.z < -40. {
-                            -0.022
-                        } else if pos.z < 6. && d.z > 0. && pos.z > -40. {
-                            0.19
-                        } else if d.z < 0. && pos.z < -43. - COUNTRY {
-                            0.055
+                        let aim = pos + d.unit() * 2.5;
+                        let grade = port::floor(self.seed, aim) - port::floor(self.seed, pos);
+                        if harbor::aboard(pos, harbor::boat(self.seed, v.tick)) {
+                            if d.z > 0. { 0.085 } else { -0.22 }
                         } else {
-                            -0.06
+                            (-0.055 + 0.55 * grade.atan2(2.5)).clamp(-0.31, 0.19)
                         }
                     } else {
                         -0.45

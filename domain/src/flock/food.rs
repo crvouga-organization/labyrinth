@@ -77,6 +77,13 @@ impl Flock {
 }
 
 impl Grain {
+    pub(super) fn resurvey(&mut self, district: lanes::Streets<'_>, shift: P) {
+        for patch in self.patches.iter_mut().filter(|p| p.kernels > 0) {
+            patch.at = crate::village::resettle(district, patch.at + shift, &[], 0.)
+                .unwrap_or_else(|| district.destination(lanes::MARKET));
+        }
+    }
+
     /// Called only between ground hops. A visible cluster is easier to find,
     /// but interference makes a less crowded spill worth travelling to.
     pub(super) fn forage(
@@ -122,7 +129,9 @@ impl Grain {
             }
         }
         let patch = choice?;
-        if here.dist(patch.at) <= REACH {
+        let seed = street.map.seed;
+        let rise = port::floor(seed, patch.at) - port::floor(seed, here);
+        if rise.abs() < 0.17 && here.dist(patch.at).hypot(rise) <= REACH {
             patch.kernels -= 1;
             habit.appetite.hunger -= MEAL;
             habit.appetite.feeding = true;
@@ -139,7 +148,7 @@ mod tests {
     fn nearby_deposits_merge_and_the_last_kernel_has_one_owner() {
         let map = crate::layout(7, crate::Rules::load());
         let mut flock = Flock::new(7);
-        let at = market_lane();
+        let at = market_lane(7);
         flock.spill(at, 1);
         flock.spill(at + p(0.1, 0.), 1);
         assert_eq!(flock.grain_grams(), 2);
@@ -172,7 +181,7 @@ mod tests {
     #[test]
     fn capacity_is_bounded_without_relocating_remnants() {
         let mut flock = Flock::new(7);
-        let at = market_lane();
+        let at = market_lane(7);
         for n in 0..SITES {
             flock.spill(at + p(n as f32, 0.), n as u16 + 1);
         }

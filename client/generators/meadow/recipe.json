@@ -6,8 +6,9 @@
   "example": "meadow",
   "args": [16837],
   "limit": 30000000,
-  "requires": ["town", "basin", "haven", "valley", "grove", "bower", "regrowth"],
+  "requires": ["inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "regrowth"],
   "inputs": [
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs",
     "client/geometry/Cargo.toml",
     "client/geometry/examples/meadow.rs",
     "client/geometry/src/lib.rs",

@@ -3,9 +3,8 @@
 //! release, testing collisions, slopes and the returning load in the sim.
 use std::collections::VecDeque;
 use wire::{
-    Layout, P, country, p, region,
+    Layout, P, p, region, terrain, tracks,
     valley::{self, grid},
-    village,
 };
 
 fn passage(seed: u64, returning: bool) -> Vec<P> {
@@ -97,19 +96,10 @@ pub fn return_route(map: &Layout) -> Vec<P> {
 }
 
 fn journey(map: &Layout, returning: bool) -> Vec<P> {
-    let mut path = vec![
-        village(-1.4, -16.5),
-        village(0., -9.),
-        village(0., 1.),
-        village(0., 6.5),
-    ];
-    let gate = valley::gates(map.seed)[0].center;
-    let mut z = -326.;
-    while z < gate.z - 5. {
-        path.push(p(country::path(map.seed, z), z));
-        z += 8.;
-    }
-    path.push(gate - p(0., 3.));
+    // The same compiled wheel track leads from the last work yard to
+    // the outer sill. Survey points can turn back on themselves.
+    let mut path = terrain::town::route(map.seed).to_vec();
+    path.extend_from_slice(&tracks::road(map.seed)[1..]);
     let mut within = passage(map.seed, returning);
     if returning {
         within.reverse();

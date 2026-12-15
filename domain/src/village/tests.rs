@@ -8,7 +8,7 @@ fn an_empty_stall_is_worth_waiting_at_when_a_basket_is_arriving() {
     let map = layout(seed, Rules::load());
     let mut village = Village::new(seed);
     let at = streets(seed).destination(MARKET);
-    let front = (terrain::MARKET - at).unit();
+    let front = (inlet::site(seed).market - at).unit();
     let along = p(front.z, -front.x);
     let (porter, shopper) = (1, 8);
     for (id, side) in [(porter, 0.54), (shopper, -0.54)] {

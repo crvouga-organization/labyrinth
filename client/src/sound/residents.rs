@@ -1,8 +1,8 @@
 //! Work, footfalls and short, wordless replies from the replicated pose.
 //! Each resident has a separate envelope so a passing runner cannot steal a voice.
 use super::{
-    RATE, Stereo,
-    synth::{Hit, droplets, wave},
+    RATE, Stereo, Surface,
+    synth::{Hit, droplets, sole, wave},
 };
 use wire::{Job, Resident};
 
@@ -106,6 +106,9 @@ impl Resonance {
 pub(super) struct Foley {
     previous: Option<Resident>,
     step: Hit,
+    ground: Surface,
+    shoe: f32,
+    burden: f32,
     work: Hit,
     thresh: Hit,
     remaining: Option<u16>,
@@ -131,7 +134,7 @@ impl Foley {
         }
         self.thresh.pan.target = pan;
     }
-    pub(super) fn observe(&mut self, npc: &Resident, pan: Stereo) {
+    pub(super) fn observe(&mut self, map:&wire::Layout, npc: &Resident, pan: Stereo) {
         // Reset on leaving earshot. Rejoining an action midway must not
         // replay its onset. The server continues the job independently.
         if !npc.body.alive || pan.0 + pan.1 < 0.02 {
@@ -160,7 +163,14 @@ impl Foley {
         let moved = (npc.phase - old.phase).rem_euclid(1.);
         let crossed = |mark: f32| moved < 0.25 && (npc.phase - mark).rem_euclid(1.) < moved;
         match npc.job {
-            Job::Walk if npc.body.moving && (crossed(0.) || crossed(0.5)) => self.step.strike(),
+            Job::Walk if npc.body.moving && (crossed(0.) || crossed(0.5)) => {
+                self.ground = Surface::at(map,npc.body.pos);
+                self.burden = (npc.load_kg as f32 / wire::harbor::MASS).clamp(0.,1.);
+                let foot = u64::from(crossed(0.5));
+                let wear = wire::stream(map.seed, 2 * npc.id as u64 + foot);
+                self.shoe = (wear >> 40) as f32 / 8388608. - 1.;
+                self.step.strike();
+            }
             Job::Tend if crossed(0.30) => {
                 self.stroke = self.stroke.wrapping_add(1);
                 self.work.strike();
@@ -173,14 +183,14 @@ impl Foley {
         let Some(npc) = self.previous else { return };
         let id = npc.id as usize;
         self.step.play(out, 0.23, |t| {
-            let heel = (0.074 * wave(t * (164. - 460. * t)) + 0.31 * low) * (-45. * t).exp();
-            let scuff = 0.049 * grit * (-29. * (t - 0.052).abs()).exp();
+            let t = t * (1.08 + 0.09 * self.shoe - 0.12 * self.burden);
+            let heel = sole(self.ground,t,self.shoe,low,grit);
             let buckle = if id == 1 {
                 0.012 * wave(t * 1748.) * (-33. * (t - 0.09).abs()).exp()
             } else {
                 0.
             };
-            heel + scuff + buckle
+            (0.78 + 0.25 * self.burden) * heel + buckle
         });
         self.thresh.play(out, 0.52, |t| {
             let drag = 0.24 * grit * (-19. * (t - 0.11).abs()).exp();
@@ -282,16 +292,16 @@ mod tests {
     fn contact_follows_the_foot_and_can_including_cycle_wrap() {
         let mut layer = Foley::default();
         let pan = Stereo(1., 0.3);
-        layer.observe(&local(Job::Walk, 0.97), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Walk, 0.97), pan);
         assert!(!layer.step.active());
-        layer.observe(&local(Job::Walk, 0.01), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Walk, 0.01), pan);
         assert!(layer.step.active());
-        layer.observe(&local(Job::Tend, 0.29), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.29), pan);
         assert!(!layer.work.active());
-        layer.observe(&local(Job::Tend, 0.32), pan);
-        layer.observe(&local(Job::Tend, 0.32), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), pan);
         assert_eq!(layer.stroke, 1);
-        layer.observe(&local(Job::Tend, 0.32), Stereo::default());
+        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), Stereo::default());
         assert!(!layer.work.active());
     }
 
@@ -303,9 +313,9 @@ mod tests {
         let mut worker = local(Job::Walk, 0.7);
         worker.id = id as u8;
         let pan = Stereo(1., 1.);
-        layer.observe(&worker, pan);
+        layer.observe(&wire::Layout::default(), &worker, pan);
         worker.job = Job::Greet;
-        layer.observe(&worker, pan);
+        layer.observe(&wire::Layout::default(), &worker, pan);
         let mut last = 0.;
         for sample in 1..=RATE {
             let mut out = Stereo::default();
@@ -330,9 +340,9 @@ mod tests {
                 worker.id = id as u8;
                 worker.load_kg = kg;
                 let pan = Stereo(1., 0.5);
-                pulse.observe(&worker, pan);
+                pulse.observe(&wire::Layout::default(), &worker, pan);
                 worker.job = job;
-                pulse.observe(&worker, pan);
+                pulse.observe(&wire::Layout::default(), &worker, pan);
                 let mut energy = 0.;
                 let mut peak = 0_f32;
                 for i in 0..RATE {
@@ -359,8 +369,8 @@ mod tests {
     fn one_spatial_reply_per_greeting_and_no_sound_after_death() {
         let mut layer = Foley::default();
         let pan = Stereo(0.2, 1.);
-        layer.observe(&local(Job::Tend, 0.82), pan);
-        layer.observe(&local(Job::Greet, 0.02), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.82), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Greet, 0.02), pan);
         let mut energy = [0., 0.];
         for _ in 0..RATE {
             let mut out = Stereo::default();
@@ -369,11 +379,11 @@ mod tests {
             energy[1] += out.1 * out.1;
         }
         assert!(energy[1] > 10. * energy[0] && energy[1] > 1.);
-        layer.observe(&local(Job::Greet, 0.03), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Greet, 0.03), pan);
         assert!(!layer.voice.active());
-        layer.observe(&local(Job::Startled, 0.01), pan);
+        layer.observe(&wire::Layout::default(), &local(Job::Startled, 0.01), pan);
         assert!(layer.voice.active() && layer.reply.startled);
-        layer.observe(&Resident::default(), pan);
+        layer.observe(&wire::Layout::default(), &Resident::default(), pan);
         assert!(!layer.voice.active());
     }
 }

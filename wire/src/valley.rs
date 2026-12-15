@@ -43,7 +43,6 @@ struct Survey {
     lock: lock::Site,
     wickets: [wicket::Wicket; wicket::COUNT],
     divide: f32,
-    trail: [f32; SAMPLES],
     bays: [u8; BAYS],
     walls: Vec<Block>,
 }
@@ -87,7 +86,6 @@ fn page(seed: u64) -> &'static Survey {
                 base: read(&mut data),
                 half_width: 2.,
             };
-            let trail = std::array::from_fn(|_| read(&mut data));
             let wickets = std::array::from_fn(|_| {
                 let center = p(read(&mut data), read(&mut data));
                 let outward = p(read(&mut data), read(&mut data));
@@ -118,7 +116,6 @@ fn page(seed: u64) -> &'static Survey {
                 lock,
                 wickets,
                 divide,
-                trail,
                 bays: *plan,
                 walls,
             }
@@ -137,12 +134,6 @@ pub fn divide(seed: u64) -> f32 {
 }
 pub fn depth_at(seed: u64, q: P) -> f32 {
     q.z - page(seed).gate.center.z
-}
-pub fn path(seed: u64, z: f32) -> f32 {
-    let u = ((z - crate::region::MILL_END) * 0.5).clamp(0., (SAMPLES - 1) as f32);
-    let i = (u as usize).min(SAMPLES - 2);
-    let road = &page(seed).trail;
-    road[i] + (u - i as f32) * (road[i + 1] - road[i])
 }
 pub fn bays(seed: u64) -> &'static [u8; BAYS] {
     &page(seed).bays
@@ -196,4 +187,26 @@ pub fn blocked(seed: u64, a: P, b: P, doors: Lifts, height: f32) -> bool {
 
 pub fn passage_distance(seed: u64, pos: P) -> f32 {
     page(seed).gate.path(pos)
+}
+
+// Reconstruct the foot-worn centres of the works from every opening.
+// More joints meet under a crossing than at the end of a blind drain.
+// Closed walls never pull wear through the soil into an adjacent bay.
+pub fn tread(seed: u64, q: P) -> f32 {
+    use crate::valley::{bays, grid::*};
+    let Some(i) = index(q) else { return 100. };
+    let cell = bays(seed)[i];
+    if cell & ACTIVE == 0 {
+        return 100.;
+    }
+    let r = q - centre(i);
+    let mut nearest = r.len();
+    for (dir, (x, z)) in EDGES.iter().copied().enumerate() {
+        if cell & (1 << dir) != 0 {
+            let axis = p(x as f32, z as f32);
+            nearest = nearest.min((r - axis * r.dot(axis).max(0.)).len());
+        }
+    }
+    let junctions = (cell & 15).count_ones() as f32;
+    nearest * (1.4 - 0.14 * junctions)
 }

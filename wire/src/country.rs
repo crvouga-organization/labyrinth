@@ -1,12 +1,10 @@
 //! Continuous source for the island compiler. Heights, distances and offsets
 //! are in metres, positive z north. Gameplay reads the finished triangles.
-pub use crate::valley::path;
+pub use crate::tracks::x as path;
 use crate::{P, harbor, p, stream};
 
 // Survey anchor on the east shoulder, above the turn in the stream.
 const SHOULDER: P = p(46., -218.);
-/// The old oak stands on the shoulder above the cut.
-pub const OAK: P = SHOULDER;
 /// Beyond the wave-cut platform the survey continues as a submerged floor.
 pub const SEABED: f32 = harbor::SEA - 4.5;
 
@@ -177,13 +175,11 @@ fn relief(x: f32, z: f32, r: &Rock, wing: &Wing) -> f32 {
 struct Shore {
     inland: f32,
     hard: f32,
-    rise: f32,
-    shelter: f32,
 }
 
-// A long spur of resistant rock shelters one side of a
-// drowned stream mouth. Its weaker western bank retreats into an open bay.
-fn coast(seed: u64, x: f32, z: f32, r: &Rock, wing: &Wing) -> Shore {
+// Resistant headlands on the open coast. The southern river and
+// drowned shelf are surveyed independently before harbour selection.
+fn coast(x: f32, z: f32, r: &Rock, wing: &Wing) -> Shore {
     let shear = 17. * r.uplift + 7. * r.fold + 2. * r.joint;
     let outer = ease((x.abs() - 156.) / 126.);
     let length = mix(389., wing.reach, outer);
@@ -195,7 +191,7 @@ fn coast(seed: u64, x: f32, z: f32, r: &Rock, wing: &Wing) -> Shore {
     let v = (z + 148. + bench + 17. * r.fold + 4. * r.joint - warp) / 245.;
     let radius = mix(245., length, u * u * outer);
     let mut land = radius * (1. - (u * u + v * v).sqrt());
-    let mut hard = ease(0.50 + 0.54 * r.fold + 0.22 * r.joint);
+    let hard = ease(0.50 + 0.54 * r.fold + 0.22 * r.joint);
     // Exposed weak seams retreat into coves. At each mouth the valley
     // that collects the rain opens into a wider tidal estuary.
     let exposed = ease((x.abs() - 288.) / 91.)
@@ -203,43 +199,7 @@ fn coast(seed: u64, x: f32, z: f32, r: &Rock, wing: &Wing) -> Shore {
         .max(ease((-z - 342.) / 52.) * ease((x.abs() - 72.) / 86.));
     land -= 34. * exposed * ease(0.48 - 0.45 * r.fold - 0.29 * r.uplift);
     land -= 42. * ease((x.abs() - 218.) / 116.) * ease(1. - r.bank.abs() / 52.);
-    let mut rise = 0.;
-    let mut shelter = 0.;
-    if z < harbor::BERTH.z + 86. {
-        let q = p(x, z) - harbor::BERTH;
-        let along = q.z - 5.;
-        let dip = signed(seed, 0x9c42);
-        let resistance = signed(seed, 0x5f41);
-        let strike = q.x - 31. + (0.42 + 0.21 * dip) * along + 3.5 * r.joint;
-        let cape = 1. - (strike / 23.).powi(2) - (along / (43. + 9. * resistance)).powi(2);
-        // Shoal at the foot of the cape, then fall more quickly to bed.
-        // A long cape still has to submerge inside the full survey.
-        let shelf = 11. * cape - 7. * cape.min(0.).powi(2);
-        land = -cut(-land, -shelf, 6.);
-        rise = (7.6 + 3.2 * resistance) * ease(cape);
-        let bay = p(
-            (q.x + 48. + 14. * dip) / (87. + 11. * resistance),
-            (q.z + 61. + shear * 0.32) / 64.,
-        );
-        land = cut(land, 64. * (bay.len() - 1.), 9.);
-        // Finer beds deposited in the shelter of the bay form a longer
-        // beach. Exposed stone takes over again on either point.
-        shelter = ease((1.14 - bay.x.abs()) / 0.60) * ease((2.12 - bay.len()) / 0.48);
-        shelter *= 1. - ease((cape + 2.) / 2.);
-        hard *= 1. - shelter;
-        let opening = (-along).max(0.);
-        let bend = 0.28 * opening + r.joint * 1.5;
-        let width = 13.3 + 0.41 * opening + 0.8 * r.fold;
-        let inlet = p(q.x + bend, along.max(0.)).len() - width;
-        land = cut(land, inlet, 4.);
-        hard = mix(hard, ease((strike + 29.) / 22.), ease((cape + 2.) / 2.));
-    }
-    Shore {
-        inland: land,
-        hard,
-        rise,
-        shelter,
-    }
+    Shore { inland: land, hard }
 }
 
 // Inclined beds with unequal thickness. Keep the same bedding plane across
@@ -263,12 +223,7 @@ pub fn survey(seed: u64, x: f32, z: f32) -> f32 {
 fn section(seed: u64, x: f32, z: f32, tilt: f32) -> f32 {
     let r = rock(seed, x, z, tilt);
     let wing = wing(seed, x, z, &r, tilt);
-    let Shore {
-        inland,
-        hard,
-        rise,
-        shelter,
-    } = coast(seed, x, z, &r, &wing);
+    let Shore { inland, hard } = coast(x, z, &r, &wing);
     if inland <= -16. {
         return SEABED;
     }
@@ -282,7 +237,7 @@ fn section(seed: u64, x: f32, z: f32, tilt: f32) -> f32 {
     );
     let cover = ease(x.abs() / 56.).max(ease((-315. - z) / 34.));
     let scour = ease(1. - r.bank.abs() / 7.) * r.stream;
-    let h = relief(x, z, &r, &wing) + rise + gravel * (0.06 + 0.19 * cover) * (1. - 0.95 * scour);
+    let h = relief(x, z, &r, &wing) + gravel * (0.06 + 0.19 * cover) * (1. - 0.95 * scour);
     // Higher folds shed more rock onto both the platform and the talus
     // apron. The extra run keeps long slopes open between resistant beds.
     let platform = 3.2 + 2.4 * (1. - hard) + r.joint + 0.13 * wing.lift;
@@ -292,10 +247,6 @@ fn section(seed: u64, x: f32, z: f32, tilt: f32) -> f32 {
     let shingle = 0.15 * inland.min(platform + 2.);
     let beach = harbor::SEA + shingle.min((h - harbor::SEA).max(0.) * inland / (inland + 4.));
     let y = mix(beach, h, cliff);
-    // The retreating weak face at the back of a bay leaves a low incline
-    // behind the shingle. On the points the stronger beds retain a scarp.
-    let backshore = harbor::SEA + 0.45 + 0.235 * inland;
-    let y = mix(y, cut(y, backshore, 0.45), shelter);
     let rock = ease((y - harbor::SEA) / 1.7) * (1. - ease((inland - width) / 21.));
     y + rock * hard * 0.68 * ledge(seed, y + 0.36 * x + 0.14 * z + 0.7 * r.fold)
 }
@@ -308,10 +259,10 @@ mod tests {
     fn walkable_saddle_and_an_exposed_spur() {
         for seed in (0..144).chain([991, 1563, 1849, u64::MAX]) {
             let track = |z| survey(seed, trail(z), z);
-            assert!(track(-276.) - track(OAK.z) > 3.);
+            assert!(track(-276.) - track(SHOULDER.z) > 3.);
             assert!(track(-121.) - track(-218.) > 18.);
-            assert!(survey(seed, OAK.x, OAK.z) - track(OAK.z) > 5.);
-            for z in (crate::region::MILL_END as i32..crate::region::WALL_START as i32).step_by(2) {
+            assert!(survey(seed, SHOULDER.x, SHOULDER.z) - track(SHOULDER.z) > 5.);
+            for z in (-316..crate::region::WALL_START as i32).step_by(2) {
                 let z = z as f32;
                 let run = (trail(z + 2.) - trail(z)).hypot(2.);
                 for dx in [-4., 0., 4.] {

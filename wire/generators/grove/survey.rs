@@ -1,7 +1,7 @@
 //! Heights at the roots come from the actual ground triangles. For distant
 //! shelter use a 4 m horizon, including the tops of the perimeter stone.
 use wire::{
-    P, basin, country,
+    P, basin,
     grove::{self, DIRECTIONS},
     harbor,
     haven::Site,
@@ -13,30 +13,22 @@ pub(super) const WIND: P = p(0.90, -0.44); // propagation of wire::gust in surve
 use wire::{basin::island_soil, region::sea_depth};
 
 pub(super) fn road_distance(seed: u64, q: P) -> f32 {
-    if (region::MILL_END..=valley::gates(seed)[0].center.z).contains(&q.z) {
-        (q.x - country::path(seed, q.z)).abs()
-    } else {
-        f32::INFINITY
-    }
+    wire::tracks::distance(seed, q)
 }
 
 pub(super) fn reserved(seed: u64, land: &Site, q: P) -> bool {
     let P { x, z } = q;
-    region::site(x, z)
-        || region::detailed(x, z)
+    region::site(seed, x, z)
+        || region::detailed(seed, x, z)
         || valley::works(seed, q)
         || valley::gates(seed).iter().any(|portal| {
             let (along, side) = portal.offset(q);
             along.abs() < 16. && side < portal.half_width + 3.
         })
-        // Working lanes, headlands and the waterworks apron.
-        || ((z + 300.).abs() < 3. && x.abs() < 365.)
-        || ((x.abs() - 360.).abs() < 3. && (-348. ..-296.).contains(&z))
-        || ((z + 344.).abs() < 3. && x.abs() > 354.)
-        || (x.abs() < 3. && (-336. ..-296.).contains(&z))
+        // Protect the actual port, inland traffic and freshwater corridor.
+        || q.dist(harbor::beacon(seed)) < 7.
+        || wire::inlet::water(seed, q).is_some()
         || road_distance(seed, q) < 4.3
-        || q.dist(country::OAK) < 13.
-        || ((z + 218.).abs() < 3.8 && x > -20. && x < 50.)
         || land.field(q)
         || land.wet(q) > 0.45
         || land.plain(q) > 0.45

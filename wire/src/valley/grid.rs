@@ -11,8 +11,7 @@ pub const WEST: f32 = -0.5 * (WIDTH as f32) * SPAN;
 pub const EAST: f32 = -WEST;
 pub const NORTH: f32 = SOUTH + ROWS as f32 * SPAN;
 pub const EDGES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-pub const SAMPLES: usize = 104;
-pub const FORMAT: &[u8; 8] = b"MILLv006";
+pub const FORMAT: &[u8; 8] = b"MILLv007";
 pub const MAX_RUNS: usize = 3200;
 pub fn centre(i: usize) -> P {
     p(

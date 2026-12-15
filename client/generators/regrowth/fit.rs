@@ -133,6 +133,10 @@ impl<'a> Survey<'a> {
         let gate = valley::gates(seed)[0];
         let lock = valley::lock::site(seed);
         let edge = haven::site(seed);
+        let site = wire::inlet::site(seed);
+        let town = q - site.origin;
+        let channel = q - site.landing;
+        let entry = harbor::boat(seed, 0);
         // Preserve body swept volumes, open landing pads on both sides of a
         // counterweight and the entire extent of each leaf through its swing.
         let court = q - lock.gate.center;
@@ -143,11 +147,16 @@ impl<'a> Survey<'a> {
                 .any(|w| w.center.dist(q) < 4. + r)
             || gate.center.dist(q) < 8. + r
             || (q.x.abs() < 31. + r && (-44. - r..61. + r).contains(&q.z))
-            || (q.x.abs() < 33. + r && q.z < region::MILL_END + 4. + r)
+            || (town.x.abs() < wire::inlet::HALF.x + r && town.z.abs() < wire::inlet::HALF.z + r)
+            || q.dist(site.beacon) < 4. + r
+            || (channel.x.abs() < harbor::HALF.x + r + 0.5
+                && q.z >= entry.z - harbor::HALF.z - r
+                && channel.z < r)
+            || wire::inlet::water(seed, q).is_some()
             || edge.wet(q) > 0.
             || edge.field(q)
             || lane(q, seed) < 1.07 + r
-            || (q.z < gate.center.z + 2. && (q.x - country::path(seed, q.z)).abs() < 2.6 + r)
+            || wire::tracks::distance(seed, q) < 2.6 + r
         {
             return false;
         }

@@ -106,9 +106,9 @@ impl Slide {
             } else {
                 0.043 * wave(x)
                     + 0.022 * wave(2. * x)
-                    + 0.19 * low
-                    + (0.115 + 0.052 * wave(3. * x)) * self.colour
-                    + 0.014 * grit
+                    + 0.18 * low
+                    + (0.084 + 0.039 * wave(3. * x)) * self.colour
+                    + 0.008 * grit
             };
             self.rub.mix(out, scrape);
         }

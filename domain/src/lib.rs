@@ -252,7 +252,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         food: p(-s * 1.75, 29.),
         pen: p(s * (w - 1.9), z + 1.),
         den: p(-s * (w - 1.), 37.),
-        refuge: START,
+        refuge: inlet::site(seed).landing,
         latch: p(1.42, 41.1),
         prize: p(0., 47.),
         half_plate: r.scale.half_m,

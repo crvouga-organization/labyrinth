@@ -42,9 +42,9 @@ fn point(i: usize) -> wire::P {
 // The whole sweep of the axis-aligned cutter lies inside this envelope.
 // A linear triangle cannot be higher than its highest supporting vertex.
 // Round outwards to include every triangle touching the hull.
-fn approach_depth(height: impl Fn(usize) -> f32) -> f32 {
-    let lo = harbor::boat(0) - harbor::HALF;
-    let hi = harbor::BERTH + harbor::HALF;
+fn approach_depth(seed: u64, height: impl Fn(usize) -> f32) -> f32 {
+    let lo = harbor::boat(seed, 0) - harbor::HALF;
+    let hi = harbor::berth(seed) + harbor::HALF;
     let cell = |v: f32| v / region::STEP;
     let left = cell(lo.x - basin::WEST).floor() as usize;
     let right = cell(hi.x - basin::WEST).ceil() as usize;
@@ -63,13 +63,13 @@ fn landing(seed: u64, grid: &[Sample]) {
     // Voyage::install uses a 0.97 m half-height collider below the deck.
     // Allow 20 cm of clear water below the physical keel.
     let draft = harbor::SEA - (harbor::DECK - 2. * 0.97);
-    let depth = approach_depth(|i| grid[i].h);
+    let depth = approach_depth(seed, |i| grid[i].h);
     assert!(
         depth >= draft + 0.20,
         "shallow berth on page {seed}: {depth} m"
     );
-    let end = harbor::PIER.center + wire::p(0., harbor::PIER.half.z);
-    let bank = wire::terrain::ground(end.x, end.z);
+    let end = wire::inlet::site(seed).landing;
+    let bank = wire::terrain::town::height(seed, end);
     assert!(
         bank > harbor::SEA && (bank - harbor::DECK).abs() <= 0.25,
         "pier misses its dry bank on page {seed}: {bank} m"

@@ -3,6 +3,9 @@
 use super::*;
 use wire::{Block, basin, harbor, region, valley};
 
+#[cfg(test)]
+mod tests;
+
 impl World {
     /// Preserve the stroke, speed and caught tooth of the mill guide. The
     /// island slab keeps its displacement relative to its new sill.
@@ -93,10 +96,12 @@ impl World {
                 .find(|(_, _, _, j)| j.data.as_prismatic().is_some())
                 .map(|(_, _, _, joint)| world.bodies[joint.body1].translation().y)
         };
+        let pier = if island { old.saved_pier() } else { None };
         Sites {
             map,
             old,
             island,
+            pier,
             bed_shift: frame(self)
                 .zip(frame(old))
                 .map_or(0., |(now, was)| now - was),
@@ -128,14 +133,50 @@ pub struct Sites<'a> {
     world: &'a mut World,
     old: &'a World,
     island: bool,
+    pier: Option<Block>,
     bed_shift: f32,
     doors: Vec<Aabb>,
     taken: Vec<(P, f32)>,
 }
 
 impl Sites<'_> {
+    /// A passenger, the stowed vessel and loose deck cargo inherit the
+    /// kinematic hull's displacement across a survey change. Swimmers
+    /// under the old jetty remain in the water.
+    fn deck_shift(&self, item: Actor) -> P {
+        if !(harbor::DECK - 0.2..=harbor::DECK + 1.5).contains(&item.y) {
+            return P::default();
+        }
+        self.deck_offset(item.pos)
+    }
+
+    fn deck_offset(&self, at: P) -> P {
+        if !self.island {
+            return P::default();
+        }
+        let old = self.old.deck_origin();
+        if harbor::aboard(at, old) {
+            return self.world.deck_origin() - old;
+        }
+        if let Some(was) = self.pier.filter(|p| p.contains(at, 0.)) {
+            let now = harbor::pier(self.map.seed);
+            let d = at - was.center;
+            let q = now.center + p(d.x * now.half.x / was.half.x, d.z * now.half.z / was.half.z);
+            return q - at;
+        }
+        P::default()
+    }
+
+    /// Loose fruit saves only its footprint. A location over the deck
+    /// follows its previous support, just as the carried items do.
+    pub fn fruit(&self, at: P, wet: bool) -> wire::Result<P> {
+        self.nearest(at + self.deck_offset(at), 0.18, 0.36, wet)
+    }
+
     fn elevation_change(&self, at: P) -> f32 {
-        if at.z >= region::WALL_START && (region::site(at.x, at.z) || region::detailed(at.x, at.z))
+        if at.z >= region::WALL_START
+            && (region::site(self.map.seed, at.x, at.z)
+                || region::detailed(self.map.seed, at.x, at.z))
         {
             self.bed_shift
         } else {
@@ -159,7 +200,7 @@ impl Sites<'_> {
             actor.y += self.elevation_change(actor.pos);
             if self.island {
                 let shift = self.world.support_shift(self.old, self.old.ids[id]);
-                actor.pos = actor.pos + p(shift.x, shift.z);
+                actor.pos = actor.pos + p(shift.x, shift.z) + self.deck_shift(*actor);
                 actor.y += shift.y;
             }
             let wet = self.island && actor.y < harbor::SEA;
@@ -194,7 +235,7 @@ impl Sites<'_> {
         } else {
             let shift = self.world.support_shift(self.old, self.old.voyage.relic);
             (
-                item.pos + p(shift.x, shift.z),
+                item.pos + p(shift.x, shift.z) + self.deck_shift(item),
                 item.y + shift.y + self.elevation_change(item.pos),
             )
         };

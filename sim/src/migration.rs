@@ -8,32 +8,32 @@ impl Expedition {
         if self.version < 6 {
             self.crop = DAY as u16; // Older revisions used this slot as a timer.
         }
-        // Before the country opened, the village shared the entrance's
-        // coordinate system. Only these saves need a change of origin.
-        if self.map.refuge.z > -100. {
-            let old_village = self.map.refuge.z > -1.;
-            let shift = |q: &mut P| {
-                if old_village && q.z < 8. {
-                    q.z += VILLAGE_Z;
-                } else if q.z < -28. {
-                    q.z -= COUNTRY;
-                }
+        let revised = layout(self.map.seed, self.rules);
+        let refuge = self.map.refuge;
+        // Historic saves used three origins. Keep positions relative to
+        // their own landing. The physics transplant separately moves any
+        // passengers or objects riding the old hull and pier.
+        let shift = |q: &mut P| {
+            let local = *q - refuge;
+            let in_yard = if refuge.z > -1. {
+                q.z < 8.
+            } else if refuge.z > -100. {
+                q.z < -28.
+            } else {
+                local.x.abs() < 33. && (-0.01..42.).contains(&local.z)
             };
-            for (i, pl) in self.view.players.iter_mut().enumerate() {
-                if self.occupied[i] {
-                    shift(&mut pl.body.pos);
-                }
+            if in_yard && refuge != revised.refuge {
+                *q = revised.refuge + local;
             }
-            if let Some(apple) = &mut self.view.apple {
-                shift(apple);
-            }
-            shift(&mut self.view.barrel.pos);
-            shift(&mut self.view.goat.pos);
-            shift(&mut self.view.hunter.pos);
-            self.village = domain::village::Village::new(self.map.seed);
+        };
+        for (i, pl) in self.view.players.iter_mut().enumerate() {
+            if self.occupied[i] { shift(&mut pl.body.pos); }
         }
-
-        self.map = layout(self.map.seed, self.rules);
+        if let Some(apple) = &mut self.view.apple { shift(apple); }
+        shift(&mut self.view.barrel.pos);
+        shift(&mut self.view.goat.pos);
+        shift(&mut self.view.hunter.pos);
+        self.map = revised;
         let mut next = World::new(
             &self.map,
             self.rules.grazer.mass_kg,
@@ -55,9 +55,10 @@ impl Expedition {
             _ => None,
         };
         let prior = carrier(v, &self.village);
-        if self.version == 9 {
+        if self.version >= 9 {
             self.village.resurvey_v9(&self.map)?;
         }
+        if self.version >= 4 { self.flock.resurvey(&self.map); }
         let mut sites = next.sites(&self.bodies, &self.map, voyage);
         let actors = v
             .players
@@ -72,7 +73,7 @@ impl Expedition {
             ]);
         sites.actors(actors)?;
         if let Some(apple) = &mut v.apple {
-            *apple = sites.nearest(*apple, 0.18, 0.36, voyage)?;
+            *apple = sites.fruit(*apple, voyage)?;
         }
         if voyage {
             let poses = prior.zip(carrier(v, &self.village));

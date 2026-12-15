@@ -93,7 +93,7 @@ fn v8_keeps_a_disconnected_passenger_on_the_arriving_boat() {
     restored.join(1);
     advance(&mut restored, 7 * HZ);
     for pl in restored.view.players {
-        assert!(harbor::aboard(pl.body.pos, harbor::BERTH));
+        assert!(harbor::aboard(pl.body.pos, harbor::berth(restored.map.seed)));
         assert!((pl.body.y - harbor::DECK).abs() < 0.04);
     }
 }
@@ -196,7 +196,7 @@ fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
 fn v7_preserves_the_crew_and_clock_without_awarding_a_second_victory() {
     let mut game = Expedition::fixture_at_clock(991, NIGHT + HZ);
     for i in 0..MAX {
-        place(&mut game, i, START + p(i as f32 * 0.7, 0.));
+        place(&mut game, i, inlet::site(991).landing + p(i as f32 * 0.7, 0.));
     }
     game.leave(3);
     game.version = 7;
@@ -235,7 +235,7 @@ fn v8_only_moves_a_blocked_body_and_reacquires_its_floor_nearby() {
         map.blocks.retain(|b| b.center != lot.center);
         let mut game = Expedition::from_layout(map, rules);
         place(&mut game, 0, lot.center);
-        place(&mut game, 1, START);
+        place(&mut game, 1, inlet::site(seed).landing);
         game.leave(0);
         // A second traveller occupied the same spot after the first left.
         place(&mut game, 2, lot.center);
@@ -247,7 +247,7 @@ fn v8_only_moves_a_blocked_body_and_reacquires_its_floor_nearby() {
         assert_eq!(restored.hash(), Expedition::restore(&bytes).unwrap().hash());
         assert!(moved.dist(lot.center) < 6. && !lot.contains(moved, 0.30));
         assert!(moved.dist(restored.view.players[2].body.pos) >= 0.62);
-        assert_eq!(restored.view.players[1].body.pos, START);
+        assert_eq!(restored.view.players[1].body.pos, inlet::site(seed).landing);
         restored.join(0);
         restored.join(2);
         advance(&mut restored, HZ);
@@ -264,10 +264,10 @@ fn v8_stowing_still_requires_contact_and_a_secured_cargo_stays_fixed() {
     game.join(1);
     game.leave(1);
     advance(&mut game, 10 * HZ);
-    let edge = harbor::BERTH + p(2.65, 2.07);
-    let seat = harbor::cradle(game.view.tick);
+    let edge = harbor::berth(29) + p(2.65, 2.07);
+    let seat = harbor::cradle(game.map.seed, game.view.tick);
     game.bodies.recover_cargo(edge);
-    place(&mut game, 0, harbor::BERTH + p(1.44, 2.07));
+    place(&mut game, 0, harbor::berth(29) + p(1.44, 2.07));
     advance(&mut game, 4 * HZ);
     use_at(&mut game, 0, edge);
     assert_eq!(game.view.cargo.grip, harbor::Grip::Player(0));

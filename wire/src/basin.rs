@@ -167,23 +167,31 @@ mod tests {
     fn the_exterior_has_no_procedural_fallback_or_open_seam() {
         use crate::{country::SEABED, harbor, p, region, terrain};
         for seed in 0..PAGES as u64 {
-            for (south, north) in region::SITES {
+            let site = crate::inlet::site(seed);
+            let half = crate::inlet::HALF;
+            for (sw, ne) in [
+                (site.origin - half, site.origin + half),
+                (
+                    p(-terrain::BANK, region::WALL_START),
+                    p(terrain::BANK, terrain::NORTH),
+                ),
+            ] {
                 let check = |x, z| {
                     let coarse =
                         terrain::interpolate(x, z, STEP, |a, b| region::sample(seed, a, b));
                     assert!(
-                        (coarse - terrain::ground(x, z)).abs() < 1e-5,
+                        (coarse - region::height(seed, x, z)).abs() < 1e-5,
                         "{seed} ({x}, {z})"
                     );
                 };
-                for i in 0..=((north - south) / terrain::SPACING) as usize {
-                    for x in [-terrain::BANK, terrain::BANK] {
-                        check(x, south + i as f32 * terrain::SPACING);
+                for i in 0..=((ne.z - sw.z) / terrain::SPACING) as usize {
+                    for x in [sw.x, ne.x] {
+                        check(x, sw.z + i as f32 * terrain::SPACING);
                     }
                 }
-                for i in 0..=(2. * terrain::BANK / terrain::SPACING) as usize {
-                    for z in [south, north] {
-                        check(-terrain::BANK + i as f32 * terrain::SPACING, z);
+                for i in 0..=((ne.x - sw.x) / terrain::SPACING) as usize {
+                    for z in [sw.z, ne.z] {
+                        check(sw.x + i as f32 * terrain::SPACING, z);
                     }
                 }
             }
@@ -197,16 +205,16 @@ mod tests {
                 assert!(region::offshore(region::key(q)));
                 assert_eq!(region::sea_depth(seed, q), harbor::SEA - SEABED);
             }
-            assert!(!region::offshore(region::key(harbor::BERTH)));
-            assert!(region::sea_depth(seed, harbor::BERTH) >= 1.5);
-            assert_eq!(region::sea_depth(seed, crate::START), 0.);
+            assert!(!region::offshore(region::key(harbor::berth(seed))));
+            assert!(region::sea_depth(seed, harbor::berth(seed)) >= 1.5);
+            assert_eq!(region::sea_depth(seed, site.landing), 0.);
             // Fractional root positions, including both diagonals, the old
             // pack boundary, a shore and the far side of the yard. Stay clear
             // of the independently excavated pond in this source comparison.
             for q in [
-                p(-23.5, region::MILL_START - 2.75),
-                p(12.32, region::MILL_START + 0.65),
-                p(terrain::BANK + 0.33, -346.6),
+                site.origin + p(-23.5, -half.z - 2.75),
+                site.origin + p(12.32, -half.z + 0.65),
+                site.origin + p(half.x + 0.33, -11.6),
                 p(-191.95, -202.2),
                 p(-192.05, -202.2),
                 p(331.3, -215.6),

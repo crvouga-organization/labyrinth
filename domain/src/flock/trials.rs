@@ -12,21 +12,86 @@ fn advance(flock: &mut Flock, map: &Layout, v: &View) {
     flock.step(map, v, &[Resident::default(); RESIDENTS], [false; MAX]);
 }
 
-fn nearby(flock: &Flock, at: P) -> u32 {
+fn nearby(flock: &Flock, seed: u64, at: P) -> u32 {
     flock
         .birds
         .iter()
-        .filter(|b| !b.airborne && b.pos.dist(at) < 1.25 && b.y == ground(b.pos.x, b.pos.z))
+        .filter(|b| !b.airborne && b.pos.dist(at) < 1.25 && b.y == port::floor(seed, b.pos))
         .count() as u32
+}
+
+// A second delivery in the same court. A fixed offset could put the
+// test spill inside the counter or another building on a different page.
+fn delivery(map: &Layout) -> P {
+    let paths = lanes::streets(map.seed);
+    let at = market_lane(map.seed);
+    let out = (at - inlet::site(map.seed).market).yaw();
+    (0..32)
+        .find_map(|i| {
+            let turn = ((i + 1) / 2) as f32 * if i % 2 == 0 { 1. } else { -1. };
+            let dir = forward(out + turn * std::f32::consts::TAU / 32.);
+            let q = at + dir * 4.;
+            ((1..=8).all(|j| paths.clear(at + dir * (j as f32 * 0.5)))
+                && map.clear_at(at, q, 0., 0.15))
+            .then_some(q)
+        })
+        .expect("no free delivery frontage")
+}
+
+#[test]
+fn birds_leave_and_regain_dry_footing_across_the_inlets() {
+    for seed in 0..valley::PAGES as u64 {
+        let map = crate::layout(seed, crate::Rules::load());
+        let mut birds = Flock::new(seed);
+        let mut view = View::default();
+        let at = market_lane(seed);
+        view.players[0].online = true;
+        view.players[0].body.pos = at;
+        view.players[0].body.y = port::floor(seed, at);
+        let mut flew = [false; BIRDS];
+        let mut landed = [false; BIRDS];
+        for tick in 0..10 * HZ {
+            view.tick += 1;
+            let before = birds.birds();
+            birds.step(
+                &map,
+                &view,
+                &[Resident::default(); RESIDENTS],
+                [tick == 0; MAX],
+            );
+            view.players[0].online = false;
+            for (i, b) in birds.birds().iter().enumerate() {
+                assert!(
+                    !map.blocks.iter().any(|w| w.contains(b.pos, FOOTPRINT)),
+                    "seed {seed}, bird {i} hit a building at tick {tick}"
+                );
+                assert!(b.pos.dist(before[i].pos) <= 4. * DT);
+                assert!(b.y >= surface(seed, b.pos));
+                flew[i] |= b.airborne;
+                if !b.airborne {
+                    assert!(footing(seed, b.pos).is_some(), "wet landing on {seed}");
+                    landed[i] |= flew[i];
+                }
+            }
+        }
+        assert!(flew.iter().any(|&f| f));
+        assert_eq!(flew, landed, "unfinished flight on page {seed}");
+    }
 }
 
 #[test]
 fn unseen_grain_and_a_hidden_caller_cannot_change_a_search() {
     let mut map = crate::layout(7, crate::Rules::load());
-    let at = market_lane() + p(0., 3.5);
+    let yard = market_lane(map.seed);
+    let outward = (yard - inlet::site(map.seed).market).unit();
+    let at = yard + outward * 3.5;
     map.blocks.push(Block {
-        center: market_lane() + p(0., 2.),
-        half: p(12., 0.3),
+        center: yard + outward * 2.,
+        half: if outward.x.abs() > 0.5 {
+            p(0.3, 12.)
+        } else {
+            p(12., 0.3)
+        },
         top: 12.,
     });
     let mut v = View::default();
@@ -59,12 +124,12 @@ fn unseen_grain_and_a_hidden_caller_cannot_change_a_search() {
 #[test]
 fn a_call_interrupts_a_real_meal_and_the_alarm_survives_reload() {
     let map = crate::layout(7, crate::Rules::load());
-    let at = market_lane();
+    let at = market_lane(map.seed);
     let mut quiet = Flock::new(map.seed);
     quiet.spill(at, 6);
     let mut v = View::default();
     v.players[0].online = true;
-    v.players[0].body.pos = at + p(0., -3.);
+    v.players[0].body.pos = delivery(&map);
     for _ in 0..60 * HZ {
         advance(&mut quiet, &map, &v);
         if quiet.habits.iter().filter(|h| h.appetite.feeding).count() >= 2 {
@@ -90,8 +155,8 @@ fn a_call_interrupts_a_real_meal_and_the_alarm_survives_reload() {
             advance(flock, &map, &v);
         }
         if i < 5 * HZ {
-            visits[0] += nearby(&quiet, at);
-            visits[1] += nearby(&called, at);
+            visits[0] += nearby(&quiet, map.seed, at);
+            visits[1] += nearby(&called, map.seed, at);
         }
     }
     println!("Grounded bird-ticks within 1.25 m over 5 s, quiet/call {visits:?}");
@@ -111,11 +176,11 @@ fn a_worker_can_cover_one_spill_while_another_is_eaten() {
     let map = crate::layout(7, crate::Rules::load());
     let mut flock = Flock::new(map.seed);
     let mut people = [Resident::default(); RESIDENTS];
-    let at = market_lane();
+    let at = market_lane(map.seed);
     people[0].body.pos = at;
     people[0].body.alive = true;
     flock.spill(at, 10);
-    flock.spill(at + p(0., 4.), 1);
+    flock.spill(delivery(&map), 1);
     for _ in 0..90 * HZ {
         flock.step(&map, &View::default(), &people, [false; MAX]);
         for (bird, habit) in flock.birds.iter().zip(&flock.habits) {
@@ -131,14 +196,56 @@ fn a_worker_can_cover_one_spill_while_another_is_eaten() {
 }
 
 #[test]
+fn the_new_market_keeps_airborne_birds_and_the_unfinished_spill() {
+    let map = crate::layout(7, crate::Rules::load());
+    let mut flock = Flock::new(map.seed);
+    let shift = crate::village::market_shift(map.seed);
+    let old = market_lane(map.seed) - shift;
+    flock.spill(old, 3);
+    for (i, (b, h)) in flock.birds.iter_mut().zip(&mut flock.habits).enumerate() {
+        b.pos = b.pos - shift;
+        h.aim = h.aim - shift;
+        if i == 0 {
+            h.launch(b);
+        }
+    }
+    let mut saved = checkpoint(&flock);
+    saved.resurvey(&map);
+    assert_eq!(saved.grain_grams(), 3);
+    assert!(saved.birds[0].airborne);
+    assert_eq!(saved.habits[0].flight, flock.habits[0].flight);
+    for b in &saved.birds {
+        let y = footing(map.seed, b.pos).unwrap();
+        assert!(
+            b.y >= y
+                && !map
+                    .blocks
+                    .iter()
+                    .any(|wall| wall.contains(b.pos, FOOTPRINT))
+        );
+    }
+    let mut replay = checkpoint(&saved);
+    for _ in 0..90 * HZ {
+        for birds in [&mut saved, &mut replay] {
+            advance(birds, &map, &View::default());
+        }
+    }
+    assert!(saved.grain_grams() < 3);
+    assert_eq!(
+        serde_json::to_vec(&saved).unwrap(),
+        serde_json::to_vec(&replay).unwrap()
+    );
+}
+
+#[test]
 fn old_checkpoints_retain_flights_but_cannot_invent_grain() {
     let map = crate::layout(7, crate::Rules::load());
     let mut flock = Flock::new(map.seed);
     let mut v = View::default();
     v.players[0].online = true;
-    v.players[0].body.pos = market_lane();
+    v.players[0].body.pos = market_lane(map.seed);
     flock.step(&map, &v, &[Resident::default(); RESIDENTS], [true; MAX]);
-    flock.spill(market_lane(), 10);
+    flock.spill(market_lane(map.seed), 10);
     let old = serde_json::to_vec(&LegacyFlock::from(&flock)).unwrap();
     let mut restored: Flock = serde_json::from_slice::<LegacyFlock>(&old).unwrap().into();
     assert_eq!(
@@ -157,8 +264,8 @@ fn compare_deliveries(seed: u64) -> f32 {
     let map = crate::layout(seed, crate::Rules::load());
     let mut v = View::default();
     let mut blocked = Flock::new(seed);
-    let at = market_lane() + p(0., 4.);
-    blocked.spill(market_lane(), 1);
+    let at = delivery(&map);
+    blocked.spill(market_lane(seed), 1);
     for _ in 0..60 * HZ {
         advance(&mut blocked, &map, &v);
     }
@@ -174,7 +281,7 @@ fn compare_deliveries(seed: u64) -> f32 {
         for (total, flock) in visits.iter_mut().zip([&mut blocked, &mut supplied]) {
             let previous = flock.birds();
             advance(flock, &map, &v);
-            *total += nearby(flock, at);
+            *total += nearby(flock, map.seed, at);
             for (i, bird) in flock.birds.iter().enumerate() {
                 assert!(bird.pos.dist(previous[i].pos) < 4. * DT);
                 if !bird.airborne {
@@ -190,7 +297,7 @@ fn compare_deliveries(seed: u64) -> f32 {
                 }
                 if flock.habits[i].appetite.feeding {
                     assert!(!bird.airborne && bird.pos.dist(at) <= food::REACH);
-                    assert_eq!(bird.y, ground(bird.pos.x, bird.pos.z));
+                    assert_eq!(bird.y, port::floor(seed, bird.pos));
                     fed[i] = true;
                 }
             }
@@ -255,17 +362,17 @@ fn crowded_market_step_cost() {
     let mut people = [Resident::default(); RESIDENTS];
     for (i, person) in people.iter_mut().enumerate() {
         person.body.alive = true;
-        person.body.pos = market_lane() + forward(i as f32 * 2.4) * 1.35;
+        person.body.pos = market_lane(map.seed) + forward(i as f32 * 2.4) * 1.35;
         person.body.moving = true;
     }
     for (i, player) in v.players.iter_mut().enumerate() {
         player.online = true;
-        player.body.pos = market_lane() + forward(i as f32 * 1.57) * 2.;
+        player.body.pos = market_lane(map.seed) + forward(i as f32 * 1.57) * 2.;
         player.body.moving = true;
     }
     for i in 0..food::SITES {
         flock.spill(
-            market_lane() + p((i % 4) as f32 - 1.5, (i / 4) as f32 * 2. - 3.),
+            market_lane(map.seed) + p((i % 4) as f32 - 1.5, (i / 4) as f32 * 2. - 3.),
             50,
         );
     }

@@ -1,5 +1,35 @@
 use super::*;
 
+impl Flock {
+    /// Checkpoints from the fixed port retain each bird's identity, hunger,
+    /// reaction and flight. Only local addresses and support have changed.
+    pub fn resurvey(&mut self, map: &Layout) {
+        let shift = crate::village::market_shift(map.seed);
+        let district = lanes::streets(map.seed);
+        let mut occupied = Vec::with_capacity(BIRDS);
+        for (b, h) in self.birds.iter_mut().zip(&mut self.habits) {
+            let old = b.pos;
+            b.pos = crate::village::resettle(district, old + shift, &occupied, ROOM)
+                .expect("no free space in the market court");
+            occupied.push(b.pos);
+            // v4..10 did not retain old terrain samples. The old flight
+            // target and hop clock give a bounded clearance on the new bed.
+            let clearance = if b.airborne {
+                h.height.clamp(0.12, 3.)
+            } else if !h.appetite.feeding {
+                let u = h.wait.min(HOP) as f32 / HOP as f32;
+                0.36 * u * (1. - u)
+            } else {
+                0.
+            };
+            b.y = port::floor(map.seed, b.pos) + clearance;
+            h.aim = h.aim + shift;
+            h.fled_from = h.fled_from + shift;
+        }
+        self.grain.resurvey(district, shift);
+    }
+}
+
 /// Exact pre-spill bincode tail. No food inventory existed in this format.
 #[derive(Serialize, Deserialize)]
 pub struct LegacyFlock {

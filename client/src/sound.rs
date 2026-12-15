@@ -15,7 +15,9 @@ mod tests;
 mod wet;
 
 use wire::{
-    COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region, valley,
+    DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, harbor, p, region,
+    terrain::town,
+    valley::{self, lock, wicket},
 };
 
 const RATE: usize = 48_000;
@@ -74,7 +76,7 @@ impl Sound {
                 };
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
                     let pan = ears.at(npc.body.pos, 3.7);
-                    layer.observe(npc, pan);
+                    layer.observe(map, npc, pan);
                     if npc.job == wire::Job::Tend
                         && npc.body.pos.dist(wire::haven::site(map.seed).farm) < 1.
                     {
@@ -120,58 +122,83 @@ enum Surface {
 
 impl Surface {
     fn at(map: &Layout, pos: P) -> Self {
-        let P { x, z } = pos;
+        let seed = map.seed;
         let plate = pos - map.plate;
         if plate.x.abs().max(plate.z.abs()) < map.half_plate {
             return Self::Planks;
         }
-        let local = z + COUNTRY;
-        if (-40.9..-38.2).contains(&local) && x.abs() < 1.45 {
-            return Self::Planks;
+        let site = wire::inlet::site(seed);
+        for deck in [harbor::pier(seed), town::bridge(seed)] {
+            if deck.contains(pos, 0.) && region::height(seed, pos.x, pos.z) <= deck.top {
+                return Self::Planks;
+            }
         }
-        if pos.dist(wire::terrain::WELL) < 4.4 && x < 4.6 && (local + 54.).abs() < 3.5 {
+        if pos.dist(site.well) < wire::port::WELL_RADIUS + 2.8 || valley::grid::inside_yard(pos) {
             return Self::Stone;
         }
-        if x.abs() < 14. && (8. ..26.).contains(&z)
-            || valley::gates(map.seed).iter().any(|door| {
-                let (along, side) = door.offset(pos);
-                along.abs() <= 3. && side <= door.half_width
-            })
+        let works = lock::site(seed);
+        let rail = pos - works.plate;
+        if (rail.x.abs() <= lock::PAN && (-lock::RUN - lock::ROLL..=lock::PAN).contains(&rail.z))
+            || valley::gates(seed)
+                .iter()
+                .chain([&works.gate, &works.shortcut])
+                .any(|door| {
+                    let (along, side) = door.offset(pos);
+                    along.abs() <= 3. && side <= door.half_width
+                })
+            || wicket::sites(seed)
+                .iter()
+                .any(|w| w.center.dist(pos) < wicket::HALF + 0.35)
         {
             return Self::Stone;
         }
-        // The same packed soil that clears grass from a sill or furrow
-        // changes the footfall on the approach to the entrance.
-        if valley::passage_distance(map.seed, pos) < 1. || wire::haven::site(map.seed).field(pos) {
-            return Self::Earth;
+        if valley::works(seed, pos) {
+            return if valley::tread(seed, pos) < 1.35 {
+                Self::Stone
+            } else {
+                Self::Grass
+            };
         }
-        let earth = if z < region::MILL_END {
-            local >= -73. && wire::terrain::wear(map.seed, pos) >= 0.44
-        } else if z < valley::gates(map.seed)[0].center.z {
-            (x - wire::country::path(map.seed, z)).abs() < 1.4
-        } else if z < region::WALL_START {
-            if valley::works(map.seed, pos) {
-                return Self::Stone;
-            }
-            false
-        } else if z < 8. {
-            (x - wire::path_x(z)).abs() < 0.92
-        } else if z < 39. {
-            x.abs()
-                .min((x - map.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
-                < 1.42
-        } else {
-            z < 54. && x.abs() < 1.42
-        };
+        let earth = town::wear(seed, pos) >= 0.25
+            || wire::tracks::distance(seed, pos) < 1.4
+            || wire::haven::site(seed).field(pos);
         if earth { Self::Earth } else { Self::Grass }
     }
 }
 
-// Signed distance inside the last yards. A traveller can leave in any direction.
-fn village_depth(pos: P) -> f32 {
-    (17. - pos.x.abs())
-        .min(pos.z - wire::harbor::boat(0).z + 6.)
-        .min(region::MILL_END - pos.z)
+// The warm side of the score follows the occupied yards and the landing,
+// including the short crossing from the mooring. A lateral departure fades
+// the music exactly as a walk up the road does.
+fn village_depth(seed: u64, pos: P) -> f32 {
+    let site = wire::inlet::site(seed);
+    let shore = [
+        site.market,
+        site.well,
+        site.wheel,
+        site.bridge,
+        site.landing,
+    ]
+    .into_iter()
+    .map(|center| pos.dist(center))
+    .fold(f32::INFINITY, f32::min);
+    let start = harbor::boat(seed, 0);
+    let course = site.landing - start;
+    let u = ((pos - start).dot(course) / course.dot(course).max(0.001)).clamp(0., 1.);
+    let inlet = pos.dist(start + course * u);
+    let mut depth = (16. - shore).max(8. - inlet);
+    // Outlying yards belong to the settlement too. A nearby cottage
+    // shelters the player even when the market is beyond earshot.
+    if pos.z < wire::inlet::NORTH + 10. && depth < 10. {
+        let mut nearest = f32::INFINITY;
+        for home in town::plots(seed) {
+            let d = pos - home.center;
+            let x = (d.x.abs() - home.half.x).max(0.);
+            let z = (d.z.abs() - home.half.z).max(0.);
+            nearest = nearest.min(x * x + z * z);
+        }
+        depth = depth.max(10. - nearest.sqrt());
+    }
+    depth
 }
 
 #[derive(Clone, Copy)]
@@ -186,7 +213,7 @@ impl Surroundings {
     fn at(map: &Layout, pos: P) -> Self {
         let interior = valley::depth_at(map.seed, pos);
         Self {
-            village: village_depth(pos),
+            village: village_depth(map.seed, pos),
             interior,
             wall: (-interior).max(0.),
             gallery: pos.dist(p(0., GATE)) < 22. || pos.dist(map.prize) < 12.,
@@ -214,12 +241,17 @@ struct Ears<'a> {
 }
 
 impl Ears<'_> {
-    fn village(&self, source: P, radius: f32) -> Stereo {
-        let level = (village_depth(self.pos) / 6.).clamp(0., 1.);
+    fn in_yards(&self, depth: f32, source: P, half: P, radius: f32) -> Stereo {
+        let level = (depth / 6.).clamp(0., 1.);
         if level == 0. {
             return Stereo::default();
         }
-        let Stereo(l, r) = self.at(source, radius);
+        // Trace to the near face of a solid source. Its own housing must
+        // not absorb the wheel splash or bell, but intervening walls can.
+        let q = self.pos - source;
+        let scale = (q.x.abs() / half.x).max(q.z.abs() / half.z).max(1.);
+        let near = source + q * (1. / scale);
+        let Stereo(l, r) = self.transmit(source, near, radius, 0.);
         Stereo(l * level, r * level)
     }
 
@@ -228,6 +260,10 @@ impl Ears<'_> {
     }
 
     fn elevated(&self, source: P, radius: f32, rise: f32) -> Stereo {
+        self.transmit(source, source, radius, rise)
+    }
+
+    fn transmit(&self, source: P, near: P, radius: f32, rise: f32) -> Stereo {
         let offset = source - self.pos;
         // Layout::clear samples every ten centimetres. Fade to silence before
         // the cutoff and never trace across unloaded countryside.
@@ -240,9 +276,9 @@ impl Ears<'_> {
         let range = distance / radius;
         let transmission = if self
             .map
-            .unobstructed(self.pos, source, self.gate, self.doors, 1.6)
-            && !valley::wicket::blocked(self.map.seed, self.pos, source, self.wickets)
-            && !valley::lock::blocked(self.map.seed, self.pos, source, &self.lock, 1.6)
+            .unobstructed(self.pos, near, self.gate, self.doors, 1.6)
+            && !valley::wicket::blocked(self.map.seed, self.pos, near, self.wickets)
+            && !valley::lock::blocked(self.map.seed, self.pos, near, &self.lock, 1.6)
         {
             1.
         } else {
@@ -293,7 +329,14 @@ impl Mixer {
         let catch = s.works.observe(&ears, view, prev);
         s.music.caught(catch);
         s.inlet.observe(&ears, view, prev);
-        s.water.target = ears.village(wire::WHEEL, 8.);
+        let port = wire::inlet::site(map.seed);
+        s.water.target = if here.village > 0. {
+            let wheel = wire::port::wheel(map.seed);
+            ears.in_yards(here.village, wheel.center, wheel.half, 8.)
+        } else {
+            Stereo::default()
+        };
+        s.wheel(map.seed, view.tick);
         // Each slab slips on the shared world clock, even if no one is
         // listening. Crossing a time boundary handles dropped packets.
         let second = u64::from(HZ);
@@ -344,7 +387,8 @@ impl Mixer {
             s.bell.strike();
         }
         if s.bell.active() {
-            s.bell.pan.target = ears.village(p(7.4, -75. - COUNTRY), 48.);
+            s.bell.pan.target =
+                ears.in_yards(here.village, port.market, wire::port::MARKET_HALF, 48.);
         }
 
         // The moving door shouldn't occlude its own timber or its end stops.
@@ -420,7 +464,7 @@ impl Mixer {
         // hauling the weight slows the cadence. Ignore revives and teleports.
         for (i, pl) in view.players.iter().enumerate() {
             let old = prev.players[i];
-            let drift = wire::harbor::deck_motion(old.body, prev.tick, view.tick);
+            let drift = wire::harbor::deck_motion(map.seed, old.body, prev.tick, view.tick);
             let distance = pl.body.pos.dist(old.body.pos + drift);
             if !pl.online
                 || !old.online
@@ -438,9 +482,7 @@ impl Mixer {
                 let step = &mut s.steps[i];
                 step.hit.strike();
                 step.left = !step.left;
-                step.surface = if wire::harbor::aboard(pl.body.pos, wire::harbor::boat(view.tick))
-                    || wire::harbor::PIER.contains(pl.body.pos, 0.)
-                {
+                step.surface = if harbor::aboard(pl.body.pos, harbor::boat(map.seed, view.tick)) {
                     Surface::Planks
                 } else {
                     Surface::at(map, pl.body.pos)

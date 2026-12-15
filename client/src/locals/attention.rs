@@ -142,7 +142,7 @@ mod tests {
         let mut workers = [Resident::default(); RESIDENTS];
         let mut map = Layout::default();
         let mut view = View::default();
-        let start = village(0., -8.);
+        let start = wire::terrain::town::stall(0);
         for i in 0..2 {
             let pos = start + p(0., i as f32 * 1.6);
             workers[i] = Resident {
@@ -151,7 +151,7 @@ mod tests {
                 body: Actor {
                     alive: true,
                     pos,
-                    y: ground(pos.x, pos.z),
+                    y: wire::port::floor(0, pos),
                     yaw: i as f32 * PI,
                     ..default()
                 },
@@ -196,8 +196,8 @@ mod tests {
         let mut map = Layout::default();
         let mut view = View::default();
         worker.body.alive = true;
-        worker.body.pos = village(0., -8.);
-        worker.body.y = ground(worker.body.pos.x, worker.body.pos.z);
+        worker.body.pos = wire::terrain::town::stall(0);
+        worker.body.y = wire::port::floor(0, worker.body.pos);
         let root = Transform::from_translation(at(worker.body.pos, worker.body.y));
         flock[2] = Bird {
             pos: worker.body.pos + p(1., 1.),

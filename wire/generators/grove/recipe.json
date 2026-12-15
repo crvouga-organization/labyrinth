@@ -1,8 +1,9 @@
 {
   "name": "grove", "version": 2, "format": "MILLg002", "limit": 2000000,
   "package": "wire", "example": "grove",
-  "requires": ["town","basin", "haven", "valley"],
+  "requires": ["inlet", "tracks", "town","basin", "haven", "valley"],
   "inputs": [
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs", "wire/src/terrain/*.rs",
     "wire/examples/grove.rs", "wire/generators/grove/*.rs", "wire/src/grove.rs",
     "wire/src/haven.rs", "wire/src/basin.rs",
     "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/region.rs", "wire/src/terrain.rs",

@@ -7,7 +7,7 @@ fn a_call_changes_a_nearby_workers_position_and_next_departure() {
     let site = streets.destination(lanes::MARKET);
     // Stand on the stall side so the interrupted worker has a free
     // backward step into the court. Wait for whoever actually unloads.
-    let lookout = site + (terrain::MARKET - site).unit() * 0.24;
+    let lookout = site + (inlet::site(7).market - site).unit() * 0.24;
     let mut scene = Expedition::fixture_at(7, 0, lookout, 0.31);
     scene.join(0);
     let mut unloading = None;

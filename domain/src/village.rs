@@ -12,6 +12,7 @@ mod walking;
 
 use intent::Scene;
 pub use legacy::{InlandVillage, LegacyVillage, VillageV9};
+pub(crate) use legacy::{market_shift, resettle};
 pub use provisions::Delivery;
 use provisions::{Load, Stores, Trade};
 
@@ -189,12 +190,12 @@ impl Village {
                 continue;
             }
             let watch = match goal {
-                WELL => terrain::WELL,
-                MARKET => terrain::MARKET,
+                WELL => inlet::site(map.seed).well,
+                MARKET => inlet::site(map.seed).market,
                 MILL => terrain::plots(map.seed)[terrain::MILL].center,
                 INN => terrain::plots(map.seed)[terrain::INN].center,
-                LIGHT => harbor::BEACON,
-                SHORE | QUAY => harbor::BERTH,
+                LIGHT => harbor::beacon(map.seed),
+                SHORE | QUAY => harbor::berth(map.seed),
                 SILL => valley::gates(map.seed)[0].center,
                 _ => at,
             };

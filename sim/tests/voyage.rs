@@ -86,13 +86,13 @@ fn voyage(seed: u64, num: usize) {
     );
     assert!(lifted && v.won && v.latched && !v.wipe);
     assert_eq!(v.cargo.grip, harbor::Grip::Secured);
-    assert!(v.cargo.item.pos.dist(harbor::cradle(v.tick)) < 0.14);
+    assert!(v.cargo.item.pos.dist(harbor::cradle(seed, v.tick)) < 0.14);
     assert_eq!(checkpoint.unwrap().hash(), w.hash());
     for (i, pl) in v.players.iter().enumerate() {
         assert_eq!(pl.trophy, i < num);
         if i < num {
             assert!(
-                reached[i] && harbor::aboard(pl.body.pos, harbor::BERTH) && walks[i].done(),
+                reached[i] && harbor::aboard(pl.body.pos, harbor::berth(seed)) && walks[i].done(),
                 "crew {i} did not complete the voyage"
             );
         }

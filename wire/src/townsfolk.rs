@@ -21,7 +21,7 @@ fn compact(r: Resident) -> Pose {
         [
             (b.pos.x * 50.).round() as i16,
             (b.y * 100.).round() as i16,
-            ((b.pos.z - VILLAGE_Z) * 50.).round() as i16,
+            ((b.pos.z - POSE_DATUM) * 50.).round() as i16,
         ],
         (b.yaw.rem_euclid(std::f32::consts::TAU) * 5000.).round() as i16,
         (r.phase.clamp(0., 1.) * 255.).round() as u8,
@@ -34,7 +34,7 @@ fn expand(i: usize, ([x, y, z], yaw, phase, flags, load_kg): Pose) -> Resident {
     Resident {
         id: i as u8,
         body: Actor {
-            pos: village(x as f32 * 0.02, z as f32 * 0.02),
+            pos: p(x as f32 * 0.02, POSE_DATUM + z as f32 * 0.02),
             y: y as f32 * 0.01,
             yaw: yaw as f32 / 5000.,
             moving: flags & 8 != 0,

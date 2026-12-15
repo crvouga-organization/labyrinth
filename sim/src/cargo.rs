@@ -61,8 +61,8 @@ impl Expedition {
                 return None;
             }
             if matches!(grip, Grip::Stowing(_)) {
-                let seat = harbor::cradle(v.tick);
-                return (harbor::aboard(a.pos, harbor::boat(v.tick)) && a.pos.dist(seat) < 1.78)
+                let seat = harbor::cradle(self.map.seed, v.tick);
+                return (harbor::aboard(a.pos, harbor::boat(self.map.seed, v.tick)) && a.pos.dist(seat) < 1.78)
                     .then_some((seat, harbor::DECK + harbor::LIP - 0.05));
             }
             let face = forward(a.yaw);

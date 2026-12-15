@@ -51,7 +51,13 @@ impl World {
                     .build(),
             )
         };
+        let shaft = wire::port::shaft(m.seed);
         for r in &m.blocks {
+            // Navigation reserves the span. Voyage installs its true round
+            // cross section, with space below for water and drifting cargo.
+            if r.center == shaft.center && r.half == shaft.half {
+                continue;
+            }
             block(
                 r.center.x,
                 (r.top - 64.) / 2.,
@@ -148,8 +154,8 @@ impl World {
         world
     }
     pub fn place(&mut self, id: usize, q: P, enabled: bool) {
-        let mut bottom = wire::region::height(self.land.seed, q.x, q.z);
-        if wire::harbor::aboard(q, self.deck_origin()) || wire::harbor::PIER.contains(q, 0.01) {
+        let mut bottom = wire::port::floor(self.land.seed, q);
+        if wire::harbor::aboard(q, self.deck_origin()) {
             bottom = wire::harbor::DECK;
         } else if wire::region::sea_depth(self.land.seed, q) > 0. {
             bottom = bottom.max(wire::harbor::SEA - 1.12);

@@ -213,16 +213,20 @@ impl Mind {
         } else if !pass(next) {
             // A grid corner can make the curve too wide. Reduce the
             // look-ahead and follow the local cell connection.
-            let cell = cell(here);
+            let cell = streets.grid.cell(here);
             let inner = cell
-                .map(|i| position(streets.next(i, self.goal as usize, 1)))
+                .map(|i| {
+                    streets
+                        .grid
+                        .position(streets.next(i, self.goal as usize, 1))
+                })
                 .unwrap_or(here);
             next = step((inner - here).unit() * travel);
             if !traverse(streets, scene.map, here, next) {
                 // At a step edge the certified crossing joins sample centres.
                 // An offset approach can exceed the tread height. Move along
                 // the lip toward the centre before trying to step off.
-                let align = cell.map(position).unwrap_or(here) - here;
+                let align = cell.map(|i| streets.grid.position(i)).unwrap_or(here) - here;
                 next = step(align.unit() * travel.min(align.len()));
                 if !traverse(streets, scene.map, here, next) {
                     next = here;

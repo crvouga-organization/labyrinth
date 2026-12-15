@@ -19,9 +19,20 @@ const ROOM: f32 = FOOTPRINT + 2. * HOP_SPEED * DT;
 
 // The market lane is familiar ground even after the last kernel is gone.
 // The stall itself is solid, so birds start on the road beside it.
-fn market_lane() -> P {
-    let z = terrain::MARKET.z;
-    p(lane(z + COUNTRY), z)
+fn market_lane(seed: u64) -> P {
+    lanes::streets(seed).destination(lanes::MARKET)
+}
+
+// Loose grain and toes share the supporting surface. The river bed under a
+// bridge is not a landing strip, and the open channel cannot hold a spill.
+fn footing(seed: u64, at: P) -> Option<f32> {
+    let y = port::floor(seed, at);
+    (y > harbor::SEA + 0.04 && inlet::water(seed, at).is_none_or(|level| y > level + 0.04))
+        .then_some(y)
+}
+
+fn surface(seed: u64, at: P) -> f32 {
+    port::floor(seed, at).max(inlet::water(seed, at).unwrap_or(harbor::SEA))
 }
 
 // Footsteps and voices impose the same clearance while choosing a landing
@@ -83,8 +94,20 @@ impl Street<'_> {
     }
 
     fn accessible(&self, here: P, at: P) -> bool {
+        let seed = self.map.seed;
+        let Some(level) = footing(seed, at) else {
+            return false;
+        };
+        let eye = port::floor(seed, here) + 0.15;
+        let samples = (here.dist(at) / 0.25).ceil() as usize;
         !self.map.blocks.iter().any(|b| b.contains(at, 0.))
             && self.map.clear_at(here, at, self.view.gate, 0.15)
+            // A ground bird also loses sight of grain behind a raised
+            // curb or crest. Sample halfway between the terrain vertices.
+            && (1..samples).all(|i| {
+                let u = i as f32 / samples as f32;
+                surface(seed, here + (at - here) * u) <= eye + (level + 0.03 - eye) * u
+            })
             && !self.disturbances().any(|(pos, radius, loud)| {
                 pos.dist(at) < radius
                     && (!loud || pos.dist(here) < radius)
@@ -145,7 +168,7 @@ impl Habit {
         bird.climb = 3.25;
     }
 
-    fn choose(&mut self, bird: &mut Bird, food: Option<P>, flock: P, daylight: bool) {
+    fn choose(&mut self, bird: &mut Bird, food: Option<P>, flock: P, daylight: bool, familiar: P) {
         if let Some(at) = food {
             self.aim = at;
             if self.appetite.feeding && bird.pos.dist(at) > 0.01 {
@@ -159,7 +182,7 @@ impl Habit {
             // Follow the current heading and nearby birds. Revisit familiar
             // ground as a search ranges farther from home.
             let turn = (self.draw(201) as f32 - 100.) * 0.012;
-            let course = forward(bird.yaw + turn) + flock + (market_lane() - bird.pos) * 0.19;
+            let course = forward(bird.yaw + turn) + flock + (familiar - bird.pos) * 0.19;
             self.aim = bird.pos + course.unit() * 4.;
             if self.appetite.hungry() {
                 self.searches = self.searches.saturating_sub(1);
@@ -181,16 +204,16 @@ impl Habit {
 impl Flock {
     pub fn new(seed: u64) -> Self {
         let mut habits = std::array::from_fn(|i| Habit::new(stream(seed, 831 + i as u64)));
+        let paths = lanes::streets(seed);
         let birds = std::array::from_fn(|i| {
             let h = &mut habits[i];
             h.wait = HOP + h.draw(48);
             let yaw = h.draw(628) as f32 * 0.01;
-            let offset = forward(i as f32 * 2.4) * (0.37 + i as f32 * 0.128);
-            let pos = market_lane() + offset;
+            let pos = paths.perch(i);
             h.aim = pos + forward(yaw);
             Bird {
                 pos,
-                y: ground(pos.x, pos.z),
+                y: port::floor(seed, pos),
                 yaw,
                 ..Bird::default()
             }
@@ -227,7 +250,7 @@ impl Flock {
             bird.sing = false;
             h.appetite.tick(bird.airborne);
             h.alarm = h.alarm.saturating_sub(1);
-            let clearance = bird.y - ground(bird.pos.x, bird.pos.z);
+            let clearance = bird.y - surface(map.seed, bird.pos);
             let mut danger = street.avoid(bird, clearance);
             let direct = danger.len() > 0.;
 
@@ -284,6 +307,11 @@ impl Flock {
                 }
                 h.alarm = (5 * HZ) as u16;
                 h.flight = h.flight.max(18);
+            } else if bird.airborne && h.flight == 0 && footing(map.seed, bird.pos).is_none() {
+                // Birds may cross the open channel but need dry ground for
+                // touchdown. Head back towards the familiar working yard.
+                h.aim = market_lane(map.seed);
+                h.flight = (HZ / 2) as u16;
             } else if bird.airborne && h.flight == 0 && clearance < 0.35 && landing_busy {
                 // A bird can arrive below a descending neighbour. Carry on
                 // past the occupied footprint before trying to settle again.
@@ -291,7 +319,7 @@ impl Flock {
                 h.flight = (HZ / 3) as u16;
             } else if !bird.airborne && h.wait == 0 {
                 let food = self.grain.forage(h, bird.pos, &street, &feeders);
-                h.choose(bird, food, flock, v.clock < DUSK);
+                h.choose(bird, food, flock, v.clock < DUSK, market_lane(map.seed));
             }
             let delta = h.aim - bird.pos;
             let mut steer = delta.unit() + separation * 2.6;
@@ -316,12 +344,13 @@ impl Flock {
                     &old,
                     i,
                 );
-                let floor = ground(bird.pos.x, bird.pos.z);
+                let floor = surface(map.seed, bird.pos);
                 let height = if h.flight > 0 { h.height } else { 0. };
                 let climb = ((floor + height - bird.y) * 4.).clamp(-2.65, 3.6);
                 bird.climb += (climb - bird.climb) * (11. * DT);
                 bird.y = (bird.y + bird.climb * DT).max(floor);
-                if h.flight == 0 && bird.y < floor + 0.045 {
+                if h.flight == 0 && bird.y < floor + 0.045 && footing(map.seed, bird.pos).is_some()
+                {
                     bird.airborne = false;
                     bird.y = floor;
                     bird.climb = 0.;
@@ -343,7 +372,7 @@ impl Flock {
                 } else {
                     h.wait.min(HOP) as f32 / HOP as f32
                 };
-                let y = ground(bird.pos.x, bird.pos.z) + 0.36 * u * (1. - u);
+                let y = port::floor(map.seed, bird.pos) + 0.36 * u * (1. - u);
                 bird.climb = (y - bird.y) / DT;
                 bird.y = y;
             }
@@ -376,7 +405,18 @@ fn move_bird(bird: &mut Bird, map: &Layout, velocity: P, old: &[Bird; BIRDS], i:
             && to.dist(b.pos) < ROOM
             && to.dist(b.pos) < bird.pos.dist(b.pos)
     });
-    if crowded || map.blocks.iter().any(|b| b.contains(to, FOOTPRINT)) {
+    // A ledge or a raised bridge deck cannot lift a bird vertically in
+    // a single step. Ground hops also need continuous, dry support.
+    let blocked = if bird.airborne {
+        surface(map.seed, to) > bird.y + 3.6 * DT
+    } else {
+        footing(map.seed, to).is_none_or(|y| (y - port::floor(map.seed, bird.pos)).abs() > 0.055)
+    };
+    if crowded
+        || blocked
+        || lanes::streets(map.seed).wooded(to)
+        || map.blocks.iter().any(|b| b.contains(to, FOOTPRINT))
+    {
         bird.speed = 0.;
     } else {
         bird.pos = to;
@@ -400,7 +440,8 @@ mod tests {
         let mut v = View::default();
         let mut people = [Resident::default(); RESIDENTS];
         v.players[0].online = true;
-        v.players[0].body.pos = terrain::WELL + p(-2.8, -3.8);
+        let yard = market_lane(map.seed);
+        v.players[0].body.pos = yard + (yard - inlet::site(map.seed).market).unit() * 2.8;
         let mut calls = [false; MAX];
         let mut quiet = Flock::new(map.seed);
         quiet.step(&map, &v, &people, calls);
@@ -448,7 +489,7 @@ mod tests {
                 let previous = flock.birds();
                 flock.step(&map, &v, &village.people(), [false; MAX]);
                 for (i, b) in flock.birds().iter().enumerate() {
-                    let clearance = b.y - ground(b.pos.x, b.pos.z);
+                    let clearance = b.y - surface(map.seed, b.pos);
                     assert!(
                         (0. ..4.5).contains(&clearance),
                         "bird {i} at tick {}: {b:?}",
@@ -457,7 +498,8 @@ mod tests {
                     assert!(b.yaw.is_finite() && b.climb.is_finite() && b.speed < 4.);
                     assert!(b.pos.dist(previous[i].pos) <= 4. * DT);
                     assert!(!map.blocks.iter().any(|wall| wall.contains(b.pos, 0.13)));
-                    assert!(b.pos.dist(terrain::WELL) < 20.);
+                    assert!(b.pos.dist(market_lane(map.seed)) < 20.);
+                    assert!(b.airborne || footing(map.seed, b.pos).is_some());
                     if !b.airborne && previous[i].airborne {
                         assert_eq!(clearance, 0.);
                         assert_eq!((b.speed, b.climb), (0., 0.));

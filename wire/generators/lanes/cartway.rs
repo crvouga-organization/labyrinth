@@ -7,6 +7,37 @@ use super::*;
 use wire::{grove, haven, region};
 const CLEARANCE: f32 = 0.85;
 
+#[test]
+fn all_fields_have_dry_working_space() {
+    let mut issues = Vec::new();
+    for seed in 0..valley::PAGES as u64 {
+        let farm = haven::site(seed).farm;
+        let y = port::floor(seed, farm);
+        let river = inlet::water(seed, farm);
+        let wet = haven::site(seed).wet(farm);
+        let (x, z) = region::key(farm);
+        let mut nearest = f32::INFINITY;
+        for i in x - 1..=x + 1 {
+            for j in z - 1..=z + 1 {
+                for tree in grove::trees(seed, (i, j)) {
+                    nearest = nearest.min(farm.dist(tree.pos) - tree.radius());
+                }
+            }
+        }
+        let solid = port::buildings(seed)
+            .iter()
+            .chain(valley::walls(seed))
+            .any(|b| b.contains(farm, CLEARANCE));
+        if y <= harbor::SEA + 0.35 || wet != 0. || river.is_some() || nearest < CLEARANCE || solid {
+            issues.push((seed, farm, y, river, wet, nearest, solid));
+        }
+    }
+    assert!(
+        issues.is_empty(),
+        "page, farm, level, river, pond, trunk clearance, wall {issues:?}"
+    );
+}
+
 fn edge_cost(a: P, b: P, ha: f32, hb: f32) -> Option<u32> {
     let run = a.dist(b);
     let rise = (ha - hb).abs();
@@ -42,8 +73,11 @@ pub(super) fn append(seed: u64, start: P, out: &mut Vec<u8>) {
         {
             continue;
         }
-        let y = region::height(seed, q.x, q.z);
-        if y > harbor::SEA + 0.35 && haven::site(seed).wet(q) == 0. {
+        let y = port::floor(seed, q);
+        if y > harbor::SEA + 0.35
+            && haven::site(seed).wet(q) == 0.
+            && (inlet::water(seed, q).is_none() || town::bridge(seed).contains(q, 0.))
+        {
             *cell = Some(y);
         }
     }
@@ -157,5 +191,4 @@ pub(super) fn append(seed: u64, start: P, out: &mut Vec<u8>) {
             out.extend(((v * 10.).round() as i16).to_le_bytes());
         }
     }
-    out.resize(PAGE, 0);
 }

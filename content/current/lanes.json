@@ -1,8 +1,8 @@
 {
-  "bytes": 4547272,
+  "bytes": 3811902,
   "domain": "lanes",
-  "format": "MILLd001",
-  "inputs": "ad185fe29cde3c2d0b3949c1868fb49943579d2010c5435db0589324348ae34f",
-  "sha256": "142527ba4a70c60a46100c5aa950ebc33c475591f63eef1ceef4b492990dd866",
-  "version": 1
+  "format": "MILLd002",
+  "inputs": "05f089abef522710f6523c4950d1f2e28856facd47d632cde47cb42f9224d2a1",
+  "sha256": "27b07fcd93d4493007c7d497f2d6118938ac4cd33d82963bb921f7c1fb945cbc",
+  "version": 2
 }

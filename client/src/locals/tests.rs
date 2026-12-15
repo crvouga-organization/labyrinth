@@ -69,7 +69,7 @@ fn a_reply_opens_the_lips_only_during_the_audible_vowel() {
     let rig = Rig::from_skin(id, &read().unwrap()[id]);
     let mut r = worker(id);
     r.body.moving = false;
-    r.body.pos = village(0., -8.);
+    r.body.pos = wire::terrain::town::stall(0);
     r.body.y = wire::port::floor(0, r.body.pos);
     let dt = 1. / HZ as f32;
     for job in [Job::Greet, Job::Startled] {
@@ -139,8 +139,8 @@ fn every_fitting_has_continuous_skin_and_valid_inverse_binds() {
 fn load_moves_the_pelvis_back_and_lowers_a_basket_without_moving_the_boots() {
     let rig = Rig::from_skin(1, &read().unwrap()[1]);
     let mut worker = worker(1);
-    worker.body.pos = village(-0.5, -11.);
-    worker.body.y = wire::region::height(7, worker.body.pos.x, worker.body.pos.z);
+    worker.body.pos = wire::terrain::town::stall(7);
+    worker.body.y = wire::port::floor(7, worker.body.pos);
     worker.body.moving = false;
     worker.job = Job::Tend;
     let pose = |kg| {
@@ -175,7 +175,7 @@ fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
         }
         baskets += 1;
         let mut worker = worker(i);
-        worker.body.pos = village(-0.5, -11.);
+        worker.body.pos = wire::terrain::town::stall(7);
         worker.body.y = wire::port::floor(7, worker.body.pos);
         let mut actor = ActorMotion::default();
         let mut last = Vec3::ZERO;
@@ -227,7 +227,7 @@ fn both_hands_follow_the_measured_relic_even_mid_greeting() {
     for i in [5, 8] {
         let rig = Rig::from_skin(i, &skins[i]);
         let mut worker = worker(i);
-        worker.body.pos = village(-0.5, -11.);
+        worker.body.pos = wire::terrain::town::stall(7);
         worker.body.y = wire::port::floor(7, worker.body.pos);
         worker.body.moving = false;
         worker.job = Job::Greet;
@@ -260,7 +260,7 @@ fn a_turning_carrier_reaches_around_the_actual_relic() {
     for i in [5, 8] {
         let rig = Rig::from_skin(i, &skins[i]);
         let mut worker = worker(i);
-        worker.body.pos = village(-0.5, -11.);
+        worker.body.pos = wire::terrain::town::stall(7);
         worker.body.y = wire::port::floor(7, worker.body.pos);
         // The simulated body can lag the torso during a turn or a step.
         for turn in -13..=13 {
@@ -294,7 +294,7 @@ fn a_greeting_or_a_scare_may_only_use_a_free_hand() {
         let rig = Rig::from_skin(i, skin);
         let mut r = worker(i);
         r.body.moving = false;
-        r.body.pos = village(-0.5, -11.);
+        r.body.pos = wire::terrain::town::stall(7);
         r.body.y = wire::port::floor(7, r.body.pos);
         for kg in [0., 1., 9.] {
             for job in [Job::Greet, Job::Startled] {
@@ -328,6 +328,21 @@ fn a_greeting_or_a_scare_may_only_use_a_free_hand() {
     }
 }
 
+// Walk the actual path out of the port. The freight lane can double back
+// on itself, so odometry follows the polyline rather than latitude.
+fn up_bank(seed: u64, mut metres: f32) -> (P, f32) {
+    let path = wire::terrain::town::route(seed);
+    for pair in path.windows(2) {
+        let direction = pair[1] - pair[0];
+        let run = direction.len();
+        if run > 0. && metres <= run {
+            return (pair[0] + direction * (metres / run), direction.yaw());
+        }
+        metres -= run;
+    }
+    panic!("bank walk overshot port {seed} by {metres} m");
+}
+
 #[test]
 fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
     let skins = read().unwrap();
@@ -343,10 +358,11 @@ fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
             let mut actor = ActorMotion::default();
             let mut last = [Vec3::ZERO; 2];
             let seed = 72841;
-            r.body.pos = p(wire::lane(-66.), -66. - COUNTRY);
+            let (start, heading) = up_bank(seed, 1.);
+            r.body.pos = start;
             for tick in 0..120 {
                 let t = tick as f32 / HZ as f32;
-                r.body.yaw = sign * (4.35 * t - 2.54).clamp(-2.54, 0.);
+                r.body.yaw = heading + sign * (4.35 * t - 2.54).clamp(-2.54, 0.);
                 let speed = ((t - 0.18) * 2.35)
                     .clamp(0., 1.39)
                     .min(((2.6 - t) * 3.5).max(0.));
@@ -405,11 +421,11 @@ fn steps_on_the_bank_hold_one_support_through_stop_and_turn() {
                 for frame in 0..hz * 7 {
                     let t = frame as f32 / hz as f32;
                     let walk = t.min(4.8);
-                    let z = -67.5 + walk * 1.32 - 0.35 * ((t - 4.8) * 2.).clamp(0., 1.);
-                    r.body.pos = p(wire::lane(z), z - COUNTRY);
+                    let distance = walk * 1.32 - 0.35 * ((t - 4.8) * 2.).clamp(0., 1.);
+                    let (q, heading) = up_bank(seed, distance);
+                    r.body.pos = q;
                     r.body.y = wire::port::floor(seed, r.body.pos);
-                    r.body.yaw = (p(wire::lane(z + 0.1), z + 0.1) - p(wire::lane(z), z)).yaw()
-                        + 2.17 * (t - 4.8).clamp(0., 1.);
+                    r.body.yaw = heading + 2.17 * (t - 4.8).clamp(0., 1.);
                     r.phase = (t * 1.12).fract();
                     r.job = if t < 4.8 { Job::Walk } else { Job::Startled };
                     r.body.moving = t < 4.8;

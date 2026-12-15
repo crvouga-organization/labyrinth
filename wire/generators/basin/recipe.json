@@ -5,10 +5,10 @@
   "limit": 26293736,
   "package": "wire",
   "example": "basin",
-  "requires":["town"],
+  "requires":["inlet","town"],
   "inputs": [
     "wire/generators/basin/compile.rs", "wire/generators/basin/flow.rs",
-    "wire/src/basin.rs", "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/terrain.rs",
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/terrain/*.rs", "wire/src/basin.rs", "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/terrain.rs",
     "wire/src/country.rs", "wire/src/region.rs","wire/src/region/*.rs", "wire/src/valley.rs", "wire/Cargo.toml"
   ]
 }

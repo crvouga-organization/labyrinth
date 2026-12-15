@@ -1,8 +1,8 @@
 {
-  "bytes": 398080,
+  "bytes": 385060,
   "domain": "grove",
   "format": "MILLg002",
-  "inputs": "9148cc7a4da788d52abf4a7dbcf92cf53d53be319aed1bb867a385d0184e2f9e",
-  "sha256": "31bc3b2bed2651e0940c5eb6bd852769f3dac259eeb75ae0a9d180eade6f343a",
+  "inputs": "cca9d3e1f5e0444fcb210a66358684205c23f9efd8b7ce6fa3ecc429116e2090",
+  "sha256": "aebd0e7d850571499b219aa0d8862428eff823807fe67ad06e74a15969d74ee6",
   "version": 2
 }

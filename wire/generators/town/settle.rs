@@ -1,57 +1,70 @@
-//! Household demand sets the size of a settlement. Each claimant competes
-//! for dry frontage near its work. An accepted path becomes a public right
-//! of way before the next plot is considered.
+//! Competing claims on finite land. Costs use the existing public walks,
+//! then the winning household must still get to work with its own walls up.
 use super::*;
 
 fn draw(seed: u64, tag: u64) -> f32 {
     (stream(seed, tag) >> 40) as f32 / 16_777_216.
 }
 
-fn mill() -> Lot {
-    // The wall against the wheel is the bearing. The race fixes its depth
-    // and the grist door opens east onto the crossing approach.
-    let half = p(2.65, 3.5);
-    let center = p(
-        WHEEL.x - 0.65,
-        MILL_RACE.center.z + MILL_RACE.half.z + half.z,
-    );
-    Lot {
-        block: Block {
-            center,
-            half,
-            top: 5.2,
-        },
-        door: center + p(half.x + 1., 0.),
+pub(super) fn boats(seed: u64) -> u16 {
+    4 + (stream(seed, 321) % 5) as u16
+}
+
+struct Work {
+    at: P,
+    prices: Vec<u32>,
+}
+
+impl Work {
+    fn new(land: &Land, streets: &Streets, at: P) -> Self {
+        Self {
+            at,
+            prices: streets.prices(land, at),
+        }
     }
+
+    // One cardinal half-metre costs at least 100. Express bids in equivalent
+    // metres on level ground, never crow-flight distance through a channel.
+    fn metres(&self, i: usize) -> f32 {
+        self.prices[i] as f32 * (SPACING / 100.)
+    }
+}
+
+struct Demand<'a> {
+    trade: Trade,
+    work: &'a Work,
+    trips: u16,
+    family: u64,
 }
 
 #[derive(Clone, Copy)]
 struct Claim {
-    lot: Lot,
+    block: Block,
+    door: P,
+    node: usize,
     earthwork: f32,
+    fertility: f32,
     key: u64,
 }
 
-fn propose(land: &Land, key: u64, inn: bool) -> Option<Claim> {
-    // Guests arriving with the catch need an entrance on the lower
-    // cartway. Survey that strip densely before allocating garden ground.
-    let door = if inn {
-        let z = START.z + (MARKET.z - START.z) * draw(key, 1);
-        point(node(p(lane(z + COUNTRY) + 11. * draw(key, 11) - 5.5, z)))
-    } else {
-        point((stream(key, 1) % CELLS as u64) as usize)
-    };
+impl Claim {
+    fn yard(self) -> Block {
+        rect(self.door, square(0.80))
+    }
+}
+
+fn propose(land: &Land, key: u64, inn: bool, reserves: &[Block]) -> Option<Claim> {
+    let i = (stream(key, 1) % CELLS as u64) as usize;
+    if !land.open[i] || land.grade[i] > 0.31 {
+        return None;
+    }
+    let door = land.point(i);
     let front = DIRECTIONS[(stream(key, 2) % 4) as usize];
     let (width, depth) = if inn {
-        (3.08 + 0.56 * draw(key, 3), 2.4 + 0.44 * draw(key, 4))
+        (3.0 + 0.63 * draw(key, 3), 2.4 + 0.44 * draw(key, 4))
     } else {
-        // Narrow frontages can share a short drying court. Keep both
-        // the door surround and the side bays inside the fitted shell.
-        let depth = draw(key, 4);
-        (
-            1.65 + 1.07 * draw(key, 3).powi(2),
-            1.73 + 0.64 * depth * depth,
-        )
+        let size = draw(key, 4);
+        (1.83 + 0.92 * draw(key, 3), 1.73 + 0.73 * size * size)
     };
     let center = door - front * (depth + 1.);
     let half = if front.x == 0. {
@@ -59,353 +72,343 @@ fn propose(land: &Land, key: u64, inn: bool) -> Option<Claim> {
     } else {
         p(depth, width)
     };
-    let mut block = rect(center, half);
-    if center.x.abs() + half.x > BANK - 1.15
-        || center.z - half.z < LANDING.z + 0.75
-        || center.z + half.z > region::MILL_END - 1.
-        || door.x.abs() > BANK - 1.
-        || door.z > region::MILL_END - 1.
-        || door.z < LANDING.z
-        || overlaps(block, rect(p(-0.4, WELL.z), p(5.35, 3.16)), 0.)
-        || civic().iter().any(|&b| overlaps(block, b, 1.12))
+    let block = rect(center, half);
+    if land.margin(door) < 2.
+        || land.margin(center - half) < 2.5
+        || land.margin(center + half) < 2.5
+        || reserves.iter().any(|&b| overlaps(block, b, 0.))
+        || land
+            .patch(door, square(0.80))
+            .any(|j| !land.open[j] || land.grade[j] > 0.34 || land.deck.contains(land.point(j), 0.))
     {
         return None;
     }
-    // Allow two porters to pass, even on a bend. The court and bridge
-    // are kept open by their actual footprints, independently of the road.
-    let lo = (center.z - half.z - region::MILL_START) / SPACING;
-    let hi = (center.z + half.z - region::MILL_START) / SPACING;
-    if (lo.floor() as usize..=hi.ceil() as usize)
-        .any(|r| (lane(point(r * WIDTH).z + COUNTRY) - center.x).abs() < half.x + 2.12)
-    {
+    let sill = land.level(door - front);
+    let step = (land.height[i] - sill).abs();
+    if step > 0.20 || (land.level(center) - sill).abs() > 0.48 {
         return None;
     }
-    if inn
-        && (door.dist(START) > 16.
-            || door.dist(STALL) > 16.
-            || (door.x - lane(door.z + COUNTRY)).abs() > 5.5)
-    {
-        return None;
-    }
-    let foundation = land.level(center);
-    let doorstep = land.level(door - front);
-    let step = (land.height[node(door)] - doorstep).abs();
-    if step > 0.23 || (foundation - land.height[node(door)]).abs() > 0.50 {
-        return None;
-    }
-    let mut low = foundation;
-    let mut high = foundation;
-    let mut wet = 0.;
-    // Round outwards for a conservative check between sampled corners.
-    for i in patch(center, half + p(0.25, 0.25)) {
-        let h = land.height[i];
-        if h < harbor::SEA + 0.55 || land.slope[i] > 0.57 {
+    let mut low = sill;
+    let mut high = sill;
+    let mut cost = 0.;
+    let mut fertility = 0.;
+    let mut samples = 0;
+    // Conservative envelope around the whole foundation, including the
+    // slope above and below it. Unstable, flood-prone land is left unbuilt.
+    for j in land.patch(center, half + square(0.35)) {
+        let h = land.height[j];
+        let soil = &land.soil[j];
+        if h < harbor::SEA + 0.55
+            || land.river[j].is_some()
+            || land.grade[j] > 0.52
+            || soil.flood > 0.84
+        {
             return None;
         }
         low = low.min(h);
         high = high.max(h);
-        wet += land.runoff[i];
+        cost += 1.25 * land.runoff[j] + soil.flood * 2.6 + soil.moisture * 0.48 + soil.cover * 0.31;
+        fertility += soil.fertility;
+        samples += 1;
     }
     let relief = high - low;
-    if relief > if inn { 2.1 } else { 1.72 } {
+    if relief > if inn { 2.12 } else { 1.68 } {
         return None;
     }
-    // Restricted floor space and a low, salt-exposed site both favour
-    // storing gear above the working floor.
-    let compact = ((18. - 4. * width * depth) / 6.).clamp(0., 1.);
-    let spray = (1. - (foundation - harbor::DECK) / 3.).clamp(0., 1.);
-    let loft = inn || draw(key, 5) < 0.20 + 0.50 * compact + 0.30 * spray;
-    let wall = if inn {
-        5.05
-    } else if loft {
-        4.09
-    } else {
-        3.05
-    };
-    block.top = foundation + wall + 0.66 * draw(key, 6);
-    let lot = Lot { block, door };
-    let yard = lot.yard();
-    if patch(door, yard.half).any(|i| !land.open[i] || land.slope[i] > 0.32) {
-        return None;
-    }
-    let drainage = wet * SPACING * SPACING / (4. * half.x * half.z);
-    let earthwork = relief + 2. * step + 1.35 * drainage;
+    // A narrow foundation following a contour disturbs less ground.
+    let area = 4. * half.x * half.z;
+    let earthwork = relief * (0.72 + area * 0.018) + 2. * step + cost / samples as f32;
     Some(Claim {
-        lot,
+        block,
+        door,
+        node: i,
         earthwork,
+        fertility: fertility / samples as f32,
         key,
     })
 }
 
-fn clear(claim: Claim, streets: &Streets, lots: &[Lot]) -> bool {
-    let b = claim.lot.block;
-    !lots.iter().any(|&other| {
-        overlaps(b, other.block, 1.14)
-            || claim.lot.door.dist(other.door) < 1.
-            || overlaps(b, other.yard(), 0.38)
-            || overlaps(claim.lot.yard(), other.block, 0.38)
-    }) && patch(b.center, b.half + p(PAD + SPACING, PAD + SPACING)).all(|i| streets.traffic[i] == 0)
+fn clear(c: Claim, lot: Lot) -> bool {
+    !overlaps(c.block, lot.block, 1.18)
+        && c.door.dist(lot.door) >= 1.15
+        && !overlaps(c.block, lot.yard(), 0.48)
+        && !overlaps(c.yard(), lot.block, 0.48)
 }
 
-#[derive(Clone, Copy)]
-struct Need {
-    work: P,
-    trips: u16,
-    homes: u16,
-}
-
-impl Need {
-    fn fishing(self, land: &Land) -> bool {
-        self.work == LANDING || self.work == land.beach
-    }
-}
-
-struct Settlement<'a> {
+// Water and market access matter to every family. Occupations additionally
+// value different floor areas, soils and passing trade.
+struct Town<'a> {
     land: &'a Land,
-    lots: Vec<Lot>,
     streets: Streets,
+    lots: Vec<Lot>,
+    well: &'a Work,
+    stall: &'a Work,
+    landing: &'a Work,
 }
 
-impl Settlement<'_> {
-    // Fit a working strip along the first frontage, one metre beyond
-    // the standing point. The path's protected margin keeps the full
-    // two-metre width clear of future walls.
-    fn apron(&self, lot: Lot, span: i32) -> Option<(P, P)> {
-        let at = point(node(lot.door + (lot.door - lot.block.center).unit()));
-        let front = at - lot.door;
-        let along = p(front.z, -front.x) * SPACING;
-        let end = along * span as f32;
-        let half = p(end.x.abs() + 1., end.z.abs() + 1.);
-        if at.x.abs() + half.x > BANK
-            || at.z - half.z < LANDING.z
-            || at.z + half.z > region::MILL_END
-            || patch(at, half).any(|i| {
-                !self.streets.open[i] || self.land.slope[i] > 0.32 || self.streets.traffic[i] > 0
-            })
-        {
-            return None;
-        }
-        Some((at, along))
-    }
-
-    // Different ground is on offer to each generation. The first crew
-    // to settle a bench establishes a common and an actual haul route.
-    fn found(&mut self, claims: &[Claim], need: Need, key: u64, haul: &[f32]) -> (P, Vec<usize>) {
-        // A handcart needs a short traverse. Allow an extra metre of
-        // working length per boat for nets and gear.
-        let boats = if need.fishing(self.land) {
-            need.homes / 2
-        } else {
-            0
+impl Town<'_> {
+    fn claim(&mut self, claims: &mut Vec<Claim>, need: Demand<'_>) -> bool {
+        let last = *self.lots.last().unwrap();
+        claims.retain(|&c| clear(c, last) && self.streets.clear(self.land, c.block));
+        let (space, shopfront) = match need.trade {
+            Trade::Inn => (34., 4.8),
+            Trade::Fish => (16., 0.88),
+            Trade::Market => (19., 3.15),
+            Trade::Garden => (14., 0.36),
+            Trade::Grain => (22., 1.55),
+            Trade::Mill => unreachable!(),
         };
-        let span = 2 + i32::from(boats);
-        let mut offers: Vec<_> = claims
-            .iter()
-            .filter_map(|c| {
-                let (at, along) = self.apron(c.lot, span)?;
-                let i = node(at);
-                // Passers-by favour shops. Growers value damp soil.
-                // Gear and grain are cheaper to keep on draining ground.
-                let site = if need.work == STALL {
-                    3. * self.streets.frontage[i]
-                } else if need.work == WELL_SIDE {
-                    -18. * self.land.runoff[i]
-                } else {
-                    7. * self.land.runoff[i]
-                };
-                let cost = haul[i] + site + 2. * c.earthwork;
-                Some((stream(key, c.key), cost, at, along, c.lot))
-            })
-            .collect();
-        offers.sort_unstable_by_key(|o| o.0);
-        offers.truncate(if boats > 0 { 4 * usize::from(boats) } else { 6 });
-        offers.sort_by(|a, b| a.1.total_cmp(&b.1));
-        for (_, _, at, along, lot) in offers {
-            if let Some(path) = self.streets.walk(self.land, at, need.work, Some(lot.block)) {
-                let traverse: Vec<_> = (-span..=span)
-                    .map(|j| node(at + along * j as f32))
-                    .collect();
-                self.streets.occupy(lot.block);
-                self.streets.use_path(&path, need.trips);
-                self.streets.use_path(&traverse, need.trips);
-                self.streets.connect(self.land, lot.door, at, need.trips);
-                self.lots.push(lot);
-                return (at, path);
-            }
-        }
-        // No spare bench. Use the existing public workplace.
-        (need.work, vec![])
-    }
-
-    fn site(
-        &mut self,
-        claims: &mut Vec<Claim>,
-        work: P,
-        trips: u16,
-        price: impl Fn(&Claim, &Self) -> f32,
-    ) -> bool {
-        claims.retain(|&c| clear(c, &self.streets, &self.lots));
+        let price = |c: &Claim| {
+            let i = c.node;
+            let space_cost = (4. * c.block.half.x * c.block.half.z - space).abs() * 0.10;
+            let goods = match need.trade {
+                Trade::Inn => 0.10 * self.landing.metres(i),
+                Trade::Garden => 1.95 * (1. - c.fertility),
+                Trade::Market => 0.043 * self.landing.metres(i),
+                _ => 0.,
+            };
+            0.152 * need.work.metres(i)
+                + 0.027 * self.well.metres(i)
+                + 0.023 * self.stall.metres(i)
+                + goods
+                + space_cost
+                + 0.99 * c.earthwork
+                - shopfront * self.streets.frontage[i]
+                + 1.6 * draw(need.family, c.key)
+        };
         while let Some((index, _)) = claims
             .iter()
             .enumerate()
-            .map(|(i, c)| (i, price(c, self)))
+            .filter(|(_, c)| need.work.prices[c.node] != u32::MAX)
+            .map(|(i, c)| (i, price(c)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
         {
-            let lot = claims.swap_remove(index).lot;
-            // Repeat the walk with this household's walls in place.
-            if let Some(path) = self
-                .streets
-                .walk(self.land, lot.door, work, Some(lot.block))
-            {
-                self.streets.occupy(lot.block);
-                self.streets.use_path(&path, trips);
-                self.lots.push(lot);
-                return true;
-            }
+            let c = claims.swap_remove(index);
+            let Some(path) =
+                self.streets
+                    .walk(self.land, c.door, need.work.at, Some(c.block), false)
+            else {
+                continue;
+            };
+            // Where nearby land has already filled, absorb demand in a loft.
+            let neighbours = self
+                .lots
+                .iter()
+                .filter(|b| b.block.center.dist(c.block.center) < 11.)
+                .count();
+            let loft = draw(c.key, 5) < 0.09 + 0.11 * neighbours as f32 + 0.025 * (space - 14.);
+            let wall = if need.trade == Trade::Inn {
+                5.05
+            } else if loft {
+                4.09
+            } else {
+                3.05
+            };
+            let block = Block {
+                top: wall + 0.66 * draw(c.key, 6),
+                ..c.block
+            };
+            self.streets.occupy(self.land, block);
+            self.streets.use_path(self.land, &path, need.trips, false);
+            let errand = match need.trade {
+                Trade::Inn => self.landing.at,
+                Trade::Garden | Trade::Market => self.well.at,
+                _ => {
+                    if draw(need.family, 77) < 0.5 {
+                        self.stall.at
+                    } else {
+                        self.well.at
+                    }
+                }
+            };
+            self.streets.connect(
+                self.land,
+                c.door,
+                errand,
+                if need.trade == Trade::Inn { 8 } else { 2 },
+            );
+            self.lots.push(Lot {
+                block,
+                door: c.door,
+                trade: need.trade,
+            });
+            return true;
         }
         false
     }
+}
 
-    fn neighbourhood(&mut self, claims: &mut Vec<Claim>, need: Need, group: u64) {
-        claims.retain(|&c| clear(c, &self.streets, &self.lots));
-        if claims.is_empty() {
-            return;
-        }
-        let first = self.lots.len();
-        // Survey once at the date of the claim. The final walk still
-        // checks all later walls and prices the paths in use by then.
-        let haul = self.streets.effort(self.land, need.work);
-        let (court, route) = self.found(claims, need, group, &haul);
-        let effort = self.streets.effort(self.land, court);
-        let frontage = if need.work == STALL { 0.6 } else { 0.07 };
-        let carry = if need.fishing(self.land) { 0.24 } else { 0.05 };
-        for j in self.lots.len() - first..usize::from(need.homes) {
-            let family = stream(group, j as u64);
-            let price = |c: &Claim, town: &Self| {
-                let at = c.lot.door;
-                let i = node(at);
-                let front = (at - c.lot.block.center).unit();
-                // Face the common or an earlier household on this terrace.
-                let share = |q: P| {
-                    let rise = (town.land.height[i] - town.land.height[node(q)]).abs();
-                    let turn = 1. - front.dot((q - at).unit());
-                    at.dist(q) + 3. * rise + 3. * turn
-                };
-                let local = town.lots[first..]
-                    .iter()
-                    .map(|l| share(l.door))
-                    .fold(share(court), f32::min);
-                0.14 * effort[i]
-                    + carry * haul[i]
-                    + 0.68 * local
-                    + frontage * town.streets.frontage[i]
-                    + 0.52 * c.earthwork
-                    + 3.2 * draw(family, c.key)
-            };
-            if !self.site(claims, court, need.trips, price) {
-                break;
-            }
-            self.streets.use_path(&route, need.trips);
+fn stands(land: &Land, cost: &[u32], object: Block, towards: P) -> P {
+    DIRECTIONS
+        .into_iter()
+        .map(|direction| {
+            let reach = direction.dot(object.half).abs() + 1.10;
+            land.point(land.node(object.center + direction * reach))
+        })
+        .filter(|&at| cost[land.node(at)] != u32::MAX)
+        .min_by(|&a, &b| {
+            let price = |q: P| q.dist(towards) + land.grade[land.node(q)] * 5.;
+            price(a).total_cmp(&price(b))
+        })
+        .expect("no accessible side of public site")
+}
+
+pub(super) fn grow(seed: u64, site: Site, fleet: u16) -> Plan {
+    let mut land = Land::survey(seed, site);
+    let mill = mill(site);
+    let mut streets = Streets::new(&land);
+    let access = streets.prices(&land, site.landing);
+    let civic = civic(site, land.deck);
+    let stall = stands(&land, &access, civic[1], site.well);
+    let well = stands(&land, &access, civic[0], stall);
+
+    // Let the first generation price journeys on the same unbroken ground.
+    // Fish land at the quay, grain arrives by land and sea, flour goes to
+    // market and every stall needs water. Only journeys that actually cross
+    // the river support a bridge. Later generations inherit their paths.
+    let founders = [
+        (site.landing, stall, 4 * fleet),
+        (site.exit, mill.door, 14),
+        (site.landing, mill.door, fleet),
+        (site.landing, site.exit, fleet),
+        (mill.door, stall, 11),
+        (stall, well, 17),
+    ]
+    .map(|(a, b, trips)| {
+        let path = streets
+            .walk(&land, a, b, None, false)
+            .unwrap_or_else(|| panic!("page {seed}, unreachable {a:?} to {b:?}"));
+        (path, trips)
+    });
+    for (path, trips) in founders {
+        streets.use_path(&land, &path, trips, false);
+    }
+    let route = streets.freight(&land, 10 + 2 * fleet);
+
+    let best = |score: &dyn Fn(usize, P) -> f32| {
+        (0..CELLS)
+            .filter(|&i| {
+                access[i] != u32::MAX
+                    && land.margin(land.point(i)) > 2.
+                    && !land.deck.contains(land.point(i), 2.)
+                    && land.grade[i] < 0.27
+            })
+            .map(|i| (score(i, land.point(i)), i))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap()
+            .1
+    };
+    let garden = land.point(best(&|i, q| {
+        let soil = &land.soil[i];
+        q.dist(well) * 0.081
+            + 3. * (1. - soil.fertility)
+            + 2. * soil.flood
+            + 2.2 * land.grade[i]
+            + 2. * streets.frontage[i]
+    }));
+    let shore = land.point(best(&|i, q| {
+        let d = q.dist(site.landing);
+        3. * (land.height[i] - harbor::SEA - 0.54).abs() + 0.16 * (d - 9.).abs() + land.grade[i]
+    }));
+    streets.connect(&land, shore, site.landing, fleet);
+    streets.connect(&land, garden, well, 5);
+    if land.margin(site.beacon) > 3.5 {
+        let light = land.point(best(&|_, q| q.dist(site.beacon)));
+        if light.dist(site.beacon) < 4.5 {
+            streets.connect(&land, light, site.landing, 4);
         }
     }
-}
 
-pub(super) fn grow(land: &Land, seed: u64) -> Plan {
-    let fleet = 4 + stream(seed, 321) as u16 % 4;
-    let skiffs = 1 + stream(seed, 322) as u16 % (fleet - 1);
-    with_fleet(land, seed, fleet, skiffs)
-}
-
-pub(super) fn with_fleet(land: &Land, seed: u64, fleet: u16, skiffs: u16) -> Plan {
-    assert!(skiffs > 0 && skiffs < fleet);
-    let mut town = Settlement {
-        land,
-        lots: vec![mill()],
-        streets: Streets::new(land),
-    };
-    town.streets
-        .public(land, town.lots[terrain::MILL], fleet, skiffs);
+    // Leave room to unload, pass a returning cart, draw water, and reach
+    // both ends of the bridge. The north strip hands over to the island tracks.
+    let mut reserves = vec![
+        rect(site.landing, p(3.20, 3.)),
+        rect(site.exit + p(0., 2.), p(1.80, 4.)),
+        rect(garden, square(1.50)),
+        rect(shore, square(1.10)),
+        rect(land.deck.center, land.deck.half + square(2.)),
+    ];
+    for b in civic {
+        reserves.push(rect(b.center, b.half + square(1.80)));
+    }
     let pool = |tag, count, inn| {
         (0..count)
-            .filter_map(|i| propose(land, stream(stream(seed, tag), i), inn))
+            .filter_map(|i| propose(&land, stream(stream(seed, tag), i), inn, &reserves))
+            .filter(|&c| clear(c, mill) && streets.clear(&land, c.block))
             .collect::<Vec<_>>()
     };
+    let mut inns = pool(121, 6000, true);
+    let mut claims = pool(243, 28000, false);
 
-    // Visiting crews on deeper boats favour lodgings near the quay.
-    // A large inshore fleet shifts custom uphill towards the market.
-    let board = (fleet - skiffs) as f32 / fleet as f32;
-    let inn_cost = |c: &Claim, town: &Settlement| {
-        let at = c.lot.door;
-        0.60 * (at.dist(START) * board + at.dist(STALL) * (1. - board))
-            + 0.87 * town.streets.frontage[node(at)]
-            + 0.62 * c.earthwork
-            + 3.6 * draw(stream(seed, 122), c.key)
+    let landing = Work::new(&land, &streets, site.landing);
+    let stall = Work::new(&land, &streets, stall);
+    let well = Work::new(&land, &streets, well);
+    let grind = Work::new(&land, &streets, mill.door);
+    let garden = Work::new(&land, &streets, garden);
+    let shore = Work::new(&land, &streets, shore);
+    let mut town = Town {
+        land: &land,
+        lots: vec![mill],
+        streets,
+        well: &well,
+        stall: &stall,
+        landing: &landing,
     };
     assert!(
-        town.site(&mut pool(121, 960, true), STALL, 12, inn_cost),
-        "no inn on page {seed}"
+        town.claim(
+            &mut inns,
+            Demand {
+                trade: Trade::Inn,
+                work: &stall,
+                trips: 12,
+                family: stream(seed, 122)
+            }
+        ),
+        "no suitable inn on page {seed}"
     );
-    town.streets
-        .connect(land, town.lots[terrain::INN].door, START, 8);
 
-    // Two households crew each boat. The larger landing trade has first
-    // claim. Later growth order is independent of plot and family draws.
-    let needs = [
-        Need {
-            work: LANDING,
-            trips: 6,
-            homes: 2 * (fleet - skiffs),
-        },
-        Need {
-            work: land.beach,
-            trips: 4,
-            homes: 2 * skiffs,
-        },
-        Need {
-            work: STALL,
-            trips: 7,
-            homes: 2 + fleet / 2,
-        },
-        Need {
-            work: INTAKE,
-            trips: 5,
-            homes: 3 + (stream(seed, 323) % 3) as u16,
-        },
-        Need {
-            work: WELL_SIDE,
-            trips: 3,
-            homes: 5 + (stream(seed, 324) % 3) as u16,
-        },
-    ];
-    let mut order: Vec<_> = (0..needs.len()).collect();
-    let earliest = if 2 * skiffs > fleet {
-        land.beach
-    } else {
-        LANDING
+    // Family identities and arrival order survive a change in fleet size.
+    let mut needs = Vec::new();
+    let mut add = |trade, work, trips, tag| {
+        needs.push(Demand {
+            trade,
+            work,
+            trips,
+            family: stream(seed, tag),
+        })
     };
-    order.sort_by_key(|&i| {
-        (
-            needs[i].work != earliest,
-            stream(stream(seed, 325), i as u64),
-        )
-    });
-    let mut claims = pool(243, 32_768, false);
-    for i in order {
-        town.neighbourhood(&mut claims, needs[i], stream(seed, 500 + i as u64));
+    for i in 0..u64::from(fleet) {
+        add(Trade::Fish, &landing, 6, 500 + i);
+        add(Trade::Fish, &shore, 4, 520 + i);
     }
-    // Household water runs and market days add foot traffic and shortcuts
-    // across the surviving open land after growth has stopped.
-    for (index, lot) in town.lots.iter().enumerate() {
-        let destination = if stream(seed, 821 + index as u64).is_multiple_of(3) {
-            STALL
-        } else {
-            WELL_SIDE
-        };
-        town.streets.connect(land, lot.door, destination, 2);
+    for i in 0..u64::from(2 + fleet / 2) {
+        add(Trade::Market, &stall, 7, 540 + i);
     }
-    let wear = town.streets.wear(land, &town.lots);
+    for i in 0..4 + stream(seed, 323) % 3 {
+        add(Trade::Grain, &grind, 5, 560 + i);
+    }
+    for i in 0..5 + stream(seed, 324) % 3 {
+        add(Trade::Garden, &garden, 3, 580 + i);
+    }
+    needs.sort_by_key(|d| stream(d.family, 325));
+    for need in needs {
+        if !town.claim(&mut claims, need) {
+            break;
+        }
+    }
+    let Town {
+        streets, mut lots, ..
+    } = town;
+    let wear = streets.wear(&land);
+    land.finish(&mut lots, &wear);
     Plan {
-        lots: town.lots,
+        land,
+        lots,
         wear,
+        stall: stall.at,
+        well: well.at,
+        route,
+        crossings: streets.crossings,
+        fleet,
     }
 }

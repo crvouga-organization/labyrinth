@@ -2,16 +2,16 @@ use super::*;
 
 pub(super) fn tower(b: &mut Paint) {
     // Limewash, painted courses of red oxide and an octagonal copper gallery.
-    let o = v(BEACON.x, LIGHT, BEACON.z);
+    let o = Y * LIGHT;
     let stone = 0x6c6d61;
     b.profile(
         o,
         &[
-            (-24., 2.33, stone),
-            (-20., 2.19, 0x9b8d77),
-            (-18.8, 2.04, IVORY),
-            (-18.5, 1.94, 0xd4ba94),
-            (-18.32, 1.82, IVORY),
+            (-LIGHT - 5., 2.2, stone),
+            (-LIGHT + 0.10, 2.13, 0x9b8d77),
+            (-LIGHT + 0.22, 2.04, IVORY),
+            (-LIGHT + 0.37, 1.94, 0xd4ba94),
+            (-LIGHT + 0.48, 1.82, IVORY),
             (-15., 1.74, RED),
             (-12.46, 1.65, IVORY),
             (-8., 1.54, RED),
@@ -64,7 +64,10 @@ pub(super) fn tower(b: &mut Paint) {
             0x286b68,
         );
         if i % 3 == 0 {
-            for (y, r) in [(-4.47, 1.45), (-10.33, 1.59), (-16.5, 1.76)] {
+            for (y, r) in [(-4.47, 1.45), (-10.33, 1.59), (-14.91, 1.74)] {
+                if i == 6 && y < -14. {
+                    continue;
+                }
                 let q = o + Y * y + u * r;
                 b.slab(q, w * 0.66, Y * 1.51, u * 0.12, 0xd8b890);
                 b.slab(q + u * 0.072, w * 0.445, Y * 1.31, u * 0.085, PITCH);
@@ -81,7 +84,7 @@ pub(super) fn tower(b: &mut Paint) {
     for y in [-1.42, -0.83] {
         ring(b, o + Y * y, X, Z, 1.97, 0.068, 24, PITCH);
     }
-    let door = o - Y * 19.48 - X * 2.05;
+    let door = Y * 1.23 - X * 1.83;
     b.block(door, v(0.3, 2.46, 1.46), PITCH);
     b.block(door - X * 0.165, v(0.11, 2.29, 1.24), BOTTLE);
     for k in [-1., 1.] {
@@ -95,15 +98,16 @@ pub(super) fn tower(b: &mut Paint) {
 }
 
 pub(super) fn quay(b: &mut Paint, d: &mut Dice) {
-    let q = v(PIER.center.x, PIER.top, PIER.center.z);
-    let length = 2. * PIER.half.z;
+    let q = Y * DECK;
+    let length = 2. * PIER_HALF.z;
+    b.surface(4);
     for i in 0..50 {
         let a = q + Z * (length * ((i as f32 + 0.5) / 50. - 0.5));
         let c = d.pick(&[0x89644e, 0x916b4d, 0x946e54, 0xa67e59, 0x735544]);
         b.block(
             a - Y * 0.058,
             v(
-                2. * PIER.half.x + d.between(-0.062, 0.073),
+                2. * PIER_HALF.x + d.between(-0.062, 0.073),
                 0.116,
                 length / 50. - 0.012,
             ),
@@ -126,6 +130,7 @@ pub(super) fn quay(b: &mut Paint, d: &mut Dice) {
             );
         }
     }
+    b.surface(0);
     for s in [-1., 1.] {
         let rib = q + X * (s * 1.18) - Y * 0.24;
         b.block(rib, v(0.24, 0.27, length), PITCH);

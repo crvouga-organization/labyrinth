@@ -1,7 +1,7 @@
 //! Audit the shared collision survey, then drive a real player to a forest
 //! interior. The grid and waypoints only exist in this test.
 use sim::{Expedition, Rules};
-use wire::{HZ, Input, Layout, Life, P, START, haven, p, region, valley};
+use wire::{HZ, Input, Layout, Life, P, inlet, haven, p, region, valley};
 
 // Two-metre terrain vertices, from the dry quay to the north headland. Leave
 // an impassable rim so a horizontal step cannot wrap to the next row.
@@ -69,7 +69,7 @@ fn survey(map: &Layout) -> Vec<P> {
 
     // Four neighbours follow actual triangle edges in the countryside.
     // Check the finer town mesh each half metre, including its bridge rails.
-    let home = nearest(START);
+    let home = nearest(inlet::site(seed).landing);
     let mut from = vec![usize::MAX; W * H];
     let mut queue = vec![home];
     from[home] = home;
@@ -158,7 +158,7 @@ fn connected_interiors_on_every_compiled_page() {
 
 #[test]
 fn walk_from_home_into_the_woods() {
-    let mut game = Expedition::fixture_at(7, 0, START, 0.31);
+    let mut game = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
     assert_eq!(game.map().seed, 7);
     game.join(0);
     let path = survey(game.map());

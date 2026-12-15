@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use wire::Block;
 use wire::region::{self, CELLS, SIZE, STEP, Tile};
 
+#[cfg(test)]
+mod tests;
+
 const TAG: u128 = 0x4c414e44u128 << 64;
 // A shutter in a recessed sill can descend into the bed. Keep all other
 // colliders, including the adjacent masonry, outside this group.
@@ -57,20 +60,29 @@ fn wall_sections_meet_at_the_tile_boundary_without_double_contacts() {
 pub(super) const LANDING_END: f32 = wire::RAMP_END + STEP;
 const RAMP: u128 = 0x52414d50;
 
+// Both surveys use the renderer’s p00-to-p11 diagonal. Reuse the
+// exact sample coordinates at shared tile and bank edges.
+fn survey(lo: P, hi: P, spacing: f32, height: impl Fn(P) -> f32) -> HeightField {
+    let span = hi - lo;
+    let data = nalgebra::DMatrix::from_fn(
+        (span.z / spacing) as usize + 1,
+        (span.x / spacing) as usize + 1,
+        |r, c| height(lo + p(c as f32 * spacing, r as f32 * spacing)),
+    );
+    let mut hills = HeightField::new(data, vector![span.x, 1., span.z]);
+    hills
+        .cells_statuses_mut()
+        .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
+    hills
+}
+
 pub(super) fn fine(shapes: &mut ColliderSet) {
     regrowth::prepare();
     let mut patch = |half_width: f32, south: f32, north: f32, spacing: f32, tag: u128| {
-        let width = half_width * 2.;
         let length = north - south;
-        let heights = nalgebra::DMatrix::from_fn(
-            (length / spacing) as usize + 1,
-            (width / spacing) as usize + 1,
-            |r, c| terrain::survey(c as f32 * spacing - half_width, r as f32 * spacing + south),
-        );
-        let mut hills = HeightField::new(heights, vector![width, 1., length]);
-        hills
-            .cells_statuses_mut()
-            .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
+        let mut hills = survey(p(-half_width, south), p(half_width, north), spacing, |q| {
+            terrain::source_survey(q.x, q.z)
+        });
         // The crest lies inside this continuous patch. Weld the internal
         // contacts to avoid a vertical impulse from the edge of the next face.
         if tag == RAMP {
@@ -84,12 +96,41 @@ pub(super) fn fine(shapes: &mut ColliderSet) {
                 .build(),
         );
     };
-    for (south, north) in region::SITES {
-        patch(terrain::BANK, south, north, terrain::SPACING, 0);
-    }
+    patch(
+        terrain::BANK,
+        region::WALL_START,
+        terrain::NORTH,
+        terrain::SPACING,
+        0,
+    );
     // Same survey as the walking motor, ending exactly at the flat slab.
-    // Occupy the old incline's single collider slot after the two sites.
+    // The town's separate fine survey follows moving bodies instead.
     patch(14., wire::RAMP_START, LANDING_END, STEP, RAMP);
+}
+
+/// Clip the finer survey to this active tile. The inlet centre and both
+/// half extents lie on the same 2 m vertices as the coarse land, including
+/// at partially occupied edge tiles. Each face has exactly one owner.
+fn inlet_patch(seed: u64, corner: P) -> Option<ColliderBuilder> {
+    use wire::{inlet, terrain::town};
+    let origin = inlet::site(seed).origin;
+    let lo = origin - inlet::HALF;
+    let hi = origin + inlet::HALF;
+    let x = lo.x.max(corner.x);
+    let z = lo.z.max(corner.z);
+    let width = hi.x.min(corner.x + SIZE) - x;
+    let length = hi.z.min(corner.z + SIZE) - z;
+    if width <= 0. || length <= 0. {
+        return None;
+    }
+    let field = survey(p(x, z), p(x + width, z + length), terrain::SPACING, |q| {
+        town::height(seed, q)
+    });
+    Some(
+        ColliderBuilder::new(SharedShape::new(field))
+            .collision_groups(InteractionGroups::new(GROUND, Group::ALL))
+            .translation(vector![x + width * 0.5, 0., z + length * 0.5]),
+    )
 }
 impl World {
     /// Align a planted stride to the next terrain triangle. Carrying an
@@ -107,7 +148,7 @@ impl World {
         let pos = body.translation();
         let here = p(pos.x, pos.z);
         let next = here + v * (1. / HZ as f32);
-        let floor = |q: P| region::height(self.land.seed, q.x, q.z);
+        let floor = |q: P| wire::port::floor(self.land.seed, q);
         let target = (floor(next) - floor(here)) * HZ as f32;
         // Test grade along the actual stride. A traversable contour can
         // cross a very steep hillside. Leave small corrections to gravity
@@ -198,9 +239,8 @@ impl World {
                 continue;
             }
             if q.x.abs() < terrain::BANK - 4.
-                && region::SITES
-                    .iter()
-                    .any(|&(lo, hi)| q.z > lo + 4. && q.z < hi - 4.)
+                && q.z > region::WALL_START + 4.
+                && q.z < terrain::NORTH - 4.
             {
                 continue;
             }
@@ -251,6 +291,7 @@ impl World {
             for c in 0..CELLS {
                 for r in 0..CELLS {
                     let inside = region::detailed(
+                        seed,
                         corner.x + (c as f32 + 0.5) * STEP,
                         corner.z + (r as f32 + 0.5) * STEP,
                     );
@@ -273,6 +314,9 @@ impl World {
                     .build(),
             );
             let mut handles = vec![handle];
+            if let Some(fine) = inlet_patch(seed, corner) {
+                handles.push(self.shapes.insert(fine.user_data(tag)));
+            }
             let solids: Vec<_> = region::trees(seed, cell)
                 .into_iter()
                 .map(|tree| {

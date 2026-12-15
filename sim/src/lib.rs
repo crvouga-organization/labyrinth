@@ -122,7 +122,7 @@ impl Expedition {
     pub fn join(&mut self, i: usize) {
         let pl = &mut self.view.players[i];
         if !self.occupied[i] {
-            pl.body.pos = harbor::seat(i, self.view.tick);
+            pl.body.pos = harbor::seat(self.map.seed, i, self.view.tick);
             pl.body.yaw = 0.125;
             pl.pitch = 0.008;
             self.occupied[i] = true;
@@ -247,7 +247,7 @@ impl Expedition {
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
-        if game.version < 10 {
+        if game.version < VERSION {
             game.rebuild_sites()?;
         }
         game.version = VERSION;
@@ -333,14 +333,14 @@ impl Expedition {
             if pl.online {
                 let old = pl.body;
                 pl.body = self.bodies.read(i, pl.body.yaw);
-                let drift = harbor::deck_motion(old, v.tick - 1, v.tick);
+                let drift = harbor::deck_motion(self.map.seed, old, v.tick - 1, v.tick);
                 if drift.len() > 0. {
                     pl.body.moving = pl.body.pos.dist(old.pos + drift) * HZ as f32 > 0.16;
                 }
             } else if self.occupied[i] && v.tick <= harbor::ARRIVAL {
                 // Keep the reserved place on the deck when a passenger loses
                 // connection during the approach. Swimmers stay in the water.
-                pl.body.pos = pl.body.pos + harbor::deck_motion(pl.body, v.tick - 1, v.tick);
+                pl.body.pos = pl.body.pos + harbor::deck_motion(self.map.seed, pl.body, v.tick - 1, v.tick);
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
@@ -415,7 +415,7 @@ mod migration_tests {
 
     #[test]
     fn both_v4_checkpoint_tails_resume_at_the_original_site() {
-        let mut game = Expedition::fixture_at(7, 0, START, 0.31);
+        let mut game = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
         game.join(0);
         game.version = 4;
         for _ in 0..95 {
@@ -456,8 +456,8 @@ mod migration_tests {
         old.view.gate = 1.;
         old.view.clock = 310;
         let mut migrated = Expedition::restore(&old.checkpoint()).unwrap();
-        assert_eq!(migrated.map.refuge, START);
-        assert_eq!(migrated.view.players[0].body.pos, village(0., 2.));
+        assert_eq!(migrated.map.refuge, inlet::site(7).landing);
+        assert!(migrated.view.players[0].body.pos.dist(migrated.map.refuge + p(0., 2.)) < 2.);
         migrated.step([None; MAX]);
         assert!(migrated.view.players[0].slots[1] && migrated.view.apple.is_none());
         assert!(!migrated.view.goat.alive && migrated.view.latched);
@@ -468,7 +468,7 @@ mod migration_tests {
     }
     #[test]
     fn restore_old_position_and_resume_a_live_greeting() {
-        let mut old = Expedition::fixture_at(7, 0, START, 0.31);
+        let mut old = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
         old.join(0);
         for seq in 1..9 {
             old.step([

@@ -1,67 +1,135 @@
-//! Routes grow with the village. Every new path must be kept open to the
-//! next household. Only the final footprint and tread samples survive.
+//! Weighted round trips over the measured floor. A path costs less once
+//! broken in, but sustained cross-traffic also makes a frontage more valuable.
 use super::*;
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(super) struct Streets {
-    pub open: Vec<bool>,
-    pub traffic: Vec<u16>,
+    open: Vec<bool>,
+    loaded: Vec<bool>,
+    traffic: Vec<u16>,
+    links: Vec<u8>,
+    reserve: Vec<f32>,
     pub frontage: Vec<f32>,
+    pub crossings: u32,
 }
 
 fn lower_bound(i: usize, j: usize) -> u32 {
     let x = (i % WIDTH).abs_diff(j % WIDTH) as u32;
     let z = (i / WIDTH).abs_diff(j / WIDTH) as u32;
-    10 * x.max(z) + 4 * x.min(z)
+    100 * x.max(z) + 41 * x.min(z)
 }
 
 impl Streets {
     pub fn new(land: &Land) -> Self {
-        Self {
+        let obstacles = civic(land.site, land.deck);
+        let loaded = (0..CELLS)
+            .map(|i| {
+                if !land.open[i] || land.grade[i] > ROAD_GRADE {
+                    return false;
+                }
+                let q = land.point(i);
+                land.margin(q) >= CARRY
+                    && !obstacles.iter().any(|b| b.contains(q, CARRY))
+                    && land::neighbors(i).all(|(j, _)| land.open[j])
+            })
+            .collect();
+        let mut streets = Self {
             open: land.open.clone(),
+            loaded,
             traffic: vec![0; CELLS],
-            frontage: vec![8.; CELLS],
+            links: vec![0; CELLS],
+            reserve: vec![0.; CELLS],
+            frontage: vec![0.; CELLS],
+            crossings: 0,
+        };
+        streets.occupy(land, mill(land.site).block);
+        streets
+    }
+
+    pub fn clear(&self, land: &Land, b: Block) -> bool {
+        land.patch(b.center, b.half + square(1.80))
+            .all(|i| self.reserve[i] == 0. || !b.contains(land.point(i), self.reserve[i]))
+    }
+
+    pub fn occupy(&mut self, land: &Land, b: Block) {
+        assert!(self.clear(land, b), "new claim across a lane");
+        for i in land.patch(b.center, b.half + square(CARRY)) {
+            if b.contains(land.point(i), PAD) {
+                self.open[i] = false;
+            }
+            self.loaded[i] = false;
         }
     }
 
-    pub fn occupy(&mut self, b: Block) {
-        for i in patch(b.center, b.half + p(PAD, PAD)) {
-            assert_eq!(self.traffic[i], 0, "new claim across a lane");
-            self.open[i] = false;
+    // With a goal, A* gives an actual walk. Without one this is the entire
+    // travel-price field from a workplace, including the price of a river detour.
+    fn search(
+        &self,
+        land: &Land,
+        start: usize,
+        goal: Option<usize>,
+        proposal: Option<Block>,
+        loaded: bool,
+    ) -> (Vec<u32>, Vec<usize>) {
+        let mask = if loaded { &self.loaded } else { &self.open };
+        let clear = |i: usize| mask[i] && !proposal.is_some_and(|r| r.contains(land.point(i), PAD));
+        let mut cost = vec![u32::MAX; CELLS];
+        let mut from = vec![start; CELLS];
+        if !clear(start) || goal.is_some_and(|i| !clear(i)) {
+            return (cost, from);
         }
-    }
-
-    fn pass(&mut self, i: usize, trips: u16) {
-        assert!(self.open[i], "blocked street at {:?}", point(i));
-        if self.traffic[i] == 0 {
-            let at = point(i);
-            for j in patch(at, p(8., 8.)) {
-                self.frontage[j] = self.frontage[j].min(point(j).dist(at));
+        let mut queue = BinaryHeap::new();
+        cost[start] = 0;
+        queue.push(Reverse((0, 0, start)));
+        while let Some(Reverse((_, g, i))) = queue.pop() {
+            if goal == Some(i) {
+                break;
+            }
+            if g > cost[i] {
+                continue;
+            }
+            for (j, diag) in land::neighbors(i) {
+                if !clear(j)
+                    || diag
+                        && (!clear(i / WIDTH * WIDTH + j % WIDTH)
+                            || !clear(j / WIDTH * WIDTH + i % WIDTH))
+                {
+                    continue;
+                }
+                let distance = if diag { 141 } else { 100 };
+                let grade = (land.floor[i] - land.floor[j]) / SPACING;
+                let incline = grade * grade * if diag { 0.5 } else { 1. };
+                let soil = &land.soil[j];
+                let rough = (0.68 + 0.29 * soil.cover + 0.34 * soil.flood + 0.21 * land.runoff[j])
+                    / (1. + self.traffic[j] as f32 * 0.14);
+                let effort = 1. + rough + (if loaded { 12. } else { 6. }) * incline;
+                let next = g + (distance as f32 * effort).round() as u32;
+                if next < cost[j] {
+                    cost[j] = next;
+                    from[j] = i;
+                    let h = goal.map_or(0, |end| lower_bound(j, end));
+                    queue.push(Reverse((next + h, next, j)));
+                }
             }
         }
-        self.traffic[i] += trips;
+        (cost, from)
     }
 
-    // Price a whole neighbourhood on the same walking graph used for
-    // its actual footpaths. Return equivalent metres of level packed lane.
-    pub fn effort(&self, land: &Land, origin: P) -> Vec<f32> {
-        self.search(land, node(origin), None, None)
-            .0
-            .into_iter()
-            .map(|v| {
-                if v == u32::MAX {
-                    f32::INFINITY
-                } else {
-                    v as f32 * SPACING / 10.
-                }
-            })
-            .collect()
+    pub fn prices(&self, land: &Land, at: P) -> Vec<u32> {
+        self.search(land, land.node(at), None, None, false).0
     }
 
-    pub fn walk(&self, land: &Land, a: P, b: P, proposal: Option<Block>) -> Option<Vec<usize>> {
-        let start = node(a);
-        let goal = node(b);
-        let (cost, from) = self.search(land, start, Some(goal), proposal);
+    pub fn walk(
+        &self,
+        land: &Land,
+        a: P,
+        b: P,
+        proposal: Option<Block>,
+        loaded: bool,
+    ) -> Option<Vec<usize>> {
+        let start = land.node(a);
+        let goal = land.node(b);
+        let (cost, from) = self.search(land, start, Some(goal), proposal, loaded);
         if cost[goal] == u32::MAX {
             return None;
         }
@@ -71,120 +139,110 @@ impl Streets {
             back = from[back];
             path.push(back);
         }
+        path.reverse();
         Some(path)
     }
 
-    // A* for an actual walk, Dijkstra for the survey. Charge for ascent,
-    // descent, runoff and unbroken ground. No cutting diagonal corners.
-    fn search(
-        &self,
-        land: &Land,
-        start: usize,
-        goal: Option<usize>,
-        proposal: Option<Block>,
-    ) -> (Vec<u32>, Vec<usize>) {
-        let clear = |i: usize| self.open[i] && !proposal.is_some_and(|r| r.contains(point(i), PAD));
-        let mut cost = vec![u32::MAX; CELLS];
-        let mut from = vec![start; CELLS];
-        if !clear(start) || goal.is_some_and(|end| !clear(end)) {
-            return (cost, from);
-        }
-        let mut queue = BinaryHeap::new();
-        cost[start] = 0;
-        queue.push(Reverse((0, 0, start)));
-        while let Some(Reverse((_, g, i))) = queue.pop() {
-            if Some(i) == goal {
-                break;
-            }
-            if g > cost[i] {
-                continue;
-            }
-            for (j, diagonal) in land::neighbors(i) {
-                if !clear(j)
-                    || diagonal
-                        && (!clear(i / WIDTH * WIDTH + j % WIDTH)
-                            || !clear(j / WIDTH * WIDTH + i % WIDTH))
-                {
-                    continue;
-                }
-                let distance = if diagonal { 14 } else { 10 };
-                let grade = (land.height[i] - land.height[j]) / SPACING;
-                let incline = grade * grade * if diagonal { 0.5 } else { 1. };
-                let rough = if self.traffic[j] == 0 { 0.7 } else { 0. };
-                let effort = 1. + rough + 6. * incline + 0.36 * land.runoff[j];
-                let next = g + (distance as f32 * effort).round() as u32;
-                if next < cost[j] {
-                    cost[j] = next;
-                    from[j] = i;
-                    queue.push(Reverse((
-                        next + goal.map_or(0, |end| lower_bound(j, end)),
-                        next,
-                        j,
-                    )));
-                }
+    pub fn use_path(&mut self, land: &Land, path: &[usize], trips: u16, freight: bool) {
+        let mut banks = [false; 2];
+        let span = land.deck.half.x.max(land.deck.half.z);
+        for edge in path.windows(2) {
+            for (i, j) in [(edge[0], edge[1]), (edge[1], edge[0])] {
+                let delta = j as isize - i as isize;
+                let bit = match delta.unsigned_abs() {
+                    1 => 0,
+                    WIDTH => 2,
+                    d if d == WIDTH - 1 => 4,
+                    _ => 6,
+                };
+                self.links[i] |= 1 << (bit + (delta < 0) as usize);
             }
         }
-        (cost, from)
-    }
-
-    pub fn use_path(&mut self, path: &[usize], trips: u16) {
         for &i in path {
-            self.pass(i, trips);
+            assert!(self.open[i]);
+            let q = land.point(i);
+            if land.deck.contains(q, 0.01) {
+                let d = (q - land.deck.center).dot(land.site.across);
+                if d.abs() >= span - SPACING {
+                    banks[(d > 0.) as usize] = true;
+                }
+            }
+            self.traffic[i] += trips;
+            let junction = self.links[i].count_ones() >= 3;
+            let load = self.traffic[i] as f32 / (self.traffic[i] as f32 + 11.);
+            let commerce = load * if junction { 1.40 } else { 1. };
+            self.reserve[i] = self.reserve[i].max(if freight { 1.80 } else { 1.12 + 0.38 * load });
+            for j in land.patch(q, square(4.)) {
+                let proximity = 1. - land.point(j).dist(q) / 4.;
+                self.frontage[j] = self.frontage[j].max(commerce * proximity);
+            }
+        }
+        if banks == [true, true] {
+            self.crossings += trips as u32;
         }
     }
 
     pub fn connect(&mut self, land: &Land, a: P, b: P, trips: u16) {
         let path = self
-            .walk(land, a, b, None)
+            .walk(land, a, b, None, false)
             .unwrap_or_else(|| panic!("unreachable {a:?} to {b:?}"));
-        self.use_path(&path, trips);
+        self.use_path(land, &path, trips, false);
     }
 
-    pub fn public(&mut self, land: &Land, mill: Lot, boats: u16, skiffs: u16) {
-        self.occupy(mill.block);
-        // Cartloads run from the pier mouth to the crossing, then on
-        // towards the inland fields. A shoulder is kept open on each side.
-        for j in node(LANDING) / WIDTH..ROWS {
-            let z = point(j * WIDTH).z;
-            let q = p(lane(z + COUNTRY), z);
-            let loads = if z < START.z { boats - skiffs } else { boats };
-            self.pass(node(q), 12 + 4 * loads);
+    /// A load going inland can follow earlier fish and flour traffic, or
+    /// leave it. No lane, bridge waypoint or privileged bend is prescribed.
+    pub fn freight(&mut self, land: &Land, trips: u16) -> Vec<P> {
+        let site = land.site;
+        let path = self
+            .walk(land, site.landing, site.exit, None, true)
+            .expect("no loaded walk between landing and inland track");
+        self.use_path(land, &path, trips, true);
+        // Remove half-metre stair steps only if the segment stays in the
+        // certified loaded corridor, within a footprint of the original path.
+        let mut route = vec![site.landing];
+        let mut start = 0;
+        while start + 1 < path.len() {
+            let a = *route.last().unwrap();
+            let mut end = (start + 5).min(path.len() - 1);
+            while end > start + 1 {
+                let b = land.point(path[end]);
+                let equal = |k: usize| a + (b - a) * (k as f32 / (end - start) as f32);
+                if (1..end - start).all(|k| equal(k).dist(land.point(path[start + k])) <= 0.30)
+                    && (1..12).all(|k| self.loaded[land.node(a + (b - a) * (k as f32 / 12.))])
+                {
+                    break;
+                }
+                end -= 1;
+            }
+            route.push(land.point(path[end]));
+            start = end;
         }
-        for (a, b, n) in [
-            (STALL, WELL_SIDE, 16),
-            (LIGHT_DOOR, LANDING, 5),
-            (land.beach, START, skiffs),
-            (land.west, land.beach, 3),
-            (mill.door, BRIDGE, 8),
-            (INTAKE, mill.door, 11),
-            (exit(), BRIDGE, 6),
-        ] {
-            self.connect(land, a, b, n);
-        }
+        *route.last_mut().unwrap() = site.exit;
+        route
     }
 
-    pub fn wear(&self, land: &Land, lots: &[Lot]) -> Vec<u8> {
+    pub fn wear(&self, land: &Land) -> Vec<u8> {
         let mut wear = vec![0; CELLS];
         for (i, &trips) in self.traffic.iter().enumerate() {
             if trips == 0 {
                 continue;
             }
-            let at = point(i);
-            // Shoulder-to-shoulder traffic broadens the tread. Boots also
-            // spread out around wet patches at the foot of a slope.
-            let load = trips as f32 / (trips as f32 + 9.);
-            let width = 0.81 + 1.13 * load + 0.14 * land.runoff[i];
-            for j in patch(at, p(width, width)) {
-                let d = (point(j).dist(at) / width).min(1.);
+            let q = land.point(i);
+            let load = trips as f32 / (trips as f32 + 10.);
+            let crossing = if self.links[i].count_ones() >= 3 {
+                0.29
+            } else {
+                0.
+            };
+            let width = 0.82 + 1.19 * load + 0.15 * land.runoff[i] + crossing;
+            for j in land.patch(q, square(width)) {
+                if !self.open[j] {
+                    continue;
+                }
+                let d = (land.point(j).dist(q) / width).min(1.);
                 let falloff = 1. - d * d * (3. - 2. * d);
-                let used = ((0.27 + 0.87 * load).min(1.) * falloff * 255.).round() as u8;
+                let used = ((0.26 + 0.91 * load).min(1.) * falloff * 255.).round() as u8;
                 wear[j] = wear[j].max(used);
-            }
-        }
-        for (i, value) in wear.iter_mut().enumerate() {
-            if *value > 0 && (!land.open[i] || lots.iter().any(|b| b.block.contains(point(i), 0.)))
-            {
-                *value = 0;
             }
         }
         wear

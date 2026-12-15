@@ -1,27 +1,25 @@
-//! Data crossing the authority boundary. Positive z goes toward the mill.
+//! Data crossing the authority boundary. Positive z is inland from the boat.
 pub mod basin;
 pub mod content;
 pub mod country;
 pub mod grove;
 pub mod harbor;
 pub mod haven;
+pub mod inlet;
 pub mod lanes;
 pub mod port;
 pub mod region;
 pub mod regrowth;
 pub mod terrain;
+pub mod tracks;
 pub mod valley;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
-pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 10;
-pub const COUNTRY: f32 = 288.;
-pub const VILLAGE_Z: f32 = -46. - COUNTRY;
-pub const START: P = p(-4., -69. - COUNTRY);
-pub const WHEEL: P = p(-5.6, VILLAGE_Z + 9.5);
-pub const fn village(x: f32, z: f32) -> P {
-    p(x, VILLAGE_Z + z)
-}
+pub use terrain::{ground, meadow_height, path_x};
+pub const VERSION: u32 = 11;
+/// Network quantization datum retained across old port relocations.
+/// Has no influence on placement or movement.
+const POSE_DATUM: f32 = -334.;
 pub const RESIDENTS: usize = lanes::HOUSEHOLDS;
 pub const BIRDS: usize = 7;
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
@@ -136,12 +134,6 @@ pub struct Block {
     pub half: P,
     pub top: f32,
 }
-// Stone basin under the wheel. Shared footprint keeps the planting clear of its lip.
-pub const MILL_RACE: Block = Block {
-    center: village(-5.615, 8.88),
-    half: p(2.005, 1.12),
-    top: 0.45,
-};
 impl Block {
     pub fn contains(&self, a: P, pad: f32) -> bool {
         let d = a - self.center;

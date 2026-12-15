@@ -4,7 +4,7 @@
 use lab_paint::Dice;
 use std::f32::consts::TAU;
 use wire::{
-    P, basin, country, grove, harbor, haven, p, region,
+    P, basin, grove, harbor, haven, p, region,
     regrowth::{self, FERN, Instance, ROCK, SHRUB, TREE},
     stream,
     valley::{self, grid},
@@ -12,8 +12,8 @@ use wire::{
 
 use lab_paint::bower;
 mod fit;
-use lab_paint::skerries;
 use fit::*;
+use lab_paint::skerries;
 
 const BOWER: &[u8] = include_bytes!("../../../content/current/bower.pack");
 const STONE: &[u8] = include_bytes!("../../../content/current/skerries.pack");

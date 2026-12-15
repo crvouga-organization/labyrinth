@@ -1,14 +1,19 @@
-//! Sample the same triangles as Rapier. D8 runoff approximates the cost
-//! of paving across a wet hollow, even where the tide cannot reach.
+//! A clipped refinement of the inlet. Surface water and watershed history
+//! remain upstream facts even where people subsequently compact the ground.
 use super::*;
 
 pub(super) struct Land {
+    pub grid: Grid,
+    pub site: Site,
+    pub natural: Vec<f32>,
     pub height: Vec<f32>,
-    pub slope: Vec<f32>,
+    pub river: Vec<Option<f32>>,
+    pub soil: Vec<inlet::Soil>,
     pub runoff: Vec<f32>,
+    pub deck: Block,
+    pub floor: Vec<f32>,
+    pub grade: Vec<f32>,
     pub open: Vec<bool>,
-    pub beach: P,
-    pub west: P,
 }
 
 pub(super) fn neighbors(i: usize) -> impl Iterator<Item = (usize, bool)> {
@@ -21,97 +26,270 @@ pub(super) fn neighbors(i: usize) -> impl Iterator<Item = (usize, bool)> {
     })
 }
 
+// D8 contributing area in square metres, within the fine rectangle only.
+// Inlet flood risk still accounts for runoff arriving from outside this patch.
 fn drainage(height: &[f32]) -> Vec<f32> {
     let mut order: Vec<_> = (0..CELLS).collect();
-    order.sort_by(|&a, &b| height[b].total_cmp(&height[a]));
+    order.sort_unstable_by(|&a, &b| height[b].total_cmp(&height[a]).then(a.cmp(&b)));
     let mut area = vec![SPACING * SPACING; CELLS];
     for i in order {
         let mut outlet = i;
         let mut best = 0.;
         for (j, diag) in neighbors(i) {
-            let grade = (height[i] - height[j])
+            let drop = (height[i] - height[j])
                 * if diag {
                     std::f32::consts::FRAC_1_SQRT_2
                 } else {
                     1.
                 };
-            if grade > best {
+            if drop > best {
                 outlet = j;
-                best = grade;
+                best = drop;
             }
         }
         if outlet != i {
             area[outlet] += area[i];
         }
     }
-    // A few square metres of contributing slope are ordinary garden soil.
-    // Larger flows are increasingly expensive to divert beneath a house.
     area.into_iter().map(|a| a / (a + 5.)).collect()
 }
 
-impl Land {
-    pub fn survey() -> Self {
-        let height: Vec<_> = (0..CELLS)
-            .map(|i| {
-                let q = point(i);
-                terrain::source_survey(q.x, q.z)
-            })
-            .collect();
-        let runoff = drainage(&height);
-        let mut slope = vec![0f32; CELLS];
-        for z in 0..ROWS - 1 {
-            for x in 0..WIDTH - 1 {
-                let a = z * WIDTH + x;
-                let b = a + WIDTH + 1;
-                for corner in [a + 1, a + WIDTH] {
-                    let u = height[corner] - height[a];
-                    let v = height[corner] - height[b];
-                    let grade = (u * u + v * v).sqrt() / SPACING;
-                    for i in [a, corner, b] {
-                        slope[i] = slope[i].max(grade);
-                    }
+fn slopes(floor: &[f32]) -> Vec<f32> {
+    let mut peak = vec![0f32; CELLS];
+    for z in 0..ROWS - 1 {
+        for x in 0..WIDTH - 1 {
+            let a = z * WIDTH + x;
+            let b = a + WIDTH + 1;
+            for corner in [a + 1, a + WIDTH] {
+                let u = floor[corner] - floor[a];
+                let v = floor[corner] - floor[b];
+                let grade = (u * u + v * v).sqrt() / SPACING;
+                for i in [a, corner, b] {
+                    peak[i] = peak[i].max(grade);
                 }
             }
         }
-        let obstacles = civic();
-        let open: Vec<_> = (0..CELLS)
-            .map(|i| {
-                let q = point(i);
-                let channel = q.x >= -3.85 && q.x.abs() > 1.25 && (q.z - BRIDGE.z).abs() < 2.1;
-                height[i] >= DRY
-                    && slope[i] <= GRADE
-                    && !channel
-                    && !obstacles.iter().any(|b| b.contains(q, PAD))
-            })
-            .collect();
-        // A public landing for small craft at the first dry shingle west
-        // of the working pier, a boat length clear of the mooring.
-        let beach = (0..ROWS)
-            .map(|j| {
-                p(
-                    LANDING.x - 2. * harbor::HALF.z,
-                    region::MILL_START + j as f32 * SPACING,
-                )
-            })
-            .find(|&q| open[node(q)])
-            .expect("west beach is inaccessible");
-        // Keep a one-metre-wide exit above the tide line even after the
-        // lower fishing yards have filled in behind the shingle.
-        let west = (1..ROWS - 1)
-            .map(|row| point(row * WIDTH))
-            .find(|&q| patch(q, p(1., 0.5)).all(|i| open[i] && slope[i] < 0.45))
-            .expect("no dry path around the western bank");
-        Self {
-            height,
-            slope,
-            runoff,
-            open,
-            beach,
-            west,
+    }
+    peak
+}
+
+impl Land {
+    pub fn point(&self, i: usize) -> P {
+        self.grid.point(i)
+    }
+
+    pub fn node(&self, q: P) -> usize {
+        assert!(self.grid.contains(q), "outside town {q:?}");
+        let d = (q - self.site.origin + HALF) * (1. / SPACING);
+        d.z.round() as usize * WIDTH + d.x.round() as usize
+    }
+
+    pub fn patch(&self, at: P, half: P) -> impl Iterator<Item = usize> + use<> {
+        let d = at - self.site.origin + HALF;
+        let lo = (d - half) * (1. / SPACING);
+        let hi = (d + half) * (1. / SPACING);
+        let xs = lo.x.ceil() as usize..((hi.x.floor() + 1.) as usize).min(WIDTH);
+        let zs = lo.z.ceil() as usize..((hi.z.floor() + 1.) as usize).min(ROWS);
+        zs.flat_map(move |row| xs.clone().map(move |x| row * WIDTH + x))
+    }
+
+    pub fn level(&self, q: P) -> f32 {
+        self.grid.sample(q, |i| self.height[i])
+    }
+
+    pub fn surface(&self, q: P) -> f32 {
+        let h = self.level(q);
+        if self.deck.contains(q, 0.) {
+            h.max(self.deck.top)
+        } else {
+            h
         }
     }
 
-    pub fn level(&self, at: P) -> f32 {
-        sample(at, |i| self.height[i])
+    pub fn margin(&self, q: P) -> f32 {
+        let d = q - self.site.origin;
+        (HALF.x - d.x.abs()).min(HALF.z - d.z.abs())
+    }
+
+    pub fn survey(seed: u64, site: Site) -> Self {
+        let grid = Grid(site.origin);
+        let cells = (0..CELLS).map(|i| grid.point(i));
+        let natural: Vec<_> = cells
+            .clone()
+            .map(|q| inlet::height(seed, q).expect("town outside inlet"))
+            .collect();
+        let runoff = drainage(&natural);
+        let mut land = Self {
+            grid,
+            site,
+            height: natural.clone(),
+            natural,
+            runoff,
+            river: cells.clone().map(|q| inlet::water(seed, q)).collect(),
+            soil: cells.map(|q| inlet::soil(seed, q)).collect(),
+            deck: Block::default(),
+            floor: vec![],
+            grade: vec![],
+            open: vec![],
+        };
+        land.deck = land.crossing();
+        land.approaches();
+        land.plinth(mill(site).block, mill(site).door);
+        for block in &civic(site, land.deck)[..2] {
+            land.plinth(*block, block.center);
+        }
+        land.evaluate();
+        land
+    }
+
+    // From the surveyed crossing, find the shortest economical level span
+    // with dry bearings on *both* sides. Price timber and abutment cut/fill.
+    fn crossing(&self) -> Block {
+        let s = self.site;
+        let side = p(-s.across.z, s.across.x);
+        let candidates = (6..=15).filter_map(|n| {
+            let span = n as f32 * SPACING;
+            let mut levels = Vec::new();
+            let mut stability = 0.;
+            for sign in [-1., 1.] {
+                let end = s.bridge + s.across * (sign * span);
+                for j in -3..=3 {
+                    let q = end + side * (j as f32 * SPACING);
+                    if self.margin(q) < 2.5 {
+                        return None;
+                    }
+                    let i = self.node(q);
+                    if self.river[i].is_some() || self.height[i] < DRY {
+                        return None;
+                    }
+                    levels.push(self.height[i]);
+                    // Price a metre of stable bearing, including the
+                    // upstream and downstream corners of the timber sill.
+                    let outer = self.level(q + s.across * sign);
+                    let inner = self.level(q - s.across * sign);
+                    stability += (outer - self.height[i]).abs()
+                        + 0.55 * (inner - self.height[i]).abs()
+                        + 0.18 * self.soil[i].flood;
+                }
+            }
+            let mut deck = bridge_block(s, span, levels.iter().sum::<f32>() / levels.len() as f32);
+            let water = self
+                .patch(s.bridge, deck.half)
+                .filter_map(|i| self.river[i])
+                .reduce(f32::max)?;
+            deck.top = deck.top.max(water + 0.44);
+            let excavation = levels.iter().map(|h| (h - deck.top).abs()).sum::<f32>();
+            let cost = span * 0.12 + (stability + excavation) / levels.len() as f32;
+            Some((cost, deck))
+        });
+        candidates
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .expect("no dry bank bearings")
+            .1
+    }
+
+    // Leave a flush joint. Outwards, only cut or fill where the existing
+    // slope exceeds a 1:5 approach. Keep all grading short of the study rim.
+    fn tie(&mut self, joint: Block) {
+        for i in self.patch(joint.center, joint.half + square(5.)) {
+            let q = self.point(i);
+            if self.river[i].is_some() || self.margin(q) <= 2. {
+                continue;
+            }
+            let d = q - joint.center;
+            let x = (d.x.abs() - joint.half.x).max(0.);
+            let z = (d.z.abs() - joint.half.z).max(0.);
+            let distance = (x * x + z * z).sqrt();
+            let limit = 0.20 * distance;
+            let target = self.height[i].clamp(joint.top - limit, joint.top + limit);
+            let weight = (5. - distance)
+                .clamp(0., 1.)
+                .min((self.margin(q) - 2.).clamp(0., 1.));
+            self.height[i] += weight * (target - self.height[i]);
+        }
+    }
+
+    fn approaches(&mut self) {
+        let deck = self.deck;
+        let along = self.site.across * deck.half.x.max(deck.half.z);
+        let bearing = if along.x == 0. {
+            p(2., 0.5)
+        } else {
+            p(0.5, 2.)
+        };
+        for sign in [-1., 1.] {
+            self.tie(Block {
+                center: deck.center + along * sign,
+                half: bearing,
+                top: deck.top,
+            });
+        }
+        for i in self.patch(deck.center, deck.half) {
+            if self.river[i].is_none() {
+                self.height[i] = self.height[i].min(deck.top);
+            }
+        }
+        self.tie(Block {
+            center: self.site.landing,
+            half: p(2., 0.5),
+            top: harbor::DECK,
+        });
+    }
+
+    // Dry stone courses absorb relief at the wall. Bench the interior
+    // towards the sill without bulldozing occupied paths at the perimeter.
+    fn plinth(&mut self, block: Block, door: P) {
+        let level = self.level(block.center) * 0.4 + self.level(door) * 0.6;
+        for i in self.patch(block.center, block.half) {
+            let q = self.point(i);
+            if self.river[i].is_some() || self.margin(q) <= 2. {
+                continue;
+            }
+            let d = q - block.center;
+            let inset = (block.half.x - d.x.abs()).min(block.half.z - d.z.abs());
+            let weight = (inset / 0.85).clamp(0., 1.);
+            self.height[i] += (level - self.height[i]) * weight;
+        }
+    }
+
+    fn evaluate(&mut self) {
+        let obstacles = civic(self.site, self.deck);
+        self.floor = (0..CELLS).map(|i| self.surface(self.point(i))).collect();
+        self.grade = slopes(&self.floor);
+        self.open = (0..CELLS)
+            .map(|i| {
+                let q = self.point(i);
+                self.floor[i] >= DRY
+                    && self.grade[i] <= GRADE
+                    && (self.river[i].is_none() || self.deck.contains(q, 0.))
+                    && !obstacles.iter().any(|b| b.contains(q, PAD))
+            })
+            .collect();
+    }
+
+    pub fn finish(&mut self, lots: &mut [Lot], wear: &[u8]) {
+        for lot in lots {
+            if lot.trade != Trade::Mill {
+                self.plinth(lot.block, lot.door);
+            }
+            lot.block.top += self.level(lot.block.center);
+        }
+        // Slight compaction of busy, moist ground. Never sink a bearing,
+        // narrow the dry beach, move a stream or disturb the two-metre joint.
+        for (i, &tread) in wear.iter().enumerate() {
+            if tread == 0 || self.river[i].is_some() {
+                continue;
+            }
+            let q = self.point(i);
+            if self.margin(q) <= 2.
+                || self.deck.contains(q, 1.)
+                || rect(self.site.landing, p(2.5, 1.)).contains(q, 0.01)
+            {
+                continue;
+            }
+            let depth = (0.013 + 0.019 * self.soil[i].moisture) * (tread as f32 / 255.);
+            self.height[i] -= depth.min((self.height[i] - DRY).max(0.));
+        }
+        self.evaluate();
     }
 }

@@ -323,9 +323,6 @@ fn page(seed: u64) -> Vec<u8> {
     ] {
         data.extend(word(v).to_le_bytes());
     }
-    for k in 0..SAMPLES {
-        data.extend(word(f.path(region::MILL_END + k as f32 * 2.)).to_le_bytes());
-    }
     for w in escapes {
         for v in [w.center.x, w.center.z, w.outward.x, w.outward.z, w.base] {
             data.extend(word(v).to_le_bytes());
