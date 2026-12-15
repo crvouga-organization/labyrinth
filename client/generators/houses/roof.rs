@@ -3,7 +3,7 @@
 use super::kit::Point;
 use super::{
     CHAR, CUT, House, IRON, OAK, PITCH, Roof, Trade,
-    kit::{PLATE, RADIUS as R},
+    kit::{PLATE, RADIUS as R, ROOF, WING},
     mesh::*,
     walls::{JOINT, LOW},
 };
@@ -76,6 +76,7 @@ pub fn build(b: &mut Mesh, h: House) {
     };
     let faces = [left, right, wing];
     for (i, &section) in faces[..if shed { 3 } else { 2 }].iter().enumerate() {
+        b.frame = if i == 2 { WING } else { ROOF };
         cover(
             b,
             h,
@@ -84,6 +85,7 @@ pub fn build(b: &mut Mesh, h: House) {
             i == 2,
         );
     }
+    b.frame = ROOF;
     for s in [-1., 1.] {
         let z = R * s;
         let n = scale(Z, s);
@@ -113,12 +115,14 @@ pub fn build(b: &mut Mesh, h: House) {
             );
         }
         if shed {
+            b.frame = WING;
             b.poly(
                 [[JOINT, LOW, z], [R, LOW, z], [JOINT, wing.top, z]],
                 [h.plaster, wash(h.plaster, 0.71), wash(h.plaster, 0.59)],
                 n,
                 LIME,
             );
+            b.frame = ROOF;
         }
         let y = if hip { left.y(HIP) } else { left.top };
         let z = s * (R + 0.043);
@@ -175,6 +179,7 @@ pub fn build(b: &mut Mesh, h: House) {
         }
     }
     if shed {
+        b.frame = WING;
         b.face(
             [
                 [JOINT, wing.top, -R],
@@ -186,6 +191,7 @@ pub fn build(b: &mut Mesh, h: House) {
             X,
             POST,
         );
+        b.frame = ROOF;
     }
     coping(b, h, left);
     if h.roof == Roof::Eaves && matches!(h.trade, Trade::Inn | Trade::Home | Trade::Fish) {
@@ -198,6 +204,7 @@ pub fn build(b: &mut Mesh, h: House) {
         stack(b, h, left);
     }
     b.turn = 0;
+    b.frame = 0;
 }
 
 fn cover(b: &mut Mesh, h: House, p: Pitch, key: u64, wing: bool) {

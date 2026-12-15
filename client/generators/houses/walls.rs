@@ -3,7 +3,7 @@
 //! happen in Fit, including the lowest load-bearing course and threshold.
 use super::{
     CHAR, CUT, House, OAK, PITCH, Roof, Trade, front,
-    kit::{BASE, FOOT, FRONT, JAMB, PLATE, RADIUS as R, RETURNS, TIE},
+    kit::{FOOT, FRONT, JAMB, PLATE, RADIUS as R, RETURNS, TIE},
     mesh::*,
     trade,
 };
@@ -81,6 +81,29 @@ pub fn build(b: &mut Mesh, h: House) {
 
         if turn == 1 && h.trade == Trade::Mill {
             b.panel(span, [TIE, eave], R, [PITCH, CHAR], POST);
+            // The shaft passes through these tarred boards. The wall tie
+            // stays behind them so the paddle rims can sweep past.
+            if !b.distant {
+                for i in 0..24 {
+                    let step = R / 12.;
+                    let left = -R + i as f32 * step;
+                    let c = wash(OAK, 0.82 + draw(seed, i) * 0.19);
+                    b.panel(
+                        [left + 0.006, left + step - 0.005],
+                        [SOLE, eave],
+                        R + 0.019,
+                        [mix(c, CHAR, 0.63), c],
+                        POST,
+                    );
+                }
+            }
+            b.trim(
+                [0., eave - 0.065, R + 0.025],
+                [2. * R, 0.13, 0.078],
+                PITCH,
+                WOOD,
+            );
+            continue;
         } else if turn == 0
             && matches!(
                 h.trade,
@@ -105,7 +128,6 @@ pub fn build(b: &mut Mesh, h: House) {
 }
 
 fn foundation(b: &mut Mesh, h: House, seed: u64) {
-    b.frame |= BASE;
     let front = b.turn == 0;
     let mortar = if h.damp { 0x514d47 } else { 0x62594c };
     let trim = R + 0.038;
@@ -282,7 +304,6 @@ fn foundation(b: &mut Mesh, h: House, seed: u64) {
             }
         }
     }
-    b.frame &= !BASE;
 }
 
 pub fn lime(b: &mut Mesh, h: House, span: [f32; 2], heights: [f32; 2]) {
@@ -334,7 +355,9 @@ pub fn lime(b: &mut Mesh, h: House, span: [f32; 2], heights: [f32; 2]) {
 }
 
 fn front_post(b: &mut Mesh, h: House, s: f32) {
-    let u = s * (R - 0.075);
+    // Project the face of the corner post clear of both the lime and
+    // the end boards of the overhanging loft.
+    let u = s * (R - 0.063);
     let eave = if h.roof == Roof::Shed && s > 0. {
         LOW
     } else {

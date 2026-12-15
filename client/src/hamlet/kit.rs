@@ -46,10 +46,12 @@ const COUNT: usize = TRADES.len() * STYLES * 2;
 // byte per face keeps the material, vertex count and fitting frame together.
 pub const TRIANGLE: u8 = 0x10;
 pub const FRONT: u8 = 0x20;
-pub const BASE: u8 = 0x40;
+pub const ROOF: u8 = 0x40;
+pub const WING: u8 = 0x60;
 pub const RETURNS: [u8; 3] = [0x80, 0xa0, 0xc0];
 pub const VERTEX: usize = 9;
 pub const MATERIAL: u8 = 0x0f;
+pub const MASONRY: u8 = 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Face {
@@ -110,9 +112,13 @@ impl<'a> Kit<'a> {
                 return Err("bad house triangle count");
             }
             for face in Faces(entry) {
+                let above_tie = matches!(face.control & 0xe0, ROOF | WING);
                 if !face.area_ok()
                     || face.points[..face.len()].iter().any(|&[x, y, z]| {
-                        x.abs() > 3.6 || z.abs() > 3.9 || !(FOOT..=7.9).contains(&y)
+                        x.abs() > 3.6
+                            || z.abs() > 3.9
+                            || !(FOOT..=7.9).contains(&y)
+                            || (above_tie && y < TIE)
                     })
                 {
                     return Err("invalid house geometry");
@@ -143,7 +149,7 @@ impl Iterator for Faces<'_> {
             colors: [0; 4],
         };
         let (points, rest) = rest.split_at(face.len() * VERTEX);
-        for (i, bytes) in points.chunks_exact(VERTEX).enumerate() {
+        for (i, bytes) in points.as_chunks::<VERTEX>().0.iter().enumerate() {
             let coord = |j| i16::from_le_bytes([bytes[j], bytes[j + 1]]) as f32 / 1000.;
             face.points[i] = [coord(0), coord(2), coord(4)];
             face.colors[i] = u32::from_be_bytes([0, bytes[6], bytes[7], bytes[8]]);
@@ -266,7 +272,7 @@ impl Fit {
                     for (slot, clearance) in
                         [width - u, depth + v, width + u].into_iter().enumerate()
                     {
-                        if clearance <= SPACING && clearance >= -0.66 {
+                        if (-0.66..=SPACING).contains(&clearance) {
                             bank[slot] = bank[slot].max(y - sill - 0.54);
                         }
                     }
@@ -321,7 +327,7 @@ impl Fit {
                 u * r / RADIUS
             }
         };
-        let (u, v) = if frame == FRONT || frame == (FRONT | BASE) {
+        let (u, v) = if frame == FRONT {
             let side = x.signum();
             let u = if x.abs() <= JAMB {
                 self.offset + x
@@ -332,6 +338,10 @@ impl Fit {
                 (self.offset + side * JAMB) * (1. - t) + side * self.width * t
             };
             (u, self.depth + (z - RADIUS))
+        } else if frame == ROOF || frame == WING {
+            // A pitch must be affine over its full run, overhang included.
+            // Otherwise a course can sink through the continuous deck.
+            (x * self.width / RADIUS, z * self.depth / RADIUS)
         } else {
             (fit(x, self.width), fit(z, self.depth))
         };
@@ -339,11 +349,13 @@ impl Fit {
         // Preserve the opening on shallow lots. Shorten the apron above the
         // door first. The top of the collision Block is the wall plate.
         let tie = TIE.min(self.height * 0.91);
-        let altitude = if y == FOOT {
+        let altitude = if frame == ROOF {
+            self.sill + self.height + (y - PLATE)
+        } else if y == FOOT {
             self.foot.min(self.sill - 1.95)
         } else if y <= TIE {
             self.sill + y * (tie / TIE)
-        } else if y < PLATE {
+        } else if y < PLATE || frame == WING {
             self.sill + tie + (self.height - tie) * (y - TIE) / (PLATE - TIE)
         } else {
             self.sill + self.height + (y - PLATE)
@@ -354,7 +366,7 @@ impl Fit {
     pub fn place(&self, mut face: Face) -> Option<Face> {
         let n = face.len();
         // Omit whole stone faces guaranteed below every terrain triangle.
-        if face.control & 0xc0 == BASE
+        if face.control & MATERIAL == MASONRY
             && face.points[..n]
                 .iter()
                 .all(|p| self.sill + p[1] < self.foot && p[1] != FOOT)
