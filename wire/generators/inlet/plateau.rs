@@ -1,8 +1,10 @@
-//! Choose the inland datum after the ship's bearing and the town are
-//! known. Only a whole-cell translation remains, so there is no second
-//! interpolation, earthmoving or change to crossing and wheel clearances.
+//! The permanent ground reservation is measured separately from the late
+//! port. Choose among intact uplands using only an integer grid translation.
+//! A successful entrance, wheel and crossing keep every original clearance.
 use super::*;
 use access::Walk;
+use exterior::Country;
+use reserve::{GAP, Reserve};
 
 #[derive(Default, Clone, Copy, Debug)]
 pub(super) struct Reach {
@@ -11,136 +13,87 @@ pub(super) struct Reach {
     pub area: usize,
     pub closest: f32,
     pub choices: usize,
+    pub bays: usize,
+    pub exterior: usize,
+    pub gap: f32,
+    pub gate: P,
+    pub plots: usize,
+    pub pond: bool,
 }
 
-fn bounds(lo: &mut P, hi: &mut P, q: P) {
-    lo.x = lo.x.min(q.x);
-    lo.z = lo.z.min(q.z);
-    hi.x = hi.x.max(q.x);
-    hi.z = hi.z.max(q.z);
-}
-
-pub(super) fn choose(land: &Land, walk: &Walk, s: Site) -> Option<(P, Reach)> {
-    let connected = walk.reach(s.exit, None);
-    let mut reach = Reach {
-        low: s.exit,
-        high: s.exit,
-        ..Default::default()
-    };
-    let mut lo = s.origin - HALF;
-    let mut hi = s.origin + HALF;
-    bounds(
-        &mut lo,
-        &mut hi,
-        navigation::berth(s.landing) - harbor::HALF - p(0., navigation::RUN),
-    );
-    // Prefix counts certify every vertex of the entire 56 x 94 m core,
-    // including its edge. Keep its floor clear of inundation.
-    let mut wet = vec![0u32; CELLS];
-    let mut nearest = vec![f32::INFINITY; CELLS];
-    for (i, c) in land.cells.iter().enumerate() {
-        if c.h > country::SEABED || c.stage != NO_RIVER {
-            bounds(&mut lo, &mut hi, point(i));
-        }
-        let flooded = c.h < SEA + 1. || (c.stage != NO_RIVER && elevation(c.stage) > c.h);
-        wet[i] = u32::from(flooded);
-        if i % WIDTH > 0 {
-            wet[i] += wet[i - 1];
-        }
-        if connected[i] {
-            bounds(&mut reach.low, &mut reach.high, point(i));
-            nearest[i] = 0.;
-            reach.area += (STEP * STEP) as usize;
-        }
-    }
-    for i in WIDTH..CELLS {
-        wet[i] += wet[i - WIDTH];
-    }
-    // Octile distance to an actual connected loaded route. This is a
-    // conservative upper bound on straight-line distance to the route.
-    for back in [false, true] {
-        for k in 0..CELLS {
-            let i = if back { CELLS - 1 - k } else { k };
-            if connected[i] {
-                continue;
-            }
-            for j in neighbors(i) {
-                if (j < i) == back {
-                    continue;
-                }
-                let step = if i / WIDTH == j / WIDTH || i % WIDTH == j % WIDTH {
-                    STEP
-                } else {
-                    STEP * std::f32::consts::SQRT_2
-                };
-                nearest[i] = nearest[i].min(nearest[j] + step);
-            }
-        }
-    }
+pub(super) fn choose(land: &Land, walk: &Walk, s: Site, uplands: &Reserve) -> Option<(P, Reach)> {
+    let mut candidates = vec![];
     let mut best = f32::NEG_INFINITY;
-    let mut found = None;
-    for i in 0..CELLS {
-        let q = point(i);
-        let c = land.cells[i];
-        if c.h < SEA + 4.
-            || nearest[i] > 148.
-            || q.x - lo.x > EAST - STEP
-            || hi.x - q.x > EAST - STEP
-            || q.z - lo.z > NORTH - STEP
-            || hi.z - q.z > NORTH - STEP
-            || land.grade(i) > 0.48
+    let mut result = None;
+    for site in &uplands.choices {
+        let exit = s.exit - site.at;
+        if (exit.x.abs() <= 236. && exit.z <= 122. && exit.z + 4. >= -174.)
+            || p(exit.x, exit.z + (-exit.z).clamp(0., 4.)).len() <= 200.
         {
             continue;
         }
-        let d = q - s.origin;
-        if d.x.abs() < HALF.x + 36. && d.z > -HALF.z - 64. && d.z < HALF.z + 46. {
+        let gap = site.gap(s.origin);
+        if gap < GAP {
             continue;
         }
-        let a = node(q - p(30., 40.));
-        let b = node(q + p(28., 56.));
-        if wet[a] + wet[b]
-            != wet[a / WIDTH * WIDTH + b % WIDTH] + wet[b / WIDTH * WIDTH + a % WIDTH]
-        {
-            continue;
-        }
-        reach.choices += 1;
-        let mut height = 0.;
-        let mut grade = 0.;
-        let mut margin = 0.;
-        for z in [-38., -16., 8., 32., 56.] {
-            for x in [-28., 0., 28.] {
-                let j = node(q + p(x, z));
-                height += land.cells[j].h - SEA;
-                grade += land.grade(j);
-            }
-        }
-        for z in [-80., 0., 80.] {
-            for x in [-64., 0., 64.] {
-                let r = q + p(x, z);
-                if inside(r) && access::dry(land, r, 1.5) {
-                    margin += 1.;
-                }
-            }
-        }
-        let distance = q.dist(s.landing);
-        let room = ease((distance - 142.) / 76.);
-        let score = height / 15. + 0.24 * (c.h - SEA) - 1.7 * grade + 1.25 * margin + 34. * room
-            - 0.055 * nearest[i]
-            - 0.8 * land.grade(i);
-        if score > best {
-            best = score;
-            found = Some(q);
-        }
+        // Keep the bow on +z. The older entrance benefits from a broad
+        // southern approach in this *local* frame, wherever it faces on
+        // the natural coast.
+        let d = site.at - s.exit;
+        let approach = d.z / d.len().max(1.);
+        let score = site.quality + 15. * approach + 0.04 * gap.min(150.) - 0.012 * d.len();
+        candidates.push((score, site, gap));
     }
-    let q = found?;
-    reach.low = reach.low - q;
-    reach.high = reach.high - q;
+    if candidates.is_empty() {
+        return None;
+    }
+    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let country = Country::measure(land, s);
+    let connected = walk.reach(s.exit, None);
+    for (score, site, gap) in candidates {
+        if score + 6. <= best {
+            break;
+        }
+        if !country.linked[node(site.gate)] {
+            continue;
+        }
+        let area = country.outside(site.at);
+        if area < 55000 {
+            continue;
+        }
+        let (plots, pond) = country.capacity(site.at);
+        if plots == 0 {
+            continue;
+        }
+        let score = score + if pond { 3. } else { 0. } + 3. * ease((area as f32 - 55000.) / 50000.);
+        if score <= best {
+            continue;
+        }
+        best = score;
+        result = Some((
+            site.at,
+            Reach {
+                low: country.low - site.at,
+                high: country.high - site.at,
+                area: country.area,
+                closest: 0.,
+                choices: uplands.choices.len(),
+                bays: site.bays,
+                gate: site.gate - site.at,
+                exterior: area,
+                gap,
+                plots,
+                pond,
+            },
+        ));
+    }
+    let (q, mut reach) = result?;
     reach.closest = connected
         .iter()
         .enumerate()
         .filter_map(|(i, &ok)| ok.then(|| point(i).dist(q)))
         .fold(f32::INFINITY, f32::min);
-    Some((q, reach))
+    (reach.closest <= 148.).then_some((q, reach))
 }
 
 pub(super) fn translate(land: &mut Land, plan: &mut choices::Plan, offset: P) {

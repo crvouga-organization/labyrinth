@@ -9,7 +9,7 @@ fn bytes(seed: u64, land: &Land, site: Site) -> Vec<u8> {
 #[test]
 fn compact_and_exact_at_the_waterline() {
     assert!(PAGE * PAGES + 40 < 80_000_000);
-    assert!(PAGE * 64 + 40 < 80_000_000);
+    assert!(PAGE * 38 + 40 < 80_000_000);
     assert_eq!(elevation(code(country::SEABED)), country::SEABED);
     assert_eq!(elevation(code(SEA)), SEA);
     for h in [SEA + 1.1325, 0., 7.4486, 43.776, 87.5] {

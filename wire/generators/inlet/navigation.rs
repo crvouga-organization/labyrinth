@@ -270,9 +270,11 @@ pub(super) fn harbors(survey: &Survey) -> Coast {
                 // An outlying port leaves open country between the
                 // waterfront and the interior uplands. This is a soft
                 // preference in all directions, never a coordinate gate.
-                let country = ease((at.len() - 155.) / 82.);
+                let country = ease((at.len() - 272.) / 108.);
+                let inland = -at.z / at.len().max(1.);
                 let score = 0.68 * (100. - fetch)
-                    + 24. * country
+                    + 37. * country
+                    + 19. * inland
                     + 46. * dry
                     + 10. * fertility
                     + 2.3 * depth.min(3.3)

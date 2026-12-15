@@ -1,10 +1,10 @@
 //! Shared between the reader and the standalone (first bake) example.
 use super::{P, p};
 
-pub const WEST: f32 = -448.;
-pub const EAST: f32 = 448.;
-pub const SOUTH: f32 = -448.;
-pub const NORTH: f32 = 448.;
+pub const EAST: f32 = 576.;
+pub const WEST: f32 = -EAST;
+pub const NORTH: f32 = EAST;
+pub const SOUTH: f32 = -NORTH;
 pub const STEP: f32 = 2.;
 pub const WIDTH: usize = ((EAST - WEST) / STEP) as usize + 1;
 pub const ROWS: usize = ((NORTH - SOUTH) / STEP) as usize + 1;
@@ -68,7 +68,7 @@ pub const HEADER: usize = 8 + 11 * 8;
 pub const CELL: usize = 5;
 pub const INDEX: usize = HEADER + CELLS * CELL;
 pub const WATER: usize = INDEX + CELLS.div_ceil(32) * 6;
-pub const STATIONS: usize = 16_384;
+pub const STATIONS: usize = 32_768;
 pub const PAGE: usize = WATER + STATIONS * 6;
 pub const NO_RIVER: u16 = u16::MAX;
 

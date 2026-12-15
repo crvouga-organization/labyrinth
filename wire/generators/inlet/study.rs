@@ -20,6 +20,7 @@ struct Evidence {
     survey: File,
     choices: File,
     coast: File,
+    similarity: File,
 }
 impl Evidence {
     fn new(dir: PathBuf) -> Self {
@@ -27,12 +28,12 @@ impl Evidence {
         let survey = table(
             &dir,
             "survey.tsv",
-            "seed\tarea_m2\tpeak_m\torigin_x\torigin_z\tstreams\ttested\topen_water\tdry\tfresh\tprospects\twatersheds\tgeology_and_water",
+            "seed\tarea_m2\tpeak_above_sea_m\treference_x\treference_z\tstreams\ttested\topen_water\tdry\tfresh\tprospects\twatersheds\tgeology_and_water\taspect\tlandmasses_over_100_m2",
         );
         let choices = table(
             &dir,
             "sites.tsv",
-            "seed\tcause\tstatus\trank\tcatchment\tbearing\tscore\tdepth_m\tfetch_m\tflow_m3s\thead_m\tpower_kw\tlots\tmarked\thazards\ttrips\tlanding\torigin\tbeacon\twheel\tbridge\tmarket\twell\texit\trejections",
+            "seed\tcause\tstatus\trank\tcatchment\tbearing\tscore\tdepth_m\tfetch_m\tflow_m3s\thead_m\tpower_kw\tlots\tmarked\thazards\ttrips\tlanding\torigin\tbeacon\twheel\tbridge\tmarket\twell\texit\trejections\tdatum\tnorth\tlandfall_distance\tconnected_area_m2\tclosest_m\tcandidate_origins\tprospects",
         );
         let coast = table(
             &dir,
@@ -40,10 +41,15 @@ impl Evidence {
             "seed\trank\tcatchment\teast_m\tnorth_m\tbearing\tscore\tdepth_m\tfetch_m\tfresh_m\tdry_fraction\tgrade\tfertility\tpower_alignment",
         );
         Self {
-            dir,
             survey,
             choices,
             coast,
+            similarity: table(
+                &dir,
+                "similarity.tsv",
+                "first\tsecond\tnorth_up_iou\tprincipal_axis_iou",
+            ),
+            dir,
         }
     }
 
@@ -59,9 +65,9 @@ impl Evidence {
             .collect::<BTreeSet<_>>();
         writeln!(
             self.survey,
-            "{seed}\t{}\t{:.2}\t{}\t{}\t{}\t{:?}\t{:?}\t{}\t{}\t{}\t{}\t{}",
+            "{seed}\t{}\t{:.2}\t{}\t{}\t{}\t{:?}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{}",
             shape.area,
-            shape.peak,
+            shape.peak - SEA,
             survey.origin.x,
             survey.origin.z,
             survey.land.rivers.len(),
@@ -71,7 +77,9 @@ impl Evidence {
             ports.fresh,
             ports.ranked.len(),
             catchments.len(),
-            hash.to_hex()
+            hash.to_hex(),
+            shape.aspect,
+            shape.landmasses
         )
         .unwrap();
         for (i, p) in ports.ranked.iter().enumerate() {
@@ -85,7 +93,12 @@ impl Evidence {
         let p = match result {
             Ok(p) => p,
             Err(counts) => {
-                writeln!(self.choices, "{seed}\t{cause}\trejected\t{counts:?}").unwrap();
+                writeln!(
+                    self.choices,
+                    "{seed}\t{cause}\trejected{}\t{counts:?}",
+                    "\t".repeat(21)
+                )
+                .unwrap();
                 return;
             }
         };
@@ -107,7 +120,21 @@ impl Evidence {
             let g = frame.geographic(q);
             write!(self.choices, "\t{:.2},{:.2}", g.x, g.z).unwrap();
         }
-        writeln!(self.choices, "\t{:?}", p.rejected).unwrap();
+        writeln!(
+            self.choices,
+            "\t{:?}\t{:.2},{:.2}\t{:.6},{:.6}\t{:.2}\t{}\t{:.2}\t{}\t{}",
+            p.rejected,
+            frame.origin.x,
+            frame.origin.z,
+            frame.north.x,
+            frame.north.z,
+            site.landing.len(),
+            p.reach.area,
+            p.reach.closest,
+            p.reach.choices,
+            p.prospects
+        )
+        .unwrap();
     }
 }
 fn bearing(f: Frame) -> f32 {
@@ -123,6 +150,8 @@ struct Shape {
     peak: f32,
     north: Vec<u64>,
     principal: [Vec<u64>; 2],
+    aspect: f32,
+    landmasses: usize,
 }
 fn mask(n: usize, wet: impl Fn(usize) -> bool) -> Vec<u64> {
     let mut words = vec![0; n.div_ceil(64)];
@@ -158,6 +187,32 @@ impl Shape {
             zz += f64::from(d.z * d.z);
         }
         let (sin, cos) = ((0.5 * (2. * xz).atan2(xx - zz)) as f32).sin_cos();
+        let spread = (xx - zz).hypot(2. * xz);
+        let aspect = ((xx + zz + spread) / (xx + zz - spread)).sqrt() as f32;
+        let mut pending = vec![];
+        let mut seen = vec![false; CELLS];
+        let mut landmasses = 0;
+        for i in 0..CELLS {
+            if land.cells[i].h <= SEA || seen[i] {
+                continue;
+            }
+            pending.push(i);
+            seen[i] = true;
+            let mut area = 0.;
+            while let Some(k) = pending.pop() {
+                area += STEP * STEP;
+                for j in neighbors(k) {
+                    if (j % WIDTH == k % WIDTH || j / WIDTH == k / WIDTH)
+                        && !seen[j]
+                        && land.cells[j].h > SEA
+                    {
+                        seen[j] = true;
+                        pending.push(j);
+                    }
+                }
+            }
+            landmasses += usize::from(area > 100.);
+        }
         let principal = [1., -1.].map(|sign| {
             mask(321 * 321, |i| {
                 let q = p((i % 321) as f32 - 160., (i / 321) as f32 - 160.) * (sign * 4.);
@@ -171,6 +226,8 @@ impl Shape {
             peak,
             north,
             principal,
+            aspect,
+            landmasses,
         }
     }
 }
@@ -192,7 +249,7 @@ struct Comparison {
     identical: usize,
 }
 impl Comparison {
-    fn add(&mut self, a: &Shape, b: &Shape) {
+    fn add(&mut self, a: &Shape, b: &Shape) -> (f32, f32) {
         let raw = overlap(&a.north, &b.north);
         let aligned = b
             .principal
@@ -206,6 +263,7 @@ impl Comparison {
             self.aligned = (aligned, a.seed, b.seed);
         }
         self.identical += usize::from(raw == 1.);
+        (raw, aligned)
     }
 }
 
@@ -220,6 +278,36 @@ fn trial(
     land.write(seed, plan.site, &mut bytes);
     verify::certify(seed, &land, &plan, Page(&bytes));
     Ok(plan)
+}
+
+// Pure capacity measurement. Rotation changes the lattice and the
+// orientation of the old dry core, never the source island.
+pub(super) fn capacity() {
+    for id in env::args().skip(2) {
+        let seed: u64 = id.parse().unwrap();
+        let survey = Survey::new(seed);
+        for turn in 0..4 {
+            let (x, z) = (turn as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+            let frame = Frame {
+                origin: survey.origin,
+                north: p(-x, z),
+            };
+            let land = survey.project(frame);
+            let reserve = reserve::Reserve::measure(&land);
+            let (bays, at) = reserve
+                .choices
+                .first()
+                .map_or((0, P::default()), |u| (u.bays, u.at));
+            eprintln!(
+                "UPLAND {seed} {} {} {} {bays} {} {}",
+                turn * 90,
+                reserve.max_bays,
+                reserve.choices.len(),
+                at.x,
+                at.z
+            );
+        }
+    }
 }
 
 pub(super) fn run(gallery: bool) {
@@ -251,7 +339,10 @@ pub(super) fn run(gallery: bool) {
         let survey = Survey::new(seed);
         let shape = Shape::of(seed, &survey.land);
         for old in &shapes {
-            comparison.add(old, &shape);
+            let (raw, aligned) = comparison.add(old, &shape);
+            if let Some(e) = evidence.as_mut() {
+                writeln!(e.similarity, "{}\t{seed}\t{raw:.6}\t{aligned:.6}", old.seed).unwrap();
+            }
         }
         let coast = navigation::harbors(&survey);
         if let Some(e) = evidence.as_mut() {

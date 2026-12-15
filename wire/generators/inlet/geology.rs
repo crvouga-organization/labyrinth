@@ -172,6 +172,9 @@ impl Basement {
     }
 
     fn section(&self, q: P) -> Rock {
+        // Expand only the geological source. Drainage, gravel, soil,
+        // channel cross-sections, tides and people remain in true metres.
+        let q = q * (448. / EAST);
         let seed = self.seed;
         let P { x, z } = local(q + self.offset, self.strike);
         let fold = noise(seed ^ 0x5a, x / 106., z / 65.);

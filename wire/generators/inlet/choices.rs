@@ -505,6 +505,24 @@ pub(super) fn settle(
         }
         done[a.heading] = true;
         let mut land = survey.project(a.frame);
+        // The uninhabited frame is surveyed before a town is tested.
+        let reserve = reserve::Reserve::measure(&land);
+        if std::env::var_os("INLET_CAPACITY").is_some() {
+            eprintln!(
+                "CAPACITY {} {} {}",
+                a.heading,
+                reserve.max_bays,
+                reserve.choices.len()
+            );
+        }
+        if reserve.choices.is_empty() {
+            for rank in i..best {
+                if coast.ranked[rank].heading == a.heading {
+                    reasons[rank] = Some(Rejection::Bounds as usize);
+                }
+            }
+            continue;
+        }
         let walk = Walk::survey(&land);
         for rank in i..best {
             let port = coast.ranked[rank];
@@ -514,7 +532,8 @@ pub(super) fn settle(
             }
             match plan(&land, &walk, port) {
                 Ok(mut plan) => {
-                    let Some((origin, reach)) = plateau::choose(&land, &walk, plan.site) else {
+                    let Some((origin, reach)) = plateau::choose(&land, &walk, plan.site, &reserve)
+                    else {
                         reasons[rank] = Some(Rejection::Bounds as usize);
                         continue;
                     };

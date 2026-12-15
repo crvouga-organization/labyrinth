@@ -22,11 +22,14 @@ struct Sample {
 mod flow;
 
 mod access;
+mod bays;
 mod choices;
+mod exterior;
 mod geology;
 mod habitat;
 mod navigation;
 mod plateau;
+mod reserve;
 mod river;
 mod study;
 #[cfg(test)]
@@ -274,6 +277,10 @@ pub fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
 
 pub fn build() {
     let path = env::args_os().nth(1).expect("inlet OUTFILE");
+    if path == "--capacity" {
+        study::capacity();
+        return;
+    }
     if path == "--study" || path == "--audit" {
         study::run(path == "--study");
         return;

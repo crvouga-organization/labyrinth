@@ -122,6 +122,20 @@ pub(super) fn certify(seed: u64, land: &Land, plan: &choices::Plan, page: Page) 
     let a = plan.port;
     let q = a.geographic();
     let r = plan.reach;
+    let mask = bays::on_terrain(|q| {
+        let t = Triangle::at(q).unwrap();
+        (page.ground(t), page.water(t).is_some())
+    });
+    assert_eq!(r.bays, mask.iter().filter(|&&ok| ok).count());
+    assert!(mask[wire::valley::grid::index(r.gate).unwrap()]);
+    eprintln!("REJECTIONS {seed} {:?}", plan.rejected);
+    eprintln!(
+        "RESERVE {seed} {} {} {:.1} {} {} {} {}",
+        r.bays, r.exterior, r.gap, r.gate.x, r.gate.z, r.plots, r.pond
+    );
+    assert!(
+        r.bays >= reserve::MIN_BAYS && r.gap >= reserve::GAP && r.exterior >= 55_000 && r.plots > 0
+    );
     eprintln!(
         "FRAME {seed} {} {} {} {} {} {} {} {} {} {} {:.1} {} {:.1} {}",
         s.landing.x,
