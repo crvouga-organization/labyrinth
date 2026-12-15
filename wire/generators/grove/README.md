@@ -49,6 +49,10 @@ woodland edge at walking height. Check both sides of each tile seam.
   surviving shoots. Its real light, moisture and eight sector strengths
   inform the close detail. The outer silhouette, contacts and location
   stay attached to the same stem as detail changes.
+* Reserve the outer leaf radius of each species plus 0.34 m of horizontal
+  sway from the wind shader. The landmark oak has a fixed root. Its full
+  trunk flare must fit, and the close mesh fits its boughs and buttresses
+  to the available space on each side of the compiled masonry.
 
 The compiler rejects more than 42 trunks per tile. The inner forest
 requires 80 stems per dry hectare and one per 60 productive square metres

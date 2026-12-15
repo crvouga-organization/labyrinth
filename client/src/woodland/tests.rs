@@ -79,6 +79,16 @@ fn woodland_lod_budget_and_height() {
                 "canopy"
             );
             assert_eq!(b.colors.iter().any(|c| c[3] < -1.), lod >= 2, "fringe");
+            let pad = Form::new(key).species.clearance(height);
+            for (&[x, _, z], color) in b.points.iter().zip(&b.colors) {
+                if color[3] < 0. {
+                    let radius = (x - base.x).hypot(z + base.z);
+                    assert!(
+                        radius + wire::grove::SWAY <= pad,
+                        "model {key} level {lod} reached {radius} m before wind, reserved {pad} m"
+                    );
+                }
+            }
             assert!(b.points.iter().flatten().all(|f| f.is_finite()));
             assert!(
                 b.normals
@@ -96,6 +106,30 @@ fn woodland_lod_budget_and_height() {
         "max triangles {max_triangles:?}, mean {:?}, max vertices {max_vertices:?}",
         total.map(|n| n as f32 / Form::COUNT as f32)
     );
+}
+
+#[test]
+fn stone_checks_growth_on_its_own_side_of_the_fixed_trunk() {
+    let seed = specimen(8, 0);
+    let oak = Tree::new(Crown::from_seed(seed), seed, Vec3::ZERO, 19., 0., 3);
+    let wall = wire::Block {
+        center: p(0., 5.),
+        half: p(18., 2.),
+        top: 26.,
+    };
+    let mut b = Paint::default();
+    oak.draw(&mut b);
+    let original = b.points.clone();
+    let n = b.len();
+    let touching = |&[x, _, z]: &[f32; 3]| wall.contains(p(x, -z), wire::grove::SWAY);
+    assert!(original.iter().any(touching));
+    wood::fit_stone(&mut b, &oak, 0, n, &[wall]);
+    assert!(!b.points.iter().any(touching));
+    for (a, q) in original.iter().zip(&b.points) {
+        if a[2] >= 0. {
+            assert_eq!(a, q);
+        }
+    }
 }
 
 #[test]

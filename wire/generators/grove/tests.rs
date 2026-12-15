@@ -127,7 +127,9 @@ fn fixed_and_unseen_worlds_repeat_without_crossing_the_water_or_the_road() {
                         !reserved(survey.seed, survey.land, q),
                         "page {seed}: blocked at {q:?}"
                     );
-                    assert!(!valley::walls(seed).iter().any(|wall| wall.contains(q, 1.)));
+                    let pad = tree.species.clearance(tree.height);
+                    assert!(!valley::walls(seed).iter().any(|wall| wall.contains(q, pad)));
+                    assert!(survey::road_distance(seed, q) >= 1.9 + pad);
                 }
                 count += 1;
                 if tree.years < 44 {
