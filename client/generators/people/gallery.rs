@@ -7,14 +7,22 @@ const CELL: usize = 416;
 const WIDTH: usize = CELL * 4;
 const HEIGHT: usize = CELL * FAMILIES.div_ceil(4);
 
-pub fn paint(directory: &std::path::Path, seed: u64, yaw: f32) {
+pub fn review(directory: &std::path::Path, seed: u64, payload: &[u8]) {
+    for (id, habitat) in Habitat::ALL.into_iter().enumerate() {
+        let people = decode(payload, id as u8).unwrap();
+        for yaw in [0., 33., -68.] {
+            paint(directory, seed, habitat, &people, yaw);
+        }
+    }
+}
+
+fn paint(directory: &std::path::Path, seed: u64, habitat: Habitat, people: &[Skin], yaw: f32) {
     let mut pixels = vec![[0x20, 0x32, 0x3d]; WIDTH * HEIGHT];
     let mut depth = vec![f32::NEG_INFINITY; WIDTH * HEIGHT];
     let (sin, cos) = yaw.to_radians().sin_cos();
     let rotate = |q: Vec3| v(q.x * cos - q.z * sin, q.y, -q.z * cos - q.x * sin);
     let sun = v(-0.46, 0.71, 0.54).normalize();
-    for index in 0..FAMILIES {
-        let skin = make(index, seed);
+    for (index, skin) in people.iter().enumerate() {
         let p = &skin.mesh;
         let x0 = (index % 4) * CELL;
         let y0 = (index / 4) * CELL;
@@ -66,6 +74,6 @@ pub fn paint(directory: &std::path::Path, seed: u64, yaw: f32) {
     }
     let mut output = format!("P6\n{WIDTH} {HEIGHT}\n255\n").into_bytes();
     output.extend(pixels.into_iter().flatten());
-    let path = directory.join(format!("people-{seed}-{yaw}.ppm"));
+    let path = directory.join(format!("people-{seed}-{habitat:?}-{yaw}.ppm"));
     std::fs::write(path, output).unwrap();
 }

@@ -6,6 +6,8 @@ use lab_paint::{
 };
 use std::f32::consts::{PI, TAU};
 
+mod ancestry;
+use ancestry::Habitat;
 mod cut;
 mod dress;
 mod face;
@@ -51,6 +53,7 @@ enum Cargo {
 
 #[derive(Clone, Copy)]
 struct Cut {
+    habitat: Habitat,
     hair: Cap,
     work: Cargo,
     height: f32,
@@ -63,7 +66,7 @@ struct Cut {
     features: head::Features,
 }
 
-fn fitting(index: usize, seed: u64) -> Cut {
+fn fitting(index: usize, seed: u64, habitat: Habitat) -> Cut {
     use Cap::*;
     use Cargo::*;
     // Silhouettes follow occupation. Keep hem, hair and work colours
@@ -108,6 +111,7 @@ fn fitting(index: usize, seed: u64) -> Cut {
     ][index];
     let mut d = Dice(wire::stream(seed, 740 + index as u64));
     Cut {
+        habitat,
         hair,
         work,
         height: height + d.between(-0.018, 0.018),
@@ -115,14 +119,14 @@ fn fitting(index: usize, seed: u64) -> Cut {
         age,
         dye: tint(dye, d.between(0.94, 1.05)),
         facing,
-        hide,
+        hide: habitat.pigment(hide),
         locks: tint(locks, d.between(0.92, 1.08)),
         features: head::Features::new(seed, index),
     }
 }
 
-fn make(index: usize, seed: u64) -> Skin {
-    let pattern = fitting(index, seed);
+fn make(index: usize, seed: u64, habitat: Habitat) -> Skin {
+    let pattern = fitting(index, seed, habitat);
     let mut b = Block::new(pattern);
     // The harvesting basket is shared by the two flour trades. The mill
     // worker retains an apron and waistcoat, the porter a short work shirt.
@@ -153,15 +157,22 @@ fn make(index: usize, seed: u64) -> Skin {
 fn compile(seed: u64) -> Vec<u8> {
     let mut bytes = FORMAT.to_vec();
     let mut triangles = 0;
-    for i in 0..FAMILIES {
-        let skin = make(i, seed);
-        triangles += skin.mesh.indices.len() / 3;
-        bincode::serialize_into(&mut bytes, &skin).unwrap();
+    for habitat in Habitat::ALL {
+        let start = bytes.len();
+        bytes.extend(0u32.to_le_bytes());
+        for i in 0..FAMILIES {
+            let skin = make(i, seed, habitat);
+            triangles += skin.mesh.indices.len() / 3;
+            bincode::serialize_into(&mut bytes, &skin).unwrap();
+        }
+        let count = bytes.len() - start - 4;
+        assert!(count <= LIMIT / HABITATS);
+        bytes[start..start + 4].copy_from_slice(&(count as u32).to_le_bytes());
     }
     bytes.extend(blake3::hash(&bytes).as_bytes());
     assert!(bytes.len() <= LIMIT);
     println!(
-        "seed {seed}, {FAMILIES} people, {triangles} triangles, {} bytes",
+        "seed {seed}, {HABITATS} communities of {FAMILIES} people, {triangles} triangles, {} bytes",
         bytes.len()
     );
     bytes
@@ -175,10 +186,8 @@ pub fn build() {
         std::fs::create_dir_all(&directory).unwrap();
         for input in args {
             let seed = input.parse().expect("numeric seed");
-            let _ = compile(seed);
-            for angle in [0., 33., -68.] {
-                gallery::paint(&directory, seed, angle);
-            }
+            let pack = compile(seed);
+            gallery::review(&directory, seed, &pack[8..pack.len() - 32]);
         }
         return;
     }
@@ -190,7 +199,66 @@ pub fn build() {
 fn complete_skins_reproduce_for_different_fittings() {
     let canonical = compile(19_837);
     assert_eq!(canonical, compile(19_837));
-    for seed in [0, 72_841, u64::MAX] {
-        assert_ne!(canonical, compile(seed));
+    let payload = &canonical[8..canonical.len() - 32];
+    assert!(decode(payload, 3).is_err());
+    assert!(decode(&payload[..payload.len() - 1], 0).is_err());
+    let mut corrupt = payload.to_vec();
+    corrupt[4..12].fill(0);
+    assert!(decode(&corrupt, 0).is_err());
+    assert!(decode(&corrupt, 1).is_ok());
+    for seed in [0, 72_841, 0x95eb_4087_4a2d_0193, u64::MAX] {
+        let pack = compile(seed);
+        assert_ne!(canonical, pack);
+        compare(&pack[8..pack.len() - 32]);
+    }
+    compare(payload);
+}
+
+#[cfg(test)]
+fn compare(payload: &[u8]) {
+    let communities = [0, 1, 2].map(|id| decode(payload, id).unwrap());
+    for people in &communities {
+        assert_eq!(people.len(), FAMILIES);
+        for (index, skin) in people.iter().enumerate() {
+            assert!(
+                people[..index]
+                    .iter()
+                    .all(|other| other.mesh.points != skin.mesh.points)
+            );
+        }
+    }
+    for i in 0..FAMILIES {
+        for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+            let left = &communities[a][i];
+            let right = &communities[b][i];
+            assert_eq!(left.bind, right.bind);
+            assert_eq!(left.handles, right.handles);
+            assert_eq!(left.scale, right.scale);
+            assert_eq!(left.mass_kg, right.mass_kg);
+            let vertices = |s: &Skin, joint: Joint| {
+                s.mesh
+                    .points
+                    .iter()
+                    .zip(&s.joints)
+                    .filter(|(_, js)| js[0] == joint as u16)
+                    .map(|(&p, _)| p)
+                    .collect::<Vec<_>>()
+            };
+            for joint in [HandL, HandR, FingersL, BootL, BootR, Load, Goods] {
+                assert_eq!(vertices(left, joint), vertices(right, joint));
+            }
+            for joint in [Blink, IrisL, IrisR, BrowL, BrowR] {
+                let xy = |s| {
+                    vertices(s, joint)
+                        .into_iter()
+                        .map(|[x, y, _]| [x, y])
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(xy(left), xy(right));
+            }
+            assert_ne!(vertices(left, Head), vertices(right, Head));
+            assert_ne!(vertices(left, Hip), vertices(right, Hip));
+            assert_ne!(left.mesh.colors, right.mesh.colors);
+        }
     }
 }

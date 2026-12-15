@@ -44,7 +44,10 @@ fn cheek(style: Cut, x: f32, y: f32) -> f32 {
 
 fn width(style: Cut, w: f32, y: f32) -> f32 {
     let jaw = ((1.53 - y) / 0.094).clamp(0., 1.);
-    w * (1. + (style.build - 1.) * (0.15 + 0.65 * jaw) + style.features.jaw * jaw)
+    w * (1.
+        + (style.build - 1.) * (0.15 + 0.65 * jaw)
+        + style.features.jaw * jaw
+        + style.habitat.contour(jaw, y))
 }
 
 fn skin(style: Cut, x: f32, y: f32, offset: f32) -> Vec3 {
@@ -90,16 +93,8 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
     });
     let more_years = s.age > 0.5;
     for (side_index, side) in SIDE.into_iter().enumerate() {
-        // A nested, asymmetric helix, turning away behind the hair.
+        ancestry::pinna(b, s, side);
         let ear = v(side * 0.124, 1.517, -0.004);
-        b.bead(Head, ear, v(0.028, 0.043, 0.023), s.hide, 8);
-        b.bead(
-            Head,
-            ear + v(side * 0.009, 0.003, 0.018),
-            v(0.012, 0.022, 0.008),
-            tint(s.hide, 0.68),
-            6,
-        );
         if !matches!(s.hair, Cap::Beard | Cap::Hood | Cap::Watch) {
             b.bead(
                 Head,
@@ -117,6 +112,17 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
             );
         }
         let at = |x: f32, y: f32, d: f32| skin(s, x * side, y, d);
+        if matches!(s.habitat, Habitat::Crag) {
+            // Taper the plates into the forehead above the moving brow.
+            b.patch(5, 3, false, |u, row| {
+                let t = if side > 0. { u } else { 1. - u };
+                let x = 0.017 + t * 0.099;
+                let y = 1.588 + 0.012 * t + [0., 0.009, 0.028][row];
+                let lift = [0., 0.013, 0.020, 0.016, 0.022, 0.][(t * 5.).round() as usize];
+                let color = [tint(s.hide, 0.59), 0xf3ce96, s.hide][row];
+                (at(x, y, [-0.003, lift, -0.004][row]), color, on(Head))
+            });
+        }
         b.seam(
             Head,
             [

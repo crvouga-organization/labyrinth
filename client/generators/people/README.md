@@ -7,6 +7,32 @@ phase, work load and ownership of the Tideglass. The renderer solves posture
 and balance from those facts. Nearby motion uses every frame. At a distance
 only pose evaluation slows down. The authority keeps making decisions.
 
+## One community per island
+
+The island ecology supplies one habitat for the whole resident roster.
+The release compiler fits the same twelve IDs in Grove (0), Reed (1)
+and Crag (2) order. The habitat consumes no random numbers. The seed
+and resident ID still grade the jaw, bridge, eyelids, expression, height
+and build. Occupation, age, hair, clothes and tools retain their individual
+patterns. Habitat never chooses a job, disposition, voice performance,
+decision or physical ability.
+
+In [ancestry.rs](ancestry.rs) the Grove ear curls upward around a honey
+rib, the Reed ear fans into a fluted shell and the Crag ear forms a short
+ledge below paired brow plates. Each contour grades the same skull used
+for the HM08 relief and expression surfaces. One pigment reaches head,
+neck and hands. Each village repeats its cut and weave along fitted hems.
+These are fictional motifs. The ear and brow growths move rigidly with
+the head and have no independent collisions or hearing effects.
+
+The MILLp003 payload has three consecutive blocks, each prefixed by its
+little-endian u32 byte length. After the envelope checksum, the loader
+skips two blocks by length and validates just the selected twelve skins.
+The pack still contains all three. Changing the habitat requires selecting
+the new community at world load. The mesh streams, pose palette, grip,
+boot contacts, mass and draw path stay shared. This pack contains no
+voices, music, ecology classifier, player models or wildlife.
+
 ## Workshop
 
 From the repository root run the following to regenerate the pack, compare
@@ -27,8 +53,19 @@ python3 tools/studio.py film 7 watch
 python3 tools/studio.py film 7 interrupt
 ```
 
-The offline gallery shows every face head-on, in three-quarter view and
-in profile under a common diffuse light. It is a geometry inspection tool.
+The example test compiles 19837 twice and checks 0, 72841,
+`0x95eb40874a2d0193` and the maximum u64. At each seed it compares the
+same ID across all pairs of habitats. Expect a changed skull and hem,
+stable eye and brow positions in front projection, and identical bind
+points, grips, hands, boots, loads, height scale and mass. A deliberately
+broken first block after envelope removal must fail Grove decoding while
+Reed still decodes. The release checksum covers every block.
+
+The offline gallery reads the compiled blocks and shows every face head-on,
+in three-quarter view and in profile under a common diffuse light. Compare
+the same cell across `people-19837-{Grove,Reed,Crag}-33.ppm`. Check ear
+attachments under hats and the visibility of the brow plates below bangs.
+It is a geometry inspection tool.
 Judge skin, movement, cloth, light and sound in the native client. Preserve
 matched player-height frames in sun, shade and lantern light. Spend time
 with the least convincing face and record how the generator changed it.
@@ -56,7 +93,8 @@ hands on its measured rim, including as it moves off centre.
 - [Skin contract](../../geometry/src/people.rs) owns the palette, four
   influences per vertex, metre bind points and validation. No mesh editing
   in the frame loop. Maximum 12,000 triangles, 8,000 vertices and 26 joints
-  per actor. All twelve skins together must fit 8 MB. Check actual frame
+  per actor. Each community must fit 8 MB and the entire file including
+  lengths and envelope must fit 24 MB. Check actual frame
   intervals on M5 MacBook Air at full quality during the voyage, in the
   market and with four players. The target is sustained 60 FPS.
 - [Feet](../../src/locals/feet.rs) anchors a toe in world space and rolls
