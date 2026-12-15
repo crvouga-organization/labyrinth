@@ -28,7 +28,7 @@ fn vertex(v: Vertex) -> VertexOutput {
     out.world_position = pos;
     out.world_normal = normal;
     out.position = position_world_to_clip(pos.xyz);
-    out.color = vec4(v.color.rgb, 1.);
+    out.color = v.color;
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = v.instance_index;
 #endif

@@ -23,7 +23,12 @@ fn wash(p: vec2<f32>) -> f32 {
 
 @fragment
 fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
-    var surface = pbr_input_from_standard_material(v, front);
+    // Leaf and blade normals describe the lit volume around a shoot. A
+    // reversed triangle should not redirect diffuse light away from the sky.
+    var opaque = v;
+    opaque.color.a = 1.;
+    let leaf = v.color.a < 0.99999;
+    var surface = pbr_input_from_standard_material(opaque, front || leaf);
     let world = v.world_position.xyz;
     let q = vec2(world.x + world.z * 0.65, world.y + world.z * 0.74);
     let base = wash(q * 2.3);
