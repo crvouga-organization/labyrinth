@@ -33,6 +33,7 @@ impl Work {
 struct Demand<'a> {
     trade: Trade,
     work: &'a Work,
+    supplier: Option<&'a Work>,
     trips: u16,
     family: u64,
 }
@@ -44,12 +45,38 @@ struct Claim {
     node: usize,
     earthwork: f32,
     fertility: f32,
+    neighbours: f32,
+    access: f32,
     key: u64,
 }
 
 impl Claim {
     fn yard(self) -> Block {
         rect(self.door, square(0.80))
+    }
+
+    // Revalue each surviving claim when a neighbour builds. Front doors
+    // facing a common court can share paving, while unloading against a
+    // blank wall needs a detour. A crowded bench commands a higher rent.
+    fn adjacent(&mut self, lot: Lot) -> bool {
+        if !clear(*self, lot) {
+            return false;
+        }
+        let d = self.block.center.dist(lot.block.center);
+        if d < 14. {
+            self.neighbours += (14. - d) / 8.;
+            let face = (self.door - self.block.center).unit();
+            let other = (lot.door - lot.block.center).unit();
+            let path = lot.door - self.door;
+            if path.dot(face) > 0.5 && path.dot(other) < -0.5 && path.len() < 5. {
+                // A shared unloading court saves a second access lane.
+                // Charge the best shared connection only once.
+                self.access = self.access.min((path.len() - 5.) * 1.28);
+            } else if lot.block.contains(self.door + face * 2.2, 0.6) {
+                self.access += 1.8;
+            }
+        }
+        true
     }
 }
 
@@ -124,6 +151,8 @@ fn propose(land: &Land, key: u64, inn: bool, reserves: &[Block]) -> Option<Claim
         node: i,
         earthwork,
         fertility: fertility / samples as f32,
+        neighbours: 0.,
+        access: 0.,
         key,
     })
 }
@@ -149,7 +178,7 @@ struct Town<'a> {
 impl Town<'_> {
     fn claim(&mut self, claims: &mut Vec<Claim>, need: Demand<'_>) -> bool {
         let last = *self.lots.last().unwrap();
-        claims.retain(|&c| clear(c, last) && self.streets.clear(self.land, c.block));
+        claims.retain_mut(|c| c.adjacent(last) && self.streets.clear(self.land, c.block));
         let (space, shopfront) = match need.trade {
             Trade::Inn => (34., 4.8),
             Trade::Fish => (16., 0.88),
@@ -164,14 +193,23 @@ impl Town<'_> {
             let goods = match need.trade {
                 Trade::Inn => 0.10 * self.landing.metres(i),
                 Trade::Garden => 1.95 * (1. - c.fertility),
-                Trade::Market => 0.043 * self.landing.metres(i),
+                Trade::Market if need.supplier.is_none() => 0.043 * self.landing.metres(i),
                 _ => 0.,
             };
-            0.152 * need.work.metres(i)
+            // Some merchants and grain factors receive raw goods from
+            // inland. They price both walks and the longer loaded leg.
+            let work = need.work.metres(i);
+            let travel = need.supplier.map_or(work, |source| {
+                let supply = source.metres(i);
+                0.32 * (work + supply) + 0.36 * work.max(supply)
+            });
+            0.152 * travel
                 + 0.027 * self.well.metres(i)
                 + 0.023 * self.stall.metres(i)
                 + goods
                 + space_cost
+                + 0.44 * c.neighbours
+                + c.access
                 + 0.99 * c.earthwork
                 - shopfront * self.streets.frontage[i]
                 + 1.6 * draw(need.family, c.key)
@@ -191,12 +229,7 @@ impl Town<'_> {
                 continue;
             };
             // Where nearby land has already filled, absorb demand in a loft.
-            let neighbours = self
-                .lots
-                .iter()
-                .filter(|b| b.block.center.dist(c.block.center) < 11.)
-                .count();
-            let loft = draw(c.key, 5) < 0.09 + 0.11 * neighbours as f32 + 0.025 * (space - 14.);
+            let loft = draw(c.key, 5) < 0.09 + 0.16 * c.neighbours + 0.025 * (space - 14.);
             let wall = if need.trade == Trade::Inn {
                 5.05
             } else if loft {
@@ -210,6 +243,10 @@ impl Town<'_> {
             };
             self.streets.occupy(self.land, block);
             self.streets.use_path(self.land, &path, need.trips, false);
+            if let Some(source) = need.supplier {
+                self.streets
+                    .connect(self.land, c.door, source.at, need.trips);
+            }
             let errand = match need.trade {
                 Trade::Inn => self.landing.at,
                 Trade::Garden | Trade::Market => self.well.at,
@@ -308,7 +345,10 @@ pub(super) fn grow(seed: u64, site: Site, fleet: u16) -> Plan {
     }));
     let shore = land.point(best(&|i, q| {
         let d = q.dist(site.landing);
-        3. * (land.height[i] - harbor::SEA - 0.54).abs() + 0.16 * (d - 9.).abs() + land.grade[i]
+        3. * (land.height[i] - harbor::SEA - 0.54).abs()
+            + 0.16 * (d - 9.).abs()
+            + land.grade[i]
+            + 0.03 * access[i] as f32 * (SPACING / 100.)
     }));
     streets.connect(&land, shore, site.landing, fleet);
     streets.connect(&land, garden, well, 5);
@@ -341,6 +381,7 @@ pub(super) fn grow(seed: u64, site: Site, fleet: u16) -> Plan {
     let mut claims = pool(243, 28000, false);
 
     let landing = Work::new(&land, &streets, site.landing);
+    let inland = Work::new(&land, &streets, site.exit);
     let stall = Work::new(&land, &streets, stall);
     let well = Work::new(&land, &streets, well);
     let grind = Work::new(&land, &streets, mill.door);
@@ -360,6 +401,7 @@ pub(super) fn grow(seed: u64, site: Site, fleet: u16) -> Plan {
             Demand {
                 trade: Trade::Inn,
                 work: &stall,
+                supplier: None,
                 trips: 12,
                 family: stream(seed, 122)
             }
@@ -369,26 +411,39 @@ pub(super) fn grow(seed: u64, site: Site, fleet: u16) -> Plan {
 
     // Family identities and arrival order survive a change in fleet size.
     let mut needs = Vec::new();
-    let mut add = |trade, work, trips, tag| {
+    let mut add = |trade, work, supplier, trips, tag| {
         needs.push(Demand {
             trade,
             work,
+            supplier,
             trips,
             family: stream(seed, tag),
         })
     };
     for i in 0..u64::from(fleet) {
-        add(Trade::Fish, &landing, 6, 500 + i);
-        add(Trade::Fish, &shore, 4, 520 + i);
+        add(Trade::Fish, &landing, None, 6, 500 + i);
+        add(Trade::Fish, &shore, None, 4, 520 + i);
     }
     for i in 0..u64::from(2 + fleet / 2) {
-        add(Trade::Market, &stall, 7, 540 + i);
+        add(
+            Trade::Market,
+            &stall,
+            (i == 0).then_some(&inland),
+            7,
+            540 + i,
+        );
     }
     for i in 0..4 + stream(seed, 323) % 3 {
-        add(Trade::Grain, &grind, 5, 560 + i);
+        add(
+            Trade::Grain,
+            &grind,
+            i.is_multiple_of(2).then_some(&inland),
+            5,
+            560 + i,
+        );
     }
     for i in 0..5 + stream(seed, 324) % 3 {
-        add(Trade::Garden, &garden, 3, 580 + i);
+        add(Trade::Garden, &garden, None, 3, 580 + i);
     }
     needs.sort_by_key(|d| stream(d.family, 325));
     for need in needs {

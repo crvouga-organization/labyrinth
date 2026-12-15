@@ -23,8 +23,11 @@ The outer two metres and every wet river vertex keep their original height.
    and return polyline. Neither the route nor any camera controls the search.
 3. Give an inn and successive households competing bids on surviving
    parcels. Building area, relief across the full footprint, soil, access
-   to work and water, and buyers passing a junction change the price. A
-   crowded neighborhood encourages lofts. A household must be able to
+   to work and water, and buyers passing a junction change the price.
+   Grain factors and merchants taking inland deliveries price both legs
+   of the haul. Nearby facing doors can share a paved court. Unloading
+   against a blank wall costs more. A crowded neighborhood raises rents
+   and encourages lofts. A household must be able to
    walk to work with its own walls in place. Its deliveries and errands
    then change the choices for the next arrival. A wall cannot cross a
    used lane. The fleet, arrival order and candidate parcels have separate
