@@ -1,5 +1,5 @@
 //! The mill consumes compiled geometry and a shared hydraulic clock.
-//! Only the axle and water leaving the moving boards are animated here.
+//! The river keeps the estuary's clipped surface and animated flow map.
 use super::paint::{Paint, Vec3, v};
 use bevy::prelude::{Quat, Transform};
 use wire::{
@@ -9,6 +9,9 @@ use wire::{
 };
 
 use lab_paint::mill as stock;
+
+mod river;
+pub(super) use river::riverbanks;
 
 const BUNDLED: &[u8] = include_bytes!("../../content/current/mill.pack");
 
