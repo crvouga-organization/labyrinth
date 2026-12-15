@@ -42,20 +42,20 @@ namespace Labyrinth.Contracts
     {
         public readonly Point Center, Landing, Beacon, Wheel, Well, Market, Exit;
         public readonly Block Bridge;
-        public readonly Point Counter;
+        public readonly Point Counter, Seller;
         public readonly Supplier Supplier;
         public readonly byte Price, Stock;
         public readonly bool Abandoned;
 
         public Port(Point center, Point landing, Point beacon, Point wheel, Point well, Point market,
-                    Point exit, Block bridge, Point counter, Supplier supplier, byte price, byte stock, bool abandoned)
+                    Point exit, Block bridge, Point counter, Point seller, Supplier supplier, byte price, byte stock, bool abandoned)
         {
             if (!center.Finite || !landing.Finite || !beacon.Finite || !wheel.Finite || !well.Finite ||
-                !market.Finite || !exit.Finite || !counter.Finite || supplier > Supplier.TradingBoat ||
+                !market.Finite || !exit.Finite || !counter.Finite || !seller.Finite || supplier > Supplier.TradingBoat ||
                 price < 1 || price > 5 || stock == 0)
                 throw new ArgumentException("Invalid port");
             Center = center; Landing = landing; Beacon = beacon; Wheel = wheel; Well = well;
-            Market = market; Exit = exit; Bridge = bridge; Counter = counter; Supplier = supplier;
+            Market = market; Exit = exit; Bridge = bridge; Counter = counter; Seller = seller; Supplier = supplier;
             Price = price; Stock = stock; Abandoned = abandoned;
         }
     }
@@ -81,6 +81,11 @@ namespace Labyrinth.Contracts
         Port Port { get; }
         IReadOnlyList<Plot> Plots { get; }
         IReadOnlyList<Block> Walls { get; }
+        IReadOnlyList<Stem> Trees { get; }
+        IReadOnlyList<Point> Road { get; }
+        Works Works { get; }
+        Farm Farm { get; }
+        Climate Climate { get; }
         Surface Sample(Point p);
     }
 }

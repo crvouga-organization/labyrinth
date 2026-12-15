@@ -1,0 +1,98 @@
+{
+  "base": "4df38544ff5f5e661dcd310b4c503804f9bf8c7c",
+  "blocked": {
+    "checkpoint_blake3": "3a1e819b5f1cbfe807e6f25da2914b5cf7ae3a1abbe713f4759a829f6ea97a50",
+    "fed_tick": 3521,
+    "harvest_tick": 6337,
+    "home_tick": 19200,
+    "load_tick": 3231,
+    "next_dawn_tick": 33090,
+    "passing_m": 0.8386310338973999,
+    "replay_verified_tick": 3291,
+    "residents_in_bed_ticks": [
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200
+    ],
+    "sheep_rest_ticks": [
+      5989,
+      4194,
+      3148
+    ],
+    "walk_m": 570.68701171875
+  },
+  "drink_m": {
+    "x": -4.0,
+    "z": -282.5
+  },
+  "farmer": 10,
+  "fork_tick": 1658,
+  "hz": 30,
+  "obstacle_m": {
+    "x": 48.563323974609375,
+    "z": -292.8890075683594
+  },
+  "ordinary": {
+    "checkpoint_blake3": "3a1e819b5f1cbfe807e6f25da2914b5cf7ae3a1abbe713f4759a829f6ea97a50",
+    "fed_tick": 3475,
+    "harvest_tick": 6288,
+    "home_tick": 19200,
+    "load_tick": 3185,
+    "next_dawn_tick": 33090,
+    "passing_m": 0.0,
+    "replay_verified_tick": 3245,
+    "residents_in_bed_ticks": [
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200,
+      19200
+    ],
+    "sheep_rest_ticks": [
+      6013,
+      4170,
+      3148
+    ],
+    "walk_m": 570.9703979492188
+  },
+  "pasture_m": {
+    "x": 28.0,
+    "z": -282.0
+  },
+  "rows_m": [
+    {
+      "x": 50.0,
+      "z": -319.0
+    },
+    {
+      "x": 50.0,
+      "z": -308.0
+    },
+    {
+      "x": 50.0,
+      "z": -297.0
+    }
+  ],
+  "schema": 1,
+  "seed": "7",
+  "shelter_m": {
+    "x": 28.0,
+    "z": -273.0
+  }
+}
