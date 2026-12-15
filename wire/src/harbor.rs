@@ -26,7 +26,7 @@ pub const HANDS: f32 = 0.89;
 pub fn boat(tick: u64) -> P {
     // Quadratic deceleration to a dead stop alongside the landing.
     let remaining = 1. - tick.min(ARRIVAL) as f32 / ARRIVAL as f32;
-    BERTH - p(0., 17. * remaining * remaining)
+    BERTH - p(0., 27. * remaining * remaining)
 }
 pub fn aboard(at: P, origin: P) -> bool {
     let q = at - origin;
@@ -34,7 +34,15 @@ pub fn aboard(at: P, origin: P) -> bool {
 }
 pub fn seat(slot: usize, tick: u64) -> P {
     let x = if slot.is_multiple_of(2) { -0.47 } else { 0.79 };
-    boat(tick) + p(x, -0.54 - 1.55 * (slot / 2) as f32)
+    boat(tick) + p(x, -0.90 - 1.55 * (slot / 2) as f32)
+}
+/// Relative displacement matters on a moving deck, from balance to footfalls.
+pub fn deck_motion(a: Actor, from: u64, to: u64) -> P {
+    if from < ARRIVAL && (a.y - DECK).abs() < 0.2 && aboard(a.pos, boat(from)) {
+        boat(to) - boat(from)
+    } else {
+        P::default()
+    }
 }
 pub fn cradle(tick: u64) -> P {
     boat(tick) + SOCKET

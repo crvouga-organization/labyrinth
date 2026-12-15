@@ -30,7 +30,17 @@ trace and ticket files are under .local in the checkout.
 ## Copy for one task
 
 Name the source facts, shared primitives, offline outputs, live state and tests.
-Change one cause and show the consequence. Escape requires an outer crossing.
+The moment to protect is a crew securing one physical Tideglass in its
+boat. Merely lifting it earns nothing. Give a neutral observer and a crew
+one changed condition. Record the perception or contact, resulting decision
+and consequences. Explain how this can arise in an unseen world. Include
+the ordinary and the worst result and repair the generator or simulation.
+No individually approved layouts, seed exclusions or scripted encounters.
+Keep live state in the owning system. Compile static facts independently.
+Preserve 60 FPS sustained on the M5 MacBook Air. Report p50, p95, p99,
+missed frames, warm windows, display mode, quality and hardware for the
+native voyage and four players. Label proxy data. Include the short
+verification command and put the full sweep outside the delivery path.
 Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
 animation, sound design, music and overall fidelity. Keep all work original.
 Name the biggest break in immersion and keep the user’s approval pending.

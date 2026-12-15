@@ -122,7 +122,9 @@ fn hillside(b: &mut Paint, paths: &[(P, P)], seed: u64) {
                 0.51 + wear(a, paths) * 1.36 + large * 0.28 + fine * 0.31,
             );
             let q = at(a);
-            let wet = ((0.14 - q.y) * 2.25).clamp(0., 1.);
+            let shore = (wire::harbor::SEA + 0.62 - q.y) * 2.25;
+            let stream = (1. - (z + 40.).abs() * 0.52) * (0.22 - q.y).clamp(0., 1.);
+            let wet = shore.max(stream).clamp(0., 1.);
             let mut gap =
                 (a.dist(WELL) - 0.88).min((a.x - STALL.x).abs().max((a.z - STALL.z).abs()) - 1.1);
             for home in &homes {
@@ -144,6 +146,7 @@ fn hillside(b: &mut Paint, paths: &[(P, P)], seed: u64) {
             } else {
                 c
             };
+            let c = super::shore::colour(x, z - COUNTRY, q.y).unwrap_or(c);
             vertices.push((q, c));
         }
     }

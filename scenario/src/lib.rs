@@ -7,6 +7,7 @@ use wire::*;
 enum Step {
     Walk(P),
     Face(P),
+    Cradle,
     Look(P, f32),
     BackAway { destination: P, look: P },
     Use(Action),
@@ -119,7 +120,7 @@ impl Walk {
         steps.extend([
             Look(harbor::BEACON, 0.17),
             Wait(24),
-            Look(harbor::cradle(0), -0.27),
+            Cradle,
             Wait(25),
             Look(START, 0.07),
         ]);
@@ -267,6 +268,12 @@ impl Walk {
                     c.yaw += turn.clamp(-0.08, 0.08);
                     c.pitch += (-0.11 - c.pitch).clamp(-0.035, 0.035);
                     done = d.len() < 0.12;
+                }
+                Step::Cradle => {
+                    let turn = (harbor::cradle(v.tick) - pos).yaw() - c.yaw;
+                    c.yaw += (turn * 0.24).clamp(-0.043, 0.043);
+                    c.pitch += ((-0.40 - c.pitch) * 0.19).clamp(-0.033, 0.033);
+                    done = turn.abs() < 0.02 && (c.pitch + 0.40).abs() < 0.02;
                 }
                 Step::Look(q, pitch) => {
                     let turn = ((*q - pos).yaw() - c.yaw + std::f32::consts::PI)

@@ -13,6 +13,13 @@ pub const WOOD: u32 = 0x955332;
 pub const CREAM: u32 = 0xffe3a2;
 pub const ROSE: u32 = 0xdd4730;
 pub const LEAF: u32 = 0x638447;
+pub mod littoral {
+    pub const SOUTH: f32 = -426.;
+    pub const NORTH: f32 = -326.;
+    pub const HALF: f32 = 48.;
+    pub const WIDTH: usize = (HALF * 4.) as usize + 1;
+    pub const DEPTH: usize = ((NORTH - SOUTH) * 2.) as usize + 1;
+}
 pub fn tint(c: u32, f: f32) -> u32 {
     let ch = |i: u32| ((((c >> i) & 255) as f32 * f).clamp(0., 255.)) as u32;
     (ch(16) << 16) | (ch(8) << 8) | ch(0)

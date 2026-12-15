@@ -239,6 +239,9 @@ pub(super) fn blade(wet: f32) -> u32 {
 }
 
 pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
+    if let Some(stone) = crate::shore::colour(x, z, h) {
+        return stone;
+    }
     let land = wire::haven::site(seed);
     let (wet, scour) = growth(seed, x, z);
     let grain = (x * 0.758 + z * 0.33).sin() * (x * 0.241 - z * 0.74).cos();

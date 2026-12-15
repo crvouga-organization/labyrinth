@@ -6,15 +6,16 @@ pub fn read() -> Result<[Paint; 6], String> {
     let data = wire::content::read(
         "harbor",
         include_bytes!("../../content/current/harbor.pack"),
-        b"MILLq001",
+        b"MILLq002",
         LIMIT,
     )?;
-    let meshes: [Paint; 6] = bincode::DefaultOptions::new()
+    let (meshes, ink): ([Paint; 6], Vec<u32>) = bincode::DefaultOptions::new()
         .with_fixint_encoding()
         .with_limit(LIMIT as u64)
         .reject_trailing_bytes()
         .deserialize(&data)
         .map_err(|e| e.to_string())?;
+    crate::shore::install(ink)?;
     for b in &meshes {
         if b.indices.is_empty()
             || !b.indices.len().is_multiple_of(3)

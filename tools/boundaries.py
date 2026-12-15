@@ -10,7 +10,7 @@ EDGES = {
     "domain": "wire serde serde_json",
     "physics": "wire rapier3d serde",
     "sim": "domain wire physics serde bincode blake3 scenario",
-    "server": "sim wire net getrandom serde bincode",
+    "server": "sim wire net getrandom serde bincode scenario",
     "net": "wire tungstenite serde bincode rustls blake3",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
@@ -20,7 +20,7 @@ EDGES = {
 }
 def edge(owner, dep, kind):
     allowed = EDGES[owner].split()
-    if dep not in allowed or (owner == "sim" and dep == "scenario" and kind != "dev"):
+    if dep not in allowed or (owner in ("sim","server") and dep == "scenario" and kind != "dev"):
         raise ValueError(f"forbidden dependency {owner} -> {dep} ({kind})")
 
 def headless(path):
@@ -49,13 +49,13 @@ def check():
     for member in meta["workspace_members"]:
         if packages[member]["name"] in ("server", "tools"):
             visit(member, [])
-    for negative in (lambda: edge("client","houses","build"), lambda: edge("domain", "physics", None), lambda: headless(["server","wrapper","wgpu-core"])):
+    for negative in (lambda: edge("server", "scenario", None), lambda: edge("sim", "scenario", None), lambda: edge("client","houses","build"), lambda: edge("domain", "physics", None), lambda: headless(["server","wrapper","wgpu-core"])):
         try:
             negative()
         except ValueError:
             continue
         raise RuntimeError("negative control passed unexpectedly")
-    print(json.dumps({"headless_packages": len(visited), "negative_controls": 3}))
+    print(json.dumps({"headless_packages": len(visited), "negative_controls": 5}))
 
 if __name__ == "__main__":
     if "--forbidden" in sys.argv:

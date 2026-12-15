@@ -22,8 +22,12 @@ impl Expedition {
                     friend.life = Life::Awake;
                     return;
                 }
-                if pos.z > GATE + 0.3 && near(m.latch) && self.bodies.engage_latch() {
+                if pos.z > GATE + 0.3 && near(m.latch) && !(v.latched && v.gate == 1.) {
                     v.latched = true;
+                    self.bodies.catch_pawl();
+                    if v.gate < 1. {
+                        self.bodies.pump();
+                    }
                     return;
                 }
                 if v.apple.is_some_and(near) && !v.players[i].slots[c.slot as usize] {

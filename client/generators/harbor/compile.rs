@@ -6,6 +6,7 @@ use wire::harbor::*;
 
 mod boat;
 mod coast;
+mod littoral;
 mod tideglass;
 const PITCH: u32 = 0x192e3b;
 const BOTTLE: u32 = 0x11565c;
@@ -84,8 +85,8 @@ pub fn build() {
     let seed = args.next().unwrap().parse().unwrap();
     let parts = sculptures(seed);
     check(&parts);
-    let mut buf = b"MILLq001".to_vec();
-    bincode::serialize_into(&mut buf, &parts).unwrap();
+    let mut buf = b"MILLq002".to_vec();
+    bincode::serialize_into(&mut buf, &(&parts, littoral::survey())).unwrap();
     buf.extend(blake3::hash(&buf).as_bytes());
     std::fs::write(out, buf).unwrap();
 }

@@ -37,10 +37,10 @@ test("only a matching browser seat yields a private file with the original decim
   }
 });
 
-test("the lobby offers four standalone downloads without requiring game support", () => {
+test("the lobby offers five standalone downloads without requiring game support", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const releases = "https://github.com/crvouga-organization/labyrinth/releases/download/desktop/";
-  for (const platform of ["linux-x64", "windows-x64", "macos-arm64", "macos-x64"]) {
+  for (const platform of ["linux-x64", "linux-arm64", "windows-x64", "macos-arm64", "macos-x64"]) {
     assert.ok(html.includes('href="' + releases + "Labyrinth-" + platform + '.zip"'), platform);
   }
   assert.match(html, /src="\.\/lobby\.js"/);

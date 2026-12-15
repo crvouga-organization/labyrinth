@@ -66,7 +66,10 @@ pub fn source_sample(seed: u64, x: f32, z: f32) -> f32 {
     h *= fall * fall * (3. - 2. * fall);
     if z < MILL_START {
         let cape = (x.abs() - 14.).clamp(0., 15.);
-        let cut = ((MILL_START - z) / (10. + 2.7 * cape)).clamp(0., 1.);
+        let face = MILL_START - z;
+        let strike = (x * 0.88 + z * 0.10).sin() * 0.22 + 0.10 * (x * 2.39).sin();
+        let along = (face / (10. + 2.7 * cape)).clamp(0., 1.);
+        let cut = (along + 3.6 * along * (1. - along) * strike * (cape / 15.)).clamp(0., 1.);
         let bed = crate::harbor::SEA - 4.5;
         h += (bed - h) * cut * cut * (3. - 2. * cut);
     }

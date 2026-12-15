@@ -122,7 +122,7 @@ impl Expedition {
         if !self.occupied[i] {
             pl.body.pos = harbor::seat(i, self.view.tick);
             pl.body.yaw = 0.125;
-            pl.pitch = -0.048;
+            pl.pitch = 0.008;
             self.occupied[i] = true;
         }
         pl.online = true;
@@ -212,13 +212,12 @@ impl Expedition {
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
-        if game.version < VERSION {
+        if game.version < 8 {
             // v5 used this slot as a timer. v6 already tracked grain but
             // only installed the four inner drives in its physics checkpoint.
             if game.version < 6 {
                 game.crop = DAY as u16;
             }
-            game.version = VERSION;
             let relocate = game.map.refuge.z > -100.;
             game.rebuild_sites(relocate);
             game.bodies.set_daylight(game.view.clock < NIGHT);
@@ -231,6 +230,7 @@ impl Expedition {
                 grip: harbor::Grip::Free,
             };
         }
+        game.version = VERSION;
         game.view.crop = game.crop;
         game.view.doors = game.bodies.door_lifts();
         Ok(game)
@@ -360,10 +360,22 @@ impl Expedition {
         let scale = self.rules.scale;
         self.bodies.sun_doors(v.clock < NIGHT);
         (v.load, v.gate) = self.bodies.step(scale.threshold_kg, scale.travel_ticks);
+        if v.latched {
+            self.bodies.catch_pawl();
+        }
         v.doors = self.bodies.door_lifts();
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
+                let old = pl.body;
                 pl.body = self.bodies.read(i, pl.body.yaw);
+                let drift = harbor::deck_motion(old, v.tick - 1, v.tick);
+                if drift.len() > 0. {
+                    pl.body.moving = pl.body.pos.dist(old.pos + drift) * HZ as f32 > 0.16;
+                }
+            } else if self.occupied[i] && v.tick <= harbor::ARRIVAL {
+                // Keep the reserved place on the deck when a passenger loses
+                // connection during the approach. Swimmers stay in the water.
+                pl.body.pos = pl.body.pos + harbor::deck_motion(pl.body, v.tick - 1, v.tick);
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);

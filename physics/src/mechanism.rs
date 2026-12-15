@@ -104,25 +104,32 @@ impl World {
         self.bodies[self.gate]
             .set_translation(vector![0., height(GATE) + HALF_HEIGHT + lift, GATE], true);
         if latched {
-            assert!(self.engage_latch());
+            self.catch_pawl();
         }
     }
 
-    /// Seat the pawl only at the upper stop. The joint then supports the
-    /// gate even if the load is removed. Its limits survive a checkpoint.
-    pub fn engage_latch(&mut self) -> bool {
-        if self.opening() < 1. {
-            return false;
-        }
-        let mut engaged = false;
-        self.joints
-            .map_attached_joints_mut(self.gate, |_, _, _, joint| {
-                if let Some(guide) = joint.data.as_prismatic_mut() {
-                    guide.set_limits([TRAVEL, TRAVEL]);
-                    engaged = true;
+    /// A stroke of the far lever transfers a finite impulse to the cable.
+    /// The brake and gravity determine the rise. Repeated inputs cannot
+    /// stack extra speed or advance a blocked guide.
+    pub fn pump(&mut self) {
+        let gate = &mut self.bodies[self.gate];
+        let velocity = gate.linvel().y;
+        let impulse = ((3.35 - velocity) * INERTIA_KG).clamp(0., 365.);
+        gate.apply_impulse(vector![0., impulse, 0.], true);
+    }
+
+    /// A pawl on the guide can catch only teeth already passed. The lower
+    /// limit persists with the other physical constraints in the checkpoint.
+    pub fn catch_pawl(&mut self) {
+        let lift = (self.opening() * 28.).floor() * (TRAVEL / 28.);
+        self.joints.map_attached_joints_mut(self.gate, |_, _, _, joint| {
+            if let Some(guide) = joint.data.as_prismatic_mut() {
+                let min = guide.limits().map_or(0., |range| range.min);
+                if lift > min {
+                    guide.set_limits([lift, TRAVEL]);
                 }
-            });
-        engaged
+            }
+        });
     }
 }
 

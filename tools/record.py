@@ -12,6 +12,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".local/review"
+PROFILE = "debug" if os.getenv("LAB_FAST_DEV") == "1" else "release"
+BIN = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / PROFILE
 os.chdir(ROOT)
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -53,10 +55,10 @@ def display(stem):
 
 
 def record(seed, light):
-    if light not in {"day","home","night","dusk","watch","interrupt","inner","outer","dawn","escape","farm","last-turn"}:
-        raise SystemExit("Use day, home, dusk, watch, interrupt, night, farm, inner, outer, dawn escape or last-turn")
+    if light not in {"day","home","crew","night","dusk","watch","interrupt","inner","outer","dawn","arrival","farm","last-turn"}:
+        raise SystemExit("Use day, home, crew, dusk, watch, interrupt, night, farm, inner, outer, dawn arrival or last-turn")
     watch = light in {"watch","interrupt"}
-    length = {"last-turn":36,"farm":33,"inner":17,"outer":17,"dawn":17,"escape":750,"watch":316, "interrupt":76, "day":306, "home":306}.get(light,272)
+    length = {"last-turn":36,"farm":33,"inner":17,"outer":17,"dawn":17,"arrival":43,"watch":335, "interrupt":95, "day":306, "home":306, "crew":306}.get(light,272)
     start = int(os.getenv("LAB_WATCH_FROM", "0")) if light == "watch" else 0
     if start and not 10 <= start <= length - 6:
         raise SystemExit("Use LAB_WATCH_FROM=10..310 for a partial market recording")
@@ -70,15 +72,15 @@ def record(seed, light):
     dirty = bool(sp.check_output(["git","status","--porcelain"]))
     with display(stem) as (env, spawn, log, work):
         if start:
-            server = spawn(["target/debug/tools", "watch-from", str(seed), str(start)], stdout=sp.PIPE)
+            server = spawn([BIN / "tools", "watch-from", str(seed), str(start)], stdout=sp.PIPE)
             addr = server.stdout.readline().strip().decode()
         elif light == "last-turn":
-            server = spawn(["target/debug/tools","last-turn",str(seed)], stdout=sp.PIPE)
+            server = spawn([BIN / "tools","last-turn",str(seed)], stdout=sp.PIPE)
             addr, step, tick = server.stdout.readline().decode().split()
             env["LAB_REVIEW_STEP"] = step
             print(f"Resuming the final approach at tick {tick}, walk step {step}", flush=True)
         else:
-            server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), "day" if watch else light],
+            server = spawn([BIN / "server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), "day" if watch or light == "crew" else light],
                            stdout=sp.PIPE)
             addr = server.stdout.readline().strip().decode()
         assert addr.startswith("127.0.0.1:")
@@ -92,16 +94,20 @@ def record(seed, light):
                          str(work / "walk.mkv")])
         if start or light in {"inner","outer","dawn","farm"}:
             mode="walk-sill-film"
-        elif light in {"escape","last-turn"}:
-            mode="walk-escape-film"
+        elif light == "last-turn":
+            mode="walk-return-film"
+        elif light == "crew":
+            mode="walk-fruit-crew-film"
+        elif light == "arrival":
+            mode="walk-fruit-film"
         elif watch:
             mode = "walk-watch-film" + ("-call" if light=="interrupt" else "")
         elif light in {"day","home"}:
-            mode = "walk-fruit-friend-ramble-film"
+            mode = "walk-fruit-film"
         else:
             mode = "walk-friend-film"
         env["LAB_SECONDS"] = str(seconds)
-        client = spawn(["target/debug/client", addr, mode], stdout=log)
+        client = spawn([BIN / "client", addr, mode], stdout=log)
         if client.wait(timeout=seconds+27) or capture.wait(timeout=20):
             raise RuntimeError(f"Capture failed, see {log.name}")
         log.flush()
@@ -121,7 +127,7 @@ def record(seed, light):
                 "-i", raw, "-c:v", "libx264", "-threads", "3", "-preset", "veryfast",
                 "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", "-shortest",
                 str(stem.with_suffix(".mp4"))], check=True)
-        meta = {"seed":seed, "clock":"day" if watch else light, "preset":"native 1280x720", "input":"synthetic",
+        meta = {"seed":seed, "clock":"day" if watch or light=="crew" else light, "players":4 if light=="crew" else 1, "preset":f"native {PROFILE} 1280x720", "input":"synthetic",
                 "route":mode, "entrance":os.getenv("LAB_ENTRANCE","forbidden"),
                 "dirty":dirty, "source":source, "audio_offset_s":offset,
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),
@@ -142,10 +148,8 @@ def record(seed, light):
                 minimum = length - start - 4
             if seconds >= length - start and meta["stationary_seconds"] < minimum:
                 raise RuntimeError(f"Watch was too short. Inspect {log.name}")
-        if light in {"escape","last-turn"} and seconds >= length and "won=true" not in result:
-            raise RuntimeError(f"Exit not reached. Inspect {log.name}")
-        if light=="home" and seconds >= length:
-            if not stills or "seal=true" not in result or float(stills[-1][2]) > -356:
+        if light in {"day","home","crew","last-turn"} and seconds >= length:
+            if not stills or "won=true" not in result or float(stills[-1][2]) > -356:
                 raise RuntimeError(f"Walk did not reach home. Inspect {log.name}")
         level = sp.run(["ffmpeg", "-nostdin", "-i", str(stem.with_suffix(".mp4")),
                         "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],

@@ -1,4 +1,5 @@
-//! A walk along the inner perimeter may no longer go around the maze.
+//! Test streaming directly in the open country. Solid buttresses stop
+//! travellers, but the visible ground around their ends is open.
 use sim::Expedition;
 use wire::{HZ, Input, P, p, region};
 
@@ -52,8 +53,9 @@ fn walk(game: &mut Expedition, target: P, mut replay: Option<&mut Expedition>) {
 }
 
 #[test]
-fn east_flank_blocks_escape_and_resumes_across_unloaded_tiles() {
-    let mut game = Expedition::new(7);
+fn east_flank_stops_at_stone_and_resumes_across_unloaded_tiles() {
+    let front = p(0., 4.);
+    let mut game = Expedition::fixture_at(7, 0, front, 0.);
     game.join(0);
     let map = game.map();
     let wall = map
@@ -61,16 +63,18 @@ fn east_flank_blocks_escape_and_resumes_across_unloaded_tiles() {
         .iter()
         .map(|b| b.center + b.half)
         .fold(P::default(), |a, b| p(a.x.max(b.x), a.z.max(b.z)));
-    let front = p(0., 4.);
     let flank = (9..=32)
         .map(|offset| p(wall.x + offset as f32, front.z))
         .find(|&q| clear(map.seed, front, q))
         .expect("lane along north wall");
-    for q in map.route().into_iter().take_while(|q| q.z < 0.) {
-        walk(&mut game, q, None);
-    }
-    walk(&mut game, front, None);
     walk(&mut game, flank, None);
+    let block = game.map().blocks.iter()
+        .filter(|b| b.center.x - b.half.x > 0. && b.center.z - b.half.z > front.z)
+        .min_by(|a,b| (a.center.z-a.half.z).total_cmp(&(b.center.z-b.half.z)))
+        .unwrap();
+    let sill = block.center.z - block.half.z;
+    let facing = p(block.center.x, front.z);
+    walk(&mut game, facing, None);
     let mut resumed = Expedition::restore(&game.checkpoint()).unwrap();
     for _ in 0..HZ * 2 {
         let input = Input {
@@ -82,13 +86,13 @@ fn east_flank_blocks_escape_and_resumes_across_unloaded_tiles() {
             w.step([Some(input), None, None, None]);
             let q = w.view().players[0].body.pos;
             assert!(
-                q.z < 5. && !w.view().won,
-                "escaped through solid stone at {q:?}"
+                q.z < sill && !w.view().won,
+                "walked through stone at {q:?}"
             );
         }
     }
     // Return across five unloaded tiles then revisit the same solid.
-    for q in [flank, front, flank] {
+    for q in [facing, flank, front, flank] {
         walk(&mut game, q, Some(&mut resumed));
         assert_eq!(game.hash(), resumed.hash(), "diverged at {q:?}");
     }

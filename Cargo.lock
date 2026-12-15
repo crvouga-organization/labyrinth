@@ -4219,6 +4219,7 @@ dependencies = [
  "bincode",
  "getrandom 0.3.4",
  "net",
+ "scenario",
  "serde",
  "sim",
  "wire",

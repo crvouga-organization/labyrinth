@@ -18,7 +18,9 @@ mod orchard;
 mod paint;
 mod quay;
 mod rampart;
+mod shore;
 mod sky;
+mod smoke;
 mod sound;
 mod swallows;
 mod thicket;
@@ -90,6 +92,9 @@ fn main() -> wire::Result<()> {
     let addr = args.next().ok_or(
         "usage: client HOST:PORT|wss://HOST/rooms/ROOM/join|--online [mode] [local-ticket-file]",
     )?;
+    if addr == "--smoke" {
+        return smoke::check(&args.next().ok_or("--smoke requires a loopback room")?);
+    }
     let addr = if addr == "--online" {
         let endpoint = env::var("LABYRINTH_JOIN")
             .ok()
@@ -105,7 +110,15 @@ fn main() -> wire::Result<()> {
     };
     let mode = args.next().unwrap_or_default();
     let ticket = args.next();
-    let mut peer = net::Client::join_saved(&addr, ticket.as_deref())?;
+    let mut peer = match net::Client::join_saved(&addr, ticket.as_deref()) {
+        Ok(peer) => peer,
+        Err(error) if addr.starts_with("wss://") && env::var_os("LAB_READY_FILE").is_some() => {
+            eprintln!("Could not join the hosted room ({error})");
+            // A full room or an expired invite says nothing about build health.
+            std::process::exit(75);
+        }
+        Err(error) => return Err(error),
+    };
     let (tx, inputs) = mpsc::sync_channel::<Input>(1);
     let (views, rx) = mpsc::channel();
     let id = peer.id;
@@ -122,12 +135,22 @@ fn main() -> wire::Result<()> {
         view.tick, previous.body.pos.x, previous.body.pos.z
     );
     let auto = mode.contains("walk");
-    if mode.contains("friend") {
+    let crew = mode.contains("crew");
+    let seats = if crew { MAX - 1 } else { usize::from(mode.contains("friend")) };
+    for _ in 0..seats {
+        // Use independent sockets. Observers never get a simulation handle.
+        if !auto || addr.starts_with("wss://") {
+            return Err("crew walks require a private loopback review".into());
+        }
         let mut companion = net::Client::join(&addr, 0)?;
         std::thread::spawn(move || {
-            let mut walk = scenario::Walk::scout(&companion.map);
+            let mut walk = if crew {
+                scenario::Walk::escort(&companion.map, companion.id)
+            } else {
+                scenario::Walk::scout(&companion.map)
+            };
             loop {
-                let input = if companion.view.tick < 122 {
+                let input = if !crew && companion.view.tick < 122 {
                     Input {
                         seq: companion.view.tick + 1,
                         ..default()
@@ -234,11 +257,11 @@ fn main() -> wire::Result<()> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(if observe {
-                316.
+                335.
             } else if ramble {
-                306.
+                354.
             } else {
-                272.
+                306.
             }),
         photo_tick,
         last: 0,
@@ -256,7 +279,7 @@ fn play(game: Game) -> wire::Result<()> {
     };
     App::new()
         .insert_resource(game)
-        .add_plugins(DefaultPlugins.set(assets).set(WindowPlugin {
+        .add_plugins(frame_cost::plugins(DefaultPlugins.set(assets).set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Labyrinth  •  The Saffron Mill".into(),
                 resolution: (1280, 720).into(),
@@ -264,7 +287,7 @@ fn play(game: Game) -> wire::Result<()> {
                 ..default()
             }),
             ..default()
-        }))
+        })))
         .insert_resource(ClearColor(Color::srgb_u8(156, 208, 221)))
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(AmbientLight {
@@ -300,8 +323,8 @@ fn play(game: Game) -> wire::Result<()> {
 fn at(p: P, y: f32) -> Vec3 {
     v(p.x, y, -p.z)
 }
-fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) {
-    if g.mode.is_empty() {
+fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Game>) {
+    if g.mode.is_empty() && let Some(mut cursor) = cursor {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
@@ -726,7 +749,7 @@ fn animate(
             Thing::Latch => {
                 rot = if a.latched {
                     tr.rotation.slerp(
-                        Quat::from_rotation_z(1.),
+                        Quat::from_rotation_z(0.44 + 0.56 * (a.gate * std::f32::consts::TAU * 7.).cos()),
                         1. - (-time.delta_secs() * 33.).exp(),
                     )
                 } else {
@@ -774,6 +797,8 @@ fn animate(
         .any(|p| p.online && p.life == Life::Down && near(p.body.pos))
     {
         "E   Help up"
+    } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && a.gate < 1. {
+        "E   Pump the return lever"
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
         "E   Secure the latch"
     } else if a.clock >= DUSK && a.clock < NIGHT && valley::depth(pl.body.pos).abs() < 60. {
@@ -788,10 +813,14 @@ fn animate(
         "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
+    } else if !a.found && harbor::aboard(pl.body.pos, harbor::boat(a.tick))
+        && pl.body.pos.dist(harbor::cradle(a.tick)) < 5.6 && g.pitch < -0.18
+        && forward(g.yaw).dot((harbor::cradle(a.tick) - pl.body.pos).unit()) > 0.62 {
+        "Empty cradle    /    Bring the Tideglass here"
     } else if a.tick < harbor::ARRIVAL && !g.mode.starts_with("photo") {
-        "Find the Tideglass. Bring it back to your boat."
+        "Find the Tideglass beyond the mill. Bring it back to your boat."
     } else if !a.found && near(harbor::cradle(a.tick)) {
-        "The cargo cradle is empty"
+        "The Tideglass belongs in this cradle"
     } else {
         ""
     };
@@ -824,6 +853,7 @@ fn report(
     keys: Res<ButtonInput<KeyCode>>,
     mut c: Commands,
     mut exit: MessageWriter<AppExit>,
+    camera: Single<&Camera, With<Camera3d>>,
     mut startup: Local<u8>,
 ) {
     // Confirm both a live room and a running window. A process that dies
@@ -853,7 +883,7 @@ fn report(
         || (g.mode.contains("photo") && tick >= g.photo_tick && g.frames.len() >= 12 && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
-        c.spawn(Screenshot::primary_window()).observe(save_to_disk(
+        c.spawn(Screenshot(camera.target.clone())).observe(save_to_disk(
             env::var("LAB_STILL").unwrap_or_else(|_| {
                 format!(
                     ".local/photos/s{}-{}-{tick:05}.png",

@@ -207,13 +207,12 @@ fn a_hunter_can_finish_crossing_as_the_gate_descends() {
 }
 
 #[test]
-fn only_the_top_stop_accepts_the_latch_and_holds_without_load() {
+fn unloaded_gate_coasts_while_a_seated_pawl_holds_without_load() {
     let mut game = Expedition::new(7);
     let (plate, latch) = (game.map.plate, game.map.latch);
     player(&mut game, 0, latch);
     player(&mut game, 1, plate);
-    wait(&mut game, HZ / 2);
-    act(&mut game, 0, Action::Use);
+    wait(&mut game, HZ / 2 + 1);
     let partial = game.view.gate;
     assert!(!game.view.latched && (0.1..0.5).contains(&partial));
 

@@ -62,11 +62,7 @@ pub(super) fn fine(shapes: &mut ColliderSet) {
                 )
             },
         );
-        let mut hills = HeightField::with_flags(
-            heights,
-            vector![width, 1., length],
-            HeightFieldFlags::FIX_INTERNAL_EDGES,
-        );
+        let mut hills = HeightField::new(heights, vector![width, 1., length]);
         hills
             .cells_statuses_mut()
             .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
@@ -82,6 +78,16 @@ impl World {
         self.resume_voyage();
         self.land.seed = seed;
         self.land.loaded.clear();
+        // Older checkpoints saved pseudo-normals on the outside of each
+        // patch. There is no adjacency information across two colliders.
+        let old: Vec<_> = self.shapes.iter()
+            .filter(|(_, c)| c.shape().as_heightfield().is_some_and(|f|
+                f.flags().contains(HeightFieldFlags::FIX_INTERNAL_EDGES)))
+            .map(|(h, _)| h).collect();
+        for h in old {
+            self.shapes[h].shape_mut().as_heightfield_mut().unwrap()
+                .set_flags(HeightFieldFlags::empty());
+        }
         for (handle, c) in self.shapes.iter() {
             let tag = c.user_data;
             if tag >> 64 == TAG >> 64 {
@@ -134,11 +140,10 @@ impl World {
             let heights = nalgebra::DMatrix::from_fn(CELLS + 1, CELLS + 1, |r, c| {
                 region::sample(seed, corner.x + c as f32 * STEP, corner.z + r as f32 * STEP)
             });
-            let mut hills = HeightField::with_flags(
-                heights,
-                vector![SIZE, 1., SIZE],
-                HeightFieldFlags::FIX_INTERNAL_EDGES,
-            );
+            // Edge correction assumes one connected surface. At a joint
+            // between separately streamed fields it can reject both supports
+            // of a capsule travelling along the seam. Keep raw face contacts.
+            let mut hills = HeightField::new(heights, vector![SIZE, 1., SIZE]);
             for c in 0..CELLS {
                 for r in 0..CELLS {
                     let inside = region::detailed(

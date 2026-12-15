@@ -5,10 +5,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sigstore_trust_root::{SIGSTORE_PRODUCTION_TRUSTED_ROOT, TrustedRoot};
 use sigstore_verify::{VerificationPolicy, Verifier};
-use std::{collections::BTreeMap, io::{self, Read}, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io::{self, Read},
+    time::Duration,
+};
 
 const CURRENT: &str = "https://labyrinth.chrisvouga.dev/desktop/current.json";
-const ARCHIVES: &str = "https://github.com/crvouga-organization/labyrinth/releases/download/desktop";
+const ARCHIVES: &str =
+    "https://github.com/crvouga-organization/labyrinth/releases/download/desktop";
 const WORKFLOW: &str = "https://github.com/crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main";
 const ISSUER: &str = "https://token.actions.githubusercontent.com";
 pub const PROOF_LIMIT: u64 = 2 << 20;
@@ -33,10 +38,16 @@ impl Blob {
     pub fn measure(mut reader: impl Read) -> Result<Self> {
         let mut hash = Sha256::new();
         let bytes = io::copy(&mut reader, &mut hash)?;
-        Ok(Self { bytes, sha256: format!("{:x}",hash.finalize()) })
+        Ok(Self {
+            bytes,
+            sha256: format!("{:x}", hash.finalize()),
+        })
     }
     pub fn check(&self, reader: impl Read) -> Result<()> {
-        ensure!(Self::measure(reader.take(self.bytes + 1))? == *self, "download incomplete or wrong SHA-256");
+        ensure!(
+            Self::measure(reader.take(self.bytes + 1))? == *self,
+            "download incomplete or wrong SHA-256"
+        );
         Ok(())
     }
 }
@@ -58,7 +69,9 @@ pub struct Release {
 }
 
 impl Release {
-    pub fn native(&self) -> &Package { &self.platforms[platform()] }
+    pub fn native(&self) -> &Package {
+        &self.platforms[platform()]
+    }
     pub fn compatible(&self, other: &Self) -> bool {
         self.protocol == other.protocol && self.content == other.content
     }
@@ -79,16 +92,40 @@ pub trait Source {
 pub fn verify(proof: &[u8], source: &impl Source) -> Result<Release> {
     ensure!(proof.len() as u64 <= PROOF_LIMIT, "oversize channel");
     let envelope: Envelope = serde_json::from_slice(proof)?;
-    source.authenticate(envelope.manifest.as_bytes(), envelope.bundle)
+    source
+        .authenticate(envelope.manifest.as_bytes(), envelope.bundle)
         .context("could not authenticate the desktop release")?;
     let release: Release = serde_json::from_str(&envelope.manifest)?;
-    ensure!(release.format == 1 && release.id > 0 && release.protocol > 0, "unsupported desktop manifest");
-    ensure!(release.content.len() == 64 && release.revision.len() == 40, "missing release fingerprints");
-    let target = release.platforms.get(platform()).context("no build for this desktop")?;
-    ensure!(target.archive.bytes <= 768 << 20 && target.files.len() <= 4096, "package exceeds its budget");
+    ensure!(
+        release.format == 1 && release.id > 0 && release.protocol > 0,
+        "unsupported desktop manifest"
+    );
+    let hex = |digest: &str, length: usize| {
+        digest.len() == length && digest.bytes().all(|x| x.is_ascii_hexdigit())
+    };
+    ensure!(
+        hex(&release.content, 64) && hex(&release.revision, 40),
+        "invalid release fingerprints"
+    );
+    let target = release
+        .platforms
+        .get(platform())
+        .context("no build for this desktop")?;
+    ensure!(
+        (1..=768 << 20).contains(&target.archive.bytes)
+            && hex(&target.archive.sha256, 64)
+            && target.files.len() <= 4096,
+        "invalid package size or fingerprint"
+    );
     let mut remaining: u64 = 2 << 30;
     for blob in target.files.values() {
-        remaining = remaining.checked_sub(blob.bytes).context("expanded package exceeds its budget")?;
+        ensure!(
+            blob.bytes > 0 && hex(&blob.sha256, 64),
+            "invalid file size or fingerprint"
+        );
+        remaining = remaining
+            .checked_sub(blob.bytes)
+            .context("expanded package exceeds its budget")?;
     }
     Ok(release)
 }
@@ -98,14 +135,17 @@ pub struct Production;
 // The Worker advertises only a release number, switched with the authority.
 // A pointer is never trusted as an executable address or an integrity claim.
 #[derive(Deserialize)]
-struct Pointer { id: u64 }
+struct Pointer {
+    id: u64,
+}
 
 fn fetch(url: &str, seconds: u64) -> Result<Box<dyn Read>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(seconds)))
-        .build().into();
+        .build()
+        .into();
     let reply = agent.get(url).header("Cache-Control", "no-cache").call()?;
     ensure!(reply.status() == 200, "update service unavailable");
     Ok(Box::new(reply.into_body().into_reader()))
@@ -116,7 +156,9 @@ impl Source for Production {
         let Pointer { id } = serde_json::from_reader(fetch(CURRENT, 6)?.take(1024))?;
         let url = format!("{ARCHIVES}/channel-{id}-{}.json", platform());
         let mut bytes = vec![];
-        fetch(&url, 9)?.take(PROOF_LIMIT + 1).read_to_end(&mut bytes)?;
+        fetch(&url, 9)?
+            .take(PROOF_LIMIT + 1)
+            .read_to_end(&mut bytes)?;
         let envelope: Envelope = serde_json::from_slice(&bytes)?;
         // The caller always authenticates this same envelope via verify().
         let hinted: Pointer = serde_json::from_str(&envelope.manifest)?;

@@ -1,0 +1,29 @@
+//! Packaged launch check. Runs on CI hosts without a window or audio device.
+use std::{fs, net::SocketAddr};
+use wire::{Input, Result, VERSION};
+
+pub(super) fn check(addr: &str) -> Result<()> {
+    if !addr.parse::<SocketAddr>()?.ip().is_loopback() {
+        return Err("smoke is restricted to the packaged loopback authority".into());
+    }
+    let mut peer = net::Client::join(addr, 0)?;
+    let _ = crate::quay::read()?;
+    let _ = crate::paint::leafage();
+    let here = peer.view.players[peer.id].body.pos;
+    if !wire::region::height(peer.map.seed, here.x, here.z).is_finite() {
+        return Err("missing ground survey".into());
+    }
+    for path in ["client/assets/gouache.wgsl", "client/assets/sky.wgsl", "client/assets/wind.wgsl"] {
+        if fs::read(path)?.is_empty() { return Err(format!("missing {path}").into()); }
+    }
+    for _ in 0..4 {
+        let seq = peer.view.players[peer.id].ack + 1;
+        peer.exchange(Input { seq, ..Default::default() })?;
+        if peer.view.players[peer.id].ack != seq {
+            return Err("the packaged authority did not acknowledge input".into());
+        }
+    }
+    peer.close()?;
+    println!("protocol={VERSION}");
+    Ok(())
+}

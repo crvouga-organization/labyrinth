@@ -60,9 +60,16 @@ impl Room {
         let found = if h.token != 0 {
             self.accounts.iter().position(|a| a.token == h.token)
         } else {
-            self.accounts.iter().enumerate().position(|(i, a)| {
-                a.token == 0
-                    || (!self.game.view().players[i].online && now().saturating_sub(a.left) > 300)
+            // An empty berth always wins. A long voyage can outlast a
+            // teammate's reconnection window, including after they die.
+            // Keep their identity through delivery or party loss.
+            let v = self.game.view();
+            self.accounts.iter().position(|a| a.token == 0).or_else(|| {
+                self.accounts.iter().enumerate().position(|(i, a)| {
+                    (v.won || v.wipe || !self.game.participated(i))
+                        && !v.players[i].online
+                        && now().saturating_sub(a.left) > 300
+                })
             })
         };
         let Some(i) = found else {

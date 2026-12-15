@@ -1,5 +1,36 @@
 # Labyrinth
 
+**Start with a cause. Fix the rule that produced the result.** Protect
+the playable trip out and back above the size of the world. A change should
+give players a clearer choice, a more convincing place or a smoother game.
+The world must remain worth watching when nobody intervenes.
+
+- Trace each feature from a shared fact, in real units, to every consumer.
+  For example, an inlet shapes a landing. The landing constrains hulls,
+  routes, footfalls and trade. One measured clearance serves generation,
+  rendering, physics, reach, animation and audio. Write down approximations.
+- Author the visual language, sources and physical constraints. Change the
+  generator when an instance fails. No per-seed repairs, favorite production
+  seeds, staged chases, path triggers or special cases for shots. Bake stable
+  details and historical wear offline. Give each live fact one owner.
+- Keep each inhabitant in the world. Perception, local need, memory and
+  real travel determine encounters. Motion, sound and reactions follow actual
+  contacts, surrounding conditions and the individual's intentions.
+- Compare an undisturbed world with one changed cause using identical starting
+  state. Capture the observations, actions and consequences. Include a
+  checkpoint and replay. Keep route inputs, grading and fixture cameras out of
+  the authority. Report the ordinary case and the worst observed failure.
+  Evaluate previously unseen seeds as well as fixed regressions, across all
+  supported pages in extended verification. Never curate a demonstration by
+  discarding failures.
+- Every brief inherits the performance floor of **60 FPS sustained on the
+  player's Apple M5 MacBook Air** (16.67 ms). Use optimized Metal gameplay,
+  the complete trip, busy views and four players. Report hardware, resolution,
+  quality, warm-up, p50/p95/p99, missed frames and sustained windows. Mark
+  offscreen work and proxies explicitly. The ARM64 Linux Studio is separate.
+  Keep optimized packaging, launch/content/compatibility and signed integrity
+  checks short. Run longer surveys and profiles independently.
+
 **Ship the standalone desktop game continuously.** The hosted site is for
 room management, invitations and desktop downloads. Keep browser gameplay
 paused. Preserve the single hosted multiplayer service, tickets and existing

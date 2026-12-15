@@ -4,7 +4,7 @@ use std::{
     net::{TcpListener, TcpStream},
     thread,
 };
-use wire::{Hello, Input, Reply, VERSION};
+use wire::{Hello, Reply, VERSION, harbor::Grip};
 
 struct Exchange {
     stream: TcpStream,
@@ -101,24 +101,32 @@ fn a_saved_win_survives_lost_replies_restart_and_duplicate_delivery() {
     });
 
     let mut room = Room::hosted(7, &url).unwrap();
-    let mouth = wire::valley::exits(7)[0];
-    room.game = sim::Expedition::fixture_at(
-        7,
-        0,
-        mouth.center + mouth.outward * 2.99,
-        mouth.outward.yaw(),
-    );
     let (a, first) = join(&mut room, 0);
     let map = room.game.map().clone();
-    let (_, second) = join(&mut room, 0);
-    let mut commands = [None; MAX];
-    commands[a] = Some(Input {
-        seq: 1,
-        walk: mouth.outward,
-        yaw: mouth.outward.yaw(),
-        ..Default::default()
-    });
-    room.advance(commands, false).unwrap();
+    let (b, second) = join(&mut room, 0);
+    let mut walk = scenario::Walk::route(&map, false);
+    // Prime the actual trip without intermediate writes to the test
+    // store. One absent sailor must receive the same durable reward.
+    let mut detached = false;
+    for _ in 0..12_000 {
+        let mut commands = [None; MAX];
+        commands[a] = Some(walk.next(room.game.view(), a));
+        if room.game.view().cargo.grip.held_by(a) && !detached {
+            assert!(!room.game.view().won && room.claims.is_empty());
+            room.leave(b);
+            detached = true;
+        }
+        if matches!(room.game.view().cargo.grip, Grip::Stowing(_)) {
+            room.advance(commands, false).unwrap();
+            if room.game.view().won {
+                break;
+            }
+        } else {
+            room.game.step(commands);
+        }
+    }
+    assert!(detached && room.game.view().won);
+    assert!(room.game.view().players[b].trophy);
     assert_eq!(room.claims.len(), 2);
     drop(room);
 
@@ -153,4 +161,17 @@ fn never_create_a_new_room_over_a_broken_or_fenced_checkpoint() {
     ] {
         assert!(Http::new(url).is_err());
     }
+}
+
+#[test]
+fn a_delayed_ticket_is_not_silently_reassigned_during_a_voyage() {
+    let mut room = Room::open(7, None).unwrap();
+    let (a, ticket) = join(&mut room, 0);
+    room.leave(a);
+    room.accounts[a].left = 0;
+    for i in 1..MAX {
+        assert_eq!(join(&mut room, 0).0, i);
+    }
+    assert!(matches!(room.join(Hello{version: VERSION, token: 0}), Reply::Denied(_)));
+    assert_eq!(join(&mut room, ticket), (a, ticket));
 }

@@ -7,47 +7,193 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: labyrinth-production
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
-    environment: labyrinth-production
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  prepare:
+    if: github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-channel-setup
+      queue: max
+    timeout-minutes: 5
+    outputs:
+      id: ${{ steps.build.outputs.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Check compiled inputs and delivery contracts
+        run: |
+          python3 tools/content.py check
+          python3 tools/art.py
+          python3 -m unittest discover -s tools
+      - name: Prepare the single desktop channel
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" -lt 1000
+          echo "id=$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq \
+            '.[] | select(.tag_name == "desktop") | if .draft or .immutable then "blocked" else "ready" end')
+          if [[ -z "$state" ]]; then
+            gh release create desktop --target "$GITHUB_SHA" --title "Labyrinth for desktop" \
+              --notes "Get the starter for your platform at https://labyrinth.chrisvouga.dev/. Installed games update between sessions."
+          elif [[ "$state" != ready ]]; then
+            echo "::error::The desktop channel must be a published release that accepts new assets."
+            exit 1
+          fi
+
+  # Keep signing in deploy.yml. Installed launchers check this exact workflow identity.
+  primary:
+    name: Desktop · ${{ matrix.platform }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, platform: macos-arm64 }
+          - { os: ubuntu-24.04, platform: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    environment: labyrinth-production
+    permissions: &signing
+      contents: write
+      id-token: write
+    concurrency: &delivery
+      group: desktop-${{ matrix.platform }}
+      queue: max
+    timeout-minutes: 100
+    env: &native
+      BUILD: ${{ needs.prepare.outputs.id }}
+      PLATFORM: ${{ matrix.platform }}
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      CARGO_BUILD_JOBS: ${{ matrix.platform == 'macos-arm64' && '2' || '4' }}
+    steps: &package
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-x11-0 libgl1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native-${{ matrix.platform }}
+          workspaces: |
+            . -> target
+            desktop -> target
+      - name: Build optimized game, room and launcher
+        shell: bash
+        run: |
+          cargo build --locked --release -p client -p server --features client/remote
+          cargo build --locked --release --manifest-path desktop/Cargo.toml
+      - name: Check saved world migrations
+        if: matrix.platform == 'linux-x64'
+        run: 'cargo test --locked --release -p sim --lib migration::'
+      - name: Package and launch a private loopback room
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_BASE64 || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_NOTARY_KEY_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_BASE64 || '' }}
+          APPLE_NOTARY_KEY_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_ID || '' }}
+          APPLE_NOTARY_ISSUER_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_ISSUER_ID || '' }}
+        run: python tools/desktop.py package --platform "$PLATFORM" --id "$BUILD"
+      - uses: sigstore/cosign-installer@v4.1.0
+      - name: Sign and verify the package with its own launcher
+        shell: bash
+        run: python tools/desktop.py sign --platform "$PLATFORM" --id "$BUILD"
+      - name: Publish immutable build files and the latest starter
+        shell: bash
+        working-directory: .local/delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload desktop "game-$BUILD-$PLATFORM.zip" "channel-$BUILD-$PLATFORM.json"
+          gh release upload desktop "Labyrinth-$PLATFORM.zip" "Labyrinth-$PLATFORM.zip.sigstore.json" --clobber
+      - name: Short native harbor timing on the runner (proxy only)
+        if: matrix.platform == 'macos-arm64'
+        timeout-minutes: 1
+        continue-on-error: true
+        run: python tools/desktop.py benchmark --seconds 15
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'macos-arm64'
+        continue-on-error: true
+        with:
+          name: macos-arm64-harbor-proxy
+          path: .local/review/harbor-*
+          retention-days: 5
+
+  additional:
+    name: Desktop · ${{ matrix.platform }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { os: windows-2025, platform: windows-x64 }
+          - { os: macos-15-intel, platform: macos-x64 }
+    runs-on: ${{ matrix.os }}
+    environment: labyrinth-production
+    permissions: *signing
+    concurrency: *delivery
+    timeout-minutes: 100
+    env: *native
+    steps: *package
+
+  # Apple silicon and the exact Linux authority can go live independently of
+  # other runner queues. The additional platforms publish their own channels.
+  deploy:
+    needs: [prepare, primary]
+    runs-on: ubuntu-24.04
+    environment: labyrinth-production
+    concurrency:
+      group: labyrinth-production
+      queue: max
+    timeout-minutes: 25
+    env:
+      BUILD: ${{ needs.prepare.outputs.id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: platform/cloudflare/package-lock.json
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> platform/cloudflare/target"
-      - run: python3 tools/content.py check
-      - run: cargo build --locked --release -p server --target-dir platform/cloudflare/target
-      - name: Build the browser client for Worker Static Assets
+      - uses: sigstore/cosign-installer@v4.1.0
+      - name: Authenticate published packages and stage this build's server and pointer
         env:
-          CARGO_TARGET_DIR: platform/cloudflare/target
+          GH_TOKEN: ${{ github.token }}
         run: |
-          rustup target add wasm32-unknown-unknown
-          cli=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
-          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$cli.tar.gz" -o "$RUNNER_TEMP/bindgen.tar.gz"
-          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/bindgen.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/bindgen.tar.gz" -C "$RUNNER_TEMP" "$cli/wasm-bindgen"
-          PATH="$RUNNER_TEMP/$cli:$PATH" python3 tools/web.py
-      - name: Check the Worker against the built server
+          gh release download desktop -D .local/delivery \
+            -p "channel-$BUILD-macos-arm64.json" -p "channel-$BUILD-linux-x64.json" -p "game-$BUILD-linux-x64.zip"
+          python3 tools/lobby.py
+          python3 tools/desktop.py worker --id "$BUILD"
+      - name: Upgrade a four-player checkpoint written by the previous authority
+        run: node tools/desktop_migration.mjs platform/cloudflare/target/release/server
+      - name: Check persistence and reconnect against the shipping server
         working-directory: platform/cloudflare
         run: |
           npm ci
           npm run check
           LABYRINTH_SERVER="$PWD/target/release/server" npm test
-      - name: Migrate trophies and publish the room
+      - name: Refuse to roll a newer live build back on a late retry
+        run: |
+          status=$(curl -sS --retry 3 --max-time 30 -o "$RUNNER_TEMP/current.json" -w '%{http_code}' \
+            https://labyrinth.chrisvouga.dev/desktop/current.json)
+          if [[ "$status" == 200 ]]; then
+            test "$(jq -er '.id' "$RUNNER_TEMP/current.json")" -le "$BUILD"
+          else
+            test "$status" == 404
+          fi
+      - name: Publish the lobby, channel pointer and authority on the existing Worker
         working-directory: platform/cloudflare
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -56,14 +202,38 @@ jobs:
           LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
           WRANGLER_SEND_METRICS: 'false'
         run: npm run deploy
-      - name: Check the deployed client
+      - name: Check the public desktop channel and invitations
         run: |
           origin=https://labyrinth.chrisvouga.dev
-          # Cloudflare can inject its challenge script before the closing body tag.
           curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/" -o "$RUNNER_TEMP/index.html"
-          grep -Fq '<canvas id="game"' "$RUNNER_TEMP/index.html"
-          grep -Fq 'src="./play.js"' "$RUNNER_TEMP/index.html"
-          for file in play.js client.js client.wasm.gz; do
-            curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/$file"
-            cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/$file"
+          grep -Fq 'src="./lobby.js"' "$RUNNER_TEMP/index.html"
+          grep -Fq 'Labyrinth-macos-arm64.zip' "$RUNNER_TEMP/index.html"
+          for file in lobby.js invites.js style.css desktop/current.json; do
+            curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/asset"
+            cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/asset"
           done
+
+  cleanup:
+    needs: [prepare, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-retention
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Retain the live build, future uploads and 30 older builds per platform
+        env:
+          BUILD: ${{ needs.prepare.outputs.id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/desktop" --jq '.id')
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release/assets?per_page=100" --paginate --slurp \
+            | python3 tools/desktop_retention.py "$BUILD" > "$RUNNER_TEMP/expired"
+          while read -r id; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+          done < "$RUNNER_TEMP/expired"

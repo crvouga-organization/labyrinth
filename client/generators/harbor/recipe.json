@@ -1,5 +1,5 @@
 {
-  "name":"harbor","version":1,"format":"MILLq001","limit":3800000,
+  "name":"harbor","version":2,"format":"MILLq002","limit":3800000,
   "package":"lab-paint","example":"harbor","args":[1927],
   "inputs":["client/geometry/src/lib.rs","client/geometry/Cargo.toml",
             "client/geometry/examples/harbor.rs","client/generators/harbor/*.rs",

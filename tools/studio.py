@@ -53,7 +53,7 @@ def main():
     os.environ.setdefault("CARGO_BUILD_JOBS", "2")
     # Separate builds keep rendering features out of the authority's dependency cache.
     for packages in (["-p", "tools", "-p", "server"], ["-p", "client"]):
-        sp.run(["cargo", "build", "--locked", *packages], check=True)
+        sp.run(["cargo", "build", "--locked", *([] if record.PROFILE == "debug" else ["--release"]), *packages], check=True)
     os.environ["LAB_CLIENT_PREBUILT"] = "1"
     if action == "film":
         record.record(seed, sys.argv[3] if len(sys.argv) > 3 else "day")
@@ -66,7 +66,7 @@ def main():
             for light in (["day"] if action in {"quiet","call","basin"} else ["day","night"]):
                 output = play.LOCAL / "photos" / f"{seed}-{action}-{light}.png"
                 record.keep_previous(output)
-                sp.run(["target/debug/tools","still",str(seed),action,light], env=env, check=True)
+                sp.run([record.BIN / "tools","still",str(seed),action,light], env=env, check=True)
                 if not output.is_file():
                     sys.exit(f"No capture at {output}. Retry python3 tools/studio.py {action} {seed}")
                 print(output, flush=True)

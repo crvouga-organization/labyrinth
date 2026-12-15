@@ -52,8 +52,14 @@ fn slope(x: f32, z: f32) -> f32 {
     let shore = smooth((-z - 72.8) / 10.);
     let headland = smooth((x - 3.) / 2.) * smooth((14. - x) / 4.);
     let cap = headland * smooth((-z - 68.) / 4.);
-    let bluff = smooth((x.abs() - 13. + 1.4 * (z * 0.4).sin()) / 10.);
-    let rock = 18. + 3.6 * (z * 0.23 + x * 0.08).cos() + (x * 1.1 + z * 0.6).sin();
+    // A stepped stack of tilted beds, undercut on the seaward face. Keep
+    // the cottage foundations and the path around the light on the shelf.
+    let key = z + 0.38 * x;
+    let shelf = x.abs() - 13.3 + 1.77 * (z * 0.34).sin() + 0.69 * (key * 0.91).sin();
+    let bluff = 0.23 * smooth(shelf / 4.) + 0.44 * smooth((shelf - 3.2) / 1.8)
+        + 0.23 * smooth((shelf - 6.2) / 1.65) + 0.10 * smooth((shelf - 8.8) / 3.);
+    let rock = 17.5 + 3.65 * (z * 0.23 + x * 0.08).cos()
+        + 1.35 * (x * 1.1 + z * 0.6).sin() + 2.4 * (key * 0.47).sin();
     -grade + rise * (1. - cap) + bridge * brook - shore * 3.8 * (1. - cap)
         + cap * 1.4
         + bluff * rock * smooth((-z - 37.) / 16.)

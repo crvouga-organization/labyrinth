@@ -102,6 +102,7 @@ impl Noise {
 
 #[derive(Default)]
 pub(super) struct Synth {
+    pub inlet: super::inlet::Inlet,
     pub music: super::music::Score,
     pub wind: Pan,
     pub water: Pan,
@@ -232,6 +233,7 @@ impl Synth {
             bird.play(&mut out, id, wind, foam);
         }
         self.doors.play(&mut out, eddy, grit);
+        self.inlet.play(&mut out, time, eddy, foam, grit);
 
         // Stress gathers in the joint, the heavy section drops, then grit
         // skitters down its face. A second, softer impact returns off stone.

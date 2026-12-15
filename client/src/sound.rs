@@ -3,6 +3,7 @@
 mod birds;
 mod capture;
 mod doors;
+mod inlet;
 mod music;
 mod output;
 mod residents;
@@ -28,7 +29,7 @@ pub struct Sound {
 impl Sound {
     pub fn start() -> Self {
         Self {
-            output: output::Output::start(),
+            output: if crate::frame_cost::offscreen() { None } else { output::Output::start() },
             capture: capture::Capture::start(),
             mixer: Mixer::default(),
         }
@@ -270,6 +271,7 @@ impl Mixer {
         let here = Surroundings::at(map, pos);
         s.music.follow(here, view, prev, first);
         s.doors.observe(&ears, view, prev);
+        s.inlet.observe(&ears, view, prev);
         s.water.target = ears.village(wire::WHEEL, 8.);
         // Each slab slips on the shared world clock, even if no one is
         // listening. Crossing a time boundary handles dropped packets.
@@ -397,7 +399,8 @@ impl Mixer {
         // hauling the weight slows the cadence. Ignore revives and teleports.
         for (i, pl) in view.players.iter().enumerate() {
             let old = prev.players[i];
-            let distance = pl.body.pos.dist(old.body.pos);
+            let drift = wire::harbor::deck_motion(old.body, prev.tick, view.tick);
+            let distance = pl.body.pos.dist(old.body.pos + drift);
             if !pl.online
                 || !old.online
                 || pl.life != Life::Awake
@@ -414,7 +417,9 @@ impl Mixer {
                 let step = &mut s.steps[i];
                 step.hit.strike();
                 step.left = !step.left;
-                step.surface = Surface::at(map, pl.body.pos);
+                step.surface = if wire::harbor::aboard(pl.body.pos, wire::harbor::boat(view.tick)) || wire::harbor::PIER.contains(pl.body.pos, 0.) {
+                    Surface::Planks
+                } else { Surface::at(map, pl.body.pos) };
                 step.wet = wet::Contact::at(
                     map.seed,
                     step.surface,
