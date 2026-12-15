@@ -1,4 +1,5 @@
 //! Single writer schedule. Only this module can step a world.
+mod generation;
 mod inhabitants;
 mod interactions;
 use domain::{Rules, layout, lift};
@@ -23,8 +24,18 @@ impl Expedition {
     pub fn new(seed: u64) -> Self {
         Self::with_rules(seed, Rules::load())
     }
+    /// Fresh capture/test fixture at a time of day. Generation still starts at dawn.
+    pub fn fixture_at_clock(seed: u64, clock: u32) -> Self {
+        assert!(clock < DAY, "fixture clock outside the day");
+        let mut world = Self::new(seed);
+        world.view.clock = clock;
+        world
+    }
     fn with_rules(seed: u64, rules: Rules) -> Self {
-        let map = layout(seed, rules);
+        let map = generation::select(layout(seed, rules), rules);
+        Self::from_layout(map, rules)
+    }
+    fn from_layout(map: Layout, rules: Rules) -> Self {
         let bodies = World::new(&map, rules.grazer.mass_kg, rules.scale.weight_kg);
         let view = View {
             apple: (rules.food.scent_m > 0.).then_some(map.food),
