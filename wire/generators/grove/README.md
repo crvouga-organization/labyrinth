@@ -1,50 +1,85 @@
-# Haven’s standing trees
+# Standing trees on a fishing island
 
-The compiler places the trunks used by both Rapier and the canopy renderer.
-The [Haven survey](../haven/README.md) provides pasture, wet banks, farmland
-and woodland. The compiler computes those facts from source in its own job,
-so the two domains can bake in parallel without reading each other’s output.
+The grove compiler owns the surviving stems and the pattern of growth on
+each one. The input is the selected island's actual collision ground, runoff
+survey, land use and standing stone. Use the matching compiled basin, haven
+and valley. Rebuild the grove after changing any of them. A changed valley
+moves the exclusion zones and casts a different shadow across the ground.
+
+Run the workshop from the repository root. The scratch output leaves
+the bundled collision bank alone.
 
 ```sh
-python3 tools/content.py check grove
+export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
+cargo test --locked -p wire --lib grove::
 python3 tools/content.py test grove
-cargo test --locked -p sim --test haven -- --nocapture
 python3 tools/content.py bake grove --out .local/grove/trial --rebuild
 python3 tools/content.py check grove --out .local/grove/trial
+cargo test --locked -p wire --example grove stand_survey -- --ignored --nocapture
+python3 client/generators/leafage/check_models.py
 ```
 
-Compare seeds 7 and 8 in the [land-use gallery](../haven/README.md). It
-shows the habitat weights. Check actual trunks, shadows and sightlines in
-play after updating the bundled pack with `python3 tools/content.py bake grove`.
-Walk from the field edge into the darkest stand and out across the plain.
-Look across tile joins for lines of trees or pairs crowding the path.
-Recheck every approach to the wall. The forest walk test exercises a real
-player, while the all-page survey measures a connected footprint.
+Compare the fixed pages and the two unfamiliar world seeds in the tests.
+The longer survey prints all pages, dry and productive woodland area,
+species counts, recruits, busiest tile, mean water, incident light and
+height. Once the integrator has assembled the matching packs, exercise
+the actual walking and cargo routes, including the return and a checkpoint.
+Check the exposed shore, the sheltered side of an old wall and the
+woodland edge at walking height. Check both sides of each tile seam.
 
-## Placement
+## Stand history
 
-Keep the old oak and its clearing. Elsewhere the moisture and woodland
-weight influence both survival and height. Reject steep grades, wet shore,
-crop rows, pasture, houses, cart tracks, portal approaches and the wall’s
-footing. The galleries beyond the wall are bare stone.
+* Draw microsites in integer millimetres, right up to the 32 m tile edge.
+  Keep the old oak and the working clearings. Exclude occupied land, wet
+  banks, flooded soil and grades above 0.63 m/m. Require at least 0.48 m
+  above the shared sea level and 0.18 m clearance at the four one-metre
+  probes. Use the precise ground triangle under every foot.
+* Sample the horizon in eight directions up to 32 m away on a 4 m grid
+  that includes the measured tops of the stone. The south-west light and
+  the prevailing wind weight different sectors. This approximates long-term
+  exposure. The renderer still owns live lighting, motion and weather.
+* Water retained in the soil, upslope runoff, scour, salt spray, light
+  and grade affect survival. Mature colonists seed openings nearby.
+  An 18-year age gap limits dispersal to established parents. Place older
+  competitors first across the whole page. Roots must stay 4.3 m apart
+  after encoding, including across seams. Shade from taller trees reduces
+  growth and suppresses shoots on the crowded side.
+* Four growth habits span the dry, wind-pruned and water-loving forms.
+  The best rotation of a shared branching pattern approximates each tree's
+  surviving shoots. Its real light, moisture and eight sector strengths
+  inform the close detail. The outer silhouette, contacts and location
+  stay attached to the same stem as detail changes.
 
-The sampler uses bounded dart throwing and borrows the grid-based neighbour
-search from [Bridson’s Poisson disk sampler](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph07-poissondisk.pdf).
-It retains the original seed streams and tests 24 candidates per tile,
-42 in woods. Check 4.3 m spacing across tile seams on millimetre-rounded
-positions. Each page must have at least 350 trunks above 80% woodland
-suitability. The build rejects duplicate variant IDs across the bank.
+The compiler rejects more than 42 trunks per tile. The inner forest
+requires 80 stems per dry hectare and one per 60 productive square metres
+up to 350 stems. Each two-metre sample contributes its area times the
+site's survival weight to productive area. Review the absolute count on
+the integrated island as well. The legacy basin leaves some woodland
+masks partly below sea level.
 
-## MILLg001
+## MILLg002
 
-The 2,000,000-byte budget includes the header and BLAKE3 trailer. A
-little-endian u32 directory gives cumulative record counts, starting at
-zero. There are 32 pages in seed order. Each has 23 rows of 24 tiles
-from (−12, −22) through (11, 0), increasing x first. Outside these
-coordinates lookup returns an empty list.
+The 2,000,000-byte limit includes the eight-byte header and BLAKE3
+trailer. A little-endian u32 directory holds cumulative record counts,
+starting at zero, for 32 pages of 28 × 19 tiles. X increases first.
+The south-west corner is (−448, −448) m and the north-east corner is
+(448, 160) m. Empty tiles can be tested without unpacking a stem.
 
-Each seven-byte entry holds local x, local z and height as little-endian
-u16 millimetres, then a one-byte variant key. Key zero identifies the oak.
-Keys 100 through 141 recover the old 64-bit appearance seed from the page
-and tile. Only the requested tile is decoded. Changing any trunk can
-affect movement and replay, so use matching authority and client packs.
+Each 12-byte record starts with little-endian u16 local x, local z and
+height in millimetres. A one-byte microsite tag follows. Zero identifies
+the landmark oak. Five bytes encode age in four-year steps and rotation
+in eighth-turns, light and available water in four bits each, a six-bit
+model key and two-bit sweep, then eight two-bit branch strengths. The
+decoder combines the tag and 16-bit page/tile index with those five bytes
+in the existing appearance seed. Collision and art still receive the
+same `region::Tree`. Use the matching client and authority for this revision.
+
+## Methods
+
+[Deussen and colleagues, 1998](https://www.graphics.stanford.edu/papers/ecosys/econofig.pdf)
+informed the separation of simple competing plants from shared detailed
+models. [Cordonnier and colleagues, 2017](https://www.cs.purdue.edu/cgvlab/www/resources/papers/Cordonnier-ACM_Trans_Graph-2017-Authoring_Landscapes_by_Combining_Ecosystem_and_Terrain_Erosion_.pdf)
+informed the joint use of slope, soil and incident light. The discrete
+opening directions simplify the competition for growing space described
+by [Runions, Lane and Prusinkiewicz, 2007](https://www.algorithmicbotany.org/papers/colonization.egwnp2007.pdf).
+All shapes, coefficients, palettes and textures are original.
