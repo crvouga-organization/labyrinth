@@ -2,6 +2,7 @@
 use super::*;
 use std::f32::consts::{PI, TAU};
 
+mod attention;
 mod dress;
 mod faces;
 mod goods;
@@ -57,6 +58,7 @@ enum Part {
     Hem,
     Head,
     Eyes,
+    Iris(f32),
     Lids,
     Brows,
     Mouth,
@@ -82,7 +84,8 @@ pub(super) fn models() -> Vec<(Paint, Local)> {
             let mut b = Paint::default();
             match part {
                 Part::Head => faces::head(&mut b, trade),
-                Part::Eyes => faces::eyes(&mut b, trade),
+                Part::Eyes => faces::eyes(&mut b, trade, None),
+                Part::Iris(s) => faces::eyes(&mut b, trade, Some(s)),
                 Part::Lids => faces::lids(&mut b),
                 Part::Brows => faces::brows(&mut b, trade),
                 Part::Mouth => faces::mouth(&mut b, trade),
@@ -110,6 +113,7 @@ pub(super) fn models() -> Vec<(Paint, Local)> {
             add(part);
         }
         for s in SIDES {
+            add(Part::Iris(s));
             for j in [Joint::Upper, Joint::Lower, Joint::End] {
                 add(Part::Leg(s, j));
                 add(Part::Arm(s, j));
@@ -135,10 +139,12 @@ pub(super) fn animate(
 ) {
     for (i, actor) in actors.iter_mut().enumerate() {
         actor.update(i, &game.residents[i], time.delta_secs());
+        actor.observe(i, &game, time.delta_secs());
     }
+    let seconds = game.view.tick as f32 / HZ as f32;
     for (part, mut transform, mut visibility) in &mut parts {
         let actor = &actors[part.index];
-        if let Some(pose) = motion::pose(part, actor, time.elapsed_secs()) {
+        if let Some(pose) = motion::pose(part, actor, seconds) {
             *transform = actor.root * pose;
             *visibility = Visibility::Inherited;
         } else {

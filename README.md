@@ -5,9 +5,11 @@ joins a headless 30 Hz Rapier authority. Artwork and sound are made from source.
 No editor, external assets or hosted account are required.
 
 Open [Labyrinth](https://labyrinth.chrisvouga.dev/) in a desktop browser with
-WebGPU. Enter your private invitation, join, then click to capture the mouse.
-Escape releases it. Rejoin from the same browser and hostname to keep your
-seat. For a new local expedition use the native launcher below.
+WebGPU. Choose **Create room** or open a friend's private invitation and
+select **Join room**. Click to play. Press Escape for **Copy invite** and
+**Save & leave**. Each room autosaves and seats up to four. Play, invite or
+delete from **Saved rooms** in the same browser. Clearing the site's cookies
+removes your management access. For local play use the native launcher below.
 Feature branches merge into `main`, which [deploys the game](docs/deployment.md).
 
 ## Play the selected checkout

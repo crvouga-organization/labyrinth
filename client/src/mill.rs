@@ -5,6 +5,9 @@ use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 use wire::{Layout, stream};
 
+mod race;
+pub(super) use race::{animate, moving};
+
 pub(super) const AXLE: Vec3 = v(-5.6, 5.03, 44.5);
 pub(super) const PLACEMENT: Vec3 = v(0., -2.8, wire::WHEEL.z - AXLE.z);
 const PITCH: f32 = TAU / 18.;
@@ -18,11 +21,11 @@ const FOAM: u32 = 0xdaf5dd;
 
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    let mut d = Dice(stream(m.seed, 947));
-    millhouse(&mut b, &mut d);
-    water(&mut b, &mut d);
+    // Tuning the millrace must not reshuffle the distant aqueduct.
+    millhouse(&mut b, &mut Dice(stream(m.seed, 947)));
+    water(&mut b, &mut Dice(stream(m.seed, 948)));
     b.translate(PLACEMENT);
-    aqueduct(&mut b, &mut d);
+    aqueduct(&mut b, &mut Dice(stream(m.seed, 949)));
     // Inlay the broken sun flush with the paving. Its spokes surround the plinth,
     // leaving the sightline from the gate to the real, removable seal open.
     let q = v(m.prize.x, 2.823, m.prize.z);
@@ -278,62 +281,20 @@ fn millhouse(b: &mut Paint, d: &mut Dice) {
     }
 }
 
-// A short, full sheet from the wooden lip, then overflow from the descending
-// buckets. The highlights follow exactly the same curves as the painted falls.
-fn fall(upper: bool, t: f32) -> Vec3 {
-    if upper {
-        v(-6.66 - 0.19 * t, 7.59 - 1.28 * t * t, 44.67 - 0.36 * t)
-    } else {
-        v(
-            -7.08 - 0.15 * t,
-            6.12 - 0.59 * t - 2.40 * t * t,
-            44.18 - 0.53 * t,
-        )
-    }
-}
+const LIP: Vec3 = v(-6.66, 7.59, 44.67);
+const POOL: Vec3 = v(-5.65, 3.149, 43.91);
 
 fn water(b: &mut Paint, d: &mut Dice) {
-    let lip = fall(true, 0.);
+    let lip = LIP;
     b.block(lip + v(0., -0.17, 0.41), v(0.98, 0.28, 0.82), OXIDE);
     for s in [-1., 1.] {
         b.block(lip + v(0.45 * s, 0.04, 0.4), v(0.14, 0.53, 0.83), WOOD);
         b.block(lip + v(0.45 * s, 0.29, 0.4), v(0.16, 0.076, 0.89), BRASS);
     }
     b.block(lip + v(0., -0.04, 0.37), v(0.79, 0.076, 0.76), MINT);
-    for upper in [true, false] {
-        for i in -5..=5 {
-            if !upper && (i == -3 || i == 2) {
-                continue;
-            }
-            let x = i as f32 * 0.064;
-            let c = d.pick(&[WATER, 0x358287, 0x5cbeb1, MINT]);
-            let point = |t: f32, side: f32| {
-                let edge = x + side * 0.032;
-                let offset = 0.027 * (t * 3. + edge * 14.).sin();
-                // Turn the overflow along the blade. Seen from the latch,
-                // a curtain facing straight down the lane becomes a thread.
-                let across = if upper {
-                    X * (1. - 0.37 * t)
-                } else {
-                    X * 0.39 + Z * (0.82 + t * 0.24)
-                };
-                fall(upper, t) + across * edge + v(offset, 0., -offset)
-            };
-            for k in 0..10 {
-                let a = k as f32 * 0.1;
-                let t = a + 0.1;
-                let color = |a: f32| if a < 0.12 || a > 0.91 { FOAM } else { c };
-                b.face(
-                    &[point(a, -1.), point(a, 1.), point(t, 1.), point(t, -1.)],
-                    &[color(a), color(a), color(t), color(t)],
-                    if upper { -Z } else { X - Z },
-                );
-            }
-        }
-    }
     // Capture the spill in the existing stone trough. Lift its water to the
     // paddles so each one enters the stream before rising up the other side.
-    let pool = v(-5.65, 3.149, 43.91);
+    let pool = POOL;
     b.block(pool - Y * 0.084, v(3.66, 0.166, 1.89), 0x22606b);
     for s in [-1., 1.] {
         b.block(pool + v(s * 1.83, -0.13, 0.), v(0.15, 0.47, 2.14), SHADE);
@@ -383,27 +344,6 @@ fn water(b: &mut Paint, d: &mut Dice) {
             );
         }
     }
-    for _ in 0..74 {
-        let p = pool + v(d.between(-1.57, 1.57), 0.012, d.between(-0.86, 0.86));
-        let w = X * d.between(0.06, 0.23);
-        let c = d.pick(&[OXIDE, WATER, WATER, MINT]);
-        b.face(
-            &[p - w, p - Z * 0.021, p + w, p + Z * 0.027],
-            &[WATER, c, MINT, c],
-            Y,
-        );
-    }
-    for _ in 0..31 {
-        let p = fall(false, 1.) + v(d.between(-0.14, 0.66), 0., d.between(-0.32, 0.53));
-        let c = d.pick(&[FOAM, MINT, 0x78caca]);
-        b.oval(p, v(0.23, 0.13, 0.16) * d.between(0.25, 1.16), c, 6);
-    }
-}
-
-#[derive(Component)]
-pub(super) enum Race {
-    Drip { upper: bool, offset: f32 },
-    Splash(f32),
 }
 
 // Append the bucket hardware to the existing paddle mesh, sharing its exact pivot.
@@ -442,80 +382,6 @@ pub(super) fn rim(b: &mut Paint) {
     }
 }
 
-pub(super) fn moving() -> Vec<(Paint, Race)> {
-    let mut parts = Vec::with_capacity(12);
-    let mut d = Dice(2849);
-    for i in 0..4 {
-        let offset = i as f32 * 0.25;
-        for upper in [true, false] {
-            let mut b = Paint::default();
-            for _ in 0..6 {
-                let q = v(
-                    d.between(-0.125, 0.125),
-                    d.between(-0.07, 0.07),
-                    d.between(-0.074, -0.045),
-                );
-                b.oval(
-                    q,
-                    v(0.013, d.between(0.02, 0.094), 0.016),
-                    d.pick(&[MINT, FOAM]),
-                    5,
-                );
-            }
-            parts.push((b, Race::Drip { upper, offset }));
-        }
-        let mut b = Paint::default();
-        for _ in 0..10 {
-            let q = v(
-                d.between(-0.21, 0.24),
-                d.between(-0.08, 0.08),
-                d.between(-0.23, 0.23),
-            );
-            b.oval(
-                q,
-                v(0.029, 0.043, 0.029) * d.between(0.53, 1.3),
-                d.pick(&[FOAM, MINT]),
-                5,
-            );
-        }
-        parts.push((b, Race::Splash(offset)));
-    }
-    parts
-}
-
-pub(super) fn animate(game: Res<super::Game>, mut parts: Query<(&Race, &mut Transform)>) {
-    let seconds = game.view.tick as f32 / wire::HZ as f32;
-    let angle = seconds * SPEED;
-    for (kind, mut tr) in &mut parts {
-        let q = match *kind {
-            Race::Drip { upper, offset } => {
-                let t = (seconds / if upper { 0.51 } else { 0.72 } + offset).fract();
-                tr.scale = Vec3::splat((PI * t).sin().max(0.001).sqrt());
-                fall(upper, t)
-            }
-            Race::Splash(offset) => {
-                let t = (angle / PITCH * 2. + offset).fract();
-                tr.scale = Vec3::splat((PI * t).sin().max(0.001).sqrt());
-                fall(false, 1.)
-                    + v(
-                        0.12 + t * 0.47,
-                        2.2 * t * (1. - t),
-                        offset * 0.59 - t * 0.38,
-                    )
-            }
-        };
-        let mut q = q + PLACEMENT;
-        let gust = wire::gust(wire::p(q.x, q.z), seconds);
-        q.x += gust
-            * if matches!(kind, Race::Splash(_)) {
-                0.064
-            } else {
-                0.012
-            };
-        tr.translation = v(q.x, q.y, -q.z);
-    }
-}
-
 #[test]
 fn mill_geometry_stays_within_budget() {
     fn triangles(paint: Paint) -> usize {
@@ -530,11 +396,14 @@ fn mill_geometry_stays_within_budget() {
     }
     let mut hardware = Paint::default();
     rim(&mut hardware);
-    let animated = triangles(hardware)
-        + moving()
-            .into_iter()
-            .map(|(mesh, _)| triangles(mesh))
-            .sum::<usize>();
+    let parts = moving();
+    assert!(parts.len() <= 30, "Consolidate smaller spray groups");
+    let water = parts
+        .into_iter()
+        .map(|(mesh, _)| triangles(mesh))
+        .sum::<usize>();
+    assert!(water <= 2500, "Reduce the smaller foam crests");
+    let animated = triangles(hardware) + water;
     for seed in [7, 42, 93] {
         let m = Layout {
             seed,

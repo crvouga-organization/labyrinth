@@ -58,7 +58,12 @@ jobs:
         run: npm run deploy
       - name: Check the deployed client
         run: |
-          for file in index.html play.js client.js client.wasm.gz; do
-            curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://labyrinth.chrisvouga.dev/$file" -o "$RUNNER_TEMP/$file"
+          origin=https://labyrinth.chrisvouga.dev
+          # Cloudflare can inject its challenge script before the closing body tag.
+          curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/" -o "$RUNNER_TEMP/index.html"
+          grep -Fq '<canvas id="game"' "$RUNNER_TEMP/index.html"
+          grep -Fq 'src="./play.js"' "$RUNNER_TEMP/index.html"
+          for file in play.js client.js client.wasm.gz; do
+            curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/$file"
             cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/$file"
           done

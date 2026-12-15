@@ -2,30 +2,28 @@ use super::*;
 
 pub(super) fn head(b: &mut Paint, trade: Trade) {
     let (_, trim, skin, hair) = trade.palette();
-    // Warm reflected light from the straw brim across the cheekbones.
-    let cheekbone = if matches!(trade, Gardener) {
-        0xffd49b
-    } else {
-        skin
-    };
     let jaw = match trade {
         Gardener => 0.119,
         Courier => 0.095,
         Potter => 0.108,
         Miller => 0.141,
     };
+    let jaw_start = b.len();
     shell(
         b,
         Vec3::ZERO,
         &[
             (-0.162, jaw * 0.61, 0.107, tint(skin, 0.86)),
             (-0.124, jaw, 0.145, skin),
-            (-0.067, 0.165, 0.177, cheekbone),
-            (0.048, 0.189, 0.18, cheekbone),
+            (-0.067, 0.165, 0.177, skin),
+            (0.048, 0.189, 0.18, skin),
             (0.119, 0.163, 0.15, skin),
             (0.17, 0.107, 0.095, hair),
         ],
     );
+    // Carry reflected light across the cheek into the jaw without a hard
+    // horizontal lighting seam through the mouth. Preserve the hair planes.
+    b.normals_from(jaw_start, |q| (q - Y * 0.013) * v(0.95, 1.22, 1.));
     b.oval(
         v(0., 0.042, -0.067),
         v(0.203, 0.181, 0.168),
@@ -58,7 +56,7 @@ pub(super) fn head(b: &mut Paint, trade: Trade) {
                 cheek + across,
                 cheek - Y * 0.018,
             ],
-            &[cheekbone, 0xd66950, cheekbone, 0xd66950],
+            &[skin, 0xd66950, skin, 0xd66950],
             Z,
         );
         if matches!(trade, Gardener | Courier) {
@@ -80,12 +78,15 @@ pub(super) fn head(b: &mut Paint, trade: Trade) {
         }
     }
     let nose = match trade {
-        Gardener => v(0.028, 0.021, 0.021),
-        Courier => v(0.024, 0.024, 0.029),
+        Gardener => v(0.023, 0.017, 0.020),
+        Courier => v(0.021, 0.018, 0.024),
         Potter => v(0.031, 0.034, 0.043),
-        Miller => v(0.046, 0.036, 0.04),
+        Miller => v(0.041, 0.033, 0.039),
     };
-    b.oval(v(0., -0.044, 0.171), nose, tint(skin, 0.94), 8);
+    let tip = v(0., -0.044, 0.171);
+    let nose_start = b.len();
+    b.oval(tip, nose, tint(skin, 0.94), 8);
+    b.normals_from(nose_start, |q| (q - tip) / (nose * nose));
     match trade {
         Gardener => gardener(b, hair),
         Courier => courier(b, hair),
@@ -314,49 +315,70 @@ fn miller(b: &mut Paint, hair: u32) {
 
 // A pair of painted almond-shaped lids. The whole assembly squashes about
 // the eye line on a blink, leaving the dark upper lash visible.
-pub(super) fn eyes(b: &mut Paint, trade: Trade) {
+pub(super) fn eyes(b: &mut Paint, trade: Trade, pupil: Option<f32>) {
     let (h, iris) = match trade {
-        Gardener => (0.039, 0x238172),
-        Courier => (0.038, 0xbd6325),
-        Potter => (0.029, 0x516388),
-        Miller => (0.031, 0x488379),
+        Gardener => (0.032, 0x238172),
+        Courier => (0.030, 0xbd6325),
+        Potter => (0.025, 0x516388),
+        Miller => (0.026, 0x488379),
     };
     for s in SIDES {
+        if pupil.is_some_and(|side| side != s) {
+            continue;
+        }
         // Contiguous rings curve around the cheek. In profile this keeps
         // highlights on the eyeball, with a dark, thicker line above.
         let pt = |x: f32, y: f32, z: f32| v(s * (0.073 + x), y, (0.16 - x * 0.54).min(0.174) + z);
         let rim = |dx: f32, dy: f32, w: f32, h: f32, z: f32| -> [Vec3; 12] {
             std::array::from_fn(|i| {
                 let (sn, cs) = (i as f32 * TAU / 12.).sin_cos();
-                pt(dx + cs * w, dy + sn * h, z)
+                let inset = if pupil.is_none() {
+                    0.003 * cs - 0.40 * cs * cs * sn * h
+                } else {
+                    0.
+                };
+                pt(dx + cs * w, dy + sn * h + inset, z)
             })
         };
-        let mut last = rim(0., 0.003, 0.049, h + 0.006, -0.012);
-        for (next, c) in [
-            (rim(0., 0.003, 0.047, h + 0.005, 0.002), INK),
-            (rim(0., 0., 0.043, h, 0.003), INK),
-            (rim(0., 0., 0.029, h * 0.96, 0.005), 0xfff6dc),
-            (rim(0., 0., 0.024, h * 0.88, 0.006), INK),
-            (rim(0., h * 0.14, 0.017, h * 0.68, 0.007), iris),
-        ] {
+        // Split the existing iris from the whites. Keep each on its cheek
+        // tangent so the glint follows a sideways glance, even mid-blink.
+        let mut band = |outer: [Vec3; 12], inner: [Vec3; 12], c| {
             for i in 0..12 {
                 let j = (i + 1) % 12;
-                b.face(&[last[i], last[j], next[j], next[i]], &[c], Z);
+                b.face(&[outer[i], outer[j], inner[j], inner[i]], &[c], Z);
             }
-            last = next;
+        };
+        if pupil.is_some() {
+            let edge = rim(0., 0.002, 0.026, h * 0.86, 0.007);
+            let iris_ring = rim(0., 0.002, 0.022, h * 0.74, 0.008);
+            let center = rim(0., 0.004, 0.014, h * 0.59, 0.009);
+            band(edge, iris_ring, INK);
+            band(iris_ring, center, iris);
+            b.face(&center, &[INK], Z);
+            b.face(
+                &rim(0.008 * s, h * 0.39, 0.007, 0.007, 0.010),
+                &[0xffffff],
+                Z,
+            );
+            continue;
         }
-        b.face(&last, &[INK], Z);
-        b.face(
-            &rim(0.008 * s, h * 0.43, 0.008, 0.008, 0.008),
-            &[0xffffff],
-            Z,
-        );
+        let lash = rim(0., 0.003, 0.047, h + 0.005, 0.002);
+        let white = rim(0., 0., 0.043, h, 0.004);
+        band(rim(0., 0.003, 0.049, h + 0.006, -0.012), lash, INK);
+        band(lash, white, INK);
+        for i in 0..12 {
+            b.face(
+                &[white[i], white[(i + 1) % 12], pt(0., 0., 0.005)],
+                &[0xfff6dc],
+                Z,
+            );
+        }
         if matches!(trade, Gardener | Courier) {
             b.face(
                 &[
-                    pt(0.021, h * 0.95, 0.004),
-                    pt(0.062, h * 0.88, 0.006),
-                    pt(0.042, 0., 0.006),
+                    pt(0.018, h * 0.84, 0.004),
+                    pt(0.062, h * 0.96, 0.006),
+                    pt(0.042, 0.007, 0.006),
                 ],
                 &[INK],
                 Z,
