@@ -93,10 +93,12 @@ fn main() -> Result<()> {
             }
             let listener = TcpListener::bind("127.0.0.1:0")?;
             let addr = listener.local_addr()?.to_string();
-            let room = server::Room::open(
+            let room = if mode.contains("night"){ server::Room::capture(arg.parse()?,NIGHT+120) }
+            else if mode.contains("dusk"){ server::Room::capture(arg.parse()?,DUSK-200) }
+            else {server::Room::open(
                 arg.parse()?,
                 persist.then(|| format!(".local/{arg}.save").into()),
-            )?;
+            )?};
             thread::spawn(move || server::serve(listener, room, None).expect("room stopped"));
             let exe =
                 env::current_exe()?.with_file_name(format!("client{}", env::consts::EXE_SUFFIX));

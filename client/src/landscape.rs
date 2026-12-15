@@ -95,14 +95,14 @@ pub fn terrain(m: &Layout) -> Paint {
         stone(&mut b, &mut d, a);
     }
     for (x, y, z, s) in [
-        (2.53, 0., 6.85, 1.02),
-        (-2.62, 0., 5.5, 0.73),
+        (2.76, 0., 6.85, 0.65),
+        
         (-5., 0., -3., 1.4),
         (5.8, 0., -3.8, 1.5),
         (-6.8, 2.8, 28., 1.3),
         (6.8, 2.8, 38., 1.02),
         (4.7, 2.8, 49., 1.35),
-        (-9.5, 2.8, 44., 1.65),
+        (-8.2, 2.8, 46.5, 1.12),
     ] {
         tree(&mut b, &mut d, v(x, y, z), s);
     }
@@ -113,43 +113,19 @@ pub fn terrain(m: &Layout) -> Paint {
             flower(&mut b, &mut d, ground(x, z))
         }
     }
-    // Overlapping silhouettes beyond the parapets.
-    for i in 0..52 {
-        let a = i as f32 * TAU / 52.;
-        let r = d.between(49., 78.);
-        let q = v(a.cos() * r, -12., a.sin() * r + 24.);
-        let h = d.between(12., 33.);
-        b.oval(
-            q,
-            v(20., h, 20.),
-            d.pick(&[0x637e98, 0x426479, 0x4a8183]),
-            9,
-        );
-    }
-    for i in -9..10 {
-        let x = i as f32 * 5.;
-        for j in 0..7 {
-            let z = 59. + j as f32 * 4.;
-            let h = 6. + (x * 0.2 + z * 0.23).cos() * 1.5 + j as f32 * 0.84;
-            b.block(v(x, h * 0.5, z), v(5.2, h, 0.75), 0x8e988a);
-            if d.r() < 0.7 {
-                b.block(v(x, h * 0.5, z + 2.), v(0.82, h, 4.6), 0x9c9584)
-            }
-        }
-    }
     b
 }
 fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, big: bool) {
-    let h = if big { d.between(0.16, 0.52) } else { 0.12 };
+    let h = if big { d.between(0.12, 0.43) } else { 0.12 };
     let shade = d.pick(&[0x9ab649, 0xced653, 0x77ae55, 0xc3bc56, 0x8fa741]);
-    for i in 0..7 {
-        let a = i as f32 * 2.4;
+    for i in 0..6 {
+        let a = i as f32 * 2.4 + q.z * 1.74;
         let u = v(a.cos(), 0., a.sin());
         let r = q + u * h * 0.17;
-        let base = r - u.cross(Y) * 0.042;
-        let tip = q + (Y * d.between(0.55, 1.2) + u * 0.52 + X * 0.3) * h;
+        let base = r - u.cross(Y) * 0.028;
+        let tip = q + (Y * d.between(0.55, 1.2) + u * 0.52 + X * (0.17+0.29*(q.z*3.4).cos())) * h;
         b.face(
-            &[base, r + u.cross(Y) * 0.042, tip],
+            &[base, r + u.cross(Y) * 0.028, tip],
             &[0x445f39, 0x688238, shade],
             Y,
         );
@@ -178,7 +154,7 @@ pub fn flower(b: &mut Paint, d: &mut Dice, q: Vec3) {
 }
 fn tree(b: &mut Paint, d: &mut Dice, q: Vec3, s: f32) {
     let elbow = q + v(0.17, 1.72, -0.1) * s;
-    b.spar(q, elbow, 0.28 * s, 0.18 * s, DARK, 8);
+    b.spar(q, elbow, 0.24 * s, 0.16 * s, DARK, 8);
     for i in 0..7 {
         let a = i as f32 * 2.4;
         let arm = v(a.sin(), 0., a.cos());
@@ -198,8 +174,8 @@ fn tree(b: &mut Paint, d: &mut Dice, q: Vec3, s: f32) {
             for _ in 0..22 {
                 let a = d.r() * TAU;
                 let u = v(a.sin(), 0., a.cos());
-                let pt = o + (u * d.between(0.65, 1.1) + Y * d.between(-0.36, 0.36)) * s;
-                let h = d.between(0.08, 0.23) * s;
+                let pt = o + (u * d.between(0.65, 1.1) + Y * d.between(-0.48, 0.48)) * s;
+                let h = d.between(0.055, 0.17) * s;
                 let w = (u.cross(Y) + Y) * h * 0.55;
                 b.face(
                     &[pt - w, pt + u * h * 1.7, pt + w, pt - u * h],

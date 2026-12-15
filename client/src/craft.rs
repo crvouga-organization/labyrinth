@@ -52,7 +52,7 @@ pub fn buildings(m: &Layout) -> Paint {
             b.spar(post + Y * y, post + Y * (y + 0.1), 0.203, 0.203, COPPER, 8);
         }
     }
-    for (q, _s) in [(m.prize, 1.), (p(2.3, 3.), 1.)] {
+    for (q, _s) in [(m.prize, 1.), (p(2.8, 5.8), 1.)] {
         b.profile(
             v(q.x, height(q.z), q.z),
             &[

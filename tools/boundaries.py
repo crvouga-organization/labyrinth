@@ -9,7 +9,7 @@ EDGES = {
     "wire": "serde bincode",
     "domain": "wire serde serde_json",
     "physics": "wire rapier3d serde",
-    "sim": "domain wire physics serde bincode blake3",
+    "sim": "domain wire physics serde bincode blake3 scenario",
     "server": "sim wire net getrandom serde bincode",
     "net": "wire tungstenite serde bincode",
     "scenario": "wire",
@@ -18,8 +18,6 @@ EDGES = {
 }
 def edge(owner, dep, kind):
     allowed = EDGES[owner].split()
-    if (owner, dep, kind) == ("sim", "scenario", "dev"):
-        return
     if dep not in allowed:
         raise ValueError(f"forbidden dependency {owner} -> {dep} ({kind})")
 

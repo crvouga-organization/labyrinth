@@ -21,6 +21,8 @@ pub struct Room {
     accounts: [Account; MAX],
     save: Option<PathBuf>,
     generation: u64,
+    // Keep the OS lease for the lifetime of the authority, across atomic renames.
+    _lease: Option<fs::File>,
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -29,7 +31,21 @@ fn now() -> u64 {
         .as_secs()
 }
 impl Room {
+    /// Local verification only. Never changes a persisted clock.
+    pub fn capture(seed:u64,clock:u32)->Self{
+        Self{game:Expedition::fixture_at_clock(seed,clock),accounts:Default::default(),save:None,generation:0,_lease:None}
+    }
     pub fn open(seed: u64, save: Option<PathBuf>) -> Result<Self> {
+        let lease = if let Some(path) = &save {
+            if let Some(dir) = path.parent() {
+                fs::create_dir_all(dir)?;
+            }
+            let lock = fs::OpenOptions::new()
+                .create(true).write(true).truncate(false)
+                .open(path.with_extension("lease"))?;
+            lock.try_lock().map_err(|e| format!("cannot acquire {} (close any other copy of this room): {e}",path.display()))?;
+            Some(lock)
+        } else { None };
         if let Some(f) = &save
             && f.exists()
         {
@@ -40,6 +56,7 @@ impl Room {
                 accounts,
                 save,
                 generation,
+                _lease: lease,
             };
             for i in 0..MAX {
                 if room.game.view().players[i].online {
@@ -53,6 +70,7 @@ impl Room {
             accounts: Default::default(),
             save,
             generation: 0,
+            _lease: lease,
         })
     }
     fn save(&mut self) -> Result<()> {
@@ -62,10 +80,10 @@ impl Room {
             }
             self.generation += 1;
             let tmp = file.with_extension("tmp");
-            fs::write(
-                &tmp,
-                bincode::serialize(&(self.generation, self.accounts, self.game.checkpoint()))?,
-            )?;
+            let mut pending = fs::File::create(&tmp)?;
+            bincode::serialize_into(&mut pending,&(self.generation, self.accounts, self.game.checkpoint()))?;
+            pending.sync_all()?;
+            drop(pending);
             fs::rename(tmp, file)?;
         }
         Ok(())
@@ -147,6 +165,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         }
     });
     let mut next = Instant::now();
+    let mut delivered_run = [None;MAX];
     let mut samples = Vec::new();
     let interval = Duration::from_secs_f64(1. / HZ as f64);
     loop {
@@ -158,6 +177,9 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             match e {
                 Event::Join(h, out) => {
                     let reply = room.join(h);
+                    if let Reply::Welcome{slot,ref view,..} = reply {
+                        delivered_run[slot as usize] = Some(view.run);
+                    }
                     dirty = true;
                     if let Err(mpsc::SendError(Reply::Welcome { slot, .. })) = out.send(reply) {
                         room.leave(slot as usize)
@@ -169,7 +191,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
                 }
                 Event::Step(i, c, out) => {
                     inputs[i] = Some(c);
-                    replies.push(out)
+                    replies.push((i,out))
                 }
             }
             if Instant::now() >= next {
@@ -185,15 +207,17 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         if dirty
             || changed
             || prev != room.game.view().won
-            || (active && room.game.view().tick % 150 == 0)
+            || (active && room.game.view().tick.is_multiple_of(150))
         {
             room.save()?
         }
-        for out in replies {
+        for (i,out) in replies {
+            let run = room.game.view().run;
             let _ = out.send(Update {
                 view: room.game.view().clone(),
-                map: changed.then(|| room.game.map().clone()),
+                map: (delivered_run[i] != Some(run)).then(|| room.game.map().clone()),
             });
+            delivered_run[i] = Some(run);
         }
         if let Some(path) = metrics
             && active

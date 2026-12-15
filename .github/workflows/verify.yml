@@ -1,0 +1,50 @@
+name: Expedition
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '19 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: expedition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  authority:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: python3 tools/boundaries.py
+      - run: cargo test --locked --workspace --exclude client
+      - run: cargo xtask sim 7 fruit && cargo xtask replay 7
+      - if: github.event_name != 'pull_request'
+        run: |
+          cargo build --locked -p server
+          cargo run --locked -p server --example probe
+          cargo xtask sim 7
+          cargo xtask replay 7
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: cargo test --locked -p sim layout_sweep -- --ignored --nocapture
+
+  native:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-x11-0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p client
+      - run: cargo test --locked -p client
+      - run: cargo xtask sim 7 fruit

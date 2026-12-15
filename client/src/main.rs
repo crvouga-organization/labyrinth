@@ -1,5 +1,8 @@
 mod light;
+mod gear;
 mod craft;
+mod sound;
+mod orchard;
 mod landscape;
 mod paint;
 use bevy::{
@@ -39,10 +42,8 @@ enum Thing {
     Gate,
     Weight,
     Prize,
-    Goat,
     Fruit,
-    Hunter,
-    Friend(usize),
+    Hand,
     Vane,
     Wheel,
     Latch,
@@ -78,8 +79,19 @@ fn main() -> wire::Result<()> {
     let previous = view.players[id];
     println!("joined at tick={} x={:.3} z={:.3}",view.tick,previous.body.pos.x,previous.body.pos.z);
     let auto = mode.contains("walk");
+    if mode.contains("friend") {
+        let mut companion=net::Client::join(&addr,0)?;
+        std::thread::spawn(move || {
+            let mut walk=scenario::Walk::scout(&companion.map);
+            loop {
+                let input=walk.next(&companion.view,companion.id);
+                if companion.exchange(input).is_err(){break}
+            }
+        });
+    }
     let fruit = mode.contains("fruit");
     std::thread::spawn(move || {
+        let mut stage = sound::Sound::start();
         let mut bot = scenario::Walk::route(&peer.map, fruit);
         let mut waiting = 0;
         let mut c = Input{yaw:previous.body.yaw,pitch:previous.pitch,..default()};
@@ -87,7 +99,7 @@ fn main() -> wire::Result<()> {
             if let Ok(input) = inputs.try_recv() {
                 c = input;
             }
-            if auto && waiting > 90 && !bot.done() {
+            if auto && waiting > 115 && !bot.done() {
                 c = bot.next(&peer.view, id)
             }
             waiting += 1;
@@ -97,6 +109,7 @@ fn main() -> wire::Result<()> {
                 eprintln!("connection ended: {e}");
                 break;
             }
+            stage.update(&peer.map,&peer.view,id,c.yaw);
             c.action = Action::None;
             if views
                 .send(wire::Update {
@@ -126,10 +139,11 @@ fn main() -> wire::Result<()> {
             last: 0,
             eye: Vec3::ZERO,
         })
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(AssetPlugin { file_path: std::env::current_dir()?.join("client/assets").to_string_lossy().into_owned(), ..default() }).set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Labyrinth  •  The Saffron Mill".into(),
                 resolution: (1280, 720).into(),
+                present_mode: bevy::window::PresentMode::AutoNoVsync,
                 ..default()
             }),
             ..default()
@@ -141,6 +155,7 @@ fn main() -> wire::Result<()> {
             brightness: 870.,
             ..default()
         })
+        .add_plugins(MaterialPlugin::<Surface>::default())
         .init_resource::<light::Lighting>()
         .add_systems(Startup, (setup, build))
         .add_systems(Update, (control, animate, light::update, report).chain())
@@ -187,6 +202,9 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
         .build(),
         Transform::from_xyz(-8., 13., 5.).looking_at(Vec3::ZERO, Y),
     ));
+    for (x,y,z) in [(-2.1,2.46,6.97),(2.9,1.7,2.),(-2.2,1.55,0.5),(2.1,5.35,38.44),(-3.,4.6,44.)]{
+        c.spawn((PointLight{color:Color::srgb_u8(255,165,69),intensity:0.,range:5.,..default()},Transform::from_xyz(x,y,-z)));
+    }
     c.spawn((
         Lantern,
         PointLight {
@@ -230,15 +248,15 @@ fn build(
     mut commands: Commands,
     g: Res<Game>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut mats: ResMut<Assets<Surface>>,
 ) {
     let m = &g.map;
-    let surface = mats.add(StandardMaterial {
+    let surface = mats.add(Surface{extension:Gouache{},base:StandardMaterial {
         perceptual_roughness: 0.92,
         cull_mode: None,
         double_sided: true,
         ..default()
-    });
+    }});
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
             District,
@@ -249,6 +267,11 @@ fn build(
             entity.insert(k);
         }
     };
+    let mut fruit=Paint::default();gear::apple(&mut fruit);
+    draw(fruit,Some(Thing::Fruit));
+    draw(gear::grip(),Some(Thing::Hand));
+    draw(orchard::backdrop(m),None);
+    draw(orchard::landmarks(m),None);
     draw(landscape::terrain(m), None);
     draw(craft::buildings(m), None);
     for (shape, kind) in craft::moving(m) {
@@ -374,30 +397,21 @@ fn animate(
             }
             Thing::Showcase => {
                 on = pl.trophy;
-                at(p(2.3, 3.), 1.05)
+                at(p(2.8, 5.8), 1.05)
             }
             Thing::Fruit => {
                 on = a.apple.is_some();
                 let q = a.apple.unwrap_or_default();
                 at(q, height(q.z) + 0.12)
             }
-            Thing::Goat | Thing::Hunter | Thing::Friend(_) => {
-                let actor = match *k {
-                    Thing::Goat => a.goat,
-                    Thing::Hunter => a.hunter,
-                    Thing::Friend(i) => {
-                        on = i != g.id && a.players[i].online;
-                        a.players[i].body
-                    }
-                    _ => unreachable!(),
-                };
-                on &= actor.alive;
-                rot = Quat::from_rotation_y(-actor.yaw);
-                at(actor.pos, actor.y)
+            Thing::Hand => {
+                on = pl.slots[g.slot as usize] && pl.life==Life::Awake && a.holder.is_none();
+                rot = cam.rotation;
+                g.eye + rot * v(0.32, -0.235+0.006*(t*2.6).sin(),-0.57)
             }
             Thing::Vane => {
                 rot = Quat::from_rotation_y(0.4 + (t * 0.65).sin() * 0.45);
-                at(p(-4.3, 2.2), 6.25)
+                at(p(-3.13, 3.67), 5.21)
             }
             Thing::Wheel => {
                 rot = Quat::from_rotation_z(t * 0.26);
@@ -409,7 +423,7 @@ fn animate(
             }
             Thing::Flag => {
                 rot = Quat::from_rotation_x(0.12 + (t * 1.8).sin() * 0.09);
-                at(p(0.2, 5.9), 4.3)
+                at(p(0.15, 3.92), 4.5)
             }
             Thing::Rope => {
                 tr.scale.y = 1. - a.gate * 0.8;
@@ -424,13 +438,19 @@ fn animate(
             Visibility::Hidden
         }
     }
-    let near = |q: P| pl.body.pos.dist(q) < 2.05;
+    let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.clear(pl.body.pos,q,a.gate);
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
     } else if pl.life == Life::Down {
         "Down    /    A friend can help"
     } else if a.holder == Some(g.id as u8) {
         "E   Let go"
+    } else if pl.life == Life::Dead {
+        "Watching a survivor until dawn"
+    } else if pl.life == Life::Asleep {
+        "Resting / Waiting for your party"
+    } else if a.players.iter().any(|p|p.online && p.life==Life::Down && near(p.body.pos)) {
+        "E   Help up"
     } else if near(m.latch) && pl.body.pos.z > GATE && !a.latched {
         "E   Secure the latch"
     } else if near(m.prize) && !a.won {
@@ -441,6 +461,8 @@ fn animate(
         "E   Take apple"
     } else if near(a.barrel.pos) {
         "E   Grip barrel"
+    } else if near(m.barrel) && a.holder.is_none() && a.barrel.pos.dist(m.barrel)>3. {
+        "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
     } else if a.won {
@@ -448,7 +470,15 @@ fn animate(
     } else {
         ""
     };
-    text.0 = hint.into();
+    let mut message = hint.to_owned();
+    if pl.slots.iter().any(|s|*s) {
+        let slots=(0..4).map(|i|{
+            let item=if pl.slots[i]{"apple"}else{"-"};
+            if g.slot as usize==i {format!("[{} {item}]",i+1)} else{format!("{} {item}",i+1)}
+        }).collect::<Vec<_>>().join("    ");
+        message=format!("{slots}        {hint}");
+    }
+    if text.0!=message { text.0=message; }
 }
 fn report(
     mut g: ResMut<Game>,
@@ -464,17 +494,17 @@ fn report(
     let tick = g.view.tick;
     if keys.just_pressed(KeyCode::F12)
         || (g.mode.contains("photo") && elapsed > 2. && g.last == 0)
-        || (g.mode.contains("walk") && tick >= g.last + 60)
+        || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
         c.spawn(Screenshot::primary_window())
             .observe(save_to_disk(format!(
-                ".local/photos/s{}-{tick:05}.png",
-                g.map.seed
+                ".local/photos/s{}-{}-{tick:05}.png",
+                g.map.seed, if g.view.clock >= NIGHT {"night"} else {"day"}
             )));
         g.last = tick;
     }
-    if (g.mode == "photo" && elapsed > 4.)
-        || (g.mode.contains("walk") && elapsed > 55.)
+    if (g.mode.contains("photo") && elapsed > 4.)
+        || (g.mode.contains("walk") && elapsed > 56.)
         || keys.just_pressed(KeyCode::Escape)
     {
         g.frames.sort_by(f32::total_cmp);

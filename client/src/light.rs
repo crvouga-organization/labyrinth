@@ -4,20 +4,23 @@ use super::*;
 #[serde(deny_unknown_fields)]
 struct Look{sun_lux:f32,sky_fill:f32,haze:f32,roughness:f32,lantern_lumens:f32}
 impl Look{
- fn valid(&self)->bool{(100.0..=50000.).contains(&self.sun_lux)&&(1.0..=5000.).contains(&self.sky_fill)&&(0.001..=0.1).contains(&self.haze)&&(0.05..=1.).contains(&self.roughness)&&(0.0..=100000.).contains(&self.lantern_lumens)}
+ fn valid(&self)->bool{(100.0..=50000.).contains(&self.sun_lux)&&(1.0..=5000.).contains(&self.sky_fill)&&(0.001..=0.1).contains(&self.haze)&&(0.05..=1.).contains(&self.roughness)&&(0.0..=500000.).contains(&self.lantern_lumens)}
 }
 #[derive(Resource)]
 pub struct Lighting{look:Look,next:f32,source:String}
 impl Default for Lighting{
  fn default()->Self{Self{look:serde_json::from_str(include_str!("../look.json")).unwrap(),next:0.,source:String::new()}}
 }
-pub fn update(g:Res<Game>,time:Res<Time>,mut state:ResMut<Lighting>,mut sun:Single<&mut DirectionalLight>,mut lamp:Single<(&mut PointLight,&mut Transform),With<Lantern>>,mut ambient:ResMut<AmbientLight>,mut sky:ResMut<ClearColor>,mut fog:Single<&mut DistanceFog>,mut materials:ResMut<Assets<StandardMaterial>>){
+pub fn update(g:Res<Game>,time:Res<Time>,mut state:ResMut<Lighting>,mut sun:Single<&mut DirectionalLight>,mut porch:Query<&mut PointLight,Without<Lantern>>,mut lamp:Single<(&mut PointLight,&mut Transform),With<Lantern>>,mut ambient:ResMut<AmbientLight>,mut sky:ResMut<ClearColor>,mut fog:Single<&mut DistanceFog>,mut materials:ResMut<Assets<Surface>>,assets:Res<AssetServer>,mut modified:Local<Option<std::time::SystemTime>>){
  let t=time.elapsed_secs();
  if t>=state.next{
  state.next=t+0.5;
+ if let Ok(stamp)=std::fs::metadata("client/assets/gouache.wgsl").and_then(|f|f.modified()) {
+ if let Some(prev)=modified.replace(stamp) && prev != stamp {assets.reload("gouache.wgsl");info!("reloaded world shader");}
+ }
  if let Ok(raw)=std::fs::read_to_string("client/look.json")&&state.source!=raw{
  match serde_json::from_str::<Look>(&raw){
- Ok(config) if config.valid()=>{for (_,mat) in materials.iter_mut(){if !mat.unlit{mat.perceptual_roughness=config.roughness;}}state.look=config;info!("applied client/look.json");}
+ Ok(config) if config.valid()=>{for (_,mat) in materials.iter_mut(){if !mat.base.unlit{mat.base.perceptual_roughness=config.roughness;}}state.look=config;info!("applied client/look.json");}
  _=>warn!("client/look.json invalid or out of range, keeping previous look")
  }
  state.source=raw;
@@ -37,8 +40,9 @@ pub fn update(g:Res<Game>,time:Res<Time>,mut state:ResMut<Lighting>,mut sun:Sing
  ambient.brightness=l.sky_fill*(1.-0.45*amber-0.78*dark);
  sky.0=blend([126,201,230],[253,168,123],[32,45,80]);
  fog.color=blend([172,204,219],[229,167,149],[50,62,99]);
- fog.falloff=FogFalloff::ExponentialSquared{density:l.haze+dark*0.026};
+ fog.falloff=FogFalloff::ExponentialSquared{density:l.haze+dark*0.018};
  let (light,tr)=&mut *lamp;
  tr.translation=g.eye+v(0.14,-0.26,0.);
  light.intensity=l.lantern_lumens*dark;
+ for mut bulb in &mut porch {bulb.intensity=83000.*(dark+amber*0.4);}
 }
