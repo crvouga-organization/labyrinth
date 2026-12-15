@@ -1,4 +1,4 @@
-use super::{MAX, Pcm, RATE, Stereo};
+use super::{MAX, Pcm, RATE, Stereo, Surface};
 use std::f32::consts::{PI, TAU};
 
 const DT: f32 = 1. / RATE as f32;
@@ -52,7 +52,35 @@ impl Hit {
 pub(super) struct Step {
     pub hit: Hit,
     pub left: bool,
-    pub stone: bool,
+    pub surface: Surface,
+    pub variation: f32,
+}
+
+impl Step {
+    fn play(&mut self, out: &mut Stereo, low: f32, grit: f32) {
+        self.hit.play(out, 0.27, |t| {
+            // A heel strike followed by a lighter toe roll. Left and right
+            // shoes have different resonances and the sole flexes each time.
+            let t = t * (1. + 0.082 * self.variation + if self.left { 0.035 } else { 0. });
+            let toe = (t - 0.068 - 0.013 * self.variation).abs();
+            let sole = (0.14 * wave(t * (132. - 295. * t)) + 0.50 * low) * (-42. * t).exp();
+            let roll = (-62. * toe).exp();
+            let sound = match self.surface {
+                Surface::Stone => {
+                    let click = 0.078 * wave(352. * t) + 0.041 * wave(817. * t) + 0.18 * grit;
+                    sole + click * ((-70. * t).exp() + 0.53 * roll)
+                        + 0.033 * wave(193. * t) * (-23. * (t - 0.084).abs()).exp()
+                }
+                Surface::Planks => sole + board(t, grit) * 0.73,
+                Surface::Grass => 0.56 * sole + 0.102 * grit * (-19. * (t - 0.09).abs()).exp(),
+                Surface::Earth => {
+                    let grains = 0.52 + 0.21 * wave(49. * t) + 0.19 * wave(83. * t);
+                    sole + 0.2 * grit * grains * ((-37. * t).exp() + 0.81 * roll)
+                }
+            };
+            sound * (0.92 + 0.10 * self.variation)
+        });
+    }
 }
 
 #[derive(Default)]
@@ -73,6 +101,7 @@ impl Noise {
 
 #[derive(Default)]
 pub(super) struct Synth {
+    pub music: super::music::Score,
     pub wind: Pan,
     pub water: Pan,
     pub birds: [Pan; 2],
@@ -82,8 +111,13 @@ pub(super) struct Synth {
     pub bell: Hit,
     pub knock: Hit,
     pub latch: Hit,
+    pub plate: Hit,
+    pub pawl: Hit,
+    pub fruit: Hit,
+    pub pickup: bool,
     pub bleat: Hit,
     pub crunch: Hit,
+    pub hooves: Hit,
     pub growl: Hit,
     pub steps: [Step; MAX],
     noise: [Noise; 2],
@@ -104,6 +138,11 @@ fn wave(cycles: f32) -> f32 {
 fn copper(t: f32, noise: f32) -> f32 {
     (0.27 * wave(147. * t) + 0.48 * noise) * (-53. * t).exp()
         + (0.091 * wave(571. * t) + 0.043 * wave(1364. * t)) * (-18. * t).exp()
+}
+
+fn board(t: f32, noise: f32) -> f32 {
+    (0.13 * wave(172. * t) + 0.067 * wave(429. * t)) * (-26. * t).exp()
+        + (0.092 * wave(732. * t) + 0.31 * noise) * (-67. * t).exp()
 }
 
 impl Synth {
@@ -144,7 +183,7 @@ impl Synth {
         self.song += DT;
         if self.song > 0.69 {
             self.singer ^= 1;
-            self.song = -4.8 - self.random() * 2.3;
+            self.song = -6.8 - self.random() * 2.3;
             self.tune = 0.95 + 0.12 * self.random();
         }
         if self.song >= 0. {
@@ -153,7 +192,7 @@ impl Synth {
             if t < 0.15 {
                 let base = 2080. + 240. * note - 370. * self.singer as f32;
                 let trill = wave(self.tune * t * (base + t * (6500. - 42000. * t)));
-                self.birds[self.singer].mix(out, 0.038 * trill * (PI * t / 0.15).sin().powi(2));
+                self.birds[self.singer].mix(out, 0.026 * trill * (PI * t / 0.15).sin().powi(2));
             }
         }
     }
@@ -189,8 +228,12 @@ impl Synth {
             .mix(&mut out, (groan + 0.14 * wind) * (0.82 + 0.18 * strain));
         self.rope.mix(
             &mut out,
-            (0.037 * wave(4. * x) + 0.11 * grit) * (0.55 + 0.45 * strain),
+            (0.037 * wave(4. * x) + 0.076 * grit) * (0.55 + 0.45 * strain),
         );
+        self.plate.play(&mut out, 0.33, |t| board(t, grit));
+        self.pawl.play(&mut out, 0.13, |t| {
+            0.53 * board(1.42 * t, foam) + 0.067 * wave(1165. * t) * (-47. * t).exp()
+        });
         self.knock.play(&mut out, 0.45, |t| copper(t, foam));
         self.latch
             .play(&mut out, 0.35, |t| 0.63 * copper(t * 1.43, grit));
@@ -200,36 +243,58 @@ impl Synth {
                 + (0.104 * wave(392. * t) + 0.061 * wave(469. * t)) * (-1.7 * t).exp()
                 + (0.049 * wave(786. * t) + 0.039 * wave(1106. * t)) * (-3.9 * t).exp()
         });
-        self.bleat.play(&mut out, 0.66, |t| {
-            let x = t * (306. - 60. * t) + 0.32 * wave(t * 9.);
-            let throat = 0.046 * wave(x) + 0.055 * wave(2. * x) + 0.028 * wave(3. * x);
-            throat * (PI * t / 0.66).sin() * (0.8 + 0.2 * wave(t * 9.))
+        self.fruit.play(&mut out, 0.25, |t| {
+            let pitch = if self.pickup {
+                363. + t * 1170.
+            } else {
+                192. - t * 390.
+            };
+            0.115 * wave(pitch * t) * (-34. * t).exp()
+                + 0.097 * grit * (-28. * (t - 0.066).abs()).exp()
         });
-        self.crunch.play(&mut out, 0.32, |t| {
-            grit * 0.36 * ((-34. * t).exp() + (-45. * (t - 0.14).abs()).exp())
+        self.hooves.play(&mut out, 0.22, |t| {
+            0.53 * board(1.6 * t, foam)
+                + if t > 0.084 {
+                    0.39 * board(1.8 * (t - 0.084), grit)
+                } else {
+                    0.
+                }
+        });
+        self.bleat.play(&mut out, 0.74, |t| {
+            let tremble = wave(t * (10.2 - 2. * t));
+            let x = t * (241. + 174. * t - 245. * t * t) + 0.34 * tremble;
+            let throat = 0.054 * wave(x)
+                + 0.064 * wave(2. * x)
+                + 0.038 * wave(3. * x)
+                + (0.52 + 0.47 * tremble) * (0.032 * wave(5. * x) + 0.026 * wave(7. * x));
+            (throat + 0.029 * grit) * (PI * t / 0.74).sin() * (0.77 + 0.23 * tremble)
+        });
+        self.crunch.play(&mut out, 0.63, |t| {
+            let bite = (-34. * t).exp()
+                + 0.65 * (-45. * (t - 0.14).abs()).exp()
+                + 0.42 * (-38. * (t - 0.37).abs()).exp();
+            (grit * 0.39 + wind * 0.32) * bite
+                + 0.038 * wave(t * (183. - t * 52.) + 0.11 * wave(8. * t)) * (PI * t / 0.63).sin()
         });
         self.growl.play(&mut out, 1.1, |t| {
             let x = 85. * t - 17. * t * t + 0.06 * wave(31. * t);
             (0.068 * wave(x) + 0.046 * wave(x * 2.) + 0.31 * eddy) * (PI * t / 1.1).sin()
         });
         for step in &mut self.steps {
-            step.hit.play(&mut out, 0.24, |t| {
-                let heel = if step.stone { 157. } else { 102. } + if step.left { 6. } else { 0. };
-                let scuff = if step.stone { 0.11 } else { 0.21 };
-                (0.121 * wave(t * (heel - t * 215.)) + 0.47 * wind) * (-36. * t).exp()
-                    + scuff * grit * (-37. * (t - 0.045).abs()).exp()
-            });
+            step.play(&mut out, wind, grit);
         }
         out
     }
 
     pub fn render(&mut self) -> Pcm {
         let mut pcm = [0; super::FRAMES * 4];
-        for frame in pcm.as_chunks_mut::<4>().0 {
+        let mut music = [Stereo::default(); super::FRAMES];
+        self.music.render(&mut music);
+        for (frame, song) in pcm.as_chunks_mut::<4>().0.iter_mut().zip(music) {
             let Stereo(l, r) = self.sample();
             let encode = |x: f32| ((x * 32767.).round() as i16).to_le_bytes();
-            frame[..2].copy_from_slice(&encode(l));
-            frame[2..].copy_from_slice(&encode(r));
+            frame[..2].copy_from_slice(&encode(l + song.0));
+            frame[2..].copy_from_slice(&encode(r + song.1));
         }
         pcm
     }
