@@ -6,12 +6,21 @@ Wrangler uploads the [browser build](../../docs/deployment.md#browser-build)
 with this Worker. A matching static file bypasses the room code. Missing
 files fall through to the handler and get 404. Opening the site uses no seat.
 
-A single public `GET /rooms/<name>/join` WebSocket route accepts the exact
-`LABYRINTH_ROOM` binding. The Worker rejects unknown names before looking
-up a Durable Object. One SQLite object owns this room, its saved expedition
-and one `lite` server. Four reservations include pending upgrades. A full
-room returns 409 and a failed start returns 503. Retry a cold start with
-backoff. Binary messages from the client are capped at 256 bytes.
+The lobby lists and creates rooms through `/api/rooms`. D1 stores a
+display name, timestamp, random 128-bit invitation ID and a hash of an
+independent owner cookie. The host-only cookie stays in the creating
+browser. The invite fragment gives play access only. There is no limit
+on saved room count. The [creation rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+allows bursts of 20 per minute per connecting IP at an edge location.
+It does not cap total usage. Every active room can start a metered Container.
+
+Only the legacy Vault invitation and registered IDs can upgrade
+`/rooms/<id>/join`. Each room owns one SQLite Durable Object and one
+on-demand Rust authority. Four reservations include pending upgrades.
+Saves occur on join, leave, every 150 active ticks and at progress changes.
+The owner can delete a room. This closes sockets, clears the save, fences
+delayed writes with a persistent tombstone, stops the Container and removes
+the invite from D1. Players retain previously earned cross-room trophies.
 
 Rust handles Hello, tickets, player slots, idle sockets and every tick.
 Keep invitation URLs and room names private. Anyone who knows the name can

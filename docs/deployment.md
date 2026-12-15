@@ -6,12 +6,13 @@ publishes the [browser client](https://labyrinth.chrisvouga.dev/) and
 authority together. Multiplayer invitations stay private.
 
 The room runs a native Rust authority inside Cloudflare Containers. The
-[adapter](../platform/cloudflare/README.md) describes its one-room limit,
+[adapter](../platform/cloudflare/README.md) describes saved rooms,
 data model, local image test and storage fences. A deployment uses an existing
 account with [metered Containers](https://developers.cloudflare.com/containers/platform/pricing/).
-A room name is a discovery barrier. Anyone with the link can occupy a seat.
-Use the bounded pilot for invited play only. Do not publish room names,
-return tickets, private links or traffic dumps.
+Anyone can create a room and share a private invitation. Anyone with the
+link can occupy a seat. A random HttpOnly owner cookie grants management
+in the creating browser. Never publish return tickets, cookies, private
+links or traffic dumps. The legacy Vault room remains invite-only.
 
 ## Infrastructure as code
 
@@ -64,8 +65,8 @@ hosts may assign a new seat. The expedition stays in the same Room namespace.
 The same Worker serves the static client and accepts the private WebSocket
 upgrade. The browser runs the native game's Bevy scene, controls and mixer
 with WebGPU and Web Audio. Physics and persistent state stay in the room.
-Use a desktop browser with hardware acceleration. Paste the room name or
-its custom-domain WSS invitation at [Labyrinth](https://labyrinth.chrisvouga.dev/).
+Use a desktop browser with hardware acceleration. Create a room or paste
+a private invite at [Labyrinth](https://labyrinth.chrisvouga.dev/).
 The client stores a return ticket in browser storage for this origin and
 room. Clearing site data loses the ticket. Native tickets stay separate.
 

@@ -81,12 +81,14 @@ async function locally(t, server = "", allowed = "mill") {
         modules: {
           "fixture.mjs": { type: "esm", contents: read("fixture.mjs") },
           "worker.js": { type: "esm", contents: stripTypeScriptTypes(read(config.main)) },
+          "rooms.js": { type: "esm", contents: stripTypeScriptTypes(read("rooms.ts")) },
         },
       },
       exports: { LocalRoom: config.exports.Room },
       env: {
         ROOMS: { type: "durable-object", worker: config.name, exportName: "LocalRoom" },
         TROPHIES: { type: "d1", id: "local" },
+        CREATIONS: { type: "rate-limit", namespace: "local", simple: config.ratelimits[0].simple },
         SERVER: { type: "text", value: server },
         LABYRINTH_ROOM: { type: "text", value: allowed },
       },
@@ -96,6 +98,7 @@ async function locally(t, server = "", allowed = "mill") {
   const rooms = await mf.getDurableObjectNamespace("ROOMS");
   const db = await mf.getD1Database("TROPHIES");
   await db.prepare(read("migrations/0001_trophies.sql")).run();
+  await db.exec(read("migrations/0002_rooms.sql"));
   const room = name => rooms.get(rooms.idFromName(name));
   const join = (name = "mill") => mf.dispatchFetch("http://local/rooms/" + name + "/join",
     { headers: { Upgrade: "websocket" } });
@@ -112,6 +115,76 @@ test("static requests never reach a room and missing files never fall back to HT
     assert.equal((await mf.dispatchFetch(home + path)).status, 404);
   }
   assert.deepEqual(await mf.listDurableObjectIds("LocalRoom"), []);
+});
+
+function lobby(mf) {
+  const origin = "https://local";
+  const send = (method, cookie = "", id = "", name = "Westmill", from = origin) =>
+    mf.dispatchFetch(origin + "/api/rooms" + (id ? "/" + id : ""), {
+      method, headers: { Cookie: cookie, Origin: from, "Content-Type": "application/json" },
+      body: method === "POST" ? JSON.stringify({ name }) : undefined,
+    });
+  const owner = async () => {
+    const res = await send("GET");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control"), /no-store/);
+    const token = res.headers.get("set-cookie");
+    assert.match(token, /HttpOnly; Secure; SameSite=Lax/);
+    return token.split(";")[0];
+  };
+  const create = async (cookie, name) => {
+    const res = await send("POST", cookie, "", name);
+    assert.equal(res.status, 201);
+    const room = await res.json();
+    assert.match(room.id, /^[a-f0-9]{32}$/);
+    assert.deepEqual(Object.keys(room).sort(), ["createdAt", "id", "name"]);
+    return room;
+  };
+  const list = async cookie => (await (await send("GET", cookie)).json()).rooms;
+  return { owner, create, list, send };
+}
+
+test("players own independent saves, share invitations and revoke them while playing", async t => {
+  const { mf, room, join } = await locally(t);
+  const { owner, create, list, send } = lobby(mf);
+  const a = await owner(), b = await owner();
+  assert.notEqual(a, b);
+  assert.equal((await send("POST", a, "", "first", "https://other.example")).status, 403);
+  for (const invalid of ["", "  ", "x".repeat(49), 42]) {
+    assert.equal((await send("POST", a, "", invalid)).status, 400);
+  }
+  const east = await create(a, "East"),
+    west = await create(a, "West");
+  assert.notEqual(east.id, west.id);
+  assert.deepEqual(await list(a), [west, east]);
+  assert.deepEqual(await list(b), []);
+  assert.equal((await send("DELETE", b, east.id)).status, 404);
+  assert.equal((await send("DELETE", a, east.id, "", "https://other.example")).status, 403);
+  assert.equal((await join("0".repeat(32))).status, 404);
+  assert.deepEqual(await mf.listDurableObjectIds("LocalRoom"), []);
+
+  const connect = async id => {
+    const peer = await join(id);
+    assert.equal(peer.status, 101);
+    peer.webSocket.accept();
+    return peer.webSocket;
+  };
+  const host = await connect(east.id), guest = await connect(east.id), other = await connect(west.id);
+  const save = Buffer.alloc(12);
+  save.writeBigUInt64LE(1n);
+  const write = { method: "PUT", body: save };
+  assert.equal((await room(east.id).fetch("http://local/checkpoint", write)).status, 204);
+  assert.equal((await room(west.id).fetch("http://local/checkpoint")).status, 204);
+  const closed = [host, guest].map(ws => once(ws, "close", { signal: AbortSignal.timeout(3000) }));
+  assert.equal((await send("DELETE", a, east.id)).status, 204);
+  await Promise.all(closed);
+  assert.deepEqual(await list(a), [west]);
+  assert.equal((await join(east.id)).status, 404);
+  assert.equal((await room(east.id).fetch("http://local/checkpoint", write)).status, 409);
+  await mf.unsafeEvictDurableObject(config.name, "LocalRoom", { name: east.id });
+  assert.equal((await room(east.id).fetch("http://local/join")).status, 404);
+  assert.deepEqual(await exchange(other, Buffer.of(7)), Buffer.of(7));
+  other.close();
 });
 
 function exchange(ws, data) {
@@ -262,11 +335,13 @@ test("Rust loads and saves through the private store, then accepts a return tick
     await kill();
     bridge.close();
   });
-  const { join, room } = await locally(t, authority);
-  mill = room("mill");
+  const { mf, join, room } = await locally(t, authority);
+  const { owner, create } = lobby(mf);
+  const { id } = await create(await owner(), "Persistence");
+  mill = room(id);
   let original;
   for (let round = 0; round < 2; round++) {
-    const res = await join();
+    const res = await join(id);
     assert.equal(res.status, 101);
     const ws = res.webSocket;
     ws.accept();

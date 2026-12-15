@@ -24,21 +24,48 @@
         Saffron Mill
       </div>
       <h1>Labyrinth</h1>
-      <form>
-        <label for="room">Private invitation</label>
-        <input id="room" type="password" placeholder="Room code or invitation link"
-               autocomplete="off" autocapitalize="none" spellcheck="false" required>
-        <button>Join expedition <span aria-hidden="true">→</span></button>
-      </form>
-      <p role="status">Play with a keyboard and mouse.</p>
-      <button id="reload" hidden>Reload game</button>
+      <fieldset id="lobby">
+        <form id="create">
+          <label for="roomName">Room name</label>
+          <div class="line">
+            <input id="roomName" maxlength="48" placeholder="Saffron Mill" autocomplete="off">
+            <button>Create room <span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+        <form id="join" autocomplete="off">
+          <label for="room">Have an invitation?</label>
+          <div class="line">
+            <input id="room" type="password" placeholder="Paste link or room code"
+                   autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <button class="secondary">Join room</button>
+          </div>
+        </form>
+        <div id="library" hidden>
+          <h2>Saved rooms</h2>
+          <ul id="saved"></ul>
+        </div>
+      </fieldset>
+      <p id="status" role="status">Rooms autosave as you play. Return in this browser to manage them.</p>
+      <button id="reload" hidden>Back to rooms</button>
       <noscript>Enable JavaScript to play.</noscript>
     </section>
   </main>
   <div id="resume" hidden>
-    <button>Click to play</button>
-    <div class="keys"><b>WASD</b> Walk <b>E</b> Use <b>F</b> Call <b>Esc</b> Release mouse</div>
+    <div class="line">
+      <button id="capture">Click to play</button>
+      <button id="share" class="secondary">Copy invite</button>
+      <button id="leave" class="secondary">Save &amp; leave</button>
+    </div>
+    <div class="keys"><b>WASD</b> Walk <b>E</b> Use <b>F</b> Call <b>Esc</b> Room menu</div>
     <div id="audio" role="status"></div>
   </div>
+  <dialog aria-labelledby="deletion">
+    <h2 id="deletion">Delete this room?</h2>
+    <p>Delete <strong id="deleting"></strong>, its saved game and its invitation? This cannot be undone.</p>
+    <form method="dialog" class="line">
+      <button value="cancel" class="secondary" autofocus>Cancel</button>
+      <button value="delete">Delete room</button>
+    </form>
+  </dialog>
 </body>
 </html>
