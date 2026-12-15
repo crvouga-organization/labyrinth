@@ -1,5 +1,7 @@
 name: Deploy Labyrinth
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,15 +24,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+          cache: npm
+          cache-dependency-path: platform/cloudflare/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> platform/cloudflare/target"
       - run: python3 tools/content.py check
       - run: cargo build --locked --release -p server --target-dir platform/cloudflare/target
-      - name: Exercise the real authority and image before accessing deployment credentials
+      - name: Check the Worker against the built server
         working-directory: platform/cloudflare
         run: |
           npm ci
           npm run check
           LABYRINTH_SERVER="$PWD/target/release/server" npm test
-          npm run smoke
       - name: Migrate trophies and publish the room
         working-directory: platform/cloudflare
         env:
@@ -38,8 +44,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
           LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
+          LABYRINTH_CUSTOM_DOMAIN: labyrinth.chrisvouga.dev
           WRANGLER_SEND_METRICS: 'false'
         run: |
           node configure.mjs
           node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
           node_modules/.bin/wrangler deploy --config wrangler.generated.json --no-autoconfig
+          node domain.mjs
+      - name: Check the public page
+        run: curl -fsS --retry 5 --retry-all-errors --max-time 10 -o /dev/null https://labyrinth.chrisvouga.dev/

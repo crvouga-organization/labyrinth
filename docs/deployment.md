@@ -1,4 +1,9 @@
-# Deploying the hosted room
+# Deploying Labyrinth
+
+Open a feature PR into `main`. Its one check verifies the committed world
+and artwork, runs the Python tests and checks Rust formatting. Merge to
+deploy. The [public page](https://labyrinth.chrisvouga.dev/) explains how
+to start the native game. Multiplayer invitations stay private.
 
 The room runs a native Rust authority inside Cloudflare Containers. The
 [adapter](../platform/cloudflare/README.md) describes its one-room limit,
@@ -53,19 +58,23 @@ export VAULT_ADDR=https://vault.chrisvouga.dev
 room="$(vault kv get -field=LABYRINTH_ROOM secret/projects/labyrinth)"
 test -n "$room"
 mkdir -p .local
-printf 'wss://labyrinth-rooms.crvouga.workers.dev/rooms/%s/join\n' "$room" > .local/hosted-room
+printf 'wss://labyrinth.chrisvouga.dev/rooms/%s/join\n' "$room" > .local/hosted-room
 unset room
 python3 tools/play.py online
 ```
 
-## Release procedure
+Existing workers.dev invitations still work. Keep the original hostname for
+returning players because the client uses the host to locate their tickets.
 
-After review, run **Deploy Labyrinth** on main. A fresh Linux runner builds
-the pinned server, checks the Worker, executes the authority against local
-SQLite and opens the non-root Docker image to exchange a real tick. The final
-step alone receives production secrets. It migrates the existing D1 database
-and publishes the Worker and image. No pull request or scheduled job deploys.
-The first rollout used the same locked tools from the integration checkout.
+## Continuous deployment
+
+Each push to `main` starts **Deploy Labyrinth**. GitHub keeps one deployment
+running and the latest push queued. Use the manual run on `main` to retry.
+The runner verifies precompiled content, builds the server with cached Rust
+dependencies and tests the Worker against it. Only the publish step receives
+production credentials. It applies D1 migrations, deploys the Worker and
+Container, and checks the custom domain. The nightly **Expedition** workflow
+and manual runs cover the Docker smoke test, replay and desktop builds.
 
 Join, disconnect and rejoin with the [real probe](../net/README.md). After
 the idle timeout, confirm a fresh process restores the same ticket and tick.

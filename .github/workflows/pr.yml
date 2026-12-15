@@ -1,0 +1,21 @@
+name: Pull request
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 tools/content.py check
+          python3 tools/art.py
+          python3 -m unittest discover -s tools
+          cargo fmt --all -- --check
