@@ -1,9 +1,10 @@
 # Rain on the island
 
-The source is a folded rock mass cut by a westward stream and a drowned
-inlet. The lower western bank gives way to a broad bay. On the other side
-of the landing a more resistant spur reaches out to sea. Lengths and
-elevations are in metres. Positive z points inland from the arriving boat.
+Two folded ridges rise on either side of a saddle. A stream cuts west
+around the oak. A shorter stream drains the eastern flank. At the landing,
+the lower western bank gives way to a broad bay while a more resistant
+spur reaches out to sea on the other side. Lengths and elevations are in
+metres. Positive z points inland from the arriving boat.
 
 ## Reproduce a study
 
@@ -35,19 +36,38 @@ bank. To sample 128 further source seeds run this separate survey.
 cargo test --locked --release -p wire --example basin unseen_islands -- --ignored --nocapture
 ```
 
+Set `BASIN_SURVEYS=1024` to extend this same sequence. The regular
+32-page check measures the area that changes between dry and wet in
+all 496 pairs, estimated from the 2 m survey. It also measures the range
+of outer summit elevations and the north-south spread of the strongest
+western discharge. Ties in the runoff byte use the first vertex in grid
+order. These tests catch changes that leave one outline under a different
+surface texture. The walking checks follow dry triangle edges, allowing
+0.5 m of rise per metre. They omit buildings, trunks and moving obstacles.
+
 ## What shapes the ground
 
+- [Cordonnier et al., Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion](https://doi.org/10.1111/cgf.12820)
+  informed the use of broad uplift to control ridges and drainage together.
+  Here each flank has its own tilt, strike, width and uplift. Displacing a
+  crest north moves the outlet south. The high ground continues into a
+  longer point, and the lower valley admits a tidal inlet. These are
+  analytical landforms. The bake does not integrate a geological time
+  series or solve the stream power equation.
 - [Génevaux et al., Terrain Generation Using Procedural Models Based on Hydrology](https://www.cs.purdue.edu/cgvlab/www/resources/papers/Genevaux-ACM_Trans_Graph-2013-Terrain_Generation_Using_Procedural_Models_Based_on_Hydrology.pdf)
   informed carving a continuous valley along a watercourse before sampling
-  the ground. Here a single primary channel bends around the oak spur.
-  Its nominal bed falls 8 mm per metre westward. Surface runoff supplies
-  the tributaries. The road and the boat's progress never shape the relief.
+  the ground. The nominal beds fall 8 mm per metre westward and 21 mm
+  per metre eastward. Surface runoff supplies the tributaries. The rock
+  model uses no road, waypoint or boat progress.
 - The [National Park Service description of rocky coasts](https://www.nps.gov/articles/rocky-coast-landforms.htm)
   informed the contrast between sheltered beaches, wave-cut shelves and
   resistant faces. Uplift, folding and shorter cross joints displace the
   shoreline. The same beds determine how far the wave-cut platform extends
   and where the scarp rises. Contacts have unequal spacing and dip across
-  the exposed rock. Tide level is fixed at `harbor::SEA`. The horizontal
+  the exposed rock. Local dip changes the arc of the sheltered bay. Its
+  weaker backshore slopes gently beyond the shingle. The length and
+  height of the outer cape vary with resistance. Tide level is fixed at
+  `harbor::SEA`. The horizontal
   distance used to form the shelf approximates distance along the normal.
   This height field cannot represent caves or overhangs.
 - `region::source_sample` meets the half-metre village and mill survey
