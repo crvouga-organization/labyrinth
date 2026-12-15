@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+remote = ["net/remote"]
+
 [dependencies]
 wire.workspace = true
 bevy.workspace = true
@@ -13,6 +16,3 @@ net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 bincode.workspace = true
-
-[build-dependencies]
-houses = { path = "generators/houses" }

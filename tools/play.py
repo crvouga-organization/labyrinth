@@ -87,8 +87,9 @@ def linux_dependencies():
 def sources(live=False):
     roots = (p for p in ROOT.iterdir() if (p / "Cargo.toml").is_file())
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml"]
+    paths.extend((ROOT / "content/current").glob("*.pack"))
     for base in roots:
-        paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb", "bake.json"})
+        paths.extend(p for p in base.rglob("*") if "generators" not in p.parts and (p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb", "bake.json"}))
     # Existing JSON definitions are revalidated by xtask and applied at the next tick.
     # A new path or a deletion changes the embedded index and needs a build.
     return {p: (0 if live and p.name == "pack.json" else p.stat().st_mtime_ns)

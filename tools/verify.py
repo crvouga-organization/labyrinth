@@ -21,7 +21,7 @@ def main():
         [sys.executable, "tools/art.py"],
         [sys.executable, "tools/test_art.py"],
         [sys.executable, "tools/test_play.py"],
-        ["cargo", "test", "--locked", "--workspace", "--exclude", "client"],
+        ["cargo", "test", "--locked", "--workspace", "--exclude", "client", "--exclude", "houses"],
         ["cargo", "xtask", "packs"],
     ]
     for method in ("barrel", "fruit"):

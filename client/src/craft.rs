@@ -1,20 +1,60 @@
 mod gables;
 use super::*;
 use std::f32::consts::{PI, TAU};
+
+type Elevation = Vec<(u32, Vec<[f32; 3]>)>;
+fn fronts(seed: u64) -> Result<Vec<Elevation>, String> {
+    use bincode::Options;
+    let bank = wire::content::read(
+        "houses",
+        include_bytes!("../../content/current/houses.pack"),
+        b"MILLh001",
+        2_000_000,
+    )?;
+    let mut remaining = bank.as_ref();
+    let selected = stream(seed, 351) % 4;
+    for family in 0..4 {
+        let (len, tail) = remaining.split_first_chunk::<4>().ok_or("missing family")?;
+        let (data, tail) = tail
+            .split_at_checked(u32::from_le_bytes(*len) as usize)
+            .ok_or("truncated front")?;
+        remaining = tail;
+        if family == selected {
+            let fronts: Vec<Elevation> = bincode::DefaultOptions::new()
+                .with_fixint_encoding()
+                .with_limit(2_000_000)
+                .deserialize(data)
+                .map_err(|e| e.to_string())?;
+            if fronts.len() != wire::terrain::homes().len()
+                || fronts.iter().any(|f| {
+                    f.is_empty()
+                        || f.iter().any(|(color, p)| {
+                            *color > 0xffffff
+                                || !(3..=4).contains(&p.len())
+                                || p.iter().flatten().any(|v| !v.is_finite() || v.abs() > 8.)
+                        })
+                })
+            {
+                return Err("bad lot count, coordinates or faces in houses.pack".into());
+            }
+            return Ok(fronts);
+        }
+    }
+    Err("missing family in houses.pack".into())
+}
+#[test]
+fn all_compiled_families_fit_the_district() {
+    for seed in 0..24 {
+        fronts(seed).unwrap();
+    }
+}
 pub fn buildings(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 37));
     // Four regional families baked against the ten actual lots. No grammar
     // evaluation in play. Local faces use u along the wall, y up, depth out.
-    let banks: [&[u8]; 4] = [
-        include_bytes!(concat!(env!("OUT_DIR"), "/houses-0.bin")),
-        include_bytes!(concat!(env!("OUT_DIR"), "/houses-1.bin")),
-        include_bytes!(concat!(env!("OUT_DIR"), "/houses-2.bin")),
-        include_bytes!(concat!(env!("OUT_DIR"), "/houses-3.bin")),
-    ];
-    type Elevation = Vec<(u32, Vec<[f32; 3]>)>;
-    let fronts: Vec<Elevation> = bincode::deserialize(banks[(stream(m.seed, 351) % 4) as usize])
-        .expect("validated cottage fronts");
+    let fronts =
+        fronts(m.seed).unwrap_or_else(|e| panic!("{e}. Check python3 tools/content.py check"));
     for (i, a) in wire::terrain::homes().iter().enumerate() {
         cottage(
             &mut b,

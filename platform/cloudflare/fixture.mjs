@@ -7,19 +7,28 @@ export class LocalRoom extends Room {
   stores = [];
   container = {
     running: false,
-    images: { server: "local" },
+    setInactivityTimeout: async ms => {
+      if (!this.container.running || ms !== 60_000) throw new Error("bad idle limit");
+      this.timeout = ms;
+    },
     interceptOutboundHttp: async (host, store) => {
       if (host !== "store.internal") throw new Error(host);
       this.stores.push(store);
     },
     start: ({ image, env, enableInternet }) => {
-      if (image !== "local" || env.LABYRINTH_STORE !== "http://store.internal" ||
+      if (image !== undefined || env.LABYRINTH_STORE !== "http://store.internal" ||
           enableInternet !== false || this.container.running) throw new Error("bad start");
       this.container.running = true;
     },
     getTcpPort: port => ({
       fetch: (url, init) => {
-        if (port !== 8080 || url !== "http://server/room") throw new Error(url);
+        if (port !== 8080 || url !== "http://server/room" || !init.signal || !this.timeout)
+          throw new Error("bad readiness probe");
+        if (this.warming > 0) {
+          this.warming--;
+          if (this.warming) throw new Error("connection refused");
+          return new Response(null, { status: 503 });
+        }
         if (this.fail) {
           this.fail = false;
           return new Response(null, { status: 500 });
@@ -37,12 +46,18 @@ export class LocalRoom extends Room {
   fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/join") return super.fetch();
+    if (url.pathname === "/warm") {
+      this.warming = 2;
+      return new Response(null);
+    }
+    if (url.pathname === "/timeout") return new Response(String(this.timeout));
     if (url.pathname === "/fail") {
       this.fail = true;
       return new Response(null);
     }
     if (url.pathname === "/stop") {
       this.container.running = false;
+      this.timeout = undefined;
       return new Response(null);
     }
     if (url.pathname === "/starts") return new Response(String(this.stores.length));

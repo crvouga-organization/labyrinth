@@ -8,7 +8,7 @@ import { Miniflare } from "miniflare";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
-async function locally(t, server = "") {
+async function locally(t, server = "", allowed = "mill") {
   const mf = new Miniflare({
     cf: false,
     telemetry: { enabled: false },
@@ -28,6 +28,7 @@ async function locally(t, server = "") {
         ROOMS: { type: "durable-object", worker: config.name, exportName: "LocalRoom" },
         TROPHIES: { type: "d1", id: "local" },
         SERVER: { type: "text", value: server },
+        LABYRINTH_ROOM: { type: "text", value: allowed },
       },
     } }],
   });
@@ -52,15 +53,16 @@ test("public surface, concurrent capacity, binary relay and release", async t =>
   for (const path of ["/checkpoint", "/claim/0", "/rooms/Bad/join", "/rooms/a/stop"]) {
     assert.equal((await mf.dispatchFetch("http://local" + path)).status, 404);
   }
-  assert.equal((await mf.dispatchFetch("http://local/rooms/a/join")).status, 426);
+  assert.equal((await mf.dispatchFetch("http://local/rooms/mill/join")).status, 426);
+  assert.equal((await mf.dispatchFetch("http://local/rooms/mill/join", { method: "POST" })).status, 405);
+  await room("mill").fetch("http://local/warm");
   const responses = await Promise.all(Array.from({ length: 5 }, () => join()));
   assert.deepEqual(responses.map(r => r.status).sort(), [101, 101, 101, 101, 409]);
   assert.equal(await (await room("mill").fetch("http://local/starts")).text(), "1");
   const sockets = responses.filter(r => r.webSocket).map(r => r.webSocket);
   for (const ws of sockets) ws.accept();
-  const other = (await join("brook")).webSocket;
-  other.accept();
-  other.close();
+  assert.equal(await (await room("mill").fetch("http://local/timeout")).text(), "60000");
+  assert.equal((await join("brook")).status, 404);
   assert.deepEqual(await exchange(sockets[0], Buffer.alloc(256, 255)), Buffer.alloc(256, 255));
   for (const [ws, bad, code] of [[sockets[0], "text", 1003], [sockets[1], Buffer.alloc(257), 1009]]) {
     const closed = once(ws, "close", { signal: AbortSignal.timeout(3000) });
@@ -76,6 +78,21 @@ test("public surface, concurrent capacity, binary relay and release", async t =>
     sockets.push(next.webSocket);
   }
   for (const ws of sockets.slice(2)) ws.close();
+});
+
+test("only the configured room can start, even when the binding is empty", async t => {
+  for (const allowed of ["", "*", "a,b", "mill", "brook"]) {
+    const { mf, join } = await locally(t, "", allowed);
+    for (const name of ["mill", "brook", "Mill", "m%69ll", "mill_", "mill-2"]) {
+      const response = await join(name);
+      assert.equal(response.status, name === allowed ? 101 : 404);
+      response.webSocket?.accept();
+      response.webSocket?.close();
+    }
+    const response = await mf.dispatchFetch("http://local/rooms/mill/join?room=brook",
+      { headers: { Upgrade: "websocket" } });
+    assert.equal(response.status, 404);
+  }
 });
 
 test("private restore, generation and process fences, idempotent D1 claims", async t => {

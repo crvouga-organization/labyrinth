@@ -78,18 +78,10 @@ fn main() -> wire::Result<()> {
     let mut args = env::args().skip(1);
     let addr = args
         .next()
-        .ok_or("usage: client HOST:PORT [mode] [ticket-file]")?;
+        .ok_or("usage: client HOST:PORT|wss://HOST/rooms/ROOM/join [mode] [local-ticket-file]")?;
     let mode = args.next().unwrap_or_default();
     let ticket = args.next();
-    let token = ticket
-        .as_ref()
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or_default();
-    let mut peer = net::Client::join(&addr, token)?;
-    if let Some(f) = &ticket {
-        std::fs::write(f, peer.token.to_string())?
-    }
+    let mut peer = net::Client::join_saved(&addr, ticket.as_deref())?;
     let (tx, inputs) = mpsc::sync_channel::<Input>(1);
     let (views, rx) = mpsc::channel();
     let id = peer.id;

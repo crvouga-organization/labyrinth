@@ -6,20 +6,20 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EDGES = {
-    "wire": "serde",
+    "wire": "serde blake3",
     "domain": "wire serde serde_json",
     "physics": "wire rapier3d serde",
     "sim": "domain wire physics serde bincode blake3 scenario",
     "server": "sim wire net getrandom serde bincode",
-    "net": "wire tungstenite serde bincode",
+    "net": "wire tungstenite serde bincode rustls blake3",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
-    "client": "wire net scenario bevy cpal serde serde_json bincode houses",
-    "houses": "wire bincode",
+    "client": "wire net scenario bevy cpal serde serde_json bincode",
+    "houses": "wire bincode blake3",
 }
 def edge(owner, dep, kind):
     allowed = EDGES[owner].split()
-    if dep not in allowed or (dep == "houses" and kind != "build"):
+    if dep not in allowed:
         raise ValueError(f"forbidden dependency {owner} -> {dep} ({kind})")
 
 def headless(path):
@@ -48,7 +48,7 @@ def check():
     for member in meta["workspace_members"]:
         if packages[member]["name"] in ("server", "tools"):
             visit(member, [])
-    for negative in (lambda: edge("client","houses",None), lambda: edge("domain", "physics", None), lambda: headless(["server","wrapper","wgpu-core"])):
+    for negative in (lambda: edge("client","houses","build"), lambda: edge("domain", "physics", None), lambda: headless(["server","wrapper","wgpu-core"])):
         try:
             negative()
         except ValueError:

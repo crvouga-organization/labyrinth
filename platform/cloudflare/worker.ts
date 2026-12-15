@@ -3,6 +3,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
+  LABYRINTH_ROOM: string;
 }
 
 declare global {
@@ -13,15 +14,20 @@ declare global {
 
 const upgrade = { headers: { Upgrade: "websocket" } };
 const maxSaveBytes = 1024 * 1024;
+const idleMs = 60_000;
+const portWaitMs = 12_000;
 const status = (code: number) => new Response(null, { status: code });
 
 export default {
   fetch(request, env) {
-    const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(new URL(request.url).pathname);
-    if (!room) return status(404);
+    // Reject before looking up a DO. A path supplied by a stranger must
+    // never allocate another room, even with an unset or malformed binding.
+    const url = new URL(request.url);
+    const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
+    if (!room || room[1] !== env.LABYRINTH_ROOM || url.search) return status(404);
     if (request.method !== "GET") return status(405);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
-    return env.ROOMS.getByName(room[1]).fetch("http://room/join", upgrade);
+    return env.ROOMS.getByName(env.LABYRINTH_ROOM).fetch("http://room/join", upgrade);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -29,7 +35,8 @@ export default {
 // nor client-supplied headers select the room or the writer's lifetime.
 type Writer = { id: string; epoch: number };
 export class Store extends WorkerEntrypoint<Env, Writer> {
-  fetch(request: Request) {
+  fetch(request: Request): Response | Promise<Response> {
+    if (new URL(request.url).origin !== "http://store.internal") return status(403);
     const { id, epoch } = this.ctx.props;
     return this.env.ROOMS.get(this.env.ROOMS.idFromString(id)).control(epoch, request);
   }
@@ -48,6 +55,10 @@ export class Room extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS state (
       id INTEGER PRIMARY KEY, epoch INTEGER, generation INTEGER, save BLOB)`);
     this.sql.exec("INSERT OR IGNORE INTO state VALUES (1, 0, 0, NULL)");
+    // A DO can restart independently of its container and loses this setting.
+    if (this.container?.running) {
+      void ctx.blockConcurrencyWhile(() => this.container.setInactivityTimeout(idleMs));
+    }
   }
 
   private async start() {
@@ -57,27 +68,34 @@ export class Room extends DurableObject<Env> {
     const store = this.ctx.exports.Store({ props: { id: this.ctx.id.toString(), epoch } });
     await this.container.interceptOutboundHttp("store.internal", store);
     this.container.start({
-      image: this.container.images.server,
       enableInternet: false,
       env: { LABYRINTH_STORE: "http://store.internal" },
     });
+    await this.container.setInactivityTimeout(idleMs);
   }
 
   private async openSocket() {
     if (!this.container.running) {
       this.starting ??= this.start().finally(() => { this.starting = undefined; });
-      await this.starting;
     }
+    await this.starting;
     // Let Rust restore before the first upgrade. Keep incoming store RPCs unblocked.
     const port = this.container.getTcpPort(8080);
-    for (let attempt = 0; ; attempt++) {
+    const deadline = Date.now() + portWaitMs;
+    while (this.container.running && Date.now() < deadline) {
       try {
-        return (await port.fetch("http://server/room", upgrade)).webSocket;
-      } catch (error) {
-        if (!this.container.running || attempt >= 40) throw error;
-        await scheduler.wait(250);
+        const response = await port.fetch("http://server/room", {
+          ...upgrade, signal: AbortSignal.timeout(2000),
+        });
+        if (response.webSocket) return response.webSocket;
+        await response.body?.cancel();
+        if (response.status !== 502 && response.status !== 503) return null;
+      } catch {
+        // The process may still be restoring the last checkpoint.
       }
+      await scheduler.wait(200);
     }
+    return null;
   }
 
   async fetch() {
