@@ -9,8 +9,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
-import { configuration } from "./configure.mjs";
-import { ensureWorker } from "./domain.mjs";
+import { configuration, verifyDatabase } from "./configure.mjs";
 import { hello, input, tick } from "./probe.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -34,7 +33,9 @@ test("the static client loads, speaks the Rust protocol and ships its art", {
 test("deployment requires one exact room and an existing D1 identifier", () => {
   const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
   const actual = configuration(env);
-  assert.equal(actual.vars.LABYRINTH_ROOM, env.LABYRINTH_ROOM);
+  assert.equal(actual.vars, undefined);
+  assert.deepEqual(actual.secrets.required, ["LABYRINTH_ROOM"]);
+  assert.ok(!JSON.stringify(actual).includes(env.LABYRINTH_ROOM));
   assert.equal(actual.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
   assert.equal(actual.name, "labyrinth");
   assert.equal(actual.containers.length, 1);
@@ -52,20 +53,18 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
 });
 
-test("deployment only reads the domain and refuses missing or mismatched ownership", async () => {
-  const hostname = "labyrinth.chrisvouga.dev";
-  const account = "0".repeat(32);
-  const env = { LABYRINTH_CUSTOM_DOMAIN: hostname, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" };
-  const live = { hostname, service: config.name, environment: "production", enabled: true };
-  const check = records => ensureWorker(env, async (url, options) => {
-    assert.equal(url, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/domains?hostname=" + hostname);
-    assert.equal(options.method ?? "GET", "GET");
+test("migration is pinned to the named database and the ID saved in Vault", async () => {
+  const env = { CLOUDFLARE_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_API_TOKEN: "fixture",
+    LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
+  const db = { uuid: env.LABYRINTH_D1_ID, name: "labyrinth-trophies" };
+  const check = result => verifyDatabase(env, async (url, options) => {
+    assert.ok(url.endsWith("/d1/database/" + db.uuid));
     assert.equal(options.redirect, "error");
-    return Response.json({ success: true, result: records });
+    return Response.json({ success: true, result });
   });
-  await check([live]);
-  for (const rows of [[], [live, live], [{ ...live, service: "other" }], [{ ...live, enabled: false }]]) {
-    await assert.rejects(check(rows), /Expected the existing/);
+  await check(db);
+  for (const bad of [null, { ...db, name: "elsewhere" }, { ...db, uuid: "unknown" }]) {
+    await assert.rejects(check(bad), /database identity/);
   }
 });
 
