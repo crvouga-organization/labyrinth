@@ -1,6 +1,154 @@
 use super::*;
 
+fn bytes(seed: u64, land: &Land, site: Site) -> Vec<u8> {
+    let mut out = Vec::with_capacity(PAGE);
+    land.write(seed, site, &mut out);
+    out
+}
+
 #[test]
-fn compact() {
-    assert!(PAGE * PAGES + 40 < 9_000_000);
+fn compact_and_exact_at_the_waterline() {
+    assert!(PAGE * PAGES + 40 < 80_000_000);
+    assert!(PAGE * 64 + 40 < 80_000_000);
+    assert_eq!(elevation(code(country::SEABED)), country::SEABED);
+    assert_eq!(elevation(code(SEA)), SEA);
+    for h in [SEA + 1.1325, 0., 7.4486, 43.776, 87.5] {
+        assert!((elevation(code(h)) - h).abs() < 0.00101);
+    }
+}
+
+#[test]
+fn triangles_choose_the_survey_diagonal_even_at_the_perimeter() {
+    assert!(Triangle::at(p(EAST + 0.1, NORTH)).is_none());
+    assert!(Triangle::at(p(f32::NAN, SOUTH)).is_none());
+    let a = node(p(0., -300.));
+    let height = |i| if i == a + WIDTH + 1 { 4. } else { 0. };
+    assert_eq!(Triangle::at(p(0.5, -298.5)).unwrap().sample(height), 1.);
+    assert_eq!(Triangle::at(p(1.5, -299.5)).unwrap().sample(height), 1.);
+    assert_eq!(
+        Triangle::at(p(EAST, NORTH)).unwrap().sample(|i| i as f32),
+        (CELLS - 1) as f32
+    );
+    assert!(
+        Triangle::at(p(1.9999999, -299.))
+            .unwrap()
+            .weight
+            .iter()
+            .all(|&w| w >= 0.)
+    );
+}
+
+#[test]
+fn negative_flow_and_stage_survive_sparse_lookup_at_block_boundaries() {
+    let mut land = Land {
+        cells: vec![Cell::ground(SEA); CELLS],
+        rivers: vec![],
+        wind: p(0., 1.),
+        frame: Frame {
+            origin: p(-123., 4.),
+            north: p(-0.8, 0.6),
+        },
+    };
+    for i in [0, 1, 30, 31, 32, 63, 64, 8221, CELLS - 1] {
+        land.cells[i].stage = code(0.);
+        land.cells[i].velocity = [-12, 84];
+    }
+    let data = bytes(u64::MAX, &land, Site::default());
+    let page = Page(&data);
+    assert_eq!(page.frame(), land.frame);
+    for i in 0..CELLS {
+        let tri = Triangle::at(point(i)).unwrap();
+        let expected = (land.cells[i].stage != NO_RIVER).then_some(p(-12., 84.) * 0.001);
+        assert_eq!(page.flow(tri), expected);
+    }
+}
+
+#[test]
+fn navigation_cannot_reach_a_deep_lagoon_across_a_shallow_sill() {
+    let mut coast = vec![true; CELLS];
+    let i = node(p(0., 0.));
+    for j in around(i, 8) {
+        let q = point(j);
+        if q.x.abs().max(q.z.abs()) == 16. {
+            coast[j] = false;
+        }
+    }
+    assert!(!river::ocean(|j| coast[j])[i]);
+    coast[node(p(0., 16.))] = true;
+    assert!(river::ocean(|j| coast[j])[i]);
+}
+
+#[test]
+fn a_reef_in_the_arrival_sweep_disqualifies_the_original_port() {
+    let survey = Survey::new(0);
+    let ports = navigation::harbors(&survey);
+    assert!(ports.tested.iter().all(|&n| n > 0));
+    let (mut land, chosen) = choices::settle(&survey, &ports, None).unwrap();
+    let landing = chosen.site.landing;
+    let berth = navigation::berth(landing);
+    assert!(navigation::depth(&land, landing) >= navigation::DRAFT);
+    for distance in [0., navigation::RUN * 0.5, navigation::RUN] {
+        let i = node(berth - p(0., distance));
+        let original = land.cells[i].h;
+        land.cells[i].h = SEA - 0.4;
+        assert!(navigation::depth(&land, landing) < navigation::DRAFT);
+        land.cells[i].h = original;
+    }
+    assert!(navigation::depth(&land, landing) >= navigation::DRAFT);
+}
+
+#[test]
+fn exact_keys_have_independent_geography_including_high_bits() {
+    let mut samples = vec![];
+    for seed in [0, 1, 32, 33, 1 << 63, u64::MAX] {
+        let mut rock = geology::erode(seed);
+        let land = river::drain(seed, &mut rock);
+        let data = bytes(seed, &land, Site::default());
+        assert_eq!(&data[..8], &seed.to_le_bytes());
+        let ground: Vec<_> = land.cells.iter().map(|c| c.h > SEA).collect();
+        for old in &samples {
+            assert_ne!(old, &ground);
+        }
+        samples.push(ground);
+    }
+}
+
+#[test]
+fn a_closed_landing_and_a_lost_spring_change_choices_without_moving_rock() {
+    let seed = 0;
+    let survey = Survey::new(seed);
+    let natural = bytes(seed, &survey.land, Site::default());
+    let ports = navigation::harbors(&survey);
+    let (land, base) = choices::settle(&survey, &ports, None).unwrap();
+    let before = bytes(seed, &land, base.site);
+    verify::certify(seed, &land, &base, Page(&before));
+    let (_, closed) = choices::settle(&survey, &ports, Some(base.port.geographic())).unwrap();
+    assert!(base.port.geographic().dist(closed.port.geographic()) >= 12.);
+    assert_ne!(
+        base.port.frame.geographic(base.site.market),
+        closed.port.frame.geographic(closed.site.market)
+    );
+    assert_eq!(natural, bytes(seed, &survey.land, Site::default()));
+    let reduced = survey.reduce_flow(base.port.catchment);
+    let reranked = navigation::harbors(&reduced);
+    let (_, changed) = choices::settle(&reduced, &reranked, None).unwrap();
+    assert_ne!(base.port.catchment, changed.port.catchment);
+    assert_ne!(
+        base.port.frame.geographic(base.site.wheel),
+        changed.port.frame.geographic(changed.site.wheel)
+    );
+    let mut differences = 0;
+    for (a, b) in survey.land.cells.iter().zip(&reduced.land.cells) {
+        assert_eq!(a.h, b.h);
+        assert_eq!(a.soil, b.soil);
+        if a.velocity != b.velocity {
+            differences += 1;
+            assert_ne!(a.stage, NO_RIVER);
+        }
+    }
+    assert!(differences > 0 && differences < CELLS / 10);
+    let replay = Survey::new(seed);
+    let ports = navigation::harbors(&replay);
+    let (land, original) = choices::settle(&replay, &ports, None).unwrap();
+    assert_eq!(before, bytes(seed, &land, original.site));
 }

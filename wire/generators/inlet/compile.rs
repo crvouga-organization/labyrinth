@@ -1,5 +1,5 @@
-//! Build from the bedrock and the country's unmodified perimeter. No world,
-//! town pack or previous release is read, even for the first compilation.
+//! Bake the entire uninhabited island before considering a landing.
+//! The survey needs no installed terrain, town or previous release.
 use std::{env, fs};
 use wire::{
     P, country,
@@ -24,8 +24,11 @@ mod flow;
 mod access;
 mod choices;
 mod geology;
+mod habitat;
 mod navigation;
+mod plateau;
 mod river;
+mod study;
 #[cfg(test)]
 mod tests;
 mod verify;
@@ -52,37 +55,67 @@ fn node(q: P) -> usize {
 }
 
 fn neighbors(i: usize) -> impl Iterator<Item = usize> {
+    around(i, 1).filter(move |&j| j != i)
+}
+
+fn around(i: usize, radius: usize) -> impl Iterator<Item = usize> {
     let (x, z) = (i % WIDTH, i / WIDTH);
-    (z.saturating_sub(1)..=(z + 1).min(ROWS - 1)).flat_map(move |r| {
-        (x.saturating_sub(1)..=(x + 1).min(WIDTH - 1))
-            .map(move |c| r * WIDTH + c)
-            .filter(move |&j| j != i)
+    (z.saturating_sub(radius)..=(z + radius).min(ROWS - 1)).flat_map(move |r| {
+        (x.saturating_sub(radius)..=(x + radius).min(WIDTH - 1)).map(move |c| r * WIDTH + c)
     })
 }
 
-fn mm(v: f32) -> i16 {
+fn speed(v: f32) -> i16 {
     let n = (v * 1000.).round();
     assert!(n.abs() < 32768.);
     n as i16
 }
 
-fn fraction(t: f32) -> u8 {
-    assert!(t.is_finite());
-    (255. * t.clamp(0., 1.)).round() as u8
+fn code(h: f32) -> u16 {
+    let n = ((h - SEA) * 500.).round() + 2250.;
+    assert!(
+        (0. ..NO_RIVER as f32).contains(&n),
+        "elevation outside coding range: {h}"
+    );
+    n as u16
+}
+
+fn soil_code(soil: Soil) -> u32 {
+    let fraction = |t: f32| {
+        assert!(t.is_finite());
+        (63. * t.clamp(0., 1.)).round() as u32
+    };
+    fraction(soil.moisture)
+        | fraction(soil.fertility) << 6
+        | fraction(soil.flood) << 12
+        | fraction(soil.cover) << 18
 }
 
 #[derive(Clone, Copy)]
 struct Cell {
     h: f32,
-    stage: i16,
+    stage: u16,
     velocity: [i16; 2],
     soil: Soil,
 }
 
+impl Cell {
+    fn ground(h: f32) -> Self {
+        Self {
+            h,
+            stage: NO_RIVER,
+            velocity: [0; 2],
+            soil: Soil::default(),
+        }
+    }
+}
+
+#[derive(Clone)]
 struct Land {
     cells: Vec<Cell>,
-    // Centreline samples in south-to-north order, starting at salt water.
-    river: Vec<river::Section>,
+    rivers: Vec<Vec<river::Section>>,
+    wind: P,
+    frame: Frame,
 }
 
 impl Land {
@@ -92,14 +125,7 @@ impl Land {
 
     fn water(&self, q: P) -> Option<f32> {
         let tri = Triangle::at(q)?;
-        let level = tri.sample(|i| {
-            let mm = self.cells[i].stage;
-            if mm == NO_RIVER {
-                f32::NAN
-            } else {
-                mm as f32 * 0.001
-            }
-        });
+        let level = tri.stage(|i| self.cells[i].stage)?;
         (level > self.height(q)).then_some(level)
     }
 
@@ -113,43 +139,145 @@ impl Land {
         let start = out.len();
         out.extend(seed.to_le_bytes());
         for q in [
-            s.origin, s.landing, s.beacon, s.wheel, s.bridge, s.across, s.well, s.market, s.exit,
+            s.origin,
+            s.landing,
+            s.beacon,
+            s.wheel,
+            s.bridge,
+            s.across,
+            s.well,
+            s.market,
+            s.exit,
+            self.frame.origin,
+            self.frame.north,
         ] {
             out.extend(q.x.to_le_bytes());
             out.extend(q.z.to_le_bytes());
         }
-        for &Cell {
-            h,
-            stage,
-            velocity,
-            soil,
-        } in &self.cells
-        {
-            out.extend(h.to_le_bytes());
-            for value in [stage, velocity[0], velocity[1]] {
-                out.extend(value.to_le_bytes());
-            }
-            out.extend([soil.moisture, soil.fertility, soil.flood, soil.cover].map(fraction));
+        assert_eq!(out.len(), start + HEADER);
+        for c in &self.cells {
+            out.extend(code(c.h).to_le_bytes());
+            out.extend(&soil_code(c.soil).to_le_bytes()[..3]);
         }
+        assert_eq!(out.len(), start + INDEX);
+        let mut count = 0u16;
+        for group in self.cells.chunks(32) {
+            let mut mask = 0u32;
+            for (bit, c) in group.iter().enumerate() {
+                if c.stage != NO_RIVER {
+                    mask |= 1 << bit;
+                }
+            }
+            out.extend(mask.to_le_bytes());
+            out.extend(count.to_le_bytes());
+            count += mask.count_ones() as u16;
+        }
+        assert!(
+            count as usize <= STATIONS,
+            "river table full on {seed}: {count}"
+        );
+        assert_eq!(out.len(), start + WATER);
+        for c in self.cells.iter().filter(|c| c.stage != NO_RIVER) {
+            out.extend(c.stage.to_le_bytes());
+            out.extend(c.velocity[0].to_le_bytes());
+            out.extend(c.velocity[1].to_le_bytes());
+        }
+        out.resize(start + PAGE, 0);
         assert_eq!(out.len() - start, PAGE);
     }
 }
 
-fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
-    let rocks = geology::erode(seed);
-    let land = river::drain(seed, &rocks, 0.);
-    let Some(plan) = choices::settle(&land, None) else {
-        eprintln!("no settlement on {seed}");
-        return false;
+#[derive(Clone)]
+struct Survey {
+    rock: Vec<geology::Rock>,
+    land: Land,
+    origin: P,
+}
+
+impl Survey {
+    fn new(seed: u64) -> Self {
+        let mut rock = geology::erode(seed);
+        let land = river::drain(seed, &mut rock);
+        let origin = geology::high_ground(&land);
+        Self { rock, land, origin }
+    }
+
+    // A transient loss of supply leaves the old bed and long-term soil
+    // intact. Re-evaluate the current and available wheel power together.
+    fn reduce_flow(&self, catchment: usize) -> Self {
+        let mut changed = self.clone();
+        for station in &mut changed.land.rivers[catchment] {
+            station.discharge *= 0.05;
+        }
+        for (c, r) in changed.land.cells.iter_mut().zip(&changed.rock) {
+            c.h = r.h;
+        }
+        river::carve(&mut changed.land);
+        changed
+    }
+
+    // Reproject the very same basement and channel sections. Interpolating
+    // a narrow wet bed twice would introduce dams when the axes rotate.
+    fn project(&self, frame: Frame) -> Land {
+        let rotate = |d: P| frame.game(frame.origin + d);
+        let cells = (0..CELLS)
+            .map(|i| {
+                let q = frame.geographic(point(i));
+                let Some(tri) = Triangle::at(q) else {
+                    return Cell::ground(country::SEABED);
+                };
+                let mut cell = Cell::ground(elevation(code(tri.sample(|j| self.rock[j].h))));
+                let sample = |field: fn(Soil) -> f32| {
+                    (63. * tri.sample(|j| field(self.land.cells[j].soil))).round() / 63.
+                };
+                cell.soil = Soil {
+                    moisture: sample(|s| s.moisture),
+                    fertility: sample(|s| s.fertility),
+                    flood: sample(|s| s.flood),
+                    cover: sample(|s| s.cover),
+                };
+                cell
+            })
+            .collect();
+        let mut rivers = self.land.rivers.clone();
+        for section in rivers.iter_mut().flatten() {
+            section.at = frame.game(section.at);
+        }
+        let mut land = Land {
+            cells,
+            rivers,
+            frame,
+            wind: rotate(self.land.wind),
+        };
+        river::carve(&mut land);
+        land
+    }
+}
+
+pub fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
+    let survey = Survey::new(seed);
+    let ports = navigation::harbors(&survey);
+    let (land, plan) = match choices::settle(&survey, &ports, None) {
+        Ok(result) => result,
+        Err(rejected) => {
+            eprintln!(
+                "no settlement on {seed}, {} coastal candidates, {rejected:?}",
+                ports.ranked.len()
+            );
+            return false;
+        }
     };
     land.write(seed, plan.site, out);
-    let page = Page(&out[out.len() - PAGE..]);
-    verify::certify(seed, &land, &plan, page);
+    verify::certify(seed, &land, &plan, Page(&out[out.len() - PAGE..]));
     true
 }
 
 pub fn build() {
     let path = env::args_os().nth(1).expect("inlet OUTFILE");
+    if path == "--study" || path == "--audit" {
+        study::run(path == "--study");
+        return;
+    }
     let mut out = Vec::with_capacity(PAGES * PAGE + 40);
     out.extend(FORMAT);
     let failures: Vec<_> = (0..PAGES as u64)
@@ -157,6 +285,7 @@ pub fn build() {
         .collect();
     assert!(failures.is_empty(), "failed surveys {failures:?}");
     out.extend(blake3::hash(&out).as_bytes());
+    assert!(out.len() <= 80_000_000);
     assert_eq!(out.len(), PAGES * PAGE + 40);
     fs::write(path, out).unwrap();
 }

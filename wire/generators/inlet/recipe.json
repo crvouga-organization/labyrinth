@@ -1,5 +1,5 @@
 {
-  "name": "inlet", "version": 1, "format": "MILLi001", "limit": 9000000,
+  "name": "inlet", "version": 2, "format": "MILLi002", "limit": 80000000,
   "package": "wire", "example": "inlet",
   "inputs": [
     "wire/examples/inlet.rs", "wire/generators/inlet/*.rs", "wire/generators/basin/flow.rs",
