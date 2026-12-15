@@ -281,8 +281,8 @@ pub fn build() {
         study::capacity();
         return;
     }
-    if path == "--study" || path == "--audit" {
-        study::run(path == "--study");
+    if path == "--study" || path == "--audit" || path == "--audit-ids" {
+        study::run(path == "--study", path == "--audit-ids");
         return;
     }
     let mut out = Vec::with_capacity(PAGES * PAGE + 40);

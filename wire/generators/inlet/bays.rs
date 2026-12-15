@@ -8,15 +8,29 @@ pub const MIN_BAYS: usize = 1200;
 pub const FREEBOARD: f32 = 0.35;
 pub const GRADE: f32 = 0.48;
 
-// Every 2 m vertex of the closed bay, plus its four incident grades.
-// This bounds a 6.4 m wide corridor and includes the common edge with
-// its neighbour. Disconnected diagonal corners cannot serve as passages.
-pub(crate) fn safe(h: f32, wet: bool, adjacent: impl FnOnce() -> [f32; 4]) -> bool {
-    h >= SEA + FREEBOARD
-        && !wet
-        && adjacent()
-            .into_iter()
-            .all(|z| (z - h).abs() <= GRADE * inlet::STEP)
+// Test all 25 vertices, including the common edge with a neighbour, and
+// the 40 grades *inside* the closed 8 m square. A cliff just beyond its
+// far edge must not remove another full bay of usable land.
+pub(crate) fn supported(sample: impl Fn(isize, isize) -> (f32, bool)) -> bool {
+    const R: isize = (grid::SPAN / (2. * inlet::STEP)) as isize;
+    let mut previous = [0.; (2 * R + 1) as usize];
+    for z in -R..=R {
+        let mut west = 0.;
+        for x in -R..=R {
+            let (h, wet) = sample(x, z);
+            let at = (x + R) as usize;
+            if wet
+                || h < SEA + FREEBOARD
+                || (x > -R && (h - west).abs() > GRADE * inlet::STEP)
+                || (z > -R && (h - previous[at]).abs() > GRADE * inlet::STEP)
+            {
+                return false;
+            }
+            west = h;
+            previous[at] = h;
+        }
+    }
+    true
 }
 
 pub(crate) struct Band {
@@ -73,26 +87,12 @@ impl Band {
 }
 
 // Recheck a single finished page without a dependency on a running game.
-// For the whole-island search the inlet compiler caches these same tests
-// in a summed-area table. verify::certify compares the recovered count.
+// The search caches the same support on the original survey lattice.
+// verify::certify compares it with a fresh read of the serialized page.
 pub(crate) fn on_terrain(sample: impl Fn(P) -> (f32, bool)) -> Vec<bool> {
     let mut band = Band::new();
-    let r = (grid::SPAN / (2. * inlet::STEP)) as i32;
-    let inside = band.component(|q| {
-        for z in -r..=r {
-            for x in -r..=r {
-                let v = q + p(x as f32, z as f32) * inlet::STEP;
-                let (h, wet) = sample(v);
-                if !safe(h, wet, || {
-                    [p(1., 0.), p(-1., 0.), p(0., 1.), p(0., -1.)]
-                        .map(|d| sample(v + d * inlet::STEP).0)
-                }) {
-                    return false;
-                }
-            }
-        }
-        true
-    });
+    let inside =
+        band.component(|q| supported(|x, z| sample(q + p(x as f32, z as f32) * inlet::STEP)));
     let mut mask = vec![false; grid::BAYS];
     for &i in inside {
         mask[i] = true;

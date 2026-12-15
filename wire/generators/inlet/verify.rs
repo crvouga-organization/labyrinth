@@ -122,6 +122,9 @@ pub(super) fn certify(seed: u64, land: &Land, plan: &choices::Plan, page: Page) 
     let a = plan.port;
     let q = a.geographic();
     let r = plan.reach;
+    assert!(r.haul >= s.exit.dist(r.gate) - 0.01);
+    assert!(r.valleys >= 2);
+    eprintln!("CARGO {seed} {:.1} {}", r.haul, r.valleys);
     let mask = bays::on_terrain(|q| {
         let t = Triangle::at(q).unwrap();
         (page.ground(t), page.water(t).is_some())

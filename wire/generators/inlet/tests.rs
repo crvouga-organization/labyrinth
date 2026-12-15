@@ -1,5 +1,57 @@
 use super::*;
 
+#[test]
+fn elder_bays_use_the_real_grid_and_all_internal_grades() {
+    use wire::valley::grid;
+    let height = SEA + 5.;
+    let mask = bays::on_terrain(|_| (height, false));
+    assert_eq!(mask.len(), grid::BAYS);
+    for (i, &open) in mask.iter().enumerate() {
+        assert_eq!(open, grid::centre(i).len() <= bays::REACH);
+    }
+    let center = grid::centre(grid::index(p(0., 0.)).unwrap());
+    assert_eq!(center, p(0., -2.));
+    assert!(bays::supported(|x, z| {
+        assert!(x.abs() <= 2 && z.abs() <= 2);
+        (height + 0.9 * x as f32, false)
+    }));
+    for x in -2..=2 {
+        for z in -2..=2 {
+            let wet = bays::supported(|u, v| (height, (u, v) == (x, z)));
+            let ledge =
+                bays::supported(|u, v| (height + if (u, v) == (x, z) { 1. } else { 0. }, false));
+            assert!(!wet && !ledge);
+        }
+    }
+    let cut = bays::on_terrain(|q| (height, q.x == 20.));
+    assert!(cut[grid::index(p(-32., -2.)).unwrap()]);
+    assert!(!cut[grid::index(p(32., -2.)).unwrap()]);
+}
+
+#[test]
+fn loaded_access_checks_both_shoulder_lines_and_crossfall() {
+    let mut land = Land {
+        cells: vec![Cell::ground(SEA + 4.); CELLS],
+        rivers: vec![],
+        wind: p(0., 1.),
+        frame: Frame {
+            origin: p(0., 0.),
+            north: p(0., 1.),
+        },
+    };
+    let i = node(p(0., 0.));
+    let j = i + WIDTH;
+    assert!(exterior::strip(&land, i, j));
+    land.cells[j + 1].stage = code(SEA + 5.);
+    assert!(!exterior::strip(&land, i, j));
+    land.cells[j + 1] = Cell::ground(SEA + 5.);
+    assert!(!exterior::strip(&land, i, j));
+    land.cells[i + 1] = Cell::ground(SEA + 5.);
+    assert!(exterior::strip(&land, i, j));
+    land.cells[i + 1] = Cell::ground(SEA + 5.11);
+    assert!(!exterior::strip(&land, i, j));
+}
+
 fn bytes(seed: u64, land: &Land, site: Site) -> Vec<u8> {
     let mut out = Vec::with_capacity(PAGE);
     land.write(seed, site, &mut out);

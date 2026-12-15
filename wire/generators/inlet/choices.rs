@@ -23,7 +23,7 @@ pub(super) struct Plan {
     pub trade: f32,
     pub rank: usize,
     pub prospects: usize,
-    pub rejected: [usize; 8],
+    pub rejected: Rejections,
     pub reach: plateau::Reach,
 }
 
@@ -355,7 +355,7 @@ fn court(land: &Land, walk: &Walk, s: Site, costs: [&Cost; 3], spring: bool) -> 
 // Keep the window inland of the arrival. It merely bounds the downstream
 // half-metre survey and never modifies a vertex of the natural landscape.
 #[derive(Debug)]
-enum Rejection {
+pub(super) enum Rejection {
     Bounds,
     Sweep,
     Power,
@@ -364,9 +364,23 @@ enum Rejection {
     Court,
     Visibility,
     Capacity,
+    Upland,
+    Gap,
+    GateAccess,
+    Exterior,
+    Field,
+    Closed,
 }
 
-fn plan(land: &Land, walk: &Walk, port: Landing) -> Result<Plan, Rejection> {
+pub(super) type Rejections = [usize; Rejection::Closed as usize + 1];
+
+fn plan(
+    land: &Land,
+    walk: &Walk,
+    port: Landing,
+    reserve: &reserve::Reserve,
+    cache: &mut [Option<bool>],
+) -> Result<Plan, Rejection> {
     let landing = port.at;
     if navigation::depth(land, landing) < navigation::DRAFT
         || (land.height(landing) - DECK).abs() > 0.50
@@ -387,8 +401,7 @@ fn plan(land: &Land, walk: &Walk, port: Landing) -> Result<Plan, Rejection> {
         .unwrap();
     // The fine survey can extend either way along the shore. Useful dry
     // area competes with haul distance to the quay and the working river.
-    let mut center = None;
-    let mut best = f32::NEG_INFINITY;
+    let mut centers = Vec::with_capacity(540);
     for z in (20..=42).step_by(2) {
         for x in (-44..=44).step_by(2) {
             let q = landing + p(x as f32, z as f32);
@@ -396,13 +409,24 @@ fn plan(land: &Land, walk: &Walk, port: Landing) -> Result<Plan, Rejection> {
                 continue;
             }
             let score = walk.usable(q) - 34. * q.dist(river.at) - 19. * q.dist(mid);
-            if score > best {
-                best = score;
-                center = Some(q);
-            }
+            centers.push((score, q));
         }
     }
-    let origin = center.ok_or(Rejection::Bounds)?;
+    if centers.is_empty() {
+        return Err(Rejection::Bounds);
+    }
+    centers.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // A good piece of farmland on the inland side does not entitle the
+    // town to creep into the old district's approach. Try the alternative
+    // window along the same shore before dropping the port altogether.
+    let origin = centers
+        .into_iter()
+        .map(|(_, q)| q)
+        .find(|&q| {
+            *cache[node(q)]
+                .get_or_insert_with(|| reserve.choices.iter().any(|u| u.gap(q) >= reserve::GAP))
+        })
+        .ok_or(Rejection::Gap)?;
     let sites = mills(land, &course, origin, landing);
     if sites.is_empty() {
         return Err(Rejection::Power);
@@ -477,7 +501,7 @@ fn connect(
             trade,
             rank: 0,
             prospects: 0,
-            rejected: [0; 8],
+            rejected: Rejections::default(),
             reach: Default::default(),
         })
         .ok_or(Rejection::Capacity)
@@ -487,7 +511,7 @@ pub(super) fn settle(
     survey: &Survey,
     coast: &navigation::Coast,
     closed: Option<P>,
-) -> Result<(Land, Plan), [usize; 8]> {
+) -> Result<(Land, Plan), Rejections> {
     let prospects = coast.ranked.len();
     // Group identical frames to reuse the projection and walking graph.
     // A lower-ranking solution cannot displace a better one, regardless
@@ -507,35 +531,33 @@ pub(super) fn settle(
         let mut land = survey.project(a.frame);
         // The uninhabited frame is surveyed before a town is tested.
         let reserve = reserve::Reserve::measure(&land);
-        if std::env::var_os("INLET_CAPACITY").is_some() {
-            eprintln!(
-                "CAPACITY {} {} {}",
-                a.heading,
-                reserve.max_bays,
-                reserve.choices.len()
-            );
-        }
         if reserve.choices.is_empty() {
             for rank in i..best {
                 if coast.ranked[rank].heading == a.heading {
-                    reasons[rank] = Some(Rejection::Bounds as usize);
+                    reasons[rank] = Some(Rejection::Upland as usize);
                 }
             }
             continue;
         }
-        let walk = Walk::survey(&land);
+        let walk = Walk::survey(&land, &reserve);
+        let mut room = vec![None; CELLS];
         for rank in i..best {
             let port = coast.ranked[rank];
-            if port.heading != a.heading || closed.is_some_and(|q| port.geographic().dist(q) < 12.)
-            {
+            if port.heading != a.heading {
                 continue;
             }
-            match plan(&land, &walk, port) {
+            if closed.is_some_and(|q| port.geographic().dist(q) < 12.) {
+                reasons[rank] = Some(Rejection::Closed as usize);
+                continue;
+            }
+            match plan(&land, &walk, port, &reserve, &mut room) {
                 Ok(mut plan) => {
-                    let Some((origin, reach)) = plateau::choose(&land, &walk, plan.site, &reserve)
-                    else {
-                        reasons[rank] = Some(Rejection::Bounds as usize);
-                        continue;
+                    let (origin, reach) = match plateau::choose(&land, plan.site, &reserve) {
+                        Ok(v) => v,
+                        Err(reason) => {
+                            reasons[rank] = Some(reason as usize);
+                            continue;
+                        }
                     };
                     plateau::translate(&mut land, &mut plan, origin);
                     plan.reach = reach;
@@ -547,10 +569,11 @@ pub(super) fn settle(
             }
         }
     }
-    let mut rejected = [0; 8];
+    let mut rejected = Rejections::default();
     for &i in reasons[..best].iter().flatten() {
         rejected[i] += 1;
     }
+    assert_eq!(rejected.iter().sum::<usize>(), best);
     result
         .map(|(land, plan)| {
             (

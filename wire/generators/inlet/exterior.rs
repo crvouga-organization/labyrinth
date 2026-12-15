@@ -5,13 +5,57 @@ use super::*;
 use reserve::{Counts, cardinal};
 
 pub(super) struct Country {
-    pub linked: Vec<bool>,
+    pub cargo: Vec<u32>,
     pub area: usize,
     pub low: P,
     pub high: P,
     dry: Counts,
     plots: Vec<P>,
     hollows: Vec<P>,
+}
+
+// Cardinal strips cover a 4 m swath on the two-metre terrain lattice.
+// Test longitudinal grade on all three lines and transverse grade across
+// both end sections. Within each triangle the two gradients are constant,
+// so no intermediate wheel or carrier contact can exceed either limit.
+pub(super) fn strip(land: &Land, i: usize, j: usize) -> bool {
+    let side = if i / WIDTH == j / WIDTH { WIDTH } else { 1 };
+    let h = |k: usize| land.cells[k].h;
+    for (a, b) in [(i - side, j - side), (i, j), (i + side, j + side)] {
+        for k in [a, b] {
+            let c = land.cells[k];
+            if c.h < SEA + bays::FREEBOARD || (c.stage != NO_RIVER && elevation(c.stage) > c.h) {
+                return false;
+            }
+        }
+        if (h(a) - h(b)).abs() > bays::GRADE * STEP
+            || (h(i) - h(a)).abs() > 0.55 * STEP
+            || (h(j) - h(b)).abs() > 0.55 * STEP
+        {
+            return false;
+        }
+    }
+    true
+}
+
+pub(super) fn carry(land: &Land, mut queue: Vec<usize>, linked: &[bool]) -> Vec<u32> {
+    let mut steps = vec![u32::MAX; CELLS];
+    for &start in &queue {
+        steps[start] = 0;
+    }
+    let mut pos = 0;
+    while pos < queue.len() {
+        let i = queue[pos];
+        pos += 1;
+        for j in cardinal(i) {
+            if steps[j] != u32::MAX || !linked[j] || !strip(land, i, j) {
+                continue;
+            }
+            steps[j] = steps[i] + 1;
+            queue.push(j);
+        }
+    }
+    steps
 }
 
 impl Country {
@@ -80,7 +124,7 @@ impl Country {
             }
         }
         Self {
-            linked,
+            cargo: carry(land, vec![start], &linked),
             area: queue.len() * 4,
             low,
             high,
@@ -97,8 +141,7 @@ impl Country {
         let mut inner = 0;
         for z in -99isize..=99 {
             let x = ((9999 - z * z) as f32).sqrt() as usize;
-            let row = i.wrapping_add_signed(z * WIDTH as isize);
-            inner += self.dry.over(row, x, 0, 0) as usize;
+            inner += self.dry.strip((i / WIDTH) as isize + z, i % WIDTH, x) as usize;
         }
         self.area - inner * 4
     }

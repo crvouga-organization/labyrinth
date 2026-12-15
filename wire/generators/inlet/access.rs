@@ -62,7 +62,7 @@ impl Cost {
 }
 
 impl Walk {
-    pub fn survey(land: &Land) -> Self {
+    pub fn survey(land: &Land, reserve: &reserve::Reserve) -> Self {
         let open: Vec<_> = (0..CELLS).map(|i| dry(land, point(i), 0.16)).collect();
         // A two-metre lattice point and its entire one-cell halo sit on
         // the same gentle dry ground. This conservative 4 m corridor
@@ -98,24 +98,14 @@ impl Walk {
                 edges[j].push((i, cost));
             }
         }
-        // Keep the high country open to approaches from any azimuth.
-        // Flood from dry upland benches, through a two-metre halo of
-        // dry neighbours. A lower watercourse cannot serve as a footpath.
-        let mut inland = vec![false; CELLS];
-        let mut pending: Vec<_> = (0..CELLS)
-            .filter(|&i| wide[i] && point(i).len() < 148. && land.cells[i].h > SEA + 3.)
+        // Flood from actual upstream approaches, independent of the
+        // provisional chart origin. After a town wins, check again from
+        // its door with every other way through the town closed.
+        let starts = reserve.choices.iter().map(|r| node(r.gate)).collect();
+        let inland = exterior::carry(land, starts, &open)
+            .into_iter()
+            .map(|d| d != u32::MAX)
             .collect();
-        while let Some(i) = pending.pop() {
-            if inland[i] {
-                continue;
-            }
-            inland[i] = true;
-            for &(j, _) in &edges[i] {
-                if !inland[j] && wide[j] && (i / WIDTH == j / WIDTH || i % WIDTH == j % WIDTH) {
-                    pending.push(j);
-                }
-            }
-        }
         // An integral image in square metres lets the fine survey choose
         // which side of a bend can actually accommodate substantial growth.
         let mut usable = vec![0u32; CELLS];

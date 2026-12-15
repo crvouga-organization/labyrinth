@@ -1,7 +1,7 @@
 //! Independent, opt-in headless comparison. No diagnostic result is an
 //! input to an island, a release ID or a runtime action.
 use super::*;
-use choices::Plan;
+use choices::{Plan, Rejections};
 use std::{
     collections::BTreeSet,
     io::{BufWriter, Write},
@@ -33,7 +33,7 @@ impl Evidence {
         let choices = table(
             &dir,
             "sites.tsv",
-            "seed\tcause\tstatus\trank\tcatchment\tbearing\tscore\tdepth_m\tfetch_m\tflow_m3s\thead_m\tpower_kw\tlots\tmarked\thazards\ttrips\tlanding\torigin\tbeacon\twheel\tbridge\tmarket\twell\texit\trejections\tdatum\tnorth\tlandfall_distance\tconnected_area_m2\tclosest_m\tcandidate_origins\tprospects",
+            "seed\tcause\tstatus\trank\tcatchment\tbearing\tscore\tdepth_m\tfetch_m\tflow_m3s\thead_m\tpower_kw\tlots\tmarked\thazards\ttrips\tlanding\torigin\tbeacon\twheel\tbridge\tmarket\twell\texit\trejections\tdatum\tnorth\tlandfall_distance\tconnected_area_m2\tclosest_m\tcandidate_origins\tprospects\tbays\texterior_m2\tgap_m\tfield_sites\tpond_room\tcarrying_m",
         );
         let coast = table(
             &dir,
@@ -89,7 +89,7 @@ impl Evidence {
         }
     }
 
-    fn decision(&mut self, seed: u64, cause: &str, result: Result<&Plan, [usize; 8]>) {
+    fn decision(&mut self, seed: u64, cause: &str, result: Result<&Plan, Rejections>) {
         let p = match result {
             Ok(p) => p,
             Err(counts) => {
@@ -122,7 +122,7 @@ impl Evidence {
         }
         writeln!(
             self.choices,
-            "\t{:?}\t{:.2},{:.2}\t{:.6},{:.6}\t{:.2}\t{}\t{:.2}\t{}\t{}",
+            "\t{:?}\t{:.2},{:.2}\t{:.6},{:.6}\t{:.2}\t{}\t{:.2}\t{}\t{}\t{}\t{}\t{:.2}\t{}\t{}\t{:.1}",
             p.rejected,
             frame.origin.x,
             frame.origin.z,
@@ -132,7 +132,7 @@ impl Evidence {
             p.reach.area,
             p.reach.closest,
             p.reach.choices,
-            p.prospects
+            p.prospects,p.reach.bays,p.reach.exterior,p.reach.gap,p.reach.plots,p.reach.pond,p.reach.haul
         )
         .unwrap();
     }
@@ -213,9 +213,29 @@ impl Shape {
             }
             landmasses += usize::from(area > 100.);
         }
+        // A rotation about the centroid can carry the tip of a long spur
+        // beyond the geographic square. Bound the new chart by the actual
+        // furthest dry vertex and pad to a common grid across comparisons.
+        const HALF_CHART: usize = 408;
+        const SIDE: usize = 2 * HALF_CHART + 1;
+        let radius = land
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.h > SEA)
+            .map(|(i, _)| point(i).dist(mean))
+            .fold(0., f32::max)
+            + 3.;
+        assert!(radius <= 4. * HALF_CHART as f32);
         let principal = [1., -1.].map(|sign| {
-            mask(321 * 321, |i| {
-                let q = p((i % 321) as f32 - 160., (i / 321) as f32 - 160.) * (sign * 4.);
+            mask(SIDE * SIDE, |i| {
+                let q = p(
+                    (i % SIDE) as f32 - HALF_CHART as f32,
+                    (i / SIDE) as f32 - HALF_CHART as f32,
+                ) * (sign * 4.);
+                if q.dot(q) > radius * radius {
+                    return false;
+                }
                 let d = mean + p(cos * q.x - sin * q.z, sin * q.x + cos * q.z);
                 inside(d) && land.height(d) > SEA
             })
@@ -272,7 +292,7 @@ fn trial(
     survey: &Survey,
     coast: &navigation::Coast,
     closed: Option<P>,
-) -> Result<Plan, [usize; 8]> {
+) -> Result<Plan, Rejections> {
     let (land, plan) = choices::settle(survey, coast, closed)?;
     let mut bytes = Vec::with_capacity(PAGE);
     land.write(seed, plan.site, &mut bytes);
@@ -310,7 +330,7 @@ pub(super) fn capacity() {
     }
 }
 
-pub(super) fn run(gallery: bool) {
+pub(super) fn run(gallery: bool, explicit: bool) {
     let mut args = env::args().skip(2);
     let mut evidence = None;
     let seeds: Vec<u64> = if gallery {
@@ -322,6 +342,9 @@ pub(super) fn run(gallery: bool) {
         } else {
             keys
         }
+    } else if explicit {
+        args.map(|id| id.parse::<u64>().expect("full unsigned island ID"))
+            .collect()
     } else {
         let first: u64 = args.next().expect("--audit FIRST COUNT").parse().unwrap();
         let count: u64 = args.next().expect("--audit FIRST COUNT").parse().unwrap();
@@ -335,9 +358,18 @@ pub(super) fn run(gallery: bool) {
     let mut most_rejections = (0, 0u64);
     let mut chosen = [0usize; 8];
     let mut min_distance = (f32::INFINITY, 0u64);
+    let mut rejected = Rejections::default();
+    let mut least_bays = (usize::MAX, 0u64);
+    let mut least_country = (usize::MAX, 0u64);
+    let mut smallest_gap = (f32::INFINITY, 0u64);
+    let mut longest = (0., 0u64);
+    let mut aspect = (f32::INFINITY, f32::NEG_INFINITY);
+    let mut area = (usize::MAX, 0);
     for &seed in &seeds {
         let survey = Survey::new(seed);
         let shape = Shape::of(seed, &survey.land);
+        aspect = (aspect.0.min(shape.aspect), aspect.1.max(shape.aspect));
+        area = (area.0.min(shape.area), area.1.max(shape.area));
         for old in &shapes {
             let (raw, aligned) = comparison.add(old, &shape);
             if let Some(e) = evidence.as_mut() {
@@ -350,11 +382,30 @@ pub(super) fn run(gallery: bool) {
         }
         shapes.push(shape);
         let result = trial(seed, &survey, &coast, None);
+        let counts = match &result {
+            Ok(plan) => plan.rejected,
+            Err(r) => *r,
+        };
+        for (n, value) in rejected.iter_mut().zip(counts) {
+            *n += value;
+        }
         if let Some(e) = evidence.as_mut() {
             e.decision(seed, "normal", result.as_ref().map_err(|r| *r));
         }
         match result {
             Ok(p) => {
+                if p.reach.bays < least_bays.0 {
+                    least_bays = (p.reach.bays, seed);
+                }
+                if p.reach.exterior < least_country.0 {
+                    least_country = (p.reach.exterior, seed);
+                }
+                if p.reach.gap < smallest_gap.0 {
+                    smallest_gap = (p.reach.gap, seed);
+                }
+                if p.reach.haul > longest.0 {
+                    longest = (p.reach.haul, seed);
+                }
                 if p.port.score < lowest.0 {
                     lowest = (p.port.score, seed);
                 }
@@ -388,6 +439,9 @@ pub(super) fn run(gallery: bool) {
         "{} islands, {} failures {failures:?}, weakest score {lowest:?}, last winning rank {most_rejections:?}, shortest approach {min_distance:?}, headings {chosen:?}, {comparison:?}",
         seeds.len(),
         failures.len()
+    );
+    eprintln!(
+        "area m² {area:?}, aspect {aspect:?}, fewest bays {least_bays:?}, least connected exterior m² {least_country:?}, shortest gap m {smallest_gap:?}, longest cargo m {longest:?}, rejected {rejected:?}"
     );
     assert!(failures.is_empty(), "failed production island(s)");
 }

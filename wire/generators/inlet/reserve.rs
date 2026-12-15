@@ -31,12 +31,32 @@ impl Counts {
         let b = i + WIDTH * north;
         self.0[b + x] + self.0[a - x - 1] - self.0[b - x - 1] - self.0[a + x]
     }
+    pub fn strip(&self, row: isize, center: usize, radius: usize) -> u32 {
+        let Ok(z) = usize::try_from(row) else {
+            return 0;
+        };
+        if z >= ROWS {
+            return 0;
+        }
+        let x0 = center.saturating_sub(radius);
+        let x1 = (center + radius).min(WIDTH - 1);
+        let prefix = |r: usize| {
+            self.0[r * WIDTH + x1]
+                - if x0 == 0 {
+                    0
+                } else {
+                    self.0[r * WIDTH + x0 - 1]
+                }
+        };
+        prefix(z) - if z == 0 { 0 } else { prefix(z - 1) }
+    }
 }
 
 #[derive(Debug)]
 pub(super) struct Upland {
     pub at: P,
     pub bays: usize,
+    pub valleys: usize,
     pub quality: f32,
     pub gate: P,
     // Outermost connected bay edges by row, relative to the projected
@@ -83,6 +103,28 @@ fn fits(land: &Land) -> (P, P) {
     )
 }
 
+// A corridor across a high ridge cannot stand in for a valley. At each
+// usable bay measure transverse relief at two scales. Each bit denotes
+// one of four axes, so two opposing directions count only once.
+fn valley_axes(land: &Land, i: usize) -> u8 {
+    let q = point(i);
+    if q.x.abs() > EAST - 32. || q.z.abs() > NORTH - 32. {
+        return 0;
+    }
+    let h = land.cells[i].h;
+    let mut axes = 0;
+    for (axis, step) in [1, WIDTH - 1, WIDTH, WIDTH + 1].into_iter().enumerate() {
+        let distances = if axis % 2 == 0 { [8, 16] } else { [6, 11] };
+        if distances.into_iter().any(|n| {
+            let run = step * n;
+            land.cells[i - run].h.min(land.cells[i + run].h) > h + 0.6
+        }) {
+            axes |= 1 << axis;
+        }
+    }
+    axes
+}
+
 impl Reserve {
     pub fn measure(land: &Land) -> Self {
         let (low, high) = fits(land);
@@ -94,11 +136,8 @@ impl Reserve {
         // A 6.4 m passage falls inside the 8 m support on this 2 m
         // lattice. Check every intervening vertex, including the common
         // edge of two bays. Wet corners cannot become diagonal shortcuts.
-        let risk = Counts::new(|i| {
-            let h = land.cells[i].h;
-            !bays::safe(h, wet(i), || cardinal(i).map(|j| land.cells[j].h))
-        });
         let mut free = vec![false; CELLS];
+        let mut valley = vec![0u8; CELLS];
         let mut centers = vec![];
         let datum = grid::centre(grid::index(p(0., 0.)).unwrap());
         let phase = (datum.x / STEP) as isize + WIDTH as isize * (datum.z / STEP) as isize;
@@ -107,8 +146,13 @@ impl Reserve {
             for x in (STRIDE..WIDTH - STRIDE).step_by(STRIDE) {
                 let i = z * WIDTH + x;
                 let bay = i.wrapping_add_signed(phase);
-                let half = STRIDE / 2;
-                free[bay] = risk.over(bay, half, half, half) == 0;
+                free[bay] = bays::supported(|x, z| {
+                    let j = bay.wrapping_add_signed(z * WIDTH as isize + x);
+                    (land.cells[j].h, wet(j))
+                });
+                if free[bay] {
+                    valley[bay] = valley_axes(land, bay);
+                }
                 if !free[bay]
                     || land.cells[i].h < SEA + 4.
                     || x <= 14
@@ -140,6 +184,7 @@ impl Reserve {
             }
             let mut rows = [(f32::INFINITY, f32::NEG_INFINITY); grid::ROWS];
             let mut approaches = [0usize; 8];
+            let mut hollows = [0usize; 4];
             let mut height = 0.;
             let mut gate = None;
             let mut gate_cost = f32::INFINITY;
@@ -171,13 +216,18 @@ impl Reserve {
                         5
                     };
                     approaches[sector] += 1;
+                    let axis = sector % 4;
+                    if valley[k] & (1 << axis) != 0 && land.cells[k].h < land.cells[center].h {
+                        hollows[axis] += 1;
+                    }
                 }
             }
             let Some(gate) = gate else {
                 continue;
             };
             let sectors = approaches.iter().filter(|&&n| n >= 24).count();
-            if sectors < 3 {
+            let valleys = hollows.iter().filter(|&&n| n >= 2).count();
+            if sectors < 3 || valleys < 2 {
                 continue;
             }
             let quality = height / bays as f32
@@ -196,6 +246,7 @@ impl Reserve {
             choices.push(Upland {
                 at: q,
                 bays,
+                valleys,
                 quality,
                 gate,
                 rows,
