@@ -23,7 +23,9 @@ fn land_and_trees_keep_their_full_range_from_both_cameras() {
                     let key = (center.0 + i, center.1 + j);
                     let lod = level(key, center);
                     if lod < 0 && !basin {
-                        assert!(!ground.contains_key(&key));
+                        // A resident sheet may have a narrow apron past
+                        // the radius. Only ground is padded, never trees.
+                        assert!(!patches.contains_key(&(key, Layer::Plants)));
                         continue;
                     }
                     if region::corner(key).z + region::SIZE

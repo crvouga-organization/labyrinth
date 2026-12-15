@@ -21,7 +21,8 @@ pub(super) fn crowns(mats: &mut Assets<Surface>, opaque: &Handle<Surface>) -> Ha
 // geometry clipmaps, only the strips that change need work on a walk.
 // https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry
 const SIDE: i32 = 3;
-type Sheet = [i32; (SIDE * SIDE) as usize];
+const AREA: usize = (SIDE * SIDE) as usize;
+type Sheet = [i32; AREA];
 
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
 enum Layer {
@@ -52,15 +53,20 @@ fn level((x, z): Tile, (i, j): Tile) -> i32 {
         _ => -1,
     }
 }
+
+// Even the longest cape is under two survey tiles deep. Test the
+// landward edge, retaining whole tiles at the waterline.
+fn offshore(z: i32) -> bool {
+    (z + 1) as f32 * region::SIZE <= region::MILL_START - 2. * region::SIZE
+}
+
 fn layout(center: Tile, basin: bool) -> BTreeMap<Key, Patch> {
     let mut land = BTreeMap::new();
     let mut patches = BTreeMap::new();
     let radius: i32 = if basin { 33 } else { 14 };
     for j in -radius..=radius {
         let z = center.1 + j;
-        // Even the longest cape is under two survey tiles deep. Test
-        // the landward edge, retaining whole tiles at the waterline.
-        if (z + 1) as f32 * region::SIZE <= region::MILL_START - 2. * region::SIZE {
+        if offshore(z) {
             continue;
         }
         for i in -radius..=radius {
@@ -74,9 +80,22 @@ fn layout(center: Tile, basin: bool) -> BTreeMap<Key, Patch> {
                 continue;
             }
             let origin = (x.div_euclid(SIDE) * SIDE, z.div_euclid(SIDE) * SIDE);
-            let offset = (x - origin.0) + (z - origin.1) * SIDE;
-            let sheet: &mut Sheet = land.entry(origin).or_insert([-1; (SIDE * SIDE) as usize]);
-            sheet[offset as usize] = if lod == 3 { 3 } else { 0 };
+            // A clipped sheet at the draw radius would be rebuilt every
+            // time one of its cells entered or left the view. Finish the
+            // sheet once, preserving the exact crop for the aerial camera.
+            let sheet = land.entry(origin).or_insert_with(|| {
+                std::array::from_fn(|k| {
+                    if basin || offshore(origin.1 + k as i32 / SIDE) {
+                        -1
+                    } else {
+                        0
+                    }
+                })
+            });
+            if basin {
+                let offset = (x - origin.0) + (z - origin.1) * SIDE;
+                sheet[offset as usize] = if lod == 3 { 3 } else { 0 };
+            }
             if matches!(lod, 1 | 2)
                 || lod == 0 && wire::grove::X.contains(&x) && wire::grove::Z.contains(&z)
             {
