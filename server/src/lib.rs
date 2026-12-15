@@ -44,8 +44,11 @@ impl Room {
         }
     }
     pub fn preview(seed: u64, rules: sim::Rules) -> Self {
+        Self::fixture(Expedition::configured(seed, rules))
+    }
+    pub fn fixture(game: Expedition) -> Self {
         Self {
-            game: Expedition::configured(seed, rules),
+            game,
             accounts: Default::default(),
             save: None,
             generation: 0,
@@ -264,6 +267,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         for (i, out) in replies {
             let run = room.game.view().run;
             let _ = out.send(Update {
+                residents: room.game.residents(),
                 view: room.game.view().clone(),
                 map: (delivered_run[i] != Some(run)).then(|| room.game.map().clone()),
             });

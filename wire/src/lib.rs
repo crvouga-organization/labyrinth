@@ -1,7 +1,26 @@
 //! Data crossing the authority boundary. Positive z goes toward the mill.
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+pub const RESIDENTS: usize = 4;
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Job {
+    Walk,
+    Tend,
+    Greet,
+    Startled,
+    #[default]
+    Rest,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Resident {
+    pub id: u8,
+    pub body: Actor,
+    pub job: Job,
+    pub phase: f32,
+}
 pub const HZ: u32 = 30;
 pub const DAY: u32 = HZ * 60 * 16;
 pub const DUSK: u32 = DAY * 2 / 3;
@@ -94,11 +113,14 @@ pub struct Layout {
 }
 impl Layout {
     pub fn clear(&self, a: P, b: P, gate: f32) -> bool {
+        self.clear_at(a, b, gate, 1.6)
+    }
+    pub fn clear_at(&self, a: P, b: P, gate: f32, sight_height: f32) -> bool {
         let n = (a.dist(b) * 10.).ceil().max(1.) as i32;
         (1..n).all(|i| {
             let q = a + (b - a) * (i as f32 / n as f32);
             !(self.blocks.iter().any(|r| r.contains(q, 0.))
-                || ((q.z - GATE).abs() < 0.22 && gate < 0.59))
+                || ((q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
         })
     }
     pub fn route(&self) -> [P; 6] {
@@ -205,6 +227,7 @@ pub enum Reply {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Update {
+    pub residents: [Resident; RESIDENTS],
     pub view: View,
     pub map: Option<Layout>,
 }

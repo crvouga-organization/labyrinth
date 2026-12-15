@@ -4,6 +4,8 @@ use wire::*;
 enum Step {
     Walk(P),
     Face(P),
+    Look(P, f32),
+    BackAway { destination: P, look: P },
     Use(Action),
     Wait(u32),
     Open,
@@ -27,9 +29,11 @@ impl Walk {
                 Walk(m.plate - p(0., 1.22)),
                 Face(m.plate),
                 Use(Action::Drop),
-                Walk(p(0., m.plate.z - 2.)),
-                Face(m.plate),
-                Wait(105),
+                BackAway {
+                    destination: p(0., m.plate.z - 3.3),
+                    look: m.plate * 0.7 + p(0., GATE) * 0.3,
+                },
+                Wait(115),
             ]);
         } else {
             steps.extend([
@@ -61,6 +65,30 @@ impl Walk {
         steps.push_back(Wait(12));
         Self { steps, index: 0 }
     }
+    /// Review the same route with time to notice the trades, the wheel and the return.
+    /// These are ordinary view inputs, with no changes to the world or the player's speed.
+    pub fn tour(m: &Layout, fruit: bool) -> Self {
+        use Step::*;
+        let mut walk = Self::route(m, fruit);
+        let mut steps = std::collections::VecDeque::new();
+        steps.extend([
+            Look(p(-1.25, 3.3), -0.09),
+            Wait(72),
+            Look(p(0.25, 6.), 0.05),
+            Wait(64),
+        ]);
+        for step in walk.steps {
+            steps.push_back(step);
+            if let Walk(q) = step
+                && q == p(0., 41.6)
+            {
+                steps.extend([Look(p(-5.6, 44.5), 0.09), Wait(63)]);
+            }
+        }
+        steps.extend([Look(p(-1.65, 3.45), 0.015), Wait(45)]);
+        walk.steps = steps;
+        walk
+    }
     /// A second real socket client leads the walk and stands clear of the encounter.
     pub fn scout(m: &Layout) -> Self {
         let mut steps = std::collections::VecDeque::from(m.route().map(Step::Walk));
@@ -82,6 +110,25 @@ impl Walk {
         if let Some(s) = self.steps.front_mut() {
             let mut done = true;
             match s {
+                Step::BackAway { destination, look } => {
+                    let d = *destination - pos;
+                    c.walk = d.unit() * (d.len() * 3.8).min(1.);
+                    let target = (*look - pos).yaw();
+                    let turn = (target - c.yaw + std::f32::consts::PI)
+                        .rem_euclid(std::f32::consts::TAU)
+                        - std::f32::consts::PI;
+                    c.yaw += turn.clamp(-0.08, 0.08);
+                    c.pitch += (-0.11 - c.pitch).clamp(-0.035, 0.035);
+                    done = d.len() < 0.12;
+                }
+                Step::Look(q, pitch) => {
+                    let turn = ((*q - pos).yaw() - c.yaw + std::f32::consts::PI)
+                        .rem_euclid(std::f32::consts::TAU)
+                        - std::f32::consts::PI;
+                    c.yaw += (turn * 0.25).clamp(-0.062, 0.062);
+                    c.pitch += (*pitch - c.pitch).clamp(-0.022, 0.022);
+                    done = turn.abs() < 0.025 && (c.pitch - *pitch).abs() < 0.02;
+                }
                 Step::Walk(q) | Step::Face(q) => {
                     let d = *q - pos;
                     let moving = matches!(s, Step::Walk(_));

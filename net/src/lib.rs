@@ -35,6 +35,7 @@ impl Socket {
     }
 }
 pub struct Client {
+    pub residents: [Resident; RESIDENTS],
     socket: Socket,
     pub id: usize,
     pub token: u128,
@@ -63,6 +64,7 @@ impl Client {
                 map,
                 view,
             } => Ok(Self {
+                residents: Default::default(),
                 socket,
                 id: slot as usize,
                 token,
@@ -80,6 +82,7 @@ impl Client {
         if let Some(m) = u.map {
             self.map = m
         }
+        self.residents = u.residents;
         self.view = u.view;
         Ok(())
     }

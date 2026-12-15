@@ -1,4 +1,6 @@
 mod craft;
+mod entrance_garden;
+mod entrance_swifts;
 mod figures;
 mod gear;
 mod landscape;
@@ -23,6 +25,7 @@ use std::{
 use wire::*;
 #[derive(Resource)]
 struct Game {
+    residents: [Resident; RESIDENTS],
     id: usize,
     map: Layout,
     view: View,
@@ -88,7 +91,14 @@ fn main() -> wire::Result<()> {
         std::thread::spawn(move || {
             let mut walk = scenario::Walk::scout(&companion.map);
             loop {
-                let input = walk.next(&companion.view, companion.id);
+                let input = if companion.view.tick < 205 {
+                    Input {
+                        seq: companion.view.tick + 1,
+                        ..default()
+                    }
+                } else {
+                    walk.next(&companion.view, companion.id)
+                };
                 if companion.exchange(input).is_err() {
                     break;
                 }
@@ -98,7 +108,7 @@ fn main() -> wire::Result<()> {
     let fruit = mode.contains("fruit");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
-        let mut bot = scenario::Walk::route(&peer.map, fruit);
+        let mut bot = scenario::Walk::tour(&peer.map, fruit);
         let mut waiting = 0;
         let mut c = Input {
             yaw: previous.body.yaw,
@@ -109,7 +119,7 @@ fn main() -> wire::Result<()> {
             if let Ok(input) = inputs.try_recv() {
                 c = input;
             }
-            if auto && waiting > 115 && !bot.done() {
+            if auto && waiting > 87 && !bot.done() {
                 c = bot.next(&peer.view, id)
             }
             waiting += 1;
@@ -123,6 +133,7 @@ fn main() -> wire::Result<()> {
             c.action = Action::None;
             if views
                 .send(wire::Update {
+                    residents: peer.residents,
                     map: (peer.view.run != run).then(|| peer.map.clone()),
                     view: peer.view.clone(),
                 })
@@ -134,6 +145,7 @@ fn main() -> wire::Result<()> {
     });
     App::new()
         .insert_resource(Game {
+            residents: Default::default(),
             id,
             map,
             view,
@@ -205,6 +217,7 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
             ..default()
         }),
         Msaa::Off,
+        bevy::anti_alias::fxaa::Fxaa::default(),
         Tonemapping::TonyMcMapface,
         DistanceFog {
             color: Color::srgb_u8(171, 204, 222),
@@ -319,6 +332,11 @@ fn build(
     draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
     draw(craft::buildings(m), None);
+    let entrance = match env::var("LAB_ENTRANCE").as_deref() {
+        Ok("garden") => entrance_garden::build(m),
+        _ => entrance_swifts::build(m),
+    };
+    draw(entrance, None);
     for (shape, kind) in craft::moving(m) {
         draw(shape, Some(kind))
     }
@@ -372,6 +390,7 @@ fn control(
                     let system = *rebuild.get_or_insert_with(|| c.register_system(build));
                     c.run_system(system);
                 }
+                g.residents = u.residents;
                 g.view = u.view;
             }
             Err(mpsc::TryRecvError::Empty) => break,
@@ -578,20 +597,23 @@ fn report(
         || (g.mode.contains("photo") && elapsed > 2. && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
-        c.spawn(Screenshot::primary_window())
-            .observe(save_to_disk(format!(
-                ".local/photos/s{}-{}-{tick:05}.png",
-                g.map.seed,
-                if g.view.clock >= NIGHT {
-                    "night"
-                } else {
-                    "day"
-                }
-            )));
+        c.spawn(Screenshot::primary_window()).observe(save_to_disk(
+            env::var("LAB_STILL").unwrap_or_else(|_| {
+                format!(
+                    ".local/photos/s{}-{}-{tick:05}.png",
+                    g.map.seed,
+                    if g.view.clock >= NIGHT {
+                        "night"
+                    } else {
+                        "day"
+                    }
+                )
+            }),
+        ));
         g.last = tick;
     }
     if (g.mode.contains("photo") && elapsed > 4.)
-        || (g.mode.contains("walk") && elapsed > 56.)
+        || (g.mode.contains("walk") && elapsed > 64.)
         || keys.just_pressed(KeyCode::Escape)
     {
         g.frames.sort_by(f32::total_cmp);

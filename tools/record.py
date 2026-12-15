@@ -51,10 +51,11 @@ def record(seed, light):
         env["LAB_AUDIO"] = raw
         capture = spawn(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "x11grab",
                          "-framerate", "30", "-video_size", "1280x720", "-draw_mouse", "0",
-                         "-i", env["DISPLAY"], "-t", "55", "-c:v", "libx264", "-threads", "3",
+                         "-i", env["DISPLAY"], "-t", "63", "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        client = spawn(["target/debug/client", addr, "walk-fruit-friend-film"], stdout=log)
+        mode = "walk-fruit-friend-film" if light == "day" else "walk-friend-film"
+        client = spawn(["target/debug/client", addr, mode], stdout=log)
         if client.wait(timeout=85) or capture.wait(timeout=20):
             raise RuntimeError(f"Capture failed, see {log.name}")
         log.flush()
@@ -69,6 +70,8 @@ def record(seed, light):
                 "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", "-shortest",
                 str(stem.with_suffix(".mp4"))], check=True)
         meta = {"seed":seed, "clock":light, "preset":"native 1280x720", "input":"synthetic",
+                "route":mode, "entrance":os.getenv("LAB_ENTRANCE","swifts"),
+                "dirty":bool(sp.check_output(["git","status","--porcelain"])),
                 "source":sp.check_output(["git", "rev-parse", "HEAD"],text=True).strip(),
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),
                 "client":result}

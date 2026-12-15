@@ -29,7 +29,7 @@ impl Expedition {
             v.scared = self.fear > 0;
             let fruit = v
                 .apple
-                .filter(|q| m.clear(v.goat.pos, *q, v.gate))
+                .filter(|q| m.clear_at(v.goat.pos, *q, v.gate, 0.42))
                 .map(|q| (q, self.rules.food.scent_m));
             let home = if v.clock < DUSK && !v.scared && (v.tick / 300) % 2 == 1 {
                 m.pen + p(-m.side * 1.25, -2.)
@@ -44,12 +44,14 @@ impl Expedition {
                 if v.scared { 100 } else { 0 },
                 v.clock >= DUSK,
             );
-            v.feeding = fruit.is_some_and(|(q, _)| q == goal && q.dist(v.goat.pos) < 0.55);
+            // Leave space for the muzzle to reach the fruit.
+            v.feeding = fruit.is_some_and(|(q, _)| q == goal && q.dist(v.goat.pos) < 0.54);
+            let target = if v.feeding { v.goat.pos } else { goal };
             seek(
                 &mut self.bodies,
                 GRAZER,
                 &mut v.goat,
-                goal,
+                target,
                 g.speed_mps * if v.scared { 1.6 } else { 1. },
             );
         }

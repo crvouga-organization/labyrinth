@@ -151,7 +151,9 @@ fn only_a_dead_party_wipes_and_a_returning_survivor_can_rest_until_dawn() {
 
 #[test]
 fn a_closing_gate_only_kills_a_pinned_grazer_and_restore_keeps_it_dead() {
-    for (gap, survives) in [(0.4, true), (0.2, false)] {
+    // The feeding position is half a metre short of the fruit. Drop it beyond the
+    // threshold to put the animal under the gate instead of safely in front of it.
+    for (gap, survives) in [(0.4, true), (-0.25, false)] {
         let mut game = Expedition::new(7);
         let plate = game.map.plate;
         let drop_from = p(0., GATE - gap - game.rules.food.drop_m);

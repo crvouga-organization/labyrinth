@@ -3,6 +3,7 @@ use serde_json::json;
 use sim::Expedition;
 use std::{env, fs, net::TcpListener, process::Command, thread};
 use wire::*;
+mod still;
 mod tuning;
 #[derive(Serialize, Deserialize)]
 struct Trace {
@@ -79,22 +80,32 @@ fn main() -> Result<()> {
         "replay" => replay(&serde_json::from_slice(&fs::read(format!(
             ".local/{arg}.json"
         ))?)?)?,
-        "play" | "four" | "capture" | "preview" => {
+        "play" | "four" | "capture" | "preview" | "still" => {
             let persist = matches!(command.as_str(), "play" | "four");
+            let pose = if command == "still" {
+                args.next().unwrap_or("yard".into())
+            } else {
+                String::new()
+            };
+            let night = command == "still" && args.next().as_deref() == Some("night");
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
-                "preview" => "photo".into(),
+                "preview" | "still" => "photo".into(),
                 _ => String::new(),
             };
-            let status = Command::new(env!("CARGO"))
-                .args(["build", "--locked", "-p", "client"])
-                .status()?;
-            if !status.success() {
-                return Err("client build failed".into());
+            if env::var_os("LAB_CLIENT_PREBUILT").is_none() {
+                let status = Command::new(env!("CARGO"))
+                    .args(["build", "--locked", "-p", "client"])
+                    .status()?;
+                if !status.success() {
+                    return Err("client build failed".into());
+                }
             }
             let listener = TcpListener::bind("127.0.0.1:0")?;
             let addr = listener.local_addr()?.to_string();
-            let mut room = if command == "preview" {
+            let mut room = if command == "still" {
+                still::room(arg.parse()?, &pose, night)?
+            } else if command == "preview" {
                 let variant = args.next();
                 let selected = domain::Rules::select(domain::PACKS, variant.as_deref())?;
                 server::Room::preview(arg.parse()?, selected)
@@ -118,6 +129,13 @@ fn main() -> Result<()> {
             for i in 0..if command == "four" { 4 } else { 1 } {
                 let mut cmd = Command::new(&exe);
                 cmd.arg(&addr).arg(&mode);
+                if command == "still" {
+                    let light = if night { "night" } else { "day" };
+                    cmd.env(
+                        "LAB_STILL",
+                        format!(".local/photos/{arg}-{pose}-{light}.png"),
+                    );
+                }
                 if persist {
                     cmd.arg(format!(".local/{arg}-{i}.ticket"));
                 }

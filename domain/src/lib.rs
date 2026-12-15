@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+pub mod village;
 use std::collections::BTreeMap;
 use wire::*;
 pub const PACKS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));

@@ -142,7 +142,7 @@ test("native Rust binary Hello, Welcome and Input over the Worker", {
   const ws = res.webSocket;
   ws.accept();
   const hello = Buffer.alloc(20);
-  hello.writeUInt32LE(1);
+  hello.writeUInt32LE(2);
   const welcome = await exchange(ws, hello);
   assert.equal(welcome.readUInt32LE(), 0);
   assert.equal(welcome[4], 0);

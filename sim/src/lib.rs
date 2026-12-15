@@ -11,6 +11,8 @@ use wire::*;
 pub type Commands = [Option<Input>; MAX];
 #[derive(Serialize, Deserialize)]
 pub struct Expedition {
+    #[serde(skip)]
+    village: domain::village::Village,
     version: u32,
     map: Layout,
     rules: Rules,
@@ -46,10 +48,14 @@ impl Expedition {
     }
     /// Fresh capture/test fixture at a time of day. Generation still starts at dawn.
     pub fn fixture_at_clock(seed: u64, clock: u32) -> Self {
-        assert!(clock < DAY, "fixture clock outside the day");
         let mut world = Self::new(seed);
-        world.view.clock = clock;
+        world.fixture_light(clock);
         world
+    }
+    /// Time injection is restricted to empty test rooms. Never move a player to take a shot.
+    pub fn fixture_light(&mut self, clock: u32) {
+        assert!(clock < DAY && !self.view.players.iter().any(|p| p.online));
+        self.view.clock = clock;
     }
     fn with_rules(seed: u64, rules: Rules) -> Self {
         let map = generation::select(seed, rules);
@@ -65,6 +71,7 @@ impl Expedition {
             ..Default::default()
         };
         Self {
+            village: domain::village::Village::default(),
             version: VERSION,
             map,
             rules,
@@ -78,6 +85,9 @@ impl Expedition {
     }
     pub fn view(&self) -> &View {
         &self.view
+    }
+    pub fn residents(&self) -> [Resident; RESIDENTS] {
+        self.village.people()
     }
     pub fn map(&self) -> &Layout {
         &self.map
@@ -109,12 +119,21 @@ impl Expedition {
         }
     }
     pub fn checkpoint(&self) -> Vec<u8> {
-        bincode::serialize(self).expect("serializable world")
+        let mut bytes = bincode::serialize(self).expect("serializable world");
+        bincode::serialize_into(&mut bytes, &self.village).expect("serializable residents");
+        bytes
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
-        let game: Self = bincode::deserialize(bytes)?;
-        if game.version != VERSION {
-            return Err("unsupported expedition revision".into());
+        let mut reader = std::io::Cursor::new(bytes);
+        let mut game: Self = bincode::deserialize_from(&mut reader)?;
+        match game.version {
+            // The original district already had the same physics and geometry.
+            1 => game.version = VERSION,
+            VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            _ => return Err("unsupported expedition revision".into()),
+        }
+        if reader.position() != bytes.len() as u64 {
+            return Err("unknown checkpoint extension".into());
         }
         Ok(game)
     }
@@ -126,6 +145,7 @@ impl Expedition {
             return;
         }
         let mut noise = 0;
+        let mut calls = [false; MAX];
         for (i, cmd) in inputs.into_iter().enumerate() {
             let player = self.view.players[i];
             if !player.online {
@@ -152,6 +172,7 @@ impl Expedition {
                             4.
                         };
                     self.interact(i, c);
+                    calls[i] = c.action == Action::Call;
                     if player.body.pos.dist(self.view.goat.pos) < 7.
                         && self
                             .map
@@ -192,6 +213,7 @@ impl Expedition {
             &mut v.gate,
         );
         self.survival();
+        self.village.step(&self.map, &self.view, calls);
     }
     fn restart(&mut self) {
         let mut next = Self::with_rules(stream(self.map.seed, 99), self.rules);
@@ -204,5 +226,43 @@ impl Expedition {
             next.view.players[i].trophy = pl.trophy;
         }
         *self = next;
+    }
+}
+
+#[cfg(test)]
+mod migration {
+    use super::*;
+    #[test]
+    fn restore_old_position_and_resume_a_live_greeting() {
+        let mut old = Expedition::new(7);
+        old.join(0);
+        for seq in 1..9 {
+            old.step([
+                Some(Input {
+                    seq,
+                    walk: p(0., 1.),
+                    ..Default::default()
+                }),
+                None,
+                None,
+                None,
+            ]);
+        }
+        old.version = 1;
+        let original = bincode::serialize(&old).unwrap();
+        let mut current = Expedition::restore(&original).unwrap();
+        assert_eq!(
+            old.view.players[0].body.pos,
+            current.view.players[0].body.pos
+        );
+        current.step([None; MAX]);
+        assert_eq!(current.residents()[0].job, Job::Greet);
+        let mut resumed = Expedition::restore(&current.checkpoint()).unwrap();
+        for _ in 0..70 {
+            current.step([None; MAX]);
+            resumed.step([None; MAX]);
+        }
+        assert_eq!(current.hash(), resumed.hash());
+        assert!(Expedition::restore(&[original, vec![0]].concat()).is_err());
     }
 }

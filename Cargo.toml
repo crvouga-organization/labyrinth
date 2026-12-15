@@ -22,7 +22,7 @@ bincode = "=1.3.3"
 blake3 = "=1.8.2"
 tungstenite = {version = "=0.28.0", default-features = false, features = ["handshake"]}
 rapier3d = { version = "=0.26.1", features = ["enhanced-determinism","serde-serialize"] }
-bevy = { version = "=0.17.3", default-features = false, features = ["std","async_executor","multi_threaded","bevy_asset","bevy_log","bevy_winit","x11","bevy_pbr","bevy_ui_render","default_font","png","tonemapping_luts","zstd_rust"] }
+bevy = { version = "=0.17.3", default-features = false, features = ["std","async_executor","multi_threaded","bevy_asset","bevy_log","bevy_winit","x11","bevy_pbr","bevy_gltf","bevy_scene","bevy_anti_alias","bevy_post_process","bevy_ui_render","default_font","png","tonemapping_luts","zstd_rust"] }
 cpal = "=0.15.3"
 
 [profile.dev]
