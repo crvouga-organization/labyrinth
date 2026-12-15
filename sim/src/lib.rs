@@ -3,7 +3,7 @@ mod generation;
 mod inhabitants;
 mod interactions;
 pub use domain::Rules;
-use domain::{layout, lift};
+use domain::layout;
 use physics::{GRAZER, STALKER, WEIGHT, World};
 use serde::{Deserialize, Serialize};
 use wire::*;
@@ -18,7 +18,7 @@ pub struct Expedition {
     rules: Rules,
     bodies: World,
     view: View,
-    release: u16,
+    release: u16, // Reserved checkpoint slot from the former release timer.
     fear: u16,
     bleed: [u16; MAX],
     occupied: [bool; MAX],
@@ -159,6 +159,7 @@ impl Expedition {
             self.rules.grazer.mass_kg,
             self.rules.scale.weight_kg,
         );
+        self.bodies.migrate_gate(self.view.gate, self.view.latched);
         let shift = |q: &mut P| {
             if old_village && q.z < 8. {
                 q.z += VILLAGE_Z;
@@ -244,7 +245,8 @@ impl Expedition {
         self.pull();
         self.decide(noise);
         let v = &mut self.view;
-        v.load = self.bodies.step(v.gate);
+        let scale = self.rules.scale;
+        (v.load, v.gate) = self.bodies.step(scale.threshold_kg, scale.travel_ticks);
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
                 pl.body = self.bodies.read(i, pl.body.yaw)
@@ -253,13 +255,6 @@ impl Expedition {
         v.barrel = self.bodies.read(WEIGHT, 0.);
         v.goat = self.bodies.read(GRAZER, v.goat.yaw);
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
-        lift(
-            self.rules.scale,
-            v.load,
-            v.latched,
-            &mut self.release,
-            &mut v.gate,
-        );
         self.survival();
         self.village.step(&self.map, &self.view, calls);
     }
@@ -300,6 +295,7 @@ mod migration {
         assert!(migrated.view.players[0].slots[1] && migrated.view.apple.is_none());
         assert!(!migrated.view.goat.alive && migrated.view.latched);
         assert_eq!(migrated.view.clock, 311);
+        assert!(migrated.view.gate > 0.999);
         let again = Expedition::restore(&migrated.checkpoint()).unwrap();
         assert_eq!(migrated.hash(), again.hash());
     }

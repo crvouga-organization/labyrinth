@@ -150,10 +150,10 @@ fn only_a_dead_party_wipes_and_a_returning_survivor_can_rest_until_dawn() {
 }
 
 #[test]
-fn a_closing_gate_only_kills_a_pinned_grazer_and_restore_keeps_it_dead() {
+fn a_feeding_grazer_can_prop_the_gate_until_it_walks_away() {
     // The feeding position is half a metre short of the fruit. Drop it beyond the
     // threshold to put the animal under the gate instead of safely in front of it.
-    for (gap, survives) in [(0.4, true), (-0.25, false)] {
+    for (gap, clearance) in [(0.4, 0.), (-0.25, 0.9)] {
         let mut game = Expedition::new(7);
         let plate = game.map.plate;
         let drop_from = p(0., GATE - gap - game.rules.food.drop_m);
@@ -167,27 +167,75 @@ fn a_closing_gate_only_kills_a_pinned_grazer_and_restore_keeps_it_dead() {
         assert!(game.view.feeding && game.view.goat.alive && game.view.gate == 1.);
         game.leave(1);
         wait(&mut game, 3 * HZ);
-        assert_eq!(game.view.gate, 0.);
-        assert_eq!(game.view.goat.alive, survives);
+        assert_eq!(game.view.load, 0.);
+        assert!((game.view.gate * 3.5 - clearance).abs() < 0.01);
+        assert!((game.view.goat.y - height(GATE)).abs() < 0.01);
         let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
         wait(&mut restored, HZ);
-        assert_eq!(restored.view.goat.alive, survives);
-        assert_eq!(restored.view.feeding, survives);
+        assert!(restored.view.goat.alive && restored.view.feeding);
+        assert!((restored.view.gate * 3.5 - clearance).abs() < 0.01);
+
+        restored.view.clock = DUSK - 1;
+        wait(&mut restored, 6 * HZ);
+        assert!(restored.view.goat.alive && restored.view.goat.pos.dist(restored.map.pen) < 2.);
+        assert_eq!(restored.view.gate, 0.);
     }
 }
 
 #[test]
-fn a_hunter_pinned_while_crossing_does_not_respawn_at_dawn() {
+fn a_hunter_can_finish_crossing_as_the_gate_descends() {
     let mut game = Expedition::new(7);
     game.join(0);
+    let plate = game.map.plate;
+    player(&mut game, 1, plate);
+    wait(&mut game, 2 * HZ);
+    assert_eq!(game.view.gate, 1.);
+    game.leave(1);
     game.view.clock = DAY - 3 * HZ;
-    game.view.gate = 1.;
     let hunter = &mut game.view.hunter;
     hunter.pos = p(0., GATE + 2.5);
     place_actor(&mut game.bodies, STALKER, hunter, true);
     wait(&mut game, 2 * HZ);
-    assert!(!game.view.hunter.alive);
+    assert!(game.view.hunter.alive && game.view.hunter.pos.z < GATE - 1.);
+    assert_eq!(game.view.gate, 0.);
     let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
     wait(&mut restored, 2 * HZ);
-    assert!(restored.view.clock < DUSK && !restored.view.hunter.alive);
+    assert!(restored.view.clock < DUSK && restored.view.hunter.alive);
+}
+
+#[test]
+fn only_the_top_stop_accepts_the_latch_and_holds_without_load() {
+    let mut game = Expedition::new(7);
+    let (plate, latch) = (game.map.plate, game.map.latch);
+    player(&mut game, 0, latch);
+    player(&mut game, 1, plate);
+    wait(&mut game, HZ / 2);
+    act(&mut game, 0, Action::Use);
+    let partial = game.view.gate;
+    assert!(!game.view.latched && (0.1..0.5).contains(&partial));
+
+    game.leave(1);
+    wait(&mut game, 1);
+    assert_eq!(game.view.load, 0.);
+    assert!(game.view.gate > partial, "the rising gate should coast");
+    let mut resumed = Expedition::restore(&game.checkpoint()).unwrap();
+    for _ in 0..2 * HZ {
+        wait(&mut game, 1);
+        wait(&mut resumed, 1);
+        assert_eq!(game.view.gate, resumed.view.gate);
+    }
+    assert_eq!(game.view.gate, 0.);
+    assert_eq!(game.hash(), resumed.hash());
+
+    game.join(1);
+    wait(&mut game, 2 * HZ);
+    assert_eq!(game.view.gate, 1.);
+    act(&mut game, 0, Action::Use);
+    assert!(game.view.latched);
+    game.leave(1);
+    wait(&mut game, 1);
+    let mut latched = Expedition::restore(&game.checkpoint()).unwrap();
+    wait(&mut latched, 3 * HZ);
+    assert_eq!(latched.view.load, 0.);
+    assert!(latched.view.latched && latched.view.gate == 1.);
 }

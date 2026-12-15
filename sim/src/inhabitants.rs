@@ -83,18 +83,6 @@ impl Expedition {
     }
     pub(super) fn survival(&mut self) {
         let v = &mut self.view;
-        // Only a trapped capsule has its centre under the low gate and its
-        // feet driven 30 cm through the slab. Glancing contacts are safe.
-        for (id, actor) in [(GRAZER, &mut v.goat), (STALKER, &mut v.hunter)] {
-            if actor.alive
-                && v.gate < 0.4
-                && actor.pos.x.abs() < 1.8
-                && (actor.pos.z - GATE).abs() < 0.19
-                && actor.y < height(GATE) - 0.3
-            {
-                place_actor(&mut self.bodies, id, actor, false);
-            }
-        }
         if !v.goat.alive {
             v.feeding = false;
             v.scared = false;
