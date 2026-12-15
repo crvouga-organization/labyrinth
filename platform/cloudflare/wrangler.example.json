@@ -1,0 +1,17 @@
+{
+  "name": "labyrinth-rooms",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
+  "containers": [{
+    "class_name": "Room",
+    "scheduling_policy": "durable_object",
+    "images": { "server": { "dockerfile": "./Dockerfile" } }
+  }],
+  "d1_databases": [{ "binding": "TROPHIES", "database_name": "labyrinth-trophies" }]
+}
