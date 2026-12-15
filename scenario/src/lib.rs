@@ -62,10 +62,10 @@ impl Walk {
         Self { steps, index: 0 }
     }
     /// A second real socket client leads the walk and stands clear of the encounter.
-    pub fn scout(m:&Layout)->Self{
-        let mut steps=std::collections::VecDeque::from(m.route().map(Step::Walk));
-        steps.extend([Step::Walk(p(-m.side*4.3,31.)),Step::Face(m.plate)]);
-        Self{steps,index:0}
+    pub fn scout(m: &Layout) -> Self {
+        let mut steps = std::collections::VecDeque::from(m.route().map(Step::Walk));
+        steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
+        Self { steps, index: 0 }
     }
     pub fn done(&self) -> bool {
         self.steps.is_empty()

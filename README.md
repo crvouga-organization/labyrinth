@@ -1,0 +1,78 @@
+# Labyrinth · The Saffron Mill
+
+A small first-person expedition for one to four players. The native Bevy client
+joins a headless 30 Hz Rapier authority. Artwork and sound are made from source.
+No editor, external assets or hosted account are required.
+
+## Play the selected checkout
+
+Click **Play Labyrinth** in the T3 project scripts, or run `python3 tools/play.py`.
+The first build compiles Bevy. Run from a graphical session. Linux uses X11
+or XWayland. On a headless MS-A2, connect to GNOME Remote Desktop first and
+keep the session open. The launcher checks the user session for an active
+monitor before compiling. It never searches for another user's display.
+On Debian derivatives it unpacks missing ALSA and XKB development libraries
+under .local without installing packages system-wide. Other Linux distributions
+need the ALSA development package, pkg-config, and XKB X11 runtime.
+
+| Control | Use |
+|---|---|
+| Mouse, WASD | Look and walk |
+| E | Pick up, grip, release, rescue, secure a latch or take a prize |
+| 1 to 4, Q | Choose a slot and set down its contents |
+| F | Call out to startle a nearby animal |
+| R | Recover a lost barrel near its original spot |
+| Z | Sleep at the last cottage |
+| N | Begin another expedition after a win or wipe |
+| F12, Escape | Save a first-person screenshot, leave |
+
+Walk through the arch, climb the two bends and enter the mill yard. The
+barrel follows your grip while you move. Leave it inside the brass ring.
+Cross and work the latch on the right. Take the small brass sun beyond the
+wheel. On the next expedition look near the last cottage.
+
+For a different outcome, take the red apple just inside the yard, stand a
+pace short of the plate and face its centre. Set the apple down with Q and
+step clear. Watch the rope while the animal investigates. Have someone call
+out before securing the gate. Try the same thing after latching it.
+
+### Iterating
+
+- `python3 tools/play.py 42` uses a different save and layout. The OS picks
+  the port. A lease prevents two hosts writing the same checkout's save.
+- The launcher keeps the last working client while rebuilding Rust. A successful
+  build restarts the room and reuses the return ticket. Compatible saves restore
+  position and look direction. Never discard an incompatible save to make a
+  test pass.
+- Lighting, haze and roughness in client/look.json and the world shader in
+  client/assets reload in the running client. Existing gameplay packs can
+  retune scent, movement and lift timing at a tick boundary in development.
+  Changes to mass, collision bounds or layout require a fresh seed. Adding
+  or deleting a pack rebuilds the generated index. Art made in Rust rebuilds.
+- `cargo xtask play 7` runs once without the development watcher.
+  `cargo xtask four 7` launches four independent windows sharing that room.
+  For separate machines, the standalone server prints its assigned address.
+  Only use loopback or an isolated trusted network. The local protocol has
+  no public login or TLS.
+- `cargo xtask preview 7` takes an entry shot. `cargo xtask capture 7 walk-fruit-friend`
+  runs a networked input walk with a companion and saves stills under .local/photos.
+  Add `-dusk` or `-night` to the last argument for a time-of-day fixture.
+  The ordinary day lasts 16 minutes.
+
+## Verify
+
+Run `cargo test --locked --workspace --exclude client` without a display,
+sound device or render packages. Use `cargo test --locked -p domain goat`
+for one pack, `cargo xtask packs` for all definitions, and
+`python3 tools/boundaries.py` for dependency checks.
+
+`cargo xtask sim 7 fruit` records ordered inputs and full checkpoint digests
+under .local/7.json. `cargo xtask replay 7` replays them through a mid-walk
+restore and stops at the first mismatch. Omit fruit for the solo barrel route.
+Run `cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
+to certify every distinct generated geometry. To drive a real server with
+four synthetic socket clients, run `cargo build --locked -p server` then
+`cargo run --locked -p server --example probe`.
+
+See [ownership](docs/owners.md), [art direction](docs/art.md), and
+[review practice](docs/review.md) before adding content.

@@ -15,6 +15,8 @@ schedule, CI and global style to their owners. No generated source in Git.
 - Run `python3 tools/boundaries.py` for dependency checks.
 - Run `cargo xtask play 7` or `cargo xtask capture 7` for native review.
 
-Report exact checks and owned paths. Finish only with reproducible evidence,
-including captures for visual changes. Use local git. Never publish or provision
-hosted services as part of a content change.
+Report exact checks and owned paths. Follow [review practice](docs/review.md).
+Show early in-game views in chat so the user can steer. Preserve matched
+before/after evidence, short motion clips with sound and frame measurements
+when applicable. Keep evidence local unless publication is requested.
+Use local git. Never provision hosted services as part of a content change.

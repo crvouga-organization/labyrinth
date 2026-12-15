@@ -6,10 +6,10 @@ fn main() -> wire::Result<()> {
     let save = a.next().filter(|s| s != "-").map(PathBuf::from);
     let metrics = a.next().map(PathBuf::from);
     let listener = TcpListener::bind(bind)?;
-    let room = match (save,a.next().as_deref()){
-        (None,Some("night"))=>server::Room::capture(seed,wire::NIGHT+120),
-        (None,Some("dusk"))=>server::Room::capture(seed,wire::DUSK-200),
-        (path,_)=>server::Room::open(seed,path)?,
+    let room = match (save, a.next().as_deref()) {
+        (None, Some("night")) => server::Room::capture(seed, wire::NIGHT + 120),
+        (None, Some("dusk")) => server::Room::capture(seed, wire::DUSK - 200),
+        (path, _) => server::Room::open(seed, path)?,
     };
     println!("{}", listener.local_addr()?);
     std::io::stdout().flush()?;

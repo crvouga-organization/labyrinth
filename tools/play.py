@@ -88,7 +88,10 @@ def sources():
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml"]
     for base in roots:
         paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name == "pack.json")
-    return {p: p.stat().st_mtime_ns for p in paths if p.exists()}
+    # Existing JSON definitions are revalidated by xtask and applied at the next tick.
+    # A new path or a deletion changes the embedded index and needs a build.
+    return {p: (0 if p.name == "pack.json" else p.stat().st_mtime_ns)
+            for p in paths if p.exists()}
 
 def main():
     os.chdir(ROOT)

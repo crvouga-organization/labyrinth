@@ -80,17 +80,26 @@ impl Rules {
     }
     /// Optional variants opt into one capability without changing any other stream.
     /// The reference edition uses the base definitions unless a caller requests a variant.
-    pub fn select(rows: &[(&str, &str)], variant: Option<&str>) -> std::result::Result<Self, String> {
+    pub fn select(
+        rows: &[(&str, &str)],
+        variant: Option<&str>,
+    ) -> std::result::Result<Self, String> {
         let mut defs = BTreeMap::new();
         for &(path, text) in rows {
-            let value: serde_json::Value = serde_json::from_str(text).map_err(|e|format!("{path}: {e}"))?;
-            let obj = value.as_object().ok_or_else(||format!("{path}: expected a pack object"))?;
-            let mut capabilities = obj.keys().filter(|k| !matches!(k.as_str(),"id"|"variant"|"requires"));
-            if capabilities.next().is_none() || capabilities.next().is_some(){
+            let value: serde_json::Value =
+                serde_json::from_str(text).map_err(|e| format!("{path}: {e}"))?;
+            let obj = value
+                .as_object()
+                .ok_or_else(|| format!("{path}: expected a pack object"))?;
+            let mut capabilities = obj
+                .keys()
+                .filter(|k| !matches!(k.as_str(), "id" | "variant" | "requires"));
+            if capabilities.next().is_none() || capabilities.next().is_some() {
                 return Err(format!("{path}: expected exactly one capability"));
             }
             let pack: Pack = serde_json::from_str(text).map_err(|e| format!("{path}: {e}"))?;
-            if !pack.id.contains('.') || pack.id.split('.').any(str::is_empty)
+            if !pack.id.contains('.')
+                || pack.id.split('.').any(str::is_empty)
                 || !pack
                     .id
                     .bytes()
@@ -110,17 +119,30 @@ impl Rules {
             bend: 5.,
             pot: 0.3,
         };
-        if let Some(id) = variant && !defs.get(id).is_some_and(|(_,p)|p.variant){
+        if let Some(id) = variant
+            && !defs.get(id).is_some_and(|(_, p)| p.variant)
+        {
             return Err(format!("unknown variant {id}"));
         }
         let mut sources = BTreeMap::new();
-        for (path, pack) in defs.values().filter(|(_,p)|!p.variant).chain(defs.values().filter(|(_,p)|p.variant)) {
+        for (path, pack) in defs
+            .values()
+            .filter(|(_, p)| !p.variant)
+            .chain(defs.values().filter(|(_, p)| p.variant))
+        {
             let key = match pack.kind {
-                Kind::District{..}=>"district",Kind::Art{..}=>"art",Kind::Inhabitant(_)=>"inhabitant",
-                Kind::Gadget(_)=>"gadget",Kind::Puzzle(_)=>"puzzle"
+                Kind::District { .. } => "district",
+                Kind::Art { .. } => "art",
+                Kind::Inhabitant(_) => "inhabitant",
+                Kind::Gadget(_) => "gadget",
+                Kind::Puzzle(_) => "puzzle",
             };
-            if !pack.variant && let Some(prev)=sources.insert(key,path) {
-                return Err(format!("{path}: {key} already defined by {prev}, mark a selectable alternative with variant=true"));
+            if !pack.variant
+                && let Some(prev) = sources.insert(key, path)
+            {
+                return Err(format!(
+                    "{path}: {key} already defined by {prev}, mark a selectable alternative with variant=true"
+                ));
             }
             let original = r;
             for dep in &pack.requires {
@@ -262,6 +284,53 @@ mod tests {
     #[test]
     fn packs() {
         Rules::load();
+    }
+    #[test]
+    fn adding_an_alternative_cannot_silently_replace_the_live_pack() {
+        let original = (
+            "base",
+            r#"{"id":"one.fruit","gadget":{"scent_m":4,"drop_m":1}}"#,
+        );
+        let alt = (
+            "alt",
+            r#"{"id":"two.fruit","variant":true,"gadget":{"scent_m":9,"drop_m":1}}"#,
+        );
+        for entries in [[original, alt], [alt, original]] {
+            assert_eq!(Rules::read(&entries).unwrap().food.scent_m, 4.);
+            assert_eq!(
+                Rules::select(&entries, Some("two.fruit"))
+                    .unwrap()
+                    .food
+                    .scent_m,
+                9.
+            );
+        }
+        let duplicate = (
+            "other",
+            r#"{"id":"two.fruit","gadget":{"scent_m":6,"drop_m":1}}"#,
+        );
+        let e = Rules::read(&[duplicate, original]).unwrap_err();
+        assert!(e.contains("other") && e.contains("base"));
+        assert!(
+            Rules::read(&[original, original])
+                .unwrap_err()
+                .contains("duplicate id")
+        );
+    }
+    #[test]
+    fn diagnostics_name_the_pack() {
+        for malformed in [
+            r#"{"id":"bad.item","magic":{}}"#,
+            r#"{"id":"bad.item","gadget":{"scent_m":5,"drop_m":1},"bogus":true}"#,
+            r#"{"id":"bad.item","requires":["nowhere.x"],"gadget":{"scent_m":5,"drop_m":1}}"#,
+            r#"{"id":"bad.item","art":{"family":"unknown","radius_m":2,"pivot":"eye","triangles":700,"clip":"still"}}"#,
+        ] {
+            assert!(
+                Rules::read(&[("pack/path.json", malformed)])
+                    .unwrap_err()
+                    .contains("pack/path.json")
+            );
+        }
     }
     #[test]
     fn invalid() {

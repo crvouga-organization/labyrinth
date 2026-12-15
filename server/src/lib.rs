@@ -23,6 +23,7 @@ pub struct Room {
     generation: u64,
     // Keep the OS lease for the lifetime of the authority, across atomic renames.
     _lease: Option<fs::File>,
+    tuning: Option<mpsc::Receiver<sim::Rules>>,
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -32,8 +33,28 @@ fn now() -> u64 {
 }
 impl Room {
     /// Local verification only. Never changes a persisted clock.
-    pub fn capture(seed:u64,clock:u32)->Self{
-        Self{game:Expedition::fixture_at_clock(seed,clock),accounts:Default::default(),save:None,generation:0,_lease:None}
+    pub fn capture(seed: u64, clock: u32) -> Self {
+        Self {
+            game: Expedition::fixture_at_clock(seed, clock),
+            accounts: Default::default(),
+            save: None,
+            generation: 0,
+            _lease: None,
+            tuning: None,
+        }
+    }
+    pub fn preview(seed: u64, rules: sim::Rules) -> Self {
+        Self {
+            game: Expedition::configured(seed, rules),
+            accounts: Default::default(),
+            save: None,
+            generation: 0,
+            _lease: None,
+            tuning: None,
+        }
+    }
+    pub fn development(&mut self, updates: mpsc::Receiver<sim::Rules>) {
+        self.tuning = Some(updates);
     }
     pub fn open(seed: u64, save: Option<PathBuf>) -> Result<Self> {
         let lease = if let Some(path) = &save {
@@ -41,11 +62,20 @@ impl Room {
                 fs::create_dir_all(dir)?;
             }
             let lock = fs::OpenOptions::new()
-                .create(true).write(true).truncate(false)
+                .create(true)
+                .write(true)
+                .truncate(false)
                 .open(path.with_extension("lease"))?;
-            lock.try_lock().map_err(|e| format!("cannot acquire {} (close any other copy of this room): {e}",path.display()))?;
+            lock.try_lock().map_err(|e| {
+                format!(
+                    "cannot acquire {} (close any other copy of this room): {e}",
+                    path.display()
+                )
+            })?;
             Some(lock)
-        } else { None };
+        } else {
+            None
+        };
         if let Some(f) = &save
             && f.exists()
         {
@@ -57,6 +87,7 @@ impl Room {
                 save,
                 generation,
                 _lease: lease,
+                tuning: None,
             };
             for i in 0..MAX {
                 if room.game.view().players[i].online {
@@ -71,6 +102,7 @@ impl Room {
             save,
             generation: 0,
             _lease: lease,
+            tuning: None,
         })
     }
     fn save(&mut self) -> Result<()> {
@@ -81,7 +113,10 @@ impl Room {
             self.generation += 1;
             let tmp = file.with_extension("tmp");
             let mut pending = fs::File::create(&tmp)?;
-            bincode::serialize_into(&mut pending,&(self.generation, self.accounts, self.game.checkpoint()))?;
+            bincode::serialize_into(
+                &mut pending,
+                &(self.generation, self.accounts, self.game.checkpoint()),
+            )?;
             pending.sync_all()?;
             drop(pending);
             fs::rename(tmp, file)?;
@@ -165,7 +200,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         }
     });
     let mut next = Instant::now();
-    let mut delivered_run = [None;MAX];
+    let mut delivered_run = [None; MAX];
     let mut samples = Vec::new();
     let interval = Duration::from_secs_f64(1. / HZ as f64);
     loop {
@@ -177,7 +212,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             match e {
                 Event::Join(h, out) => {
                     let reply = room.join(h);
-                    if let Reply::Welcome{slot,ref view,..} = reply {
+                    if let Reply::Welcome { slot, ref view, .. } = reply {
                         delivered_run[slot as usize] = Some(view.run);
                     }
                     dirty = true;
@@ -191,7 +226,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
                 }
                 Event::Step(i, c, out) => {
                     inputs[i] = Some(c);
-                    replies.push((i,out))
+                    replies.push((i, out))
                 }
             }
             if Instant::now() >= next {
@@ -199,6 +234,21 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             }
         }
         let start = Instant::now();
+        if let Some(channel) = &room.tuning
+            && let Ok(rules) = channel.try_recv()
+        {
+            if room.game.tune(rules) {
+                eprintln!(
+                    "Applied compatible pack changes at tick {}",
+                    room.game.view().tick
+                );
+                dirty = true;
+            } else {
+                eprintln!(
+                    "Collision or layout changed. This save retains its original packs. Choose a fresh seed to use the new scene."
+                );
+            }
+        }
         let run = room.game.view().run;
         let prev = room.game.view().won;
         let active = room.game.view().players.iter().any(|pl| pl.online);
@@ -211,7 +261,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         {
             room.save()?
         }
-        for (i,out) in replies {
+        for (i, out) in replies {
             let run = room.game.view().run;
             let _ = out.send(Update {
                 view: room.game.view().clone(),

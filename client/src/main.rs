@@ -1,10 +1,11 @@
-mod light;
-mod gear;
 mod craft;
-mod sound;
-mod orchard;
+mod figures;
+mod gear;
 mod landscape;
+mod light;
+mod orchard;
 mod paint;
+mod sound;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     input::mouse::AccumulatedMouseMotion,
@@ -77,15 +78,20 @@ fn main() -> wire::Result<()> {
     let map = peer.map.clone();
     let view = peer.view.clone();
     let previous = view.players[id];
-    println!("joined at tick={} x={:.3} z={:.3}",view.tick,previous.body.pos.x,previous.body.pos.z);
+    println!(
+        "joined at tick={} x={:.3} z={:.3}",
+        view.tick, previous.body.pos.x, previous.body.pos.z
+    );
     let auto = mode.contains("walk");
     if mode.contains("friend") {
-        let mut companion=net::Client::join(&addr,0)?;
+        let mut companion = net::Client::join(&addr, 0)?;
         std::thread::spawn(move || {
-            let mut walk=scenario::Walk::scout(&companion.map);
+            let mut walk = scenario::Walk::scout(&companion.map);
             loop {
-                let input=walk.next(&companion.view,companion.id);
-                if companion.exchange(input).is_err(){break}
+                let input = walk.next(&companion.view, companion.id);
+                if companion.exchange(input).is_err() {
+                    break;
+                }
             }
         });
     }
@@ -94,7 +100,11 @@ fn main() -> wire::Result<()> {
         let mut stage = sound::Sound::start();
         let mut bot = scenario::Walk::route(&peer.map, fruit);
         let mut waiting = 0;
-        let mut c = Input{yaw:previous.body.yaw,pitch:previous.pitch,..default()};
+        let mut c = Input {
+            yaw: previous.body.yaw,
+            pitch: previous.pitch,
+            ..default()
+        };
         loop {
             if let Ok(input) = inputs.try_recv() {
                 c = input;
@@ -109,7 +119,7 @@ fn main() -> wire::Result<()> {
                 eprintln!("connection ended: {e}");
                 break;
             }
-            stage.update(&peer.map,&peer.view,id,c.yaw);
+            stage.update(&peer.map, &peer.view, id, c.yaw);
             c.action = Action::None;
             if views
                 .send(wire::Update {
@@ -130,7 +140,11 @@ fn main() -> wire::Result<()> {
             tx,
             rx: Mutex::new(rx),
             yaw: previous.body.yaw,
-            pitch: if previous.ack==0 {0.065} else {previous.pitch},
+            pitch: if previous.ack == 0 {
+                0.065
+            } else {
+                previous.pitch
+            },
             action: Action::None,
             slot: 0,
             mode,
@@ -139,15 +153,25 @@ fn main() -> wire::Result<()> {
             last: 0,
             eye: Vec3::ZERO,
         })
-        .add_plugins(DefaultPlugins.set(AssetPlugin { file_path: std::env::current_dir()?.join("client/assets").to_string_lossy().into_owned(), ..default() }).set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Labyrinth  •  The Saffron Mill".into(),
-                resolution: (1280, 720).into(),
-                present_mode: bevy::window::PresentMode::AutoNoVsync,
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    file_path: std::env::current_dir()?
+                        .join("client/assets")
+                        .to_string_lossy()
+                        .into_owned(),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Labyrinth  •  The Saffron Mill".into(),
+                        resolution: (1280, 720).into(),
+                        present_mode: bevy::window::PresentMode::AutoNoVsync,
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
         .insert_resource(ClearColor(Color::srgb_u8(156, 208, 221)))
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(AmbientLight {
@@ -158,7 +182,10 @@ fn main() -> wire::Result<()> {
         .add_plugins(MaterialPlugin::<Surface>::default())
         .init_resource::<light::Lighting>()
         .add_systems(Startup, (setup, build))
-        .add_systems(Update, (control, animate, light::update, report).chain())
+        .add_systems(
+            Update,
+            (control, animate, pose_figures, light::update, report).chain(),
+        )
         .run();
     Ok(())
 }
@@ -202,8 +229,22 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
         .build(),
         Transform::from_xyz(-8., 13., 5.).looking_at(Vec3::ZERO, Y),
     ));
-    for (x,y,z) in [(-2.1,2.46,6.97),(2.9,1.7,2.),(-2.2,1.55,0.5),(2.1,5.35,38.44),(-3.,4.6,44.)]{
-        c.spawn((PointLight{color:Color::srgb_u8(255,165,69),intensity:0.,range:5.,..default()},Transform::from_xyz(x,y,-z)));
+    for (x, y, z) in [
+        (-2.1, 2.46, 6.97),
+        (2.9, 1.7, 2.),
+        (-2.2, 1.55, 0.5),
+        (2.1, 5.35, 38.44),
+        (-3., 4.6, 44.),
+    ] {
+        c.spawn((
+            PointLight {
+                color: Color::srgb_u8(255, 165, 69),
+                intensity: 0.,
+                range: 5.,
+                ..default()
+            },
+            Transform::from_xyz(x, y, -z),
+        ));
     }
     c.spawn((
         Lantern,
@@ -251,12 +292,15 @@ fn build(
     mut mats: ResMut<Assets<Surface>>,
 ) {
     let m = &g.map;
-    let surface = mats.add(Surface{extension:Gouache{},base:StandardMaterial {
-        perceptual_roughness: 0.92,
-        cull_mode: None,
-        double_sided: true,
-        ..default()
-    }});
+    let surface = mats.add(Surface {
+        extension: Gouache {},
+        base: StandardMaterial {
+            perceptual_roughness: 0.92,
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        },
+    });
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
             District,
@@ -267,15 +311,38 @@ fn build(
             entity.insert(k);
         }
     };
-    let mut fruit=Paint::default();gear::apple(&mut fruit);
-    draw(fruit,Some(Thing::Fruit));
-    draw(gear::grip(),Some(Thing::Hand));
-    draw(orchard::backdrop(m),None);
-    draw(orchard::landmarks(m),None);
+    let mut fruit = Paint::default();
+    gear::apple(&mut fruit);
+    draw(fruit, Some(Thing::Fruit));
+    draw(gear::grip(), Some(Thing::Hand));
+    draw(orchard::backdrop(m), None);
+    draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
     draw(craft::buildings(m), None);
     for (shape, kind) in craft::moving(m) {
         draw(shape, Some(kind))
+    }
+    for (mesh, figure) in figures::models() {
+        commands.spawn((
+            District,
+            Mesh3d(meshes.add(mesh.mesh())),
+            MeshMaterial3d(surface.clone()),
+            figure,
+        ));
+    }
+}
+fn pose_figures(
+    g: Res<Game>,
+    time: Res<Time>,
+    mut parts: Query<(&figures::Figure, &mut Transform, &mut Visibility)>,
+) {
+    for (part, mut transform, mut visibility) in &mut parts {
+        let visible = figures::pose(part, &g.view, g.id, time.elapsed_secs(), &mut transform);
+        *visibility = if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
 }
 fn control(
@@ -288,7 +355,9 @@ fn control(
     mut rebuild: Local<Option<bevy::ecs::system::SystemId>>,
 ) {
     use KeyCode::*;
-    if keys.just_pressed(Escape) || env::var_os("LAB_STOP").is_some_and(|f|std::path::Path::new(&f).is_file()) {
+    if keys.just_pressed(Escape)
+        || env::var_os("LAB_STOP").is_some_and(|f| std::path::Path::new(&f).is_file())
+    {
         exit.write(AppExit::Success);
     }
     loop {
@@ -405,9 +474,9 @@ fn animate(
                 at(q, height(q.z) + 0.12)
             }
             Thing::Hand => {
-                on = pl.slots[g.slot as usize] && pl.life==Life::Awake && a.holder.is_none();
+                on = pl.slots[g.slot as usize] && pl.life == Life::Awake && a.holder.is_none();
                 rot = cam.rotation;
-                g.eye + rot * v(0.32, -0.235+0.006*(t*2.6).sin(),-0.57)
+                g.eye + rot * v(0.32, -0.235 + 0.006 * (t * 2.6).sin(), -0.57)
             }
             Thing::Vane => {
                 rot = Quat::from_rotation_y(0.4 + (t * 0.65).sin() * 0.45);
@@ -438,7 +507,7 @@ fn animate(
             Visibility::Hidden
         }
     }
-    let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.clear(pl.body.pos,q,a.gate);
+    let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.clear(pl.body.pos, q, a.gate);
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
     } else if pl.life == Life::Down {
@@ -449,7 +518,11 @@ fn animate(
         "Watching a survivor until dawn"
     } else if pl.life == Life::Asleep {
         "Resting / Waiting for your party"
-    } else if a.players.iter().any(|p|p.online && p.life==Life::Down && near(p.body.pos)) {
+    } else if a
+        .players
+        .iter()
+        .any(|p| p.online && p.life == Life::Down && near(p.body.pos))
+    {
         "E   Help up"
     } else if near(m.latch) && pl.body.pos.z > GATE && !a.latched {
         "E   Secure the latch"
@@ -461,7 +534,7 @@ fn animate(
         "E   Take apple"
     } else if near(a.barrel.pos) {
         "E   Grip barrel"
-    } else if near(m.barrel) && a.holder.is_none() && a.barrel.pos.dist(m.barrel)>3. {
+    } else if near(m.barrel) && a.holder.is_none() && a.barrel.pos.dist(m.barrel) > 3. {
         "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
@@ -471,14 +544,23 @@ fn animate(
         ""
     };
     let mut message = hint.to_owned();
-    if pl.slots.iter().any(|s|*s) {
-        let slots=(0..4).map(|i|{
-            let item=if pl.slots[i]{"apple"}else{"-"};
-            if g.slot as usize==i {format!("[{} {item}]",i+1)} else{format!("{} {item}",i+1)}
-        }).collect::<Vec<_>>().join("    ");
-        message=format!("{slots}        {hint}");
+    if pl.slots.iter().any(|s| *s) {
+        let slots = (0..4)
+            .map(|i| {
+                let item = if pl.slots[i] { "apple" } else { "-" };
+                if g.slot as usize == i {
+                    format!("[{} {item}]", i + 1)
+                } else {
+                    format!("{} {item}", i + 1)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("    ");
+        message = format!("{slots}        {hint}");
     }
-    if text.0!=message { text.0=message; }
+    if text.0 != message {
+        text.0 = message;
+    }
 }
 fn report(
     mut g: ResMut<Game>,
@@ -499,7 +581,12 @@ fn report(
         c.spawn(Screenshot::primary_window())
             .observe(save_to_disk(format!(
                 ".local/photos/s{}-{}-{tick:05}.png",
-                g.map.seed, if g.view.clock >= NIGHT {"night"} else {"day"}
+                g.map.seed,
+                if g.view.clock >= NIGHT {
+                    "night"
+                } else {
+                    "day"
+                }
             )));
         g.last = tick;
     }

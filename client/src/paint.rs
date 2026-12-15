@@ -174,6 +174,8 @@ impl Paint {
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
 pub struct Gouache {}
 impl bevy::pbr::MaterialExtension for Gouache {
-    fn fragment_shader() -> bevy::shader::ShaderRef { "gouache.wgsl".into() }
+    fn fragment_shader() -> bevy::shader::ShaderRef {
+        "gouache.wgsl".into()
+    }
 }
-pub type Surface = bevy::pbr::ExtendedMaterial<StandardMaterial,Gouache>;
+pub type Surface = bevy::pbr::ExtendedMaterial<StandardMaterial, Gouache>;

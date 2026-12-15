@@ -2,7 +2,8 @@
 mod generation;
 mod inhabitants;
 mod interactions;
-use domain::{Rules, layout, lift};
+pub use domain::Rules;
+use domain::{layout, lift};
 use physics::{GRAZER, STALKER, WEIGHT, World};
 use serde::{Deserialize, Serialize};
 use wire::*;
@@ -23,6 +24,25 @@ pub struct Expedition {
 impl Expedition {
     pub fn new(seed: u64) -> Self {
         Self::with_rules(seed, Rules::load())
+    }
+    /// Tooling injects the selected definitions here. Game code never reads process settings.
+    pub fn configured(seed: u64, rules: Rules) -> Self {
+        Self::with_rules(seed, rules)
+    }
+    /// Update only sensory and timing values compatible with the saved collision scene.
+    /// Geometry, item presence and masses remain those of the accepted expedition.
+    pub fn tune(&mut self, rules: Rules) -> bool {
+        let old = self.rules;
+        let compatible = old.grazer.mass_kg == rules.grazer.mass_kg
+            && old.scale.weight_kg == rules.scale.weight_kg
+            && old.scale.half_m == rules.scale.half_m
+            && old.width == rules.width
+            && old.bend == rules.bend
+            && (old.food.scent_m > 0.) == (rules.food.scent_m > 0.);
+        if compatible {
+            self.rules = rules;
+        }
+        compatible
     }
     /// Fresh capture/test fixture at a time of day. Generation still starts at dawn.
     pub fn fixture_at_clock(seed: u64, clock: u32) -> Self {

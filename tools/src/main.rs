@@ -3,6 +3,7 @@ use serde_json::json;
 use sim::Expedition;
 use std::{env, fs, net::TcpListener, process::Command, thread};
 use wire::*;
+mod tuning;
 #[derive(Serialize, Deserialize)]
 struct Trace {
     version: u32,
@@ -93,12 +94,23 @@ fn main() -> Result<()> {
             }
             let listener = TcpListener::bind("127.0.0.1:0")?;
             let addr = listener.local_addr()?.to_string();
-            let room = if mode.contains("night"){ server::Room::capture(arg.parse()?,NIGHT+120) }
-            else if mode.contains("dusk"){ server::Room::capture(arg.parse()?,DUSK-200) }
-            else {server::Room::open(
-                arg.parse()?,
-                persist.then(|| format!(".local/{arg}.save").into()),
-            )?};
+            let mut room = if command == "preview" {
+                let variant = args.next();
+                let selected = domain::Rules::select(domain::PACKS, variant.as_deref())?;
+                server::Room::preview(arg.parse()?, selected)
+            } else if mode.contains("night") {
+                server::Room::capture(arg.parse()?, NIGHT + 120)
+            } else if mode.contains("dusk") {
+                server::Room::capture(arg.parse()?, DUSK - 200)
+            } else {
+                server::Room::open(
+                    arg.parse()?,
+                    persist.then(|| format!(".local/{arg}.save").into()),
+                )?
+            };
+            if persist && env::var_os("LAB_DEV").is_some() {
+                room.development(tuning::watch());
+            }
             thread::spawn(move || server::serve(listener, room, None).expect("room stopped"));
             let exe =
                 env::current_exe()?.with_file_name(format!("client{}", env::consts::EXE_SUFFIX));

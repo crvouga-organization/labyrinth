@@ -96,7 +96,6 @@ pub fn terrain(m: &Layout) -> Paint {
     }
     for (x, y, z, s) in [
         (2.76, 0., 6.85, 0.65),
-        
         (-5., 0., -3., 1.4),
         (5.8, 0., -3.8, 1.5),
         (-6.8, 2.8, 28., 1.3),
@@ -123,7 +122,8 @@ fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, big: bool) {
         let u = v(a.cos(), 0., a.sin());
         let r = q + u * h * 0.17;
         let base = r - u.cross(Y) * 0.028;
-        let tip = q + (Y * d.between(0.55, 1.2) + u * 0.52 + X * (0.17+0.29*(q.z*3.4).cos())) * h;
+        let tip =
+            q + (Y * d.between(0.55, 1.2) + u * 0.52 + X * (0.17 + 0.29 * (q.z * 3.4).cos())) * h;
         b.face(
             &[base, r + u.cross(Y) * 0.028, tip],
             &[0x445f39, 0x688238, shade],
