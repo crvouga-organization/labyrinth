@@ -1,4 +1,5 @@
 //! Data crossing the authority boundary. Positive z goes toward the mill.
+pub mod basin;
 pub mod content;
 pub mod country;
 pub mod region;

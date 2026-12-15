@@ -34,6 +34,11 @@ pub fn height(seed: u64, x: f32, z: f32) -> f32 {
     }
 }
 pub fn sample(seed: u64, x: f32, z: f32) -> f32 {
+    crate::basin::height(seed, x, z).unwrap_or_else(|| source_sample(seed, x, z))
+}
+
+/// Offline survey input. Never use the derived grid to generate itself.
+pub fn source_sample(seed: u64, x: f32, z: f32) -> f32 {
     if x.abs() <= 15. && (8. ..=56.).contains(&z) {
         return crate::height(z);
     }

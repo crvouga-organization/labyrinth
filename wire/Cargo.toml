@@ -7,3 +7,7 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 blake3.workspace = true
+
+[[example]]
+name = "basin"
+path = "generators/basin/compile.rs"
