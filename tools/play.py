@@ -79,7 +79,7 @@ def main():
                 time.sleep(.35)
                 last = sources()
                 print("Checking changes before relaunch…", flush=True)
-                if subprocess.call(["cargo", "build", "--locked", "-p", "tools", "-p", "client"]):
+                if subprocess.call(["cargo", "build", "--locked", "-p", "client"]):
                     print("Build failed. Edit a source to retry.", flush=True)
                 elif subprocess.call(["cargo", "xtask", "packs"]):
                     print("Invalid content. Keeping current session.", flush=True)
