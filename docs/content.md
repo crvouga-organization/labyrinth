@@ -18,6 +18,8 @@ python3 tools/content.py bake houses
 python3 tools/content.py bake houses --rebuild
 cargo test --locked -p houses
 cargo run --locked -p houses -- 0 1 2 3
+python3 tools/content.py bake basin
+cargo test --locked -p wire --example basin
 python3 tools/studio.py entry 7
 ```
 
@@ -70,10 +72,29 @@ Ordinary PRs check receipts, fixtures and the runtime reader without running
 the generators. The nightly authority sweep and native platform matrix are
 separate. See [deployment access](deployment.md) for the hosted authority.
 
+## Shared ground
+
+The [catchment workshop](../wire/generators/basin/README.md) compiles a
+384 × 544 metre region for each of seeds 7, 118 and 241. A 32 metre halo
+contributes runoff at the boundary. `wire::basin::sample` supplies moisture
+and contributing area to the ground surface, blades and footstep mixer.
+Only moisture and runoff are interpolated continuously. Collision uses the
+exact two-metre samples and the same triangles as the rendered ground. A
+release changing a height or seed cannot silently replace the server survey.
+The detailed village and gate retain their half-metre sampling.
+
+For a byte comparison, use `python3 tools/content.py bake basin --rebuild`.
+In the native game, cross the low stretch from z = −232 m to −215 m,
+turn aside toward the oak, and compare with the dry exposed crest. Inspect
+the transition back into the fine meadow mesh in both directions. Keep
+music, time of day and walking speed fixed when comparing steps.
+
 ## Remaining migration
 
-This first release covers the cottage fronts. The district still constructs
-other static meshes, places plants and certifies new layouts in play.
+The release covers cottage fronts and the surveyed land and soil. The
+district still constructs other static meshes, places plants and certifies
+new layouts in play. Unsurveyed seeds and remote terrain still use the
+original continuous mathematical land model.
 Those are migration targets. Preserve free roaming while moving reusable
 facts into bounded offline tiles. Never quietly cap movement to fit a pack.
 Retain live decisions, movement, weather, contact and consequences in play.

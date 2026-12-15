@@ -7,6 +7,7 @@
 | domain/src | rules owner, typed definitions, layout, sensory choices and mechanical response |
 | physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |
 | wire/src/country.rs and region.rs | world owner, metre grid, ground interpolation and trunk survey |
+| wire/generators/basin, wire/src/basin.rs | watershed owner, precompiled heights, soil moisture and catchment area |
 | client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
 | tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
 | domain/src/flock.rs | wildlife owner, saved motives, local steering and bird observations |

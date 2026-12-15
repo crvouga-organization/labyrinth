@@ -15,6 +15,15 @@ return as well as from above. For acting or sound, compare `python3 tools/studio
 film 7 watch` and the `interrupt` variation. Keep footsteps, wingbeats and
 machinery attached to the world events that caused them.
 
+## Derive ground effects
+
+Use `wire::basin::sample(seed, x, z)` for the local soil. A damp hollow should
+change the surface, the height of the plants and the attack of a shoe in the
+same place. Use `wire::region::height` for support. Keep contact with timber
+and stone distinct. For new environmental facts follow the [offline
+survey](../wire/generators/basin/README.md). Check the least flattering edge
+of the grid and a seed beyond the bank as well as the reference walk.
+
 ## Paint and import the village cloth
 
 Work from the repository root in your assigned worktree. The working example

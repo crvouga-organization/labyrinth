@@ -85,6 +85,9 @@ fronts](client/generators/houses/README.md). No Bevy or Blender required.
 See [the next three worktree briefs](docs/tasks.md).
 
 Run `python3 tools/content.py check` to verify [compiled releases](docs/content.md).
+The [catchment generator](wire/generators/basin/README.md) makes shared
+terrain and soil data for seeds 7, 118 and 241. Walk toward the oak in the
+low part of the crossing and listen as footfalls change with the ground.
 Run `cargo test --locked --workspace --exclude client --exclude houses` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`
 for one pack, `cargo xtask packs` for all definitions, and
