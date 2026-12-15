@@ -61,6 +61,59 @@ fn waterworks_meet_the_coarse_terrain_on_the_survey_grid() {
 }
 
 #[test]
+fn a_wall_shelters_only_its_own_strip_of_the_same_walkable_floor() {
+    for seed in [
+        wire::worlds::id(0),
+        wire::worlds::id(wire::worlds::COUNT - 1),
+    ] {
+        let mut m = Layout {
+            seed,
+            plate: p(-2.65, 35.),
+            half_plate: 1.18,
+            ..Default::default()
+        };
+        let mut open = Paint::default();
+        court::floor(&mut open, &m);
+        let wall = Block {
+            center: p(4., 32.),
+            half: p(1., 1.),
+            top: height(seed, 32.) + 3.,
+        };
+        m.blocks.push(wall);
+        let mut sheltered = Paint::default();
+        court::floor(&mut sheltered, &m);
+        assert_eq!(open.points.len(), 57 * 97);
+        assert_eq!(open.indices.len(), 56 * 96 * 6);
+        assert_eq!(open.indices, sheltered.indices);
+        assert_eq!(open.points, sheltered.points);
+        assert_eq!(open.normals, sheltered.normals);
+        let mut changed = 0;
+        for (k, &[x, y, z]) in open.points.iter().enumerate() {
+            assert_eq!(y, wire::region::height(seed, x, -z));
+            assert_eq!(sheltered.detail[k][0].floor(), 14.);
+            assert!((1. ..=1.75).contains(&sheltered.colors[k][3]));
+            let gap = soil::shelter(p(x, -z), &[wall]);
+            if !wall.contains(p(x, -z), 1.21) {
+                assert_eq!(open.colors[k], sheltered.colors[k]);
+                assert_eq!(open.detail[k], sheltered.detail[k]);
+            } else if gap > 0. && !wall.contains(p(x, -z), 0.1) {
+                assert!(sheltered.detail[k][0] > open.detail[k][0]);
+                assert!(sheltered.detail[k][1] > open.detail[k][1]);
+                changed += 1;
+            }
+        }
+        assert!(changed > 0);
+        for triangle in open.indices.chunks_exact(3) {
+            let point = |i: usize| Vec3::from(open.points[triangle[i] as usize]);
+            let (a, b, c) = (point(0), point(1), point(2));
+            assert!((b - a).cross(c - a).y > 0.);
+            let mid = (a + b + c) / 3.;
+            assert!((mid.y - wire::region::height(seed, mid.x, -mid.z)).abs() < 1e-4);
+        }
+    }
+}
+
+#[test]
 fn every_light_survey_and_cistern_use_the_walkable_floor() {
     let mut first = None;
     for &seed in wire::worlds::installed() {

@@ -1,98 +1,42 @@
 use super::*;
 use std::f32::consts::TAU;
 
+mod court;
+pub(super) mod soil;
+
 #[cfg(test)]
 mod tests;
 
 pub fn terrain(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    let mut d = Dice(stream(m.seed, 701));
-    // Broad strokes vary in both hue and value. Path edges feather into the orchard.
+    court::floor(&mut b, m);
     let ground = |x: f32, z: f32| v(x, height(m.seed, z), z);
-    let distance = |x: f32, z: f32| {
-        let mut dist = x.abs();
-        if z < 8. {
-            dist = (x - 0.32 * (z * 0.8).sin()).abs()
-        }
-        if z > 10. && z < 26. {
-            dist = 0.
-        }
-        if z > 26. && z < 39. {
-            dist = dist.min((x - m.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
-        }
-        dist
-    };
-    b.surface(6);
-    for j in 16..112 {
-        for i in -28..28 {
-            let corner = |i: i32, j: i32| {
-                let x = i as f32 * 0.5;
-                let z = j as f32 * 0.5;
-                let a = (x * 6.13 + z * 3.28).sin();
-                let h = (x * 1.25 + z * 0.87).sin() * 0.45
-                    + (x * 0.52 - z * 1.5).cos() * 0.36
-                    + a * 0.19;
-                let l = distance(x, z) + h * 0.38;
-                let c = if z >= 8. && z < 26. {
-                    0xad9a7f
-                } else if l < 1.14 {
-                    0xd39c64
-                } else if l < 1.6 {
-                    0xb6a152
-                } else if l < 2.2 {
-                    0x99a346
-                } else {
-                    0x739248
-                };
-                // Keep the perimeter on the survey grid where the coarse
-                // terrain takes over. A jittered rim opens cracks beside it.
-                let drift = if x.abs() == 14. { 0. } else { a * 0.12 };
-                (ground(x + drift, z), tint(c, 1. + h * 0.13))
-            };
-            let ((a, r), (e, s), (f, t), (g, u)) = (
-                corner(i, j),
-                corner(i + 1, j),
-                corner(i + 1, j + 1),
-                corner(i, j + 1),
-            );
-            b.face(&[a, e, f, g], &[r, s, t, u], Y);
-        }
-    }
-    b.surface(0);
-    let open = |x: f32, z: f32| {
-        let pt = p(x, z);
-        let d = pt - m.plate;
-        !m.blocks.iter().any(|a| a.contains(pt, 0.16))
-            && d.x.abs().max(d.z.abs()) > m.half_plate + 0.14
-            && pt.dist(m.food) > 0.5
-    };
-    for _ in 0..3600 {
+    let scatter = stream(m.seed, 701);
+    for i in 0..3600 {
+        let mut d = Dice(stream(scatter, i));
         let x = d.between(-9., 9.);
-        let z = d.between(8., 54.);
-        if !open(x, z) {
+        let z = d.between(wire::terrain::NORTH, 54.);
+        let q = ground(x, z);
+        let at = p(x, z);
+        let chip = court::distance(m, at) < 1.42 || z < court::LANDING;
+        // A grass fan reaches 22 cm at the root, 61 cm farther into
+        // its lean, plus 9 cm at full gust. Chips stay within 20 cm.
+        if !court::clear(m, at, if chip { 0.20 } else { 0.92 }) {
             continue;
         }
-        let q = ground(x, z);
-        let edge = distance(x, z);
-        if edge < 1.42 || z > 8. && z < 26. {
+        let bed = court::ground(m, at);
+        if chip {
             let s = d.between(0.02, 0.20);
             let c = d.pick(&[0xe1b37b, 0x997052, 0xbf8b5a, 0xb99176, 0xecbc84]);
-            let u = X * s;
-            let w = (ground(x, z + s * 0.48) - q) * d.between(0.55, 1.);
-            let a = q + Y * 0.008;
-            b.face(
-                &[
-                    a - u,
-                    a + w - u * 0.38,
-                    a + w * 0.65 + u * 0.74,
-                    a + u,
-                    a - w * 0.6,
-                ],
-                &[c],
-                Y,
-            );
-        } else {
-            grasses(&mut b, &mut d, q, (edge - 1.34).clamp(0.2, 1.));
+            let width = s * 0.48 * d.between(0.55, 1.);
+            let c = bed.pigment(c);
+            let rim = [(-1., 0.), (-0.38, 1.), (0.74, 0.65), (1., 0.), (0., -0.6)]
+                .map(|(u, w)| ground(x + u * s, z + w * width) + Y * 0.004);
+            b.face(&rim, &[c], Y);
+        } else if bed.soil.flood == 0. && inlet::stage(m.seed, at).is_none() {
+            let start = b.len();
+            grasses(&mut b, &mut d, q, bed);
+            b.wind_from(m.seed, start);
         }
     }
     for (i, a) in m.blocks.iter().enumerate() {
@@ -110,11 +54,20 @@ pub fn terrain(m: &Layout) -> Paint {
         );
     }
     b.surface(0);
-    for _ in 0..65 {
+    let blossoms = stream(m.seed, 702);
+    for i in 0..65 {
+        let mut d = Dice(stream(blossoms, i));
         let x = d.between(-9., 9.);
-        let z = d.between(26., 53.);
-        if distance(x, z) > 2.25 && open(x, z) {
-            flower(&mut b, &mut d, ground(x, z))
+        let z = d.between(court::LANDING, 53.);
+        let at = p(x, z);
+        if court::distance(m, at) > 2.25
+            && court::clear(m, at, 0.70)
+            && inlet::soil(m.seed, at).flood == 0.
+            && inlet::stage(m.seed, at).is_none()
+        {
+            let start = b.len();
+            flower(&mut b, &mut d, ground(x, z));
+            b.wind_from(m.seed, start);
         }
     }
     b
@@ -148,11 +101,12 @@ fn radial(a: f32) -> Vec3 {
 }
 
 // The same wind combs the meadow in streaks. Broad drifts alternate with cropped turf.
-fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, verge: f32) {
+fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, bed: soil::Ground) {
     let wave = (q.z * 1.97 + 1.8 * (q.x * 0.83 + q.z).sin()).cos();
+    let verge = (1. - bed.wear) * (0.72 + 0.28 * bed.growth());
     let h = (0.18 + wave * 0.081) * verge * d.between(0.7, 1.32);
     let wind = X * 0.54 + Z * (0.43 * wave);
-    let c = if wave > 0.13 { 0xbac555 } else { 0x9fb256 };
+    let c = soil::mix(bed.foliage(), 0xc7c365, 0.41 + 0.21 * wave);
     let side = radial(d.r() * TAU);
     for i in 0..5 {
         let foot = q + side * (i as f32 - 2.) * 0.068 + Z * d.between(-0.084, 0.084);
