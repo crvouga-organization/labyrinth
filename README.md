@@ -4,6 +4,10 @@ A small first-person expedition for one to four players. The native Bevy client
 joins a headless 30 Hz Rapier authority. Artwork and sound are made from source.
 No editor, external assets or hosted account are required.
 
+[Labyrinth](https://labyrinth.chrisvouga.dev/) runs on the desktop.
+Feature branches merge directly into `main`, which [deploys the hosted
+room](docs/deployment.md) automatically.
+
 ## Play the selected checkout
 
 Click **Play Labyrinth** in the T3 project scripts, or run `python3 tools/play.py`.
