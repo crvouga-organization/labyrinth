@@ -107,8 +107,9 @@ verifies the installed files and exits without activating any code.
   profile and ephemeral test signatures. It walks into the village, stages
   the update during play, checks the private ticket and coordinates after
   reconnect, then starts an intentionally broken build to prove rollback.
-  Inspect `.local/review/installed-trial.log`. This test never publishes a
-  release or contacts a production room.
+  Inspect `.local/review/installed-trial.log`. For a busy GPU add `--software`
+  to use Xvfb and Mesa lavapipe. This writes `installed-trial-software.log`.
+  This test never publishes a release or contacts a production room.
 
 Reference methods include [Sigstore's verification policy](https://docs.sigstore.dev/cosign/verifying/verify/),
 [Apple's background QoS guidance](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/PrioritizeWorkAtTheTaskLevel.html),

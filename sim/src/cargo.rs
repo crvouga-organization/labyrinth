@@ -120,3 +120,6 @@ impl Expedition {
         self.occupied[i]
     }
 }
+
+#[cfg(test)]
+mod tests;

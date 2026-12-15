@@ -44,6 +44,10 @@ class Systemic(unittest.TestCase):
             cwd=content.ROOT))
         cls.packages = {p["name"]: p for p in metadata["packages"]}
         cls.authority = reachable(cls.packages, "server")
+        # The geometry representation and metre survey are pure value
+        # contracts shared by readers and compilers. No runtime or renderer
+        # dependencies are allowed to hide behind either one.
+        cls.contracts = {content.ROOT / "wire/src", content.ROOT / "client/geometry/src"}
         shipping = cls.authority | reachable(cls.packages, "client")
         cls.runtime = modules({
             Path(t["src_path"]).resolve() for name in shipping for t in cls.packages[name]["targets"]
@@ -67,6 +71,13 @@ class Systemic(unittest.TestCase):
             self.assertNotIn("generators", path.relative_to(content.ROOT).parts,
                              f"Runtime reached {path}. Load its validated pack instead.")
 
+    def test_geometry_is_a_value_contract_and_has_no_gameplay_or_engine_dependencies(self):
+        self.assertEqual(reachable(self.packages, "lab-paint"), {"lab-paint", "wire"})
+        self.assertNotIn("lab-paint", self.authority)
+        for source in self.runtime:
+            if source.is_relative_to(content.ROOT / "client/src"):
+                self.assertFalse(any(source.is_relative_to(d) for d in self.contracts))
+
     def test_recipe_inputs_separate_shared_facts_from_implementations(self):
         for name, spec in content.recipes().items():
             with self.subTest(pack=name):
@@ -82,7 +93,7 @@ class Systemic(unittest.TestCase):
                     self.assertFalse(path.is_relative_to(content.BUNDLED),
                                      f"{path} would feed a release back into its own build")
                 for path in inputs & self.runtime:
-                    self.assertTrue(path.is_relative_to(content.ROOT / "wire/src"),
+                    self.assertTrue(any(path.is_relative_to(d) for d in self.contracts),
                                     f"{path} couples an offline bake to live gameplay or rendering")
 
     def test_path_attribute_cannot_hide_an_offline_module(self):

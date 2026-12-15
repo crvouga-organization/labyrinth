@@ -241,3 +241,36 @@ fn unloaded_gate_coasts_while_a_seated_pawl_holds_without_load() {
     assert_eq!(latched.view.load, 0.);
     assert!(latched.view.latched && latched.view.gate == 1.);
 }
+
+#[test]
+fn far_lever_recovers_a_closed_gate_one_physical_stroke_at_a_time() {
+    let mut game = Expedition::new(77);
+    let q = game.map.latch;
+    player(&mut game, 0, q);
+    wait(&mut game, HZ);
+    assert_eq!(game.view.gate, 0.);
+    let mut untouched = Expedition::restore(&game.checkpoint()).unwrap();
+    act(&mut game, 0, Action::Use);
+    let onset = game.view.gate;
+    assert!(game.view.latched && (0.0..0.04).contains(&onset));
+    wait(&mut game, 2 * HZ);
+    let held = game.view.gate;
+    assert!((0.04..0.32).contains(&held));
+    let mut resumed = Expedition::restore(&game.checkpoint()).unwrap();
+    for world in [&mut game, &mut resumed] {
+        for _ in 0..14 {
+            let old = world.view.gate;
+            act(world, 0, Action::Use);
+            if old == 1. { break; }
+            wait(world, HZ);
+            assert!(world.view.gate > old,"{old} -> {} limit {} pos {:?}",world.view.gate, world.view.latched, world.view.players[0]);
+            assert_eq!(world.view.load, 0.);
+        }
+        assert_eq!(world.view.gate, 1.);
+        wait(world, HZ);
+        assert_eq!(world.view.gate, 1.);
+    }
+    assert_eq!(game.hash(), resumed.hash());
+    wait(&mut untouched, game.view.tick as u32 - HZ);
+    assert_eq!(untouched.view.gate, 0.);
+}
