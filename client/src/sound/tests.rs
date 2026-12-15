@@ -40,6 +40,7 @@ fn both_stone_and_the_lowered_gate_muffle_a_source() {
             pos: p(0., GATE - 2.),
             right: p(1., 0.),
             gate,
+            doors: [valley::LIFT; valley::DRIVES],
         }
         .at(source, 6.)
         .0
@@ -122,7 +123,7 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
         p(25., wire::START.z),
         wire::country::OAK,
         p(0., -54.),
-        p(-4., -700.),
+        p(-4., -580.),
     ] {
         v.players[0].body.pos = pos;
         v.clock = 0;
@@ -131,6 +132,10 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
         assert_eq!(mix.synth.bell.pan.target.1, 0.);
         assert_eq!(mix.synth.water.target.0, 0.);
     }
+    v.players[0].body.pos = p(-4., -700.);
+    mix.update(&map, &v, 0, 0.);
+    assert!(mix.synth.wind.target.0 < sheltered);
+    assert_eq!(mix.synth.bell.pan.target.1, 0.);
 }
 
 #[test]
@@ -240,6 +245,17 @@ fn shoe_material_tracks_path_verge_stone_and_scale() {
     assert!(Surface::at(&map, p(0., -54. - COUNTRY)) == Surface::Stone);
     assert!(Surface::at(&map, p(wire::path_x(-22.), -22.)) == Surface::Earth);
     assert!(Surface::at(&map, p(6., -22.)) == Surface::Grass);
+    for seed in 0..valley::PAGES as u64 {
+        let world = Layout {
+            seed,
+            ..Layout::default()
+        };
+        assert!(Surface::at(&world, wire::haven::site(seed).farm) == Surface::Earth);
+        for exit in valley::exits(seed) {
+            assert!(Surface::at(&world, exit.center) == Surface::Earth);
+            assert!(Surface::at(&world, exit.center - exit.outward * 9.) == Surface::Earth);
+        }
+    }
     for z in [-284., -218., -133., -54.] {
         let x = wire::country::trail(z);
         assert!(Surface::at(&map, p(x, z)) == Surface::Earth);

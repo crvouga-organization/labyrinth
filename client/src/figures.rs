@@ -217,8 +217,8 @@ fn leg(
 }
 
 // Residents stay in the authored village. Roaming actors need the world seed.
-pub(super) fn plant(root: &Transform, foot: Vec3) -> Transform {
-    plant_on(root, foot, wire::ground)
+pub(super) fn plant(root: &Transform, foot: Vec3, seed: u64) -> Transform {
+    plant_on(root, foot, |x, z| wire::region::height(seed, x, z))
 }
 
 // Feet are authored in local space, with Y equal to sole depth plus swing.
@@ -284,7 +284,7 @@ mod tests {
                 .with_rotation(Quat::from_rotation_y(yaw));
             for lift in [0., 0.12] {
                 let foot = v(0.14, 0.081 + lift, -0.26);
-                let pose = root * plant(&root, foot);
+                let pose = root * plant(&root, foot, 7);
                 let q = pose.translation;
                 let up = pose.rotation * Y;
                 let distance = (q.y - wire::ground(q.x, -q.z)) * up.y;

@@ -77,6 +77,7 @@ pub fn welcome(data: &[u8]) -> std::result::Result<String, JsError> {
         input: Input {
             yaw,
             pitch,
+            slot: player.selected.min(3),
             ..default()
         },
         latest: None,
@@ -89,7 +90,7 @@ pub fn welcome(data: &[u8]) -> std::result::Result<String, JsError> {
         yaw,
         pitch,
         action: Action::None,
-        slot: 0,
+        slot: player.selected.min(3),
         birds: default(),
         residents: default(),
         mode: String::new(),

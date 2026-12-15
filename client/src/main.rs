@@ -6,8 +6,10 @@ mod entrance_swifts;
 mod exhibit;
 mod figures;
 mod forbidden;
+mod frame_cost;
 mod gear;
 mod hamlet;
+mod haven;
 mod hoist;
 mod landscape;
 mod light;
@@ -16,6 +18,7 @@ mod meadow;
 mod mill;
 mod orchard;
 mod paint;
+mod rampart;
 mod sky;
 mod sound;
 mod swallows;
@@ -69,6 +72,8 @@ struct Game {
 }
 #[derive(Component)]
 enum Thing {
+    Door(usize, Vec3),
+    Harvest,
     Gate,
     Weight,
     Prize,
@@ -82,6 +87,8 @@ enum Thing {
 }
 #[derive(Component)]
 struct Lantern;
+#[derive(Component)]
+struct GateLamp(usize);
 #[derive(Component)]
 struct Hint;
 #[cfg(target_arch = "wasm32")]
@@ -148,9 +155,17 @@ fn main() -> wire::Result<()> {
     let observe = mode.contains("watch");
     let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
+    let freeze = mode.contains("sill");
+    let escape = mode.contains("escape");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
-        let mut bot = if observe {
+        let mut bot = if escape {
+            let index = env::var("LAB_REVIEW_STEP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            scenario::Walk::resume_escape(&peer.map, index).expect("no surveyed escape")
+        } else if observe {
             scenario::Walk::watch(call)
         } else if ramble {
             scenario::Walk::excursion(&peer.map, fruit)
@@ -161,13 +176,14 @@ fn main() -> wire::Result<()> {
         let mut c = Input {
             yaw: previous.body.yaw,
             pitch: previous.pitch,
+            slot: previous.selected.min(3),
             ..default()
         };
         loop {
             if let Ok(input) = inputs.try_recv() {
                 c = input;
             }
-            if auto && waiting > 87 && !bot.done() {
+            if auto && !freeze && waiting >= scenario::SETTLE_TICKS && !bot.done() {
                 c = bot.next(&peer.view, id)
             }
             waiting += 1;
@@ -220,7 +236,7 @@ fn main() -> wire::Result<()> {
         yaw: previous.body.yaw,
         pitch: previous.pitch,
         action: Action::None,
-        slot: 0,
+        slot: previous.selected.min(3),
         mode,
         start: Instant::now(),
         frames: vec![],
@@ -271,6 +287,7 @@ fn play(game: Game) -> wire::Result<()> {
             brightness: 870.,
             ..default()
         })
+        .add_plugins(frame_cost::FrameCost)
         .add_plugins(sky::SkyPlugin)
         .add_plugins(MaterialPlugin::<Surface>::default())
         .init_resource::<light::Lighting>()
@@ -359,6 +376,24 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
             Transform::from_xyz(x, y, -z),
         ));
     }
+    for (i, gate) in valley::PORTALS.iter().enumerate() {
+        for face in [-1., 1.] {
+            let lens = rampart::lamp_center(i, face);
+            // Put the light just below the shade so the glass and sill catch it.
+            let spill = p(lens.x, lens.z) + gate.outward * (face * 0.39);
+            c.spawn((
+                GateLamp(i),
+                PointLight {
+                    color: Color::srgb_u8(255, 171, 90),
+                    intensity: 0.,
+                    range: 9.5,
+                    radius: 0.32,
+                    ..default()
+                },
+                Transform::from_translation(at(spill, lens.y - 0.46)),
+            ));
+        }
+    }
     c.spawn((
         Lantern,
         PointLight {
@@ -420,7 +455,13 @@ fn build(
             ..default()
         },
     });
-    commands.insert_resource(wild::Cover(surface.clone()));
+    let crowns = wild::crowns(&mut mats, &surface);
+    commands.insert_resource(wild::Cover(surface.clone(), crowns.clone()));
+    commands.spawn((
+        District,
+        Mesh3d(meshes.add(landscape::trees(m).mesh())),
+        MeshMaterial3d(crowns),
+    ));
     hoist::spawn(&mut commands, &mut meshes, &surface, m);
     swallows::spawn(&mut commands, &mut meshes, &surface);
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
@@ -444,6 +485,13 @@ fn build(
     draw(meadow::build(m), None);
     draw(hamlet::build(m), None);
     draw(forbidden::build(m), None);
+    draw(haven::build(m), None);
+    draw(haven::harvest(m), Some(Thing::Harvest));
+    draw(rampart::build(m), None);
+    for (i, gate) in valley::gates(m.seed).iter().enumerate() {
+        let origin = at(gate.center, gate.base);
+        draw(rampart::door(i, gate), Some(Thing::Door(i, origin)));
+    }
     draw(craft::buildings(m), None);
     draw(mill::build(m), None);
     draw(undercroft::build(m), None);
@@ -643,16 +691,19 @@ fn animate(
         **cam =
             Transform::from_xyz(-17., 25., 63. + COUNTRY).looking_at(v(0., 1.8, 53. + COUNTRY), Y);
     }
+    if g.mode == "photo-basin" {
+        **cam = Transform::from_xyz(-69., 717., 635.).looking_at(v(0., 0., 407.), Y);
+    }
     let t = g.view.tick as f32 / HZ as f32;
     let m = &g.map;
     let a = &g.view;
     // Only a newly observed claim near this pedestal lifts the seal.
     // Joining a completed expedition never plays a distant pickup.
-    if a.won && !reward.0 && pl.body.pos.dist(m.prize) < 2.05 && pl.online {
+    if a.seal && !reward.0 && pl.body.pos.dist(m.prize) < 2.05 && pl.online {
         reward.1 = Some(t);
     }
-    reward.0 = a.won;
-    if !a.won {
+    reward.0 = a.seal;
+    if !a.seal {
         reward.1 = None
     }
     let age = reward.1.map_or(100., |then| t - then);
@@ -664,11 +715,17 @@ fn animate(
         let mut on = true;
         let mut rot = Quat::IDENTITY;
         let pos = match *k {
+            Thing::Harvest => {
+                let growth = a.crop as f32 / DAY as f32;
+                on = growth > 0.01;
+                Y * ((growth - 1.) * 1.30)
+            }
+            Thing::Door(i, origin) => origin + Y * a.doors[i],
             Thing::Gate => at(p(0., GATE), 2.8 + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
             Thing::Prize => {
-                on = !a.won || age < 1.6;
-                let take = if a.won { lift } else { 0. };
+                on = !a.seal || age < 1.6;
+                let take = if a.seal { lift } else { 0. };
                 let size = 1. - 0.755 * take;
                 tr.scale = Vec3::splat(size);
                 rot = Quat::IDENTITY.slerp(cam.rotation, take);
@@ -723,10 +780,13 @@ fn animate(
             Visibility::Hidden
         }
     }
-    let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.clear(pl.body.pos, q, a.gate);
+    let near =
+        |q: P| pl.body.pos.dist(q) < 2.05 && m.unobstructed(pl.body.pos, q, a.gate, a.doors, 1.6);
     let visible = |q: P| near(q) && forward(g.yaw).dot((q - pl.body.pos).unit()) > 0.42;
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
+    } else if a.won {
+        "A way out was found    /    N   New expedition"
     } else if pl.life == Life::Down {
         "Down    /    A friend can help"
     } else if a.holder == Some(g.id as u8) {
@@ -743,13 +803,13 @@ fn animate(
         "E   Help up"
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
         "E   Secure the latch"
-    } else if visible(m.prize) && !a.won {
+    } else if visible(m.prize) && !a.seal {
         "E   Take the sun seal"
-    } else if near(m.refuge) && a.won {
-        "N   Next expedition     /     Z   Rest until dawn"
+    } else if a.clock >= DUSK && a.clock < NIGHT && valley::depth(pl.body.pos).abs() < 60. {
+        "Night approaches    /    The doors will close"
     } else if near(m.refuge) && (a.clock > DUSK || visible(m.refuge)) {
         "Z   Rest until dawn"
-    } else if a.apple.is_some_and(visible) {
+    } else if !pl.slots[g.slot as usize] && a.apple.is_some_and(visible) {
         "E   Take apple"
     } else if visible(a.barrel.pos) && a.holder.is_none() {
         "E   Grip barrel"
@@ -759,6 +819,8 @@ fn animate(
         "Q   Set down apple"
     } else if age < 2.5 {
         "Sun seal recovered"
+    } else if a.tick < 5 * HZ as u64 && !g.mode.starts_with("photo") {
+        "Find a way out."
     } else {
         ""
     };
@@ -836,13 +898,14 @@ fn report(
         let n = g.frames.len();
         if n > 0 {
             println!(
-                "frames={n} ms p50={} p95={} p99={} max={} over50={} tick={tick} won={}",
+                "frames={n} ms p50={} p95={} p99={} max={} over50={} tick={tick} won={} seal={}",
                 g.frames[n / 2],
                 g.frames[n * 95 / 100],
                 g.frames[n * 99 / 100],
                 g.frames[n - 1],
                 g.frames.iter().filter(|x| **x > 50.).count(),
-                g.view.won
+                g.view.won,
+                g.view.seal
             );
         }
         exit.write(AppExit::Success);

@@ -3,11 +3,14 @@
 //! release can vary the history of the soil without moving anyone's feet.
 use std::{borrow::Cow, sync::OnceLock};
 
+use crate::valley::PAGES;
 const WIDTH: usize = 193;
 const ROWS: usize = 273;
 const CELL: usize = 6;
 const PAGE: usize = 8 + WIDTH * ROWS * CELL;
-const BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
+// One address across codegen units. Inlining the byte slice as a const can
+// embed a second complete copy of the survey in the browser module.
+static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Soil {
@@ -18,7 +21,7 @@ pub struct Soil {
 }
 
 fn compatible(bytes: &[u8]) -> bool {
-    bytes.len() == 3 * PAGE
+    bytes.len() == PAGES * PAGE
         && bytes
             .chunks_exact(PAGE)
             .zip(BUNDLED[8..].chunks_exact(PAGE))
@@ -34,17 +37,18 @@ fn compatible(bytes: &[u8]) -> bool {
 fn survey(seed: u64) -> Option<&'static [u8]> {
     static BANK: OnceLock<Cow<'static, [u8]>> = OnceLock::new();
     let data = BANK.get_or_init(|| {
-        let data = crate::content::read("basin", BUNDLED, b"MILLb001", 40 + 3 * PAGE)
+        let data = crate::content::read("basin", BUNDLED, b"MILLb002", 40 + PAGES * PAGE)
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            data.len() == 3 * PAGE && (matches!(data, Cow::Borrowed(_)) || compatible(&data)),
+            data.len() == PAGES * PAGE && (matches!(data, Cow::Borrowed(_)) || compatible(&data)),
             "Incompatible survey. Select the basin release for this server."
         );
         data
     });
-    data.chunks_exact(PAGE)
-        .find(|page| page[..8] == seed.to_le_bytes())
-        .map(|page| &page[8..])
+    let index = (seed % PAGES as u64) as usize;
+    let page = &data[index * PAGE..][..PAGE];
+    assert_eq!(page[..8], (index as u64).to_le_bytes());
+    Some(&page[8..])
 }
 
 fn grid(x: f32, z: f32) -> Option<(f32, f32)> {
@@ -69,6 +73,8 @@ pub(super) fn height(seed: u64, x: f32, z: f32) -> Option<f32> {
 }
 
 pub fn sample(seed: u64, x: f32, z: f32) -> Option<Soil> {
+    // Blend against the same climate page as the surrounding unsurveyed ground.
+    let seed = seed % PAGES as u64;
     let (u, v) = grid(x, z)?;
     let page = survey(seed)?;
     let i = (u as usize).min(WIDTH - 2);
@@ -101,7 +107,7 @@ mod tests {
     use super::*;
     #[test]
     fn release_preserves_the_server_surface_and_borders() {
-        for seed in [7, 118, 241] {
+        for seed in 0..PAGES as u64 {
             for (x, z) in [
                 (-192., -448.),
                 (192., 96.),
@@ -117,8 +123,13 @@ mod tests {
                 assert!((0. ..=1.).contains(&s.damp) && (0. ..=1.).contains(&s.runoff));
             }
             assert_eq!(sample(seed, 192., 0.).unwrap().runoff, 0.);
+            for (x, z) in [(191., -46.), (-192., 18.), (24., -448.), (9., 87.)] {
+                let base = sample(seed, x, z).unwrap();
+                let alias = sample(seed + PAGES as u64, x, z).unwrap();
+                assert_eq!((alias.damp, alias.runoff), (base.damp, base.runoff));
+            }
         }
-        assert!(sample(8, 0., 0.).is_none());
+        assert_eq!(height(8, 0., 0.), height(40, 0., 0.));
         assert!(height(7, 0.1, 0.).is_none());
         assert!(sample(7, 192.5, 0.).is_none());
         let mut data = BUNDLED[8..BUNDLED.len() - 32].to_vec();

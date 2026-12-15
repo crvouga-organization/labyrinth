@@ -3,7 +3,20 @@
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
 are historical seed 7 studies. Reject their flat street, short approach and
-repeated walls. The village and labyrinth are now separate places.
+repeated walls. The Haven is home and prison. A beautiful working village has survived
+for generations beneath the walls. The valley sits deep inside the labyrinth
+with its offset varying across surveys. The player's only objective is
+**Find a way out.** Leave the direction a mystery. Let weather, wear,
+habits and shared history hint at what lies beyond. No glowing destination,
+highlighted solution or five compulsory stages. Express acceptance, curiosity
+and opposition to exploration in different responses to the same traveller.
+A resident's memory must come from their own experience. Long farm
+roads lead to four openings in the encircling labyrinth. From any hill,
+the next ridge should reveal stone at a different distance and scale.
+Keep the interior forbidding. Each threshold needs a distinct silhouette,
+an audible warning from either side, readable travel and a ground contact.
+Show what shut a passage and what might hold it open. Preserve player agency
+outside at night. Escape means getting beyond the outermost wall.
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
 **The Legend of Zelda: Twilight Princess is the sole minimum for graphics, animation,
 character quality, sound design, music and overall audiovisual fidelity.** Create original designs,
@@ -31,7 +44,7 @@ speech and a mechanical response distinct from the latch.
 
 Run `python3 tools/studio.py overview 7` for a layout diagram rendered in game.
 Use the ordinary camera for acceptance. Inspect `entry`, `market`, `cloth`,
-`mill`, `edge`, `road`, `valley`, `oak`, `overlook`, `ridge`, `hollow`, `trail`, `crest`, `threshold`, `inside`, `bend` and
+`basin`, `pond`, `forest`, `farm`, `plain`, `mill`, `edge`, `road`, `valley`, `oak`, `overlook`, `ridge`, `hollow`, `trail`, `crest`, `threshold`, `inside`, `bend` and
 `return` with the same command. Use the film command in [review](review.md)
 to judge the crossing and changed homecoming.
 

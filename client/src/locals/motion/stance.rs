@@ -22,7 +22,14 @@ impl Stance {
         self.support = 0.;
     }
 
-    pub(super) fn settle(&mut self, root: &Transform, boots: &mut [Boot; 2], dt: f32, reset: bool) {
+    pub(super) fn settle(
+        &mut self,
+        root: &Transform,
+        boots: &mut [Boot; 2],
+        dt: f32,
+        reset: bool,
+        seed: u64,
+    ) {
         let targets = SIDES.map(|s| root.transform_point(v(s * 0.127, 0., -0.062 * s)));
         if reset {
             self.pins = targets;
@@ -67,7 +74,7 @@ impl Stance {
             let arc = (PI * t).sin().max(0.);
             let lift = boot.lift * (1. - u) + 0.065 * arc;
             let local = root.rotation.inverse() * (pin - root.translation) / root.scale;
-            boot.pose = crate::figures::plant(root, local.with_y(0.081 + lift));
+            boot.pose = crate::figures::plant(root, local.with_y(0.081 + lift), seed);
             boot.pose.rotation *=
                 root.rotation.inverse() * heading * Quat::from_rotation_y(-SIDES[i] * 0.073);
             if swinging {
@@ -101,7 +108,7 @@ fn backstep_and_turn_keep_one_boot_on_the_bank() {
             r.body.yaw = (3.2 * t).min(2.9);
             r.body.pos = village(-1., -12. - 0.17 * (1. - (TAU * t.min(0.5)).cos()));
             r.body.y = ground(r.body.pos.x, r.body.pos.z);
-            actor.update(0, &r, 1. / hz as f32);
+            actor.update(0, &r, 1. / hz as f32, 7);
             let mut planted = false;
             for (i, boot) in actor.boots.iter().enumerate() {
                 let p = actor.root.transform_point(boot.pose.translation);

@@ -19,7 +19,7 @@ EDGES = {
 }
 def edge(owner, dep, kind):
     allowed = EDGES[owner].split()
-    if dep not in allowed:
+    if dep not in allowed or (owner == "sim" and dep == "scenario" and kind != "dev"):
         raise ValueError(f"forbidden dependency {owner} -> {dep} ({kind})")
 
 def headless(path):

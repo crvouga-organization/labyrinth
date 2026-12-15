@@ -2,8 +2,8 @@
 use sim::Expedition;
 use wire::*;
 #[test]
-fn detour_to_the_oak_and_return_after_sunset() {
-    let mut w = Expedition::fixture_at_clock(7, DUSK - 193 * HZ);
+fn detour_to_the_oak_and_return_before_close() {
+    let mut w = Expedition::fixture_at_clock(7, DUSK - 255 * HZ);
     w.join(0);
     w.join(1);
     let mut first = scenario::Walk::excursion(w.map(), true);
@@ -20,8 +20,8 @@ fn detour_to_the_oak_and_return_after_sunset() {
             p.z >= region::MILL_END,
             p.dist(country::OAK) < 4.3,
             p.z >= 8.,
-            v.won,
-            v.won && p.dist(START) < 0.16,
+            v.seal,
+            v.seal && p.dist(START) < 0.16,
         ];
         for j in 0..milestones.len() {
             if milestones[j] && !reached[j] {
@@ -65,5 +65,5 @@ fn detour_to_the_oak_and_return_after_sunset() {
         w.view().players[0].life,
         w.view().players[1].life
     );
-    assert!(w.view().clock >= NIGHT && w.view().latched);
+    assert!(w.view().latched && !w.view().won);
 }

@@ -106,6 +106,6 @@ fn the_first_lift_comes_from_the_grazer_on_both_input_walks() {
                 break;
             }
         }
-        assert!(lifted && walk.done() && game.view().won && game.view().latched);
+        assert!(lifted && walk.done() && game.view().seal && game.view().latched);
     }
 }

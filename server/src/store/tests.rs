@@ -4,7 +4,7 @@ use std::{
     net::{TcpListener, TcpStream},
     thread,
 };
-use wire::{Action, Hello, Input, P, Reply, VERSION, p};
+use wire::{Hello, Input, Reply, VERSION};
 
 struct Exchange {
     stream: TcpStream,
@@ -55,25 +55,6 @@ fn join(room: &mut Room, token: u128) -> (usize, u128) {
     }
 }
 
-fn walk(room: &mut Room, i: usize, q: P) {
-    for _ in 0..400 {
-        let player = room.game.view().players[i];
-        let d = q - player.body.pos;
-        if d.len() < 0.14 {
-            return;
-        }
-        let mut inputs = [None; MAX];
-        inputs[i] = Some(Input {
-            seq: player.ack + 1,
-            walk: d.unit(),
-            yaw: d.yaw(),
-            ..Default::default()
-        });
-        room.game.step(inputs);
-    }
-    panic!("blocked on the way to {q:?}");
-}
-
 #[test]
 fn a_saved_win_survives_lost_replies_restart_and_duplicate_delivery() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -120,22 +101,21 @@ fn a_saved_win_survives_lost_replies_restart_and_duplicate_delivery() {
     });
 
     let mut room = Room::hosted(7, &url).unwrap();
+    let mouth = wire::valley::exits(7)[0];
+    room.game = sim::Expedition::fixture_at(
+        7,
+        0,
+        mouth.center + mouth.outward * 2.99,
+        mouth.outward.yaw(),
+    );
     let (a, first) = join(&mut room, 0);
     let map = room.game.map().clone();
-    for q in map.route() {
-        walk(&mut room, a, q);
-    }
-    walk(&mut room, a, p(0., map.plate.z));
-    walk(&mut room, a, map.plate);
-    let (b, second) = join(&mut room, 0);
-    for q in map.route() {
-        walk(&mut room, b, q);
-    }
-    walk(&mut room, b, map.prize);
+    let (_, second) = join(&mut room, 0);
     let mut commands = [None; MAX];
-    commands[b] = Some(Input {
-        seq: room.game.view().players[b].ack + 1,
-        action: Action::Use,
+    commands[a] = Some(Input {
+        seq: 1,
+        walk: mouth.outward,
+        yaw: mouth.outward.yaw(),
         ..Default::default()
     });
     room.advance(commands, false).unwrap();

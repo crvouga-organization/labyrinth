@@ -7,7 +7,7 @@ Zelda: Twilight Princess. Judge success at walking speed in the real game.
 
 ## 1. The miller's delivery
 
-> Use a separate T3 worktree from 33fbed5. Own domain/src/village.rs and
+> Use a separate T3 worktree from the current verified Haven commit. Own domain/src/village.rs and
 > domain/src/village/ only. Make the miller pause and give way to someone
 > carrying produce across the bridge, then resume the delivery. Use the
 > existing Circuit, Memory and Job contracts. Observe positions and movement
@@ -18,11 +18,11 @@ Zelda: Twilight Princess. Judge success at walking speed in the real game.
 > --locked -p domain village, cargo test --locked -p sim and python3
 > tools/studio.py film 7 day. Compare a greeting and a crossing from the same
 > inputs, including feet and audible work. Merge independently if both actors
-> still reach work and home and no resident enters the field.
+> still reach work and home and the miller can visit the ripe field.
 
 ## 2. Read the broken masonry in shadow
 
-> Use a separate T3 worktree from 33fbed5. Own client/src/thicket.rs and
+> Use a separate T3 worktree from the current verified Haven commit. Own client/src/thicket.rs and
 > client/src/thicket/ only. Give the first turn a root system with branching
 > structure, bark, damp damage and a visible source high in a seam. Use
 > wire::Layout.bend and wire::height, shared Paint materials, metres and
@@ -36,7 +36,7 @@ Zelda: Twilight Princess. Judge success at walking speed in the real game.
 
 ## 3. A voice in the market
 
-> Use a separate T3 worktree from 33fbed5. Own client/src/sound/residents.rs
+> Use a separate T3 worktree from the current verified Haven commit. Own client/src/sound/residents.rs
 > and client/src/sound/residents/ only. Give each resident a distinctive
 > nonverbal response to greetings, interrupted work and surprise. Drive the
 > existing Foley::observe and Foley::play methods from replicated changes to

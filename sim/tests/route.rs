@@ -1,6 +1,6 @@
 use scenario::Walk;
 use sim::Expedition;
-use wire::{Action, Input, MAX};
+use wire::MAX;
 
 #[test]
 fn solo_checkpoint() {
@@ -35,7 +35,8 @@ fn solo_checkpoint() {
         assert!(
             walk.done()
                 && v.latched
-                && v.won
+                && v.seal
+                && !v.won
                 && v.players[0].body.pos.dist(wire::START) < 0.2
                 && v.clock < wire::DUSK,
             "seed {seed} step {} at {:?}, barrel {:?} plate {:?} gate {}, latch {} won {}",
@@ -48,24 +49,6 @@ fn solo_checkpoint() {
             v.won
         );
         assert_eq!(world.hash(), other.unwrap().hash());
-        // New runs go through the same certification as a fresh session.
-        if seed == 93 {
-            let mut commands = [None; MAX];
-            commands[0] = Some(Input {
-                seq: v.players[0].ack + 1,
-                action: Action::New,
-                ..Default::default()
-            });
-            world.step(commands);
-            assert_eq!(
-                world.map().seed,
-                Expedition::new(wire::stream(seed, 99)).map().seed
-            );
-            let next = world.view();
-            assert_eq!((next.run, next.tick, next.clock), (1, 0, 0));
-            assert!(next.players[0].online && next.players[0].trophy);
-            assert!(!next.won && !next.latched && next.holder.is_none());
-        }
     }
 }
 
@@ -86,35 +69,27 @@ fn difficult_seeds_keep_the_requested_layout() {
 fn layout_sweep() {
     let rules = domain::Rules::load();
     let mut seen = std::collections::BTreeSet::new();
-    let mut retries = vec![];
-    let mut fallbacks = vec![];
     for seed in 0..1024 {
         let m = domain::layout(seed, rules);
         if !seen.insert([m.bend, m.side, m.width, m.plate.z].map(f32::to_bits)) {
             continue;
         }
-        // Generation itself performs the full solo walk for each attempted layout.
-        let accepted = Expedition::new(seed).map().seed;
-        if accepted == seed {
-            continue;
+        let mut world = Expedition::new(seed);
+        world.join(0);
+        let mut walk = Walk::route(world.map(), false);
+        for _ in 0..9000 {
+            let input = walk.next(world.view(), 0);
+            world.step([Some(input), None, None, None]);
+            if walk.done() {
+                break;
+            }
         }
-        if accepted == 7 {
-            fallbacks.push(seed);
-        } else {
-            assert_eq!(accepted, wire::stream(seed, 48), "seed {seed}");
-            retries.push(seed);
-        }
+        assert!(
+            walk.done() && world.view().seal && !world.view().won,
+            "northern passage seed {seed}"
+        );
     }
-    println!(
-        "{} layouts, retry successes {retries:?}, fallbacks {fallbacks:?}",
-        seen.len()
-    );
     assert_eq!(seen.len(), 6 * 2 * 4 * 3);
-    // Guard against losing layout variety if a new pack disrupts the route.
-    assert!(
-        retries.len() + fallbacks.len() <= 20 && fallbacks.len() <= 3,
-        "retries {retries:?}, fallbacks {fallbacks:?}"
-    );
 }
 
 #[test]

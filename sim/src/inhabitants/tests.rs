@@ -74,11 +74,11 @@ fn simultaneous_pickups_grant_one_apple_and_replayed_inputs_cannot_retake_it() {
 }
 
 #[test]
-fn competing_for_the_seal_rewards_the_party_only_once() {
+fn the_seal_is_optional_and_never_counts_as_an_escape() {
     let mut game = Expedition::new(7);
     let prize = game.map.prize;
     compete(&mut game, prize);
-    assert!(game.view.won && game.view.players[..2].iter().all(|pl| pl.trophy));
+    assert!(game.view.seal && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy));
     game.join(2);
     act(&mut game, 1, Action::Use);
     assert!(!game.view.players[2].trophy);

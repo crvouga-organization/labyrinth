@@ -9,8 +9,10 @@
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var clouds: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var sky_filter: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> weather: vec4<f32>;
+#ifdef MAY_DISCARD
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var leafage: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var leaf_filter: sampler;
+#endif
 
 fn pigment(p: vec2<f32>) -> f32 {
     var f = fract(vec3(p.xyx) * vec3(0.11369, 0.13787, 0.09987));
@@ -35,6 +37,9 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let leaf = v.color.a < 0.99999;
     var surface = pbr_input_from_standard_material(opaque, front || leaf);
     let world = v.world_position.xyz;
+#ifdef MAY_DISCARD
+    // Compile out discard entirely for opaque ground, walls and actors.
+    // This lets the GPU finish their depth tests before shading the trees.
     if v.color.a < 0. {
         let fringe = step(1.5, -v.color.a);
         let bend = -v.color.a - 1. - fringe;
@@ -60,6 +65,7 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
         let pigment_leaf = vec3(0.19, 0.29, 0.55) + fold * vec3(1.63, 1.45, 0.91);
         surface.material.base_color = vec4(surface.material.base_color.rgb * pigment_leaf, 1.);
     }
+#endif
     let q = vec2(world.x + world.z * 0.65, world.y + world.z * 0.74);
     let base = wash(q * 2.3);
     let grain = wash((q + 0.018 * base) * vec2(6., 34.));

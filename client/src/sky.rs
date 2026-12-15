@@ -66,7 +66,7 @@ fn backdrop(
         front: front(0.),
         clouds: clouds.0.clone(),
     };
-    let shell = Mesh::from(Cuboid::from_size(Vec3::splat(1110.)))
+    let shell = Mesh::from(Cuboid::from_size(Vec3::splat(4100.)))
         .with_inverted_winding()
         .expect("indexed sky faces");
     commands.spawn((Mesh3d(meshes.add(shell)), MeshMaterial3d(skies.add(sky))));

@@ -4,6 +4,57 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     if matches!(view, "quiet" | "call") {
         return witness::room(seed, view == "call", night);
     }
+    if matches!(view, "farm" | "forest" | "pond" | "plain") {
+        let site = wire::haven::site(seed);
+        let (origin, target) = match view {
+            "farm" => (
+                site.farm + p(0., -8.),
+                site.farm + p(0.5 * site.farm.x.signum(), 0.),
+            ),
+            "pond" => (site.pond + p(0., -site.radius - 2.), site.pond),
+            "forest" => {
+                // Aim down the longest clear view from a walkable forest
+                // floor. Keep the exact same stands as ordinary play.
+                let center = site.forest;
+                let (x, z) = wire::region::key(center);
+                let trunks: Vec<_> = (-1..=1)
+                    .flat_map(|i| {
+                        (-1..=1).flat_map(move |j| wire::region::trees(seed, (x + i, z + j)))
+                    })
+                    .collect();
+                let mut best = 0.;
+                let mut pose = (center, center + p(0., 1.));
+                for i in -3..=3 {
+                    for j in -3..=3 {
+                        let q = center + p(i as f32 * 2., j as f32 * 2.);
+                        for heading in 0..16 {
+                            let delta = forward(heading as f32 * std::f32::consts::TAU / 16.);
+                            let width = trunks
+                                .iter()
+                                .map(|t| {
+                                    let u = (t.pos - q).dot(delta).clamp(0., 14.);
+                                    (q + delta * u).dist(t.pos) - t.radius()
+                                })
+                                .fold(12., f32::min);
+                            if width > best {
+                                best = width;
+                                pose = (q, q + delta * 14.);
+                            }
+                        }
+                    }
+                }
+                pose
+            }
+            _ => (site.plain, site.forest),
+        };
+        let clock = if night { NIGHT + 120 } else { 1200 };
+        let game = Expedition::fixture_at(seed, clock, origin, (target - origin).yaw());
+        println!(
+            "{}",
+            json!({"pose":view,"seed":seed,"position":origin,"yaw":(target-origin).yaw(),"tick":clock})
+        );
+        return Ok(server::Room::fixture(game));
+    }
     let mut game = Expedition::new(seed);
     game.join(0);
     let mut walk = if matches!(view, "oak" | "overlook" | "valley") {
@@ -17,7 +68,7 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
         let v = game.view();
         let player = v.players[0].body;
         let arrived = match view {
-            "entry" | "overview" => true,
+            "entry" | "overview" | "basin" => true,
             "road"=>player.pos.z>=-276.,
             "valley"=>player.pos.z >= -246.2 && forward(player.yaw).x>0.845,
             "oak"=>player.pos.x>41.84 && v.players[0].pitch>0.44,
@@ -71,4 +122,37 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
         game.step([Some(input), None, None, None]);
     }
     Err(format!("unreachable pose, repeat cargo xtask still {seed} {view}").into())
+}
+
+pub(super) fn last_turn(seed: u64) -> Result<()> {
+    // Keep the last two samples of a complete, normal expedition.
+    // Restore the older one so a reviewer can see the final approach
+    // without waiting through a full recording on every iteration.
+    let mut game = Expedition::new(seed);
+    game.join(0);
+    let mut walk = scenario::Walk::escape(game.map()).ok_or("no reachable opening")?;
+    let mut samples = std::collections::VecDeque::new();
+    for tick in 0..DAY {
+        if game.view().won {
+            break;
+        }
+        if tick % (12 * HZ) == 0 {
+            if samples.len() == 2 {
+                samples.pop_front();
+            }
+            samples.push_back((game.checkpoint(), walk.index));
+        }
+        let input = walk.next(game.view(), 0);
+        game.step([Some(input), None, None, None]);
+    }
+    if !game.view().won {
+        return Err("full escape failed before capture".into());
+    }
+    let (bytes, index) = samples.pop_front().ok_or("no progress")?;
+    let mut resumed = Expedition::restore(&bytes)?;
+    resumed.leave(0);
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    println!("{} {index} {}", listener.local_addr()?, resumed.view().tick);
+    server::serve(listener, server::Room::fixture(resumed), None)?;
+    Ok(())
 }

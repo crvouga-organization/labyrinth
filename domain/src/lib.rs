@@ -237,7 +237,9 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         rect(-14., l, z0, z1, top);
         rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
     }
-    rect(-14., 14., 54., 56., 4.1);
+    // The sluice now leads on to the northern galleries.
+    rect(-14., -2.5, 54., 56., 4.1);
+    rect(2.5, 14., 54., 56., 4.1);
     // Horizontal footprints of the visible masses in the outer wall.
     // The flanks, alleys between slabs and the rear face remain accessible.
     for dir in [-1., 1.] {

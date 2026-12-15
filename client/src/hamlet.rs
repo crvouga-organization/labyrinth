@@ -945,7 +945,7 @@ fn verge(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
             }
             continue;
         }
-        let wet = wire::country::moisture(m.seed, x, z);
+        let (wet, _) = super::wild::growth(m.seed, x, z);
         let growth = (0.3 + wet * 0.64 + wave * 0.37).clamp(0.08, 1.);
         let length = growth * d.between(0.23, 0.85) * (edge - 0.55).min(1.) * (0.54 + 0.46 * t);
         let length = length.min((gap - 0.155) * 0.81);

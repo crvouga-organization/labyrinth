@@ -41,7 +41,7 @@ section { margin: auto 0; width: min(100%, 35rem) }
 }
 h1 {
   font: normal clamp(3.2rem, min(10vw, 13dvh), 7.6rem)/1.12 Georgia, serif;
-  margin: .07em 0 .33em -.035em;
+  margin: .07em 0 .1em -.035em;
   letter-spacing: -.045em;
 }
 fieldset, p { width: min(100%, 28rem) }
@@ -63,11 +63,13 @@ button { font-weight: 650; color: var(--ink); background: var(--gold); cursor: p
 button { white-space: nowrap }
 #create button { display: flex; align-items: center; gap: 1rem }
 .secondary { background: #102e39e6; border-color: #ffe3a27d; color: var(--linen) }
-span { font-size: 1.45em; line-height: 1 }
+#create button span { font-size: 1.45em; line-height: 1 }
 button:hover { background: var(--linen); color: var(--ink) }
 button:disabled { cursor: wait; opacity: .68 }
 :focus-visible { outline: 2px solid var(--linen); outline-offset: 4px }
 p { color: #e8e6d8; font-size: .92rem }
+.premise { margin: 0 0 1.4rem; font: 1.17rem/1.45 Georgia, serif; color: var(--linen) }
+.premise em { color: var(--gold) }
 h2 { margin: 0; font: normal 1.45rem Georgia, serif; color: var(--linen) }
 ul { max-height: min(22dvh, 12rem); overflow: auto; margin-top: .5rem }
 li { display: flex; align-items: center; border-top: 1px solid #ffefbf38; padding-block: .37rem }
@@ -91,9 +93,9 @@ dialog .line { justify-content: end }
 }
 #resume .line { justify-content: center; flex-wrap: wrap; margin-bottom: 1rem }
 #resume button { pointer-events: auto; padding-inline: 1.4rem }
-.keys { font-size: .9rem; line-height: 2 }
-b { color: var(--gold); margin: 0 .22rem 0 .95rem }
-b:first-child { margin-left: 0 }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1rem; font-size: .9rem; line-height: 2 }
+.keys span { white-space: nowrap }
+.keys b { color: var(--gold); margin-right: .22rem }
 @media (max-width: 45rem) {
   main {
     background: linear-gradient(#081f2840, #081e27e8 45%, #081e27ed),

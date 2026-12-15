@@ -20,6 +20,7 @@ fn vertex(v: Vertex) -> VertexOutput {
         let advect = pos.x * 0.78 - 3.2 * world_seconds + 0.38 * pos.z;
         let gust = sin(advect + 0.9 * sin(pos.z * 0.52 + world_seconds * 0.71));
         let flutter = sin(advect * 2.65 + pos.z * 3.81 + pos.x * 0.63);
+#ifdef MAY_DISCARD
         if (v.color.a < 0.) {
             // The bough takes the broad gust. Tips turn and shiver around it.
             let fringe = step(1., -v.color.a);
@@ -31,7 +32,9 @@ fn vertex(v: Vertex) -> VertexOutput {
             normal = normalize(normal + vec3(bend, turn, -0.36 * turn));
             // Interpolate the exact displacement so ink stays on each leaf.
             out.color.a = -1. - fringe - bend;
-        } else {
+        } else
+#endif
+        {
             let sway = (1. - v.color.a) * (0.10 + 0.135 * gust + 0.033 * flutter);
             pos.x += sway;
             pos.y -= 1.48 * sway * sway;

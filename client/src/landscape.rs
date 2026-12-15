@@ -99,6 +99,20 @@ pub fn terrain(m: &Layout) -> Paint {
             &m.blocks,
         );
     }
+    for _ in 0..65 {
+        let x = d.between(-9., 9.);
+        let z = d.between(26., 53.);
+        if distance(x, z) > 2.25 && open(x, z) {
+            flower(&mut b, &mut d, ground(x, z))
+        }
+    }
+    b
+}
+
+// Keep the masked canopy out of the opaque ground pass. The per-tree
+// streams are independent of the flower and stone placement above.
+pub(super) fn trees(m: &Layout) -> Paint {
+    let mut b = Paint::default();
     for (i, (x, y, z, s)) in [
         // Shade the kitchen plot from its western corner, clear of the stall.
         (-6.68, 0., -56.48, 0.89),
@@ -133,13 +147,6 @@ pub fn terrain(m: &Layout) -> Paint {
             v(x, if z < 8. { wire::ground(x, z) } else { y }, z),
             s,
         );
-    }
-    for _ in 0..65 {
-        let x = d.between(-9., 9.);
-        let z = d.between(26., 53.);
-        if distance(x, z) > 2.25 && open(x, z) {
-            flower(&mut b, &mut d, ground(x, z))
-        }
     }
     b
 }

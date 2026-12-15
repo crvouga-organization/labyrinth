@@ -138,7 +138,7 @@ pub(super) fn animate(
     mut parts: Query<(&Local, &mut Transform, &mut Visibility)>,
 ) {
     for (i, actor) in actors.iter_mut().enumerate() {
-        actor.update(i, &game.residents[i], time.delta_secs());
+        actor.update(i, &game.residents[i], time.delta_secs(), game.map.seed);
         actor.observe(i, &game, time.delta_secs());
     }
     let seconds = game.view.tick as f32 / HZ as f32;

@@ -1,8 +1,14 @@
 # Labyrinth · The Saffron Mill
 
-A small first-person expedition for one to four players. The native Bevy client
-joins a headless 30 Hz Rapier authority. Artwork and sound are made from source.
-No editor, external assets or hosted account are required.
+**Find a way out.**
+
+You wake up in the Haven. Generations have farmed this valley, worked its
+mill and raised families beneath the walls. Each morning the gates open on
+an ancient labyrinth. Each evening they close. No one knows a way out.
+
+This checkout is a local development study for one to four players.
+The native and WebGPU Bevy clients share a 30 Hz Rapier authority.
+The public build follows main and can differ from this checkout.
 
 Open [Labyrinth](https://labyrinth.chrisvouga.dev/) in a desktop browser with
 WebGPU. Choose **Create room** or open a friend's private invitation and
@@ -26,7 +32,7 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | Control | Use |
 |---|---|
 | Mouse, WASD | Look and walk |
-| E | Pick up, grip, release, rescue, secure a latch or take a prize |
+| E | Pick up, grip, release, rescue, secure a latch or take the sun seal |
 | 1 to 4, Q | Choose a slot and set down its contents |
 | F | Call out within earshot of workers or animals |
 | R | Recover a lost barrel near its original spot |
@@ -34,18 +40,9 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | N | Begin another expedition after a win or wipe |
 | F12, Escape | Save a first-person screenshot, leave |
 
-From the high doorstep, walk downhill past the market and covered well.
-Cross the brook beside the working wheel. Follow the ruts over the meadow
-to the great wall or leave the track to explore the groves, eastern oak and
-outer wall. The threshold lies 365 m north of the doorstep. Once inside climb the two bends into the abandoned waterworks.
-The barrel follows your grip while you move. Leave it inside the brass ring.
-Cross and work the latch on the right. Take the small brass sun beyond
-the gate. Back in the village, look for it on the plinth above the bridge.
-
-For a different outcome, take the red apple just inside the yard, stand a
-pace short of the plate and face its centre. Set the apple down with Q and
-step clear. Watch the rope while the animal investigates. Have someone call
-out before securing the gate. Try the same thing after latching it.
+Explore at your own pace. Learn the landmarks, notice what the residents
+do and listen for the gates. You can come back another day. Opening a
+mechanism or finding a keepsake does not end the expedition.
 
 ### Iterating
 
@@ -61,11 +58,13 @@ out before securing the gate. Try the same thing after latching it.
   Changes to mass, collision bounds or layout require a fresh seed. Adding
   or deleting a pack rebuilds the generated index. Imported models and
   art made in Rust rebuild and restart. Re-bake changed artwork first.
-  Version 5 reads versions 1 through 4. Moving to the distant village
-  rebuilds static collision and resets resident routines and velocity. Earlier
-  v4 saves acquire missing flock and work state. Inventory, animal
-  deaths, progress and return tickets persist. For the new doorstep use a
-  fresh seed. Old traces must be regenerated.
+
+Version 7 reads the earlier save formats and rebuilds collision for the
+enclosing maze and its six moving gates. It preserves earlier trophies as
+history and carries forward the grain from version 6. Completing
+the old seal challenge never awards an escape in the new world. Old input
+traces must be regenerated.
+
 - `cargo xtask play 7` runs once without the development watcher.
   `cargo xtask four 7` launches four independent windows sharing that room.
   Loopback play needs no account. For the [hosted room](net/README.md), run
@@ -94,7 +93,7 @@ See [the next three worktree briefs](docs/tasks.md).
 
 Run `python3 tools/content.py check` to verify [compiled releases](docs/content.md).
 The [catchment generator](wire/generators/basin/README.md) makes shared
-terrain and soil data for seeds 7, 118 and 241. Walk toward the oak in the
+terrain and soil data for all 32 compiled layouts. Walk toward the oak in the
 low part of the crossing and listen as footfalls change with the ground.
 Run `cargo test --locked --workspace --exclude client --exclude houses` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`
@@ -104,7 +103,9 @@ for one pack, `cargo xtask packs` for all definitions, and
 `cargo xtask sim 7 fruit` records ordered inputs and full checkpoint digests
 under .local/7.json. `cargo xtask replay 7` replays them through a mid-walk
 restore and stops at the first mismatch. Omit fruit for the solo barrel route.
-Run `cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
+Run `cargo test --locked -p sim --test escape -- --ignored --nocapture` to
+walk all 32 compiled labyrinths through physical exits. Run
+`cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
 to certify one case from each of the 144 puzzle layout classes. To drive a real server with
 four synthetic socket clients, run `cargo build --locked -p server` then
 `cargo run --locked -p server --example probe`.

@@ -17,6 +17,38 @@ resolution. For a new milestone reserve two fresh seeds before editing. Mark hum
 local loopback and hosted sessions separately. A still or frame comparison
 cannot sign off motion, sound or comfort.
 
+## The Haven and escape
+
+The player knows only **Find a way out.** Review a first attempt without
+directions, markers or the developer survey. Can the player recognize home,
+read the motion of a gate and find a familiar place again the next day?
+Watch one person go about their work, change one condition and come back.
+Look for reasons to stay and for different attitudes to leaving. Call out
+repeated animations and places where a sound has no visible cause.
+
+Compare the developer surveys at the same scale after free play. Verify
+substantial connected habitat, offset, five uneven regions and different
+conditions at the outer wall. A shallow shortcut can be useful. Keep the
+outer openings beyond the first two regions without requiring a sequence
+of visits. Test an outward bearing, an unanticipated detour, a late join
+and a checkpoint during motion. Check escape under
+real input and collision for every page. A solver certifies feasibility
+only. It does not certify navigability, pleasure or ambition.
+
+- Run `python3 tools/studio.py basin 7` for an overview. Change the pose
+  to `forest`, `pond`, `plain` or `farm` for player height.
+- Run `python3 tools/studio.py film 7 farm` to stand still beside the crop.
+  Pre-roll advances an ordinary quiet room by 238 seconds. A different
+  survey, demand or disturbance can leave the field empty.
+- Replace `farm` with `inner`, `outer` or `dawn` for real gate motion from
+  a known starting time and location. Use `escape` for a full synthetic
+  walk, or `last-turn` for its end. The latter verifies the whole walk
+  first, then restores a checkpoint 12–24 seconds before the crossing.
+  Disclose cuts, pre-roll and silent or missing portions. Keep routes,
+  locations of openings and comparisons out of player-facing material.
+- Set `LAB_FRAME_COST=1` during a native run to record CPU and GPU spans.
+  They overlap. Do not add them or equate one pass with total frame time.
+
 ## Local capture on Linux
 
 Use a private Weston compositor with GL and XWayland, plus FFmpeg with X11
@@ -28,6 +60,13 @@ opens its own private display. It captures the player view and the generated
 stereo mix to .local/review, with a log and JSON metadata. Inspect the actual
 walk at speed. Confirm that the clip includes the moment claimed. Keep a
 separate run without recording for frame-time comparisons.
+
+For short capture jobs run `LAB_SECONDS=270 python3 tools/studio.py film 7 watch`
+and `LAB_WATCH_FROM=250 python3 tools/studio.py film 7 watch`. The second
+command checks 306 seconds of stillness with normal inputs, then restores
+the checkpoint at 250 seconds. The new client has fresh camera settling,
+a new audio engine and a separate recording clock. Keep the overlap for
+comparison. Label any splice and report the two sets of timings separately.
 
 Use seeds 7, 118 and 241 for the comparison sheet. Review the sloping market,
 bridge, open field, crest, first turn, scale and return. Compare lit
@@ -87,6 +126,6 @@ separately from the uninterrupted walk. Keep the impact of recording visible.
 4. Run `python3 tools/studio.py sheet`. Inspect ordinary corridors with the
    two unfamiliar seeds. Mark issues that repeat across seeds for a recipe fix.
    Ask a fresh player, when available, to find a landmark, deduce the gate
-   and return after dusk without coaching. Document confusion directly.
+   and find shelter before the closing without coaching. Document confusion directly.
    Measure on the intended Mac and test four actual voices before sign-off.
    An automated walk cannot satisfy those human checks.

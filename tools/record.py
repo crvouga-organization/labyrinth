@@ -53,22 +53,34 @@ def display(stem):
 
 
 def record(seed, light):
-    if light not in {"day","home","night","dusk","watch","interrupt"}:
-        raise SystemExit("Use day, home, dusk, watch, interrupt or night")
+    if light not in {"day","home","night","dusk","watch","interrupt","inner","outer","dawn","escape","farm","last-turn"}:
+        raise SystemExit("Use day, home, dusk, watch, interrupt, night, farm, inner, outer, dawn escape or last-turn")
     watch = light in {"watch","interrupt"}
-    length = {"watch":316, "interrupt":76, "day":306, "home":306}.get(light,272)
-    seconds = int(os.getenv("LAB_SECONDS",str(length)))
+    length = {"last-turn":36,"farm":33,"inner":17,"outer":17,"dawn":17,"escape":750,"watch":316, "interrupt":76, "day":306, "home":306}.get(light,272)
+    start = int(os.getenv("LAB_WATCH_FROM", "0")) if light == "watch" else 0
+    if start and not 10 <= start <= length - 6:
+        raise SystemExit("Use LAB_WATCH_FROM=10..310 for a partial market recording")
+    seconds = int(os.getenv("LAB_SECONDS",str(length - start)))
     if seconds < 6:
         raise SystemExit("Set LAB_SECONDS to at least six seconds")
-    stem = OUT / f"walk-{seed}-{light}"
+    stem = OUT / (f"walk-{seed}-{light}" + (f"-from-{start}" if start else ""))
     for suffix in [".mp4", ".log", ".json"]:
         keep_previous(stem.with_suffix(suffix))
     source = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(sp.check_output(["git","status","--porcelain"]))
     with display(stem) as (env, spawn, log, work):
-        server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), "day" if watch else light],
-                       stdout=sp.PIPE)
-        addr = server.stdout.readline().strip().decode()
+        if start:
+            server = spawn(["target/debug/tools", "watch-from", str(seed), str(start)], stdout=sp.PIPE)
+            addr = server.stdout.readline().strip().decode()
+        elif light == "last-turn":
+            server = spawn(["target/debug/tools","last-turn",str(seed)], stdout=sp.PIPE)
+            addr, step, tick = server.stdout.readline().decode().split()
+            env["LAB_REVIEW_STEP"] = step
+            print(f"Resuming the final approach at tick {tick}, walk step {step}", flush=True)
+        else:
+            server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), "day" if watch else light],
+                           stdout=sp.PIPE)
+            addr = server.stdout.readline().strip().decode()
         assert addr.startswith("127.0.0.1:")
         raw = str(work / "sound.pcm")
         env["LAB_AUDIO"] = raw
@@ -78,7 +90,11 @@ def record(seed, light):
                          "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        if watch:
+        if start or light in {"inner","outer","dawn","farm"}:
+            mode="walk-sill-film"
+        elif light in {"escape","last-turn"}:
+            mode="walk-escape-film"
+        elif watch:
             mode = "walk-watch-film" + ("-call" if light=="interrupt" else "")
         elif light in {"day","home"}:
             mode = "walk-fruit-friend-ramble-film"
@@ -111,14 +127,25 @@ def record(seed, light):
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),
                 "client":result}
         stills = re.findall(r"walk tick=(\d+) x=(\S+) z=(\S+) y=(\S+) yaw=(\S+)",frames)
-        if watch and stills:
+        if light=="last-turn":
+            meta.update(resume_tick=int(tick), resume_step=int(step))
+        if start:
+            meta["resume_tick"] = start * 30
+        if watch:
+            if not stills:
+                raise RuntimeError(f"Missing player samples. Inspect {log.name}")
             last = stills[-1][1:]
-            changed = max((int(r[0]) for r in stills if r[1:]!=last),default=0)
-            meta["stationary_seconds"] = round((int(stills[-1][0])-changed)/30-1,2)
-            if seconds >= length and meta["stationary_seconds"] < (300 if light=="watch" else 60):
+            changed = max((int(r[0]) for r in stills if r[1:] != last), default=start * 30)
+            meta["stationary_seconds"] = round((int(stills[-1][0]) - changed) / 30 - 1, 2)
+            minimum = 300 if light == "watch" else 60
+            if start:
+                minimum = length - start - 4
+            if seconds >= length - start and meta["stationary_seconds"] < minimum:
                 raise RuntimeError(f"Watch was too short. Inspect {log.name}")
+        if light in {"escape","last-turn"} and seconds >= length and "won=true" not in result:
+            raise RuntimeError(f"Exit not reached. Inspect {log.name}")
         if light=="home" and seconds >= length:
-            if not stills or "won=true" not in result or float(stills[-1][2]) > -356:
+            if not stills or "seal=true" not in result or float(stills[-1][2]) > -356:
                 raise RuntimeError(f"Walk did not reach home. Inspect {log.name}")
         level = sp.run(["ffmpeg", "-nostdin", "-i", str(stem.with_suffix(".mp4")),
                         "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],

@@ -41,7 +41,7 @@ fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]
         commands.push((input, w.hash()));
     }
     if !walk.done()
-        || !w.view().won
+        || !w.view().seal
         || !w.view().latched
         || w.view().players[0].body.pos.dist(wire::START) > 0.24
     {
@@ -93,6 +93,8 @@ fn main() -> Result<()> {
     let command = args.next().unwrap_or_default();
     let arg = args.next().unwrap_or_else(|| "7".into());
     match command.as_str() {
+        "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
+        "last-turn" => still::last_turn(arg.parse()?)?,
         "sim" => {
             let (fruit, variant) = route(args)?;
             let t = trace(arg.parse()?, fruit, variant, domain::PACKS)?;
@@ -127,7 +129,7 @@ fn main() -> Result<()> {
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
                 "still" if matches!(pose.as_str(),"quiet"|"call") => "photo-witness".into(),
-                "still" if pose == "overview" => "photo-overview".into(),
+                "still" if matches!(pose.as_str(),"overview"|"basin") => format!("photo-{pose}"),
                 "preview" if selected.is_some() => String::new(),
                 "preview" | "still" => "photo".into(),
                 _ => String::new(),

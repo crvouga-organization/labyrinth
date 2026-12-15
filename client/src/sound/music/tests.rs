@@ -65,13 +65,8 @@ fn the_field_and_forest_keep_their_place_when_pacing() {
 }
 
 #[test]
-fn the_flanks_darken_the_score_without_marking_a_visit() {
-    let mut map = Layout::default();
-    map.blocks.push(wire::Block {
-        center: p(115., 49.),
-        half: p(35., 7.),
-        top: 42.,
-    });
+fn all_four_approaches_darkly_announce_the_maze_before_entry() {
+    let map = Layout::default();
     let mut score = Score::default();
     let v = View::default();
     score.follow(Surroundings::at(&map, wire::START), &v, &v, true);
@@ -81,16 +76,22 @@ fn the_flanks_darken_the_score_without_marking_a_visit() {
         p(26., wire::START.z),
         p(0., region::MILL_START - 12.),
         wire::country::OAK,
-        p(280., 22.),
-        p(0., 200.),
+        p(220., -200.),
+        p(0., -555.),
     ] {
         score.follow(Surroundings::at(&map, pos), &v, &v, false);
         assert!(score.place == Place::Field && score.target < 0.25);
     }
-    for pos in [p(151., 48.), p(115., 57.), p(0., 7.)] {
+    for gate in wire::valley::PORTALS {
+        let pos = gate.center - gate.outward * 4.;
         score.follow(Surroundings::at(&map, pos), &v, &v, false);
         assert!(score.place == Place::Field && score.target > 0.95);
         assert!(!score.entered && score.answer.is_empty());
+        let beyond = gate.center + gate.outward * 4.;
+        let mut crossing = Score::default();
+        crossing.follow(Surroundings::at(&map, beyond), &v, &v, false);
+        assert!(crossing.place == Place::Forest && crossing.entered);
+        assert_eq!(crossing.answer.len(), THRESHOLD.len());
     }
 }
 
@@ -125,12 +126,35 @@ fn the_lift_and_treasure_have_separate_one_shots() {
     score.follow(road(32.), &v, &prev, false);
     assert!(score.answer.is_empty());
     let prev = v.clone();
-    v.won = true;
+    v.seal = true;
     score.follow(road(46.), &v, &prev, false);
     assert_eq!(score.answer.len(), TREASURE.len());
     play(&mut score, 7 * HZ);
     score.follow(road(46.), &v, &v, false);
     assert!(score.answer.is_empty());
+}
+
+#[test]
+fn only_escaping_resolves_the_theme_and_only_beyond_the_outer_wall() {
+    let seal = View {
+        seal: true,
+        ..View::default()
+    };
+    let escaped = View {
+        won: true,
+        ..seal.clone()
+    };
+    let mut score = Score::default();
+    let far = road(1000.);
+    score.follow(road(210.), &seal, &seal, true);
+    assert!(score.place == Place::Forest);
+    score.follow(road(210.), &escaped, &seal, false);
+    assert!(score.answer.is_empty());
+    score.follow(far, &escaped, &seal, false);
+    assert!(score.place == Place::Field);
+    assert_eq!(score.answer.len(), ESCAPE.len());
+    score.follow(far, &escaped, &escaped, false);
+    assert_eq!(score.answer.len(), ESCAPE.len());
 }
 
 #[test]

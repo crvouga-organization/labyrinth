@@ -1,7 +1,7 @@
 //! Infinite 32 m squares, sampled the same way by visibility and collision.
 //! The two small authored sites keep a finer mesh. Their outside edges
 //! lie exactly on the coarse two-metre grid.
-use crate::{COUNTRY, P, country, p, stream, terrain};
+use crate::{COUNTRY, P, country, p, terrain};
 pub type Tile = (i32, i32);
 pub const SIZE: f32 = 32.;
 pub const STEP: f32 = 2.;
@@ -34,7 +34,17 @@ pub fn height(seed: u64, x: f32, z: f32) -> f32 {
     }
 }
 pub fn sample(seed: u64, x: f32, z: f32) -> f32 {
-    crate::basin::height(seed, x, z).unwrap_or_else(|| source_sample(seed, x, z))
+    let page = seed % crate::valley::PAGES as u64;
+    let h = crate::basin::height(seed, x, z).unwrap_or_else(|| source_sample(page, x, z));
+    // The three new portals rest on level stone. Blend the cut into the
+    // hillside before either renderer or collision triangulates this tile.
+    if x.abs() < 200. && z > -450. && z < 100. {
+        return h;
+    }
+    let h = crate::haven::site(seed).ground(p(x, z), h);
+    let d = crate::valley::passage_distance(seed, p(x, z));
+    let t = ((d - 5.) / 42.).clamp(0., 1.);
+    h * t * t * (3. - 2. * t)
 }
 
 /// Offline survey input. Never use the derived grid to generate itself.
@@ -72,48 +82,4 @@ impl Tree {
     }
 }
 /// Keep a shared set of trunk positions even when canopies simplify.
-pub fn trees(seed: u64, cell: Tile) -> Vec<Tree> {
-    let mut list = Vec::new();
-    if key(country::OAK) == cell {
-        list.push(Tree {
-            pos: country::OAK,
-            height: 19.,
-            seed: stream(seed, 2711),
-        });
-    }
-    let q = corner(cell);
-    let hash = stream(stream(seed, cell.0 as u64), cell.1 as u64);
-    let unit = |a: u64| (a >> 40) as f32 / (1u32 << 24) as f32;
-    for i in 0..24 {
-        let id = stream(hash, i + 100);
-        let x = q.x + 0.55 + unit(id) * 30.9;
-        let z = q.z + 0.55 + unit(stream(id, 11)) * 30.9;
-        let pos = p(x, z);
-        let road = country::trail(z);
-        if site(x, z)
-            || (x.abs() < 155. && (-1. ..78.).contains(&z))
-            || (x - road).abs() < 4.3 && (-329. ..10.).contains(&z)
-            || pos.dist(country::OAK) < 13.
-            || (z + 218.).abs() < 3.8 && x > -20. && x < 50.
-        {
-            continue;
-        }
-        let lush = country::moisture(seed, x, z);
-        let density = (lush * 1.3 - 0.48).clamp(0.024, 0.65);
-        if unit(stream(id, 14)) > density {
-            continue;
-        }
-        let h = sample(seed, x, z);
-        let grade =
-            ((h - sample(seed, x + 2., z)).abs() + (h - sample(seed, x, z + 2.)).abs()) * 0.5;
-        if grade > 0.67 || list.iter().any(|t| t.pos.dist(pos) < 4.3) {
-            continue;
-        }
-        list.push(Tree {
-            pos,
-            height: 4.7 + 3.25 * lush + 3.5 * unit(stream(id, 21)),
-            seed: id,
-        });
-    }
-    list
-}
+pub use crate::grove::trees;

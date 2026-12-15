@@ -83,7 +83,7 @@ native clients. See [deployment access](deployment.md) for the hosted authority.
 ## Shared ground
 
 The [catchment workshop](../wire/generators/basin/README.md) compiles a
-384 × 544 metre region for each of seeds 7, 118 and 241. A 32 metre halo
+384 × 544 metre region for each of 32 survey pages. A 32 metre halo
 contributes runoff at the boundary. `wire::basin::sample` supplies moisture
 and contributing area to the ground surface, blades and footstep mixer.
 Only moisture and runoff are interpolated continuously. Collision uses the
@@ -97,12 +97,23 @@ turn aside toward the oak, and compare with the dry exposed crest. Inspect
 the transition back into the fine meadow mesh in both directions. Keep
 music, time of day and walking speed fixed when comparing steps.
 
+## One survey, several consumers
+
+A persistent room keeps its seed. The seed selects one of 32 compiled
+physical pages by remainder. Each page combines [the enclosing labyrinth](../wire/generators/valley/README.md),
+[land use](../wire/generators/haven/README.md), the catchment and
+[the trunk inventory](../wire/generators/grove/README.md). To rebake
+the same sources run `python3 tools/content.py bake`. The grove recipe
+calls the land-use compiler on the same inputs so it can run independently.
+All content review and generation tools stay outside the authority.
+
 ## Remaining migration
 
-The release covers cottage fronts and the surveyed land and soil. The
-district still constructs other static meshes, places plants and certifies
-new layouts in play. Unsurveyed seeds and remote terrain still use the
-original continuous mathematical land model.
-Those are migration targets. Preserve free roaming while moving reusable
-facts into bounded offline tiles. Never quietly cap movement to fit a pack.
+The full survey, fitting of plants to soil, detailed building lots and
+other static meshes still include runtime work. Outside the baked grid
+the terrain uses the original continuous model. The enclosing walls,
+bank relief, ripeness, actual gate clearance and passage conditions feed
+both physics and presentation. Preserve free roaming when baking further
+tiles. Never quietly cap movement to fit a pack.
+
 Retain live decisions, movement, weather, contact and consequences in play.

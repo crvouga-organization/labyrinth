@@ -11,6 +11,8 @@ pub(super) struct Foley {
     previous: Option<Resident>,
     step: Hit,
     work: Hit,
+    thresh: Hit,
+    remaining: Option<u16>,
     voice: Hit,
     pulse: f32,
     startled: bool,
@@ -19,6 +21,19 @@ pub(super) struct Foley {
 }
 
 impl Foley {
+    pub(super) fn gather(&mut self, crop: u16, pan: Stereo) {
+        // A new sheaf tears free as the harvest crosses a bundle boundary.
+        // Hearing the first packet of a visit cannot trigger a contact.
+        let bundle = wire::DAY as u16 / 5;
+        if self
+            .remaining
+            .replace(crop)
+            .is_some_and(|prev| crop.div_ceil(bundle) < prev.div_ceil(bundle))
+        {
+            self.thresh.strike();
+        }
+        self.thresh.pan.target = pan;
+    }
     pub(super) fn observe(&mut self, npc: &Resident, pan: Stereo) {
         // Reset on leaving earshot. Rejoining an action midway must not
         // replay its onset. The server continues the job independently.
@@ -67,6 +82,12 @@ impl Foley {
                 0.
             };
             heel + scuff + buckle
+        });
+        self.thresh.play(out, 0.52, |t| {
+            let drag = 0.24 * grit * (-19. * (t - 0.11).abs()).exp();
+            let crack = 0.20 * (wave(t * 1580.) + grit) * (-96. * (t - 0.158).abs()).exp();
+            let settle = (0.23 * low + 0.06 * grit) * (-14. * (t - 0.26).abs()).exp();
+            drag + crack + settle
         });
         self.work.play(out, 0.8, |t| {
             let variation = wave(self.stroke as f32 * 0.38197);
