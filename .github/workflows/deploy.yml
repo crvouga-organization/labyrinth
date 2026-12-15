@@ -59,11 +59,24 @@ jobs:
       - name: Check the deployed client
         run: |
           origin=https://labyrinth.chrisvouga.dev
-          # Cloudflare can inject its challenge script before the closing body tag.
-          curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/" -o "$RUNNER_TEMP/index.html"
-          grep -Fq '<canvas id="game"' "$RUNNER_TEMP/index.html"
-          grep -Fq 'src="./play.js"' "$RUNNER_TEMP/index.html"
-          for file in play.js client.js client.wasm.gz; do
-            curl -fsS --retry 5 --retry-all-errors --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/$file"
-            cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/$file"
+          # An edge can answer 200 with the previous build just after publication.
+          # Retry the complete check, retaining exact comparison for shipped code.
+          check_client() {
+            local file
+            curl -fsS --max-time 30 "$origin/" -o "$RUNNER_TEMP/index.html" || return 1
+            # Cloudflare may inject a challenge script into the HTML.
+            grep -Fq '<canvas id="game"' "$RUNNER_TEMP/index.html" || return 1
+            grep -Fq 'src="./play.js"' "$RUNNER_TEMP/index.html" || return 1
+            grep -Fq 'id="create"' "$RUNNER_TEMP/index.html" || return 1
+            curl -fsS --max-time 30 "$origin/api/rooms" | jq -e '.rooms == []' >/dev/null || return 1
+            for file in play.js client.js client.wasm.gz; do
+              curl -fsS --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/$file" || return 1
+              cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/$file" || return 1
+            done
+          }
+          for delay in 2 4 8 16; do
+            if check_client; then exit 0; fi
+            echo "Waiting ${delay}s for the new client at $origin"
+            sleep "$delay"
           done
+          check_client
