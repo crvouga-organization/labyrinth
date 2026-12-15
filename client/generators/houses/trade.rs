@@ -1,5 +1,5 @@
 //! Household work determines what opens, projects or needs a support.
-//! Stock is part of the static study. It has no independent game state.
+//! The last tenancy determines whether a perishable catch remains on offer.
 use super::kit::Point;
 use super::{
     BRASS, CHAR, CUT, HEMP, House, IRON, OAK, PITCH, Trade, front,
@@ -129,7 +129,7 @@ pub fn shop(b: &mut Mesh, h: House, span: [f32; 2]) {
                     ],
                     [OAK, c, 0x636c61, wash(c, 0.6)],
                     Z,
-                    PLAIN,
+                    CATCH,
                 );
             }
         }
@@ -184,19 +184,19 @@ fn fish(b: &mut Mesh, [x, y, z]: Point, smoked: bool) {
     for s in [-1., 1.] {
         let a = [x + s * 0.069, y + 0.023, z + 0.029];
         let flank = scale(X, s);
-        b.poly([head, a, back], [silver, silver, blue], flank, PLAIN);
-        b.poly([a, tail, back], [silver, blue, blue], flank, PLAIN);
+        b.poly([head, a, back], [silver, silver, blue], flank, CATCH);
+        b.poly([a, tail, back], [silver, blue, blue], flank, CATCH);
         b.poly(
             [head, a, [x, y - 0.017, z]],
             [silver, blue, 0x6e5941],
             flank,
-            PLAIN,
+            CATCH,
         );
         b.poly(
             [a, tail, [x, y - 0.017, z]],
             [silver, blue, 0x6e5941],
             flank,
-            PLAIN,
+            CATCH,
         );
     }
     b.face(
@@ -207,7 +207,7 @@ fn fish(b: &mut Mesh, [x, y, z]: Point, smoked: bool) {
         ],
         blue,
         Y,
-        PLAIN,
+        CATCH,
     );
 }
 

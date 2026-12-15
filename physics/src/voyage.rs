@@ -8,6 +8,7 @@ use wire::harbor::*;
 const BOAT: u128 = 0x534b494646;
 const RELIC: u128 = 0x52454c4943;
 const SOCKET_TAG: u128 = 0x53454154;
+const COFFER: u128 = 0x434f46464552;
 const PIER_TAG: u128 = 0x50494552;
 
 #[cfg(test)]
@@ -45,6 +46,7 @@ pub(super) struct Voyage {
     pub relic: RigidBodyHandle,
     boat: RigidBodyHandle,
     socket: ColliderHandle,
+    lid: RigidBodyHandle,
 }
 impl Voyage {
     pub fn install(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, map: &Layout) -> Self {
@@ -71,17 +73,35 @@ impl Voyage {
             hull,
             bodies,
         );
-        let socket = shapes.insert_with_parent(
-            ColliderBuilder::cylinder(LIP * 0.5, 0.47)
-                .translation(vector![SOCKET.x, LIP * 0.5, SOCKET.z])
-                .user_data(SOCKET_TAG),
+        // The mast and the two rails move with the launch. The middle
+        // passage is open at both ends when either deck meets the boat.
+        shapes.insert_with_parent(
+            ColliderBuilder::cylinder(2.1, MAST_RADIUS).translation(vector![MAST.x, 2.1, MAST.z]),
             hull,
             bodies,
         );
-        // The bank, bed and water remain below the two independent decks.
+        for side in [-1., 1.] {
+            shapes.insert_with_parent(
+                ColliderBuilder::cuboid(0.055, 0.18, HALF.z - 0.25).translation(vector![
+                    side * (HALF.x - 0.055),
+                    0.18,
+                    0.
+                ]),
+                hull,
+                bodies,
+            );
+        }
+        let seat = wire::flagship::cradle(map.seed);
+        let socket = shapes.insert(
+            ColliderBuilder::cylinder(LIP * 0.5, 0.47)
+                .translation(vector![seat.x, DECK + LIP * 0.5, seat.z])
+                .user_data(SOCKET_TAG),
+        );
+        // The bank, bed and water remain below the independent decks.
         // Bridge rails have their own footprints in the map's static solids.
         for (deck, half, tag) in [
             (pier(map.seed), thickness, PIER_TAG),
+            (wire::flagship::deck(map.seed), thickness, 0),
             (terrain::town::bridge(map.seed), 0.12, 0),
         ] {
             shapes.insert(
@@ -90,14 +110,39 @@ impl Voyage {
                     .translation(vector![deck.center.x, deck.top - half, deck.center.z]),
             );
         }
+        let supplier = wire::commerce::site(map.seed);
+        if let Some(trader) = supplier.hull {
+            shapes.insert(
+                ColliderBuilder::cuboid(trader.half.x, 0.56, trader.half.z).translation(vector![
+                    trader.center.x,
+                    trader.top - 0.56,
+                    trader.center.z
+                ]),
+            );
+        }
+        if let Some(table) = supplier.counter() {
+            // The station fits its feet to the seller's floor, including
+            // the merchant's offset and heading on a diagonal frontage.
+            let y = wire::port::floor(map.seed, supplier.point);
+            let half = table.height * 0.5;
+            shapes.insert(
+                ColliderBuilder::cuboid(table.half.x, half, table.half.z)
+                    .rotation(vector![0., supplier.yaw, 0.])
+                    .translation(vector![table.center.x, y + half, table.center.z]),
+            );
+        }
         let prize = map.prize;
+        let lid = coffer(bodies, shapes, map);
         let relic = bodies.insert(
             RigidBodyBuilder::dynamic()
                 .lock_rotations()
                 .ccd_enabled(true)
                 .translation(vector![
                     prize.x,
-                    region::height(map.seed, prize.x, prize.z) + HALF_HEIGHT + 0.015,
+                    region::height(map.seed, prize.x, prize.z)
+                        + wire::voyage::REST
+                        + HALF_HEIGHT
+                        + 0.015,
                     prize.z
                 ])
                 .user_data(RELIC),
@@ -113,9 +158,58 @@ impl Voyage {
         Self {
             relic,
             boat: hull,
+            lid,
             socket,
         }
     }
+}
+
+/// All six boards and the moving hood surround the one dynamic prize.
+/// The hinge is the origin of the rotating body. The paired skirts
+/// keep the talisman inside until the player lifts the lid.
+fn coffer(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, map: &Layout) -> RigidBodyHandle {
+    use wire::voyage::{CHEST_HALF as H, CROWN, REST, RIM, WALL};
+    let at = map.prize;
+    let y = region::height(map.seed, at.x, at.z);
+    let hinge = bodies.insert(
+        RigidBodyBuilder::kinematic_position_based()
+            .translation(vector![at.x, y + RIM, at.z + H.z])
+            .user_data(COFFER),
+    );
+    let d = WALL * 0.5;
+    shapes.insert(
+        ColliderBuilder::cuboid(H.x, REST * 0.5, H.z).translation(vector![
+            at.x,
+            y + REST * 0.5,
+            at.z
+        ]),
+    );
+    let k = (CROWN - RIM - WALL) * 0.5;
+    shapes.insert_with_parent(
+        ColliderBuilder::cuboid(H.x, d, H.z).translation(vector![0., CROWN - RIM - d, -H.z]),
+        hinge,
+        bodies,
+    );
+    for face in [-1., 1.] {
+        for (x, z, w, l) in [
+            (face * (H.x - d), 0., d, H.z),
+            (0., face * (H.z - d), H.x - WALL, d),
+        ] {
+            shapes.insert(
+                ColliderBuilder::cuboid(w, RIM * 0.5, l).translation(vector![
+                    at.x + x,
+                    y + RIM * 0.5,
+                    at.z + z
+                ]),
+            );
+            shapes.insert_with_parent(
+                ColliderBuilder::cuboid(w, k, l).translation(vector![x, k, z - H.z]),
+                hinge,
+                bodies,
+            );
+        }
+    }
+    hinge
 }
 
 impl World {
@@ -148,6 +242,7 @@ impl World {
             match b.user_data {
                 BOAT => self.voyage.boat = h,
                 RELIC => self.voyage.relic = h,
+                COFFER => self.voyage.lid = h,
                 _ => {}
             }
         }
@@ -174,6 +269,23 @@ impl World {
         let t = self.bodies[self.voyage.boat].translation();
         p(t.x, t.z)
     }
+    pub fn saved_socket(&self) -> P {
+        let pos = self.shapes[self.voyage.socket].translation();
+        p(pos.x, pos.z)
+    }
+    pub fn has_coffer(&self) -> bool {
+        self.bodies
+            .get(self.voyage.lid)
+            .is_some_and(|b| b.user_data == COFFER)
+    }
+    pub fn open_coffer(&mut self, lid: u8, snap: bool) {
+        let body = &mut self.bodies[self.voyage.lid];
+        let r = Rotation::from_scaled_axis(vector![wire::voyage::lid_angle(lid), 0., 0.]);
+        if snap {
+            body.set_rotation(r, true);
+        }
+        body.set_next_kinematic_rotation(r);
+    }
     pub fn dock_at(&mut self, tick: u64) {
         let q = boat(self.land.seed, tick);
         let b = &mut self.bodies[self.voyage.boat];
@@ -190,7 +302,7 @@ impl World {
                 continue;
             }
             let b = &mut self.bodies[self.ids[id]];
-            if tick <= ARRIVAL && aboard(a.pos, current) && (a.y - DECK).abs() < 0.2 {
+            if q != current && aboard(a.pos, current) && (a.y - DECK).abs() < 0.2 {
                 let vel = (q - current) * HZ as f32;
                 let mut v = *b.linvel();
                 v.x += vel.x;
@@ -241,7 +353,7 @@ impl World {
     pub fn seated(&self) -> bool {
         let a = self.cargo();
         let shape = self.bodies[self.voyage.relic].colliders()[0];
-        a.pos.dist(self.deck_origin() + SOCKET) < 0.14
+        a.pos.dist(wire::flagship::cradle(self.land.seed)) < 0.14
             && (a.y - (DECK + LIP)).abs() < 0.025
             && self
                 .narrow
@@ -249,6 +361,17 @@ impl World {
                 .is_some_and(|pair| {
                     pair.has_any_active_contact && pair.total_impulse_magnitude() > 0.
                 })
+    }
+    /// The old berth's secured trophy already earned its place in the
+    /// hold. Migrating it must never fire another contact award.
+    pub fn restore_secured(&mut self, old: &Self) {
+        // Keep the precise contact offset as well as the deck's new
+        // position. The physics solver rarely puts it exactly at centre.
+        let q = old.cargo().pos + (wire::flagship::cradle(self.land.seed) - old.saved_socket());
+        let body = &mut self.bodies[self.voyage.relic];
+        body.set_translation(vector![q.x, DECK + LIP + HALF_HEIGHT, q.z], true);
+        body.set_linvel(Vector::zeros(), true);
+        self.secure();
     }
     pub fn secure(&mut self) {
         let b = &mut self.bodies[self.voyage.relic];

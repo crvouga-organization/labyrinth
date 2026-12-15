@@ -58,7 +58,7 @@ fn contact_sky(q: vec3<f32>, n: vec3<f32>) -> f32 {
 
 // The district's matte, pigmented surfaces all share one sun. Let the sky
 // fill the shadows, retaining Bevy's cascades and spatially binned lamps.
-fn illuminate(s: pbr_types::PbrInput, burnished: bool) -> vec4<f32> {
+fn illuminate(s: pbr_types::PbrInput, burnished: bool, transmission: vec3<f32>) -> vec4<f32> {
     let n = s.N;
     let light = lights.directional_lights[0];
     let view_z = (view.view_from_world * s.world_position).z;
@@ -84,7 +84,10 @@ fn illuminate(s: pbr_types::PbrInput, burnished: bool) -> vec4<f32> {
         shade = min(shade, 1. - 0.96 * blocked * beyond * aperture);
         enclosure = horizon.g*aperture;
     }
-    var light_flux = light.color.rgb * (shade * facing);
+    // A cloud intercepts the sun, not the lamplight in a doorway or
+    // the cool sky already lighting the shaded side of the wall.
+    let sunlight = light.color.rgb * transmission * (shade * facing);
+    var light_flux = sunlight;
     let cluster = clustering::fragment_cluster_index(s.frag_coord.xy,view_z,s.is_orthographic);
     let span = clustering::unpack_clusterable_object_index_ranges(cluster);
     for(var i = span.first_point_light_index_offset; i<span.first_spot_light_index_offset; i++) {
@@ -99,8 +102,8 @@ fn illuminate(s: pbr_types::PbrInput, burnished: bool) -> vec4<f32> {
     // A cut loses blue skylight. Its sunlit rim and the opposite bank
     // still return warm diffuse light. Keep the return weakest in a
     // closed shaft and on upward faces that already see open sky.
-    let sky = lights.ambient_color.rgb * (0.47 + 0.10 * n.y)
-        * (vec3(1.) - enclosure * vec3(0.62,0.52,0.40));
+    let sky = lights.ambient_color.rgb * (0.49 + 0.10 * n.y)
+        * (vec3(1.) - enclosure * vec3(0.61,0.48,0.33));
     let open_sky = 1. - enclosure;
     let indirect = (0.004 + 0.050 * enclosure) * open_sky
         * (0.92 - 0.38*n.y) * (1. - shade * facing);
@@ -121,7 +124,7 @@ fn illuminate(s: pbr_types::PbrInput, burnished: bool) -> vec4<f32> {
     let glint = max(dot(n, bisector), 0.);
     let lobe = glint*glint*glint*glint;
     let polish = 1. - s.material.perceptual_roughness;
-    let glow = light.color.rgb * (shade * facing * (0.002 + lobe * (0.002 + 0.05*polish*polish*lobe)));
+    let glow = sunlight * (0.002 + lobe * (0.002 + 0.05*polish*polish*lobe));
     return vec4((reflected + glow) * view.exposure, 1.);
 }
 
@@ -186,12 +189,12 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let stroke = streak.g - 0.22;
     let sun = lights.directional_lights[0].direction_to_light;
     let upwind = world.xz + sun.xz * (max(0., weather.z - world.y) / max(0.1, sun.y));
-    let vapor = textureSampleLevel(clouds, sky_filter, upwind * weather.w + weather.xy, 2.).r;
-    let cloud = 1. - smoothstep(0.43, 0.74, vapor);
+    let vapor = textureSampleLevel(clouds, sky_filter, upwind / 720. + weather.xy, 2.).r + weather.w;
+    let cloud = 1. - smoothstep(0.40, 0.68, vapor);
     let stain = 0.82 + 0.20 * base + 0.14 * floor(grain * 4.) * 0.33 + 0.095 * (stroke - 0.5);
     let fleck = smoothstep(0.79, 0.89, 0.5 * base + 0.35 * grain + 0.15 * stroke);
-    let light = mix(vec3(0.50, 0.64, 0.82), vec3(1.07, 1.03, 0.96), cloud);
-    let albedo = surface.material.base_color.rgb * light * stain + fleck * vec3(0.09,0.063,0.04);
+    let transmission = mix(vec3(0.46, 0.59, 0.74), vec3(1.07, 1.03, 0.96), cloud);
+    let albedo = surface.material.base_color.rgb * stain + fleck * vec3(0.09,0.063,0.04);
     surface.material.base_color = vec4(albedo, 1.);
 #ifdef VERTEX_UVS_A
     burnished = family == 13u;
@@ -241,7 +244,7 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
         let water = mix(surface_light, vec3(0.57,0.81,0.77), bubbles * resolved);
         surface.N = n;
         surface.material.base_color = vec4((water + sparkle * vec3(1.4,1.1,0.72))
-            * light * (1. - 0.47*shelter),1.);
+            * (1. - 0.47*shelter),1.);
         surface.material.perceptual_roughness = 0.31;
     }
 #endif
@@ -268,14 +271,14 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
         surface.N = n;
         let depth_tone = smoothstep(0.06,0.96,shoal);
         let sea = mix(vec3(0.004,0.042,0.094),vec3(0.027,0.238,0.214),depth_tone);
-        let body = sea * light * (0.64 + 0.51*swell.r + 0.31*ripple.r);
+        let body = sea * (0.64 + 0.51*swell.r + 0.31*ripple.r);
 
         // The reflected ray meets the same cloud deck as the sky. A broad
         // cool rim gives way to small warm flashes towards the sun.
         let ray = reflect(-surface.V,n);
-        let sky_uv = (world.xz + ray.xz * (weather.z-world.y)/max(0.10,ray.y)) * weather.w + weather.xy;
-        let bank = textureSampleLevel(clouds, sky_filter, sky_uv, max(3.,level+0.4)).r;
-        let haze = (1.-smoothstep(0.,0.56,ray.y)) + smoothstep(0.44,0.67,bank)*0.55;
+        let sky_uv = (world.xz + ray.xz * (weather.z-world.y)/max(0.10,ray.y)) / 720. + weather.xy;
+        let bank = textureSampleLevel(clouds, sky_filter, sky_uv, max(3.,level+0.4)).r + weather.w;
+        let haze = (1.-smoothstep(0.,0.56,ray.y)) + smoothstep(0.40,0.60,bank)*0.55;
         let reflected = vec3(0.031,0.098,0.194) + haze * vec3(0.108,0.132,0.135);
         let rim = 1.-clamp(dot(surface.V,n),0.,1.);
         let mirror = 0.057 + 0.68*rim*rim*rim;
@@ -291,10 +294,10 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
         let crest = smoothstep(0.69,0.97,shoal) * smoothstep(0.51,0.80,lip);
         let foam = max(wash_line,crest) * (0.54+0.46*chop.g);
         let water = mix(body,reflected,mirror) + shine;
-        surface.material.base_color = vec4(mix(water,vec3(0.49,0.72,0.66)*light,foam),1.);
+        surface.material.base_color = vec4(mix(water,vec3(0.49,0.72,0.66),foam),1.);
         surface.material.perceptual_roughness = 0.43;
     }
     var output: FragmentOutput;
-    output.color = main_pass_post_lighting_processing(surface, illuminate(surface,burnished));
+    output.color = main_pass_post_lighting_processing(surface, illuminate(surface,burnished,transmission));
     return output;
 }

@@ -13,6 +13,8 @@ use std::{
     time::Duration,
 };
 
+mod islands;
+
 const PAPER: Color32 = Color32::from_rgb(255, 239, 200);
 const SAFFRON: Color32 = Color32::from_rgb(255, 189, 95);
 const INK: Color32 = Color32::from_rgb(11, 33, 43);
@@ -86,6 +88,7 @@ pub fn show(
                 resume,
                 previous,
                 text: String::new(),
+                islands: islands::Picker::default(),
                 status: "Checking for updates…".into(),
                 busy: true,
                 playable: false,
@@ -129,6 +132,7 @@ struct Title {
     resume: bool,
     previous: bool,
     text: String,
+    islands: islands::Picker,
     status: String,
     busy: bool,
     playable: bool,
@@ -183,6 +187,7 @@ impl Title {
         while let Ok(event) = self.events.try_recv() {
             self.error = false;
             match event {
+                Event::Islands(seeds) => self.islands.saved = seeds,
                 Event::Working(message) => {
                     self.busy = true;
                     self.status = message;
@@ -199,6 +204,7 @@ impl Title {
                 }
                 Event::Problem(message) => {
                     self.busy = false;
+                    self.islands.started = None;
                     self.error = true;
                     self.status = message;
                 }
@@ -284,6 +290,10 @@ impl eframe::App for Title {
                 (area.height() - 424.) * 0.47,
             );
         self.paint(ui, origin);
+        if self.islands.open {
+            self.island_page(ui, origin);
+            return;
+        }
         let width = 308.;
         let rect = |y, h| Rect::from_min_size(origin + vec2(0., y), vec2(width, h));
         if !self.busy
@@ -302,8 +312,24 @@ impl eframe::App for Title {
             } else {
                 "Play solo"
             };
-            if ui.put(rect(154., 44.), button(title, true)).clicked() {
+            if ui
+                .put(
+                    Rect::from_min_size(origin + vec2(0., 154.), vec2(149., 44.)),
+                    button(title, true),
+                )
+                .clicked()
+            {
                 self.dispatch(Ok(Action::Play(Destination::Local)));
+            }
+            if ui
+                .put(
+                    Rect::from_min_size(origin + vec2(159., 154.), vec2(149., 44.)),
+                    button("World by seed", false),
+                )
+                .clicked()
+            {
+                self.islands.open = true;
+                self.error = false;
             }
         });
         ui.scope(|ui| {

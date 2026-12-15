@@ -61,7 +61,11 @@ pub fn floor(seed: u64, q: P) -> f32 {
     if q.z > inlet::NORTH || q.z < inlet::SOUTH {
         return ground;
     }
-    for deck in [harbor::pier(seed), town::bridge(seed)] {
+    for deck in [
+        harbor::pier(seed),
+        town::bridge(seed),
+        crate::flagship::deck(seed),
+    ] {
         if deck.contains(q, 0.) {
             return ground.max(deck.top);
         }

@@ -26,7 +26,7 @@ def keep_previous(path):
 @contextmanager
 def display(stem):
     env = dict(os.environ, WAYLAND_DISPLAY="mill-" + uuid.uuid4().hex,
-               WGPU_BACKEND="vulkan")
+               WGPU_BACKEND="vulkan", LAB_CAPTURE_ONLY="1")
     env.pop("DISPLAY", None)
     with ExitStack() as close:
         log = close.enter_context(stem.with_suffix(".log").open("w"))
@@ -63,19 +63,37 @@ def voyage_result(frames, players):
     return int(finish[1])
 
 
+def farm_transfer(frames, pose, rehearsal):
+    """Use live packets. A rehearsal alone cannot prove the film saw work."""
+    samples = re.findall(
+        r"^farm witness tick=(\d+) resident=(\d+) crop=(\d+) fodder_grams=(\d+)$",
+        frames, re.M)
+    for sample in samples:
+        tick, resident, crop, grams = map(int, sample)
+        if resident != rehearsal["resident"]:
+            continue
+        if (pose == "fold" and grams > 0) or (pose == "farm" and crop < rehearsal["crop"][0]):
+            return {"tick": tick, "resident": resident, "crop": crop,
+                    "fodder_grams": grams, "delta_ticks": tick - rehearsal["event_tick"]}
+    return None
+
+
 def record(seed, light):
-    if light not in {"day","home","crew","ramble","night","dusk","watch","interrupt","inner","outer","dawn","arrival","farm","last-turn"}:
-        raise SystemExit("Use day, home, crew, ramble, dusk, watch, interrupt, night, farm, inner, outer, dawn arrival or last-turn")
+    visits = {"farm": 33, "fold": 33, "cradle": 12, "chest": 14, "hold": 12}
+    if light not in visits and light not in {"day","home","crew","ramble","night","dusk","watch","interrupt","inner","outer","dawn","arrival","last-turn"}:
+        raise SystemExit("Use day, home, crew, ramble, dusk, watch, interrupt, night, farm, fold, cradle, chest, hold, inner, outer, dawn, arrival or last-turn")
     watch = light in {"watch","interrupt"}
     voyage = light in {"day", "home", "crew", "ramble"}
     clock = "day" if watch or light in {"crew", "ramble"} else light
-    length = 670 if voyage else {"last-turn":36,"farm":33,"inner":17,"outer":17,"dawn":17,"arrival":43,"watch":335, "interrupt":95}.get(light,272)
+    length = 670 if voyage else {**visits,"last-turn":36,"inner":17,"outer":17,"dawn":17,"arrival":43,"watch":335, "interrupt":95}.get(light,272)
     start = int(os.getenv("LAB_WATCH_FROM", "0")) if light == "watch" else 0
     if start and not 10 <= start <= length - 6:
         raise SystemExit("Use LAB_WATCH_FROM=10..310 for a partial market recording")
     seconds = int(os.getenv("LAB_SECONDS",str(length - start)))
     if seconds < 6:
         raise SystemExit("Set LAB_SECONDS to at least six seconds")
+    if light in {"farm", "fold", "chest"} and seconds < 11:
+        raise SystemExit("Allow at least 11 seconds for the approach and transfer")
     stem = OUT / (f"walk-{seed}-{light}" + (f"-from-{start}" if start else ""))
     for suffix in [".mp4", ".log", ".json"]:
         keep_previous(stem.with_suffix(suffix))
@@ -85,6 +103,7 @@ def record(seed, light):
     else:
         # A private native runner can receive only the source archive.
         source, dirty = os.getenv("LAB_REVIEW_SOURCE"), None
+    visit = None
     with display(stem) as (env, spawn, log, work):
         if start:
             server = spawn([BIN / "tools", "watch-from", str(seed), str(start)], stdout=sp.PIPE)
@@ -98,6 +117,16 @@ def record(seed, light):
             addr, step, tick = server.stdout.readline().decode().split()
             env["LAB_REVIEW_STEP"] = step
             print(f"Resuming the final approach at tick {tick}, walk step {step}", flush=True)
+        elif light in visits:
+            server = spawn([BIN / "tools", "observe", str(seed), light], stdout=sp.PIPE)
+            addr, _, report = server.stdout.readline().decode().partition(" ")
+            if not report:
+                raise RuntimeError(f"Failed to prepare {light} on {seed}, see {log.name}")
+            visit = json.loads(report)
+            clock = visit["clock"]
+            if light == "chest":
+                env["LAB_REVIEW_STEP"] = str(visit["evidence"]["step"])
+            print(f"Observing {light} at tick {visit['tick']} on {visit['active_seed']}", flush=True)
         else:
             server = spawn([BIN / "server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), clock],
                            stdout=sp.PIPE)
@@ -106,17 +135,17 @@ def record(seed, light):
         raw = str(work / "sound.pcm")
         env["LAB_AUDIO"] = raw
         env["LAB_AUDIO_CLOCK"] = "1"
-        # Capture the real room mix without opening the operator's speakers.
-        env["LAB_CAPTURE_ONLY"] = "1"
         capture = spawn(["ffmpeg", "-loglevel", "info", "-nostats", "-f", "x11grab",
                          "-framerate", "30", "-video_size", "1280x720", "-draw_mouse", "0",
                          "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")], stdin=sp.PIPE)
-        if start or light in {"inner","outer","dawn","farm"}:
-            mode="walk-sill-film"
-        elif light == "last-turn":
+        if light in {"last-turn", "chest"}:
             mode="walk-return-film"
+        elif visit and "resident" in visit["evidence"]:
+            mode="walk-sill-farmer-film"
+        elif visit or start or light in {"inner","outer","dawn"}:
+            mode="walk-sill-film"
         elif light == "ramble":
             mode="walk-ramble-fruit-film"
         elif light == "crew":
@@ -163,6 +192,14 @@ def record(seed, light):
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),
                 "client":result}
         stills = re.findall(r"walk tick=(\d+) x=(\S+) z=(\S+) y=(\S+) yaw=(\S+)",frames)
+        if visit:
+            meta["witness"] = visit
+            if "resident" in visit["evidence"]:
+                meta["live_transfer"] = farm_transfer(frames, light, visit["evidence"])
+                if not meta["live_transfer"]:
+                    raise RuntimeError(f"The client missed the {light} transfer. Inspect {log.name}")
+            if light == "chest" and "found=true" not in result:
+                raise RuntimeError(f"The walker did not lift the prize. Inspect {log.name}")
         if light=="last-turn":
             meta.update(resume_tick=int(tick), resume_step=int(step))
         if start:

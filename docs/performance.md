@@ -15,7 +15,9 @@ at a time. Exclude capture, compiles and unrelated GPU jobs.
 ```sh
 cargo build --release --locked -p client -p server --features client/remote
 python3 tools/desktop.py benchmark --seconds 60
+python3 tools/desktop.py benchmark --seconds 15 --mix
 python3 tools/desktop.py benchmark --full
+python3 tools/desktop.py benchmark --full --mix --require-60
 python3 tools/desktop.py benchmark --full --require-60
 python3 tools/desktop.py benchmark --full --retina --require-60
 python3 tools/desktop_bench.py path/to/before.json path/to/after.json
@@ -46,8 +48,16 @@ connections and shader or adapter errors before calling a trip successful.
 The default renders at 1280 × 720 physical pixels. `--retina` renders at
 2560 × 1440. Both use a GPU texture, the gameplay camera, lighting, shadows,
 anti-aliasing and tonemapping. No game window or sound device opens. The
-simulation and audio mixer continue to run. Offscreen results omit window
-presentation and compositor pacing. The offscreen renderer waits for the
+simulation runs in both modes. By default, offscreen runs skip audio
+synthesis. Add `--mix` to run the listener and 48 kHz stereo game mix
+silently. The benchmark writes the PCM blocks to the platform null sink
+and requires a successful first block with no subsequent capture errors.
+It excludes the playback device, output callback and compositor clock.
+Compare the same `audio_mode` on each side. Older reports without this
+field can still be compared with each other.
+
+Offscreen results omit window presentation and compositor pacing.
+The offscreen renderer waits for the
 previous frame's GPU submission after submitting the current one. This
 keeps work in flight bounded without a swapchain and allows one frame of
 overlap. Discard older unbounded timing runs when comparing throughput.
@@ -95,6 +105,33 @@ Activate GPU occlusion only when both mesh preprocessing pipelines are ready
 and indirect drawing is supported. An incomplete cold start falls back to
 the depth prepass. Check the measured `occlusion_n` against each window's
 frame count. The benchmark rejects runs that change mode after warm-up.
+
+## M5 MacBook Air offscreen study · 15 December 2026
+
+The local `air24/harbor-1797369420513442000` report covers four players
+on ID 7, Apple M5 Metal, Mac17,3, macOS 27.2.1, 1280 × 720, High/High
+FXAA, TonyMcMapface, two 1024 px cascades to 36 m, HDR, depth prepass
+and occlusion off. The optimized client and server SHA-256 prefixes are
+`fc843105b332` and `d4ace848f4e3`. This earlier offscreen harness did
+not request a mix. It has no per-stage stall trace or usable GPU timings.
+
+After two seconds of warm-up the 508.223 s sample averaged 355.749 FPS.
+The lowest rolling five seconds were 257.362 FPS starting at 85.259 s.
+Of 180,800 frames, 48 exceeded 16.67 ms, 18 exceeded 33.33 ms and eight
+exceeded 50 ms. Frame p50/p95/p99 were 2.827/4.355/5.475 ms. The
+corresponding main CPU values were 1.286/2.118/2.438 ms and CPU queue
+waits were 0.001/1.384/2.606 ms. The first logged carry was at tick 7,743
+and the first logged win at 13,623. The treasure was secured aboard at
+15,301. The mean includes about 56 seconds after victory.
+
+The first renderer diagnostic arrived 2,456 ms after joining. The first
+terrain set took 3,179 ms to become resident, with 5.84 MB uploaded.
+Frames at ticks 74, 105 and 108 took 676, 1,035 and 65 ms. A later
+8.21 MB crossing took 17 ms. Upload volume alone cannot explain the
+startup pause. There were also three frames above 50 ms near ticks
+6,128–6,174 outbound and two near 12,411–12,412 on the loaded return.
+The original trace cannot isolate pipeline compilation, scheduling or
+GPU work. Presentation, controls and real device audio remain unverified.
 
 ## Radeon offscreen study · 15 December 2026
 
@@ -185,6 +222,20 @@ with the live mix in a separate run.
   seconds of warmup. `lab_frame` lines are consecutive five-second windows
   and a final remainder. `lab_frame_total` includes the whole warmed run.
   Times are milliseconds except for fields ending in `_s`.
+* `lab_miss` records every interval over 1/60 second, including startup.
+  The `measured` flag preserves the same two-second cutoff used for the
+  totals. In the JSON, `stalls.misses` pairs each clock endpoint with
+  the `lab_render` graph and submission timestamps enclosing it. Simulation
+  ticks can repeat or advance during a stall. An unmatched sample keeps
+  its original tick, position, clock and duration.
+* In a matched render, `gap_ms` runs from the previous submission to the
+  asset stage. It includes the previous marker, poll and log costs.
+  `assets_ms`, `prepare_ms`, `pipeline_window_ms` and `graph_ms` follow
+  in order. These are CPU wall-clock intervals. Main schedule time can
+  overlap them. The pipeline window includes graph setup. Inspect the
+  `lab_pipeline` variants becoming ready in the same frame before
+  attributing a delay to compilation. The current marker and poll affect
+  the next interval.
 * FPS is the count divided by elapsed time. Compare p50, p95, p99 and max.
   `missed`, `over33` and `over50` count intervals strictly over 1/60, 1/30
   and 1/20 second. `rolling_fps` is the worst five seconds ending on any

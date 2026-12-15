@@ -32,7 +32,9 @@ fn pass_then_lose_connection_releases_the_same_body_with_no_award() {
     let mut w = Expedition::new(9);
     let q = w.map.prize;
     put(&mut w, 0, q - p(0., 1.1));
-    put(&mut w, 1, q + p(0.78, 0.20));
+    put(&mut w, 1, q + p(1.05, -0.25));
+    act(&mut w, 0, Action::Use, q);
+    wait(&mut w, u32::from(voyage::OPEN));
     act(&mut w, 0, Action::Use, q);
     wait(&mut w, HZ);
     assert_eq!(w.view.cargo.grip, Grip::Player(0));
@@ -101,9 +103,9 @@ fn a_deceased_crew_member_receives_the_payoff_and_a_late_joiner_does_not() {
     assert_eq!(w.view.players[0].life, Life::Dead);
     assert!(!w.view.wipe);
     let seat = harbor::cradle(w.map.seed, w.view.tick);
-    // Recover the floating body alongside the mooring, then carry it aboard.
-    let edge = harbor::berth(w.map.seed) + p(2.65, 2.07);
-    let on_deck = harbor::berth(w.map.seed) + p(1.44, 2.07);
+    // Retrieve an unsecured prize on deck and guide it into the mount.
+    let edge = seat + p(-0.18, 1.16);
+    let on_deck = seat + p(-1.03, 0.83);
     w.bodies.recover_cargo(edge);
     put(&mut w, 1, on_deck);
     wait(&mut w, 4 * HZ);

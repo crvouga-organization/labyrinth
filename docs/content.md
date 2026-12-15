@@ -1,4 +1,4 @@
-# Compile once, play from a verified release
+# Create, save and share an island
 
 A normal checkout already contains the district packs under `content/current`.
 Cargo embeds those bytes. The native game can also load a compatible unpacked
@@ -6,6 +6,51 @@ release from `LAB_CONTENT`. Neither path runs the compiler. A missing, damaged
 or incompatible bank fails explicitly. Use trusted archives and verify their
 SHA-256 from the release channel before extracting them. Checksums detect
 damage. They do not authenticate the author.
+
+## World by seed
+
+The launcher takes an exact unsigned 64-bit number. Only the room authority
+runs [cartography](../cartography/src/lib.rs), in a child process before
+the first player takes a seat. This also works offline in a signed local
+installation. No asset download, editor, compiler toolchain or build script
+is involved. Use the same spatial recipes in release surveys and custom rooms.
+Ten reusable banks, including the original art, remain offline products.
+
+The first chart holds the requested island and its successor, wrapping at
+the unsigned limit. The active registry is sorted for lookup. The ship
+starts at the requested ID even when it sorts last. Later voyages use those
+same two landfalls. Generating a third distinct island in that save is a
+remaining limitation.
+
+1. Fit the seeded geology, shore, settlement and high ground. Rank offers
+   around the whole coast. Check detailed travel for up to 640 offers. A
+   settlement, field, puzzle or access failure can exclude the first landing.
+   If there is insufficient land, reserve four more eight-metre bays across
+   the basement before erosion, at most twice. Keep the original fault system,
+   weather inputs and seed. The other landfall keeps its own plan. A failed
+   check leaves no playable partial world. Report the seed and the reason.
+2. The [chart](../wire/src/chart.rs) contains the generator revision, starting
+   ID and all 24 spatial banks. Check each bank, the complete BLAKE3 digest
+   and checkpoint restoration for both islands before publishing. A local
+   writer stages and syncs one file before linking it into its final directory.
+   The room store publishes a length only after receiving all the chunks.
+3. A [guest](../net/src/survey.rs) receives the seed, revision and digest
+   before the normal greeting. Retrieve missing bytes in bounded windows,
+   check the decoded chart, then reply with its signature. Reuse matching
+   cached bytes on reconnect. The server keeps the map through restarts.
+   Never derive a different world from local floating-point arithmetic.
+4. Use the saved chart on return. Keep old readers when the recipe changes.
+   Increment the generation for a new rule set. Reject incompatible formats
+   without writing a new checkpoint. The digest binds geometry to the
+   session and save. The signed desktop channel authenticates executables.
+
+For a cold test use `cargo test --locked --release -p server --test creation -- --ignored --nocapture`.
+It prints the new seed before the first survey. Rerun with `LAB_TEST_SEED`
+set to that decimal number. This checks an independent repeat, a changed seed,
+damage, cache reuse, a real guest, a server restart and loaded journeys. Add
+the [local Worker bridge](../platform/cloudflare/README.md) for private storage.
+These tests are separate from fast delivery. Also run the normal release
+checks below for the bundled content and old saves.
 
 ## Work on one domain
 
@@ -84,13 +129,14 @@ native clients. See [deployment access](deployment.md) for the hosted authority.
 
 A persistent room keeps its full 64-bit world ID. `cargo xtask worlds`
 lists the exact IDs in the installed release. The [registry recipe](../wire/generators/worlds/recipe.json)
-selects a finite set to build. New-room selection draws from that set.
-Supplying an unavailable ID fails with an explicit error. Page offsets
+selects a finite set to build. Default unseeded rooms draw from that set.
+A player-specified seed uses world creation. Once a room is running,
+looking up an ID outside its active registry fails explicitly. Page offsets
 are private storage locations. Only the save reader for revisions before
 12 decodes the former 32-page draw. Keep those historical IDs available
 when assembling upgrades for existing rooms.
 
-Change the explicit input list to exercise unseen IDs offline. Keep 0 and
+Use a scratch input list for wider offline studies. Keep 0 and
 32 and 1 and 33 in the regression group so modulo aliases become visible.
 Collect the first failure before fitting another island. A failed candidate
 must drive a rule or scale correction. Never quietly choose another seed.

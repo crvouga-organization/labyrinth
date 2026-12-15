@@ -4,7 +4,7 @@
 use std::{borrow::Cow, sync::OnceLock};
 
 pub use crate::inlet::{EAST, NORTH, SOUTH, WEST};
-use crate::{region::STEP, valley::PAGES};
+use crate::{region::STEP, worlds};
 pub const WIDTH: usize = ((EAST - WEST) / STEP) as usize + 1;
 pub const ROWS: usize = ((NORTH - SOUTH) / STEP) as usize + 1;
 pub const FORMAT: &[u8; 8] = b"MILLb004";
@@ -23,8 +23,7 @@ pub struct Soil {
 }
 
 fn compatible(bytes: &[u8]) -> bool {
-    bytes.len() == PAGES * PAGE
-        && BUNDLED.len() == bytes.len() + 40
+    BUNDLED.len() == bytes.len() + 40
         && BUNDLED.starts_with(FORMAT)
         && bytes
             .chunks_exact(PAGE)
@@ -41,20 +40,21 @@ fn compatible(bytes: &[u8]) -> bool {
 fn survey(seed: u64) -> &'static [u8] {
     static BANK: OnceLock<Cow<'static, [u8]>> = OnceLock::new();
     let data = BANK.get_or_init(|| {
-        let data = crate::content::read("basin", BUNDLED, FORMAT, 40 + PAGES * PAGE)
+        let ids = worlds::installed();
+        let data = crate::content::read("basin", BUNDLED, FORMAT, 40 + ids.len() * PAGE)
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            data.len() == PAGES * PAGE
+            data.len() == ids.len() * PAGE
                 && data
                     .chunks_exact(PAGE)
-                    .enumerate()
-                    .all(|(i, page)| page[..8] == crate::worlds::id(i).to_le_bytes())
-                && (matches!(data, Cow::Borrowed(_)) || compatible(&data)),
+                    .zip(ids)
+                    .all(|(page, id)| page[..8] == id.to_le_bytes())
+                && (crate::content::compatible("basin", &data, BUNDLED) || compatible(&data)),
             "Incompatible survey. Select the basin release for this server."
         );
         data
     });
-    let index = crate::worlds::slot(seed);
+    let index = worlds::slot(seed);
     &data[index * PAGE + 8..(index + 1) * PAGE]
 }
 
@@ -140,10 +140,12 @@ mod tests {
             unknown += 1;
         }
         assert!(std::panic::catch_unwind(|| height(unknown, 0., 0.)).is_err());
-        assert!(height(7, 0.1, 0.).is_none());
-        assert!(sample(7, 192.5, 0.).is_some());
-        assert!(island_soil(7, 192.5, 0.).is_some());
-        assert!(island_soil(7, EAST + 0.5, 0.).is_none());
+        for &seed in worlds::installed() {
+            assert!(height(seed, 0.1, 0.).is_none());
+            assert!(sample(seed, 192.5, 0.).is_some());
+            assert!(island_soil(seed, 192.5, 0.).is_some());
+            assert!(island_soil(seed, EAST + 0.5, 0.).is_none());
+        }
         let mut data = BUNDLED[8..BUNDLED.len() - 32].to_vec();
         data[12] ^= 1;
         assert!(compatible(&data));

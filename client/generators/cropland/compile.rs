@@ -8,7 +8,7 @@ mod tests;
 use format::Fit;
 use lab_paint::Dice;
 use plants::{CABBAGE, FORMS, GLINT, REED, RUSSET, STUBBLE, WATER, WHEAT};
-use wire::{P, basin, haven, inlet, p, region, terrain::town, tracks, worlds};
+use wire::{P, basin, haven, husbandry, inlet, p, region, terrain::town, tracks, worlds};
 
 const WHITE: [u8; 3] = [200; 3];
 
@@ -17,7 +17,9 @@ fn root(seed: u64, q: P) -> [f32; 3] {
 }
 
 fn traffic(seed: u64, q: P) -> f32 {
-    tracks::wear(seed, q).max(town::wear(seed, q))
+    tracks::wear(seed, q)
+        .max(town::wear(seed, q))
+        .max(husbandry::site(seed).wear(q))
 }
 
 // A row ends on a headland. Foot traffic through it reduces emergence
@@ -31,16 +33,24 @@ fn growth(damp: f32, fertility: f32, wear: f32, edge: f32) -> (f32, f32) {
 fn field(seed: u64, beds: &mut [Vec<Fit>; 2]) {
     let site = haven::site(seed);
     let half = haven::FIELD_HALF;
+    let working = husbandry::site(seed).crop_side;
     let phase = Dice(seed ^ 0xa775_7d17).r() * std::f32::consts::TAU;
     // The grain drills are close together along the working lane. Leave
     // a footway before the outer beds of greens and short russet grain.
     for (side, fixed) in [-1., 1.].into_iter().zip(beds) {
+        // Keep the farmer's reaching hand close to the productive drill.
+        // The other bed absorbs the passing width over its first 12 drills.
+        let margin = if side == working {
+            0.
+        } else {
+            husbandry::PASSING_WIDTH
+        };
         for row in 0..22 {
             let r = row as f32;
             let (species, x, marks) = if row < 13 {
                 (
                     WHEAT,
-                    0.97 + r * (0.84 + r * 0.036),
+                    0.97 + r * (0.84 + r * 0.036) + margin * (1. - r / 12.),
                     if row < 4 { 57 } else { 45 },
                 )
             } else {
@@ -64,7 +74,7 @@ fn field(seed: u64, beds: &mut [Vec<Fit>; 2]) {
                 let spread = if row == 0 { 0.48 } else { 1. };
                 let dx = side * (x + spread * (drift + (spacing.r() - 0.5) * 0.43));
                 let q = site.farm + p(dx, z);
-                if !site.field(q) || (row == 0 && side == site.farm.x.signum() && z.abs() < 0.86) {
+                if !site.field(q) || (row == 0 && side == working && z.abs() < 0.86) {
                     continue;
                 }
                 let soil = basin::sample(seed, q.x, q.z).expect("farm outside watershed");
@@ -102,7 +112,7 @@ fn field(seed: u64, beds: &mut [Vec<Fit>; 2]) {
 // stubble persists at exactly the same roots when Thing::Harvest hides.
 fn sheaf(seed: u64, fixed: &mut Vec<Fit>, harvest: &mut Vec<Fit>) {
     let farm = haven::site(seed).farm;
-    let sign = farm.x.signum();
+    let sign = husbandry::site(seed).crop_side;
     let mut dice = Dice(seed ^ 0xc057_b461);
     for (line, x) in [0.485, 0.603].into_iter().enumerate() {
         for i in 0..9 {
@@ -222,7 +232,7 @@ fn pond(seed: u64, fixed: &mut Vec<Fit>) {
 fn page(seed: u64) -> [Vec<Fit>; 4] {
     let (mut beds, mut margin, mut harvest) = (Default::default(), Vec::new(), Vec::new());
     field(seed, &mut beds);
-    let working = usize::from(haven::site(seed).farm.x > 0.);
+    let working = usize::from(husbandry::site(seed).crop_side > 0.);
     sheaf(seed, &mut beds[working], &mut harvest);
     pond(seed, &mut margin);
     let [west, east] = beds;
@@ -256,6 +266,10 @@ fn append(out: &mut Vec<u8>, body: impl serde::Serialize) {
 
 pub fn build() {
     let path = std::env::args_os().nth(1).expect("cropland OUTPUT");
+    std::fs::write(path, bake()).unwrap();
+}
+
+pub fn bake() -> Vec<u8> {
     let mut out = format::MAGIC.to_vec();
     let kit = plants::kit();
     for (index, model) in kit.iter().enumerate() {
@@ -293,5 +307,5 @@ pub fn build() {
     }
     out.extend(blake3::hash(&out).as_bytes());
     assert!(out.len() <= format::LIMIT, "cropland {} bytes", out.len());
-    std::fs::write(path, out).unwrap();
+    out
 }

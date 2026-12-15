@@ -21,6 +21,7 @@ enum Step {
     Wait(u32),
     Open,
     Landfall,
+    MotherShip,
     Latched,
     InspectPan(P),
     Roll(P),
@@ -64,6 +65,10 @@ impl Walk {
     fn landing(seed: u64) -> std::collections::VecDeque<Step> {
         use Step::*;
         [
+            Walk(flagship::origin(seed) + p(0., flagship::HALF.z - 0.40)),
+            Walk(harbor::boat(seed, 0) + p(0., 2.8)),
+            Wait(32),
+            Use(Action::Use),
             Landfall,
             Walk(harbor::berth(seed) + p(-0.40, 3.75)),
             Walk(harbor::pier(seed).center),
@@ -165,6 +170,8 @@ impl Walk {
             Walk(p(0., 45.65)),
             Face(m.prize),
             Use(Action::Use),
+            Wait(voyage::OPEN as u32 + 8),
+            Use(Action::Use),
             Wait(46),
             Walk(p(0., 37.)),
             Walk(p(0., 29.)),
@@ -174,7 +181,11 @@ impl Walk {
         steps.extend([
             Walk(inlet::site(m.seed).landing),
             Walk(harbor::pier(m.seed).center),
-            Walk(harbor::berth(m.seed) + p(-0.15, 3.04)),
+            Walk(harbor::berth(m.seed) + p(0.10, 2.85)),
+            Use(Action::Use),
+            MotherShip,
+            Walk(flagship::origin(m.seed) + p(0.13, flagship::HALF.z - 0.76)),
+            Walk(socket + p(-1.03, 0.83)),
             Look(socket, -0.76),
             Wait(14),
             Use(Action::Use),
@@ -290,7 +301,21 @@ impl Walk {
         use Step::*;
         assert!((1..MAX).contains(&slot));
         let mut steps = Self::outward(m, false);
-        steps.insert(1, Wait(29 * slot as u32));
+        // Spread out on the launch, leaving a clear central cargo lane.
+        let side = if slot.is_multiple_of(2) { -1. } else { 1. };
+        let passage = p(side * 0.53, flagship::HALF.z - 0.46);
+        let aboard = p(side * 1.15, if slot == 1 { -0.9 } else { 1.25 });
+        steps.drain(..4);
+        steps.push_front(Walk(harbor::boat(m.seed, 0) + aboard));
+        steps.push_front(Walk(flagship::origin(m.seed) + passage));
+        if slot == 1 {
+            steps.push_front(Wait(14));
+        }
+        let land = steps
+            .iter()
+            .position(|step| matches!(step, Landfall))
+            .unwrap();
+        steps.insert(land + 1, Wait(29 * slot as u32));
         let station = p(-m.side * (2.3 + slot as f32), 27.10 + slot as f32 * 0.36);
         steps.extend([
             Walk(station),
@@ -302,10 +327,16 @@ impl Walk {
         steps.extend([
             Walk(inlet::site(m.seed).landing),
             Walk(harbor::pier(m.seed).center),
-            Walk(harbor::berth(m.seed) + p(-0.57, 3.89)),
-            Walk(harbor::berth(m.seed) + p(-0.64, 0.13)),
-            Walk(harbor::seat(m.seed, slot, harbor::ARRIVAL)),
-            Look(harbor::cradle(m.seed, harbor::ARRIVAL), -0.31),
+            Walk(harbor::berth(m.seed) + p(0., 3.89)),
+            Walk(harbor::berth(m.seed) + p(0., aboard.z)),
+            Walk(harbor::berth(m.seed) + aboard),
+            Look(flagship::cradle(m.seed), -0.15),
+            MotherShip,
+            Wait(115 + slot as u32 * 25),
+            Walk(harbor::boat(m.seed, 0) + p(0., aboard.z)),
+            Walk(flagship::origin(m.seed) + passage),
+            Walk(flagship::origin(m.seed) + p(side * 1.61, if slot == 1 { 5.25 } else { 7.25 })),
+            Look(flagship::cradle(m.seed), -0.31),
         ]);
         Self {
             steps,
@@ -398,7 +429,7 @@ impl Walk {
                     let pitch = if moving {
                         let aim = pos + d.unit() * 2.5;
                         let grade = port::floor(self.seed, aim) - port::floor(self.seed, pos);
-                        if harbor::aboard(pos, harbor::boat(self.seed, v.tick)) {
+                        if harbor::aboard(pos, v.crossing.boat(self.seed)) {
                             if d.z > 0. { 0.085 } else { -0.22 }
                         } else {
                             (-0.055 + 0.55 * grade.atan2(2.5)).clamp(-0.31, 0.19)
@@ -430,7 +461,8 @@ impl Walk {
                 }
                 Step::Open => done = v.gate > 0.96,
                 Step::Latched => done = v.latched,
-                Step::Landfall => done = v.tick >= harbor::ARRIVAL,
+                Step::Landfall => done = v.crossing.shore(),
+                Step::MotherShip => done = v.crossing.ship(),
             }
             if done {
                 self.steps.pop_front();

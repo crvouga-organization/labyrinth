@@ -1,8 +1,68 @@
-//! Match the public checkpoint experiment in sim/tests/life.rs. Only the
-//! action changes. Capture times follow a locally observed arrival.
+//! Match the public checkpoint experiment in sim/tests/life.rs. The
+//! observer gets ordinary player inputs. Work and awards happen in sim.
 use serde_json::json;
 use sim::Expedition;
 use wire::*;
+
+mod farm;
+mod ship;
+
+pub(super) fn supported(pose: &str) -> bool {
+    matches!(pose, "farm" | "fold" | "cradle" | "chest" | "hold")
+}
+
+/// The client holds the first photo-witness packet at this offset.
+const PHOTO_TICKS: u64 = 15;
+
+fn look(game: &mut Expedition, target: P, height: f32) {
+    let player = game.view().players[0];
+    let delta = target - player.body.pos;
+    let gaze = Input {
+        seq: player.ack + 1,
+        yaw: delta.yaw(),
+        pitch: (height - (player.body.y + 1.6)).atan2(delta.len()),
+        ..Input::default()
+    };
+    game.step([Some(gaze), None, None, None]);
+}
+
+fn prepare(
+    seed: u64,
+    pose: &str,
+    film: bool,
+    night: bool,
+) -> Result<(server::Room, serde_json::Value)> {
+    let (game, evidence) = match pose {
+        "farm" | "fold" => farm::visit(seed, pose == "fold", film, night)?,
+        "cradle" | "chest" | "hold" => ship::visit(seed, pose, film, night)?,
+        _ => return Err("expected farm, fold, cradle, chest or hold".into()),
+    };
+    let v = game.view();
+    let player = v.players[0];
+    let report = json!({
+        "pose": pose, "seed": seed, "active_seed": game.map().seed,
+        "tick": v.tick, "clock": v.clock, "run": v.run,
+        "position": player.body.pos, "yaw": player.body.yaw, "pitch": player.pitch,
+        "checkpoint_hash": game.hash(), "evidence": evidence,
+    });
+    Ok((server::Room::fixture(game.into_fixture()), report))
+}
+
+pub(super) fn still(seed: u64, pose: &str, night: bool) -> Result<server::Room> {
+    let (room, report) = prepare(seed, pose, false, night)?;
+    println!("{report}");
+    Ok(room)
+}
+
+pub(super) fn observe(seed: u64, pose: &str) -> Result<()> {
+    let (room, report) = prepare(seed, pose, true, false)?;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    println!("{} {report}", listener.local_addr()?);
+    server::serve(listener, room, None)
+}
+
+#[cfg(test)]
+mod tests;
 
 pub(super) fn room(seed: u64, call: bool, night: bool) -> Result<server::Room> {
     let pose = if call { "call" } else { "quiet" };

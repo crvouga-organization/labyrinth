@@ -102,7 +102,9 @@ fn main() -> Result<()> {
             }
         }
     }
-    let resume = store.active().is_some();
+    let resume = store
+        .active()
+        .is_some_and(|slot| store.profile(slot).join("island.save").is_file());
     let previous = store.previous();
     let (send, commands) = mpsc::channel();
     let (events, display) = mpsc::channel();

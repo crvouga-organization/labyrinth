@@ -112,27 +112,30 @@ pub(super) struct Foley {
     work: Hit,
     thresh: Hit,
     remaining: Option<u16>,
-    voice: Hit,
+    voice: Speech,
+    stroke: u8,
+    packing: bool,
+}
+
+/// Both residents ashore and the visiting sailor use their fitted register
+/// and the very same vowel envelope as their moving lips.
+#[derive(Default)]
+pub(super) struct Speech {
+    pub hit: Hit,
     pulse: f32,
     reply: ResidentVoice,
     effort: f32,
     throat: [Resonance; 3],
-    stroke: u8,
 }
 
 impl Foley {
     /// Foreground activity after distance and occlusion. A conversation on
     /// the other side of town must never change what the listener hears.
     pub(super) fn foreground(&self) -> f32 {
-        let presence = |hit: &Hit| {
-            if hit.active() {
-                let Stereo(l, r) = hit.pan.target;
-                ((l * l + r * r) * 0.5).sqrt().min(1.)
-            } else {
-                0.
-            }
-        };
-        presence(&self.voice).max(0.56 * presence(&self.work).max(presence(&self.thresh)))
+        self.voice
+            .hit
+            .presence()
+            .max(0.56 * self.work.presence().max(self.thresh.presence()))
     }
 
     pub(super) fn gather(&mut self, crop: u16, pan: Stereo) {
@@ -151,24 +154,23 @@ impl Foley {
     pub(super) fn observe(&mut self, map: &wire::Layout, npc: &Resident, pan: Stereo) {
         // Reset on leaving earshot. Rejoining an action midway must not
         // replay its onset. The server continues the job independently.
-        if !npc.body.alive || pan.0 + pan.1 < 0.02 {
+        if !npc.body.alive || npc.job == Job::Sleep || pan.0 + pan.1 < 0.02 {
             *self = Self::default();
             return;
         }
-        self.voice.pan.target = pan;
+        self.voice.hit.pan.target = pan;
         self.work.pan.target = pan;
         self.step.pan.target = pan;
+        self.thresh.pan.target = pan;
         let Some(old) = self.previous.replace(*npc) else {
             return;
         };
         if old.job != npc.job {
+            self.remaining = None;
             if let Some(reply) = ResidentVoice::onset(npc.id as usize, old.job, npc.job) {
-                self.reply = reply;
-                self.pulse = 0.;
-                self.throat = [Resonance::default(); 3];
-                self.effort =
+                let effort =
                     (old.load_kg as f32 / 20. + if old.body.moving { 0.2 } else { 0. }).min(1.);
-                self.voice.strike();
+                self.voice.start(reply, effort);
             }
             return;
         }
@@ -186,6 +188,10 @@ impl Foley {
                 self.step.strike();
             }
             Job::Tend if crossed(0.30) => {
+                // A resident at the counter is handling parcels even if their
+                // home workshop normally has a potter's wheel or watering can.
+                self.packing = wire::commerce::attendant(map.seed) == Some(npc.id as usize)
+                    && npc.body.pos.dist(wire::commerce::site(map.seed).point) < 0.25;
                 self.stroke = self.stroke.wrapping_add(1);
                 self.work.strike();
             }
@@ -214,6 +220,12 @@ impl Foley {
         });
         self.work.play(out, 0.8, |t| {
             let variation = wave(self.stroke as f32 * 0.38197);
+            if self.packing {
+                // Tied cloth slides across the boards on the downstroke.
+                let fold = (-21. * (t - 0.12).abs()).exp();
+                let land = (-35. * (t - 0.24 - 0.02 * variation).abs()).exp();
+                return 0.076 * grit * fold + (0.045 * wave(172. * t) + 0.12 * low) * land;
+            }
             match id {
                 // The spout tips between roughly 30% and 70% of the gardener's cycle.
                 0 => {
@@ -244,8 +256,22 @@ impl Foley {
                 }
             }
         });
+        self.voice.play(out, low, grit);
+    }
+}
+
+impl Speech {
+    pub(super) fn start(&mut self, reply: ResidentVoice, effort: f32) {
+        self.reply = reply;
+        self.effort = effort;
+        self.pulse = 0.;
+        self.throat = [Resonance::default(); 3];
+        self.hit.strike();
+    }
+
+    pub(super) fn play(&mut self, out: &mut Stereo, low: f32, grit: f32) {
         // Wordless replies stay brief enough to leave space for player speech.
-        self.voice.play(out, self.reply.duration(), |age| {
+        self.hit.play(out, self.reply.duration(), |age| {
             let Some((u, open)) = self.reply.envelope(age) else {
                 return 0.;
             };
@@ -371,7 +397,7 @@ mod tests {
             }
         }
         assert!(last > reply.duration() - 0.012, "reply cut off at {last}");
-        assert!(!layer.voice.active());
+        assert!(!layer.voice.hit.active());
     }
 
     #[test]
@@ -410,6 +436,21 @@ mod tests {
     }
 
     #[test]
+    fn sleep_clears_work_and_voice_without_replaying_on_return() {
+        let map = wire::Layout::default();
+        let mut layer = Foley::default();
+        let pan = Stereo(1., 1.);
+        for (job, phase) in [(Job::Tend, 0.28), (Job::Tend, 0.31), (Job::Greet, 0.)] {
+            layer.observe(&map, &local(job, phase), pan);
+        }
+        assert!(layer.work.active() && layer.voice.hit.active());
+        layer.observe(&map, &local(Job::Sleep, 0.), pan);
+        assert!(!layer.work.active() && !layer.voice.hit.active());
+        layer.observe(&map, &local(Job::Greet, 0.21), pan);
+        assert_eq!(layer.foreground(), 0.);
+    }
+
+    #[test]
     fn one_spatial_reply_per_greeting_and_no_sound_after_death() {
         let mut layer = Foley::default();
         let pan = Stereo(0.2, 1.);
@@ -424,10 +465,10 @@ mod tests {
         }
         assert!(energy[1] > 10. * energy[0] && energy[1] > 1.);
         layer.observe(&wire::Layout::default(), &local(Job::Greet, 0.03), pan);
-        assert!(!layer.voice.active());
+        assert!(!layer.voice.hit.active());
         layer.observe(&wire::Layout::default(), &local(Job::Startled, 0.01), pan);
-        assert!(layer.voice.active() && layer.reply.startled);
+        assert!(layer.voice.hit.active() && layer.voice.reply.startled);
         layer.observe(&wire::Layout::default(), &Resident::default(), pan);
-        assert!(!layer.voice.active());
+        assert!(!layer.voice.hit.active());
     }
 }

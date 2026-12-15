@@ -8,8 +8,10 @@ use wire::{
 };
 
 mod leaves;
+mod rainforest;
 mod wood;
 use leaves::Spray;
+use rainforest::Rain;
 use wood::Limb;
 #[cfg(test)]
 mod tests;
@@ -31,7 +33,7 @@ pub(super) fn instance(seed: u64) -> (u16, f32) {
 
 /// Shared by all distant instances with this key. Unit height, pivot at
 /// the foot of the stem. Rotation, ground and uniform scale come from the row.
-pub(super) fn model(key: u16, quality: u8) -> Paint {
+pub(super) fn model(world: u64, key: u16, quality: u8) -> Paint {
     let form = Form::new(key);
     let site = Crown {
         model: key,
@@ -43,11 +45,28 @@ pub(super) fn model(key: u16, quality: u8) -> Paint {
         buds: form.branches,
     };
     let mut b = Paint::default();
-    Tree::new(site, 0, Vec3::ZERO, 1., 0., quality.min(1)).draw(&mut b);
+    Tree::new(
+        site,
+        0,
+        Vec3::ZERO,
+        1.,
+        0.,
+        quality.min(1),
+        Rain::sample(world, None),
+    )
+    .draw(&mut b);
     b
 }
 
 pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u8) {
+    let rain = Rain::sample(
+        Crown::page(seed),
+        (quality >= 2).then_some(p(base.x, base.z)),
+    );
+    placed(b, seed, base, height, quality, rain);
+}
+
+fn placed(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u8, rain: Rain) {
     let (_, yaw) = instance(seed);
     let tree = Tree::new(
         Crown::from_seed(seed),
@@ -56,6 +75,7 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
         height,
         yaw,
         quality.min(3),
+        rain,
     );
     let first = b.len();
     tree.draw(b);
@@ -127,6 +147,7 @@ struct Tree {
     site: Crown,
     form: Form,
     c: Habit,
+    rain: Rain,
     id: u64,
     page: u64,
     shape: u64,
@@ -137,9 +158,10 @@ struct Tree {
 }
 
 impl Tree {
-    fn new(site: Crown, seed: u64, base: Vec3, h: f32, yaw: f32, lod: u8) -> Self {
+    fn new(site: Crown, seed: u64, base: Vec3, h: f32, yaw: f32, lod: u8, rain: Rain) -> Self {
         let form = Form::new(site.model);
         let mut c = Habit::new(form.species);
+        let rain = rain.apply(&mut c, form.species);
         if !form.mature {
             c.reach *= 0.81;
             c.spread *= 0.91;
@@ -153,6 +175,7 @@ impl Tree {
             site,
             form,
             c,
+            rain,
             id: Crown::identity(seed),
             page: Crown::page(seed),
             shape: stream(0x74726565, site.model as u64),
@@ -299,8 +322,9 @@ impl Tree {
         seed: u64,
         bud: u8,
     ) {
-        patch.paint(b, self, stream(seed, 8), false);
         let c = self.lod >= 2;
+        let broad = c && self.rain.shoot(seed, self);
+        patch.paint(b, self, stream(seed, 8), false, broad);
         let vigour = if c { 0.84 + 0.074 * bud as f32 } else { 1. };
         let count = if self.lod == 3 && bud >= 2 { 3 } else { 2 };
         for i in 0..count {
@@ -335,7 +359,10 @@ impl Tree {
                 hang: patch.hang * 1.17,
                 light: patch.light * vigour,
             }
-            .paint(b, self, stream(seed, 80 + i), true);
+            .paint(b, self, stream(seed, 80 + i), true, broad);
+        }
+        if broad && self.form.mature && bud > 0 {
+            rainforest::fork(b, self, limb, steps, patch, seed);
         }
     }
 }

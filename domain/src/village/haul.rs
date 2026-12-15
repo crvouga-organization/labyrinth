@@ -10,10 +10,19 @@ pub(super) enum Trip {
     Reaping,
     Back(u16),
     Unloading,
+    Returning,
+    Threshold,
+    ToField,
+    Field(field::Shift),
+    Trading(u16),
+    CloseShop(u16),
 }
 impl Trip {
     pub(super) fn on_track(self) -> bool {
-        matches!(self, Self::Out(_) | Self::Back(_) | Self::Reaping)
+        matches!(
+            self,
+            Self::Field(_) | Self::Out(_) | Self::Back(_) | Self::Reaping
+        )
     }
 
     /// On resurvey the former leg number can be beyond the end of a
@@ -33,8 +42,11 @@ impl Trip {
     }
 
     pub(super) fn fits(self, path: Streets<'_>, map: &Layout, at: P) -> bool {
-        self.project(path, at).is_some_and(|q| q.dist(at) < 0.48)
-            && !map.blocks.iter().any(|b| b.contains(at, 0.27))
+        (if matches!(self, Self::Field(_)) {
+            husbandry::site(map.seed).clear(at)
+        } else {
+            self.project(path, at).is_some_and(|q| q.dist(at) < 0.48)
+        }) && !map.blocks.iter().any(|b| b.contains(at, 0.27))
     }
 
     /// Uphill and downhill travel use the same certified strip, narrower
@@ -42,6 +54,8 @@ impl Trip {
     /// can still stop a person who would otherwise cut through it.
     pub(super) fn clear(self, scene: &Scene<'_>, from: P, to: P) -> bool {
         self.fits(scene.streets, scene.map, to)
+            && (!matches!(self, Self::Field(_))
+                || husbandry::site(scene.map.seed).clear_line(from, to))
             && !valley::blocked(scene.map.seed, from, to, scene.view.doors, 1.7)
             && !valley::wicket::blocked(scene.map.seed, from, to, scene.view.wickets)
             && !valley::lock::blocked(scene.map.seed, from, to, &scene.view.lock, 1.7)
@@ -50,7 +64,7 @@ impl Trip {
 
 // The mill can be on the far side of a stream from the country track.
 // Estimate daylight from the connected footpath the carrier actually uses.
-fn street_walk(path: Streets<'_>, from: P, goal: usize) -> f32 {
+pub(super) fn street_walk(path: Streets<'_>, from: P, goal: usize) -> f32 {
     let Some(mut i) = path.grid.cell(from) else {
         return f32::INFINITY;
     };
@@ -72,36 +86,10 @@ fn street_walk(path: Streets<'_>, from: P, goal: usize) -> f32 {
 }
 
 impl Stores {
-    pub(super) fn basket_at_mill(&mut self, mind: &mut Mind, worker: &Resident, scene: &Scene<'_>) {
+    pub(super) fn basket_at_mill(&mut self, mind: &mut Mind) {
         if mind.trip == Some(Trip::Unloading) {
             self.basket_away = false;
             mind.trip = None;
-            // One day of accumulated growth to maturity. A field visit
-            // reveals the condition of the crop only to its visitor.
-            self.check_after = scene.view.tick + u64::from(DUSK);
-            return;
-        }
-        let trade = Trade::at(scene.streets, worker.id as usize);
-        if self.basket_away
-            || scene.view.tick < self.check_after
-            || mind.load.is_some()
-            || trade.capacity == 0
-            || mind.observed[MILL] > trade.capacity * 2
-            || !trade.workplaces.contains(&GARDEN)
-        {
-            return;
-        }
-        let walking_speed = trade.pace * mind.tempo;
-        let laden = 1. + 0.026 * f32::from(trade.capacity);
-        let path = scene.streets;
-        let out = street_walk(path, worker.body.pos, SILL) + path.trail_metres();
-        let back = path.trail_metres() + street_walk(path, path.trail(0), MILL);
-        let journey = (out + back * laden) / walking_speed;
-        let remaining = DUSK.saturating_sub(scene.view.clock) as f32 / HZ as f32;
-        // Keep some daylight for bends, climbing, reaping and unloading.
-        if remaining > journey + 45. {
-            mind.trip = Some(Trip::Leaving);
-            self.basket_away = true;
         }
     }
 }
@@ -124,7 +112,7 @@ impl Mind {
         let (i, outbound) = match trip {
             Leaving => {
                 if at.dist(path.trail(0)) > 0.25 {
-                    let lead = path.lead(at, SILL).unwrap_or(at);
+                    let lead = walking::street_aim(scene, at, SILL);
                     self.stride(r, others, scene, lead, at.dist(path.trail(0)));
                     return true;
                 }
@@ -146,7 +134,10 @@ impl Mind {
                 r.load_kg = kg;
                 (last - 1, false)
             }
-            Unloading => return false,
+            Unloading | Returning | Threshold => return false,
+            ToField | Field(_) => return self.field(r, others, scene),
+            Trading(next) => return self.serve(r, others, scene, next as usize),
+            CloseShop(next) => return self.leave_shop(r, others, scene, next as usize),
         };
         let mut index = i;
         let mut target = path.trail(i as usize);

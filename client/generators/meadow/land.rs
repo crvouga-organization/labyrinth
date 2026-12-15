@@ -233,7 +233,7 @@ impl Soil {
 
 #[test]
 fn neighbouring_trees_change_the_same_soil_across_a_seam() {
-    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
+    let seed = *wire::worlds::installed().last().unwrap();
     let mut cover = Canopy::empty(seed);
     let at = region::corner((0, 0));
     let before = Soil {

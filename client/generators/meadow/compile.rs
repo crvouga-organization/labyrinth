@@ -322,20 +322,28 @@ pub fn build() {
     let mut args = std::env::args().skip(1);
     let out = args.next().expect("output path");
     let source = args.next().expect("stamp seed").parse().expect("u64 seed");
+    std::fs::write(out, bake(source)).unwrap();
+}
+
+/// The recipe seed shapes the shared stamps. Each island fits its own turf.
+pub fn bake(source: u64) -> Vec<u8> {
     let stamps = stamps::forms(source);
     let mut bytes = MAGIC.to_vec();
-    bytes.extend(GRID);
+    bytes.extend(grid());
     bytes.extend([0; 4]);
     for stamp in &stamps {
         bincode::serialize_into(&mut bytes, stamp).unwrap();
     }
     let start = bytes.len();
     bytes[12..16].copy_from_slice(&((start - 16) as u32).to_le_bytes());
-    bytes.resize(start + DIRECTORY + PALETTES, 0);
+    let ids = wire::worlds::installed();
+    let directory = ids.len() * DIRECTORY_PAGE;
+    let palettes = start + directory + ids.len() * WORLD_RECORD;
+    bytes.resize(palettes, 0);
     let mut tiles = Vec::new();
     let mut pages = Vec::new();
     let mut count = 0u16;
-    for (world, &seed) in wire::worlds::installed().iter().enumerate() {
+    for (world, &seed) in ids.iter().enumerate() {
         let mut palette = Palette::default();
         let cover = Canopy::page(seed);
         let mut live = 0;
@@ -379,7 +387,7 @@ pub fn build() {
                 );
             }
         }
-        let record = start + DIRECTORY + world * WORLD_RECORD;
+        let record = start + directory + world * WORLD_RECORD;
         bytes[record..record + 8].copy_from_slice(&seed.to_le_bytes());
         let colors = (palette.colors.len() / 4) as u32;
         bytes[record + 8..record + 12].copy_from_slice(&colors.to_le_bytes());
@@ -389,7 +397,7 @@ pub fn build() {
         println!("page {seed} dry port tufts {town_roots}");
         pages.push((live, seed, count - first));
     }
-    let colors = bytes.len() - start - DIRECTORY - PALETTES;
+    let colors = bytes.len() - palettes;
     bytes.extend_from_slice(&tiles);
     // Exercise the shipping reader before admitting any generated page.
     let body = &bytes[start..];
@@ -408,7 +416,7 @@ pub fn build() {
             }
         }
     }
-    let prior = 48 + (start - 16) + DIRECTORY + count as usize * RAW_BLOCK;
+    let prior = 48 + (start - 16) + directory + count as usize * RAW_BLOCK;
     println!(
         "{} unique colour/exposure entries, {prior} bytes before indexing",
         colors / 4
@@ -424,7 +432,7 @@ pub fn build() {
         pages[pages.len() / 2],
         pages.last().unwrap()
     );
-    std::fs::write(out, bytes).unwrap();
+    bytes
 }
 
 #[cfg(test)]

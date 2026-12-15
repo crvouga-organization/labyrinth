@@ -15,6 +15,7 @@ mod fit;
 #[path = "../meadow/littoral.rs"]
 #[allow(dead_code)]
 mod littoral;
+#[path = "../../../wire/generators/grove/passage.rs"]
 mod passage;
 #[path = "../meadow/yards.rs"]
 mod yards;
@@ -106,7 +107,7 @@ fn encode(bytes: &mut Vec<u8>, root: Instance) {
     bytes.extend(((root.yaw.rem_euclid(TAU) * (65536. / TAU)).round() as u32 as u16).to_le_bytes());
     bytes.extend([(root.scale * 16.).round() as u8, root.model]);
 }
-fn bake() -> Vec<u8> {
+pub fn bake() -> Vec<u8> {
     let (plants, stones) = sources();
     let mut bank = regrowth::MAGIC.to_vec();
     let solids = write_bounds(&mut bank, &plants, &stones);
@@ -117,7 +118,19 @@ fn bake() -> Vec<u8> {
         let mut totals = [0; regrowth::FORMS];
         let mut restored = 0;
         let mut survey = Survey::grow(seed, &plants, &stones);
-        passage::allocate(seed, &mut survey, &solids);
+        let established = grove::X
+            .flat_map(|x| grove::Z.flat_map(move |z| grove::trees(seed, (x, z))))
+            .map(|tree| (tree.pos, tree.radius()));
+        let disk = |root: &Instance| (root.pos, solids[root.model as usize] * root.scale);
+        let trail = passage::plan(seed, established, survey.iter().map(disk));
+        let total = survey.len();
+        survey.retain(|root| !trail.conflicts(disk(root)));
+        if total != survey.len() {
+            println!(
+                "world {seed} habitat passage took priority over {} solid proposals",
+                total - survey.len()
+            );
+        }
         let mut bank_plants = 0;
         for root in survey {
             let tile = region::key(root.pos);

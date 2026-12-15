@@ -116,7 +116,10 @@ pub(super) fn prepare(seed: u64, origin: Tile, patch: Patch, mut loaded: u128) -
                 debug_assert!((key as usize) < FORMS);
                 let template = Template(lod as usize * FORMS + key as usize);
                 if loaded & template.bit() == 0 {
-                    stand.add(Kind::Shared(template), woodland::model(key, lod as u8));
+                    stand.add(
+                        Kind::Shared(template),
+                        woodland::model(seed, key, lod as u8),
+                    );
                     loaded |= template.bit();
                 }
                 let pose = Transform::from_translation(v(x, base.y, -z))

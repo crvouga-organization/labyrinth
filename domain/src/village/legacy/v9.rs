@@ -143,7 +143,28 @@ impl Village {
                     continue;
                 }
                 let old = person.body.pos;
+                let home = dwelling(map.seed, person.id as usize);
                 let at = match mind.trip {
+                    Some(Trip::Field(_)) if husbandry::site(map.seed).clear(old) => old,
+                    Some(Trip::Field(_)) => {
+                        // A replacement survey may invalidate a leg. Keep
+                        // the basket and return along the new farm track.
+                        mind.trip = Some(Trip::Unloading);
+                        mind.goal = MILL as u8;
+                        husbandry::site(map.seed).town
+                    }
+                    Some(Trip::Threshold) => {
+                        if home.depth(old + shift) >= home.depth(home.approach) - 0.1
+                            && home.depth(old + shift) <= home.depth(home.bed) + 0.1
+                            && home.across(old + shift).abs()
+                                < Dwelling::HALF_OPENING - walking::RADIUS
+                        {
+                            old + shift
+                        } else {
+                            home.bed
+                        }
+                    }
+                    None if person.job == Job::Sleep => home.bed,
                     Some(trip @ (Trip::Out(_) | Trip::Back(_)))
                         if trip.fits(district, map, old) =>
                     {
@@ -183,7 +204,11 @@ impl Village {
                     }
                 };
                 person.body.pos = at;
-                person.body.y = port::floor(map.seed, at);
+                person.body.y = if mind.trip == Some(Trip::Threshold) || person.job == Job::Sleep {
+                    home.height(map.seed, at)
+                } else {
+                    port::floor(map.seed, at)
+                };
                 taken.push(at);
                 let offset = if on_track { at - old } else { shift };
                 mind.attention = mind.attention + offset;
@@ -207,7 +232,7 @@ impl Village {
 fn a_surveyed_market_uses_the_actual_landing_shift_only_once() {
     let seed = 7;
     let map = crate::layout(seed, crate::Rules::load());
-    let mut village = Village::new(seed);
+    let mut village = Village::on_street(seed);
     village.minds[1].trips = 41;
     village.minds[1].attention = village.people[2].body.pos;
     village.minds[1].last_object = Some((village.people[5].body.pos, 102));
@@ -230,7 +255,7 @@ fn a_surveyed_market_uses_the_actual_landing_shift_only_once() {
 fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
     let seed = 25;
     let map = crate::layout(seed, crate::Rules::load());
-    let mut old = VillageV9::from(&Village::new(seed)).translated(market_shift(seed) * -1.);
+    let mut old = VillageV9::from(&Village::on_street(seed)).translated(market_shift(seed) * -1.);
     let id = 3;
     let blocked = terrain::plots(seed)[terrain::INN].center;
     let old_position = blocked - market_shift(seed);
@@ -266,7 +291,7 @@ fn returning_basket_keeps_its_grain_and_direction_when_the_trail_changes() {
     use haul::Trip;
     let seed = 7;
     let map = crate::layout(seed, crate::Rules::load());
-    let mut town = Village::new(seed);
+    let mut town = Village::on_street(seed);
     let path = streets(seed);
     let i = path.trail_len() / 2;
     let id = 3;

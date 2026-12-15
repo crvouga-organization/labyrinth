@@ -272,9 +272,12 @@ fn a_seated_passenger_does_not_walk_the_length_of_the_arrival() {
         v.players[0].online = true;
         v.players[0].body.y = harbor::DECK;
         v.players[0].body.moving = true;
-        for tick in 0..=harbor::ARRIVAL {
+        for tick in 0..=2 * harbor::ARRIVAL {
             v.tick = tick;
-            v.players[0].body.pos = harbor::seat(seed, 0, tick);
+            if tick > 0 {
+                v.crossing.advance(tick == 1 || tick == harbor::ARRIVAL + 1);
+            }
+            v.players[0].body.pos = harbor::seat(seed, 0, v.crossing.station());
             mixer.update(&map, &v, 0, 0.);
             assert!(
                 !mixer.synth.steps[0].hit.active(),

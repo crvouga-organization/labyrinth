@@ -1,6 +1,6 @@
 //! The country roads predate the voyage. The main line ends outside the
 //! moving gate. Shortcuts and working paths have their own lighter tread.
-use crate::{P, p, valley::PAGES};
+use crate::{P, p, worlds};
 use std::sync::OnceLock;
 pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/tracks.pack");
 
@@ -105,19 +105,22 @@ impl Page {
 }
 
 fn page(seed: u64) -> &'static Page {
-    static BANK: OnceLock<[Page; PAGES]> = OnceLock::new();
+    static BANK: OnceLock<Box<[Page]>> = OnceLock::new();
     &BANK.get_or_init(|| {
         let bytes =
             crate::content::read("tracks", BUNDLED, FORMAT, LIMIT).expect("validate tracks");
         assert!(
-            bytes.as_ref() == &BUNDLED[8..BUNDLED.len() - 32],
+            crate::content::compatible("tracks", &bytes, BUNDLED),
             "trade paths differ from the connected build"
         );
         let mut data = bytes.as_ref();
-        let pages = std::array::from_fn(|_| Page::read(&mut data));
+        let pages = worlds::installed()
+            .iter()
+            .map(|_| Page::read(&mut data))
+            .collect();
         assert!(data.is_empty(), "trailing track data");
         pages
-    })[crate::worlds::slot(seed)]
+    })[worlds::slot(seed)]
 }
 
 /// In travel order from the town's inland exit to the dry gate approach.

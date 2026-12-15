@@ -23,9 +23,7 @@ pub struct Formation {
     pub zones: &'static [u8],
 }
 
-fn decode(index: usize) -> Formation {
-    let bytes = &BANK[8 + index * RECORD..8 + (index + 1) * RECORD];
-    let seed = crate::worlds::id(index);
+fn decode(seed: u64, bytes: &'static [u8]) -> Formation {
     assert_eq!(&bytes[..8], &seed.to_le_bytes());
     let [x, z, sill, a, b, head, shoulder, dx, dz, recess] = std::array::from_fn(|i| {
         f32::from_le_bytes(bytes[8 + 4 * i..12 + 4 * i].try_into().unwrap())
@@ -54,15 +52,14 @@ impl Formation {
     pub fn for_page(seed: u64) -> Self {
         static CACHE: OnceLock<Vec<Formation>> = OnceLock::new();
         let plans = CACHE.get_or_init(|| {
-            let data = crate::content::read("reserve", BANK, b"MILLr102", 180_000)
+            let data = crate::content::resident("reserve", BANK, b"MILLr102", 180_000)
                 .expect("validate the five-ring land survey");
-            assert_eq!(data.len(), crate::worlds::COUNT * RECORD);
-            assert_eq!(
-                data.as_ref(),
-                &BANK[8..BANK.len() - 32],
-                "different land survey"
-            );
-            (0..crate::worlds::COUNT).map(decode).collect()
+            let ids = crate::worlds::installed();
+            assert_eq!(data.len(), ids.len() * RECORD);
+            data.chunks_exact(RECORD)
+                .zip(ids)
+                .map(|(row, &seed)| decode(seed, row))
+                .collect()
         });
         plans[crate::worlds::slot(seed)]
     }

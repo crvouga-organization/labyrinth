@@ -1,5 +1,6 @@
 """Launch this checkout. On a bad build, keep the last working expedition playable."""
 from pathlib import Path
+import argparse
 import os
 import platform
 import art
@@ -13,6 +14,49 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
+
+def target(argv):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("target", metavar="SEED|online", nargs="?",
+                        help="play a bundled seed (default 7) or join online")
+    parser.add_argument("--world", metavar="SEED", action="append",
+                        help="create or continue a separate island by unsigned 64-bit seed")
+    args = parser.parse_args(argv)
+    if args.world and (args.target is not None or len(args.world) != 1):
+        parser.error("Choose one --world SEED, bundled seed or online.")
+    if args.target == "online":
+        return "online", False
+    raw = args.world[0] if args.world else ("7" if args.target is None else args.target)
+    seed = raw.lstrip("0") or "0"
+    if not re.fullmatch("[0-9]+", raw) or len(seed) > 20 or int(seed) >= 1 << 64:
+        parser.error("Use a decimal seed from 0 to 18446744073709551615.")
+    return seed, bool(args.world)
+
+def prepare_world(seed, active):
+    """The checkout's release server owns both creation and cache validation."""
+    directory = LOCAL / "islands" / seed
+    chart = directory / "island.pack"
+    receipt = directory / "chart.digest"
+    saved = active or (directory / "island.save").exists() or any(directory.glob("island-*.ticket"))
+    if (saved or receipt.exists()) and not chart.is_file():
+        raise OSError(f"Restore the original {chart} before resuming this island.")
+    if saved and not receipt.is_file():
+        raise OSError(f"Restore the original {receipt} before resuming this island.")
+    if subprocess.call(["cargo", "run", "--quiet", "--locked", "--release", "-p", "server",
+                        "--", "--create-world", seed, str(directory)]):
+        raise OSError(f"The server could not prepare island {seed}. See the error above.")
+    # Bind the save to the chart the server just verified, even if another
+    # build later produces a different valid chart for the same seed.
+    with chart.open("rb") as data:
+        data.seek(-32, os.SEEK_END)
+        digest = data.read(32)
+    if receipt.exists():
+        if receipt.read_bytes() != digest:
+            raise OSError(f"Island {seed} has changed. Restore the original {chart}.")
+    else:
+        with receipt.open("xb") as data:
+            data.write(digest)
+    return str(directory)
 
 def check_desktop():
     """Bevy uses X11 or XWayland on Linux. Never guess a display number."""
@@ -84,39 +128,47 @@ def linux_dependencies():
     for var, path in [("PKG_CONFIG_PATH", pc.parent), ("LD_LIBRARY_PATH", lib)]:
         os.environ[var] = os.pathsep.join(filter(None, [str(path), os.getenv(var)]))
 
-def sources(live=False):
+def sources(live=False, world=False):
     roots = (p for p in ROOT.iterdir() if (p / "Cargo.toml").is_file())
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml"]
     paths.extend((ROOT / "content/current").glob("*.pack"))
     for base in roots:
-        paths.extend(p for p in base.rglob("*") if "generators" not in p.parts and (p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb", "bake.json"}))
+        # The server's cartography crate compiles the generators directly.
+        paths.extend(p for p in base.rglob("*") if (world or "generators" not in p.parts)
+                     and (p.suffix in {".rs", ".toml"}
+                          or p.name in {"pack.json", "asset.json", "model.glb", "bake.json"}))
     # Existing JSON definitions are revalidated by xtask and applied at the next tick.
     # A new path or a deletion changes the embedded index and needs a build.
     return {p: (0 if live and p.name == "pack.json" else p.stat().st_mtime_ns)
             for p in paths if p.exists()}
 
 def main():
+    seed, world = target(sys.argv[1:])
     os.chdir(ROOT)
+    # An inherited test or installed-game chart must never redirect a checkout save.
+    os.environ.pop("LAB_ISLAND", None)
+    if world:
+        os.environ.pop("LAB_CONTENT", None)
     check_desktop()
     LOCAL.mkdir(exist_ok=True)
     os.environ.setdefault("CARGO_BUILD_JOBS", "4")
     linux_dependencies()
     profile = [] if os.getenv("LAB_FAST_DEV") == "1" else ["--release"]
     launch = ["cargo", "run", "--quiet", "--locked", *profile, "-p", "tools", "--"]
-    if sys.argv[1:2] == ["online"]:
+    if seed == "online":
         return subprocess.call(["cargo", "run", "--locked", *profile, "-p", "client",
                                 "--features", "remote", "--", "--online"])
     stop = LOCAL / f"close-{uuid.uuid4().hex}"
     os.environ["LAB_STOP"] = str(stop)
     os.environ["LAB_DEV"] = "1"
-    seed = str(int(sys.argv[1] if len(sys.argv)>1 else 7))
     def finish(*_):
         # A terminal can signal both the process group and the foreground
         # command. Let the first request finish checkpointing uninterrupted.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, finish)
-    print(f"Play Labyrinth | {ROOT} | seed {seed} | {platform.system()}", flush=True)
+    label = "world" if world else "seed"
+    print(f"Play Labyrinth | {ROOT} | {label} {seed} | {platform.system()}", flush=True)
     current = None
     def close():
         if current and current.poll() is None:
@@ -133,12 +185,12 @@ def main():
         while True:
             if current and current.poll() is not None:
                 return current.returncode
-            signature = sources(live)
+            signature = sources(live, world)
             if signature != last:
                 time.sleep(.35)
                 # Until a successful start, no watcher handles JSON fixes.
                 live = False
-                last = sources()
+                last = sources(world=world)
                 print("Checking changes before relaunch…", flush=True)
                 if art.main():
                     print("Invalid hanging art. Keeping current session.", flush=True)
@@ -147,9 +199,18 @@ def main():
                 elif subprocess.call([*launch, "packs"]):
                     print("Invalid content. Keeping current session.", flush=True)
                 else:
+                    env = dict(os.environ, LAB_CLIENT_PREBUILT="1")
+                    if world:
+                        try:
+                            env["LAB_ISLAND"] = prepare_world(seed, active=current is not None)
+                        except OSError as error:
+                            print(error, file=sys.stderr, flush=True)
+                            if current is None:
+                                return 1
+                            print("Keeping current session.", flush=True)
+                            continue
                     close()
-                    current = subprocess.Popen([*launch, "play", seed],
-                                               env=dict(os.environ, LAB_CLIENT_PREBUILT="1"))
+                    current = subprocess.Popen([*launch, "play", seed], env=env)
                     live = True
                     last = {p: 0 if p.name == "pack.json" else stamp for p, stamp in last.items()}
             time.sleep(.5)

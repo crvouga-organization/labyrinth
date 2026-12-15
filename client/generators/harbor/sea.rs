@@ -60,11 +60,26 @@ fn join(sea: &mut Tide, south: Range<usize>, north: Range<usize>) {
 }
 
 pub fn survey(seed: u64) -> Tide {
+    // The solver and hull always get full resolution. If a long tidal
+    // boundary consumes the budget, the outer wake uses the same sampling
+    // as the rest of the coast. Never decimate the shoreline itself.
+    let mut tide = sample(seed, 2. * region::STEP);
+    if tide.vertices.len() > VERTICES {
+        tide = sample(seed, region::STEP * 0.5);
+    }
+    if tide.vertices.len() > VERTICES {
+        tide = sample(seed, 0.);
+    }
+    check(&tide);
+    tide
+}
+
+fn sample(seed: u64, margin: f32) -> Tide {
     // Resolve the whole swept hull and its wake at one metre. Running
     // this lattice up the full pier also oversamples unrelated capes on
     // the far side of a large island. The coast uses the collision grid.
     let end = berth(seed);
-    let near_x = |x: f32| (x - end.x).abs() <= HALF.x + 2. * region::STEP;
+    let near_x = |x: f32| (x - end.x).abs() <= HALF.x + margin;
     let channel = boat(seed, 0).z - HALF.z - region::STEP..=end.z + HALF.z + region::STEP;
     let xs = axis(basin::WEST, basin::EAST, near_x);
     let zs = axis(basin::SOUTH, basin::NORTH, |z| channel.contains(&z));
@@ -113,7 +128,6 @@ pub fn survey(seed: u64) -> Tide {
     sea.vertices
         .extend([(-EXTENT, EXTENT, 0, 0), (EXTENT, EXTENT, 0, 0)]);
     join(&mut sea, last, end..end + 2);
-    check(&sea);
     sea
 }
 
@@ -196,18 +210,23 @@ mod tests {
     #[test]
     fn unsupported_seed_and_damaged_strips() {
         let mut bank = Vec::new();
-        for i in 0..wire::valley::PAGES {
+        let ids = wire::worlds::installed();
+        for i in 0..ids.len() {
             bank.extend(1u32.to_le_bytes());
             bank.push(i as u8);
         }
-        assert_eq!(select(&bank, wire::worlds::id(1)), Some(&[1][..]));
-        let absent = (0..=wire::worlds::COUNT as u64)
+        for (i, &seed) in ids.iter().enumerate() {
+            assert_eq!(select(&bank, seed), Some(&[i as u8][..]));
+        }
+        let absent = (0..=ids.len() as u64)
             .find(|s| wire::worlds::try_slot(*s).is_err())
             .unwrap();
         assert!(select(&bank, absent).is_none());
-        bank.pop();
-        assert!(select(&bank, 0).is_none());
-        let mut sea = survey(0);
+        bank.push(0);
+        assert!(select(&bank, ids[0]).is_none());
+        bank.truncate(bank.len() - 2);
+        assert!(select(&bank, ids[0]).is_none());
+        let mut sea = survey(ids[0]);
         sea.strips[0].1[0] ^= 1;
         assert!(sea.paint().is_none());
     }

@@ -1,0 +1,16 @@
+{
+  "name": "husbandry", "version": 2, "format": "MILLh004", "limit": 3000000,
+  "package": "wire", "example": "husbandry",
+  "requires": ["worlds", "inlet", "town", "basin", "valley", "haven", "tracks", "grove", "regrowth", "millrace", "lanes"],
+  "inputs": [
+    "wire/examples/husbandry.rs", "wire/generators/husbandry/*.rs",
+    "wire/src/husbandry.rs", "wire/src/husbandry/*.rs", "wire/src/stock.rs",
+    "wire/src/lib.rs", "wire/src/lanes.rs", "wire/src/lanes/*.rs", "wire/src/worlds.rs", "wire/src/worlds/*.rs",
+    "wire/src/flagship.rs",
+    "wire/src/terrain.rs", "wire/src/terrain/*.rs", "wire/src/region.rs",
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/basin.rs", "wire/src/harbor.rs",
+    "wire/src/haven.rs", "wire/src/haven/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs",
+    "wire/src/valley.rs", "wire/src/valley/*.rs", "wire/src/grove.rs", "wire/src/regrowth.rs",
+    "wire/src/port.rs", "wire/src/port/*.rs"
+  ]
+}

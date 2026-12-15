@@ -5,7 +5,6 @@ use crate::{
     grove::{X, Z},
     p,
     region::Tile,
-    valley::PAGES,
 };
 use std::sync::OnceLock;
 
@@ -17,7 +16,6 @@ pub const FORMS: usize = 8;
 pub const MAGIC: &[u8; 8] = b"MILLk002";
 pub const LIMIT: usize = 3_000_000;
 pub const CELLS: usize = (X.end - X.start) as usize * (Z.end - Z.start) as usize;
-const INDEX: usize = CELLS * PAGES + 1;
 pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/regrowth.pack");
 
 #[derive(Clone, Copy, Debug)]
@@ -85,9 +83,8 @@ fn inventory() -> &'static Inventory {
     CATALOG.get_or_init(|| {
         let data = crate::content::read("regrowth", BUNDLED, MAGIC, LIMIT)
             .expect("check the regrowth bank");
-        assert_eq!(
-            data.as_ref(),
-            &BUNDLED[8..BUNDLED.len() - 32],
+        assert!(
+            crate::content::compatible("regrowth", &data, BUNDLED),
             "incompatible island collision release"
         );
         decode(&data)
@@ -130,13 +127,13 @@ fn decode(mut data: &[u8]) -> Inventory {
             .collect();
         Mesh { points, faces }
     });
-    let index: Vec<_> = (0..INDEX)
+    let index: Vec<_> = (0..=CELLS * crate::worlds::installed().len())
         .map(|_| u32::from_le_bytes(word(&mut data)) as usize)
         .collect();
     let stride = 16;
     assert_eq!(index[0], 0);
     assert!(index.is_sorted());
-    assert_eq!(index[INDEX - 1] * stride, data.len());
+    assert_eq!(index[index.len() - 1] * stride, data.len());
     let instances = data
         .chunks_exact(stride)
         .map(|mut r| {

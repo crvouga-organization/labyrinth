@@ -58,7 +58,8 @@ fn harvest_faces_outward_and_leaves_the_approach_clear() {
             ..Layout::default()
         };
         let farm = haven::site(seed).farm;
-        sides[usize::from(farm.x > 0.)] = true;
+        let side = wire::husbandry::site(seed).crop_side;
+        sides[usize::from(side > 0.)] = true;
         let (fixed, sheaf) = build(&m);
         let total = fixed.iter().map(|p| p.mesh.len()).sum::<usize>();
         assert!((39_000..=format::STATIC).contains(&total));
@@ -70,7 +71,7 @@ fn harvest_faces_outward_and_leaves_the_approach_clear() {
             .unwrap();
         let mut reachable = false;
         for &[x, y, neg_z] in points {
-            let dx = (x - farm.x) * farm.x.signum();
+            let dx = (x - farm.x) * side;
             let dz = -neg_z - farm.z;
             assert!(dx > 0.11 && dx < 0.86 && dz.abs() < 0.90);
             let h = y - region::height(seed, x, -neg_z);

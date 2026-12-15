@@ -22,6 +22,10 @@ impl Expedition {
                     v.players[friend].life = Life::Awake;
                     return;
                 }
+                if let Some(offer) = v.offer(m, i) {
+                    v.crossing.buy(i, offer.price);
+                    return;
+                }
                 if pos.z > GATE + 0.3 && near(m.latch) && !(v.latched && v.gate == 1.) {
                     v.latched = true;
                     self.bodies.catch_pawl();

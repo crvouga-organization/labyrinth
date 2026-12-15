@@ -7,13 +7,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ids = args
         .map(|x| x.parse::<u64>())
         .collect::<Result<Vec<_>, _>>()?;
-    format::validate(&ids)?;
-    let mut bytes = format::MAGIC.to_vec();
-    for seed in ids {
-        bytes.extend(seed.to_le_bytes());
-    }
-    bytes.extend(blake3::hash(&bytes).as_bytes());
-    std::fs::write(output, bytes)?;
+    std::fs::write(output, format::encode(&ids)?)?;
     Ok(())
 }
 

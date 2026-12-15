@@ -201,7 +201,7 @@ fn compare_field(seed: u64) -> Option<u32> {
         if let Some(id) = village
             .minds
             .iter()
-            .position(|m| matches!(m.trip, Some(Trip::Out(_))))
+            .position(|m| matches!(m.trip, Some(Trip::Out(_) | Trip::Field(_))))
         {
             break id;
         }
@@ -253,13 +253,15 @@ fn compare_field(seed: u64) -> Option<u32> {
             let distance = r.body.pos.dist(haven::site(seed).farm);
             visited |= distance < 1.;
             if r.job == Job::Tend && distance < 1. {
-                assert_eq!(village.minds[id].trip, Some(Trip::Reaping));
+                assert!(village.cutting());
                 cut = true;
                 // The authority owns crop depletion. Feed back its completed
                 // cut here. The sim test exercises the real cutting duration.
                 view.crop = 0;
             }
-            if matches!(village.minds[id].trip, Some(Trip::Back(_))) {
+            if matches!(village.minds[id].trip, Some(Trip::Back(_)))
+                || matches!(village.minds[id].trip,Some(Trip::Field(s)) if s.heading_home())
+            {
                 assert!(visited);
                 assert_eq!(r.load_kg, grain);
                 carried |= r.load_kg > 0;
@@ -416,10 +418,31 @@ fn watch(seed: u64, barricade: Option<bool>, seconds: u32) -> Count {
                 a.pos.dist(before[i].body.pos) * (HZ as f32) < 1.75,
                 "teleport {seed} {i}"
             );
-            assert_eq!(a.y, port::floor(seed, a.pos));
+            let personal =
+                village.minds[i].trip == Some(haul::Trip::Threshold) || r.job == Job::Sleep;
+            let h = dwelling(seed, i);
+            assert_eq!(
+                a.y,
+                if personal {
+                    h.height(seed, a.pos)
+                } else {
+                    port::floor(seed, a.pos)
+                }
+            );
+            if personal {
+                assert!(
+                    h.depth(a.pos) >= h.depth(h.approach) - 0.3
+                        && h.depth(a.pos) <= h.depth(h.bed) + 0.1
+                );
+                assert!(
+                    h.across(a.pos).abs() + walking::RADIUS < Dwelling::HALF_OPENING
+                        || h.depth(a.pos) < -0.35
+                );
+            }
             if barricade != Some(true) {
                 assert!(
-                    !map.blocks.iter().any(|b| b.contains(a.pos, 0.252)),
+                    !map.blocks.iter().any(|b| b.contains(a.pos, 0.252)
+                        && !(personal && b.center == terrain::plots(seed)[h.plot].center)),
                     "clipped {seed} {i} {:?}",
                     a.pos
                 );
@@ -439,6 +462,13 @@ fn watch(seed: u64, barricade: Option<bool>, seconds: u32) -> Count {
                 && matches!(village.minds[i].goal as usize, MARKET | INN)
             {
                 count.waits += 1;
+            }
+            if r.job == Job::Tend
+                && before[i].job != Job::Tend
+                && matches!(village.minds[i].trip, Some(haul::Trip::Field(_)))
+                && a.pos.dist(haven::site(seed).farm) >= 1.
+            {
+                count.visits[i] += 1;
             }
             if village.minds[i].trips != trips[i] {
                 count.visits[i] += 1;
@@ -480,7 +510,7 @@ fn market_supply_changes_the_flock_and_the_inns_meals() {
     let stocked = watch(7, Some(false), 300);
     let closed = watch(7, Some(true), 300);
     assert_eq!(stocked.start, closed.start);
-    assert!(stocked.visits.iter().all(|&n| n >= 2));
+    assert!(stocked.visits.iter().all(|&n| n >= 2), "{stocked:?}");
     println!("five minutes with open stall {stocked:?}, barricade {closed:?}");
     for observation in [&stocked, &closed] {
         assert_eq!(observation.shoulder_contacts, 0);
@@ -535,7 +565,7 @@ fn settlement_sweep() {
 #[test]
 fn a_visible_unclaimed_object_can_change_a_residents_plans() {
     let map = layout(7, Rules::load());
-    let mut workers = Village::new(7);
+    let mut workers = Village::on_street(7);
     let paths = streets(7);
     let mut v = View::default();
     let thief = workers.people[5];

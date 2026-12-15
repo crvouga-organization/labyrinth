@@ -9,8 +9,12 @@ files fall through to the handler and get 404. Opening the site uses no seat.
 
 The lobby lists and creates rooms through `/api/rooms`. D1 stores a
 display name, timestamp, random 128-bit invitation ID and a hash of an
-independent owner cookie. The host-only cookie stays in the creating
-browser. The invite fragment gives play access only. There is no limit
+independent owner cookie. Room creation optionally accepts `seed` as a
+decimal string from `"0"` through `"18446744073709551615"`. The text
+column in migration 0003 preserves every digit. Omitting the field leaves
+the original launch path and JSON shape intact for old and new rooms.
+The host-only cookie stays in the creating browser. The invite fragment
+contains only the room ID and gives play access only. There is no limit
 on saved room count. The [creation rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 allows bursts of 20 per minute per connecting IP at an edge location.
 It does not cap total usage. Every active room can start a metered Container.
@@ -19,7 +23,7 @@ Only the legacy Vault invitation and registered IDs can upgrade
 `/rooms/<id>/join`. Each room owns one SQLite Durable Object and one
 on-demand Rust authority. Four reservations include pending upgrades.
 Saves occur on join, leave, every 150 active ticks and at progress changes.
-The owner can delete a room. This closes sockets, clears the save, fences
+The owner can delete a room. This closes sockets, clears the save and chart, fences
 delayed writes with a persistent tombstone, stops the Container and removes
 the invite from D1. Players retain previously earned cross-room trophies.
 
@@ -58,6 +62,24 @@ callbacks. It exchanges input past the upgrade timeout, kills the process,
 and checks the ticket after a fresh process loads the checkpoint. It uses
 `LABYRINTH_SERVER`, then `target/release/server`, then `target/debug/server`
 and skips if neither default exists and no path was specified.
+
+Run the seeded round trip separately with a release server from this
+checkout. The following command includes the unseeded control.
+
+```sh
+LABYRINTH_SERVER="$PWD/target/release/server" LABYRINTH_TEST_SEEDED=1 \
+  node --test --test-name-pattern='Rust loads' test.mjs
+```
+
+The lobby creates a room with seed `18446744073709551615`. The bridge
+starts Rust with the exact seed the Worker supplied to the Container.
+The guest receives the chart through the WebSocket relay and compares it
+with the private upload. The local `server --chart-signature` command
+reads those bytes on stdin, verifies the chart and returns the 88-byte
+survey signature. After playing and disconnecting, the guest restarts
+the authority and reuses its cached chart and ticket. The check compares
+the restored chart and checkpoint byte for byte, requires progress to
+resume, and rejects a second upload. All of this stays on loopback.
 
 The separate Docker smoke test needs a Linux amd64 release binary at
 `target/release/server`. It builds the actual image, runs the non-root
@@ -98,13 +120,19 @@ do not change the client’s ticket location.
 ## Private storage
 
 The server starts as `/usr/local/bin/server 0.0.0.0:8080 7` with
-`LABYRINTH_STORE=http://store.internal`. Public egress is disabled.
+`LABYRINTH_STORE=http://store.internal`. Only rooms created with a seed
+also receive `LABYRINTH_SEED`, looked up by registered invitation ID.
+The first launch generates the island and later launches restore it.
+The listener deadline is 120 seconds for seeded rooms and 12 seconds
+otherwise. Public egress is disabled.
 A [host-specific HTTP intercept](https://developers.cloudflare.com/containers/configuration/outbound-traffic/)
 binds the caller to a room and writer epoch at startup. No public storage
 routes exist. Use binary bodies with Content-Length.
 
 | Request | Body and response |
 | --- | --- |
+| `GET /chart` before restoring a seeded game | 200 with the complete chart and its length, or 204 when no chart is published. |
+| `PUT /chart` before the first seeded checkpoint | 1 byte through 64 MiB with explicit Content-Length. 204 on first publication or an identical retry. 409 on conflict or an unseeded room. |
 | `GET /checkpoint` before accepting players | 200 with the complete server save, or 204 for a new room. Fail closed on any other result or invalid save. |
 | `PUT /checkpoint` on save | Exact bincode file bytes, at most 1 MiB. Leading little-endian u64 generation must increase from 1 through 2^53 − 1. 204 also accepts an identical retry. |
 | `POST /claim/<run>` after a saved win | Decimal u32 run. Send each winner's nonzero u128 ticket as 16 little-endian bytes. 204 includes duplicates. D1 keys on room, run and SHA-256 of the ticket. |
@@ -112,3 +140,12 @@ routes exist. Use binary bodies with Content-Length.
 A 409 fences a stale writer or save. Rust retries ambiguous writes with
 identical bytes and stores pending claims in the checkpoint because SQLite
 and D1 commit separately.
+
+The room stores the chart in 512 KiB SQLite rows. The final length is the
+publication record, so interrupted uploads cannot expose a partial chart.
+A replacement process may discard unfinished rows. Reads stream in order
+and check the writer epoch at each part. For a guest with no verified
+copy, Rust sends a raw DEFLATE stream in chunks of up to 32 KiB plus
+an eight-byte length. The guest acknowledges every 32 chunks, then
+verifies the chart against the offered digest before claiming a seat.
+The 256-byte inbound player limit applies only in the opposite direction.

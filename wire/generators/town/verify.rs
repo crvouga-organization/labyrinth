@@ -375,14 +375,18 @@ impl Batch {
             .iter()
             .map(|(_, lots, _)| lots.len())
             .collect::<Vec<_>>();
-        assert_eq!(counts.len(), valley::PAGES);
+        assert_eq!(counts.len(), wire::worlds::installed().len());
         counts.sort_unstable();
         let (min, median, max) = (
             counts[0],
             counts[counts.len() / 2],
             counts[counts.len() - 1],
         );
-        assert!(max - min >= 3);
+        // A single voyage or a pair of exact requested IDs does not
+        // sample the spread of town sizes in a release survey.
+        if counts.len() > 2 {
+            assert!(max - min >= 3);
+        }
         let (gap, narrow) = self.narrowest.unwrap();
         let (grade, steep) = self.worst_grade;
         let (length, far) = self.longest;

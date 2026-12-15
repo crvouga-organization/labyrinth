@@ -7,8 +7,16 @@ pub(super) fn check(addr: &str) -> Result<()> {
         return Err("smoke is restricted to the packaged loopback authority".into());
     }
     let mut peer = net::Client::join(addr, 0)?;
-    let _ = crate::quay::read()?;
-    let _ = crate::locals::read()?;
+    let _ = crate::quay::for_seed(peer.map.seed)?;
+    let _ = crate::daylight::image(peer.map.seed);
+    let _ = crate::mill::build(peer.map.seed);
+    let well = wire::terrain::town::well_side(peer.map.seed);
+    let ground = wire::region::sample(peer.map.seed, well.x, well.z);
+    let _ = crate::wild::pigment(peer.map.seed, well.x, well.z, ground);
+    let _ = crate::locals::read(peer.map.seed)?;
+    crate::flagship::check()?;
+    let _ = wire::commerce::site(peer.map.seed);
+    let _ = wire::husbandry::site(peer.map.seed);
     let _ = wire::lanes::streets(peer.map.seed);
     let _ = crate::paint::leafage();
     let _ = crate::paint::pigments();

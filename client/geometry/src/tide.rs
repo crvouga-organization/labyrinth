@@ -2,7 +2,7 @@
 //! the local shoaling factor and the resolved swell amplitude. Sea level
 //! and the rest normal are identical for every point on every page.
 use crate::Paint;
-use wire::{harbor::SEA, valley::PAGES};
+use wire::{harbor::SEA, worlds};
 
 pub const MAGIC: &[u8; 8] = b"MILLq005";
 pub const LIMIT: usize = 8_000_000;
@@ -75,9 +75,9 @@ impl Tide {
 
 /// Skip the other pages without allocating or uploading their geometry.
 pub fn select(mut bank: &[u8], seed: u64) -> Option<&[u8]> {
-    let selected = wire::worlds::try_slot(seed).ok()?;
+    let selected = worlds::try_slot(seed).ok()?;
     let mut page = None;
-    for i in 0..PAGES {
+    for i in 0..worlds::installed().len() {
         let (size, rest) = bank.split_first_chunk::<4>()?;
         let (data, tail) = rest.split_at_checked(u32::from_le_bytes(*size) as usize)?;
         if data.is_empty() {

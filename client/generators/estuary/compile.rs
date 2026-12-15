@@ -191,6 +191,10 @@ fn grid() -> Vec<u8> {
 
 pub fn build() {
     let out = std::env::args_os().nth(1).expect("estuary OUTPUT");
+    std::fs::write(out, bake()).unwrap();
+}
+
+pub fn bake() -> Vec<u8> {
     let mut buf = format::MAGIC.to_vec();
     buf.extend(grid());
     for &seed in worlds::installed() {
@@ -239,7 +243,7 @@ pub fn build() {
     }
     buf.extend(blake3::hash(&buf).as_bytes());
     assert!(buf.len() <= format::LIMIT, "estuary {} bytes", buf.len());
-    std::fs::write(out, buf).unwrap();
+    buf
 }
 
 #[cfg(test)]

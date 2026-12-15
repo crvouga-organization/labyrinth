@@ -21,7 +21,7 @@ fn shared_models_match_the_placed_tree_in_bevy_coordinates() {
     let height = 11.83;
     for key in 0..Form::COUNT {
         for lod in [0, 1] {
-            let source = model(key, lod);
+            let source = model(Crown::page(specimen(key, 0)), key, lod);
             for turn in 0..8 {
                 let seed = specimen(key, turn);
                 let (group, yaw) = instance(seed);
@@ -43,6 +43,97 @@ fn shared_models_match_the_placed_tree_in_bevy_coordinates() {
             }
         }
     }
+}
+
+#[test]
+fn a_warmer_canopy_keeps_its_stems_and_swept_clearance() {
+    use wire::{biome, inlet, worlds};
+    let island = *worlds::installed()
+        .iter()
+        .map(|&seed| biome::island(seed))
+        .filter(|island| island.jungle())
+        .max_by(|a, b| a.climate.jungle.total_cmp(&b.climate.jungle))
+        .expect("installed catalogue has no humid woodland");
+    // Only change the regional growing climate. The same woodlot, root
+    // moisture, years, load-bearing limbs, model, yaw and wind apply.
+    let mut cool = island;
+    cool.climate.jungle = 0.;
+    let soil = inlet::Soil {
+        moisture: 0.58,
+        fertility: 0.94,
+        flood: 0.02,
+        cover: 0.97,
+    };
+    let growth = |i: &biome::Island| Rain::from_patch(i, i.jungle_suitability(soil));
+    let mut with_climbers = 0;
+    for key in 0..Form::COUNT {
+        let seed = specimen(key, (key % 8) as u8);
+        let form = Form::new(key);
+        let q = wire::haven::site(Crown::page(seed)).forest;
+        let base = v(q.x, region::height(Crown::page(seed), q.x, q.z), q.z);
+        let h = [19., 4.7, 11.36][key as usize % 3];
+        for (lod, cap) in [36, 280, 1_768, 6_500].into_iter().enumerate() {
+            let draw = |island| {
+                let mut b = Paint::default();
+                placed(&mut b, seed, base, h, lod as u8, growth(island));
+                b
+            };
+            let old = draw(&cool);
+            let wet = draw(&island);
+            let wood = |b: &Paint| {
+                b.points
+                    .iter()
+                    .zip(&b.detail)
+                    .filter_map(|(q, tag)| (tag[0] == 10.).then_some(*q))
+                    .collect::<Vec<_>>()
+            };
+            assert!(!wood(&wet).is_empty());
+            assert_eq!(wood(&wet), wood(&old));
+            assert!(
+                wet.indices.len() <= old.indices.len() && wet.indices.len() <= cap * 3,
+                "form {key} LOD {lod} exceeds the foliage allocation"
+            );
+            assert!(wet.indices.iter().all(|&i| (i as usize) < wet.len()));
+            assert!(wet.points.iter().flatten().all(|x| x.is_finite()));
+            assert!(
+                wet.normals
+                    .iter()
+                    .all(|n| (Vec3::from(*n).length_squared() - 1.).abs() < 0.01)
+            );
+            assert_eq!(wet.points.len(), wet.colors.len());
+            let pad = form.species.clearance(h);
+            for (&[x, _, z], color) in wet.points.iter().zip(&wet.colors) {
+                if color[3] < 1. {
+                    assert!(
+                        (x - base.x).hypot(z + base.z) + wire::grove::SWAY <= pad,
+                        "form {key} LOD {lod} crosses its reserved crown"
+                    );
+                }
+            }
+            let top = wet.points.iter().map(|q| q[1] - base.y).fold(0., f32::max);
+            assert!(
+                (0.96..1.21).contains(&(top / h)),
+                "form {key} LOD {lod} grew to {top}"
+            );
+            if form.species == Species::Pine {
+                assert_eq!(wet.points, old.points);
+                assert_eq!(wet.colors, old.colors);
+            } else {
+                assert_ne!(wet.points, old.points);
+                assert_ne!(wet.colors, old.colors);
+            }
+            if lod == 2 {
+                let flexible = |b: &Paint| {
+                    b.colors
+                        .iter()
+                        .filter(|c| (0. ..1.).contains(&c[3]))
+                        .count()
+                };
+                with_climbers += usize::from(flexible(&wet) > flexible(&old));
+            }
+        }
+    }
+    assert!(with_climbers > 0);
 }
 
 #[test]
@@ -156,8 +247,9 @@ fn installed_canopies_keep_clear_of_stone_without_per_tree_repairs() {
 fn every_distant_crown_has_a_horizontal_silhouette_from_every_side() {
     // Compare the projection bounds independently of the view and shader.
     for key in 0..Form::COUNT {
-        let far = model(key, 0);
-        let middle = model(key, 1);
+        let world = Crown::page(specimen(key, 0));
+        let far = model(world, key, 0);
+        let middle = model(world, key, 1);
         for i in 0..12 {
             let axis = radial(i as f32 * TAU / 24.);
             let span = |b: &Paint| {

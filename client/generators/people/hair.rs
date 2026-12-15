@@ -2,6 +2,63 @@
 //! Keep profile and rear silhouettes as distinct as the face.
 use super::*;
 
+// Leave five millimetres above the pinna. Ease the lift into the
+// neighbouring folds either side of the temple, just forward of the crown
+// centre. The same cut clears the low side of an asymmetric straw brim.
+fn ear_lift(a: f32, top: f32, hem: f32) -> f32 {
+    let t = ((0.69 - (a.cos() - 0.065).abs()) / 0.44).clamp(0., 1.);
+    (top + 0.005 - hem).max(0.) * (t * t * (3. - 2. * t))
+}
+
+// Check actual triangles, including the low side of a tilted brim and the
+// undersides of the folds. Ear and cloth are both rigid on the Head joint.
+#[cfg(test)]
+fn check_clearance(b: &Block, s: Cut, start: usize) {
+    let mut ears = Block::new(s);
+    for side in SIDE {
+        ancestry::pinna(&mut ears, s, side);
+    }
+    let triangles = |b: &Block, from| {
+        let mesh = &b.0.mesh;
+        mesh.indices[from..]
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|tri| tri.map(|i| Vec3::from(mesh.points[i as usize])))
+            .collect::<Vec<_>>()
+    };
+    let ears = triangles(&ears, 0);
+    assert_eq!(ears.is_empty(), matches!(s.hair, Cap::Hood));
+    for cloth in triangles(b, start) {
+        let [a, b, c] = cloth;
+        let lo = a.min(b).min(c);
+        let hi = a.max(b).max(c);
+        for &ear in &ears {
+            let [d, e, f] = ear;
+            if d.min(e).min(f).cmpgt(hi).any() || d.max(e).max(f).cmplt(lo).any() {
+                continue;
+            }
+            // Separating axes for two triangles: the two face normals
+            // and the cross products of each pair of edges.
+            let separates = |axis: Vec3| {
+                let l = cloth.map(|q| q.dot(axis));
+                let r = ear.map(|q| q.dot(axis));
+                let l = Vec3::from(l);
+                let r = Vec3::from(r);
+                l.min_element() > r.max_element() || r.min_element() > l.max_element()
+            };
+            let clear = separates((b - a).cross(c - a))
+                || separates((e - d).cross(f - d))
+                || [b - a, c - b, a - c].into_iter().any(|u| {
+                    [e - d, f - e, d - f]
+                        .into_iter()
+                        .any(|v| separates(u.cross(v)))
+                });
+            assert!(clear, "{:?} ear cuts through {:?}", s.habitat, s.hair);
+        }
+    }
+}
+
 pub(super) fn arrange(b: &mut Block, s: Cut) {
     use Cap::*;
     let Cut {
@@ -48,6 +105,13 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
                 v(side * 0.155, 1.632, 0.157),
                 v(side * 0.118, 1.506 + side * 0.027, 0.067),
             )
+        } else if matches!(hair, Kerchief | Turban | Hood) {
+            // The band draws the side locks back against the temple.
+            (
+                v(side * 0.067, 1.611, 0.067),
+                v(side * 0.106, 1.581, 0.092),
+                v(side * 0.114, 1.484 + side * 0.009, 0.044),
+            )
         } else {
             (
                 v(side * 0.067, 1.611, 0.067),
@@ -64,6 +128,8 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
         });
     }
     let o = v(0., 1.592, -0.019);
+    #[cfg(test)]
+    let start = b.0.mesh.indices.len();
     match hair {
         Straw => {
             let rows = [
@@ -79,12 +145,18 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
                 (0.178, 0.067, 0.063, -0.013, 0xf4c366),
                 (0.182, 0.003, 0.003, -0.013, 0xf5bb61),
             ];
+            let tilt = 0.085;
+            let top = s.habitat.ear_top(rows[1].1);
             b.patch(36, rows.len(), true, |u, j| {
                 let a = u * TAU;
                 let (mut p, col) = profile(&rows, j, a);
-                p.y += p.x * 0.085 + (p.x.abs() + p.z.abs()).powi(2) * 0.16 * (a * 3.).cos();
+                let edge = o.y + rows[1].0 + rows[1].1 * a.sin() * tilt;
+                let lift = ear_lift(a, top, edge) * (1. - p.y / 0.17).max(0.);
+                p.y += p.x * tilt + (p.x.abs() + p.z.abs()).powi(2) * 0.16 * (a * 3.).cos() + lift;
                 (o + p, tint(col, 0.975 + 0.05 * (a * 17.).cos()), on(Head))
             });
+            #[cfg(test)]
+            check_clearance(b, s, start);
             let flower = v(-0.129, 1.693, 0.082);
             for j in 0..5 {
                 let a = j as f32 * TAU / 5.;
@@ -122,6 +194,8 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
                 };
                 (o + q, tint(color, shade), on(Head))
             });
+            #[cfg(test)]
+            check_clearance(b, s, start);
             if matches!(hair, Beard) || age > 0.38 {
                 b.patch(13, 8, false, |u, j| {
                     let t = j as f32 / 7.;
@@ -208,17 +282,20 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
             let hood = matches!(hair, Hood);
             let wraps = matches!(hair, Turban);
             let cloth = if hood { dye } else { facing };
+            let width = if hood { 0.18 } else { 0.161 };
+            let pleat = 0.006;
+            let top = s.habitat.ear_top(width + pleat);
             b.patch(30, 11, true, |u, j| {
                 let t = j as f32 / 10.;
                 let a = TAU * u;
                 let end = if hood { 1.342 } else { 1.501 };
                 let h = end + (1.61 - end) * a.cos().max(0.).powi(2) + (0.013 * (3. * a).cos());
+                let h = if hood { h } else { h + ear_lift(a, top, h) };
                 let fold = (2. * a + 19. * t).sin();
                 let y = h + (1.774 - h) * t;
                 let cap = (1. - ((y - 1.622) / 0.1521).max(0.).powi(2)).sqrt();
-                let width = if hood { 0.18 } else { 0.161 };
                 let r =
-                    (width + 0.006 * fold) * cap + if wraps { 0.021 * (t * PI).sin() } else { 0. };
+                    (width + pleat * fold) * cap + if wraps { 0.021 * (t * PI).sin() } else { 0. };
                 let q = v(a.sin() * r - 0.024 * t, y, a.cos() * r * 1.14 - 0.028);
                 let dye = if j == 0 || (wraps && j == 5) {
                     BRASS
@@ -227,6 +304,8 @@ pub(super) fn arrange(b: &mut Block, s: Cut) {
                 };
                 (q, dye, on(Head))
             });
+            #[cfg(test)]
+            check_clearance(b, s, start);
         }
     }
     if age > 0.82 {

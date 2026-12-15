@@ -284,6 +284,8 @@ def main():
     mode.add_argument("--onscreen", action="store_true")
     mode.add_argument("--retina", action="store_true", help="Measure a 2560×1440 offscreen render target")
     bench.add_argument("--solo", action="store_true")
+    bench.add_argument("--mix", action="store_true",
+                       help="Run the offscreen gameplay mixer silently, discarding PCM without a device.")
     bench.add_argument("--depth", choices=["off", "prepass", "cull"],
                        help="Override camera depth for a matched GPU trial, verifying the active mode.")
     bench.add_argument(

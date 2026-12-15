@@ -2,6 +2,17 @@ const site = "https://labyrinth.chrisvouga.dev";
 const desktop = "labyrinth://join/";
 const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
 
+// Omit a blank selection from the creation request. Never round a seed
+// through a numeric input or a JSON number.
+export function islandSeed(text) {
+  if (typeof text !== "string") return null;
+  const value = text.trim();
+  if (!value) return undefined;
+  if (!/^[0-9]{1,20}$/.test(value)) return null;
+  const seed = BigInt(value);
+  return seed < (1n << 64n) ? seed.toString() : null;
+}
+
 // Accept old room codes and WebSocket invitations. Never navigate a pasted URL.
 export function invitation(text, origin = location.origin) {
   const value = text.trim();

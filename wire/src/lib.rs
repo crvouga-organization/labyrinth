@@ -1,23 +1,31 @@
 //! Data crossing the authority boundary. Positive z is inland from the boat.
 pub mod basin;
+pub mod biome;
+pub mod chart;
+pub mod commerce;
 pub mod content;
 pub mod country;
+pub mod flagship;
 pub mod grove;
 pub mod harbor;
 pub mod haven;
+pub mod husbandry;
 pub mod inlet;
 pub mod lanes;
 pub mod port;
 pub mod region;
 pub mod regrowth;
+pub mod stock;
 pub mod terrain;
 pub mod tracks;
 pub mod valley;
+pub mod voyage;
+pub mod weather;
 pub mod worlds;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, meadow_height, path_x};
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 pub const RESIDENTS: usize = lanes::HOUSEHOLDS;
 pub const BIRDS: usize = 7;
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
@@ -41,6 +49,7 @@ pub enum Job {
     Startled,
     #[default]
     Rest,
+    Sleep,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -114,12 +123,14 @@ pub fn forward(yaw: f32) -> P {
 /// Read the compiled undisturbed threshold vertex. Keeping this independent
 /// of the town and finished basin prevents a circular height dependency.
 pub fn works_bed(seed: u64) -> f32 {
-    static HEIGHTS: std::sync::OnceLock<[f32; worlds::COUNT]> = std::sync::OnceLock::new();
+    static HEIGHTS: std::sync::OnceLock<Box<[f32]>> = std::sync::OnceLock::new();
     let heights = HEIGHTS.get_or_init(|| {
-        std::array::from_fn(|i| {
-            inlet::height(worlds::id(i), p(0., region::WALL_START))
-                .expect("missing entrance survey")
-        })
+        worlds::installed()
+            .iter()
+            .map(|&seed| {
+                inlet::height(seed, p(0., region::WALL_START)).expect("missing entrance survey")
+            })
+            .collect()
     });
     heights[worlds::slot(seed)]
 }
@@ -255,6 +266,10 @@ pub struct View {
     /// Standing grain, measured in daylight ticks to maturity.
     #[serde(skip)]
     pub crop: u16,
+    #[serde(skip)]
+    pub crossing: voyage::Crossing,
+    #[serde(skip)]
+    pub hold: voyage::Hold,
     pub wipe: bool,
     pub run: u32,
     pub scared: bool,
@@ -303,8 +318,15 @@ pub enum Reply {
         map: Layout,
         #[serde(with = "snapshot::Frame")]
         view: View,
+        hold: voyage::Hold,
     },
     Denied(String),
+    /// A new room can offer its immutable survey before allocating a seat.
+    Chart {
+        digest: [u8; 32],
+        generation: u32,
+        seed: u64,
+    },
 }
 #[derive(Serialize, Deserialize)]
 pub struct Update {
@@ -315,6 +337,10 @@ pub struct Update {
     #[serde(with = "snapshot::Frame")]
     pub view: View,
     pub map: Option<Layout>,
+    pub sheep: stock::Flock,
+    pub fodder_grams: u16,
+    /// The hold only changes on banking or when reconnecting.
+    pub banked: Option<voyage::Hold>,
 }
 
 mod snapshot;

@@ -12,40 +12,53 @@ pub const COUNT: usize = (BUNDLED.len() - 40) / 8;
 /// to the signed desktop release. Shader- and audio-only updates can mix.
 pub type Signature = [u64; 11];
 pub fn signature() -> Signature {
+    if let Some(chart) = crate::chart::selected().expect("invalid island chart") {
+        return chart.signature();
+    }
+    bundled_signature()
+}
+
+pub fn bundled_signature() -> Signature {
     // Read the same static slices as the decoders. A second include_bytes!
     // per tag makes rustc serialize entire banks into crate metadata again.
     fn tag(bytes: &[u8]) -> u64 {
         u64::from_le_bytes(bytes[bytes.len() - 32..][..8].try_into().unwrap())
     }
+    // Keep the v12 hello length so older peers receive an explicit
+    // incompatible protocol response. Each derived bank extends its
+    // source tag. These are consistency checks, never authentication.
     [
         tag(BUNDLED),
-        tag(crate::inlet::BUNDLED),
-        tag(crate::terrain::town::BUNDLED),
+        tag(crate::inlet::BUNDLED) ^ tag(crate::biome::BUNDLED),
+        tag(crate::terrain::town::BUNDLED) ^ tag(crate::commerce::BUNDLED),
         tag(crate::basin::BUNDLED),
         tag(crate::haven::BUNDLED),
         tag(crate::valley::BUNDLED),
         tag(crate::tracks::BUNDLED),
         tag(crate::grove::BUNDLED),
         tag(crate::regrowth::BUNDLED),
-        tag(crate::lanes::BUNDLED),
+        tag(crate::lanes::BUNDLED) ^ tag(crate::husbandry::BUNDLED),
         tag(crate::port::current::BUNDLED),
     ]
 }
 
-fn decode(bytes: &[u8]) -> Result<[u64; COUNT], String> {
-    if bytes.len() != COUNT * 8 {
-        return Err(format!("expected {COUNT} world IDs in this client profile"));
+fn decode(bytes: &[u8]) -> Result<Vec<u64>, String> {
+    if !bytes.len().is_multiple_of(8) {
+        return Err("partial world ID in catalogue".into());
     }
-    let ids = std::array::from_fn(|i| u64::from_le_bytes(bytes[i * 8..][..8].try_into().unwrap()));
+    let ids: Vec<_> = bytes
+        .chunks_exact(8)
+        .map(|id| u64::from_le_bytes(id.try_into().unwrap()))
+        .collect();
     format::validate(&ids)?;
     Ok(ids)
 }
 
 pub fn catalog() -> Result<&'static [u64], String> {
-    static IDS: OnceLock<Result<[u64; COUNT], String>> = OnceLock::new();
+    static IDS: OnceLock<Result<Vec<u64>, String>> = OnceLock::new();
     IDS.get_or_init(|| {
         let bytes = crate::content::read("worlds", BUNDLED, format::MAGIC, 40 + 8 * format::MAX)?;
-        if bytes.as_ref() != &BUNDLED[8..BUNDLED.len() - 32] {
+        if !crate::content::compatible("worlds", &bytes, BUNDLED) {
             return Err("world IDs differ from installed geometry, update this client".into());
         }
         decode(&bytes)
@@ -83,17 +96,18 @@ pub fn id(index: usize) -> u64 {
 
 /// An entropy sample for a new room is distinct from an explicit ID.
 pub fn choose(entropy: u64) -> u64 {
-    id(((u128::from(entropy) * COUNT as u128) >> 64) as usize)
+    id(((u128::from(entropy) * installed().len() as u128) >> 64) as usize)
 }
 
 /// A new voyage draws from all the *other* installed islands.
 pub fn next(previous: u64, run: u64) -> u64 {
     let skip = slot(previous);
-    if COUNT == 1 {
+    let count = installed().len();
+    if count == 1 {
         return previous;
     }
     let toss = crate::stream(previous, run.wrapping_add(99));
-    let i = ((u128::from(toss) * (COUNT - 1) as u128) >> 64) as usize;
+    let i = ((u128::from(toss) * (count - 1) as u128) >> 64) as usize;
     id(i + usize::from(i >= skip))
 }
 

@@ -16,6 +16,10 @@ pub struct Expedition {
     village: domain::village::Village,
     #[serde(skip, default = "empty_flock")]
     flock: domain::flock::Flock,
+    #[serde(skip)]
+    stock: Option<domain::stock::Flock>,
+    #[serde(skip)]
+    spent: [u8; MAX],
     version: u32,
     map: Layout,
     rules: Rules,
@@ -30,6 +34,16 @@ fn empty_flock() -> domain::flock::Flock {
     domain::flock::Flock::new(worlds::id(0))
 }
 impl Expedition {
+    pub fn sheep(&self) -> stock::Flock {
+        self.stock
+            .as_ref()
+            .map_or_else(Default::default, domain::stock::Flock::sheep)
+    }
+    pub fn fodder_grams(&self) -> u16 {
+        self.stock
+            .as_ref()
+            .map_or(0, domain::stock::Flock::fodder_grams)
+    }
     pub fn birds(&self) -> [Bird; BIRDS] {
         self.flock.birds()
     }
@@ -88,7 +102,11 @@ impl Expedition {
     }
     fn from_layout(map: Layout, rules: Rules) -> Self {
         let bodies = World::new(&map, rules.grazer.mass_kg, rules.scale.weight_kg);
+        let port = commerce::site(map.seed);
         let view = View {
+            crossing: voyage::Crossing::new(
+                port.provisions.try_into().expect("compiled provisions"),
+            ),
             cargo: harbor::Cargo {
                 item: bodies.cargo(),
                 grip: harbor::Grip::Free,
@@ -103,7 +121,9 @@ impl Expedition {
             ..Default::default()
         };
         Self {
-            village: domain::village::Village::new(map.seed),
+            village: domain::village::Village::settled(map.seed),
+            stock: (!port.abandoned).then(|| domain::stock::Flock::new(map.seed)),
+            spent: [0; MAX],
             flock: domain::flock::Flock::new(map.seed),
             version: VERSION,
             map,
@@ -128,7 +148,7 @@ impl Expedition {
     pub fn join(&mut self, i: usize) {
         let pl = &mut self.view.players[i];
         if !self.occupied[i] {
-            pl.body.pos = harbor::seat(self.map.seed, i, self.view.tick);
+            pl.body.pos = flagship::seat(self.map.seed, i);
             pl.body.yaw = 0.125;
             pl.pitch = 0.008;
             self.occupied[i] = true;
@@ -213,6 +233,13 @@ impl Expedition {
         if self.version >= 12 {
             bincode::serialize_into(&mut bytes, &worlds::signature()).expect("spatial revision");
         }
+        if self.version >= 13 {
+            bincode::serialize_into(
+                &mut bytes,
+                &(self.view.crossing, self.view.hold, &self.stock, self.spent),
+            )
+            .expect("ship, provisions and livestock");
+        }
         self.bodies.pack_terrain(bytes)
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
@@ -283,6 +310,32 @@ impl Expedition {
         let revised = game.version >= 12
             && bincode::deserialize_from::<_, worlds::Signature>(&mut reader)?
                 != worlds::signature();
+        let port = commerce::site(game.map.seed);
+        if game.version >= 13 {
+            (game.view.crossing, game.view.hold, game.stock, game.spent) =
+                bincode::deserialize_from(&mut reader)?;
+            if !game.view.crossing.valid()
+                || !game.bodies.has_coffer()
+                || game.spent.iter().any(|&t| u32::from(t) >= HZ)
+                || (game.view.won && game.view.hold.recent().last() != Some(game.map.seed))
+            {
+                return Err("invalid ship manifest".into());
+            }
+        } else {
+            game.view.crossing =
+                voyage::Crossing::legacy(game.view.tick, port.provisions.try_into()?);
+            // A previously secured physical prize has already earned its
+            // reward. Restore the display, leaving participant records intact.
+            if game.view.won && game.version >= 8 {
+                game.view.hold.bank(game.map.seed);
+            }
+            game.stock = game
+                .village
+                .people()
+                .iter()
+                .any(|r| r.body.alive)
+                .then(|| domain::stock::Flock::new(game.map.seed));
+        }
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
@@ -304,6 +357,8 @@ impl Expedition {
             return;
         }
         let mut noise = 0;
+        let before = self.view.crossing;
+        let mut cast_off = false;
         let mut calls = [false; MAX];
         for (i, cmd) in inputs.into_iter().enumerate() {
             let player = self.view.players[i];
@@ -328,11 +383,15 @@ impl Expedition {
                         * if self.view.holder == Some(i as u8) {
                             2.35
                         } else if self.view.cargo.grip.held_by(i) {
-                            3.45
+                            if before.provisions[i] > 0 { 3.88 } else { 3.45 }
                         } else {
                             4.
                         };
-                    self.interact(i, c);
+                    if c.action == Action::Use && self.view.cast_off(&self.map, i).is_some() {
+                        cast_off = true;
+                    } else {
+                        self.interact(i, c);
+                    }
                     calls[i] = c.action == Action::Call;
                     if player.body.pos.dist(self.view.goat.pos) < 7.
                         && self
@@ -353,8 +412,13 @@ impl Expedition {
             return;
         }
         self.view.tick += 1;
-        self.view.clock = (self.view.clock + 1) % DAY;
-        self.bodies.sail(self.view.tick);
+        self.view.clock = weather::advance(self.map.seed, &self.view);
+        // One cast-off per tick even if several people slip the line.
+        self.view.crossing.advance(cast_off);
+        if before.lid != self.view.crossing.lid {
+            self.bodies.open_coffer(self.view.crossing.lid, false);
+        }
+        self.bodies.sail(self.view.crossing.station());
         self.pull();
         self.carry();
         self.decide(noise);
@@ -372,15 +436,23 @@ impl Expedition {
             if pl.online {
                 let old = pl.body;
                 pl.body = self.bodies.read(i, pl.body.yaw);
-                let drift = harbor::deck_motion(self.map.seed, old, v.tick - 1, v.tick);
+                let drift = v.crossing.drift(self.map.seed, before, old);
                 if drift.len() > 0. {
                     pl.body.moving = pl.body.pos.dist(old.pos + drift) * HZ as f32 > 0.16;
                 }
-            } else if self.occupied[i] && v.tick <= harbor::ARRIVAL {
+                // Moving the launch costs no food. Count only actual work
+                // on foot with the item still in this sailor's hands.
+                if v.cargo.grip.held_by(i) && pl.body.moving && v.crossing.provisions[i] > 0 {
+                    self.spent[i] += 1;
+                    if self.spent[i] == HZ as u8 {
+                        v.crossing.provisions[i] -= 1;
+                        self.spent[i] = 0;
+                    }
+                }
+            } else if self.occupied[i] && v.crossing.station() != before.station() {
                 // Keep the reserved place on the deck when a passenger loses
                 // connection during the approach. Swimmers stay in the water.
-                pl.body.pos =
-                    pl.body.pos + harbor::deck_motion(self.map.seed, pl.body, v.tick - 1, v.tick);
+                pl.body.pos = pl.body.pos + v.crossing.drift(self.map.seed, before, pl.body);
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
@@ -393,16 +465,22 @@ impl Expedition {
                 self.flock.spill(delivery.at, delivery.spill_g);
             }
         }
-        if let Some(id) = self.village.claimant(&self.map, &self.view) {
+        if self.view.crossing.open()
+            && let Some(id) = self.village.claimant(&self.map, &self.view)
+        {
             self.view.cargo.grip = harbor::Grip::Resident(id);
         }
-        let field = haven::site(self.map.seed).farm;
-        if self
-            .village
-            .people()
-            .iter()
-            .any(|r| r.job == Job::Tend && r.body.pos.dist(field) < 1.)
-        {
+        if let Some(herd) = self.stock.as_mut() {
+            let id = husbandry::site(self.map.seed).farmer;
+            let farmer = self.village.people()[id];
+            let grams = herd.step(
+                self.map.seed,
+                &self.view,
+                farmer.body.alive.then_some(farmer),
+            );
+            self.village.rack_received(self.map.seed, grams);
+        }
+        if self.village.cutting() {
             self.crop = self.crop.saturating_sub(DAY.div_ceil(7 * HZ) as u16);
         } else if self.view.clock < DUSK && self.crop < DAY as u16 {
             self.crop += 1;
@@ -416,7 +494,8 @@ impl Expedition {
             worlds::next(self.map.seed, self.view.run as u64),
             self.rules,
         );
-        next.view.run = self.view.run + 1;
+        next.view.run = self.view.run.wrapping_add(1);
+        next.view.hold = self.view.hold;
         for (i, pl) in self.view.players.iter().enumerate() {
             if pl.online {
                 next.join(i)
@@ -461,6 +540,7 @@ mod migration_tests {
         let mut game = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
         game.join(0);
         game.version = 4;
+        game.village = domain::village::Village::on_street(game.map.seed);
         for _ in 0..95 {
             game.step([None; MAX]);
         }

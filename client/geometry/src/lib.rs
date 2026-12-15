@@ -4,6 +4,7 @@ pub mod bedding;
 pub mod bower;
 pub mod cropland;
 pub mod estuary;
+pub mod flagship;
 pub mod horizon;
 pub mod house;
 pub mod meadow;

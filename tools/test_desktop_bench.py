@@ -1,10 +1,65 @@
 """Read frame evidence independently of Cargo or a GPU."""
+import json
+import os
 import unittest
 
 import desktop_bench
 
 
 class FrameEvidence(unittest.TestCase):
+    def test_misses_follow_the_render_clock_across_delayed_and_duplicate_ticks(self):
+        output = (
+            "lab_render frame=1 tick=0 graph_at_ms=508 after_join_ms=528 interval_ms=NaN resident=0\n"
+            "lab_miss tick=74 clock_ms=527.999 ms=20 measured=0\n"
+            "lab_miss tick=105 clock_ms=3499.999 ms=1035.23 measured=1\n"
+            "lab_render frame=2 tick=74 graph_at_ms=3480 after_join_ms=3500 interval_ms=1035.23 "
+            "resident=0 pipeline_window_ms=1000 prior_poll_ms=0.8 poll_ms=20\n"
+            'lab_pipeline frame=2 id=3 label="A shader" shader=Some("private/path/wind.wgsl") '
+            'fragment=Some("leaf.wgsl") masked=1 uv=0 prepass=1\n'
+            "lab_render frame=3 tick=105 graph_at_ms=3551 after_join_ms=3555 resident=1\n"
+            "lab_miss tick=105 clock_ms=3554.9 ms=55 measured=1\n"
+            "lab_miss tick=107 clock_ms=3600 ms=45 measured=1\n"
+        )
+        trace = desktop_bench.evidence(output)["stalls"]
+        self.assertEqual(trace["first_submission_ms"], 528)
+        self.assertEqual(trace["first_resident_submission_ms"], 3555)
+        startup, slow, second, unmatched = trace["misses"]
+        self.assertEqual(startup["measured"], 0)
+        self.assertIsNone(startup["render"]["interval_ms"])
+        draw = slow["render"]
+        self.assertEqual((draw["frame"], draw["tick"], second["render"]["frame"]), (2, 74, 3))
+        self.assertEqual((draw["pipeline_window_ms"], draw["prior_poll_ms"]), (1000, 0.8))
+        self.assertEqual(draw["new_pipelines"][0]["label"], "A shader")
+        self.assertEqual(draw["new_pipelines"][0]["shaders"], ["leaf.wgsl", "wind.wgsl"])
+        self.assertNotIn("render", unmatched)
+        self.assertNotIn("private", json.dumps(trace, allow_nan=False))
+        run = dict(seconds=15, stalls=trace, total=dict(width=1280, height=720, offscreen=1, resized=0, missed=3))
+        self.assertIsNone(desktop_bench.trial_error(run))
+        run["total"]["missed"] = 2
+        self.assertIn("stalls disagree", desktop_bench.trial_error(run))
+
+    def test_missing_or_legacy_render_clock_never_infers_a_stage(self):
+        self.assertIsNone(desktop_bench.stalls("slow tick=105 x=73.53 z=-449.98 ms=1035.23\n"))
+        output = ("lab_miss tick=105 clock_ms=3500 ms=30 measured=1\n"
+                  "lab_render frame=3 tick=105 graph_at_ms=3501 after_join_ms=3505 resident=0\n")
+        self.assertNotIn("render", desktop_bench.stalls(output)["misses"][0])
+
+    def test_silent_mix_discards_pcm_and_never_opens_a_device(self):
+        env = {"LAB_AUDIO": "old-output", "LAB_AUDIO_CLOCK": "1"}
+        self.assertEqual(desktop_bench.audio_mode(env, False, True), "silent-mix")
+        self.assertEqual(env, {"LAB_AUDIO": os.devnull, "LAB_CAPTURE_ONLY": "1"})
+        self.assertEqual(desktop_bench.audio_mode(env, False, False), "off")
+        self.assertEqual(env, {"LAB_CAPTURE_ONLY": "1"})
+        with self.assertRaisesRegex(SystemExit, "offscreen"):
+            desktop_bench.audio_mode({}, True, True)
+        ok = "lab_mix rate=48000 channels=2 frames=1600\n"
+        run = dict(seconds=15, audio_mode="silent-mix", total=dict(width=1280, height=720, offscreen=1, resized=0))
+        self.assertIsNone(desktop_bench.trial_error(dict(run, **desktop_bench.evidence(ok))))
+        for output in ("", "audio capture unavailable: failure\n", ok + "audio capture stopped: failure\n"):
+            self.assertIn("silent mix", desktop_bench.trial_error(dict(run, **desktop_bench.evidence(output))))
+        with self.assertRaisesRegex(ValueError, "audio"):
+            desktop_bench.compare(run, dict(run, audio_mode="off"))
+
     def test_rolling_interval_spans_two_report_windows(self):
         windows = [{"start_s": 0, "end_s": 5, "fps": 75},
                    {"start_s": 5, "end_s": 10, "fps": 75},

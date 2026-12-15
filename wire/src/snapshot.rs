@@ -20,16 +20,60 @@ pub(super) struct Frame {
     goat: Actor,
     hunter: Actor,
     found: bool,
+    #[serde(serialize_with = "item", deserialize_with = "unpack_item")]
     cargo: harbor::Cargo,
     won: bool,
     doors: valley::Lifts,
     wickets: valley::wicket::Angles,
     lock: valley::lock::State,
     crop: u16,
+    #[serde(with = "voyage::report")]
+    crossing: voyage::Crossing,
+    #[serde(skip)]
+    hold: voyage::Hold,
     wipe: bool,
     run: u32,
     scared: bool,
     feeding: bool,
+}
+
+// The five types of grip use disjoint ranges in the six bits above
+// the motion flags. Preserve full precision for the physical payload.
+fn item<S: Serializer>(cargo: &harbor::Cargo, s: S) -> std::result::Result<S::Ok, S::Error> {
+    use harbor::Grip::*;
+    let code = match cargo.grip {
+        Free => 0,
+        Secured => 1,
+        Player(i) if (i as usize) < MAX => 2 + i,
+        Stowing(i) if (i as usize) < MAX => 6 + i,
+        Resident(i) if (i as usize) < RESIDENTS => 10 + i,
+        _ => return Err(serde::ser::Error::custom("invalid carrier")),
+    };
+    let a = cargo.item;
+    let flags = code << 2 | u8::from(a.alive) | u8::from(a.moving) << 1;
+    (a.pos, a.y, a.yaw, flags).serialize(s)
+}
+fn unpack_item<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<harbor::Cargo, D::Error> {
+    use harbor::Grip::*;
+    let (pos, y, yaw, flags) = <(P, f32, f32, u8)>::deserialize(d)?;
+    let grip = match flags >> 2 {
+        0 => Free,
+        1 => Secured,
+        c @ 2..6 => Player(c - 2),
+        c @ 6..10 => Stowing(c - 6),
+        c if (c as usize) < 10 + RESIDENTS => Resident(c - 10),
+        _ => return Err(serde::de::Error::custom("invalid carrier")),
+    };
+    Ok(harbor::Cargo {
+        item: Actor {
+            pos,
+            y,
+            yaw,
+            alive: flags & 1 != 0,
+            moving: flags & 2 != 0,
+        },
+        grip,
+    })
 }
 
 #[derive(Serialize, Deserialize)]

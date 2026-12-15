@@ -84,6 +84,13 @@ pub(super) fn coat(b: &mut Block, style: Cut) {
             Cargo::Book | Cargo::Map if row <= 1 => tint(facing, 0.74),
             _ => c,
         };
+        let cloth = if row <= 4 {
+            style
+                .habitat
+                .border(&mut p, (u * 36.).round() as usize, row, cloth)
+        } else {
+            cloth
+        };
         let pigment = tint(cloth, 0.972 + 0.054 * ribs + 0.096 * crease - 0.14 * loose);
         let bind = if row <= 7 {
             let leg = LEGS[usize::from(p.x >= 0.)][0];

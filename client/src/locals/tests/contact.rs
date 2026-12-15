@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn the_visible_soles_meet_the_deck_and_the_market_ground() {
     let mut worst = (0., 0, 0, 0.);
-    for (i, skin) in read().unwrap().iter().take(RESIDENTS).enumerate() {
+    for (i, skin) in read(7).unwrap().iter().take(RESIDENTS).enumerate() {
         let rig = Rig::from_skin(i, skin);
         // Skin the actual sole vertices through the runtime joint and bind
         // transforms. Looking only at the ankle would hide an offset shoe.
@@ -62,7 +62,7 @@ fn the_visible_soles_meet_the_deck_and_the_market_ground() {
 /// that vertical distance. The carrier should lower over several frames.
 #[test]
 fn lowering_a_load_down_a_step_is_continuous() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     let mut peak = 0_f32;
     let mut count = 0;
     for &seed in wire::worlds::installed() {

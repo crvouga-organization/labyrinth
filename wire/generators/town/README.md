@@ -61,6 +61,23 @@ are compatibility constraints. The counts of families and jobs emerge
 from investment, succession and production. An unsupportable district
 fails validation.
 
+Before anyone moves in, test both bridge bearings after grading and
+check access from the landing with the mill in place. If the mill,
+market or well is cut off, or a loaded journey inland is impossible,
+`try_bake` reports the rejected island ID. The caller can consider the
+next landing on that island. No partial catalogue is returned. The
+ordinary standalone bake still fails on a rejected site. A control
+closes and reopens the mill entrance on the same occupied survey.
+
+Workers first try the midpoint of each side of the well or counter.
+If those positions are blocked, they can move along a face within reach.
+Every choice still needs a walk from the landing. After compaction, the
+mill's fixed wheel alignment can leave its doorway partway between survey
+vertices. If the rise exceeds 26 cm, the mason cuts or packs the foundation
+under the sill to leave 20 cm. The walking surface supplies the interpolation
+weights. The lane and streambed keep their levels. The compiler tests both
+signs of the rise, a level approach and an obstruction at each midpoint.
+
 ## What is available in play
 
 Keep the terrain, bridge and carriage interfaces together. All positions,

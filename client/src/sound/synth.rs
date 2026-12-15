@@ -16,14 +16,18 @@ impl Pan {
     }
 
     pub(super) fn mix(&mut self, out: &mut Stereo, mono: f32) {
+        self.stereo(out, Stereo(mono, mono));
+    }
+
+    pub(super) fn stereo(&mut self, out: &mut Stereo, signal: Stereo) {
         if !self.audible() {
             self.current = Stereo::default();
             return;
         }
         self.current.0 += (self.target.0 - self.current.0) * 0.0015;
         self.current.1 += (self.target.1 - self.current.1) * 0.0015;
-        out.0 += self.current.0 * mono;
-        out.1 += self.current.1 * mono;
+        out.0 += self.current.0 * signal.0;
+        out.1 += self.current.1 * signal.1;
     }
 }
 
@@ -41,6 +45,19 @@ impl Hit {
 
     pub fn active(&self) -> bool {
         self.sample != 0
+    }
+
+    /// Only an audible source can make space in the local accompaniment.
+    pub(super) fn presence(&self) -> f32 {
+        self.presence_after(0.)
+    }
+
+    pub(super) fn presence_after(&self, delay: f32) -> f32 {
+        if !self.active() || self.sample as f32 * DT < delay {
+            return 0.;
+        }
+        let Stereo(l, r) = self.pan.target;
+        ((l * l + r * r) * 0.5).sqrt().min(1.)
     }
 
     pub(super) fn play(&mut self, out: &mut Stereo, duration: f32, wave: impl FnOnce(f32) -> f32) {
@@ -113,13 +130,16 @@ impl Noise {
 #[derive(Default)]
 pub(super) struct Synth {
     pub inlet: super::inlet::Inlet,
+    pub trade: super::market::Counter,
     pub music: super::music::Score,
     pub wind: Pan,
+    pub air: super::air::Air,
     pub water: Pan,
     pub stone: Hit,
     pub doors: super::doors::Doors,
     pub works: super::mechanisms::Works,
     pub detune: f32,
+    pub sheep: super::stock::Voices,
     pub birds: [super::birds::Voice; wire::BIRDS],
     pub timber: Pan,
     pub rope: Pan,
@@ -300,13 +320,16 @@ impl Synth {
         let width = self.wind.current.0 * gust * eddy * 0.55;
         out.0 += width;
         out.1 -= width;
+        self.air.play(&mut out, [a, b], eddy, grit, foam);
         self.wheel_sample(&mut out, time, eddy, foam);
+        self.sheep.play(&mut out, foam);
         for (id, bird) in self.birds.iter_mut().enumerate() {
             bird.play(&mut out, id, wind, foam);
         }
         self.doors.play(&mut out, eddy, grit);
         self.works.play(&mut out, eddy, grit);
         self.inlet.play(&mut out, time, eddy, foam, grit);
+        self.trade.play(&mut out, eddy, grit);
 
         // Stress gathers in the joint, the heavy section drops, then grit
         // skitters down its face. A second, softer impact returns off stone.

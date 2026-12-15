@@ -536,7 +536,7 @@ pub(super) fn settle(
     Ok((land, plan))
 }
 
-fn search(
+pub(super) fn search(
     survey: &Survey,
     ports: &[Landing],
     closed: Option<P>,

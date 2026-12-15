@@ -13,7 +13,7 @@ pub(super) struct Spray {
 }
 
 impl Spray {
-    pub fn paint(self, b: &mut Paint, tree: &Tree, seed: u64, fork: bool) {
+    pub fn paint(self, b: &mut Paint, tree: &Tree, seed: u64, fork: bool, broad: bool) {
         let lod = tree.lod;
         let mut d = Dice(seed);
         let side = self.out.cross(Y);
@@ -61,12 +61,16 @@ impl Spray {
             let shoulder = spine
                 + self.out * length * arch * noise.between(0.31, 0.68)
                 + Y * (rise + droop * 0.18 * arch);
-            let edge = spine
+            let mut edge = spine
                 + self.out * length * arch * noise.between(0.88, 1.12)
                 + Y * (self.rise * noise.between(-0.08, 0.37) - droop * 0.21) * arch;
-            let low = spine
+            let mut low = spine
                 - self.out * length * (0.48 - 0.12 * u) * arch
                 - Y * (self.rise * noise.between(0.47, 0.82) + droop * 0.53) * arch;
+            // Broad, overlapping shelves catch the light along the rim.
+            // Keep the same horizontal reach and the same terminal buds.
+            edge.y += (shoulder.y - edge.y).max(0.) * tree.rain.shelf * 0.52;
+            low.y += self.rise * arch * tree.rain.shelf * 0.25;
             strokes[i] = [shoulder, edge, low];
             let top = tint(lit, d.between(0.88, 1.08));
             let current = b.len() as u32;
@@ -149,6 +153,14 @@ impl Spray {
                 let axis = (reach.normalize_or_zero() + self.out * 0.24)
                     * length
                     * fringe.between(0.13, 0.31);
+                if broad {
+                    // One fewer terminal cluster on each of the three
+                    // sprays pays for the climber and rosette on the fork.
+                    if i != 2 {
+                        rainforest::blade(b, end - reach * 0.28, axis, side, top, lod);
+                    }
+                    continue;
+                }
                 leaflets(
                     b,
                     &mut fringe,
@@ -217,6 +229,9 @@ pub(super) fn distant(b: &mut Paint, tree: &Tree, crown: Spray, tips: [Option<Sp
                     1..=3 => tint(tree.c.leaf, d.between(0.76, 1.14)),
                     _ => tint(tree.c.fresh, d.between(0.79, 0.96)),
                 };
+                // Draw the lower shelves a little higher, keeping each
+                // projected width and the leader's height intact.
+                q.y += tree.rain.shelf * (1. - t) * t * 0.12 * tree.h;
                 b.point(q, normal.normalize_or_zero(), color);
             }
             if i > 0 {

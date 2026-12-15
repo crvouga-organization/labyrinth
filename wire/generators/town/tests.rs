@@ -7,6 +7,73 @@ fn bytes(plan: &Plan, seed: u64) -> Vec<u8> {
 }
 
 #[test]
+fn a_blocked_counter_still_requires_a_real_walk_to_the_same_stall() {
+    let seed = wire::worlds::id(0);
+    let site = inlet::site(seed);
+    let land = Land::survey(seed, site);
+    let stall = civic(site, land.deck)[1];
+    let mut streets = Streets::new(&land);
+    let approach = |streets: &Streets| {
+        let cost = streets.prices(&land, site.landing);
+        settle::stands(&land, &cost, stall, site.well).unwrap()
+    };
+    let original = approach(&streets);
+    for direction in DIRECTIONS {
+        let reach = direction.dot(stall.half).abs() + 1.10;
+        let at = land.point(land.node(stall.center + direction * reach));
+        streets.occupy(&land, rect(at, square(0.10)));
+    }
+    let stand = approach(&streets);
+    assert_ne!(stand, original);
+    assert!(
+        streets
+            .walk(&land, site.landing, original, None, false)
+            .is_none()
+    );
+    assert!(
+        streets
+            .walk(&land, site.landing, stand, None, false)
+            .is_some()
+    );
+    let d = stand - stall.center;
+    let dx = d.x.abs() - stall.half.x;
+    let dz = d.z.abs() - stall.half.z;
+    assert!(dx.min(dz) <= 0. && (0.79..=1.31).contains(&dx.max(dz)));
+    assert_eq!(approach(&Streets::new(&land)), original);
+}
+
+#[test]
+fn a_mill_sill_between_samples_is_seated_without_grading_the_lane() {
+    let seed = wire::worlds::id(0);
+    let site = inlet::site(seed);
+    let lot = mill(site);
+    let sill = lot.door - (lot.door - lot.block.center).unit();
+    for rise in [-0.45, 0.10, 0.45] {
+        let mut land = Land::survey(seed, site);
+        let lane = land.level(lot.door);
+        for i in land.patch(sill, square(1.5)) {
+            let inside = lot.block.contains(land.point(i), 0.);
+            land.height[i] = if inside { lane + rise } else { lane };
+        }
+        let before = land.height.clone();
+        let step = |land: &Land| (land.level(sill) - land.level(lot.door)).abs();
+        assert_eq!(step(&land) > 0.26, rise.abs() > 0.26);
+        land.threshold(lot);
+        assert!(step(&land) <= 0.201);
+        for (i, &h) in before.iter().enumerate() {
+            if h != land.height[i] {
+                assert!(rise.abs() > 0.26);
+                assert!(lot.block.contains(land.point(i), 0.));
+                assert!(land.river[i].is_none());
+            }
+        }
+        let seated = land.height.clone();
+        land.threshold(lot);
+        assert_eq!(land.height, seated);
+    }
+}
+
+#[test]
 fn replay_the_same_island_then_change_only_the_export_price() {
     let seed = 7;
     let first = build_page(seed);
@@ -157,9 +224,9 @@ fn history_never_truncates_the_freight_route() {
 
 #[test]
 fn full_history_key_changes_successors_on_identical_soil() {
-    for seed in [0, 1] {
+    for seed in installed().take(2) {
         let base = build_page(seed);
-        let key = seed + 32;
+        let key = seed.wrapping_add(32);
         let alternative = settle::grow(seed, key, 100);
         assert_eq!(base.land.site, alternative.land.site);
         assert_eq!(base.land.natural, alternative.land.natural);

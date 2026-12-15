@@ -106,16 +106,49 @@ fn main() -> Result<()> {
         };
     }
     let arg = args.next().unwrap_or_else(|| "7".into());
+    // A custom chart may use the same integer as a bundled world. Never
+    // borrow a different world's checkpoint or ticket on a development run.
+    let profile = if matches!(command.as_str(), "play" | "four") {
+        let seed: u64 = arg.parse()?;
+        if let Some(dir) = env::var_os("LAB_ISLAND") {
+            let selected = chart::active()?.ok_or("missing island chart")?;
+            if selected.seed != seed {
+                return Err(format!("This chart starts at seed {}.", selected.seed).into());
+            }
+            std::path::PathBuf::from(dir).join("island")
+        } else {
+            std::path::Path::new(".local").join(seed.to_string())
+        }
+    } else {
+        std::path::PathBuf::new()
+    };
     if matches!(
         command.as_str(),
-        "watch-from" | "last-turn" | "dusk-return" | "sim" | "capture" | "preview" | "still"
+        "watch-from"
+            | "observe"
+            | "last-turn"
+            | "dusk-return"
+            | "sim"
+            | "capture"
+            | "preview"
+            | "still"
     ) || (matches!(command.as_str(), "play" | "four")
-        && !std::path::Path::new(&format!(".local/{arg}.save")).exists())
+        && !profile.with_extension("save").exists())
     {
         worlds::try_slot(arg.parse()?)?;
     }
     match command.as_str() {
-        "worlds" => println!("{}", json!({"ids":worlds::catalog()?.iter().map(u64::to_string).collect::<Vec<_>>(),"count":worlds::COUNT})),
+        "worlds" => {
+            let ids = worlds::catalog()?;
+            println!("{}", json!({"ids":ids.iter().map(u64::to_string).collect::<Vec<_>>(),"count":ids.len()}));
+        }
+        "observe" => {
+            let pose = args.next().ok_or("expected farm, fold, cradle, chest or hold")?;
+            if let Some(extra) = args.next() {
+                return Err(format!("unexpected argument {extra} for observe").into());
+            }
+            witness::observe(arg.parse()?, &pose)?;
+        }
         "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
         "last-turn" => still::last_turn(arg.parse()?)?,
         "dusk-return" => still::dusk_return(arg.parse()?)?,
@@ -152,7 +185,7 @@ fn main() -> Result<()> {
             };
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
-                "still" if matches!(pose.as_str(),"quiet"|"call") => "photo-witness".into(),
+                "still" if matches!(pose.as_str(),"quiet"|"call") || witness::supported(&pose) => "photo-witness".into(),
                 "still" if matches!(pose.as_str(),"overview"|"basin"|"plan") => format!("photo-{pose}"),
                 "preview" if selected.is_some() => String::new(),
                 "preview" | "still" => "photo".into(),
@@ -183,7 +216,7 @@ fn main() -> Result<()> {
             } else {
                 server::Room::open(
                     arg.parse()?,
-                    persist.then(|| format!(".local/{arg}.save").into()),
+                    persist.then(|| profile.with_extension("save")),
                 )?
             };
             if persist && env::var_os("LAB_DEV").is_some() {
@@ -204,7 +237,9 @@ fn main() -> Result<()> {
                     );
                 }
                 if persist {
-                    cmd.arg(format!(".local/{arg}-{i}.ticket"));
+                    let mut path = profile.as_os_str().to_owned();
+                    path.push(format!("-{i}.ticket"));
+                    cmd.arg(path);
                 }
                 clients.push(cmd.spawn()?);
             }
@@ -223,7 +258,7 @@ fn main() -> Result<()> {
             )
         }
         _ => return Err(
-            "cargo xtask {play|four|preview|capture|still|sim|replay} [seed] [mode] or cargo xtask packs"
+            "cargo xtask {play|four|preview|capture|still|observe|sim|replay} [seed] [mode] or cargo xtask packs"
                 .into(),
         ),
     }

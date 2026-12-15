@@ -152,14 +152,14 @@ impl Survey {
     }
 }
 
-fn study(data: &[u8]) -> Vec<u8> {
+fn study(data: &[u8]) -> Result<Vec<u8>, u64> {
     assert_eq!(&data[..8], format::FORMAT);
     let (body, tail) = data.split_at(data.len() - 32);
     assert_eq!(blake3::hash(body).as_bytes(), tail);
     let records = &body[8..];
     assert!(records.len().is_multiple_of(format::PAGE) && !records.is_empty());
     let mut out = MAGIC.to_vec();
-    let mut failures = 0;
+    let mut failure = None;
     for row in records.chunks_exact(format::PAGE) {
         let seed = u64::from_le_bytes(row[..8].try_into().unwrap());
         let result = Survey::read(seed, format::Page(row));
@@ -167,13 +167,15 @@ fn study(data: &[u8]) -> Vec<u8> {
             eprintln!("REJECT {} {reason}", result.seed);
         }
         if !result.problems.is_empty() {
-            failures += 1;
+            failure.get_or_insert(seed);
         }
         out.extend(result.page);
     }
-    assert_eq!(failures, 0, "unfit maze reservations");
+    if let Some(seed) = failure {
+        return Err(seed);
+    }
     out.extend(blake3::hash(&out).as_bytes());
-    out
+    Ok(out)
 }
 
 pub fn build() {
@@ -183,7 +185,7 @@ pub fn build() {
         .expect("reserve OUTFILE or reserve --study INLET");
     if out == "--study" {
         let bytes = fs::read(args.next().expect("scratch inlet bank")).unwrap();
-        let measured = study(&bytes);
+        let measured = study(&bytes).expect("unfit maze reservation");
         if let Some(dest) = args.next() {
             fs::write(dest, measured).unwrap();
         }
@@ -192,14 +194,25 @@ pub fn build() {
         let bytes =
             fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/current/inlet.pack"))
                 .unwrap();
-        let data = study(&bytes);
-        assert_eq!(data.len(), 40 + (48 + 2 * BAYS) * wire::worlds::COUNT);
-        for (k, row) in data[8..data.len() - 32]
-            .chunks_exact(48 + 2 * BAYS)
-            .enumerate()
-        {
-            assert_eq!(row[..8], wire::worlds::id(k).to_le_bytes());
-        }
-        fs::write(out, data).unwrap();
+        fs::write(out, bake(&bytes)).unwrap();
     }
+}
+
+pub fn bake(inlet: &[u8]) -> Vec<u8> {
+    try_bake(inlet).expect("unfit maze reservation")
+}
+
+pub fn try_bake(inlet: &[u8]) -> Result<Vec<u8>, u64> {
+    let data = study(inlet)?;
+    assert_eq!(
+        data.len(),
+        40 + (48 + 2 * BAYS) * wire::worlds::installed().len()
+    );
+    for (k, row) in data[8..data.len() - 32]
+        .chunks_exact(48 + 2 * BAYS)
+        .enumerate()
+    {
+        assert_eq!(row[..8], wire::worlds::id(k).to_le_bytes());
+    }
+    Ok(data)
 }

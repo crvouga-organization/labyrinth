@@ -110,7 +110,7 @@ pub(super) fn cutter(b: &mut Paint, d: &mut Dice) {
         }
     }
     // Stern mast and a furled lateen. Keep rigging out of the main approach.
-    let mast = v(-1.12, 0., -3.15);
+    let mast = v(MAST.x, 0., MAST.z);
     b.spar(mast, mast + Y * 6.1, 0.158, 0.065, WOOD, 10);
     for h in [0.38, 1.1, 2.47, 5.61] {
         b.spar(mast + Y * h, mast + Y * (h + 0.14), 0.172, 0.16, BRONZE, 10);
@@ -142,40 +142,35 @@ pub(super) fn cutter(b: &mut Paint, d: &mut Dice) {
     ] {
         line(b, mast + Y * 5.94, end, 0.14, 0.031, LINE);
     }
-    b.block(v(0., -0.44, -4.428), v(3.16, 1.64, 0.135), BOTTLE);
-    b.block(v(0., 0.39, -4.428), v(3.31, 0.092, 0.2), BRONZE);
+    // A flush stern lets a loaded crew step across to the schooner.
+    b.block(v(0., -0.71, -4.428), v(3.16, 1.38, 0.135), BOTTLE);
+    for side in [-1., 1.] {
+        b.block(v(side * 1.43, 0.17, -4.428), v(0.40, 0.38, 0.15), BOTTLE);
+        b.block(v(side * 1.43, 0.39, -4.428), v(0.46, 0.092, 0.2), BRONZE);
+    }
     b.block(v(0., -0.69, 4.416), v(2.83, 1.35, 0.12), BOTTLE);
-    // Negative space in the bow matches the Tideglass.
-    let hub = X * SOCKET.x + Z * SOCKET.z;
-    b.profile(
-        hub,
-        &[
-            (0., 0.465, PITCH),
-            (0.045, 0.47, GOLD),
-            (0.074, 0.45, BRONZE),
-            (0.094, 0.39, BOTTLE),
-            (LIP, 0.363, BOTTLE),
-        ],
-        24,
-    );
-    b.band(hub + Y * (LIP + 0.003), X, -Z, 0.24, 0.265, 0., TAU, GOLD);
-    for i in 0..6 {
-        let u = radial(TAU * i as f32 / 6.);
-        let toe = hub + u * 0.411;
-        let jaw = toe + Y * 0.287 - u * 0.038;
-        b.beam(toe, jaw, 0.084, BOTTLE);
-        b.beam(toe + Y * 0.055 + u * 0.04, jaw + u * 0.042, 0.032, GOLD);
-        b.oval(jaw, Vec3::splat(0.062), GOLD, 8);
-        let p = hub + Y * (LIP + 0.004);
-        b.face(
-            &[
-                p + u * 0.05,
-                p + u * 0.17 + u.cross(Y) * 0.037,
-                p + u * 0.23,
-                p + u * 0.17 - u.cross(Y) * 0.037,
-            ],
-            &[BRONZE, GOLD, IVORY, GOLD],
-            Y,
-        );
+    for z in [-4.38, 4.38] {
+        b.block(v(0., 0.005, z), v(2.30, 0.030, 0.19), 0xb58354);
+        for x in [-1.0, -0.64, 0.64, 1.0] {
+            b.oval(v(x, 0.024, z), v(0.035, 0.015, 0.035), BRONZE, 6);
+        }
+    }
+    // Turns around a pair of bronze bitts mark the cast-off line.
+    for z in [0.31, 0.62] {
+        let post = v(1.54, 0., z);
+        b.spar(post, post + Y * 0.52, 0.080, 0.074, BRONZE, 8);
+        b.spar(post + Y * 0.49, post + Y * 0.55, 0.113, 0.11, BRONZE, 8);
+        for i in 0..4 {
+            ring(
+                b,
+                post + Y * (0.22 + 0.043 * i as f32),
+                X,
+                Z,
+                0.093,
+                0.039,
+                12,
+                LINE,
+            );
+        }
     }
 }

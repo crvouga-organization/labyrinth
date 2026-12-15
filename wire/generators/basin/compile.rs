@@ -11,9 +11,15 @@ use wire::{
     country, harbor, region,
 };
 
+#[cfg(test)]
 const PAGES: usize = wire::valley::PAGES;
-fn seeds() -> [u64; PAGES] {
-    std::array::from_fn(wire::worlds::id)
+
+fn seeds() -> Vec<u64> {
+    wire::worlds::installed().to_vec()
+}
+
+pub fn survey_installed() -> Vec<u8> {
+    bake(wire::worlds::installed(), |_, _| {})
 }
 #[derive(Clone, Copy)]
 struct Sample {
@@ -170,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|a| a.to_string_lossy().parse::<u64>())
         .collect::<Result<Vec<_>, _>>()?;
     let seeds = match requested.as_slice() {
-        [] => seeds().to_vec(),
+        [] => seeds(),
         &[a, b, c] if a != b && b != c && a != c => vec![a, b, c],
         _ => {
             return Err(io::Error::new(

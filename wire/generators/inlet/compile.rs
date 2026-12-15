@@ -1,11 +1,12 @@
 //! Bake the entire uninhabited island before considering a landing.
 //! The survey needs no installed terrain, town or previous release.
 use std::{env, fs};
+#[cfg(test)]
+use wire::valley::PAGES;
 use wire::{
     P, country,
     harbor::{self, DECK, SEA},
     p, stream,
-    valley::PAGES,
 };
 
 use format::*;
@@ -200,7 +201,11 @@ struct Survey {
 
 impl Survey {
     fn new(seed: u64) -> Self {
-        let mut rock = geology::erode(seed);
+        Self::sized(seed, 0)
+    }
+
+    fn sized(seed: u64, extra: u8) -> Self {
+        let mut rock = geology::sized(seed, extra);
         let land = river::drain(seed, &mut rock);
         let origin = geology::high_ground(&land);
         Self { rock, land, origin }
@@ -258,22 +263,43 @@ impl Survey {
     }
 }
 
-pub fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
-    let survey = Survey::new(seed);
-    let mut ports = navigation::harbors(&survey);
-    let (land, plan) = match choices::settle(&survey, &mut ports, None) {
-        Ok(result) => result,
-        Err(rejected) => {
-            eprintln!(
-                "no settlement on {seed}, {} coastal candidates, {rejected:?}",
-                ports.ranked.len()
-            );
-            return false;
+/// A run of downstream constraints can invalidate an apparently usable port.
+/// Test a different catchment on the same land before enlarging the basement.
+/// Even the final proposal must pass the same terrain and navigation tests.
+pub fn propose(seed: u64, proposal: u8, out: &mut Vec<u8>) -> bool {
+    let survey = Survey::sized(seed, proposal / 2);
+    let ports = navigation::harbors(&survey);
+    // The coast ranking covers the whole island. Bound the detailed walking
+    // searches by ranked offers, never by machine speed or thread scheduling.
+    let ranked = ports.primary();
+    let shortlist = &ranked[..ranked.len().min(640)];
+    let mut closed = None;
+    for _ in 0..=proposal % 2 {
+        match choices::search(&survey, shortlist, closed, false) {
+            Ok((land, plan)) => {
+                if proposal % 2 == 1 && closed.is_none() {
+                    closed = Some(plan.port.geographic());
+                    continue;
+                }
+                land.write(seed, plan.site, out);
+                verify::certify(seed, &land, &plan, Page(&out[out.len() - PAGE..]));
+                return true;
+            }
+            Err(rejected) => {
+                eprintln!(
+                    "no settlement on {seed}, {} of {} coastal candidates, {rejected:?}",
+                    shortlist.len(),
+                    ranked.len()
+                );
+                return false;
+            }
         }
-    };
-    land.write(seed, plan.site, out);
-    verify::certify(seed, &land, &plan, Page(&out[out.len() - PAGE..]));
-    true
+    }
+    false
+}
+
+pub fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
+    propose(seed, 0, out)
 }
 
 pub fn build() {
@@ -292,16 +318,24 @@ pub fn build() {
         study::run(path == "--study", path == "--audit-ids");
         return;
     }
-    let mut out = Vec::with_capacity(PAGES * PAGE + 40);
+    fs::write(path, bake()).unwrap();
+}
+
+pub fn bake() -> Vec<u8> {
+    try_bake(|_| 0).unwrap_or_else(|seed| panic!("failed survey {seed}"))
+}
+
+pub fn try_bake(proposal: impl Fn(u64) -> u8) -> Result<Vec<u8>, u64> {
+    let length = wire::worlds::installed().len() * PAGE + 40;
+    let mut out = Vec::with_capacity(length);
     out.extend(FORMAT);
-    let failures: Vec<_> = wire::worlds::installed()
-        .iter()
-        .copied()
-        .filter(|&seed| !build_page(seed, &mut out))
-        .collect();
-    assert!(failures.is_empty(), "failed surveys {failures:?}");
+    for &seed in wire::worlds::installed() {
+        if !propose(seed, proposal(seed), &mut out) {
+            return Err(seed);
+        }
+    }
     out.extend(blake3::hash(&out).as_bytes());
     assert!(out.len() <= 80_000_000);
-    assert_eq!(out.len(), PAGES * PAGE + 40);
-    fs::write(path, out).unwrap();
+    assert_eq!(out.len(), length);
+    Ok(out)
 }

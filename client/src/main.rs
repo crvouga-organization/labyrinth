@@ -1,5 +1,6 @@
 mod bower;
 mod climbers;
+mod coffer;
 mod counterpoise;
 mod craft;
 mod daylight;
@@ -8,6 +9,7 @@ mod entrance_garden;
 mod entrance_swifts;
 mod exhibit;
 mod figures;
+mod flagship;
 mod frame_cost;
 mod gear;
 mod hamlet;
@@ -28,8 +30,11 @@ mod skerries;
 mod sky;
 mod smoke;
 mod sound;
+mod stock;
 mod swallows;
 mod thicket;
+mod thresholds;
+mod trade;
 mod undercroft;
 mod wicket;
 mod wild;
@@ -52,6 +57,8 @@ use {
 #[derive(Resource)]
 struct Game {
     birds: [Bird; BIRDS],
+    sheep: wire::stock::Flock,
+    fodder_grams: u16,
     residents: [Resident; RESIDENTS],
     id: usize,
     map: Layout,
@@ -190,6 +197,7 @@ fn main() -> wire::Result<()> {
     let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
     let freeze = mode.contains("sill");
+    let follow_farmer = mode == "walk-sill-farmer-film";
     let resume = mode.contains("return");
     let trace_walk = auto && env::var_os("LAB_TRACE_WALK").is_some();
     std::thread::spawn(move || {
@@ -211,6 +219,7 @@ fn main() -> wire::Result<()> {
             scenario::Walk::tour(&peer.map, fruit)
         };
         let mut waiting = 0;
+        let mut observed = None;
         let mut c = Input {
             yaw: previous.body.yaw,
             pitch: previous.pitch,
@@ -223,6 +232,36 @@ fn main() -> wire::Result<()> {
             }
             if auto && !freeze && waiting >= scenario::SETTLE_TICKS && !bot.done() {
                 c = bot.next(&peer.view, id)
+            } else if follow_farmer {
+                // A stationary review visitor turns only their own head.
+                // Use the connected player's observations, including the
+                // actual transfer tick, independently of the rehearsal.
+                let eye = peer.view.players[id].body;
+                let worker = peer.residents[husbandry::site(peer.map.seed).farmer];
+                let body = worker.body;
+                let d = body.pos - eye.pos;
+                if body.alive
+                    && d.len() < 16.
+                    && peer.map.visible(eye.pos, body.pos, &peer.view, 1.2)
+                    && scenario::country::clear(peer.map.seed, eye.pos, body.pos, 0.)
+                {
+                    let turn = d.yaw() - c.yaw;
+                    c.yaw += turn.sin().atan2(turn.cos()).clamp(-0.1, 0.1);
+                    let pitch = (body.y + 0.93 - eye.y - 1.6).atan2(d.len());
+                    c.pitch += (pitch - c.pitch).clamp(-0.05, 0.05);
+                    let crop = peer.view.crop;
+                    let grams = peer.fodder_grams;
+                    if let Some((last_crop, last_grams)) = observed.replace((crop, grams))
+                        && worker.job == Job::Tend
+                        && ((last_crop == DAY as u16 && crop < last_crop)
+                            || (last_grams == 0 && grams > 0))
+                    {
+                        println!(
+                            "farm witness tick={} resident={} crop={crop} fodder_grams={grams}",
+                            peer.view.tick, worker.id
+                        );
+                    }
+                }
             }
             waiting += 1;
             c.seq = peer.view.players[id].ack + 1;
@@ -273,11 +312,15 @@ fn main() -> wire::Result<()> {
                 c.yaw,
                 &peer.residents,
                 &peer.birds,
+                &peer.sheep,
             );
             c.action = Action::None;
             if views
                 .send(wire::Update {
                     birds: peer.birds,
+                    sheep: peer.sheep,
+                    fodder_grams: peer.fodder_grams,
+                    banked: None, // the local View already contains the complete hold
                     residents: peer.residents,
                     map: (peer.view.run != run).then(|| peer.map.clone()),
                     view: peer.view.clone(),
@@ -290,6 +333,8 @@ fn main() -> wire::Result<()> {
     });
     play(Game {
         birds: Default::default(),
+        sheep: Default::default(),
+        fodder_grams: 0,
         residents: Default::default(),
         id,
         map,
@@ -361,6 +406,11 @@ fn play(game: Game) -> wire::Result<()> {
                 animate,
                 pose_figures,
                 locals::animate,
+                trade::animate,
+                thresholds::update,
+                coffer::update,
+                flagship::update,
+                stock::animate,
                 wild::update,
                 swallows::animate,
                 hoist::animate,
@@ -555,8 +605,19 @@ fn build(
     ));
     hoist::spawn(&mut commands, &mut meshes, &surface, m);
     swallows::spawn(&mut commands, &mut meshes, &surface);
-    let port = hamlet::build(m.seed).expect("python3 tools/content.py bake estuary");
-    masonry::spawn(&mut commands, &mut meshes, &surface, m, &port.houses);
+    stock::spawn(&mut commands, &mut meshes, &surface, m.seed);
+    flagship::spawn(&mut commands, &mut meshes, &surface, m.seed);
+    coffer::spawn(&mut commands, &mut meshes, &surface, m);
+    let mut port = hamlet::build(m.seed).expect("python3 tools/content.py bake estuary");
+    mill::riverbanks(m.seed, &mut port);
+    masonry::spawn(
+        &mut commands,
+        &mut meshes,
+        &surface,
+        &mut standard,
+        m,
+        &port.houses,
+    );
     let leaf = [0, 1].map(|i| meshes.add(wicket::leaf(i).mesh()));
     for (site, &w) in valley::wicket::sites(m.seed).iter().enumerate() {
         commands.spawn((
@@ -646,7 +707,8 @@ fn build(
             bevy::light::NotShadowCaster,
         ));
     }
-    locals::spawn(&mut commands, &mut meshes, &surface, &mut poses);
+    locals::spawn(&mut commands, &mut meshes, &surface, &mut poses, m.seed);
+    trade::spawn(&mut commands, &mut meshes, &surface, m.seed);
     for (mesh, figure) in figures::models() {
         commands.spawn((
             District,
@@ -714,6 +776,8 @@ fn control(
                     c.run_system(system);
                 }
                 g.birds = u.birds;
+                g.sheep = u.sheep;
+                g.fodder_grams = u.fodder_grams;
                 g.residents = u.residents;
                 g.view = u.view;
                 g.received = Instant::now();
@@ -845,7 +909,7 @@ fn animate(
             }
             Thing::Gate => at(p(0., GATE), height(m.seed, GATE) + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
-            Thing::Boat => at(harbor::boat(m.seed, a.tick), harbor::DECK),
+            Thing::Boat => at(a.crossing.boat(m.seed), harbor::DECK),
             Thing::Prize => {
                 let item = a.cargo.item;
                 on = item.alive;
@@ -914,10 +978,14 @@ fn animate(
     }
     let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.visible(pl.body.pos, q, a, 1.6);
     let visible = |q: P| near(q) && forward(g.yaw).dot((q - pl.body.pos).unit()) > 0.42;
+    let message_text;
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
     } else if a.won {
-        "Treasure secured aboard    /    N   New voyage"
+        let count = a.hold.count();
+        let noun = if count == 1 { "treasure" } else { "treasures" };
+        message_text = format!("{count} {noun} aboard    /    N   Sail to the next island");
+        &message_text
     } else if pl.life == Life::Down {
         "Down    /    A friend can help"
     } else if a.holder == Some(g.id as u8) {
@@ -926,9 +994,17 @@ fn animate(
         "Watching a survivor until dawn"
     } else if pl.life == Life::Asleep {
         "Resting / Waiting for your party"
+    } else if let Some(trip) = a.cast_off(m, g.id) {
+        match trip {
+            voyage::Passage::Ashore => "E   Take the launch ashore",
+            voyage::Passage::Home => "E   Return to your ship",
+            voyage::Passage::Call => "E   Call the launch",
+        }
     } else if let Some(action) = a.handling(m, g.id) {
         use harbor::Handling::*;
         match action {
+            Unseal => "E   Open the chest",
+            Opening => "Unlocking the chest",
             Lift => "E   Lift the Tideglass",
             Reclaim => "E   Take back the Tideglass",
             Pass(_) => "E   Pass to crewmate     Q   Set down",
@@ -942,6 +1018,26 @@ fn animate(
         .any(|p| p.online && p.life == Life::Down && near(p.body.pos))
     {
         "E   Help up"
+    } else if let Some(offer) = a.offer(m, g.id) {
+        let money = a.crossing.purse[g.id];
+        let food = offer.food();
+        message_text = if a.crossing.provisions[g.id] > 0 {
+            format!(
+                "Packed {food}    /    {} s of easier carrying",
+                a.crossing.provisions[g.id]
+            )
+        } else if a.crossing.stores == 0 {
+            "No more provisions today".to_owned()
+        } else if money < offer.price {
+            format!("Not enough coins for {food}")
+        } else {
+            let unit = if offer.price == 1 { "coin" } else { "coins" };
+            format!(
+                "E   Buy {food} for {} {unit}    /    Carry faster    /    Purse  {money}",
+                offer.price
+            )
+        };
+        &message_text
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && a.gate < 1. {
         "E   Pump the return lever"
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
@@ -962,14 +1058,19 @@ fn animate(
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
     } else if !a.found
-        && harbor::aboard(pl.body.pos, harbor::boat(m.seed, a.tick))
+        && wire::flagship::aboard(m.seed, pl.body.pos)
         && pl.body.pos.dist(harbor::cradle(m.seed, a.tick)) < 5.6
         && g.pitch < -0.18
         && forward(g.yaw).dot((harbor::cradle(m.seed, a.tick) - pl.body.pos).unit()) > 0.62
     {
         "Empty cradle    /    Bring the Tideglass here"
-    } else if a.tick < harbor::ARRIVAL && !g.mode.starts_with("photo") {
-        "Find the Tideglass at the heart of the maze. Bring it back aboard."
+    } else if !a.found && wire::flagship::aboard(m.seed, pl.body.pos) {
+        "Take the small boat ashore. Bring the Tideglass back to this ship."
+    } else if a.crossing.moving()
+        && harbor::aboard(pl.body.pos, a.crossing.boat(m.seed))
+        && !a.found
+    {
+        "Find the treasure at the heart of the labyrinth."
     } else if !a.found && near(harbor::cradle(m.seed, a.tick)) {
         "The Tideglass belongs in this cradle"
     } else {
@@ -1102,10 +1203,7 @@ fn report(
                     "voyage players={} secured={} aboard={}",
                     g.view.players.iter().filter(|p| p.online).count(),
                     g.view.cargo.grip == harbor::Grip::Secured,
-                    harbor::aboard(
-                        g.view.players[g.id].body.pos,
-                        harbor::boat(g.map.seed, tick)
-                    )
+                    wire::flagship::aboard(g.map.seed, g.view.players[g.id].body.pos)
                 );
             }
             println!(

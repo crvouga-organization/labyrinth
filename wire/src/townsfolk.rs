@@ -5,7 +5,9 @@ use serde::{Deserializer, Serializer};
 
 // Metres in the shared island frame. Two centimetres keep a full
 // island in range of the observation while preserving planted feet.
-type Pose = ([i16; 3], i16, u8, u8, u8);
+// Use the 15 bits of heading, seven of step phase, five of job/motion
+// and five of carried kg. The full angle precision survives a round trip.
+type Pose = ([i16; 3], u32);
 
 fn compact(r: Resident) -> Pose {
     let job = match r.job {
@@ -14,23 +16,28 @@ fn compact(r: Resident) -> Pose {
         Job::Tend => 2,
         Job::Greet => 3,
         Job::Startled => 4,
+        Job::Sleep => 5,
     };
     let b = r.body;
     let flags = job | (u8::from(b.moving) << 3) | (u8::from(b.alive) << 4);
+    let yaw = (b.yaw.rem_euclid(std::f32::consts::TAU) * 5000.).round() as u32;
+    let phase = (r.phase.clamp(0., 1.) * 127.).round() as u32;
+    debug_assert!(r.load_kg < 32);
     (
         [
             (b.pos.x * 50.).round() as i16,
             (b.y * 100.).round() as i16,
             (b.pos.z * 50.).round() as i16,
         ],
-        (b.yaw.rem_euclid(std::f32::consts::TAU) * 5000.).round() as i16,
-        (r.phase.clamp(0., 1.) * 255.).round() as u8,
-        flags,
-        r.load_kg,
+        yaw | (phase << 15) | (u32::from(flags) << 22) | (u32::from(r.load_kg) << 27),
     )
 }
 
-fn expand(i: usize, ([x, y, z], yaw, phase, flags, load_kg): Pose) -> Resident {
+fn expand(i: usize, ([x, y, z], data): Pose) -> Resident {
+    let yaw = data & 0x7fff;
+    let phase = (data >> 15) & 127;
+    let flags = (data >> 22) & 31;
+    let load_kg = (data >> 27) as u8;
     Resident {
         id: i as u8,
         body: Actor {
@@ -45,9 +52,10 @@ fn expand(i: usize, ([x, y, z], yaw, phase, flags, load_kg): Pose) -> Resident {
             2 => Job::Tend,
             3 => Job::Greet,
             4 => Job::Startled,
+            5 => Job::Sleep,
             _ => Job::Rest,
         },
-        phase: phase as f32 / 255.,
+        phase: phase as f32 / 127.,
         load_kg,
     }
 }
@@ -88,5 +96,32 @@ fn observation_keeps_both_sides_of_the_island_and_a_basket_load() {
         assert!(forward(r.body.yaw).dist(forward(copy.body.yaw)) < 0.0002);
         assert_eq!(copy.job, Job::Tend);
         assert_eq!((copy.load_kg, copy.id), (11, 5));
+    }
+}
+
+#[test]
+fn every_job_and_supported_load_survive_the_crew_snapshot() {
+    for job in [
+        Job::Walk,
+        Job::Rest,
+        Job::Tend,
+        Job::Greet,
+        Job::Startled,
+        Job::Sleep,
+    ] {
+        for load_kg in 0..32 {
+            let mut r = Resident {
+                job,
+                load_kg,
+                phase: f32::from(load_kg) / 31.,
+                ..Default::default()
+            };
+            r.body.alive = true;
+            r.body.yaw = -r.phase;
+            let copy = expand(3, compact(r));
+            assert_eq!((copy.job, copy.load_kg), (job, load_kg));
+            assert!((copy.phase - r.phase).abs() < 0.004);
+            assert_eq!(compact(copy), compact(r));
+        }
     }
 }

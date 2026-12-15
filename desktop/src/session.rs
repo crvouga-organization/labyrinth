@@ -22,6 +22,7 @@ use std::{
 pub enum Destination {
     #[default]
     Local,
+    Island(u64),
     Hosted {
         room: String,
         ticket: Option<u128>,
@@ -122,6 +123,9 @@ fn program(root: &Path, name: &str) -> Command {
     cmd
 }
 
+mod chart;
+pub use chart::Chart;
+
 struct Authority(Child);
 impl Authority {
     fn address(&mut self) -> Result<SocketAddr> {
@@ -194,12 +198,21 @@ impl Game {
                     client.stdin(Stdio::piped()).env("LAB_TICKET_STDIN", "1");
                 }
             }
-            Destination::Local => {
-                let profile = install.profile(slot);
-                let entropy = world_entropy()?;
+            Destination::Local | Destination::Island(_) => {
+                let mut server = program(&version, "server");
+                let (profile, world) = if let Destination::Island(seed) = *destination {
+                    let chart = chart::directory(install, seed);
+                    server
+                        .env("LAB_ISLAND", &chart)
+                        .env("LAB_DESKTOP_WORLD_ID", "1");
+                    client.env("LAB_ISLAND", chart);
+                    (install.island(slot, seed), seed)
+                } else {
+                    (install.profile(slot), world_entropy()?)
+                };
                 let mut room = Authority(
-                    program(&version, "server")
-                        .args(["127.0.0.1:0", &entropy.to_string()])
+                    server
+                        .args(["127.0.0.1:0", &world.to_string()])
                         .arg(profile.join("island.save"))
                         .stdin(Stdio::piped())
                         .stdout(Stdio::piped())
@@ -259,8 +272,23 @@ impl Game {
     }
 }
 
-// The paired authority owns the catalogue and uses this only for a new room.
-fn world_entropy() -> Result<u64> {
+/// Numeric invitations still use the hosted parser. Accept the complete
+/// decimal u64 here without rounding, reducing or truncating the value.
+pub fn world_seed(text: &str) -> Result<u64> {
+    let digits = text.trim();
+    ensure!(
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()),
+        "Enter a whole number from 0 to {}.",
+        u64::MAX
+    );
+    digits
+        .parse()
+        .with_context(|| format!("The largest seed is {}.", u64::MAX))
+}
+
+// Play solo asks the paired authority to choose a catalogue entry. Random
+// in the seed editor instead gives the player the complete unsigned number.
+pub fn world_entropy() -> Result<u64> {
     let mut bytes = [0; 8];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("No OS randomness"))?;
     Ok(u64::from_le_bytes(bytes))

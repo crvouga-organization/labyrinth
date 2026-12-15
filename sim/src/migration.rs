@@ -35,7 +35,8 @@ impl Expedition {
             self.rules.grazer.mass_kg,
             self.rules.scale.weight_kg,
         );
-        next.dock_at(self.view.tick);
+        next.dock_at(self.view.crossing.station());
+        next.open_coffer(self.view.crossing.lid, true);
         next.set_daylight(self.view.clock < NIGHT);
         if self.version < 4 || self.bodies.legacy_gate() {
             next.migrate_gate(self.view.gate, self.view.latched);
@@ -64,6 +65,17 @@ impl Expedition {
                 self.flock.resurvey(&self.map);
             }
         }
+        // On single-boat saves a sailor *already lowering* into the
+        // original fitting keeps the same hand-to-seat offset. No reward
+        // until the next real load-bearing contact. All other passengers
+        // and loose cargo stay on the launch.
+        if let harbor::Grip::Stowing(i) = v.cargo.grip
+            && !self.bodies.has_coffer()
+        {
+            let sailor = &mut v.players[i as usize].body;
+            sailor.pos =
+                sailor.pos + (flagship::cradle(self.map.seed) - self.bodies.saved_socket());
+        }
         let mut sites = next.sites(&self.bodies, &self.map, voyage);
         sites.set_yard_shift(&yard_shift);
         let actors = v
@@ -83,9 +95,17 @@ impl Expedition {
         }
         if voyage {
             let poses = prior.zip(carrier(v, &self.village));
-            v.cargo.item = sites.cargo(v.cargo.item, poses)?;
             if v.cargo.grip == harbor::Grip::Secured {
-                next.secure();
+                next.restore_secured(&self.bodies);
+                v.cargo.item = next.cargo();
+            } else if v.cargo.grip == harbor::Grip::Free
+                && !v.found
+                && v.cargo.item.pos.dist(self.map.prize) < 0.02
+            {
+                // An untouched item must be above the new coffer floor.
+                v.cargo.item = next.cargo();
+            } else {
+                v.cargo.item = sites.cargo(v.cargo.item, poses)?;
             }
         } else {
             // The old boolean seal had no physical body, owner or new claim.

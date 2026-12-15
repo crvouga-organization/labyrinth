@@ -1,15 +1,18 @@
 //! Presentation only. The optional LAB_AUDIO file contains the same interleaved
 //! 48 kHz signed little-endian stereo samples sent to the playback queue.
+mod air;
 mod birds;
 mod capture;
 mod doors;
 mod inlet;
+mod market;
 mod mechanisms;
 mod music;
 mod output;
 mod residents;
 mod rib;
 pub(crate) use residents::ResidentVoice;
+mod stock;
 mod synth;
 #[cfg(test)]
 mod tests;
@@ -54,6 +57,7 @@ impl Sound {
         yaw: f32,
         people: &[wire::Resident; wire::RESIDENTS],
         birds: &[wire::Bird; wire::BIRDS],
+        sheep: &wire::stock::Flock,
     ) {
         if self.output.is_none() && self.capture.is_none() {
             return;
@@ -77,19 +81,25 @@ impl Sound {
                     wickets: view.wickets,
                     lock: view.lock,
                 };
-                let mut foreground = 0_f32;
+                let head = view.players[listener].body.y + 1.6;
+                let mut foreground = self.mixer.synth.trade.foreground();
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
-                    let pan = ears.at(npc.body.pos, 3.7);
+                    let pan = if npc.body.alive && npc.job != wire::Job::Sleep {
+                        ears.elevated(npc.body.pos, 3.7, npc.body.y + 1.6 - head)
+                    } else {
+                        Stereo::default()
+                    };
                     layer.observe(map, npc, pan);
-                    if npc.job == wire::Job::Tend
+                    if pan.0 + pan.1 >= 0.02
+                        && npc.job == wire::Job::Tend
                         && npc.body.pos.dist(wire::haven::site(map.seed).farm) < 1.
                     {
                         layer.gather(view.crop, pan);
                     }
                     foreground = foreground.max(layer.foreground());
                 }
-                self.mixer.synth.music.listen(foreground);
-                let head = view.players[listener].body.y + 1.6;
+                let call = self.mixer.synth.sheep.observe(sheep, &ears, head);
+                self.mixer.synth.music.listen(foreground.max(call));
                 for (bird, voice) in birds.iter().zip(&mut self.mixer.synth.birds) {
                     voice.observe(bird, &ears, head);
                 }
@@ -334,9 +344,18 @@ impl Mixer {
         };
         let s = &mut self.synth;
         let here = Surroundings::at(map, pos);
+        let sky = wire::weather::at(map.seed, view);
+        s.wind.target = s.air.observe(map.seed, pos, view.tick, here, sky);
         s.reflection
             .listen(map.seed, listener, view.players[listener].body);
+        s.music.settlement(
+            wire::biome::island(map.seed).people(),
+            wire::commerce::site(map.seed).abandoned,
+            sky.rain,
+        );
         s.music.follow(here, view, prev, first);
+        s.trade
+            .observe(&ears, view.players[listener].body.y + 1.6, view, prev);
         s.doors.observe(&ears, view, prev);
         let catch = s.works.observe(&ears, view, prev);
         s.music.caught(catch);
@@ -383,18 +402,6 @@ impl Mixer {
         if s.stone.active() {
             s.stone.pan.target = ears.at(self.joint, 23.);
         }
-        let site = wire::haven::site(map.seed);
-        let shelter = (here.village / 9.)
-            .clamp(0., 1.)
-            .max(0.71 * site.forest(pos))
-            .max(if site.field(pos) { 0.32 } else { 0. });
-        let exposure = (here.wall / 14.).min(1.);
-        // Follow the travelling wave in wind.wgsl (render-space Z is reversed).
-        // Use replicated time so a neighbour hears the same passing gust.
-        let t = view.tick as f32 / HZ as f32;
-        let gust = wire::gust(pos, t);
-        let field = 0.72 + (1.4 + 0.29 * gust) * (1. - shelter);
-        s.wind.target = Stereo::pan(0.36 + exposure * (field - 0.36), 0.);
         if prev.clock < DUSK && view.clock >= DUSK {
             s.bell.strike();
         }
@@ -476,7 +483,7 @@ impl Mixer {
         // hauling the weight slows the cadence. Ignore revives and teleports.
         for (i, pl) in view.players.iter().enumerate() {
             let old = prev.players[i];
-            let drift = wire::harbor::deck_motion(map.seed, old.body, prev.tick, view.tick);
+            let drift = view.crossing.drift(map.seed, prev.crossing, old.body);
             let distance = pl.body.pos.dist(old.body.pos + drift);
             if !pl.online
                 || !old.online
@@ -494,7 +501,9 @@ impl Mixer {
                 let step = &mut s.steps[i];
                 step.hit.strike();
                 step.left = !step.left;
-                step.surface = if harbor::aboard(pl.body.pos, harbor::boat(map.seed, view.tick)) {
+                step.surface = if harbor::aboard(pl.body.pos, view.crossing.boat(map.seed))
+                    || wire::flagship::aboard(map.seed, pl.body.pos)
+                {
                     Surface::Planks
                 } else {
                     Surface::at(map, pl.body.pos)

@@ -95,12 +95,16 @@ fn every_installed_site_has_dry_stands_a_whole_field_and_an_unbroken_bank() {
 #[test]
 #[ignore = "regenerate all watershed pages and compare the installed release body"]
 fn every_byte_of_the_installed_habitat_is_reproducible() {
-    let baked = include_bytes!("../../../content/current/haven.pack");
-    let mut bytes = format::MAGIC.to_vec();
-    bytes.extend(format::header(worlds::COUNT));
-    for &seed in worlds::installed() {
-        page(seed, &mut bytes);
-    }
-    bytes.extend(blake3::hash(&bytes).as_bytes());
-    assert_eq!(blake3::hash(&bytes), blake3::hash(baked));
+    let expected = wire::content::read(
+        "haven",
+        include_bytes!("../../../content/current/haven.pack"),
+        format::MAGIC,
+        format::LIMIT,
+    )
+    .unwrap();
+    let bytes = bake();
+    let end = bytes.len() - 32;
+    assert_eq!(&bytes[..8], format::MAGIC);
+    assert_eq!(blake3::hash(&bytes[8..end]), blake3::hash(&expected));
+    assert_eq!(&bytes[end..], blake3::hash(&bytes[..end]).as_bytes());
 }

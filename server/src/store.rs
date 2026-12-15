@@ -62,6 +62,40 @@ impl Room {
         Ok(room)
     }
 
+    /// A named room keeps the exact survey independently of short, frequent
+    /// checkpoints. Never regenerate underneath a live crew or an old save.
+    pub fn seeded(seed: u64, url: &str) -> Result<Self> {
+        let http = Http::new(url)?;
+        match http.chart()? {
+            Some(bytes) => {
+                let cached = wire::chart::Chart::decode(&bytes)?;
+                if cached.seed != seed {
+                    return Err("room seed disagrees with stored survey".into());
+                }
+                wire::chart::mount(cached)?;
+            }
+            None => {
+                if http.load()?.is_some() {
+                    return Err("saved room has lost its original survey".into());
+                }
+                let data = cartography::generate(seed)?;
+                Self::verify_chart()?;
+                if !http.write("PUT", "/chart", &data)? {
+                    return Err("failed to persist the room survey".into());
+                }
+            }
+        }
+        Self::hosted(seed, url)
+    }
+
+    pub fn verify_chart() -> Result<()> {
+        for &id in wire::worlds::installed() {
+            let game = Expedition::try_new(id)?;
+            Expedition::restore(&game.checkpoint())?;
+        }
+        Ok(())
+    }
+
     pub fn hosted(seed: u64, url: &str) -> Result<Self> {
         let http = Http::new(url)?;
         let mut room = match http.load()? {

@@ -11,6 +11,9 @@ pub const LIME: u8 = 2;
 pub const STONE: u8 = 3;
 pub const WOOD: u8 = 4;
 pub const END: u8 = 5;
+// House-local tag. The shell reader removes the catch on a vacant
+// counter and restores PLAIN on a working one before material upload.
+pub const CATCH: u8 = 6;
 pub const CLOTH: u8 = 7;
 pub const POST: u8 = 8;
 

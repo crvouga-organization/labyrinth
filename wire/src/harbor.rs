@@ -28,7 +28,10 @@ pub fn light_height(seed: u64) -> f32 {
     super::region::height(seed, q.x, q.z) + LIGHT
 }
 pub const ARRIVAL: u64 = 9 * HZ as u64;
-pub const SOCKET: P = p(0.84, 2.05);
+/// Mast on the launch, offset from the central cargo passage.
+pub const MAST: P = p(-1.12, -3.15);
+pub const MAST_RADIUS: f32 = 0.172;
+pub const LAUNCH_RUN: f32 = 27.;
 pub const LIP: f32 = 0.115;
 pub const RADIUS: f32 = 0.30;
 pub const HALF_HEIGHT: f32 = 0.33;
@@ -39,9 +42,9 @@ pub const LOCAL_HANDS: f32 = 0.66;
 pub const GRIP_BASE: f32 = 0.71;
 
 pub fn boat(seed: u64, tick: u64) -> P {
-    // Quadratic deceleration to a dead stop alongside the landing.
-    let remaining = 1. - tick.min(ARRIVAL) as f32 / ARRIVAL as f32;
-    berth(seed) - p(0., 27. * remaining * remaining)
+    // Ease off both ends with zero relative speed across either gangway.
+    let t = tick.min(ARRIVAL) as f32 / ARRIVAL as f32;
+    berth(seed) - p(0., LAUNCH_RUN * (1. - t * t * (3. - 2. * t)))
 }
 pub fn aboard(at: P, origin: P) -> bool {
     let q = at - origin;
@@ -51,16 +54,10 @@ pub fn seat(seed: u64, slot: usize, tick: u64) -> P {
     let x = if slot.is_multiple_of(2) { -0.47 } else { 0.79 };
     boat(seed, tick) + p(x, -0.90 - 1.55 * (slot / 2) as f32)
 }
-/// Relative displacement matters on a moving deck, from balance to footfalls.
-pub fn deck_motion(seed: u64, a: Actor, from: u64, to: u64) -> P {
-    if from < ARRIVAL && (a.y - DECK).abs() < 0.2 && aboard(a.pos, boat(seed, from)) {
-        boat(seed, to) - boat(seed, from)
-    } else {
-        P::default()
-    }
-}
-pub fn cradle(seed: u64, tick: u64) -> P {
-    boat(seed, tick) + SOCKET
+/// Only the home ship can bank a prize. The old time argument is
+/// accepted here for stored voyage fixtures.
+pub fn cradle(seed: u64, _tick: u64) -> P {
+    crate::flagship::cradle(seed)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,7 +93,7 @@ mod tests {
             let berth = berth(seed);
             assert_eq!(pier.center.z - pier.half.z, berth.z + HALF.z);
             assert_eq!(pier.center + p(0., pier.half.z), inlet::site(seed).landing);
-            assert!(SOCKET.x > RADIUS + 0.31);
+            assert!(crate::flagship::SOCKET.x > RADIUS + 0.31);
             for i in 0..4 {
                 assert!(aboard(seat(seed, i, 0), boat(seed, 0)));
             }
@@ -108,6 +105,8 @@ mod tests {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handling {
+    Unseal,
+    Opening,
     Lift,
     Reclaim,
     Pass(usize),
@@ -158,7 +157,7 @@ impl super::View {
                 return Some(Handling::Lowering);
             }
             let seat = cradle(m.seed, self.tick);
-            if aboard(a.pos, boat(m.seed, self.tick))
+            if crate::flagship::aboard(m.seed, a.pos)
                 && (a.y - DECK).abs() < 0.34
                 && a.pos.dist(seat) < 1.65
                 && object.pos.dist(seat) < 1.45
@@ -188,6 +187,13 @@ impl super::View {
             return None;
         }
         match g {
+            Grip::Free if !self.crossing.open() && !self.found && object.pos.dist(m.prize) < 1. => {
+                Some(if self.crossing.lid == 0 {
+                    Handling::Unseal
+                } else {
+                    Handling::Opening
+                })
+            }
             Grip::Free => Some(Handling::Lift),
             Grip::Resident(_) => Some(Handling::Reclaim),
             _ => None,

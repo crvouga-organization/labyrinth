@@ -15,7 +15,7 @@ fn worker(index: usize) -> Resident {
 
 #[test]
 fn a_full_turn_of_heading_cannot_twist_a_carrier_away_from_their_feet() {
-    let rig = Rig::from_skin(3, &read().unwrap()[3]);
+    let rig = Rig::from_skin(3, &read(7).unwrap()[3]);
     let mut motions = [ActorMotion::default(), ActorMotion::default()];
     let mut r = worker(3);
     r.body.pos = wire::terrain::town::stall(0);
@@ -46,7 +46,7 @@ fn a_full_turn_of_heading_cannot_twist_a_carrier_away_from_their_feet() {
 
 #[test]
 fn both_irises_face_out_of_the_skull() {
-    for (id, skin) in read().unwrap().iter().enumerate() {
+    for (id, skin) in read(7).unwrap().iter().enumerate() {
         for iris in [IrisL, IrisR] {
             let mut gaze = 0.;
             let mut points = 0;
@@ -65,7 +65,7 @@ fn both_irises_face_out_of_the_skull() {
 fn a_loaded_carrier_braces_for_the_next_foothold_before_contact() {
     // A controlled pose comparison on two collision surfaces. This does
     // not send a villager to the waterworks during play.
-    let rig = Rig::from_skin(4, &read().unwrap()[4]);
+    let rig = Rig::from_skin(4, &read(7).unwrap()[4]);
     let mut climb = ActorMotion::default();
     let mut level = ActorMotion::default();
     let mut r = worker(4);
@@ -97,7 +97,7 @@ fn a_loaded_carrier_braces_for_the_next_foothold_before_contact() {
 #[test]
 fn a_reply_opens_the_lips_only_during_the_audible_vowel() {
     let id = RESIDENTS - 1;
-    let rig = Rig::from_skin(id, &read().unwrap()[id]);
+    let rig = Rig::from_skin(id, &read(7).unwrap()[id]);
     let mut r = worker(id);
     r.body.moving = false;
     r.body.pos = wire::terrain::town::stall(0);
@@ -133,7 +133,7 @@ fn a_reply_opens_the_lips_only_during_the_audible_vowel() {
 
 #[test]
 fn every_fitting_has_continuous_skin_and_valid_inverse_binds() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     assert_eq!(skins.len(), FAMILIES);
     for skin in &skins {
         let mut influenced = [false; JOINTS];
@@ -168,7 +168,7 @@ fn every_fitting_has_continuous_skin_and_valid_inverse_binds() {
 
 #[test]
 fn load_moves_the_pelvis_back_and_lowers_a_basket_without_moving_the_boots() {
-    let rig = Rig::from_skin(1, &read().unwrap()[1]);
+    let rig = Rig::from_skin(1, &read(7).unwrap()[1]);
     let mut worker = worker(1);
     worker.body.pos = wire::terrain::town::stall(7);
     worker.body.y = wire::port::floor(7, worker.body.pos);
@@ -197,7 +197,7 @@ fn load_moves_the_pelvis_back_and_lowers_a_basket_without_moving_the_boots() {
 
 #[test]
 fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     let mut baskets = 0;
     for (i, skin) in skins.iter().enumerate() {
         let rig = Rig::from_skin(i, skin);
@@ -254,7 +254,7 @@ fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
 
 #[test]
 fn both_hands_follow_the_measured_relic_even_mid_greeting() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     for i in [5, 8] {
         let rig = Rig::from_skin(i, &skins[i]);
         let mut worker = worker(i);
@@ -286,7 +286,7 @@ fn both_hands_follow_the_measured_relic_even_mid_greeting() {
 
 #[test]
 fn a_turning_carrier_reaches_around_the_actual_relic() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     let mut worst = 0f32;
     for i in [5, 8] {
         let rig = Rig::from_skin(i, &skins[i]);
@@ -321,7 +321,7 @@ fn a_turning_carrier_reaches_around_the_actual_relic() {
 
 #[test]
 fn a_greeting_or_a_scare_may_only_use_a_free_hand() {
-    for (i, skin) in read().unwrap().iter().enumerate() {
+    for (i, skin) in read(7).unwrap().iter().enumerate() {
         let rig = Rig::from_skin(i, skin);
         let mut r = worker(i);
         r.body.moving = false;
@@ -376,7 +376,7 @@ fn up_bank(seed: u64, mut metres: f32) -> (P, f32) {
 
 #[test]
 fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     let mut worst_clearance = 1f32;
     let mut worst_grip = 0f32;
     let mut worst_drift = 0f32;
@@ -436,7 +436,7 @@ fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
 
 #[test]
 fn steps_on_the_bank_hold_one_support_through_stop_and_turn() {
-    let skins = read().unwrap();
+    let skins = read(7).unwrap();
     let mut worst = 0_f32;
     let mut worst_reach = 0_f32;
     let mut samples = 0;

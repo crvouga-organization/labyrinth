@@ -1,5 +1,6 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { exists, manage } from "./rooms.js";
+import { lookup, manage, validSeed } from "./rooms.js";
+import { Chart } from "./chart.js";
 
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
@@ -18,6 +19,8 @@ const upgrade = { headers: { Upgrade: "websocket" } };
 const maxSaveBytes = 1024 * 1024;
 const idleMs = 60_000;
 const portWaitMs = 12_000;
+const seededPortWaitMs = 120_000;
+const seedHeader = "X-Labyrinth-Seed";
 const status = (code: number) => new Response(null, { status: code });
 
 export default {
@@ -34,12 +37,17 @@ export default {
     // Invitations can select an existing room, never allocate arbitrary Containers.
     // Preserve the original named expedition and its checkpoints.
     const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room || (room[1] !== env.LABYRINTH_ROOM && !await exists(env.TROPHIES, room[1]))) return status(404);
+    if (!room) return status(404);
+    const entry = room[1] === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env.TROPHIES, room[1]);
+    if (!entry) return status(404);
     if (request.method !== "GET") return status(405);
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return status(403);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
-    return env.ROOMS.getByName(room[1]).fetch("http://room/join", upgrade);
+    // Never forward incoming headers or allow an invitation to choose a world.
+    const headers = new Headers(upgrade.headers);
+    if (entry.seed !== null) headers.set(seedHeader, entry.seed);
+    return env.ROOMS.getByName(room[1]).fetch("http://room/join", { headers });
   },
 } satisfies ExportedHandler<Env>;
 
@@ -58,6 +66,7 @@ export class Store extends WorkerEntrypoint<Env, Writer> {
 export class Room extends DurableObject<Env> {
   protected readonly container = this.ctx.container!;
   private readonly sql = this.ctx.storage.sql;
+  private readonly chart = new Chart(this.sql);
   private starting?: Promise<void>;
   private readonly connections = new Map<string, () => void>();
 
@@ -75,7 +84,7 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private async start() {
+  private async start(seed: string | null) {
     const { epoch } = this.sql.exec<{ epoch: number }>(
       "UPDATE state SET epoch = epoch + 1 RETURNING epoch",
     ).one();
@@ -86,19 +95,23 @@ export class Room extends DurableObject<Env> {
       image: this.container.images.server,
       instance: "lite",
       enableInternet: false,
-      env: { LABYRINTH_STORE: "http://store.internal" },
+      env: {
+        LABYRINTH_STORE: "http://store.internal",
+        ...(seed === null ? {} : { LABYRINTH_SEED: seed }),
+      },
     });
     await this.container.setInactivityTimeout(idleMs);
   }
 
-  private async openSocket() {
+  private async openSocket(seed: string | null) {
     if (!this.container.running) {
-      this.starting ??= this.start().finally(() => { this.starting = undefined; });
+      this.starting ??= this.start(seed).finally(() => { this.starting = undefined; });
     }
     await this.starting;
     // Let Rust restore before the first upgrade. Keep incoming store RPCs unblocked.
     const port = this.container.getTcpPort(8080);
-    const deadline = Date.now() + portWaitMs;
+    const deadline = Date.now() + (seed === null ? portWaitMs : seededPortWaitMs);
+    let interval = 200;
     let last = "no listener";
     while (this.container.running && Date.now() < deadline) {
       // A fetch signal stays attached to the upgraded socket. Cancel the timer
@@ -118,7 +131,8 @@ export class Room extends DurableObject<Env> {
       } finally {
         clearTimeout(timer);
       }
-      await scheduler.wait(200);
+      await scheduler.wait(interval);
+      if (seed !== null) interval = Math.min(2000, interval * 2);
     }
     console.warn("Authority unavailable", this.container.running, last);
     return null;
@@ -143,7 +157,10 @@ export class Room extends DurableObject<Env> {
   // Only the owner-checked API can reach this internal request. A tombstone
   // fences stale lookups, delayed writes and pending upgrades across eviction.
   private async erase() {
-    this.sql.exec("UPDATE state SET epoch = -1, generation = 0, save = NULL");
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE state SET epoch = -1, generation = 0, save = NULL");
+      this.chart.clear();
+    });
     for (const close of this.connections.values()) close();
     this.sql.exec("DELETE FROM seats");
     await this.ctx.storage.deleteAlarm();
@@ -155,6 +172,8 @@ export class Room extends DurableObject<Env> {
     const path = new URL(request.url).pathname;
     if (request.method === "DELETE" && path === "/delete") return this.erase();
     if (path !== "/join" || this.deleted()) return status(404);
+    const seed = request.headers.get(seedHeader);
+    if ((seed !== null && !validSeed(seed)) || !this.chart.admit(seed)) return status(409);
     const id = crypto.randomUUID();
     const seat = this.sql.exec(
       "INSERT INTO seats SELECT ? WHERE (SELECT count(*) FROM seats) < 4", id,
@@ -166,7 +185,7 @@ export class Room extends DurableObject<Env> {
       if (!this.deleted() && this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
     };
     try {
-      const server = await this.openSocket();
+      const server = await this.openSocket(seed);
       if (server) {
         const { response, close } = relay(server, release);
         if (this.deleted()) {
@@ -188,6 +207,8 @@ export class Room extends DurableObject<Env> {
     const current = () => epoch > 0 && this.container.running &&
       this.sql.exec("SELECT epoch FROM state").one().epoch === epoch;
     if (!current()) return status(409);
+    if (path === "/chart" && request.method === "GET") return this.chart.read(current);
+    if (path === "/chart" && request.method === "PUT") return this.chart.write(epoch, request, current);
     if (path === "/checkpoint" && request.method === "GET") {
       const { save } = this.sql.exec<{ save: ArrayBuffer | null }>("SELECT save FROM state").one();
       console.info("Checkpoint read", save?.byteLength ?? 0);
@@ -195,6 +216,7 @@ export class Room extends DurableObject<Env> {
     }
     const size = Number(request.headers.get("Content-Length"));
     if (path === "/checkpoint" && request.method === "PUT") {
+      if (this.chart.pending()) return status(409);
       if (size > maxSaveBytes) return status(413);
       const save = await request.arrayBuffer();
       if (save.byteLength > maxSaveBytes) return status(413);

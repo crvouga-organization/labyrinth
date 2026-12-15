@@ -281,7 +281,7 @@ fn encode(land: &impl Land, network: &Network) -> Vec<u8> {
     data
 }
 
-pub fn build() {
+pub fn bake() -> Vec<u8> {
     let mut out = FORMAT.to_vec();
     let mut batch = Vec::new();
     for &seed in wire::worlds::installed() {
@@ -320,7 +320,7 @@ pub fn build() {
     }
     assert_eq!(
         batch.len(),
-        valley::PAGES,
+        wire::worlds::installed().len(),
         "disconnected islands, refusing to emit any pages"
     );
     for (i, name) in ["length", "effort", "detour", "grade", "cross"]
@@ -340,5 +340,9 @@ pub fn build() {
     }
     out.extend(blake3::hash(&out).as_bytes());
     assert!(out.len() <= LIMIT, "track bank {} bytes", out.len());
-    std::fs::write(std::env::args().nth(1).unwrap(), out).unwrap();
+    out
+}
+
+pub fn build() {
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
 }

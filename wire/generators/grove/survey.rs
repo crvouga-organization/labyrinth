@@ -45,6 +45,7 @@ pub(super) struct Survey {
     pub seed: u64,
     pub land: &'static Site,
     crest: Vec<f32>,
+    woodland: std::cell::OnceCell<(usize, f32)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -125,6 +126,7 @@ impl Survey {
             seed,
             land: wire::haven::site(seed),
             crest,
+            woodland: std::cell::OnceCell::new(),
         }
     }
 
@@ -168,6 +170,10 @@ impl Survey {
     // Count the dry part of the inner woodland mask in two-metre squares.
     // The second measurement discounts grades, salt spray and scoured soil.
     pub fn woodland(&self) -> (usize, f32) {
+        *self.woodland.get_or_init(|| self.measure_woodland())
+    }
+
+    fn measure_woodland(&self) -> (usize, f32) {
         let mut dry = 0;
         let mut fertile = 0.;
         let extent = (wire::haven::MASK_SIDE / 2) as i32 * 4;
@@ -186,13 +192,18 @@ impl Survey {
         (dry, fertile)
     }
 
-    pub fn check_density(&self, interior: usize) {
+    pub fn minimum(&self) -> usize {
         let (dry, fertile) = self.woodland();
         // The island compiler must provide both area and canopy even
         // on the least fertile survey.
-        let minimum = ((fertile / 60.).ceil() as usize)
+        ((fertile / 60.).ceil() as usize)
             .max(350)
-            .max(dry.div_ceil(125));
+            .max(dry.div_ceil(125))
+    }
+
+    pub fn check_density(&self, interior: usize) {
+        let (dry, _) = self.woodland();
+        let minimum = self.minimum();
         assert!(
             dry > 0 && interior >= minimum,
             "page {}: {interior} inner stems, require {minimum} on {dry} dry m²",

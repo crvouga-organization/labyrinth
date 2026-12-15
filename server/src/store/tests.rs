@@ -52,7 +52,7 @@ fn join(room: &mut Room, token: u128) -> (usize, u128) {
         token,
     }) {
         Reply::Welcome { slot, token, .. } => (slot as usize, token),
-        Reply::Denied(_) => panic!("join failed"),
+        Reply::Denied(_) | Reply::Chart { .. } => panic!("join failed"),
     }
 }
 

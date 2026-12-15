@@ -3,6 +3,9 @@
 //! at their own feet and decides whether to follow it, yield or stop.
 use crate::{BIRDS, P, p, worlds};
 
+mod home;
+pub use home::{Dwelling, dwelling};
+
 pub const MARKET: usize = 0;
 pub const WELL: usize = 1;
 pub const MILL: usize = 2;
@@ -104,28 +107,33 @@ fn address(bytes: &[u8], i: usize) -> usize {
 
 pub fn streets(seed: u64) -> Streets<'static> {
     use std::sync::OnceLock;
-    static CHECKED: OnceLock<[&[u8]; worlds::COUNT]> = OnceLock::new();
-    static SITES: [OnceLock<Streets<'static>>; worlds::COUNT] =
-        [const { OnceLock::new() }; worlds::COUNT];
-    let pages = CHECKED.get_or_init(|| {
-        let data = crate::content::read("lanes", BUNDLED, MAGIC, BUNDLED.len())
+    struct Page {
+        bytes: &'static [u8],
+        streets: OnceLock<Streets<'static>>,
+    }
+    static SITES: OnceLock<Box<[Page]>> = OnceLock::new();
+    let index = worlds::slot(seed);
+    let pages = SITES.get_or_init(|| {
+        let mut rest = crate::content::resident("lanes", BUNDLED, MAGIC, 6_500_000)
             .expect("Load pedestrian survey. Run python3 tools/content.py bake lanes");
-        assert!(
-            data.as_ref() == &BUNDLED[8..BUNDLED.len() - 32],
-            "Use the same streets as this authority"
-        );
-        let mut rest = &BUNDLED[8..BUNDLED.len() - 32];
-        let pages = std::array::from_fn(|_| {
-            let (page, tail) = rest[4..].split_at(address(rest, 0));
-            rest = tail;
-            page
-        });
+        let pages = worlds::installed()
+            .iter()
+            .map(|_| {
+                let (bytes, tail) = rest[4..].split_at(address(rest, 0));
+                rest = tail;
+                Page {
+                    bytes,
+                    streets: OnceLock::new(),
+                }
+            })
+            .collect();
         assert!(rest.is_empty());
         pages
     });
     // Opening one room should load only that town's household ledger.
-    let index = worlds::slot(seed);
-    *SITES[index].get_or_init(|| Streets::read(seed, pages[index]))
+    *pages[index]
+        .streets
+        .get_or_init(|| Streets::read(seed, pages[index].bytes))
 }
 
 impl<'a> Streets<'a> {

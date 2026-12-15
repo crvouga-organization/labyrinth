@@ -1,6 +1,19 @@
-# The Tideglass • art direction v8
+# The Tideglass • art direction v9
 
-**Sail to a living island. Bring the Tideglass back to your boat.**
+**Find the Tideglass. Bring it home.**
+
+Home is the ship. Leave room among the old prizes for the next one.
+From deck height make the difference in scale, use and fittings between
+the home ship and its landing boat immediately legible. A physical chest
+protects the treasure at the heart of the labyrinth. The boat gets the
+crew back alongside. The cradle and trophy gallery belong on the ship.
+Review the outward view and the return from below under real weather.
+
+Each island's climate and resource history influence its architecture,
+dress, food, instruments and daily sounds. Carry shared fictional family
+traits through individual characters. Use age, occupation, wear and
+weather to vary a person. Keep complexion independent of work and status.
+An empty town should reveal its former trades through things left behind.
 The village earns a living from its harbor. From the moving deck you can see
 what the crew came to fill. The pier joins a town grown around a sheltered
 landing, fresh water and a mill. Weather reaches roofs long before sheltered
@@ -142,9 +155,10 @@ Use these rules when choosing where computation belongs.
   Cache by source, tool version, parameters and seed. Require local execution,
   budgets, fixtures, a gallery or listening comparison and deterministic
   regeneration. Keep heavy authoring off the ordinary headless build.
-- **Creation.** Select an already fitted and certified world. Fit landforms,
-  watercourses, paths, houses, plants and a connected puzzle route offline.
-  Preserve the world revision in saves. Validate clearance, contact and
+- **Creation.** Fit the chosen seed’s landforms, watercourses, paths, houses,
+  plants and connected puzzle route once at world creation. Use the same
+  generators for the bundled surveys. Reuse the saved chart and inspect
+  its revision on return. Validate clearance, contact and
   recovery after fitting. Test a detour to a
   distant landmark, both flanks and the return. All visible land is a place
   the player should be able to reach. Give obstacles credible ways around.

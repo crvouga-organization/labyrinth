@@ -1,7 +1,7 @@
 //! The survey is authoritative for both detailing levels. Each pair shares
 //! one reference point, so a slightly wider roof or coping can never switch
 //! the distant surface off before its replacement becomes visible.
-use super::{District, Paint, Surface, Upload, at, hamlet, rampart, v};
+use super::{District, Paint, Surface, Upload, at, hamlet, rampart, thresholds, v};
 use bevy::{camera::visibility::VisibilityRange, light::NotShadowCaster, prelude::*};
 use wire::{Layout, P, region};
 
@@ -9,6 +9,7 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     surface: &Handle<Surface>,
+    standard: &mut Assets<StandardMaterial>,
     m: &Layout,
     houses: &[hamlet::House],
 ) {
@@ -34,11 +35,14 @@ pub(super) fn spawn(
         }
     };
     let body = hamlet::bank().expect("python3 tools/content.py bake houses");
-    hamlet::house_batches(houses, &body, |q, a, b| pair(q, a, b, 73.))
-        .expect("compiled house catalogue");
+    let homes = hamlet::house_batches(m.seed, houses, &body, |q, a, b| {
+        pair(q, a, b, thresholds::RANGE)
+    })
+    .expect("compiled house catalogue");
     // A tile extends a further 23 m from its origin. Retain relief beyond
     // the last shadow cascade and across the first tier of the approach.
     rampart::batches(m, |q, a, b| pair(q, a, b, 98.));
+    thresholds::spawn(commands, meshes, surface, standard, m.seed, homes);
     // Nine pairs share one stone material. Rotation takes local +X to
     // survey +Z (negative Bevy Z) when the route runs east-west.
     let supports = rampart::kit()

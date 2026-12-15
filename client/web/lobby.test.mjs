@@ -2,9 +2,24 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { invitation, links, returnFile } from "./invites.js";
+import { invitation, islandSeed, links, returnFile } from "./invites.js";
 
 const origin = "https://labyrinth.chrisvouga.dev";
+
+test("optional island seeds stay decimal strings and never enter invitations", () => {
+  const max = "18446744073709551615";
+  assert.equal(islandSeed(" " + max + " "), max);
+  assert.equal(islandSeed("0007"), "7");
+  assert.equal(islandSeed("0"), "0");
+  assert.equal(islandSeed("9007199254740993"), "9007199254740993");
+  assert.equal(JSON.stringify({ seed: islandSeed("  ") }), "{}");
+  for (const value of ["18446744073709551616", "123.4", "+1", "-1", "1e4", "0x7", 7, null]) {
+    assert.equal(islandSeed(value), null);
+  }
+  assert.equal(invitation(origin + "/#mill?seed=" + max, origin), "");
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.match(html, /id="islandSeed" type="text" inputmode="numeric"/);
+});
 
 test("saved rooms, legacy codes and socket invitations open the same desktop room", () => {
   for (const id of ["west_1", "old-room", "a8".repeat(16)]) {

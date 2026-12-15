@@ -1,5 +1,6 @@
 //! One owner for the look in both play and capture. Bad edits leave the last good values active.
 use super::*;
+mod air;
 mod contacts;
 pub use contacts::Contacts;
 
@@ -34,6 +35,7 @@ impl Look {
 #[derive(Resource)]
 pub struct Lighting {
     look: Look,
+    pub(super) sky: sky::SkyLight,
     next: f32,
     source: String,
     previous: Option<(u64, valley::Lifts)>,
@@ -43,6 +45,7 @@ impl Default for Lighting {
     fn default() -> Self {
         Self {
             look: serde_json::from_str(include_str!("../look.json")).unwrap(),
+            sky: sky::SkyLight::default(),
             next: 0.,
             source: String::new(),
             previous: None,
@@ -72,6 +75,16 @@ impl Lighting {
         }
     }
 }
+/// Windows, lighthouse and sky experience the same twilight.
+pub(super) fn day_phase(clock: u32) -> (f32, f32) {
+    let clock = clock as f32;
+    let dusk = smooth((clock - DUSK as f32 + 1800.) / 1800.);
+    let dark = smooth((clock - DUSK as f32) / ((NIGHT - DUSK) as f32))
+        * (1. - smooth((clock - DAY as f32 + 1200.) / 1200.));
+    let amber = dusk * (1. - dark) * (1. - smooth((clock - DAY as f32 + 1800.) / 1800.));
+    (amber, dark)
+}
+
 fn smooth(t: f32) -> f32 {
     let x = t.clamp(0., 1.);
     x * x * (3. - 2. * x)
@@ -178,7 +191,10 @@ pub fn update(
     // Assets::iter_mut marks every yielded material modified. Only upload
     // fresh wind and cloud uniforms when the server advances or a new
     // material arrives, even if several frames show the same tick.
-    let front = super::sky::front(clock);
+    let weather = wire::weather::at(g.map.seed, &g.view);
+    let air = air::Air::new(&g.view, &weather);
+    state.sky = air.sky;
+    let front = air.sky.front;
     if materials
         .iter()
         .any(|(_, s)| s.extension.world_seconds != clock || s.extension.front != front)
@@ -190,11 +206,7 @@ pub fn update(
         }
     }
     let l = &state.look;
-    let clock = g.view.clock as f32;
-    let dusk = smooth((clock - DUSK as f32 + 1800.) / 1800.);
-    let dark = smooth((clock - DUSK as f32) / ((NIGHT - DUSK) as f32))
-        * (1. - smooth((clock - DAY as f32 + 1200.) / 1200.));
-    let amber = dusk * (1. - dark) * (1. - smooth((clock - DAY as f32 + 1800.) / 1800.));
+    let (amber, dark) = (air.amber, air.dark);
     let emission = beacon_emission(amber, dark);
     for pane in &panes {
         if standard
@@ -206,21 +218,34 @@ pub fn update(
         }
     }
     let rgb = |a: [u8; 3]| Srgba::rgb_u8(a[0], a[1], a[2]);
-    let blend = |a, b, c| Color::from(rgb(a).mix(&rgb(b), amber).mix(&rgb(c), dark));
-    sun.color = blend([255, 222, 169], [255, 139, 71], [150, 177, 255]);
-    sun.illuminance = l.sun_lux * (1. - 0.62 * amber - 0.934 * dark);
-    ambient.color = blend([160, 196, 231], [186, 155, 231], [130, 154, 227]);
-    ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
+    let blend = |a, b, c| Color::from(rgb(a).mix(&rgb(b), air.gold).mix(&rgb(c), dark));
+    let mix_color =
+        |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
+    let overcast = (0.35 * weather.cloud + 0.35 * weather.rain) * (1. - dark);
+    sun.color = mix_color(
+        blend([255, 222, 169], [255, 144, 78], [150, 177, 255]),
+        Color::srgb_u8(225, 231, 242),
+        overcast,
+    );
+    sun.illuminance = l.sun_lux * air.direct;
+    ambient.color = mix_color(
+        blend([151, 196, 238], [190, 157, 225], [130, 159, 228]),
+        Color::srgb_u8(188, 205, 227),
+        overcast,
+    );
+    ambient.brightness = l.sky_fill * air.fill;
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
     let (mut fog, camera) = fog.into_inner();
-    fog.color = blend([141, 160, 163], [235, 176, 142], [50, 62, 99]);
+    fog.color = mix_color(
+        blend([137, 174, 198], [234, 164, 129], [47, 62, 101]),
+        Color::srgb_u8(157, 173, 183),
+        overcast,
+    );
     let eye = p(camera.translation.x, -camera.translation.z);
     let clearance = camera.translation.y - region::height(g.map.seed, eye.x, eye.z);
     let low = 1. - smooth((clearance - 8.) / 20.);
     let interior = spray(eye) * low;
     let shadow = interior.max(enclosure(g.map.seed, eye) * low);
-    let mix_color =
-        |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
     fog.color = mix_color(
         fog.color,
         Color::srgb_u8(65, 90, 96),
@@ -229,11 +254,10 @@ pub fn update(
     sun.color = mix_color(sun.color, Color::srgb_u8(175, 203, 196), shadow * 0.76);
     sun.illuminance *= 1. - 0.44 * shadow;
     ambient.brightness *= 1. + 0.21 * interior;
-    // Separate receding ridges with sea haze. At 0.0031 the open air
-    // keeps 85% of local contrast at 150 m and 28% at 430 m.
-    let high = smooth((clearance - 14.) / 160.);
-    fog.falloff = FogFalloff::ExponentialSquared {
-        density: l.haze * (0.85 - 0.685 * high) + dark * 0.0045 + interior * 0.019,
+    // A constant extinction per metre separates successive courses even
+    // at walking distances while keeping a silhouette on the far ridge.
+    fog.falloff = FogFalloff::Exponential {
+        density: air.density(l.haze, camera.translation.y, clearance, interior),
     };
     let (light, tr) = &mut *lamp;
     tr.translation = g.eye + v(0.14, -0.26, 0.);

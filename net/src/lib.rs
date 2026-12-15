@@ -11,6 +11,7 @@ use tungstenite::{Message, WebSocket, protocol::WebSocketConfig, stream::MaybeTl
 use wire::*;
 #[cfg(feature = "remote")]
 pub mod remote;
+mod survey;
 
 pub struct Socket(WebSocket<MaybeTlsStream<TcpStream>>);
 impl Socket {
@@ -59,6 +60,8 @@ impl Socket {
     }
 }
 pub struct Client {
+    pub sheep: stock::Flock,
+    pub fodder_grams: u16,
     pub birds: [Bird; BIRDS],
     pub residents: [Resident; RESIDENTS],
     socket: Socket,
@@ -131,15 +134,31 @@ impl Client {
                 token,
             })
             .map_err(|_| "could not send room greeting")?;
-        match socket.recv::<Reply>()? {
+        let reply = match socket.recv::<Reply>()? {
+            Reply::Chart {
+                seed,
+                digest,
+                generation,
+            } => {
+                survey::receive(&mut socket, seed, digest, generation)?;
+                socket.recv::<Reply>()?
+            }
+            reply => reply,
+        };
+        match reply {
+            Reply::Chart { .. } => Err("unexpected second island offer".into()),
             Reply::Welcome {
                 slot,
                 token,
                 map,
-                view,
+                mut view,
+                hold,
             } if (slot as usize) < MAX && token != 0 => {
                 worlds::try_slot(map.seed)?;
+                view.hold = hold;
                 Ok(Self {
+                    sheep: Default::default(),
+                    fodder_grams: 0,
                     birds: Default::default(),
                     residents: Default::default(),
                     socket,
@@ -176,9 +195,13 @@ impl Client {
             worlds::try_slot(m.seed)?;
             self.map = m
         }
+        self.sheep = u.sheep;
+        self.fodder_grams = u.fodder_grams;
         self.birds = u.birds;
         self.residents = u.residents;
+        let hold = u.banked.unwrap_or(self.view.hold);
         self.view = u.view;
+        self.view.hold = hold;
         Ok(())
     }
 }
@@ -212,6 +235,9 @@ fn voyage_snapshots_preserve_state_and_fit_the_live_payload() {
         player.trophy = i < 2;
     }
     let mut u = Update {
+        sheep: Default::default(),
+        fodder_grams: 0,
+        banked: None,
         birds: [Bird::default(); BIRDS],
         residents: [Resident::default(); RESIDENTS],
         view,
@@ -223,7 +249,7 @@ fn voyage_snapshots_preserve_state_and_fit_the_live_payload() {
         }
         let buf = bincode::serialize(&u).unwrap();
         // The Cloudflare health probe also reads this tick by byte offset.
-        let index = BIRDS * 12 + RESIDENTS * 11;
+        let index = BIRDS * 12 + RESIDENTS * 10;
         assert_eq!(
             u64::from_le_bytes(buf[index..index + 8].try_into().unwrap()),
             u.view.tick

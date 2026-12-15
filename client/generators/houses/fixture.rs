@@ -88,10 +88,30 @@ fn independent_batch() {
         for trade in TRADES {
             for style in 0..STYLES {
                 let mut count = 0;
+                let mut catch = [0, 0];
                 for f in stock.faces(trade, style) {
                     count += f.len() - 2;
-                    materials |= 1u32 << (f.control & MATERIAL);
+                    let mut material = f.control & MATERIAL;
+                    if material == super::mesh::CATCH {
+                        assert_eq!(f.control & 0xe0, FRONT);
+                        catch[f.len() - 3] += 1;
+                        material = super::mesh::PLAIN;
+                    }
+                    materials |= 1u32 << material;
                 }
+                // Five nine-face fish on the board and a single quad per
+                // hanging fish. Neither the curing line nor the supports go.
+                let expected = match trade {
+                    Trade::Fish => [5 * 9, 3],
+                    Trade::Smoke => [5 * 9, 6],
+                    _ => [0, 0],
+                };
+                assert_eq!(catch, expected);
+                assert!(
+                    stock
+                        .distant(trade, style)
+                        .all(|f| f.control & MATERIAL != super::mesh::CATCH)
+                );
                 counts.push(count);
                 let far: usize = stock.distant(trade, style).map(|f| f.len() - 2).sum();
                 assert!(far * 5 < count, "insufficient reduction {trade:?} {style}");

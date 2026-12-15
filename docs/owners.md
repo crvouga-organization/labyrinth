@@ -3,6 +3,8 @@
 | Path | Owner and public contract |
 |---|---|
 | wire | integrator, versioned value types and stable coordinates |
+| cartography, wire/src/chart.rs | creation owner, isolated survey workers, bounded plans and immutable versioned charts |
+| net/src/survey.rs, platform/cloudflare/chart.ts | room owner, pre-seat chart agreement, transfer and private persistence |
 | wire/generators/worlds, wire/src/worlds | release integrator, exact ordered world identities and admission |
 | wire/generators/inlet, wire/src/inlet | geology owner, prehuman relief, flow, soil and full-coast site search |
 | wire/generators/tracks, wire/src/tracks | travel owner, freight clearance, light paths and wear |
@@ -61,7 +63,7 @@ Name the biggest break in immersion and keep the user’s approval pending.
 Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
 with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
 Derive as much as possible. Name the shared fact, its units, owner and consumers.
-Bake it offline unless a live interaction requires updating it. Cite TECHNIQUE.
+Bake reusable work offline. Fit the chosen island at creation. Keep live interactions in the room. Cite TECHNIQUE.
 Demonstrate how one changed CAUSE changes the result. Do not change NON_GOALS.
 Run CHECK. Commit only these paths when CRITERIA pass.
 Report the commit, checks, integration order and any limitations.

@@ -287,6 +287,26 @@ pub(super) fn carve(land: &mut Land) {
             cell.h = elevation(code(cuts[i]));
         }
     }
+    // A rotated outlet can straddle a triangle with two high banks. Resolve
+    // the submerged thalweg on those same triangles, so interpolation can't
+    // dam a reach that the continuous discharge model says is running.
+    for course in &land.rivers {
+        for section in course {
+            let tri = Triangle::at(section.at).unwrap();
+            let level = tri.sample(|i| land.cells[i].h);
+            let clearance = section.depth * 0.1;
+            let excess = level - (section.level - clearance);
+            if excess > 0. {
+                // Least squared excavation subject to the depth constraint.
+                // Vertices with no influence on this sample remain untouched.
+                let norm = tri.weight.iter().map(|w| w * w).sum::<f32>();
+                for (i, w) in tri.index.into_iter().zip(tri.weight) {
+                    let bed = &mut land.cells[i].h;
+                    *bed = elevation(code(*bed - excess * w / norm));
+                }
+            }
+        }
+    }
 }
 
 // A meandering reach reworks its banks long before the present-day

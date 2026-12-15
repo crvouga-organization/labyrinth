@@ -30,7 +30,9 @@ same place. Use `wire::region::height` for support. Keep contact with timber
 and stone distinct. For new environmental facts follow the [offline
 survey](../wire/generators/basin/README.md). Check the least flattering edge
 of the grid, a high ID from `wire::worlds::installed()` and the reference walk.
-Evaluate unseen IDs in the offline compiler. Reject missing IDs at the boundary.
+Evaluate unseen IDs through the desktop seed picker as well as the shared
+compiler. Guests load the authority’s chart before play. Reject a missing ID
+in a running room without altering the chart.
 
 ## Review the trip through the hillside
 

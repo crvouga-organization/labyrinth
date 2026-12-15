@@ -116,6 +116,35 @@ impl Install {
         self.root.join("saves").join(slot.profile.to_string())
     }
 
+    pub fn island(&self, slot: Slot, seed: u64) -> PathBuf {
+        self.profile(slot).join("islands").join(seed.to_string())
+    }
+
+    /// Only canonical decimal names belong to a seeded expedition. List
+    /// saves without opening their charts, which can be large or offline.
+    pub fn islands(&self) -> Result<Vec<u64>> {
+        let Some(slot) = self.active() else {
+            return Ok(Vec::new());
+        };
+        let path = self.profile(slot).join("islands");
+        if !path.try_exists()? {
+            return Ok(Vec::new());
+        }
+        let mut seeds = Vec::new();
+        for entry in path.read_dir()? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir()
+                && let Ok(seed) = entry.file_name().to_string_lossy().parse::<u64>()
+                && entry.file_name() == seed.to_string().as_str()
+                && entry.path().join("island.save").is_file()
+            {
+                seeds.push(seed);
+            }
+        }
+        seeds.sort_unstable();
+        Ok(seeds)
+    }
+
     pub fn ready(&self) -> PathBuf {
         self.root.join("ready")
     }
@@ -219,13 +248,16 @@ impl Install {
         self.save()
     }
 
+    #[cfg(test)]
     pub fn begin(&mut self, source: &impl Source, online: Option<&Release>) -> Result<Slot> {
+        let release = self.select(source, online)?;
+        self.begin_release(&release)
+    }
+
+    /// Authenticate the exact server before it can prepare an island.
+    /// No trial is in progress while a player waits for the survey.
+    pub fn select(&self, source: &impl Source, online: Option<&Release>) -> Result<Release> {
         ensure!(!self.testing(), "unfinished launch");
-        let _ = fs::remove_file(self.ready());
-        ensure!(
-            !self.ready().try_exists()?,
-            "cannot clear the previous launch signal"
-        );
         let id = self
             .staged()
             .or_else(|| self.active().map(|s| s.build))
@@ -237,6 +269,16 @@ impl Install {
             }
             bail!("the room service needs a compatible update. Please try again after delivery");
         }
+        Ok(release)
+    }
+
+    pub fn begin_release(&mut self, release: &Release) -> Result<Slot> {
+        let id = release.id;
+        let _ = fs::remove_file(self.ready());
+        ensure!(
+            !self.ready().try_exists()?,
+            "cannot clear the previous launch signal"
+        );
         if let Some(current) = self.active()
             && current.build == id
         {
@@ -255,17 +297,22 @@ impl Install {
         let next = self.profile(trial);
         private(&next)?;
         if let Some(old) = self.active() {
-            for name in ["island.save", "solo.ticket"] {
-                let original = self.profile(old).join(name);
-                if original.try_exists()? {
-                    let copy = next.join(name);
-                    fs::copy(original, &copy)?;
-                    File::options().write(true).open(copy)?.sync_all()?;
-                }
+            copy_save(&self.profile(old), &next)?;
+            // One private snapshot per expedition. Immutable charts live
+            // outside the trial and never get duplicated by an update.
+            for seed in self.islands()? {
+                let dest = self.island(trial, seed);
+                private(&dest)?;
+                copy_save(&self.island(old, seed), &dest)?;
+                #[cfg(unix)]
+                File::open(&dest)?.sync_all()?;
             }
         }
         #[cfg(unix)]
         {
+            if next.join("islands").is_dir() {
+                File::open(next.join("islands"))?.sync_all()?;
+            }
             File::open(&next)?.sync_all()?;
             File::open(next.parent().unwrap())?.sync_all()?;
         }
@@ -323,4 +370,16 @@ impl Install {
         }
         Ok(())
     }
+}
+
+fn copy_save(from: &Path, to: &Path) -> Result<()> {
+    for name in ["island.save", "solo.ticket", "chart.digest"] {
+        let original = from.join(name);
+        if original.try_exists()? {
+            let copy = to.join(name);
+            fs::copy(original, &copy)?;
+            File::options().write(true).open(copy)?.sync_all()?;
+        }
+    }
+    Ok(())
 }

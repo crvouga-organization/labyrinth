@@ -12,8 +12,9 @@ EDGES = {
     # immutable rock geometry in the matching compiled release.
     "physics": "wire rapier3d serde bincode",
     "sim": "domain wire physics serde bincode blake3 scenario",
-    "server": "sim wire net getrandom serde bincode scenario",
-    "net": "wire tungstenite serde bincode rustls blake3",
+    "server": "sim wire net getrandom serde bincode scenario cartography",
+    "cartography": "lab-paint wire serde bincode blake3",
+    "net": "wire tungstenite serde bincode rustls blake3 flate2",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
     "lab-paint": "wire glam serde bincode blake3",
@@ -27,6 +28,10 @@ def edge(owner, dep, kind):
 
 def headless(path):
     name = path[-1]
+    # Only the explicit seed compiler needs CPU vertex types and bank codecs.
+    # Continue walking every dependency below it to reject rendering/audio.
+    if name == "lab-paint" and path[-2:] == ["cartography", "lab-paint"]:
+        return
     if name.startswith(("bevy", "wgpu", "winit", "cpal", "rodio", "kira", "alsa", "image", "naga")) or name in ("client", "houses", "lab-paint"):
         raise ValueError(f"render/audio in headless graph {' -> '.join(path)}")
 

@@ -143,11 +143,25 @@ The mill and inn are planner-owned special uses. Remaining trade selections
 approximate demand using the clear work span, available loft height, height
 above the sea, access to landing and market, and wear beyond the doorstep.
 The carry cost adds 2.7 horizontal metres per metre climbed to straight-line
-distance. This proxy does not solve routes. Netting, vessels and stock are
-static presentation. Doors are closed, with no additional runtime colliders,
-inventories, shops, schedules or changes to interactions. The approach and
-surface still belong to the world owner. The client fits the selected stock
-to these facts once when building static batches.
+distance. This proxy does not solve routes.
+
+The bank supplies a closed shell. At a resident's assigned address,
+[`thresholds`](../../src/thresholds.rs) separates the near door leaf and
+panes. The resident's passage drives the hinge and their presence, sleep
+and the shared twilight control the hearth glow. The sill, private floor,
+mat and pillow use the same [dwelling](../../../wire/src/lanes/home.rs)
+as the resident's walk and reclining pose. The plot remains solid for
+other travellers. Distant boards cover the opening beyond the near shell.
+
+The [client finish](../../src/hamlet/care.rs) combines the last town census
+with the port's subsequent trading years when it uploads both meshes.
+An individual lease can lapse in a working port. A whole port can also
+lose its tenants after consecutive shortages. A visiting boat alone says
+nothing about occupancy. With less upkeep the wood silvers towards the
+sun, cloth fades towards flax and damp stains accumulate on shaded lower
+courses. These are estimates from the baked repairs, soil moisture,
+island humidity and recorded storms. The finish adds no geometry, draws
+or per-frame work and leaves fitted openings and mill motion intact.
 
 `MILLh002` has the usual eight-byte header and trailing BLAKE3 digest.
 The payload holds each trade in `kit::TRADES` order with both styles,
@@ -161,14 +175,33 @@ main pitch and lower shed pitch. Values 4–6 select right, rear
 and left returns. Value 7 is reserved. The
 reader rejects unknown flags and materials, incomplete or trailing data,
 folded or out-of-range faces, empty records, more than 3,200 near or 420
-distant triangles per shell, and banks above 2,000,000 bytes. Surface IDs are plain 0, slate 1,
-lime 2, masonry 3, long timber 4, end grain 5, cloth 7 and vertical timber 8.
+distant triangles per shell, and banks above 2,000,000 bytes. Surface IDs
+are plain 0, slate 1, lime 2, masonry 3, long timber 4, end grain 5,
+cloth 7 and vertical timber 8.
+
+Code 6 is a house-only tag for fish on counters and curing lines. A working
+house restores plain 0 before assigning materials. An empty house omits
+those faces, retaining the cords, boards and supports. Older banks have
+untagged displays and keep them intact. The display conveys the last
+tenancy. Live provisions and sales belong to the trading simulation.
 
 The fixtures, gallery and client share the pure decoder and fit in
 `client/geometry/src/house.rs`. The independent compiler writes only the bank.
 The release owner rebakes the pack and receipt centrally. Ordinary checks
-and launch only read the compiled bank. Each surveyed plot still has one
-near and one distant mesh with a shared culling bound.
+and launch only read the compiled bank. Each surveyed plot has one near
+and one distant shell with a shared range origin.
+
+The compiler checks both styles of each trade for the exact catch count.
+The client tests change only final departure on a fixed lot and compare
+the surviving vertices at both distances. They also check every installed
+tenancy, the two-way door sweep and contact with the mat and pillow.
+
+```sh
+cargo test --release --locked -p houses independent_batch
+cargo test --release --locked -p client hamlet::
+cargo test --release --locked -p client thresholds::
+cargo test --release --locked -p client locals::pose::bed::
+```
 
 The integrated study still needs the moving axle and watercourse in game,
 the inn at the landing, an unobstructed return with cargo, and the native

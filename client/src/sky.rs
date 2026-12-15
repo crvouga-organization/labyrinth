@@ -1,5 +1,9 @@
 //! Scenery beyond the orchard. Only the light owner sets the time of day.
-use bevy::{prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+use bevy::{
+    prelude::*,
+    render::render_resource::{AsBindGroup, ShaderType},
+    shader::ShaderRef,
+};
 
 pub(super) struct SkyPlugin;
 
@@ -16,10 +20,17 @@ impl Plugin for SkyPlugin {
     }
 }
 
+// Keep the first vector identical to the one used for shadows and the sea.
+#[derive(Clone, Copy, Default, Debug, PartialEq, ShaderType)]
+pub(super) struct SkyLight {
+    pub front: Vec4,
+    pub air: Vec4,
+}
+
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
 struct Sky {
     #[uniform(0)]
-    front: Vec4,
+    light: SkyLight,
     #[texture(1)]
     #[sampler(2)]
     clouds: Handle<Image>,
@@ -45,17 +56,6 @@ impl FromWorld for CloudMap {
     }
 }
 
-// Offset in repeats, cloud base in metres, repeats per metre. The front
-// travels with the meadow's prevailing wind, independent of camera motion.
-pub(super) fn front(t: f32) -> Vec4 {
-    Vec4::new(
-        0.30 - t * 3.32 / 720.,
-        0.41 - t * 1.62 / 720.,
-        106.,
-        1. / 720.,
-    )
-}
-
 fn backdrop(
     clouds: Res<CloudMap>,
     mut commands: Commands,
@@ -63,7 +63,7 @@ fn backdrop(
     mut skies: ResMut<Assets<Sky>>,
 ) {
     let sky = Sky {
-        front: front(0.),
+        light: SkyLight::default(),
         clouds: clouds.0.clone(),
     };
     let shell = Mesh::from(Cuboid::from_size(Vec3::splat(4100.)))
@@ -73,7 +73,7 @@ fn backdrop(
 }
 
 fn follow(
-    game: Res<super::Game>,
+    lighting: Res<super::light::Lighting>,
     mut skies: ResMut<Assets<Sky>>,
     camera: Single<&Transform, With<Camera3d>>,
     mut sky: Single<&mut Transform, (With<MeshMaterial3d<Sky>>, Without<Camera3d>)>,
@@ -81,10 +81,9 @@ fn follow(
     if sky.translation != camera.translation {
         sky.translation = camera.translation;
     }
-    let weather = front(game.view.tick as f32 / wire::HZ as f32);
-    if skies.iter().any(|(_, sky)| sky.front != weather) {
+    if skies.iter().any(|(_, sky)| sky.light != lighting.sky) {
         for (_, sky) in skies.iter_mut() {
-            sky.front = weather;
+            sky.light = lighting.sky;
         }
     }
 }

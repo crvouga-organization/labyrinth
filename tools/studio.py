@@ -40,7 +40,7 @@ def main():
     if sys.platform != "linux":
         sys.exit("For desktop review use cargo xtask still 7 entry day. Private capture requires Linux.")
     action = sys.argv[1] if len(sys.argv) > 1 else "entry"
-    choices = "overview basin pond forest farm plain entry market cloth crossing mill edge road valley oak overlook ridge quiet call hollow field trail crest threshold inside bend yard cistern return sheet film"
+    choices = "overview basin pond forest farm fold plain entry cradle market cloth crossing mill edge road valley oak overlook ridge quiet call hollow field trail crest threshold inside bend yard cistern chest return hold sheet film"
     if action not in choices.split():
         sys.exit(f"Use python3 tools/studio.py ACTION [seed] [day|home|dusk|night|watch|interrupt]. Choose from {choices}")
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7

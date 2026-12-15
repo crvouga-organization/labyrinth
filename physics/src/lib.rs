@@ -160,7 +160,8 @@ impl World {
     }
     pub fn place(&mut self, id: usize, q: P, enabled: bool) {
         let mut bottom = wire::port::floor(self.land.seed, q);
-        if wire::harbor::aboard(q, self.deck_origin()) {
+        if wire::harbor::aboard(q, self.deck_origin()) || wire::flagship::aboard(self.land.seed, q)
+        {
             bottom = wire::harbor::DECK;
         } else {
             if wire::region::sea_depth(self.land.seed, q) > 0. {

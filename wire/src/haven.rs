@@ -23,25 +23,27 @@ pub struct Site {
 }
 
 pub fn site(seed: u64) -> &'static Site {
-    static SITES: OnceLock<[Site; worlds::COUNT]> = OnceLock::new();
+    static SITES: OnceLock<Box<[Site]>> = OnceLock::new();
     &SITES.get_or_init(|| {
-        let data = crate::content::read("haven", BUNDLED, format::MAGIC, format::LIMIT)
+        let ids = worlds::installed();
+        let data = crate::content::resident("haven", BUNDLED, format::MAGIC, format::LIMIT)
             .expect("validate Haven bank");
         assert!(
-            data.len() == 8 + worlds::COUNT * ROW
-                && data[..8] == format::header(worlds::COUNT)
-                && data.as_ref() == &BUNDLED[8..BUNDLED.len() - 32],
+            data.len() == 8 + ids.len() * ROW && data[..8] == format::header(ids.len()),
             "Haven collision release differs from the connected build"
         );
-        std::array::from_fn(|i| {
-            let row = &BUNDLED[16 + i * ROW..][..ROW];
-            assert_eq!(
-                row[..8],
-                worlds::id(i).to_le_bytes(),
-                "incompatible habitat identity"
-            );
-            Site::decode(&row[8..])
-        })
+        data[8..]
+            .chunks_exact(ROW)
+            .zip(ids)
+            .map(|(row, &seed)| {
+                assert_eq!(
+                    row[..8],
+                    seed.to_le_bytes(),
+                    "incompatible habitat identity"
+                );
+                Site::decode(&row[8..])
+            })
+            .collect()
     })[worlds::slot(seed)]
 }
 

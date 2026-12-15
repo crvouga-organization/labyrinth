@@ -79,11 +79,85 @@ pub(super) fn traverse(streets: Streets<'_>, map: &Layout, a: P, b: P) -> bool {
     if map.blocks.iter().any(|block| block.contains(b, RADIUS)) {
         return false;
     }
+    let supplier = commerce::site(map.seed);
+    if (supplier.point.x - b.x).abs() < 2.
+        && (supplier.point.z - b.z).abs() < 2.
+        && supplier
+            .counter()
+            .is_some_and(|table| table.blocks(a, b, RADIUS))
+    {
+        return false;
+    }
     let floor = port::floor(map.seed, a);
     let rise = (port::floor(map.seed, b) - floor).abs();
     // A short curb or a plank is a finite step, even as dt tends to zero.
     // Match the survey's admissible rise at the pier boundary.
     rise <= 0.28 + a.dist(b) * 0.85
+}
+
+/// Yielding to someone can put a worker on the opposite side of a table
+/// from the one surveyed. Rejoin the same street by the shorter clear rim.
+/// Only the four corners of the encountered table need to be considered.
+pub(super) fn street_aim(scene: &Scene<'_>, at: P, goal: usize) -> P {
+    let paths = scene.streets;
+    let lead = paths.lead(at, goal).unwrap_or(at);
+    let shop = commerce::site(scene.map.seed);
+    if (at.x - shop.point.x).abs() > 5. || (at.z - shop.point.z).abs() > 5. {
+        return lead;
+    }
+    let Some(table) = shop.counter().filter(|t| t.blocks(at, lead, RADIUS)) else {
+        return lead;
+    };
+    let Some(cell) = paths.grid.cell(at) else {
+        return lead;
+    };
+    // A lead on the load itself cannot be reached. Look through the
+    // footprint to the first cell beyond it on this errand.
+    let mut end = lead;
+    let mut i = paths.next(cell, goal, 3);
+    for _ in 0..6 {
+        if !table.blocks(end, end, RADIUS + LOAD_MARGIN) {
+            break;
+        }
+        i = paths.next(i, goal, 1);
+        end = paths.grid.position(i);
+    }
+    let clear = |a: P, b: P| {
+        if table.blocks(a, b, RADIUS) {
+            return false;
+        }
+        let n = (a.dist(b) / (STEP * 0.4)).ceil().max(1.) as usize;
+        let stride = (b - a) * (1. / n as f32);
+        (0..n).all(|i| {
+            let from = a + stride * i as f32;
+            traverse(paths, scene.map, from, from + stride)
+        })
+    };
+    if clear(at, end) {
+        return end;
+    }
+    let forward = (shop.stand - shop.point).unit();
+    let right = p(forward.z, -forward.x);
+    let x = right * (table.half.x + RADIUS + 0.12);
+    let z = forward * (table.half.z + RADIUS + 0.12);
+    let c = table.center;
+    let corners = [c - x - z, c + x - z, c + x + z, c - x + z];
+    let mut aim = lead;
+    let mut cost = f32::INFINITY;
+    for (i, a) in corners.into_iter().enumerate() {
+        if !clear(at, a) {
+            continue;
+        }
+        for j in [i, (i + 1) % 4, (i + 3) % 4] {
+            let b = corners[j];
+            let walk = at.dist(a) + a.dist(b) + b.dist(end);
+            if walk < cost && clear(b, end) && (i == j || clear(a, b)) {
+                cost = walk;
+                aim = if at.dist(a) < 0.085 { b } else { a };
+            }
+        }
+    }
+    aim
 }
 
 impl Mind {

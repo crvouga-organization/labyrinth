@@ -318,6 +318,7 @@ fn stale_client_cannot_join_changed_authority_or_lose_progress_on_rollback() -> 
     Ok(())
 }
 
+mod islands;
 mod recovery;
 #[cfg(target_os = "linux")]
 mod voyage;

@@ -334,6 +334,12 @@ fn creep(rock: &mut [Rock]) {
 }
 
 pub(super) fn erode(seed: u64) -> Vec<Rock> {
+    sized(seed, 0)
+}
+
+/// A failed land budget can require another pair of headlands' worth of room.
+/// Dilate the basement before runoff, keeping its faults, wind and seed.
+pub(super) fn sized(seed: u64, extra: u8) -> Vec<Rock> {
     let bed = Basement::new(seed);
     let mut rock: Vec<_> = (0..CELLS).map(|i| bed.section(point(i))).collect();
     // Estimate the minimum gross dry platform before even the first
@@ -348,6 +354,12 @@ pub(super) fn erode(seed: u64) -> Vec<Rock> {
         land.iter().filter(|r| r.h > SEA + bays::FREEBOARD).count() as f32 * STEP * STEP
     };
     let before = dry(&rock);
+    let gross = if extra == 0 {
+        gross
+    } else {
+        // Buy two bays at each end for each additional clearance allowance.
+        (gross.max(before).sqrt() + 4. * reserve::BAY * f32::from(extra)).powi(2)
+    };
     if before < gross {
         let stretch = (gross / before).sqrt();
         for (i, r) in rock.iter_mut().enumerate() {

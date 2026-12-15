@@ -1,4 +1,9 @@
-use std::{env, io::Write, net::TcpListener, path::PathBuf};
+use std::{
+    env,
+    io::{Read, Write},
+    net::TcpListener,
+    path::PathBuf,
+};
 
 // Installed launchers, including those starting their first update, pass
 // entropy for a fresh solo game. Tools using the same shutdown pipe can
@@ -12,6 +17,51 @@ fn local_seed(input: u64, desktop_pipe: bool, exact_id: bool) -> u64 {
 }
 
 fn main() -> wire::Result<()> {
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--chart-signature")) {
+        if env::args_os().len() != 2 {
+            return Err("Expected --chart-signature and a chart on stdin".into());
+        }
+        let mut bytes = Vec::new();
+        std::io::stdin()
+            .take(wire::chart::MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        let chart = wire::chart::Chart::decode(&bytes)?;
+        let mut out = std::io::stdout().lock();
+        for word in chart.signature() {
+            out.write_all(&word.to_le_bytes())?;
+        }
+        return Ok(());
+    }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--survey-world")) {
+        return cartography::survey(env::args().skip(2)).map_err(Into::into);
+    }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--create-world")) {
+        let mut args = env::args_os().skip(2);
+        let seed = args
+            .next()
+            .and_then(|s| s.into_string().ok())
+            .ok_or("Missing seed")?
+            .parse::<u64>()?;
+        let dir = PathBuf::from(args.next().ok_or("Missing destination")?);
+        if args.next().is_some() {
+            return Err("Expected --create-world SEED DIRECTORY".into());
+        }
+        return cartography::create(seed, &dir, || {
+            server::Room::verify_chart().map_err(|e| e.to_string())
+        })
+        .map_err(Into::into);
+    }
+    let hosted_seed = env::var_os("LABYRINTH_SEED");
+    if hosted_seed.is_some() {
+        if env::var_os("LABYRINTH_STORE").is_none()
+            || env::var_os("LAB_ISLAND").is_some()
+            || env::var_os("LAB_CONTENT").is_some()
+        {
+            return Err("A hosted seed needs its own private store".into());
+        }
+    } else {
+        wire::chart::active()?;
+    }
     let mut a = env::args().skip(1);
     let bind = a.next().unwrap_or_else(|| "127.0.0.1:0".into());
     if bind == "--check-build" {
@@ -27,6 +77,10 @@ fn main() -> wire::Result<()> {
         wire::worlds::try_slot(seed)?;
     }
     let room = match (env::var_os("LABYRINTH_STORE"), save, a.next().as_deref()) {
+        (Some(url), None, None) if hosted_seed.is_some() => {
+            let requested = env::var("LABYRINTH_SEED")?.parse::<u64>()?;
+            server::Room::seeded(requested, url.to_str().ok_or("invalid private store URL")?)?
+        }
         (Some(url), None, None) => {
             let mut bytes = [0; 8];
             getrandom::fill(&mut bytes).map_err(|_| "cannot choose a room seed")?;

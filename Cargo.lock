@@ -1569,6 +1569,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cartography"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "blake3",
+ "lab-paint",
+ "serde",
+ "wire",
+]
+
+[[package]]
 name = "cc"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3102,6 +3113,7 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "blake3",
+ "flate2",
  "rustls",
  "serde",
  "tungstenite",
@@ -4218,6 +4230,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "bincode",
+ "cartography",
  "getrandom 0.3.4",
  "net",
  "scenario",

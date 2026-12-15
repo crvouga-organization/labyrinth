@@ -32,14 +32,12 @@ fn approach_points(seed: u64, road: &[P]) -> (P, P) {
 fn footing(seed: u64, view: &str) -> Option<(P, P)> {
     let site = wire::haven::site(seed);
     let (anchor, target) = match view {
-        "farm" => (site.farm - p(0., 8.), site.farm),
         "pond" => (site.pond - p(0., site.radius + 2.), site.pond),
         "forest" => (site.forest, site.plain),
         "plain" => (site.plain, site.forest),
         _ => return None,
     };
     let accepts = |q: P| match view {
-        "farm" => site.field(q) && q.dist(target) >= 4.,
         "pond" => (q.dist(target) - site.radius).abs() < 6.,
         "forest" => site.forest(q) >= 0.8,
         _ => site.plain(q) >= 0.8,
@@ -71,7 +69,7 @@ fn footing(seed: u64, view: &str) -> Option<(P, P)> {
 #[test]
 fn all_installed_off_road_views_have_standing_room() {
     for &seed in worlds::installed() {
-        for view in ["pond", "farm", "forest", "plain"] {
+        for view in ["pond", "forest", "plain"] {
             let (foot, target) =
                 footing(seed, view).unwrap_or_else(|| panic!("no {view} footing on island {seed}"));
             assert!(scenario::country::dry(seed, foot) && foot.dist(target) > 0.);
@@ -162,7 +160,10 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     if matches!(view, "quiet" | "call") {
         return witness::room(seed, view == "call", night);
     }
-    if matches!(view, "farm" | "forest" | "pond" | "plain") {
+    if witness::supported(view) {
+        return witness::still(seed, view, night);
+    }
+    if matches!(view, "forest" | "pond" | "plain") {
         let (origin, target) = footing(seed, view).ok_or("no supported review footing")?;
         let clock = if night { NIGHT + 120 } else { 1200 };
         let game = Expedition::fixture_at(seed, clock, origin, (target - origin).yaw());
@@ -247,7 +248,6 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
                 player.pos.dist(crossing) < 0.35 && forward(player.yaw).dot((site.wheel-player.pos).unit()) > 0.998
             }
             "cistern" => v.latched && player.pos.z < 33.,
-            "cradle" => v.tick>=wire::harbor::ARRIVAL/2,
             "carry" => v.cargo.grip.held_by(0) && player.pos.z<33.,
             "lighthouse" => v.cargo.grip.held_by(0) && (0. ..3.8).contains(&depth) && side < portal.half_width,
             "payoff" => v.won,
@@ -302,7 +302,6 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
                     (harbor::light_height(seed) - player.y - 1.6)
                         .atan2(player.pos.dist(harbor::beacon(seed))),
                 ),
-                "cradle" => Some(-0.39),
                 "carry" => Some(-0.41),
                 "edge" | "field" | "hollow" => Some(0.19),
                 "divide" => Some(-0.14),

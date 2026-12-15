@@ -107,6 +107,9 @@ fn voyage(seed: u64, num: usize, camera: Option<fn(&Layout, bool) -> Walk>) {
             .collect::<Vec<_>>()
     );
     assert!(lifted && v.won && v.latched && !v.wipe);
+    assert!(v.crossing.ship() && v.crossing.open());
+    assert_eq!(v.hold.count(), 1);
+    assert_eq!(v.hold.recent().next(), Some(seed));
     assert_eq!(v.cargo.grip, harbor::Grip::Secured);
     assert!(v.cargo.item.pos.dist(harbor::cradle(seed, v.tick)) < 0.14);
     assert_eq!(
@@ -119,9 +122,7 @@ fn voyage(seed: u64, num: usize, camera: Option<fn(&Layout, bool) -> Walk>) {
         assert_eq!(pl.trophy, i < num);
         if i < num {
             assert!(
-                reached[i]
-                    && harbor::aboard(pl.body.pos, harbor::boat(seed, v.tick))
-                    && walks[i].done(),
+                reached[i] && flagship::aboard(seed, pl.body.pos) && walks[i].done(),
                 "crew {i} did not complete the voyage"
             );
         }
@@ -140,6 +141,7 @@ fn voyage(seed: u64, num: usize, camera: Option<fn(&Layout, bool) -> Walk>) {
         w.step(inputs);
         assert_eq!(w.view().cargo.item.pos, secured);
         assert_eq!(w.view().run, 0);
+        assert_eq!(w.view().hold.count(), 1);
         assert!(w.view().won);
     }
     let seq = w.view().players[0].ack + 1;
@@ -154,13 +156,16 @@ fn voyage(seed: u64, num: usize, camera: Option<fn(&Layout, bool) -> Walk>) {
         None,
     ]);
     assert_eq!(w.view().run, 1);
+    assert_ne!(w.map().seed, seed);
+    assert_eq!(w.view().hold.recent().last(), Some(seed));
+    assert!(!w.view().crossing.open());
     assert!(w.view().players[..num].iter().all(|pl| pl.trophy));
     assert_eq!(w.view().cargo.item.pos, w.map().prize);
     assert!(!w.view().won && !w.view().found);
 }
 
 #[test]
-fn all_four_travel_to_the_counterweight_and_return_to_the_cutter() {
+fn all_four_travel_to_the_counterweight_and_return_to_the_home_ship() {
     voyage(7, 4, None);
 }
 

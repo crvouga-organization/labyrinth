@@ -1,8 +1,9 @@
-import { invitation, links, returnFile } from "./invites.js";
+import { invitation, islandSeed, links, returnFile } from "./invites.js";
 
 const el = id => document.getElementById(id);
 const lobby = el("lobby");
 const roomName = el("roomName");
+const seedInput = el("islandSeed");
 const room = el("room");
 const saved = el("saved");
 const confirmDelete = document.querySelector("dialog");
@@ -48,6 +49,10 @@ async function choose(id, from, title = "Join an expedition") {
   lobby.hidden = true;
   el("departure").hidden = false;
   el("destination").textContent = title;
+  const seed = rooms.find(entry => entry.id === id)?.seed;
+  el("selectedSeed").hidden = seed === undefined;
+  el("selectedSeed").textContent = seed === undefined ? "" :
+    "Island seed " + seed + ". The first visit can take up to two minutes while the island forms.";
   el("destination").focus();
   el("launch").href = links(id).launch;
   el("share").onclick = () => copyInvite(id);
@@ -86,20 +91,26 @@ function renderRooms() {
     const row = document.createElement("li");
     const name = document.createElement("strong");
     name.textContent = entry.name;
+    if (entry.seed !== undefined) {
+      const seed = document.createElement("small");
+      seed.textContent = "Island seed " + entry.seed;
+      name.append(seed);
+    }
+    const description = entry.name + (entry.seed === undefined ? "" : " · Island seed " + entry.seed);
     row.append(name);
     function action(label, handler) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "text";
       button.textContent = label;
-      button.setAttribute("aria-label", label + " · " + entry.name);
+      button.setAttribute("aria-label", label + " · " + description);
       button.onclick = () => handler(button);
       row.append(button);
     }
     action("Open", button => choose(entry.id, button, entry.name));
     action("Copy invite", () => copyInvite(entry.id));
     action("Delete", () => {
-      el("deleting").textContent = entry.name;
+      el("deleting").textContent = description;
       confirmDelete.returnValue = "cancel";
       confirmDelete.onclose = () => {
         if (confirmDelete.returnValue === "delete") removeRoom(entry.id);
@@ -111,7 +122,8 @@ function renderRooms() {
 }
 
 const validRoom = entry => typeof entry?.id === "string" &&
-  /^[0-9a-f]{32}$/.test(entry.id) && typeof entry.name === "string";
+  /^[0-9a-f]{32}$/.test(entry.id) && typeof entry.name === "string" &&
+  (entry.seed === undefined || (typeof entry.seed === "string" && islandSeed(entry.seed) === entry.seed));
 
 async function loadRooms() {
   try {
@@ -150,20 +162,26 @@ const session = loadRooms();
 el("create").onsubmit = async event => {
   event.preventDefault();
   if (lobby.disabled) return;
+  const seed = islandSeed(seedInput.value);
+  if (seed === null) {
+    seedInput.focus();
+    return message("Use a whole number from 0 to 18446744073709551615 or leave the island seed blank.");
+  }
   lobby.disabled = true;
   message("Creating room…");
   try {
     if (!await session && !await loadRooms()) return;
     const name = roomName.value.trim() || roomName.placeholder;
     const response = await fetch("/api/rooms", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, seed }),
     });
     if (response.status === 429) return message("Please wait a minute before creating another room.");
     if (!response.ok) throw new Error();
     const entry = await response.json();
-    if (!validRoom(entry)) throw new Error();
+    if (!validRoom(entry) || entry.seed !== seed) throw new Error();
     rooms.unshift(entry);
     roomName.value = "";
+    seedInput.value = "";
     renderRooms();
     choose(entry.id, roomName, entry.name);
   } catch {

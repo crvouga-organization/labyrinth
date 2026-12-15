@@ -1,7 +1,9 @@
 //! Address a compiled stand without allocating per tile. The only reconstructed
 //! geometry is the active distance band, projected onto the physics grid.
 use super::{CELLS, STEP, Tile, atlas::*, colour, region};
+use crate::landscape::soil::{Ground, mix, shelter};
 use std::{borrow::Cow, sync::OnceLock};
+use wire::{P, p};
 
 static BUNDLED: &[u8] = include_bytes!("../../../content/current/meadow.pack");
 
@@ -17,7 +19,7 @@ impl Meadow {
         let Some((header, body)) = bytes.split_at_checked(8) else {
             return Err("truncated header");
         };
-        if header[..4] != GRID {
+        if header[..4] != grid() {
             return Err("different meadow survey dimensions");
         }
         let n = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
@@ -65,6 +67,7 @@ pub(super) enum Bed {
 }
 
 pub(super) struct CoverTile {
+    seed: u64,
     stamps: &'static [Stamp],
     data: &'static [u8],
     palette: &'static [u8],
@@ -82,6 +85,7 @@ pub(super) fn lookup(seed: u64, key: Tile) -> Option<CoverTile> {
     });
     let (data, palette) = meadow.block(seed, key)?;
     Some(CoverTile {
+        seed,
         stamps: &meadow.forms,
         data,
         palette,
@@ -91,13 +95,56 @@ pub(super) fn lookup(seed: u64, key: Tile) -> Option<CoverTile> {
 }
 
 impl CoverTile {
-    pub fn vertex(&self, x: usize, z: usize) -> Surface {
+    fn survey(&self, x: usize, z: usize) -> Surface {
         let p = vertex(self.data, self.palette, x, z);
         Surface {
             pigment: u32::from_be_bytes([0, p[0], p[1], p[2]]),
             shade: (p[3] >> 4) as f32 / 15.,
             wear: (p[3] & 15) as f32 / 15.,
         }
+    }
+    pub fn vertex(&self, x: usize, z: usize) -> Surface {
+        let mut surface = self.survey(x, z);
+        let q = self.corner + p(x as f32, z as f32) * STEP;
+        // Preserve the estuary seam, tilled ground and the compiler's tidal
+        // slate palette. The 2.1 m limit is shared with meadow/land.rs.
+        if self.town.contains(q) || wire::haven::site(self.seed).field(q) {
+            return surface;
+        }
+        let high = region::sample(self.seed, q.x, q.z) - (wire::harbor::SEA + 2.1);
+        if high > 0. {
+            let ground = Ground::at(self.seed, q, surface.shade, surface.wear);
+            let dye = ground.pigment(surface.pigment);
+            surface.pigment = mix(surface.pigment, dye, high / STEP);
+            surface.shade = ground.shade;
+            surface.wear = ground.wear;
+        }
+        surface
+    }
+
+    /// Interpolate the two packed observations on the same diagonal as
+    /// region::height. Root offsets are in metres inside this 2 m cell.
+    pub fn underfoot(&self, x: usize, z: usize, offset: P) -> Ground {
+        let u = offset.x / STEP;
+        let v = offset.z / STEP;
+        let a = self.survey(x, z);
+        let b = if u > v {
+            self.survey(x + 1, z)
+        } else {
+            self.survey(x, z + 1)
+        };
+        let c = self.survey(x + 1, z + 1);
+        let at = |a: f32, b: f32, c: f32| a * (1. - u.max(v)) + b * (u - v).abs() + c * u.min(v);
+        let q = self.corner + p(x as f32, z as f32) * STEP + offset;
+        let mut shade = at(a.shade, b.shade, c.shade);
+        let wear = if self.town.contains(q) {
+            // A narrow garden gate is finer than the meadow grid.
+            shade = shade.max(shelter(q, wire::terrain::town::plots(self.seed)));
+            wire::terrain::town::wear(self.seed, q).max(wire::tracks::wear(self.seed, q))
+        } else {
+            at(a.wear, b.wear, c.wear)
+        };
+        Ground::at(self.seed, q, shade, wear)
     }
     fn code(&self, x: usize, z: usize) -> u16 {
         let k = VERTICES + 2 * (CELLS * z + x);
@@ -147,12 +194,45 @@ mod tests {
 
     #[test]
     fn reject_wrong_geometry_and_truncated_blocks() {
-        let data = &BUNDLED[8..BUNDLED.len() - 32];
-        assert!(Meadow::decode(Cow::Borrowed(&data[..8])).is_err());
-        assert!(Meadow::decode(Cow::Borrowed(&data[..data.len() - 1])).is_err());
-        let mut corrupt = data.to_vec();
+        let data = wire::content::read("meadow", BUNDLED, MAGIC, LIMIT).unwrap();
+        let meadow = Meadow::decode(data).unwrap();
+        let mut header = meadow.bytes[..8].to_vec();
+        assert!(Meadow::decode(Cow::Owned(header.clone())).is_err());
+        header[2] ^= 1;
+        assert_eq!(
+            Meadow::decode(Cow::Owned(header)).err(),
+            Some("different meadow survey dimensions")
+        );
+        let mut corrupt = meadow.bytes[..meadow.offset].to_vec();
         corrupt[8..12].copy_from_slice(&f32::NAN.to_le_bytes());
-        assert!(Meadow::decode(Cow::Owned(corrupt)).is_err());
+        assert_eq!(
+            Meadow::decode(Cow::Owned(corrupt)).err(),
+            Some("invalid stem geometry")
+        );
+        let mut truncated = meadow.bytes.into_owned();
+        truncated.pop();
+        assert_eq!(
+            Meadow::decode(Cow::Owned(truncated)).err(),
+            Some("wrong meadow extent")
+        );
+    }
+
+    #[test]
+    fn the_fine_port_keeps_its_pigment_and_its_own_traffic_under_the_grass() {
+        use wire::{inlet, terrain::town, tracks};
+        for &seed in wire::worlds::installed() {
+            let q = town::well_side(seed);
+            let tile = lookup(seed, region::key(q)).unwrap();
+            let local = q - tile.corner;
+            let i = (local.x / STEP) as usize;
+            let j = (local.z / STEP) as usize;
+            let offset = local - p(i as f32, j as f32) * STEP;
+            let ground = tile.underfoot(i, j, offset);
+            assert_eq!(ground.soil, inlet::soil(seed, q));
+            assert_eq!(ground.wear, town::wear(seed, q).max(tracks::wear(seed, q)));
+            assert_eq!(tile.vertex(i, j).pigment, tile.survey(i, j).pigment);
+            assert!(tile.bed(i, j).is_none());
+        }
     }
 
     #[test]

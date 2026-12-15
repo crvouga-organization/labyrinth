@@ -322,6 +322,36 @@ fn an_observer_at_the_shortcut_hears_the_answer_only_after_the_slab_moves() {
 }
 
 #[test]
+fn local_instruments_rain_and_departure_keep_the_meter_and_ancient_score() {
+    let v = View::default();
+    let listen = |here, people, abandoned, rain| {
+        let mut s = Score::default();
+        s.settlement(people, abandoned, rain);
+        s.follow(here, &v, &v, true);
+        let energy = play(&mut s, HZ);
+        assert!(s.answer.is_empty());
+        (energy, (s.pulse, s.remaining))
+    };
+    let here = market();
+    let (wood, beat) = listen(here, People::Linden, false, 0.);
+    let (reed, same) = listen(here, People::Nacre, false, 0.);
+    let (horn, third) = listen(here, People::Flint, false, 0.);
+    assert!(wood != reed && wood != horn && reed != horn);
+    assert_eq!(beat, same);
+    assert_eq!(beat, third);
+    let (storm, wet) = listen(here, People::Linden, false, 1.);
+    let (empty, vacant) = listen(here, People::Linden, true, 0.);
+    assert_eq!(beat, wet);
+    assert_eq!(beat, vacant);
+    assert_ne!(storm, wood);
+    assert!(empty > 0. && empty < wood * 0.5);
+    assert_eq!(
+        listen(gallery(16.), People::Flint, true, 1.),
+        listen(gallery(16.), People::Linden, false, 0.)
+    );
+}
+
+#[test]
 fn audible_work_leaves_space_in_the_reprise_without_restarting_it() {
     let mut busy = Score::default();
     let mut quiet = Score::default();

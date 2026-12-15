@@ -7,13 +7,19 @@ Small fronds can move through the air. A trunk or stone occupies the same
 ground for the authority, walkers and visible mesh. The older grove, dry
 floor, registered gates and buildings already exist when these sites compete.
 
-[The passage check](passage.rs) searches from the town exit to the forest,
+[The passage check](../../../wire/generators/grove/passage.rs) searches from the town exit to the forest,
 plain, working field and pond. It orders path costs lexicographically,
 preferring fewer solid conflicts before accounting for distance. A long
 open detour wins over displacing a boulder. The search follows [Dijkstra's
 shortest path method](https://ir.cwi.nl/pub/9256). If every viable path
 crosses new proposals, only the competing solids on the resulting connection
-lose their claim. Preserve full-width swept clearance between samples.
+lose their claim. The grove uses the same ground, conflict costs and
+full-width swept clearance between samples while trunks still compete
+for space. Both passes use the measured waterwheel and shaft footprint.
+Follow the town exit over its half-metre walking surface to a shared
+island vertex. Retain a dry approach to the pond bank, working rows and
+connected woodland and pasture interiors. A blocked centre cannot make
+an isolated patch of high cover count as a stand.
 
 ## Reproduce
 

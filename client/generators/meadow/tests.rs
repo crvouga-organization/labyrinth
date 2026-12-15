@@ -3,17 +3,19 @@ use super::*;
 #[test]
 fn meadow_directory_rejects_wrong_worlds_and_resolves_each_local_palette() {
     use wire::worlds;
-    let mut body = vec![0; DIRECTORY + PALETTES];
+    let pages = worlds::installed().len();
+    let directory_bytes = pages * DIRECTORY_PAGE;
+    let mut body = vec![0; directory_bytes + pages * WORLD_RECORD];
     let key = (EASTING.start, NORTHING.start);
     for (i, &seed) in worlds::installed().iter().enumerate() {
         let tile = index(seed, key).unwrap();
         body[tile..tile + 2].copy_from_slice(&((i + 1) as u16).to_le_bytes());
-        let header = DIRECTORY + i * WORLD_RECORD;
+        let header = directory_bytes + i * WORLD_RECORD;
         body[header..header + 8].copy_from_slice(&seed.to_le_bytes());
         body[header + 8..header + 12].copy_from_slice(&1u32.to_le_bytes());
         body.extend([i as u8, 0x22, 0x44, 0xff]);
     }
-    body.resize(body.len() + worlds::COUNT * BLOCK, 0);
+    body.resize(body.len() + pages * BLOCK, 0);
     let directory = Tiles::read(&body).unwrap();
     for (i, &seed) in worlds::installed().iter().enumerate() {
         let (data, palette) = directory.block(&body, seed, key).unwrap();
@@ -24,7 +26,7 @@ fn meadow_directory_rejects_wrong_worlds_and_resolves_each_local_palette() {
         assert!(directory.block(&body, seed, (key.0 + 1, key.1)).is_none());
     }
     assert!(Tiles::read(&body[..body.len() - 1]).is_err());
-    for i in [0, DIRECTORY, DIRECTORY + 8] {
+    for i in [0, directory_bytes, directory_bytes + 8] {
         body[i] ^= 1;
         assert!(Tiles::read(&body).is_err(), "corrupt field {i} accepted");
         body[i] ^= 1;
@@ -153,8 +155,10 @@ fn a_tile_rebuilt_in_isolation_keeps_the_same_edge_and_mask() {
 
 #[test]
 fn atlas_indices_are_complete_and_each_installed_coast_fits_the_release_budget() {
-    use wire::worlds::{self, COUNT as PAGES};
-    const { assert!(WIDTH * ROWS * PAGES < u16::MAX as usize) };
+    use wire::worlds;
+    const { assert!(WIDTH * ROWS * worlds::COUNT < u16::MAX as usize) };
+    let pages = worlds::installed().len();
+    assert!(WIDTH * ROWS * pages < u16::MAX as usize);
     let mut next = 0;
     let mut blocks = 0;
     for &seed in worlds::installed() {
@@ -178,16 +182,16 @@ fn atlas_indices_are_complete_and_each_installed_coast_fits_the_release_budget()
             }
         }
     }
-    assert_eq!(next, DIRECTORY);
+    assert_eq!(next, pages * DIRECTORY_PAGE);
     let book = bincode::serialized_size(&stamps::forms(0)).unwrap() as usize;
     // Up to 65,536 full-precision colours can be fitted per island.
-    let cost = 48 + book + DIRECTORY + PALETTES + blocks * BLOCK + PAGES * 65536 * 4;
+    let cost = 48 + book + next + blocks * BLOCK + pages * (WORLD_RECORD + 65536 * 4);
     assert!(
         cost <= LIMIT,
         "{blocks} above-tide blocks require {cost} bytes, cap {LIMIT}"
     );
     eprintln!(
         "{} installed islands require {blocks} above-tide blocks, at most {cost} bytes with full palettes",
-        PAGES
+        pages
     );
 }

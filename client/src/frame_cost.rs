@@ -3,6 +3,11 @@
 //! speakers. Compare only to other offscreen runs (no compositor or vsync).
 //! LAB_RETINA=1 requests a 2× physical offscreen surface.
 //! Render spans overlap. Keep their timings separate from the frame interval.
+//! lab_render follows the extracted frame through submission. lab_pipeline
+//! identifies the variants that became usable on that frame. lab_miss
+//! records the timestamp actually consumed by the gameplay clock.
+mod stalls;
+
 use bevy::{
     app::{PluginGroupBuilder, ScheduleRunnerPlugin},
     camera::RenderTarget,
@@ -65,12 +70,15 @@ impl Plugin for FrameCost {
                 .init_resource::<native::Samples>()
                 .add_systems(First, native::quality.run_if(run_once))
                 .add_systems(First, native::begin)
-                .add_systems(Last, native::end);
+                .add_systems(Last, (native::end, native::reported).chain());
         }
     }
 
     fn finish(&self, app: &mut App) {
         let wait = app.world().get_resource::<QueueWait>().cloned();
+        if wait.is_some() {
+            stalls::install(app);
+        }
         if offscreen()
             && let Some(render) = app.get_sub_app_mut(RenderApp)
         {
@@ -111,14 +119,22 @@ fn bound_queue(
     device: Res<RenderDevice>,
     mut previous: Local<Option<PollType>>,
     wait: Option<Res<QueueWait>>,
+    probe: Option<ResMut<stalls::Probe>>,
 ) {
+    let start = probe.as_ref().map(|_| std::time::Instant::now());
     let current = PollType::WaitForSubmissionIndex(queue.submit([]));
+    let submitted = std::time::Instant::now();
+    let mut poll = None;
     if let Some(earlier) = previous.replace(current) {
-        let begin = std::time::Instant::now();
         device.poll(earlier).expect("offscreen GPU completion");
+        let elapsed = submitted.elapsed();
+        poll = Some(elapsed);
         if let Some(wait) = wait {
-            wait.publish(begin.elapsed());
+            wait.publish(elapsed);
         }
+    }
+    if let (Some(mut probe), Some(start)) = (probe, start) {
+        probe.marker(submitted - start, poll);
     }
 }
 
@@ -469,7 +485,9 @@ mod native {
 
     #[derive(Resource, Default)]
     pub(super) struct Samples {
-        start: Option<Instant>,
+        pub(super) start: Option<Instant>,
+        pub(super) main_ms: f64,
+        pub(super) profile_ms: f64,
         quality: Option<String>,
         timeline: Timeline,
         first_render: bool,
@@ -491,6 +509,11 @@ mod native {
         samples.start = Some(Instant::now());
     }
 
+    pub(super) fn reported(mut samples: ResMut<Samples>) {
+        samples.profile_ms =
+            samples.start.unwrap().elapsed().as_secs_f64() * 1000. - samples.main_ms;
+    }
+
     pub(super) fn end(
         game: Res<Game>,
         time: Res<Time<Real>>,
@@ -501,6 +524,7 @@ mod native {
         mut samples: ResMut<Samples>,
         mut exit: MessageReader<AppExit>,
     ) {
+        samples.main_ms = samples.start.unwrap().elapsed().as_secs_f64() * 1000.;
         let elapsed = game.start.elapsed().as_secs_f64();
         if !samples.first_render
             && diagnostics
@@ -511,10 +535,29 @@ mod native {
             samples.first_render = true;
         }
         let queue_wait_ms = wait.take_ms();
+        let update = samples.start.unwrap().elapsed().as_secs_f64() * 1000.;
+        // The main schedule can be a frame ahead of render. The tick
+        // alone cannot match a hitch to the render interval that caused
+        // it, especially while the boat is moving during startup.
+        let interval_ms = time.delta_secs_f64() * 1000.;
+        if interval_ms > 1000. / 60.
+            && let Some(stamp) = time.last_update()
+        {
+            let pos = game.view.players[game.id].body.pos;
+            let clock_ms = stamp.saturating_duration_since(game.start).as_secs_f64() * 1000.;
+            println!(
+                "lab_miss tick={} x={:.3} z={:.3} yaw={:.3} ms={interval_ms:.6} \
+                 clock_ms={clock_ms:.6} measured={}",
+                game.view.tick,
+                pos.x,
+                pos.z,
+                game.yaw,
+                u8::from(elapsed > 2.)
+            );
+        }
         if elapsed <= 2. || time.delta().is_zero() {
             return;
         }
-        let update = samples.start.unwrap().elapsed().as_secs_f64() * 1000.;
         let occlusion = status.is_some_and(|s| s.active());
         // The renderer can finish compiling after startup. Pair the settings
         // with the first measured frame and count any later changes below.
@@ -522,7 +565,7 @@ mod native {
             println!("lab_quality {quality} occlusion={occlusion}");
         }
         samples.add("main_schedule_ms", update);
-        samples.add("frame_interval_ms", time.delta_secs_f64() * 1000.);
+        samples.add("frame_interval_ms", interval_ms);
         // Bevy stamps a whole batch together. GPU results can arrive late,
         // so count new measurements once, never repeat a stale value.
         let mut gpu_ms = None;
@@ -553,7 +596,7 @@ mod native {
         let finished = exit.read().next().is_some();
         samples.timeline.push(
             Frame {
-                ms: time.delta_secs_f64() * 1000.,
+                ms: interval_ms,
                 cpu_ms: update,
                 queue_wait_ms,
                 gpu_ms,

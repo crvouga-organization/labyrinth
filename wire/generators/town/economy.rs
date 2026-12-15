@@ -195,6 +195,11 @@ impl Economy {
         }
     }
 
+    /// The first two trades arrive together. Neither can reuse a prior roof.
+    pub fn can_found(&self) -> bool {
+        self.timber >= 2 * HOUSE
+    }
+
     pub fn epoch(&self) -> u8 {
         self.history.generations.len() as u8 + 1
     }

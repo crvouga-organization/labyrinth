@@ -92,6 +92,11 @@ pub fn build() {
     let mut args = std::env::args().skip(1);
     let out = args.next().unwrap();
     let seed = args.next().unwrap().parse().unwrap();
+    std::fs::write(out, bake(seed)).unwrap();
+}
+
+/// The recipe seed shapes the fittings. Sea surveys use the active world IDs.
+pub fn bake(seed: u64) -> Vec<u8> {
     let parts = sculptures(seed);
     check(&parts);
     let mut buf = tide::MAGIC.to_vec();
@@ -128,7 +133,7 @@ pub fn build() {
         "harbor bank is {} bytes",
         buf.len()
     );
-    std::fs::write(out, buf).unwrap();
+    buf
 }
 #[test]
 fn cut_and_weather_preserve_contacts() {

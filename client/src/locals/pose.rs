@@ -2,7 +2,9 @@
 //! static surface and all blend weights remain on the GPU.
 use super::*;
 use crate::sound::ResidentVoice;
+mod bed;
 mod grip;
+pub(super) use bed::BedFit;
 use grip::pair;
 
 struct Expression {
@@ -42,6 +44,7 @@ pub(super) struct ActorMotion {
     wind: Vec3,
     load: f32,
     sling: f32,
+    bed: bed::Rest,
     pub(super) feet: feet::Feet,
     pub(super) glance: attention::Glance,
 }
@@ -154,7 +157,7 @@ impl ActorMotion {
 
     pub fn solve(
         &mut self,
-        frame: Frame,
+        mut frame: Frame,
         rig: &Rig,
         seed: u64,
         time: f32,
@@ -162,7 +165,24 @@ impl ActorMotion {
     ) -> [Transform; JOINTS] {
         let mut bones = [Transform::IDENTITY; JOINTS];
         let bind = |j: Joint| rig.pivots[j as usize];
-        let feet = self.feet.advance(&frame, bind(ThighR).x, seed);
+        let waking = self.bed.settled();
+        let home = self
+            .bed
+            .support(&frame, rig, seed, self.job == Job::Sleep && cargo.is_none());
+        if self.bed.settled() {
+            // Rejoin in the observed pose. A sleeper has no standing foot
+            // contacts to solve and no outdoor gaze or wind in the face.
+            self.bed.lower(&mut bones, rig, frame.root, time);
+            return bones;
+        }
+        if waking {
+            frame.reset = true;
+            self.height = None;
+            self.feet = feet::Feet::default();
+        }
+        let feet = self
+            .feet
+            .advance(&frame, bind(ThighR).x, seed, home.as_ref());
         let step = self.feet.support;
         let grade = self.feet.grade;
         let movement = (self.velocity.length() * 0.87).min(1.);
@@ -269,6 +289,9 @@ impl ActorMotion {
         self.face(&mut bones, rig, chest, expression);
         self.neckerchief(&mut bones, rig, chest, step);
         self.carry(&mut bones, rig, chest, ratio, acceleration, held);
+        if self.bed.active() {
+            self.bed.lower(&mut bones, rig, frame.root, time);
+        }
         bones
     }
 

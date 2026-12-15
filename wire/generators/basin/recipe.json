@@ -8,7 +8,7 @@
   "requires":["worlds","inlet","reserve","town"],
   "inputs": [
     "wire/src/worlds.rs","wire/src/worlds/*.rs",
-    "wire/generators/basin/compile.rs", "wire/generators/basin/flow.rs",
+    "wire/generators/basin/*.rs",
     "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/terrain/*.rs", "wire/src/basin.rs", "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/terrain.rs",
     "wire/src/country.rs", "wire/src/region.rs","wire/src/region/*.rs", "wire/src/valley.rs", "wire/Cargo.toml"
   ]

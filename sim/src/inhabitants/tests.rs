@@ -77,7 +77,18 @@ fn simultaneous_pickups_grant_one_apple_and_replayed_inputs_cannot_retake_it() {
 fn two_simultaneous_takers_get_one_grip_and_no_reward() {
     let mut game = Expedition::new(7);
     let prize = game.map.prize;
-    compete(&mut game, prize);
+    // Simultaneous use can start one lid but cannot grant a grip
+    // through it. Replay the press mid-swing and lift once fully open.
+    let opening = compete(&mut game, prize);
+    assert!(!game.view.found && !game.view.crossing.open());
+    game.step(opening);
+    assert_eq!(game.view.cargo.grip, harbor::Grip::Free);
+    wait(&mut game, u32::from(voyage::OPEN));
+    let mut take = opening;
+    for cmd in take.iter_mut().flatten() {
+        cmd.seq += 1;
+    }
+    game.step(take);
     assert!(
         game.view.found && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy)
     );

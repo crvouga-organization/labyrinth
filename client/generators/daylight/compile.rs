@@ -102,6 +102,10 @@ fn sample(seed: u64) -> Vec<u8> {
 }
 
 pub fn build() {
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
+}
+
+pub fn bake() -> Vec<u8> {
     let mut pack = FORMAT.to_vec();
     for &page in wire::worlds::installed() {
         let map = sample(page);
@@ -111,7 +115,7 @@ pub fn build() {
         pack.extend(map);
     }
     pack.extend(blake3::hash(&pack).as_bytes());
-    std::fs::write(std::env::args().nth(1).unwrap(), pack).unwrap();
+    pack
 }
 
 #[test]

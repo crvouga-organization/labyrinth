@@ -4,10 +4,13 @@ use harbor::Grip;
 use serde::{Deserialize, Serialize};
 use wire::{lanes::*, *};
 
+mod field;
 mod haul;
+mod home;
 mod intent;
 mod legacy;
 mod provisions;
+mod trading;
 mod walking;
 
 use intent::Scene;
@@ -54,24 +57,35 @@ struct Mind {
 }
 
 impl Village {
+    /// At landfall the last trading years have passed. Keep the surveyed
+    /// addresses even on a deserted island. A returning crew may still see
+    /// the tenants' old workshops and paths, but nobody works them.
+    pub fn settled(seed: u64) -> Self {
+        let mut village = Self::new(seed);
+        if wire::commerce::site(seed).abandoned {
+            for resident in &mut village.people {
+                resident.body.alive = false;
+            }
+        }
+        village
+    }
+    /// The occupied census, also used for historic saves and comparisons
+    /// against a port with the same addresses and no loss of trade.
     pub fn new(seed: u64) -> Self {
         let paths = streets(seed);
         let people = std::array::from_fn(|i| {
-            let pos = paths.destination(HOMES + i);
-            let aim = paths
-                .household(i)
-                .map(|h| h.workplace)
-                .unwrap_or_else(|| paths.destination(Trade::at(paths, i).workplaces[0]));
+            let home = dwelling(seed, i);
+            let pos = home.bed;
             Resident {
                 id: i as u8,
                 body: Actor {
                     pos,
-                    y: port::floor(seed, pos),
-                    yaw: (aim - pos).yaw(),
+                    y: home.floor,
+                    yaw: p(home.outward.z, -home.outward.x).yaw(),
                     alive: true,
                     moving: false,
                 },
-                job: Job::Rest,
+                job: Job::Sleep,
                 phase: (stream(seed, 72 + i as u64) % 500) as f32 / 500.,
                 load_kg: 0,
             }
@@ -82,7 +96,6 @@ impl Village {
                 random,
                 goal: (HOMES + i) as u8,
                 tempo: 0.9 + (stream(random, 39) % 200) as f32 * 0.001,
-                work: (stream(random, 40) % (HZ as u64 * 8)) as u16,
                 hunger: (stream(random, 41) % (HZ as u64 * 64)) as u16,
                 interest: std::array::from_fn(|j| {
                     0.7 + (stream(random, 90 + j as u64) % 660) as f32 * 0.001
@@ -111,6 +124,19 @@ impl Village {
             minds,
             stores: Stores::open(seed),
         }
+    }
+
+    /// Historical saves and street fixtures predate private interiors.
+    #[doc(hidden)]
+    pub fn on_street(seed: u64) -> Self {
+        let mut village = Self::new(seed);
+        for r in &mut village.people {
+            let q = dwelling(seed, r.id as usize).approach;
+            r.body.pos = q;
+            r.body.y = port::floor(seed, q);
+            r.job = Job::Rest;
+        }
+        village
     }
 
     pub fn people(&self) -> [Resident; RESIDENTS] {
@@ -166,6 +192,9 @@ impl Village {
                 continue;
             }
             m.advance_needs(*r);
+            if m.threshold(r, &previous, &scene) {
+                continue;
+            }
             m.perceive(*r, &previous, &scene);
             if m.observe(r, &previous, &scene) {
                 continue;
@@ -176,8 +205,19 @@ impl Village {
             if m.haul(r, &previous, &scene) {
                 continue;
             }
-            if v.clock >= DUSK && m.load.is_none() {
+            // Reassess the remaining walk while waiting in a queue. The
+            // original estimate was made before meeting the other workers.
+            // Never abandon a paid load, even if that means getting home late.
+            if m.load.is_none()
+                && m.trip.is_none()
+                && (m.goal as usize) < HOMES
+                && (v.clock >= DUSK
+                    || (v.clock + 270 * HZ >= DUSK
+                        && (v.tick + i as u64).is_multiple_of(u64::from(HZ))
+                        && !m.fits_day(*r, &scene, m.goal as usize)))
+            {
                 m.goal = (HOMES + i) as u8;
+                m.trip = Some(haul::Trip::Returning);
             }
             let goal = m.goal as usize;
             let at = scene.streets.destination(goal);
@@ -186,7 +226,7 @@ impl Village {
             // frontage. Stop on the near side, leaving room for a neighbour.
             let close = if goal >= HOMES { 0.27 } else { REACH };
             if dist > close || m.speed > 0.12 {
-                let lead = scene.streets.lead(r.body.pos, goal).unwrap_or(r.body.pos);
+                let lead = walking::street_aim(&scene, r.body.pos, goal);
                 let remaining = if dist <= close {
                     0.
                 } else {
@@ -212,6 +252,11 @@ impl Village {
                 m.pause(r, Job::Rest, carrier);
                 continue;
             }
+            if off_duty && (v.clock >= DUSK || m.trip == Some(haul::Trip::Returning)) {
+                m.trip = Some(haul::Trip::Threshold);
+                m.threshold(r, &previous, &scene);
+                continue;
+            }
             let watch = match goal {
                 WELL => inlet::site(map.seed).well,
                 MARKET => inlet::site(map.seed).market,
@@ -223,17 +268,17 @@ impl Village {
                 _ => at,
             };
             m.pause(r, if off_duty { Job::Rest } else { Job::Tend }, watch);
-            if off_duty && v.clock >= DUSK {
-                continue;
-            }
             if m.work > 0 {
                 m.work -= 1;
                 continue;
             }
             if !off_duty {
-                let mut event = self.stores.visit(goal, trade, m, v.clock < DUSK);
+                let dispatch = v.clock < DUSK
+                    && m.trip != Some(haul::Trip::Unloading)
+                    && self.stores.can_dispatch(goal, trade, m, *r, &scene);
+                let mut event = self.stores.visit(goal, trade, m, dispatch);
                 if goal == MILL {
-                    self.stores.basket_at_mill(m, r, &scene);
+                    self.stores.basket_at_mill(m);
                 }
                 event.at = r.body.pos;
                 events[i] = event;
@@ -241,7 +286,16 @@ impl Village {
                 m.trips = m.trips.saturating_add(1);
                 r.load_kg = m.load.map_or(0, |q| q.kg);
             }
-            m.goal = m.next_goal(*r, &scene) as u8;
+            if self.stores.send_farmer(m, r, &scene) {
+                continue;
+            }
+            let next = m.next_goal(*r, &scene);
+            if m.load.is_none() && m.trip.is_none() && !m.fits_day(*r, &scene, next) {
+                m.goal = (HOMES + i) as u8;
+                m.trip = Some(haul::Trip::Returning);
+            } else {
+                m.goal = next as u8;
+            }
             // Time spent handling a load is related to its weight. Fishermen
             // wait on the sea, porters set down a parcel and leave sooner.
             let patience = if matches!(m.goal as usize, SHORE | QUAY) {
@@ -404,5 +458,7 @@ impl Mind {
     }
 }
 
+#[cfg(test)]
+mod day;
 #[cfg(test)]
 mod tests;

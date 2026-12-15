@@ -70,7 +70,7 @@ fn carve(cells: &mut Plan, i: usize, d: usize) {
     cells[j] |= ACTIVE | 1 << ((d + 2) % 4);
 }
 
-fn grow(page: u64, f: Formation) -> Plan {
+fn grow(page: u64, f: Formation) -> Option<Plan> {
     let first = index(f.gate.along(SPAN * 0.5)).unwrap();
     let intake = index(p(0., region::WALL_START - 4.)).unwrap();
     let mut graph = [0_u8; BAYS];
@@ -122,12 +122,13 @@ fn grow(page: u64, f: Formation) -> Plan {
             frontier.push(step(i, d).unwrap());
         }
     }
-    assert_ne!(
-        cells[intake],
-        0,
-        "island {page}: high pass and waterworks are disconnected ({} bays reached)",
-        cells.iter().filter(|&&c| c != 0).count()
-    );
+    if cells[intake] == 0 {
+        eprintln!(
+            "island {page}: high pass and waterworks are disconnected ({} bays reached)",
+            cells.iter().filter(|&&c| c != 0).count()
+        );
+        return None;
+    }
     // Breaches form most often at wet, low joints and in blind alleys.
     // They are independent of the trip to the cistern.
     for i in 0..BAYS {
@@ -148,7 +149,7 @@ fn grow(page: u64, f: Formation) -> Plan {
             }
         }
     }
-    cells
+    Some(cells)
 }
 
 fn word(v: f32) -> i16 {
@@ -266,9 +267,9 @@ fn courses(
     out
 }
 
-fn page(seed: u64) -> Vec<u8> {
+fn page(seed: u64) -> Option<Vec<u8>> {
     let f = Formation::for_page(seed);
-    let cells = grow(seed, f);
+    let cells = grow(seed, f)?;
     let bypass = wickets::sluice(seed, f, &cells);
     let escapes = wickets::fit(seed, f, &cells);
     let blocks = courses(seed, f, &cells, &escapes, bypass);
@@ -322,23 +323,32 @@ fn page(seed: u64) -> Vec<u8> {
     for v in blocks.into_iter().flatten() {
         data.extend(v.to_le_bytes());
     }
-    data
+    Some(data)
 }
-pub fn build() {
+
+pub fn bake() -> Vec<u8> {
+    try_bake().expect("disconnected maze")
+}
+
+pub fn try_bake() -> Result<Vec<u8>, u64> {
     let mut bytes = FORMAT.to_vec();
     for &page_id in wire::worlds::installed() {
-        bytes.extend(page(page_id));
+        bytes.extend(page(page_id).ok_or(page_id)?);
     }
     bytes.extend(blake3::hash(&bytes).as_bytes());
-    std::fs::write(std::env::args().nth(1).unwrap(), bytes).unwrap();
+    Ok(bytes)
+}
+
+pub fn build() {
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
 }
 
 #[test]
 fn replay_produces_the_same_bays_across_the_full_bank() {
     let mut distinct = std::collections::BTreeSet::new();
     for &id in wire::worlds::installed() {
-        let a = page(id);
-        assert_eq!(a, page(id));
+        let a = page(id).unwrap();
+        assert_eq!(a, page(id).unwrap());
         assert!(distinct.insert(a));
     }
 }

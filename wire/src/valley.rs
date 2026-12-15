@@ -53,13 +53,12 @@ struct Survey {
 }
 
 fn page(seed: u64) -> &'static Survey {
-    static SITES: OnceLock<[Survey; PAGES]> = OnceLock::new();
+    static SITES: OnceLock<Box<[Survey]>> = OnceLock::new();
     let sites = SITES.get_or_init(|| {
         let bytes = crate::content::read("valley", BUNDLED, FORMAT, 1_400_000)
             .expect("validate hillside masonry");
-        assert_eq!(
-            bytes.as_ref(),
-            &BUNDLED[8..BUNDLED.len() - 32],
+        assert!(
+            crate::content::compatible("valley", &bytes, BUNDLED),
             "island collision release differs from the connected build"
         );
         let mut data = bytes.as_ref();
@@ -68,7 +67,7 @@ fn page(seed: u64) -> &'static Survey {
             *data = rest;
             i16::from_le_bytes(*head)
         }
-        let surveys = std::array::from_fn(|_| {
+        let surveys = std::iter::repeat_with(|| {
             let read = |data: &mut &[u8]| f32::from(word(data)) * 0.01;
             let n = word(&mut data) as usize;
             assert!((1..=MAX_RUNS).contains(&n));
@@ -121,7 +120,9 @@ fn page(seed: u64) -> &'static Survey {
                 bays: *plan,
                 walls,
             }
-        });
+        })
+        .take(crate::worlds::installed().len())
+        .collect();
         assert!(data.is_empty());
         surveys
     });

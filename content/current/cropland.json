@@ -1,8 +1,8 @@
 {
-  "bytes": 3118584,
+  "bytes": 3113886,
   "domain": "cropland",
   "format": "MILLf002",
-  "inputs": "cf9ff45fbe171c4c9261e35c90820c29ba0e9bb63936d31beb09171c070e228f",
-  "sha256": "e2a7a303d4f50acb70b0210f642437114814ba5858329b0aeaa21c72a8c39217",
+  "inputs": "91432324877f215c5ca1bbfb1187a7c2fd9ba722806a2f8869aaf643bf7739bd",
+  "sha256": "f0460b877cca803154b1d66a8bf15394dc2496f11d63315a2b9bf92769ac6b93",
   "version": 2
 }

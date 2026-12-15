@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cartography = { path = "../cartography" }
 sim.workspace = true
 wire.workspace = true
 serde.workspace = true

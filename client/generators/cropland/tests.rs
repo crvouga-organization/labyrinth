@@ -50,7 +50,10 @@ fn every_root_uses_the_survey_and_the_cut_matches_the_sheaf() {
                 assert!(traffic(seed, q) <= 0.34);
                 reeds += 1;
             } else {
-                assert!(site.field(q) && (x - site.farm.x).abs() > 0.68);
+                let across = (x - site.farm.x) * husbandry::site(seed).crop_side;
+                assert!(
+                    site.field(q) && (across > 0.68 || across < -husbandry::PASSING_WIDTH - 0.68)
+                );
                 assert!(traffic(seed, q) < 0.55);
                 if fit.model < CABBAGE {
                     ears += 2;
@@ -96,7 +99,7 @@ fn every_root_uses_the_survey_and_the_cut_matches_the_sheaf() {
         let farm = haven::site(seed).farm;
         assert!(
             sheaf.mesh.points.iter().any(|&[x, y, z]| {
-                let dx = (x - farm.x) * farm.x.signum();
+                let dx = (x - farm.x) * husbandry::site(seed).crop_side;
                 (0.24..0.48).contains(&dx)
                     && (-z - farm.z).abs() < 0.25
                     && y - region::height(seed, x, -z) > 1.12

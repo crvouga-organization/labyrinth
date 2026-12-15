@@ -52,8 +52,8 @@ fn dial(uri: &Uri, roots: Option<Arc<rustls::ClientConfig>>) -> Result<Socket> {
         .find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).ok())
         .ok_or("could not connect to room host")?;
     stream.set_nodelay(true)?;
-    // The Worker may be waiting for the room container's cold start.
-    stream.set_read_timeout(Some(Duration::from_secs(20)))?;
+    // First creation also runs the seed survey before the listener opens.
+    stream.set_read_timeout(Some(Duration::from_secs(125)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let config = WebSocketConfig::default()
         .max_frame_size(Some(65536))
@@ -66,7 +66,12 @@ fn dial(uri: &Uri, roots: Option<Arc<rustls::ClientConfig>>) -> Result<Socket> {
         Some(config),
         roots.map(Connector::Rustls),
     ) {
-        Ok((ws, _)) => Ok(Socket(ws)),
+        Ok((ws, _)) => {
+            if let tungstenite::stream::MaybeTlsStream::Rustls(tls) = ws.get_ref() {
+                tls.sock.set_read_timeout(Some(Duration::from_secs(20)))?;
+            }
+            Ok(Socket(ws))
+        }
         Err(HandshakeError::Failure(Error::Http(response))) => {
             Err(match response.status().as_u16() {
                 409 => "room is full".into(),

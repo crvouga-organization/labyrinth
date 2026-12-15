@@ -2,8 +2,8 @@
 //! relative to the ground under the pelvis. +Y up, -Z forward in Bevy.
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT: &[u8; 8] = b"MILLp002";
-pub const LIMIT: usize = 8_000_000;
+pub const FORMAT: &[u8; 8] = b"MILLp003";
+pub const LIMIT: usize = 24_000_000;
 pub const FAMILIES: usize = 12;
 pub const MAX_TRIANGLES: usize = 12_000;
 pub const MAX_VERTICES: usize = 8_000;
@@ -109,4 +109,50 @@ impl Skin {
                     && (w.iter().sum::<f32>() - 1.).abs() < 0.0001
             })
     }
+}
+
+/// Grove, Reed and Crag, in island habitat order.
+pub const HABITATS: usize = 3;
+
+/// Decode one community after wire::content has verified the envelope.
+pub fn decode(data: &[u8], habitat: u8) -> Result<Vec<Skin>, String> {
+    use bincode::Options;
+    let mut blocks = data;
+    let mut selected = None;
+    for id in 0..HABITATS {
+        let (length, rest) = blocks
+            .split_at_checked(4)
+            .ok_or("people.pack missing length")?;
+        let size = u32::from_le_bytes(length.try_into().unwrap()) as usize;
+        if size == 0 || size > LIMIT / HABITATS {
+            return Err(format!("people.pack invalid habitat size {size}"));
+        }
+        let (block, rest) = rest
+            .split_at_checked(size)
+            .ok_or("people.pack truncated habitat")?;
+        if id == usize::from(habitat) {
+            selected = Some(block);
+        }
+        blocks = rest;
+    }
+    if !blocks.is_empty() {
+        return Err("people.pack unexpected trailing data".into());
+    }
+    let mut block = selected.ok_or_else(|| format!("people.pack unknown habitat {habitat}"))?;
+    let mut people = Vec::with_capacity(FAMILIES);
+    for index in 0..FAMILIES {
+        let skin: Skin = bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .with_limit(block.len() as u64)
+            .deserialize_from(&mut block)
+            .map_err(|error| format!("people.pack resident {index} ({error})"))?;
+        if !skin.valid() {
+            return Err(format!("people.pack invalid resident {index}"));
+        }
+        people.push(skin);
+    }
+    if !block.is_empty() {
+        return Err("people.pack unexpected household count".into());
+    }
+    Ok(people)
 }

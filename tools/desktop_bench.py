@@ -1,4 +1,5 @@
 """Measure the native playable route, using an ephemeral save and no video recorder."""
+from bisect import bisect_left
 import json
 from hashlib import sha256
 import math
@@ -10,6 +11,15 @@ import subprocess
 import time
 
 
+def numeric(fields):
+    samples = {}
+    for field in fields:
+        key, value = field.split("=", 1)
+        number = float(value)
+        samples[key] = int(number) if number.is_integer() else number if math.isfinite(number) else None
+    return samples
+
+
 def metrics(output):
     windows, total = [], None
     for line in output.splitlines():
@@ -18,15 +28,10 @@ def metrics(output):
             continue
         if total is not None:
             raise ValueError("Multiple frame timelines in one log. Measure a single run.")
-        samples = {}
-        for field in fields:
-            key, value = field.split("=", 1)
-            number = float(value)
-            samples[key] = int(number) if number.is_integer() else number if math.isfinite(number) else None
         if name == "lab_frame_total":
-            total = samples
+            total = numeric(fields)
         else:
-            windows.append(samples)
+            windows.append(numeric(fields))
     if not total or not windows or not total.get("n"):
         raise ValueError("No warm frame samples. Rebuild the optimized client and check the GPU log.")
     return windows, total
@@ -57,6 +62,60 @@ def fingerprint(path):
         while data := stream.read(1024 * 1024):
             digest.update(data)
     return digest.hexdigest()
+
+
+def stalls(output):
+    """Match the consumed clock endpoint to its enclosing render_system call.
+
+    The tick in the main world can already be ahead of the rendered tick.
+    Keep unmatched stalls rather than guessing from nearby ticks or poses.
+    """
+    draws, misses, pipelines = [], [], {}
+    for line in output.splitlines():
+        if line.startswith("lab_render ") and " graph_at_ms=" in line:
+            draws.append(numeric(line.split()[1:]))
+        elif line.startswith("lab_miss "):
+            misses.append(numeric(line.split()[1:]))
+        elif line.startswith("lab_pipeline "):
+            # Asset paths in the private raw log can be machine-specific.
+            row = numeric(re.findall(r"\b(?:frame|id|masked|uv|prepass)=\d+", line))
+            if label := re.search(r' label="([\w .()-]+)"', line):
+                row["label"] = label[1]
+            row["shaders"] = sorted(set(re.findall(r"[\w.-]+\.wgsl\b", line)))
+            pipelines.setdefault(row.pop("frame"), []).append(row)
+    if not draws and not misses:
+        return None
+    times = [draw["after_join_ms"] for draw in draws]
+    for draw in draws:
+        if draw["frame"] in pipelines:
+            draw["new_pipelines"] = pipelines[draw["frame"]]
+    for miss in misses:
+        stamp = miss["clock_ms"]
+        index = bisect_left(times, stamp)
+        draw = draws[index] if index < len(draws) else None
+        if draw and draw.get("graph_at_ms") is not None and draw["graph_at_ms"] <= stamp:
+            miss["render"] = draw
+    return {
+        "first_submission_ms": times[0] if times and draws[0]["frame"] == 1 else None,
+        "first_resident_submission_ms": next(
+            (d["after_join_ms"] for d in draws if d["resident"]), None),
+        "misses": misses,
+    }
+
+
+def audio_mode(env, onscreen, mix):
+    """Exercise the real listener and synthesizer without opening a device."""
+    if onscreen:
+        if mix:
+            raise SystemExit("--mix is an offscreen measurement. Omit --onscreen.")
+        return "device-requested"
+    env["LAB_CAPTURE_ONLY"] = "1"
+    env.pop("LAB_AUDIO_CLOCK", None)
+    env.pop("LAB_AUDIO", None)
+    if mix:
+        env["LAB_AUDIO"] = os.devnull
+        return "silent-mix"
+    return "off"
 
 
 def evidence(output):
@@ -91,6 +150,9 @@ def evidence(output):
         "aboard": voyage[3] == "true" if voyage else None,
         "first_render_after_join_ms": float(first[1]) if first else None,
         "worst_hitch": max(slow, key=lambda sample: sample["ms"], default=None),
+        "stalls": stalls(output),
+        "mix_started": bool(re.search(r"^lab_mix rate=48000 channels=2 frames=[1-9]\d*$", output, re.M)),
+        "mix_error": bool(re.search(r"audio capture (?:unavailable|stopped):", output)),
         "crossings": crossings,
         "shader_error": bool(re.search(r"(?im)^.*(?:ERROR.*shader|shader.*ERROR|wgpu validation error)", output)),
     }
@@ -122,6 +184,14 @@ def complete_voyage(report):
 def trial_error(report):
     """Use the same checks for a fresh run and a comparison of saved reports."""
     total = report["total"]
+    if report.get("audio_mode") == "silent-mix":
+        if not total["offscreen"] or not report.get("mix_started") or report.get("mix_error"):
+            return "No verified silent mix. Check the first PCM block and capture errors in the log."
+    if report.get("audio_mode") == "off" and report.get("mix_started"):
+        return "Unexpected audio capture during a mixer-off measurement."
+    if trace := report.get("stalls"):
+        if sum(m["measured"] for m in trace["misses"]) != total["missed"]:
+            return "Individual measured stalls disagree with the frame totals."
     if report.get("shader_error"):
         return "The renderer reported a shader error. Inspect the log before comparing frames."
     quality = report.get("quality") or {}
@@ -184,6 +254,8 @@ def trial_error(report):
 
 
 def benchmark(args, root, room_for_check):
+    audio = {}
+    mode = audio_mode(audio, args.onscreen, getattr(args, "mix", False))
     full = getattr(args, "full", False)
     if full:
         if args.solo:
@@ -199,7 +271,7 @@ def benchmark(args, root, room_for_check):
     review = root / ".local/review"
     review.mkdir(parents=True, exist_ok=True)
     prefix = review / f"harbor-{time.time_ns()}"
-    report = {"hardware": hardware(), "seed": 7, "route": route, "seconds": args.seconds,
+    report = {"hardware": hardware(), "seed": 7, "route": route, "seconds": args.seconds, "audio_mode": mode,
               "ci_proxy": bool(os.getenv("CI")), "requested_offscreen": not args.onscreen,
               "requested_retina": args.retina, "warmup_seconds": 2}
     assets = folder / "client/assets"
@@ -226,6 +298,8 @@ def benchmark(args, root, room_for_check):
         report["room_ready_ms"] = round((time.perf_counter() - started) * 1000, 3)
         env.update(LAB_SECONDS=str(args.seconds), LAB_FRAME_COST="1", LAB_READY_FILE=str(ready),
                    LAB_OFFSCREEN="0" if args.onscreen else "1")
+        # The private authority harness already strips inherited LAB_* options.
+        env.update(audio)
         if args.retina:
             env["LAB_RETINA"] = "1"
         if requested := getattr(args, "depth", None):
@@ -265,12 +339,26 @@ def benchmark(args, root, room_for_check):
     scope = "timed sample"
     if full:
         scope = "unverified voyage" if error else "full voyage"
-    result = (f"{mode} · {scope} · {total['width']}×{total['height']} · {total['players']} players · {total['fps']} FPS · "
+    result = (f"{mode} · audio {report['audio_mode']} · {scope} · {total['width']}×{total['height']} · {total['players']} players · {total['fps']} FPS · "
               f"slowest 5 s {worst} FPS · p50/p95/p99 {total['p50']}/{total['p95']}/{total['p99']} ms · "
               f"{total['missed']}/{total['n']} frames over 16.67 ms")
     print(f"{report['adapter'] or 'Unknown GPU'} · {report['backend'] or 'unknown backend'} · "
           f"{report['warmup_seconds']} s warmup · {total['end_s']} s measured")
     print(result)
+    if trace := report["stalls"]:
+        measured = [m for m in trace["misses"] if m["measured"]]
+        print(f"First submission {trace['first_submission_ms']} ms after join · "
+              f"first resident submission {trace['first_resident_submission_ms']} ms · "
+              f"{len(trace['misses']) - len(measured)} warm-up misses · "
+              f"{sum('render' in m for m in measured)}/{len(measured)} measured misses matched to render")
+        if worst_miss := max(measured, key=lambda m: m["ms"], default=None):
+            print(f"Longest measured frame {worst_miss['ms']:.3f} ms at tick {worst_miss['tick']}")
+            if draw := worst_miss.get("render"):
+                print(f"Render {draw['frame']} · gap {draw['gap_ms']} ms "
+                      f"(includes prior queue wait {draw['prior_poll_ms']} ms) · "
+                      f"assets {draw['assets_ms']} ms · prepare {draw['prepare_ms']} ms · "
+                      f"pipeline window {draw['pipeline_window_ms']} ms · graph {draw['graph_ms']} ms · "
+                      f"{len(draw.get('new_pipelines', []))} new pipelines")
     if full:
         print(f"First observed ticks · carrying {report['first_carry_tick']} · won {report['first_win_tick']} · "
               f"final {report['last_tick']}")
@@ -295,6 +383,8 @@ def benchmark(args, root, room_for_check):
 def compare(before, after):
     """Reject mixed workloads even when their averages look similar."""
     reports = (before, after)
+    if before.get("audio_mode") != after.get("audio_mode"):
+        raise ValueError("Different or unrecorded audio modes. Keep mixer and presentation settings fixed.")
     if bool(before.get("full_requested")) != bool(after.get("full_requested")):
         raise ValueError("Measure both runs with --full or compare two timed samples.")
     fields = ("hardware", "adapter", "backend", "quality", "seed", "route", "seconds", "warmup_seconds")
@@ -310,7 +400,8 @@ def compare(before, after):
     total = before["total"]
     mode = "offscreen proxy" if total["offscreen"] else "onscreen"
     scope = "full voyage" if before.get("full_requested") else "timed sample"
-    lines = [f"{before['adapter']} · {mode} · {total['width']}×{total['height']} · {before['route']} · "
+    lines = [f"{before['adapter']} · {mode} · audio {before.get('audio_mode', 'unrecorded')} · "
+             f"{total['width']}×{total['height']} · {before['route']} · "
              f"{scope} ({before['seconds']} s)",
              f"{'Measurement':30} {'Before':>11} {'After':>11}"]
 
@@ -332,6 +423,9 @@ def compare(before, after):
     row("Peak client RSS, MiB", [r["client_peak_rss_bytes"] / 2**20 if r.get("client_peak_rss_bytes") else None
                                  for r in reports])
     row("Client ready, ms", [r.get("client_ready_ms") for r in reports])
+    row("First submission, ms", [(r.get("stalls") or {}).get("first_submission_ms") for r in reports])
+    row("First resident submit, ms",
+        [(r.get("stalls") or {}).get("first_resident_submission_ms") for r in reports])
     return "\n".join(lines)
 
 

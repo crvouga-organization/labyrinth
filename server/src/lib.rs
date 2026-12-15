@@ -95,6 +95,7 @@ impl Room {
             token: self.accounts[i].token,
             map: self.game.map().clone(),
             view: self.game.view().clone(),
+            hold: self.game.view().hold,
         }
     }
     fn leave(&mut self, i: usize) {
@@ -111,7 +112,8 @@ enum Event {
 fn session(s: TcpStream, tx: SyncSender<Event>) -> Result<()> {
     let mut socket = Socket::accept(s)?;
     let (send, recv) = mpsc::sync_channel(1);
-    tx.send(Event::Join(socket.recv()?, send))?;
+    let hello = socket.room_greeting()?;
+    tx.send(Event::Join(hello, send))?;
     let reply = recv.recv()?;
     let Reply::Welcome { slot, .. } = reply else {
         socket.send(&reply)?;
@@ -153,6 +155,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
     });
     let mut next = Instant::now();
     let mut delivered_run = [None; MAX];
+    let mut delivered_hold = [None; MAX];
     let mut samples = Vec::new();
     let interval = Duration::from_secs_f64(1. / HZ as f64);
     loop {
@@ -174,6 +177,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
                     let reply = room.join(h);
                     if let Reply::Welcome { slot, ref view, .. } = reply {
                         delivered_run[slot as usize] = Some(view.run);
+                        delivered_hold[slot as usize] = Some(view.hold);
                         // A hosted ticket must be recoverable before it is issued.
                         if matches!(room.storage, Storage::Private(_)) {
                             room.save()?;
@@ -221,11 +225,16 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             let run = room.game.view().run;
             let _ = out.send(Update {
                 birds: room.game.birds(),
+                sheep: room.game.sheep(),
+                fodder_grams: room.game.fodder_grams(),
+                banked: (delivered_hold[i] != Some(room.game.view().hold))
+                    .then_some(room.game.view().hold),
                 residents: room.game.residents(),
                 view: room.game.view().clone(),
                 map: (delivered_run[i] != Some(run)).then(|| room.game.map().clone()),
             });
             delivered_run[i] = Some(run);
+            delivered_hold[i] = Some(room.game.view().hold);
         }
         if let Some(path) = metrics
             && active

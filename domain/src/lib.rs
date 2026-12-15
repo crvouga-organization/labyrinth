@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 pub mod flock;
+pub mod stock;
 pub mod village;
 use std::collections::BTreeMap;
 use wire::*;
@@ -240,6 +241,24 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
     // The end of this district is a closed cistern, approached through the sluice.
     rect(-14., 14., 54., 56., 8.2);
     blocks.extend(port::buildings(seed));
+    blocks.extend(wire::flagship::fittings(seed));
+    let farm = wire::husbandry::site(seed);
+    let roof = wire::stock::eave(seed, farm.shelter, farm.outward);
+    for center in wire::stock::posts(farm.shelter, farm.outward) {
+        let r = wire::stock::POST_RADIUS;
+        blocks.push(Block {
+            center,
+            half: p(r, r),
+            top: roof,
+        });
+    }
+    let center = wire::stock::manger(farm.shelter, farm.outward);
+    let radius = wire::stock::MANGER_RADIUS;
+    blocks.push(Block {
+        center,
+        half: p(radius, radius),
+        top: wire::region::height(seed, center.x, center.z) + wire::stock::MANGER_HEIGHT,
+    });
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {
         seed,

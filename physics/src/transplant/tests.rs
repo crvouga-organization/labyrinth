@@ -1,5 +1,7 @@
 use super::*;
-use wire::harbor::{self, DECK, HALF_HEIGHT, LIP, SEA, SOCKET};
+use wire::harbor::{self, DECK, HALF_HEIGHT, LIP, SEA};
+// The historic single-deck fixture attached the socket to the launch.
+const SOCKET: P = wire::p(0.84, 2.05);
 
 fn scene(seed: u64) -> Layout {
     Layout {

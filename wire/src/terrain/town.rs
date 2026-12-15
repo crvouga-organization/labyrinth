@@ -2,7 +2,7 @@
 //! the validated release. Only the selected page's small directory is decoded.
 use super::format::*;
 pub use super::format::{COHORT_YEARS, Generation, History, Holding, Household, Trade};
-use crate::{Block, P, content, inlet, p, valley};
+use crate::{Block, P, content, inlet, p, worlds};
 use std::sync::OnceLock;
 
 pub(crate) static BUNDLED: &[u8] = include_bytes!("../../../content/current/town.pack");
@@ -101,22 +101,30 @@ fn decode(seed: u64, page: &'static [u8]) -> Page {
 }
 
 fn page(seed: u64) -> &'static Page {
-    static BANK: OnceLock<&[[u8; PAGE]]> = OnceLock::new();
-    static PAGES: [OnceLock<Page>; valley::PAGES] = [const { OnceLock::new() }; valley::PAGES];
-    let i = crate::worlds::slot(seed);
-    PAGES[i].get_or_init(|| {
-        let pages = BANK.get_or_init(|| {
-            let bytes = content::read("town", BUNDLED, MAGIC, BYTES).expect("validate town pack");
-            assert_eq!(BUNDLED.len(), BYTES, "incompatible town size");
-            let bundled = &BUNDLED[8..BYTES - 32];
-            assert!(
-                bytes.as_ref() == bundled,
-                "town collision release differs from this build"
-            );
-            bundled.as_chunks::<PAGE>().0
-        });
-        decode(seed, &pages[i])
-    })
+    struct Lot {
+        bytes: &'static [u8],
+        page: OnceLock<Page>,
+    }
+    static PAGES: OnceLock<Box<[Lot]>> = OnceLock::new();
+    let i = worlds::slot(seed);
+    let pages = PAGES.get_or_init(|| {
+        let ids = worlds::installed();
+        let bytes = content::resident("town", BUNDLED, MAGIC, 40 + ids.len() * PAGE)
+            .expect("validate town pack");
+        assert_eq!(bytes.len(), ids.len() * PAGE, "incompatible town size");
+        bytes
+            .chunks_exact(PAGE)
+            .zip(ids)
+            .map(|(bytes, &id)| {
+                assert_eq!(bytes[..8], id.to_le_bytes(), "wrong town page");
+                Lot {
+                    bytes,
+                    page: OnceLock::new(),
+                }
+            })
+            .collect()
+    });
+    pages[i].page.get_or_init(|| decode(seed, pages[i].bytes))
 }
 
 /// Habitable footprints in world metres. Indices are stable on a page.

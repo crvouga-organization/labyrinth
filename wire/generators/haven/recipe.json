@@ -8,7 +8,7 @@
   "requires": ["worlds", "inlet", "basin", "town", "millrace", "reserve"],
   "inputs": [
     "wire/examples/haven.rs", "wire/generators/haven/*.rs",
-    "wire/src/haven.rs", "wire/src/haven/*.rs",
+    "wire/src/haven.rs", "wire/src/haven/*.rs", "wire/src/husbandry/journey.rs",
     "wire/src/worlds.rs", "wire/src/worlds/*.rs",
     "wire/src/inlet.rs", "wire/src/inlet/*.rs",
     "wire/src/basin.rs", "wire/src/region.rs", "wire/src/region/strata.rs", "wire/src/harbor.rs",

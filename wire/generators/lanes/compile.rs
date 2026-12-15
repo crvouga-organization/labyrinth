@@ -378,6 +378,14 @@ fn generate(seed: u64) -> Vec<u8> {
     }
     out.extend(runs);
     if let Some(ids) = addresses {
+        // A second standing place at a busy frontage cannot serve as a
+        // second private dwelling. Require a distinct occupied plot per key.
+        for (i, &plot) in ids.iter().enumerate() {
+            assert!(
+                !ids[..i].contains(&plot),
+                "island {seed} has two residents assigned to plot {plot}"
+            );
+        }
         out.extend(ids);
         out.extend(ROSTER);
     }
@@ -406,7 +414,7 @@ fn validate(seed: u64, data: &[u8]) {
     }
 }
 
-pub fn build() {
+pub fn bake() -> Vec<u8> {
     let mut data = MAGIC.to_vec();
     for &seed in wire::worlds::installed() {
         let page = generate(seed);
@@ -414,7 +422,11 @@ pub fn build() {
         data.extend(page);
     }
     data.extend(blake3::hash(&data).as_bytes());
-    std::fs::write(std::env::args().nth(1).unwrap(), data).unwrap();
+    data
+}
+
+pub fn build() {
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
 }
 
 #[test]
@@ -442,10 +454,8 @@ fn every_home_has_a_dry_route_to_the_market() {
 
 #[test]
 fn independent_street_readers_agree_on_every_route() {
-    for seed in [
-        wire::worlds::id(0),
-        wire::worlds::id(wire::worlds::COUNT - 1),
-    ] {
+    let ids = wire::worlds::installed();
+    for seed in [ids[0], ids[ids.len() - 1]] {
         assert_eq!(generate(seed), generate(seed));
     }
 }

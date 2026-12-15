@@ -8,7 +8,6 @@ use bevy::{
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
 };
-use bincode::Options;
 use lab_paint::people::{Joint::*, *};
 use std::f32::consts::{PI, TAU};
 
@@ -19,29 +18,16 @@ use pose::{ActorMotion, Frame};
 
 const SIDES: [f32; 2] = [-1., 1.];
 
-pub(super) fn read() -> std::result::Result<Vec<Skin>, String> {
+pub(super) fn read(seed: u64) -> std::result::Result<Vec<Skin>, String> {
     let data = wire::content::read(
         "people",
         include_bytes!("../../content/current/people.pack"),
         FORMAT,
         LIMIT,
     )?;
-    let mut cursor = std::io::Cursor::new(data.as_ref());
-    let mut people = Vec::with_capacity(FAMILIES);
-    for index in 0..FAMILIES {
-        let skin: Skin = bincode::DefaultOptions::new()
-            .with_fixint_encoding()
-            .with_limit(LIMIT as u64)
-            .deserialize_from(&mut cursor)
-            .map_err(|error| format!("people.pack resident {index} ({error})"))?;
-        if !skin.valid() {
-            return Err(format!(
-                "people.pack invalid resident {index}. Run python3 tools/content.py check"
-            ));
-        }
-        people.push(skin);
-    }
-    if cursor.position() != data.len() as u64 || RESIDENTS > FAMILIES {
+    let people =
+        lab_paint::people::decode(data.as_ref(), wire::biome::island(seed).people() as u8)?;
+    if RESIDENTS > FAMILIES {
         return Err(
             "people.pack unexpected household count. Run python3 tools/content.py check".into(),
         );
@@ -51,6 +37,7 @@ pub(super) fn read() -> std::result::Result<Vec<Skin>, String> {
 
 struct Rig {
     index: usize,
+    sleep: pose::BedFit,
     pivots: [Vec3; JOINTS],
     handles: [Vec3; 2],
     scale: f32,
@@ -67,6 +54,7 @@ impl Rig {
     fn from_skin(index: usize, skin: &Skin) -> Self {
         Self {
             index,
+            sleep: pose::BedFit::measure(skin),
             pivots: skin.bind.map(Vec3::from),
             handles: skin.handles.map(Vec3::from),
             scale: skin.scale,
@@ -93,8 +81,9 @@ pub(super) fn spawn(
     meshes: &mut Assets<Mesh>,
     surface: &Handle<Surface>,
     poses: &mut Assets<SkinnedMeshInverseBindposes>,
+    seed: u64,
 ) {
-    let skins = read().expect("validated resident skins");
+    let skins = read(seed).expect("validated resident skins");
     commands.insert_resource(EyeLevels(std::array::from_fn(|i| {
         skins[i].bind[Blink as usize][1] * skins[i].scale
     })));
@@ -122,15 +111,28 @@ pub(super) fn spawn(
                 VertexAttributeValues::Uint16x4(joint_data),
             )
             .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, skin.weights);
+        let mesh = meshes.add(mesh);
+        crate::trade::visitor(
+            commands,
+            seed,
+            index,
+            mesh.clone(),
+            surface,
+            inverse_bindposes.clone(),
+            rig.pivots,
+            rig.scale,
+        );
         commands.spawn((
             District,
-            Mesh3d(meshes.add(mesh)),
+            Mesh3d(mesh),
             MeshMaterial3d(surface.clone()),
             SkinnedMesh {
                 inverse_bindposes,
                 joints,
             },
-            Aabb::from_min_max(v(-0.95, -0.25, -1.22), v(0.95, 2.15, 0.83)),
+            // The heels of a reclining resident can reach past the
+            // upright silhouette, even when the bed itself is on screen.
+            Aabb::from_min_max(v(-0.95, -0.25, -1.22), v(0.95, 2.15, 1.05)),
             Visibility::Hidden,
             Performer {
                 rig,

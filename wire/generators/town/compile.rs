@@ -17,7 +17,6 @@ use wire::{
     inlet::{self, Site},
     p, stream,
     terrain::{self, SPACING, format::*},
-    valley,
 };
 
 const PAD: f32 = 0.60;
@@ -217,23 +216,34 @@ fn installed() -> impl Iterator<Item = u64> {
     wire::worlds::installed().iter().copied()
 }
 
+#[cfg(test)]
 fn build_page(seed: u64) -> Plan {
     settle::grow(seed, seed, 100)
 }
 
-fn bake() -> Vec<u8> {
-    let mut out = Vec::with_capacity(BYTES);
+pub fn bake() -> Vec<u8> {
+    try_bake().expect("no viable settlement on island")
+}
+
+/// Reject only the site whose physical survey failed. A catalogue is
+/// returned only after every occupied page passes independent validation.
+pub fn try_bake() -> Result<Vec<u8>, u64> {
+    let bytes = 40 + wire::worlds::installed().len() * PAGE;
+    let mut out = Vec::with_capacity(bytes);
     out.extend(MAGIC);
     let mut batch = verify::Batch::default();
     for seed in installed() {
-        let plan = build_page(seed);
+        let plan = settle::try_grow(seed, seed, 100).map_err(|reason| {
+            eprintln!("island {seed} rejected settlement site, {reason}");
+            seed
+        })?;
         batch.check(seed, &plan);
         plan.write(seed, &mut out);
     }
     batch.finish();
     out.extend(blake3::hash(&out).as_bytes());
-    assert_eq!(out.len(), BYTES);
-    out
+    assert_eq!(out.len(), bytes);
+    Ok(out)
 }
 
 pub fn build() {

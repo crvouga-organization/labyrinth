@@ -17,7 +17,11 @@ download. Later, a verified local expedition can run offline.
 
 - **Play solo** starts the native authority on a private loopback port.
   **Continue solo** returns to the same saved island.
-- **Create or manage rooms** opens the room page in your browser. The
+- **World by seed** accepts a decimal integer from 0 to 18446744073709551615.
+  **Create world** builds a private chart once on this computer. Return by
+  entering the same seed. Each seed has its own save, separate from solo.
+- **Create or manage rooms** opens the room page in your browser. Enter
+  an optional **Island seed** to start a shared chart. The
   browser that created a room keeps the owner cookie. Send the invitation
   to friends. They can use **Open in Labyrinth** or paste it under **Join
   friends**. A room holds up to four people.
@@ -47,7 +51,13 @@ from the repository's `desktop` assets. Every archive contains
 `bin/client`, `bin/server`, `bin/launcher` and `client/assets`.
 The three Windows programs have an `.exe` extension.
 
-For a new solo game the launcher sends 64 bits of entropy over the existing
+For **World by seed**, the [creation worker](src/session/chart.rs) calls
+the paired server before starting the trial clock. It checks the chart
+identity against the saved profile and passes the same `LAB_ISLAND`
+directory to both processes. See the [chart contract](../docs/content.md).
+Updates leave player charts, private tickets and progress in user data.
+
+For a new default solo game the launcher sends 64 bits of entropy over the existing
 local launch interface (`LAB_DESKTOP_PIPE=1`). The paired server chooses from
 its own compiled catalogue. An existing save supplies the world on restore.
 The package smoke test and benchmark also set `LAB_DESKTOP_WORLD_ID=1` to

@@ -1,8 +1,8 @@
 {
-  "bytes": 6413504,
+  "bytes": 19225180,
   "domain": "people",
-  "format": "MILLp002",
-  "inputs": "d100622e96945591a95135b6e1ea1cb7726516ebc7755b192db05a2809486552",
-  "sha256": "847c72b89c9e5cd35838aba74ed53534d20203f664f0001b5197ee49ca376bef",
-  "version": 2
+  "format": "MILLp003",
+  "inputs": "932bfeac71aa64e92077872f424ccbc70ddb557c4554ccfdb5d98cd90e499a18",
+  "sha256": "b40d076362ff4f0dc7c7e4ba6e217df1eac3ec2df2de9d863bc62d89e876c415",
+  "version": 3
 }

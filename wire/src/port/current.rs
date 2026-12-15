@@ -76,6 +76,10 @@ pub fn drive(seed: u64) -> Drive {
         let ids = installed();
         let bytes = crate::content::read("millrace", BUNDLED, MAGIC, 65_536)
             .expect("invalid millrace inventory");
+        assert!(
+            crate::content::compatible("millrace", &bytes, BUNDLED),
+            "incompatible millrace survey"
+        );
         assert_eq!(bytes.len(), ids.len() * RECORD);
         bytes
             .chunks_exact(RECORD)

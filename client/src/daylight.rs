@@ -19,7 +19,7 @@ pub(super) fn origin(seed: u64) -> Vec4 {
 
 pub(super) fn image(seed: u64) -> Image {
     let released = include_bytes!("../../content/current/daylight.pack");
-    let len = wire::valley::PAGES * BYTES;
+    let len = wire::worlds::installed().len() * BYTES;
     let pages = wire::content::read("daylight", released, FORMAT, len + 40)
         .expect("python3 tools/content.py bake daylight");
     assert_eq!(pages.len(), len);

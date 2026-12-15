@@ -42,6 +42,14 @@ def main():
                       "--test", "first_ring", "--", "--ignored", "--nocapture", "--test-threads=1"])
         steps.append(["cargo", "test", "--locked", "-p", "sim", "layout_sweep",
                       "--", "--ignored", "--nocapture"])
+        steps.extend([
+            ["cargo", "test", "--locked", "-p", "domain", "day_across_installed_islands",
+             "--", "--ignored", "--nocapture"],
+            ["cargo", "test", "--locked", "-p", "sim", "--test", "field_day",
+             "--", "--ignored", "--nocapture"],
+            ["cargo", "test", "--locked", "-p", "server", "--test", "creation",
+             "--", "--ignored", "--nocapture"],
+        ])
     if args.client:
         steps.append(["cargo", "test", "--locked", "-p", "client"])
     steps.extend([["cargo", "build", "--locked", "-p", "server"],

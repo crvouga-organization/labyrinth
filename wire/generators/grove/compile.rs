@@ -10,6 +10,7 @@ use wire::{
     stream, valley,
 };
 
+mod passage;
 mod survey;
 use survey::{SiteLight, Survey, WIND, daylight, reserved};
 #[cfg(test)]
@@ -17,6 +18,8 @@ mod tests;
 
 const SPACING: f32 = 4.3;
 const MICROSITES: u8 = 64;
+const LAST_TAG: u8 = 2 * MICROSITES;
+const TILE_LIMIT: usize = 42;
 type Stands = BTreeMap<Tile, Vec<Plant>>;
 
 #[derive(Clone, Copy)]
@@ -28,6 +31,17 @@ struct Plant {
     species: Species,
     site: SiteLight,
     height: f32,
+}
+
+impl Plant {
+    fn disk(&self) -> (P, f32) {
+        let trunk = region::Tree {
+            pos: self.q,
+            height: self.height,
+            seed: self.id,
+        };
+        (trunk.pos, trunk.radius())
+    }
 }
 
 fn cells() -> impl Iterator<Item = Tile> {
@@ -85,18 +99,19 @@ fn stature(kind: Species, years: u8, site: SiteLight, light: f32) -> f32 {
     4.7 + (potential + 3.14 * veteran * light) * age * growth
 }
 
-fn microsites(survey: &Survey) -> Vec<Plant> {
+fn microsites(survey: &Survey, tags: std::ops::RangeInclusive<u8>) -> Vec<Plant> {
     let mut sites = Vec::new();
     for cell in cells() {
         let origin = region::corner(cell);
         let tile = stream(stream(survey.seed, cell.0 as u64), cell.1 as u64);
-        for tag in 1..=MICROSITES {
+        for tag in tags.clone() {
             let id = stream(tile, tag as u64);
             // Draw on the final integer lattice, including the very edge.
             // A guard band around each tile would leave a visible grid.
             let local = |purpose| (((stream(id, purpose) >> 32) * 32_000) >> 32) as f32 / 1000.;
             let q = origin + p(local(11), local(12));
-            if reserved(survey.seed, survey.land, q) {
+            let seedling = tag > MICROSITES;
+            if (seedling && survey.land.forest(q) <= 0.8) || reserved(survey.seed, survey.land, q) {
                 continue;
             }
             let Some(site) = survey.sample(q) else {
@@ -105,7 +120,11 @@ fn microsites(survey: &Survey) -> Vec<Plant> {
             let woods = survey.land.forest(q);
             let colonise =
                 (0.004 + 0.028 * site.water.powi(2) + 0.82 * woods.powi(2)) * site.fitness;
-            let years = if unit(id, 14) < colonise {
+            let years = if seedling {
+                // Younger than every established stem. A seedling still
+                // needs a parent, enough light and its own open ground.
+                4 + (unit(id, 16) * 2.) as u8
+            } else if unit(id, 14) < colonise {
                 44 + (unit(id, 15) * 72.) as u8
             } else {
                 6 + (unit(id, 16) * 36.) as u8
@@ -172,12 +191,19 @@ fn recruit(candidate: Plant, stands: &Stands) -> Option<Plant> {
     })
 }
 
-fn grow(survey: &Survey) -> Stands {
-    let mut stands = Stands::new();
-    for site in microsites(survey) {
-        let Some(tree) = recruit(site, &stands) else {
+fn establish(
+    survey: &Survey,
+    stands: &mut Stands,
+    sites: &[Plant],
+    trail: Option<&passage::Trail>,
+) {
+    for &site in sites {
+        let Some(tree) = recruit(site, stands) else {
             continue;
         };
+        if trail.is_some_and(|path| path.conflicts(tree.disk())) {
+            continue;
+        }
         // Keep the crown, roots and trunk outside the stone, including walls
         // in a neighbouring cell. The wet, spreading forms need the most room.
         let pad = tree.species.clearance(tree.height);
@@ -194,7 +220,49 @@ fn grow(survey: &Survey) -> Stands {
         if survey::road_distance(survey.seed, q) < 1.9 + pad + opening * 2.4 {
             continue;
         }
-        stands.entry(region::key(tree.q)).or_default().push(tree);
+        let tile = stands.entry(region::key(tree.q)).or_default();
+        if tree.tag <= MICROSITES || tile.len() < TILE_LIMIT {
+            tile.push(tree);
+        }
+    }
+}
+
+fn grow(survey: &Survey) -> Stands {
+    let mut stands = Stands::new();
+    let sites = microsites(survey, 1..=MICROSITES);
+    establish(survey, &mut stands, &sites, None);
+    let trail = passage::plan(
+        survey.seed,
+        std::iter::empty(),
+        stands.values().flatten().map(Plant::disk),
+    );
+    let conflicts = stands
+        .values()
+        .flatten()
+        .filter(|t| trail.conflicts(t.disk()))
+        .count();
+    if conflicts != 0 {
+        // Re-run age competition so every recruit still has a real
+        // seed source. Removing only the trunk could orphan its offspring.
+        stands.clear();
+        establish(survey, &mut stands, &sites, Some(&trail));
+        eprintln!(
+            "page {}: {conflicts} stem claims on habitat passages",
+            survey.seed
+        );
+    }
+    let interior = stands
+        .values()
+        .flatten()
+        .filter(|t| survey.land.forest(t.q) > 0.8)
+        .count();
+    if interior < survey.minimum() {
+        let seedlings = microsites(survey, MICROSITES + 1..=LAST_TAG);
+        establish(survey, &mut stands, &seedlings, Some(&trail));
+        eprintln!(
+            "page {}: additional seed rain after {interior} inner stems",
+            survey.seed
+        );
     }
     stands
 }
@@ -267,7 +335,7 @@ fn crown(tree: &Plant, stands: &Stands) -> Crown {
     fit(tree, buds, growth, light)
 }
 
-fn bake() -> Vec<u8> {
+pub fn bake() -> Vec<u8> {
     let mut directory = b"MILLg002".to_vec();
     let mut stems = Vec::new();
     let mut count = 0u32;
@@ -281,8 +349,11 @@ fn bake() -> Vec<u8> {
         for cell in cells() {
             let trees = stands.get(&cell).map_or(&[][..], Vec::as_slice);
             busiest = busiest.max(trees.len());
-            assert!(trees.len() <= 42, "page {seed} overloaded cell {cell:?}");
-            let mut tags = [false; MICROSITES as usize + 1];
+            assert!(
+                trees.len() <= TILE_LIMIT,
+                "page {seed} overloaded cell {cell:?}"
+            );
+            let mut tags = [false; LAST_TAG as usize + 1];
             for tree in trees {
                 assert!(!std::mem::replace(&mut tags[tree.tag as usize], true));
                 assert_eq!(region::key(tree.q), cell);

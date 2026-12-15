@@ -3,7 +3,7 @@
 use crate::{
     P, p,
     region::{self, Tile, Tree},
-    valley::PAGES,
+    worlds,
 };
 use std::sync::OnceLock;
 
@@ -13,7 +13,6 @@ pub const Z: std::ops::Range<i32> =
     (crate::basin::SOUTH / region::SIZE) as i32..(crate::basin::NORTH / region::SIZE) as i32;
 const WIDTH: usize = (X.end - X.start) as usize;
 const CELLS: usize = WIDTH * (Z.end - Z.start) as usize;
-const DIRECTORY: usize = 4 * (CELLS * PAGES + 1);
 const RECORD: usize = 12;
 pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/grove.pack");
 
@@ -152,17 +151,15 @@ impl Crown {
     }
 }
 
-fn inventory() -> &'static [u8] {
-    static DATA: OnceLock<&[u8]> = OnceLock::new();
-    DATA.get_or_init(|| {
-        let data = crate::content::read("grove", BUNDLED, b"MILLg002", 2_000_000)
+fn inventory() -> (&'static [u8], &'static [u8]) {
+    static DATA: OnceLock<(&[u8], &[u8])> = OnceLock::new();
+    *DATA.get_or_init(|| {
+        let data = crate::content::resident("grove", BUNDLED, b"MILLg002", 2_000_000)
             .expect("validate grove bank");
-        let bundled = &BUNDLED[8..BUNDLED.len() - 32];
-        assert!(
-            data.as_ref() == bundled,
-            "grove collision release differs from the connected build"
-        );
-        let (directory, stems) = bundled.split_at(DIRECTORY);
+        let cells = CELLS * worlds::installed().len();
+        // A stem identity reserves two bytes for its cell in this bank.
+        assert!(cells <= 65536, "grove bank exceeds the cell address space");
+        let (directory, stems) = data.split_at(4 * (cells + 1));
         let mut previous = 0;
         for (i, word) in directory.chunks_exact(4).enumerate() {
             let end = u32::from_le_bytes(word.try_into().unwrap()) as usize;
@@ -170,12 +167,11 @@ fn inventory() -> &'static [u8] {
             previous = end;
         }
         assert_eq!(previous * RECORD, stems.len());
-        bundled
+        (directory, stems)
     })
 }
 
 fn decode(cell: Tile, index: usize, rows: &[u8]) -> Vec<Tree> {
-    const { assert!(CELLS * PAGES <= 65536) };
     let [lo, hi] = (index as u16).to_le_bytes();
     let base = region::corner(cell);
     rows.chunks_exact(RECORD)
@@ -196,7 +192,7 @@ fn rows(seed: u64, cell: Tile) -> Option<(usize, &'static [u8])> {
     }
     let page = crate::worlds::slot(seed);
     let tile = (cell.1 - Z.start) as usize * WIDTH + (cell.0 - X.start) as usize;
-    let (directory, stems) = inventory().split_at(DIRECTORY);
+    let (directory, stems) = inventory();
     let index = page * CELLS + tile;
     let i = 4 * index;
     let offset =
@@ -232,10 +228,12 @@ fn growth_record_round_trip_at_a_tile_seam() {
     row.push(28);
     row.extend(crown.encode());
     let cell = (X.start, Z.start);
-    let tree = decode(cell, 31 * CELLS, &row)[0];
-    assert_eq!(region::key(tree.pos), cell);
-    assert_eq!(tree.height, 8.52);
-    assert_eq!(Crown::from_seed(tree.seed), crown);
-    assert_eq!(Crown::page(tree.seed), crate::worlds::id(31));
-    assert_eq!(Crown::identity(tree.seed), 31 * CELLS as u64 * 256 + 28);
+    for (slot, &id) in worlds::installed().iter().enumerate() {
+        let tree = decode(cell, slot * CELLS, &row)[0];
+        assert_eq!(region::key(tree.pos), cell);
+        assert_eq!(tree.height, 8.52);
+        assert_eq!(Crown::from_seed(tree.seed), crown);
+        assert_eq!(Crown::page(tree.seed), id);
+        assert_eq!(Crown::identity(tree.seed), (slot * CELLS) as u64 * 256 + 28);
+    }
 }

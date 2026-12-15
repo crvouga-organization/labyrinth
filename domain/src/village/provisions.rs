@@ -34,6 +34,11 @@ impl Trade {
         let mut worker = Self::for_id(id);
         if let Some(home) = streets.household(id) {
             worker.workplaces = Self::workplaces(home.work);
+            // Farm work includes long rural journeys. Use the person's
+            // stride at a sustained 70 cycles/minute when walking a round.
+            if home.work == terrain::town::Trade::Grain {
+                worker.pace = worker.pace.max(worker.stride * 70. / 60.);
+            }
         }
         worker
     }
@@ -93,6 +98,27 @@ pub(super) struct Stores {
     pub(super) ripening: u16,
 }
 impl Stores {
+    /// Loading a basket commits to the destination as well as the trip
+    /// home. Leave it on the shelf when daylight runs out.
+    pub(super) fn can_dispatch(
+        &self,
+        here: usize,
+        trade: Trade,
+        m: &Mind,
+        r: Resident,
+        scene: &Scene<'_>,
+    ) -> bool {
+        let to = match here {
+            WELL if trade.workplaces.contains(&GARDEN) => GARDEN,
+            WELL | MARKET => INN,
+            GARDEN => MILL,
+            MILL | QUAY | SHORE => MARKET,
+            _ => return true,
+        };
+        let mut loaded = r;
+        loaded.load_kg = trade.capacity;
+        m.fits_day(loaded, scene, to)
+    }
     // The feed shoe meters a kilogram at each paddle entry. Derive crossings
     // from the same drive as the visible wheel. The saved tick is its clock.
     pub(super) fn grind(&mut self, drive: port::current::Drive, tick: u64) {

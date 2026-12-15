@@ -74,6 +74,7 @@ fn installed_native_reconnect() -> Result<()> {
         if let driver::Event::Working(text) = event {
             eprintln!("{text}");
         }
+        true
     };
     let initial = store.refresh(&first)?;
     let one = &initial.native().files[&binary("client")];

@@ -136,10 +136,15 @@ pub fn build() {
         }
         return;
     }
+    std::fs::write(std::env::args().nth(1).unwrap(), bake()).unwrap();
+}
+
+pub fn bake() -> Vec<u8> {
+    let ids = worlds::installed();
     let mut bytes = format::MAGIC.to_vec();
-    bytes.extend(format::header(worlds::COUNT));
+    bytes.extend(format::header(ids.len()));
     let mut ranges = [(); 4].map(|_| Vec::new());
-    for &seed in worlds::installed() {
+    for &seed in ids {
         let areas = page(seed, &mut bytes);
         for (values, n) in ranges.iter_mut().zip(areas) {
             values.push((n, seed));
@@ -158,7 +163,7 @@ pub fn build() {
         );
     }
     bytes.extend(blake3::hash(&bytes).as_bytes());
-    assert_eq!(bytes.len(), 48 + worlds::COUNT * format::ROW);
+    assert_eq!(bytes.len(), 48 + ids.len() * format::ROW);
     assert!(bytes.len() <= format::LIMIT);
-    std::fs::write(std::env::args().nth(1).unwrap(), bytes).unwrap();
+    bytes
 }

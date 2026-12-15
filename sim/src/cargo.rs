@@ -1,5 +1,5 @@
 //! A grip is an exclusive claim on a single moving body. Only the post-solve
-//! contact with the boat can end a voyage, after survival has run.
+//! contact with the home ship can end a voyage, after survival has run.
 use super::*;
 use harbor::{Grip, Handling};
 
@@ -15,6 +15,8 @@ impl Expedition {
             return carrying;
         }
         match v.handling(&self.map, i) {
+            Some(Handling::Unseal) => v.crossing.lid = 1,
+            Some(Handling::Opening) => (),
             Some(Handling::Lift | Handling::Reclaim) => {
                 v.cargo.grip = Grip::Player(i as u8);
                 v.found = true;
@@ -62,8 +64,7 @@ impl Expedition {
             }
             if matches!(grip, Grip::Stowing(_)) {
                 let seat = harbor::cradle(self.map.seed, v.tick);
-                return (harbor::aboard(a.pos, harbor::boat(self.map.seed, v.tick))
-                    && a.pos.dist(seat) < 1.78)
+                return (flagship::aboard(self.map.seed, a.pos) && a.pos.dist(seat) < 1.78)
                     .then_some((seat, harbor::DECK + harbor::LIP - 0.05));
             }
             let face = forward(a.yaw);
@@ -121,6 +122,7 @@ impl Expedition {
             self.bodies.secure();
             v.cargo.grip = Grip::Secured;
             v.cargo.item = self.bodies.cargo();
+            v.hold.bank(self.map.seed);
             v.won = true;
             for (pl, eligible) in v.players.iter_mut().zip(self.occupied) {
                 pl.trophy |= eligible;

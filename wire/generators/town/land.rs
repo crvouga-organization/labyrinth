@@ -112,7 +112,12 @@ impl Land {
         (HALF.x - d.x.abs()).min(HALF.z - d.z.abs())
     }
 
+    #[cfg(test)]
     pub fn survey(seed: u64, site: Site) -> Self {
+        Self::try_survey(seed, site).expect("no dry bank bearings")
+    }
+
+    pub(super) fn try_survey(seed: u64, site: Site) -> Option<Self> {
         let grid = Grid(site.origin);
         let cells = (0..CELLS).map(|i| grid.point(i));
         let natural: Vec<_> = cells
@@ -133,19 +138,19 @@ impl Land {
             grade: vec![],
             open: vec![],
         };
-        land.deck = land.crossing();
+        land.deck = land.crossing()?;
         land.approaches();
         land.plinth(mill(site).block, mill(site).door);
         for block in &civic(site, land.deck)[..2] {
             land.plinth(*block, block.center);
         }
         land.evaluate();
-        land
+        Some(land)
     }
 
     // From the surveyed crossing, find the shortest economical level span
     // with dry bearings on *both* sides. Price timber and abutment cut/fill.
-    fn crossing(&self) -> Block {
+    fn crossing(&self) -> Option<Block> {
         let s = self.site;
         let side = p(-s.across.z, s.across.x);
         let candidates = (6..=15).filter_map(|n| {
@@ -185,8 +190,7 @@ impl Land {
         });
         candidates
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .expect("no dry bank bearings")
-            .1
+            .map(|(_, deck)| deck)
     }
 
     // Leave a flush joint. Outwards, only cut or fill where the existing
@@ -253,6 +257,35 @@ impl Land {
         }
     }
 
+    // The public mill follows the wheel instead of bidding for a flat
+    // threshold. Its wall can fall between two survey vertices. Seat the
+    // masonry against the finished lane using the same triangle weights as
+    // the walking surface, without changing any ground outside the wall.
+    pub(super) fn threshold(&mut self, lot: Lot) {
+        let sill = lot.door - (lot.door - lot.block.center).unit();
+        let rise = self.level(sill) - self.level(lot.door);
+        if rise.abs() <= 0.26 {
+            return;
+        }
+        let weight = |i| {
+            let q = self.point(i);
+            if !lot.block.contains(q, 0.) || self.margin(q) <= 2. || self.river[i].is_some() {
+                return 0.;
+            }
+            ((1.25 - q.dist(sill)) / 0.75).clamp(0., 1.)
+        };
+        let support = self.grid.sample(sill, weight);
+        assert!(support > 0., "unsupported threshold at {sill:?}");
+        let lift = (rise.clamp(-0.20, 0.20) - rise) / support;
+        let stones: Vec<_> = self
+            .patch(sill, square(1.25))
+            .map(|i| (i, weight(i)))
+            .collect();
+        for (i, w) in stones {
+            self.height[i] += lift * w;
+        }
+    }
+
     fn evaluate(&mut self) {
         let obstacles = civic(self.site, self.deck);
         self.floor = (0..CELLS).map(|i| self.surface(self.point(i))).collect();
@@ -269,7 +302,7 @@ impl Land {
     }
 
     pub fn finish(&mut self, lots: &mut [Lot], wear: &[u8]) {
-        for lot in lots {
+        for lot in lots.iter_mut() {
             if lot.trade != Trade::Mill {
                 self.plinth(lot.block, lot.door);
             }
@@ -293,6 +326,9 @@ impl Land {
             // into a step. Both axis differences can change by this depth.
             let headroom = (GRADE - self.grade[i]).max(0.) * SPACING * 0.70;
             self.height[i] -= depth.min(headroom).min((self.height[i] - DRY).max(0.));
+        }
+        for &lot in lots.iter() {
+            self.threshold(lot);
         }
         self.evaluate();
     }

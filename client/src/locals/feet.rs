@@ -4,6 +4,7 @@
 //! actual velocity. A planted foot never follows an interpolated torso.
 //! https://runevision.com/thesis/ · https://theorangeduck.com/page/inverse-kinematics-foot-locking
 use super::*;
+use wire::lanes::Dwelling;
 
 /// Keep this ground contact fixed as pressure travels to the front of the boot.
 pub(super) const TOE: Vec3 = Vec3::new(0., -0.078, -0.161);
@@ -41,26 +42,76 @@ pub(super) struct Feet {
     pub rise: f32,
 }
 
-fn floor(seed: u64, at: Vec3) -> f32 {
-    wire::port::floor(seed, p(at.x, -at.z))
+/// Only the owner's narrow walk crosses the sill. Sampling an unbounded
+/// half-plane here would put passing pedestrians on a neighbouring floor.
+fn private_floor(seed: u64, home: &Dwelling, q: P) -> f32 {
+    let side = home.across(q).abs();
+    let depth = home.depth(q);
+    if depth < -Dwelling::TREAD
+        || (depth < Dwelling::INNER_EDGE && side > Dwelling::HALF_OPENING)
+        || (depth >= Dwelling::INNER_EDGE && !home.at_home(q))
+    {
+        return port::floor(seed, q);
+    }
+    let floor = home.height(seed, q);
+    if (depth - home.depth(home.bed)).abs() <= 0.5 * Dwelling::BED_WIDTH
+        && side <= 0.5 * Dwelling::BED_LENGTH
+    {
+        // The owner walks down the centre of the rug before turning in.
+        floor + Dwelling::BED_TOP
+    } else {
+        floor
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn both_directions_support_the_rotated_sole_across_a_private_sill() {
+    let mut sloped = 0;
+    for &seed in worlds::installed() {
+        for i in 0..RESIDENTS {
+            let h = lanes::dwelling(seed, i);
+            let floor = |q: Vec3| private_floor(seed, &h, p(q.x, -q.z));
+            let jamb = h.door + p(h.outward.z, -h.outward.x) * (Dwelling::HALF_OPENING + 0.09);
+            assert_eq!(private_floor(seed, &h, jamb), port::floor(seed, jamb));
+            for sign in SIDES {
+                let facing = Quat::from_rotation_y(-(h.outward * sign).yaw());
+                for depth in [-0.39, -Dwelling::TREAD, 0., Dwelling::INNER_EDGE, 0.52] {
+                    let q = h.door - h.outward * depth;
+                    assert_eq!(private_floor(seed, &h, q), h.height(seed, q));
+                    let boot = sole(floor, at(q, 0.), facing, 1.);
+                    sloped += usize::from((boot.rotation * Y).dot(Y) < 0.998);
+                    let gap = [TOE, INSTEP, HEEL]
+                        .into_iter()
+                        .map(|v| {
+                            let contact = boot.transform_point(v);
+                            contact.y - floor(contact)
+                        })
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(gap.abs() < 0.001, "{seed} {i} {depth} {gap}");
+                }
+            }
+        }
+    }
+    assert!(sloped > 0);
 }
 
 /// Solve the height at the *rotated* toe, heel and instep. A boot can
 /// straddle the edge of a step, where a single plane is insufficient.
-fn clearance(seed: u64, at: Vec3, rotation: Quat, scale: f32) -> f32 {
+fn clearance(floor: impl Fn(Vec3) -> f32, at: Vec3, rotation: Quat, scale: f32) -> f32 {
     [TOE, INSTEP, HEEL]
         .into_iter()
         .map(|foot| {
             let offset = rotation * foot * scale;
-            floor(seed, at + offset) - offset.y
+            floor(at + offset) - offset.y
         })
         .fold(f32::NEG_INFINITY, f32::max)
 }
 
-fn sole(seed: u64, mut at: Vec3, heading: Quat, scale: f32) -> Transform {
+fn sole(floor: impl Fn(Vec3) -> f32, mut at: Vec3, heading: Quat, scale: f32) -> Transform {
     let axis = heading * Vec3::NEG_Z;
     let side = heading * X;
-    let h = |dx: f32, dz: f32| floor(seed, at + scale * (side * dx + axis * dz));
+    let h = |dx: f32, dz: f32| floor(at + scale * (side * dx + axis * dz));
     // Average the slope over one boot and keep both the toe and heel
     // clear when a paving lip crosses a single terrain triangle.
     let heel = h(0., -HEEL.z);
@@ -69,12 +120,33 @@ fn sole(seed: u64, mut at: Vec3, heading: Quat, scale: f32) -> Transform {
     let dx = (h(0.065, 0.) - h(-0.065, 0.)) / (0.13 * scale);
     let up = v(-dx.clamp(-0.6, 0.6), 1., dz.clamp(-0.68, 0.68)).normalize();
     let rotation = heading * Quat::from_rotation_arc(Y, up);
-    at.y = clearance(seed, at, rotation, scale);
+    at.y = clearance(floor, at, rotation, scale);
     Transform::from_translation(at).with_rotation(rotation)
 }
 
 impl Feet {
-    pub fn advance(&mut self, frame: &Frame, hip_width: f32, seed: u64) -> [Transform; 2] {
+    pub fn advance(
+        &mut self,
+        frame: &Frame,
+        hip_width: f32,
+        seed: u64,
+        home: Option<&Dwelling>,
+    ) -> [Transform; 2] {
+        if let Some(home) = home {
+            self.advance_on(frame, hip_width, |q| {
+                private_floor(seed, home, p(q.x, -q.z))
+            })
+        } else {
+            self.advance_on(frame, hip_width, |q| port::floor(seed, p(q.x, -q.z)))
+        }
+    }
+
+    fn advance_on(
+        &mut self,
+        frame: &Frame,
+        hip_width: f32,
+        floor: impl Fn(Vec3) -> f32 + Copy,
+    ) -> [Transform; 2] {
         let Frame {
             root,
             velocity,
@@ -96,7 +168,7 @@ impl Feet {
                 * Quat::from_rotation_y((turn * lead).clamp(-0.36, 0.36) - SIDES[i] * 0.066)
         };
         if reset {
-            self.world = std::array::from_fn(|i| sole(seed, target(i), heading(i, 0.), scale));
+            self.world = std::array::from_fn(|i| sole(floor, target(i), heading(i, 0.), scale));
             self.rolled = self.world;
             self.swing = None;
             self.cadence = 0.354;
@@ -141,7 +213,7 @@ impl Feet {
             if let Some(f) = flight
                 && f.foot != foot
             {
-                let landing = sole(seed, f.landing, heading(f.foot, 0.), scale);
+                let landing = sole(floor, f.landing, heading(f.foot, 0.), scale);
                 let support = self.world[foot].translation;
                 let trail = (support - target(foot)).with_y(0.).length();
                 if trail < 0.375 * scale
@@ -207,7 +279,7 @@ impl Feet {
             aim += travel.clamp_length_max(scale * (0.285 + 0.43 * (1. - t)));
             // A long reach across a sudden drop would put the next boot
             // below the leg's reach. Take a shorter downhill step.
-            let drop = (root.translation.y - floor(seed, aim)) / scale;
+            let drop = (root.translation.y - floor(aim)) / scale;
             aim = aim.lerp(root.translation, ((drop - 0.053) / 0.15).clamp(0., 0.91));
             // Freeze the goal for the last few centimetres. A moving target
             // at touchdown can look exactly like a sliding planted foot.
@@ -219,7 +291,7 @@ impl Feet {
             }
             let u = t * t * (3. - 2. * t);
             let from = f.start.translation;
-            let plant = sole(seed, f.landing, heading(i, lead), scale);
+            let plant = sole(floor, f.landing, heading(i, lead), scale);
             let ahead = (plant.translation.y - self.world[1 - i].translation.y) / scale;
             rise = ahead.clamp(-0.18, 0.18) * arc;
             let q = from.lerp(plant.translation, u);
@@ -229,7 +301,7 @@ impl Feet {
             let rotation = f.start.rotation.slerp(plant.rotation, u) * Quat::from_rotation_x(pitch);
             // The rolling heel already lifts the ankle. Add only the missing
             // clearance at the lowest point, including the approach to a lip.
-            let low = clearance(seed, q, rotation, scale);
+            let low = clearance(floor, q, rotation, scale);
             let y =
                 q.y.max(low + lift)
                     .max(descend(self.world[i].translation.y));
@@ -259,7 +331,7 @@ impl Feet {
                 let a = inv * (w.translation - root.translation) / scale;
                 let u = ((a.z - 0.11 + (-TOE.y - a.y) * 0.9) / 0.38).clamp(0., 1.);
                 let toe = w.translation + w.rotation * (TOE * scale);
-                if u > 0. && toe.y - floor(seed, toe) > 0.012 {
+                if u > 0. && toe.y - floor(toe) > 0.012 {
                     // There is no purchase for a toe overhanging a ledge.
                     return w;
                 }

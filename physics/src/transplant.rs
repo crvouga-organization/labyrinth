@@ -223,6 +223,16 @@ impl<'a> Sites<'a> {
         if !self.island {
             return (self.yard_shift)(at);
         }
+        // A supported position on the home ship follows its own fitting,
+        // even when the launch was on the other side of the channel.
+        if self.old.has_coffer() {
+            let saved = self.old.saved_socket();
+            let offset = at - (saved - wire::flagship::SOCKET);
+            if offset.z.abs() <= wire::flagship::HALF.z && offset.x.abs() <= wire::flagship::HALF.x
+            {
+                return wire::flagship::cradle(self.map.seed) - saved;
+            }
+        }
         let old = self.old.deck_origin();
         if harbor::aboard(at, old) {
             return self.world.deck_origin() - old;

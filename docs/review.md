@@ -99,7 +99,11 @@ the checkpoint at 250 seconds. The new client has fresh camera settling,
 a new audio engine and a separate recording clock. Keep the overlap for
 comparison. Label any splice and report the two sets of timings separately.
 
-Use consecutive installed IDs and the worst measured island. Review the market,
+Run a fresh player seed through [creation](content.md#world-by-seed).
+Report the ID before looking at the land, cold and cached times, any rejected
+sites, the guest’s restored state and the loaded return. Confirm an independent
+repeat, a different number and damage handling. Use consecutive installed
+IDs and the worst measured island. Review the market,
 bridge, open field, crest, first turn, scale and return. Compare lit
 and unlit scenes. Document the weakest moment, the underlying change and the
 new capture. Record gaps explicitly, especially Mac hardware and real voice.

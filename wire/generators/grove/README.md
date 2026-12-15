@@ -2,8 +2,8 @@
 
 The grove compiler owns the surviving stems and the pattern of growth on
 each one. The input is the selected island's actual collision ground, runoff
-survey, land use and standing stone. Use the matching compiled basin, haven
-and valley. Rebuild the grove after changing any of them. A changed valley
+survey, land use and standing stone. Use the matching compiled basin, haven,
+millrace and valley. Rebuild the grove after changing any of them. A changed valley
 moves the exclusion zones and casts a different shadow across the ground.
 
 Run the workshop from the repository root. The scratch output leaves
@@ -53,6 +53,40 @@ woodland edge at walking height. Check both sides of each tile seam.
   sway from the wind shader. All trunks, including mature oaks, must fit
   the compiled clearances. No root gets a guaranteed location.
 
+The [passage search](passage.rs) prices trunk conflicts before travel
+distance to the woodland, pasture, field and pond. A clear detour preserves
+the entire stand. When every connection crosses a trunk, repeat competition
+on the same microsites while protecting the passage. This keeps younger
+trees dependent on a surviving parent. Later [succession](../../../client/generators/regrowth/README.md)
+treats the accepted trunks as solid. A missing route on bare ground remains
+a survey failure.
+
+The first part of each connection follows the town's half-metre surface
+from its public exit. Continue on the two-metre island survey only where
+both grids meet at a reachable border vertex. Keep the same 0.5 m/m
+grade limit on both grids and keep a half-metre body clear of stems
+between samples. A bridge or pier can carry the walk above water.
+The destination at the pond is a dry vertex beside flooded ground.
+Where the growth centre is inaccessible, a forest or pasture visit must
+reach connected ground above 80 percent cover spanning at least one
+32 m tile in area. This is a grid survey. Check the trip in physics too.
+
+The first 64 microsite tags per tile describe established growth. Where
+the inner woodland lacks enough stems, tags 65–128 supply a later cohort
+of four- and five-year seedlings in the interior only. They compete for
+the remaining sunlight and space under the same dispersal and clearance
+rules. Their arrival leaves every established root in place. Measure
+density again after recruitment and reject an insufficient stand.
+
+The former 32-page study expected more than one tree in four to be
+younger than 44 years. The larger survey includes dense mature woodland.
+For example, island 0 has 38 recruits among 515 stems. Replay establishment
+in age order and require the same height and species for each tree.
+At each young root, repeat the test without a seed-bearing parent,
+leaving the neighbours' heights and shade intact. Separately remove the
+light at that root. Either change must prevent recruitment. Require young
+trees on each surveyed island and report the actual count.
+
 The compiler rejects more than 42 trunks per tile. The inner forest
 requires the largest of three lower bounds. Keep at least 350 stems,
 one per 125 dry square metres and one per 60 productive square metres,
@@ -60,6 +94,31 @@ rounding up. Each two-metre sample contributes its area times the site's
 survival weight to productive area. Across 38 installed worlds the reader
 counts 31,187 trunks. The smallest stand totals 487 on island 12 and the
 largest totals 1,194 on island 2. The busiest tile has 27 trunks.
+
+## Humid woodland
+
+The climate study preserves the entire grove bank, including all
+positions, heights, microsites, trunk radii, species, branch records and
+clearances. It moves no ground, road or wall. The [biome census](../biome/README.md)
+supplies the regional climate. At mesh creation, humid conditions and the
+woodland share lift the broadleaf shelves and deepen the shade. Pines keep
+their original form. The 64 distant templates at each detail level share
+the island's climate and are discarded on a world change.
+
+Close foliage also uses rooting potential at the recorded position,
+available water, incident light and the surviving buds. Folded leaves
+replace terminal clusters. A mature, living fork can carry a rosette and
+a trailing shoot attached to its actual branch chord. Length is constrained
+by the ground below the attachment, reserving 2.65 m before the leaf tip
+and wind. This is a vertical estimate at the anchor. Hanging foliage has
+no additional collider. The existing wind and leaf materials handle motion.
+
+The standalone mesh check above compares cool and humid versions of all
+64 forms at all four detail levels. It checks identical trunk vertices,
+unchanged pines, swept radius, finite geometry and no increase in triangles.
+The original budgets remain 36, 280, 1,768 and 6,500 triangles. This is a
+geometry check. Review visibility on sloping ground, detail transitions
+in motion and sustained frame time on the target laptop separately.
 
 ## MILLg002
 

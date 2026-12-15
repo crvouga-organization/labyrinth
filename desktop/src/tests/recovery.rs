@@ -92,7 +92,7 @@ printf ready > "$LAB_READY_FILE"
     )?;
     let live = store.refresh(&second)?;
     let invite = Destination::parse("test")?;
-    assert!(driver::launch(&mut store, &second, Some(&live), &invite, &|_| {}).is_err());
+    assert!(driver::launch(&mut store, &second, Some(&live), &invite, &|_| true).is_err());
     assert_eq!(store.failed_trial(), Some(2));
     assert_eq!(store.active(), Some(old));
     store.prune()?;

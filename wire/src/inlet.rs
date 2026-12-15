@@ -1,6 +1,6 @@
 //! Pre-settlement island, seafloor, water and habitats. The selected
 //! addresses and compass are metadata. Humans have moved no terrain here.
-use crate::{P, harbor::SEA, p, valley::PAGES};
+use crate::{P, harbor::SEA, p, worlds};
 use std::sync::OnceLock;
 
 pub mod format;
@@ -14,26 +14,27 @@ pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/inlet.p
 fn page(seed: u64) -> Page<'static> {
     static BANK: OnceLock<Vec<Page<'static>>> = OnceLock::new();
     let pages = BANK.get_or_init(|| {
-        let data = crate::content::read("inlet", BUNDLED, FORMAT, PAGE * PAGES + 40)
+        let ids = worlds::installed();
+        let body = crate::content::resident("inlet", BUNDLED, FORMAT, PAGE * ids.len() + 40)
             .unwrap_or_else(|e| panic!("{e}"));
-        let body = &BUNDLED[8..BUNDLED.len() - 32];
-        assert!(
-            data.len() == PAGES * PAGE && data.as_ref() == body,
-            "Incompatible inlet survey. Select the release for this server."
+        assert_eq!(
+            body.len(),
+            ids.len() * PAGE,
+            "incompatible inlet survey size"
         );
         body.chunks_exact(PAGE)
-            .enumerate()
-            .map(|(slot, bytes)| {
+            .zip(ids)
+            .map(|(bytes, &id)| {
                 assert_eq!(
                     u64::from_le_bytes(bytes[..8].try_into().unwrap()),
-                    crate::worlds::id(slot),
+                    id,
                     "inlet catalogue mismatch"
                 );
                 Page(bytes)
             })
             .collect()
     });
-    pages[crate::worlds::slot(seed)]
+    pages[worlds::slot(seed)]
 }
 
 pub fn frame(seed: u64) -> Frame {

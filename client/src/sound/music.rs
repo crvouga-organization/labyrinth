@@ -12,6 +12,7 @@ use players::{
     Part::{self, *},
     Room,
 };
+use wire::biome::People;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Place {
@@ -40,6 +41,9 @@ impl Place {
 #[derive(Default)]
 pub(super) struct Score {
     place: Place,
+    people: Option<People>,
+    abandoned: bool,
+    rain: f32,
     shadow: f32,
     entered: bool,
     opened: bool,
@@ -103,6 +107,12 @@ const HOMECOMING: Phrase = &[
 ];
 
 impl Score {
+    pub(super) fn settlement(&mut self, people: People, abandoned: bool, rain: f32) {
+        self.people = Some(people);
+        self.abandoned = abandoned;
+        self.rain = rain;
+    }
+
     pub fn follow(&mut self, here: Surroundings, v: &View, prev: &View, first: bool) {
         let next = self.place.follow(here);
         self.shadow = (1. - here.wall / 112.).clamp(0., 1.);
@@ -160,8 +170,10 @@ impl Score {
     // A reply gets an immediate, smooth dip in the accompaniment. Hold
     // the loudest local sound until the next bar to inform its voicing.
     pub(super) fn listen(&mut self, foreground: f32) {
-        if self.place == Place::Village {
+        if self.place != Place::Forest {
             self.target *= 1. - 0.46 * foreground;
+        }
+        if self.place == Place::Village {
             self.foreground = self.foreground.max(foreground);
         }
     }
@@ -275,12 +287,31 @@ impl Score {
             volume *= 0.72;
         }
 
+        // The local instrument makers keep the same tune and pulse. A
+        // hollow wood flute, cane reed or open horn carries the first call.
+        // In rain, leave the brighter attacks shorter and further back.
+        let (call, answer, pluck, evening) = match self.people.unwrap_or(People::Linden) {
+            People::Linden => (Flute, Bow, Harp, Reed),
+            People::Nacre => (Reed, Flute, Harp, Bow),
+            People::Flint => (Horn, Bow, Celesta, Horn),
+        };
+        let bright = volume * (1. - 0.38 * self.rain);
+        if self.abandoned {
+            // All that remains in empty streets is the bass and an
+            // occasional fragment in the old workshop's timbre.
+            if step == 0 {
+                self.note(Bow, bass, unit * 9., 0.034 * volume, 0.25);
+            } else if step == 6 && index.is_multiple_of(2) {
+                self.note(pluck, mid, unit * 4., 0.029 * bright, -0.36);
+            }
+            return;
+        }
         let lead = if self.night {
-            Reed
+            evening
         } else if (home || (4..8).contains(&index)) ^ reprise {
-            Bow
+            answer
         } else {
-            Flute
+            call
         };
         for &(at, beats, pitch) in melody {
             if at as usize == step && self.space < 0.95 {
@@ -298,7 +329,13 @@ impl Score {
                     pitch
                 };
                 let breath = 1. - self.space;
-                self.note(lead, key, length, 0.079 * accent * volume * breath, -0.13);
+                self.note(
+                    lead,
+                    key,
+                    length * (1. - 0.16 * self.rain),
+                    0.079 * accent * volume * breath,
+                    -0.13,
+                );
             }
         }
 
@@ -307,13 +344,13 @@ impl Score {
             self.note(Bow, bass, unit * 10.7, 0.049 * bed, 0.25);
             self.note(Bow, mid, unit * 9.1, 0.029 * bed, -0.52);
             if !self.night {
-                self.note(Harp, bass + 12, unit * 5., 0.055 * volume, -0.36);
+                self.note(pluck, bass + 12, unit * 5., 0.055 * bright, -0.36);
             }
         }
         if self.night {
             if step == 4 || (step == 9 && index.is_multiple_of(2)) {
                 let key = if step == 4 { top + 12 } else { mid + 12 };
-                self.note(Celesta, key, unit * 5., 0.044 * volume, 0.5);
+                self.note(Celesta, key, unit * 5., 0.044 * bright, 0.5);
             }
         } else {
             let pattern = if home || reprise {
@@ -326,13 +363,13 @@ impl Score {
                 && (self.space < 0.65 || step.is_multiple_of(6))
             {
                 let level = if step == 6 { 0.058 } else { 0.043 };
-                self.note(Harp, pattern[step / 2], unit * 4., level * volume, 0.48);
+                self.note(pluck, pattern[step / 2], unit * 4., level * bright, 0.48);
             }
             if step == 6 {
-                self.note(Harp, low - 12, unit * 3., 0.052 * volume, -0.44);
+                self.note(pluck, low - 12, unit * 3., 0.052 * bright, -0.44);
             }
             // An inner voice moves against the tune. On the way home the
-            // line passes to the flute, now above the fiddle.
+            // line returns to the first player, now above the response.
             let reply = match (index % 4, step) {
                 (0, 6) => Some((mid, 5.)),
                 (1, 0) => Some((top, 4.)),
@@ -343,7 +380,7 @@ impl Score {
                 _ => None,
             };
             if let Some((key, duration)) = reply {
-                let (part, key) = if home { (Flute, key + 12) } else { (Horn, key) };
+                let (part, key) = if home { (call, key + 12) } else { (Horn, key) };
                 self.note(
                     part,
                     key,

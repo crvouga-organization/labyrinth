@@ -1,5 +1,5 @@
 [workspace]
-members = ["wire", "domain", "physics", "sim", "server", "client", "tools", "scenario", "net", "client/generators/houses", "client/geometry"]
+members = ["wire", "domain", "physics", "sim", "server", "client", "tools", "scenario", "net", "client/generators/houses", "client/geometry", "cartography"]
 default-members = ["wire", "domain", "physics", "sim", "server", "client", "tools", "scenario", "net"]
 resolver = "2"
 

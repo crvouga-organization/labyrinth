@@ -2,8 +2,9 @@
 
 **Sail to the island. Find the Tideglass. Bring it home.**
 
-One to four treasure hunters sail into a fishing port. Look at the empty
-cradle on deck before heading ashore. Beyond the last gardens, the freight
+One to four treasure hunters arrive aboard their home ship. Find the empty
+cradle beside the crew’s old trophies. Take the smaller boat ashore and
+look for supplies in the port or from a trader. Beyond the last gardens, the freight
 track crosses open country toward a labyrinth in the hills. Its outer gate
 closes at night. Listen for the bell and look for the lighthouse on the way
 home.
@@ -20,6 +21,23 @@ access. See [online play](net/README.md) and [desktop delivery](docs/deployment.
 for the installed channel and compatibility checks. Local play from a
 checkout needs no account or installed game.
 
+## Choose an island
+
+In the desktop launcher, choose **World by seed**, type a number from
+`0` through `18446744073709551615` and choose **Create world**.
+The game surveys that seed on your machine. Enter it again to pick up
+where you left off. **Continue solo** keeps its own save.
+
+For multiplayer, enter an optional **Island seed** while creating a room.
+Send the room invitation to friends. Everyone uses the host's chart and
+progress. Starting a second room from the same number makes a separate save.
+The seed alone cannot be used to join a private game.
+
+This version prepares two islands per custom voyage, the chosen number
+and its successor, wrapping the largest number to zero. Sailing on cycles
+between the two. The default expeditions still have 38 bundled islands.
+See [how worlds are generated and saved](docs/content.md).
+
 ## Play the selected checkout
 
 Click **Play Labyrinth** in the T3 project scripts, or run `python3 tools/play.py`.
@@ -34,7 +52,7 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | Control | Use |
 |---|---|
 | Mouse, WASD | Look and walk |
-| E | Pick up, grip, work the latch, rescue, pass or stow the Tideglass |
+| E | Use the boat, trade, open the chest, pick up, work a mechanism, rescue, pass or stow |
 | 1 to 4, Q | Choose a slot or set down what you carry |
 | F | Call out within earshot of workers or animals |
 | R | Recover a lost barrel near its original spot |
@@ -48,14 +66,16 @@ stay open in the saved expedition. The inner sluice guards one Tideglass.
 Lifting it takes both hands. Look at a nearby friend to pass it, or put
 it down to free your hands. A dropped treasure stays in the world and
 someone nearby may take an interest. Hold the way open or work the latch
-from beyond the gate. Secure the treasure in the cradle aboard your boat
-to finish. Everyone who took part earns the trophy, including fallen crew.
+from beyond the gate. Take the landing boat back, then secure the treasure
+in the home ship’s cradle to finish. Everyone who took part earns the trophy, including fallen crew.
 
 ### Iterating
 
-This checkout carries **38 compiled islands**. The [world list](wire/generators/worlds/recipe.json)
-includes 0 through 33 and four larger IDs. Seeds use all 64 bits. An ID outside
-that list needs an offline build before it can be played.
+The [bundled list](wire/generators/worlds/recipe.json) includes 0 through 33
+and four larger IDs. It remains available for older saves and quick iteration.
+
+- `python3 tools/play.py --world 15772978588354686205` surveys a custom seed
+  and keeps the chart, ticket and checkpoint under `.local/islands/SEED/`.
 
 - `python3 tools/play.py 32` uses a different save and layout. The OS picks
   the port. A lease prevents two hosts writing the same checkout's save.

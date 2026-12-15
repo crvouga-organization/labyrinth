@@ -3,10 +3,6 @@ use crate::paint::Paint;
 use bincode::Options;
 use lab_paint::tide;
 
-pub fn read() -> Result<[Paint; 7], String> {
-    for_seed(0)
-}
-
 pub fn for_seed(seed: u64) -> Result<[Paint; 7], String> {
     let data = wire::content::read(
         "harbor",

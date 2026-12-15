@@ -2,7 +2,7 @@
 use crate::{
     channel::{Release, Source},
     install::{Install, UpdateCheck},
-    session::{Destination, Game},
+    session::{Chart, Destination, Game},
 };
 use anyhow::{Context, Result, bail};
 use std::{
@@ -19,6 +19,7 @@ pub enum Action {
 }
 pub enum Event {
     Working(String),
+    Islands(Vec<u64>),
     Ready {
         status: String,
         online: bool,
@@ -64,7 +65,7 @@ pub fn launch(
     source: &impl Source,
     live: Option<&Release>,
     destination: &Destination,
-    progress: &impl Fn(Event),
+    progress: &impl Fn(Event) -> bool,
 ) -> Result<Option<Game>> {
     let online = if destination.online() {
         Some(live.context("Connect to the update service before joining a hosted room.")?)
@@ -72,8 +73,8 @@ pub fn launch(
         None
     };
     for attempt in 0..2 {
-        let slot = match install.begin(source, online) {
-            Ok(slot) => slot,
+        let release = match install.select(source, online) {
+            Ok(release) => release,
             Err(e) if attempt == 0 && install.active().is_some() && install.staged().is_some() => {
                 install.discard()?;
                 eprintln!("Cannot activate staged build ({e:#})");
@@ -94,8 +95,26 @@ pub fn launch(
             }
             Err(e) => return Err(e),
         };
-        progress(Event::Working(format!("Starting build {}…", slot.build)));
+        let chart = if let Destination::Island(seed) = *destination {
+            if !progress(Event::Working("Preparing the island survey…".into())) {
+                return Ok(None);
+            }
+            Some(Chart::prepare(install, release.id, seed, |stage| {
+                progress(Event::Working(stage));
+            })?)
+        } else {
+            None
+        };
+        // Closing the title during a survey can finish a reusable chart,
+        // but must never open the game or leave an update on trial.
+        if !progress(Event::Working(format!("Starting build {}…", release.id))) {
+            return Ok(None);
+        }
+        let slot = install.begin_release(&release)?;
         let result = (|| -> Result<Boot> {
+            if let Some(chart) = &chart {
+                chart.bind(install, slot)?;
+            }
             let mut game = Game::start(install, slot, destination)?;
             match game.wait_for_picture(install)? {
                 None => Ok(Boot::Game(game)),
@@ -121,6 +140,12 @@ pub fn launch(
             Ok(Boot::JoinRejected) => {
                 install.retry()?;
                 bail!("Could not join. Check your invitation, connection and available seats.");
+            }
+            Err(error) if chart.is_some() => {
+                // A particular saved expedition can be incompatible with a
+                // build. Keep the build eligible for ordinary and other seeds.
+                install.retry()?;
+                bail!("Could not open this island. {error:#} Try another seed or Continue solo.");
             }
             Err(error) => {
                 let fallback = install.testing() && install.active().is_some();
@@ -199,6 +224,7 @@ pub fn run(
     let progress = |e| {
         let _ = events.send(e);
     };
+    progress(Event::Islands(install.islands().unwrap_or_default()));
     let mut live = refresh(&mut install, &source, UpdateCheck::Foreground, &progress);
     loop {
         let destination = match commands.recv_timeout(CHECK_INTERVAL) {
@@ -235,7 +261,7 @@ pub fn run(
             &source,
             live.as_ref(),
             &destination,
-            &progress,
+            &|event| events.send(event).is_ok(),
         ) {
             Ok(Some(child)) => child,
             Ok(None) => {

@@ -74,8 +74,8 @@ fn channel(ears: &Ears) -> Stereo {
 impl Inlet {
     pub fn observe(&mut self, ears: &Ears, v: &View, old: &View) {
         let seed = ears.map.seed;
-        let origin = harbor::boat(seed, v.tick);
-        let last = harbor::boat(seed, old.tick);
+        let origin = v.crossing.boat(seed);
+        let last = old.crossing.boat(seed);
         let dt = v.tick.saturating_sub(old.tick);
         let speed = origin.dist(last) * HZ as f32 / dt.max(1) as f32;
         self.speed = speed.min(7.);
@@ -87,8 +87,15 @@ impl Inlet {
             pan.target = ears.at(pile, 17.);
         }
         if dt > 0 && dt <= HZ as u64 {
-            if old.tick < harbor::ARRIVAL && v.tick >= harbor::ARRIVAL {
-                self.wood_at = origin + p(0., harbor::HALF.z);
+            if old.crossing.moving() && !v.crossing.moving() {
+                let end = if v.crossing.ship() { -1. } else { 1. };
+                self.wood_at = origin + p(0., end * harbor::HALF.z);
+                self.wood.strike();
+            }
+            if (old.crossing.lid == 0 && v.crossing.lid > 0)
+                || (v.crossing.open() && !old.crossing.open())
+            {
+                self.wood_at = ears.map.prize;
                 self.wood.strike();
             }
             // A navigation bell rings for everyone, even when the road is empty.

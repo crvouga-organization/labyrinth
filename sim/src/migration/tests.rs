@@ -27,8 +27,11 @@ fn use_at(game: &mut Expedition, i: usize, target: P) {
 #[test]
 fn v9_first_town_keeps_its_work_and_replays_with_the_new_mechanisms() {
     let mut game = Expedition::new(27);
+    game.village = domain::village::Village::on_street(27);
     let prize = game.map.prize;
     place(&mut game, 0, prize - p(0., 1.1));
+    use_at(&mut game, 0, prize);
+    advance(&mut game, u32::from(voyage::OPEN));
     use_at(&mut game, 0, prize);
     advance(&mut game, 5 * HZ);
     game.version = 9;
@@ -76,9 +79,10 @@ fn v9_an_old_position_at_a_new_hinge_keeps_the_passage_closed() {
 fn v8_keeps_a_disconnected_passenger_on_the_arriving_boat() {
     let mut game = Expedition::new(22);
     for i in 0..MAX {
-        game.join(i);
+        place(&mut game, i, harbor::seat(22, i, 0));
     }
-    advance(&mut game, 2 * HZ);
+    use_at(&mut game, 0, harbor::berth(22));
+    advance(&mut game, 2 * HZ - 1);
     game.leave(1);
     advance(&mut game, HZ);
     game.version = 8;
@@ -158,6 +162,8 @@ fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
     let latch = game.map.latch;
     place(&mut game, 0, prize - p(0., 1.1));
     place(&mut game, 1, latch);
+    use_at(&mut game, 0, prize);
+    advance(&mut game, u32::from(voyage::OPEN));
     use_at(&mut game, 0, prize);
     advance(&mut game, HZ);
     use_at(&mut game, 1, latch);
@@ -272,10 +278,10 @@ fn holding_over_the_cradle() -> Expedition {
     game.join(1);
     game.leave(1);
     advance(&mut game, 10 * HZ);
-    let edge = harbor::berth(29) + p(2.65, 2.07);
-    let seat = harbor::cradle(game.map.seed, game.view.tick);
+    let seat = flagship::cradle(game.map.seed);
+    let edge = seat + p(-0.18, 1.16);
     game.bodies.recover_cargo(edge);
-    place(&mut game, 0, harbor::berth(29) + p(1.44, 2.07));
+    place(&mut game, 0, seat + p(-1.03, 0.83));
     advance(&mut game, 4 * HZ);
     use_at(&mut game, 0, edge);
     assert_eq!(game.view.cargo.grip, harbor::Grip::Player(0));
@@ -318,7 +324,7 @@ fn moving_the_harbour_preserves_the_load_in_hands_and_during_lowering() {
         assert!(restored.map.refuge.dist(old) > 20.);
         let player = restored.view.players[0].body.pos;
         let item = restored.view.cargo.item.pos;
-        assert!(harbor::aboard(player, harbor::boat(0, restored.view.tick)));
+        assert!(flagship::aboard(0, player));
         assert!((item - player).dist(offset) < 0.01);
         assert_eq!(restored.view.cargo.grip, game.view.cargo.grip);
         assert!(!restored.view.won);
