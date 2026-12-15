@@ -1,4 +1,11 @@
 use super::*;
+
+// Survival runs after physics has already populated this tick's view.
+fn place_actor(bodies: &mut World, id: usize, actor: &mut Actor, enabled: bool) {
+    bodies.place(id, actor.pos, enabled);
+    *actor = bodies.read(id, actor.yaw);
+}
+
 fn seek(b: &mut World, id: usize, a: &mut Actor, target: P, speed: f32) {
     let d = target - a.pos;
     if d.len() > 0.16 {
@@ -74,10 +81,29 @@ impl Expedition {
     }
     pub(super) fn survival(&mut self) {
         let v = &mut self.view;
+        // Only a trapped capsule has its centre under the low gate and its
+        // feet driven 30 cm through the slab. Glancing contacts are safe.
+        for (id, actor) in [(GRAZER, &mut v.goat), (STALKER, &mut v.hunter)] {
+            if actor.alive
+                && v.gate < 0.4
+                && actor.pos.x.abs() < 1.8
+                && (actor.pos.z - GATE).abs() < 0.19
+                && actor.y < height(GATE) - 0.3
+            {
+                place_actor(&mut self.bodies, id, actor, false);
+            }
+        }
+        if !v.goat.alive {
+            v.feeding = false;
+            v.scared = false;
+            self.fear = 0;
+        }
         let mut awake = 0;
         let mut sleeping = 0;
+        let mut offline_survivor = false;
         for (i, pl) in v.players.iter_mut().enumerate() {
             if !pl.online {
+                offline_survivor |= self.occupied[i] && pl.life != Life::Dead;
                 continue;
             }
             if pl.life == Life::Awake
@@ -92,7 +118,7 @@ impl Expedition {
                 self.bleed[i] = self.bleed[i].saturating_sub(1);
                 if self.bleed[i] == 0 {
                     pl.life = Life::Dead;
-                    self.bodies.place(i, pl.body.pos, false)
+                    place_actor(&mut self.bodies, i, &mut pl.body, false)
                 }
             }
             match pl.life {
@@ -101,19 +127,22 @@ impl Expedition {
                 _ => {}
             }
         }
-        if awake + sleeping == 0 {
+        if awake + sleeping == 0 && !offline_survivor {
             v.wipe = true;
             return;
         }
-        if v.clock == 0 || awake == 0 {
+        if v.clock == 0 || (awake == 0 && sleeping > 0) {
             v.clock = 0;
             for (i, pl) in v.players.iter_mut().enumerate() {
                 if pl.life == Life::Dead {
                     pl.body.pos = p(i as f32 * 0.8, 0.);
-                    self.bodies.place(i, pl.body.pos, pl.online)
+                    place_actor(&mut self.bodies, i, &mut pl.body, pl.online)
                 }
                 pl.life = Life::Awake;
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
