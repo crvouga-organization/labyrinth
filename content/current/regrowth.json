@@ -1,8 +1,8 @@
 {
-  "bytes": 1540592,
+  "bytes": 1499792,
   "domain": "regrowth",
   "format": "MILLk001",
-  "inputs": "a94a16afba0176d78dc57da471b547902dd7076ac0f6fbf929f23cd8f16d85fc",
-  "sha256": "91cb1713a3719e861edd7facb5f27371b2ab71aaa781e646bb644fbfbd3168c1",
+  "inputs": "344ed9ce403e7af9383daaa698ba5a8cae2591d9a101856d74dd0647ca53dfd3",
+  "sha256": "054fc6fa656b75371ddba9cb2ce94beec7144ef7c1089f78b62e86d2b996e85f",
   "version": 1
 }

@@ -9,10 +9,9 @@ use lab_paint::{Dice, Paint, Vec3, X, Y, Z, tint, v};
 use wire::{
     port::{
         self,
-        current::{Drive, drive},
+        current::{Drive, drive, installed},
     },
     terrain::{format, town},
-    valley::PAGES,
 };
 
 const OAK: u32 = 0x995735;
@@ -73,9 +72,10 @@ fn validate(seed: u64, d: Drive) {
 }
 
 pub fn bake() -> Vec<u8> {
-    let mut data = vec![0; stock::TABLE];
-    let d = drive(0);
-    let shaft = port::shaft(0);
+    let mut data = vec![0; stock::table()];
+    let worlds = installed();
+    let d = drive(worlds[0]);
+    let shaft = port::shaft(worlds[0]);
     insert(&mut data, 0, rotor::wheel(d, shaft));
     insert(&mut data, 1, frame::bearings(d, shaft));
     for i in 0..4 {
@@ -88,8 +88,7 @@ pub fn bake() -> Vec<u8> {
     let mut min_speed = f32::INFINITY;
     let mut max_speed = 0_f32;
     let mut peak = 0;
-    for i in 0..PAGES {
-        let seed = i as u64;
+    for (i, &seed) in worlds.iter().enumerate() {
         let survey = drive(seed);
         validate(seed, survey);
         assert_eq!(survey.paddles, d.paddles);
@@ -116,7 +115,8 @@ pub fn bake() -> Vec<u8> {
         out.len()
     );
     eprintln!(
-        "mill: {PAGES} reaches, {min_speed:.3}..{max_speed:.3} rad/s, {peak} triangles max, {} bytes",
+        "mill: {} reaches, {min_speed:.3}..{max_speed:.3} rad/s, {peak} triangles max, {} bytes",
+        worlds.len(),
         out.len()
     );
     out

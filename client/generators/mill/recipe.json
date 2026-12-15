@@ -5,7 +5,7 @@
   "package": "lab-paint",
   "example": "mill",
   "limit": 4000000,
-  "requires": ["inlet", "town"],
+  "requires": ["inlet", "town", "millrace"],
   "inputs": [
     "client/geometry/Cargo.toml",
     "client/geometry/examples/mill.rs",

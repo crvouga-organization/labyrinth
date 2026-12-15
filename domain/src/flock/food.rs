@@ -155,44 +155,57 @@ mod tests {
 
     #[test]
     fn a_walkable_crest_can_hide_a_meal_from_a_ground_bird() {
-        let mut hidden=0;
-        let mut visible=0;
+        let mut hidden = 0;
+        let mut visible = 0;
         for seed in 0..valley::PAGES as u64 {
-            let map=crate::layout(seed,crate::Rules::load());
-            let street=Street {map:&map,view:&View::default(),people:&[Resident::default();RESIDENTS],callers:[false;MAX]};
-            let paths=lanes::streets(seed);
-            let here=market_lane(seed);
-            for dir in [p(1.,0.),p(-1.,0.),p(0.,1.),p(0.,-1.)] {
-                let at=here+dir*4.;
-                if !map.clear_at(here,at,0.,0.15)
-                    || !(1..=8).all(|j|paths.clear(here+dir*(j as f32*0.5))) {
+            let map = crate::layout(seed, crate::Rules::load());
+            let street = Street {
+                map: &map,
+                view: &View::default(),
+                people: &[Resident::default(); RESIDENTS],
+                callers: [false; MAX],
+            };
+            let paths = lanes::streets(seed);
+            let here = market_lane(seed);
+            for dir in [p(1., 0.), p(-1., 0.), p(0., 1.), p(0., -1.)] {
+                let at = here + dir * 4.;
+                if !map.clear_at(here, at, 0., 0.15)
+                    || !(1..=8).all(|j| paths.clear(here + dir * (j as f32 * 0.5)))
+                {
                     continue;
                 }
                 // Measure the height of the crest at the terrain vertices.
                 // The hungry bird is four metres away with no other diners.
-                let eye=port::floor(seed,here)+0.15;
-                let tip=port::floor(seed,at)+0.03;
-                let crest=(1..8).map(|i|{
-                    let t=i as f32/8.;
-                    port::floor(seed,here+dir*(t*4.)) - (eye+(tip-eye)*t)
-                }).fold(f32::NEG_INFINITY,f32::max);
-                if crest.abs()<0.01 {continue;}
-                let mut flock=Flock::new(seed);
-                flock.spill(at,1);
-                let h=&mut flock.habits[0];
-                h.appetite.hunger=EMPTY;
-                let seen=flock.grain.forage(h,here,&street,&[None;BIRDS]);
-                if crest>0. {
-                    assert_eq!(seen,None,"page {seed} over crest {crest}");
-                    hidden+=1;
+                let eye = port::floor(seed, here) + 0.15;
+                let tip = port::floor(seed, at) + 0.03;
+                let crest = (1..8)
+                    .map(|i| {
+                        let t = i as f32 / 8.;
+                        port::floor(seed, here + dir * (t * 4.)) - (eye + (tip - eye) * t)
+                    })
+                    .fold(f32::NEG_INFINITY, f32::max);
+                if crest.abs() < 0.01 {
+                    continue;
+                }
+                let mut flock = Flock::new(seed);
+                flock.spill(at, 1);
+                let h = &mut flock.habits[0];
+                h.appetite.hunger = EMPTY;
+                let seen = flock.grain.forage(h, here, &street, &[None; BIRDS]);
+                if crest > 0. {
+                    assert_eq!(seen, None, "page {seed} over crest {crest}");
+                    hidden += 1;
                 } else {
-                    assert_eq!(seen,Some(at),"page {seed} clear slope {crest}");
-                    visible+=1;
+                    assert_eq!(seen, Some(at), "page {seed} clear slope {crest}");
+                    visible += 1;
                 }
                 assert!(!h.appetite.feeding);
             }
         }
-        assert!(hidden>0 && visible>0,"hidden {hidden}, visible {visible}");
+        assert!(
+            hidden > 0 && visible > 0,
+            "hidden {hidden}, visible {visible}"
+        );
     }
 
     #[test]

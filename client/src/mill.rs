@@ -4,8 +4,7 @@ use super::paint::{Paint, Vec3, v};
 use bevy::prelude::{Quat, Transform};
 use wire::{
     inlet, p,
-    port::current::{Drive, drive},
-    valley::PAGES,
+    port::current::{Drive, drive, slot},
 };
 
 #[path = "../generators/mill/format.rs"]
@@ -15,7 +14,7 @@ const BUNDLED: &[u8] = include_bytes!("../../content/current/mill.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Part {
-    page: u8,
+    seed: u64,
     motion: Motion,
 }
 
@@ -33,10 +32,10 @@ fn hub(d: Drive) -> Vec3 {
 pub(super) fn build(seed: u64) -> Vec<(Paint, Option<Part>)> {
     let data = wire::content::read("mill", BUNDLED, stock::MAGIC, stock::LIMIT)
         .expect("invalid mill inventory");
-    let page = (seed % PAGES as u64) as u8;
-    let motion = |motion| Some(Part { page, motion });
+    let page = slot(seed);
+    let motion = |motion| Some(Part { seed, motion });
     let mut pieces = Vec::with_capacity(stock::STOCK + 1);
-    pieces.push((stock::mesh(&data, stock::STOCK + page as usize), None));
+    pieces.push((stock::mesh(&data, stock::STOCK + page), None));
     let mut bearings = stock::mesh(&data, 1);
     let d = drive(seed);
     bearings.translate(v(d.center.x, d.axle, d.center.z));
@@ -56,7 +55,7 @@ pub(super) fn build(seed: u64) -> Vec<(Paint, Option<Part>)> {
 
 impl Part {
     pub(super) fn pose(self, seconds: f32) -> Transform {
-        let seed = self.page as u64;
+        let seed = self.seed;
         let d = drive(seed);
         match self.motion {
             Motion::Shaft => Transform::from_translation(hub(d))

@@ -1,8 +1,8 @@
 {
-  "bytes": 18866556,
+  "bytes": 18407856,
   "domain": "meadow",
   "format": "MILLm001",
-  "inputs": "57120da3246d74fbb000dea2f7403a9d63483de9f934f1a0d1007d303d2e9be3",
-  "sha256": "ee430af6525775ba634c73937eaee2f50daca5eddaa3d373ddbb47f5a1cd4b41",
+  "inputs": "047a27fb94bc057da71c5a8174b28cb612096262c66fc96f4481ed43ee4b046b",
+  "sha256": "e3d5688665b38beaef2511af24a5696e2133e97fd3e9758109fb6ea8a9f65b37",
   "version": 1
 }

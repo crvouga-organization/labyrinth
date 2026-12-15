@@ -1,19 +1,21 @@
 //! Shared stock is followed by the foundations for each independent
 //! port. Only the selected page needs to be decoded into vertex buffers.
 use lab_paint::Paint;
-use wire::valley::PAGES;
+use wire::port::current::installed;
 
 pub const MAGIC: &[u8; 8] = b"MILLU001";
 pub const LIMIT: usize = 4_000_000;
 pub const GROUPS: usize = 3;
 pub const STOCK: usize = 2 + 4 + GROUPS;
-pub const TABLE: usize = 4 * (STOCK + PAGES + 1);
+pub fn table() -> usize {
+    4 * (STOCK + installed().len() + 1)
+}
 
 pub fn mesh(data: &[u8], index: usize) -> Paint {
     let at = |i: usize| u32::from_le_bytes(data[i * 4..i * 4 + 4].try_into().unwrap()) as usize;
     let (a, b) = (at(index), at(index + 1));
     assert!(
-        a >= TABLE && a < b && b <= data.len(),
+        a >= table() && a < b && b <= data.len(),
         "corrupt mill directory"
     );
     let (mut mesh, detail): (Paint, Vec<[f32; 2]>) =

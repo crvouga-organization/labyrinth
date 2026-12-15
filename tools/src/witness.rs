@@ -15,7 +15,7 @@ pub(super) fn room(seed: u64, call: bool, night: bool) -> Result<server::Room> {
 
     let streets = lanes::streets(seed);
     let site = streets.destination(lanes::MARKET);
-    let lookout = site + (terrain::MARKET - site).unit() * 0.24;
+    let lookout = site + (inlet::site(seed).market - site).unit() * 0.24;
     let mut scene = Expedition::fixture_at(seed, 0, lookout, 0.31);
     scene.join(0);
     let mut unloading = None;
@@ -76,7 +76,7 @@ pub(super) fn watch_from(seed: u64, seconds: u32) -> Result<()> {
     }
     let mut scene = Expedition::new(seed);
     scene.join(0);
-    let mut walk = scenario::Walk::watch(false);
+    let mut walk = scenario::Walk::watch(scene.map(), false);
     let mut pose = None;
     let mut save = None;
     for tick in 0..(WATCH_START + 300) * HZ {

@@ -27,17 +27,19 @@ fn delivery(map: &Layout) -> P {
     let paths = lanes::streets(map.seed);
     let at = market_lane(map.seed);
     let out = (at - inlet::site(map.seed).market).yaw();
-    let street=Street {
-        map,view:&View::default(),people:&[Resident::default();RESIDENTS],callers:[false;MAX],
+    let street = Street {
+        map,
+        view: &View::default(),
+        people: &[Resident::default(); RESIDENTS],
+        callers: [false; MAX],
     };
     (0..32)
         .find_map(|i| {
             let turn = ((i + 1) / 2) as f32 * if i % 2 == 0 { 1. } else { -1. };
             let dir = forward(out + turn * std::f32::consts::TAU / 32.);
             let q = at + dir * 4.;
-            ((1..=8).all(|j| paths.clear(at + dir * (j as f32 * 0.5)))
-                && street.accessible(at,q))
-            .then_some(q)
+            ((1..=8).all(|j| paths.clear(at + dir * (j as f32 * 0.5))) && street.accessible(at, q))
+                .then_some(q)
         })
         .expect("no free delivery frontage")
 }

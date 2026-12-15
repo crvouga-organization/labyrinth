@@ -104,7 +104,7 @@ pub fn survey(seed: u64) -> Tide {
 }
 
 fn check(sea: &Tide) {
-    let indices = sea.index_buffer().expect("invalid sea page");
+    let indices = sea.index_buffer().unwrap_or_else(|| panic!("invalid sea page with {} vertices, limit {VERTICES}", sea.vertices.len()));
     let mut twice_area = 0i64;
     for face in indices.chunks_exact(3) {
         let [(x, z), (x1, z1), (x2, z2)] = [0, 1, 2].map(|j| {

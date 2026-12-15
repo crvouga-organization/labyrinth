@@ -1,7 +1,7 @@
 {
   "name":"lanes","package":"wire","example":"lanes","format":"MILLd002",
   "version":2,"limit":6500000,
-  "requires":["inlet","town","basin","valley","haven","tracks","grove"],
+  "requires":["inlet","town","basin","valley","haven","tracks","grove","millrace"],
   "inputs":["wire/examples/lanes.rs","wire/generators/lanes/*.rs","wire/src/lanes.rs",
     "wire/src/port.rs","wire/src/port/*.rs","wire/src/terrain.rs","wire/src/terrain/*.rs","wire/src/lib.rs","wire/src/harbor.rs",
     "wire/src/region.rs","wire/src/valley.rs","wire/src/basin.rs","wire/src/country.rs",
