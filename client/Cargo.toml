@@ -10,3 +10,5 @@ bevy.workspace = true
 cpal.workspace = true
 scenario.workspace = true
 net.workspace = true
+serde.workspace = true
+serde_json.workspace = true

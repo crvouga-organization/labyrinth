@@ -14,7 +14,7 @@ EDGES = {
     "net": "wire tungstenite serde bincode",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
-    "client": "wire net scenario bevy cpal",
+    "client": "wire net scenario bevy cpal serde serde_json",
 }
 def edge(owner, dep, kind):
     allowed = EDGES[owner].split()

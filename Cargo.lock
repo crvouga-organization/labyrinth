@@ -1515,6 +1515,8 @@ dependencies = [
  "cpal",
  "net",
  "scenario",
+ "serde",
+ "serde_json",
  "wire",
 ]
 
