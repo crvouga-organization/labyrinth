@@ -7,6 +7,8 @@ pub struct Pack {
     pub id: String,
     #[serde(default)]
     pub requires: Vec<String>,
+    #[serde(default)]
+    pub variant: bool,
     #[serde(flatten)]
     pub kind: Kind,
 }
@@ -74,10 +76,21 @@ impl Rules {
         Self::read(PACKS).unwrap_or_else(|e| panic!("{e}"))
     }
     pub fn read(rows: &[(&str, &str)]) -> std::result::Result<Self, String> {
+        Self::select(rows, None)
+    }
+    /// Optional variants opt into one capability without changing any other stream.
+    /// The reference edition uses the base definitions unless a caller requests a variant.
+    pub fn select(rows: &[(&str, &str)], variant: Option<&str>) -> std::result::Result<Self, String> {
         let mut defs = BTreeMap::new();
         for &(path, text) in rows {
+            let value: serde_json::Value = serde_json::from_str(text).map_err(|e|format!("{path}: {e}"))?;
+            let obj = value.as_object().ok_or_else(||format!("{path}: expected a pack object"))?;
+            let mut capabilities = obj.keys().filter(|k| !matches!(k.as_str(),"id"|"variant"|"requires"));
+            if capabilities.next().is_none() || capabilities.next().is_some(){
+                return Err(format!("{path}: expected exactly one capability"));
+            }
             let pack: Pack = serde_json::from_str(text).map_err(|e| format!("{path}: {e}"))?;
-            if !pack.id.contains('.')
+            if !pack.id.contains('.') || pack.id.split('.').any(str::is_empty)
                 || !pack
                     .id
                     .bytes()
@@ -97,7 +110,19 @@ impl Rules {
             bend: 5.,
             pot: 0.3,
         };
-        for (path, pack) in defs.values() {
+        if let Some(id) = variant && !defs.get(id).is_some_and(|(_,p)|p.variant){
+            return Err(format!("unknown variant {id}"));
+        }
+        let mut sources = BTreeMap::new();
+        for (path, pack) in defs.values().filter(|(_,p)|!p.variant).chain(defs.values().filter(|(_,p)|p.variant)) {
+            let key = match pack.kind {
+                Kind::District{..}=>"district",Kind::Art{..}=>"art",Kind::Inhabitant(_)=>"inhabitant",
+                Kind::Gadget(_)=>"gadget",Kind::Puzzle(_)=>"puzzle"
+            };
+            if !pack.variant && let Some(prev)=sources.insert(key,path) {
+                return Err(format!("{path}: {key} already defined by {prev}, mark a selectable alternative with variant=true"));
+            }
+            let original = r;
             for dep in &pack.requires {
                 if !defs.contains_key(dep) {
                     return Err(format!("{path}: missing {dep}"));
@@ -151,6 +176,9 @@ impl Rules {
                         pack.kind
                     ));
                 }
+            }
+            if pack.variant && Some(pack.id.as_str()) != variant {
+                r = original;
             }
         }
         Ok(r)
