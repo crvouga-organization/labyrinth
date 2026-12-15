@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -11,6 +12,49 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
+
+def check_desktop():
+    """Bevy uses X11 or XWayland on Linux. Never guess a display number."""
+    if sys.platform != "linux":
+        return
+    if not os.environ.get("DISPLAY") and shutil.which("systemctl"):
+        try:
+            session = subprocess.run(
+                ["systemctl", "--user", "show-environment"], capture_output=True,
+                text=True, timeout=3, check=True)
+            desktop = dict(line.split("=", 1) for line in session.stdout.splitlines()
+                           if line.startswith(("DISPLAY=", "WAYLAND_DISPLAY=", "XAUTHORITY=")))
+            explicit = os.environ.get("WAYLAND_DISPLAY")
+            if not os.getenv("WAYLAND_SOCKET") and (not explicit or desktop.get("WAYLAND_DISPLAY") == explicit):
+                for name in ("DISPLAY", "XAUTHORITY"):
+                    if desktop.get(name):
+                        os.environ.setdefault(name, desktop[name])
+        except (OSError, subprocess.SubprocessError):
+            pass
+    display = os.getenv("DISPLAY")
+    if display:
+        try:
+            if shutil.which("xrandr"):
+                result = subprocess.run(["xrandr", "--listactivemonitors"],
+                                        capture_output=True, text=True, timeout=4, check=True)
+                if re.search(r"Monitors:\s*[1-9]", result.stdout):
+                    return
+            elif shutil.which("xdpyinfo"):
+                result = subprocess.run(["xdpyinfo"], capture_output=True,
+                                        text=True, timeout=4, check=True)
+                if re.search(r"dimensions:\s+[1-9]\d*x[1-9]\d*", result.stdout):
+                    return
+            else:
+                print("Install xrandr or xdpyinfo to check monitor availability.", flush=True)
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
+    raise SystemExit(
+        f"Play Labyrinth needs a visible Linux desktop (DISPLAY={display or 'unset'}, no active output).\n"
+        "Connect to this machine's desktop or GNOME Remote Desktop and keep the session open.\n"
+        "Then run Play Labyrinth again, or run python3 tools/play.py from a terminal in that desktop.\n"
+        "For a display-free check use cargo xtask sim 7."
+    )
 
 def linux_dependencies():
     """Unpack missing Ubuntu desktop libraries privately. No sudo or global changes."""
@@ -48,6 +92,7 @@ def sources():
 
 def main():
     os.chdir(ROOT)
+    check_desktop()
     LOCAL.mkdir(exist_ok=True)
     os.environ.setdefault("CARGO_BUILD_JOBS", "4")
     linux_dependencies()
