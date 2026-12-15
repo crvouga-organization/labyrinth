@@ -35,46 +35,21 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
 });
 
-test("rename by ID preserves the domain, SQLite namespace and Container without another Worker", async () => {
+test("deployment only reads the domain and refuses missing or mismatched ownership", async () => {
   const hostname = "labyrinth.chrisvouga.dev";
   const account = "0".repeat(32);
   const env = { LABYRINTH_CUSTOM_DOMAIN: hostname, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" };
-  const base = "https://api.cloudflare.com/client/v4/accounts/" + account + "/";
-  const id = "1".repeat(32);
-  const room = "2".repeat(32);
-  let service = "other";
-  let taken = true;
-  let writes = 0;
-  const request = async (url, options) => {
-    assert.ok(url.startsWith(base));
+  const live = { hostname, service: config.name, environment: "production", enabled: true };
+  const check = records => ensureWorker(env, async (url, options) => {
+    assert.equal(url, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/domains?hostname=" + hostname);
+    assert.equal(options.method ?? "GET", "GET");
     assert.equal(options.redirect, "error");
-    assert.equal(options.headers.Authorization, "Bearer fixture");
-    const ok = result => Response.json({ success: true, result });
-    const path = url.slice(base.length);
-    if (options.method !== "GET") {
-      assert.equal(path, "workers/workers/" + id);
-      assert.equal(options.method, "PATCH");
-      assert.deepEqual(JSON.parse(options.body), { name: "labyrinth" });
-      service = "labyrinth";
-      writes++;
-      return ok({ id, name: service });
-    }
-    if (path === "workers/domains?hostname=" + hostname) return ok([{ id: "domain", hostname, service }]);
-    if (path === "workers/workers/" + service) return ok({ id, name: service });
-    if (path === "workers/workers/labyrinth") return taken ? ok({ id: "other" }) : new Response(null, { status: 404 });
-    if (path === "workers/durable_objects/namespaces?per_page=1000") return ok([{ id: room, class: "Room", script: service }]);
-    assert.equal(path, "containers/applications/" + room);
-    return ok({ id: room, name: "labyrinth-rooms-room", durable_objects: { namespace_id: room },
-      scheduling_policy: "durable_object" });
-  };
-  await assert.rejects(ensureWorker(env, request), /Unexpected Worker/);
-  service = "labyrinth-rooms";
-  await assert.rejects(ensureWorker(env, request), /already in use/);
-  assert.equal(writes, 0);
-  taken = false;
-  await ensureWorker(env, request);
-  await ensureWorker(env, request);
-  assert.equal(writes, 1);
+    return Response.json({ success: true, result: records });
+  });
+  await check([live]);
+  for (const rows of [[], [live, live], [{ ...live, service: "other" }], [{ ...live, enabled: false }]]) {
+    await assert.rejects(check(rows), /Expected the existing/);
+  }
 });
 
 async function locally(t, server = "", allowed = "mill") {
