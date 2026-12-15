@@ -7,7 +7,7 @@ export class LocalRoom extends Room {
   stores = [];
   container = {
     running: false,
-    monitor: async () => {},
+    destroy: async () => { this.container.running = false; },
     images: { server: "test-image" },
     setInactivityTimeout: async ms => {
       if (!this.container.running || ms !== 60_000) throw new Error("bad idle limit");
@@ -52,6 +52,9 @@ export class LocalRoom extends Room {
   fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/join") return super.fetch();
+    if (url.pathname === "/expire") {
+      return this.alarm().then(() => new Response(String(this.container.running)));
+    }
     if (url.pathname === "/warm") {
       this.warming = 2;
       return new Response(null);

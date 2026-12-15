@@ -74,7 +74,6 @@ export class Room extends DurableObject<Env> {
       enableInternet: false,
       env: { LABYRINTH_STORE: "http://store.internal" },
     });
-    void this.container.monitor().catch(error => console.error("Authority exited", String(error)));
     await this.container.setInactivityTimeout(idleMs);
   }
 
@@ -111,13 +110,28 @@ export class Room extends DurableObject<Env> {
     return null;
   }
 
+  private empty() {
+    return !this.sql.exec("SELECT 1 FROM seats LIMIT 1").toArray().length;
+  }
+
+  // Inactivity is counted from object eviction. Bound the actual time without
+  // players even if the object stays in memory or receives another request.
+  async alarm() {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (this.empty() && this.container.running) await this.container.destroy();
+    });
+  }
+
   async fetch() {
     const id = crypto.randomUUID();
     const seat = this.sql.exec(
       "INSERT INTO seats SELECT ? WHERE (SELECT count(*) FROM seats) < 4", id,
     );
     if (!seat.rowsWritten) return status(409);
-    const release = () => { this.sql.exec("DELETE FROM seats WHERE id = ?", id); };
+    const release = () => {
+      this.sql.exec("DELETE FROM seats WHERE id = ?", id);
+      if (this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
+    };
     try {
       const server = await this.openSocket();
       if (server) return relay(server, release);

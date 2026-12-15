@@ -15,9 +15,10 @@ logs. Changing the room name selects different persistent data.
 The [Durable Object scheduling policy](https://developers.cloudflare.com/containers/guides/migrate-to-durable-object-scheduling-policy/)
 requires enforcing the instance limit in code. The only public lookup uses
 the configured name and simultaneous joins share one startup. Connections
-keep the Durable Object active. When it becomes inactive the configured
+keep the Durable Object active. Sixty seconds after the last reservation
+closes, an alarm rechecks membership and stops the empty room. The configured
 [Container timeout](https://developers.cloudflare.com/containers/api/durable-object-container/)
-is 60 seconds. Reservations clear on object restart. Players reconnect with
+also protects an inactive object. Reservations clear on object restart. Players reconnect with
 their own saved tickets.
 
 ## Local checks

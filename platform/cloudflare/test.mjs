@@ -81,6 +81,7 @@ test("public surface, concurrent capacity, binary relay and release", async t =>
   const sockets = responses.filter(r => r.webSocket).map(r => r.webSocket);
   for (const ws of sockets) ws.accept();
   assert.equal(await (await room("mill").fetch("http://local/timeout")).text(), "60000");
+  assert.equal(await (await room("mill").fetch("http://local/expire")).text(), "true");
   assert.equal((await join("brook")).status, 404);
   assert.deepEqual(await exchange(sockets[0], Buffer.alloc(256, 255)), Buffer.alloc(256, 255));
   for (const [ws, bad, code] of [[sockets[0], "text", 1003], [sockets[1], Buffer.alloc(257), 1009]]) {
@@ -96,7 +97,12 @@ test("public surface, concurrent capacity, binary relay and release", async t =>
     next.webSocket.accept();
     sockets.push(next.webSocket);
   }
-  for (const ws of sockets.slice(2)) ws.close();
+  await Promise.all(sockets.slice(2).map(ws => {
+    const closed = once(ws, "close", { signal: AbortSignal.timeout(3000) });
+    ws.close();
+    return closed;
+  }));
+  assert.equal(await (await room("mill").fetch("http://local/expire")).text(), "false");
 });
 
 test("only the configured room can start, even when the binding is empty", async t => {
