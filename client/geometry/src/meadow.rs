@@ -7,7 +7,7 @@ use wire::{
     worlds::COUNT as PAGES,
 };
 
-pub const MAGIC: &[u8; 8] = b"MILLm001";
+pub const MAGIC: &[u8; 8] = b"MILLm002";
 pub const LIMIT: usize = 30_000_000;
 pub const FORMS: usize = 128;
 pub const TUFTS: usize = 9;
@@ -26,8 +26,12 @@ pub const NORTHING: std::ops::Range<i32> = (wire::basin::SOUTH / wire::region::S
 pub const WIDTH: usize = (EASTING.end - EASTING.start) as usize;
 pub const ROWS: usize = (NORTHING.end - NORTHING.start) as usize;
 pub const DIRECTORY: usize = 2 * WIDTH * ROWS * PAGES;
+/// Directory entries identify the compact tile. Each palette header
+/// stores an exact world identity followed by the number of RGBA values.
+pub const WORLD_RECORD: usize = 12;
+pub const PALETTES: usize = WORLD_RECORD * PAGES;
 pub const GRID: [u8; 4] = [WIDTH as u8, ROWS as u8, PAGES as u8, CELLS as u8];
-pub const VERTICES: usize = (CELLS + 1) * (CELLS + 1) * 4;
+pub const VERTICES: usize = (CELLS + 1) * (CELLS + 1) * 2;
 pub const BLOCK: usize = VERTICES + CELLS * CELLS * 2;
 
 /// The catchment feeds a green shoulder first. Only the strongest channels
@@ -54,6 +58,71 @@ pub fn index(seed: u64, (x, z): Tile) -> Option<usize> {
         return None;
     }
     Some(2 * ((wire::worlds::slot(seed) * ROWS + row) * WIDTH + column))
+}
+
+/// Directory, ordered palette headers, raw palette bytes and fixed-size
+/// tile records. Keep a slice per world and read two bytes per point. No
+/// texture quantisation, dictionary expansion or per-tile allocation.
+pub struct Tiles {
+    palettes: Vec<std::ops::Range<usize>>,
+    blocks: usize,
+}
+
+impl Tiles {
+    pub fn read(bytes: &[u8]) -> Result<Self, &'static str> {
+        let (index, tail) = bytes
+            .split_at_checked(DIRECTORY)
+            .ok_or("truncated meadow directory")?;
+        let (headers, _) = tail
+            .split_at_checked(PALETTES)
+            .ok_or("truncated palette catalog")?;
+        let mut blocks = DIRECTORY + PALETTES;
+        let mut palettes = Vec::with_capacity(PAGES);
+        for (record, &seed) in headers
+            .chunks_exact(WORLD_RECORD)
+            .zip(wire::worlds::installed())
+        {
+            let id = u64::from_le_bytes(record[..8].try_into().unwrap());
+            let count = u32::from_le_bytes(record[8..].try_into().unwrap()) as usize;
+            if id != seed {
+                return Err("incompatible meadow world identity");
+            }
+            if !(1..=65536).contains(&count) {
+                return Err("invalid meadow palette size");
+            }
+            let end = blocks + count * 4;
+            palettes.push(blocks..end);
+            blocks = end;
+        }
+        let mut n = 0_usize;
+        for pair in index.chunks_exact(2) {
+            let code = u16::from_le_bytes([pair[0], pair[1]]) as usize;
+            if code != 0 {
+                n += 1;
+                if n != code {
+                    return Err("invalid meadow block order");
+                }
+            }
+        }
+        if n == 0 || blocks + n * BLOCK != bytes.len() {
+            return Err("wrong meadow extent");
+        }
+        Ok(Self { palettes, blocks })
+    }
+
+    pub fn block<'a>(&self, bytes: &'a [u8], seed: u64, key: Tile) -> Option<(&'a [u8], &'a [u8])> {
+        let i = index(seed, key)?;
+        let number = u16::from_le_bytes([bytes[i], bytes[i + 1]]) as usize;
+        let start = self.blocks + number.checked_sub(1)? * BLOCK;
+        let palette = self.palettes[i / (2 * WIDTH * ROWS)].clone();
+        Some((&bytes[start..start + BLOCK], &bytes[palette]))
+    }
+}
+
+pub fn vertex(data: &[u8], palette: &[u8], i: usize, j: usize) -> [u8; 4] {
+    let k = (j * (CELLS + 1) + i) * 2;
+    let offset = u16::from_le_bytes([data[k], data[k + 1]]) as usize * 4;
+    palette[offset..offset + 4].try_into().unwrap()
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

@@ -23,7 +23,10 @@ fn player_path(root: &Temp, uri: &Uri) -> Result<PathBuf> {
 }
 
 fn put_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    private_writer().create_new(true).open(path)?.write_all(bytes)?;
+    private_writer()
+        .create_new(true)
+        .open(path)?
+        .write_all(bytes)?;
     Ok(())
 }
 
@@ -312,7 +315,12 @@ fn secure_join_and_reconnect() -> Result<()> {
     relay.join().unwrap()?;
     assert!(resume(&root.0, &uri, "player", Some(0), |_| panic!("empty ticket")).is_err());
     let other = seat.unwrap().1.wrapping_add(1);
-    assert!(resume(&root.0, &uri, "player", Some(other), |_| panic!("different seat")).is_err());
+    assert!(
+        resume(&root.0, &uri, "player", Some(other), |_| panic!(
+            "different seat"
+        ))
+        .is_err()
+    );
 
     // Changing profiles, hosts, ports or room names must never send a saved
     // ticket. Reject a damaged ticket rather than creating another player.

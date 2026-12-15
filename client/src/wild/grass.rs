@@ -9,12 +9,14 @@ pub(super) fn sward(plots: &mut [Paint], seed: u64, key: Tile, lod: i32, rows: &
     let Some(tile) = cover::lookup(seed, key) else {
         return;
     };
-    let corner = region::corner(key);
+    let corner = tile.corner;
     let anchor = |q: P| {
         let u = (q.x - corner.x) / STEP;
         let w = (q.z - corner.z) / STEP;
         let valid = 0. ..CELLS as f32;
-        let y = if !valid.contains(&u) || !valid.contains(&w) || region::detailed(seed,q.x,q.z) {
+        let y = if tile.town.contains(q) {
+            wire::terrain::town::height(seed, q)
+        } else if !valid.contains(&u) || !valid.contains(&w) || region::detailed(seed, q.x, q.z) {
             region::height(seed, q.x, q.z)
         } else {
             let (i, j) = (u as usize, w as usize);

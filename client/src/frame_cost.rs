@@ -231,6 +231,7 @@ mod native {
         camera: Single<CameraSettings, With<Camera3d>>,
         sun: Single<(&DirectionalLight, &CascadeShadowConfig)>,
         shadows: Res<DirectionalLightShadowMap>,
+        mut samples: ResMut<Samples>,
     ) {
         let (hdr, prepass, msaa, fxaa, tone) = camera.into_inner();
         let fxaa = match fxaa {
@@ -238,15 +239,15 @@ mod native {
             _ => "Off".to_owned(),
         };
         let (light, cascades) = sun.into_inner();
-        println!(
-            "lab_quality hdr={hdr} prepass={prepass} samples={} fxaa={fxaa} tone={tone:?} \
+        samples.quality = Some(format!(
+            "hdr={hdr} prepass={prepass} samples={} fxaa={fxaa} tone={tone:?} \
             shadows={} cascades={} shadow_px={} shadow_m={}",
             msaa.samples(),
             light.shadows_enabled,
             cascades.bounds.len(),
             shadows.size,
             cascades.bounds.last().copied().unwrap_or_default()
-        );
+        ));
     }
 
     // Frame intervals and GPU diagnostics are independent streams. A GPU
@@ -257,6 +258,7 @@ mod native {
         queue_wait_ms: Option<f64>,
         gpu_ms: Option<f64>,
         camera_gpu_ms: Option<f64>,
+        occlusion: bool,
         players: usize,
         size: UVec2,
         pose: (f32, f32, f32),
@@ -341,6 +343,7 @@ mod native {
         let (x, z, yaw) = frames[n - 1].pose;
         let resized = frames.iter().any(|frame| frame.size != size);
         let players = frames.iter().map(|f| f.players).min().unwrap();
+        let occlusion_n = frames.iter().filter(|f| f.occlusion).count();
         let elapsed = frames.iter().map(|f| f.ms).sum::<f64>();
         let max = frames.iter().map(|f| f.ms).fold(0., f64::max);
         let over = |budget| frames.iter().filter(|frame| frame.ms > budget).count();
@@ -371,7 +374,7 @@ mod native {
             cpu_p50={c50:.3} cpu_p95={c95:.3} cpu_p99={c99:.3} gpu_p50={g50:.3} gpu_p95={g95:.3} gpu_p99={g99:.3} gpu_n={gpu_n} \
             camera_gpu_p50={v50:.3} camera_gpu_p95={v95:.3} camera_gpu_p99={v99:.3} camera_gpu_n={camera_n} \
             queue_wait_p50={q50:.3} queue_wait_p95={q95:.3} queue_wait_p99={q99:.3} queue_wait_n={wait_n} \
-            x={x:.3} z={z:.3} yaw={yaw:.3}{rolling}",
+            occlusion_n={occlusion_n} x={x:.3} z={z:.3} yaw={yaw:.3}{rolling}",
             start_ms / 1000.,
             (start_ms + elapsed) / 1000.,
             n as f64 * 1000. / elapsed,
@@ -396,6 +399,7 @@ mod native {
                 queue_wait_ms: None,
                 gpu_ms: None,
                 camera_gpu_ms: None,
+                occlusion: false,
                 players: 4,
                 size: UVec2::new(1280, 720),
                 pose: (0., 0., 0.),
@@ -408,14 +412,17 @@ mod native {
             let line = metrics("lab_frame_total", &frames, 0., 75);
             assert!(line.contains("missed=4 over33=2 over50=1"));
             assert!(line.contains("resized=0 players=4 tick=75"));
+            assert!(line.contains("occlusion_n=0 "));
             assert!(line.contains("gpu_p50=NaN gpu_p95=NaN gpu_p99=NaN gpu_n=0"));
             frames[2].size = UVec2::new(2560, 1440);
             frames[2].players = 3;
             frames[3].gpu_ms = Some(4.125);
             frames[3].camera_gpu_ms = Some(7.125);
+            frames[3].occlusion = true;
             frames[3].queue_wait_ms = Some(0.625);
             let line = metrics("lab_frame_total", &frames, 0., 75);
             assert!(line.contains("resized=1 players=3"));
+            assert!(line.contains("occlusion_n=1 "));
             assert!(line.contains("gpu_p50=4.125 gpu_p95=4.125 gpu_p99=4.125 gpu_n=1"));
             assert!(line.contains("camera_gpu_p95=7.125 camera_gpu_p99=7.125 camera_gpu_n=1"));
             assert!(line.contains("queue_wait_p95=0.625 queue_wait_p99=0.625 queue_wait_n=1"));
@@ -463,6 +470,7 @@ mod native {
     #[derive(Resource, Default)]
     pub(super) struct Samples {
         start: Option<Instant>,
+        quality: Option<String>,
         timeline: Timeline,
         first_render: bool,
         last_render: Option<Instant>,
@@ -488,6 +496,7 @@ mod native {
         time: Res<Time<Real>>,
         diagnostics: Res<DiagnosticsStore>,
         wait: Res<QueueWait>,
+        status: Option<Res<crate::depth::Status>>,
         camera: Single<&Camera, With<Camera3d>>,
         mut samples: ResMut<Samples>,
         mut exit: MessageReader<AppExit>,
@@ -506,6 +515,12 @@ mod native {
             return;
         }
         let update = samples.start.unwrap().elapsed().as_secs_f64() * 1000.;
+        let occlusion = status.is_some_and(|s| s.active());
+        // The renderer can finish compiling after startup. Pair the settings
+        // with the first measured frame and count any later changes below.
+        if let Some(quality) = samples.quality.take() {
+            println!("lab_quality {quality} occlusion={occlusion}");
+        }
         samples.add("main_schedule_ms", update);
         samples.add("frame_interval_ms", time.delta_secs_f64() * 1000.);
         // Bevy stamps a whole batch together. GPU results can arrive late,
@@ -543,6 +558,7 @@ mod native {
                 queue_wait_ms,
                 gpu_ms,
                 camera_gpu_ms,
+                occlusion,
                 players: game.view.players.iter().filter(|p| p.online).count(),
                 size: camera.physical_viewport_size().unwrap_or_default(),
                 pose: (pos.x, pos.z, game.yaw),

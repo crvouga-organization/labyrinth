@@ -1,8 +1,8 @@
 {
-  "bytes": 120576,
+  "bytes": 95958,
   "domain": "tracks",
   "format": "MILLr010",
-  "inputs": "70605a741f268ccbf3308ca104b320612a2e45b542e50844c27ce435feed274c",
-  "sha256": "e8d6021fd66be3bc096aeff9bffc16bd825b892f107947def438f22596cf4872",
+  "inputs": "9be98b1e58f9eef4365331bfb151fd54b3da64c50d1851c1b3bbe0a597aa69c5",
+  "sha256": "e3093b11824e0a5db8b71bd953f89c09f8e871e714f811a1530dc97be385b6ac",
   "version": 10
 }

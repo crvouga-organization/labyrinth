@@ -7,7 +7,7 @@ fn world([x, y, z]: [f32; 3]) -> Vec3 {
 
 #[test]
 fn each_moving_relief_fits_the_physical_slab() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         for (i, g) in valley::gates(seed).iter().enumerate() {
             let (x, z) = axes(g);
             let b = door(i, g);
@@ -49,8 +49,9 @@ fn clear(b: &Paint, gate: &Portal) {
 
 #[test]
 fn both_frames_leave_the_passage_and_complete_sweep_clear() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let walls = valley::walls(seed);
+        let profiles = stone::profiles(seed);
         for (i, g) in valley::gates(seed).iter().enumerate() {
             for detail in [true, false] {
                 let mut b = Paint::default();
@@ -61,8 +62,13 @@ fn both_frames_leave_the_passage_and_complete_sweep_clear() {
                     assert!(b.points.iter().any(|&q| (world(q) - c).length() < 0.45));
                 }
             }
-            for r in walls.iter().filter(|r| abutment(g, r).is_some()) {
-                let (a, b) = pair(seed, r, true);
+            for (r, profile) in walls
+                .iter()
+                .zip(profiles.clone())
+                .filter(|(r, _)| abutment(g, r).is_some())
+            {
+                assert_eq!(profile.growth, 0);
+                let (a, b) = pair(seed, r, profile);
                 clear(&a, g);
                 clear(&b, g);
             }
@@ -70,14 +76,54 @@ fn both_frames_leave_the_passage_and_complete_sweep_clear() {
     }
 }
 
-fn pair(seed: u64, block: &Block, jamb: bool) -> (Paint, Paint) {
+fn pair(seed: u64, block: &Block, fit: bedding::Fit) -> (Paint, Paint) {
     let (mut a, mut b) = (Paint::default(), Paint::default());
-    stone::place(seed, block, jamb, &mut a, &mut b);
+    stone::place(block, fit, &valley::lock::site(seed), &mut a, &mut b);
     (a, b)
 }
 
-fn check_fit(seed: u64, r: &Block) {
-    let (a, b) = pair(seed, r, false);
+#[test]
+fn lock_walls_back_both_guides_without_sharing_their_faces() {
+    for &seed in wire::worlds::installed() {
+        let lock = valley::lock::site(seed);
+        for g in [lock.gate, lock.shortcut] {
+            let across = p(g.outward.z, -g.outward.x);
+            let mut sides = [false; 2];
+            for (r, profile) in valley::walls(seed)
+                .iter()
+                .zip(stone::profiles(seed))
+                .filter(|(r, _)| abutment(&g, r).is_some())
+            {
+                let center = (r.center - g.center).dot(across);
+                sides[usize::from(center > 0.)] = true;
+                let outer = center.abs() + bedding::axes(r).0.len();
+                let (near, far) = pair(seed, r, profile);
+                for mesh in [near, far] {
+                    let mut low = f32::INFINITY;
+                    let mut high = f32::NEG_INFINITY;
+                    let mut top = f32::NEG_INFINITY;
+                    for point in mesh.points {
+                        let q = world(point);
+                        let d = (p(q.x, q.z) - g.center).dot(across) * center.signum();
+                        low = low.min(d);
+                        high = high.max(d);
+                        top = top.max(q.y);
+                    }
+                    assert!(
+                        (low - g.half_width - 0.012).abs() < 0.0001
+                            && (high - outer).abs() < 0.0001
+                            && (top - r.top).abs() < 0.0001,
+                        "world {seed} {g:?} {r:?} span {low}..{high}, crown {top}"
+                    );
+                }
+            }
+            assert_eq!(sides, [true, true], "world {seed} {g:?}");
+        }
+    }
+}
+
+fn check_fit(seed: u64, r: &Block, profile: bedding::Fit) {
+    let (a, b) = pair(seed, r, profile);
     assert!(a.indices.len() <= 224 * 3 && b.indices.len() == 28 * 3);
     for (mesh, pad) in [(&a, 0.131), (&b, 0.0001)] {
         let mut crown = f32::NEG_INFINITY;
@@ -129,21 +175,21 @@ fn check_fit(seed: u64, r: &Block) {
 
 #[test]
 fn fit_short_long_sloping_and_rotated_runs() {
-    for seed in [7, 118, 241, 21933665386403538, 23944200959857431] {
-        for (x, z, half) in [
-            (-0.4, -18.6, p(1.5, 0.5)),
-            (24., -29., p(1.4, 3.2)),
-            (48.35, -115.4, p(5.1, 0.7)),
-            (-118., -58.2, p(1.9, 13.)),
-        ] {
-            let r = Block {
-                center: p(x, z),
-                half,
-                top: region::height(seed, x, z) + 7.,
-            };
-            check_fit(seed, &r);
-            let (near, far) = pair(seed, &r, false);
-            let (again, distant) = pair(seed + valley::PAGES as u64, &r, false);
+    for &seed in wire::worlds::installed() {
+        // Exercise real short, long and rotated runs. The compiler also
+        // probes artificial slopes and fractional offsets independently.
+        let profiles = stone::profiles(seed);
+        let walls = valley::walls(seed);
+        let mut forms = BTreeSet::new();
+        for (r, fit) in walls.iter().zip(profiles) {
+            let axis = r.half.x > r.half.z;
+            let length = r.half.x.max(r.half.z);
+            if !forms.insert((axis, [2.5, 4.5, 8.].partition_point(|&a| a < length))) {
+                continue;
+            }
+            check_fit(seed, r, fit);
+            let (near, far) = pair(seed, r, fit);
+            let (again, distant) = pair(seed, r, fit);
             assert_eq!(near.points, again.points);
             assert_eq!(far.colors, distant.colors);
         }
@@ -185,18 +231,24 @@ fn check_batches(seed: u64) {
 
 #[test]
 fn one_pair_per_occupied_tile() {
-    for seed in [7, 118, 241] {
-        check_batches(seed);
+    // Exercise every gate direction in this release. The extended sweep
+    // below covers all remaining layouts without assuming seed aliases.
+    let mut directions = BTreeSet::new();
+    for &seed in wire::worlds::installed() {
+        let n = valley::gates(seed)[0].outward;
+        if directions.insert((n.x as i8, n.z as i8)) {
+            check_batches(seed);
+        }
     }
 }
 
 #[test]
 #[ignore = "extended survey of every placement and both meshes"]
 fn every_surveyed_block() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         check_batches(seed);
-        for r in valley::walls(seed) {
-            check_fit(seed, r);
+        for (r, fit) in valley::walls(seed).iter().zip(stone::profiles(seed)) {
+            check_fit(seed, r, fit);
         }
     }
 }

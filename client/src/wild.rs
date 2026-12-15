@@ -137,9 +137,10 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
     };
     // Do not interpolate integer surface families across the same triangle.
     // Split only where a continuous slope turns into exposed bedrock.
-    let mut indices = [[[u32::MAX; 3]; CELLS + 1]; CELLS + 1];
+    let mut indices = [[[u32::MAX; 2]; CELLS + 1]; CELLS + 1];
     let mut vertex = |b: &mut Paint, i: usize, j: usize, bed: Bed| {
-        let index = &mut indices[j][i][bed as usize];
+        let rock = bed == Bed::Rock;
+        let index = &mut indices[j][i][usize::from(rock)];
         if *index == u32::MAX {
             let x = q.x + i as f32 * STEP;
             let z = q.z + j as f32 * STEP;
@@ -156,11 +157,9 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
             let cover = tile.vertex(i as usize, j as usize);
             let bowl = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1)) * 0.25 - y;
             let contact = ((bowl / STEP).max(0.) + 0.39 * cover.shade).min(1.);
-            b.surface(match bed {
-                Bed::Grass => 6,
-                Bed::Rock => 1,
-                Bed::Paving => 3,
-            });
+            // Paving is exposed gradually as traffic displaces the soil.
+            // Neighbouring stamps must use precisely the same edge value.
+            b.surface(if rock { 1 } else { 14 });
             b.exposure(contact, soil.0, cover.wear);
             let color = if bed == Bed::Rock && y > harbor::SEA + 2.1 {
                 colour(0xb09a81, 0x534f4d, soil.0)
@@ -168,6 +167,11 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
                 cover.pigment
             };
             b.point(v(x, y, z), n, color);
+            if !rock && wire::valley::works(seed, p(x, z)) {
+                // The rigid material reserves [1,1.75] for continuous wear.
+                // Neither flexible leaves (<1) nor waves (>1.9) use it.
+                b.colors[*index as usize][3] += 0.75 * cover.wear;
+            }
         }
         *index
     };
@@ -195,11 +199,15 @@ const ROOT_DEPTH: f32 = 0.009;
 #[test]
 fn grass_beyond_the_survey_matches_unsurveyed_country() {
     for &seed in wire::worlds::installed() {
-        for (x,z) in [(640., -180.), (42., -552.), (-570., -38.)] {
-        assert_eq!(
-            growth(seed, x, z),
-            (wire::country::moisture(seed, x, z), 0.)
-        );
+        for (x, z) in [
+            (wire::basin::EAST + 2., -180.),
+            (42., wire::basin::SOUTH - 2.),
+            (wire::basin::WEST - 2., -38.),
+        ] {
+            assert_eq!(
+                growth(seed, x, z),
+                (wire::country::moisture(seed, x, z), 0.)
+            );
         }
     }
 }
@@ -207,8 +215,8 @@ fn grass_beyond_the_survey_matches_unsurveyed_country() {
 #[test]
 fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     use bevy::mesh::VertexAttributeValues;
-    let seed = 7;
-    let key = (-1, -8);
+    let seed = wire::worlds::id(0);
+    let key = region::key(wire::haven::site(seed).plain);
     let rows = heights(seed, key);
     let mut retained = std::collections::HashSet::new();
     for lod in [1, 2] {

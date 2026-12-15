@@ -1,18 +1,18 @@
 //! Only the observer's starting position is supplied. No input, calendar
 //! override or resident instructions after the room begins.
 use sim::Expedition;
-use wire::{DAY, DUSK, HZ, Job, MAX, haven, p};
+use wire::{DAY, DUSK, HZ, Job, MAX, haven, lanes, p};
 
 #[test]
 fn an_idle_observer_can_see_a_harvest_and_resume_it() {
     let seed = 7;
     let farm = haven::site(seed).farm;
-    let mut game = Expedition::fixture_at(
-        seed,
-        0,
-        farm + p(0., -4.4),
-        p(0.5 * farm.x.signum(), 4.4).yaw(),
-    );
+    // Stand beside the final approach, clear of a worker coming from
+    // whichever shore the settlement occupies.
+    let track = lanes::streets(seed);
+    let approach = (farm - track.trail(track.trail_len() - 2)).unit();
+    let observer = farm + p(approach.z, -approach.x) * 4.4;
+    let mut game = Expedition::fixture_at(seed, 0, observer, (farm - observer).yaw());
     game.join(0);
     let mut mid = None;
     let mut harvested = false;

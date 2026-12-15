@@ -1,13 +1,14 @@
 {
   "name": "meadow",
-  "version": 1,
-  "format": "MILLm001",
+  "version": 2,
+  "format": "MILLm002",
   "package": "lab-paint",
   "example": "meadow",
   "args": [16837],
   "limit": 30000000,
-  "requires": ["inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "regrowth"],
+  "requires": ["worlds","inlet", "tracks", "town", "basin", "haven", "valley", "grove", "bower", "regrowth"],
   "inputs": [
+    "wire/src/worlds.rs","wire/src/worlds/*.rs",
     "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/tracks.rs", "wire/src/tracks/*.rs",
     "client/geometry/Cargo.toml",
     "client/geometry/examples/meadow.rs",
@@ -21,11 +22,13 @@
     "wire/src/grove.rs",
     "wire/src/harbor.rs",
     "wire/src/haven.rs",
+    "wire/src/port.rs",
+    "wire/src/port/*.rs",
     "wire/src/region.rs",
     "wire/src/regrowth.rs",
     "wire/src/terrain.rs",
     "wire/src/terrain/*.rs",
     "wire/src/valley.rs",
-    "wire/src/valley/grid.rs"
+    "wire/src/valley/*.rs"
   ]
 }

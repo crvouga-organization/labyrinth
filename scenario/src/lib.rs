@@ -3,7 +3,10 @@
 /// Let the review camera and network settle before the first movement.
 pub const SETTLE_TICKS: u32 = 88;
 use wire::*;
+pub mod country;
 mod navigation;
+mod passing;
+pub use country::detour;
 pub use navigation::{return_route, route};
 /// Allow a full outward and return traverse within one day of daylight.
 pub const VOYAGE_TICKS: u32 = DUSK;
@@ -19,6 +22,7 @@ enum Step {
     Open,
     Landfall,
     Latched,
+    InspectPan(P),
     Roll(P),
     Raised,
 }
@@ -28,61 +32,6 @@ pub struct Walk {
     pub index: usize,
     seed: u64,
 }
-/// An off-trail landmark for the inspection tools, chosen from the same
-/// mature stems and clear walks available to a free-roaming player.
-pub fn detour(seed: u64) -> Option<(P, P, P)> {
-    let road = tracks::road(seed);
-    let site = haven::site(seed);
-    for &start in road.iter().skip(1) {
-        if start.dist(road[0]) < 14. {
-            continue;
-        }
-        let (x, z) = region::key(start);
-        let grove: Vec<_> = (x - 1..=x + 1)
-            .flat_map(|u| (z - 1..=z + 1).flat_map(move |v| region::trees(seed, (u, v))))
-            .collect();
-        let dry = |q: P| {
-            let h = region::height(seed, q.x, q.z);
-            h > harbor::SEA + 0.4
-                && inlet::water(seed, q).is_none()
-                && site.wet(q) == 0.
-                && !region::site(seed, q.x, q.z)
-                && !valley::works(seed, q)
-                && !regrowth::all(seed).iter().any(|r| {
-                    let envelope = match r.model {
-                        regrowth::TREE => 0.56,
-                        regrowth::SHRUB | regrowth::FERN => return false,
-                        _ => 1.28,
-                    };
-                    r.pos.dist(q) < envelope * r.scale + 0.6
-                })
-                && !grove.iter().any(|t| t.pos.dist(q) < t.radius() + 0.7)
-        };
-        for tree in &grove {
-            let d = tree.pos.dist(start);
-            if !(9. ..=23.).contains(&d) || tree.height < 8. {
-                continue;
-            }
-            let foot = tree.pos + (start - tree.pos).unit() * 3.1;
-            if tracks::distance(seed, foot) < 3.5 {
-                continue;
-            }
-            let n = ((d - 3.1) * 4.).ceil();
-            let mut floor = region::height(seed, start.x, start.z);
-            if (1..=n as usize).all(|i| {
-                let q = start + (foot - start) * (i as f32 / n);
-                let h = region::height(seed, q.x, q.z);
-                let grade = (h - floor).abs() * n / (d - 3.1);
-                floor = h;
-                grade < 0.53 && dry(q)
-            }) {
-                return Some((start, foot, tree.pos));
-            }
-        }
-    }
-    None
-}
-
 impl Walk {
     /// Walk to the upper edge of the market and stop. The final zero input
     /// persists. No residents or animals can tell this apart from a player.
@@ -137,7 +86,7 @@ impl Walk {
                     steps.extend([
                         Look(site.gate.center, 0.19),
                         Look(site.plate, -0.22),
-                        Walk(site.plate),
+                        InspectPan(site.plate),
                         Look(site.gate.center, -0.12),
                         Wait(26),
                         Walk(at),
@@ -384,15 +333,33 @@ impl Walk {
     pub fn done(&self) -> bool {
         self.steps.is_empty()
     }
+    /// Include the outstanding public action when a trace stalls.
+    pub fn pending(&self) -> String {
+        format!("{:?}", self.steps.front())
+    }
     pub fn next(&mut self, v: &View, id: usize) -> Input {
         let pl = v.players[id];
         let pos = pl.body.pos;
+        // A companion may already have latched the gate. The loaded pan
+        // is now occupied by real ballast, so do not walk into it to try
+        // the same experiment again. Keep the lift clearance check.
+        if v.lock.caught && matches!(self.steps.front(), Some(Step::InspectPan(_))) {
+            let passed = self
+                .steps
+                .iter()
+                .position(|s| matches!(s, Step::Raised))
+                .expect("a pressure test must be followed by a lift check");
+            self.steps.drain(..passed);
+            self.index += passed;
+        }
         let mut c = Input {
             seq: pl.ack + 1,
             yaw: pl.body.yaw,
             pitch: pl.pitch,
             ..Default::default()
         };
+        let through = matches!(self.steps.front(), Some(Step::Walk(_)))
+            && matches!(self.steps.get(1), Some(Step::Walk(_)));
         if let Some(s) = self.steps.front_mut() {
             let mut done = true;
             match s {
@@ -421,9 +388,10 @@ impl Walk {
                     c.pitch += (*pitch - c.pitch).clamp(-0.022, 0.022);
                     done = turn.abs() < 0.025 && (c.pitch - *pitch).abs() < 0.02;
                 }
-                Step::Walk(q) | Step::Face(q) => {
+                Step::Walk(q) | Step::InspectPan(q) | Step::Face(q) => {
                     let d = *q - pos;
-                    let moving = matches!(s, Step::Walk(_));
+                    let shared_bend = through && passing::sharing(v, id, *q);
+                    let moving = !matches!(s, Step::Face(_));
                     let turn = (d.yaw() - c.yaw + std::f32::consts::PI)
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
@@ -439,10 +407,10 @@ impl Walk {
                         -0.45
                     };
                     c.pitch += (pitch - c.pitch).clamp(-0.055, 0.055);
-                    if d.len() > 0.115 {
+                    if d.len() > 0.115 && !shared_bend {
                         c.yaw += (turn * 0.42).clamp(-0.087, 0.087);
                         if moving && turn.abs() < 0.25 {
-                            c.walk = d.unit() * (d.len() * 3.8).min(1.);
+                            c.walk = passing::steer(v, id, d) * (d.len() * 3.8).min(1.);
                         }
                         done = !moving && turn.abs() < 0.04 && (c.pitch - pitch).abs() < 0.04;
                     }

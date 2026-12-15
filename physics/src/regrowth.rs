@@ -15,7 +15,6 @@ use wire::{
 
 const EMBED: f32 = 0.2;
 const TRUNK: f32 = 2.5;
-const RADIUS: f32 = 0.4;
 const SCALE_CODES: usize = 256;
 const TAG: u128 = 0x524F434B_u128 << 96;
 
@@ -27,7 +26,10 @@ fn slot(instance: &Instance) -> usize {
 
 fn shape(model: u8, scale: f32) -> SharedShape {
     if model == TREE {
-        return SharedShape::cylinder(0.5 * (TRUNK + EMBED) * scale, RADIUS * scale);
+        return SharedShape::cylinder(
+            0.5 * (TRUNK + EMBED) * scale,
+            bank::form(model).solid * scale,
+        );
     }
     let rock = bank::collision(model);
     let vertices = rock
@@ -89,25 +91,13 @@ pub(super) fn restored(tag: u128) -> bool {
 /// Admit just the forms whose horizontal support is within 2 m of a
 /// movable body. Use a rotation-independent disk enclosing every vertex.
 pub(super) fn adjacent(seed: u64, q: P) -> impl Iterator<Item = (u128, &'static Instance)> {
-    static EXTENTS: OnceLock<[f32; FORMS]> = OnceLock::new();
-    let radii = EXTENTS.get_or_init(|| {
-        std::array::from_fn(|i| match i as u8 {
-            TREE => RADIUS,
-            ROCK.. => bank::collision(i as u8)
-                .points
-                .iter()
-                .map(|&[x, _, z]| x.hypot(z))
-                .fold(0., f32::max),
-            _ => 0.,
-        })
-    });
     nearby(q).flat_map(move |tile| {
         let owner = TAG | ((tile.0 as u32 as u128) << 32) | tile.1 as u32 as u128;
         bank::in_tile(seed, tile)
             .iter()
             .enumerate()
             .filter_map(move |(index, i)| {
-                let radius = radii[i.model as usize] * i.scale;
+                let radius = i.solid_radius();
                 let d = q - i.pos;
                 if radius == 0. || d.dot(d) > (radius + 2.).powi(2) {
                     return None;

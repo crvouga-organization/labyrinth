@@ -235,7 +235,8 @@ def main():
     ap.add_argument("--dest", type=Path, default=ROOT / ".local/releases")
     args = ap.parse_args()
     if args.action == "list":
-        print(json.dumps(sorted(specs)))
+        # Keep the same deterministic prerequisite order as a full bake.
+        print(json.dumps(list(specs)))
         return
     if args.action == "verify-release":
         verify_release(specs, args.out)

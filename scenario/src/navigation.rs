@@ -16,7 +16,7 @@ fn passage(seed: u64, returning: bool) -> Vec<P> {
         spur.center - spur.outward * 4.,
     ]
     .map(|q| grid::index(q).unwrap());
-    let start = grid::index(valley::gates(seed)[0].center + p(0., 4.)).unwrap();
+    let start = grid::index(valley::gates(seed)[0].along(4.)).unwrap();
     let end = grid::index(p(0., region::WALL_START - 4.)).unwrap();
     let (start, end) = if returning {
         (end, start)
@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn every_corner_links_open_bays_in_both_directions() {
         let mut signatures = std::collections::HashSet::new();
-        for seed in 0..valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let path = passage(seed, false);
             let corners: Vec<_> = path.iter().map(|&q| grid::index(q).unwrap()).collect();
             assert!(signatures.insert(corners), "repeated walk on page {seed}");

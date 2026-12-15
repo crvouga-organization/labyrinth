@@ -1,47 +1,74 @@
 use super::*;
+use lab_paint::tide::{LENS_HALF, LENS_RADIUS, MULLION_RADIUS, MULLIONS};
 
-pub(super) fn tower(b: &mut Paint) {
+pub(super) fn tower(b: &mut Paint, glass: &mut Paint) {
     // Limewash, painted courses of red oxide and an octagonal copper gallery.
     let o = Y * LIGHT;
     let stone = 0x6c6d61;
-    b.profile(
-        o,
-        &[
-            (-LIGHT - 5., 2.2, stone),
-            (-LIGHT + 0.10, 2.13, 0x9b8d77),
-            (-LIGHT + 0.22, 2.04, IVORY),
-            (-LIGHT + 0.37, 1.94, 0xd4ba94),
-            (-LIGHT + 0.48, 1.82, IVORY),
-            (-15., 1.74, RED),
-            (-12.46, 1.65, IVORY),
-            (-8., 1.54, RED),
-            (-5.74, 1.46, IVORY),
-            (-3.15, 1.39, 0xd3b185),
-            (-3., 1.47, BOTTLE),
-            (-2.82, 1.62, 0x327c78),
-            (-2.1, 2.04, PITCH),
-            (-1.84, 2.09, 0x487572),
-            (-1.74, 1.42, RED),
-            (-1.31, 1.34, GOLD),
-            (-1.18, 1.33, 0xffcb72),
-            (1.18, 1.33, PITCH),
-            (1.3, 1.75, BOTTLE),
-            (1.46, 1.8, JADE),
-            (2.06, 1.42, 0x58a196),
-            (2.59, 0.55, BOTTLE),
-            (2.84, 0.22, GOLD),
-            (3.09, 0.18, GOLD),
-        ],
-        24,
-    );
+    let rings = [
+        (-LIGHT - 5., 2.2, stone),
+        (-LIGHT + 0.10, 2.13, 0x9b8d77),
+        (-LIGHT + 0.22, 2.04, IVORY),
+        (-LIGHT + 0.37, 1.94, 0xd4ba94),
+        (-LIGHT + 0.48, 1.82, IVORY),
+        (-15., 1.74, RED),
+        (-12.46, 1.65, IVORY),
+        (-8., 1.54, RED),
+        (-5.74, 1.46, IVORY),
+        (-3.15, 1.39, 0xd3b185),
+        (-3., 1.47, BOTTLE),
+        (-2.82, 1.62, 0x327c78),
+        (-2.1, 2.04, PITCH),
+        (-1.84, 2.09, 0x487572),
+        (-1.74, 1.42, RED),
+        (-1.31, 1.34, GOLD),
+        (-LENS_HALF, LENS_RADIUS, 0xffcb72),
+        (LENS_HALF, LENS_RADIUS, PITCH),
+        (1.3, 1.75, BOTTLE),
+        (1.46, 1.8, JADE),
+        (2.06, 1.42, 0x58a196),
+        (2.59, 0.55, BOTTLE),
+        (2.84, 0.22, GOLD),
+        (3.09, 0.18, GOLD),
+    ];
+    // The opaque and lit panels meet at the exact same ring vertices.
+    // Only the shell is visible. Stacked capped cylinders leave pairs
+    // of coincident disks at every join, including inside the glass.
+    let sides = 2 * MULLIONS;
+    let rim = |i: usize| radial(TAU * (i % sides) as f32 / sides as f32);
+    for pair in rings.windows(2) {
+        let [(y, r, paint), (h, s, _)] = [pair[0], pair[1]];
+        let part = if y == -LENS_HALF && h == LENS_HALF {
+            &mut *glass
+        } else {
+            &mut *b
+        };
+        for i in 0..sides {
+            let (u, w) = (rim(i), rim(i + 1));
+            let a = o + Y * y;
+            let z = o + Y * h;
+            part.face(
+                &[a + u * r, a + w * r, z + w * s, z + u * s],
+                &[paint],
+                u + w,
+            );
+        }
+    }
+    for (row, normal) in [(rings[0], -Y), (*rings.last().unwrap(), Y)] {
+        let (y, r, paint) = row;
+        let q = o + Y * y;
+        for i in 0..sides {
+            b.face(&[q, q + rim(i) * r, q + rim(i + 1) * r], &[paint], normal);
+        }
+    }
     b.oval(o + Y * 3.2, v(0.28, 0.38, 0.28), GOLD, 10);
-    for i in 0..12 {
-        let a = TAU * i as f32 / 12.;
+    for i in 0..MULLIONS {
+        let a = TAU * i as f32 / MULLIONS as f32;
         let u = radial(a);
         let w = u.cross(Y);
         b.beam(
-            o + u * 1.35 - Y * 1.24,
-            o + u * 1.35 + Y * 1.25,
+            o + u * MULLION_RADIUS - Y * 1.24,
+            o + u * MULLION_RADIUS + Y * 1.25,
             0.091,
             PITCH,
         );

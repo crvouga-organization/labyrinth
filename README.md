@@ -2,11 +2,11 @@
 
 **Sail to the island. Find the Tideglass. Bring it home.**
 
-One to four treasure hunters arrive in a fishing village beneath ancient
-walls. Take a look at the empty cradle on deck before you head ashore.
-The road leads uphill past the mill and through a gate that closes at night.
-The villagers have their own business. Listen for the bell and look for
-the lighthouse to find your way back.
+One to four treasure hunters sail into a fishing port. Look at the empty
+cradle on deck before heading ashore. Beyond the last gardens, the freight
+track crosses open country toward a labyrinth in the hills. Its outer gate
+closes at night. Listen for the bell and look for the lighthouse on the way
+home.
 
 The desktop game uses Bevy and a shared 30 Hz Rapier authority. This
 checkout is a development study of the first district. The public build
@@ -38,11 +38,13 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | 1 to 4, Q | Choose a slot or set down what you carry |
 | F | Call out within earshot of workers or animals |
 | R | Recover a lost barrel near its original spot |
-| Z | Sleep at the last cottage |
+| Z | Sleep at the landward end of the pier |
 | N | Begin another expedition after a win or wipe |
 | F12, Escape | Save a first-person screenshot, leave |
 
-The first district holds one physical Tideglass beyond the sluice.
+Explore the outer works. Follow the machinery to learn what moves together.
+Solving the first lock opens a district and a shorter way through it. Both
+stay open in the saved expedition. The inner sluice guards one Tideglass.
 Lifting it takes both hands. Look at a nearby friend to pass it, or put
 it down to free your hands. A dropped treasure stays in the world and
 someone nearby may take an interest. Hold the way open or work the latch
@@ -51,7 +53,11 @@ to finish. Everyone who took part earns the trophy, including fallen crew.
 
 ### Iterating
 
-- `python3 tools/play.py 42` uses a different save and layout. The OS picks
+This checkout carries **38 compiled islands**. The [world list](wire/generators/worlds/recipe.json)
+includes 0 through 33 and four larger IDs. Seeds use all 64 bits. An ID outside
+that list needs an offline build before it can be played.
+
+- `python3 tools/play.py 32` uses a different save and layout. The OS picks
   the port. A lease prevents two hosts writing the same checkout's save.
 - The launcher keeps the last working client while rebuilding Rust. A successful
   build restarts the room and reuses the return ticket. Compatible saves restore
@@ -64,7 +70,7 @@ to finish. Everyone who took part earns the trophy, including fallen crew.
   or deleting a pack rebuilds the generated index. Imported models and
   art made in Rust rebuild and restart. Re-bake changed artwork first.
 
-Protocol 9 carries twelve residents independently of the four player
+Protocol 12 carries twelve residents independently of the four player
 seats. Earlier saves retain the party, trophies and standing grain.
 Past seal wins remain history and cannot produce a second delivery.
 Keep the original save when testing an upgrade. Record new input traces
@@ -82,10 +88,11 @@ after an authority or content change.
 
 ## Verify
 
-`python3 tools/verify.py` exercises the headless path. Add `--sweep` for all
-layouts. For native review on Linux, use `python3 tools/studio.py market 7`,
+`python3 tools/verify.py` exercises the headless path. Use `--release --sweep`
+to play every installed island, check both directions of its shortcut
+after reload, try the crew solution and run the four-client probe. For native review on Linux, use `python3 tools/studio.py market 7`,
 `python3 tools/studio.py film 7 day` and `python3 tools/studio.py sheet`.
-For a two-client trip via the oak with a night return run
+For a two-client trip with a night return run
 `python3 tools/studio.py film 7 home`. Use `watch` and `interrupt` in place
 of `home` to stand by the market or call once. These walks send synthetic
 controls. There are no tour events in the simulation. For identical poses run
@@ -98,8 +105,8 @@ See [the next three worktree briefs](docs/tasks.md).
 
 Run `python3 tools/content.py check` to verify [compiled releases](docs/content.md).
 The [catchment generator](wire/generators/basin/README.md) makes shared
-terrain and soil data for all 32 compiled layouts. Walk toward the oak in the
-low part of the crossing and listen as footfalls change with the ground.
+terrain and soil data from the uninhabited island and local earthworks.
+Walk from a dry track to a pond margin and listen as footfalls change.
 Run `cargo test --locked --workspace --exclude client --exclude houses` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`
 for one pack, `cargo xtask packs` for all definitions, and
@@ -113,7 +120,7 @@ to carry the treasure through every compiled layout and back aboard.
 Run `cargo test --locked --release -p domain settlement_sweep -- --ignored --nocapture`
 to watch the residents through five minutes per page. Run
 `cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
-to certify one case from each of the 144 puzzle layout classes. To drive a real server with
+to exercise the physical round trip on every installed island. To drive a real server with
 four synthetic socket clients, run `cargo build --locked -p server` then
 `cargo run --locked -p server --example probe`.
 

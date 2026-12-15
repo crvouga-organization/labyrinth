@@ -4,10 +4,17 @@
 use crate::Paint;
 use wire::{harbor::SEA, valley::PAGES};
 
-pub const MAGIC: &[u8; 8] = b"MILLq004";
+pub const MAGIC: &[u8; 8] = b"MILLq005";
 pub const LIMIT: usize = 8_000_000;
 pub const EXTENT: i16 = 4096;
 pub const VERTICES: usize = 18_000;
+
+/// Lantern housing shared by the baked tower and the native light.
+/// All lengths are metres relative to the optical centre.
+pub const LENS_RADIUS: f32 = 1.33;
+pub const LENS_HALF: f32 = 1.18;
+pub const MULLION_RADIUS: f32 = 1.35;
+pub const MULLIONS: usize = 12;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Tide {
@@ -68,6 +75,7 @@ impl Tide {
 
 /// Skip the other pages without allocating or uploading their geometry.
 pub fn select(mut bank: &[u8], seed: u64) -> Option<&[u8]> {
+    let selected = wire::worlds::try_slot(seed).ok()?;
     let mut page = None;
     for i in 0..PAGES {
         let (size, rest) = bank.split_first_chunk::<4>()?;
@@ -75,7 +83,7 @@ pub fn select(mut bank: &[u8], seed: u64) -> Option<&[u8]> {
         if data.is_empty() {
             return None;
         }
-        if i == (seed % PAGES as u64) as usize {
+        if i == selected {
             page = Some(data);
         }
         bank = tail;

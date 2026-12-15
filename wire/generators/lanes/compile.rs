@@ -15,6 +15,8 @@ use wire::{
 };
 #[path = "cartway.rs"]
 mod cartway;
+#[path = "households.rs"]
+mod households;
 
 #[derive(Clone, Copy)]
 struct Floor {
@@ -57,8 +59,30 @@ fn bounds(seed: u64) -> Grid {
     }
 }
 
+fn obstacles(seed: u64, a: P, b: P, margin: f32) -> Vec<wire::Block> {
+    // A settlement can be on any shore. Exclude distant masonry once,
+    // before rasterising the local foot clearances.
+    let mid = (a + b) * 0.5;
+    let half = (b - a) * 0.5;
+    port::buildings(seed)
+        .iter()
+        .chain(valley::walls(seed))
+        .filter(|wall| {
+            let delta = wall.center - mid;
+            delta.x.abs() <= wall.half.x + half.x.abs() + margin
+                && delta.z.abs() <= wall.half.z + half.z.abs() + margin
+        })
+        .copied()
+        .collect()
+}
+
 fn survey(seed: u64, grid: Grid) -> Vec<Floor> {
-    let solids = port::buildings(seed);
+    let solids = obstacles(
+        seed,
+        grid.position(0),
+        grid.position(grid.cells() - 1),
+        0.51,
+    );
     let slabs = [harbor::pier(seed), town::bridge(seed)];
     // Rasterize each trunk once. Its occupied ground can cross a tile seam.
     let mut trees = vec![false; grid.cells()];
@@ -89,7 +113,10 @@ fn survey(seed: u64, grid: Grid) -> Vec<Floor> {
             let h = port::floor(seed, q);
             let deck = slabs.iter().any(|b| b.contains(q, 0.) && h == b.top);
             let dry = h > harbor::SEA + 0.23 && (deck || inlet::water(seed, q).is_none());
-            let clear = dry && !trees[i] && !solids.iter().any(|b| b.contains(q, 0.51));
+            let clear = dry
+                && !trees[i]
+                && !valley::works(seed, q)
+                && !solids.iter().any(|b| b.contains(q, 0.51));
             let walk = clear
                 && DIRECTIONS[..4].iter().all(|&(dx, dz)| {
                     let sample = q + p(dx as f32, -dz as f32) * 0.24;
@@ -171,7 +198,14 @@ fn field(area: Grid, grid: &[Floor], dest: usize) -> Vec<u8> {
     ways
 }
 
-fn settlement(seed: u64) -> (Grid, Vec<Floor>, [usize; GOALS]) {
+struct Settlement {
+    area: Grid,
+    grid: Vec<Floor>,
+    destinations: [usize; GOALS],
+    addresses: Option<[u8; HOUSEHOLDS]>,
+}
+
+fn settlement(seed: u64) -> Settlement {
     let site = inlet::site(seed);
     let area = bounds(seed);
     let position = |i| area.position(i);
@@ -243,8 +277,18 @@ fn settlement(seed: u64) -> (Grid, Vec<Floor>, [usize; GOALS]) {
     assert!(garden.0 > -3., "page {seed}: no garden frontage");
     destinations[GARDEN] = garden.1;
 
-    // Allocate nearby homes to the people who work at each location.
-    // Tie breaks belong to the same island as the household.
+    if let Some(homes) = wire::lanes::households(seed) {
+        assert_eq!(homes.len(), doors.len());
+        let addresses = households::allocate(seed, area, &doors, homes, &mut destinations, clear);
+        return Settlement {
+            area,
+            grid,
+            destinations,
+            addresses: Some(addresses),
+        };
+    }
+    // Earlier towns have no ledger. Preserve their assignment and their
+    // direction bytes exactly, including their existing tie breaks.
     let trades = [
         GARDEN, MARKET, WELL, MILL, SHORE, SILL, LIGHT, INN, MARKET, QUAY, QUAY, INN,
     ];
@@ -264,11 +308,21 @@ fn settlement(seed: u64) -> (Grid, Vec<Floor>, [usize; GOALS]) {
         destinations[HOMES + i] = at;
         available.retain(|&(k, _)| k != plot);
     }
-    (area, grid, destinations)
+    Settlement {
+        area,
+        grid,
+        destinations,
+        addresses: None,
+    }
 }
 
 fn generate(seed: u64) -> Vec<u8> {
-    let (area, grid, destinations) = settlement(seed);
+    let Settlement {
+        area,
+        grid,
+        destinations,
+        addresses,
+    } = settlement(seed);
     let position = |i| area.position(i);
     let mut out = Vec::new();
     out.extend(area.west.to_le_bytes());
@@ -300,7 +354,7 @@ fn generate(seed: u64) -> Vec<u8> {
     // Most spans across open hillsides share the same few headings. Store
     // a run once even when several destinations use that same approach.
     let mut runs = Vec::new();
-    let mut addresses = BTreeMap::new();
+    let mut offsets = BTreeMap::new();
     for (goal, &dest) in destinations.iter().enumerate() {
         let ways = field(area, &grid, dest);
         assert!(
@@ -314,7 +368,7 @@ fn generate(seed: u64) -> Vec<u8> {
                     packed.push(((part.len() as u8 - 1) << 4) | part[0]);
                 }
             }
-            let address = *addresses.entry(packed).or_insert_with_key(|bytes| {
+            let address = *offsets.entry(packed).or_insert_with_key(|bytes| {
                 let start = runs.len() as u32;
                 runs.extend_from_slice(bytes);
                 start
@@ -323,12 +377,16 @@ fn generate(seed: u64) -> Vec<u8> {
         }
     }
     out.extend(runs);
+    if let Some(ids) = addresses {
+        out.extend(ids);
+        out.extend(ROSTER);
+    }
     validate(seed, &out);
     out
 }
 
 fn validate(seed: u64, data: &[u8]) {
-    let bank = Streets::read(data);
+    let bank = Streets::read(seed, data);
     assert!(bank.trail(0).dist(bank.destination(SILL)) < 0.01);
     assert!(
         bank.trail(bank.trail_len() - 1)
@@ -350,8 +408,8 @@ fn validate(seed: u64, data: &[u8]) {
 
 pub fn build() {
     let mut data = MAGIC.to_vec();
-    for seed in 0..valley::PAGES {
-        let page = generate(seed as u64);
+    for &seed in wire::worlds::installed() {
+        let page = generate(seed);
         data.extend((page.len() as u32).to_le_bytes());
         data.extend(page);
     }
@@ -361,8 +419,13 @@ pub fn build() {
 
 #[test]
 fn every_home_has_a_dry_route_to_the_market() {
-    for seed in 0..valley::PAGES as u64 {
-        let (area, grid, goals) = settlement(seed);
+    for &seed in wire::worlds::installed() {
+        let Settlement {
+            area,
+            grid,
+            destinations: goals,
+            ..
+        } = settlement(seed);
         let home = goals[HOMES..]
             .iter()
             .map(|&i| area.position(i))
@@ -379,7 +442,10 @@ fn every_home_has_a_dry_route_to_the_market() {
 
 #[test]
 fn independent_street_readers_agree_on_every_route() {
-    for seed in [wire::stream(43, 17), wire::stream(43, 18)] {
+    for seed in [
+        wire::worlds::id(0),
+        wire::worlds::id(wire::worlds::COUNT - 1),
+    ] {
         assert_eq!(generate(seed), generate(seed));
     }
 }

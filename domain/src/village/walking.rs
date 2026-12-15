@@ -5,8 +5,9 @@ use super::*;
 
 // A 53 cm footprint matches the clearance of the street survey. Leave a
 // little room for elbows, more for a laden basket swinging beside the hip.
-const RADIUS: f32 = 0.265;
-const SPACE: f32 = 2. * RADIUS + 0.06;
+pub(super) const RADIUS: f32 = 0.265;
+pub(super) const SPACE: f32 = 2. * RADIUS + 0.06;
+pub(super) const LOAD_MARGIN: f32 = 0.05;
 
 fn neighbours<'a>(
     person: Resident,
@@ -16,7 +17,7 @@ fn neighbours<'a>(
     let workers = others
         .iter()
         .filter(move |q| q.id != person.id && q.body.alive)
-        .map(|q| (q.body, if q.load_kg > 0 { 0.05 } else { 0. }));
+        .map(|q| (q.body, if q.load_kg > 0 { LOAD_MARGIN } else { 0. }));
     let visitors = scene
         .view
         .players
@@ -24,7 +25,7 @@ fn neighbours<'a>(
         .filter(|q| q.online && q.body.alive)
         .map(|q| (q.body, 0.07));
     let space = if person.load_kg > 0 {
-        SPACE + 0.05
+        SPACE + LOAD_MARGIN
     } else {
         SPACE
     };
@@ -95,7 +96,7 @@ impl Mind {
         arrival: f32,
     ) {
         let here = person.body.pos;
-        let trade = Trade::for_id(person.id as usize);
+        let trade = Trade::at(scene.streets, person.id as usize);
         let heading = (toward - here).unit();
         let mut steer = heading;
         let mut speed = 1.0_f32;

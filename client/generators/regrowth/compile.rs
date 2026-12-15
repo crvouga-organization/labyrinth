@@ -12,6 +12,12 @@ use wire::{
 
 use lab_paint::bower;
 mod fit;
+#[path = "../meadow/littoral.rs"]
+#[allow(dead_code)]
+mod littoral;
+mod passage;
+#[path = "../meadow/yards.rs"]
+mod yards;
 use fit::*;
 use lab_paint::skerries;
 
@@ -29,6 +35,50 @@ fn sources() -> (Vec<bower::Plant>, Vec<skerries::Outcrop>) {
     let stones = skerries::decode(&body).unwrap();
     assert_eq!(stones.len() + ROCK as usize, regrowth::FORMS);
     (plants, stones)
+}
+
+fn write_bounds(
+    bytes: &mut Vec<u8>,
+    plants: &[bower::Plant],
+    stones: &[skerries::Outcrop],
+) -> [f32; regrowth::FORMS] {
+    let mut footprints = Vec::with_capacity(regrowth::FORMS);
+    let mut record = |h: f32, r: f32, solid: f32| {
+        footprints.push(solid);
+        assert!(h.is_finite() && r.is_finite() && h > 0. && (0. ..=r + 0.001).contains(&solid));
+        for m in [h, r, solid] {
+            bytes.extend(m.to_le_bytes());
+        }
+    };
+    for (model, plant) in plants.iter().enumerate() {
+        let trunk = if model == TREE as usize {
+            // Retain the human-height stem of both detail levels. The
+            // importer rejects crowns intruding into this trunk envelope.
+            let stem = plant
+                .near
+                .points
+                .iter()
+                .chain(&plant.far.points)
+                .filter(|v| v[1] <= 2.15)
+                .map(|&[x, _, z]| x.hypot(z))
+                .fold(0., f32::max);
+            assert!((0.1..=0.56).contains(&stem), "unusable tree stem {stem}");
+            stem
+        } else {
+            0.
+        };
+        record(plant.height, plant.radius, trunk);
+    }
+    for stone in stones {
+        let reach = stone
+            .far
+            .points
+            .iter()
+            .map(|&[x, _, z]| x.hypot(z))
+            .fold(0., f32::max);
+        record(stone.height, stone.radius, reach);
+    }
+    footprints.try_into().unwrap()
 }
 
 fn write_meshes(bytes: &mut Vec<u8>, stones: &[skerries::Outcrop]) {
@@ -59,13 +109,16 @@ fn encode(bytes: &mut Vec<u8>, root: Instance) {
 fn bake() -> Vec<u8> {
     let (plants, stones) = sources();
     let mut bank = regrowth::MAGIC.to_vec();
+    let solids = write_bounds(&mut bank, &plants, &stones);
     write_meshes(&mut bank, &stones);
     let mut body = Vec::new();
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let mut bins = vec![Vec::new(); regrowth::CELLS];
         let mut totals = [0; regrowth::FORMS];
         let mut restored = 0;
-        let survey = Survey::grow(seed, &plants, &stones);
+        let mut survey = Survey::grow(seed, &plants, &stones);
+        passage::allocate(seed, &mut survey, &solids);
+        let mut bank_plants = 0;
         for root in survey {
             let tile = region::key(root.pos);
             let address = regrowth::address(tile).expect("outside island survey");
@@ -73,11 +126,16 @@ fn bake() -> Vec<u8> {
             if root.model == TREE && valley::works(seed, root.pos) {
                 restored += 1;
             }
+            if wire::terrain::town::inside(seed, root.pos) {
+                assert!(matches!(root.model, SHRUB | FERN));
+                bank_plants += 1;
+            }
             bins[address].push(root);
         }
         let n: usize = totals.iter().sum();
+        assert!(bank_plants <= 32, "riparian plant cap exceeded on {seed}");
         println!(
-            "page {seed} candidates retained {n} by form {totals:?} including {restored} intramural trees"
+            "page {seed} candidates retained {n} by form {totals:?} including {restored} intramural trees and {bank_plants} port bank plants"
         );
         assert!(totals.iter().all(|&n| n > 0) && n < 5100);
         for bin in bins {

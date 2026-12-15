@@ -3,7 +3,7 @@
 use super::*;
 use serde::{Deserializer, Serializer};
 
-// In metres, relative to the working port. Two centimetres keep a full
+// Metres in the shared island frame. Two centimetres keep a full
 // island in range of the observation while preserving planted feet.
 type Pose = ([i16; 3], i16, u8, u8, u8);
 
@@ -21,7 +21,7 @@ fn compact(r: Resident) -> Pose {
         [
             (b.pos.x * 50.).round() as i16,
             (b.y * 100.).round() as i16,
-            ((b.pos.z - POSE_DATUM) * 50.).round() as i16,
+            (b.pos.z * 50.).round() as i16,
         ],
         (b.yaw.rem_euclid(std::f32::consts::TAU) * 5000.).round() as i16,
         (r.phase.clamp(0., 1.) * 255.).round() as u8,
@@ -34,7 +34,7 @@ fn expand(i: usize, ([x, y, z], yaw, phase, flags, load_kg): Pose) -> Resident {
     Resident {
         id: i as u8,
         body: Actor {
-            pos: p(x as f32 * 0.02, POSE_DATUM + z as f32 * 0.02),
+            pos: p(x as f32 * 0.02, z as f32 * 0.02),
             y: y as f32 * 0.01,
             yaw: yaw as f32 / 5000.,
             moving: flags & 8 != 0,
@@ -68,7 +68,13 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(
 
 #[test]
 fn observation_keeps_both_sides_of_the_island_and_a_basket_load() {
-    for (x, z) in [(-451.28, -450.8), (451.11, 172.05), (-2.1, -353.378)] {
+    for (x, z) in [
+        (-451.28, -450.8),
+        (451.11, 172.05),
+        (-2.1, -353.378),
+        (-575.48, 575.7),
+        (575.2, -575.11),
+    ] {
         let mut r = Resident::default();
         r.body.pos = p(x, z);
         r.job = Job::Tend;

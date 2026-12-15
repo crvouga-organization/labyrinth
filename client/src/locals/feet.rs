@@ -8,6 +8,8 @@ use super::*;
 /// Keep this ground contact fixed as pressure travels to the front of the boot.
 pub(super) const TOE: Vec3 = Vec3::new(0., -0.078, -0.161);
 const HEEL: Vec3 = Vec3::new(0., TOE.y, 0.077);
+pub(super) const SOLE_CENTER: Vec3 = Vec3::new(0., 0., (TOE.z + HEEL.z) * 0.5);
+pub(super) const SOLE_RADIUS: f32 = (HEEL.z - TOE.z) * 0.5;
 const INSTEP: Vec3 = Vec3::new(0., TOE.y, 0.);
 /// Allow about half a footfall to step down the full 28 cm permitted
 /// by the walking model. Apply this speed to the pelvis and landing foot.

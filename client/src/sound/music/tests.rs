@@ -5,7 +5,20 @@ fn market() -> Surroundings {
     Surroundings::at(&Layout::default(), inlet::site(0).market)
 }
 
-fn road(z: f32) -> Surroundings {
+fn field() -> Surroundings {
+    let map = Layout::default();
+    let road = wire::tracks::road(map.seed);
+    Surroundings::at(&map, road[road.len() / 4])
+}
+
+fn threshold(metres: f32) -> Surroundings {
+    let map = Layout::default();
+    let portal = wire::valley::gates(map.seed)[0];
+    Surroundings::at(&map, portal.along(metres))
+}
+
+// Only the inner gallery has a fixed north-south axis.
+fn gallery(z: f32) -> Surroundings {
     Surroundings::at(&Layout::default(), p(0., z))
 }
 
@@ -30,14 +43,13 @@ fn a_late_join_starts_inside_without_a_cue() {
         gate: 1.,
         ..View::default()
     };
-    score.follow(road(42.), &v, &v, true);
+    score.follow(gallery(42.), &v, &v, true);
     assert!(score.answer.is_empty());
     assert!(score.entered && score.opened);
 }
 
 #[test]
 fn the_field_and_forest_keep_their_place_when_pacing() {
-    let edge = wire::valley::gates(0)[0].center.z;
     let mut score = Score::default();
     let v = View::default();
     let border = |depth| Surroundings {
@@ -49,28 +61,30 @@ fn the_field_and_forest_keep_their_place_when_pacing() {
     assert!(score.place == Place::Village);
     score.follow(border(-0.1), &v, &v, false);
     play(&mut score, HZ);
-    let field = score.pulse;
-    for location in [
-        border(0.1),
-        road(edge - 52.),
-        road(edge - 3.),
-        road(edge - 0.01),
-    ] {
+    let field_pulse = score.pulse;
+    for location in [border(0.1), field(), threshold(-3.), threshold(-0.01)] {
         score.follow(location, &v, &v, false);
-        assert!(score.place == Place::Field && field > 0 && score.pulse == field);
+        assert!(score.place == Place::Field && field_pulse > 0 && score.pulse == field_pulse);
         assert!(score.answer.is_empty());
     }
-    score.follow(road(edge), &v, &v, false);
+    score.follow(threshold(0.), &v, &v, false);
     assert_eq!(score.answer.len(), THRESHOLD.len());
     play(&mut score, 6 * HZ);
     let forest = score.pulse;
-    for z in [edge - 0.2, edge, 26., 37., 40., 48.] {
-        score.follow(road(z), &v, &v, false);
+    for here in [
+        threshold(-0.2),
+        threshold(0.),
+        gallery(26.),
+        gallery(37.),
+        gallery(40.),
+        gallery(48.),
+    ] {
+        score.follow(here, &v, &v, false);
         assert!(score.place == Place::Forest && forest > 0 && score.pulse == forest);
         assert!(score.answer.is_empty());
     }
-    for z in [edge - 2., edge + 1., edge - 30.] {
-        score.follow(road(z), &v, &v, false);
+    for here in [threshold(-2.), threshold(1.), field()] {
+        score.follow(here, &v, &v, false);
         assert!(score.answer.is_empty());
     }
     assert!(score.place == Place::Field && score.entered);
@@ -116,6 +130,8 @@ fn all_generated_moorings_and_homes_share_the_appropriate_music() {
             "no crossing on {seed}"
         );
         for gate in valley::gates(seed) {
+            assert!(here(gate.along(-1.)).interior < 0., "approach on {seed}");
+            assert!(here(gate.along(1.)).interior > 0., "entrance on {seed}");
             let sill = here(gate.center);
             assert!(
                 sill.village < 0. && sill.interior >= 0.,
@@ -134,21 +150,37 @@ fn the_path_darkens_on_the_approach_to_the_gate() {
     score.follow(market(), &v, &v, true);
     assert!(score.place == Place::Village);
 
-    for pos in [
-        site.market + p(65., 0.),
-        harbor::boat(map.seed, 0) - p(0., 12.),
-        site.exit + p(0., 35.),
-        site.market - p(65., 0.),
+    for here in [
+        Surroundings::at(&map, site.origin + p(inlet::HALF.x + 18., 0.)),
+        Surroundings::at(&map, harbor::boat(map.seed, 0) - p(0., 12.)),
+        Surroundings::at(&map, site.origin - p(inlet::HALF.x + 18., 0.)),
     ] {
-        score.follow(Surroundings::at(&map, pos), &v, &v, false);
+        score.follow(here, &v, &v, false);
         assert!(score.place == Place::Field && score.target < 0.25);
     }
     for gate in wire::valley::gates(map.seed) {
-        let pos = gate.center - gate.outward * 4.;
+        // The fraction of a winding track already walked says nothing
+        // about the range to the gate. Sample actual exterior approaches.
+        let road = wire::tracks::road(map.seed);
+        let mut last = score.target;
+        for range in [90., 55., 25.] {
+            let point = road
+                .iter()
+                .copied()
+                .min_by(|a, b| {
+                    let error = |q| (gate.center.dist(q) - range).abs();
+                    error(*a).total_cmp(&error(*b))
+                })
+                .unwrap();
+            score.follow(Surroundings::at(&map, point), &v, &v, false);
+            assert!(score.place == Place::Field && score.target > last);
+            last = score.target;
+        }
+        let pos = gate.along(-3.);
         score.follow(Surroundings::at(&map, pos), &v, &v, false);
         assert!(score.place == Place::Field && score.target > 0.95);
         assert!(!score.entered && score.answer.is_empty());
-        let beyond = gate.center + gate.outward * 4.;
+        let beyond = gate.along(3.);
         let mut crossing = Score::default();
         crossing.follow(Surroundings::at(&map, beyond), &v, &v, false);
         assert!(crossing.place == Place::Forest && crossing.entered);
@@ -177,21 +209,21 @@ fn the_lift_and_treasure_have_separate_one_shots() {
         gate: 0.96,
         ..View::default()
     };
-    score.follow(road(32.), &v, &v, true);
+    score.follow(gallery(32.), &v, &v, true);
     let prev = v.clone();
     v.gate = 1.;
-    score.follow(road(32.), &v, &prev, false);
+    score.follow(gallery(32.), &v, &prev, false);
     assert_eq!(score.answer.len(), LIFT.len());
     play(&mut score, 6 * HZ);
-    score.follow(road(32.), &prev, &v, false);
-    score.follow(road(32.), &v, &prev, false);
+    score.follow(gallery(32.), &prev, &v, false);
+    score.follow(gallery(32.), &v, &prev, false);
     assert!(score.answer.is_empty());
     let prev = v.clone();
     v.found = true;
-    score.follow(road(46.), &v, &prev, false);
+    score.follow(gallery(46.), &v, &prev, false);
     assert_eq!(score.answer.len(), TREASURE.len());
     play(&mut score, 7 * HZ);
-    score.follow(road(46.), &v, &v, false);
+    score.follow(gallery(46.), &v, &v, false);
     assert!(score.answer.is_empty());
 }
 
@@ -207,7 +239,7 @@ fn only_securing_the_treasure_on_the_boat_resolves_the_theme() {
     };
     let mut score = Score::default();
     let boat = Surroundings::at(&Layout::default(), harbor::boat(0, harbor::ARRIVAL));
-    score.follow(road(46.), &carrying, &carrying, true);
+    score.follow(gallery(46.), &carrying, &carrying, true);
     assert!(score.place == Place::Forest);
     score.follow(boat, &carrying, &carrying, false);
     assert!(score.answer.is_empty());
@@ -313,7 +345,7 @@ fn audible_work_leaves_space_in_the_reprise_without_restarting_it() {
     assert_eq!(busy.pulse, quiet.pulse);
     assert_eq!(busy.remaining, quiet.remaining);
     assert!(busy.answer.is_empty());
-    busy.follow(road(42.), &v, &v, false);
+    busy.follow(gallery(42.), &v, &v, false);
     let forest = busy.target;
     busy.listen(1.);
     assert_eq!(busy.target, forest);
@@ -333,11 +365,7 @@ fn night_slows_the_phrase_and_voice_ducks_the_actual_samples() {
         score.follow(here, &v, &v, true);
         (play(&mut score, 3 * HZ), score.pulse)
     };
-    for here in [
-        market(),
-        road(wire::valley::gates(0)[0].center.z - 15.),
-        road(16.),
-    ] {
+    for here in [market(), threshold(-3.), gallery(16.)] {
         let (day, pulse) = listen(0, 0, here);
         let (night, slow) = listen(NIGHT, 0, here);
         let (ducked, same) = listen(0, 60, here);
@@ -359,14 +387,14 @@ fn the_forest_and_its_events_never_call_the_village_players() {
 
 #[test]
 fn distance_changes_the_field_even_at_the_same_point_in_the_phrase() {
-    let listen = |z| {
+    let listen = |here| {
         let mut score = Score::default();
         let v = View::default();
-        score.follow(road(z), &v, &v, true);
+        score.follow(here, &v, &v, true);
         play(&mut score, 11 * HZ)
     };
-    let edge = wire::valley::gates(0)[0].center.z;
-    assert!(listen(edge - 1.) > listen(inlet::site(0).exit.z + 35.) * 1.5);
+
+    assert!(listen(threshold(-1.)) > listen(field()) * 1.5);
 }
 
 #[test]
@@ -375,13 +403,13 @@ fn crossing_the_tree_line_changes_both_legs_of_the_return_without_a_win() {
         let mut score = Score::default();
         let v = View::default();
         if visited {
-            score.follow(road(8.), &v, &v, true);
+            score.follow(gallery(8.), &v, &v, true);
         }
         score.follow(here, &v, &v, !visited);
         assert!(score.answer.is_empty());
         play(&mut score, 3 * HZ)
     };
-    for here in [road(wire::valley::gates(0)[0].center.z - 15.), market()] {
+    for here in [threshold(-3.), market()] {
         assert_ne!(listen(here, false), listen(here, true));
     }
 }

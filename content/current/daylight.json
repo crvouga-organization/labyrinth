@@ -1,8 +1,8 @@
 {
-  "bytes": 10485800,
+  "bytes": 12451880,
   "domain": "daylight",
   "format": "MILLd102",
-  "inputs": "fd0cfe92809d27e882099a0ddb1fb1bee62963ace695666f912cdcaba9af85b1",
-  "sha256": "a5e5493a7af1da80deef7704174c96e95edb125fcd38f66f33aac19e3d550403",
+  "inputs": "acd50ab173b8fc25ee14680ccac0f1fd9f6a7006fb4d17a8080c69b73d627828",
+  "sha256": "507e8b4456c69483a7a377fc8fa25e4eb618afe5682618d28a02e2c73bc57b4e",
   "version": 1
 }

@@ -2,8 +2,7 @@
 //! every channel and reject buried collars or floats that strike a bank.
 mod frame;
 mod rotor;
-#[path = "format.rs"]
-mod stock;
+use lab_paint::mill as stock;
 mod wash;
 use lab_paint::{Dice, Paint, Vec3, X, Y, Z, tint, v};
 use wire::{

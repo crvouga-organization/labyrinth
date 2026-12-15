@@ -22,21 +22,24 @@ fn a_full_turn_of_heading_cannot_twist_a_carrier_away_from_their_feet() {
     let dt = 1. / HZ as f32;
     for tick in 0..100 {
         let yaw = PI - 0.24 + tick as f32 * 0.018;
-        r.body.pos = r.body.pos + forward(yaw)*dt;
-        r.body.y = wire::port::floor(0,r.body.pos);
+        r.body.pos = r.body.pos + forward(yaw) * dt;
+        r.body.y = wire::port::floor(0, r.body.pos);
         r.phase = (r.phase + dt / 1.26).fract();
-        let mut solve = |i:usize,heading:f32| {
-            r.body.yaw=heading;
-            let frame=motions[i].sample(&r,rig.scale,10.,dt);
-            motions[i].solve(frame,&rig,0,tick as f32*dt,None)
+        let mut solve = |i: usize, heading: f32| {
+            r.body.yaw = heading;
+            let frame = motions[i].sample(&r, rig.scale, 10., dt);
+            motions[i].solve(frame, &rig, 0, tick as f32 * dt, None)
         };
-        let a = solve(0,yaw);
-        let b = solve(1,yaw-TAU);
-        for part in [Chest,Head,Load,HandL,HandR] {
-            let (x,y)=(a[part as usize],b[part as usize]);
-            let error=(x.rotation*Z).distance(y.rotation*Z);
-            assert!(error<0.002,"{part:?} turned on wrap at {yaw} radians: {error}");
-            assert!(x.translation.distance(y.translation)<0.002);
+        let a = solve(0, yaw);
+        let b = solve(1, yaw - TAU);
+        for part in [Chest, Head, Load, HandL, HandR] {
+            let (x, y) = (a[part as usize], b[part as usize]);
+            let error = (x.rotation * Z).distance(y.rotation * Z);
+            assert!(
+                error < 0.002,
+                "{part:?} turned on wrap at {yaw} radians: {error}"
+            );
+            assert!(x.translation.distance(y.translation) < 0.002);
         }
     }
 }

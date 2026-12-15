@@ -1,6 +1,6 @@
 //! Shared stock is followed by the foundations for each independent
 //! port. Only the selected page needs to be decoded into vertex buffers.
-use lab_paint::Paint;
+use crate::Paint;
 use wire::worlds::installed;
 
 pub const MAGIC: &[u8; 8] = b"MILLU001";

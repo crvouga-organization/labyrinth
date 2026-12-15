@@ -1,8 +1,8 @@
 {
-  "bytes": 296,
+  "bytes": 344,
   "domain": "worlds",
   "format": "MILLW001",
-  "inputs": "4a264ccaab1efc920a2e31ca00c05732247ba1886d3cb25235ad18827b4cb1bb",
-  "sha256": "f62fb7e10539ab5030322e934e633666aa8f1c55acdc6327304891e35b26c3a1",
+  "inputs": "07d8481ba66ec34107e2abef69a4f0b5971d05e63df3b82eb8e24fc9355a0dfd",
+  "sha256": "a821aafbd0e2961ab8d2b632d40dabedd63288a31e83340865765ef9fabd982c",
   "version": 1
 }

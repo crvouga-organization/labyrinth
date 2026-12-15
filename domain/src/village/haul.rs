@@ -16,26 +16,59 @@ impl Trip {
         matches!(self, Self::Out(_) | Self::Back(_) | Self::Reaping)
     }
 
+    /// On resurvey the former leg number can be beyond the end of a
+    /// shorter track. Otherwise use exactly the live walking corridor.
+    pub(super) fn project(self, path: Streets<'_>, at: P) -> Option<P> {
+        let last = path.trail_len() - 1;
+        let (i, j) = match self {
+            Self::Out(i) if i > 0 && usize::from(i) <= last => (i as usize - 1, i as usize),
+            Self::Back(i) if usize::from(i) < last => (i as usize + 1, i as usize),
+            Self::Reaping => (last - 1, last),
+            _ => return None,
+        };
+        let a = path.trail(i);
+        let edge = path.trail(j) - a;
+        let u = ((at - a).dot(edge) / edge.dot(edge).max(0.001)).clamp(0., 1.);
+        Some(a + edge * u)
+    }
+
+    pub(super) fn fits(self, path: Streets<'_>, map: &Layout, at: P) -> bool {
+        self.project(path, at).is_some_and(|q| q.dist(at) < 0.48)
+            && !map.blocks.iter().any(|b| b.contains(at, 0.27))
+    }
+
     /// Uphill and downhill travel use the same certified strip, narrower
     /// than the compiler's tree and building clearance. A new obstruction
     /// can still stop a person who would otherwise cut through it.
     pub(super) fn clear(self, scene: &Scene<'_>, from: P, to: P) -> bool {
-        let path = scene.streets;
-        let (i, j) = match self {
-            Self::Out(i) => (i as usize - 1, i as usize),
-            Self::Back(i) => (i as usize + 1, i as usize),
-            Self::Reaping => (path.trail_len() - 2, path.trail_len() - 1),
-            _ => return false,
-        };
-        let a = path.trail(i);
-        let edge = path.trail(j) - a;
-        let u = ((to - a).dot(edge) / edge.dot(edge).max(0.001)).clamp(0., 1.);
-        to.dist(a + edge * u) < 0.48
-            && !scene.map.blocks.iter().any(|b| b.contains(to, 0.27))
+        self.fits(scene.streets, scene.map, to)
             && !valley::blocked(scene.map.seed, from, to, scene.view.doors, 1.7)
             && !valley::wicket::blocked(scene.map.seed, from, to, scene.view.wickets)
             && !valley::lock::blocked(scene.map.seed, from, to, &scene.view.lock, 1.7)
     }
+}
+
+// The mill can be on the far side of a stream from the country track.
+// Estimate daylight from the connected footpath the carrier actually uses.
+fn street_walk(path: Streets<'_>, from: P, goal: usize) -> f32 {
+    let Some(mut i) = path.grid.cell(from) else {
+        return f32::INFINITY;
+    };
+    let mut distance = from.dist(path.grid.position(i));
+    for _ in 0..path.grid.cells() {
+        let next = path.next(i, goal, 1);
+        let at = path.grid.position(i);
+        if next == i {
+            return if at == path.destination(goal) {
+                distance
+            } else {
+                f32::INFINITY
+            };
+        }
+        distance += at.dist(path.grid.position(next));
+        i = next;
+    }
+    f32::INFINITY
 }
 
 impl Stores {
@@ -48,10 +81,11 @@ impl Stores {
             self.check_after = scene.view.tick + u64::from(DUSK);
             return;
         }
-        let trade = Trade::for_id(worker.id as usize);
+        let trade = Trade::at(scene.streets, worker.id as usize);
         if self.basket_away
             || scene.view.tick < self.check_after
             || mind.load.is_some()
+            || trade.capacity == 0
             || mind.observed[MILL] > trade.capacity * 2
             || !trade.workplaces.contains(&GARDEN)
         {
@@ -59,8 +93,12 @@ impl Stores {
         }
         let walking_speed = trade.pace * mind.tempo;
         let laden = 1. + 0.026 * f32::from(trade.capacity);
-        let journey = scene.streets.trail_metres() * (1. + laden) / walking_speed;
+        let path = scene.streets;
+        let out = street_walk(path, worker.body.pos, SILL) + path.trail_metres();
+        let back = path.trail_metres() + street_walk(path, path.trail(0), MILL);
+        let journey = (out + back * laden) / walking_speed;
         let remaining = DUSK.saturating_sub(scene.view.clock) as f32 / HZ as f32;
+        // Keep some daylight for bends, climbing, reaping and unloading.
         if remaining > journey + 45. {
             mind.trip = Some(Trip::Leaving);
             self.basket_away = true;
@@ -99,7 +137,7 @@ impl Mind {
                     self.pause(r, Job::Tend, path.trail(last as usize));
                     return true;
                 }
-                let kg = Trade::for_id(r.id as usize).capacity;
+                let kg = Trade::at(scene.streets, r.id as usize).capacity;
                 self.load = Some(Load {
                     goods: Grain,
                     kg,

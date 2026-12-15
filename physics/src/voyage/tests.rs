@@ -24,6 +24,41 @@ fn drop_at(world: &mut World, q: P, bottom: f32) {
 }
 
 #[test]
+fn exposed_round_shaft_supports_real_cargo_at_the_surveyed_height() {
+    for &seed in worlds::installed() {
+        let mut world = port(seed);
+        let shaft = wire::port::shaft(seed);
+        let (id, shape) = world
+            .shapes
+            .iter()
+            .find(|(_, shape)| {
+                let t = shape.translation();
+                shape.parent().is_none()
+                    && shape.shape().as_cylinder().is_some()
+                    && p(t.x, t.z) == shaft.center
+            })
+            .expect("round mill spindle");
+        let size = shape.compute_aabb().half_extents();
+        assert!((size.x - shaft.half.x).abs() < 0.0001 && (size.z - shaft.half.z).abs() < 0.0001);
+        assert!(!shaft.contains(terrain::door(seed, terrain::MILL), RADIUS));
+        drop_at(&mut world, shaft.center, shaft.top + 0.075);
+        let hull = world.bodies[world.voyage.relic].colliders()[0];
+        let caught = (0..HZ).any(|_| {
+            world.guide_cargo(None);
+            world.step(36., 46);
+            world.narrow.contact_pair(hull, id).is_some_and(|pair| {
+                pair.has_any_active_contact && pair.total_impulse_magnitude() > 0.
+            })
+        });
+        let gap = (world.cargo().y - shaft.top).abs();
+        assert!(
+            caught && gap < 0.03,
+            "spindle contact world {seed}, gap {gap}"
+        );
+    }
+}
+
+#[test]
 fn walking_and_unloaded_cargo_stay_dry_over_a_live_channel() {
     for &seed in worlds::installed() {
         let b = terrain::town::bridge(seed);
@@ -47,6 +82,53 @@ fn walking_and_unloaded_cargo_stay_dry_over_a_live_channel() {
             q.dist(item.pos) < 0.02 && (item.y - b.top).abs() < 0.025,
             "page {seed}: {item:?}"
         );
+    }
+}
+
+#[test]
+fn shallow_pond_supports_a_dropped_tideglass_but_travelers_wade_on_the_bed() {
+    for &seed in worlds::installed() {
+        let pool = wire::haven::site(seed);
+        let q = pool.pond;
+        let bed = region::height(seed, q.x, q.z);
+        let mut world = port(seed);
+        world.place(0, q, true);
+        let walker = world.read(0, 0.);
+        assert!((walker.y - bed).abs() < 0.03);
+        assert!(water(seed, walker, 0.55, SWIM_DRAFT).is_none());
+        world.place(0, q, false);
+        drop_at(&mut world, q, bed + 0.04);
+        assert_eq!(
+            water(seed, world.cargo(), 0.14, CARGO_DRAFT),
+            Some((pool.water_y, P::default()))
+        );
+        for _ in 0..2 * HZ {
+            world.guide_cargo(None);
+            world.step(36., 46);
+        }
+        let item = world.cargo();
+        assert!(
+            (item.y - (pool.water_y - CARGO_DRAFT)).abs() < 0.05,
+            "wrong floating height on island {seed}: {item:?}"
+        );
+        assert!(item.pos.dist(q) < 0.03, "false current on {seed}");
+
+        // Damp soil surrounds the pool. A dry cell with a low corner
+        // must never support buoyancy on its exposed part.
+        let rim = (1..=64)
+            .map(|i| q + p(i as f32 * 0.5, 0.))
+            .find(|&r| {
+                pool.pond_stage(r).is_some()
+                    && pool.wet(r) > 0.
+                    && region::height(seed, r.x, r.z) > pool.water_y
+            })
+            .expect("moist exposed rim");
+        let sunk = Actor {
+            pos: rim,
+            y: bed,
+            ..item
+        };
+        assert!(water(seed, sunk, 0.14, CARGO_DRAFT).is_none());
     }
 }
 

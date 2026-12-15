@@ -167,12 +167,20 @@ mod tests {
 
     #[test]
     fn warnings_cross_packet_gaps_and_sound_on_both_sides_of_every_gate() {
-        let map = Layout::default();
+        for &seed in wire::worlds::installed() {
+            check_warnings(Layout {
+                seed,
+                ..Layout::default()
+            });
+        }
+    }
+
+    fn check_warnings(map: Layout) {
         for (i, site) in valley::gates(map.seed).iter().enumerate() {
             for side in [-1., 1.] {
                 let ears = Ears {
                     map: &map,
-                    pos: site.center + site.outward * (side * 6.),
+                    pos: site.along(side * 6.),
                     right: site.outward,
                     doors: [LIFT; DRIVES],
                     wickets: Default::default(),
@@ -211,7 +219,7 @@ mod tests {
         for (i, site) in valley::gates(map.seed).iter().enumerate() {
             let ears = Ears {
                 map: &map,
-                pos: site.center - site.outward * 5.,
+                pos: site.along(-5.),
                 right: site.outward,
                 doors: [LIFT; DRIVES],
                 wickets: Default::default(),
@@ -243,10 +251,11 @@ mod tests {
     #[test]
     fn a_blocked_slab_stops_grinding_without_a_final_impact() {
         let map = Layout::default();
+        let portal = valley::gates(map.seed)[0];
         let ears = Ears {
             map: &map,
-            pos: valley::gates(map.seed)[0].center - p(0., 7.),
-            right: p(1., 0.),
+            pos: portal.along(-7.),
+            right: p(portal.outward.z, -portal.outward.x),
             doors: [LIFT; DRIVES],
             wickets: Default::default(),
             lock: Default::default(),

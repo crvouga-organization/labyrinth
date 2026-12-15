@@ -76,12 +76,12 @@ fn survey(lo: P, hi: P, spacing: f32, height: impl Fn(P) -> f32) -> HeightField 
     hills
 }
 
-pub(super) fn fine(shapes: &mut ColliderSet) {
+pub(super) fn fine(seed: u64, shapes: &mut ColliderSet) {
     regrowth::prepare();
     let mut patch = |half_width: f32, south: f32, north: f32, spacing: f32, tag: u128| {
         let length = north - south;
         let mut hills = survey(p(-half_width, south), p(half_width, north), spacing, |q| {
-            terrain::source_survey(q.x, q.z)
+            terrain::source_survey(seed, q.x, q.z)
         });
         // The crest lies inside this continuous patch. Weld the internal
         // contacts to avoid a vertical impulse from the edge of the next face.

@@ -4,24 +4,32 @@
 use super::*;
 
 pub(super) fn rose(b: &mut Paint, q: Vec3, u: Vec3, w: Vec3, r: f32) {
+    medallion(b, q, u, w, r, r * 0.063);
+}
+
+// The same casting is set flush under the runners. The fold survives as
+// an inlay on the walking surface and stands proud on the shutter.
+pub(super) fn medallion(b: &mut Paint, q: Vec3, u: Vec3, w: Vec3, r: f32, relief: f32) {
     let n = u.cross(w);
     let at = |a: f32, d: f32| q + (u * a.cos() + w * a.sin()) * (r * d);
     b.surface(0);
     b.band(q, u, w, r * 0.85, r, 0., TAU, RED);
-    b.band(q + n * 0.004, u, w, r * 0.88, r * 0.96, 0., TAU, PENNY);
+    b.surface(BURNISHED);
+    b.band(q + n * 0.002, u, w, r * 0.87, r * 0.976, 0., TAU, LIP);
     for i in 0..9 {
         let a = i as f32 * TAU / 9.;
         let heel = at(a, 0.15);
-        let left = at(a + 0.11, 0.66);
+        let left = at(a + 0.082, 0.61);
         let tip = at(a + 0.39, 0.93);
-        let right = at(a + 0.76, 0.66);
-        let fold = at(a + 0.47, 0.62) + n * (r * 0.063);
-        b.face(&[heel, left, fold], &[RED, SEA, LIP], n);
-        b.face(&[fold, left, tip], &[LIP, PENNY, LIP], n);
-        b.face(&[heel, fold, right], &[INK, RED, SEA], n);
-        b.face(&[right, fold, tip], &[SEA, SALT, PENNY], n);
+        let right = at(a + 0.717, 0.61);
+        let fold = at(a + 0.49, 0.63) + n * relief;
+        b.face(&[heel, left, fold], &[PENNY, PENNY, LIP], n);
+        b.face(&[fold, left, tip], &[LIP, 0xffedb6, LIP], n);
+        b.face(&[heel, fold, right], &[SEA, INK, SEA], n);
+        b.face(&[right, fold, tip], &[SEA, SALT, SALT], n);
     }
-    b.spar(q, q + n * (r * 0.06), r * 0.24, r * 0.15, PENNY, 9);
+    b.spar(q, q + n * relief, r * 0.205, r * 0.154, LIP, 9);
+    b.surface(0);
 }
 
 pub(super) fn wheel() -> Paint {
@@ -73,12 +81,6 @@ pub(super) fn pawl(t: Tower) -> Paint {
     b
 }
 
-pub(super) fn deflection(kg: f32) -> f32 {
-    // Leave a little overtravel above the tooth. The same calibration
-    // places the cheeks of the indicator and drives its moving arm.
-    1.22 - 2.44 * (kg / (PRELOAD_KG + RATE * LIFT + 24.)).clamp(0., 1.)
-}
-
 pub(super) fn scale(b: &mut Paint, q: Vec3) {
     b.surface(0);
     let on = |angle: f32| v(-angle.sin(), angle.cos(), 0.);
@@ -90,15 +92,18 @@ pub(super) fn scale(b: &mut Paint, q: Vec3) {
             Y,
             -X,
             r,
-            r + 0.055,
+            0.657,
             deflection(low),
             deflection(high),
             c,
         );
     };
-    band(b, 0., PRELOAD_KG, 0.58, 0x936346);
+    b.surface(BURNISHED);
+    band(b, 0., PRELOAD_KG, 0.58, 0x9e603e);
     band(b, PRELOAD_KG, PRELOAD_KG + RATE * LIFT, 0.58, SALT);
-    band(b, PRELOAD_KG + RATE * LIFT, 160., 0.58, LIP);
+    // The tooth only engages at full travel. A broad enamel seat spans
+    // the range of loads that can carry the shutter past the catch.
+    band(b, PRELOAD_KG + RATE * LIFT, 160., 0.51, 0xffedb6);
     for k in 0..=11 {
         let kg = RATE * k as f32;
         let long = kg == PRELOAD_KG || kg == PRELOAD_KG + RATE * LIFT;
@@ -127,11 +132,12 @@ pub(super) fn scale(b: &mut Paint, q: Vec3) {
 
 pub(super) fn needle() -> Paint {
     let mut b = Paint::default();
+    b.surface(BURNISHED);
     b.face(
         &[
-            v(-0.069, 0., 0.),
-            v(0., 0.6, 0.),
-            v(0.069, 0., 0.),
+            v(-0.088, 0., 0.),
+            v(0., 0.645, 0.),
+            v(0.088, 0., 0.),
             v(0., -0.27, 0.),
         ],
         &[PENNY, 0xfff0bf, LIP, PENNY],

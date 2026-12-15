@@ -16,7 +16,7 @@ struct Finish {
 // Derivatives live outside divergent flow so adjacent faces can pick
 // different records without sampling the entire bank at a shared edge.
 fn glaze(id: u32, pos: vec3<f32>, n: vec3<f32>, base: vec3<f32>,
-         occlusion: f32, damp: f32, distance: f32) -> Finish {
+         occlusion: f32, damp: f32, distance: f32, traffic: f32) -> Finish {
     let a = abs(n);
     let flat = a.y >= max(a.x,a.z);
     var across = select(vec3(1.,0.,0.), vec3(0.,0.,1.), a.x > a.z && !flat);
@@ -45,7 +45,7 @@ fn glaze(id: u32, pos: vec3<f32>, n: vec3<f32>, base: vec3<f32>,
             bend = vec2(0.12,0.012);
             strength = 0.91;
         }
-        case 6u: {
+        case 6u, 14u: {
             slot = select(5,4,base.g > base.r * 0.89);
             scale = vec2(3.08);
             strength = select(0.71,0.79,slot == 4);
@@ -65,16 +65,40 @@ fn glaze(id: u32, pos: vec3<f32>, n: vec3<f32>, base: vec3<f32>,
     let uv = pigment_cut(plane,bend);
     let dx = dpdx(uv);
     let dy = dpdy(uv);
+    // A worn path exposes smaller stones through a fringe of broken soil.
+    // A shared vertex carries the wear on both sides of a tile boundary.
+    // Differentiate the unwrapped coordinates before choosing a material.
+    let track = pos.xz / vec2(2.18, 1.95);
+    let drift = pigment_drift(track * 1.7);
+    let slabs = track + drift * vec2(0.16, 0.12);
+    let sx = dpdx(slabs);
+    let sy = dpdy(slabs);
     if slot < 0 { return Finish(base,n,0.92); }
 
-    let plate = textureSampleGrad(scans, pigment_filter, uv, 2*slot, dx,dy);
+    let paving = smoothstep(0.23, 0.65, traffic + 0.32*drift.x + 0.12*drift.y);
+    var plate = vec4(0.);
+    if paving < 1. {
+        plate = textureSampleGrad(scans, pigment_filter, uv, 2*slot, dx,dy);
+    }
+    if paving > 0. {
+        let stone = textureSampleGrad(scans, pigment_filter, slabs, 12, sx,sy);
+        plate = mix(plate,stone,paving);
+        strength = mix(strength, 0.86, paving);
+    }
     let wet = damp * (0.44+0.80*plate.a);
     let glaze_color = max(vec3(0.07),1.+strength*(plate.rgb*2.-1.));
     let leak = clamp(occlusion,0.,1.) * vec3(0.72,0.59,0.45);
     let dye = base * glaze_color * (1.-leak) * (1.-wet*vec3(0.56,0.42,0.32));
     var finish = Finish(dye,n,0.92-0.12*wet);
     if distance < 58. {
-        let m = textureSampleGrad(scans, pigment_filter, uv, 2*slot+1, dx,dy);
+        var m = vec4(0.);
+        if paving < 1. {
+            m = textureSampleGrad(scans, pigment_filter, uv, 2*slot+1, dx,dy);
+        }
+        if paving > 0. {
+            let cobbles = textureSampleGrad(scans, pigment_filter, slabs, 13, sx,sy);
+            m = mix(m,cobbles,paving);
+        }
         let slope = m.xy*2.-1.;
         let k = (1.-smoothstep(25.,58.,distance))*relief;
         let grad = across*slope.x + up*slope.y;

@@ -1,5 +1,18 @@
 //! One owner for the look in both play and capture. Bad edits leave the last good values active.
 use super::*;
+mod contacts;
+pub use contacts::Contacts;
+
+#[derive(Component)]
+pub(super) struct BeaconGlass;
+
+// The opaque panes keep the depth of the baked lantern. The ironwork,
+// intervening hills and sea haze all stand between the eye and the flame.
+fn beacon_emission(amber: f32, dark: f32) -> LinearRgba {
+    let flame = (amber + dark).clamp(0., 1.);
+    LinearRgba::rgb(2600. * flame, 1210. * flame, 335. * flame)
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Look {
@@ -68,12 +81,18 @@ fn smooth(t: f32) -> f32 {
 // the colour of the entire view with one footstep across a survey line.
 fn enclosure(seed: u64, eye: P) -> f32 {
     use valley::grid::{EAST, NORTH, SOUTH, SPAN, WEST};
+    // The gate overhangs the approach, including when the outermost
+    // surveyed bay holds the doorway. Only the bank ends at the grid.
+    let gate = valley::gates(seed)[0];
+    let distance = gate.center.dist(eye);
+    let (_, side) = gate.offset(eye);
+    let throat = 0.62 * smooth((18. - side) / 14.) * smooth((18. - distance) / 12.);
     let rim = (eye.x - WEST)
         .min(EAST - eye.x)
         .min(eye.z - SOUTH)
         .min(NORTH - eye.z);
     if rim <= 0. {
-        return 0.;
+        return throat;
     }
     let axis = |v: f32, edge: f32| {
         let u = (v - edge) / SPAN - 0.5;
@@ -86,11 +105,12 @@ fn enclosure(seed: u64, eye: P) -> f32 {
         bay(x) * (1. - tx) + bay(x + SPAN) * tx
     };
     let stone = row(z) * (1. - tz) + row(z + SPAN) * tz;
-    let depth = valley::depth_at(seed, eye);
-    let (_, side) = valley::gates(seed)[0].offset(eye);
-    let throat = smooth((18. - side) / 14.) * smooth((18. - depth.abs()) / 12.);
-    let bank = stone * (0.15 + 0.23 * smooth((depth + 5.) / 18.));
-    smooth(rim / SPAN) * bank.max(0.62 * throat)
+    // Signed depth flips at an outer wall, even far from the door.
+    // Blend the two sides with the same survey weight as the masonry.
+    let outside = smooth((5. - distance) / 18.);
+    let inside = smooth((5. + distance) / 18.);
+    let bank = stone * (0.15 + 0.23 * (outside + (inside - outside) * stone));
+    (smooth(rim / SPAN) * bank).max(throat)
 }
 
 // Cool spray stays in the low waterworks. The hilltops behind them must
@@ -101,6 +121,7 @@ fn spray(eye: P) -> f32 {
 
 pub fn update(
     g: Res<Game>,
+    contacts: Res<Contacts>,
     time: Res<Time>,
     mut state: ResMut<Lighting>,
     mut sun: Single<&mut DirectionalLight>,
@@ -109,18 +130,22 @@ pub fn update(
     mut ambient: ResMut<AmbientLight>,
     mut sky: ResMut<ClearColor>,
     fog: Single<(&mut DistanceFog, &Transform), (With<Camera3d>, Without<Lantern>)>,
+    panes: Query<&MeshMaterial3d<StandardMaterial>, With<BeaconGlass>>,
+    mut standard: ResMut<Assets<StandardMaterial>>,
     mut materials: ResMut<Assets<Surface>>,
     assets: Res<AssetServer>,
-    mut modified: Local<[Option<std::time::SystemTime>; 4]>,
+    mut modified: Local<[Option<std::time::SystemTime>; 5]>,
 ) {
     let t = time.elapsed_secs();
     if t >= state.next {
         state.next = t + 0.5;
-        for (stamp, shader) in
-            modified
-                .iter_mut()
-                .zip(["gouache.wgsl", "sky.wgsl", "wind.wgsl", "pigments.wgsl"])
-        {
+        for (stamp, shader) in modified.iter_mut().zip([
+            "gouache.wgsl",
+            "sky.wgsl",
+            "wind.wgsl",
+            "pigments.wgsl",
+            "leaf.wgsl",
+        ]) {
             if let Ok(next) =
                 std::fs::metadata(format!("client/assets/{shader}")).and_then(|f| f.modified())
                 && stamp.replace(next).is_some_and(|prev| prev != next)
@@ -161,6 +186,7 @@ pub fn update(
         for (_, surface) in materials.iter_mut() {
             surface.extension.world_seconds = clock;
             surface.extension.front = front;
+            surface.extension.contacts = contacts.clone();
         }
     }
     let l = &state.look;
@@ -169,6 +195,16 @@ pub fn update(
     let dark = smooth((clock - DUSK as f32) / ((NIGHT - DUSK) as f32))
         * (1. - smooth((clock - DAY as f32 + 1200.) / 1200.));
     let amber = dusk * (1. - dark) * (1. - smooth((clock - DAY as f32 + 1800.) / 1800.));
+    let emission = beacon_emission(amber, dark);
+    for pane in &panes {
+        if standard
+            .get(&pane.0)
+            .is_some_and(|m| m.emissive != emission)
+            && let Some(material) = standard.get_mut(&pane.0)
+        {
+            material.emissive = emission;
+        }
+    }
     let rgb = |a: [u8; 3]| Srgba::rgb_u8(a[0], a[1], a[2]);
     let blend = |a, b, c| Color::from(rgb(a).mix(&rgb(b), amber).mix(&rgb(c), dark));
     sun.color = blend([255, 222, 169], [255, 139, 71], [150, 177, 255]);
@@ -231,18 +267,32 @@ mod tests {
     }
 
     #[test]
-    fn survey_shade_blends_at_the_mouth_and_across_each_row() {
-        use valley::grid::{NORTH, ROWS, SOUTH, SPAN};
-        for seed in 0..valley::PAGES as u64 {
-            let gate = valley::gates(seed)[0].center;
-            assert_eq!(enclosure(seed, START), 0.);
-            assert_eq!(enclosure(seed, p(gate.x, NORTH)), 0.);
-            for row in 0..=ROWS {
-                let z = SOUTH + row as f32 * SPAN;
-                let a = enclosure(seed, p(gate.x, z - 0.01));
-                let b = enclosure(seed, p(gate.x, z + 0.01));
-                assert!((a - b).abs() < 0.01, "seed {seed}, z={z}");
+    fn survey_shade_blends_at_the_mouth_and_across_the_gate_axis() {
+        use valley::grid::{EAST, NORTH, ROWS, SOUTH, SPAN, WEST, WIDTH};
+        for &seed in wire::worlds::installed() {
+            let gate = valley::gates(seed)[0];
+            assert_eq!(enclosure(seed, harbor::berth(seed)), 0.);
+            let a = gate.offset(p(WEST, SOUTH)).0;
+            let b = gate.offset(p(EAST, NORTH)).0;
+            let shade = |distance| enclosure(seed, gate.along(distance));
+            assert_eq!(shade(a.min(b) - 18.), 0.);
+            assert_eq!(shade(a.max(b) + 18.), 0.);
+            assert!(shade(0.) > 0.5, "unshaded gate on {seed}");
+            let bays = if gate.outward.x == 0. { ROWS } else { WIDTH };
+            for bay in 0..=bays {
+                let m = a.min(b) + bay as f32 * SPAN;
+                let jump = (shade(m - 0.01) - shade(m + 0.01)).abs();
+                assert!(jump < 0.01, "seed {seed}, {m} m from gate");
             }
         }
+    }
+
+    #[test]
+    fn glass_warms_at_dusk_and_stays_lit_through_the_night() {
+        assert_eq!(beacon_emission(0., 0.), LinearRgba::BLACK);
+        let dusk = beacon_emission(1., 0.);
+        assert!(dusk.red > dusk.green && dusk.green > dusk.blue && dusk.blue > 0.);
+        assert_eq!(dusk, beacon_emission(0.5, 0.5));
+        assert_eq!(dusk, beacon_emission(0., 1.));
     }
 }

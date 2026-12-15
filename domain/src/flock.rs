@@ -14,6 +14,7 @@ const HOP: u16 = 8;
 const HOP_SPEED: f32 = 1.18;
 const CRUISE: f32 = 3.65;
 const FOOTPRINT: f32 = 0.14;
+const HOME_PULL: f32 = 0.19;
 // Protect the next tick even if both birds are hopping towards one another.
 const ROOM: f32 = FOOTPRINT + 2. * HOP_SPEED * DT;
 
@@ -116,14 +117,14 @@ impl Street<'_> {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Flock {
     birds: [Bird; BIRDS],
     habits: [Habit; BIRDS],
     grain: Grain,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Habit {
     random: u64,
     wait: u16,
@@ -182,7 +183,7 @@ impl Habit {
             // Follow the current heading and nearby birds. Revisit familiar
             // ground as a search ranges farther from home.
             let turn = (self.draw(201) as f32 - 100.) * 0.012;
-            let course = forward(bird.yaw + turn) + flock + (familiar - bird.pos) * 0.19;
+            let course = forward(bird.yaw + turn) + flock + (familiar - bird.pos) * HOME_PULL;
             self.aim = bird.pos + course.unit() * 4.;
             if self.appetite.hungry() {
                 self.searches = self.searches.saturating_sub(1);
@@ -308,7 +309,14 @@ impl Flock {
             if scared {
                 if !bird.airborne || h.alarm == 0 {
                     h.fled_from = bird.pos;
-                    h.aim = bird.pos + danger.unit() * 4.5;
+                    // A bird flushed by someone walking down the road can
+                    // peel off to the side instead of landing in front of
+                    // the same feet again. Familiar ground only affects the
+                    // crossing direction, never the need to move away.
+                    let away = danger.unit();
+                    let home = market_lane(map.seed) - bird.pos;
+                    let across = home - away * home.dot(away);
+                    h.aim = bird.pos + (away + across * HOME_PULL).unit() * 4.5;
                     if !bird.airborne {
                         h.launch(bird);
                     }
@@ -506,7 +514,16 @@ mod tests {
                     assert!(b.yaw.is_finite() && b.climb.is_finite() && b.speed < 4.);
                     assert!(b.pos.dist(previous[i].pos) <= 4. * DT);
                     assert!(!map.blocks.iter().any(|wall| wall.contains(b.pos, 0.13)));
-                    assert!(b.pos.dist(market_lane(map.seed)) < 20.);
+                    let h = &flock.habits[i];
+                    assert!(
+                        b.pos.dist(market_lane(map.seed)) < 20.,
+                        "bird {i} tick {} at {b:?}, aim {:?}, alarm {}, flight {}, market {:?}",
+                        v.tick,
+                        h.aim,
+                        h.alarm,
+                        h.flight,
+                        market_lane(map.seed)
+                    );
                     assert!(b.airborne || footing(map.seed, b.pos).is_some());
                     if !b.airborne && previous[i].airborne {
                         assert_eq!(clearance, 0.);

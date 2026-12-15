@@ -8,6 +8,7 @@ mod mechanisms;
 mod music;
 mod output;
 mod residents;
+mod rib;
 pub(crate) use residents::ResidentVoice;
 mod synth;
 #[cfg(test)]
@@ -33,7 +34,9 @@ pub struct Sound {
 impl Sound {
     pub fn start() -> Self {
         Self {
-            output: if crate::frame_cost::offscreen() {
+            output: if crate::frame_cost::offscreen()
+                || std::env::var_os("LAB_CAPTURE_ONLY").is_some()
+            {
                 None
             } else {
                 output::Output::start()
@@ -191,7 +194,11 @@ fn village_depth(seed: u64, pos: P) -> f32 {
     let mut depth = (16. - shore).max(8. - inlet);
     // Outlying yards belong to the settlement too. A nearby cottage
     // shelters the player even when the market is beyond earshot.
-    if pos.z < wire::inlet::NORTH + 10. && depth < 10. {
+    let local = pos - site.origin;
+    if depth < 10.
+        && local.x.abs() < wire::inlet::HALF.x + 10.
+        && local.z.abs() < wire::inlet::HALF.z + 10.
+    {
         let mut nearest = f32::INFINITY;
         for home in town::plots(seed) {
             let d = pos - home.center;
@@ -327,6 +334,8 @@ impl Mixer {
         };
         let s = &mut self.synth;
         let here = Surroundings::at(map, pos);
+        s.reflection
+            .listen(map.seed, listener, view.players[listener].body);
         s.music.follow(here, view, prev, first);
         s.doors.observe(&ears, view, prev);
         let catch = s.works.observe(&ears, view, prev);

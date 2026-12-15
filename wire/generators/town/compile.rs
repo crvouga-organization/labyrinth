@@ -1,15 +1,17 @@
 //! Offline, downstream of the complete natural survey. No existing town,
 //! gameplay route, fixture camera or player state is an input.
+mod economy;
 mod land;
 mod paths;
 mod settle;
+mod study;
 #[cfg(test)]
 mod tests;
 mod verify;
 
 use land::Land;
 use paths::Streets;
-use std::{env, fs};
+use std::{env, fs, path::Path};
 use wire::{
     Block, P, harbor,
     inlet::{self, Site},
@@ -27,6 +29,10 @@ const GRADE: f32 = 0.48;
 const ROAD_GRADE: f32 = 0.38;
 const DIRECTIONS: [P; 4] = [p(1., 0.), p(-1., 0.), p(0., 1.), p(0., -1.)];
 
+fn draw(seed: u64, tag: u64) -> f32 {
+    (stream(seed, tag) >> 40) as f32 / 16_777_216.
+}
+
 fn rect(center: P, half: P) -> Block {
     Block {
         center,
@@ -43,7 +49,7 @@ fn overlaps(a: Block, b: Block, gap: f32) -> bool {
     rect(a.center, a.half + b.half).contains(b.center, gap)
 }
 
-fn civic(site: Site, deck: Block) -> [Block; 6] {
+fn civic(site: Site, deck: Block) -> [Block; 7] {
     let [a, b] = rail_blocks(deck);
     [
         rect(site.well, WELL_HALF),
@@ -52,6 +58,7 @@ fn civic(site: Site, deck: Block) -> [Block; 6] {
         rect(site.wheel, WHEEL_HALF),
         a,
         b,
+        shaft_block(site, 0.),
     ]
 }
 
@@ -73,6 +80,12 @@ struct Lot {
 }
 
 impl Lot {
+    fn capacity(self) -> u8 {
+        let rooms = if self.block.top > 4. { 1.55 } else { 1. };
+        let area = 4. * self.block.half.x * self.block.half.z;
+        (area * rooms / 4.).round().clamp(3., 8.) as u8
+    }
+
     fn yard(self) -> Block {
         rect(self.door, square(0.80))
     }
@@ -86,11 +99,17 @@ struct Plan {
     well: P,
     route: Vec<P>,
     crossings: u32,
-    fleet: u16,
+    history: History,
+    early: study::Snapshot,
 }
 
 impl Plan {
     fn write(&self, seed: u64, out: &mut Vec<u8>) {
+        assert!(self.lots.len() <= MAX, "town {seed} lot directory overflow");
+        assert!(
+            self.route.len() <= WAYPOINTS,
+            "town {seed} waypoint directory overflow"
+        );
         let start = out.len();
         let deck = self.land.deck;
         out.extend(seed.to_le_bytes());
@@ -125,7 +144,20 @@ impl Plan {
             out.extend(q.x.to_le_bytes());
             out.extend(q.z.to_le_bytes());
         }
-        out.resize(start + HEADER + MAX * RECORD + WAYPOINTS * 8, 0);
+        let end = start + HEADER + MAX * RECORD + WAYPOINTS * 8;
+        let ledger = out.len();
+        write_history(&self.history, out);
+        assert!(
+            out.len() <= end,
+            "town {seed} route and history overflow by {} bytes",
+            out.len().saturating_sub(end)
+        );
+        out.resize(end, 0);
+        assert_eq!(
+            History::read(&out[ledger..end], self.lots.len(), self.land.grid).as_ref(),
+            Some(&self.history),
+            "town {seed} changed on history roundtrip"
+        );
         for h in &self.land.height {
             out.extend(h.to_le_bytes());
         }
@@ -134,12 +166,67 @@ impl Plan {
     }
 }
 
+fn write_history(history: &History, out: &mut Vec<u8>) {
+    out.extend(LEDGER);
+    out.push(history.generations.len().try_into().unwrap());
+    out.push(history.holdings.len().try_into().unwrap());
+    for g in &history.generations {
+        for n in [
+            g.population,
+            g.arrivals,
+            g.births,
+            g.deaths,
+            g.departures,
+            g.catch,
+            g.harvest,
+            g.grain,
+            g.flour,
+            g.imports,
+            g.exports,
+            g.carryover,
+            g.stores,
+            g.shortfall,
+        ] {
+            out.extend(n.to_le_bytes());
+        }
+        out.extend(g.crossings.to_le_bytes());
+        out.extend([g.built, g.abandoned, g.reused, g.vacant]);
+    }
+    for h in &history.households {
+        out.extend([h.founded, h.residents, h.vacant_for, h.work as u8]);
+        out.extend(h.workplace.x.to_le_bytes());
+        out.extend(h.workplace.z.to_le_bytes());
+        out.extend(h.work_m.to_le_bytes());
+        out.extend(h.income.to_le_bytes());
+        out.push(h.shortfall);
+        out.extend(h.stores.to_le_bytes());
+        out.extend(h.trips.to_le_bytes());
+    }
+    for f in &history.holdings {
+        out.push(f.tenant.try_into().unwrap());
+        for n in [
+            f.center.x, f.center.z, f.half.x, f.half.z, f.gate.x, f.gate.z,
+        ] {
+            out.extend(n.to_le_bytes());
+        }
+        out.extend(f.harvest.to_le_bytes());
+    }
+}
+
+fn installed() -> impl Iterator<Item = u64> {
+    wire::worlds::installed().iter().copied()
+}
+
+fn build_page(seed: u64) -> Plan {
+    settle::grow(seed, seed, 100)
+}
+
 fn bake() -> Vec<u8> {
     let mut out = Vec::with_capacity(BYTES);
     out.extend(MAGIC);
     let mut batch = verify::Batch::default();
-    for seed in 0..valley::PAGES as u64 {
-        let plan = settle::grow(seed, inlet::site(seed), settle::boats(seed));
+    for seed in installed() {
+        let plan = build_page(seed);
         batch.check(seed, &plan);
         plan.write(seed, &mut out);
     }
@@ -150,6 +237,17 @@ fn bake() -> Vec<u8> {
 }
 
 pub fn build() {
-    let path = env::args_os().nth(1).expect("town OUTFILE");
-    fs::write(path, bake()).unwrap();
+    let mut args = env::args_os().skip(1);
+    let path = args
+        .next()
+        .expect("town OUTFILE or town --study DIR [SEED...]");
+    if path == "--study" || path == "--histories" {
+        let dir = args.next().expect("gallery output directory");
+        let ids = args
+            .map(|s| s.to_str().unwrap().parse::<u64>().expect("u64 seed"))
+            .collect();
+        study::run(Path::new(&dir), ids, path == "--histories");
+    } else {
+        fs::write(path, bake()).unwrap();
+    }
 }

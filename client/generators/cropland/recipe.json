@@ -1,0 +1,13 @@
+{
+  "name": "cropland", "package": "lab-paint", "example": "cropland",
+  "version": 2, "format": "MILLf002", "limit": 4000000,
+  "requires": ["worlds", "inlet", "town", "basin", "haven", "tracks"],
+  "inputs": [
+    "client/assets/wind.wgsl", "client/geometry/Cargo.toml", "client/geometry/src/lib.rs", "client/geometry/src/cropland.rs",
+    "client/geometry/examples/cropland.rs", "client/generators/cropland/*.rs",
+    "wire/src/lib.rs", "wire/src/worlds.rs", "wire/src/worlds/*.rs",
+    "wire/src/haven.rs", "wire/src/haven/*.rs", "wire/src/basin.rs",
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/region.rs",
+    "wire/src/terrain.rs", "wire/src/terrain/*.rs", "wire/src/tracks.rs"
+  ]
+}

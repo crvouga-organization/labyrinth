@@ -84,13 +84,13 @@ impl ActorMotion {
         // A full turn flips a quaternion's sign without changing its
         // heading. Measure the signed angle between actual facing axes,
         // so a small adjustment never winds the spine through a turn.
-        let yaw_delta = |from: Quat,to: Quat| {
+        let yaw_delta = |from: Quat, to: Quat| {
             let z = from.inverse() * (to * Z);
             z.x.atan2(z.z)
         };
         self.lead = yaw_delta(root.rotation, facing);
         if !reset {
-            let twist = yaw_delta(self.root.rotation,root.rotation) / d;
+            let twist = yaw_delta(self.root.rotation, root.rotation) / d;
             self.turn += (twist.clamp(-4., 4.) - self.turn) * blend(10.);
             let speed = (root.translation - self.root.translation).with_y(0.) / d;
             let last = self.velocity;

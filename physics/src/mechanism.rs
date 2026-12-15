@@ -14,7 +14,12 @@ pub(super) const IMBALANCE_KG: f32 = GATE_KG - COUNTERWEIGHT_KG;
 const HALF_HEIGHT: f32 = 1.8;
 const TRAVEL: f32 = 3.5;
 
+fn closed_gate(seed: u64) -> Vector<f32> {
+    vector![0., height(seed, GATE) + HALF_HEIGHT, GATE]
+}
+
 pub(super) fn install(
+    seed: u64,
     bodies: &mut RigidBodySet,
     shapes: &mut ColliderSet,
     joints: &mut ImpulseJointSet,
@@ -24,7 +29,7 @@ pub(super) fn install(
         shapes,
         joints,
         Shutter {
-            seat: vector![0., height(GATE) + HALF_HEIGHT, GATE],
+            seat: closed_gate(seed),
             // Leave 1 cm of clearance at each jamb of the 3.6 m opening.
             half: vector![1.79, HALF_HEIGHT, 0.19],
             travel: TRAVEL,
@@ -128,8 +133,15 @@ impl World {
     /// View.gate is bottom clearance / 3.5 m. Render and sound can follow
     /// the actual displacement, including reversals and stalls at obstacles.
     pub(super) fn opening(&self) -> f32 {
-        let y = self.bodies[self.gate].translation().y - (height(GATE) + HALF_HEIGHT);
-        (y / TRAVEL).clamp(0., 1.)
+        let seat = closed_gate(self.land.seed).y;
+        let y = self.bodies[self.gate].translation().y;
+        // Compare in the body's coordinates first. At some elevations
+        // (seat + TRAVEL) - seat rounds just short of the upper stop.
+        if y >= seat + TRAVEL {
+            1.
+        } else {
+            ((y - seat) / TRAVEL).clamp(0., 1.)
+        }
     }
 
     pub fn legacy_gate(&self) -> bool {
@@ -144,8 +156,8 @@ impl World {
         } else {
             TRAVEL * fraction.clamp(0., 1.)
         };
-        self.bodies[self.gate]
-            .set_translation(vector![0., height(GATE) + HALF_HEIGHT + lift, GATE], true);
+        let center = closed_gate(self.land.seed) + Vector::y() * lift;
+        self.bodies[self.gate].set_translation(center, true);
         if latched {
             self.catch_pawl();
         }
@@ -196,7 +208,20 @@ mod tests {
 
     #[test]
     fn walker_and_barrel_cross_both_ramp_joints_in_each_direction() {
+        cross_ramp(0, false);
+    }
+
+    #[test]
+    #[ignore = "both directions and a checkpoint on every installed island"]
+    fn walker_and_barrel_return_across_every_surveyed_ramp_after_reload() {
+        for &seed in wire::worlds::installed() {
+            cross_ramp(seed, true);
+        }
+    }
+
+    fn cross_ramp(seed: u64, reload: bool) {
         let map = Layout {
+            seed,
             plate: p(0., 34.),
             half_plate: 1.18,
             barrel: p(4., 32.),
@@ -206,11 +231,21 @@ mod tests {
         };
         let low = terrain::NORTH - 1.;
         let high = RAMP_END + 2.;
-        let grade = (height(RAMP_END) - height(RAMP_START)) / (RAMP_END - RAMP_START);
+        let grade =
+            (height(map.seed, RAMP_END) - height(map.seed, RAMP_START)) / (RAMP_END - RAMP_START);
         for id in [0, crate::WEIGHT] {
             let mut world = World::new(&map, 0., 58.);
             world.place(id, p(0., low), true);
             for (speed, end) in [(4., high), (-4., low)] {
+                if reload && speed < 0. {
+                    let saved = bincode::serialize(&world).unwrap();
+                    world = bincode::deserialize(&saved).unwrap();
+                    world.resume(seed);
+                    assert!(
+                        bincode::serialize(&world).unwrap() == saved,
+                        "seed {seed} changed on ramp reload with body {id}"
+                    );
+                }
                 let mut crossed = false;
                 for _ in 0..8 * HZ {
                     world.drive(id, p(0., speed));
@@ -226,16 +261,88 @@ mod tests {
                     };
                     assert!(
                         (-0.02..=0.06 + rim).contains(&(a.y - floor)),
-                        "body {id} detached from ramp at {a:?}, floor {floor}"
+                        "seed {seed} body {id} detached from ramp at {a:?}, floor {floor}"
                     );
                     if (a.pos.z - end) * speed >= 0. {
                         crossed = true;
                         break;
                     }
                 }
-                assert!(crossed, "body {id} blocked moving toward z={end}");
+                assert!(
+                    crossed,
+                    "seed {seed} body {id} blocked toward z={end} at {:?}",
+                    world.read(id, 0.)
+                );
             }
         }
+    }
+
+    #[test]
+    fn a_barrel_stays_on_the_scale_after_reload_until_a_walker_nudges_it() {
+        let map = Layout {
+            plate: p(0., 34.),
+            half_plate: 1.18,
+            barrel: p(0., 31.5),
+            den: p(8., 37.),
+            prize: p(1., 48.),
+            ..Layout::default()
+        };
+        let mut world = World::new(&map, 0., 58.);
+        world.place(0, map.barrel - p(0., 1.), true);
+        let top = world.shapes[world.plate].compute_aabb().maxs.y;
+        // Only the walker receives input. Both the push onto the plate
+        // and the later nudge must pass through a real rim contact.
+        let walk = |world: &mut World, speed: f32| {
+            let before = world.read(crate::WEIGHT, 0.);
+            world.drive(0, p(0., speed));
+            let (load, opening) = world.step(36., 46);
+            let after = world.read(crate::WEIGHT, 0.);
+            assert!(after.pos.dist(before.pos) * (HZ as f32) < 3.);
+            if (after.pos.z - map.plate.z).abs() < map.half_plate {
+                assert!(after.y >= top - 0.01, "through the plate at {after:?}");
+            }
+            (after, load, opening)
+        };
+        for _ in 0..3 * HZ {
+            if walk(&mut world, 2.).0.pos.z >= map.plate.z - 0.35 {
+                break;
+            }
+        }
+        for _ in 0..HZ {
+            walk(&mut world, -1.8);
+        }
+        for _ in 0..2 * HZ {
+            walk(&mut world, 0.);
+        }
+        let at = world.read(crate::WEIGHT, 0.);
+        assert!(at.pos.dist(map.plate) < 0.5, "stopped at {at:?}");
+        let save = bincode::serialize(&world).unwrap();
+        let mut replay: World = bincode::deserialize(&save).unwrap();
+        replay.resume(map.seed);
+        for _ in 0..10 * HZ {
+            for branch in [&mut world, &mut replay] {
+                let (resting, load, opening) = walk(branch, 0.);
+                assert_eq!((load, opening), (58., 1.));
+                assert!(resting.pos.dist(at.pos) < 0.001);
+                assert!((resting.y - at.y).abs() < 0.001);
+            }
+        }
+        assert!(bincode::serialize(&world).unwrap() == bincode::serialize(&replay).unwrap());
+        for _ in 0..4 * HZ {
+            let moved = walk(&mut replay, 1.).0;
+            if moved.pos.z > at.pos.z + 0.1 {
+                break;
+            }
+        }
+        for _ in 0..HZ {
+            walk(&mut replay, -1.);
+        }
+        let nudged = replay.read(crate::WEIGHT, 0.);
+        assert!(
+            (0.1..0.35).contains(&(nudged.pos.z - at.pos.z)),
+            "{nudged:?}"
+        );
+        assert_eq!(replay.plate_load(), 58.);
     }
 
     // Use a level, empty test yard. Only the contact patches and masses vary.
@@ -250,12 +357,12 @@ mod tests {
         };
         let mut world = World::new(&map, left_kg, right_kg);
         let top = world.shapes[world.plate].compute_aabb().maxs.y;
-        assert!((top - height(map.plate.z) - 0.012).abs() < 0.0001);
+        assert!((top - height(map.seed, map.plate.z) - 0.012).abs() < 0.0001);
         let mut partial = 0.;
         for tick in 1..=4 * HZ {
             let (load, opening) = world.step(36., 46);
             let pos = world.bodies[world.gate].translation();
-            let rise = pos.y - (height(GATE) + HALF_HEIGHT);
+            let rise = pos.y - (height(map.seed, GATE) + HALF_HEIGHT);
             assert!(pos.x.abs() < 0.001 && (pos.z - GATE).abs() < 0.001);
             assert!((-0.001..=TRAVEL + 0.001).contains(&rise));
             assert!((opening * TRAVEL - rise).abs() < 0.001);

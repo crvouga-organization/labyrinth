@@ -144,6 +144,7 @@ pub(super) fn spawn(
 pub(super) fn animate(
     game: Res<Game>,
     eye_levels: Res<EyeLevels>,
+    mut contacts: ResMut<light::Contacts>,
     time: Res<Time>,
     mut cast: Query<
         (
@@ -203,6 +204,11 @@ pub(super) fn animate(
             frame.root.rotation.inverse() * (center - frame.root.translation) / rig.scale
         });
         let pose = motion.solve(frame, rig, game.map.seed, seconds, cargo);
+        for (side, [_, _, boot]) in LEGS.into_iter().enumerate() {
+            let sole = frame.root * pose[boot as usize];
+            let center = sole.transform_point(feet::SOLE_CENTER);
+            contacts.place(rig.index, side == 1, center, feet::SOLE_RADIUS * rig.scale);
+        }
         *world = frame.root;
         if *visible == Visibility::Hidden {
             *visible = Visibility::Inherited;

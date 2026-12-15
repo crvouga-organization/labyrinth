@@ -15,6 +15,33 @@ pub(super) struct Figure {
     part: Part,
 }
 
+impl Figure {
+    pub(super) fn contact(&self, map: &mut light::Contacts, foot: &Transform) {
+        let Part::Leg {
+            side,
+            fore,
+            joint: Joint::End,
+        } = self.part
+        else {
+            return;
+        };
+        // Use the toe offsets and projected areas of the three meshes.
+        let hind = usize::from(fore < 0.);
+        let quadrupeds = RESIDENTS + MAX;
+        let (pair, toe, radius) = match self.role {
+            Role::Traveler(i) => (RESIDENTS + i, 0.054, 0.134),
+            Role::Goat => (quadrupeds + hind, 0.013, 0.069),
+            Role::Hunter => (quadrupeds + 2 + hind, 0.037, 0.094),
+        };
+        map.place(
+            pair,
+            side > 0.,
+            foot.transform_point(F * toe),
+            radius * foot.scale.x,
+        );
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Role {
     Goat,
@@ -278,7 +305,7 @@ mod tests {
 
     #[test]
     fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
-        let seed = 7;
+        let seed = wire::worlds::id(0);
         let site = wire::inlet::site(seed);
         let floor = |x, z| wire::port::floor(seed, wire::p(x, z));
         for (q, yaw, scale) in [

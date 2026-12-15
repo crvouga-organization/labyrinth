@@ -2,6 +2,7 @@
 //! world metres. Sensors, contact, sound and foliage read the same page.
 use crate::{Block, P, p, region::Tile};
 use std::sync::OnceLock;
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/valley.pack");
 pub mod grid;
 pub mod lock;
 pub mod wicket;
@@ -23,6 +24,11 @@ pub struct Portal {
     pub base: f32,
 }
 impl Portal {
+    /// Distance along the surveyed normal. The entrance points into the
+    /// works and the lock points into the upper catchment.
+    pub fn along(self, metres: f32) -> P {
+        self.center + self.outward * metres
+    }
     pub fn offset(self, pos: P) -> (f32, f32) {
         let q = pos - self.center;
         (
@@ -42,7 +48,6 @@ struct Survey {
     gate: Portal,
     lock: lock::Site,
     wickets: [wicket::Wicket; wicket::COUNT],
-    divide: f32,
     bays: [u8; BAYS],
     walls: Vec<Block>,
 }
@@ -50,8 +55,7 @@ struct Survey {
 fn page(seed: u64) -> &'static Survey {
     static SITES: OnceLock<[Survey; PAGES]> = OnceLock::new();
     let sites = SITES.get_or_init(|| {
-        static BUNDLED: &[u8] = include_bytes!("../../content/current/valley.pack");
-        let bytes = crate::content::read("valley", BUNDLED, FORMAT, 1_200_000)
+        let bytes = crate::content::read("valley", BUNDLED, FORMAT, 1_400_000)
             .expect("validate hillside masonry");
         assert_eq!(
             bytes.as_ref(),
@@ -70,11 +74,10 @@ fn page(seed: u64) -> &'static Survey {
             assert!((1..=MAX_RUNS).contains(&n));
             let gate = Portal {
                 center: p(read(&mut data), read(&mut data)),
-                outward: p(0., 1.),
+                outward: p(read(&mut data), read(&mut data)),
                 half_width: 2.,
                 base: read(&mut data),
             };
-            let divide = read(&mut data);
             let mut lock = lock::Site::new(
                 p(read(&mut data), read(&mut data)),
                 read(&mut data),
@@ -115,7 +118,6 @@ fn page(seed: u64) -> &'static Survey {
                 gate,
                 lock,
                 wickets,
-                divide,
                 bays: *plan,
                 walls,
             }
@@ -123,17 +125,23 @@ fn page(seed: u64) -> &'static Survey {
         assert!(data.is_empty());
         surveys
     });
-    &sites[(seed % PAGES as u64) as usize]
+    &sites[crate::worlds::slot(seed)]
 }
 
 pub fn gates(seed: u64) -> [Portal; DRIVES] {
     [page(seed).gate]
 }
-pub fn divide(seed: u64) -> f32 {
-    page(seed).divide
-}
+/// Signed penetration into the works, with a smooth crossing at
+/// the gate. A distant harbor on the other side of the island still
+/// sounds like a harbor even when its z coordinate is positive.
 pub fn depth_at(seed: u64, q: P) -> f32 {
-    q.z - page(seed).gate.center.z
+    let gate = page(seed).gate;
+    let (along, side) = gate.offset(q);
+    if side <= gate.half_width + 1. && along.abs() < 4. {
+        return along;
+    }
+    let r = gate.center.dist(q);
+    if works(seed, q) { r } else { -r }
 }
 pub fn bays(seed: u64) -> &'static [u8; BAYS] {
     &page(seed).bays

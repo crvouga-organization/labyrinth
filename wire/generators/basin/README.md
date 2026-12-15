@@ -1,82 +1,69 @@
 # Rain on the island
 
-Two folded ridges rise on either side of a saddle. A stream cuts west
-around the oak. A shorter stream drains the eastern flank. At the landing,
-the lower western bank gives way to a broad bay while a more resistant
-spur reaches out to sea on the other side. Lengths and elevations are in
-metres. Positive z points inland from the arriving boat.
+Start with the [unbuilt island](../inlet/README.md). Its survey records the
+seabed, rivers, soils and a landing chosen from the navigable coast. The
+[reservation](../reserve/README.md) protects space for future rings before
+settlement. The basin then measures runoff over the island with the town
+and first district's earthworks in place. It keeps the exact support heights
+alongside the soil observations.
+
+Coordinates are metres in the boat's frame. Positive z follows the arriving
+boat. Use `inlet::frame(id).geographic(q)` to recover geographic coordinates
+for comparisons between coasts.
 
 ## Reproduce a study
 
-Run from the workspace root. Keep the test bank separate from the game.
+Run from the workspace root with current `worlds`, `inlet`, `reserve` and
+`town` packs. Use three distinct installed IDs for a local study. Omit
+the IDs for a complete bake. Only the full bank can serve the game.
 
 ```sh
 export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
 mkdir -p .local/review/basin
 cargo test --locked --release -p wire --example basin -- --nocapture
-BASIN_GALLERY=.local/review/basin/index.html cargo run --locked --release -p wire --example basin -- .local/review/basin/study.pack 7 118 241
+cargo test --locked --release -p wire --lib basin::
+BASIN_GALLERY=.local/review/basin/index.html cargo run --locked --release -p wire --example basin -- .local/review/basin/study.pack 0 32 16662648413935325156
 python3 tools/content.py bake basin --out .local/review/basin --rebuild
 python3 tools/content.py check basin --out .local/review/basin
 cargo run --locked --release -p wire --example basin -- .local/review/basin/repeat.pack
 cmp .local/review/basin/repeat.pack .local/review/basin/basin.pack
 ```
 
-The gallery compares the original moisture, upstream area, trapped silt
-and final dampness over the measured relief. Point at a cell for its
-location, elevation, water depth and soil bytes. Inspect the contact between
-the inlet and settlement, the shore around the headland, the creek at the
-oak, and the tread on both sides of a divide. A gallery is a diagnostic.
-Judge the scale and silhouette from the native game in motion.
+The gallery compares initial moisture, upstream area, trapped silt and
+final dampness. Hover for elevation and sea depth. Despite its old north
+label, the top of this sheet is game +z. Use the inlet study for north-up
+coastlines and for new IDs before installing a matching set of inputs.
 
-Exactly three distinct optional seeds build a small study from source,
-without reducing them modulo 32. Omit those arguments to bake the full
-bank. To sample 128 further source seeds run this separate survey.
+The ordinary comparison checks that the dry footprints of 0 and 32, and
+of 1 and 33, differ by at least 8,000 m² per pair. Run the full two-pass
+survey separately.
 
 ```sh
-cargo test --locked --release -p wire --example basin unseen_islands -- --ignored --nocapture
+cargo test --locked --release -p wire --example basin bank_keeps_exact_vertex_bits_and_all_pages_are_repeatable -- --ignored --nocapture
 ```
 
-Set `BASIN_SURVEYS=1024` to extend this same sequence. The regular
-32-page check measures the area that changes between dry and wet in
-all 496 pairs, estimated from the 2 m survey. It also measures the range
-of outer summit elevations and the north-south spread of the strongest
-western discharge. Ties in the runoff byte use the first vertex in grid
-order. These tests catch changes that leave one outline under a different
-surface texture. The walking checks follow dry triangle edges, allowing
-0.5 m of rise per metre. They omit buildings, trunks and moving obstacles.
+That test compares every elevation bit with its source, rejects duplicate
+surfaces and reclaimed sea, and checks repeatable bytes. From each town exit
+it follows dry cardinal edges at grades up to 0.5 m/m. It requires at least
+130,000 m² connected and reaches the entrance, lock and central court.
+This estimate omits buildings, trunks, later pond grading and moving
+obstacles. The loaded return still needs a [physical walk](../../../docs/review.md).
 
 ## What shapes the ground
 
 - [Cordonnier et al., Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion](https://doi.org/10.1111/cgf.12820)
-  informed the use of broad uplift to control ridges and drainage together.
-  Here each flank has its own tilt, strike, width and uplift. Displacing a
-  crest north moves the outlet south. The high ground continues into a
-  longer point, and the lower valley admits a tidal inlet. These are
-  analytical landforms. The bake does not integrate a geological time
-  series or solve the stream power equation.
+  informed the link between uplift, ridges and drainage.
 - [Génevaux et al., Terrain Generation Using Procedural Models Based on Hydrology](https://www.cs.purdue.edu/cgvlab/www/resources/papers/Genevaux-ACM_Trans_Graph-2013-Terrain_Generation_Using_Procedural_Models_Based_on_Hydrology.pdf)
-  informed carving a continuous valley along a watercourse before sampling
-  the ground. The nominal beds fall 8 mm per metre westward and 21 mm
-  per metre eastward. Surface runoff supplies the tributaries. The rock
-  model uses no road, waypoint or boat progress.
+  informed the relationship between watercourses and valley shape.
 - The [National Park Service description of rocky coasts](https://www.nps.gov/articles/rocky-coast-landforms.htm)
-  informed the contrast between sheltered beaches, wave-cut shelves and
-  resistant faces. Uplift, folding and shorter cross joints displace the
-  shoreline. The same beds determine how far the wave-cut platform extends
-  and where the scarp rises. Contacts have unequal spacing and dip across
-  the exposed rock. Local dip changes the arc of the sheltered bay. Its
-  weaker backshore slopes gently beyond the shingle. The length and
-  height of the outer cape vary with resistance. Tide level is fixed at
-  `harbor::SEA`. The horizontal
-  distance used to form the shelf approximates distance along the normal.
-  This height field cannot represent caves or overhangs.
-- `region::source_sample` meets the half-metre village and mill survey
-  on their exact two-metre perimeter vertices. Outside each perimeter a
-  widening stencil turns around corners, losing fine detail with distance.
-  The mill floor and the lift sill keep their shared elevations. The
-  compiler checks the entire swept hull with an outward-rounded rectangle
-  of supporting vertices, including 20 cm under the 1.20 m draft, and
-  verifies the dry end of the pier.
+  informed the contrast between sheltered shores and resistant faces.
+  The inlet owns these landforms. A height field cannot represent overhangs.
+- `region::source_sample` combines the inlet with the detailed town,
+  terraced court, cistern and adjacent graded ground. The town moves with
+  its site. The central court retains fixed bounds in game coordinates.
+  The compiler checks the entire hull sweep against an outward-rounded
+  rectangle of supporting vertices. It requires 20 cm below the 1.20 m
+  draft and a dry pier landing within 25 cm of deck height.
 
 ## Where rain goes
 
@@ -97,32 +84,30 @@ bank. Soil response and the depth of the offshore floor are stylized.
 The model estimates drainage after saturation. It does not simulate
 individual tides, streams in real time or a mass budget for the mill wheel.
 
-The land-use compiler operates on smaller windows. Where such a window
-has no marine outlet, closed pits retain their water. The pond's separate
-bank and wetness overlay comes from `haven` after the geological survey.
-The basin models runoff on the original relief. It does not feed that
-later local excavation back into the land-use decision.
+The [land-use compiler](../haven/README.md) chooses a pond later. Its bank
+displacements in millimetres affect the ground triangles, and its wetness
+overlay affects planting. Basin runoff stays at the pre-pond estimate.
 
 ## Bank and consumers
 
-`MILLb003` occupies 26,293,736 bytes. The eight-byte header precedes 32
-pages in seed order. Each starts with a little-endian u64 followed by
-449 × 305 vertices, x fastest, from (−448, −448) to (448, 160) inclusive
-at 2 m spacing. Each vertex stores a little-endian f32 elevation, one byte of
+`MILLb004` uses 75,908,156 of the 96,000,000 allowed bytes for the
+[38 installed IDs](../worlds/recipe.json). The eight-byte header precedes
+one record per ID in catalogue order. Each starts with the little-endian
+u64 ID followed by 577 × 577 vertices, x fastest, from (−576, −576) to
+(576, 576) inclusive at 2 m spacing. Each vertex stores a little-endian f32 elevation, one byte of
 dampness and one of contributing area. The last 32 bytes are a BLAKE3
 digest of the header and body. Dry-land runoff encodes
 `round(255 × min(1, log2(cell count) / 12))`. A cell covers 4 m², so
 255 represents at least about 16,384 m². Silt remains in the study.
 
-Gameplay chooses a page by seed remainder. `region::height` interpolates
-the collision triangles. `region::sea_depth` uses that surface and the
-still-water line. `region::offshore` can reject whole tiles outside the
-bank. All four outer edges must meet the constant submerged floor.
-`basin::island_soil` provides bilinear soil values across the whole bank.
-`basin::sample` preserves the central survey's old extent and 16 m transition
-for callers that switch to other measurements beyond it.
+Iterate `wire::worlds::installed()` and validate external IDs with
+`worlds::try_slot` before lookup. `region::height` interpolates the
+collision triangles. `region::sea_depth` uses that surface and the
+still-water line. All outer edges meet the constant submerged floor.
+`basin::sample` and `basin::island_soil` are the same bilinear soil
+lookup across the full survey. Both return `None` outside it.
 
-Rebake the basin, dependent land use, trunks, stone and harbor products
-together before running the game or the bundled reader tests. Runtime
-loading rejects earlier formats, changed elevation bytes, wrong page
-identities and invalid checksums. Do not install a study as a release.
+The bundled basin contributes to `worlds::signature()` for the desktop
+client and authority. The reader permits external soil changes only with
+matching IDs and identical elevation bytes. Rebuild dependent packs
+together under the [release procedure](../../../docs/content.md).

@@ -11,6 +11,18 @@ import zipfile
 import content
 
 
+class Catalogue(unittest.TestCase):
+    def test_list_matches_the_build_order(self):
+        specs = content.recipes()
+        with patch("sys.argv", ["content.py", "list"]), patch("builtins.print") as output:
+            content.main()
+        names = json.loads(output.call_args.args[0])
+        self.assertEqual(names, list(specs))
+        for name, spec in specs.items():
+            for parent in spec.get("requires", []):
+                self.assertLess(names.index(parent), names.index(name))
+
+
 class Content(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

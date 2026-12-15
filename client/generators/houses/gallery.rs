@@ -1,9 +1,11 @@
 //! CPU-only fit studies. A small depth buffer resolves actual recesses,
 //! occlusion and ground intersections from the release decoder's triangles.
 //! This untextured diffuse study is not a native frame or a GPU benchmark.
-#[path = "../../src/hamlet/kit.rs"]
+#[path = "../../geometry/src/house.rs"]
 #[allow(dead_code)]
 mod reader;
+#[allow(dead_code)]
+mod survey;
 use reader::*;
 use std::{fmt::Write, fs, path::PathBuf};
 use wire::{Block, p};
@@ -121,7 +123,7 @@ fn sheet(bank: &Kit, yaw: f32, tilt: f32, grade: f32, distant: bool) -> Vec<u8> 
                 top: 4.18,
             };
             let ground = |q: wire::P| grade * q.x - 0.095 * q.z;
-            let fit = Fit::survey(&lot, p(0., 3.48), ground);
+            let fit = survey::fit(&lot, p(0., 3.48), ground);
             let source = if distant {
                 bank.distant(trade, style)
             } else {

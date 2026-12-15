@@ -12,7 +12,7 @@ fn in_reach(seed: u64, here: P, patch: P) -> bool {
     rise.abs() < 0.17 && here.dist(patch).hypot(rise) <= REACH
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Appetite {
     pub(super) feeding: bool,
     hunger: u16,
@@ -42,7 +42,7 @@ struct Patch {
     kernels: u32,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Grain {
     patches: [Patch; SITES],
 }
@@ -82,6 +82,12 @@ impl Flock {
 }
 
 impl Grain {
+    pub(super) fn translate(&mut self, delta: P) {
+        for patch in self.patches.iter_mut().filter(|p| p.kernels > 0) {
+            patch.at = patch.at + delta;
+        }
+    }
+
     pub(super) fn within_reach(&self, seed: u64, at: P) -> bool {
         self.patches
             .iter()

@@ -1,0 +1,16 @@
+{
+  "name": "winch",
+  "version": 1,
+  "format": "MILLW101",
+  "limit": 12000000,
+  "package": "lab-paint",
+  "example": "winch",
+  "requires": ["worlds", "valley"],
+  "inputs": [
+    "client/geometry/Cargo.toml", "client/geometry/examples/winch.rs",
+    "client/geometry/src/lib.rs", "client/geometry/src/winch.rs", "client/geometry/src/bedding.rs",
+    "client/generators/winch/*.rs", "wire/src/lib.rs",
+    "wire/src/valley.rs", "wire/src/valley/*.rs",
+    "wire/src/worlds.rs", "wire/src/worlds/*.rs"
+  ]
+}

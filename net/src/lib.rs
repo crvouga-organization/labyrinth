@@ -33,6 +33,11 @@ impl Socket {
         Ok(n)
     }
     pub fn recv<T: DeserializeOwned>(&mut self) -> Result<T> {
+        self.recv_counted().map(|(value, _)| value)
+    }
+    // Count the frame we actually read, without serializing the world again
+    // on every client tick just to measure its size.
+    fn recv_counted<T: DeserializeOwned>(&mut self) -> Result<(T, usize)> {
         let bytes = loop {
             match self.0.read()? {
                 Message::Binary(bytes) => break bytes,
@@ -45,11 +50,12 @@ impl Socket {
                 _ => return Err("binary messages only".into()),
             }
         };
-        Ok(bincode::DefaultOptions::new()
+        let value = bincode::DefaultOptions::new()
             .with_fixint_encoding()
             .with_limit(65536)
             .reject_trailing_bytes()
-            .deserialize(&bytes)?)
+            .deserialize(&bytes)?;
+        Ok((value, bytes.len()))
     }
 }
 pub struct Client {
@@ -121,6 +127,7 @@ impl Client {
         socket
             .send(&Hello {
                 version: VERSION,
+                survey: worlds::signature(),
                 token,
             })
             .map_err(|_| "could not send room greeting")?;
@@ -130,19 +137,23 @@ impl Client {
                 token,
                 map,
                 view,
-            } if (slot as usize) < MAX && token != 0 => Ok(Self {
-                birds: Default::default(),
-                residents: Default::default(),
-                socket,
-                id: slot as usize,
-                token,
-                map,
-                view,
-                bytes: 0,
-            }),
+            } if (slot as usize) < MAX && token != 0 => {
+                worlds::try_slot(map.seed)?;
+                Ok(Self {
+                    birds: Default::default(),
+                    residents: Default::default(),
+                    socket,
+                    id: slot as usize,
+                    token,
+                    map,
+                    view,
+                    bytes: 0,
+                })
+            }
             Reply::Welcome { .. } => Err("server sent an invalid seat or ticket".into()),
             Reply::Denied(e) => Err(match e.as_str() {
                 "incompatible protocol"
+                | "world content differs, update Labyrinth before joining"
                 | "room full or unknown return ticket"
                 | "already connected" => e.into(),
                 _ => "room denied the connection".into(),
@@ -159,14 +170,78 @@ impl Client {
     }
     pub fn exchange(&mut self, input: Input) -> Result<()> {
         self.bytes += self.socket.send(&input)?;
-        let u: Update = self.socket.recv()?;
-        self.bytes += bincode::serialized_size(&u)? as usize;
+        let (u, len): (Update, usize) = self.socket.recv_counted()?;
+        self.bytes += len;
         if let Some(m) = u.map {
+            worlds::try_slot(m.seed)?;
             self.map = m
         }
         self.birds = u.birds;
         self.residents = u.residents;
         self.view = u.view;
         Ok(())
+    }
+}
+
+#[test]
+fn voyage_snapshots_preserve_state_and_fit_the_live_payload() {
+    let mut view = View {
+        tick: 0xAB_CDE1,
+        apple: Some(p(11., 2.)),
+        holder: Some(2),
+        ..View::default()
+    };
+    view.lock.caught = true;
+    view.lock.shortcut_lift = 1.019;
+    view.cargo.grip = harbor::Grip::Stowing(3);
+    for (i, player) in view.players.iter_mut().enumerate() {
+        player.body = Actor {
+            pos: p(89.6789, -488.012),
+            y: 2.7,
+            yaw: 2.96,
+            alive: true,
+            moving: i % 2 == 0,
+        };
+        player.ack = u64::from(u32::MAX) - i as u64;
+        player.life = [Life::Down, Life::Asleep, Life::Awake, Life::Dead][i];
+        player.voice = u8::MAX;
+        player.pitch = -0.356;
+        player.selected = i as u8;
+        player.slots[i] = true;
+        player.online = i != 3;
+        player.trophy = i < 2;
+    }
+    let mut u = Update {
+        birds: [Bird::default(); BIRDS],
+        residents: [Resident::default(); RESIDENTS],
+        view,
+        map: None,
+    };
+    for long in [false, true] {
+        if long {
+            u.view.players[0].ack = u64::MAX;
+        }
+        let buf = bincode::serialize(&u).unwrap();
+        // The Cloudflare health probe also reads this tick by byte offset.
+        let index = BIRDS * 12 + RESIDENTS * 11;
+        assert_eq!(
+            u64::from_le_bytes(buf[index..index + 8].try_into().unwrap()),
+            u.view.tick
+        );
+        let copy: Update = bincode::deserialize(&buf).unwrap();
+        assert_eq!(
+            bincode::serialize(&copy.view).unwrap(),
+            bincode::serialize(&u.view).unwrap()
+        );
+        assert!(copy.view.lock.caught);
+        assert_eq!(copy.view.lock.shortcut_lift, 1.019);
+        assert!(matches!(copy.view.cargo.grip, harbor::Grip::Stowing(3)));
+        let payload = buf.len() + bincode::serialized_size(&Input::default()).unwrap() as usize;
+        if !long {
+            assert!(
+                payload * HZ as usize <= 16 * 1024,
+                "payload {payload} B/tick"
+            );
+        }
     }
 }

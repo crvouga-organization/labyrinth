@@ -17,27 +17,48 @@
 @group(#{MATERIAL_BIND_GROUP}) @binding(109) var hillside_filter: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(110) var<uniform> survey: vec4<f32>;
 #ifdef MAY_DISCARD
-@group(#{MATERIAL_BIND_GROUP}) @binding(101) var leafage: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(102) var leaf_filter: sampler;
+#import "leaf.wgsl"::leaf_at
 #endif
 
-fn pigment(p: vec2<f32>) -> f32 {
-    var f = fract(vec3(p.xyx) * vec3(0.11369, 0.13787, 0.09987));
-    f += dot(f, f.yzx + vec3(19.19));
-    return fract((f.x + f.y) * f.z);
+
+// Local sky occlusion from the actual planted joints. A material sees
+// at most the pairs touching this four-metre tile. The solid angle of
+// a raised foot falls with its distance to the receiver, even on stairs.
+struct Contacts {
+    grid: vec4<f32>,
+    tiles: array<vec4<u32>, 16>,
+    feet: array<vec4<f32>, 40>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(112) var<uniform> contacts: Contacts;
+
+fn foot_shade(foot: vec4<f32>, q: vec3<f32>, n: vec3<f32>) -> f32 {
+    let to_foot = foot.xyz - q;
+    let d2 = max(dot(to_foot, to_foot), 0.0001);
+    let horizon = max(dot(to_foot, n), 0.) * inverseSqrt(d2);
+    // Subtract the contribution at five radii so each tile edge is seamless.
+    let cover = max(foot.w / (foot.w + d2) - 1. / 26., 0.);
+    return horizon * cover;
 }
 
-fn wash(p: vec2<f32>) -> f32 {
-    let cell = floor(p);
-    let t = smoothstep(vec2(0.), vec2(1.), fract(p));
-    let bottom = mix(pigment(cell), pigment(cell + vec2(1.,0.)), t.x);
-    let top = mix(pigment(cell + vec2(0.,1.)), pigment(cell + vec2(1.,1.)), t.x);
-    return mix(bottom, top, t.y);
+fn contact_sky(q: vec3<f32>, n: vec3<f32>) -> f32 {
+    if contacts.grid.w == 0. || n.y <= 0. { return 1.; }
+    let tile = (q.xz - contacts.grid.xy) * contacts.grid.z;
+    if any(tile < vec2(0.)) || any(tile >= vec2(8.)) { return 1.; }
+    let address = u32(tile.x) + u32(tile.y)*8u;
+    var pairs = contacts.tiles[address/4u][address%4u];
+    var cover = 0.;
+    while pairs != 0u {
+        let i = 2u * countTrailingZeros(pairs);
+        cover += foot_shade(contacts.feet[i], q, n);
+        cover += foot_shade(contacts.feet[i+1u], q, n);
+        pairs = pairs & (pairs - 1u);
+    }
+    return 1. - min(cover * 0.87, 0.84);
 }
 
 // The district's matte, pigmented surfaces all share one sun. Let the sky
 // fill the shadows, retaining Bevy's cascades and spatially binned lamps.
-fn illuminate(s: pbr_types::PbrInput) -> vec4<f32> {
+fn illuminate(s: pbr_types::PbrInput, burnished: bool) -> vec4<f32> {
     let n = s.N;
     let light = lights.directional_lights[0];
     let view_z = (view.view_from_world * s.world_position).z;
@@ -75,9 +96,27 @@ fn illuminate(s: pbr_types::PbrInput) -> vec4<f32> {
         let lobe = max(0.,dot(n,to_lamp) * inverseSqrt(d2));
         light_flux += lamp.color_inverse_square_range.rgb * (lobe * falloff * falloff / d2);
     }
-    let sky = lights.ambient_color.rgb * (0.42 + 0.11 * n.y)
-        * (vec3(1.) - enclosure * vec3(0.87,0.69,0.49));
-    let reflected = s.material.base_color.rgb * (sky + light_flux * 0.31831);
+    // A cut loses blue skylight. Its sunlit rim and the opposite bank
+    // still return warm diffuse light. Keep the return weakest in a
+    // closed shaft and on upward faces that already see open sky.
+    let sky = lights.ambient_color.rgb * (0.47 + 0.10 * n.y)
+        * (vec3(1.) - enclosure * vec3(0.62,0.52,0.40));
+    let open_sky = 1. - enclosure;
+    let indirect = (0.004 + 0.050 * enclosure) * open_sky
+        * (0.92 - 0.38*n.y) * (1. - shade * facing);
+    let return_light = light.color.rgb * vec3(1., 0.89, 0.68) * indirect;
+    let ambient = (sky + return_light) * contact_sky(world, s.world_normal);
+    var reflected = s.material.base_color.rgb * (ambient + light_flux * 0.31831);
+    if burnished {
+        // A broad reflection of the overhead sky on metal polished by
+        // contact. It turns with the casting and fades with daylight.
+        let ray = reflect(-s.V, n);
+        let sky_view = smoothstep(-0.32,0.56,ray.y) * (1. - 0.5 * enclosure);
+        let edge = 1. - clamp(dot(n,s.V),0.,1.);
+        let tint = s.material.base_color.rgb;
+        let fresnel = mix(tint, vec3(1.), 0.26*edge*edge);
+        reflected += lights.ambient_color.rgb * fresnel * (0.23 + 0.68 * sky_view);
+    }
     let bisector = normalize(light.direction_to_light + s.V);
     let glint = max(dot(n, bisector), 0.);
     let lobe = glint*glint*glint*glint;
@@ -85,6 +124,17 @@ fn illuminate(s: pbr_types::PbrInput) -> vec4<f32> {
     let glow = light.color.rgb * (shade * facing * (0.002 + lobe * (0.002 + 0.05*polish*polish*lobe)));
     return vec4((reflected + glow) * view.exposure, 1.);
 }
+
+#ifdef VERTEX_UVS_A
+// Two sizes of disturbance travel together. Filter across the long
+// footprint of a grazing ray, where individual ripples stop resolving.
+fn riffles(q: vec2<f32>, level: f32) -> vec4<f32> {
+    let wave = textureSampleLevel(clouds, sky_filter, q * 0.128, level).rg;
+    let chop = textureSampleLevel(clouds, sky_filter,
+        vec2(q.x + q.y, q.y - q.x) * 0.427 + wave * 0.08, level + 2.25).rg;
+    return vec4(wave, chop);
+}
+#endif
 
 @fragment
 fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
@@ -95,6 +145,7 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let leaf = v.color.a < 0.99999;
     var surface = pbr_input_from_standard_material(opaque, front || leaf);
     let world = v.world_position.xyz;
+    var burnished = false;
 #ifdef VERTEX_UVS_A
     // UV0 is constant in material family across each surveyed face. Keep
     // derivatives uniform and the wind / skinning variants texture-free.
@@ -102,8 +153,8 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let canvas = select(0u,family,family==5u || family==7u);
     let paint = pigment_surface(canvas, world, normalize(v.world_normal),
         surface.material.base_color.rgb, vec3(1.), 2. * fract(v.uv.x), v.uv.y, 0.);
-    let finish = glaze(family,world,surface.N,paint,2.*fract(v.uv.x),v.uv.y,
-        distance(view.world_position.xyz,world));
+    let finish = glaze(select(family,0u,family==12u),world,surface.N,paint,2.*fract(v.uv.x),v.uv.y,
+        distance(view.world_position.xyz,world), select(0., (v.color.a-1.) / 0.75, family == 14u));
     surface.material.base_color = vec4(finish.dye,1.);
     surface.N = finish.normal;
     surface.material.perceptual_roughness = finish.roughness;
@@ -112,24 +163,12 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     // Compile out discard entirely for opaque ground, walls and actors.
     // This lets the GPU finish their depth tests before shading the trees.
     if v.color.a < 0. {
-        let fringe = step(1.5, -v.color.a);
-        let bend = -v.color.a - 1. - fringe;
-        let rest = world - vec3(1., -0.21, 0.23) * bend;
-        // Crossing two differently scaled sprays hides planar streaks. The
-        // first lies along the bough, the other threads behind it.
-        let uv = vec2(rest.x + 0.38 * rest.z, rest.y - 0.34 * rest.z);
-        let across = vec2(rest.z - 0.42 * rest.x, -rest.y + 0.58 * rest.x);
-        let pixels = 0.5 * view.viewport.w * view.clip_from_view[1][1] * v.position.w;
-        let mip = log2(125. / max(1., pixels));
-        let a = textureSampleLevel(leafage, leaf_filter, uv * 0.245, mip).rg;
-        let b = textureSampleLevel(leafage, leaf_filter, across * 0.148, mip - 0.72).rg;
-        let n = normalize(v.world_normal);
-        let side = smoothstep(-0.35, 0.35, abs(n.z) - abs(n.x));
-        let marks = mix(a, b, 0.90 - 0.80 * side);
-        let rim = 1. - abs(dot(n, surface.V));
-        // Leave a darker heart where branches overlap. The thinnest parts of
-        // the crown break up first, especially against a bright strip of sky.
-        if marks.r < 0.34 + 0.25 * rim + 0.13 * fringe { discard; }
+        let imprint = leaf_at(world, v.world_normal, surface.V, v.color.a, v.position.w);
+#ifndef CUTOUT_DEPTH
+        if imprint.coverage < 0. { discard; }
+#endif
+        let marks = imprint.marks;
+        let rim = imprint.rim;
         let sun = lights.directional_lights[0].direction_to_light;
         let back = max(0., -dot(surface.V, sun)) * rim;
         let fold = marks.g + 0.23 * back * marks.r;
@@ -153,26 +192,59 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let fleck = smoothstep(0.79, 0.89, 0.5 * base + 0.35 * grain + 0.15 * stroke);
     let light = mix(vec3(0.50, 0.64, 0.82), vec3(1.07, 1.03, 0.96), cloud);
     let albedo = surface.material.base_color.rgb * light * stain + fleck * vec3(0.09,0.063,0.04);
-    // Light reaches beneath the canopy only in irregular shafts. Give the
-    // first turn a cool recess even when the distant shadow cascade ends.
-    if abs(world.x) < 14. && world.z > -56. && world.z < -5.9 {
-        let inside = (1. - smoothstep(9., 14., abs(world.x))) * (1. - smoothstep(51., 56., -world.z));
-        let forest = inside * smoothstep(5.9, 11.6, -world.z);
-        let portico = inside * smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
-        let local_altitude = world.y - survey.w;
-        let shade = forest * (1. - smoothstep(7., 21., local_altitude));
-        // A sliver of sky crosses the root wall and the first landing.
-        let slit = abs(-world.z - 14.87 + world.x * 0.46 + local_altitude * 0.37);
-        let broken = 0.53 * base + 0.47 * wash(world.xz * 0.72 + world.yy * 0.4);
-        let spill = 1. - smoothstep(0.24, 1.95, slit + 0.54*broken);
-        let shaft = smoothstep(0.52, 0.8, cloud + 0.16 * base) * 0.48 + spill*(0.85 + broken);
-        surface.material.perceptual_roughness -= 0.21 * shade * broken;
-        let canopy = vec3(0.48, 0.70, 0.79) + shaft;
-        let paint = mix(albedo, mix(albedo,vec3(dot(albedo,vec3(0.26,0.64,0.1))),0.26) * canopy, shade);
-        surface.material.base_color = vec4(paint * (1. - 0.29 * portico), 1.);
-    } else {
-        surface.material.base_color = vec4(albedo, 1.);
+    surface.material.base_color = vec4(albedo, 1.);
+#ifdef VERTEX_UVS_A
+    burnished = family == 13u;
+    if burnished { surface.material.perceptual_roughness = 0.31; }
+    if (family == 12u) {
+        // The clipped bed supplies depth in metres, sky shelter and the
+        // wake from the turning floats. UV0 carries world velocity in m/s.
+        let depth = v.color.r;
+        let shelter = v.color.g;
+        let wake = v.color.b;
+        let current = vec2((v.uv.x - 12.5)*8.,v.uv.y);
+        let speed = length(current);
+        let strength = smoothstep(0.02, 0.21, speed);
+        let gust = vec2(0.82,0.40) * (0.036 * (1. - shelter));
+        let drift = (current + gust) * 3.2;
+        let pixels = 0.5 * view.viewport.w * view.clip_from_view[1][1] * v.position.w;
+        let footprint = 1. / max(0.05, pixels * max(0.12, abs(surface.V.y)));
+        let level = log2(66. * footprint);
+        // Restart each advected parcel only while its contribution is zero.
+        let t0 = fract(world_seconds / 3.2);
+        let t1 = fract(t0 + 0.5);
+        let a = riffles(world.xz - drift * (t0 - 0.5), level);
+        let b = riffles(world.xz - drift * (t1 - 0.5), level);
+        let field = mix(b, a, smoothstep(0., 0.5, min(t0, 1.-t0)));
+        let large = field.xy - vec2(0.445, 0.719);
+        let small = field.zw - vec2(0.445, 0.719);
+        let slope = (large + 0.72 * small.yx) * (0.18 + 0.24*strength + 0.36*wake);
+        let n = normalize(vec3(slope.x,1.,slope.y));
+        let ray = reflect(-surface.V,n);
+        let rim = 1. - clamp(dot(surface.V,n),0.,1.);
+        let shallow = 1. - smoothstep(0.01,0.67,depth);
+        let resolved = 1. - smoothstep(0.08,0.46,footprint);
+        // Ochre gravel shows through the ankle-deep margins. Narrow glints
+        // follow the moving surface while sky reflected under a bridge fades.
+        let bed = mix(vec3(0.005,0.068,0.079), vec3(0.136,0.182,0.084), shallow);
+        let sky = mix(vec3(0.041,0.17,0.31),vec3(0.31,0.51,0.59),
+            1. - smoothstep(0.,0.57,ray.y));
+        let mirror = (0.12 + 0.77*rim*rim*rim) * (1. - shelter);
+        let sparkle = smoothstep(0.969,0.999,dot(ray,sun))*cloud;
+        let crest = smoothstep(0.12,0.29,large.y - small.x + 0.38 * small.y);
+        let line = 1. - smoothstep(0.014,0.081,abs(large.x + small.y*0.51));
+        let ripple = resolved * (0.04 + 0.13*strength) * crest;
+        let bubbles = clamp(wake * (0.22 + 0.9*crest + 0.67*line)
+            + shallow * strength * (0.06 + 0.36*crest) * line,0.,1.);
+        let pool = bed * (0.80 + 0.30*field.z + 0.46*shallow*line*resolved);
+        let surface_light = mix(pool,sky,mirror) + ripple * vec3(0.51,0.83,0.87);
+        let water = mix(surface_light, vec3(0.57,0.81,0.77), bubbles * resolved);
+        surface.N = n;
+        surface.material.base_color = vec4((water + sparkle * vec3(1.4,1.1,0.72))
+            * light * (1. - 0.47*shelter),1.);
+        surface.material.perceptual_roughness = 0.31;
     }
+#endif
     if (v.color.a > 1.9) {
         // Project the pixel onto the mean water plane. At a grazing angle
         // the footprint grows rapidly, filtering out unresolved highlights.
@@ -223,6 +295,6 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
         surface.material.perceptual_roughness = 0.43;
     }
     var output: FragmentOutput;
-    output.color = main_pass_post_lighting_processing(surface, illuminate(surface));
+    output.color = main_pass_post_lighting_processing(surface, illuminate(surface,burnished));
     return output;
 }

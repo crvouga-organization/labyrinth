@@ -36,35 +36,27 @@ pub(super) fn build(b: &mut Paint, t: Tower, s: Site) {
             z * 0.17,
             SEA,
         );
-        b.slab(pan + z * (PAN - 0.13), along, Y * 0.004, z * 0.031, PENNY);
+        b.surface(BURNISHED);
+        b.slab(pan + z * (PAN - 0.105), along, Y * 0.005, z * 0.081, LIP);
         let k = pan + (x + z) * (PAN - 0.15);
         b.face(&[k, k - x * 0.61, k - z * 0.61], &[SALT, IRON, SEA], Y);
         b.spar(k, k + Y * 0.007, 0.104, 0.072, PENNY, 8);
+        b.surface(0);
     }
-    // A chase in the stone pan makes the entire weighing surface legible
-    // even after the carriage covers its centre.
-    b.band(pan - Y * 0.003, X, -Z, 1.06, 1.30, 0., TAU, INK);
-    b.band(pan - Y * 0.001, X, -Z, 1.16, 1.26, 0., TAU, PENNY);
-    for i in 0..18 {
-        let t = i as f32 * TAU / 18.;
-        let r = X * t.cos() - Z * t.sin();
-        let u = Y.cross(r);
-        b.face(
-            &[
-                pan + r * 1.10 - u * 0.094,
-                pan + r * 1.10 + u * 0.094,
-                pan + r * 0.77 + u * 0.14,
-            ],
-            &[PENNY, LIP, SEA],
-            Y,
-        );
-    }
+    // One casting in the pan, ballast, gauge, sheaves and both shutters.
+    // Leave the surface within 4 mm of the physical bearing under the sled.
+    // Dark enamel between the folds keeps the silhouette in raking light.
+    let r = PAN - 0.26;
+    b.band(pan - Y * 0.003, X, -Z, 0.003, r, 0., TAU, 0x153735);
+    bronze::medallion(b, pan - Y * 0.001, X, -Z, r, 0.004);
     for side in [-1., 1.] {
         let rail = X * (side * (ROLL - 0.145));
         let mid = (head + tail) * 0.5 + rail;
         let length = head.distance(tail);
         b.block(mid - Y * 0.019, v(0.16, 0.044, length), IRON);
-        b.block(mid + Y * 0.005, v(0.071, 0.007, length), 0xf1bc72);
+        b.surface(BURNISHED);
+        b.block(mid + Y * 0.005, v(0.092, 0.007, length), LIP);
+        b.surface(0);
         for end in [head, tail] {
             let pad = end + rail;
             b.block(pad - Y * 0.01, v(0.23, 0.036, 0.12), RED);

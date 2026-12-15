@@ -72,7 +72,7 @@ pub fn blocked(seed: u64, from: P, to: P, poses: Angles) -> bool {
 
 #[test]
 fn a_nearby_hand_cannot_reach_through_a_shut_leaf() {
-    for seed in 0..super::PAGES as u64 {
+    for &seed in crate::worlds::installed() {
         for w in sites(seed) {
             let mid = w.hinge(0) * 0.5 + w.hinge(1) * 0.5;
             let hinge = w.hinge(0);

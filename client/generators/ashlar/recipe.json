@@ -6,7 +6,7 @@
   "package": "lab-paint",
   "example": "ashlar",
   "inputs": [
-    "client/geometry/Cargo.toml", "client/geometry/src/lib.rs",
+    "client/geometry/Cargo.toml", "client/geometry/src/lib.rs", "client/geometry/src/bedding.rs",
     "client/geometry/examples/ashlar.rs", "client/generators/ashlar/*.rs",
     "wire/src/lib.rs"
   ]

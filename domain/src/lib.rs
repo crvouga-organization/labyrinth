@@ -221,7 +221,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         blocks.push(Block {
             center: p((x0 + x1) * 0.5, (z0 + z1) * 0.5),
             half: p((x1 - x0) * 0.5, (z1 - z0) * 0.5),
-            top: wire::WORKS_BED + top,
+            top: wire::works_bed(seed) + top,
         })
     };
     for (z0, z1, l, h, top) in [

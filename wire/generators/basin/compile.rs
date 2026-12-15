@@ -13,7 +13,7 @@ use wire::{
 
 const PAGES: usize = wire::valley::PAGES;
 fn seeds() -> [u64; PAGES] {
-    std::array::from_fn(|i| i as u64)
+    std::array::from_fn(wire::worlds::id)
 }
 #[derive(Clone, Copy)]
 struct Sample {
@@ -83,7 +83,7 @@ fn survey(seed: u64) -> Vec<Vertex> {
         .map(|i| {
             let wire::P { x, z } = point(i);
             let h = region::source_sample(seed, x, z);
-            let climate = country::moisture(seed, x, z);
+            let climate = wire::inlet::soil(seed, wire::p(x, z)).moisture;
             assert!(
                 h.is_finite() && (0. ..=1.).contains(&climate),
                 "invalid basin input at seed {seed}, x {x}, z {z}"

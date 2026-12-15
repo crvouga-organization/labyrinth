@@ -111,7 +111,9 @@ fn a_loaded_walker_opens_each_leaf_only_from_above_and_can_retrace() {
 #[test]
 #[ignore = "extended physical traversal across all compiled pages"]
 fn wicket_sweep() {
-    let minimum = (0..wire::valley::PAGES as u64)
+    let minimum = wire::worlds::installed()
+        .iter()
+        .copied()
         .map(each_leaf)
         .fold(f32::INFINITY, f32::min);
     eprintln!("smallest loaded swing {:.1}°", minimum.to_degrees());

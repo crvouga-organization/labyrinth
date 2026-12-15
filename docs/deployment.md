@@ -123,8 +123,14 @@ repository's main branch. Keep the filename and branch stable. The installed
   lockfile and target cache. The game ZIP contains `bin/client`, `bin/server`,
   `bin/launcher` (with .exe on Windows), shaders and runtime art under
   `client/assets`. Rust embeds the offline packs. The game never runs the
-  offline generators. The shipping client opens its own private loopback
-  save, checks content and four acknowledged inputs, then closes the room.
+  offline generators. The build command gives Cargo a distinct fingerprint
+  for each executable, computed from its role, platform, build ID, revision,
+  protocol and content. Packaging checks the three staged executables before
+  signing. A stale binary or a changed pack requires a fresh build. These
+  checks establish consistency. Signatures establish authenticity.
+  The shipping client opens a private loopback save, loads the settlement,
+  fields, weighing gear and masonry, checks four acknowledged inputs and
+  closes the room.
 - The job [signs](https://docs.sigstore.dev/cosign/signing/signing_with_blobs/)
   the starter ZIP and the exact manifest bytes with GitHub OIDC. No stored
   update-signing key is needed. The manifest binds commit, protocol, content
@@ -175,12 +181,18 @@ only for testing. Local packaging grants no production signature.
 python3 tools/content.py check
 python3 tools/lobby.py
 python3 -m unittest discover -s tools -p 'test_desktop.py'
-cargo build --locked --release -p client -p server --features client/remote
-cargo build --locked --release --manifest-path desktop/Cargo.toml
+python3 tools/desktop.py build --platform linux-x64 --id 1230001
 python3 tools/desktop.py package --platform linux-x64 --id 1230001
 node tools/desktop_migration.mjs target/release/server
 cargo test --locked --manifest-path desktop/Cargo.toml
 ```
+
+After a failed first launch the launcher keeps the last working installation.
+Automatic checks skip the failed candidate. **Check for updates** allows an
+explicit retry after verification, including when the working client is too old
+to join a hosted room. A deliberate rollback stays in force. Check both paths
+in [the recovery tests](../desktop/src/tests/recovery.rs). Launchers installed
+before this change retain their earlier recovery behaviour until upgraded.
 
 The [upgrade check](../tools/desktop_migration.mjs) uses a synthetic room
 saved by the v7 server under four connected clients. Only generated test

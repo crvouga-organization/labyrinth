@@ -130,7 +130,9 @@ fn voyage(seed: u64) {
 #[test]
 #[ignore = "actual boat trip with a second simulation from the moving catch through stowing"]
 fn the_loaded_shortcut_still_works_in_both_directions_after_reload() {
-    voyage(7);
+    for &seed in wire::worlds::installed() {
+        voyage(seed);
+    }
 }
 
 #[test]

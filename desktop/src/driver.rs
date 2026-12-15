@@ -1,7 +1,7 @@
 //! Keep the network, decompression and child processes off the window thread.
 use crate::{
     channel::{Release, Source},
-    install::Install,
+    install::{Install, UpdateCheck},
     session::{Destination, Game},
 };
 use anyhow::{Context, Result, bail};
@@ -140,18 +140,16 @@ pub fn launch(
 fn refresh(
     install: &mut Install,
     source: &impl Source,
+    check: UpdateCheck,
     progress: &impl Fn(Event),
 ) -> Option<Release> {
     progress(Event::Working("Checking the latest signed build…".into()));
-    match install.update(
-        source,
-        Some(&|bytes| {
-            progress(Event::Working(format!(
-                "Downloading {:.1} MB…",
-                bytes as f64 / 1e6
-            )));
-        }),
-    ) {
+    match install.update(source, check, &|bytes| {
+        progress(Event::Working(format!(
+            "Downloading {:.1} MB…",
+            bytes as f64 / 1e6
+        )));
+    }) {
         Ok(live) => {
             let id = install
                 .staged()
@@ -161,6 +159,9 @@ fn refresh(
             });
             let status = match id {
                 Some(id) if id == live.id => format!("Ready   ·   {}", &live.revision[..8]),
+                _ if install.failed_trial().is_some() => {
+                    "Update failed. Select Check for updates to retry.".into()
+                }
                 Some(id) => format!("Build {id}   ·   Previous working version"),
                 None => "This build could not start. Check for a new version.".into(),
             };
@@ -198,7 +199,7 @@ pub fn run(
     let progress = |e| {
         let _ = events.send(e);
     };
-    let mut live = refresh(&mut install, &source, &progress);
+    let mut live = refresh(&mut install, &source, UpdateCheck::Foreground, &progress);
     loop {
         let destination = match commands.recv_timeout(CHECK_INTERVAL) {
             Ok(Action::Play(dest)) => dest,
@@ -216,19 +217,18 @@ pub fn run(
                 Destination::Local
             }
             Ok(Action::Refresh) => {
-                install.allow_retry()?;
-                live = refresh(&mut install, &source, &progress);
+                live = refresh(&mut install, &source, UpdateCheck::Requested, &progress);
                 continue;
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                live = refresh(&mut install, &source, &progress);
+                live = refresh(&mut install, &source, UpdateCheck::Foreground, &progress);
                 continue;
             }
             Err(_) => return Ok(()),
         };
         // The launcher could have been sitting on the title screen during a deploy.
         if destination.online() {
-            live = refresh(&mut install, &source, &progress);
+            live = refresh(&mut install, &source, UpdateCheck::Foreground, &progress);
         }
         let mut game = match launch(
             &mut install,

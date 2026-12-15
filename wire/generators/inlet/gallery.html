@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Island survey · Geographic comparison</title>
+<style>
+:root{color-scheme:light dark;--line:var(--border,#71889788);--ink:var(--foreground,CanvasText)}
+body{margin:0;color:var(--ink);font:15px/1.45 var(--font-sans,system-ui)}
+form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:8px}
+button{border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:inherit;font:inherit;background:none;cursor:pointer}
+button[aria-pressed=true]{background:#244556;color:#fff;border-color:#244556}
+label{display:flex;align-items:center;gap:5px}
+p{margin:6px 0 14px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,700px),1fr));gap:20px 16px}
+details{font-size:13px;margin-top:5px}
+summary{cursor:pointer}
+details div{overflow:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;white-space:nowrap}
+td,th{padding:4px 5px;text-align:right;border-bottom:1px solid var(--line)}
+article{border-top:1px solid var(--line);padding-top:9px;break-inside:avoid;min-width:0}
+header,footer{display:flex;gap:4px 12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+header{margin-bottom:8px}
+small,footer{font-size:13px}
+footer{margin-top:5px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+svg{display:block;width:100%;height:auto;border-radius:6px;font:17px system-ui;fill:#d6e8e5}
+.fail{fill:#ffe2be;font-weight:bold}
+[data-mode],.offers{display:none}
+.normal [data-mode=normal],.closed [data-mode=closed],.low_flow [data-mode=low_flow],.points .offers{display:block}
+.key{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid #163445}
+@media print{form{display:none}}
+</style>
+<form>
+<button type="button" value="normal" aria-pressed="true">Selected sites</button>
+<button type="button" value="closed" aria-pressed="false">Close 12 m around the landing</button>
+<button type="button" value="low_flow" aria-pressed="false">Cut the mill river’s flow by 95%</button>
+<label><input type="checkbox" id="candidates" checked>Show initial landings</label>
+</form>
+<p>Unoccupied terrain on the left, the same land with surveyed sites on the right.
+Each panel covers 1,152 m square with true north up. Dots group candidate landings by 8 m cell.
+Dashed outlines show the town survey in gold and the inland dry core in green. No works have been built.</p>
+<p><i class="key" style="background:#ffb142"></i> Landing ·
+<i class="key" style="background:#ed7563"></i> Mill wheel ·
+<i class="key" style="background:#6fe1eb"></i> Bridge ·
+<i class="key" style="background:#ffefe3"></i> Light ·
+<i class="key" style="background:#f9dd97"></i> Inland exit ·
+<i class="key" style="background:#eed0ef"></i> Market ·
+<i class="key" style="background:#81a1fa"></i> Well</p>
+<main class="normal points"><!-- panels --></main>
+<script>
+const main = document.querySelector("main");
+const buttons = document.querySelectorAll("button");
+const toggle = document.querySelector("#candidates");
+for (const button of buttons) button.onclick = () => {
+  for (const choice of buttons) choice.setAttribute("aria-pressed",String(choice===button));
+  main.className=button.value;
+  main.classList.toggle("points",toggle.checked);
+};
+toggle.onchange=()=>main.classList.toggle("points",toggle.checked);
+</script>
+</html>

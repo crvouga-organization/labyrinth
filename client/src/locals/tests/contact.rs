@@ -1,5 +1,62 @@
 use super::*;
 
+#[test]
+fn the_visible_soles_meet_the_deck_and_the_market_ground() {
+    let mut worst = (0., 0, 0, 0.);
+    for (i, skin) in read().unwrap().iter().take(RESIDENTS).enumerate() {
+        let rig = Rig::from_skin(i, skin);
+        // Skin the actual sole vertices through the runtime joint and bind
+        // transforms. Looking only at the ankle would hide an offset shoe.
+        let soles = LEGS.map(|leg| {
+            let boot = leg[2] as usize;
+            let points = skin
+                .mesh
+                .points
+                .iter()
+                .enumerate()
+                .filter_map(|(j, xyz)| {
+                    (xyz[1] < 0.025
+                        && skin.joints[j][0] as usize == boot
+                        && skin.weights[j][0] == 1.)
+                        .then(|| Vec3::from(*xyz) - rig.pivots[boot])
+                })
+                .collect::<Vec<_>>();
+            assert!(!points.is_empty());
+            (boot, points)
+        });
+        for &seed in worlds::installed() {
+            for pos in [
+                terrain::town::bridge(seed).center,
+                terrain::town::stall(seed),
+            ] {
+                let mut r = worker(i);
+                r.body.pos = pos;
+                r.body.y = port::floor(seed, pos);
+                r.body.moving = false;
+                r.body.yaw = i as f32 * 2.4;
+                let mut motion = ActorMotion::default();
+                let frame = motion.sample(&r, rig.scale, 9., 1. / 60.);
+                let pose = motion.solve(frame, &rig, seed, 0., None);
+                for (boot, points) in &soles {
+                    let bone = frame.root * pose[*boot];
+                    let lowest = points
+                        .iter()
+                        .map(|&p0| {
+                            let point = bone.transform_point(p0);
+                            point.y - port::floor(seed, p(point.x, -point.z))
+                        })
+                        .fold(f32::INFINITY, f32::min);
+                    if lowest.abs() > worst.0 {
+                        worst = (lowest.abs(), seed, i, lowest);
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("worst fitted resting sole (absolute m, world, worker, signed m) {worst:?}");
+    assert!(worst.0 < 0.02, "{worst:?}");
+}
+
 /// Exercise the largest legal pier-to-bank step on each shore. The
 /// authority can change height in a single tick and advance the phase by
 /// that vertical distance. The carrier should lower over several frames.
@@ -61,6 +118,6 @@ fn lowering_a_load_down_a_step_is_continuous() {
             }
         }
     }
-    assert!(count > 0,"no legal pier-to-shore step was exercised");
+    assert!(count > 0, "no legal pier-to-shore step was exercised");
     println!("{count} pier samples, maximum vertical hip velocity {peak} m/s");
 }

@@ -37,24 +37,36 @@ fn dusk_restore_and_late_arrival_observe_the_same_stalled_slab() {
     assert_eq!(game.hash(), resumed.hash());
 }
 
-fn voyage(seed: u64, num: usize) {
+fn voyage(seed: u64, num: usize, camera: Option<fn(&Layout, bool) -> Walk>) {
     let mut w = Expedition::new(seed);
-    let mut walks = vec![Walk::route(w.map(), false)];
+    let lead = match camera {
+        Some(review) => review(w.map(), true),
+        None => Walk::route(w.map(), false),
+    };
+    let mut walks = vec![lead];
     w.join(0);
     for i in 1..num {
         w.join(i);
         walks.push(Walk::escort(w.map(), i));
     }
     let mut reached = [false; MAX];
+    let entrance = valley::gates(seed)[0];
+    let inner_gate = p(0., GATE);
     let mut checkpoint = None;
     let mut lifted = false;
-    for _ in 0..scenario::VOYAGE_TICKS {
+    for tick in 0..scenario::VOYAGE_TICKS {
         let v = w.view();
-        let input = std::array::from_fn(|i| walks.get_mut(i).map(|walk| walk.next(v, i)));
+        let input = std::array::from_fn(|i| {
+            if camera.is_some() && i == 0 && tick < 87 {
+                return None;
+            }
+            walks.get_mut(i).map(|walk| walk.next(v, i))
+        });
         w.step(input);
         let v = w.view();
         for (p, r) in v.players.iter().zip(&mut reached) {
-            *r |= p.body.pos.z > 26.5;
+            // A port north of the works can start beyond the old Z threshold.
+            *r |= valley::grid::inside_yard(p.body.pos) && p.body.pos.dist(inner_gate) < 15.;
         }
         if v.found && !lifted {
             assert!(!v.won && v.players.iter().all(|p| !p.trophy));
@@ -66,7 +78,14 @@ fn voyage(seed: u64, num: usize) {
             );
             lifted = true;
         }
-        if lifted && !v.won && checkpoint.is_none() && v.players[0].body.pos.z < -151. {
+        // Save in the mouth of this island's outer gate on the loaded return.
+        let (along, across) = entrance.offset(v.players[0].body.pos);
+        if lifted
+            && !v.won
+            && checkpoint.is_none()
+            && along.abs() < 0.4
+            && across < entrance.half_width
+        {
             assert!(v.cargo.grip.held_by(0));
             checkpoint = Some(Expedition::restore(&w.checkpoint()).unwrap());
         } else if let Some(saved) = &mut checkpoint {
@@ -82,17 +101,27 @@ fn voyage(seed: u64, num: usize) {
         v.tick,
         v.cargo,
         v.players.map(|p| p.body.pos),
-        walks.iter().map(|w| w.index).collect::<Vec<_>>()
+        walks
+            .iter()
+            .map(|w| (w.index, w.pending()))
+            .collect::<Vec<_>>()
     );
     assert!(lifted && v.won && v.latched && !v.wipe);
     assert_eq!(v.cargo.grip, harbor::Grip::Secured);
     assert!(v.cargo.item.pos.dist(harbor::cradle(seed, v.tick)) < 0.14);
-    assert_eq!(checkpoint.unwrap().hash(), w.hash());
+    assert_eq!(
+        checkpoint
+            .expect("no loaded crossing of the outer gate")
+            .hash(),
+        w.hash()
+    );
     for (i, pl) in v.players.iter().enumerate() {
         assert_eq!(pl.trophy, i < num);
         if i < num {
             assert!(
-                reached[i] && harbor::aboard(pl.body.pos, harbor::berth(seed)) && walks[i].done(),
+                reached[i]
+                    && harbor::aboard(pl.body.pos, harbor::boat(seed, v.tick))
+                    && walks[i].done(),
                 "crew {i} did not complete the voyage"
             );
         }
@@ -132,12 +161,19 @@ fn voyage(seed: u64, num: usize) {
 
 #[test]
 fn all_four_travel_to_the_counterweight_and_return_to_the_cutter() {
-    voyage(7, 4);
+    voyage(7, 4, None);
+}
+
+#[test]
+#[ignore = "rehearse the two native review routes without a window, renderer or sound device"]
+fn the_off_trail_recording_and_four_seat_benchmark_can_finish_under_player_control() {
+    voyage(7, 1, Some(Walk::excursion));
+    voyage(7, MAX, Some(Walk::tour));
 }
 #[test]
 #[ignore = "run python3 tools/verify.py --sweep to exercise each compiled page"]
 fn both_directions_with_real_cargo_on_every_page() {
-    for seed in 0..valley::PAGES as u64 {
-        voyage(seed, 1);
+    for &seed in wire::worlds::installed() {
+        voyage(seed, 1, None);
     }
 }

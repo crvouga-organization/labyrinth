@@ -1,6 +1,5 @@
 //! One compact horizon field is uploaded per world. The nearest two
 //! shadow cascades still receive the villagers, foliage and moving gates.
-use lab_paint::horizon as field;
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
@@ -8,13 +7,14 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use field::*;
+use lab_paint::horizon as field;
 
 pub(super) fn direction() -> Vec3 {
     Vec3::new(SUN[0], SUN[1], -SUN[2])
 }
 
-pub(super) fn origin() -> Vec4 {
-    Vec4::new(WEST as f32, SOUTH as f32, RANGE, wire::WORKS_BED)
+pub(super) fn origin(seed: u64) -> Vec4 {
+    Vec4::new(WEST as f32, SOUTH as f32, RANGE, wire::works_bed(seed))
 }
 
 pub(super) fn image(seed: u64) -> Image {
@@ -23,7 +23,7 @@ pub(super) fn image(seed: u64) -> Image {
     let pages = wire::content::read("daylight", released, FORMAT, len + 40)
         .expect("python3 tools/content.py bake daylight");
     assert_eq!(pages.len(), len);
-    let first = (seed % wire::valley::PAGES as u64) as usize * BYTES;
+    let first = wire::worlds::slot(seed) * BYTES;
     let mut map = Image::new(
         Extent3d {
             width: WIDTH as u32,

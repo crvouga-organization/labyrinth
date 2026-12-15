@@ -4,63 +4,19 @@
 use serde_json::json;
 use wire::{self, *};
 
-/// Angular skyline test from a walking eye. It is a structural proxy only,
-/// before haze, vegetation, foliage, buildings and the artist's lighting.
-/// Count disjoint visible courses on ground rays across a 78-degree field.
-fn terraces(seed: u64, eye: P, height: f32) -> (usize, usize, usize) {
-    let toward = (valley::gates(seed)[0].center - eye).yaw();
-    let mut multi = 0;
-    let mut total = 0;
-    let mut most = 0;
-    for i in -39..=39 {
-        let direction = forward(toward + (i as f32).to_radians());
-        let mut runs = Vec::new();
-        for stone in valley::walls(seed) {
-            // Interval of this ray inside the block's two horizontal slabs.
-            let offset = stone.center - eye;
-            let mut from = 0_f32;
-            let mut to = 400_f32;
-            for (d, h, v) in [
-                (offset.x, stone.half.x, direction.x),
-                (offset.z, stone.half.z, direction.z),
-            ] {
-                if v.abs() < 1e-6_f32 {
-                    if d.abs() > h {
-                        to = -1.;
-                    }
-                    continue;
-                }
-                let (a, b) = ((d - h) / v, (d + h) / v);
-                from = from.max(a.min(b));
-                to = to.min(a.max(b));
-            }
-            if to > from && from > 0. {
-                runs.push((from, to, stone.top));
-            }
-        }
-        runs.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut limit = f32::NEG_INFINITY;
-        let mut range = 0.5;
-        let mut edge = 0.;
-        let mut seen = 0;
-        for (near, far, top) in runs {
-            while range < near {
-                let q = eye + direction * range;
-                limit = limit.max((region::height(seed, q.x, q.z) - height) / range);
-                range += 0.5;
-            }
-            let slope = ((top - height) / near).max((top - height) / far);
-            if slope > limit + 0.001 && near > edge + 1. {
-                seen += 1;
-            }
-            edge = far.max(edge);
-            limit = limit.max(slope);
-        }
-        multi += usize::from(seen >= 3);
-        total += seen;
-        most = most.max(seen);
+#[path = "../src/visibility.rs"]
+mod visibility;
+
+/// Count a body traversing the actual opening, never a close pass parallel
+/// to a shutter or a walk across the same plane in another corridor.
+fn through(door: valley::Portal, from: P, to: P, inward: bool) -> bool {
+    let (a, _) = door.offset(from);
+    let (b, _) = door.offset(to);
+    if (a < 0.) == (b < 0.) || (a < 0.) != inward {
+        return false;
     }
-    (multi, total, most)
+    let point = from + (to - from) * (a / (a - b));
+    door.offset(point).1 < door.half_width
 }
 
 fn review(seed: u64) -> bool {
@@ -68,21 +24,22 @@ fn review(seed: u64) -> bool {
     game.join(0);
     let mut walk = scenario::Walk::route(game.map(), false);
     let mut last = game.view().players[0].body;
-    let mut road = 0_f32;
-    let mut entry = None;
-    let mut mouth = None;
-    let mut saddle = None;
+    let mut approach = visibility::Approach::default();
     let mut lifted = None;
     let mut secured = None;
     let mut catch = None;
     let mut shortcut_opened = None;
     let mut shortcut_return = None;
+    let mut cargo_return = None;
+    let mut last_glass = game.view().cargo.item.pos;
+    let mut through_lock = None;
+    let mut through_entrance = None;
+    let mut loaded_m = 0.;
     let site = valley::lock::site(seed);
     let mut first_unseal = None;
     let mut via = [false; valley::wicket::COUNT];
     let mut metres = 0_f32;
     let gate = valley::gates(seed)[0];
-    let mut actual = None;
     for _ in 0..scenario::VOYAGE_TICKS {
         let input = walk.next(game.view(), 0);
         game.step([Some(input), None, None, None]);
@@ -93,27 +50,28 @@ fn review(seed: u64) -> bool {
         if v.lock.shortcut_lift > 2.4 {
             shortcut_opened.get_or_insert(v.tick);
         }
-        if v.cargo.grip.held_by(0) && v.players[0].body.pos.dist(site.shortcut.center) < 1. {
-            shortcut_return.get_or_insert(v.tick);
-        }
         let this = v.players[0].body;
         let delta = this.pos.dist(last.pos).hypot(this.y - last.y);
+        if through(site.gate, last.pos, this.pos, true) {
+            through_lock.get_or_insert(v.tick);
+        }
+        if v.cargo.grip.held_by(0) {
+            loaded_m += delta;
+            if through(site.shortcut, last.pos, this.pos, false) {
+                shortcut_return.get_or_insert(v.tick);
+            }
+            if through(site.shortcut, last_glass, v.cargo.item.pos, false) {
+                cargo_return.get_or_insert(v.tick);
+            }
+            if through(gate, last.pos, this.pos, false) {
+                through_entrance.get_or_insert(v.tick);
+            }
+        }
+        last_glass = v.cargo.item.pos;
         if v.tick >= harbor::ARRIVAL as u64 {
             metres += delta;
         }
-        if this.pos.dist(inlet::site(seed).exit) < 0.45 && entry.is_none() {
-            entry = Some(v.tick);
-        }
-        if entry.is_some() && mouth.is_none() {
-            road += delta;
-            if this.pos.z >= gate.center.z {
-                mouth = Some(v.tick);
-            }
-        }
-        if saddle.is_none() && this.pos.z >= valley::divide(seed) + 1. {
-            saddle = Some(v.tick);
-            actual = Some(terraces(seed, this.pos, this.y + 1.6));
-        }
+        approach.observe(seed, v);
         if lifted.is_none() && v.cargo.grip.held_by(0) {
             lifted = Some(v.tick);
         }
@@ -132,8 +90,16 @@ fn review(seed: u64) -> bool {
         last = this;
     }
     let v = game.view();
+    let visibility::Approach {
+        entry,
+        mouth,
+        first_view,
+        road,
+        visible: actual,
+        ..
+    } = approach;
     let early = entry.zip(mouth).map(|(a, b)| (b - a) as f32 / HZ as f32);
-    let (again, same_pickup) = control(seed);
+    let (again, same_pickup, long_m, walked_back) = control(seed);
     let saved_ticks = again.zip(secured).map(|(old, new)| old as i64 - new as i64);
     let success = lifted.zip(secured).is_some_and(|(a, b)| a < b)
         && saved_ticks.is_some_and(|ticks| ticks > 0)
@@ -143,11 +109,21 @@ fn review(seed: u64) -> bool {
         && shortcut_opened
             .zip(shortcut_return)
             .is_some_and(|(opened, crossing)| opened < crossing)
+        && catch.zip(through_lock).is_some_and(|(a, b)| a < b)
+        && through_lock.zip(lifted).is_some_and(|(a, b)| a < b)
+        && lifted.zip(cargo_return).is_some_and(|(a, b)| a < b)
+        && cargo_return
+            .zip(through_entrance)
+            .is_some_and(|(a, b)| a < b)
+        && through_entrance.zip(secured).is_some_and(|(a, b)| a < b)
+        && walked_back
+        && long_m > loaded_m
         && same_pickup == lifted
         && v.won
         && v.cargo.grip == harbor::Grip::Secured
         && walk.done()
-        && actual.is_some();
+        && mouth.is_some()
+        && road >= 90.;
     let cells = valley::bays(seed);
     let occupied = cells
         .iter()
@@ -161,12 +137,15 @@ fn review(seed: u64) -> bool {
     println!(
         "{}",
         json!({
-            "seed":seed, "success":success, "houses":terrain::plots(seed).len(),
+            "world_id":seed.to_string(), "seed":seed, "success":success, "houses":terrain::plots(seed).len(),
             "gate_m":gate.center, "gate_floor_m":gate.base, "dry_cells":occupied,
             "loops":links+1-occupied,"wall_runs":valley::walls(seed).len(),
             "district_catch":catch,"shortcut_lifted":shortcut_opened,"return_through":shortcut_return,
+            "entered_district":through_lock, "cargo_through":cargo_return,
+            "loaded_exit":through_entrance,"carried_m":loaded_m,
+            "carried_retracing_m":long_m, "saved_m":long_m-loaded_m,
             "press_m":site.plate,"shortcut_m":site.shortcut.center,"last_step":walk.index,
-            "country_m":road,"country_s":early, "walked_m":metres, "saddle_tick":saddle,
+            "country_m":road,"country_s":early, "walked_m":metres, "saddle_tick":first_view.map(|v|v.0), "first_view_m": first_view.map(|v|v.1), "first_heading":first_view.map(|v|v.2),
             "gate_tick":mouth,"took_tick":lifted,"secured_tick":secured, "last_tick":v.tick,
             "opened":via, "push_tick":first_unseal,"retrace_tick":again,"saved_ticks":saved_ticks,
             "multi_rays_of_79":actual.map(|q|q.0), "visible_runs":actual.map(|q|q.1),
@@ -175,17 +154,27 @@ fn review(seed: u64) -> bool {
     );
     success
 }
-fn control(seed: u64) -> (Option<u64>, Option<u64>) {
+fn control(seed: u64) -> (Option<u64>, Option<u64>, f32, bool) {
     let mut game = sim::Expedition::new(seed);
     game.join(0);
     let mut walk = scenario::Walk::retrace(game.map(), false);
+    let mut last = game.view().players[0].body;
+    let mut back = false;
+    let mut loaded_m = 0.;
+    let site = valley::lock::site(seed);
     let mut lifted = None;
-    for _ in 0..scenario::VOYAGE_TICKS {
+    // The main voyage must finish before dusk. In the comparison the
+    // carrier can already be outside the closing gate and have a stretch
+    // of trail left. Keep time, the mechanisms and all physics running.
+    for _ in 0..DAY {
         let input = walk.next(game.view(), 0);
         game.step([Some(input), None, None, None]);
         let v = game.view();
+        let this = v.players[0].body;
         if v.cargo.grip.held_by(0) {
             lifted.get_or_insert(v.tick);
+            loaded_m += this.pos.dist(last.pos).hypot(this.y - last.y);
+            back |= through(site.gate, last.pos, this.pos, false);
         } else if lifted.is_some() && !v.won {
             eprintln!(
                 "retrace dropped on {seed} {:?} at tick {} near {:?} while carrying through {:?}",
@@ -196,8 +185,9 @@ fn control(seed: u64) -> (Option<u64>, Option<u64>) {
             );
             break;
         }
+        last = this;
         if v.won {
-            return (Some(v.tick), lifted);
+            return (Some(v.tick), lifted, loaded_m, back);
         }
     }
     eprintln!(
@@ -207,7 +197,7 @@ fn control(seed: u64) -> (Option<u64>, Option<u64>) {
         game.view().cargo,
         harbor::cradle(seed, game.view().tick)
     );
-    (None, lifted)
+    (None, lifted, loaded_m, back)
 }
 fn main() {
     let mut args = std::env::args()
@@ -217,14 +207,39 @@ fn main() {
     let seeds: Vec<_> = if args.peek().is_some() {
         args.collect()
     } else {
-        (0..valley::PAGES as u64).collect()
+        worlds::installed().to_vec()
     };
     let mut failed = 0;
     for seed in seeds {
+        worlds::try_slot(seed).unwrap_or_else(|e| panic!("{e}"));
         failed += usize::from(!review(seed));
     }
     assert_eq!(
         failed, 0,
         "some expeditions failed to return, see the corresponding survey rows"
     );
+}
+
+#[test]
+fn loaded_return_requires_the_right_direction_and_a_clear_jamb() {
+    for outward in [p(1., 0.), p(0., 1.), p(-1., 0.), p(0., -1.)] {
+        let door = valley::Portal {
+            center: p(35., -17.),
+            outward,
+            base: 14.,
+            half_width: 2.,
+        };
+        let jamb = p(outward.z, -outward.x) * door.half_width;
+        let a = door.along(0.1);
+        let b = door.along(-0.3);
+        assert!(through(door, a, b, false));
+        assert!(!through(door, b, a, false));
+        assert!(through(door, b, a, true));
+        assert!(!through(door, a + jamb, b + jamb, false));
+        assert!(!through(door, a, door.along(0.01), false));
+        assert!(!through(door, door.center - jamb, door.center + jamb, true));
+        // A skew crossing just inside the jamb still reaches the opening.
+        assert!(through(door, a + jamb, b, false));
+        assert!(!through(door, a + jamb * 1.5, b, false));
+    }
 }

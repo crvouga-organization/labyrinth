@@ -71,7 +71,19 @@ The timed fixture surrounds the flock with moving actors, fills all spill
 sites and injects calls. It measures only `Flock::step` on the host CPU.
 Full authority timing and native Metal performance need separate runs.
 
-## Inlet survey
+## Current integrated check
+
+Run `cargo test --locked --release -p domain market_supply_changes_the_flock_and_the_inns_meals -- --nocapture`
+for a paired five-minute village run. On island 7, four unloading trips
+spilled 51 g. Birds spent 1,839 bird-ticks by supplies. Closing the stall
+removed both the deliveries and that activity. The same households consumed
+29 kg with trade open and 3 kg with it blocked. The fixture changes access
+and leaves the birds to perceive food for themselves.
+
+## Historical inlet survey before whole-island generation
+
+The following measurements describe previous catalogues. Use the commands
+above for a new census on the currently installed worlds.
 
 With twelve residents, the seed 7 five-minute watch recorded 20 to 24
 landings per bird. A call during a meal reduced foot contact within 1.25 m

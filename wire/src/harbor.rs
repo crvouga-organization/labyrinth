@@ -91,7 +91,7 @@ mod tests {
     use super::*;
     #[test]
     fn deck_meets_the_pier_with_room_to_pass_the_cradle() {
-        for seed in 0..super::super::valley::PAGES as u64 {
+        for &seed in crate::worlds::installed() {
             let pier = pier(seed);
             let berth = berth(seed);
             assert_eq!(pier.center.z - pier.half.z, berth.z + HALF.z);

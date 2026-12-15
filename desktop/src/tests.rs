@@ -3,7 +3,7 @@
 use super::{
     channel::{self, Blob, Production, Source},
     driver,
-    install::Install,
+    install::{Install, UpdateCheck},
     package::binary,
     session::Destination,
 };
@@ -85,14 +85,18 @@ fn build(tmp: &Path, id: u64, protocol: u32, paths: BTreeMap<String, PathBuf>) -
 }
 
 fn small(dir: &Path, id: u64) -> Result<Local> {
+    fixture(dir, id, id as u32, format!("test program {id}"))
+}
+
+fn fixture(dir: &Path, id: u64, protocol: u32, program: impl AsRef<[u8]>) -> Result<Local> {
     let file = dir.join(format!("part-{id}"));
-    fs::write(&file, format!("test program {id}"))?;
+    fs::write(&file, program)?;
     let mut files: BTreeMap<_, _> = ["client", "server", "launcher"]
         .into_iter()
         .map(|name| (binary(name), file.clone()))
         .collect();
     files.insert("client/assets/gouache.wgsl".into(), file);
-    build(dir, id, id as u32, files)
+    build(dir, id, protocol, files)
 }
 
 #[test]
@@ -176,7 +180,7 @@ fn reject_short_download_corrupt_install_and_downgrades() -> Result<()> {
         b"altered after staging",
     )?;
     assert!(store.begin(&next, None).is_err());
-    store.update(&next, Some(&|_| {}))?;
+    store.update(&next, UpdateCheck::Foreground, &|_| {})?;
     assert!(store.check(2, &next).is_ok());
     let trial = store.begin(&next, None)?;
     fs::write(store.ready(), b"ready")?;
@@ -186,7 +190,7 @@ fn reject_short_download_corrupt_install_and_downgrades() -> Result<()> {
     store.refresh(&next)?;
     assert_eq!(fs::read(damaged)?, b"tampered while running");
     assert!(store.begin(&next, None).is_err());
-    store.update(&next, Some(&|_| {}))?;
+    store.update(&next, UpdateCheck::Foreground, &|_| {})?;
     assert_eq!(store.begin(&next, None)?, trial);
     Ok(())
 }
@@ -272,15 +276,24 @@ fn stale_client_cannot_join_changed_authority_or_lose_progress_on_rollback() -> 
     store.refresh(&first)?;
     let one = store.begin(&first, None)?;
     fs::write(store.profile(one).join("island.save"), b"old progress")?;
+    fs::write(store.profile(one).join("solo.ticket"), b"123")?;
     fs::write(store.ready(), b"ready")?;
     store.confirm()?;
+    // A new catalogue can ship without changing the wire protocol.
+    let mut changed = store.check(one.build, &first)?;
+    changed.content = "c".repeat(64);
+    assert!(store.begin(&first, Some(&changed)).is_err());
+    assert_eq!(store.active(), Some(one));
+    assert!(!store.testing());
     let live = store.refresh(&second)?;
     let two = store.begin(&second, Some(&live))?;
     assert_eq!(
         fs::read(store.profile(two).join("island.save"))?,
         b"old progress"
     );
+    assert_eq!(fs::read(store.profile(two).join("solo.ticket"))?, b"123");
     fs::write(store.profile(two).join("island.save"), b"latest progress")?;
+    fs::write(store.profile(two).join("solo.ticket"), b"456")?;
     fs::write(store.ready(), b"ready")?;
     store.confirm()?;
     store.rollback(&second)?;
@@ -292,13 +305,19 @@ fn stale_client_cannot_join_changed_authority_or_lose_progress_on_rollback() -> 
         b"latest progress"
     );
     assert_eq!(
+        fs::read(store.profile(reverted).join("solo.ticket"))?,
+        b"456"
+    );
+    assert_eq!(
         fs::read(store.profile(one).join("island.save"))?,
         b"old progress"
     );
+    assert_eq!(fs::read(store.profile(one).join("solo.ticket"))?, b"123");
     store.reject()?;
     assert_eq!(store.active(), Some(two));
     Ok(())
 }
 
+mod recovery;
 #[cfg(target_os = "linux")]
 mod voyage;

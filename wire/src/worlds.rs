@@ -1,11 +1,36 @@
 //! Exact world identities shared by the authority, presentation and compilers.
 //! Page indices are storage offsets. Never persist, advertise or hash them
 //! as world seeds. Only new-room selection turns entropy into an ID.
-mod format;
+pub mod format;
 use std::sync::OnceLock;
 
 const BUNDLED: &[u8] = include_bytes!("../../content/current/worlds.pack");
 pub const COUNT: usize = (BUNDLED.len() - 40) / 8;
+
+/// Eight bytes of each spatial bank's BLAKE3 footer. Detect mismatched
+/// client/server geometry before allocating a seat. Authentication belongs
+/// to the signed desktop release. Shader- and audio-only updates can mix.
+pub type Signature = [u64; 11];
+pub fn signature() -> Signature {
+    // Read the same static slices as the decoders. A second include_bytes!
+    // per tag makes rustc serialize entire banks into crate metadata again.
+    fn tag(bytes: &[u8]) -> u64 {
+        u64::from_le_bytes(bytes[bytes.len() - 32..][..8].try_into().unwrap())
+    }
+    [
+        tag(BUNDLED),
+        tag(crate::inlet::BUNDLED),
+        tag(crate::terrain::town::BUNDLED),
+        tag(crate::basin::BUNDLED),
+        tag(crate::haven::BUNDLED),
+        tag(crate::valley::BUNDLED),
+        tag(crate::tracks::BUNDLED),
+        tag(crate::grove::BUNDLED),
+        tag(crate::regrowth::BUNDLED),
+        tag(crate::lanes::BUNDLED),
+        tag(crate::port::current::BUNDLED),
+    ]
+}
 
 fn decode(bytes: &[u8]) -> Result<[u64; COUNT], String> {
     if bytes.len() != COUNT * 8 {
@@ -20,6 +45,9 @@ pub fn catalog() -> Result<&'static [u64], String> {
     static IDS: OnceLock<Result<[u64; COUNT], String>> = OnceLock::new();
     IDS.get_or_init(|| {
         let bytes = crate::content::read("worlds", BUNDLED, format::MAGIC, 40 + 8 * format::MAX)?;
+        if bytes.as_ref() != &BUNDLED[8..BUNDLED.len() - 32] {
+            return Err("world IDs differ from installed geometry, update this client".into());
+        }
         decode(&bytes)
     })
     .as_ref()
@@ -34,6 +62,12 @@ pub fn installed() -> &'static [u64] {
 /// Validate player input, saves and handshakes before touching spatial data.
 pub fn try_slot(seed: u64) -> Result<usize, String> {
     let ids = catalog()?;
+    // The leading consecutive IDs are common in terrain vertex loops.
+    // An exact comparison is essential for sparse, reordered catalogues.
+    let candidate = seed as usize;
+    if ids.get(candidate) == Some(&seed) {
+        return Ok(candidate);
+    }
     ids.binary_search(&seed)
         .map_err(|_| format!("World {seed} is unavailable in this release. Installed IDs: {ids:?}"))
 }

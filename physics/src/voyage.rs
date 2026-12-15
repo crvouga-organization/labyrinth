@@ -28,6 +28,12 @@ fn water(seed: u64, a: Actor, onset: f32, draft: f32) -> Option<(f32, P)> {
         return (a.y < stage - onset && stage - region::height(seed, a.pos.x, a.pos.z) > draft)
             .then(|| (stage, wire::inlet::flow(seed, a.pos).unwrap_or_default()));
     }
+    // The spring pool is shallow enough to wade. A free vessel still
+    // floats once the actual bed clears its smaller draft.
+    if let Some(stage) = wire::haven::site(seed).pond_stage(a.pos) {
+        return (a.y < stage - onset && stage - region::height(seed, a.pos.x, a.pos.z) > draft)
+            .then_some((stage, P::default()));
+    }
     if a.y < SEA - onset && region::sea_depth(seed, a.pos) > 0. {
         return Some((SEA, P::default()));
     }

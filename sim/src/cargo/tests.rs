@@ -92,7 +92,7 @@ fn hunter_downs_carrier_and_a_genuine_wipe_blocks_any_win() {
 
 #[test]
 fn a_deceased_crew_member_receives_the_payoff_and_a_late_joiner_does_not() {
-    let mut w = Expedition::new(42);
+    let mut w = Expedition::new(wire::worlds::id(10));
     let q = w.map.den;
     put(&mut w, 0, q + p(0., 0.94));
     w.join(1);

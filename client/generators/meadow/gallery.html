@@ -18,7 +18,7 @@
     <option>Ground colour</option><option>Canopy cover</option>
     <option>Paths and wear</option><option>Roots and gravel</option>
   </select>
-  <p>Every physical page · north up · 2 metres per pixel. Deep water has no ground block.
+  <p>Every world · north up · 2 metres per pixel. Deep water has no ground block.
   The counts include accepted tufts and gravel before distance culling.</p>
 </header>
 <main></main>
@@ -30,16 +30,18 @@ for (const b of banks) {
   b.bytes = null;
 }
 function draw({bank:b, seed, canvas, caption}, layer) {
-  const {data:D,w,h,pages,s}=b, ctx=canvas.getContext("2d");
+  const {data:D,w,h,worlds,blocks,stride,s}=b, ctx=canvas.getContext("2d");
+  const {slot,palette}=worlds[seed];
   const im=ctx.createImageData(w*s,h*s), pixels=im.data;
-  const tint=4*(s+1)**2, length=tint+2*s*s;
+  const tint=stride*(s+1)**2, length=tint+2*s*s;
   let count=0;
   for(let j=0;j<h;j++) for(let i=0;i<w;i++){
-    const id=D.getUint16(2*((seed*h+j)*w+i),true);
+    const id=D.getUint16(2*((slot*h+j)*w+i),true);
     if(!id) continue;
-    const base=2*w*h*pages+(id-1)*length;
+    const base=blocks+(id-1)*length;
     for(let y=0;y<s;y++) for(let x=0;x<s;x++){
-      const pos=base+4*(x+y*(s+1)), out=4*((h*s-1-j*s-y)*w*s+i*s+x);
+      const vtx=base+stride*(x+y*(s+1)), out=4*((h*s-1-j*s-y)*w*s+i*s+x);
+      const pos=palette===null ? vtx : palette+4*D.getUint16(vtx,true);
       let mask=D.getUint16(base+tint+2*(x+y*s),true)&511, n=0;
       while(mask){n++;mask&=mask-1;}
       count+=n;
@@ -54,12 +56,17 @@ function draw({bank:b, seed, canvas, caption}, layer) {
     }
   }
   ctx.putImageData(im,0,0);
-  caption.textContent="Page "+seed+" · "+b.label+" · "+b.key+" · "+count.toLocaleString("en-US");
+  caption.textContent="World "+seed+" · "+b.label+" · "+b.key+" · "+count.toLocaleString("en-US");
 }
-for(let seed=0;seed<banks[0].pages;seed++){
+for(const seed of new Set(banks.flatMap(b=>Object.keys(b.worlds)))){
   const row=document.createElement("article");
   for(const bank of banks){
     const figure=document.createElement("figure"), caption=document.createElement("figcaption");
+    if(!Object.hasOwn(bank.worlds,seed)){
+      caption.textContent="World "+seed+" absent from "+bank.label;
+      figure.append(caption); row.append(figure);
+      continue;
+    }
     const canvas=document.createElement("canvas");
     canvas.width=bank.w*bank.s; canvas.height=bank.h*bank.s;
     figure.append(caption,canvas); row.append(figure);

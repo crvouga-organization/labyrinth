@@ -22,6 +22,7 @@ TARGETS = ("macos-arm64", "linux-x64", "linux-arm64", "windows-x64", "macos-x64"
 WORKFLOW = "https://github.com/crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main"
 ISSUER = "https://token.actions.githubusercontent.com"
 MB = 1024 * 1024
+PROGRAMS = ("client", "server", "launcher")
 
 
 def encode(value):
@@ -53,6 +54,24 @@ def identity(build, revision):
             "content": sha256(encode(inputs)).hexdigest()}
 
 
+def stamp(info, target, program):
+    """Bind each Cargo output to the inputs the channel manifest will name."""
+    return sha256(encode([info, target, program])).hexdigest()
+
+
+def build_native(build, revision, target):
+    info = identity(build, revision)
+    # option_env! records each value as a Cargo input. Keep them local to
+    # these builds so ordinary development binaries cannot pass the check.
+    env = {**os.environ, **{
+        f"LAB_{name.upper()}_BUILD": stamp(info, target, name) for name in PROGRAMS
+    }}
+    for args in (["-p", "client", "-p", "server", "--features", "client/remote"],
+                 ["--manifest-path", "desktop/Cargo.toml"]):
+        subprocess.run(["cargo", "build", "--locked", "--release", *args],
+                       cwd=ROOT, env=env, check=True)
+
+
 def copy(source, target, executable=False):
     if source.is_symlink() or not source.is_file() or not source.stat().st_size:
         raise ValueError(f"Missing or invalid runtime file {source}")
@@ -63,7 +82,7 @@ def copy(source, target, executable=False):
 
 def assemble(folder, target, launcher):
     suffix = ".exe" if target == "windows-x64" else ""
-    for program in ("client", "server", "launcher"):
+    for program in PROGRAMS:
         name = program + suffix
         source = launcher if program == "launcher" else ROOT / "target/release" / name
         copy(source, folder / "bin" / name, True)
@@ -101,18 +120,36 @@ def archive(folder, destination):
     return {"archive": measure(destination), "files": files}
 
 
+def check_environment():
+    return {k: v for k, v in os.environ.items()
+            if not k.startswith(("LAB_", "LABYRINTH_", "APPLE_", "ACTIONS_ID_TOKEN", "GH_TOKEN"))}
+
+
+def check_build(folder, info, target):
+    """Check staged bytes before any Apple signing, room creation or upload."""
+    suffix = ".exe" if target == "windows-x64" else ""
+    for program in PROGRAMS:
+        binary = folder / "bin" / (program + suffix)
+        result = subprocess.run([binary, "--check-build", stamp(info, target, program), target],
+                                cwd=folder, env=check_environment(), timeout=20)
+        if result.returncode:
+            raise ValueError(f"Stale or incompatible {program} for {target}. Run desktop.py build again.")
+
+
 @contextmanager
 def room_for_check(folder, binaries):
     """Use an isolated save and the installed launcher's real shutdown path."""
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("LAB_", "LABYRINTH_", "APPLE_", "ACTIONS_ID_TOKEN", "GH_TOKEN"))}
+    env = check_environment()
     suffix = ".exe" if os.name == "nt" else ""
     server = binaries / ("server" + suffix)
     client = binaries / ("client" + suffix)
     with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(max_workers=1) as pool:
         save = Path(home) / "smoke.save"
+        # The installed launcher supplies entropy. Our launch and timing
+        # checks use the same shutdown pipe but request island 7 exactly.
+        server_env = {**env, "LAB_DESKTOP_PIPE": "1", "LAB_DESKTOP_WORLD_ID": "1"}
         with subprocess.Popen(
-            [server, "127.0.0.1:0", "7", save], cwd=folder, env={**env, "LAB_DESKTOP_PIPE": "1"},
+            [server, "127.0.0.1:0", "7", save], cwd=folder, env=server_env,
             text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         ) as room:
             try:
@@ -145,12 +182,14 @@ def package(build, revision, target, launcher):
         game = stage / "game"
         starter = stage / f"Labyrinth-{target}.zip"
         assemble(game, target, launcher)
+        check_build(game, info, target)
         if target.startswith("macos-"):
             import desktop_macos
             desktop_macos.prepare(game, starter)
         else:
             name = "Labyrinth.exe" if target == "windows-x64" else "Labyrinth"
-            copy(launcher, stage / "starter" / name, True)
+            copy(game / "bin" / ("launcher.exe" if target == "windows-x64" else "launcher"),
+                 stage / "starter" / name, True)
             archive(stage / "starter", starter)
         smoke(game, info["protocol"])
         payload = stage / f"game-{stem}.zip"
@@ -230,7 +269,7 @@ def worker(build, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("package", "sign", "worker"):
+    for name in ("build", "package", "sign", "worker"):
         command = commands.add_parser(name)
         command.add_argument("--id", required=True, type=int)
         if name != "worker":
@@ -245,6 +284,12 @@ def main():
     mode.add_argument("--onscreen", action="store_true")
     mode.add_argument("--retina", action="store_true", help="Measure a 2560×1440 offscreen render target")
     bench.add_argument("--solo", action="store_true")
+    bench.add_argument("--depth", choices=["off", "prepass", "cull"],
+                       help="Override camera depth for a matched GPU trial, verifying the active mode.")
+    bench.add_argument(
+        "--full", action="store_true",
+        help="Run the 510-second four-player trip and require a confirmed return with the Tideglass.",
+    )
     bench.add_argument("--game", type=Path, help="An installed version directory with bin/client")
     bench.add_argument("--require-60", action="store_true", help="Fail below 60 FPS across warm 5 s windows")
     args = parser.parse_args()
@@ -258,6 +303,8 @@ def main():
     revision = args.revision or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if args.command == "worker":
         worker(args.id, revision)
+    elif args.command == "build":
+        build_native(args.id, revision, args.platform)
     else:
         launcher = "labyrinth-desktop.exe" if args.platform == "windows-x64" else "labyrinth-desktop"
         package(args.id, revision, args.platform, args.launcher or ROOT / "desktop/target/release" / launcher)

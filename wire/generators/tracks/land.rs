@@ -28,7 +28,7 @@ pub(super) struct Island {
 impl Island {
     pub fn new(seed: u64) -> Self {
         let site = inlet::site(seed);
-        let end = valley::gates(seed)[0].center - p(0., 3.);
+        let end = valley::gates(seed)[0].along(-3.);
         let mut blocks = valley::walls(seed).to_vec();
         blocks.extend_from_slice(terrain::plots(seed));
         blocks.push(terrain::town::bridge(seed));

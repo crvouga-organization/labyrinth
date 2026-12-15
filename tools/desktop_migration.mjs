@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { input, tick } from "../platform/cloudflare/probe.mjs";
+import { hello, input, tick } from "../platform/cloudflare/probe.mjs";
 
 const fixture = new URL("fixtures/authority-v7.gz", import.meta.url);
 const wire = await readFile(new URL("../wire/src/lib.rs", import.meta.url), "utf8");
@@ -36,32 +36,41 @@ async function send(socket, packet) {
 async function run(legacy, priorTick) {
   // Request a different world when reopening. A reset must fail the seed and seat checks.
   const child = spawn(server, ["127.0.0.1:0", legacy ? "7" : "88", save], {
-    cwd: home, env: { LAB_DESKTOP_PIPE: "1" }, stdio: ["pipe", "pipe", "inherit"],
+    cwd: home, env: { LAB_DESKTOP_PIPE: "1", LAB_DESKTOP_WORLD_ID: "1" },
+    stdio: ["pipe", "pipe", "inherit"],
   });
   const sockets = [];
   try {
     const [line] = await once(child.stdout, "data", limit());
     const host = line.toString().trim();
     assert.match(host, /^127\.0\.0\.1:\d+$/);
-    async function joinSeat(version, ticket) {
+    async function joinSeat(packet) {
       const socket = new WebSocket("ws://" + host + "/room");
       sockets.push(socket);
       socket.binaryType = "arraybuffer";
       await once(socket, "open", limit());
-      const hello = Buffer.alloc(20);
-      hello.writeUInt32LE(version);
-      ticket?.copy(hello, 4);
-      return send(socket, hello);
+      return send(socket, packet);
     }
+    // Only the legacy fixture writer predates the compiled survey handshake.
+    const original = Buffer.alloc(20);
+    original.writeUInt32LE(7);
     if (!legacy) {
-      const denied = await joinSeat(protocol - 1, exampleTicket(0));
+      const stale = hello(exampleTicket(0));
+      assert.equal(stale.readUInt32LE(), protocol, "Update the shipping protocol probe");
+      stale.writeUInt32LE(protocol - 1);
+      const denied = await joinSeat(stale);
       assert.equal(denied.readUInt32LE(0), 1, "Stale client unexpectedly joined");
       assert.match(denied.subarray(12).toString(), /incompatible protocol/);
+      const mismatch = hello(exampleTicket(0));
+      mismatch[20] ^= 1; // First byte of the world catalogue signature.
+      const rejected = await joinSeat(mismatch);
+      assert.equal(rejected.readUInt32LE(), 1, "Mismatched world catalogue unexpectedly joined");
+      assert.match(rejected.subarray(12).toString(), /world content differs/);
     }
     const seats = [];
     const tickets = [];
     for (const i of members) {
-      const reply = await joinSeat(legacy ? 7 : protocol, legacy ? null : exampleTicket(i));
+      const reply = await joinSeat(legacy ? original : hello(exampleTicket(i)));
       assert.equal(reply.readUInt32LE(0), 0, "Unexpected rejection restoring seat " + i);
       assert.equal(reply[4], i, "Seat changed during restore");
       assert.equal(reply.readBigUInt64LE(21), 7n, "World was replaced during restore");

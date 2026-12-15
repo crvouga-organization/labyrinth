@@ -110,7 +110,8 @@ fn only_timber_and_stone_have_load_bearing_shapes() {
             bank::FERN | bank::SHRUB => assert!(form.is_none()),
             TREE => {
                 let trunk = form.unwrap().as_cylinder().unwrap();
-                assert_eq!(trunk.radius, RADIUS * i.scale);
+                assert_eq!(trunk.radius, i.solid_radius());
+                assert!(trunk.radius > 0. && trunk.radius < i.height());
                 let center = pose(i).translation.y;
                 assert!(center - trunk.half_height < i.base);
                 assert!((center + trunk.half_height - i.base - TRUNK * i.scale).abs() < 1e-5);

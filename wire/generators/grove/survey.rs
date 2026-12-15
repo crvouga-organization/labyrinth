@@ -100,7 +100,6 @@ impl SiteLight {
 
 impl Survey {
     pub fn new(seed: u64) -> Self {
-        let seed = seed % valley::PAGES as u64;
         let mut crest: Vec<_> = (0..W * H)
             .map(|i| {
                 region::height(

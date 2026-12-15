@@ -7,14 +7,7 @@ mod ivy;
 #[cfg(test)]
 mod tests;
 
-// Fraction along the run, signed flank with a millimetre offset, fraction
-// from buried skirt to coping bed, millimetres above it, sRGB. Keep the lip
-// the same physical size on a thin and on a thick wall.
-type Corner = (i16, i16, u8, i16, [u8; 3]);
-// Outward axis (±1, +2, ±3), moisture trapped, edge wear, ivy threshold,
-// corners. A triangle repeats its last corner. Zero threshold means stone.
-type Face = (i8, u8, u8, u8, [Corner; 4]);
-type Treatment = (Vec<Face>, Vec<Face>);
+use lab_paint::bedding::{Corner, Face, Treatment};
 
 fn corner(x: f32, side: i8, relief: f32, course: u8, rise: f32, c: u32) -> Corner {
     assert!((-1. ..=1.).contains(&x) && (-0.3..=0.13).contains(&relief));

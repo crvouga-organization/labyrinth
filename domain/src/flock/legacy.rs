@@ -1,17 +1,38 @@
 use super::*;
 
 impl Flock {
+    /// Snapshot for a checkpoint written in an earlier market frame.
+    pub fn translated(&self, delta: P) -> Self {
+        let mut copy = self.clone();
+        for (b, h) in copy.birds.iter_mut().zip(&mut copy.habits) {
+            b.pos = b.pos + delta;
+            h.aim = h.aim + delta;
+            h.fled_from = h.fled_from + delta;
+        }
+        copy.grain.translate(delta);
+        copy
+    }
+
     /// Checkpoints from the fixed port retain each bird's identity, hunger,
     /// reaction and flight. Only local addresses and support have changed.
     pub fn resurvey(&mut self, map: &Layout) {
-        let shift = crate::village::market_shift(map.seed);
+        self.resurvey_at(map, crate::village::market_shift(map.seed));
+    }
+
+    pub fn resurvey_at(&mut self, map: &Layout, shift: P) {
         let district = lanes::streets(map.seed);
         self.grain.resurvey(district, shift);
         let mut occupied = Vec::with_capacity(BIRDS);
         for (b, h) in self.birds.iter_mut().zip(&mut self.habits) {
             let old = b.pos;
-            b.pos = crate::village::resettle(district, old + shift, &occupied, ROOM)
-                .expect("no free space in the market court");
+            let unchanged = shift == P::default()
+                && !district.wooded(old)
+                && !map.blocks.iter().any(|wall| wall.contains(old, FOOTPRINT))
+                && (b.airborne || footing(map.seed, old).is_some());
+            if !unchanged {
+                b.pos = crate::village::resettle(district, old + shift, &occupied, ROOM)
+                    .expect("no free space in the market court");
+            }
             occupied.push(b.pos);
             if h.appetite.feeding && !self.grain.within_reach(map.seed, b.pos) {
                 h.appetite.feeding = false;
@@ -26,7 +47,11 @@ impl Flock {
             } else {
                 0.
             };
-            b.y = port::floor(map.seed, b.pos) + clearance;
+            let floor = surface(map.seed, b.pos);
+            let height = if b.airborne { 4.5 } else { 0.1 };
+            if !unchanged || !(0.0..=height).contains(&(b.y - floor)) {
+                b.y = floor + clearance;
+            }
             h.aim = h.aim + shift;
             h.fled_from = h.fled_from + shift;
         }
@@ -38,6 +63,16 @@ impl Flock {
 pub struct LegacyFlock {
     birds: [Bird; BIRDS],
     habits: [LegacyHabit; BIRDS],
+}
+
+impl LegacyFlock {
+    pub fn translated(mut self, delta: P) -> Self {
+        for (b, h) in self.birds.iter_mut().zip(&mut self.habits) {
+            b.pos = b.pos + delta;
+            h.patch = h.patch + delta;
+        }
+        self
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -79,4 +114,26 @@ impl From<&Flock> for LegacyFlock {
             }),
         }
     }
+}
+
+#[test]
+fn a_matching_inlet_keeps_flight_height_and_a_real_spill() {
+    let map = crate::layout(7, crate::Rules::load());
+    let mut flock = Flock::new(map.seed);
+    let q = flock.birds[0].pos;
+    flock.spill(q, 4);
+    let mut v = View::default();
+    v.players[0].online = true;
+    v.players[0].body.pos = q + p(0., 0.3);
+    flock.step(&map, &v, &[Resident::default(); RESIDENTS], [true; MAX]);
+    assert!(flock.birds[0].airborne);
+    let snapshot = serde_json::to_vec(&flock).unwrap();
+    flock.resurvey_at(&map, P::default());
+    assert_eq!(serde_json::to_vec(&flock).unwrap(), snapshot);
+    let delta = p(6., -3.);
+    let mut moved = flock.translated(delta * -1.);
+    moved.resurvey_at(&map, delta);
+    assert!(moved.grain.within_reach(map.seed, q));
+    assert_eq!(moved.grain_grams(), 4);
+    assert!(moved.birds[0].pos.dist(flock.birds[0].pos) < 0.0001);
 }

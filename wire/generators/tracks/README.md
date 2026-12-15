@@ -69,8 +69,8 @@ The bake reports each page's horizontal metres, ascent, effort, ratio to
 straight-line distance, maximum longitudinal and cross grades and branches.
 Review median and worst pages in both directions. The closure fixture adds
 one obstruction, compares the new pass with the original and removes it to
-check identical bytes. Two independent synthetic catchments use full-width
-seeds in addition to the release's modulo-32 checks. Only a native walk
+check identical bytes. Independent synthetic catchments use full-width
+seeds. The runtime replay walks the installed IDs in both directions. Only a native walk
 can verify the final contact, grove, visual, audio and frame-time result.
 
 The `MILLr010` bank is limited to 384,000 bytes including the BLAKE3 trailer.
@@ -81,6 +81,12 @@ using 16-bit offsets and IDs. No allocation, search or fitting runs per query.
 The closest-point test treats each span as a segment, saturating at 25 m.
 Queries include side paths. The legacy latitude adapter returns the first
 outbound crossing of the main track. It cannot describe forks or switchbacks.
+
+For the 38 installed islands the main track ranges from 119.47 m on
+island 32 to 375.38 m on island 11. The median is 189.70 m. These are
+horizontal polyline lengths from town exit to gate approach. Thirty-three
+islands sustain only the main road, four have two traces and one has three.
+The second entrance into the puzzle district is a separate mechanism.
 
 ## Methods
 

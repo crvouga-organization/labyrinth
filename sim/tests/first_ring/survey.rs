@@ -4,7 +4,7 @@
 //! grade and actual carrying are tested separately in the expedition.
 use std::collections::VecDeque;
 use wire::{
-    P, harbor, p, region, stream,
+    P, harbor, p, region,
     valley::{self, Portal, grid, lock},
 };
 
@@ -263,10 +263,10 @@ fn side_passages_do_not_bypass_the_main_lock() {
 }
 
 #[test]
-#[ignore = "all compiled pages and additional seeds at quarter-metre resolution"]
+#[ignore = "every installed world at quarter-metre resolution"]
 fn every_district_opens_substantial_new_ground() {
     let mut areas = Vec::new();
-    for seed in (0..valley::PAGES as u64).chain([stream(41, 177), stream(9, 124)]) {
+    for &seed in wire::worlds::installed() {
         areas.push((survey(seed), seed));
     }
     areas.sort_unstable();

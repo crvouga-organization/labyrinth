@@ -136,6 +136,7 @@ pub(super) struct Synth {
     pub hooves: Hit,
     pub growl: Hit,
     pub steps: [Step; MAX],
+    pub reflection: super::rib::Reflection,
     pub residents: [super::residents::Foley; wire::RESIDENTS],
     noise: [Noise; 2],
     seed: u32,
@@ -175,24 +176,35 @@ fn board(t: f32, noise: f32) -> f32 {
 #[cfg(test)]
 #[test]
 fn arriving_mid_turn_keeps_both_water_crossings_in_sync() {
-    let mut s = Synth::default();
     for &seed in wire::worlds::installed() {
+        let mut s = Synth::default();
         let drive = wire::port::current::drive(seed);
-        let mut end = 0.;
-        let mut hits = 0;
+        // A slower reach can take over ten seconds between two paddles.
+        // Watch two complete spacings starting partway through a turn.
+        let speed = drive.radians_per_second.abs();
+        assert!(speed >= 0.001, "stationary wheel at reach {seed}");
+        let period = drive.pitch() / speed;
+        let ticks = (2. * period * wire::HZ as f32).ceil() as u64;
+        let mut last = [0.; 2];
+        let mut hits = [0; 2];
         s.water.target = Stereo::pan(1., 0.);
-        for tick in 103..103 + (8 * wire::HZ as u64) {
+        for tick in 103..=103 + ticks {
             let t = tick as f32 / wire::HZ as f32;
             s.wheel(seed, tick);
-            assert!(s.period > 0.);
+            assert_eq!(s.period, period);
             assert!((s.paddle / s.period - drive.phase(t)).abs() < 1e-6);
             assert!((s.release / s.period - drive.lift_phase(t)).abs() < 1e-6);
-            if s.paddle < end {
-                hits += 1;
+            for (i, age) in [s.paddle, s.release].into_iter().enumerate() {
+                if age < last[i] {
+                    hits[i] += 1;
+                }
+                last[i] = age;
             }
-            end = s.paddle;
         }
-        assert!(hits > 0, "stationary wheel at reach {seed}");
+        assert!(
+            hits[0] >= 2 && hits[1] >= 2,
+            "missed water crossings at reach {seed}: {hits:?}"
+        );
     }
 }
 
@@ -385,8 +397,14 @@ impl Synth {
             let x = 85. * t - 17. * t * t + 0.06 * wave(31. * t);
             (0.068 * wave(x) + 0.046 * wave(x * 2.) + 0.31 * eddy) * (PI * t / 1.1).sin()
         });
-        for step in &mut self.steps {
-            step.play(&mut out, wind, grit, foam);
+        for (i, step) in self.steps.iter_mut().enumerate() {
+            if i == self.reflection.ear && self.reflection.active() {
+                let mut shoe = Stereo::default();
+                step.play(&mut shoe, wind, grit, foam);
+                self.reflection.mix(&mut out, shoe);
+            } else {
+                step.play(&mut out, wind, grit, foam);
+            }
         }
         for resident in &mut self.residents {
             resident.play(&mut out, eddy, grit);

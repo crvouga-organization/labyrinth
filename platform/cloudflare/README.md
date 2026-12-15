@@ -1,9 +1,10 @@
 # Labyrinth room adapter
 
-The `labyrinth` Worker serves the Bevy client at `/` using
+The `labyrinth` Worker serves the room lobby at `/` using
 [Static Assets](https://developers.cloudflare.com/workers/static-assets/).
-Wrangler uploads the [browser build](../../docs/deployment.md#browser-build)
-with this Worker. A matching static file bypasses the room code. Missing
+Wrangler uploads the lobby and current desktop build pointer with this
+Worker. Play uses the [native launcher](../../docs/deployment.md).
+A matching static file bypasses the room code. Missing
 files fall through to the handler and get 404. Opening the site uses no seat.
 
 The lobby lists and creates rooms through `/api/rooms`. D1 stores a
@@ -70,11 +71,11 @@ return after container shutdown when deploying.
 
 Use the [infrastructure bootstrap](../../docs/deployment.md#infrastructure-as-code)
 for D1 identity, Vault initialization and GitHub environments. The checked-in
-Wrangler template owns the Worker, static client, room namespace, Container,
-D1 binding and preview settings. Build the client first. From this directory:
+Wrangler template owns the Worker, static lobby, room namespace, Container,
+D1 binding and preview settings. To stage a dry run from this directory, use the local lobby files.
 
 ```sh
-python3 ../../tools/web.py
+python3 ../../tools/lobby.py
 npm run dry-run
 ```
 

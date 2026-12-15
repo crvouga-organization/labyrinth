@@ -16,6 +16,8 @@ def metrics(output):
         name, *fields = line.split(" ")
         if name not in ("lab_frame", "lab_frame_total"):
             continue
+        if total is not None:
+            raise ValueError("Multiple frame timelines in one log. Measure a single run.")
         samples = {}
         for field in fields:
             key, value = field.split("=", 1)
@@ -59,6 +61,9 @@ def fingerprint(path):
 
 def evidence(output):
     """Keep normalized renderer facts. Raw host and device logs stay private."""
+    voyage = re.search(r"^voyage players=(\d+) secured=(true|false) aboard=(true|false)$", output, re.M)
+    carry = re.search(r"^walk tick=(\d+) .*?\bwon=false\b.*?\bcarrying=true\b", output, re.M)
+    win = re.search(r"^walk tick=(\d+) .*?\bwon=true\b", output, re.M)
     adapter = re.search(r'AdapterInfo \{ name: "([^"]+)".*?backend: (\w+)', output)
     end = re.search(r"^frames=\d+ .*?tick=(\d+) won=(true|false)", output, re.M)
     first = re.search(r"^lab_first_render after_join_ms=([\d.]+)", output, re.M)
@@ -78,7 +83,12 @@ def evidence(output):
         "backend": adapter[2] if adapter else None,
         "quality": dict(field.split("=", 1) for field in quality[1].split()) if quality else None,
         "last_tick": int(end[1]) if end else None,
+        "first_carry_tick": int(carry[1]) if carry else None,
+        "first_win_tick": int(win[1]) if win else None,
         "won": end[2] == "true" if end else None,
+        "players": int(voyage[1]) if voyage else None,
+        "secured": voyage[2] == "true" if voyage else None,
+        "aboard": voyage[3] == "true" if voyage else None,
         "first_render_after_join_ms": float(first[1]) if first else None,
         "worst_hitch": max(slow, key=lambda sample: sample["ms"], default=None),
         "crossings": crossings,
@@ -96,7 +106,89 @@ def slowest(windows, total, seconds):
     return min(complete)
 
 
+FULL_SECONDS = 510
+
+
+def complete_voyage(report):
+    return (
+        report.get("won") is True
+        and report.get("secured") is True
+        and report.get("aboard") is True
+        and report.get("players") == 4
+        and report.get("route") == "walk-fruit-crew-film"
+    )
+
+
+def trial_error(report):
+    """Use the same checks for a fresh run and a comparison of saved reports."""
+    total = report["total"]
+    if report.get("shader_error"):
+        return "The renderer reported a shader error. Inspect the log before comparing frames."
+    quality = report.get("quality") or {}
+    occluded = quality.get("occlusion")
+    if "occlusion_n" in total or occluded is not None:
+        if occluded not in ("true", "false"):
+            return "Missing GPU occlusion mode."
+        for row in [total, *report.get("windows", [])]:
+            if row.get("occlusion_n") != (row.get("n") if occluded == "true" else 0):
+                return "GPU occlusion changed during measurement. Inspect shader readiness."
+        if occluded == "true" and quality.get("prepass") != "true":
+            return "GPU occlusion requires camera depth."
+    requested = report.get("requested_depth")
+    if requested is not None:
+        if (quality.get("prepass"), occluded) != (
+                "false" if requested == "off" else "true", "true" if requested == "cull" else "false"):
+            return "The measured depth mode differs from the requested mode."
+    if total["resized"] or not total["width"] or not total["height"]:
+        return "Invalid frame comparison. Keep a single resolution for the full walk."
+    if "requested_offscreen" in report and total["offscreen"] != report["requested_offscreen"]:
+        return "The measured display mode differs from the requested route."
+    if total["offscreen"] and "requested_retina" in report:
+        expected = (2560, 1440) if report["requested_retina"] else (1280, 720)
+        if (total["width"], total["height"]) != expected:
+            return "The offscreen target size does not match the requested native resolution."
+    if not report.get("full_requested"):
+        # Archived timed walks used this duration before --full and the cargo log.
+        if report["seconds"] >= 306 and not report.get("won"):
+            return "The full walk did not secure the treasure aboard. Inspect the route log."
+        return None
+
+    if not complete_voyage(report) or total["players"] != 4:
+        return "Full voyage unverified. Check the log for four players, a win and the secured Tideglass aboard."
+    win = report.get("first_win_tick") or report.get("last_tick")
+    if not win or not 0 < (report.get("first_carry_tick") or 0) < win:
+        return "Missing the carrier's journey before the win. Check the walk log."
+    if not all(report.get(key) for key in ("hardware", "adapter", "backend", "quality")):
+        return "A full comparison requires hardware, adapter, backend and camera settings."
+    windows = report.get("windows")
+    if (report["seconds"] != FULL_SECONDS or report["warmup_seconds"] != 2 or not windows
+            or total.get("rolling_fps") is None or (total.get("end_s") or 0) < FULL_SECONDS - 2.5):
+        return "Incomplete frame timeline. Check the warmed duration and rolling FPS."
+    end = frames = missed = 0
+    positions = set()
+    for w in windows:
+        if (w.get("start_s") != end or (w.get("end_s") or 0) <= end or not w.get("n")
+                or any(w.get(k) is None for k in ("missed", "fps", "x", "z"))):
+            return "Missing or discontinuous frame window. Inspect the renderer log."
+        end = w["end_s"]
+        frames += w["n"]
+        missed += w["missed"]
+        positions.add((w["x"], w["z"]))
+    if (end, frames, missed) != (total["end_s"], total["n"], total["missed"]):
+        return "The frame windows disagree with the elapsed time, sample count or missed frames."
+    if len(positions) < 2:
+        return "The rendered player never moved during the full voyage."
+    if report["lowest_window_fps"] != slowest(windows, total, report["seconds"]):
+        return "The recorded slowest interval disagrees with the measured windows."
+    return None
+
+
 def benchmark(args, root, room_for_check):
+    full = getattr(args, "full", False)
+    if full:
+        if args.solo:
+            raise SystemExit("--full requires the four-player crew. Omit --solo.")
+        args.seconds = FULL_SECONDS
     if args.seconds < 10 or args.require_60 and args.seconds < 60:
         raise SystemExit("Allow at least 10 seconds for a proxy or 60 seconds with --require-60.")
     folder = args.game.resolve() if args.game else root
@@ -136,6 +228,9 @@ def benchmark(args, root, room_for_check):
                    LAB_OFFSCREEN="0" if args.onscreen else "1")
         if args.retina:
             env["LAB_RETINA"] = "1"
+        if requested := getattr(args, "depth", None):
+            report["requested_depth"] = requested
+            env["LAB_DEPTH"] = {"off": "0", "prepass": "1", "cull": "2"}[requested]
         # Only the client is reaped here. The server is still running. A
         # previous child can obscure a lower peak, which we leave unknown.
         prior = peak_child_bytes()
@@ -156,35 +251,40 @@ def benchmark(args, root, room_for_check):
         raise SystemExit(f"Client exited with status {run.returncode}. Check GPU and display support.")
     output = log.read_text(encoding="utf-8", errors="replace")
     report.update(evidence(output))
+    report["full_requested"] = full
     windows, total = metrics(output)
     if total["players"] != (1 if args.solo else 4) or total["offscreen"] != (0 if args.onscreen else 1):
         raise SystemExit("The measured player count or display mode differs from the requested route.")
     worst = slowest(windows, total, args.seconds)
     report.update(windows=windows, total=total, lowest_window_fps=worst)
     path = prefix.with_suffix(".json")
+    error = trial_error(report)
+    report["full_voyage"] = full and error is None
     path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    result = (f"{total['width']}×{total['height']} · {total['players']} players · {total['fps']} FPS · "
+    mode = "offscreen proxy" if total["offscreen"] else "onscreen"
+    scope = "timed sample"
+    if full:
+        scope = "unverified voyage" if error else "full voyage"
+    result = (f"{mode} · {scope} · {total['width']}×{total['height']} · {total['players']} players · {total['fps']} FPS · "
               f"slowest 5 s {worst} FPS · p50/p95/p99 {total['p50']}/{total['p95']}/{total['p99']} ms · "
               f"{total['missed']}/{total['n']} frames over 16.67 ms")
+    print(f"{report['adapter'] or 'Unknown GPU'} · {report['backend'] or 'unknown backend'} · "
+          f"{report['warmup_seconds']} s warmup · {total['end_s']} s measured")
     print(result)
-    for label, key in (("Camera GPU", "camera_gpu"), ("Opaque GPU", "gpu"),
+    if full:
+        print(f"First observed ticks · carrying {report['first_carry_tick']} · won {report['first_win_tick']} · "
+              f"final {report['last_tick']}")
+    for label, key in (("Main CPU", "cpu"), ("Camera GPU", "camera_gpu"), ("Opaque GPU", "gpu"),
                        ("Offscreen CPU queue wait", "queue_wait")):
         if key == "queue_wait" and args.onscreen:
             continue
-        count = total.get(key + "_n")
+        count = total["n"] if key == "cpu" else total.get(key + "_n")
         value = total.get(key + "_p95")
         print(f"{label} p95 {value} ms from {count} samples" if count and value is not None
               else f"{label} timing unavailable")
-    print(f"Full measurements at {path}")
-    if report["shader_error"]:
-        raise SystemExit("The renderer reported a shader error. Inspect the log before comparing frames.")
-    if args.seconds >= 306 and not report["won"]:
-        raise SystemExit("The full walk did not secure the treasure aboard. Inspect the route log.")
-    if total["resized"] or not total["width"] or not total["height"]:
-        raise SystemExit("Invalid frame comparison. Keep a single resolution for the full walk.")
-    expected = (2560, 1440) if args.retina else (1280, 720)
-    if not args.onscreen and (total["width"], total["height"]) != expected:
-        raise SystemExit("The offscreen target size does not match the requested native resolution.")
+    print(f"Measurements at {path}")
+    if error:
+        raise SystemExit(error)
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a", encoding="utf-8") as file:
             file.write(f"Offscreen CI proxy only. M5 Air measurements required.\n\n{result}\n")
@@ -195,6 +295,8 @@ def benchmark(args, root, room_for_check):
 def compare(before, after):
     """Reject mixed workloads even when their averages look similar."""
     reports = (before, after)
+    if bool(before.get("full_requested")) != bool(after.get("full_requested")):
+        raise ValueError("Measure both runs with --full or compare two timed samples.")
     fields = ("hardware", "adapter", "backend", "quality", "seed", "route", "seconds", "warmup_seconds")
     for key in fields:
         if before.get(key) is None or before[key] != after.get(key):
@@ -203,13 +305,13 @@ def compare(before, after):
         if before["total"][key] != after["total"][key]:
             raise ValueError(f"Different {key}. Keep player count, resolution and presentation fixed.")
     for report in reports:
-        if report["total"]["resized"] or report.get("shader_error"):
-            raise ValueError("A resize or shader failure invalidated this trial.")
-        if report["seconds"] >= 306 and not report.get("won"):
-            raise ValueError("Both full routes must secure the treasure aboard.")
+        if error := trial_error(report):
+            raise ValueError(error)
     total = before["total"]
     mode = "offscreen proxy" if total["offscreen"] else "onscreen"
-    lines = [f"{before['adapter']} · {mode} · {total['width']}×{total['height']} · {before['route']}",
+    scope = "full voyage" if before.get("full_requested") else "timed sample"
+    lines = [f"{before['adapter']} · {mode} · {total['width']}×{total['height']} · {before['route']} · "
+             f"{scope} ({before['seconds']} s)",
              f"{'Measurement':30} {'Before':>11} {'After':>11}"]
 
     def row(label, values):

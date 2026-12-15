@@ -15,8 +15,18 @@ pub(super) fn check(addr: &str) -> Result<()> {
     let _ = crate::paint::glazes();
     let _ = crate::skerries::load();
     let _ = crate::bower::load();
-    let _ = wire::regrowth::all(0);
+    let _ = wire::regrowth::all(peer.map.seed);
+    let _ = crate::climbers::read(peer.map.seed)?;
     let _ = crate::hamlet::bank()?;
+    let _ = crate::hamlet::build(peer.map.seed)?;
+    let _ = crate::haven::build(&peer.map);
+    let _ = crate::counterpoise::build(peer.map.seed);
+    let _ = crate::rampart::kit()?;
+    let mut stones = 0;
+    crate::rampart::batches(&peer.map, |_, _, _| stones += 1);
+    if stones == 0 {
+        return Err("missing labyrinth masonry".into());
+    }
     let here = peer.view.players[peer.id].body.pos;
     if !wire::region::height(peer.map.seed, here.x, here.z).is_finite() {
         return Err("missing ground survey".into());
@@ -25,6 +35,7 @@ pub(super) fn check(addr: &str) -> Result<()> {
         "client/assets/gouache.wgsl",
         "client/assets/sky.wgsl",
         "client/assets/wind.wgsl",
+        "client/assets/leaf.wgsl",
         "client/assets/pigments.wgsl",
     ] {
         if fs::read(path)?.is_empty() {

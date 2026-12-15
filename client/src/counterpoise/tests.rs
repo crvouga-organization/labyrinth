@@ -1,4 +1,14 @@
+use super::super::paint::{Z, winch::DIAL};
 use super::*;
+use wire::valley::lock::{DEPTH, HEIGHT, LIFT, PRELOAD_KG, RATE, ROLL};
+
+fn fitted(seed: u64, spur: bool) -> Tower {
+    build(seed)
+        .into_iter()
+        .map(|(_, Part(t, _))| t)
+        .find(|t| t.spur == spur)
+        .unwrap()
+}
 
 #[test]
 fn both_shutters_and_the_pressure_court_fit_the_draw_budget() {
@@ -10,7 +20,7 @@ fn both_shutters_and_the_pressure_court_fit_the_draw_budget() {
         assert_eq!(parts.len(), 16);
         let mut triangles = 0;
         let mut size = 0;
-        let mut families = [false; 10];
+        let mut families = [false; 14];
         for (paint, Part(t, piece)) in parts {
             assert!(!paint.points.is_empty());
             assert_eq!(paint.points.len(), paint.normals.len());
@@ -76,7 +86,7 @@ fn independent_strokes_keep_both_taut_lines_seated() {
     for &seed in wire::worlds::installed() {
         let s = site(seed);
         for spur in [false, true] {
-            let t = Tower::survey(seed, s, spur);
+            let t = fitted(seed, spur);
             let p = t.portal(s);
             axes[(p.outward.x == 0.) as usize] = true;
             for fraction in [0., 0.13, 0.61, 1.] {
@@ -117,7 +127,7 @@ fn independent_strokes_keep_both_taut_lines_seated() {
 fn standing_on_the_pan_keeps_the_gauge_and_passage_in_one_glance() {
     for &seed in wire::worlds::installed() {
         let s = site(seed);
-        let tower = Tower::survey(seed, s, false);
+        let tower = fitted(seed, false);
         let dial = Part(tower, Piece::Gauge);
         let q = dial.pose(seed, &State::default()).translation;
         let eye = v(s.plate.x, q.y, -s.plate.z);

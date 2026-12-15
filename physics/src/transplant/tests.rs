@@ -30,6 +30,55 @@ fn rehouse(saved: &World, map: &Layout) -> World {
 }
 
 #[test]
+fn a_loaded_gate_and_loose_cargo_keep_their_clearance_on_higher_and_lower_beds() {
+    // Two actual surveys stand in for consecutive revisions of one room.
+    let first = wire::worlds::id(0);
+    let other = wire::worlds::installed()
+        .iter()
+        .copied()
+        .find(|&seed| (wire::works_bed(seed) - wire::works_bed(first)).abs() > 0.1)
+        .expect("the installed works must occupy different elevations");
+    for (from, to) in [(first, other), (other, first)] {
+        let old_map = scene(from);
+        let map = scene(to);
+        let mut old = World::new(&old_map, 0., 0.);
+        old.place(0, old_map.plate, true);
+        for _ in 0..2 * HZ {
+            if old.step(36., 46).1 > 0.2 {
+                break;
+            }
+        }
+        let stroke = old.opening();
+        assert!((0.2..0.5).contains(&stroke));
+        old.catch_pawl();
+        let before = old.read(0, 0.);
+        let cargo = old.cargo();
+        let mut moved = rehouse(&old, &map);
+        let change = wire::works_bed(to) - wire::works_bed(from);
+        let after = moved.read(0, 0.);
+        assert_eq!(after.pos, before.pos);
+        assert!((after.y - before.y - change).abs() < 0.001);
+        assert!((moved.opening() - stroke).abs() < 0.0001);
+        let mut sites = moved.sites(&old, &map, true);
+        assert_eq!(sites.elevation_change(wire::inlet::site(to).market), 0.);
+        let item = sites.cargo(cargo, None).unwrap();
+        assert_eq!(item.pos, cargo.pos);
+        assert!((item.y - cargo.y - change).abs() < 0.001);
+
+        // The player steps off. The ratchet still holds the last tooth.
+        moved.place(0, map.plate + p(3., 0.), true);
+        for _ in 0..3 * HZ {
+            moved.step(36., 46);
+        }
+        assert!((stroke - 0.04..=stroke + 0.002).contains(&moved.opening()));
+
+        // Earliest saves carry only the normalized opening and latch.
+        moved.migrate_gate(0.3, true);
+        assert_eq!(moved.opening(), 1.);
+    }
+}
+
+#[test]
 fn loaded_stone_and_both_lock_pins_survive_a_survey_change() {
     use wire::valley::lock::{LIFT, MASS, STOP, site};
     let first = scene(7);

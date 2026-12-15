@@ -48,6 +48,7 @@ impl Exchange {
 fn join(room: &mut Room, token: u128) -> (usize, u128) {
     match room.join(Hello {
         version: VERSION,
+        survey: wire::worlds::signature(),
         token,
     }) {
         Reply::Welcome { slot, token, .. } => (slot as usize, token),
@@ -108,7 +109,7 @@ fn a_saved_win_survives_lost_replies_restart_and_duplicate_delivery() {
     // Prime the actual trip without intermediate writes to the test
     // store. One absent sailor must receive the same durable reward.
     let mut detached = false;
-    for _ in 0..12_000 {
+    for _ in 0..scenario::VOYAGE_TICKS {
         let mut commands = [None; MAX];
         commands[a] = Some(walk.next(room.game.view(), a));
         if room.game.view().cargo.grip.held_by(a) && !detached {
@@ -172,6 +173,29 @@ fn a_delayed_ticket_is_not_silently_reassigned_during_a_voyage() {
     for i in 1..MAX {
         assert_eq!(join(&mut room, 0).0, i);
     }
-    assert!(matches!(room.join(Hello{version: VERSION, token: 0}), Reply::Denied(_)));
+    assert!(matches!(
+        room.join(Hello {
+            version: VERSION,
+            token: 0,
+            survey: wire::worlds::signature()
+        }),
+        Reply::Denied(_)
+    ));
     assert_eq!(join(&mut room, ticket), (a, ticket));
+}
+
+#[test]
+fn incompatible_island_data_cannot_allocate_a_seat() {
+    let mut room = Room::open(wire::worlds::id(0), None).unwrap();
+    let mut survey = wire::worlds::signature();
+    survey[1] ^= 1;
+    let before = room.game.hash();
+    let reply = room.join(Hello {
+        version: VERSION,
+        token: 0,
+        survey,
+    });
+    assert!(matches!(reply,Reply::Denied(ref reason) if reason.contains("update")));
+    assert_eq!(room.game.hash(), before);
+    assert_eq!(join(&mut room, 0).0, 0);
 }

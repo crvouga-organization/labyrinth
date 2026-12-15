@@ -22,7 +22,7 @@ fn detour_to_a_mature_tree_and_return_before_close() {
         let milestones = [
             p.dist(inlet::site(w.map().seed).exit) < 0.5,
             p.dist(tree) < 4.3,
-            p.z >= valley::gates(w.map().seed)[0].center.z,
+            valley::gates(w.map().seed)[0].center.dist(p) < 1.8,
             v.found,
             v.won && harbor::aboard(p, harbor::berth(w.map().seed)),
         ];
@@ -60,13 +60,17 @@ fn detour_to_a_mature_tree_and_return_before_close() {
     assert_eq!(
         reached,
         [true; 5],
-        "leg {} at {:?}, ticks {}, latched {}, first {:?} second {:?}",
+        "leg {} {} at {:?}, ticks {}, latched {}, first {:?} second {:?}, scout {} {} at {:?}",
         first.index,
+        first.pending(),
         prior,
         w.view().tick,
         w.view().latched,
         w.view().players[0].life,
-        w.view().players[1].life
+        w.view().players[1].life,
+        second.index,
+        second.pending(),
+        w.view().players[1].body.pos,
     );
     assert!(w.view().latched && w.view().won && w.view().clock < NIGHT);
 }

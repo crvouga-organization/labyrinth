@@ -1,5 +1,16 @@
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::prepass_io::Vertex
+#ifdef CUTOUT_DEPTH
+#import bevy_pbr::mesh_view_bindings::view
+#import "leaf.wgsl"::leaf_at
+#endif
+#else
+#import bevy_pbr::forward_io::Vertex
+#ifndef CUTOUT_DEPTH
+#import bevy_pbr::forward_io::VertexOutput
+#endif
+#endif
 #import bevy_pbr::{
-    forward_io::{Vertex, VertexOutput},
     mesh_functions,
     skinning,
     view_transformations::position_world_to_clip,
@@ -9,23 +20,33 @@
 
 // A painted alpha mask weights individual tips. The same material also draws
 // the stone and characters, whose vertices keep their full, rigid alpha.
-@vertex
-fn vertex(v: Vertex) -> VertexOutput {
-    var out: VertexOutput;
+struct Motion {
+    position: vec4<f32>,
+    normal: vec3<f32>,
+    color: vec4<f32>,
+}
+
+fn motion(v: Vertex) -> Motion {
+    var color = v.color;
+#ifdef PREPASS_PIPELINE
+#ifndef CUTOUT_DEPTH
+    var normal = vec3(0.);
+#endif
+#endif
 #ifdef SKINNED
     // The skeleton already carries the world transform. Apply it once to
     // both the silhouette and its lighting, as in Bevy's mesh vertex pass.
     let model = skinning::skin_model(v.joint_indices, v.joint_weights, v.instance_index);
+#ifndef PREPASS_PIPELINE
     var normal = skinning::skin_normals(model, v.normal);
+#endif
 #else
     let model = mesh_functions::get_world_from_local(v.instance_index);
+#ifdef VERTEX_NORMALS
     var normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
 #endif
-    var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
-    out.color = v.color;
-#ifdef VERTEX_UVS_A
-    out.uv = v.uv;
 #endif
+    var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     if (v.color.a > 1.9) {
         // Fade each swell over the last resolved wave, before the sparse
         // offshore spans. The fragment shader retains filtered capillaries.
@@ -49,7 +70,7 @@ fn vertex(v: Vertex) -> VertexOutput {
             pos += vec4(1., -0.21, 0.23, 0.) * bend;
             normal = normalize(normal + vec3(bend, turn, -0.36 * turn));
             // Interpolate the exact displacement so ink stays on each leaf.
-            out.color.a = -1. - fringe - bend;
+            color.a = -1. - fringe - bend;
         } else
 #endif
         {
@@ -60,11 +81,70 @@ fn vertex(v: Vertex) -> VertexOutput {
             normal = normalize(normal + vec3(0.23 * sway, 0.75 * sway, 0.));
         }
     }
-    out.world_position = pos;
-    out.world_normal = normal;
-    out.position = position_world_to_clip(pos.xyz);
+    return Motion(pos,normal,color);
+}
+
+#ifdef PREPASS_PIPELINE
+#ifdef CUTOUT_DEPTH
+struct Canopy {
+    @builtin(position) @invariant position: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) flex: f32,
+}
+
+@vertex
+fn vertex(v: Vertex) -> Canopy {
+    let moved = motion(v);
+    return Canopy(position_world_to_clip(moved.position.xyz), moved.position.xyz,
+        moved.normal, moved.color.a);
+}
+
+@fragment
+fn silhouette(v: Canopy) {
+    if v.flex < 0. {
+        let eye = normalize(view.world_position.xyz - v.world);
+        let imprint = leaf_at(v.world, v.normal, eye, v.flex, v.position.w);
+        if imprint.coverage < 0. { discard; }
+    }
+}
+#else
+@vertex
+fn vertex(v: Vertex) -> @builtin(position) vec4<f32> {
+    return position_world_to_clip(motion(v).position.xyz);
+}
+#endif
+#else
+#ifdef CUTOUT_DEPTH
+// Keep the colour and silhouette vertex programs invariant for the
+// exact depth comparison. Locations match Bevy's forward_io::VertexOutput.
+struct VertexOutput {
+    @builtin(position) @invariant position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+#ifdef VERTEX_UVS_A
+    @location(2) uv: vec2<f32>,
+#endif
+    @location(5) color: vec4<f32>,
+#ifdef VERTEX_OUTPUT_INSTANCE_INDEX
+    @location(6) @interpolate(flat) instance_index: u32,
+#endif
+}
+#endif
+@vertex
+fn vertex(v: Vertex) -> VertexOutput {
+    let moved=motion(v);
+    var out: VertexOutput;
+    out.color = moved.color;
+#ifdef VERTEX_UVS_A
+    out.uv = v.uv;
+#endif
+    out.world_position = moved.position;
+    out.world_normal = moved.normal;
+    out.position = position_world_to_clip(moved.position.xyz);
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = v.instance_index;
 #endif
     return out;
 }
+#endif

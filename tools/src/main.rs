@@ -31,6 +31,7 @@ fn route(mut args: impl Iterator<Item = String>) -> Result<(bool, Option<String>
     Ok((fruit, variant))
 }
 fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]) -> Result<Trace> {
+    worlds::try_slot(seed)?;
     let mut w = Expedition::configured(seed, domain::Rules::select(packs, variant.as_deref())?);
     w.join(0);
     let mut walk = scenario::Walk::route(w.map(), fruit);
@@ -61,6 +62,7 @@ fn replay(t: &Trace, packs: &[(&str, &str)]) -> Result<()> {
     if t.version != VERSION {
         return Err("trace revision mismatch".into());
     }
+    worlds::try_slot(t.seed)?;
     let mut w = Expedition::configured(t.seed, domain::Rules::select(packs, t.variant.as_deref())?);
     w.join(0);
     for (i, (c, expected)) in t.commands.iter().enumerate() {
@@ -104,9 +106,19 @@ fn main() -> Result<()> {
         };
     }
     let arg = args.next().unwrap_or_else(|| "7".into());
+    if matches!(
+        command.as_str(),
+        "watch-from" | "last-turn" | "dusk-return" | "sim" | "capture" | "preview" | "still"
+    ) || (matches!(command.as_str(), "play" | "four")
+        && !std::path::Path::new(&format!(".local/{arg}.save")).exists())
+    {
+        worlds::try_slot(arg.parse()?)?;
+    }
     match command.as_str() {
+        "worlds" => println!("{}", json!({"ids":worlds::catalog()?.iter().map(u64::to_string).collect::<Vec<_>>(),"count":worlds::COUNT})),
         "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
         "last-turn" => still::last_turn(arg.parse()?)?,
+        "dusk-return" => still::dusk_return(arg.parse()?)?,
         "sim" => {
             let (fruit, variant) = route(args)?;
             let t = trace(arg.parse()?, fruit, variant, domain::PACKS)?;

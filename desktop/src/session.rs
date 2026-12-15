@@ -177,6 +177,8 @@ impl Game {
             .env("LAB_STATE_DIR", &install.root);
         #[cfg(test)]
         client
+            .env("LAB_OFFSCREEN", "1")
+            .env("LAB_CAPTURE_ONLY", "1")
             .env("LAB_STOP", install.root.join("stop"))
             .stdout(fs::File::create(install.root.join("session.log"))?);
         let mut authority = None;
@@ -194,10 +196,10 @@ impl Game {
             }
             Destination::Local => {
                 let profile = install.profile(slot);
-                let seed = rand_seed()?;
+                let entropy = world_entropy()?;
                 let mut room = Authority(
                     program(&version, "server")
-                        .args(["127.0.0.1:0", &seed.to_string()])
+                        .args(["127.0.0.1:0", &entropy.to_string()])
                         .arg(profile.join("island.save"))
                         .stdin(Stdio::piped())
                         .stdout(Stdio::piped())
@@ -257,8 +259,8 @@ impl Game {
     }
 }
 
-// A fresh room samples the compiled catalogue. Restores use the saved seed.
-fn rand_seed() -> Result<u64> {
+// The paired authority owns the catalogue and uses this only for a new room.
+fn world_entropy() -> Result<u64> {
     let mut bytes = [0; 8];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("No OS randomness"))?;
     Ok(u64::from_le_bytes(bytes))

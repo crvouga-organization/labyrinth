@@ -30,6 +30,11 @@ download. Later, a verified local expedition can run offline.
   server with a copy of your latest local progress. The original save stays
   intact. Newer save formats can prevent an older server from starting.
   Hosted play requires a current compatibility check.
+- **Check for updates** lets you retry the latest signed update after a
+  failed launch. Automatic checks leave a failed build blocked. A retry
+  verifies the candidate again and keeps the working build and save
+  available until the new game starts. Choosing the previous build
+  deliberately keeps that choice in effect for the rolled-back version.
 
 ## Delivery contract
 
@@ -41,6 +46,13 @@ identifier is used. Each desktop downloads its signed channel and game ZIP
 from the repository's `desktop` assets. Every archive contains
 `bin/client`, `bin/server`, `bin/launcher` and `client/assets`.
 The three Windows programs have an `.exe` extension.
+
+For a new solo game the launcher sends 64 bits of entropy over the existing
+local launch interface (`LAB_DESKTOP_PIPE=1`). The paired server chooses from
+its own compiled catalogue. An existing save supplies the world on restore.
+The package smoke test and benchmark also set `LAB_DESKTOP_WORLD_ID=1` to
+request island 7 explicitly. The migration check uses this mode to verify
+that the saved world and its four seats survive a different launch argument.
 
 | Owner | Invariant |
 |---|---|

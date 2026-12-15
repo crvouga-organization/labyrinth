@@ -27,7 +27,9 @@ class Package(unittest.TestCase):
         self.out = self.root / "out"
         self.cloud = self.root / "cloud"
         self.enterContext(patch.multiple(desktop, ROOT=self.root, OUT=self.out, CLOUD=self.cloud))
-        self.enterContext(patch.object(desktop, "smoke"))
+        self.smoke = self.enterContext(patch.object(desktop, "smoke"))
+        self.run = self.enterContext(patch.object(desktop.subprocess, "run",
+                                                 return_value=subprocess.CompletedProcess([], 0)))
         self.launcher = self.root / "launcher"
         for name in ("launcher", "target/release/server", "target/release/client", "target/release/server.exe",
                      "target/release/client.exe", "content/current/tree.pack", "client/assets/test.wgsl",
@@ -39,6 +41,72 @@ class Package(unittest.TestCase):
         (self.root / "wire/src").mkdir(parents=True)
         (self.root / "wire/src/lib.rs").write_text("pub const VERSION: u32 = 7;\n")
         (self.cloud / "public").mkdir(parents=True)
+
+    def test_compiler_and_package_agree_on_each_binary(self):
+        target = "linux-x64"
+        with patch.dict(os.environ, {"APPLE_PRIVATE": "unused", "LAB_CLIENT_BUILD": "wrong"}):
+            desktop.build_native(555, REVISION, target)
+            builds = self.run.call_args_list
+            self.assertEqual(len(builds), 2)
+            client, launcher = [entry.kwargs["env"] for entry in builds]
+            self.run.reset_mock()
+            desktop.package(555, REVISION, target, self.launcher)
+        stamps = set()
+        for call in self.run.call_args_list:
+            path, command, token, platform = call.args[0]
+            self.assertEqual((command, platform), ("--check-build", target))
+            compiled = launcher if path.name == "launcher" else client
+            self.assertEqual(token, compiled[f"LAB_{path.name.upper()}_BUILD"])
+            self.assertNotIn("APPLE_PRIVATE", call.kwargs["env"])
+            self.assertNotIn("LAB_CLIENT_BUILD", call.kwargs["env"])
+            stamps.add(token)
+        self.assertEqual(len(stamps), 3)
+        self.assertNotIn("wrong", stamps)
+
+    def test_stale_or_mixed_programs_stop_before_smoke_or_publication(self):
+        target = "linux-x64"
+        trusted = desktop.identity(555, REVISION)
+        for name in ("client", "server", "launcher"):
+            def check(args, **kwargs):
+                path, _, supplied, platform = args
+                role = "wrong" if path.name == name else path.name
+                expected = desktop.stamp(trusted, platform, role)
+                return subprocess.CompletedProcess(args, int(supplied != expected))
+            self.run.side_effect = check
+            with self.assertRaisesRegex(ValueError, name):
+                desktop.package(555, REVISION, target, self.launcher)
+            self.assertEqual(list(self.out.iterdir()), [])
+        self.smoke.assert_not_called()
+
+    def test_new_content_cannot_relabel_an_existing_binary(self):
+        target = "linux-x64"
+        info = desktop.identity(555, REVISION)
+        original = desktop.stamp(info, target, "client")
+        for key, value in (("protocol", 8), ("revision", "a" * 40), ("id", 556)):
+            self.assertNotEqual(original, desktop.stamp({**info, key: value}, target, "client"))
+        self.assertNotEqual(original, desktop.stamp(info, "macos-arm64", "client"))
+        (self.root / "content/current/tree.pack").write_bytes(b"changed pack")
+        self.run.side_effect = lambda args, **kw: subprocess.CompletedProcess(args, int(args[2] != original))
+        with self.assertRaisesRegex(ValueError, "client"):
+            desktop.package(555, REVISION, target, self.launcher)
+        self.smoke.assert_not_called()
+
+    def test_smoke_and_benchmark_pin_the_world_only_for_the_authority(self):
+        with patch.object(desktop.subprocess, "Popen") as start, \
+                patch.dict(os.environ, {"LAB_DESKTOP_WORLD_ID": "0"}, clear=True):
+            room = start.return_value.__enter__.return_value
+            room.stdout = io.StringIO("127.0.0.1:1234\n")
+            room.wait.return_value = 0
+            with desktop.room_for_check(self.root, self.root / "bin") as (_, address, env):
+                args = start.call_args.args[0]
+                self.assertEqual(args[2], "7")
+                self.assertEqual(address, "127.0.0.1:1234")
+                self.assertEqual(start.call_args.kwargs["env"],
+                                 {"LAB_DESKTOP_PIPE": "1", "LAB_DESKTOP_WORLD_ID": "1"})
+                self.assertEqual(env, {})
+                args[3].write_bytes(b"private test save")
+            room.stdin.close.assert_called_once()
+            self.assertFalse(args[3].exists())
 
     def test_payload_paths_and_repeatable_source_fingerprint(self):
         for target in ("linux-x64", "linux-arm64", "windows-x64"):

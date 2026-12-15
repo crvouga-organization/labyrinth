@@ -38,21 +38,22 @@ fn line(b: &mut Paint, from: Vec3, to: Vec3, droop: f32, w: f32, c: u32) {
     }
 }
 
-fn sculptures(seed: u64) -> [Paint; 5] {
+fn sculptures(seed: u64) -> [Paint; 6] {
     let mut d = Dice(seed);
     let mut quay = Paint::default();
     coast::quay(&mut quay, &mut d);
     let mut craft = Paint::default();
     boat::cutter(&mut craft, &mut d);
     let mut lamp = Paint::default();
-    coast::tower(&mut lamp);
+    let mut glass = Paint::default();
+    coast::tower(&mut lamp, &mut glass);
     let mut reliquary = Paint::default();
     tideglass::carve(&mut reliquary);
     let mut fasten = Paint::default();
     tideglass::clasps(&mut fasten);
-    [quay, craft, lamp, reliquary, fasten]
+    [quay, craft, lamp, reliquary, fasten, glass]
 }
-fn check(parts: &[Paint; 5]) {
+fn check(parts: &[Paint; 6]) {
     let mut total = 0;
     for (i, b) in parts.iter().enumerate() {
         let n = b.indices.len() / 3;
@@ -73,6 +74,15 @@ fn check(parts: &[Paint; 5]) {
                 && (-0.001..=2. * HALF_HEIGHT + 0.001).contains(&y)));
             assert!(b.points.iter().any(|q| q[1] > 0.64));
         }
+        if i == 5 {
+            assert_eq!(n, 4 * tide::MULLIONS);
+            assert!(
+                b.points
+                    .iter()
+                    .all(|&[x, y, z]| (x.hypot(z) - tide::LENS_RADIUS).abs() < 0.0001
+                        && ((y - LIGHT).abs() - tide::LENS_HALF).abs() < 0.0001)
+            );
+        }
         total += n;
     }
     assert!(total < 36000, "{total} triangles exceed harbor budget");
@@ -91,7 +101,7 @@ pub fn build() {
     }
     let start = buf.len();
     let mut survey = Vec::new();
-    for page in 0..wire::valley::PAGES as u64 {
+    for &page in wire::worlds::installed() {
         let water = sea::survey(page);
         let data = bincode::serialize(&water).unwrap();
         buf.extend((data.len() as u32).to_le_bytes());
@@ -103,7 +113,7 @@ pub fn build() {
         ));
     }
     survey.sort();
-    let page = tide::select(&buf[start..], seed).expect("harbor directory");
+    let page = tide::select(&buf[start..], wire::worlds::id(0)).expect("harbor directory");
     let water: tide::Tide = bincode::deserialize(page).unwrap();
     assert!(water.paint().unwrap().points.iter().all(|p| p[1] == SEA));
     println!(

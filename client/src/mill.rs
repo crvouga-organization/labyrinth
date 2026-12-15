@@ -8,8 +8,7 @@ use wire::{
     worlds::slot,
 };
 
-#[path = "../generators/mill/format.rs"]
-mod stock;
+use lab_paint::mill as stock;
 
 const BUNDLED: &[u8] = include_bytes!("../../content/current/mill.pack");
 

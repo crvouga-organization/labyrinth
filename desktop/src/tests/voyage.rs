@@ -29,7 +29,12 @@ fn archive(dir: &Path, id: u64, snapshot: &Path, bad: bool) -> Result<Local> {
         (binary("launcher"), std::env::current_exe()?),
     ]);
     assets(&mut paths, &snapshot.join("assets"), "client/assets")?;
-    build(dir, id, 8, paths)
+    let version = if id == 1 {
+        "LAB_TEST_V1_PROTOCOL"
+    } else {
+        "LAB_TEST_V2_PROTOCOL"
+    };
+    build(dir, id, std::env::var(version)?.parse()?, paths)
 }
 
 fn shutdown(mut game: crate::session::Game, install: &Install) -> Result<String> {
@@ -81,20 +86,36 @@ fn installed_native_reconnect() -> Result<()> {
         .context("first build closed")?;
     let first_slot = store.active().unwrap();
     let first_profile = store.profile(first_slot);
-    let deadline = Instant::now() + Duration::from_secs(45);
+    let deadline = Instant::now() + Duration::from_secs(75);
     let (send, exit) = mpsc::channel();
     let observer = root.join("session.log");
     thread::spawn(move || {
-        // Also cover a slow renderer that finishes its first frames after
-        // the walk has stopped. Leave time for at least one periodic check.
+        // Allow a periodic update check. Require travel beyond the 27 m
+        // arrival and the pier, then two seconds at rest. A generated street
+        // can lead in any direction and has no fixed completion tick.
         thread::sleep(Duration::from_secs(5));
         while Instant::now() < deadline {
             if fs::read_to_string(&observer).is_ok_and(|s| {
-                s.lines()
-                    .rev()
-                    .find(|l| l.starts_with("walk tick="))
+                let Some((_, x, z)) = s
+                    .lines()
+                    .find(|l| l.starts_with("joined at tick="))
                     .and_then(|line| coords(line).ok())
-                    .is_some_and(|(tick, _, _)| tick >= 600)
+                else {
+                    return false;
+                };
+                let mut walks = s
+                    .lines()
+                    .rev()
+                    .filter(|l| l.starts_with("walk tick="))
+                    .filter_map(|line| coords(line).ok());
+                let Some((tick, a, b)) = walks.next() else {
+                    return false;
+                };
+                tick >= 600
+                    && (a - x).hypot(b - z) > 44.
+                    && walks
+                        .take_while(|&(_, u, v)| (a - u).hypot(b - v) < 0.05)
+                        .any(|(t, _, _)| tick >= t + 60)
             }) {
                 let _ = send.send(Ok(()));
                 return;
@@ -115,7 +136,12 @@ fn installed_native_reconnect() -> Result<()> {
             .find(|l| l.starts_with("walk tick="))
             .context("no last frame")?,
     )?;
-    ensure!(last.0 >= 600 && last.2 > -355.);
+    let start = coords(
+        log.lines()
+            .find(|l| l.starts_with("joined at tick="))
+            .context("no arrival")?,
+    )?;
+    ensure!(last.0 >= 600 && (last.1 - start.1).hypot(last.2 - start.2) > 44.);
     let ticket = fs::read(first_profile.join("solo.ticket"))?;
     let checkpoint = fs::read(first_profile.join("island.save"))?;
     drop(store);

@@ -1,23 +1,48 @@
 use std::{env, io::Write, net::TcpListener, path::PathBuf};
+
+// Installed launchers, including those starting their first update, pass
+// entropy for a fresh solo game. Tools using the same shutdown pipe can
+// request an exact ID. Room::open always restores an existing save first.
+fn local_seed(input: u64, desktop_pipe: bool, exact_id: bool) -> u64 {
+    if desktop_pipe && !exact_id {
+        wire::worlds::choose(input)
+    } else {
+        input
+    }
+}
+
 fn main() -> wire::Result<()> {
     let mut a = env::args().skip(1);
     let bind = a.next().unwrap_or_else(|| "127.0.0.1:0".into());
+    if bind == "--check-build" {
+        let stamp = option_env!("LAB_SERVER_BUILD").ok_or("unstamped server")?;
+        return (a.next().as_deref() == Some(stamp))
+            .then_some(())
+            .ok_or_else(|| "different server build".into());
+    }
     let seed = a.next().unwrap_or_else(|| "7".into()).parse()?;
     let save = a.next().filter(|s| s != "-").map(PathBuf::from);
     let metrics = a.next().map(PathBuf::from);
+    if env::var_os("LABYRINTH_STORE").is_none() && save.is_none() {
+        wire::worlds::try_slot(seed)?;
+    }
     let room = match (env::var_os("LABYRINTH_STORE"), save, a.next().as_deref()) {
         (Some(url), None, None) => {
             let mut bytes = [0; 8];
             getrandom::fill(&mut bytes).map_err(|_| "cannot choose a room seed")?;
             server::Room::hosted(
-                u64::from_le_bytes(bytes),
+                wire::worlds::choose(u64::from_le_bytes(bytes)),
                 url.to_str().ok_or("invalid private store URL")?,
             )?
         }
         (Some(_), _, _) => {
             return Err("LABYRINTH_STORE cannot be mixed with a local save or capture".into());
         }
-        (None, None, Some("home")) => server::Room::capture(seed, wire::DUSK - 193 * wire::HZ),
+        (None, None, Some("home")) => {
+            return Err(
+                "Use cargo xtask dusk-return SEED to time dusk from the loaded return".into(),
+            );
+        }
         (None, None, Some("night")) => server::Room::capture(seed, wire::NIGHT + 120),
         (None, None, Some("dusk")) => server::Room::capture(seed, wire::DUSK - 200),
         (None, None, Some("farm")) => {
@@ -51,10 +76,35 @@ fn main() -> wire::Result<()> {
                 facing.yaw(),
             ))
         }
-        (None, path, _) => server::Room::open(seed, path)?,
+        (None, path, _) => {
+            let seed = local_seed(
+                seed,
+                path.is_some() && env::var("LAB_DESKTOP_PIPE").as_deref() == Ok("1"),
+                env::var("LAB_DESKTOP_WORLD_ID").as_deref() == Ok("1"),
+            );
+            server::Room::open(seed, path)?
+        }
     };
     let listener = TcpListener::bind(bind)?;
     println!("{}", listener.local_addr()?);
     std::io::stdout().flush()?;
     server::serve(listener, room, metrics.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_seed;
+    use wire::worlds;
+
+    #[test]
+    fn only_the_solo_launcher_supplies_entropy() {
+        for input in [0, 7, 32, 33, u64::MAX] {
+            assert_eq!(local_seed(input, true, false), worlds::choose(input));
+            assert_eq!(local_seed(input, true, true), input);
+            assert_eq!(local_seed(input, false, false), input);
+        }
+        let last = *worlds::installed().last().unwrap();
+        assert_eq!(local_seed(u64::MAX, true, false), last);
+        assert_eq!(local_seed(last, true, true), last);
+    }
 }

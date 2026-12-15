@@ -15,13 +15,29 @@ at a time. Exclude capture, compiles and unrelated GPU jobs.
 ```sh
 cargo build --release --locked -p client -p server --features client/remote
 python3 tools/desktop.py benchmark --seconds 60
-python3 tools/desktop.py benchmark --seconds 306 --require-60
-python3 tools/desktop.py benchmark --seconds 306 --retina --require-60
+python3 tools/desktop.py benchmark --full
+python3 tools/desktop.py benchmark --full --require-60
+python3 tools/desktop.py benchmark --full --retina --require-60
 python3 tools/desktop_bench.py path/to/before.json path/to/after.json
 ```
 
-The quick check covers the approach and village. The long commands use the
-same seed 7 four-player walk. One real renderer drives the foreground player.
+Use `--full` for a 510-second trial on seed 7 of the 38-world pack.
+The two-second warmup leaves about 508 seconds of measured frames. The
+clock keeps running after a win. Compare `first_carry_tick`, `first_win_tick`
+and `last_tick` at 30 ticks per second to see how much time was spent on
+the return and how much followed the win. The first two ticks come from
+the walk log, sampled about once a second. A win on the final frame may
+precede the next sample.
+
+The full check requires four connected players, movement in the rendered
+view, a carry before victory, the secured Tideglass and the local player
+aboard at the end. The comparison rechecks that the frame windows cover
+the warmed interval and account for every frame and missed budget. Keep
+the same mode on both sides. Historical timed reports retain their original
+win check. A short sample can diagnose frame time without proving the trip.
+
+The quick check samples the opening minute of the same four-player walk.
+One real renderer drives the foreground player.
 Three independent connections join the same private authority. Use `--solo`
 to isolate the cost of the other players. The authority and save are local
 and temporary. Check the log for the final tick, `won=true`, the four
@@ -49,7 +65,7 @@ Keep it focused and record the physical viewport reported by the client.
 Compare like sizes, since macOS may scale a window in logical points.
 
 ```sh
-python3 tools/desktop.py benchmark --seconds 306 --onscreen --require-60
+python3 tools/desktop.py benchmark --full --onscreen --require-60
 ```
 
 Treat other machines and CI as regression checks. Keep each rendering
@@ -58,6 +74,94 @@ Apple GPUs can perform hidden-surface removal within a tile. Keep opaque
 materials free of alpha discard. Test any added depth pass on the actual
 Air before accepting it, even when a desktop Radeon benefits. See Apple's
 [Metal guidance for Apple silicon](https://developer.apple.com/videos/play/wwdc2020/10632/?time=1187).
+
+## Depth and foliage trials
+
+The optimized client selects the depth prepass and occlusion culling on
+RADV. Other drivers retain the original path. Isolate each stage using
+`--depth off`, `--depth prepass` and `--depth cull` on the same executable.
+Omit the option for the shipping driver policy. The corresponding
+`LAB_DEPTH` values for development captures are 0, 1 and 2.
+
+Both foliage passes use the same displaced vertex position, leaf mask,
+mip level and eye vector. The first writes surviving depth. The second
+shades the frontmost surviving fragments with an exact depth comparison.
+Mark both position outputs [invariant](https://www.w3.org/TR/WGSL/#invariant-attr)
+so the vertex programs agree. Keep the ordinary fragment discard on the
+single-pass path. Compare thin branches, off-road cover and high-contrast
+openings at player height in daylight and at night.
+
+Activate GPU occlusion only when both mesh preprocessing pipelines are ready
+and indirect drawing is supported. An incomplete cold start falls back to
+the depth prepass. Check the measured `occlusion_n` against each window's
+frame count. The benchmark rejects runs that change mode after warm-up.
+
+## Radeon offscreen study · 15 December 2026
+
+The two local reports `harbor-1797367127388781567` (off) and
+`harbor-1797366522115999453` (cull) have identical executable and asset
+digests. The client starts with SHA-256 `9aa1ae848e58`, the server with
+`6057543dd78c`. These measurements precede the subsequent river, gate
+joint and invariant-position changes. They isolate the depth modes.
+
+Run `python3 tools/desktop.py benchmark --full --depth cull` followed by
+the same command with `--depth off`. Both voyages used the Ryzen 9 9955HX
+integrated GPU, Linux x86-64 RADV Vulkan, four players, 1280 × 720,
+High/High FXAA, TonyMcMapface, HDR off and two 1024 px cascades out to
+36 m. Each measured 508 s after a two-second warm-up. Both secured the
+Tideglass and stayed aboard. The mean includes about 56 s after victory.
+
+| Warm measurement | Off | Depth and occlusion |
+|---|---:|---:|
+| Frame p50 / p95 / p99 (ms) | 10.707 / 16.665 / 19.192 | 7.074 / 10.239 / 11.976 |
+| Main CPU p95 (ms) | 3.463 | 3.345 |
+| Camera GPU p95 (ms) | 16.599 | 9.218 |
+| Opaque GPU p95 (ms) | 13.202 | 4.065 |
+| Queue wait p95 (ms) | 13.433 | 6.689 |
+| Over 16.67 ms | 2,455 of 49,175 | 24 of 71,250 |
+| Longest frame (ms) | 29.334 | 30.292 |
+| Mean FPS | 96.799 | 140.252 |
+| Lowest rolling five seconds (FPS) | 53.978 at 359.4 s | 97.792 at 84.4 s |
+
+The biggest change was in GPU work. The remaining cluster of misses
+was on the outbound woodland road. Occlusion ran on all 71,250 warmed
+frames. The client became ready after 401 and 553 ms respectively, with
+peak RSS of 606 and 620 MiB. Only one pair was measured. Driver caches,
+startup variance and sustained performance on the Air need separate trials.
+
+## Studio offscreen study · 15 December 2026
+
+`python3 tools/desktop.py benchmark --full --require-60` repeats the seed 7
+four-player workload. This run predates the brass and bedding changes. The
+local `island/island-rivers/motion/harbor-1797346815693341568` JSON and log
+identify the untracked build by client and server SHA-256 prefixes
+`b4e00071a759` and `3930e6f4f343`. The earlier bridge stall rules out a
+before/after comparison. M5 Air gameplay on Metal remains unverified.
+
+The M2 Max Studio ran Linux ARM64, Honeykrisp Vulkan (Mesa 26.2.4), 1280 × 720
+offscreen, one sample, High/High FXAA, TonyMcMapface, HDR and depth prepass
+off, two 1024 px shadow cascades out to 36 m. Room startup took 78.883 ms.
+First render diagnostics arrived 574.638 ms after join. Client readiness
+was unavailable.
+
+| Warm measurement | Samples | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Frame interval | 69,171 | 6.997 | 11.702 | 13.949 |
+| Main CPU | 69,171 | 1.541 | 1.986 | 2.249 |
+| Camera GPU | 69,170 | 6.870 | 10.938 | 12.700 |
+| CPU queue wait | 69,165 | 3.868 | 7.831 | 9.418 |
+
+After 2 s warmup, 508.010 s averaged 136.161 FPS. All four stayed connected.
+The log first showed carrying at tick 7,743 and victory at 13,623. Cargo was
+secured aboard at 15,301. The mean includes about 56 s after victory. The
+90 complete windows before the winning window averaged 129.089 FPS.
+
+The worst rolling five seconds began at 83.719 s and averaged 74.978 FPS.
+The longest frame took 25.280 ms. Of 20 frames over budget, 16 fell between
+65.075 and 90.100 s outbound (z −320 to −226 m). Those five windows recorded
+12.958–13.491 ms camera GPU p95 and 2.019–2.241 ms main CPU p95. The last
+window had four misses with no terrain crossing. Opaque GPU timing had zero
+usable samples, so the responsible draw pass remains unknown.
 
 ## Read the evidence
 

@@ -5,10 +5,15 @@ use super::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 const R: f32 = 0.39;
+// Dimensions above the closed gate sill. RISE is the authority's full
+// clearance for View.gate == 1. The beam and carriage share this travel.
 const RISE: f32 = 3.5;
-const AXLE: f32 = 10.64;
-const EYE: f32 = 2.8 + 3.53 + 0.15;
-const WEIGHT: f32 = 8.45;
+const AXLE: f32 = 7.84;
+const EYE: f32 = 3.53 + 0.15;
+const WEIGHT: f32 = 5.65;
+const CATCH: f32 = 0.34;
+const BAR: f32 = 0.093;
+const PAWL: f32 = 0.104;
 const LINE: u32 = 0xc68a47;
 const IRON: u32 = 0x24313b;
 
@@ -37,11 +42,12 @@ fn world(q: Vec3) -> Vec3 {
 
 impl Rig {
     fn new(m: &Layout) -> Self {
-        let start = v(0., AXLE, GATE);
-        let end = v(m.side * 3.13, AXLE, GATE - 0.98);
+        let axle = height(m.seed, GATE) + AXLE;
+        let start = v(0., axle, GATE);
+        let end = v(m.side * 3.13, axle, GATE - 0.98);
         let gauge = v(
             m.plate.x + m.side * (m.half_plate + 0.16),
-            4.23,
+            height(m.seed, m.plate.z) + 1.43,
             m.plate.z + 0.60,
         );
         Self {
@@ -111,9 +117,13 @@ impl Rig {
             Part::Gauge => at(self.gauge - Z * 0.106).with_rotation(Quat::from_rotation_z(
                 1.88 - (view.load * 0.052).clamp(0., 3.76),
             )),
-            Part::Pawl => at(self.end + v(self.side * 0.49, 4.73 - AXLE, -0.22)).with_rotation(
-                Quat::from_rotation_z(if view.latched { 0. } else { self.side * 1.22 }),
-            ),
+            Part::Pawl => {
+                // At full travel the pawl bears on the carriage's return bar.
+                let rest = -self.drop(true, RISE) - CATCH + 0.5 * (BAR + PAWL);
+                at(self.end + v(self.side * 0.49, rest, -0.22)).with_rotation(
+                    Quat::from_rotation_z(if view.latched { 0. } else { self.side * 1.22 }),
+                )
+            }
         }
     }
 }
@@ -201,7 +211,7 @@ pub(super) fn spawn(
         LINE,
         8,
     );
-    let crown = v(0., AXLE + 0.72, GATE);
+    let crown = rig.start + Y * 0.72;
     // Centre the header on the sheaves, including the near-side bearing
     // over the opening. Both brackets meet the timber along its full run.
     frame.beam(
@@ -212,19 +222,20 @@ pub(super) fn spawn(
     );
     for s in [-1., 1.] {
         let q = rig.end + X * s * 0.49;
-        let foot = q.with_y(2.8);
+        let foot = q.with_y(height(m.seed, GATE));
         frame.block(foot + Y * 0.19, v(0.32, 0.38, 0.39), BLUE);
         frame.beam(foot, q + Y * 0.8, 0.143, WOOD);
         frame.beam(foot + Y * 0.24 - Z * 0.077, q - Z * 0.077, 0.055, COPPER);
-        for h in [3.27, 6.2, 9.21] {
-            let lug = q.with_y(h);
+        for h in [0.47, 3.4, 6.41] {
+            let lug = foot + Y * h;
             frame.beam(lug, lug + Z * 0.75, 0.154, IRON);
             frame.block(lug, v(0.19, 0.136, 0.2), GOLD);
         }
         let post = crown + outer * s * 2.12 - Z * (s * 0.66);
-        frame.beam(post.with_y(8.16), post, 0.214, WOOD);
-        for h in [8.26, 9.51] {
-            frame.beam(post.with_y(h), post.with_y(h).with_z(GATE), 0.18, COPPER);
+        frame.beam(post - Y * 3.2, post, 0.214, WOOD);
+        for below in [3.1, 1.85] {
+            let join = post - Y * below;
+            frame.beam(join, join.with_z(GATE), 0.18, COPPER);
         }
         frame.beam(
             post - Y * 1.18,
@@ -253,8 +264,8 @@ pub(super) fn spawn(
         12,
     );
     weight.spar(-Y * 1.047, -Y * 1.022, 0.184, 0.19, IRON, 12);
-    for y in [-0.86, -0.34] {
-        weight.block(Y * y, v(1.07, 0.093, 0.24), BLUE);
+    for y in [-0.86, -CATCH] {
+        weight.block(Y * y, v(1.07, BAR, 0.24), BLUE);
         for s in [-1., 1.] {
             weight.block(v(0.49 * s, y, -0.137), v(0.17, 0.13, 0.061), COPPER);
         }
@@ -279,14 +290,14 @@ pub(super) fn spawn(
         s += 0.53;
     }
     let mut pawl = Paint::default();
-    pawl.beam(Vec3::ZERO, -outer * 0.385, 0.104, GOLD);
+    pawl.beam(Vec3::ZERO, -outer * 0.385, PAWL, GOLD);
     pawl.spar(-Z * 0.07, Z * 0.26, 0.093, 0.093, COPPER, 8);
     add(Part::Pawl, meshes.add(pawl.mesh()));
     // The scale itself has zero travel. A copper pressure line runs up
     // its timber mast and across the yard into the winch bearing.
     let gauge = rig.gauge;
-    let inlet = v(gauge.x, 2.88, gauge.z);
-    let head = inlet.with_y(7.57);
+    let inlet = gauge - Y * 1.35;
+    let head = gauge + Y * 3.34;
     let turn = head - outer * 0.79;
     let motor = rig.hub(true) + axis * 0.164 * m.side;
     let feed = rig.end + outer * 0.49 + Z * 0.22;
@@ -295,8 +306,8 @@ pub(super) fn spawn(
         inlet,
         head,
         turn,
-        feed.with_y(7.57),
-        feed.with_y(9.96),
+        feed.with_y(head.y),
+        feed - Y * 0.68,
         motor,
     ];
     for w in line.windows(2) {
@@ -330,6 +341,7 @@ pub(super) fn spawn(
 fn taut_at_both_stops_and_during_an_obstruction() {
     for side in [-1., 1.] {
         let rig = Rig::new(&Layout {
+            seed: wire::worlds::id(0),
             side,
             ..Default::default()
         });
@@ -356,5 +368,34 @@ fn taut_at_both_stops_and_during_an_obstruction() {
                 assert!(world(rig.path(s).0).distance(q) < 1e-5);
             }
         }
+    }
+}
+
+#[test]
+fn the_lifting_eye_follows_the_gate_and_the_pawl_meets_the_return_bar() {
+    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
+    for side in [-1., 1.] {
+        let plate = p(2. * side, GATE - 5.);
+        let rig = Rig::new(&Layout {
+            seed,
+            side,
+            plate,
+            ..Default::default()
+        });
+        let mut view = wire::View::default();
+        for gate in [0., 0.51, 1.] {
+            view.gate = gate;
+            let eye = rig.pose(Part::Lift, &view).translation;
+            assert!(eye.distance(at(p(0., GATE), height(seed, GATE) + EYE + gate * RISE)) < 1e-5);
+            let dial = rig.pose(Part::Gauge, &view).translation;
+            assert!((dial.y - height(seed, plate.z) - 1.43).abs() < 1e-5);
+            let underside = rig.pose(Part::Ballast, &view).translation.y - 1.047;
+            assert!(underside > height(seed, GATE) + 1.);
+        }
+        view.latched = true;
+        let pawl = rig.pose(Part::Pawl, &view);
+        let bar = rig.pose(Part::Ballast, &view).translation.y - CATCH + 0.5 * BAR;
+        assert!((pawl.translation.y - 0.5 * PAWL - bar).abs() < 1e-5);
+        assert_eq!(pawl.rotation, Quat::IDENTITY);
     }
 }

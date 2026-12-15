@@ -1,8 +1,9 @@
 {
-  "name":"harbor","version":4,"format":"MILLq004","limit":8000000,
-  "requires":["inlet", "town","basin","haven"],
+  "name":"harbor","version":5,"format":"MILLq005","limit":8000000,
+  "requires":["worlds","inlet", "town","basin","haven"],
   "package":"lab-paint","example":"harbor","args":[1927],
   "inputs":[
+    "wire/src/worlds.rs","wire/src/worlds/*.rs",
     "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/terrain/*.rs","client/geometry/src/lib.rs","client/geometry/Cargo.toml",
             "client/geometry/examples/harbor.rs","client/generators/harbor/*.rs",
             "client/geometry/src/tide.rs","wire/src/basin.rs","wire/src/haven.rs",

@@ -2,8 +2,9 @@
 //! moving gate. Shortcuts and working paths have their own lighter tread.
 use crate::{P, p, valley::PAGES};
 use std::sync::OnceLock;
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/tracks.pack");
 
-mod format;
+pub mod format;
 use format::*;
 #[cfg(test)]
 mod tests;
@@ -106,7 +107,6 @@ impl Page {
 fn page(seed: u64) -> &'static Page {
     static BANK: OnceLock<[Page; PAGES]> = OnceLock::new();
     &BANK.get_or_init(|| {
-        static BUNDLED: &[u8] = include_bytes!("../../content/current/tracks.pack");
         let bytes =
             crate::content::read("tracks", BUNDLED, FORMAT, LIMIT).expect("validate tracks");
         assert!(
@@ -117,7 +117,7 @@ fn page(seed: u64) -> &'static Page {
         let pages = std::array::from_fn(|_| Page::read(&mut data));
         assert!(data.is_empty(), "trailing track data");
         pages
-    })[(seed % PAGES as u64) as usize]
+    })[crate::worlds::slot(seed)]
 }
 
 /// In travel order from the town's inland exit to the dry gate approach.

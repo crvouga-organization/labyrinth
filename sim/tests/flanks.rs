@@ -19,7 +19,7 @@ fn clear(map: &Layout, a: P, b: P) -> bool {
         let q = a + (b - a) * (i as f32 * 0.25);
         let y = region::height(seed, q.x, q.z);
         if (y - h).abs() > 0.25
-            || y < wire::harbor::SEA
+            || !scenario::country::dry(seed, q)
             || [q + side, q - side]
                 .iter()
                 .any(|r| (region::height(seed, r.x, r.z) - y).abs() > RADIUS)
@@ -29,19 +29,7 @@ fn clear(map: &Layout, a: P, b: P) -> bool {
         }
         h = y;
     }
-    let lo = p(a.x.min(b.x), a.z.min(b.z));
-    let hi = p(a.x.max(b.x), a.z.max(b.z));
-    let (x0, z0) = region::key(lo - p(2., 2.));
-    let (x1, z1) = region::key(hi + p(2., 2.));
-    (x0..=x1).all(|x| {
-        (z0..=z1).all(|z| {
-            region::trees(seed, (x, z)).iter().all(|tree| {
-                let q = tree.pos;
-                let closest = p(q.x.clamp(lo.x, hi.x), q.z.clamp(lo.z, hi.z));
-                q.dist(closest) > tree.radius() + 0.6
-            })
-        })
-    })
+    scenario::country::clear(seed, a, b, 0.6)
 }
 
 fn excursion(map: &Layout, face: P) -> Option<Vec<P>> {
@@ -151,7 +139,7 @@ fn east_flank_stops_at_stone_and_resumes_across_unloaded_tiles() {
 #[test]
 #[ignore = "full east-coast traversal and checkpoint survey"]
 fn east_flank_on_every_page() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         traverse(seed);
     }
 }

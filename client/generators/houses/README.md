@@ -165,7 +165,7 @@ distant triangles per shell, and banks above 2,000,000 bytes. Surface IDs are pl
 lime 2, masonry 3, long timber 4, end grain 5, cloth 7 and vertical timber 8.
 
 The fixtures, gallery and client share the pure decoder and fit in
-`client/src/hamlet/kit.rs`. The independent compiler writes only the bank.
+`client/geometry/src/house.rs`. The independent compiler writes only the bank.
 The release owner rebakes the pack and receipt centrally. Ordinary checks
 and launch only read the compiled bank. Each surveyed plot still has one
 near and one distant mesh with a shared culling bound.

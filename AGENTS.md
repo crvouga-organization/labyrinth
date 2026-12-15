@@ -40,6 +40,17 @@ rotating the survey into the boat's frame. Search the whole navigable coast.
 A failed player route is evidence against a rule, never a reason to
 silently substitute a favorite seed or stamp out a fixed southern port.
 
+**Reserve the labyrinth before founding a port.** On the unoccupied
+island measure the connected land a loaded expedition can actually use.
+Protect room for five irregular rings, puzzle courts, branches, shortcuts
+and concealed places at different elevations. Leave open country between
+the outer works and settlement. Islands away from the main component,
+thin strips and inaccessible slopes cannot pay that budget. If it fails,
+repair the underlying geology or scale rule for the same seeds. Check
+the narrowest joins, depth and worst usable areas. Show an allocation map
+and distinguish future room from the first playable ring. Never create
+five empty levels to fill the space.
+
 Each release lists the full 64-bit IDs it carries. Compile independent
 worlds offline. A storage slot is private to a pack. Use
 `wire::worlds::installed()` for runtime surveys, validate external IDs
@@ -202,7 +213,10 @@ schedule, CI and global style to their owners. No generated source in Git.
 - Run `python3 tools/boundaries.py` for dependency checks.
 - Run `python3 tools/content.py check` to verify precompiled content.
 - Run `python3 tools/verify.py` for the headless suite, replay and four clients.
-- Run `python3 tools/verify.py --sweep` explicitly for the full wall and mechanism survey.
+- Run `python3 tools/verify.py --release --sweep` explicitly to cross every
+  installed island, save during the moving catch, test the loaded shortcut
+  both ways after reload and compare the crew's two-person solution.
+  Keep this separate from quick delivery checks and ordinary builds.
 - Run `cargo xtask play 7` or `cargo xtask capture 7` for native review.
 
 For presentation start with [the working example](client/AGENTS.md).

@@ -36,6 +36,13 @@ pub struct Install {
     _lock: File,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UpdateCheck {
+    Background,
+    Foreground,
+    Requested,
+}
+
 pub fn private(path: &Path) -> Result<()> {
     let mut dir = fs::DirBuilder::new();
     dir.recursive(true);
@@ -135,7 +142,19 @@ impl Install {
     /// Download and verify a new build without touching the active directory.
     /// Periodic checks can run concurrently with the child game processes.
     pub fn refresh(&mut self, source: &impl Source) -> Result<Release> {
-        self.update(source, None)
+        self.update(source, UpdateCheck::Background, &|_| {})
+    }
+
+    // A rollback blocks a working build. It is active while the rollback is
+    // pending and previous once confirmed. A rejected update owns neither slot.
+    pub fn failed_trial(&self) -> Option<u64> {
+        self.state.blocked.filter(|&id| {
+            id == self.state.high
+                && ![self.state.active, self.state.previous]
+                    .into_iter()
+                    .flatten()
+                    .any(|slot| slot.build == id)
+        })
     }
 
     // A periodic check has no right to repair a running client. It may only
@@ -144,7 +163,8 @@ impl Install {
     pub fn update(
         &mut self,
         source: &impl Source,
-        before_download: Option<&dyn Fn(u64)>,
+        check: UpdateCheck,
+        before_download: &dyn Fn(u64),
     ) -> Result<Release> {
         let bytes = source.channel()?;
         let release = channel::verify(&bytes, source)?;
@@ -161,15 +181,14 @@ impl Install {
             self.save()?;
         }
         let active = self.active().is_some_and(|s| s.build == id);
-        if Some(id) == self.state.blocked
-            || (before_download.is_none() && (active || self.staged() == Some(id)))
+        let retry = check == UpdateCheck::Requested && self.failed_trial() == Some(id);
+        if (Some(id) == self.state.blocked && !retry)
+            || (check == UpdateCheck::Background && (active || self.staged() == Some(id)))
         {
             return Ok(release);
         }
         if self.check(id, source).is_err() {
-            if let Some(show) = before_download {
-                show(release.native().archive.bytes);
-            }
+            before_download(release.native().archive.bytes);
             eprintln!(
                 "Downloading desktop build {id} ({:.1} MB)",
                 release.native().archive.bytes as f64 / 1e6
@@ -182,19 +201,14 @@ impl Install {
             )?;
         }
         if !active && self.state.staged != Some(id) {
+            // A failed check or download must leave automatic retries blocked.
+            if retry {
+                self.state.blocked = None;
+            }
             self.state.staged = Some(id);
             self.save()?;
         }
         Ok(release)
-    }
-
-    pub fn allow_retry(&mut self) -> Result<()> {
-        // A failed first launch has no fallback. Explicit retries are useful
-        // once the user has resolved a missing driver or full disk.
-        if self.state.active.is_none() && self.state.blocked.take().is_some() {
-            self.save()?;
-        }
-        Ok(())
     }
 
     pub fn rollback(&mut self, source: &impl Source) -> Result<()> {
@@ -218,6 +232,9 @@ impl Install {
             .context("first launch requires a verified download")?;
         let release = self.check(id, source)?;
         if online.is_some_and(|live| !live.compatible(&release)) {
+            if self.failed_trial().is_some() {
+                bail!("Update failed. Select Check for updates to retry.");
+            }
             bail!("the room service needs a compatible update. Please try again after delivery");
         }
         if let Some(current) = self.active()
@@ -293,6 +310,7 @@ impl Install {
             self.state.previous.map(|s| s.build),
             self.state.staged,
             self.state.testing.map(|s| s.build),
+            self.failed_trial(),
         ];
         for entry in self.root.join("versions").read_dir()? {
             let entry = entry?;

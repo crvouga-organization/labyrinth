@@ -14,6 +14,7 @@
 | wire/generators/basin, wire/src/basin.rs | watershed owner, precompiled heights, soil moisture and catchment area |
 | wire/generators/haven, wire/src/haven.rs | ecology owner, land-use scores, waterline and bank displacement in metres |
 | wire/generators/grove, wire/src/grove.rs | vegetation owner, millimetre trunk inventory consumed by collision and art |
+| wire/generators/reserve | geography owner, connected bay graph, five-ring capacity and loaded access before construction |
 | wire/generators/valley, wire/src/valley.rs | world owner, compiled passages and perimeter coordinates in metres |
 | wire/generators/town, wire/src/terrain | land planner, half-metre port grid, house plots, approach points and historical wear |
 | wire/src/port.rs, wire/generators/lanes, wire/src/lanes.rs | navigation owner, footprints and compiled pedestrian fields based on that survey |
@@ -21,6 +22,9 @@
 | client/generators/people, client/src/locals | character owner, fitted skins, contacts, load and gaze from live residents |
 | client/generators/pigments, client/assets/pigments.wgsl | material owner, baked surface families and filtered sampling |
 | physics/src/perimeter.rs, client/src/rampart.rs, client/src/sound/doors.rs | contact, presentation and mix owners each consume the same threshold and measured lift |
+| client/generators/bower, skerries and regrowth | ecology and rock owners, licensed shape bounds and compiled placements shared with contact |
+| client/generators/cropland, meadow and estuary | landscape owner, grounded vegetation, water stage, flow and bank geometry |
+| client/generators/ashlar, bedding, climbers and winch | works owner, paired masonry, vault bearings, plant growth and mechanisms driven by live loads |
 | client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
 | tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
 | domain/src/flock.rs, domain/src/flock | wildlife owner, saved motives, finite grain, local steering and bird observations |
@@ -29,6 +33,7 @@
 | net | network owner, binary codec and client transport |
 | server | session owner, membership, fixed deadline and durable storage |
 | client | presentation owner, Bevy schedules, lighting, generated art and mix |
+| desktop, tools/desktop*.py | delivery owner, native build identity, signed channels, installation, safe activation and rollback |
 | tools | verification owner, replay runner and dependency enforcement |
 
 Cargo metadata enforces the direct edges in tools/boundaries.py. A negative

@@ -46,6 +46,18 @@ fn verify_channel(file: &Path, archive: Option<&Path>) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
+    if args.first().is_some_and(|s| s == "--check-build") {
+        let stamp = option_env!("LAB_LAUNCHER_BUILD").context("unstamped launcher")?;
+        ensure!(
+            args.get(1).is_some_and(|s| s == stamp),
+            "different launcher build"
+        );
+        ensure!(
+            args.get(2).is_some_and(|s| s == channel::platform()),
+            "different platform"
+        );
+        return Ok(());
+    }
     if args.first().is_some_and(|s| s == "--verify-channel") {
         ensure!(
             (2..=3).contains(&args.len()),

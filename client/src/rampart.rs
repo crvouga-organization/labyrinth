@@ -1,6 +1,7 @@
 //! The same surveyed run supplies its fitted stone, both visibility levels
 //! and the jambs of the one moving slab. All positions are in world metres.
 use super::paint::*;
+use lab_paint::bedding::{self, abutment};
 use std::collections::BTreeMap;
 use wire::{
     Block, Layout, P, p, region,
@@ -10,6 +11,22 @@ use wire::{
 mod stone;
 #[cfg(test)]
 mod tests;
+
+pub(super) fn ribs(seed: u64) -> &'static [bedding::arches::Rib] {
+    &stone::survey(seed).arches
+}
+
+pub(super) fn kit() -> Result<Vec<[Paint; 2]>, &'static str> {
+    stone::models()
+}
+
+/// The ear and both visibility levels see the same baked intrados.
+/// A rib lies wholly in its bay, so there is only one possible reflector.
+pub(super) fn overhead(seed: u64, q: P) -> Option<(f32, f32)> {
+    let bay = valley::grid::index(q)? as u16;
+    let ribs = ribs(seed);
+    ribs[ribs.binary_search_by_key(&bay, |r| r.bay).ok()?].reflection(q)
+}
 
 const JOINT: u32 = 0x16242b;
 const IRON: u32 = 0x314147;
@@ -23,9 +40,13 @@ const BRASS: u32 = 0xc48747;
 pub(super) fn batches(m: &Layout, mut emit: impl FnMut(P, Paint, Paint)) {
     let walls = valley::walls(m.seed);
     let gates = valley::gates(m.seed);
+    let lock = valley::lock::site(m.seed);
     let mut tiles = BTreeMap::<_, Vec<_>>::new();
-    for r in walls {
-        tiles.entry(region::key(r.center)).or_default().push(r);
+    for (r, profile) in walls.iter().zip(stone::profiles(m.seed)) {
+        tiles
+            .entry(region::key(r.center))
+            .or_default()
+            .push((r, profile));
     }
     for gate in &gates {
         tiles.entry(region::key(gate.center)).or_default();
@@ -33,9 +54,8 @@ pub(super) fn batches(m: &Layout, mut emit: impl FnMut(P, Paint, Paint)) {
     for (tile, runs) in tiles {
         let mut near = Paint::default();
         let mut far = Paint::default();
-        for r in runs {
-            let jamb = gates.iter().any(|g| abutment(g, r).is_some());
-            stone::place(m.seed, r, jamb, &mut near, &mut far);
+        for (r, profile) in runs {
+            stone::place(r, profile, &lock, &mut near, &mut far);
         }
         for (i, g) in gates.iter().enumerate() {
             if region::key(g.center) == tile {
@@ -51,18 +71,6 @@ pub(super) fn batches(m: &Layout, mut emit: impl FnMut(P, Paint, Paint)) {
 fn axes(p: &Portal) -> (Vec3, Vec3) {
     let n = v(p.outward.x, 0., p.outward.z);
     (Y.cross(n), n)
-}
-
-// A wall seated at either end of the lintel. Return its signed centre and
-// half-depth along the road. Keep foliage out of the sliding guides.
-fn abutment(g: &Portal, r: &Block) -> Option<(f32, f32)> {
-    let (along, side) = g.offset(r.center);
-    let (w, d) = if g.outward.x == 0. {
-        (r.half.x, r.half.z)
-    } else {
-        (r.half.z, r.half.x)
-    };
-    ((side - g.half_width).abs() <= w + 0.02 && along.abs() <= d + 0.02).then_some((along, d))
 }
 
 fn jamb_depth(g: &Portal, walls: &[Block], face: f32) -> f32 {

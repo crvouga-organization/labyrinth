@@ -45,7 +45,7 @@ fn sweep(page: u64, center: P, outward: P) -> Option<f32> {
 /// clearance of the rising shutter and two walkable landing pads.
 pub(super) fn sluice(page: u64, f: Formation, cells: &Plan) -> wire::valley::Portal {
     let head = index(p(0., region::WALL_START - 4.)).unwrap();
-    let tail = index(f.gate.center + p(0., SPAN * 0.5)).unwrap();
+    let tail = index(f.gate.along(SPAN * 0.5)).unwrap();
     let up = catchment(cells, head);
     let down = catchment(cells, tail);
     let mut fits = vec![];
@@ -106,7 +106,7 @@ pub(super) fn sluice(page: u64, f: Formation, cells: &Plan) -> wire::valley::Por
 
 pub(super) fn fit(page: u64, f: Formation, cells: &Plan) -> [Wicket; COUNT] {
     let head = index(p(0., region::WALL_START - 4.)).unwrap();
-    let tail = index(f.gate.center + p(0., SPAN * 0.5)).unwrap();
+    let tail = index(f.gate.along(SPAN * 0.5)).unwrap();
     let uphill = catchment(cells, head);
     let downhill = catchment(cells, tail);
     let mut fits = vec![];

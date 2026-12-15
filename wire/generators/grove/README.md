@@ -19,7 +19,7 @@ cargo test --locked -p wire --example grove stand_survey -- --ignored --nocaptur
 python3 client/generators/leafage/check_models.py
 ```
 
-Compare the fixed pages and the two unfamiliar world seeds in the tests.
+Compare every installed ID, including consecutive and high-numbered islands.
 The longer survey prints all pages, dry and productive woodland area,
 species counts, recruits, busiest tile, mean water, incident light and
 height. Once the integrator has assembled the matching packs, exercise
@@ -30,7 +30,7 @@ woodland edge at walking height. Check both sides of each tile seam.
 ## Stand history
 
 * Draw microsites in integer millimetres, right up to the 32 m tile edge.
-  Keep the old oak and the working clearings. Exclude occupied land, wet
+  Respect working clearings and the full width of worn tracks. Exclude occupied land, wet
   banks, flooded soil and grades above 0.63 m/m. Require at least 0.48 m
   above the shared sea level and 0.18 m clearance at the four one-metre
   probes. Use the precise ground triangle under every foot.
@@ -50,28 +50,27 @@ woodland edge at walking height. Check both sides of each tile seam.
   inform the close detail. The outer silhouette, contacts and location
   stay attached to the same stem as detail changes.
 * Reserve the outer leaf radius of each species plus 0.34 m of horizontal
-  sway from the wind shader. The landmark oak has a fixed root. Its full
-  trunk flare must fit, and the close mesh fits its boughs and buttresses
-  to the available space on each side of the compiled masonry.
+  sway from the wind shader. All trunks, including mature oaks, must fit
+  the compiled clearances. No root gets a guaranteed location.
 
 The compiler rejects more than 42 trunks per tile. The inner forest
-requires 80 stems per dry hectare and one per 60 productive square metres
-up to 350 stems. Each two-metre sample contributes its area times the
-site's survival weight to productive area. Review the absolute count on
-the integrated island as well. The legacy basin leaves some woodland
-masks partly below sea level.
+requires the largest of three lower bounds. Keep at least 350 stems,
+one per 125 dry square metres and one per 60 productive square metres,
+rounding up. Each two-metre sample contributes its area times the site's
+survival weight to productive area. Across 38 installed worlds the reader
+counts 31,187 trunks. The smallest stand totals 487 on island 12 and the
+largest totals 1,194 on island 2. The busiest tile has 27 trunks.
 
 ## MILLg002
 
 The 2,000,000-byte limit includes the eight-byte header and BLAKE3
 trailer. A little-endian u32 directory holds cumulative record counts,
-starting at zero, for 32 pages of 28 × 19 tiles. X increases first.
-The south-west corner is (−448, −448) m and the north-east corner is
-(448, 160) m. Empty tiles can be tested without unpacking a stem.
+starting at zero, for 36 × 36 tiles per installed ID. X increases first.
+The south-west corner is (−576, −576) m and the north-east corner is
+(576, 576) m. Empty tiles can be tested without unpacking a stem.
 
 Each 12-byte record starts with little-endian u16 local x, local z and
-height in millimetres. A one-byte microsite tag follows. Zero identifies
-the landmark oak. Five bytes encode age in four-year steps and rotation
+height in millimetres. A one-byte microsite tag follows. Zero is reserved. Five bytes encode age in four-year steps and rotation
 in eighth-turns, light and available water in four bits each, a six-bit
 model key and two-bit sweep, then eight two-bit branch strengths. The
 decoder combines the tag and 16-bit page/tile index with those five bytes

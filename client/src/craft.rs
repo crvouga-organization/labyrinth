@@ -1,16 +1,30 @@
 use super::*;
 use std::f32::consts::{PI, TAU};
 
+pub(super) const BATTENS: [f32; 2] = [-1.64, 1.94];
+
+/// Positions in the same survey frame as the bridge deck and rail contacts.
+pub(super) fn line(seed: u64, x: f32) -> Vec3 {
+    let q = terrain::town::rails(seed)[0].center + inlet::site(seed).across * x;
+    v(
+        q.x,
+        terrain::town::bridge(seed).top + 3.6 + 0.043 * x * x,
+        q.z,
+    )
+}
+
 pub fn buildings(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 37));
     // A rope across the millrace walk hangs from the two ends of
     // the crossing, independent of which houses grow on either side.
-    let line = |x: f32| v(x, 4.087 + x * x * 0.043, VILLAGE_Z + 3.92);
+    let line = |x: f32| line(m.seed, x);
+    let across = inlet::site(m.seed).across;
+    let axis = v(across.x, 0., across.z);
     let radius = 2.64;
     for end in [-radius, radius] {
         let top = line(end);
-        let foot = v(end, ground(end, top.z) - 0.12, top.z);
+        let foot = v(top.x, terrain::town::bridge(m.seed).top - 0.10, top.z);
         b.surface(8);
         b.spar(foot, top + 0.26 * Y, 0.11, 0.08, WOOD, 8);
         b.surface(0);
@@ -27,11 +41,11 @@ pub fn buildings(m: &Layout) -> Paint {
         let x = radius * (j as f32 / 16. - 1.);
         b.beam(line(x), line(x + radius / 16.), 0.021, DARK);
     }
-    for center in [-1.64, 1.94] {
+    for center in BATTENS {
         let q = line(center);
-        b.spar(q - X * 0.54, q + X * 0.54, 0.028, 0.028, WOOD, 8);
+        b.spar(q - axis * 0.54, q + axis * 0.54, 0.028, 0.028, WOOD, 8);
         for sign in [-1., 1.] {
-            let end = q + X * sign * 0.54;
+            let end = q + axis * sign * 0.54;
             b.oval(end, Vec3::splat(0.056), GOLD, 7);
             b.beam(end, line(center + sign * 0.54), 0.021, COPPER);
         }
@@ -49,15 +63,15 @@ pub fn buildings(m: &Layout) -> Paint {
         );
     }
 
-    arch(&mut b, 39.52, height(GATE), 1.81, 3.25);
+    arch(&mut b, 39.52, height(m.seed, GATE), 1.81, 3.25);
     for x in [-1., 1.] {
-        let post = v(x * 2.07, height(GATE), 39.15);
+        let post = v(x * 2.07, height(m.seed, GATE), 39.15);
         b.spar(post, post + Y * 4.44, 0.18, 0.17, WOOD, 8);
         for y in [0.2, 1., 3.9, 4.37] {
             b.spar(post + Y * y, post + Y * (y + 0.1), 0.203, 0.203, COPPER, 8);
         }
     }
-    let q = v(m.plate.x, height(m.plate.z) + 0.02, m.plate.z);
+    let q = v(m.plate.x, height(m.seed, m.plate.z) + 0.02, m.plate.z);
     let r = m.half_plate;
     for i in 0..9 {
         let z = r * ((i as f32 + 0.5) / 4.5 - 1.);
@@ -88,12 +102,12 @@ pub fn buildings(m: &Layout) -> Paint {
     b.beam(end, top, 0.21, WOOD);
     b.beam(top, top - X * m.side * 0.95, 0.18, WOOD);
     b.beam(top - Y * 0.88, top - X * m.side * 0.8, 0.12, DARK);
-    let q = v(m.latch.x, height(m.latch.z) + 1.12, m.latch.z);
+    let q = v(m.latch.x, height(m.seed, m.latch.z) + 1.12, m.latch.z);
     b.beam(q - Y * 1.1, q + Y * 0.36, 0.25, WOOD);
     b.block(q, v(0.43, 0.31, 0.37), BLUE);
     for n in 0..2 {
         let post = if n == 0 { m.pen } else { m.den };
-        let q = v(post.x, height(post.z), post.z);
+        let q = v(post.x, height(m.seed, post.z), post.z);
         let s = if n == 0 { m.side } else { -m.side };
         for x in [-1., 1.] {
             for z in [-1., 1.] {
@@ -219,22 +233,6 @@ pub fn moving(m: &Layout) -> Vec<(Paint, Thing)> {
     b.beam(-Y * 0.48, Y * 0.48, 0.105, COPPER);
     b.oval(Y * 0.5, Vec3::splat(0.135), GOLD, 10);
     shapes.push((b, Thing::Latch));
-    let mut b = Paint::default();
-    for s in [-1., 1.] {
-        b.band(Z * s * 0.29, X, Y, 1.58, 1.75, 0., TAU, WOOD);
-        b.band(Z * s * 0.31, X, Y, 1.71, 1.78, 0., TAU, COPPER)
-    }
-    for i in 0..18 {
-        let a = i as f32 * TAU / 18.;
-        let u = v(a.cos(), a.sin(), 0.);
-        b.slab(u * 1.73, Z * 0.78, u * 0.38, u.cross(Z) * 0.08, WOOD);
-        if i % 2 == 0 {
-            b.beam(Vec3::ZERO, u * 1.68, 0.16, WOOD)
-        }
-    }
-    b.spar(-Z * 0.47, Z * 0.55, 0.29, 0.26, JADE, 12);
-    mill::rim(&mut b);
-    shapes.push((b, Thing::Wheel));
     let mut b = Paint::default();
     b.spar(-Y * 1.83, Y * 0.34, 0.052, 0.035, COPPER, 8);
     b.spar(-X * 0.7, X * 0.7, 0.044, 0.034, GOLD, 7);

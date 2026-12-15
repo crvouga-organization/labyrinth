@@ -1,36 +1,43 @@
-//! Immutable southern survey. No settlement has yet moved any earth.
-//! A page fixes both the pre-human terrain and the addresses it can support.
-use crate::{P, p, valley::PAGES};
+//! Pre-settlement island, seafloor, water and habitats. The selected
+//! addresses and compass are metadata. Humans have moved no terrain here.
+use crate::{P, harbor::SEA, p, valley::PAGES};
 use std::sync::OnceLock;
 
-mod format;
+pub mod format;
 pub use format::{
-    EAST, HALF, MILL_HALF, MILL_OFFSET, NORTH, SOUTH, STEP, Site, Soil, WEST, inside,
+    EAST, Frame, HALF, MILL_HALF, MILL_OFFSET, NORTH, SOUTH, STEP, Site, Soil, WEST, inside,
 };
 use format::{FORMAT, PAGE, Page, Triangle};
 
-static BUNDLED: &[u8] = include_bytes!("../../content/current/inlet.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/inlet.pack");
 
 fn page(seed: u64) -> Page<'static> {
-    static BANK: OnceLock<&[u8]> = OnceLock::new();
-    let data = BANK.get_or_init(|| {
+    static BANK: OnceLock<Vec<Page<'static>>> = OnceLock::new();
+    let pages = BANK.get_or_init(|| {
         let data = crate::content::read("inlet", BUNDLED, FORMAT, PAGE * PAGES + 40)
             .unwrap_or_else(|e| panic!("{e}"));
+        let body = &BUNDLED[8..BUNDLED.len() - 32];
         assert!(
-            data.len() == PAGES * PAGE
-                && data
-                    .as_chunks::<PAGE>()
-                    .0
-                    .iter()
-                    .enumerate()
-                    .all(|(i, page)| page[..8] == (i as u64).to_le_bytes())
-                && data.as_ref() == &BUNDLED[8..BUNDLED.len() - 32],
+            data.len() == PAGES * PAGE && data.as_ref() == body,
             "Incompatible inlet survey. Select the release for this server."
         );
-        &BUNDLED[8..BUNDLED.len() - 32]
+        body.chunks_exact(PAGE)
+            .enumerate()
+            .map(|(slot, bytes)| {
+                assert_eq!(
+                    u64::from_le_bytes(bytes[..8].try_into().unwrap()),
+                    crate::worlds::id(slot),
+                    "inlet catalogue mismatch"
+                );
+                Page(bytes)
+            })
+            .collect()
     });
-    let start = (seed % PAGES as u64) as usize * PAGE;
-    Page(&data[start..start + PAGE])
+    pages[crate::worlds::slot(seed)]
+}
+
+pub fn frame(seed: u64) -> Frame {
+    page(seed).frame()
 }
 
 pub fn site(seed: u64) -> Site {
@@ -73,9 +80,11 @@ mod tests {
     fn every_world_uses_one_compatible_survey() {
         assert!(height(0, p(EAST + 0.001, NORTH)).is_none());
         assert!(stage(0, p(0., f32::NAN)).is_none());
-        for i in 0..PAGES as u64 {
+        for &i in crate::worlds::installed() {
             let s = site(i);
-            assert_eq!(s, site(i + PAGES as u64));
+            let f = frame(i);
+            assert!((f.north.len() - 1.).abs() < 0.00001);
+            assert!(f.game(f.geographic(s.landing)).dist(s.landing) < 0.0002);
             assert!(water(i, s.landing).is_none());
             assert!(water(i, s.wheel).is_some());
             assert!(flow(i, s.wheel).unwrap().z < 0.);
@@ -83,7 +92,7 @@ mod tests {
             for q in [s.market, s.well, s.exit, s.beacon] {
                 assert!(height(i, q).unwrap() > crate::harbor::SEA);
                 assert!(water(i, q).is_none());
-                assert_eq!(soil(i, q), soil(i + PAGES as u64, q));
+                assert!((0.0..=1.0).contains(&soil(i, q).moisture));
             }
         }
     }

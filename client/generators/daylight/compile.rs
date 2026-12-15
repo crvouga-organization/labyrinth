@@ -13,12 +13,6 @@ fn location(i: usize) -> P {
     )
 }
 
-fn index(q: P) -> Option<usize> {
-    let x = (q.x.round() as i32 - WEST) as usize;
-    let z = (q.z.round() as i32 - SOUTH) as usize;
-    (x < WIDTH && z < ROWS).then(|| z * WIDTH + x)
-}
-
 fn sample(seed: u64) -> Vec<u8> {
     let terrain: Vec<_> = (0..WIDTH * ROWS)
         .map(|i| {
@@ -109,8 +103,8 @@ fn sample(seed: u64) -> Vec<u8> {
 
 pub fn build() {
     let mut pack = FORMAT.to_vec();
-    for page in 0..valley::PAGES {
-        let map = sample(page as u64);
+    for &page in wire::worlds::installed() {
+        let map = sample(page);
         assert_eq!(map.len(), BYTES);
         let deep = map.chunks_exact(2).filter(|q| q[1] > 105).count();
         assert!(deep > 3000, "no deep courts on page {page}");
@@ -122,7 +116,7 @@ pub fn build() {
 
 #[test]
 fn walls_shelter_the_courts_and_leave_the_caps_exposed() {
-    for seed in 0..3 {
+    for &seed in wire::worlds::installed().iter().take(3) {
         let map = sample(seed);
         let mut open = 0;
         let mut shut = 0;

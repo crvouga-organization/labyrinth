@@ -44,8 +44,80 @@ pub struct Gouache {
     pub survey: Vec4,
     #[texture(111, dimension = "2d_array")]
     pub glazes: Handle<Image>,
+    #[uniform(112)]
+    pub contacts: super::light::Contacts,
+}
+// Both passes need the same live asset. The material specializer does not
+// have an AssetServer, so retain the handle when the first district loads.
+static MOTION: std::sync::OnceLock<Handle<bevy::shader::Shader>> = std::sync::OnceLock::new();
+pub(super) fn prepare_motion(assets: &AssetServer) {
+    MOTION.get_or_init(|| assets.load("wind.wgsl"));
 }
 impl bevy::pbr::MaterialExtension for Gouache {
+    fn specialize(
+        _: &bevy::pbr::MaterialExtensionPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        key: bevy::pbr::MaterialExtensionKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        use bevy::pbr::MeshPipelineKey as K;
+        // Bevy shares this material with directional shadow maps. Only
+        // change the camera's depth-only pass. Retain the original
+        // shadow, normal, motion-vector and colour pipelines.
+        let flags = key.mesh_key;
+        if !flags.contains(K::DEPTH_PREPASS)
+            || flags.intersects(
+                K::UNCLIPPED_DEPTH_ORTHO
+                    | K::NORMAL_PREPASS
+                    | K::DEFERRED_PREPASS
+                    | K::MOTION_VECTOR_PREPASS,
+            )
+        {
+            return Ok(());
+        }
+        let leaves = flags.contains(K::MAY_DISCARD);
+        if descriptor
+            .vertex
+            .shader_defs
+            .contains(&"PREPASS_PIPELINE".into())
+        {
+            let motion = MOTION.get().expect("load the surface motion shader");
+            descriptor.vertex.shader = motion.clone();
+            descriptor.fragment = None;
+            if leaves {
+                // The cutout depends on the angle to the eye. Include the
+                // normal at Bevy's prepass location alongside position and tint.
+                let normal = layout
+                    .0
+                    .get_layout(&[Mesh::ATTRIBUTE_NORMAL.at_shader_location(3)])?;
+                descriptor.vertex.buffers[0]
+                    .attributes
+                    .extend(normal.attributes);
+                descriptor.vertex.shader_defs.extend([
+                    "NORMAL_PREPASS_OR_DEFERRED_PREPASS".into(),
+                    "VERTEX_NORMALS".into(),
+                    "CUTOUT_DEPTH".into(),
+                ]);
+                descriptor.fragment = Some(bevy::render::render_resource::FragmentState {
+                    shader: motion.clone(),
+                    entry_point: Some("silhouette".into()),
+                    shader_defs: descriptor.vertex.shader_defs.clone(),
+                    targets: Vec::new(),
+                });
+            }
+        } else if leaves
+            && let Some(depth) = &mut descriptor.depth_stencil
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            // Only the nearest surviving leaf can contribute colour. A
+            // nearer cutout must not fill a gap left in the depth pass.
+            descriptor.vertex.shader_defs.push("CUTOUT_DEPTH".into());
+            fragment.shader_defs.push("CUTOUT_DEPTH".into());
+            depth.depth_compare = bevy::render::render_resource::CompareFunction::Equal;
+            depth.depth_write_enabled = false;
+        }
+        Ok(())
+    }
     fn vertex_shader() -> bevy::shader::ShaderRef {
         "wind.wgsl".into()
     }
@@ -102,7 +174,7 @@ fn layers<const N: u32, const COUNT: u32>(
 }
 
 pub fn glazes() -> Image {
-    layers::<384,20>(
+    layers::<384, 20>(
         "glazes",
         include_bytes!("../../content/current/glazes.pack"),
         b"MILLj001",
@@ -126,9 +198,9 @@ fn material_array_contains_each_layer_and_rounded_mips() {
     assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 7);
     assert_eq!(image.data.unwrap().len(), 3_822_840);
     let image = glazes();
-    assert_eq!(image.texture_descriptor.mip_level_count,9);
-    assert_eq!(image.texture_descriptor.size.depth_or_array_layers,20);
-    assert_eq!(image.data.unwrap().len(),15_728_480);
+    assert_eq!(image.texture_descriptor.mip_level_count, 9);
+    assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 20);
+    assert_eq!(image.data.unwrap().len(), 15_728_480);
 }
 
 pub fn leafage() -> Image {

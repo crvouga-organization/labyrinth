@@ -3,19 +3,16 @@
 //! release can vary the history of the soil without moving anyone's feet.
 use std::{borrow::Cow, sync::OnceLock};
 
+pub use crate::inlet::{EAST, NORTH, SOUTH, WEST};
 use crate::{region::STEP, valley::PAGES};
-pub const WEST: f32 = -448.;
-pub const EAST: f32 = 448.;
-pub const SOUTH: f32 = -448.;
-pub const NORTH: f32 = 160.;
 pub const WIDTH: usize = ((EAST - WEST) / STEP) as usize + 1;
 pub const ROWS: usize = ((NORTH - SOUTH) / STEP) as usize + 1;
-pub const FORMAT: &[u8; 8] = b"MILLb003";
+pub const FORMAT: &[u8; 8] = b"MILLb004";
 const CELL: usize = 6;
 pub const PAGE: usize = 8 + WIDTH * ROWS * CELL;
 // One address across codegen units. Inlining the byte slice as a const can
 // embed a second complete copy of the survey in each executable.
-static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Soil {
@@ -51,13 +48,13 @@ fn survey(seed: u64) -> &'static [u8] {
                 && data
                     .chunks_exact(PAGE)
                     .enumerate()
-                    .all(|(i, page)| page[..8] == (i as u64).to_le_bytes())
+                    .all(|(i, page)| page[..8] == crate::worlds::id(i).to_le_bytes())
                 && (matches!(data, Cow::Borrowed(_)) || compatible(&data)),
             "Incompatible survey. Select the basin release for this server."
         );
         data
     });
-    let index = (seed % PAGES as u64) as usize;
+    let index = crate::worlds::slot(seed);
     &data[index * PAGE + 8..(index + 1) * PAGE]
 }
 
@@ -71,7 +68,9 @@ fn grid(x: f32, z: f32) -> Option<(f32, f32)> {
 
 /// Collision needs the exact f32 samples, including the shared edges of tiles.
 /// Never bilinearly smooth a height. region::height owns triangle selection.
-pub(super) fn height(seed: u64, x: f32, z: f32) -> Option<f32> {
+/// Offline access to an exact 2 m survey vertex before habitat overlays.
+#[doc(hidden)]
+pub fn height(seed: u64, x: f32, z: f32) -> Option<f32> {
     let (u, v) = grid(x, z)?;
     if x % STEP != 0. || z % STEP != 0. {
         return None;
@@ -106,29 +105,15 @@ pub fn island_soil(seed: u64, x: f32, z: f32) -> Option<Soil> {
     })
 }
 
-/// Preserve the extent and climate transition of the mill survey for
-/// consumers switching to their own bank measurements outside the valley.
-pub fn sample(seed: u64, x: f32, z: f32) -> Option<Soil> {
-    let edge = (192. - x.abs()).min(z - SOUTH).min(96. - z);
-    if edge < 0. {
-        return None;
-    }
-    let mut soil = island_soil(seed, x, z)?;
-    if edge < 16. {
-        let cover = edge / 16.;
-        let climate = crate::country::moisture(seed % PAGES as u64, x, z);
-        soil.damp = climate + (soil.damp - climate) * cover;
-        soil.runoff *= cover;
-    }
-    Some(soil)
-}
+/// Soil at the contact point. All consumers share one sampled watershed.
+pub use island_soil as sample;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn release_preserves_the_server_surface_and_borders() {
-        for seed in 0..PAGES as u64 {
+        for &seed in crate::worlds::installed() {
             for (x, z) in [
                 (WEST, SOUTH),
                 (EAST, NORTH),
@@ -144,16 +129,19 @@ mod tests {
                 let s = island_soil(seed, x, z).unwrap();
                 assert!((0. ..=1.).contains(&s.damp) && (0. ..=1.).contains(&s.runoff));
             }
-            assert_eq!(sample(seed, 192., 0.).unwrap().runoff, 0.);
+            assert_eq!(sample(seed, EAST, NORTH).unwrap().runoff, 0.);
             for (x, z) in [(191., -46.), (-192., 18.), (24., -448.), (9., 87.)] {
                 let base = sample(seed, x, z).unwrap();
-                let alias = sample(seed + PAGES as u64, x, z).unwrap();
-                assert_eq!((alias.damp, alias.runoff), (base.damp, base.runoff));
+                assert!(base.damp.is_finite() && base.runoff.is_finite());
             }
         }
-        assert_eq!(height(8, 0., 0.), height(40, 0., 0.));
+        let mut unknown = 0;
+        while crate::worlds::try_slot(unknown).is_ok() {
+            unknown += 1;
+        }
+        assert!(std::panic::catch_unwind(|| height(unknown, 0., 0.)).is_err());
         assert!(height(7, 0.1, 0.).is_none());
-        assert!(sample(7, 192.5, 0.).is_none());
+        assert!(sample(7, 192.5, 0.).is_some());
         assert!(island_soil(7, 192.5, 0.).is_some());
         assert!(island_soil(7, EAST + 0.5, 0.).is_none());
         let mut data = BUNDLED[8..BUNDLED.len() - 32].to_vec();
@@ -166,7 +154,7 @@ mod tests {
     #[test]
     fn the_exterior_has_no_procedural_fallback_or_open_seam() {
         use crate::{country::SEABED, harbor, p, region, terrain};
-        for seed in 0..PAGES as u64 {
+        for &seed in crate::worlds::installed() {
             let site = crate::inlet::site(seed);
             let half = crate::inlet::HALF;
             for (sw, ne) in [
@@ -220,6 +208,9 @@ mod tests {
                 p(331.3, -215.6),
                 p(14.3, 56.1),
             ] {
+                if crate::haven::site(seed).pond.dist(q) < 70. {
+                    continue;
+                }
                 let expected = region::source_sample(seed, q.x, q.z);
                 assert_eq!(region::height(seed, q.x, q.z), expected);
                 assert_eq!(region::sample(seed, q.x, q.z), expected);

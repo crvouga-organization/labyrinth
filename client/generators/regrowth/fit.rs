@@ -6,10 +6,25 @@ const FEET: [u8; 12] = [5, 8, 11, 15, 20, 27, 36, 50, 68, 92, 125, 158];
 fn height(seed: u64, q: P) -> f32 {
     region::height(seed, q.x, q.z)
 }
+// Preserve the spatial terms for full-width world IDs. Directly adding
+// such a seed to metre-scale coordinates erases them at f32 precision.
+fn phase(k: u64) -> f32 {
+    TAU * ((k >> 40) as f32 / 16_777_216.)
+}
 fn unit(k: u64) -> P {
-    let a = TAU * ((k >> 40) as f32 / 16777216.);
+    let a = phase(k);
     p(a.cos(), a.sin())
 }
+
+#[test]
+fn full_width_world_identity_preserves_local_slope_variation() {
+    for seed in [0, 7, 1 << 61, u64::MAX] {
+        let a = phase(stream(seed, 0x726f636b));
+        assert!((0. ..TAU).contains(&a));
+        assert_ne!(a, a + 0.036);
+    }
+}
+
 fn wall_distance(q: P, b: &wire::Block) -> f32 {
     let r = q - b.center;
     (r.x.abs() - b.half.x)
@@ -122,10 +137,11 @@ impl<'a> Survey<'a> {
         ground.shoots(&woods);
         ground.reefs();
         ground.understorey();
+        ground.banks(&woods);
         ground.roots
     }
 
-    fn free(&self, q: P, r: f32) -> bool {
+    fn free(&self, q: P, r: f32, bank: bool) -> bool {
         let seed = self.seed;
         if regrowth::address(region::key(q)).is_none() {
             return false;
@@ -147,7 +163,9 @@ impl<'a> Survey<'a> {
                 .any(|w| w.center.dist(q) < 4. + r)
             || gate.center.dist(q) < 8. + r
             || (q.x.abs() < 31. + r && (-44. - r..61. + r).contains(&q.z))
-            || (town.x.abs() < wire::inlet::HALF.x + r && town.z.abs() < wire::inlet::HALF.z + r)
+            || (!bank
+                && town.x.abs() < wire::inlet::HALF.x + r
+                && town.z.abs() < wire::inlet::HALF.z + r)
             || q.dist(site.beacon) < 4. + r
             || (channel.x.abs() < harbor::HALF.x + r + 0.5
                 && q.z >= entry.z - harbor::HALF.z - r
@@ -167,6 +185,7 @@ impl<'a> Survey<'a> {
     // angular scree. Let the outer cliffs penetrate their own retaining
     // masonry, while preserving the hollows through which people can walk.
     fn fracture(&mut self) {
+        let strike = phase(stream(self.seed, 0x726f636b));
         for (id, wall) in valley::walls(self.seed).iter().enumerate() {
             let k = stream(self.seed, 0x44920 + id as u64);
             let mut d = Dice(k);
@@ -183,7 +202,7 @@ impl<'a> Survey<'a> {
             }
             let axis = normal * if a { 1. } else { -1. };
             let slope = triangle_grade(self.seed, wall.center).len();
-            let dip = (wall.center.x * 0.036 + wall.center.z * 0.072 + self.seed as f32).cos();
+            let dip = (wall.center.x * 0.036 + wall.center.z * 0.072 + strike).cos();
             if d.r() > 0.31 + 0.24 * dip + 0.47 * slope {
                 continue;
             }
@@ -208,7 +227,7 @@ impl<'a> Survey<'a> {
         };
         let model = &self.rocks[index];
         let radius = model.radius * scale;
-        if !self.free(q, radius * 0.91) {
+        if !self.free(q, radius * 0.91, false) {
             return;
         }
         let y = height(self.seed, q);
@@ -242,6 +261,7 @@ impl<'a> Survey<'a> {
         self.stock.enter(q, radius * 0.74);
     }
     fn shoots(&mut self, wood: &[region::Tree]) {
+        let aspect = phase(stream(self.seed, 0x7368616465));
         // Colonisation is stronger in the lee of older walls and at low
         // joints where the original paving has broken open.
         for (i, &cell) in valley::bays(self.seed).iter().enumerate() {
@@ -252,7 +272,7 @@ impl<'a> Survey<'a> {
             let k = stream(self.seed, 0x6220 + i as u64);
             let mut d = Dice(k);
             let soil = basin::island_soil(self.seed, q.x, q.z).unwrap();
-            let shelter = 0.5 + 0.5 * (q.x * 0.087 + self.seed as f32 + q.z * 0.129).sin();
+            let shelter = 0.5 + 0.5 * (q.x * 0.087 + aspect + q.z * 0.129).sin();
             let vigor = 0.47 * soil.damp + 0.15 * soil.runoff + 0.65 * shelter;
             if d.r() < 0.22 + vigor * 0.74 {
                 for n in 0..3 {
@@ -292,6 +312,17 @@ impl<'a> Survey<'a> {
         }
     }
     fn plant(&mut self, q: P, kind: u8, size: f32, d: &mut Dice) -> bool {
+        self.fit_plant(q, kind, size, d, None)
+    }
+
+    fn fit_plant(
+        &mut self,
+        q: P,
+        kind: u8,
+        size: f32,
+        d: &mut Dice,
+        bank: Option<&yards::Yards>,
+    ) -> bool {
         let form = &self.trees[kind as usize];
         let scale = (size * 16.).round() / 16.;
         let span = form.radius * scale;
@@ -300,7 +331,16 @@ impl<'a> Survey<'a> {
             SHRUB => span * 0.64,
             _ => span * 0.19,
         };
-        if !self.free(q, r) {
+        let clear = if let Some(yards) = bank {
+            let reach = span + grove::SWAY;
+            if !yards.near(q, -reach) || !yards.room(q, reach) || yards.soil(q).is_none() {
+                return false;
+            }
+            reach
+        } else {
+            r
+        };
+        if !self.free(q, clear, bank.is_some()) {
             return false;
         }
         let y = height(self.seed, q);
@@ -308,7 +348,7 @@ impl<'a> Survey<'a> {
             return false;
         }
         let gap = self.stock.exposure(q);
-        if gap < r || (kind == TREE && (gap < 1.37 || self.stock.overlap(q, span * 0.74))) {
+        if gap < clear || (kind == TREE && (gap < 1.37 || self.stock.overlap(q, span * 0.74))) {
             return false;
         }
         let yaw = TAU * d.r();
@@ -323,8 +363,66 @@ impl<'a> Survey<'a> {
             model: kind,
         });
         self.stock
-            .enter(q, if kind == TREE { span * 0.72 } else { r });
+            .enter(q, if kind == TREE { span * 0.72 } else { clear });
         true
+    }
+
+    // Let the stream disperse shoots onto its two banks. This pass runs last,
+    // so restoring a tenant's beds cannot reshuffle distant crags or trees.
+    fn banks(&mut self, woods: &[region::Tree]) {
+        use wire::inlet::{self, HALF, STEP};
+        let mut yards = yards::Yards::new(self.seed);
+        for &tree in woods {
+            yards.shelter(tree);
+        }
+        let lo = inlet::site(self.seed).origin - HALF;
+        let mut proposals = Vec::new();
+        let rows = (2. * HALF.z / STEP) as usize;
+        let cols = (2. * HALF.x / STEP) as usize;
+        for row in 0..rows {
+            for col in 0..cols {
+                let q = lo + p(col as f32 + 0.5, row as f32 + 0.5) * STEP;
+                let Some(flow) = inlet::flow(self.seed, q) else {
+                    continue;
+                };
+                if flow.len() < 0.001 {
+                    continue;
+                }
+                let downstream = flow.unit();
+                let side = p(-downstream.z, downstream.x);
+                let key = stream(self.seed, 0x62616e6b + (row * cols + col) as u64);
+                for (i, bank) in [side, side * -1.].into_iter().enumerate() {
+                    let order = stream(key, i as u64);
+                    let mut d = Dice(order);
+                    let at = q + bank * d.between(1.25, 5.5) + downstream * d.between(-1., 1.);
+                    if yards.near(at, 0.) {
+                        proposals.push((order, at));
+                    }
+                }
+            }
+        }
+        // Deterministic thinning over the whole reach, independent of which
+        // end flows north. At most 64 more instanced LOD entities per town.
+        proposals.sort_unstable_by_key(|&(order, _)| order);
+        let limit = (self.roots.len() + 32).min(5099);
+        for (key, q) in proposals {
+            if self.roots.len() >= limit {
+                break;
+            }
+            let Some(soil) = yards.soil(q) else { continue };
+            let mut d = Dice(stream(key, 2));
+            let vigour = (0.54 * soil.moisture + 0.46 * soil.fertility) * (1. - 0.62 * soil.flood);
+            if d.r() > vigour {
+                continue;
+            }
+            let kind = if d.r() < soil.cover * 0.74 {
+                SHRUB
+            } else {
+                FERN
+            };
+            let scale = (0.45 + vigour * 0.72) * d.between(0.83, 1.12);
+            self.fit_plant(q, kind, scale, &mut d, Some(&yards));
+        }
     }
 
     fn reefs(&mut self) {

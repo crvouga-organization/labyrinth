@@ -77,8 +77,10 @@ fn one_yard_different_causes() {
     }
     let kept = kept.unwrap_or_else(|| {
         let v = game.view();
-        panic!("walk never dropped the apple at tick {}, actor {:?}, slots {:?}, fruit {:?}",
-            v.tick,v.players[0].body,v.players[0].slots,v.apple)
+        panic!(
+            "walk never dropped the apple at tick {}, actor {:?}, slots {:?}, fruit {:?}",
+            v.tick, v.players[0].body, v.players[0].slots, v.apple
+        )
     });
     for (label, world) in [
         ("apple", &game),

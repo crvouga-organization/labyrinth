@@ -4,8 +4,9 @@ use super::*;
 mod v9;
 pub use v9::VillageV9;
 
-/// The last fixed stall before inlets became independent world surveys.
-pub(crate) fn market_shift(seed: u64) -> P {
+/// Translation from the fixed pre-inlet market into this surveyed town.
+/// For a synthetic old checkpoint use the opposite displacement.
+pub fn market_shift(seed: u64) -> P {
     inlet::site(seed).market - p(-3.8, -342.)
 }
 
@@ -105,6 +106,14 @@ impl From<&Village> for InlandVillage {
 }
 
 impl LegacyVillage {
+    pub fn translated(mut self, delta: P) -> Self {
+        for (r, m) in self.people.iter_mut().zip(&mut self.memory) {
+            r.body.pos = r.body.pos + delta;
+            m.attention = m.attention + delta;
+        }
+        self
+    }
+
     pub fn settle(self, seed: u64) -> Village {
         let mut v = Village::new(seed);
         let district = streets(seed);
@@ -130,6 +139,11 @@ impl LegacyVillage {
     }
 }
 impl InlandVillage {
+    pub fn translated(mut self, delta: P) -> Self {
+        self.village = self.village.translated(delta);
+        self
+    }
+
     pub fn settle(self, seed: u64) -> Village {
         let mut v = self.village.settle(seed);
         for (i, round) in self.rounds.into_iter().enumerate() {

@@ -57,6 +57,9 @@ impl Room {
         if h.version != VERSION {
             return Reply::Denied("incompatible protocol".into());
         }
+        if h.survey != wire::worlds::signature() {
+            return Reply::Denied("world content differs, update Labyrinth before joining".into());
+        }
         let found = if h.token != 0 {
             self.accounts.iter().position(|a| a.token == h.token)
         } else {

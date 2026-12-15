@@ -107,13 +107,7 @@ pub(super) fn prepare(seed: u64, origin: Tile, patch: Patch, mut loaded: u128) -
                 // share their mesh and preserve the same trunk radius.
                 if lod == 2 {
                     let mut crown = Paint::default();
-                    woodland::tree(
-                        &mut crown,
-                        tree.seed,
-                        base,
-                        tree.height,
-                        2,
-                    );
+                    woodland::tree(&mut crown, tree.seed, base, tree.height, 2);
                     stand.add(Kind::Crown, crown);
                     continue;
                 }

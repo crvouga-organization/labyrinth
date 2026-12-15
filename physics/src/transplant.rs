@@ -133,8 +133,8 @@ impl World {
 
     /// Use the new scene's real slab bounds before its first solver step.
     pub fn sites<'a>(&'a mut self, old: &'a Self, map: &'a Layout, island: bool) -> Sites<'a> {
-        // The mill and its approach rose together. Measure the change at
-        // the fixed guide, independent of the saved shutter's stroke.
+        // The fixed guide retains the bed height used when the room was
+        // saved. The current survey can have moved either up or down.
         let frame = |world: &World| {
             world
                 .joints
@@ -142,15 +142,26 @@ impl World {
                 .find(|(_, _, _, j)| j.data.as_prismatic().is_some())
                 .map(|(_, _, _, joint)| world.bodies[joint.body1].translation().y)
         };
+        let bed_shift = if let Some((now, was)) = frame(self).zip(frame(old)) {
+            now - was
+        } else {
+            // Kinematic gates had no fixed guide. The upper face of the
+            // pressure plate still records the level of the original yard.
+            let top = |world: &World| {
+                world
+                    .shapes
+                    .get(world.plate)
+                    .map(|plate| plate.compute_aabb().maxs.y)
+            };
+            top(self).zip(top(old)).map_or(0., |(now, was)| now - was)
+        };
         let pier = if island { old.saved_pier() } else { None };
         Sites {
             map,
             old,
             island,
             pier,
-            bed_shift: frame(self)
-                .zip(frame(old))
-                .map_or(0., |(now, was)| now - was),
+            bed_shift,
             // Use the transferred poses even before the next contact solve.
             doors: self
                 .joints
@@ -170,6 +181,7 @@ impl World {
                 })
                 .collect(),
             taken: vec![],
+            yard_shift: &|_| P::default(),
             world: self,
         }
     }
@@ -184,22 +196,32 @@ pub struct Sites<'a> {
     bed_shift: f32,
     doors: Vec<(Isometry<f32>, Vector<f32>)>,
     taken: Vec<(P, f32)>,
+    yard_shift: &'a dyn Fn(P) -> P,
 }
 
-impl Sites<'_> {
+impl<'a> Sites<'a> {
+    /// Save revisions define the extent of their own harbour survey.
+    /// A deck or pier contact takes precedence over the general translation.
+    pub fn set_yard_shift(&mut self, shift: &'a dyn Fn(P) -> P) {
+        self.yard_shift = shift;
+    }
+
     /// A passenger, the stowed vessel and loose deck cargo inherit the
     /// kinematic hull's displacement across a survey change. Swimmers
     /// under the old jetty remain in the water.
     fn deck_shift(&self, item: Actor) -> P {
-        if !(harbor::DECK - 0.2..=harbor::DECK + 1.5).contains(&item.y) {
+        if self.island && item.y < harbor::SEA {
             return P::default();
+        }
+        if !(harbor::DECK - 0.2..=harbor::DECK + 1.5).contains(&item.y) {
+            return (self.yard_shift)(item.pos);
         }
         self.deck_offset(item.pos)
     }
 
     fn deck_offset(&self, at: P) -> P {
         if !self.island {
-            return P::default();
+            return (self.yard_shift)(at);
         }
         let old = self.old.deck_origin();
         if harbor::aboard(at, old) {
@@ -211,7 +233,7 @@ impl Sites<'_> {
             let q = now.center + p(d.x * now.half.x / was.half.x, d.z * now.half.z / was.half.z);
             return q - at;
         }
-        P::default()
+        (self.yard_shift)(at)
     }
 
     /// Loose fruit saves only its footprint. A location over the deck
@@ -221,10 +243,8 @@ impl Sites<'_> {
     }
 
     fn elevation_change(&self, at: P) -> f32 {
-        if at.z >= region::WALL_START
-            && (region::site(self.map.seed, at.x, at.z)
-                || region::detailed(self.map.seed, at.x, at.z))
-        {
+        // A northern harbour can also have a fine ground mesh.
+        if region::works(at.x, at.z) {
             self.bed_shift
         } else {
             0.
@@ -233,9 +253,9 @@ impl Sites<'_> {
 
     /// Reserve valid positions first, including places held for reconnect.
     /// Only bodies displaced by the survey need to search around neighbours.
-    pub fn actors<'a>(
+    pub fn actors<'actor>(
         &mut self,
-        saved: impl Iterator<Item = (usize, bool, &'a mut Actor)>,
+        saved: impl Iterator<Item = (usize, bool, &'actor mut Actor)>,
     ) -> wire::Result<()> {
         let mut actors = Vec::new();
         for (id, enabled, actor) in saved {
@@ -247,8 +267,10 @@ impl Sites<'_> {
             actor.y += self.elevation_change(actor.pos);
             if self.island {
                 let shift = self.world.support_shift(self.old, self.old.ids[id]);
-                actor.pos = actor.pos + p(shift.x, shift.z) + self.deck_shift(*actor);
+                actor.pos = actor.pos + self.deck_shift(*actor) + p(shift.x, shift.z);
                 actor.y += shift.y;
+            } else {
+                actor.pos = actor.pos + (self.yard_shift)(actor.pos);
             }
             let wet = self.island && actor.y < harbor::SEA;
             if self.clear(actor.pos, size.x, 2. * size.y, wet) {
@@ -276,8 +298,8 @@ impl Sites<'_> {
     pub fn cargo(&mut self, item: Actor, carrier: Option<(Actor, Actor)>) -> wire::Result<Actor> {
         let (at, mut y) = if let Some((before, after)) = carrier {
             (
-                item.pos + (after.pos - before.pos),
-                item.y + (after.y - before.y),
+                after.pos + (item.pos - before.pos),
+                after.y + (item.y - before.y),
             )
         } else {
             let shift = self.world.support_shift(self.old, self.old.voyage.relic);

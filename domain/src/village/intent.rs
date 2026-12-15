@@ -10,6 +10,16 @@ pub(super) struct Scene<'a> {
 }
 
 impl Scene<'_> {
+    /// Check the same hand-height line as harbor::reachable. Sight tests
+    /// sample between the endpoints, so also check the place the load rests.
+    pub(super) fn counter_clear(&self, from: P, at: P) -> bool {
+        const HAND_HEIGHT: f32 = 0.70;
+        self.map.visible(from, at, self.view, HAND_HEIGHT)
+            && !self.map.blocks.iter().any(|b| {
+                b.contains(at, 0.) && b.top >= port::floor(self.map.seed, at) + HAND_HEIGHT
+            })
+    }
+
     /// Recognise an incoming basket by its motion and the carrier's work
     /// at this counter. The contents and intended destination stay private.
     pub(super) fn incoming(
@@ -48,7 +58,7 @@ impl Mind {
     pub(super) fn next_goal(&mut self, r: Resident, scene: &Scene<'_>) -> usize {
         let v = scene.view;
         let id = r.id as usize;
-        let trade = Trade::for_id(id);
+        let trade = Trade::at(scene.streets, id);
         let home = HOMES + id;
         if self.trip == Some(haul::Trip::Leaving) {
             return SILL;
@@ -106,7 +116,7 @@ impl Mind {
         scene: &Scene<'_>,
     ) {
         let v = scene.view;
-        let trade = Trade::for_id(r.id as usize);
+        let trade = Trade::at(scene.streets, r.id as usize);
         let from = r.body.pos;
         let facing = forward(r.body.yaw);
         for (i, pl) in v.players.iter().enumerate() {

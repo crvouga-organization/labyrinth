@@ -83,7 +83,7 @@ fn an_immediate_return_cancels_an_upgrade_and_a_new_seed_drops_its_old_handles()
     assert_eq!(wood.tiles[&cell].assets.unique_bytes, 8);
     wood.recent.insert((cell, Patch::Growth(0)), resident(2));
     wood.bank.known = 1;
-    wood.move_to(&mut world.commands(), focus, wire::worlds::next(seed,1));
+    wood.move_to(&mut world.commands(), focus, wire::worlds::next(seed, 1));
     assert_eq!(wood.bank.known, 0);
     assert_eq!(wood.recent.bytes, 0);
     assert!(wood.tiles.is_empty());
@@ -131,7 +131,7 @@ fn near_ground_and_stability_on_both_sides_of_signed_boundaries() {
 
 #[test]
 fn a_cold_and_repeated_stand_share_one_mesh_per_shape_and_quality() {
-    let seed = wire::worlds::id(wire::worlds::COUNT-1);
+    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
     let origin = region::key(wire::haven::site(seed).forest);
     let mut patches = Vec::new();
     for j in -1..=1 {
@@ -161,7 +161,11 @@ fn a_cold_and_repeated_stand_share_one_mesh_per_shape_and_quality() {
             region::height(seed, tree.pos.x, tree.pos.z),
             -tree.pos.z,
         );
-        assert!(a.batches.iter().any(|d| d.pose.translation == root && d.pose.scale==Vec3::splat(tree.height)));
+        assert!(
+            a.batches
+                .iter()
+                .any(|d| d.pose.translation == root && d.pose.scale == Vec3::splat(tree.height))
+        );
     }
     let mut b = Resident::default();
     let mut next = Frame::default();
@@ -185,7 +189,10 @@ fn a_cold_and_repeated_stand_share_one_mesh_per_shape_and_quality() {
 
 #[test]
 fn established_lod_payloads_never_need_a_single_unbounded_upload() {
-    for seed in [wire::worlds::id(0),wire::worlds::id(wire::worlds::COUNT-1)] {
+    for seed in [
+        wire::worlds::id(0),
+        wire::worlds::id(wire::worlds::COUNT - 1),
+    ] {
         let forest = region::key(wire::haven::site(seed).forest);
         let held = region::key(wire::haven::site(seed).pond);
         for tile in [held, forest, (-1, -8)] {
@@ -208,12 +215,12 @@ fn established_lod_payloads_never_need_a_single_unbounded_upload() {
 fn cold_crossing_and_return_publish_within_the_upload_budget() {
     use bevy::tasks::TaskPoolBuilder;
     AsyncComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
-    let seed = wire::worlds::id(wire::worlds::COUNT-1);
+    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
     let mut wood = Wood::default();
     let mut world = World::new();
     let mut meshes = Assets::<Mesh>::default();
     let cover = Cover(Handle::default(), Handle::default());
-    let home = harbor::seat(seed,0,0);
+    let home = harbor::seat(seed, 0, 0);
     let look = home + p(0., region::SIZE);
     let forest = wire::haven::site(seed).forest;
     for (visit, eye) in [home, look, home, forest, home].into_iter().enumerate() {

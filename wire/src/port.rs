@@ -25,15 +25,7 @@ pub fn wheel(seed: u64) -> Block {
 /// and the mill wall. Planners reserve its footprint. The authority
 /// uses the round section, leaving the stream bed underneath open.
 pub fn shaft(seed: u64) -> Block {
-    let wheel = wheel(seed);
-    let wall = wheel.center.x + inlet::MILL_OFFSET.x + inlet::MILL_HALF.x;
-    let end = wheel.center.x - wheel.half.x;
-    let radius = 0.24;
-    Block {
-        center: crate::p((wall + end) * 0.5, wheel.center.z),
-        half: crate::p((end - wall) * 0.5, radius),
-        top: current::drive(seed).axle + radius,
-    }
+    format::shaft_block(inlet::site(seed), current::drive(seed).axle)
 }
 
 pub fn buildings(seed: u64) -> Vec<Block> {

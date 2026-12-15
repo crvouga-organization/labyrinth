@@ -172,7 +172,7 @@ fn a_feeding_grazer_can_prop_the_gate_until_it_walks_away() {
         wait(&mut game, 3 * HZ);
         assert_eq!(game.view.load, 0.);
         assert!((game.view.gate * 3.5 - clearance).abs() < 0.01);
-        assert!((game.view.goat.y - height(GATE)).abs() < 0.01);
+        assert!((game.view.goat.y - height(game.map.seed, GATE)).abs() < 0.01);
         let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
         wait(&mut restored, HZ);
         assert!(restored.view.goat.alive && restored.view.feeding);

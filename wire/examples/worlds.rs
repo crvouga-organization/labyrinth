@@ -1,6 +1,5 @@
 //! Establish one ordered list of full-width IDs for every dependent compiler.
-#[path = "../src/worlds/format.rs"]
-mod format;
+use wire::worlds::format;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);

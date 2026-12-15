@@ -4,8 +4,7 @@ use super::tide::*;
 use std::ops::Range;
 use wire::{
     basin,
-    country::SEABED,
-    harbor::{SEA, berth, boat},
+    harbor::{HALF, berth, boat},
     p, region,
 };
 
@@ -18,7 +17,11 @@ fn axis(lo: f32, hi: f32, near: impl Fn(f32) -> bool) -> Vec<i16> {
 fn shoal(seed: u64, x: i16, z: i16) -> u8 {
     let depth = region::sea_depth(seed, p(x as f32, z as f32));
     assert!(depth.is_finite());
-    (255. * (1. - depth / (SEA - SEABED))).round() as u8
+    // Shoaling is an optical property. Keep the exact 4.5 m scale in the
+    // breaker zone (<1.4 m), then attenuate bottom light to zero at 2.8 m.
+    // The survey still supplies the full draft to the hull and swimmers.
+    let transmission = 1. - ((depth - 1.4) / 1.4).clamp(0., 1.);
+    (255. * (1. - depth / 4.5) * transmission).round() as u8
 }
 
 // Sweep the two fronts in increasing x. Break ties on the southern
@@ -57,8 +60,12 @@ fn join(sea: &mut Tide, south: Range<usize>, north: Range<usize>) {
 }
 
 pub fn survey(seed: u64) -> Tide {
-    let near_x = |x: f32| (x - berth(seed).x).abs() <= 14.;
-    let channel = boat(seed, 0).z - 8. ..=wire::inlet::site(seed).landing.z + 8.;
+    // Resolve the whole swept hull and its wake at one metre. Running
+    // this lattice up the full pier also oversamples unrelated capes on
+    // the far side of a large island. The coast uses the collision grid.
+    let end = berth(seed);
+    let near_x = |x: f32| (x - end.x).abs() <= HALF.x + 2. * region::STEP;
+    let channel = boat(seed, 0).z - HALF.z - region::STEP..=end.z + HALF.z + region::STEP;
     let xs = axis(basin::WEST, basin::EAST, near_x);
     let zs = axis(basin::SOUTH, basin::NORTH, |z| channel.contains(&z));
     let depths = zs
@@ -89,6 +96,13 @@ pub fn survey(seed: u64) -> Tide {
                 sea.vertices.push((x, z, value, 255));
             }
         }
+        // No hull, no depth transition in this row or either neighbour.
+        // Bridge deep water directly. Retain the two rows bracketing
+        // each shoal so a sparse strip can only interpolate zeroes.
+        if sea.vertices.len() == from + 1 {
+            sea.vertices.pop();
+            continue;
+        }
         sea.vertices.push((EXTENT, z, 0, 0));
         let row = from..sea.vertices.len();
         join(&mut sea, last, row.clone());
@@ -104,7 +118,12 @@ pub fn survey(seed: u64) -> Tide {
 }
 
 fn check(sea: &Tide) {
-    let indices = sea.index_buffer().unwrap_or_else(|| panic!("invalid sea page with {} vertices, limit {VERTICES}", sea.vertices.len()));
+    let indices = sea.index_buffer().unwrap_or_else(|| {
+        panic!(
+            "invalid sea page with {} vertices, limit {VERTICES}",
+            sea.vertices.len()
+        )
+    });
     let mut twice_area = 0i64;
     for face in indices.chunks_exact(3) {
         let [(x, z), (x1, z1), (x2, z2)] = [0, 1, 2].map(|j| {
@@ -134,11 +153,12 @@ fn check(sea: &Tide) {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+    use wire::harbor::SEA;
 
     #[test]
     fn every_page_meets_the_survey_and_has_no_internal_edge() {
         let mut layouts = HashSet::new();
-        for seed in 0..wire::valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let sea = survey(seed);
             let bytes = bincode::serialize(&sea).unwrap();
             assert!(layouts.insert(blake3::hash(&bytes)));
@@ -174,16 +194,17 @@ mod tests {
     }
 
     #[test]
-    fn wrapped_seed_and_damaged_strips() {
+    fn unsupported_seed_and_damaged_strips() {
         let mut bank = Vec::new();
         for i in 0..wire::valley::PAGES {
             bank.extend(1u32.to_le_bytes());
             bank.push(i as u8);
         }
-        assert_eq!(
-            select(&bank, wire::valley::PAGES as u64 + 1),
-            Some(&[1][..])
-        );
+        assert_eq!(select(&bank, wire::worlds::id(1)), Some(&[1][..]));
+        let absent = (0..=wire::worlds::COUNT as u64)
+            .find(|s| wire::worlds::try_slot(*s).is_err())
+            .unwrap();
+        assert!(select(&bank, absent).is_none());
         bank.pop();
         assert!(select(&bank, 0).is_none());
         let mut sea = survey(0);

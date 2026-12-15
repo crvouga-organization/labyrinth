@@ -9,7 +9,7 @@ use std::{f32::consts::TAU, sync::OnceLock};
 
 pub const MAGIC: &[u8; 8] = b"MILLR001";
 pub const RECORD: usize = 56;
-const BUNDLED: &[u8] = include_bytes!("../../../content/current/millrace.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../../content/current/millrace.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Drive {

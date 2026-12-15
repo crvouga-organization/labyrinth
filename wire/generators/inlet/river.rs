@@ -1,322 +1,357 @@
-//! A spring-fed river through a south-dipping bed. Let a fresh course scour
-//! the least resistant downstream connections in the old drainage network.
+//! Outlet competition on the undisturbed terrain. Spring water follows
+//! permeable fractures and old storm channels to the connected sea.
 use super::*;
 use geology::Rock;
+use std::{cmp::Reverse, collections::BinaryHeap};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Section {
     pub at: P,
     pub level: f32,
     pub discharge: f32,
+    pub distance: f32,
+    radius: f32,
+    depth: f32,
 }
 
-// A directed (south, SW, SE) minimum-work path. The spring seeps through
-// fractures above the salt wedge. Downcutting a sill costs much more than
-// following a rill left by one of the old floods. A groundwater shift changes
-// hydraulic conductivity only, never the rock or the offshore platform.
-fn course(rock: &[Rock], shift: f32) -> Vec<P> {
-    let mut cost = vec![f32::INFINITY; CELLS];
-    let mut down = vec![0; CELLS];
-    let mut best = f32::NEG_INFINITY;
-    let mut spring = None;
-    for (i, r) in rock.iter().enumerate() {
-        let q = point(i);
-        if r.h <= SEA {
-            cost[i] = 0.;
-            continue;
+impl Section {
+    pub fn interpolate(self, b: Self, t: f32) -> Self {
+        Self {
+            at: self.at + (b.at - self.at) * t,
+            level: mix(self.level, b.level, t),
+            discharge: mix(self.discharge, b.discharge, t),
+            distance: mix(self.distance, b.distance, t),
+            radius: mix(self.radius, b.radius, t),
+            depth: mix(self.depth, b.depth, t),
         }
-        if q.x.abs() > EAST - 16. || q.z < SOUTH + STEP || q.z > NORTH - 14. {
-            continue;
-        }
-        let seam = rock[node(q - p(shift, 0.))].seam;
-        let resistance =
-            0.38 + 0.82 * r.hard + 1.42 * (1. - seam) + 0.33 / (r.area.max(1) as f32).sqrt();
-        for j in (i - WIDTH - 1)..=(i - WIDTH + 1) {
-            let sill = (rock[j].h - r.h).max(0.);
-            let work = cost[j] + resistance * point(j).dist(q) + 15. * sill;
-            if work < cost[i] {
-                cost[i] = work;
-                down[i] = j;
-            }
-        }
-        if seam > 0.45 && cost[i].is_finite() {
-            let emergence = 1.9 * seam
-                + (r.h - SEA) * 0.49
-                + 0.57 * (r.area as f32 / (30. + r.area as f32))
-                + 0.7 * r.climate
-                - 1.4 * ease((q.z - NORTH + 23.) / 9.);
-            if emergence > best {
-                spring = Some(i);
-                best = emergence;
+    }
+}
+
+pub(super) fn ocean(wet: impl Fn(usize) -> bool) -> Vec<bool> {
+    let mut seen = vec![false; CELLS];
+    if !wet(0) {
+        return seen;
+    }
+    seen[0] = true;
+    let mut front = vec![0];
+    while let Some(i) = front.pop() {
+        for j in neighbors(i) {
+            if !seen[j] && (i % WIDTH == j % WIDTH || i / WIDTH == j / WIDTH) && wet(j) {
+                seen[j] = true;
+                front.push(j);
             }
         }
     }
-    let mut i = spring.expect("no permeable outcrop above tide");
-    let mut path = vec![point(i)];
-    while rock[i].h > SEA {
-        i = down[i];
-        path.push(point(i));
+    seen
+}
+
+#[derive(Clone, Copy, Default)]
+struct Drain {
+    next: usize,
+    mouth: usize,
+    length: f32,
+    area: f32,
+}
+
+// Multi-source least-work drainage. Reverse the edges to search inland
+// from every tidal outfall at once. Each link has strictly positive cost,
+// so a reverse visit accumulates each square metre exactly once.
+fn routes(rock: &[Rock]) -> Vec<Drain> {
+    let sea = ocean(|i| rock[i].h <= SEA);
+    let mut cost = vec![u32::MAX; CELLS];
+    let mut links = vec![Drain::default(); CELLS];
+    let mut heap = BinaryHeap::new();
+    for i in 0..CELLS {
+        if sea[i] && neighbors(i).any(|j| !sea[j]) {
+            heap.push(Reverse((0, i)));
+            links[i].mouth = i;
+            links[i].next = i;
+            cost[i] = 0;
+        }
+        if rock[i].h > SEA {
+            links[i].area = STEP * STEP;
+        }
+    }
+    let mut order = vec![];
+    while let Some(Reverse((work, i))) = heap.pop() {
+        if work != cost[i] {
+            continue;
+        }
+        order.push(i);
+        for j in neighbors(i) {
+            if cost[j] <= work || sea[j] {
+                continue;
+            }
+            let r = rock[j];
+            let run = point(j).dist(point(i));
+            let sill = (rock[i].h - r.h).max(0.);
+            let resistance =
+                0.43 + 0.64 * r.hard + 0.57 * (1. - r.seam) + 0.58 / (r.area.max(1) as f32).sqrt();
+            let effort = work + ((run * resistance + 13. * sill) * 1000.).round() as u32;
+            if effort >= cost[j] {
+                continue;
+            }
+            cost[j] = effort;
+            links[j] = Drain {
+                next: i,
+                mouth: links[i].mouth,
+                length: links[i].length + run,
+                area: links[j].area,
+            };
+            heap.push(Reverse((effort, j)));
+        }
+    }
+    for &i in order.iter().rev() {
+        if !sea[i] {
+            let j = links[i].next;
+            links[j].area += links[i].area;
+        }
+    }
+    let drained: f32 = order
+        .iter()
+        .filter(|&&i| sea[i])
+        .map(|&i| links[i].area)
+        .sum();
+    assert_eq!(
+        drained,
+        rock.iter().filter(|r| r.h > SEA).count() as f32 * STEP * STEP
+    );
+    links
+}
+
+fn trace(links: &[Drain], mut i: usize) -> Vec<usize> {
+    let mut path = vec![i];
+    while links[i].next != i {
+        i = links[i].next;
+        path.push(i);
     }
     path.reverse();
-    let mut route = path.clone();
-    // Round D8 stair steps over two channel widths, retaining the outlet.
-    for (k, q) in route.iter_mut().enumerate().skip(1) {
-        let x = |j: usize| path[j.min(path.len() - 1)].x;
-        q.x = (x(k.saturating_sub(2)) + 2. * x(k - 1) + 3. * x(k) + 2. * x(k + 1) + x(k + 2)) / 9.;
-    }
-    route
+    path
 }
 
-fn profile(rock: &[Rock], route: &[P]) -> Vec<Section> {
-    let raw: Vec<_> = route
-        .iter()
-        .map(|&q| {
-            let bank = Triangle::at(q).unwrap().sample(|i| rock[i].h);
-            bank - (0.78 + 0.42 * rock[node(q)].seam)
+// Seepage is strongest where a permeable seam meets a wet, elevated
+// outcrop. Adjacent branches compete for the same fractured aquifer.
+// A dry gully still receives storm runoff and contributes to the soil.
+fn springs(rock: &[Rock], links: &[Drain]) -> Vec<Vec<usize>> {
+    let mut candidates = vec![];
+    for (i, r) in rock.iter().enumerate() {
+        let d = links[i];
+        let catchment = links[d.mouth].area;
+        if r.h < SEA + 4.6 || r.seam < 0.24 || d.length < 60. || catchment < 700. {
+            continue;
+        }
+        let source = 1.2 * r.seam
+            + 1.6 * r.climate
+            + 0.55 * (1. - r.hard)
+            + 1.3 * ease((r.h - SEA) / 16.)
+            + 0.7 * ease(d.area / 500.)
+            + 0.47 * ease(catchment / 5000.);
+        candidates.push((source, i));
+    }
+    candidates.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut paths: Vec<Vec<usize>> = vec![];
+    let mut used = vec![false; CELLS];
+    for (_, i) in candidates {
+        let mouth = links[i].mouth;
+        if used[i]
+            || paths.iter().any(|p| {
+                point(p[0]).dist(point(mouth)) < 74.
+                    || point(*p.last().unwrap()).dist(point(i)) < 78.
+            })
+        {
+            continue;
+        }
+        let path = trace(links, i);
+        if path
+            .iter()
+            .any(|&j| used[j] || rock[j].h < SEA - 0.01 && j != mouth)
+        {
+            continue;
+        }
+        for &j in &path {
+            for k in around(j, 8) {
+                if point(k).dist(point(j)) < 16. {
+                    used[k] = true;
+                }
+            }
+        }
+        paths.push(path);
+    }
+    paths
+}
+
+fn profile(path: &[usize], rock: &[Rock], links: &[Drain]) -> Vec<Section> {
+    let mut route: Vec<_> = path.iter().copied().map(point).collect();
+    // Round raster stair steps at the scale of a gravel bar. Preserve the
+    // measured spring and mouth, and retain true distances around bends.
+    for _ in 0..4 {
+        let old = route.clone();
+        for k in 1..route.len() - 1 {
+            route[k] = (old[k - 1] + old[k] * 2. + old[k + 1]) * 0.25;
+        }
+    }
+    migration::migrate(&mut route, |at| {
+        let section = Triangle::at(at).expect("room for both banks inside the survey");
+        section.sample(|i| {
+            let r = rock[i];
+            r.h + 0.8 * r.hard - 0.45 * r.fines - 0.36 * r.seam
         })
-        .collect();
-    // Preserve knickpoints in resistant beds and a low-gradient tailwater.
-    let mut upper = f32::INFINITY;
-    let mut reaches = Vec::with_capacity(route.len());
-    for (k, &at) in route.iter().enumerate().rev() {
-        let y = |i: usize| raw[i.min(raw.len() - 1)];
+    });
+    let source = rock[*path.last().unwrap()];
+    // Peak season discharge in m³/s. A spring supplies the headwater,
+    // and each contributing square metre supplies 8 µm/s of runoff.
+    let base = 0.098 + 0.19 * source.climate + 0.075 * source.seam;
+    let mut distance = 0.;
+    let mut sections = vec![];
+    for (k, &at) in route.iter().enumerate() {
+        if k > 0 {
+            distance += at.dist(route[k - 1]);
+        }
+        let r = rock[path[k]];
+        let bank = Triangle::at(at).unwrap().sample(|j| rock[j].h);
+        let area = links[path[k]].area;
+        let volume = base + 0.000008 * area;
+        let load = area / (area + 2400.);
+        sections.push(Section {
+            at,
+            distance,
+            level: bank - 0.70 - 0.21 * r.seam,
+            discharge: volume,
+            radius: 1.96 + 0.21 * load + 0.13 * (r.fines - r.hard),
+            depth: 0.72 + 0.11 * load + 0.095 * r.hard,
+        });
+    }
+    // The longitudinal low-water surface cannot climb a sill on the way
+    // out. Incise through short obstacles without raising the terrain.
+    let original = sections.clone();
+    let mut upstream = f32::INFINITY;
+    for k in (0..sections.len()).rev() {
+        let y = |j: usize| original[j.min(original.len() - 1)].level;
         let mean = (y(k.saturating_sub(1)) + 2. * y(k) + y(k + 1)) * 0.25;
         let level = if k == 0 {
             SEA
         } else {
-            mean.min(y(k) + 0.15)
-                .min(upper - 0.018)
-                .max(SEA + 0.018 * k as f32)
+            mean.min(y(k) + 0.13)
+                .min(upstream - 0.013)
+                .max(SEA + k as f32 * 0.013)
         };
-        upper = level;
-        reaches.push(Section {
-            at,
-            level: mm(level) as f32 * 0.001,
-            discharge: 0.,
-        });
+        sections[k].level = elevation(code(level));
+        upstream = level;
     }
-    reaches.reverse();
-    reaches
+    sections
 }
 
-fn carve(land: &mut Land, rock: &[Rock]) {
-    let n = land.river.len();
-    for k in 0..=n {
-        let section = land.river[k.min(n - 1)];
-        let q = section.at + if k == n { p(0., STEP) } else { P::default() };
-        let r = &rock[node(q)];
-        let below = land.river[k.saturating_sub(1)].at;
-        let above = land.river[(k + 1).min(n - 1)].at;
-        let cosine = ((above - below).unit().z).max(0.65);
-        let accumulation = (n - k) as f32 / n as f32;
-        let radius = 1.44 + 0.47 * accumulation + 0.28 * (r.fines - r.hard);
-        let depth = 0.54 + 0.14 * accumulation + 0.095 * r.hard;
-        let mid = node(q);
-        for i in mid - 6..=mid + 6 {
-            let dx = (q.x - point(i).x).abs() * cosine;
-            let cell = &mut land.cells[i];
-            if dx < 8. {
-                cell.stage = mm(section.level);
-            }
-            if k < n {
-                // Parabolic wetted bed with a gentler talus slope above it.
-                let f = dx / radius;
-                let face = if f <= 1. {
-                    depth * (f * f - 1.)
-                } else {
-                    (dx - radius) * 0.49
-                };
-                cell.h = cell.h.min(section.level + face);
-            }
-        }
+fn cross_section(c: &Section, d: f32) -> f32 {
+    if d <= c.radius {
+        c.level + c.depth * ((d / c.radius).powi(2) - 1.)
+    } else {
+        c.level + 0.54 * (d - c.radius)
     }
 }
 
-fn current(land: &mut Land, hydro: &[flow::Soil], rock: &[Rock]) {
-    let n = land.river.len();
-    let source = &rock[node(land.river[n - 1].at)];
-    // Seasonal aquifer boundary flux in m³/s. Sustained local runoff adds
-    // eight micrometres per second over the contributing area in this reach.
-    let base = 0.13 + 0.15 * source.climate + 0.035 * source.seam;
-    let mut area = 0.;
-    for k in (0..n).rev() {
-        let q = land.river[k].at;
-        let mid = node(q);
-        let upstream = hydro[mid - 1..=mid + 1]
-            .iter()
-            .map(|s| s.area)
-            .max()
-            .unwrap();
-        area = f32::max(area, upstream as f32 * STEP * STEP);
-        let discharge = base + 0.000008 * area;
-        land.river[k].discharge = discharge;
-        // Integrate the actual wet section across the triangulated cut.
-        let section: f32 = (-16..16)
-            .map(|j| {
-                let a = q + p((j as f32 + 0.5) * 0.25, 0.);
-                (land.river[k].level - land.height(a)).max(0.) * 0.25
-            })
-            .sum();
-        let below = land.river[k.saturating_sub(1)].at;
-        let above = land.river[(k + 1).min(n - 1)].at;
-        let direction = (below - above).unit();
-        let velocity = direction * (discharge / (section * direction.z.abs()));
-        for cell in &mut land.cells[mid - 6..=mid + 6] {
-            cell.velocity = [mm(velocity.x), mm(velocity.z)];
-        }
-        if k + 1 == n {
-            for cell in &mut land.cells[mid + WIDTH - 6..=mid + WIDTH + 6] {
-                cell.velocity = [mm(velocity.x), mm(velocity.z)];
-            }
-        }
-    }
-}
-
-// Maximum stage that can actually get here without overtopping a ridge.
-// Tide enters from the submerged south. The freshet loses head as it spreads.
-fn flood(land: &Land) -> Vec<f32> {
-    use std::collections::BinaryHeap;
-    let mut line = vec![i16::MIN; CELLS];
-    let mut front = BinaryHeap::new();
-    // Matching section by latitude is valid because this stream drains
-    // strictly south. Never carry head from the upper valley to the beach.
-    let tide = mm(SEA + 1.46);
-    let mut ceiling = [tide; ROWS];
-    for (i, level) in line.iter_mut().enumerate().take(WIDTH) {
-        *level = tide;
-        front.push((*level, i));
-    }
-    for section in &land.river {
-        let i = node(section.at);
-        line[i] = mm(section.level + 0.96 + 0.39 * section.discharge);
-        ceiling[i / WIDTH] = tide.max(line[i]);
-        front.push((line[i], i));
-    }
-    while let Some((h, i)) = front.pop() {
-        if line[i] != h {
-            continue;
-        }
-        for j in neighbors(i) {
-            let loss = if h > tide {
-                (32. * point(i).dist(point(j))) as i16
-            } else {
-                0
-            };
-            let head = (h - loss).min(ceiling[j / WIDTH]);
-            if head > line[j] && land.cells[j].h < head as f32 * 0.001 {
-                line[j] = head;
-                front.push((head, j));
-            }
-        }
-    }
-    line.into_iter()
-        .zip(&land.cells)
-        .map(|(level, c)| ease((level as f32 * 0.001 - c.h) / 1.22))
-        .collect()
-}
-
-// Sixteen wind sectors. An unobstructed bearing sees the entire 100 m
-// fetch, including sea beyond the clipped southern edge of the survey.
-pub(super) fn fetch(land: &Land, q: P) -> f32 {
-    let mut sum = 0.;
-    let mut weight = 0.;
-    for a in [
-        p(1., 0.),
-        p(0.92388, 0.38268),
-        p(0.707107, 0.707107),
-        p(0.38268, 0.92388),
-    ] {
-        for dir in [a, p(-a.z, a.x), a * -1., p(a.z, -a.x)] {
-            let mut reach = 100.;
-            for step in 1..=50 {
-                let at = q + dir * (step as f32 * STEP);
-                if !inside(at) {
-                    break;
+// Project the rounded thalweg and its cross-sections onto the requested
+// survey lattice. Terrain away from the cut is never modified. The stage
+// strip extends beneath the banks so the wet edge can be clipped exactly.
+pub(super) fn carve(land: &mut Land) {
+    let mut nearest = vec![f32::INFINITY; CELLS];
+    let mut cuts = vec![0.; CELLS];
+    for course in &land.rivers {
+        for pair in course.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let v = b.at - a.at;
+            let direction = v.unit() * -1.;
+            for i in around(node(a.at), 5) {
+                let q = point(i);
+                let t = ((q - a.at).dot(v) / v.dot(v)).clamp(0., 1.);
+                let c = a.interpolate(b, t);
+                let d = q.dist(c.at);
+                if d >= 6.5 || d >= nearest[i] {
+                    continue;
                 }
-                if land.height(at) >= SEA {
-                    reach = step as f32 * STEP;
-                    break;
+                nearest[i] = d;
+                let cell = &mut land.cells[i];
+                let floor = cell.h.min(cross_section(&c, d));
+                cuts[i] = mix(cell.h, floor, ease((6.5 - d) / 1.7));
+                cell.stage = code(c.level);
+                // Integrate the parabolic section in metres. Discharge
+                // divided by its area gives the depth-averaged velocity.
+                let velocity = direction * (c.discharge / (4. / 3. * c.radius * c.depth));
+                cell.velocity = [speed(velocity.x), speed(velocity.z)];
+            }
+        }
+    }
+    // Each vertex uses the closest segment, including around a tight bend.
+    // Never let a more distant, lower section dig across the inside bank.
+    for (i, cell) in land.cells.iter_mut().enumerate() {
+        if nearest[i].is_finite() {
+            cell.h = elevation(code(cuts[i]));
+        }
+    }
+}
+
+// A meandering reach reworks its banks long before the present-day
+// channel is cut. Slower water leaves an apron of fines at a break of
+// grade. A steep reach in resistant rock remains a gorge.
+fn alluvium(rock: &mut [Rock], courses: &[Vec<Section>]) {
+    let mut strength = vec![0.; CELLS];
+    let mut bench = vec![0.; CELLS];
+    for course in courses {
+        for (k, pair) in course.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            let v = b.at - a.at;
+            let lower = course[k.saturating_sub(5)];
+            let upper = course[(k + 6).min(course.len() - 1)];
+            let slope = (upper.level - lower.level) / (upper.distance - lower.distance);
+            let slow = ease(1. - (slope - 0.04) / 0.19);
+            let spread = (0.45 + 0.55 * slow) * (a.discharge / 0.34).sqrt().min(1.25);
+            let width = 7. + 22. * spread;
+            for i in around(node(a.at), (width / STEP).ceil() as usize + 2) {
+                let r = rock[i];
+                if r.h <= SEA {
+                    continue;
+                }
+                let q = point(i);
+                let t = ((q - a.at).dot(v) / v.dot(v)).clamp(0., 1.);
+                let d = q.dist(a.at + v * t);
+                if d >= width {
+                    continue;
+                }
+                let h = mix(a.level, b.level, t) + 0.94 + d * 0.021;
+                let strength_here = ease(1. - (d - 3.) / (width - 3.))
+                    * ease((r.h - SEA) / 1.25)
+                    * ease(1. - (h - r.h).abs() / 5.)
+                    * (0.86 - 0.38 * r.hard)
+                    * (0.41 + 0.59 * slow);
+                if strength_here > strength[i] {
+                    strength[i] = strength_here;
+                    bench[i] = h;
                 }
             }
-            let weather = 1. + 1.6 * (-dir.z).max(0.) + 0.36 * dir.x;
-            sum += weather * reach;
-            weight += weather;
         }
     }
-    sum / weight
-}
-
-fn habitat(seed: u64, land: &mut Land, rock: &[Rock], hydro: &[flow::Soil]) {
-    let risk = flood(land);
-    let mut salt = vec![0f32; CELLS];
-    for (i, cell) in land.cells.iter().enumerate() {
-        if cell.h > SEA || !neighbors(i).any(|j| land.cells[j].h > SEA) {
-            continue;
-        }
-        let exposure = fetch(land, point(i)) * 0.01;
-        let (x, z) = (i % WIDTH, i / WIDTH);
-        for r in z.saturating_sub(9)..=(z + 9).min(ROWS - 1) {
-            for c in x.saturating_sub(9)..=(x + 9).min(WIDTH - 1) {
-                let j = r * WIDTH + c;
-                let spray = exposure * ease(1. - point(i).dist(point(j)) / 18.);
-                salt[j] = salt[j].max(spray);
-            }
-        }
-    }
-    for i in 0..CELLS {
-        let q = point(i);
-        let h = land.cells[i].h;
-        let slope = land.grade(i);
-        let r = &rock[i];
-        let s = hydro[i];
-        let pocket = geology::noise(seed ^ 0x7fe4, q.x / 13., q.z / 16.);
-        let channel = r.seam * ease(1. - slope * 2.);
-        let moisture = (0.84 * r.climate + s.change() + 0.28 * channel + 0.67 * risk[i]
-            - 0.23 * slope
-            + 0.07 * pocket)
-            .clamp(0., 1.);
-        let soil =
-            0.54 + 0.23 * r.fines + 0.18 * s.silt + 0.2 * channel - 0.31 * r.hard - 0.7 * slope;
-        let fertility =
-            (soil + 0.16 - (moisture - 0.61).abs() * 0.63 - risk[i] * 0.53 - salt[i]).clamp(0., 1.);
-        let cover = ease(
-            0.12 + 0.92 * fertility + 0.18 * moisture + 0.25 * pocket - 0.42 * risk[i] - salt[i],
-        ) * ease((h - SEA) / 1.6);
-        land.cells[i].soil = Soil {
-            moisture,
-            fertility,
-            flood: risk[i],
-            cover,
-        };
+    for (i, r) in rock.iter_mut().enumerate() {
+        r.h = mix(r.h, bench[i], strength[i]);
+        r.fines = (r.fines + 0.38 * strength[i]).min(1.);
     }
 }
 
-pub(super) fn drain(seed: u64, rock: &[Rock], shift: f32) -> Land {
-    let path = course(rock, shift);
-    let mut land = Land {
-        river: profile(rock, &path),
-        cells: rock
-            .iter()
-            .map(|r| Cell {
-                h: r.h,
-                stage: NO_RIVER,
-                velocity: [0; 2],
-                soil: Soil::default(),
-            })
-            .collect(),
-    };
-    carve(&mut land, rock);
-    let samples = land
-        .cells
+pub(super) fn drain(seed: u64, rock: &mut [Rock]) -> Land {
+    let links = routes(rock);
+    let rivers: Vec<_> = springs(rock, &links)
         .iter()
-        .zip(rock)
-        .map(|(c, r)| Sample {
-            h: c.h,
-            climate: r.climate,
-        })
-        .collect::<Vec<_>>();
-    let hydro = flow::history(&samples, WIDTH, seed);
-    current(&mut land, &hydro, rock);
-    habitat(seed, &mut land, rock, &hydro);
+        .map(|path| profile(path, rock, &links))
+        .collect();
+    alluvium(rock, &rivers);
+    let mut land = Land {
+        cells: rock.iter().map(|r| Cell::ground(r.h)).collect(),
+        rivers,
+        wind: geology::wind(seed),
+        frame: Frame {
+            origin: p(0., 0.),
+            north: p(0., 1.),
+        },
+    };
+    carve(&mut land);
+    habitat::grow(seed, &mut land, rock);
     land
 }

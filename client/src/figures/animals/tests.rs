@@ -30,7 +30,7 @@ fn walk_and_trot_have_stationary_contacts_and_clear_the_ground() {
     ] {
         let mut pinned = 0;
         let mut n = 0;
-        for seed in [0, 7, 23] {
+        for &seed in wire::worlds::installed().iter().step_by(13) {
             let mut view = wire::View::default();
             let mut motion = Motion::default();
             let mut before = [Vec3::ZERO; 4];
@@ -91,26 +91,29 @@ fn walk_and_trot_have_stationary_contacts_and_clear_the_ground() {
 #[test]
 fn wrapping_a_heading_does_not_startle_the_animal() {
     let seed = wire::worlds::installed()[0];
-    for hunter in [false,true] {
+    for hunter in [false, true] {
         let mut a = Motion::default();
         let mut b = Motion::default();
         let mut view = wire::View::default();
         for frame in 0..80 {
-            let time = frame as f32/60.;
-            let mut body=animal(seed,0.,14.);
-            body.yaw=PI-0.1+time*0.75;
-            view.goat=body;
-            view.hunter=body;
-            a.update(&view,hunter,time,seed);
-            body.yaw=(body.yaw+PI).rem_euclid(TAU)-PI;
-            view.goat=body;
-            view.hunter=body;
-            b.update(&view,hunter,time,seed);
-            for part in [Part::Head,Part::Body] {
-                let x=a.pose(part).unwrap();
-                let y=b.pose(part).unwrap();
-                let error=(x.rotation*F).distance(y.rotation*F);
-                assert!(error<0.002,"hunter={hunter} changed gaze on frame {frame}, error={error}");
+            let time = frame as f32 / 60.;
+            let mut body = animal(seed, 0., 14.);
+            body.yaw = PI - 0.1 + time * 0.75;
+            view.goat = body;
+            view.hunter = body;
+            a.update(&view, hunter, time, seed);
+            body.yaw = (body.yaw + PI).rem_euclid(TAU) - PI;
+            view.goat = body;
+            view.hunter = body;
+            b.update(&view, hunter, time, seed);
+            for part in [Part::Head, Part::Body] {
+                let x = a.pose(part).unwrap();
+                let y = b.pose(part).unwrap();
+                let error = (x.rotation * F).distance(y.rotation * F);
+                assert!(
+                    error < 0.002,
+                    "hunter={hunter} changed gaze on frame {frame}, error={error}"
+                );
             }
         }
     }
@@ -118,8 +121,9 @@ fn wrapping_a_heading_does_not_startle_the_animal() {
 
 #[test]
 fn fruit_drives_the_muzzle_and_jaw_and_alarm_breaks_contact() {
+    let seed = wire::worlds::id(0);
     let mut view = wire::View {
-        goat: animal(0, 0., 14.),
+        goat: animal(seed, 0., 14.),
         apple: Some(wire::p(0., 14.52)),
         feeding: true,
         ..wire::View::default()
@@ -127,12 +131,12 @@ fn fruit_drives_the_muzzle_and_jaw_and_alarm_breaks_contact() {
     let mut motion = Motion::default();
     let mut opening = 0_f32;
     for frame in 0..60 {
-        motion.update(&view, false, frame as f32 / 60., 0);
+        motion.update(&view, false, frame as f32 / 60., seed);
         let head = motion.pose(Part::Head).unwrap();
         let jaw = motion.pose(Part::Jaw).unwrap();
         let bite = head.transform_point(F * 0.267 - Y * 0.152);
         let q = view.apple.unwrap();
-        let target = at(q, wire::region::height(0, q.x, q.z) + 0.12);
+        let target = at(q, wire::region::height(seed, q.x, q.z) + 0.12);
         assert!(bite.distance(target) < 0.08, "{bite} at {q:?}");
         opening = opening.max(head.rotation.angle_between(jaw.rotation));
     }
@@ -140,7 +144,7 @@ fn fruit_drives_the_muzzle_and_jaw_and_alarm_breaks_contact() {
     let ear = motion.pose(Part::Ear(-1.)).unwrap().rotation;
     view.scared = true;
     for frame in 60..90 {
-        motion.update(&view, false, frame as f32 / 60., 0);
+        motion.update(&view, false, frame as f32 / 60., seed);
     }
     let head = motion.pose(Part::Head).unwrap();
     let jaw = motion.pose(Part::Jaw).unwrap();
@@ -151,22 +155,23 @@ fn fruit_drives_the_muzzle_and_jaw_and_alarm_breaks_contact() {
 
 #[test]
 fn orientation_leads_the_chest_and_respawn_releases_old_footprints() {
+    let seed = wire::worlds::id(wire::worlds::COUNT - 1);
     let mut motion = Motion::default();
     let mut view = wire::View {
-        hunter: animal(7, 0., 14.),
+        hunter: animal(seed, 0., 14.),
         ..wire::View::default()
     };
-    motion.update(&view, true, 0., 7);
+    motion.update(&view, true, 0., seed);
     view.hunter.yaw = 0.82;
-    motion.update(&view, true, 0.033, 7);
+    motion.update(&view, true, 0.033, seed);
     let nose = motion.pose(Part::Head).unwrap().rotation * F;
     let chest = motion.pose(Part::Body).unwrap().rotation * F;
     assert!(nose.x > chest.x + 0.15);
     view.hunter.alive = false;
-    motion.update(&view, true, 0.066, 7);
+    motion.update(&view, true, 0.066, seed);
     assert!(motion.pose(Part::Body).is_none());
-    view.hunter = animal(7, 3., 18.);
-    motion.update(&view, true, 0.1, 7);
+    view.hunter = animal(seed, 3., 18.);
+    motion.update(&view, true, 0.1, seed);
     for i in 0..4 {
         let foot = motion.pose(legs(i, Joint::End)).unwrap();
         assert!((foot.translation.x - 3.).abs() < 0.20);

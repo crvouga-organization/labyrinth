@@ -272,7 +272,7 @@ fn bake() -> Vec<u8> {
     let mut stems = Vec::new();
     let mut count = 0u32;
     directory.extend(count.to_le_bytes());
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let survey = Survey::new(seed);
         let stands = grow(&survey);
         let mut interior = 0;

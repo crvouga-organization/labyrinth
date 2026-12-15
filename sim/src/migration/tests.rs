@@ -26,7 +26,7 @@ fn use_at(game: &mut Expedition, i: usize, target: P) {
 
 #[test]
 fn v9_first_town_keeps_its_work_and_replays_with_the_new_mechanisms() {
-    let mut game = Expedition::new(1563);
+    let mut game = Expedition::new(27);
     let prize = game.map.prize;
     place(&mut game, 0, prize - p(0., 1.1));
     use_at(&mut game, 0, prize);
@@ -55,7 +55,7 @@ fn v9_first_town_keeps_its_work_and_replays_with_the_new_mechanisms() {
 
 #[test]
 fn v9_an_old_position_at_a_new_hinge_keeps_the_passage_closed() {
-    let mut game = Expedition::new(1849);
+    let mut game = Expedition::new(25);
     let leaf = valley::wicket::sites(game.map.seed)[0];
     let at = (leaf.hinge(0) + leaf.tip(0, 0.)) * 0.5;
     place(&mut game, 0, at);
@@ -74,7 +74,7 @@ fn v9_an_old_position_at_a_new_hinge_keeps_the_passage_closed() {
 
 #[test]
 fn v8_keeps_a_disconnected_passenger_on_the_arriving_boat() {
-    let mut game = Expedition::new(118);
+    let mut game = Expedition::new(22);
     for i in 0..MAX {
         game.join(i);
     }
@@ -103,8 +103,8 @@ fn v8_keeps_a_disconnected_passenger_on_the_arriving_boat() {
 
 #[test]
 fn v8_a_stalled_door_remains_supported_until_the_load_leaves() {
-    let sill = valley::gates(118)[0];
-    let mut game = Expedition::fixture_at(118, NIGHT - 1, sill.center, 0.);
+    let sill = valley::gates(22)[0];
+    let mut game = Expedition::fixture_at(22, NIGHT - 1, sill.center, 0.);
     game.join(0);
     game.version = 8;
     advance(&mut game, HZ * 10);
@@ -122,7 +122,7 @@ fn v8_a_stalled_door_remains_supported_until_the_load_leaves() {
 
 #[test]
 fn v8_a_loaded_counterweight_keeps_its_grip_and_continues_to_rise() {
-    let mut game = Expedition::new(173);
+    let mut game = Expedition::new(13);
     let plate = game.map.plate;
     place(&mut game, 0, plate - p(0., 1.25));
     game.bodies.place(WEIGHT, plate, true);
@@ -144,7 +144,7 @@ fn v8_a_loaded_counterweight_keeps_its_grip_and_continues_to_rise() {
 #[test]
 fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
     let rules = Rules::load();
-    let mut legacy_map = layout(241, rules);
+    let mut legacy_map = layout(17, rules);
     // One of the former outer masonry runs. This old solid is present in
     // both the saved layout and the Rapier scene, not just a stale version.
     let old_wall = Block {
@@ -170,8 +170,8 @@ fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
     game.view.run = 6;
     game.crop = 813;
     let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
-    assert_eq!(restored.map.seed, 241);
-    assert_eq!(restored.map.blocks.len(), layout(241, rules).blocks.len());
+    assert_eq!(restored.map.seed, 17);
+    assert_eq!(restored.map.blocks.len(), layout(17, rules).blocks.len());
     assert_eq!(restored.view.run, 6);
     assert_eq!(restored.view.crop, 813);
     assert_eq!(restored.view.clock, game.view.clock);
@@ -197,12 +197,12 @@ fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
 
 #[test]
 fn v7_preserves_the_crew_and_clock_without_awarding_a_second_victory() {
-    let mut game = Expedition::fixture_at_clock(991, NIGHT + HZ);
+    let mut game = Expedition::fixture_at_clock(31, NIGHT + HZ);
     for i in 0..MAX {
         place(
             &mut game,
             i,
-            inlet::site(991).landing + p(i as f32 * 0.7, 0.),
+            inlet::site(31).landing + p(i as f32 * 0.7, 0.),
         );
     }
     game.leave(3);
@@ -214,8 +214,10 @@ fn v7_preserves_the_crew_and_clock_without_awarding_a_second_victory() {
     game.view.won = true;
     game.view.found = true;
     game.view.run = 17;
+    // The old server persisted the draw before looking up slot 31.
+    game.map.seed = 991;
     let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
-    assert_eq!(restored.map.seed, 991);
+    assert_eq!(restored.map.seed, 31);
     assert_eq!(restored.view.tick, game.view.tick);
     assert_eq!(restored.view.clock, NIGHT + HZ);
     assert_eq!(restored.view.run, 17);
@@ -235,7 +237,7 @@ fn v7_preserves_the_crew_and_clock_without_awarding_a_second_victory() {
 
 #[test]
 fn v8_only_moves_a_blocked_body_and_reacquires_its_floor_nearby() {
-    for seed in [1849, 1563] {
+    for seed in [25, 27] {
         let rules = Rules::load();
         let mut map = layout(seed, rules);
         let lot = *terrain::plots(seed).last().unwrap();
@@ -264,8 +266,7 @@ fn v8_only_moves_a_blocked_body_and_reacquires_its_floor_nearby() {
     }
 }
 
-#[test]
-fn v8_stowing_still_requires_contact_and_a_secured_cargo_stays_fixed() {
+fn holding_over_the_cradle() -> Expedition {
     let mut game = Expedition::new(29);
     game.join(0);
     game.join(1);
@@ -290,8 +291,80 @@ fn v8_stowing_still_requires_contact_and_a_secured_cargo_stays_fixed() {
         None,
     ]);
     advance(&mut game, HZ);
-    use_at(&mut game, 0, seat);
+    assert_eq!(game.view.cargo.grip, harbor::Grip::Player(0));
+    game
+}
+
+fn start_stowing(game: &mut Expedition) {
+    let seat = harbor::cradle(game.map.seed, game.view.tick);
+    use_at(game, 0, seat);
     assert_eq!(game.view.cargo.grip, harbor::Grip::Stowing(0));
+}
+
+#[test]
+fn moving_the_harbour_preserves_the_load_in_hands_and_during_lowering() {
+    for stowing in [false, true] {
+        let mut game = holding_over_the_cradle();
+        if stowing {
+            start_stowing(&mut game);
+        }
+        let offset = game.bodies.cargo().pos - game.view.players[0].body.pos;
+        // Keep the entire old Rapier scene, landing and people. Resolve the
+        // saved ID against a different survey, as a replacement pack does.
+        let old = game.map.refuge;
+        game.map.seed = 0;
+        game.version = 11;
+        let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
+        assert!(restored.map.refuge.dist(old) > 20.);
+        let player = restored.view.players[0].body.pos;
+        let item = restored.view.cargo.item.pos;
+        assert!(harbor::aboard(player, harbor::boat(0, restored.view.tick)));
+        assert!((item - player).dist(offset) < 0.01);
+        assert_eq!(restored.view.cargo.grip, game.view.cargo.grip);
+        assert!(!restored.view.won);
+        let mut replay = Expedition::restore(&restored.checkpoint()).unwrap();
+        for run in [&mut restored, &mut replay] {
+            advance(run, HZ);
+            if stowing {
+                assert!(run.view.won);
+                assert_eq!(run.view.cargo.grip, harbor::Grip::Secured);
+            } else {
+                assert_eq!(run.view.cargo.grip, harbor::Grip::Player(0));
+                run.leave(0);
+                assert_eq!(run.view.cargo.grip, harbor::Grip::Free);
+                assert!(run.view.cargo.item.pos.dist(player) < harbor::REACH);
+            }
+        }
+        assert_eq!(restored.hash(), replay.hash());
+    }
+}
+
+#[test]
+fn a_loose_tideglass_on_the_bank_stays_with_the_landing() {
+    let mut game = Expedition::new(29);
+    let q = game.map.refuge + p(0., 1.);
+    game.bodies.recover_cargo(q);
+    game.view.found = true;
+    game.map.seed = 0;
+    game.version = 11;
+    let restored = Expedition::restore(&game.checkpoint()).unwrap();
+    assert!(
+        restored
+            .view
+            .cargo
+            .item
+            .pos
+            .dist(restored.map.refuge + p(0., 1.))
+            < 0.02
+    );
+    assert_eq!(restored.view.cargo.grip, harbor::Grip::Free);
+    assert!(!restored.view.won);
+}
+
+#[test]
+fn v8_stowing_still_requires_contact_and_a_secured_cargo_stays_fixed() {
+    let mut game = holding_over_the_cradle();
+    start_stowing(&mut game);
     game.version = 8;
     let mut lowered = Expedition::restore(&game.checkpoint()).unwrap();
     assert!(!lowered.view.won && lowered.view.players.iter().all(|pl| !pl.trophy));
@@ -305,4 +378,28 @@ fn v8_stowing_still_requires_contact_and_a_secured_cargo_stays_fixed() {
     assert_eq!(secured.view.cargo.grip, harbor::Grip::Secured);
     assert_eq!(secured.view.cargo.item.pos, lowered.view.cargo.item.pos);
     assert!(secured.view.won && !secured.view.players[2].trophy);
+}
+
+#[test]
+fn legacy_draw_uses_the_original_table_once_and_current_saves_never_alias() {
+    let mut game = Expedition::new(0);
+    game.join(0);
+    game.version = 11;
+    game.map.seed = 32;
+    let upgraded = Expedition::restore(&game.checkpoint()).unwrap();
+    assert_eq!(upgraded.map.seed, 0);
+    assert_eq!(
+        Expedition::restore(&upgraded.checkpoint())
+            .unwrap()
+            .map
+            .seed,
+        0
+    );
+    let absent = (0..=worlds::COUNT as u64)
+        .find(|id| worlds::try_slot(*id).is_err())
+        .unwrap();
+    game.map.seed = absent;
+    game.version = VERSION;
+    assert!(Expedition::try_new(absent).is_err());
+    assert!(Expedition::restore(&game.checkpoint()).is_err());
 }

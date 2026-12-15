@@ -1,6 +1,6 @@
 //! Static outcrops. Upload each pair of paints once and share the mesh handles.
+pub use bank::Outcrop;
 use lab_paint::skerries as bank;
-pub use bank::{Kind, Outcrop};
 
 pub fn load() -> Vec<Outcrop> {
     let bytes = wire::content::read(

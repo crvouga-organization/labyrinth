@@ -1,7 +1,7 @@
 //! District walking fields. The workshop traverses the street network once
 //! per destination. At runtime each pedestrian reads the grade-aware direction
 //! at their own feet and decides whether to follow it, yield or stop.
-use crate::{BIRDS, P, p, valley::PAGES};
+use crate::{BIRDS, P, p, worlds};
 
 pub const MARKET: usize = 0;
 pub const WELL: usize = 1;
@@ -15,6 +15,16 @@ pub const GARDEN: usize = 8;
 pub const HOMES: usize = 9;
 pub const HOUSEHOLDS: usize = 12;
 pub const GOALS: usize = HOMES + HOUSEHOLDS;
+
+// Household addresses are an optional suffix after the last direction run.
+// Old pages retain their original routes and resident assignments.
+pub const ROSTER: &[u8; 8] = b"HOMEv001";
+
+pub use crate::terrain::town::Household;
+
+pub fn households(seed: u64) -> Option<&'static [Household]> {
+    crate::terrain::town::history(seed).map(|history| history.households.as_slice())
+}
 
 pub const STEP: f32 = crate::terrain::SPACING;
 pub const STOP: u8 = 8;
@@ -35,7 +45,7 @@ pub const TRAIL_LIMIT: usize = 512;
 /// spans bound the work of sampling a direction in a much larger town.
 pub const SPAN: usize = 128;
 pub const MAGIC: &[u8; 8] = b"MILLd002";
-const BUNDLED: &[u8] = include_bytes!("../../content/current/lanes.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/lanes.pack");
 
 /// Each settlement pays for only its own footprint, including the pier.
 /// Origins are signed half-metres, row zero faces uphill.
@@ -85,6 +95,7 @@ pub struct Streets<'a> {
     trees: &'a [u8],
     offsets: &'a [u8],
     runs: &'a [u8],
+    roster: Option<(&'a [u8], &'a [Household])>,
 }
 
 fn address(bytes: &[u8], i: usize) -> usize {
@@ -92,7 +103,10 @@ fn address(bytes: &[u8], i: usize) -> usize {
 }
 
 pub fn streets(seed: u64) -> Streets<'static> {
-    static CHECKED: std::sync::OnceLock<[Streets<'static>; PAGES]> = std::sync::OnceLock::new();
+    use std::sync::OnceLock;
+    static CHECKED: OnceLock<[&[u8]; worlds::COUNT]> = OnceLock::new();
+    static SITES: [OnceLock<Streets<'static>>; worlds::COUNT] =
+        [const { OnceLock::new() }; worlds::COUNT];
     let pages = CHECKED.get_or_init(|| {
         let data = crate::content::read("lanes", BUNDLED, MAGIC, BUNDLED.len())
             .expect("Load pedestrian survey. Run python3 tools/content.py bake lanes");
@@ -104,16 +118,18 @@ pub fn streets(seed: u64) -> Streets<'static> {
         let pages = std::array::from_fn(|_| {
             let (page, tail) = rest[4..].split_at(address(rest, 0));
             rest = tail;
-            Streets::read(page)
+            page
         });
         assert!(rest.is_empty());
         pages
     });
-    pages[(seed % PAGES as u64) as usize]
+    // Opening one room should load only that town's household ledger.
+    let index = worlds::slot(seed);
+    *SITES[index].get_or_init(|| Streets::read(seed, pages[index]))
 }
 
 impl<'a> Streets<'a> {
-    pub fn read(data: &'a [u8]) -> Self {
+    pub fn read(seed: u64, data: &'a [u8]) -> Self {
         let grid = Grid {
             west: i16::from_le_bytes([data[0], data[1]]),
             north: i16::from_le_bytes([data[2], data[3]]),
@@ -127,6 +143,16 @@ impl<'a> Streets<'a> {
         let (perches, fields) = fields.split_at(4 * BIRDS);
         let (trees, fields) = fields.split_at(grid.cells().div_ceil(8));
         let (offsets, runs) = fields.split_at(4 * grid.spans() * GOALS);
+        let (runs, roster) = if let Some(homes) = households(seed) {
+            let bytes = runs
+                .strip_suffix(ROSTER)
+                .expect("town ledger requires new lanes");
+            let (runs, ids) = bytes.split_at(bytes.len() - HOUSEHOLDS);
+            assert!(ids.iter().all(|&i| homes[i as usize].adults() > 0));
+            (runs, Some((ids, homes)))
+        } else {
+            (runs, None)
+        };
         Self {
             grid,
             trail,
@@ -135,7 +161,12 @@ impl<'a> Streets<'a> {
             trees,
             offsets,
             runs,
+            roster,
         }
+    }
+    pub fn household(&self, id: usize) -> Option<&'a Household> {
+        let (addresses, homes) = self.roster?;
+        Some(&homes[addresses[id] as usize])
     }
     /// The cart track into the fields is used in both directions. It is
     /// surveyed with the gate open. The door can still be shut right now.
@@ -222,7 +253,7 @@ mod tests {
 
     #[test]
     fn every_household_can_reach_the_stall_and_return() {
-        for seed in 0..PAGES as u64 {
+        for &seed in worlds::installed() {
             let bank = streets(seed);
             let site = inlet::site(seed);
             let stall = bank.destination(MARKET);
@@ -230,6 +261,20 @@ mod tests {
             assert!(bank.destination(WELL).dist(town::well_side(seed)) < 0.61);
             assert!(bank.destination(SILL).dist(site.exit) < 0.61);
             assert!(bank.trail(0).dist(bank.destination(SILL)) < 0.01);
+            if let Some((owners, homes)) = bank.roster {
+                for (plot, home) in homes.iter().enumerate() {
+                    let assigned = owners.iter().filter(|&&i| usize::from(i) == plot).count();
+                    assert!(
+                        assigned <= usize::from(home.adults()),
+                        "too many workers at {plot} on {seed}"
+                    );
+                }
+                for (i, &plot) in owners.iter().enumerate() {
+                    let door = town::door(seed, usize::from(plot));
+                    assert!(bank.destination(HOMES + i).dist(door) <= 1.5);
+                    assert!(bank.household(i).unwrap().residents > 0);
+                }
+            }
             for id in HOMES..GOALS {
                 let home = bank.destination(id);
                 assert!((HOMES..id).all(|j| bank.destination(j).dist(home) > 0.59));

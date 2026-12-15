@@ -6,8 +6,12 @@ works. Tree heights attenuate light under neighbouring canopies. Wall heights
 darken the foot of the stone. These shade estimates, runoff and old wheel
 tracks affect the soil palette and the chances of a tuft taking root. Water,
 steep rock, cultivated plots and the labyrinth clear the appropriate plants.
-The fine harbor and gate surveys own their interiors. The coast paint from
-the harbor survey still takes precedence at the join.
+The harbor’s fine survey owns its ground triangles. Plant masks remain
+independent so blades can root in the final earth beside doorways and the
+stream. Regrowth and meadow share `yards.rs` to reserve working space, the
+reach of branches, active garden beds, foundations, crossings and the
+waterwheel. Vacant plots admit wild plants again. The gate survey keeps its
+own planting. Harbor pigment takes precedence at the join.
 
 ## Iterate independently
 
@@ -21,9 +25,10 @@ python3 client/generators/meadow/gallery.py content/current/meadow.pack .local/m
 ```
 
 Open `.local/review/meadow.html` locally. Compare every physical page at
-the same scale. Switch between soil, shade, wear and surviving tufts. Page
-numbers are the expedition seed modulo the number of physical pages. The
-gallery shows the underlying observations and excludes the harbor's
+the same scale. Switch between soil, shade, wear and surviving tufts. Rows
+match exact expedition seeds across catalogs. A missing world is labelled
+in place. For older `MILLm001` packs only, slot numbers identify the original
+worlds. The gallery shows the underlying observations and excludes the harbor's
 higher-resolution pigment overlay. Counted sites include gravel. The darkest
 ocean tiles do not carry a ground block. The compiler reports the least,
 median and most populated pages. Check the worst beside an ordinary one.
@@ -59,18 +64,24 @@ and wind visible in motion with the live mix. Visual approval is human.
 
 ## Budgets and ownership
 
-One 32 m tile stores 17 × 17 shared-edge RGB samples, with four bits each
-for exposure to wear and shade. A 16-bit record per cell selects a stamp
-and its surviving roots. Empty cells identify terrain owned by another
-survey, submerged ground, paving or rock. The format constants and validation
-are in `client/src/wild/atlas.rs`. The loader validates the stamp library and
+Each `MILLm002` world stores a lossless palette of RGB samples, with
+four bits each for wear and shade. The compiler assigns indices on first
+use in survey order. A 32 m tile references 17 × 17 samples at two bytes
+each. A 16-bit record per cell selects a stamp and its surviving roots.
+Each block takes 1,090 bytes, down from 1,668, plus the shared palette.
+No expansion runs on load. Empty cells may identify submerged ground, paving,
+rock or other surveys. Never infer coarse ground ownership from the presence
+of roots. The format constants and validation
+are in `client/geometry/src/meadow.rs`. The compiler checks every pigment
+reference. The loader validates the stamp library, world identities and
 tile directory once. Only visible distance bands expand the selected tufts
 into meshes and place roots against the authority surface. A separated pair
 of starting clumps and their first two blades survive into middle
 distance. Wind remains live in world space.
 
 Keep the ordinary bank under 24 MB and the worst possible bank below
-30 MB. The compiler checks the hard size limit. A high-detail tile carries
+30 MB. The compiler checks the complete bank including palettes and stops
+if any world needs more than 65,536 distinct samples. A high-detail tile carries
 at most 15,000 grass triangles, including flowers and gravel.
 
 Run the extended survey independently of the routine build.
@@ -80,7 +91,8 @@ cargo test --release --locked -p client wild:: -- --ignored --test-threads=1 --n
 ```
 
 This checks visible cell coverage on every page and clearance of surviving
-roots from water, the fine surveys and the ancient works. It drives a cold
+roots from water, the fine surveys and the moving machinery. Moss and
+grasses can return to abandoned courts. The same check drives a cold
 start, crossing, reversal and a woodland detour through the Bevy asset queue.
 Each publishing cycle permits 2 MiB of mesh payload and 160 entity changes.
 The test completes worker jobs before each publication, so the number of

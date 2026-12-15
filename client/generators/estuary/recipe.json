@@ -1,0 +1,12 @@
+{
+  "name": "estuary", "package": "lab-paint", "example": "estuary",
+  "version": 3, "format": "MILLE003", "limit": 48000000,
+  "requires": ["worlds", "inlet", "town", "basin", "haven", "tracks", "millrace"],
+  "inputs": [
+    "client/geometry/Cargo.toml", "client/geometry/src/lib.rs", "client/geometry/src/estuary.rs", "client/geometry/examples/estuary.rs",
+    "client/generators/estuary/*.rs", "client/generators/houses/survey.rs", "client/geometry/src/house.rs", "client/generators/meadow/littoral.rs", "wire/src/lib.rs", "wire/src/worlds.rs",
+    "wire/src/worlds/*.rs", "wire/src/terrain.rs", "wire/src/terrain/*.rs",
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs", "wire/src/harbor.rs", "wire/src/basin.rs",
+    "wire/src/region.rs", "wire/src/tracks.rs", "wire/src/port.rs", "wire/src/port/current.rs"
+  ]
+}

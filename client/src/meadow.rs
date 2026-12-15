@@ -5,7 +5,7 @@ use super::wild;
 use bevy::prelude::Vec3;
 use std::f32::consts::TAU;
 use wire::terrain::{BANK, NORTH, SPACING};
-use wire::{Layout, MILL_RACE, meadow_height, p, path_x, stream};
+use wire::{Layout, meadow_height, p, path_x, stream};
 
 const SOUTH: f32 = wire::region::WALL_START;
 const COLUMNS: usize = (2. * BANK / SPACING) as usize;
@@ -23,7 +23,7 @@ pub(super) fn build(m: &Layout) -> Paint {
         let span = if i < 3900 { d.between(4.3, 9.) } else { BANK };
         let x = d.between(-span, span);
         let z = d.between(SOUTH, NORTH);
-        let q = ground(v(x, 0., z));
+        let q = ground(m.seed, v(x, 0., z));
         let edge = worn(x, z);
         if !open(m, q) || edge < d.between(0.84, 1.47) || x.abs() < 0.37 {
             continue;
@@ -44,22 +44,22 @@ pub(super) fn build(m: &Layout) -> Paint {
             * x.abs().clamp(0.55, 1.)
             * d.between(0.76, 1.18);
         let width = 0.23 + 0.31 * ((x.abs() - 4.) / 5.).clamp(0., 1.);
-        sheaf(&mut b, &mut d, q, h, width, crest, wet);
+        sheaf(m.seed, &mut b, &mut d, q, (h, width), crest, wet);
     }
     plantain(&mut b, m);
     oat_grass(&mut b, m);
     flowers(&mut b, m);
-    b.wind_from(index);
+    b.wind_from(m.seed, index);
     b
 }
 
 fn open(m: &Layout, q: Vec3) -> bool {
     let point = p(q.x, q.z);
-    !MILL_RACE.contains(point, 0.45) && !m.blocks.iter().any(|a| a.contains(point, 0.24))
+    !m.blocks.iter().any(|a| a.contains(point, 0.24))
 }
 
-fn ground(q: Vec3) -> Vec3 {
-    v(q.x, meadow_height(q.x, q.z), q.z)
+fn ground(seed: u64, q: Vec3) -> Vec3 {
+    v(q.x, meadow_height(seed, q.x, q.z), q.z)
 }
 
 // Two worn tracks part around small outcrops. The clear centre fits a walker.
@@ -135,7 +135,11 @@ fn field(seed: u64, x: f32, z: f32) -> u32 {
     let turf = dye(c, green, (edge - 0.91 + 0.28 * (crest - 0.5)) * 1.76);
     let amount = shelter(x, z);
     if amount < 1. {
-        dye(wild::pigment(seed, x, z, meadow_height(x, z)), turf, amount)
+        dye(
+            wild::pigment(seed, x, z, meadow_height(seed, x, z)),
+            turf,
+            amount,
+        )
     } else {
         turf
     }
@@ -150,7 +154,7 @@ fn turf(b: &mut Paint, seed: u64) -> Vec<u32> {
                 let x = i as f32 * SPACING - BANK;
                 let color = field(seed, x, z);
                 colors.push(color);
-                (ground(v(x, 0., z)), color)
+                (ground(seed, v(x, 0., z)), color)
             })
             .collect::<Vec<_>>()
     };
@@ -172,7 +176,15 @@ fn turf(b: &mut Paint, seed: u64) -> Vec<u32> {
 
 // The crowns of the stalks all lean in one wind. Different heights catch
 // different hues, giving a pale lip to the downwind edge of a swathe.
-fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32, wet: f32) {
+fn sheaf(
+    seed: u64,
+    b: &mut Paint,
+    d: &mut Dice,
+    q: Vec3,
+    (h, w): (f32, f32),
+    crest: f32,
+    wet: f32,
+) {
     let lean = X * (0.09 + 0.62 * crest) + Z * (0.18 * (q.z + q.x * 0.27).cos());
     let end = ((q.z + 5.) * 0.08).clamp(0., 1.);
     let grass = wild::blade(wet);
@@ -191,13 +203,13 @@ fn sheaf(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32, w: f32, crest: f32, wet: 
         if !(SOUTH..NORTH).contains(&foot.z) || foot.x.abs() > BANK {
             continue;
         }
-        let start = ground(foot);
+        let start = ground(seed, foot);
         let wind = lean + 0.54 * u;
         let length = h * d.between(0.61, 1.21);
         let across = (X + Z * u.z * 1.23) * width;
         let top = start + (Y + wind) * length;
-        let left = ground(start - across) - Y * 0.006;
-        let right = ground(start + across) - Y * 0.006;
+        let left = ground(seed, start - across) - Y * 0.006;
+        let right = ground(seed, start + across) - Y * 0.006;
         let color = tint(tip, d.between(0.86, 1.12));
         let first = b.len();
         if i == 0 || (i == 4 && w < 0.5) {
@@ -227,7 +239,7 @@ fn plantain(b: &mut Paint, m: &Layout) {
         let z = d.between(SOUTH + 0.3, NORTH - 0.3);
         let side = if i % 2 == 0 { 1. } else { -1. };
         let x = path_x(z) + side * d.between(0.92, 1.67);
-        let foot = ground(v(x, 0., z));
+        let foot = ground(m.seed, v(x, 0., z));
         if worn(x, z) < 0.84 || !open(m, foot) {
             continue;
         }
@@ -237,9 +249,9 @@ fn plantain(b: &mut Paint, m: &Layout) {
             let a = z + j as f32 * 2.4;
             let reach = size * d.between(0.51, 1.22);
             let u = v(a.cos(), 0., a.sin()) * reach;
-            let middle = ground(foot + u * 0.63) + Y * reach * 0.51;
+            let middle = ground(m.seed, foot + u * 0.63) + Y * reach * 0.51;
             let w = u.cross(Y) * 0.24;
-            let tip = ground(foot + u) + Y * reach * d.between(0.29, 0.8);
+            let tip = ground(m.seed, foot + u) + Y * reach * d.between(0.29, 0.8);
             b.face(
                 &[foot - Y * 0.008, middle - w, tip, middle + w],
                 &[0x374727, color, tint(color, 1.36), tint(color, 1.14)],
@@ -273,7 +285,7 @@ fn flowers(b: &mut Paint, m: &Layout) {
                 continue;
             }
             let length = d.between(0.57, 0.97);
-            let q = ground(q);
+            let q = ground(m.seed, q);
             let head = q + length * (Y + X * d.between(0.13, 0.46));
             let w = X * 0.012;
             let middle = q.lerp(head, 0.5) - w * 5.;
@@ -337,12 +349,6 @@ fn flowers(b: &mut Paint, m: &Layout) {
     }
 }
 
-// The hamlet's outer plots are in village-local coordinates.
-pub(super) fn surface(x: f32, z: f32) -> u32 {
-    let c = dye(0x3d6842, 0x90a045, comb(x * 0.27, z * 0.17));
-    dye(c, 0x587c7b, (wire::terrain::town_height(x, z) - 3.) * 0.10)
-}
-
 // Fieldstone and scuffed dirt mark the hollow. Re-sample the footprint,
 // including each shard of exposed rock, where it crosses a steep facet.
 fn scuffs(b: &mut Paint, seed: u64, colors: &[u32]) {
@@ -356,8 +362,8 @@ fn scuffs(b: &mut Paint, seed: u64, colors: &[u32]) {
         let u = (Z + X * d.between(-0.72, 1.12)) * d.between(0.012, 0.093);
         let w = u.cross(Y) * d.between(0.06, 0.43);
         let offset = Y * d.between(0.002, 0.004);
-        let chip =
-            [pt - u, pt - w, pt + u * 0.69, pt + w * 0.42 - u * 0.46].map(|a| ground(a) + offset);
+        let chip = [pt - u, pt - w, pt + u * 0.69, pt + w * 0.42 - u * 0.46]
+            .map(|a| ground(seed, a) + offset);
         b.face(&chip, &[col, c, col, tint(c, 0.91)], Y);
     }
 }
@@ -384,8 +390,8 @@ fn pigment(colors: &[u32], q: Vec3) -> u32 {
 }
 
 // Darken the narrow crease where soil meets a stone or exposed root.
-fn crease(b: &mut Paint, colors: &[u32], inner: [Vec3; 2], outer: [Vec3; 2], lift: f32) {
-    let patch = [inner[0], inner[1], outer[1], outer[0]].map(|q| ground(q) + Y * lift);
+fn crease(seed: u64, b: &mut Paint, colors: &[u32], inner: [Vec3; 2], outer: [Vec3; 2], lift: f32) {
+    let patch = [inner[0], inner[1], outer[1], outer[0]].map(|q| ground(seed, q) + Y * lift);
     let [a, e, f, g] = patch.map(|q| pigment(colors, q));
     b.face(&patch, &[tint(a, 0.54), tint(e, 0.54), f, g], Y);
 }
@@ -425,15 +431,22 @@ fn scree(b: &mut Paint, seed: u64, colors: &[u32]) {
                 let a = twist + n as f32 * TAU / 6.;
                 v(a.sin(), 0., a.cos() * 0.65) * size * d.between(0.81, 1.14)
             });
-            let crown = rim.map(|u| ground(q + u * 0.69) + Y * rise * (size + u.x * 0.39));
+            let crown = rim.map(|u| ground(seed, q + u * 0.69) + Y * rise * (size + u.x * 0.39));
             for n in 0..6 {
                 let k = (n + 1) % 6;
                 if size > 0.086 && j < 2 {
                     let ring = |s| [n, k].map(|i| q + rim[i] * s);
-                    crease(b, colors, ring(0.85), ring(1.31), 0.0035 + size * 0.006);
+                    crease(
+                        seed,
+                        b,
+                        colors,
+                        ring(0.85),
+                        ring(1.31),
+                        0.0035 + size * 0.006,
+                    );
                 }
-                let a = ground(q + rim[n]) - Y * 0.008;
-                let e = ground(q + rim[k]) - Y * 0.008;
+                let a = ground(seed, q + rim[n]) - Y * 0.008;
+                let e = ground(seed, q + rim[k]) - Y * 0.008;
                 let shade = tint(c, 0.38);
                 b.face(&[a, e, crown[k], crown[n]], &[shade, shade, c, c], rim[n]);
             }
@@ -451,11 +464,11 @@ fn scree(b: &mut Paint, seed: u64, colors: &[u32]) {
     ] {
         let start = v(path_x(z) + side * 2., 0., z);
         let direction = v(-side * reach, 0., -0.82);
-        let fork = root(b, colors, start, direction, 0.079);
-        root(b, colors, fork, direction * 0.46 + Z * 0.65, 0.044);
+        let fork = root(seed, b, colors, start, direction, 0.079);
+        root(seed, b, colors, fork, direction * 0.46 + Z * 0.65, 0.044);
     }
 }
-fn root(b: &mut Paint, colors: &[u32], q: Vec3, direction: Vec3, r: f32) -> Vec3 {
+fn root(seed: u64, b: &mut Paint, colors: &[u32], q: Vec3, direction: Vec3, r: f32) -> Vec3 {
     let path = |t: f32| {
         let wave = 0.12 * ((t * 7.8 + q.z).sin() - q.z.sin()) + 0.025 * (t * 18.).sin();
         q + direction * t + Z * wave
@@ -467,9 +480,9 @@ fn root(b: &mut Paint, colors: &[u32], q: Vec3, direction: Vec3, r: f32) -> Vec3
         let radius = r * (1. - t * 0.94) * (1. + 0.18 * (t * 13. + q.z).cos());
         let side = Z * radius;
         [
-            ground(pt - side) - Y * 0.008,
-            ground(pt) + Y * radius,
-            ground(pt + side) - Y * 0.008,
+            ground(seed, pt - side) - Y * 0.008,
+            ground(seed, pt) + Y * radius,
+            ground(seed, pt + side) - Y * 0.008,
             pt - side * 2.05,
             pt + side * 2.05,
         ]
@@ -480,7 +493,7 @@ fn root(b: &mut Paint, colors: &[u32], q: Vec3, direction: Vec3, r: f32) -> Vec3
         for n in 0..2 {
             let j = n * 2;
             let inner = [prev[j].lerp(prev[1], 0.45), next[j].lerp(next[1], 0.45)];
-            crease(b, colors, inner, [prev[n + 3], next[n + 3]], 0.003);
+            crease(seed, b, colors, inner, [prev[n + 3], next[n + 3]], 0.003);
             let colors = [0x523d35, 0x927250, 0x463831];
             b.face(
                 &[prev[n], prev[n + 1], next[n + 1], next[n]],
@@ -505,7 +518,7 @@ fn oat_grass(b: &mut Paint, m: &Layout) {
             if !open(m, foot) || edge < 1.12 || foot.z < SOUTH || foot.x.abs() < 0.6 {
                 continue;
             }
-            let foot = ground(foot);
+            let foot = ground(m.seed, foot);
             let height = d.between(0.50, 0.88) * (edge - 0.34).min(1.);
             let stem = foot + (Y + X * d.between(0.15, 0.47)) * height;
             let arc = stem + (Y * 0.14 + X * d.between(0.11, 0.22)) * height;
@@ -531,7 +544,7 @@ fn oat_grass(b: &mut Paint, m: &Layout) {
 #[test]
 fn fine_meadow_edge_follows_the_coarse_field_between_vertices() {
     let step = wire::region::STEP;
-    for seed in [7, 118, 241, 42] {
+    for &seed in wire::worlds::installed().iter().step_by(9) {
         let sample = |x, z| wild::pigment(seed, x, z, wire::region::sample(seed, x, z));
         for i in 0..COLUMNS {
             let x = i as f32 * SPACING - BANK;
@@ -558,7 +571,8 @@ fn fine_meadow_edge_follows_the_coarse_field_between_vertices() {
 fn turf_matches_the_collision_diagonal() {
     use bevy::prelude::Mesh;
     let mut b = Paint::default();
-    turf(&mut b, 7);
+    let seed = wire::worlds::id(0);
+    turf(&mut b, seed);
     let mesh = b.mesh();
     let vertices = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)
@@ -568,7 +582,7 @@ fn turf_matches_the_collision_diagonal() {
     assert_eq!(vertices.len(), 112 * 92 * 6);
     for triangle in vertices.as_chunks::<3>().0 {
         let center = triangle.iter().map(|p| Vec3::from_array(*p)).sum::<Vec3>() / 3.;
-        let delta = meadow_height(center.x, -center.z) - center.y;
+        let delta = meadow_height(seed, center.x, -center.z) - center.y;
         assert!(delta.abs() < 1e-4, "turf offset {delta} at {center:?}");
     }
 }
@@ -576,7 +590,7 @@ fn turf_matches_the_collision_diagonal() {
 #[test]
 fn meadow_stays_within_budget() {
     use bevy::prelude::Mesh;
-    for seed in [7, 42, 93] {
+    for &seed in wire::worlds::installed().iter().step_by(9) {
         let mesh = build(&Layout {
             seed,
             ..Default::default()

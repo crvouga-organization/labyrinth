@@ -147,26 +147,41 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
     let mut v = View::default();
     let map = Layout::default();
     let site = wire::inlet::site(map.seed);
+    let road = wire::tracks::road(map.seed);
+    let habitat = wire::haven::site(map.seed);
     v.players[0].body.pos = site.market - p(2., 0.);
     mix.update(&map, &v, 0, 0.);
     let sheltered = mix.synth.wind.target.0;
     v.clock = DUSK;
     mix.update(&map, &v, 0, 0.);
     assert!(mix.synth.bell.pan.target.1 > 1.);
+    let edge = p(wire::inlet::HALF.x + 20., 0.);
     for pos in [
-        site.market + p(65., 0.),
-        site.exit + p(0., 35.),
+        site.origin + edge,
+        site.origin - edge,
+        road[road.len() / 2],
+        habitat.plain,
+        habitat.forest,
         harbor::boat(map.seed, 0) - p(0., 20.),
     ] {
         v.players[0].body.pos = pos;
         v.clock = 0;
         mix.update(&map, &v, 0, 0.);
-        assert!(mix.synth.wind.target.0 > 2. * sheltered);
+        // The road can pass through a wood. Its trees shelter an ear
+        // without bringing the port's wheel or market bell any closer.
+        let wind = mix.synth.wind.target.0;
+        assert!(wind > sheltered, "still air outside town at {pos:?}");
+        let cover = habitat.forest(pos);
+        if cover == 0. {
+            assert!(wind > 2. * sheltered, "missing open wind at {pos:?}");
+        } else if cover > 0.9 {
+            assert!(wind < 2. * sheltered, "missing canopy shelter at {pos:?}");
+        }
         assert_eq!(mix.synth.bell.pan.target.1, 0.);
         assert_eq!(mix.synth.water.target.0, 0.);
     }
     let portal = valley::gates(map.seed)[0];
-    v.players[0].body.pos = portal.center + portal.outward * 5.;
+    v.players[0].body.pos = portal.along(3.);
     mix.update(&map, &v, 0, 0.);
     assert!(mix.synth.wind.target.0 < sheltered);
     assert_eq!(mix.synth.bell.pan.target.1, 0.);
@@ -321,15 +336,19 @@ fn shoe_material_tracks_the_survey_across_all_layouts() {
             assert!(here(w.center) == Surface::Stone);
         }
         for gate in valley::gates(seed) {
-            assert!(here(gate.center) == Surface::Stone);
+            for m in [-2.9, 0., 2.9] {
+                assert!(here(gate.along(m)) == Surface::Stone, "{seed} sill at {m}");
+            }
         }
         assert!(here(wire::haven::site(seed).farm) == Surface::Earth);
         let road = wire::tracks::road(seed);
         let mut verges = 0;
-        for &q in &road[road.len() / 4..road.len() * 3 / 4] {
+        for span in road[road.len() / 4..road.len() * 3 / 4].windows(3) {
+            let q = span[1];
+            let tangent = (span[2] - span[0]).unit();
             assert!(here(q) == Surface::Earth, "{seed} road at {q:?}");
-            for dx in [-4., 4.] {
-                let verge = q + p(dx, 0.);
+            for side in [-4., 4.] {
+                let verge = q + p(tangent.z, -tangent.x) * side;
                 if wire::tracks::distance(seed, verge) > 3.
                     && !wire::haven::site(seed).field(verge)
                     && !valley::works(seed, verge)

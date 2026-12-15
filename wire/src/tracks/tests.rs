@@ -3,14 +3,11 @@ use crate::{inlet, valley};
 
 #[test]
 fn all_pages_meet_their_own_handoff_and_approach() {
-    for seed in 0..PAGES as u64 {
+    for &seed in crate::worlds::installed() {
         let path = road(seed);
         assert_eq!(path.first(), Some(&inlet::site(seed).exit));
-        assert_eq!(
-            path.last(),
-            Some(&(valley::gates(seed)[0].center - p(0., 3.)))
-        );
-        assert_eq!(path, road(seed + PAGES as u64));
+        assert_eq!(path.last(), Some(&(valley::gates(seed)[0].along(-3.))));
+        assert!(path.iter().all(|q| q.x.is_finite() && q.z.is_finite()));
         assert_eq!(x(seed, f32::NEG_INFINITY), path[0].x);
         assert_eq!(x(seed, f32::INFINITY), path.last().unwrap().x);
         for pair in path.windows(2) {
@@ -27,7 +24,7 @@ fn all_pages_meet_their_own_handoff_and_approach() {
 
 #[test]
 fn local_lists_match_an_exhaustive_search_at_cell_seams_and_verges() {
-    for seed in 0..PAGES as u64 {
+    for &seed in crate::worlds::installed() {
         let survey = page(seed);
         let check = |q: P| {
             let mut best = REACH;
@@ -79,7 +76,7 @@ fn warm_tile_queries() {
     for (label, query) in [("distance", distance as fn(u64, P) -> f32), ("wear", wear)] {
         let mut times = Vec::new();
         for k in 0..17 {
-            for seed in 0..PAGES as u64 {
+            for &seed in crate::worlds::installed() {
                 let path = road(seed);
                 let centre = path[path.len() * (k + 1) / 18];
                 let start = Instant::now();

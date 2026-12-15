@@ -7,13 +7,15 @@ use crate::{
 };
 use std::sync::OnceLock;
 
-pub const X: std::ops::Range<i32> = -14..14;
-pub const Z: std::ops::Range<i32> = -14..5;
+pub const X: std::ops::Range<i32> =
+    (crate::basin::WEST / region::SIZE) as i32..(crate::basin::EAST / region::SIZE) as i32;
+pub const Z: std::ops::Range<i32> =
+    (crate::basin::SOUTH / region::SIZE) as i32..(crate::basin::NORTH / region::SIZE) as i32;
 const WIDTH: usize = (X.end - X.start) as usize;
 const CELLS: usize = WIDTH * (Z.end - Z.start) as usize;
 const DIRECTORY: usize = 4 * (CELLS * PAGES + 1);
 const RECORD: usize = 12;
-static BUNDLED: &[u8] = include_bytes!("../../content/current/grove.pack");
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/grove.pack");
 
 /// Each sector runs counterclockwise in survey x,z, starting at +X.
 /// The same axes are used to sample shelter and grow the supporting limb.
@@ -146,7 +148,7 @@ impl Crown {
     }
 
     pub fn page(seed: u64) -> u64 {
-        (Self::identity(seed) >> 8) / CELLS as u64
+        crate::worlds::id((Self::identity(seed) >> 8) as usize / CELLS)
     }
 }
 
@@ -192,10 +194,10 @@ fn rows(seed: u64, cell: Tile) -> Option<(usize, &'static [u8])> {
     if !X.contains(&cell.0) || !Z.contains(&cell.1) {
         return None;
     }
-    let page = seed % PAGES as u64;
+    let page = crate::worlds::slot(seed);
     let tile = (cell.1 - Z.start) as usize * WIDTH + (cell.0 - X.start) as usize;
     let (directory, stems) = inventory().split_at(DIRECTORY);
-    let index = page as usize * CELLS + tile;
+    let index = page * CELLS + tile;
     let i = 4 * index;
     let offset =
         |k: usize| u32::from_le_bytes(directory[k..k + 4].try_into().unwrap()) as usize * RECORD;
@@ -234,6 +236,6 @@ fn growth_record_round_trip_at_a_tile_seam() {
     assert_eq!(region::key(tree.pos), cell);
     assert_eq!(tree.height, 8.52);
     assert_eq!(Crown::from_seed(tree.seed), crown);
-    assert_eq!(Crown::page(tree.seed), 31);
+    assert_eq!(Crown::page(tree.seed), crate::worlds::id(31));
     assert_eq!(Crown::identity(tree.seed), 31 * CELLS as u64 * 256 + 28);
 }

@@ -17,10 +17,7 @@ pub mod worlds;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, meadow_height, path_x};
-pub const VERSION: u32 = 11;
-/// Network quantization datum retained across old port relocations.
-/// Has no influence on placement or movement.
-const POSE_DATUM: f32 = -334.;
+pub const VERSION: u32 = 12;
 pub const RESIDENTS: usize = lanes::HOUSEHOLDS;
 pub const BIRDS: usize = 7;
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
@@ -114,14 +111,25 @@ pub fn forward(yaw: f32) -> P {
 }
 /// Elevation of the old impoundment relative to the island survey, metres.
 /// The sill, both banks, the gate drive and the cistern share this datum.
-pub const WORKS_BED: f32 = 26.;
+/// Read the compiled undisturbed threshold vertex. Keeping this independent
+/// of the town and finished basin prevents a circular height dependency.
+pub fn works_bed(seed: u64) -> f32 {
+    static HEIGHTS: std::sync::OnceLock<[f32; worlds::COUNT]> = std::sync::OnceLock::new();
+    let heights = HEIGHTS.get_or_init(|| {
+        std::array::from_fn(|i| {
+            inlet::height(worlds::id(i), p(0., region::WALL_START))
+                .expect("missing entrance survey")
+        })
+    });
+    heights[worlds::slot(seed)]
+}
 pub const RAMP_START: f32 = 10.;
 pub const RAMP_END: f32 = 24.;
-pub fn height(z: f32) -> f32 {
+pub fn height(seed: u64, z: f32) -> f32 {
     if z < region::WALL_START {
         return 0.;
     }
-    WORKS_BED + (z.clamp(RAMP_START, RAMP_END) - RAMP_START) * 0.2
+    works_bed(seed) + (z.clamp(RAMP_START, RAMP_END) - RAMP_START) * 0.2
 }
 pub fn stream(seed: u64, tag: u64) -> u64 {
     let mut x = seed ^ tag.wrapping_mul(0x9e3779b97f4a7c15);
@@ -285,6 +293,7 @@ impl Input {
 pub struct Hello {
     pub version: u32,
     pub token: u128,
+    pub survey: worlds::Signature,
 }
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
@@ -292,7 +301,7 @@ pub enum Reply {
         slot: u8,
         token: u128,
         map: Layout,
-        #[serde(with = "snapshot")]
+        #[serde(with = "snapshot::Frame")]
         view: View,
     },
     Denied(String),
@@ -303,37 +312,11 @@ pub struct Update {
     pub birds: [Bird; BIRDS],
     #[serde(with = "townsfolk")]
     pub residents: [Resident; RESIDENTS],
-    #[serde(with = "snapshot")]
+    #[serde(with = "snapshot::Frame")]
     pub view: View,
     pub map: Option<Layout>,
 }
 
-// Checkpoints own the Rapier door poses. Network peers need just the
-// resulting clearances. Keep the old fixed-width checkpoint prefix readable.
-mod snapshot {
-    use super::*;
-    use serde::{Deserializer, Serializer};
-    pub fn serialize<S: Serializer>(v: &View, s: S) -> std::result::Result<S::Ok, S::Error> {
-        (v, v.won, v.doors, v.crop, v.cargo, v.wickets, v.lock).serialize(s)
-    }
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<View, D::Error> {
-        let (mut v, won, doors, crop, cargo, wickets, lock) = <(
-            View,
-            bool,
-            valley::Lifts,
-            u16,
-            harbor::Cargo,
-            valley::wicket::Angles,
-            valley::lock::State,
-        )>::deserialize(d)?;
-        v.cargo = cargo;
-        v.won = won;
-        v.doors = doors;
-        v.wickets = wickets;
-        v.lock = lock;
-        v.crop = crop;
-        Ok(v)
-    }
-}
+mod snapshot;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
