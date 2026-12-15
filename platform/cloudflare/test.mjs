@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration } from "./configure.mjs";
-import { attachDomain } from "./domain.mjs";
+import { ensureWorker } from "./domain.mjs";
 import { hello, input, tick } from "./probe.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -19,6 +19,9 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   const actual = configuration(env);
   assert.equal(actual.vars.LABYRINTH_ROOM, env.LABYRINTH_ROOM);
   assert.equal(actual.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
+  assert.equal(actual.name, "labyrinth");
+  assert.equal(actual.containers.length, 1);
+  assert.equal(actual.containers[0].name, "labyrinth-rooms-room");
   assert.equal(actual.containers[0].scheduling_policy, "durable_object");
   assert.equal(actual.preview_urls, false);
   assert.equal(actual.workers_dev, true);
@@ -32,50 +35,46 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
 });
 
-test("attach only the production hostname once and never replace DNS or other domains", async () => {
+test("rename by ID preserves the domain, SQLite namespace and Container without another Worker", async () => {
   const hostname = "labyrinth.chrisvouga.dev";
   const account = "0".repeat(32);
   const env = { LABYRINTH_CUSTOM_DOMAIN: hostname, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" };
-  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/`;
-  const record = { hostname, service: "labyrinth-rooms", enabled: true, previews_enabled: false };
-  const records = [];
-  const calls = [];
+  const base = "https://api.cloudflare.com/client/v4/accounts/" + account + "/";
+  const id = "1".repeat(32);
+  const room = "2".repeat(32);
+  let service = "other";
+  let taken = true;
+  let writes = 0;
   const request = async (url, options) => {
-    calls.push(options.method);
+    assert.ok(url.startsWith(base));
     assert.equal(options.redirect, "error");
     assert.equal(options.headers.Authorization, "Bearer fixture");
-    if (options.method === "GET") {
-      assert.equal(url, base + "domains?hostname=" + hostname);
-    } else {
-      assert.equal(url, base + "scripts/labyrinth-rooms/domains/records");
-      assert.deepEqual(JSON.parse(options.body), {
-        origins: [{ hostname, enabled: true, previews_enabled: false }],
-        override_scope: false, override_existing_origin: false, override_existing_dns_record: false,
-      });
-      records.push(record);
+    const ok = result => Response.json({ success: true, result });
+    const path = url.slice(base.length);
+    if (options.method !== "GET") {
+      assert.equal(path, "workers/workers/" + id);
+      assert.equal(options.method, "PATCH");
+      assert.deepEqual(JSON.parse(options.body), { name: "labyrinth" });
+      service = "labyrinth";
+      writes++;
+      return ok({ id, name: service });
     }
-    return Response.json({ success: true, result: records });
+    if (path === "workers/domains?hostname=" + hostname) return ok([{ id: "domain", hostname, service }]);
+    if (path === "workers/workers/" + service) return ok({ id, name: service });
+    if (path === "workers/workers/labyrinth") return taken ? ok({ id: "other" }) : new Response(null, { status: 404 });
+    if (path === "workers/durable_objects/namespaces?per_page=1000") return ok([{ id: room, class: "Room", script: service }]);
+    assert.equal(path, "containers/applications/" + room);
+    return ok({ id: room, name: "labyrinth-rooms-room", durable_objects: { namespace_id: room },
+      scheduling_policy: "durable_object" });
   };
-  for (const change of [
-    { LABYRINTH_CUSTOM_DOMAIN: undefined }, { LABYRINTH_CUSTOM_DOMAIN: "*.chrisvouga.dev" },
-    { LABYRINTH_WORKER_NAME: "another" }, { CLOUDFLARE_API_TOKEN: "" },
-  ]) {
-    await assert.rejects(attachDomain({ ...env, ...change }, request));
-  }
-  assert.deepEqual(calls, []);
-  await attachDomain(env, request);
-  await attachDomain(env, request);
-  records[0] = { ...record, service: "another" };
-  await assert.rejects(attachDomain(env, request), /Conflicting/);
-  assert.deepEqual(calls, ["GET", "PUT", "GET", "GET"]);
-  records.length = 0;
-  const conflict = (url, options) => {
-    if (options.method === "GET") return request(url, options);
-    return Response.json({ success: false, errors: [{ code: 1001, message: "private" }] }, { status: 409 });
-  };
-  await assert.rejects(attachDomain(env, conflict), {
-    message: "Cloudflare domain request failed (HTTP 409, code 1001)",
-  });
+  await assert.rejects(ensureWorker(env, request), /Unexpected Worker/);
+  service = "labyrinth-rooms";
+  await assert.rejects(ensureWorker(env, request), /already in use/);
+  assert.equal(writes, 0);
+  taken = false;
+  await ensureWorker(env, request);
+  await ensureWorker(env, request);
+  assert.equal(writes, 1);
 });
 
 async function locally(t, server = "", allowed = "mill") {
