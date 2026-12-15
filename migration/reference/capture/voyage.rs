@@ -1,7 +1,11 @@
 //! Witness the merged game's route with public inputs and real checkpoint round trips.
 use super::*;
 use scenario::Walk;
-use std::{collections::BTreeMap, fs::File, io::{BufRead, BufReader, BufWriter, Write}};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{BufRead, BufReader, BufWriter, Write},
+};
 use wire::{DAY, View, flagship, harbor, valley};
 
 struct Log<'a> {
@@ -19,7 +23,12 @@ fn state(game: &Expedition) -> Value {
     data["lock"] = json!(view.lock);
     data["found"] = json!(view.found);
     data["trophy"] = json!(view.players[0].trophy);
-    data["display"] = json!(view.hold.recent().map(|i|i.to_string()).collect::<Vec<_>>());
+    data["display"] = json!(
+        view.hold
+            .recent()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+    );
     data["blake3"] = json!(game.hash());
     data
 }
@@ -54,7 +63,12 @@ impl Log<'_> {
 
 fn press(view: &View, action: Action) -> Input {
     let me = view.players[0];
-    Input { seq: me.ack + 1, action, yaw: me.body.yaw, ..Default::default() }
+    Input {
+        seq: me.ack + 1,
+        action,
+        yaw: me.body.yaw,
+        ..Default::default()
+    }
 }
 
 // Require the segment to cross the clear opening, including the Tideglass itself.
@@ -62,6 +76,43 @@ fn crossed(door: valley::Portal, from: wire::P, to: wire::P) -> bool {
     let a = door.offset(from).0;
     let b = door.offset(to).0;
     a >= 0. && b < 0. && door.offset(from + (to - from) * (a / (a - b))).1 < door.half_width
+}
+
+fn on_deck(game: &Expedition) -> Value {
+    let trip = game.view().crossing;
+    let boat = trip.boat(game.map().seed);
+    let mut data = frame(game);
+    data["phase"] = json!(trip.station());
+    data["boat_x"] = json!(boat.x);
+    data["boat_z"] = json!(boat.z);
+    data
+}
+
+pub fn landing(root: &Path) {
+    let mut game = Expedition::new(7);
+    let mut walk = Walk::route(game.map(), false);
+    game.join(0);
+    let initial = on_deck(&game);
+    let mut steps = Vec::new();
+    for _ in 0..30 * HZ {
+        let input = walk.next(game.view(), 0);
+        assert!(input.valid());
+        game.step([Some(input), None, None, None]);
+        steps.push(json!({"input":input, "expected":on_deck(&game)}));
+        let v = game.view();
+        if v.crossing.shore() && v.players[0].body.pos.z >= wire::inlet::site(7).landing.z {
+            break;
+        }
+    }
+    assert!(game.view().crossing.shore());
+    assert!(game.view().players[0].body.pos.z >= wire::inlet::site(7).landing.z);
+    let mut out = BufWriter::new(File::create(root.join("landing-v1.json")).unwrap());
+    write!(out, "{{\"schema\":1,\"base\":\"{BASE}\",\"seed\":\"7\",\"hz\":{HZ},\"initial\":{initial},\"steps\":[\n").unwrap();
+    for (i, row) in steps.iter().enumerate() {
+        let sep = if i + 1 == steps.len() { "" } else { "," };
+        writeln!(out, "{row}{sep}").unwrap();
+    }
+    writeln!(out, "]}}").unwrap();
 }
 
 pub fn record(root: &Path, seed: u64) {
@@ -96,26 +147,55 @@ pub fn record(root: &Path, seed: u64) {
             let at = v.players[0].body.pos;
             let carrying = v.cargo.grip.held_by(0);
             let marks = [
-                ("outbound", trip.moving() && !trip.sailing_home() && trip.station() == u64::from(HZ)),
+                (
+                    "outbound",
+                    trip.moving() && !trip.sailing_home() && trip.station() == u64::from(HZ),
+                ),
                 ("lifting", !v.lock.caught && v.lock.lift > 0.05),
                 ("caught", v.lock.caught),
                 ("opening", trip.lid > 1 && !trip.open()),
                 ("loaded", carrying),
                 ("shortcut", carrying && crossed(site.shortcut, old, at)),
-                ("cargo-through", carrying && crossed(site.shortcut, glass, v.cargo.item.pos)),
+                (
+                    "cargo-through",
+                    carrying && crossed(site.shortcut, glass, v.cargo.item.pos),
+                ),
                 ("exit", carrying && crossed(gate, old, at)),
-                ("return", carrying && trip.sailing_home() && trip.station() + u64::from(HZ) == harbor::ARRIVAL),
+                (
+                    "return",
+                    carrying
+                        && trip.sailing_home()
+                        && trip.station() + u64::from(HZ) == harbor::ARRIVAL,
+                ),
                 ("stowing", matches!(v.cargo.grip, harbor::Grip::Stowing(0))),
                 ("banked", v.won),
             ];
             for (label, now) in marks {
-                if now { log.reload(&mut game, label); }
+                if now {
+                    log.reload(&mut game, label);
+                }
             }
-            if game.view().won { break; }
+            if game.view().won {
+                break;
+            }
         }
-        for label in ["outbound", "lifting", "caught", "opening", "loaded", "shortcut",
-                      "cargo-through", "exit", "return", "stowing", "banked"] {
-            assert!(log.moments.contains_key(&format!("{leg}-{label}")), "{island}: {label}");
+        for label in [
+            "outbound",
+            "lifting",
+            "caught",
+            "opening",
+            "loaded",
+            "shortcut",
+            "cargo-through",
+            "exit",
+            "return",
+            "stowing",
+            "banked",
+        ] {
+            assert!(
+                log.moments.contains_key(&format!("{leg}-{label}")),
+                "{island}: {label}"
+            );
         }
         assert_eq!(game.view().cargo.grip, harbor::Grip::Secured);
         assert!(game.view().cargo.item.pos.dist(flagship::cradle(island)) < 0.14);
@@ -140,24 +220,30 @@ pub fn record(root: &Path, seed: u64) {
             assert_eq!(game.view().run, 1);
         }
     }
-    write(root, "voyage-v1.json", json!({
-        "schema":1, "base":BASE, "seed":seed.to_string(), "hz":HZ, "moments":log.moments,
-        "final":state(&game)
-    }));
+    write(
+        root,
+        "voyage-v1.json",
+        json!({
+            "schema":1, "base":BASE, "seed":seed.to_string(), "hz":HZ, "moments":log.moments,
+            "final":state(&game)
+        }),
+    );
 }
 
 pub fn replay(root: &Path) {
-    let expected: Value = serde_json::from_slice(&fs::read(root.join("voyage-v1.json")).unwrap()).unwrap();
+    let bytes = fs::read(root.join("voyage-v1.json")).unwrap();
+    let mut expected: Value = serde_json::from_slice(&bytes).unwrap();
     let mut game = Expedition::new(expected["seed"].as_str().unwrap().parse().unwrap());
     game.join(0);
-    let mut checked = 0;
+    let mut checked = BTreeMap::new();
     for line in BufReader::new(File::open(root.join("inputs.ndjson")).unwrap()).lines() {
         let text = line.unwrap();
         let op: Value = serde_json::from_str(&text).unwrap();
         if let Some(id) = op["reload"].as_str() {
-            assert_eq!(state(&game), expected["moments"][id], "{id}");
+            let current = state(&game);
+            assert_eq!(current["blake3"], expected["moments"][id]["blake3"], "{id}");
+            assert!(checked.insert(id.to_string(), current).is_none());
             game = Expedition::restore(&game.checkpoint()).unwrap();
-            checked += 1;
         } else if op["join"] == 0 {
             game.join(0);
         } else if op["leave"] == 0 {
@@ -168,6 +254,14 @@ pub fn replay(root: &Path) {
             game.step([Some(command), None, None, None]);
         }
     }
-    assert_eq!(checked, expected["moments"].as_object().unwrap().len());
-    assert_eq!(state(&game), expected["final"]);
+    // Compare canonical output bytes. Parsing a displayed f32 through JSON f64
+    // can introduce an unrelated single bit of extra precision.
+    expected["moments"] = json!(checked);
+    expected["final"] = state(&game);
+    let mut actual = serde_json::to_vec_pretty(&expected).unwrap();
+    actual.push(b'\n');
+    assert!(
+        actual == bytes,
+        "replayed states differ from the recorded voyage"
+    );
 }

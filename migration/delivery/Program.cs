@@ -83,6 +83,11 @@ namespace Labyrinth.Migration.Delivery
             Reject(() => LegacyAuthority.Read(extended, extended.Length - 1), "oversize record");
             Reject(() => LegacyAuthority.Read(raw.AsSpan(0, 111)), "truncated header");
             Reject(() => LegacyAuthority.Read(raw.AsSpan(0, raw.Length - 1)), "truncated simulation");
+            var repeated = (byte[])raw.Clone();
+            raw.AsSpan(8, 16).CopyTo(repeated.AsSpan(32));
+            Reject(() => LegacyAuthority.Read(repeated), "ambiguous seat assignment");
+            repeated.AsSpan(8, 48).Clear();
+            Check(LegacyAuthority.Read(repeated).Accounts[2].Ticket == 3, "vacant seats preserve ordering");
             tail.Slice(16).Clear();
             Reject(() => LegacyAuthority.Read(extended), "empty award recipient");
             tail.Slice(4, 8).Fill(255);

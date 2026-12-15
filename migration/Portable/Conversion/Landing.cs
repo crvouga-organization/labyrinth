@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        internal static Command LandingCommand(JsonElement input) => ReadCommand(input);
+    }
+
+    public static class Landing
+    {
+        // Flat supports only, in metres. No dynamics or corrections from the reference poses.
+        public static void Write(string path)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/landing-v1.json"));
+            JsonElement trace = doc.RootElement;
+            Program.Require(trace.GetProperty("base").GetString() == Program.Base &&
+                trace.GetProperty("hz").GetInt32() == Rules.Hz && trace.GetProperty("schema").GetInt32() == 1,
+                "Landing trace revision");
+            IIsland island = LegacyIsland.Load(Rules.ParseSeed(trace.GetProperty("seed").GetString()));
+            Harbor harbor = new Harbor(island.Port.Landing);
+            Crew crew = new Crew(harbor);
+            crew.Join(0);
+            var frames = new List<object>();
+            float worst = 0, vertical = 0, boatError = 0;
+            ulong departure = 0, arrival = 0;
+            bool pier = false;
+            void Frame(JsonElement reference)
+            {
+                Sailor person = crew[0];
+                Point boat = harbor.Boat(crew.Phase);
+                float Read(string key) => reference.GetProperty(key).GetSingle();
+                Program.Require(crew.Tick == reference.GetProperty("tick").GetUInt64()
+                    && crew.Clock == reference.GetProperty("clock").GetInt32()
+                    && crew.Phase == reference.GetProperty("phase").GetInt32()
+                    && person.Ack == reference.GetProperty("ack").GetUInt64()
+                    && person.Yaw == Read("yaw") && person.Pitch == Read("pitch"),
+                    $"Landing sequence or launch mismatch at {crew.Tick}");
+                Point p = person.Position;
+                worst = MathF.Max(worst, p.Distance(new Point(Read("x"), Read("z"))));
+                vertical = MathF.Max(vertical, MathF.Abs(person.Y - Read("y")));
+                boatError = MathF.Max(boatError, boat.Distance(new Point(Read("boat_x"), Read("boat_z"))));
+                frames.Add(new { tick = crew.Tick, x = p.X, y = person.Y + 1.6f, z = p.Z,
+                    yaw = person.Yaw, pitch = person.Pitch, boat_x = boat.X, boat_z = boat.Z });
+            }
+            Frame(trace.GetProperty("initial"));
+            var input = new Command[1];
+            foreach (var step in trace.GetProperty("steps").EnumerateArray())
+            {
+                input[0] = Program.LandingCommand(step.GetProperty("input"));
+                Program.Require(crew.Observe(input) && crew.Intent(0).Sequence == input[0].Sequence,
+                    "Unadmitted landing command");
+                var me = crew[0];
+                bool aboard = harbor.OnBoat(me.Position, crew.Phase);
+                bool cast = input[0].Action == Verb.Use && crew.CanCastOff(0);
+                var drift = crew.Sail(cast, island.Climate.DaylightHours);
+                if (!aboard) drift = default;
+                Point at = me.Position + drift + input[0].Walk * (4f * Rules.Seconds);
+                if (cast) departure = crew.Tick;
+                if (crew.Phase == Harbor.Journey && arrival == 0) arrival = crew.Tick;
+                pier |= harbor.OnPier(at);
+                bool dry = at.Z >= harbor.Landing.Z;
+                Program.Require(harbor.OnBoat(at, crew.Phase) || harbor.OnShip(at)
+                    || harbor.OnPier(at) || dry, $"Unsupported crossing at {crew.Tick}");
+                crew.Contact(0, at, dry ? island.Sample(at).Y : Harbor.Deck, drift);
+                Frame(step.GetProperty("expected"));
+            }
+            Console.WriteLine($"C# level-deck replay, {frames.Count} poses, depart {departure}, berth {arrival}, " +
+                $"max planar {worst:F5} m, vertical {vertical:F5} m, boat {boatError:F5} m");
+            Program.Require(departure > 0 && arrival + 1 - departure == Harbor.Journey && pier &&
+                worst < 0.15f && vertical < 0.04f && boatError < 0.001f, "Landing mismatch");
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+            File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(frames));
+        }
+    }
+}

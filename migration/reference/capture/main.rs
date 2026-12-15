@@ -4,6 +4,9 @@ use sim::Expedition;
 use std::{fs, path::Path};
 use wire::{Action, HZ, Input, MAX, p};
 
+mod life;
+mod voyage;
+
 const BASE: &str = "4df38544ff5f5e661dcd310b4c503804f9bf8c7c";
 
 fn write(root: &Path, name: &str, data: Value) {
@@ -51,7 +54,10 @@ fn golden(root: &Path) {
         Input { seq: 1, ..next },
         next,
         Input { seq: 2, ..first },
-        Input { seq: 4, ..Default::default() },
+        Input {
+            seq: 4,
+            ..Default::default()
+        },
     ] {
         assert!(input.valid());
         game.step([Some(input), None, None, None]);
@@ -61,10 +67,14 @@ fn golden(root: &Path) {
     let saved = game.checkpoint();
     game.step([None; MAX]);
     assert_eq!(game.checkpoint(), saved);
-    write(root, "golden-v1.json", json!({
-        "schema":1, "base":BASE, "seed":"7", "hz":HZ, "initial":initial, "steps":steps,
-        "empty_room_tick":game.view().tick,
-    }));
+    write(
+        root,
+        "golden-v1.json",
+        json!({
+            "schema":1, "base":BASE, "seed":"7", "hz":HZ, "initial":initial, "steps":steps,
+            "empty_room_tick":game.view().tick,
+        }),
+    );
 }
 
 fn main() {
@@ -73,6 +83,10 @@ fn main() {
     fs::create_dir_all(root).unwrap();
     match args[1].as_str() {
         "golden" => golden(root),
+        "landing" => voyage::landing(root),
+        "voyage" => voyage::record(root, 7),
+        "replay" => voyage::replay(root),
+        "life" => life::record(root),
         other => panic!("unknown observation: {other}"),
     }
 }

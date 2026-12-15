@@ -125,6 +125,7 @@ test("existing D1 room ownership survives the optional seed migration and preser
 });
 
 test("four pending upgrades hold all reservations and a failed listener releases them", async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
   const { room, db } = openRoom(t, database(t), "test", null);
   const reserve = () => room.fetch(new Request("http://room/join"));
   const attempts = Array.from({ length: host.maximumSeats }, reserve);
@@ -133,6 +134,9 @@ test("four pending upgrades hold all reservations and a failed listener releases
   assert.equal((await reserve()).status, 409);
   for (const result of await Promise.all(attempts)) assert.equal(result.status, 503);
   assert.equal(count(), 0);
+  assert.equal(warnings.mock.callCount(), 4);
+  for (const warning of warnings.mock.calls)
+    assert.deepEqual(warning.arguments, ["Authority unavailable", true, "port HTTP 500"]);
 });
 
 test("chart publication, bounded checkpoint retries and deletion use the same writer epoch", async t => {
