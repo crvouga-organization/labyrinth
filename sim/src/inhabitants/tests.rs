@@ -1,0 +1,191 @@
+use super::*;
+
+fn player(game: &mut Expedition, id: usize, pos: P) {
+    game.join(id);
+    let body = &mut game.view.players[id].body;
+    body.pos = pos;
+    place_actor(&mut game.bodies, id, body, true);
+}
+
+fn wait(game: &mut Expedition, ticks: u32) {
+    for _ in 0..ticks {
+        game.step([None; MAX]);
+    }
+}
+
+fn act(game: &mut Expedition, id: usize, action: Action) {
+    let mut commands = [None; MAX];
+    commands[id] = Some(Input {
+        seq: game.view.players[id].ack + 1,
+        action,
+        ..Input::default()
+    });
+    game.step(commands);
+}
+
+#[test]
+fn food_behind_a_closed_gate_is_ignored_until_a_teammate_holds_the_plate() {
+    let mut game = Expedition::new(7);
+    let plate = game.map.plate;
+    game.join(0);
+    player(&mut game, 1, plate - p(0., 2.));
+    game.view.apple = Some(p(0., GATE + 0.4));
+    wait(&mut game, 3 * HZ);
+    assert!(game.view.goat.pos.dist(game.map.pen) < 0.2);
+    assert_eq!(game.view.gate, 0.);
+
+    for seq in 1..=15 {
+        let step = Input {
+            seq,
+            walk: p(0., 1.),
+            ..Input::default()
+        };
+        game.step([None, Some(step), None, None]);
+    }
+    wait(&mut game, 7 * HZ);
+    assert_eq!(game.view.load, 72.);
+    assert!(game.view.gate == 1. && !game.view.latched && game.view.feeding);
+}
+
+fn compete(game: &mut Expedition, target: P) -> Commands {
+    player(game, 0, target - p(0.5, 1.));
+    player(game, 1, target - p(-0.5, 1.));
+    let take = Some(Input {
+        seq: 1,
+        action: Action::Use,
+        ..Input::default()
+    });
+    let commands = [take, take, None, None];
+    game.step(commands);
+    commands
+}
+
+#[test]
+fn simultaneous_pickups_grant_one_apple_and_replayed_inputs_cannot_retake_it() {
+    let mut game = Expedition::new(7);
+    let food = game.map.food;
+    let commands = compete(&mut game, food);
+    assert!(game.view.apple.is_none());
+    assert!(game.view.players[0].slots[0] && !game.view.players[1].slots[0]);
+    act(&mut game, 0, Action::Drop);
+    game.step(commands);
+    assert!(game.view.apple.is_some());
+    assert!(game.view.players.iter().all(|pl| !pl.slots[0]));
+}
+
+#[test]
+fn competing_for_the_seal_rewards_the_party_only_once() {
+    let mut game = Expedition::new(7);
+    let prize = game.map.prize;
+    compete(&mut game, prize);
+    assert!(game.view.won && game.view.players[..2].iter().all(|pl| pl.trophy));
+    game.join(2);
+    act(&mut game, 1, Action::Use);
+    assert!(!game.view.players[2].trophy);
+}
+
+#[test]
+fn dusk_sends_a_feeding_grazer_home_even_with_the_apple_still_present() {
+    let mut game = Expedition::new(7);
+    game.join(0);
+    game.view.clock = DUSK - 6 * HZ;
+    game.view.apple = Some(game.map.plate);
+    wait(&mut game, 6 * HZ - 1);
+    assert!(game.view.feeding && game.view.gate == 1.);
+    wait(&mut game, 5 * HZ);
+    assert_eq!(game.view.apple, Some(game.map.plate));
+    assert!(!game.view.feeding && game.view.goat.pos.dist(game.map.pen) < 0.2);
+    assert_eq!(game.view.gate, 0.);
+}
+
+#[test]
+fn a_friend_can_rescue_a_downed_player_before_the_hunter_returns_at_dawn() {
+    let mut game = Expedition::new(7);
+    let victim = game.map.den + p(0., 1.);
+    player(&mut game, 0, victim);
+    player(&mut game, 1, victim + p(0., 1.));
+    game.leave(1);
+    game.view.clock = DAY - 3 * HZ;
+    wait(&mut game, 2 * HZ);
+    assert_eq!(game.view.players[0].life, Life::Down);
+    assert!(game.view.hunter.pos.dist(game.map.den) > 3.);
+    game.join(1);
+    act(&mut game, 1, Action::Use);
+    assert_eq!(game.view.players[0].life, Life::Awake);
+    wait(&mut game, 4 * HZ);
+    assert!(game.view.clock < DUSK && game.view.hunter.pos.dist(game.map.den) < 0.2);
+}
+
+#[test]
+fn only_a_dead_party_wipes_and_a_returning_survivor_can_rest_until_dawn() {
+    let mut game = Expedition::new(7);
+    let den = game.map.den;
+    let refuge = game.map.refuge;
+    player(&mut game, 0, den + p(0., 1.));
+    player(&mut game, 1, refuge);
+    game.view.clock = NIGHT - 2;
+    wait(&mut game, 1);
+    assert_eq!(game.view.players[0].life, Life::Awake);
+    wait(&mut game, 1);
+    assert_eq!(game.view.players[0].life, Life::Down);
+    game.leave(1);
+    let mut alone = Expedition::restore(&game.checkpoint()).unwrap();
+    alone.forget(1);
+    wait(&mut alone, 20 * HZ);
+    assert_eq!(alone.view.players[0].life, Life::Dead);
+    assert!(alone.view.wipe && !alone.view.players[0].body.alive);
+    act(&mut alone, 0, Action::New);
+    assert!(alone.view.run == 1 && !alone.view.wipe);
+
+    wait(&mut game, 20 * HZ);
+    assert_eq!(game.view.players[0].life, Life::Dead);
+    assert!(!game.view.wipe && game.view.clock >= NIGHT);
+    game.join(1);
+    act(&mut game, 1, Action::Sleep);
+    assert_eq!(game.view.clock, 0);
+    for pl in &game.view.players[..2] {
+        assert!(pl.life == Life::Awake && pl.body.alive);
+    }
+    assert!(game.view.players[0].body.pos.len() < 0.2);
+}
+
+#[test]
+fn a_closing_gate_only_kills_a_pinned_grazer_and_restore_keeps_it_dead() {
+    for (gap, survives) in [(0.4, true), (0.2, false)] {
+        let mut game = Expedition::new(7);
+        let plate = game.map.plate;
+        let drop_from = p(0., GATE - gap - game.rules.food.drop_m);
+        player(&mut game, 0, drop_from);
+        player(&mut game, 1, plate);
+        game.view.apple = None;
+        game.view.players[0].slots[0] = true;
+        wait(&mut game, 2 * HZ);
+        act(&mut game, 0, Action::Drop);
+        wait(&mut game, 6 * HZ);
+        assert!(game.view.feeding && game.view.goat.alive && game.view.gate == 1.);
+        game.leave(1);
+        wait(&mut game, 3 * HZ);
+        assert_eq!(game.view.gate, 0.);
+        assert_eq!(game.view.goat.alive, survives);
+        let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
+        wait(&mut restored, HZ);
+        assert_eq!(restored.view.goat.alive, survives);
+        assert_eq!(restored.view.feeding, survives);
+    }
+}
+
+#[test]
+fn a_hunter_pinned_while_crossing_does_not_respawn_at_dawn() {
+    let mut game = Expedition::new(7);
+    game.join(0);
+    game.view.clock = DAY - 3 * HZ;
+    game.view.gate = 1.;
+    let hunter = &mut game.view.hunter;
+    hunter.pos = p(0., GATE + 2.5);
+    place_actor(&mut game.bodies, STALKER, hunter, true);
+    wait(&mut game, 2 * HZ);
+    assert!(!game.view.hunter.alive);
+    let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
+    wait(&mut restored, 2 * HZ);
+    assert!(restored.view.clock < DUSK && !restored.view.hunter.alive);
+}

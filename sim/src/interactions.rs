@@ -23,7 +23,7 @@ impl Expedition {
                     v.latched = true;
                     return;
                 }
-                if near(m.prize) {
+                if !v.won && near(m.prize) {
                     v.won = true;
                     for pl in &mut v.players {
                         if pl.online {
