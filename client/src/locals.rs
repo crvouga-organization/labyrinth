@@ -85,18 +85,20 @@ pub(super) struct Performer {
 #[derive(Component)]
 pub(super) struct Bone;
 
+#[derive(Resource)]
+pub(super) struct EyeLevels([f32; RESIDENTS]);
+
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     surface: &Handle<Surface>,
     poses: &mut Assets<SkinnedMeshInverseBindposes>,
 ) {
-    for (index, skin) in read()
-        .expect("validated resident skins")
-        .into_iter()
-        .take(RESIDENTS)
-        .enumerate()
-    {
+    let skins = read().expect("validated resident skins");
+    commands.insert_resource(EyeLevels(std::array::from_fn(|i| {
+        skins[i].bind[Blink as usize][1] * skins[i].scale
+    })));
+    for (index, skin) in skins.into_iter().take(RESIDENTS).enumerate() {
         let rig = Rig::from_skin(index, &skin);
         let joint_data = skin.joints;
         let inverse_bindposes = poses.add(
@@ -141,6 +143,7 @@ pub(super) fn spawn(
 
 pub(super) fn animate(
     game: Res<Game>,
+    eye_levels: Res<EyeLevels>,
     time: Res<Time>,
     mut cast: Query<
         (
@@ -192,6 +195,7 @@ pub(super) fn animate(
             resident.load_kg as f32
         };
         let frame = motion.sample(resident, rig.scale, load, dt);
+        motion.glance.social(resident, &game, &eye_levels.0);
         motion.observe(resident, &game, dt);
         let cargo = held.then(|| {
             let item = game.view.cargo.item;

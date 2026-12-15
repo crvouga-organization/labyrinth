@@ -202,7 +202,9 @@ impl Tree {
             tip,
         ]);
         let segments = [1, 2, 4, 7][lod];
+        b.surface(10);
         wood::trunk(b, self, leader, radius, segments);
+        b.surface(0);
         let mut arms: [Option<Limb>; 8] = [None; 8];
         let mut tips = [None; 8];
         let steps = [1, 1, 3, 6][lod];

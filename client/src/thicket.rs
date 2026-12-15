@@ -57,7 +57,7 @@ fn root(b: &mut Paint, d: &mut Dice, a: Vec3, via: Vec3, end: Vec3, r: f32) {
             OLD,
             4,
         );
-        if j % 3 == 1 && q.y > 5. {
+        if j % 3 == 1 && q.y > wire::WORKS_BED + 5. {
             let l = d.between(0.37, 2.6);
             hanging(b, d, q, l);
         }
@@ -69,14 +69,15 @@ pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 7471));
     let side = m.bend.signum();
-    let bare = v(-side * 1.21, 1.22, 16.43);
+    let bare = v(-side * 1.21, height(16.43) - 0.07, 16.43);
     // Layer broken, dark slate fins into the wall behind the strangler.
     for i in -4..=5 {
         let x = i as f32 * 0.44;
-        let a = v(x, 5.6, 16.55);
+        let fin = 8.7;
+        let a = v(x, height(16.55) - 0.06 + fin * 0.5, 16.55);
         b.block(
             a,
-            v(0.426, 8.7, d.between(0.11, 0.28)),
+            v(0.426, fin, d.between(0.11, 0.28)),
             d.pick(&[0x243139, 0x202d36, 0x374245, 0x364348]),
         );
     }
@@ -114,7 +115,8 @@ pub(super) fn build(m: &Layout) -> Paint {
         let x = d.between(-2., m.bend.abs() + 1.96) * side;
         let y = d.between(6.4, 8.1);
         let l = d.between(1.6, 4.72);
-        hanging(&mut b, &mut d, v(x, y, 15.73 + j as f32 * 0.013), l);
+        let hook = v(x, wire::WORKS_BED + y, 15.73 + j as f32 * 0.013);
+        hanging(&mut b, &mut d, hook, l);
     }
     for _ in 0..80 {
         let z = d.between(8.1, 15.7);

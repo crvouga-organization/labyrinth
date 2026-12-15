@@ -109,6 +109,7 @@ pub(super) struct Synth {
     pub water: Pan,
     pub stone: Hit,
     pub doors: super::doors::Doors,
+    pub works: super::mechanisms::Works,
     pub detune: f32,
     pub birds: [super::birds::Voice; wire::BIRDS],
     pub timber: Pan,
@@ -234,6 +235,7 @@ impl Synth {
             bird.play(&mut out, id, wind, foam);
         }
         self.doors.play(&mut out, eddy, grit);
+        self.works.play(&mut out, eddy, grit);
         self.inlet.play(&mut out, time, eddy, foam, grit);
 
         // Stress gathers in the joint, the heavy section drops, then grit

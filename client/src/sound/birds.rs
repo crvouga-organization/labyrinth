@@ -85,6 +85,8 @@ mod tests {
             right: p(1., 0.),
             gate: 1.,
             doors: [wire::valley::LIFT; wire::valley::DRIVES],
+            wickets: Default::default(),
+            lock: Default::default(),
         }
     }
 

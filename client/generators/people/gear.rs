@@ -6,7 +6,7 @@ pub(super) fn fit(b: &mut Block, s: Cut) {
     use Cargo::*;
     let o = b.pivot(Load);
     let grip = match s.work {
-        Basket | Catch | Bread => {
+        Basket | Catch | Bread | Miller | Reaper => {
             let willow = if matches!(s.work, Catch) {
                 0x7c4b34
             } else {
@@ -25,13 +25,14 @@ pub(super) fn fit(b: &mut Block, s: Cut) {
                 };
                 (o + v(a.sin() * w, h, a.cos() * d), col, on(Load))
             });
+            let [width, bottom, depth] = BASKET_BASE;
             b.loft(
                 o,
                 on(Load),
                 24,
                 &[
                     (-0.121, 0.002, 0.002, 0., tint(willow, 0.63)),
-                    (-0.124, 0.153, 0.087, 0., tint(willow, 0.76)),
+                    (bottom, width, depth, 0., tint(willow, 0.76)),
                     (-0.046, 0.171, 0.093, 0., tint(willow, 0.84)),
                     (0.052, 0.189, 0.105, 0., tint(willow, 0.76)),
                     (0.056, 0.204, 0.117, 0., 0xe5ad65),
@@ -49,7 +50,9 @@ pub(super) fn fit(b: &mut Block, s: Cut) {
                     )
                 });
             }
-            if matches!(s.work, Catch) {
+            if matches!(s.work, Miller | Reaper) {
+                sack(b, o);
+            } else if matches!(s.work, Catch) {
                 for i in 0..3 {
                     let q = o + v(
                         -0.016 + 0.023 * i as f32,
@@ -244,4 +247,51 @@ pub(super) fn fit(b: &mut Block, s: Cut) {
         }
     };
     b.0.handles = SIDE.map(|side| [side * grip.0, grip.1, 0.]);
+}
+
+/// Both grain brought down the cartway and meal sent to market travel in
+/// the same tied sack. The narrow neck gathers above the handle clearance.
+fn sack(b: &mut Block, o: Vec3) {
+    let rows = [
+        (-0.092, 0.084, 0.048, 0xc08a54),
+        (-0.063, 0.151, 0.085, 0xca975f),
+        (0.039, 0.164, 0.094, 0xd4af7e),
+        (0.079, 0.149, 0.101, FLAX),
+        (0.108, 0.141, 0.094, FLAX),
+        (0.121, 0.136, 0.09, 0x9f4531),
+        (0.133, 0.131, 0.087, FLAX),
+        (0.142, 0.128, 0.085, 0xa64b37),
+        (0.152, 0.124, 0.081, FLAX),
+        (0.196, 0.102, 0.069, 0xedce9b),
+        (0.235, 0.044, 0.034, 0xbe8956),
+        (0.242, 0.048, 0.037, 0x6d4434),
+        (0.255, 0.047, 0.036, 0x96603a),
+        (0.259, 0.039, 0.033, 0xbc915b),
+        (0.296, 0.071, 0.048, FLAX),
+        (0.291, 0.058, 0.041, 0xb2835b),
+        (0.26, 0.002, 0.002, 0x7c4732),
+    ];
+    let tilt = |y: f32| (y - 0.05).max(0.) * 0.13;
+    b.patch(20, rows.len(), true, |u, j| {
+        let (y, width, depth, col) = rows[j];
+        let a = u * TAU;
+        let crease = (7. * a + 11. * y + (3. * a).sin()).cos();
+        let gathered = 1. + crease * 0.013 * (1. + 7. * (y / 0.29).powi(4));
+        let p = v(
+            tilt(y) + width * a.sin() * gathered,
+            y + 0.012 * a.sin() + if j >= 14 { crease * 0.012 } else { 0. },
+            depth * a.cos() * gathered,
+        );
+        (o + p, tint(col, 0.95 + 0.075 * crease), on(Goods))
+    });
+    for side in SIDE {
+        let knot = o + v(tilt(0.245), 0.245, 0.035);
+        let end = o + v(0.038 * side, 0.174 + side * 0.014, 0.089);
+        b.seam(
+            Goods,
+            [knot, knot + v(0.066 * side, 0.017, 0.04), end],
+            0.009,
+            LEATHER,
+        );
+    }
 }

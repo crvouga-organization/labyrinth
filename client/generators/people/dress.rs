@@ -258,7 +258,7 @@ pub(super) fn limbs(b: &mut Block, style: Cut) {
             (0.312, 0.076, 0.081, -0.014, tint(trouser, 1.17)),
             (0.386, 0.071, 0.069, 0., trouser),
             (0.445, 0.066, 0.079, 0.003, tint(trouser, 0.81)),
-            (0.476, 0.071, 0.082, 0.006, tint(trouser, 1.12)),
+            (0.476, 0.071, KNEE_RADIUS, 0.006, tint(trouser, 1.12)),
             (0.512, 0.071, 0.078, 0., trouser),
             (0.557, 0.082, 0.087, -0.002, tint(trouser, 0.76)),
             (0.679, 0.098, 0.106, -0.004, trouser),

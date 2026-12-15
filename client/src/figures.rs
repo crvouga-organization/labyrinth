@@ -34,6 +34,7 @@ enum Part {
     Body,
     Head,
     Neck,
+    Jaw,
     Ear(f32),
     Bell,
     Tail,
@@ -65,6 +66,7 @@ pub(super) fn models() -> Vec<(Paint, Figure)> {
         } else {
             add(Part::Neck);
             add(Part::Tail);
+            add(Part::Jaw);
             if matches!(role, Role::Goat) {
                 add(Part::Bell);
             }
@@ -96,6 +98,21 @@ pub(super) fn models() -> Vec<(Paint, Figure)> {
     parts
 }
 
+/// One history per animal, shared by all its articulated parts. Update once
+/// before the mesh query so iteration order cannot influence foot contacts.
+#[derive(Default)]
+pub(super) struct AnimalMotion {
+    goat: animals::Motion,
+    hunter: animals::Motion,
+}
+
+impl AnimalMotion {
+    pub(super) fn update(&mut self, view: &wire::View, seconds: f32, seed: u64) {
+        self.goat.update(view, false, seconds, seed);
+        self.hunter.update(view, true, seconds, seed);
+    }
+}
+
 pub(super) fn pose(
     f: &Figure,
     view: &wire::View,
@@ -103,41 +120,30 @@ pub(super) fn pose(
     seconds: f32,
     tr: &mut Transform,
     seed: u64,
+    motion: &AnimalMotion,
 ) -> bool {
-    let (actor, scale) = match f.role {
-        Role::Goat => (view.goat, 1.),
-        Role::Hunter => (view.hunter, 1.24),
+    let animal = match f.role {
+        Role::Goat => &motion.goat,
+        Role::Hunter => &motion.hunter,
         Role::Traveler(i) => {
             let player = view.players[i];
-            if i == local || !player.online || player.life == Life::Dead {
+            if i == local || !player.online || player.life == Life::Dead || !player.body.alive {
                 return false;
             }
-            (player.body, 1.)
-        }
-    };
-    if !actor.alive {
-        return false;
-    }
-    let root = Transform::from_translation(at(actor.pos, actor.y))
-        .with_rotation(Quat::from_rotation_y(-actor.yaw))
-        .with_scale(Vec3::splat(scale));
-    let part = match f.role {
-        Role::Traveler(i) => {
+            let actor = player.body;
+            let root = Transform::from_translation(at(actor.pos, actor.y))
+                .with_rotation(Quat::from_rotation_y(-actor.yaw));
             let Some(part) = travelers::pose(f.part, view, i, seconds, &root, seed) else {
                 return false;
             };
-            part
+            *tr = root * part;
+            return true;
         }
-        _ => animals::pose(
-            f.part,
-            view,
-            matches!(f.role, Role::Hunter),
-            seconds,
-            &root,
-            seed,
-        ),
     };
-    *tr = root * part;
+    let Some(part) = animal.pose(f.part) else {
+        return false;
+    };
+    *tr = part;
     true
 }
 

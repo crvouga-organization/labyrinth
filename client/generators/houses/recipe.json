@@ -10,6 +10,8 @@
     "client/generators/houses/mesh.rs", "client/generators/houses/roof.rs",
     "client/generators/houses/trade.rs", "client/generators/houses/walls.rs",
     "client/generators/houses/compile.rs", "client/generators/houses/Cargo.toml",
+    "client/generators/houses/quaternius/mod.rs", "client/generators/houses/quaternius/*.bin",
+    "client/generators/houses/quaternius/import.py",
     "client/generators/houses/kit.rs", "wire/src/lib.rs", "wire/Cargo.toml"
   ]
 }

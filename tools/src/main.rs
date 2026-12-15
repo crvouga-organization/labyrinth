@@ -35,16 +35,12 @@ fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]
     w.join(0);
     let mut walk = scenario::Walk::route(w.map(), fruit);
     let mut commands = vec![];
-    while !walk.done() && w.view().tick < 9000 {
+    while !walk.done() && w.view().tick < u64::from(scenario::VOYAGE_TICKS) {
         let input = walk.next(w.view(), 0);
         w.step([Some(input), None, None, None]);
         commands.push((input, w.hash()));
     }
-    if !walk.done()
-        || !w.view().found
-        || !w.view().latched
-        || !w.view().won
-    {
+    if !walk.done() || !w.view().found || !w.view().latched || !w.view().won {
         return Err(format!(
             "failed step {} at {:?}, repeat cargo xtask sim {seed} {} {}",
             walk.index,
@@ -101,7 +97,11 @@ fn main() -> Result<()> {
             .args(["run", "--locked", "--release", "-q", "-p", "tools", "--"])
             .args(env::args_os().skip(1))
             .status()?;
-        return if status.success() { Ok(()) } else { Err("native session failed".into()) };
+        return if status.success() {
+            Ok(())
+        } else {
+            Err("native session failed".into())
+        };
     }
     let arg = args.next().unwrap_or_else(|| "7".into());
     match command.as_str() {
@@ -141,7 +141,7 @@ fn main() -> Result<()> {
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
                 "still" if matches!(pose.as_str(),"quiet"|"call") => "photo-witness".into(),
-                "still" if matches!(pose.as_str(),"overview"|"basin") => format!("photo-{pose}"),
+                "still" if matches!(pose.as_str(),"overview"|"basin"|"plan") => format!("photo-{pose}"),
                 "preview" if selected.is_some() => String::new(),
                 "preview" | "still" => "photo".into(),
                 _ => String::new(),

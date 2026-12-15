@@ -27,10 +27,11 @@ fn vertex(v: Vertex) -> VertexOutput {
     out.uv = v.uv;
 #endif
     if (v.color.a > 1.9) {
-        // Travelling swells. The near shore loses energy at the shingle.
+        // Fade each swell over the last resolved wave, before the sparse
+        // offshore spans. The fragment shader retains filtered capillaries.
         let a = dot(pos.xz,vec2(0.37,1.184)) + 2.31*world_seconds;
         let b = dot(pos.xz,vec2(0.91,-0.67)) - 1.64*world_seconds;
-        let strength = (1. - 0.69*v.color.r);
+        let strength = v.color.g * (1. - 0.69*v.color.r);
         pos.y += (0.116*sin(a)+0.061*sin(b))*strength;
         normal = normalize(vec3((-0.044*cos(a)-0.056*cos(b))*strength,1.,(-0.137*cos(a)+0.041*cos(b))*strength));
     } else if (v.color.a < 1.) {

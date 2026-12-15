@@ -7,8 +7,8 @@ publish.workspace = true
 [dependencies]
 wire.workspace = true
 serde.workspace = true
+bincode.workspace = true
 glam = "=0.30.10"
 
 [dev-dependencies]
 blake3.workspace = true
-bincode.workspace = true

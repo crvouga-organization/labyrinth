@@ -221,7 +221,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         blocks.push(Block {
             center: p((x0 + x1) * 0.5, (z0 + z1) * 0.5),
             half: p((x1 - x0) * 0.5, (z1 - z0) * 0.5),
-            top,
+            top: wire::WORKS_BED + top,
         })
     };
     for (z0, z1, l, h, top) in [
@@ -239,24 +239,6 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
     }
     // The end of this district is a closed cistern, approached through the sluice.
     rect(-14., 14., 54., 56., 8.2);
-    // Horizontal footprints of the visible masses in the outer wall.
-    // The flanks, alleys between slabs and the rear face remain accessible.
-    for dir in [-1., 1.] {
-        for (x, end, z, back) in [
-            (14., 103., 7.86, 17.86),
-            (14., 18., 28., 43.),
-            (18., 37., 22., 37.),
-            (37., 64., 26., 41.),
-            (64., 126., 21., 36.),
-            (14., 29., 52., 67.),
-            (29., 63., 48., 63.),
-            (63., 81., 53., 68.),
-            (81., 150., 42., 57.),
-        ] {
-            let (l, r) = if dir < 0. { (-end, -x) } else { (x, end) };
-            rect(l, r, z, back, 42.);
-        }
-    }
     blocks.extend(port::buildings(seed));
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {

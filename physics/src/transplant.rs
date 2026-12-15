@@ -1,0 +1,306 @@
+//! One-time transfer between surveys. Never import old collision handles,
+//! contact pairs, terrain tiles or the previous port's static buildings.
+use super::*;
+use wire::{Block, basin, harbor, region, valley};
+
+impl World {
+    /// Preserve the stroke, speed and caught tooth of the mill guide. The
+    /// island slab keeps its displacement relative to its new sill.
+    pub fn transplant_guides(&mut self, old: &Self, island: bool) {
+        for (_, joint) in self
+            .joints
+            .iter_mut()
+            .filter(|(_, j)| j.data.as_prismatic().is_some())
+        {
+            let mill = joint.body2 == self.gate;
+            // Tag zero belongs only to the old central mill. A newly fitted
+            // guide must not inherit that mill's stroke or contact load.
+            if !mill && (!island || joint.data.user_data == 0) {
+                continue;
+            }
+            let Some((_, saved)) = old
+                .joints
+                .iter()
+                .filter(|(_, j)| j.data.as_prismatic().is_some())
+                .find(|(_, j)| {
+                    if mill {
+                        j.body2 == old.gate
+                    } else {
+                        j.data.user_data == joint.data.user_data
+                    }
+                })
+            else {
+                continue;
+            };
+            let prior = &old.bodies[saved.body2];
+            let stroke = prior.translation().y - old.bodies[saved.body1].translation().y;
+            let seat = *self.bodies[joint.body1].translation();
+            let moving = &mut self.bodies[joint.body2];
+            moving.set_translation(seat + Vector::y() * stroke, true);
+            moving.set_linvel(Vector::y() * prior.linvel().y, true);
+            if mill {
+                joint.data = saved.data;
+                joint.impulses = saved.impulses;
+            }
+        }
+    }
+
+    /// A body supporting the moving slab belongs to the sill. Mere proximity
+    /// to a former opening is not a reason to move anyone.
+    fn support_shift(&self, old: &Self, handle: RigidBodyHandle) -> Vector<f32> {
+        for (_, joint) in self.joints.iter().filter(|(_, j)| {
+            j.body2 != self.gate && j.data.user_data != 0 && j.data.as_prismatic().is_some()
+        }) {
+            let Some((_, saved)) = old
+                .joints
+                .iter()
+                .filter(|(_, j)| j.data.as_prismatic().is_some())
+                .find(|(_, j)| j.data.user_data == joint.data.user_data)
+            else {
+                continue;
+            };
+            let slab = &old.bodies[saved.body2];
+            let body = &old.bodies[handle];
+            let support = body.colliders()[0];
+            if body.is_enabled()
+                && old
+                    .narrow
+                    .contact_pair(support, slab.colliders()[0])
+                    .is_some_and(|pair| {
+                        let sign = if pair.collider1 == support { 1. } else { -1. };
+                        pair.has_any_active_contact
+                            && pair.manifolds.iter().any(|m| {
+                                sign * m.data.normal.y > 0.85
+                                    && m.points.iter().any(|p| p.data.impulse > 0.)
+                            })
+                    })
+            {
+                return self.bodies[joint.body1].translation()
+                    - old.bodies[saved.body1].translation();
+            }
+        }
+        Vector::zeros()
+    }
+
+    /// Use the new scene's real slab bounds before its first solver step.
+    pub fn sites<'a>(&'a mut self, old: &'a Self, map: &'a Layout, island: bool) -> Sites<'a> {
+        // The mill and its approach rose together. Measure the change at
+        // the fixed guide, independent of the saved shutter's stroke.
+        let frame = |world: &World| {
+            world
+                .joints
+                .attached_joints(world.gate)
+                .find(|(_, _, _, j)| j.data.as_prismatic().is_some())
+                .map(|(_, _, _, joint)| world.bodies[joint.body1].translation().y)
+        };
+        Sites {
+            map,
+            old,
+            island,
+            bed_shift: frame(self)
+                .zip(frame(old))
+                .map_or(0., |(now, was)| now - was),
+            // New hinges and the high lock's sliding stone have no saved
+            // stroke. Their real bodies still occupy the new openings.
+            doors: self
+                .joints
+                .iter()
+                .filter(|(_, j)| {
+                    j.data.as_prismatic().is_some()
+                        || j.data.as_revolute().is_some()
+                        || j.data.limits(JointAxis::LinZ).is_some()
+                })
+                .map(|(_, joint)| {
+                    let body = &self.bodies[joint.body2];
+                    self.shapes[body.colliders()[0]]
+                        .shape()
+                        .compute_aabb(body.position())
+                })
+                .collect(),
+            taken: vec![],
+            world: self,
+        }
+    }
+}
+
+pub struct Sites<'a> {
+    map: &'a Layout,
+    world: &'a mut World,
+    old: &'a World,
+    island: bool,
+    bed_shift: f32,
+    doors: Vec<Aabb>,
+    taken: Vec<(P, f32)>,
+}
+
+impl Sites<'_> {
+    fn elevation_change(&self, at: P) -> f32 {
+        if at.z >= region::WALL_START && (region::site(at.x, at.z) || region::detailed(at.x, at.z))
+        {
+            self.bed_shift
+        } else {
+            0.
+        }
+    }
+
+    /// Reserve valid positions first, including places held for reconnect.
+    /// Only bodies displaced by the survey need to search around neighbours.
+    pub fn actors<'a>(
+        &mut self,
+        saved: impl Iterator<Item = (usize, bool, &'a mut Actor)>,
+    ) -> wire::Result<()> {
+        let mut actors = Vec::new();
+        for (id, enabled, actor) in saved {
+            let body = &self.world.bodies[self.world.ids[id]];
+            let size = self.world.shapes[body.colliders()[0]]
+                .shape()
+                .compute_local_aabb()
+                .half_extents();
+            actor.y += self.elevation_change(actor.pos);
+            if self.island {
+                let shift = self.world.support_shift(self.old, self.old.ids[id]);
+                actor.pos = actor.pos + p(shift.x, shift.z);
+                actor.y += shift.y;
+            }
+            let wet = self.island && actor.y < harbor::SEA;
+            if self.clear(actor.pos, size.x, 2. * size.y, wet) {
+                self.taken.push((actor.pos, size.x));
+            }
+            actors.push((id, enabled, actor, size, wet));
+        }
+        for (id, enabled, actor, size, wet) in actors {
+            let q = self.nearest(actor.pos, size.x, 2. * size.y, wet)?;
+            let immersed = wet && actor.y >= self.floor(q) - 0.01;
+            self.world.place(id, q, enabled);
+            let body = &mut self.world.bodies[self.world.ids[id]];
+            if q != actor.pos {
+                self.taken.push((q, size.x));
+            } else if immersed || (body.translation().y - size.y - actor.y).abs() < 0.06 {
+                body.set_translation(vector![q.x, actor.y + size.y, q.z], true);
+                body.set_linvel(*self.old.bodies[self.old.ids[id]].linvel(), true);
+            }
+            *actor = self.world.read(id, actor.yaw);
+        }
+        Ok(())
+    }
+
+    /// Keep a held object's offset from its carrier when the ground changes.
+    pub fn cargo(&mut self, item: Actor, carrier: Option<(Actor, Actor)>) -> wire::Result<Actor> {
+        let (at, mut y) = if let Some((before, after)) = carrier {
+            (
+                item.pos + (after.pos - before.pos),
+                item.y + (after.y - before.y),
+            )
+        } else {
+            let shift = self.world.support_shift(self.old, self.old.voyage.relic);
+            (
+                item.pos + p(shift.x, shift.z),
+                item.y + shift.y + self.elevation_change(item.pos),
+            )
+        };
+        let top = 2. * harbor::HALF_HEIGHT + (y - self.floor(at)).clamp(0., 1.5);
+        let q = self.nearest(at, harbor::RADIUS, top, y < harbor::SEA)?;
+        // Preserve immersion. The live water response owns the float level.
+        let floor = self.floor(q);
+        if y < floor - 0.01 || (carrier.is_none() && y >= harbor::SEA && y > floor + 1.5) {
+            y = floor + 0.015;
+        }
+        let body = &mut self.world.bodies[self.world.voyage.relic];
+        body.set_translation(vector![q.x, y + harbor::HALF_HEIGHT, q.z], true);
+        if q == at {
+            body.set_linvel(*self.old.bodies[self.old.voyage.relic].linvel(), true);
+        }
+        Ok(self.world.cargo())
+    }
+
+    fn floor(&self, q: P) -> f32 {
+        let floor = wire::port::floor(self.map.seed, q);
+        if harbor::aboard(q, self.world.deck_origin()) {
+            harbor::DECK
+        } else {
+            floor
+        }
+    }
+
+    fn clear(&self, q: P, radius: f32, height: f32, wet: bool) -> bool {
+        let y = self.floor(q);
+        if !wet && y < harbor::SEA {
+            return false;
+        }
+        // Allow a centimetre of resting contact at a jamb or under a stalled
+        // drive. Use a circular footprint around rectangular corners.
+        let overlaps = |center: P, half: P| {
+            let d = q - center;
+            p((d.x.abs() - half.x).max(0.), (d.z.abs() - half.z).max(0.)).len() < radius - 0.01
+        };
+        let blocked =
+            |b: &Block| b.top > y + 0.01 && b.contains(q, radius) && overlaps(b.center, b.half);
+        if self.map.blocks.iter().any(blocked)
+            || valley::walls(self.map.seed).iter().any(blocked)
+            || regrowth::obstructs(self.map.seed, q, y, radius, height)
+            || self.doors.iter().any(|d| {
+                let center = d.center();
+                let half = d.half_extents();
+                d.mins.y < y + height - 0.01 && overlaps(p(center.x, center.z), p(half.x, half.z))
+            })
+        {
+            return false;
+        }
+        // Include trunks rooted on the other side of a streaming boundary.
+        let low = region::key(q - p(2., 2.));
+        let high = region::key(q + p(2., 2.));
+        for i in low.0..=high.0 {
+            for j in low.1..=high.1 {
+                if region::trees(self.map.seed, (i, j))
+                    .into_iter()
+                    .any(|t| q.dist(t.pos) < radius + t.radius() - 0.01)
+                {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    pub fn nearest(&self, at: P, radius: f32, height: f32, wet: bool) -> wire::Result<P> {
+        if !at.x.is_finite() || !at.z.is_finite() {
+            return Err("invalid saved position".into());
+        }
+        if self.clear(at, radius, height, wet) {
+            return Ok(at);
+        }
+        // Minimize horizontal displacement with stable ties. A quarter-metre
+        // grid suffices for one blocked site. The inland world once extended
+        // far beyond this coast, so also handle vanished patches of dry land.
+        let closest = |points: &mut dyn Iterator<Item = P>| {
+            let mut best = None;
+            let mut distance = f32::INFINITY;
+            for q in points {
+                let d = at.dist(q);
+                if d < distance
+                    && self.clear(q, radius, height, wet)
+                    && self.taken.iter().all(|(pos, r)| q.dist(*pos) > radius + r)
+                {
+                    best = Some(q);
+                    distance = d;
+                }
+            }
+            best
+        };
+        let mut local =
+            (-24..=24).flat_map(|i| (-24..=24).map(move |j| at + p(i as f32, j as f32) * 0.25));
+        closest(&mut local)
+            .or_else(|| {
+                let mut survey = (0..basin::WIDTH).flat_map(|i| {
+                    (0..basin::ROWS).map(move |j| {
+                        p(
+                            basin::WEST + i as f32 * region::STEP,
+                            basin::SOUTH + j as f32 * region::STEP,
+                        )
+                    })
+                });
+                closest(&mut survey)
+            })
+            .ok_or_else(|| "no clear ground on the restored island".into())
+    }
+}

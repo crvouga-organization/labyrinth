@@ -6,6 +6,102 @@ use super::{
 };
 use wire::{Job, Resident};
 
+/// Both the 48 kHz mixer and the skinned lips follow the same onset and
+/// vowel envelope. Joining midway through a greeting cannot replay it.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct ResidentVoice {
+    startled: bool,
+    delay: f32,
+    length: f32,
+    pitch: f32,
+    vowel: [f32; 2],
+    answer: bool,
+}
+
+impl ResidentVoice {
+    pub(crate) fn onset(id: usize, previous: Job, job: Job) -> Option<Self> {
+        if previous == job || !matches!(job, Job::Greet | Job::Startled) {
+            return None;
+        }
+        let startled = job == Job::Startled;
+        // The same twelve fittings used by the people workshop. Set the
+        // natural register and the open vowel, in Hz. Duration in seconds.
+        let profiles = [
+            (212., 0.41, [620., 1920.]),
+            (181., 0.25, [725., 1560.]),
+            (157., 0.35, [430., 1380.]),
+            (118., 0.39, [540., 1150.]),
+            (136., 0.32, [455., 965.]),
+            (163., 0.28, [488., 1740.]),
+            (106., 0.43, [520., 1420.]),
+            (232., 0.37, [650., 2210.]),
+            (148., 0.42, [630., 1350.]),
+            (194., 0.36, [490., 1620.]),
+            (126., 0.29, [568., 1490.]),
+            (186., 0.39, [645., 2020.]),
+        ];
+        let (pitch, length, vowel) = *profiles.get(id).unwrap_or(&profiles[0]);
+        Some(Self {
+            startled,
+            delay: if startled {
+                0.03
+            } else {
+                0.13 + 0.031 * id as f32
+            },
+            length: if startled { 0.23 } else { length },
+            pitch,
+            vowel,
+            answer: !startled && previous == Job::Tend,
+        })
+    }
+
+    pub(crate) fn duration(self) -> f32 {
+        self.delay + self.length
+    }
+
+    /// Fraction through the sound and degree of opening. Hold closed on
+    /// either side, including the gap between hearing and answering.
+    pub(crate) fn envelope(self, age: f32) -> Option<(f32, f32)> {
+        let u = (age - self.delay) / self.length;
+        (0.0..1.).contains(&u).then(|| {
+            // A working breath catches briefly before the replying vowel.
+            // Keep the pause in the visible articulation too.
+            let catch = if self.answer && self.length >= 0.34 {
+                let split = (self.pitch - 144.) / 420. + 0.28;
+                0.83 * (-305. * (u - split).powi(2)).exp()
+            } else {
+                0.
+            };
+            let accent = if self.startled {
+                0.35
+            } else if self.answer {
+                -0.15
+            } else {
+                0.12
+            };
+            let shape = u + accent * u * (1. - u);
+            (u, wave(shape * 0.5) * (1. - catch))
+        })
+    }
+}
+
+/// A damped pressure mode excited by both glottal pulses and aspirated air.
+/// Parallel formants after Klatt, JASA 67 (1980), doi:10.1121/1.383940.
+#[derive(Default, Clone, Copy)]
+struct Resonance {
+    pressure: f32,
+    flow: f32,
+}
+
+impl Resonance {
+    fn voice(&mut self, source: f32, hz: f32, width: f32) -> f32 {
+        const RAD: f32 = std::f32::consts::TAU / RATE as f32;
+        self.flow += RAD * (hz * (source - self.pressure) - width * self.flow);
+        self.pressure += RAD * hz * self.flow;
+        self.flow * (width / hz)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Foley {
     previous: Option<Resident>,
@@ -15,8 +111,9 @@ pub(super) struct Foley {
     remaining: Option<u16>,
     voice: Hit,
     pulse: f32,
-    startled: bool,
-    variation: f32,
+    reply: ResidentVoice,
+    effort: f32,
+    throat: [Resonance; 3],
     stroke: u8,
 }
 
@@ -48,10 +145,12 @@ impl Foley {
             return;
         };
         if old.job != npc.job {
-            if matches!(npc.job, Job::Greet | Job::Startled) {
-                self.startled = npc.job == Job::Startled;
+            if let Some(reply) = ResidentVoice::onset(npc.id as usize, old.job, npc.job) {
+                self.reply = reply;
                 self.pulse = 0.;
-                self.variation = old.body.yaw.sin();
+                self.throat = [Resonance::default(); 3];
+                self.effort =
+                    (old.load_kg as f32 / 20. + if old.body.moving { 0.2 } else { 0. }).min(1.);
                 self.voice.strike();
             }
             return;
@@ -121,47 +220,45 @@ impl Foley {
                 }
             }
         });
-        // A breath leads a voiced hum. Shortening the vocal tract brightens a
-        // startled intake. Keep the reply brief enough to leave space for speech.
-        self.voice.play(out, 0.64, |age| {
-            let alarm = self.startled;
-            let t = age
-                - if alarm {
-                    0.03
-                } else {
-                    0.13 + 0.031 * id as f32
-                };
-            let (pitch, length, vowel) = match id {
-                0 => (212., 0.41, 490.),
-                1 => (181., 0.25, 685.),
-                2 => (157., 0.35, 335.),
-                _ => (118., 0.39, 450.),
-            };
-            let u = t / if alarm { 0.23 } else { length };
-            if !(0.0..1.).contains(&u) {
+        // Wordless replies stay brief enough to leave space for player speech.
+        self.voice.play(out, self.reply.duration(), |age| {
+            let Some((u, open)) = self.reply.envelope(age) else {
                 return 0.;
-            }
-            let open = wave(u * 0.5);
-            let contour = if alarm {
-                1.48 - 0.46 * u
-            } else {
-                match id {
-                    0 => 1.04 + 0.23 * wave(u * 0.88 - 0.33),
-                    1 => 1.30 - 0.53 * u + 0.12 * open,
-                    2 => 0.91 + 0.25 * u - 0.12 * open,
-                    _ => 0.90 + 0.36 * open - 0.14 * u,
-                }
             };
-            let hz = pitch * (contour + 0.05 * self.variation + 0.024 * low);
+            let alarm = self.reply.startled;
+            let [one, two] = self.reply.vowel;
+            let contour = if alarm {
+                1.32 + 0.23 * open - 0.43 * u
+            } else if two < 1250. {
+                0.9 + 0.16 * open - 0.12 * u
+            } else if self.reply.answer {
+                0.89 + 0.21 * open + 0.12 * wave(u * 1.6 + 0.13) - u * self.effort * 0.17
+            } else {
+                0.97 + 0.16 * wave(u * 0.82 - 0.31) + 0.08 * open
+            };
+            let hz = self.reply.pitch * (contour + 0.064 * self.effort + 0.027 * low);
             self.pulse = (self.pulse + hz / RATE as f32).fract();
-            let pulse_age = self.pulse / hz;
-            let vowel = if alarm { 665. } else { vowel + 140. * open };
-            let tone = 0.043 * wave(self.pulse)
-                + (0.112 * wave(pulse_age * vowel) + 0.051 * wave(pulse_age * 1250.))
-                    * (-440. * pulse_age).exp()
-                    * (1. - self.pulse);
-            let breath = (0.034 * grit + 0.12 * low) * (-8. * u).exp();
-            1.3 * tone * open + breath
+            // A gradual opening and much faster closing supply harmonics.
+            // Keep the pressure continuous through each change of vowel.
+            let pulse = if self.pulse < 0.56 {
+                0.16 * wave(self.pulse / 1.12)
+            } else if self.pulse < 0.65 {
+                -wave((self.pulse - 0.56) / 0.18)
+            } else {
+                0.
+            };
+            let bright = (self.reply.pitch - 156.) / 80.;
+            let f1 = 290. + ((if alarm { 775. } else { one }) - 290.) * open;
+            let f2 = 1150. + (two - 1150.) * (0.56 + 0.44 * open) + u * (two - 1490.) * 0.39;
+            // Exhalation precedes voicing, particularly while carrying a load.
+            let onset = (u / (0.17 + self.effort * 0.13)).min(1.);
+            let air = if alarm { 0.34 } else { 0.11 } + self.effort * 0.08;
+            let breath = air * grit * (1.4 - open + 2.6 * (1. - onset)) + 0.028 * low;
+            let voice = pulse * (0.37 + 0.63 * open) * onset + breath;
+            let vowel = 0.5 * self.throat[0].voice(voice, f1, 118.)
+                + 0.30 * self.throat[1].voice(voice, f2, 151.)
+                + 0.16 * self.throat[2].voice(voice, 2735. + bright * 300., 242.);
+            open * (vowel + 0.032 * wave(self.pulse) * onset + 0.038 * breath)
         });
     }
 }
@@ -199,6 +296,66 @@ mod tests {
     }
 
     #[test]
+    fn the_last_resident_can_finish_a_reply_before_the_voice_goes_silent() {
+        let id = wire::RESIDENTS - 1;
+        let reply = ResidentVoice::onset(id, Job::Walk, Job::Greet).unwrap();
+        let mut layer = Foley::default();
+        let mut worker = local(Job::Walk, 0.7);
+        worker.id = id as u8;
+        let pan = Stereo(1., 1.);
+        layer.observe(&worker, pan);
+        worker.job = Job::Greet;
+        layer.observe(&worker, pan);
+        let mut last = 0.;
+        for sample in 1..=RATE {
+            let mut out = Stereo::default();
+            layer.play(&mut out, 0., 0.);
+            let age = sample as f32 / RATE as f32;
+            if out.0.abs() > 1e-4 {
+                assert!(reply.envelope(age).is_some());
+                last = age;
+            }
+        }
+        assert!(last > reply.duration() - 0.012, "reply cut off at {last}");
+        assert!(!layer.voice.active());
+    }
+
+    #[test]
+    fn the_whole_cast_has_audible_bounded_replies_even_under_load() {
+        for id in 0..wire::RESIDENTS {
+            let mut unloaded = 0.;
+            for (job, kg) in [(Job::Greet, 0), (Job::Greet, 16), (Job::Startled, 16)] {
+                let mut pulse = Foley::default();
+                let mut worker = local(Job::Walk, 0.2);
+                worker.id = id as u8;
+                worker.load_kg = kg;
+                let pan = Stereo(1., 0.5);
+                pulse.observe(&worker, pan);
+                worker.job = job;
+                pulse.observe(&worker, pan);
+                let mut energy = 0.;
+                let mut peak = 0_f32;
+                for i in 0..RATE {
+                    let mut out = Stereo::default();
+                    let noise = (wire::stream(i as u64, 549) >> 40) as f32 / 8388608. - 1.;
+                    pulse.play(&mut out, 0.06 * noise, noise);
+                    peak = peak.max(out.0.abs());
+                    energy += out.0.powi(2);
+                }
+                assert!(
+                    peak < 0.44 && energy > 1.,
+                    "voice {id} {job:?} at {kg}kg, peak {peak} energy {energy}"
+                );
+                if kg == 0 {
+                    unloaded = energy;
+                } else if job == Job::Greet {
+                    assert_ne!(energy, unloaded);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn one_spatial_reply_per_greeting_and_no_sound_after_death() {
         let mut layer = Foley::default();
         let pan = Stereo(0.2, 1.);
@@ -215,7 +372,7 @@ mod tests {
         layer.observe(&local(Job::Greet, 0.03), pan);
         assert!(!layer.voice.active());
         layer.observe(&local(Job::Startled, 0.01), pan);
-        assert!(layer.voice.active() && layer.startled);
+        assert!(layer.voice.active() && layer.reply.startled);
         layer.observe(&Resident::default(), pan);
         assert!(!layer.voice.active());
     }

@@ -53,7 +53,7 @@ fn one_yard_different_causes() {
     }
     let mut walk = Walk::route(game.map(), true);
     let mut kept = None;
-    for _ in 0..4800 {
+    for _ in 0..scenario::VOYAGE_TICKS {
         let input = walk.next(game.view(), 0);
         if input.action == Action::Drop {
             kept = Some(Expedition::restore(&game.checkpoint()).unwrap());

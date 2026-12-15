@@ -161,7 +161,38 @@ fn walk_from_home_into_the_woods() {
     let mut game = Expedition::fixture_at(7, 0, START, 0.31);
     assert_eq!(game.map().seed, 7);
     game.join(0);
-    for target in survey(game.map()) {
+    let path = survey(game.map());
+    let gap = follow(&mut game, path);
+    let end = game.view().players[0].body.pos;
+    assert!(haven::site(7).forest(end) > 0.95);
+    println!(
+        "forest reached at {end:?} after {} ticks, max gap {gap:.3} m",
+        game.view().tick
+    );
+}
+
+#[test]
+fn turn_downhill_after_a_steep_climb() {
+    // Reproduce the corner that launched a walker on the original woodland
+    // survey, even if a new tree changes the path chosen by the flood fill.
+    let mut game = Expedition::fixture_at(7, 0, p(-22., -246.), 0.);
+    game.join(0);
+    let gap = follow(
+        &mut game,
+        [
+            p(-22., -244.),
+            p(-22., -242.),
+            p(-24., -242.),
+            p(-26., -242.),
+        ],
+    );
+    println!("maximum clearance on a climbing turn {gap:.3} m");
+    assert!(gap < 0.3);
+}
+
+fn follow(game: &mut Expedition, path: impl IntoIterator<Item = P>) -> f32 {
+    let mut peak = 0f32;
+    for target in path {
         for _ in 0..2 * HZ {
             let player = game.view().players[0];
             let delta = target - player.body.pos;
@@ -179,15 +210,17 @@ fn walk_from_home_into_the_woods() {
             let player = game.view().players[0];
             assert_eq!(player.life, Life::Awake);
             let q = player.body.pos;
+            let surface = region::height(game.map().seed, q.x, q.z);
+            let gap = (player.body.y - surface).abs();
+            peak = peak.max(gap);
             assert!(
-                (player.body.y - region::height(7, q.x, q.z)).abs() < 0.5,
-                "lost ground at {q:?}: feet={} surface={} target={target:?}",player.body.y,region::height(7,q.x,q.z)
+                gap < 0.5,
+                "lost ground at {q:?}: feet={} surface={surface} target={target:?}",
+                player.body.y
             );
         }
         let q = game.view().players[0].body.pos;
         assert!(q.dist(target) < 0.12, "blocked at {q:?} toward {target:?}");
     }
-    let end = game.view().players[0].body.pos;
-    assert!(haven::site(7).forest(end) > 0.95);
-    println!("forest reached at {end:?} after {} ticks", game.view().tick);
+    peak
 }

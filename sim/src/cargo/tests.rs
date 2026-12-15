@@ -1,6 +1,7 @@
 //! The setup gives players an initial pose. All grips, contacts, handoffs,
 //! survival, rewards and recovery use normal simulation steps.
 use super::*;
+mod wicket;
 
 fn put(w: &mut Expedition, i: usize, at: P) {
     w.join(i);

@@ -45,10 +45,12 @@ fn walking_between_the_quay_and_the_high_ridge_preserves_the_entire_horizon() {
 
 #[test]
 fn only_empty_seafloor_is_skipped_on_every_page() {
-    let x=wire::grove::X;
-    let z=wire::grove::Z;
-    let edges=x.clone().flat_map(|i|[(i,z.start-1),(i,z.end)])
-        .chain(z.clone().flat_map(|j|[(x.start-1,j),(x.end,j)]))
+    let x = wire::grove::X;
+    let z = wire::grove::Z;
+    let edges = x
+        .clone()
+        .flat_map(|i| [(i, z.start - 1), (i, z.end)])
+        .chain(z.clone().flat_map(|j| [(x.start - 1, j), (x.end, j)]))
         .collect::<Vec<_>>();
     for seed in 0..valley::PAGES as u64 {
         for &key in &edges {
@@ -78,7 +80,10 @@ fn indexed_ground_keeps_the_diagonal_and_matches_light_across_edges() {
         assert_eq!(b.indices.len(), CELLS * CELLS * 6);
         for tri in b.indices.chunks_exact(3) {
             let family = b.detail[tri[0] as usize][0].floor();
-            assert!(tri.iter().all(|&k|b.detail[k as usize][0].floor()==family));
+            assert!(
+                tri.iter()
+                    .all(|&k| b.detail[k as usize][0].floor() == family)
+            );
             let point = |i: usize| Vec3::from(b.points[tri[i] as usize]);
             let (a, c, f) = (point(0), point(1), point(2));
             assert!((c - a).cross(f - a).y > 0.);

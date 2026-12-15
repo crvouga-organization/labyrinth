@@ -1,7 +1,7 @@
 //! From the high kitchen yards to the millrace. All contact points sample the
 //! same surface as the walkers. Dimensions are in metres, +Z runs downstream.
 mod kit;
-mod terrain;
+use wire::terrain;
 
 use super::paint::*;
 use std::f32::consts::{PI, TAU};
@@ -47,17 +47,23 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
     blend(16) << 16 | blend(8) << 8 | blend(0)
 }
 
-// The material owner supplies Paint::surface when these lanes are integrated.
-fn surface(_b: &mut Paint, _id: u8) {}
+pub(super) fn bank() -> Result<std::borrow::Cow<'static, [u8]>, String> {
+    wire::content::read(
+        "houses",
+        include_bytes!("../../content/current/houses.pack"),
+        kit::MAGIC,
+        kit::BYTE_LIMIT,
+    )
+}
 
 fn paint_shell(b: &mut Paint, fit: &kit::Fit, faces: kit::Faces<'_>) {
     for face in faces.filter_map(|f| fit.place(f)) {
         let points = face.points.map(Vec3::from_array);
         let normal = (points[1] - points[0]).cross(points[2] - points[0]);
-        surface(b, face.control & kit::MATERIAL);
+        b.surface(face.control & kit::MATERIAL);
         b.face(&points[..face.len()], &face.colors[..face.len()], normal);
     }
-    surface(b, 0);
+    b.surface(0);
 }
 
 // Access points and Blocks are already in world metres. Never apply the
@@ -102,11 +108,6 @@ pub(super) fn house_batches(
     })
 }
 
-/// Single-draw callers can keep the existing static architecture batch.
-pub(super) fn houses(b: &mut Paint, seed: u64, body: &[u8]) -> Result<(), &'static str> {
-    each_house(seed, body, |fit, near, _| paint_shell(b, fit, near))
-}
-
 fn world(a: P) -> P {
     p(a.x, a.z - COUNTRY)
 }
@@ -133,6 +134,7 @@ fn field_weight(z: f32) -> f32 {
 }
 
 fn hillside(b: &mut Paint, seed: u64) {
+    b.surface(6);
     // Evaluate pigment once per shared vertex. Keep the walkable diagonal.
     let rows = ((MEADOW_EDGE - SOUTH) / SPACING) as usize;
     let columns = (2. * BANK / SPACING) as usize;
@@ -206,10 +208,12 @@ fn hillside(b: &mut Paint, seed: u64) {
             b.face(&[a, u, l], &[ca, cu, cl], Y);
         }
     }
+    b.surface(0);
 }
 
 // A fan of water-worn pavers. The outer courses have been robbed for yards.
 fn cobbles(b: &mut Paint, d: &mut Dice) {
+    b.surface(11);
     for row in 0..12 {
         let r = 1.01 + row as f32 * 0.31;
         let n = (TAU * r / 0.52) as i32;
@@ -243,6 +247,7 @@ fn cobbles(b: &mut Paint, d: &mut Dice) {
             let wet = (1. - (r - 0.98) * 1.32 + 0.16 * (angle * 5.).sin()).clamp(0., 1.);
             let c = mix(c, 0x665447, wet * 0.76);
             let shade = tint(c, 0.76);
+            b.exposure(0.09,wet,0.62);
             b.face(&points, &[shade, c, c, c, tint(c, 1.04), c], Y);
             if row < 7 {
                 let (a, w) = (points[0], points[1]);
@@ -257,6 +262,7 @@ fn cobbles(b: &mut Paint, d: &mut Dice) {
 }
 
 fn well(b: &mut Paint, d: &mut Dice) {
+    b.surface(3);
     let q = at(WELL);
     for tier in 0..4 {
         let y = q + Y * (tier as f32 * 0.22 - 0.06);

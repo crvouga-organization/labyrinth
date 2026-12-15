@@ -1,5 +1,6 @@
 //! Fit a limited dictionary of wind-shaped grasses to each physical page.
 //! No generator code is linked into either the authority or the game.
+use lab_paint::bower;
 mod land;
 mod stamps;
 use crate::atlas::*;
@@ -14,9 +15,23 @@ use wire::{
 
 use region::sea_depth;
 
+// Sawn joints beside working machinery are swept bare. Sediment and
+// plants can colonise the rest of the court, especially the shaded edges.
+fn swept(seed: u64, q: P) -> bool {
+    use wire::valley::{gates, lock, wicket};
+    let l = lock::site(seed);
+    let r = q - l.plate;
+    (r.x.abs() < lock::PAN + 1. && (-lock::RUN - 2.0..=lock::PAN + 1.).contains(&r.z))
+        || [l.gate, l.shortcut, gates(seed)[0]].iter().any(|g| {
+            let (along, side) = g.offset(q);
+            along.abs() < 3.5 && side < g.half_width + 0.8
+        })
+        || wicket::sites(seed).iter().any(|w| w.center.dist(q) < 3.1)
+}
+
 fn dry(seed: u64, q: P) -> bool {
     let site = wire::haven::site(seed);
-    !wire::valley::works(seed, q)
+    !(wire::valley::works(seed, q) && swept(seed, q))
         && !region::detailed(q.x, q.z)
         && sea_depth(seed, q) == 0.
         && !site.field(q)
@@ -44,7 +59,8 @@ fn choose(
     {
         return OMIT;
     }
-    if wire::valley::works(seed, center) {
+    let ancient = wire::valley::works(seed, center);
+    if ancient && (swept(seed, center) || soil.path + soil.shade * 0.44 + soil.wet * 0.23 < 1.64) {
         return PAVING;
     }
     let grade = slope(heights);
@@ -72,7 +88,12 @@ fn choose(
         let q = base + tuft.origin;
         let rise = grade[usize::from(tuft.origin.x <= tuft.origin.z)];
         let gravel = matches!(tuft.detail, Detail::Gravel);
-        let threshold = if gravel {
+        let threshold = if ancient {
+            // In the works fine soil collects against cold stone. Let
+            // broad-leaved ground cover take over from the drier grasses.
+            let cover = (soil.path - 1.18) * 0.38 + soil.shade * 0.47 + soil.wet * 0.23;
+            if gravel { 0.32 } else { cover.clamp(0., 0.76) }
+        } else if gravel {
             0.53
         } else {
             (1. - soil.scour * 0.78) * (1. - soil.shade * 0.79)

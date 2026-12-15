@@ -4,7 +4,7 @@ use super::*;
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(super) struct Streets {
-    open: Vec<bool>,
+    pub open: Vec<bool>,
     pub traffic: Vec<u16>,
     pub frontage: Vec<f32>,
 }
@@ -42,29 +42,59 @@ impl Streets {
         self.traffic[i] += trips;
     }
 
-    // A* on dry vertices. Charge for ascent and descent (a loaded return),
-    // runoff and unbroken ground. Never squeeze a diagonal between corners.
+    // Price a whole neighbourhood on the same walking graph used for
+    // its actual footpaths. Return equivalent metres of level packed lane.
+    pub fn effort(&self, land: &Land, origin: P) -> Vec<f32> {
+        self.search(land, node(origin), None, None)
+            .0
+            .into_iter()
+            .map(|v| {
+                if v == u32::MAX {
+                    f32::INFINITY
+                } else {
+                    v as f32 * SPACING / 10.
+                }
+            })
+            .collect()
+    }
+
     pub fn walk(&self, land: &Land, a: P, b: P, proposal: Option<Block>) -> Option<Vec<usize>> {
         let start = node(a);
         let goal = node(b);
-        let clear = |i: usize| self.open[i] && !proposal.is_some_and(|r| r.contains(point(i), PAD));
-        if !clear(start) || !clear(goal) {
+        let (cost, from) = self.search(land, start, Some(goal), proposal);
+        if cost[goal] == u32::MAX {
             return None;
         }
+        let mut path = vec![goal];
+        let mut back = goal;
+        while back != start {
+            back = from[back];
+            path.push(back);
+        }
+        Some(path)
+    }
+
+    // A* for an actual walk, Dijkstra for the survey. Charge for ascent,
+    // descent, runoff and unbroken ground. No cutting diagonal corners.
+    fn search(
+        &self,
+        land: &Land,
+        start: usize,
+        goal: Option<usize>,
+        proposal: Option<Block>,
+    ) -> (Vec<u32>, Vec<usize>) {
+        let clear = |i: usize| self.open[i] && !proposal.is_some_and(|r| r.contains(point(i), PAD));
         let mut cost = vec![u32::MAX; CELLS];
         let mut from = vec![start; CELLS];
+        if !clear(start) || goal.is_some_and(|end| !clear(end)) {
+            return (cost, from);
+        }
         let mut queue = BinaryHeap::new();
         cost[start] = 0;
         queue.push(Reverse((0, 0, start)));
         while let Some(Reverse((_, g, i))) = queue.pop() {
-            if i == goal {
-                let mut path = vec![i];
-                let mut back = i;
-                while back != start {
-                    back = from[back];
-                    path.push(back);
-                }
-                return Some(path);
+            if Some(i) == goal {
+                break;
             }
             if g > cost[i] {
                 continue;
@@ -86,11 +116,15 @@ impl Streets {
                 if next < cost[j] {
                     cost[j] = next;
                     from[j] = i;
-                    queue.push(Reverse((next + lower_bound(j, goal), next, j)));
+                    queue.push(Reverse((
+                        next + goal.map_or(0, |end| lower_bound(j, end)),
+                        next,
+                        j,
+                    )));
                 }
             }
         }
-        None
+        (cost, from)
     }
 
     pub fn use_path(&mut self, path: &[usize], trips: u16) {
@@ -106,19 +140,20 @@ impl Streets {
         self.use_path(&path, trips);
     }
 
-    pub fn public(&mut self, land: &Land, mill: Lot, boats: u16) {
+    pub fn public(&mut self, land: &Land, mill: Lot, boats: u16, skiffs: u16) {
         self.occupy(mill.block);
         // Cartloads run from the pier mouth to the crossing, then on
         // towards the inland fields. A shoulder is kept open on each side.
         for j in node(LANDING) / WIDTH..ROWS {
             let z = point(j * WIDTH).z;
             let q = p(lane(z + COUNTRY), z);
-            self.pass(node(q), 12 + 4 * boats);
+            let loads = if z < START.z { boats - skiffs } else { boats };
+            self.pass(node(q), 12 + 4 * loads);
         }
         for (a, b, n) in [
             (STALL, WELL_SIDE, 16),
             (LIGHT_DOOR, LANDING, 5),
-            (land.beach, START, boats),
+            (land.beach, START, skiffs),
             (land.west, land.beach, 3),
             (mill.door, BRIDGE, 8),
             (INTAKE, mill.door, 11),

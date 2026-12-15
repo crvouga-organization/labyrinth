@@ -16,7 +16,7 @@ pub(super) struct Voyage {
     socket: ColliderHandle,
 }
 impl Voyage {
-    pub fn install(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, prize: P) -> Self {
+    pub fn install(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, map: &Layout) -> Self {
         let start = boat(0);
         let hull = bodies.insert(
             RigidBodyBuilder::kinematic_position_based()
@@ -44,13 +44,14 @@ impl Voyage {
                 PIER.center.z
             ]),
         );
+        let prize = map.prize;
         let relic = bodies.insert(
             RigidBodyBuilder::dynamic()
                 .lock_rotations()
                 .ccd_enabled(true)
                 .translation(vector![
                     prize.x,
-                    height(prize.z) + HALF_HEIGHT + 0.015,
+                    region::height(map.seed, prize.x, prize.z) + HALF_HEIGHT + 0.015,
                     prize.z
                 ])
                 .user_data(RELIC),
@@ -127,7 +128,7 @@ impl World {
                 v.x += vel.x;
                 v.z += vel.z;
                 b.set_linvel(v, true);
-            } else if water(a.pos) && a.y < SEA - 0.55 {
+            } else if a.y < SEA - 0.55 && wire::region::sea_depth(self.land.seed, a.pos) > 0. {
                 // Immersion supports a swimmer at shoulder level. Swim back
                 // to either sloping bank, including if you leave before docking.
                 let mut v = *b.linvel();
@@ -161,7 +162,7 @@ impl World {
             let v = d.unit() * (d.len() * 16.).min(7.6);
             let lift = ((y - a.y) * 15.).clamp(-3.2, 5.5) + 0.19;
             b.set_linvel(vector![v.x, lift, v.z], true);
-        } else if water(a.pos) && a.y < SEA - 0.14 {
+        } else if a.y < SEA - 0.14 && wire::region::sea_depth(self.land.seed, a.pos) > 0. {
             let mut v = *b.linvel();
             v.y = ((SEA - 0.26 - a.y) * 5.).clamp(-1., 3.) + 0.2;
             v.x *= 0.92;

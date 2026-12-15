@@ -2,6 +2,7 @@
 mod cargo;
 mod inhabitants;
 mod interactions;
+mod migration;
 pub use domain::Rules;
 use domain::layout;
 use physics::{GRAZER, STALKER, WEIGHT, World};
@@ -87,6 +88,7 @@ impl Expedition {
                 grip: harbor::Grip::Free,
             },
             doors: bodies.door_lifts(),
+            lock: bodies.lock_state(),
             crop: DAY as u16,
             apple: (rules.food.scent_m > 0.).then_some(map.food),
             barrel: bodies.read(WEIGHT, 0.),
@@ -147,7 +149,9 @@ impl Expedition {
     /// Transfer a paused single-player pre-roll to its first local socket.
     /// No tick intervenes. A real socket departure always calls leave().
     pub fn into_fixture(mut self) -> Self {
-        for pl in &mut self.view.players { pl.online=false; }
+        for pl in &mut self.view.players {
+            pl.online = false;
+        }
         self
     }
     pub fn checkpoint(&self) -> Vec<u8> {
@@ -167,6 +171,9 @@ impl Expedition {
                 &domain::village::InlandVillage::from(&self.village),
             )
             .expect("inland residents");
+        } else if self.version == 9 {
+            bincode::serialize_into(&mut bytes, &domain::village::VillageV9::from(&self.village))
+                .expect("original fishing town");
         } else {
             bincode::serialize_into(&mut bytes, &self.village).expect("residents");
         }
@@ -182,9 +189,11 @@ impl Expedition {
         if self.version >= 8 {
             bincode::serialize_into(&mut bytes, &self.view.cargo.grip).expect("grip");
         }
-        bytes
+        self.bodies.pack_terrain(bytes)
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
+        let expanded = World::unpack_terrain(bytes)?;
+        let bytes = expanded.as_ref();
         let mut reader = std::io::Cursor::new(bytes);
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
         game.bodies.resume(game.map.seed);
@@ -200,7 +209,11 @@ impl Expedition {
                     bincode::deserialize_from::<_, domain::village::InlandVillage>(&mut reader)?
                         .settle(game.map.seed)
             }
-            9..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            9 => {
+                game.village = bincode::deserialize_from::<_, domain::village::VillageV9>(&mut reader)?
+                    .try_into()?;
+            }
+            10..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         // Initial v4 builds ended exactly after the legacy residents. Reject
@@ -234,83 +247,15 @@ impl Expedition {
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
-        if game.version < 8 {
-            // v5 used this slot as a timer. v6 already tracked grain but
-            // only installed the four inner drives in its physics checkpoint.
-            if game.version < 6 {
-                game.crop = DAY as u16;
-            }
-            let relocate = game.map.refuge.z > -100.;
-            game.rebuild_sites(relocate);
-            game.bodies.set_daylight(game.view.clock < NIGHT);
-            // The old boolean seal has no body or owner to migrate. Retain
-            // earned trophies, never manufacture a second delivery claim.
-            game.view.won = false;
-            game.view.found = false;
-            game.view.cargo = harbor::Cargo {
-                item: game.bodies.cargo(),
-                grip: harbor::Grip::Free,
-            };
+        if game.version < 10 {
+            game.rebuild_sites()?;
         }
         game.version = VERSION;
         game.view.crop = game.crop;
         game.view.doors = game.bodies.door_lifts();
+        game.view.wickets = game.bodies.wicket_angles();
+        game.view.lock = game.bodies.lock_state();
         Ok(game)
-    }
-    // Version 4 opens the country where the old village met the entrance. Rebuild
-    // static geometry once. Retain ownership, deaths, gate, clock and rewards.
-    fn rebuild_sites(&mut self, relocate: bool) {
-        let old_village = self.map.refuge.z > -1.;
-        self.map = layout(self.map.seed, self.rules);
-        if relocate {
-            self.village = domain::village::Village::new(self.map.seed);
-        }
-        self.bodies = World::new(
-            &self.map,
-            self.rules.grazer.mass_kg,
-            self.rules.scale.weight_kg,
-        );
-        self.bodies.dock_at(self.view.tick);
-        self.bodies.migrate_gate(self.view.gate, self.view.latched);
-        let shift = |q: &mut P| {
-            if !relocate {
-                return;
-            }
-            if old_village && q.z < 8. {
-                q.z += VILLAGE_Z;
-            } else if q.z < -28. {
-                q.z -= COUNTRY;
-            }
-        };
-        for (i, pl) in self.view.players.iter_mut().enumerate() {
-            if self.occupied[i] {
-                shift(&mut pl.body.pos);
-                let q = pl.body.pos;
-                if q.z < region::MILL_START
-                    || q.z > 53.
-                    || q.x.abs() > 380.
-                    || valley::walls(self.map.seed)
-                        .iter()
-                        .any(|b| b.contains(q, 0.32))
-                {
-                    pl.body.pos = harbor::seat(i, self.view.tick);
-                }
-                self.bodies
-                    .place(i, pl.body.pos, pl.online && pl.life != Life::Dead);
-                pl.body = self.bodies.read(i, pl.body.yaw);
-            }
-        }
-        if let Some(apple) = &mut self.view.apple {
-            shift(apple)
-        }
-        for (id, body) in [
-            (WEIGHT, &mut self.view.barrel),
-            (GRAZER, &mut self.view.goat),
-            (STALKER, &mut self.view.hunter),
-        ] {
-            shift(&mut body.pos);
-            self.bodies.place(id, body.pos, body.alive);
-        }
     }
     pub fn hash(&self) -> String {
         blake3::hash(&self.checkpoint()).to_hex().to_string()
@@ -351,13 +296,9 @@ impl Expedition {
                     self.interact(i, c);
                     calls[i] = c.action == Action::Call;
                     if player.body.pos.dist(self.view.goat.pos) < 7.
-                        && self.map.unobstructed(
-                            player.body.pos,
-                            self.view.goat.pos,
-                            self.view.gate,
-                            self.view.doors,
-                            1.6,
-                        )
+                        && self
+                            .map
+                            .visible(player.body.pos, self.view.goat.pos, &self.view, 1.6)
                     {
                         noise = noise.max(if c.action == Action::Call {
                             100
@@ -386,6 +327,8 @@ impl Expedition {
             self.bodies.catch_pawl();
         }
         v.doors = self.bodies.door_lifts();
+        v.wickets = self.bodies.wicket_angles();
+        v.lock = self.bodies.lock_state();
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
                 let old = pl.body;
@@ -443,7 +386,7 @@ impl Expedition {
 }
 
 #[cfg(test)]
-mod migration {
+mod migration_tests {
     use super::*;
     #[test]
     fn upgrading_drives_preserves_harvest_and_uses_the_saved_clock() {

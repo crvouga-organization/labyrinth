@@ -1,6 +1,8 @@
 //! The village is a checkpoint tail. The old count, array order and numeric
 //! types are deliberately frozen here. New households exist only in v9+.
 use super::*;
+mod v9;
+pub use v9::VillageV9;
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 struct Former {

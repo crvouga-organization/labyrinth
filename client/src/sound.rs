@@ -4,9 +4,11 @@ mod birds;
 mod capture;
 mod doors;
 mod inlet;
+mod mechanisms;
 mod music;
 mod output;
 mod residents;
+pub(crate) use residents::ResidentVoice;
 mod synth;
 #[cfg(test)]
 mod tests;
@@ -29,7 +31,11 @@ pub struct Sound {
 impl Sound {
     pub fn start() -> Self {
         Self {
-            output: if crate::frame_cost::offscreen() { None } else { output::Output::start() },
+            output: if crate::frame_cost::offscreen() {
+                None
+            } else {
+                output::Output::start()
+            },
             capture: capture::Capture::start(),
             mixer: Mixer::default(),
         }
@@ -63,6 +69,8 @@ impl Sound {
                     right: p(f.z, -f.x),
                     gate: view.gate,
                     doors: view.doors,
+                    wickets: view.wickets,
+                    lock: view.lock,
                 };
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
                     let pan = ears.at(npc.body.pos, 3.7);
@@ -125,7 +133,7 @@ impl Surface {
             return Self::Stone;
         }
         if x.abs() < 14. && (8. ..26.).contains(&z)
-            || valley::PORTALS.iter().any(|door| {
+            || valley::gates(map.seed).iter().any(|door| {
                 let (along, side) = door.offset(pos);
                 along.abs() <= 3. && side <= door.half_width
             })
@@ -133,14 +141,19 @@ impl Surface {
             return Self::Stone;
         }
         // The same packed soil that clears grass from a sill or furrow
-        // changes the footfall, including at the unguarded outer breach.
+        // changes the footfall on the approach to the entrance.
         if valley::passage_distance(map.seed, pos) < 1. || wire::haven::site(map.seed).field(pos) {
             return Self::Earth;
         }
         let earth = if z < region::MILL_END {
-            local >= -73. && (x - wire::lane(local)).abs() < 1.55
+            local >= -73. && wire::terrain::wear(map.seed, pos) >= 0.44
+        } else if z < valley::gates(map.seed)[0].center.z {
+            (x - wire::country::path(map.seed, z)).abs() < 1.4
         } else if z < region::WALL_START {
-            (x - wire::country::trail(z)).abs() < 1.4
+            if valley::works(map.seed, pos) {
+                return Self::Stone;
+            }
+            false
         } else if z < 8. {
             (x - wire::path_x(z)).abs() < 0.92
         } else if z < 39. {
@@ -171,7 +184,7 @@ struct Surroundings {
 
 impl Surroundings {
     fn at(map: &Layout, pos: P) -> Self {
-        let interior = valley::depth(pos);
+        let interior = valley::depth_at(map.seed, pos);
         Self {
             village: village_depth(pos),
             interior,
@@ -196,6 +209,8 @@ struct Ears<'a> {
     right: P,
     gate: f32,
     doors: valley::Lifts,
+    wickets: valley::wicket::Angles,
+    lock: valley::lock::State,
 }
 
 impl Ears<'_> {
@@ -226,6 +241,8 @@ impl Ears<'_> {
         let transmission = if self
             .map
             .unobstructed(self.pos, source, self.gate, self.doors, 1.6)
+            && !valley::wicket::blocked(self.map.seed, self.pos, source, self.wickets)
+            && !valley::lock::blocked(self.map.seed, self.pos, source, &self.lock, 1.6)
         {
             1.
         } else {
@@ -266,11 +283,15 @@ impl Mixer {
             right: p(f.z, -f.x),
             gate: view.gate,
             doors: view.doors,
+            wickets: view.wickets,
+            lock: view.lock,
         };
         let s = &mut self.synth;
         let here = Surroundings::at(map, pos);
         s.music.follow(here, view, prev, first);
         s.doors.observe(&ears, view, prev);
+        let catch = s.works.observe(&ears, view, prev);
+        s.music.caught(catch);
         s.inlet.observe(&ears, view, prev);
         s.water.target = ears.village(wire::WHEEL, 8.);
         // Each slab slips on the shared world clock, even if no one is
@@ -417,9 +438,13 @@ impl Mixer {
                 let step = &mut s.steps[i];
                 step.hit.strike();
                 step.left = !step.left;
-                step.surface = if wire::harbor::aboard(pl.body.pos, wire::harbor::boat(view.tick)) || wire::harbor::PIER.contains(pl.body.pos, 0.) {
+                step.surface = if wire::harbor::aboard(pl.body.pos, wire::harbor::boat(view.tick))
+                    || wire::harbor::PIER.contains(pl.body.pos, 0.)
+                {
                     Surface::Planks
-                } else { Surface::at(map, pl.body.pos) };
+                } else {
+                    Surface::at(map, pl.body.pos)
+                };
                 step.wet = wet::Contact::at(
                     map.seed,
                     step.surface,

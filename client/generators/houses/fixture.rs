@@ -1,5 +1,5 @@
 //! Fast geometry checks only. Exercise the reader, world fit and exact
-//! triangulation without loading Bevy or a production town / authority.
+//! triangulation without loading Bevy or running the authority.
 #[path = "../../src/hamlet/kit.rs"]
 mod reader;
 use super::{RELEASE, bake};
@@ -72,7 +72,13 @@ fn independent_batch() {
     let mut bytes = vec![];
     let mut worst = (0, 0, Trade::Home, 0);
     let mut materials = 0;
-    for seed in (0..32).chain([RELEASE, 404801890966149, 375096214037096]) {
+    for seed in (0..32).chain([
+        RELEASE,
+        404801890966149,
+        375096214037096,
+        39245974366966,
+        2995769289134,
+    ]) {
         let data = bake(seed);
         bytes.push(data.len());
         let stock = Kit::read(body(&data)).unwrap();
@@ -260,6 +266,19 @@ fn slates_clear_the_continuous_deck_on_narrow_and_broad_lots() {
     assert!(checked > 11000);
 }
 
+// Conservative square about the 1.927 m revolving bucket tips.
+fn paddle_gap(pts: &[Point]) -> f32 {
+    let wheel = wire::WHEEL;
+    if [wheel.x, 2.23].into_iter().enumerate().any(|(axis, mid)| {
+        pts.iter().all(|p| p[axis] < mid - 1.94) || pts.iter().all(|p| p[axis] > mid + 1.94)
+    }) {
+        return f32::INFINITY;
+    }
+    pts.iter()
+        .map(|p| p[2] - wheel.z - 0.41)
+        .fold(f32::INFINITY, f32::min)
+}
+
 #[test]
 fn wheel_return_keeps_the_paddle_sweep_clear() {
     // Mirror the town planner's mill fixture against the shared basin.
@@ -281,22 +300,80 @@ fn wheel_return_keeps_the_paddle_sweep_clear() {
             stock.faces(Trade::Mill, style),
             stock.distant(Trade::Mill, style),
         ] {
-            // Conservative square about the 1.927 m revolving bucket tips.
             for f in detail.filter_map(|f| fit.place(f)) {
-                let pts = &f.points[..f.len()];
-                if [wheel.x, 2.23].into_iter().enumerate().any(|(i, mid)| {
-                    pts.iter().all(|p| p[i] < mid - 1.94) || pts.iter().all(|p| p[i] > mid + 1.94)
-                }) {
-                    continue;
-                }
-                for p in pts {
-                    nearest = nearest.min(p[2] - wheel.z - 0.41);
-                }
+                nearest = nearest.min(paddle_gap(&f.points[..f.len()]));
             }
         }
     }
     println!("clearance behind the paddle sweep {nearest:.4} m");
-    assert!(nearest > 0.02 && nearest < 0.10);
+    assert!((nearest - 0.038).abs() < 0.0001);
+}
+
+#[test]
+fn every_town_page_keeps_the_approach_free() {
+    use wire::terrain::{self, INN, MILL};
+    let data = bake(RELEASE);
+    let stock = Kit::read(body(&data)).unwrap();
+    let mut counts = Vec::new();
+    let mut nearest = f32::INFINITY;
+    let mut wheel_gap = f32::INFINITY;
+    for seed in (0..wire::valley::PAGES as u64).chain([39245974366966, 2995769289134]) {
+        for (i, lot) in terrain::plots(seed).iter().enumerate() {
+            let access = terrain::door(seed, i);
+            let mut fit = Fit::survey(lot, access, |q| wire::ground(q.x, q.z));
+            let site = match i {
+                MILL => {
+                    fit.hand = 1.;
+                    Site::Mill
+                }
+                INN => Site::Inn,
+                _ => Site::Ordinary,
+            };
+            let (trade, style) = select(&fit, site, seed, wire::harbor::SEA, |q| {
+                terrain::wear(seed, q)
+            });
+            let head = wire::ground(access.x, access.z) + 2.03;
+            let [x, _, z] = fit.point([0., 0., RADIUS], FRONT);
+            assert!((p(x, z) + fit.out).dist(access) < 0.001);
+            for faces in [stock.faces(trade, style), stock.distant(trade, style)] {
+                let mut count = 0;
+                for f in faces.filter_map(|face| fit.place(face)) {
+                    assert!(f.area_ok(), "fold at {seed}/{i}: {f:?}");
+                    count += f.len() - 2;
+                    let pts = &f.points[..f.len()];
+                    // Test whole face bounds, including edges crossing the
+                    // approach with both endpoints outside the walking radius.
+                    if pts.iter().any(|p| p[1] <= head) {
+                        let edge = |axis: usize, pos: f32| {
+                            let lo = pts.iter().map(|p| p[axis]).fold(f32::INFINITY, f32::min);
+                            let hi = pts
+                                .iter()
+                                .map(|p| p[axis])
+                                .fold(f32::NEG_INFINITY, f32::max);
+                            pos - pos.clamp(lo, hi)
+                        };
+                        let gap = edge(0, access.x).hypot(edge(2, access.z));
+                        assert!(gap > 0.36, "approach at {seed}/{i} {gap} m: {f:?}");
+                        nearest = nearest.min(gap);
+                    }
+                    if site == Site::Mill {
+                        wheel_gap = wheel_gap.min(paddle_gap(pts));
+                    }
+                }
+                if count > DISTANT_LIMIT {
+                    counts.push(count);
+                }
+            }
+        }
+    }
+    counts.sort_unstable();
+    println!(
+        "{} town plots, near median {} peak {}, nearest face to approach {nearest:.4} m, mill {wheel_gap:.4} m",
+        counts.len(),
+        counts[counts.len() / 2],
+        counts.last().unwrap()
+    );
+    assert!((wheel_gap - 0.038).abs() < 0.0001);
 }
 
 #[test]
@@ -339,6 +416,98 @@ fn one_raised_bank_lifts_only_its_openings() {
         let p = [RADIUS, y, 0.];
         assert_eq!(flat.point(p, RETURNS[0]), bank.point(p, RETURNS[0]));
     }
+}
+
+#[test]
+fn both_awnings_land_on_the_jambs_and_leave_the_door_free() {
+    use super::{House, mesh::Mesh, quaternius};
+    let house = House::design(super::Trade::Fish, 0, RELEASE);
+    let x = (RADIUS + JAMB) * 0.5;
+    let jamb = (RADIUS - JAMB) * 0.39 + 0.031;
+    for distant in [false, true] {
+        let mut mesh = Mesh {
+            distant,
+            ..Default::default()
+        };
+        let [_, rail, edge] = quaternius::awning(&mut mesh, house, x, jamb, 2.23);
+        let mut feet = [false; 2];
+        let mut nose = 0f32;
+        for f in mesh.faces {
+            for [u, y, z] in f.points {
+                assert!((JAMB..=RADIUS).contains(&u));
+                assert!((RADIUS..=RADIUS + 0.55).contains(&z));
+                if y < rail && z < RADIUS + 0.087 {
+                    for (i, post) in [x - jamb, x + jamb].into_iter().enumerate() {
+                        feet[i] |= (post - u).abs() < 0.07;
+                    }
+                }
+                nose = nose.max(z);
+            }
+        }
+        assert!(distant || feet.into_iter().all(|present| present));
+        assert!(nose > edge);
+    }
+}
+
+#[test]
+fn shutter_leaves_need_room_on_their_own_side() {
+    use super::{House, mesh::Mesh, quaternius};
+    let house = House::design(super::Trade::Fish, 0, RELEASE);
+    for distant in [false, true] {
+        let leaves = |span| {
+            let mut mesh = Mesh {
+                distant,
+                ..Default::default()
+            };
+            quaternius::shutters(&mut mesh, house, span, 0., 0.5, [1.14, 2.038]);
+            mesh.faces
+        };
+        let both = leaves([-2., 2.]);
+        let right = leaves([-1., 2.]);
+        assert!(!right.is_empty());
+        assert_eq!(both.len(), 2 * right.len());
+        assert!(leaves([-1., 1.]).is_empty());
+        let free = both.iter().filter(|f| f.points[0][0] > 0.);
+        for (a, b) in free.zip(right) {
+            assert_eq!((a.points, a.colors), (b.points, b.colors));
+            for [x, y, z] in b.points {
+                assert!((0.5..=1.1).contains(&x));
+                assert!((1.14..=2.038).contains(&y));
+                let projection_mm = ((z - RADIUS) * 1000.).round() as i32;
+                assert!((0..=165).contains(&projection_mm), "{projection_mm} mm");
+            }
+        }
+    }
+}
+
+#[test]
+fn damp_lower_laps_follow_the_wall_without_moving_the_roof() {
+    use super::{
+        House,
+        mesh::{Mesh, SLATE},
+        roof,
+    };
+    let dry = House::design(super::Trade::Fish, 0, RELEASE);
+    let slates = |damp| {
+        let mut mesh = Mesh::default();
+        roof::build(&mut mesh, House { damp, ..dry });
+        mesh.faces
+            .into_iter()
+            .filter(|f| f.control & MATERIAL == SLATE)
+            .collect::<Vec<_>>()
+    };
+    let a = slates(false);
+    let b = slates(true);
+    assert_eq!(a.len(), b.len());
+    let mut changed = 0;
+    for (a, b) in a.iter().zip(&b) {
+        assert_eq!(a.points, b.points);
+        if a.colors != b.colors {
+            changed += 1;
+            assert!(a.points[0][1] < PLATE + dry.rise);
+        }
+    }
+    assert!(changed > 100 && changed < a.len());
 }
 
 #[test]

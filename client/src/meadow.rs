@@ -340,7 +340,7 @@ fn flowers(b: &mut Paint, m: &Layout) {
 // The hamlet's outer plots are in village-local coordinates.
 pub(super) fn surface(x: f32, z: f32) -> u32 {
     let c = dye(0x3d6842, 0x90a045, comb(x * 0.27, z * 0.17));
-    dye(c, 0x587c7b, (wire::ground(x, z) - 3.) * 0.10)
+    dye(c, 0x587c7b, (wire::terrain::town_height(x, z) - 3.) * 0.10)
 }
 
 // Fieldstone and scuffed dirt mark the hollow. Re-sample the footprint,

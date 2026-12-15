@@ -6,10 +6,14 @@ use wire::Block;
 use wire::region::{self, CELLS, SIZE, STEP, Tile};
 
 const TAG: u128 = 0x4c414e44u128 << 64;
+// A shutter in a recessed sill can descend into the bed. Keep all other
+// colliders, including the adjacent masonry, outside this group.
+pub(super) const GROUND: Group = Group::GROUP_2;
 #[derive(Default)]
 pub(super) struct Land {
     pub seed: u64,
     loaded: BTreeMap<Tile, Vec<ColliderHandle>>,
+    growth: BTreeMap<u128, ColliderHandle>,
 }
 
 // A single long wall can cross several active tiles. Split it at the grid
@@ -48,44 +52,126 @@ fn wall_sections_meet_at_the_tile_boundary_without_double_contacts() {
     assert!(wall_piece(region::corner((2, 0)), &wall).is_none());
 }
 
+// Run the survey one cell beyond the crest so the capsule meets a continuous
+// change of grade, away from the exposed corner of the plate slab.
+pub(super) const LANDING_END: f32 = wire::RAMP_END + STEP;
+const RAMP: u128 = 0x52414d50;
+
 pub(super) fn fine(shapes: &mut ColliderSet) {
-    for (south, north) in region::SITES {
-        let width = terrain::BANK * 2.;
+    regrowth::prepare();
+    let mut patch = |half_width: f32, south: f32, north: f32, spacing: f32, tag: u128| {
+        let width = half_width * 2.;
         let length = north - south;
         let heights = nalgebra::DMatrix::from_fn(
-            (length / terrain::SPACING) as usize + 1,
-            (width / terrain::SPACING) as usize + 1,
-            |r, c| {
-                terrain::survey(
-                    c as f32 * terrain::SPACING - terrain::BANK,
-                    r as f32 * terrain::SPACING + south,
-                )
-            },
+            (length / spacing) as usize + 1,
+            (width / spacing) as usize + 1,
+            |r, c| terrain::survey(c as f32 * spacing - half_width, r as f32 * spacing + south),
         );
         let mut hills = HeightField::new(heights, vector![width, 1., length]);
         hills
             .cells_statuses_mut()
             .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
+        // The crest lies inside this continuous patch. Weld the internal
+        // contacts to avoid a vertical impulse from the edge of the next face.
+        if tag == RAMP {
+            hills.set_flags(HeightFieldFlags::FIX_INTERNAL_EDGES);
+        }
         shapes.insert(
             ColliderBuilder::new(SharedShape::new(hills))
+                .collision_groups(InteractionGroups::new(GROUND, Group::ALL))
+                .user_data(tag)
                 .translation(vector![0., 0., south + length * 0.5])
                 .build(),
         );
+    };
+    for (south, north) in region::SITES {
+        patch(terrain::BANK, south, north, terrain::SPACING, 0);
     }
+    // Same survey as the walking motor, ending exactly at the flat slab.
+    // Occupy the old incline's single collider slot after the two sites.
+    patch(14., wire::RAMP_START, LANDING_END, STEP, RAMP);
 }
 impl World {
+    /// Align a planted stride to the next terrain triangle. Carrying an
+    /// uphill velocity through a turn otherwise launches the capsule.
+    /// https://catlikecoding.com/unity/tutorials/movement/surface-contact/
+    pub(super) fn walking_rise(&self, id: usize, v: P) -> f32 {
+        let body = &self.bodies[self.ids[id]];
+        let rise = body.linvel().y;
+        let foot = body.colliders()[0];
+        let sole = &self.shapes[foot];
+        let speed = v.len();
+        if speed == 0. || !body.is_enabled() || sole.shape().as_capsule().is_none() {
+            return rise;
+        }
+        let pos = body.translation();
+        let here = p(pos.x, pos.z);
+        let next = here + v * (1. / HZ as f32);
+        let floor = |q: P| region::height(self.land.seed, q.x, q.z);
+        let target = (floor(next) - floor(here)) * HZ as f32;
+        // Test grade along the actual stride. A traversable contour can
+        // cross a very steep hillside. Leave small corrections to gravity
+        // and keep ballistic motion over drop-offs steeper than 1:1.
+        if rise <= target + mechanism::GRAVITY / HZ as f32 || target < -speed {
+            return rise;
+        }
+        let supported = self.narrow.contact_pairs_with(foot).any(|pair| {
+            use rapier3d::parry::query::{ShapeCastOptions, cast_shapes};
+            let ground = &self.shapes[if pair.collider1 == foot {
+                pair.collider2
+            } else {
+                pair.collider1
+            }];
+            // A crest can unload the trailing foot for one solver step.
+            // Probe only actual nearby heightfields, within half a stride.
+            // Rigid props, deck motion and distant ground cannot pull us down.
+            if ground.shape().as_heightfield().is_none() {
+                return false;
+            }
+            let hit = cast_shapes(
+                ground.position(),
+                &Vector::zeros(),
+                ground.shape(),
+                sole.position(),
+                &-Vector::y(),
+                sole.shape(),
+                ShapeCastOptions::with_max_time_of_impact(speed / (2. * HZ as f32)),
+            );
+            matches!(hit, Ok(Some(hit)) if hit.normal1.y > 0.)
+        });
+        if supported {
+            // The vertical motor can spend at most one stride's speed.
+            // Rapier alone resolves the final pose and uphill impulse.
+            target.max(rise - speed)
+        } else {
+            rise
+        }
+    }
+
     pub fn resume(&mut self, seed: u64) {
         self.resume_voyage();
+        self.lock = self.restored_lock();
         self.land.seed = seed;
         self.land.loaded.clear();
+        self.land.growth.clear();
         // Older checkpoints saved pseudo-normals on the outside of each
         // patch. There is no adjacency information across two colliders.
-        let old: Vec<_> = self.shapes.iter()
-            .filter(|(_, c)| c.shape().as_heightfield().is_some_and(|f|
-                f.flags().contains(HeightFieldFlags::FIX_INTERNAL_EDGES)))
-            .map(|(h, _)| h).collect();
+        let old: Vec<_> = self
+            .shapes
+            .iter()
+            .filter(|(_, c)| {
+                c.user_data != RAMP
+                    && c.shape()
+                        .as_heightfield()
+                        .is_some_and(|f| f.flags().contains(HeightFieldFlags::FIX_INTERNAL_EDGES))
+            })
+            .map(|(h, _)| h)
+            .collect();
         for h in old {
-            self.shapes[h].shape_mut().as_heightfield_mut().unwrap()
+            self.shapes[h]
+                .shape_mut()
+                .as_heightfield_mut()
+                .unwrap()
                 .set_flags(HeightFieldFlags::empty());
         }
         for (handle, c) in self.shapes.iter() {
@@ -93,17 +179,21 @@ impl World {
             if tag >> 64 == TAG >> 64 {
                 let tile = ((tag >> 32) as i32, tag as i32);
                 self.land.loaded.entry(tile).or_default().push(handle);
+            } else if regrowth::restored(tag) {
+                self.land.growth.insert(tag, handle);
             }
         }
     }
     pub(super) fn follow_ground(&mut self) {
         let mut wanted = BTreeSet::new();
+        let mut growth = BTreeMap::new();
         for &handle in self.ids.iter().chain([&self.voyage.relic]) {
             let b = &self.bodies[handle];
             if !b.is_enabled() {
                 continue;
             }
             let q = b.translation();
+            growth.extend(regrowth::adjacent(self.land.seed, p(q.x, q.z)));
             if q.x.abs() < 10. && (11. ..52.).contains(&q.z) {
                 continue;
             }
@@ -130,6 +220,20 @@ impl World {
             }
             false
         });
+        self.land.growth.retain(|tag, h| {
+            if growth.contains_key(tag) {
+                return true;
+            }
+            self.shapes
+                .remove(*h, &mut self.islands, &mut self.bodies, false);
+            false
+        });
+        for (tag, instance) in growth {
+            self.land
+                .growth
+                .entry(tag)
+                .or_insert_with(|| self.shapes.insert(regrowth::collider(tag, instance)));
+        }
         for cell in wanted {
             if self.land.loaded.contains_key(&cell) {
                 continue;
@@ -163,6 +267,7 @@ impl World {
             }
             let handle = self.shapes.insert(
                 ColliderBuilder::new(SharedShape::new(hills))
+                    .collision_groups(InteractionGroups::new(GROUND, Group::ALL))
                     .translation(vector![corner.x + SIZE * 0.5, 0., corner.z + SIZE * 0.5])
                     .user_data(tag)
                     .build(),

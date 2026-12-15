@@ -8,6 +8,11 @@ pub const FAMILIES: usize = 12;
 pub const MAX_TRIANGLES: usize = 12_000;
 pub const MAX_VERTICES: usize = 8_000;
 
+/// The low edge of the woven load in metres, measured from its pivot.
+/// X and Z are half-extents. The knee is the trouser's widest forward arc.
+pub const BASKET_BASE: [f32; 3] = [0.153, -0.124, 0.087];
+pub const KNEE_RADIUS: f32 = 0.082;
+
 /// Keep the palette compact. Both edges of a moving seam share one transform.
 /// Paired joints use anatomical left first, at negative X in bind space.
 #[repr(usize)]

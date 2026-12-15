@@ -41,6 +41,8 @@ fn both_stone_and_the_lowered_gate_muffle_a_source() {
             right: p(1., 0.),
             gate,
             doors: [valley::LIFT; valley::DRIVES],
+            wickets: Default::default(),
+            lock: Default::default(),
         }
         .at(source, 6.)
         .0
@@ -50,7 +52,7 @@ fn both_stone_and_the_lowered_gate_muffle_a_source() {
     map.blocks.push(Block {
         center: p(0., GATE + 1.),
         half: p(2., 0.3),
-        top: 6.,
+        top: region::height(map.seed, 0., GATE + 1.) + 6.,
     });
     assert!(level(&map, 1.) < open / 3.);
 }
@@ -121,9 +123,8 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
     assert!(mix.synth.bell.pan.target.1 > 1.);
     for pos in [
         p(25., wire::START.z),
-        wire::country::OAK,
-        p(0., -54.),
-        p(-4., -580.),
+        p(0., region::MILL_END + 5.),
+        wire::harbor::boat(0) - p(0., 20.),
     ] {
         v.players[0].body.pos = pos;
         v.clock = 0;
@@ -132,7 +133,8 @@ fn the_bell_fades_outside_the_yards_on_all_sides() {
         assert_eq!(mix.synth.bell.pan.target.1, 0.);
         assert_eq!(mix.synth.water.target.0, 0.);
     }
-    v.players[0].body.pos = p(-4., -700.);
+    let portal = valley::gates(map.seed)[0];
+    v.players[0].body.pos = portal.center + portal.outward * 5.;
     mix.update(&map, &v, 0, 0.);
     assert!(mix.synth.wind.target.0 < sheltered);
     assert_eq!(mix.synth.bell.pan.target.1, 0.);
@@ -251,19 +253,28 @@ fn shoe_material_tracks_path_verge_stone_and_scale() {
             ..Layout::default()
         };
         assert!(Surface::at(&world, wire::haven::site(seed).farm) == Surface::Earth);
-        for exit in valley::exits(seed) {
-            assert!(Surface::at(&world, exit.center) == Surface::Earth);
-            assert!(Surface::at(&world, exit.center - exit.outward * 9.) == Surface::Earth);
+        for gate in valley::gates(seed) {
+            assert!(Surface::at(&world, gate.center) == Surface::Stone);
+            assert!(Surface::at(&world, gate.center - gate.outward * 9.) == Surface::Earth);
+            let span = gate.center.z - region::MILL_END;
+            for fraction in [0.22, 0.49, 0.72] {
+                let z = region::MILL_END + fraction * span;
+                let x = wire::country::path(seed, z);
+                assert!(Surface::at(&world, p(x, z)) == Surface::Earth);
+                assert!(
+                    Surface::at(&world, p(x + 3., z)) == Surface::Grass,
+                    "seed {seed} at {x},{z}"
+                );
+            }
         }
     }
-    for z in [-284., -218., -133., -54.] {
-        let x = wire::country::trail(z);
-        assert!(Surface::at(&map, p(x, z)) == Surface::Earth);
-        assert!(Surface::at(&map, p(x + 3., z)) == Surface::Grass);
-    }
     for pos in [p(0., -39.5), p(0., -54.)] {
-        assert!(Surface::at(&map, pos) != Surface::Planks);
-        assert!(Surface::at(&map, pos) != Surface::Stone);
+        let expected = if valley::works(map.seed, pos) {
+            Surface::Stone
+        } else {
+            Surface::Grass
+        };
+        assert!(Surface::at(&map, pos) == expected);
     }
     for pos in [p(84., 14.), p(0., 87.), p(-4., -500.)] {
         assert!(Surface::at(&map, pos) == Surface::Grass);

@@ -4,6 +4,7 @@ use super::{
     BRASS, CHAR, CUT, GLASS, House, IRON, OAK, PITCH, Trade,
     kit::{JAMB, RADIUS as R, TIE},
     mesh::*,
+    quaternius,
     walls::{SOLE, lime},
 };
 
@@ -303,9 +304,19 @@ pub fn window(b: &mut Mesh, h: House, span: [f32; 2], x: f32, w: f32, boarded: b
     let r = x + w;
     let lo = if b.turn == 0 { 0.97 } else { 1.14 };
     let hi = 2.038;
+    if !boarded && (b.turn == 1 || (b.turn == 2 && h.trade == Trade::Cottage)) {
+        quaternius::shutters(b, h, span, x, w, [lo, hi]);
+    }
     if b.distant {
         lime(b, h, span, [SOLE, TIE]);
         let c = if boarded { h.paint } else { GLASS };
+        b.panel(
+            [l - 0.086, r + 0.086],
+            [lo - 0.03, hi + 0.08],
+            R + 0.008,
+            [PITCH, OAK],
+            POST,
+        );
         b.panel(
             [l - 0.04, r + 0.04],
             [lo, hi],
@@ -325,11 +336,10 @@ pub fn window(b: &mut Mesh, h: House, span: [f32; 2], x: f32, w: f32, boarded: b
     let z = R - 0.135;
     opening(b, h, span, [l, r], [lo, hi], z);
     let mid = (lo + hi) * 0.5;
-    let count = if boarded { 7 } else { 3 };
-    for i in 0..count {
-        let u = l + (r - l) * i as f32 / count as f32;
-        let end = u + 2. * w / count as f32;
-        if boarded {
+    if boarded {
+        for i in 0..7 {
+            let u = l + (r - l) * i as f32 / 7.;
+            let end = u + 2. * w / 7.;
             let c = wash(h.paint, 0.80 + 0.29 * draw(h.seed, 0x780 + i));
             b.panel(
                 [u + 0.01, end - 0.003],
@@ -338,7 +348,13 @@ pub fn window(b: &mut Mesh, h: House, span: [f32; 2], x: f32, w: f32, boarded: b
                 [wash(c, 0.78), c],
                 POST,
             );
-        } else {
+        }
+    } else if b.turn == 0 || w > 0.70 {
+        quaternius::sash(b, h, [l, r], [lo, hi], z);
+    } else {
+        for i in 0..3 {
+            let u = l + (r - l) * i as f32 / 3.;
+            let end = u + 2. * w / 3.;
             for (y, top, c) in [(lo, mid, GLASS), (mid, hi, 0x4c6870)] {
                 b.poly(
                     [
@@ -402,6 +418,6 @@ pub fn window(b: &mut Mesh, h: House, span: [f32; 2], x: f32, w: f32, boarded: b
         b.trim([x, y, R + 0.005], [2. * w + 0.24, 0.098, 0.32], c, WOOD);
     }
     for u in [l - 0.042, r + 0.042] {
-        b.trim([u, mid, R + 0.029], [0.088, hi - lo, 0.119], OAK, POST);
+        b.stile([u, mid, R + 0.029], [0.088, hi - lo, 0.119], PITCH);
     }
 }

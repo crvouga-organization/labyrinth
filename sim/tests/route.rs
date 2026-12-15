@@ -12,7 +12,7 @@ fn solo_checkpoint() {
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
         let mut other = None;
-        for t in 0..9000 {
+        for t in 0..scenario::VOYAGE_TICKS {
             let input = walk.next(world.view(), 0);
             if t == 320 {
                 other = Some(Expedition::restore(&world.checkpoint()).unwrap())
@@ -79,7 +79,7 @@ fn layout_sweep() {
         let mut world = Expedition::new(seed);
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
-        for _ in 0..9000 {
+        for _ in 0..scenario::VOYAGE_TICKS {
             let input = walk.next(world.view(), 0);
             world.step([Some(input), None, None, None]);
             if walk.done() {

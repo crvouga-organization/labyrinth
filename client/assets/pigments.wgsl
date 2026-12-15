@@ -3,6 +3,86 @@
 // flow. Supply rest coordinates in metres for anything that can move.
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var pigment_tiles: texture_2d_array<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(107) var pigment_filter: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(111) var scans: texture_2d_array<f32>;
+
+struct Finish {
+    dye: vec3<f32>,
+    normal: vec3<f32>,
+    roughness: f32,
+}
+
+// The page determines grain, fractures and small relief. The survey
+// determines rock colour, moisture, shade and how much the path is used.
+// Derivatives live outside divergent flow so adjacent faces can pick
+// different records without sampling the entire bank at a shared edge.
+fn glaze(id: u32, pos: vec3<f32>, n: vec3<f32>, base: vec3<f32>,
+         occlusion: f32, damp: f32, distance: f32) -> Finish {
+    let a = abs(n);
+    let flat = a.y >= max(a.x,a.z);
+    var across = select(vec3(1.,0.,0.), vec3(0.,0.,1.), a.x > a.z && !flat);
+    var up = select(vec3(0.,1.,0.), vec3(0.,0.,-1.), flat);
+    var scale = vec2(4.);
+    var slot = 0;
+    var strength = 0.84;
+    var bend = vec2(0.13,0.075);
+    var relief = 0.96;
+    switch id {
+        case 1u: { // Exposed native rock
+            slot = select(3,2,flat);
+            scale = vec2(6.9,6.2);
+            bend = vec2(0.21,0.17);
+        }
+        case 2u: { slot = 9; strength = 0.68; scale = vec2(3.45); }
+        case 3u: { slot = select(0,6,flat); scale = vec2(3.75,3.15); bend = vec2(0.04,0.015); }
+        case 4u, 8u: {
+            slot = 7;
+            if id == 8u {
+                let t = across;
+                across = up;
+                up = -t;
+            }
+            scale = vec2(3.2,1.73);
+            bend = vec2(0.12,0.012);
+            strength = 0.91;
+        }
+        case 6u: {
+            slot = select(5,4,base.g > base.r * 0.89);
+            scale = vec2(3.08);
+            strength = select(0.71,0.79,slot == 4);
+        }
+        case 9u: { // Massive quarried blocks. Don't draw small bricks on their faces.
+            slot = select(3,2,flat);
+            scale = select(vec2(6.75,5.2),vec2(3.8),flat);
+            bend = vec2(0.084,0.042);
+            strength = 0.85;
+            relief = 1.03;
+        }
+        case 10u: { slot = 8; scale = vec2(1.74,2.84); bend = vec2(0.045,0.075); }
+        case 11u: { slot = 2; scale = vec2(2.46); strength=0.81; }
+        default: { slot = -1; }
+    }
+    let plane = vec2(dot(pos,across),-dot(pos,up)) / scale;
+    let uv = pigment_cut(plane,bend);
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    if slot < 0 { return Finish(base,n,0.92); }
+
+    let plate = textureSampleGrad(scans, pigment_filter, uv, 2*slot, dx,dy);
+    let wet = damp * (0.44+0.80*plate.a);
+    let glaze_color = max(vec3(0.07),1.+strength*(plate.rgb*2.-1.));
+    let leak = clamp(occlusion,0.,1.) * vec3(0.72,0.59,0.45);
+    let dye = base * glaze_color * (1.-leak) * (1.-wet*vec3(0.56,0.42,0.32));
+    var finish = Finish(dye,n,0.92-0.12*wet);
+    if distance < 58. {
+        let m = textureSampleGrad(scans, pigment_filter, uv, 2*slot+1, dx,dy);
+        let slope = m.xy*2.-1.;
+        let k = (1.-smoothstep(25.,58.,distance))*relief;
+        let grad = across*slope.x + up*slope.y;
+        finish.normal = normalize(n + k*(grad - n*dot(n,grad)));
+        finish.roughness = clamp(0.92 + k*(0.36*m.b-0.31) - 0.25*wet,0.44,0.98);
+    }
+    return finish;
+}
 
 fn pigment_pair(walls: vec4<f32>, top: vec2<f32>, replace_a: bool, replace_b: bool) -> vec4<f32> {
     return vec4(select(walls.xy, top, replace_a), select(walls.zw, top, replace_b));

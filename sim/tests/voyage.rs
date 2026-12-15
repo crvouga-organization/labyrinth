@@ -5,7 +5,7 @@ use wire::*;
 
 #[test]
 fn dusk_restore_and_late_arrival_observe_the_same_stalled_slab() {
-    let gap = valley::PORTALS[0];
+    let gap = valley::gates(7)[0];
     let mut game = Expedition::fixture_at(7, wire::NIGHT - 1, gap.center, 0.);
     game.join(0);
     for _ in 0..2 * HZ {
@@ -48,7 +48,7 @@ fn voyage(seed: u64, num: usize) {
     let mut reached = [false; MAX];
     let mut checkpoint = None;
     let mut lifted = false;
-    for _ in 0..9600 {
+    for _ in 0..scenario::VOYAGE_TICKS {
         let v = w.view();
         let input = std::array::from_fn(|i| walks.get_mut(i).map(|walk| walk.next(v, i)));
         w.step(input);

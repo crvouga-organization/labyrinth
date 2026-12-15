@@ -173,7 +173,14 @@ fn foundation(b: &mut Mesh, h: House, seed: u64) {
                 } else {
                     0.30 + 0.34 * (row - 1) as f32
                 };
-            let count = if front { 3 } else { 8 } + row % 2;
+            // The retaining wall starts in longer footings under the
+            // smaller dressed stones. The full backing still reaches FOOT.
+            let count = match (front, row >= 3) {
+                (true, true) => 2,
+                (true, false) => 3,
+                (false, true) => 5,
+                (false, false) => 8,
+            } + row % 2;
             let mut left = lo;
             let mut bevel = 0.;
             for j in 0..count {
@@ -598,10 +605,38 @@ fn attic(b: &mut Mesh, h: House, span: [f32; 2], top: f32, seed: u64) {
     } else {
         lime(b, h, span, [TIE, top]);
     }
-    if top <= LOW
-        || h.trade == Trade::Cottage
-        || (b.turn != 0 && b.turn != 2 && h.trade == Trade::Home)
-    {
+    if top <= LOW {
+        return;
+    }
+    if h.trade == Trade::Cottage || (b.turn % 2 == 1 && h.trade == Trade::Home) {
+        // Blind hearth bays still carry the plate. Seat a pair of raking
+        // struts on the tie, leaving a broader uninterrupted lime panel
+        // between them. The shed has only the main span available.
+        for (edge, s) in [(l, 1.), (r, -1.)] {
+            let foot = edge + s * (r - l) * 0.29;
+            let knee = edge + s * 0.089;
+            let head = top - 0.065;
+            b.stile(
+                [knee, (top + TIE) * 0.5, R + 0.028],
+                [0.142, top - TIE, 0.12],
+                PITCH,
+            );
+            let a = [foot, TIE + 0.039, R + 0.032];
+            let e = [knee, head, R + 0.032];
+            if b.distant {
+                b.stroke(a, e, 0.125, OAK, Z, WOOD);
+            } else {
+                b.beam(a, e, 0.122, OAK, WOOD);
+                let peg = foot + 0.07 * (knee - foot);
+                b.panel(
+                    [peg - 0.025, peg + 0.025],
+                    [TIE + 0.095, TIE + 0.145],
+                    R + 0.098,
+                    [PITCH, CUT],
+                    END,
+                );
+            }
+        }
         return;
     }
     let half = match h.trade {
@@ -653,11 +688,10 @@ fn attic(b: &mut Mesh, h: House, span: [f32; 2], top: f32, seed: u64) {
     );
     for s in [-1., 1.] {
         let u = x + s * (half + 0.085);
-        b.trim(
+        b.stile(
             [u, (TIE + top) * 0.5, R + 0.028],
             [0.115, top - TIE, 0.106],
-            OAK,
-            POST,
+            PITCH,
         );
         b.stroke(
             [u + s * 0.039, 2.65, R + 0.045],

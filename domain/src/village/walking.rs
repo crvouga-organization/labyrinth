@@ -3,6 +3,61 @@
 //! https://www.red3d.com/cwr/steer/gdc99/
 use super::*;
 
+// A 53 cm footprint matches the clearance of the street survey. Leave a
+// little room for elbows, more for a laden basket swinging beside the hip.
+const RADIUS: f32 = 0.265;
+const SPACE: f32 = 2. * RADIUS + 0.06;
+
+fn neighbours<'a>(
+    person: Resident,
+    others: &'a [Resident; RESIDENTS],
+    scene: &'a Scene<'_>,
+) -> impl Iterator<Item = (P, f32, Actor)> + 'a {
+    let workers = others
+        .iter()
+        .filter(move |q| q.id != person.id && q.body.alive)
+        .map(|q| (q.body, if q.load_kg > 0 { 0.05 } else { 0. }));
+    let visitors = scene
+        .view
+        .players
+        .iter()
+        .filter(|q| q.online && q.body.alive)
+        .map(|q| (q.body, 0.07));
+    let space = if person.load_kg > 0 {
+        SPACE + 0.05
+    } else {
+        SPACE
+    };
+    workers.chain(visitors).filter_map(move |(body, extra)| {
+        let d = body.pos - person.body.pos;
+        if d.dot(d) > 4. || (body.y - person.body.y).abs() > 1.7 {
+            return None;
+        }
+        Some((d, space + extra, body))
+    })
+}
+
+/// Each pedestrian can use at most half the remaining space along the
+/// line of centres this tick. Both can slide along that line's tangent.
+/// Everyone uses the same resolved frame, so walking order never grants
+/// priority. A player or an old save may already be inside the clearance.
+pub(super) fn room(
+    person: Resident,
+    others: &[Resident; RESIDENTS],
+    scene: &Scene<'_>,
+    step: P,
+) -> P {
+    let mut scale = 1_f32;
+    for (d, space, _) in neighbours(person, others, scene) {
+        let closing = step.dot(d);
+        if closing > 0. {
+            let range = d.len();
+            scale = scale.min(0.5 * range * (range - space).max(0.) / closing);
+        }
+    }
+    step * scale
+}
+
 pub(super) fn face(person: &mut Resident, aim: P, radians_per_s: f32) -> f32 {
     let d = aim - person.body.pos;
     if d.len() < 0.01 {
@@ -20,7 +75,7 @@ pub(super) fn traverse(streets: Streets<'_>, map: &Layout, a: P, b: P) -> bool {
     if !streets.clear(b) {
         return false;
     }
-    if map.blocks.iter().any(|block| block.contains(b, 0.265)) {
+    if map.blocks.iter().any(|block| block.contains(b, RADIUS)) {
         return false;
     }
     let floor = port::floor(map.seed, a);
@@ -44,74 +99,141 @@ impl Mind {
         let heading = (toward - here).unit();
         let mut steer = heading;
         let mut speed = 1.0_f32;
-        let near = others
-            .iter()
-            .filter(|other| other.body.alive && other.id != person.id)
-            .map(|other| other.body.pos)
-            .chain(
-                scene
-                    .view
-                    .players
-                    .iter()
-                    .filter(|p| p.online && p.body.alive)
-                    .map(|p| p.body.pos),
-            );
-        for q in near {
-            let d = q - here;
+        let side = p(heading.z, -heading.x);
+        let mut strongest = 0_f32;
+        for (d, space, body) in neighbours(*person, others, scene) {
             let range = d.len();
-            if !(0.001..1.7).contains(&range) || d.dot(heading) < -0.2 {
+            let ahead = d.dot(heading);
+            if range < 0.001 || ahead <= 0. {
                 continue;
             }
-            // Yield a little to the right when meeting head-on. Passing
-            // people choose opposite sides without sharing reservations.
-            let side = p(heading.z, -heading.x);
+            // Look about half a stride ahead at a crossing. Follow someone
+            // going our way. Oncoming walkers both bear right, giving one
+            // another room without agreeing on who moves first.
+            let direction = if body.moving {
+                forward(body.yaw)
+            } else {
+                P::default()
+            };
             let across = d.dot(side);
-            let weight = (1. - across.abs() / 0.79).max(0.) * (1.7 - range);
-            let avoid = if across > 0.08 { -1. } else { 1. };
-            steer = steer + side * (avoid * weight * 1.22) - d.unit() * (0.79 - range).max(0.);
-            if across.abs() < 0.45 && d.dot(heading) > 0. {
-                // Follow the closest person's speed. Multiplying every
-                // bystander's brake would almost freeze a busy doorway.
-                speed = speed.min(((range - 0.43) * 1.3).clamp(0.22, 1.));
+            let predicted = across + direction.dot(side) * ((range - space) * 0.45).clamp(0., 0.55);
+            let width = space + 0.22;
+            let overlap = (width - predicted.abs()).max(0.);
+            if overlap <= 0. {
+                continue;
+            }
+            let following = direction.dot(heading) > 0.68;
+            let urgency = overlap * (2. - range) * if following { 0.38 } else { 1. };
+            if urgency > strongest {
+                strongest = urgency;
+                let pass = if predicted > 0.08 { -1. } else { 1. };
+                // Aim along the free tangent when a straight approach
+                // would put our shoulder into a stationary worker.
+                let tangent = side * (pass * ahead / range) - heading * (pass * across / range);
+                let close = (1.2 - (range - space) * 5.).clamp(0., 1.);
+                let around = tangent - d * (close * 0.12 / range);
+                steer = heading + (around - heading) * (urgency * 1.38).clamp(close, 1.);
+            }
+            if predicted.abs() < space {
+                let gap = (range - space).max(0.);
+                speed = speed.min((0.48 + gap * 0.88).min(1.));
             }
         }
         let streets = scene.streets;
-        let yield_to_goal=(arrival*1.6).min(1.);
-        steer=heading+ (steer-heading)*yield_to_goal;
-        if self.blocked>HZ as u16/2 {
-            steer=heading;
-        }
         let lead = steer.unit();
-        if !traverse(streets, scene.map, here, here + lead * 0.24) {
+        let pass = |q| {
+            if let Some(trip) = self.trip
+                && trip.on_track()
+            {
+                return trip.clear(scene, here, q);
+            }
+            traverse(streets, scene.map, here, q)
+        };
+        let dt = 1. / HZ as f32;
+        let stride = (self.speed + 2.35 * dt) * dt;
+        let free = |dir: P, horizon: f32| {
+            room(*person, others, scene, dir * horizon).len() >= horizon * 0.85
+                && pass(here + dir * stride)
+                && pass(here + dir * horizon)
+        };
+        let facing = forward(person.body.yaw);
+        if arrival <= 0. {
+            steer = facing;
+        } else if self.interrupted == Some(toward) {
+            // Retrace the short step away from a call. Looking beyond the
+            // work spot would send us circling the person who called out.
+            // The final movement still respects occupied space.
             steer = heading;
+        } else if !free(lead, 0.16) {
+            // A neighbour on one side and a building on the other can
+            // rule out both the direct approach and the preferred tangent.
+            // Check for room to step around or give way before turning.
+            let preference = heading + lead * 0.42 + facing * 0.35 + side * 0.08;
+            let mut best = f32::NEG_INFINITY;
+            for step in [0.16, 0.055] {
+                for i in 0..12 {
+                    let axis = forward(i as f32 * std::f32::consts::TAU / 12.);
+                    let dir = heading * axis.z + side * axis.x;
+                    let score = dir.dot(preference);
+                    if score > best && free(dir, step) {
+                        best = score;
+                        steer = dir;
+                    }
+                }
+                if best.is_finite() {
+                    break;
+                }
+            }
+            if !best.is_finite() {
+                speed = 0.;
+                steer = facing;
+            }
         }
         let turn = face(person, here + steer, 4.35);
         let burden = 1. / (1. + f32::from(person.load_kg) * 0.026);
+        if self.trip.is_some_and(haul::Trip::on_track) {
+            // Horizontal progress shortens on a slope. The climber needs
+            // extra effort uphill, the loaded carrier brakes downhill.
+            let rise = port::floor(scene.map.seed, here + heading * 0.5) - person.body.y;
+            let slope = rise / 0.5;
+            speed /= 1_f32.hypot(slope) + slope.max(0.) * 0.45 + (-slope).max(0.) * (1. - burden);
+        }
         let desired = (trade.pace * speed * burden * self.tempo).min((arrival * 3.2).max(0.))
             * ((1.45 - turn) * 1.15).clamp(0., 1.);
-        let dt = 1. / HZ as f32;
         self.speed += (desired - self.speed).clamp(-3.5 * dt, 2.35 * dt);
         let direction = forward(person.body.yaw);
         let travel = self.speed * dt;
-        let mut next = here + direction * travel;
-        if !traverse(streets, scene.map, here, next) {
+        let step = |delta: P| here + room(*person, others, scene, delta);
+        let mut next = step(direction * travel);
+        if !pass(next) && self.trip.is_some_and(haul::Trip::on_track) {
+            next = step(heading * travel);
+            if !pass(next) {
+                next = here;
+            }
+        } else if !pass(next) {
             // A grid corner can make the curve too wide. Reduce the
             // look-ahead and follow the local cell connection.
             let cell = cell(here);
-            let inner = cell.map(|i| position(streets.next(i, self.goal as usize, 1))).unwrap_or(here);
-            next = here + (inner - here).unit() * travel;
+            let inner = cell
+                .map(|i| position(streets.next(i, self.goal as usize, 1)))
+                .unwrap_or(here);
+            next = step((inner - here).unit() * travel);
             if !traverse(streets, scene.map, here, next) {
                 // At a step edge the certified crossing joins sample centres.
                 // An offset approach can exceed the tread height. Move along
                 // the lip toward the centre before trying to step off.
-                let align=cell.map(position).unwrap_or(here)-here;
-                next=here+align.unit()*travel.min(align.len());
-                if !traverse(streets,scene.map,here,next) {
-                    next=here;
+                let align = cell.map(position).unwrap_or(here) - here;
+                next = step(align.unit() * travel.min(align.len()));
+                if !traverse(streets, scene.map, here, next) {
+                    next = here;
                 }
             }
         }
+        if (next - here).dot(direction) < 0. {
+            next = here;
+        }
         let moved = next.dist(here);
+        self.speed = self.speed.min(moved * HZ as f32);
         let level = port::floor(scene.map.seed, next);
         let walked = moved.hypot(level - person.body.y);
         person.body.pos = next;

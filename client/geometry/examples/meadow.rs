@@ -1,5 +1,4 @@
-#[path = "../../src/wild/atlas.rs"]
-mod atlas;
+use lab_paint::meadow as atlas;
 #[path = "../../generators/meadow/compile.rs"]
 mod compiler;
 

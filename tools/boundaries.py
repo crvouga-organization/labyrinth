@@ -8,7 +8,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 EDGES = {
     "wire": "serde blake3",
     "domain": "wire serde serde_json",
-    "physics": "wire rapier3d serde",
+    # The checkpoint stores exact Rapier contact bytes and references
+    # immutable rock geometry in the matching compiled release.
+    "physics": "wire rapier3d serde bincode",
     "sim": "domain wire physics serde bincode blake3 scenario",
     "server": "sim wire net getrandom serde bincode scenario",
     "net": "wire tungstenite serde bincode rustls blake3",

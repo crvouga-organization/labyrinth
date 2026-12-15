@@ -7,7 +7,7 @@ impl Expedition {
         let v = &mut self.view;
         let m = &self.map;
         let pos = v.players[i].body.pos;
-        let near = |q: P| pos.dist(q) < 2.05 && m.unobstructed(pos, q, v.gate, v.doors, 1.6);
+        let near = |q: P| pos.dist(q) < 2.05 && m.visible(pos, q, v, 1.6);
         match c.action {
             Action::Use => {
                 if v.holder == Some(i as u8) {
@@ -16,10 +16,10 @@ impl Expedition {
                 }
                 if let Some(friend) = v
                     .players
-                    .iter_mut()
-                    .find(|pl| pl.online && pl.life == Life::Down && near(pl.body.pos))
+                    .iter()
+                    .position(|pl| pl.online && pl.life == Life::Down && near(pl.body.pos))
                 {
-                    friend.life = Life::Awake;
+                    v.players[friend].life = Life::Awake;
                     return;
                 }
                 if pos.z > GATE + 0.3 && near(m.latch) && !(v.latched && v.gate == 1.) {
@@ -46,7 +46,7 @@ impl Expedition {
                 }
                 let target = pos + forward(c.yaw) * self.rules.food.drop_m;
                 if v.players[i].slots[c.slot as usize]
-                    && m.unobstructed(pos, target, v.gate, v.doors, 0.18)
+                    && m.visible(pos, target, v, 0.18)
                     && !m.blocks.iter().any(|b| b.contains(target, 0.18))
                 {
                     v.players[i].slots[c.slot as usize] = false;
@@ -68,9 +68,7 @@ impl Expedition {
             let diff = target - v.barrel.pos;
             if pl.life != Life::Awake
                 || pl.body.pos.dist(v.barrel.pos) > 2.6
-                || !self
-                    .map
-                    .unobstructed(pl.body.pos, v.barrel.pos, v.gate, v.doors, 0.65)
+                || !self.map.visible(pl.body.pos, v.barrel.pos, v, 0.65)
             {
                 v.holder = None
             } else {
@@ -89,10 +87,10 @@ impl Expedition {
 #[test]
 fn recovery_uses_the_local_valley_floor() {
     let mut game = Expedition::new(7);
-    let q = p(country::trail(-218.), -218.);
+    let q = p(country::path(game.map.seed, -218.), -218.);
     game.bodies.place(WEIGHT, q, true);
     game.view.barrel = game.bodies.read(WEIGHT, 0.);
-    assert!(game.view.barrel.y < -3.);
+    assert!((game.view.barrel.y - region::height(game.map.seed, q.x, q.z)).abs() < 0.1);
     game.pull();
     assert_eq!(game.bodies.read(WEIGHT, 0.).pos, q);
     game.view.barrel.y -= 5.;

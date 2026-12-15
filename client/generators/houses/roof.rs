@@ -5,6 +5,7 @@ use super::{
     CHAR, CUT, House, IRON, OAK, PITCH, Roof, Trade,
     kit::{PLATE, RADIUS as R, ROOF, WING},
     mesh::*,
+    quaternius,
     walls::{JOINT, LOW},
 };
 
@@ -376,15 +377,23 @@ fn cover(b: &mut Mesh, h: House, p: Pitch, key: u64, wing: bool) {
             let hi = |t| add(p.at(end, t), [0., 0.029, 0.]);
             let leak = (center - water).abs();
             let replaced = leak < 0.20 && (row == 3 || (row == 4 && release > 0.43));
-            let mut c = wash(h.slate, 0.88 + 0.25 * noise);
-            if replaced {
-                c = mix(c, 0x93a29b, 0.29);
-            } else if h.damp && row < 3 && leak < 0.31 {
-                c = mix(c, 0x596040, 0.37);
-            }
+            // Wind scours the crest. Water from the repair holds along
+            // the lower laps, feeding dull moss towards the splash course.
+            // Use the same wall-space runoff as the stone and lime below.
+            let course = row as f32 / (rows - 1) as f32;
+            let along = center * VERGE * if side == 3 { 1. } else { -1. };
+            let wet = h.dampness(wall, along) * (1. - course).powi(2);
+            let c = wash(h.slate, 0.83 + 0.19 * noise + 0.15 * course);
+            let c = if replaced {
+                mix(c, 0x90a49f, 0.41)
+            } else {
+                mix(c, 0x4f5937, wet * 0.71)
+            };
+            let tip = mix(c, 0xc7ab75, wet * noise * 0.48);
+            let bed = mix(c, 0x263835, wet * 0.66);
             b.poly(
                 [lo(u), lo(v), hi(v), hi(u)],
-                [wash(c, 1.08), c, wash(c, 0.74), wash(c, 0.87)],
+                [wash(tip, 1.11), c, wash(bed, 0.77), wash(bed, 0.89)],
                 Y,
                 SLATE,
             );
@@ -463,48 +472,46 @@ fn hip_end(b: &mut Mesh, h: House, left: Pitch, right: Pitch, s: f32) {
 fn coping(b: &mut Mesh, h: House, p: Pitch) {
     let run = p.run(1.) + 0.08;
     let c = mix(h.slate, 0x994d30, 0.30);
-    let point = |x: f32, y: f32, z: f32| [p.peak + x, p.top + y, z];
-    for s in [-1., 1.] {
-        let x = 0.177 * s;
-        let pieces = if b.distant { 1 } else { 9 };
-        for i in 0..pieces {
-            let z = -run + 2. * run * i as f32 / pieces as f32;
-            let end = z + 2. * run / pieces as f32;
-            let c = wash(c, 0.89 + 0.19 * draw(h.seed, 0x730 + i));
+    // Roll the kit's tile section over the join shared by both pitches.
+    // The lower edges bed into the slates. Weather reaches the crown
+    // before the two sheltered shoulders.
+    let shape = quaternius::ridge().map(|[x, y]| {
+        [
+            p.peak + (x + 0.001) * 0.535,
+            p.top + (y - 0.512) * 0.846 + 0.156,
+            0.,
+        ]
+    });
+    let pieces = if b.distant { 1 } else { 7 };
+    for i in 0..pieces {
+        let z = -run + 2. * run * i as f32 / pieces as f32;
+        let end = z + 2. * run / pieces as f32;
+        let c = wash(c, 0.89 + 0.19 * draw(h.seed, 0x730 + i));
+        let at = |q: Point, z: f32| [q[0], q[1], z];
+        for [a, d] in shape.array_windows().copied() {
+            let shade = |q: Point| wash(c, 1.04 + (q[1] - p.top) * 0.91);
             b.poly(
+                [at(a, z), at(a, end), at(d, end), at(d, z)],
                 [
-                    point(x, 0.004, z),
-                    point(x, 0.004, end),
-                    point(0., 0.156, end),
-                    point(0., 0.156, z),
+                    wash(shade(a), 0.76),
+                    shade(a),
+                    shade(d),
+                    wash(shade(d), 0.79),
                 ],
-                [wash(c, 0.71), c, wash(c, 1.07), c],
                 Y,
                 SLATE,
             );
+        }
+    }
+    for s in [-1., 1.] {
+        for i in 1..4 {
             b.face(
-                [
-                    point(x, 0.004, z),
-                    point(x, 0.004, end),
-                    point(x, -0.094, end),
-                    point(x, -0.094, z),
-                ],
-                PITCH,
-                scale(X, s),
+                [shape[0], shape[i], shape[i + 1]].map(|q| add(q, scale(Z, s * run))),
+                c,
+                scale(Z, s),
                 SLATE,
             );
         }
-        let z = s * run;
-        b.face(
-            [
-                point(-0.177, -0.094, z),
-                point(0.177, -0.094, z),
-                point(0., 0.156, z),
-            ],
-            c,
-            scale(Z, s),
-            SLATE,
-        );
     }
 }
 

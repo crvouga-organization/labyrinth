@@ -49,9 +49,6 @@ pub fn deck_motion(a: Actor, from: u64, to: u64) -> P {
 pub fn cradle(tick: u64) -> P {
     boat(tick) + SOCKET
 }
-pub fn water(q: P) -> bool {
-    q.z < -71. - COUNTRY
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Grip {
@@ -115,7 +112,7 @@ pub fn reachable(
             .dist(object.pos)
             .hypot(who.y + 0.8 - (object.y + HALF_HEIGHT))
             < limit
-        && map.unobstructed(who.pos, object.pos, view.gate, view.doors, 0.70)
+        && map.visible(who.pos, object.pos, view, 0.70)
 }
 
 impl super::View {
@@ -135,7 +132,7 @@ impl super::View {
         }
         let a = pl.body;
         let object = self.cargo.item;
-        let visible = |p: P, q: P| m.unobstructed(p, q, self.gate, self.doors, 0.70);
+        let visible = |p: P, q: P| m.visible(p, q, self, 0.70);
         let facing = |q: P| (q - a.pos).unit().dot(forward(a.yaw));
         let reachable = |who: Actor| reachable(m, self, who, object, REACH);
         if g.held_by(i) {

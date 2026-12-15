@@ -2,14 +2,17 @@
 //! surface. Blinks, travelling gaze, brows and lips have separate pivots.
 use super::*;
 
-const PROFILE: [(f32, f32, f32, f32); 19] = [
+const PROFILE: [(f32, f32, f32, f32); 22] = [
     // height, width, depth, forward offset
     (1.404, 0.012, 0.014, 0.063),
     (1.412, 0.041, 0.049, 0.062),
     (1.431, 0.069, 0.077, 0.047),
     (1.452, 0.089, 0.092, 0.036),
+    (1.463, 0.095, 0.099, 0.032),
     (1.471, 0.099, 0.102, 0.029),
+    (1.479, 0.104, 0.106, 0.026),
     (1.489, 0.11, 0.112, 0.019),
+    (1.497, 0.116, 0.117, 0.015),
     (1.503, 0.119, 0.12, 0.012),
     (1.514, 0.123, 0.121, 0.009),
     (1.53, 0.126, 0.124, 0.004),
@@ -40,7 +43,8 @@ fn cheek(style: Cut, x: f32, y: f32) -> f32 {
 }
 
 fn width(style: Cut, w: f32, y: f32) -> f32 {
-    w * (1. + (style.build - 1.) * (0.15 + 0.79 * ((1.53 - y) / 0.094).clamp(0., 1.)))
+    let jaw = ((1.53 - y) / 0.094).clamp(0., 1.);
+    w * (1. + (style.build - 1.) * (0.15 + 0.65 * jaw) + style.features.jaw * jaw)
 }
 
 fn skin(style: Cut, x: f32, y: f32, offset: f32) -> Vec3 {
@@ -53,27 +57,36 @@ fn skin(style: Cut, x: f32, y: f32, offset: f32) -> Vec3 {
     let w = width(style, a.1 + (b.1 - a.1) * t, y);
     let c = (1. - (x / w).powi(2)).max(0.).sqrt();
     let z = a.3 + (b.3 - a.3) * t + c * (a.2 + (b.2 - a.2) * t) + cheek(style, x, y);
-    v(x, y, z + offset)
+    v(x, y, head::front(style, x, y, w, z) + offset)
 }
 
 pub(super) fn sculpt(b: &mut Block, s: Cut) {
-    b.patch(36, PROFILE.len(), true, |u, row| {
+    b.patch(32, PROFILE.len(), true, |u, row| {
         // Slightly more samples around the bridge of the nose and lids.
-        let a = u * TAU - 0.38 * (u * TAU).sin();
+        let a = u * TAU - 0.53 * (u * TAU).sin();
         let (sin, cos) = a.sin_cos();
         let (y, w, d, z) = PROFILE[row];
-        let x = width(s, w, y) * sin;
+        let radius = width(s, w, y);
+        let x = radius * sin;
         let forward = cos.clamp(0., 1.);
         let front = forward.powi(2);
         let relief = cheek(s, x, y) * forward.mul_add(1.62, 0.).min(1.);
         let sunburn =
             (-(((x.abs() - 0.071) / 0.041).powi(2) + ((y - 1.509) / 0.023).powi(2))).exp();
-        let tone = paint(s.hide, 0xc54236, sunburn * front * 0.45);
+        let orbit = (-(((x.abs() - 0.056) / 0.033).powi(2) + ((y - 1.553) / 0.019).powi(2))).exp();
+        let tone = paint(s.hide, 0xd35138, sunburn * front * 0.48);
+        let tone = paint(tone, 0x823f39, orbit * front * 0.34);
         let shade = 1.03
             - 0.31 * ((1.459 - y) / 0.055).clamp(0., 1.)
             - 0.19 * ((y - 1.563) / 0.073).clamp(0., 1.)
             - 0.062 * (1. - forward);
-        (v(x, y, z + d * cos + relief), tint(tone, shade), on(Head))
+        let depth = z + d * cos + relief;
+        let depth = if cos > 0. {
+            head::front(s, x, y, radius, depth)
+        } else {
+            depth
+        };
+        (v(x, y, depth), tint(tone, shade), on(Head))
     });
     let more_years = s.age > 0.5;
     for (side_index, side) in SIDE.into_iter().enumerate() {
@@ -107,12 +120,12 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
         b.seam(
             Head,
             [
-                at(0.008, 1.493, 0.002),
-                at(0.016, 1.487, 0.003),
-                at(0.022, 1.496, 0.001),
+                at(0.009, 1.492, 0.0005),
+                at(0.015, 1.491, 0.0017),
+                at(0.020, 1.494, 0.0008),
             ],
-            0.003,
-            tint(s.hide, 0.52),
+            0.00185,
+            paint(s.hide, 0x682824, 0.72),
         );
         if more_years {
             for i in 0..2 {
@@ -144,31 +157,34 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
                 );
             }
         }
-        let eye = 0.0195 - 0.006 * s.age + 0.004 * (1. - s.build);
+        let eye = 0.0164 - 0.004 * s.age + 0.003 * (1. - s.build) + s.features.lid * 0.42;
         let middle = 1.546;
         let x0 = 0.052;
-        let wide = 0.0305 + (s.build - 1.) * 0.008;
+        let wide = 0.0278 + (s.build - 1.) * 0.007;
         // Almond eye against a persistent ink seam. Moving lids collapse
         // the white and iris into that seam rather than popping on or off.
-        b.patch(12, 5, false, |u, j| {
+        b.patch(14, 6, false, |u, j| {
             let k = (u * 2. - 1.) * side;
             let x = x0 + wide * k;
-            let v = j as f32 / 4.;
             let lift = 0.002 + 0.998 * (1. - k * k).max(0.).powf(0.79);
-            let y = middle + (0.0045 - 0.006 * s.age) * k + lift * eye * (1.85 * v - 0.80);
+            let y = middle
+                + (0.0028 - 0.005 * s.age + s.features.lid) * k
+                + lift * eye * [-0.86, -0.66, 0.03, 0.65, 0.89, 1.08][j];
             let dye = match j {
-                4 => tint(INK, 0.9),
-                3 => 0xccab8c,
-                _ => 0xffecd3,
+                5 => paint(s.hide, s.locks, 0.43),
+                4 => INK,
+                3 => 0xb7947d,
+                0 => paint(s.hide, 0x752d31, 0.4),
+                _ => 0xf7e4ca,
             };
-            (at(x, y, 0.0036 + lift * 0.001), dye, on(Blink))
+            (at(x, y, 0.0028 + lift * 0.002), dye, on(Blink))
         });
         b.seam(
             Head,
             [
-                at(0.02, middle - 0.001, 0.003),
-                at(0.052, middle - 0.003, 0.009),
-                at(0.086, middle + 0.003, 0.003),
+                at(0.025, middle - 0.001, 0.001),
+                at(0.052, middle - 0.003, 0.002),
+                at(0.079, middle + 0.001, 0.001),
             ],
             0.0015,
             INK,
@@ -182,21 +198,23 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
         b.patch(14, 5, true, |u, j| {
             let angle = u * TAU;
             let r = [1., 0.84, 0.56, 0.49, 0.017][j];
-            let x = x0 + 0.0135 * r * angle.sin();
-            let y = middle + r * eye * 0.82 * angle.cos();
-            let dye = [INK, tint(hue, 1.1 - 0.35 * angle.cos()), hue, INK, INK][j];
-            (at(x, y, 0.006 + (1. - r) * 0.002), dye, on(iris))
+            // Keep both iris normals facing out when mirroring the eye.
+            let x = x0 - side * 0.0129 * r * angle.sin();
+            let y = middle + r * eye * 0.75 * angle.cos();
+            let dye = [INK, tint(hue, 1.36 - 0.52 * angle.cos()), hue, INK, INK][j];
+            (at(x, y, 0.0058 + (1. - r) * 0.0015), dye, on(iris))
         });
         b.bead(
             iris,
-            at(x0 - 0.004 * side, middle + 0.0045, 0.009),
-            Vec3::splat(0.003),
+            at(x0 - 0.004 * side, middle + 0.0045, 0.008),
+            Vec3::splat(0.0026),
             0xfff8e9,
             5,
         );
         let brow = [BrowL, BrowR][side_index];
         let ridge = |t: f32| {
-            1.578 + 0.007 * (t * PI).sin() - 0.007 * t + (s.build - 1.) * 0.044 * (t - 0.5)
+            1.572 + (0.007 + s.features.arc) * (t * PI).sin() - 0.006 * t
+                + (s.build - 1.) * 0.044 * (t - 0.5)
         };
         b.patch(8, 3, false, |u, j| {
             let t = if side > 0. { u } else { 1. - u };
@@ -209,19 +227,28 @@ pub(super) fn sculpt(b: &mut Block, s: Cut) {
             (at(0.021 + t * 0.069, y, 0.003), col, on(brow))
         });
     }
-    b.patch(14, 5, false, |u, j| {
+    b.patch(16, 7, false, |u, j| {
         let k = 2. * u - 1.;
-        let corners = (0.0084 - 0.011 * s.age + 0.014 * (1. - s.build)) * k * k + k * 0.0019;
+        let corners =
+            (0.0058 - 0.008 * s.age + 0.014 * (1. - s.build) + s.features.arc) * k * k + k * 0.0017;
         let taper = 0.03 + 0.97 * (1. - k * k);
         let arch = -0.0017 * (10. * k).cos();
-        let y = 1.471 + corners + [-0.008, -0.004, 0., 0.003, 0.005 + arch][j] * taper;
+        let y =
+            1.471 + corners + [-0.009, -0.005, -0.0019, 0., 0.002, 0.004, 0.007 + arch][j] * taper;
         let lip = [
             tint(s.hide, 0.84),
             paint(s.hide, 0xdb7056, 0.59),
-            0x421e2a,
+            0x67272c,
+            0x31182a,
+            0x80333a,
             0x632938,
             paint(s.hide, 0xa8453a, 0.63),
         ][j];
-        (skin(s, k * 0.034, y, 0.004 + taper * 0.001), lip, on(Mouth))
+        let expression = between(Head, Mouth, 1. - k.abs() * 0.67);
+        (
+            skin(s, k * s.features.mouth, y, 0.0032 + taper * 0.0014),
+            lip,
+            expression,
+        )
     });
 }

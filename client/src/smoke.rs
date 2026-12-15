@@ -11,16 +11,32 @@ pub(super) fn check(addr: &str) -> Result<()> {
     let _ = crate::locals::read()?;
     let _ = wire::lanes::streets(peer.map.seed);
     let _ = crate::paint::leafage();
+    let _ = crate::paint::pigments();
+    let _ = crate::paint::glazes();
+    let _ = crate::skerries::load();
+    let _ = crate::bower::load();
+    let _ = wire::regrowth::all(0);
+    let _ = crate::hamlet::bank()?;
     let here = peer.view.players[peer.id].body.pos;
     if !wire::region::height(peer.map.seed, here.x, here.z).is_finite() {
         return Err("missing ground survey".into());
     }
-    for path in ["client/assets/gouache.wgsl", "client/assets/sky.wgsl", "client/assets/wind.wgsl"] {
-        if fs::read(path)?.is_empty() { return Err(format!("missing {path}").into()); }
+    for path in [
+        "client/assets/gouache.wgsl",
+        "client/assets/sky.wgsl",
+        "client/assets/wind.wgsl",
+        "client/assets/pigments.wgsl",
+    ] {
+        if fs::read(path)?.is_empty() {
+            return Err(format!("missing {path}").into());
+        }
     }
     for _ in 0..4 {
         let seq = peer.view.players[peer.id].ack + 1;
-        peer.exchange(Input { seq, ..Default::default() })?;
+        peer.exchange(Input {
+            seq,
+            ..Default::default()
+        })?;
         if peer.view.players[peer.id].ack != seq {
             return Err("the packaged authority did not acknowledge input".into());
         }

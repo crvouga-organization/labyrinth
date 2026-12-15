@@ -1,10 +1,27 @@
 use super::*;
 
+mod motion;
+mod stride;
+#[cfg(test)]
+mod tests;
+pub(super) use motion::Motion;
+use motion::Movement;
+
 const FLEECE: u32 = 0xffebbb;
 const CHESTNUT: u32 = 0xaf5934;
 const SLATE: u32 = 0x33445c;
 const SMOKE: u32 = 0x688091;
 const LEG: f32 = 0.29;
+// Authored in Paint coordinates. The hinge of the mandible is behind the eyes.
+const HINGE: Vec3 = Vec3::new(0., -0.078, 0.067);
+
+fn muzzle(hunter: bool) -> Vec3 {
+    if hunter {
+        v(0., -0.047, 0.313)
+    } else {
+        v(0., -0.095, 0.267)
+    }
+}
 
 pub(super) fn paint(b: &mut Paint, hunter: bool, part: Part) {
     let coat = if hunter { SLATE } else { FLEECE };
@@ -87,6 +104,38 @@ pub(super) fn paint(b: &mut Paint, hunter: bool, part: Part) {
             }
         }
         Part::Head => head(b, hunter),
+        Part::Jaw => {
+            let nose = muzzle(hunter);
+            let chin = if hunter { 0xacb8ac } else { 0xf1cd95 };
+            carve(
+                b,
+                -HINGE,
+                Z,
+                &[
+                    (0.043, -0.092, 0.102, 0.056, chin),
+                    (0.154, nose.y * 0.53 - 0.068, 0.094, 0.049, chin),
+                    (nose.z - 0.053, nose.y - 0.072, 0.072, 0.039, chin),
+                    (nose.z + 0.004, nose.y - 0.073, 0.047, 0.027, chin),
+                ],
+            );
+            // A shadow inside the mouth remains visible as a fine line at rest.
+            b.oval(
+                v(0., nose.y - 0.049, nose.z - 0.04) - HINGE,
+                v(0.069, 0.015, 0.063),
+                0x492128,
+                8,
+            );
+            if !hunter {
+                b.spar(
+                    v(0., -0.133, 0.17) - HINGE,
+                    v(0., -0.292, 0.134) - HINGE,
+                    0.065,
+                    0.005,
+                    0xeac084,
+                    7,
+                );
+            }
+        }
         Part::Ear(s) => {
             let tip = if hunter {
                 v(s * 0.07, 0.221, -0.076)
@@ -190,11 +239,7 @@ pub(super) fn paint(b: &mut Paint, hunter: bool, part: Part) {
 fn head(b: &mut Paint, hunter: bool) {
     let mask = if hunter { SLATE } else { FLEECE };
     let jaw = if hunter { 0xb7bfaf } else { 0xf8d69b };
-    let nose = if hunter {
-        v(0., -0.047, 0.313)
-    } else {
-        v(0., -0.095, 0.267)
-    };
+    let nose = muzzle(hunter);
     carve(
         b,
         Vec3::ZERO,
@@ -203,8 +248,8 @@ fn head(b: &mut Paint, hunter: bool) {
             (-0.148, 0., 0.095, 0.112, mask),
             (-0.026, 0.012, 0.171, 0.185, mask),
             (0.111, -0.005, 0.147, 0.154, mask),
-            (0.166, -0.036, 0.109, 0.114, jaw),
-            (nose.z, nose.y - 0.025, 0.078, 0.066, jaw),
+            (0.166, -0.024, 0.11, 0.095, jaw),
+            (nose.z, nose.y - 0.006, 0.078, 0.05, jaw),
         ],
     );
     b.oval(nose, v(0.083, 0.048, 0.05), INK, 9);
@@ -221,8 +266,9 @@ fn head(b: &mut Paint, hunter: bool) {
             );
             b.oval(brow - Z * 0.036, v(0.054, 0.067, 0.067), INK, 8);
             let eye = brow + v(s * 0.008, 0., 0.019);
-            b.oval(eye, v(0.035, 0.023, 0.02), 0xffce62, 8);
-            b.oval(eye + Z * 0.018, v(0.011, 0.017, 0.007), DARK, 6);
+            b.oval(eye, v(0.034, 0.021, 0.02), 0xeeb259, 8);
+            b.oval(eye + Z * 0.018, v(0.012, 0.016, 0.007), INK, 6);
+            b.oval(eye + v(-0.006, 0.009, 0.024), Vec3::splat(0.005), CREAM, 5);
             b.spar(
                 brow + v(-s * 0.055, 0.006, 0.041),
                 brow + v(s * 0.042, 0.076, -0.035),
@@ -238,22 +284,43 @@ fn head(b: &mut Paint, hunter: bool) {
                 CHESTNUT,
                 9,
             );
-            b.oval(brow + X * s * 0.009, v(0.047, 0.044, 0.048), DARK, 8);
+            b.oval(brow + X * s * 0.009, v(0.047, 0.033, 0.047), DARK, 8);
             b.oval(
                 brow + v(s * 0.022, 0., 0.022),
-                Vec3::splat(0.032),
-                0xffbd55,
+                v(0.031, 0.025, 0.031),
+                0xe5a958,
                 8,
             );
-            b.oval(
-                brow + v(s * 0.034, 0., 0.046),
-                v(0.024, 0.015, 0.012),
+            // The pupil wraps the amber iris horizontally around the outside
+            // of the head, so the eye still reads from the path alongside it.
+            let eye = brow + v(s * 0.022, 0., 0.022);
+            b.spar(
+                eye + v(-s * 0.009, 0., 0.03),
+                eye + v(s * 0.024, 0., 0.024),
+                0.006,
+                0.01,
                 INK,
                 7,
             );
+            b.spar(
+                eye + v(s * 0.024, 0., 0.024),
+                eye + v(s * 0.032, 0., -0.003),
+                0.01,
+                0.006,
+                INK,
+                7,
+            );
+            b.spar(
+                brow + v(s * 0.007, 0.034, 0.035),
+                brow + v(s * 0.058, 0.031, -0.014),
+                0.018,
+                0.016,
+                0x82412e,
+                6,
+            );
             b.oval(
                 brow + v(s * 0.044, 0.013, 0.045),
-                Vec3::splat(0.009),
+                Vec3::splat(0.0055),
                 0xfff8dc,
                 5,
             );
@@ -279,28 +346,14 @@ fn head(b: &mut Paint, hunter: bool) {
                 7,
             );
         }
-        b.beam(
-            nose + v(s * 0.075, -0.055, -0.049),
-            nose + v(s * 0.055, -0.061, 0.005),
-            0.012,
-            DARK,
-        );
-        b.beam(
-            nose + v(s * 0.055, -0.061, 0.005),
-            nose + v(0., -0.066, 0.006),
-            0.009,
-            DARK,
+        b.oval(
+            nose + v(s * 0.044, 0.008, 0.04),
+            v(0.016, 0.012, 0.009),
+            0x130f1a,
+            6,
         );
     }
     if !hunter {
-        b.spar(
-            v(0., -0.133, 0.17),
-            v(0., -0.288, 0.145),
-            0.067,
-            0.005,
-            0xeac084,
-            7,
-        );
         petal(
             b,
             v(0., 0.137, 0.119),
@@ -309,159 +362,5 @@ fn head(b: &mut Paint, hunter: bool) {
             Z * 0.026,
             FLEECE,
         );
-    }
-}
-
-pub(super) fn pose(
-    part: Part,
-    view: &wire::View,
-    hunter: bool,
-    time: f32,
-    root: &Transform,
-    seed: u64,
-) -> Transform {
-    let moving = if hunter {
-        view.hunter.moving
-    } else {
-        view.goat.moving
-    };
-    let feeding = !hunter && view.feeding;
-    let alert = if hunter {
-        view.clock >= wire::NIGHT
-    } else {
-        view.scared
-    };
-    let gait = if hunter {
-        2.02
-    } else if alert {
-        2.53
-    } else {
-        1.65
-    };
-    let phase = time * gait;
-    let beat = phase * TAU;
-    let idle = if hunter { time * 0.78 + 1.83 } else { time };
-    let breath = (idle * 2.17).sin();
-    let rock = if moving {
-        beat.sin()
-    } else {
-        0.55 * (idle * 1.29).sin()
-    };
-    let bob = if moving {
-        -0.019 * (beat * 2.).cos()
-    } else {
-        0.007 * breath
-    };
-    let lean = if feeding {
-        -0.145
-    } else if hunter && alert {
-        -0.084
-    } else {
-        0.
-    };
-    let body = Transform::from_xyz(rock * 0.022, 0.595 + bob, 0.)
-        .with_rotation(Quat::from_rotation_x(lean) * Quat::from_rotation_z(rock * 0.033));
-    match part {
-        Part::Body => return body,
-        Part::Tail => {
-            let wag = if hunter {
-                (time * 2.1).sin() * 0.27
-            } else {
-                (time * 4.3).sin() * 0.42
-            };
-            return Transform::from_translation(body.transform_point(F * -0.38 + Y * 0.097))
-                .with_rotation(Quat::from_rotation_y(wag) * Quat::from_rotation_x(0.09 * rock));
-        }
-        Part::Leg { side, fore, joint } => {
-            let hip = body.transform_point(X * (side * 0.128) + F * (fore * 0.258));
-            let (travel, lift) = if moving {
-                let reach = if hunter {
-                    0.26
-                } else if alert {
-                    0.269
-                } else {
-                    0.258
-                };
-                step(phase + if side == fore { 0. } else { 0.5 }, reach, 0.122)
-            } else {
-                (side * 0.041 + fore * if feeding { 0.062 } else { 0. }, 0.)
-            };
-            let pad = if hunter { 0.065 } else { 0.05 };
-            let stance = if !moving {
-                0.278
-            } else if hunter {
-                0.356
-            } else {
-                0.325
-            };
-            let foot = X * (side * 0.14) + F * (fore * stance + travel) + Y * (pad + lift);
-            return leg(
-                root,
-                joint,
-                hip,
-                foot,
-                -F * fore + X * side * 0.24,
-                LEG,
-                seed,
-            );
-        }
-        _ => {}
-    }
-
-    let search = if alert || moving || feeding {
-        0.
-    } else {
-        0.43 * (idle * 0.95 + breath * 0.48).sin()
-    };
-    let tilt = if feeding {
-        -0.67 + 0.038 * (time * 4.8).sin()
-    } else if hunter {
-        if alert { 0.12 } else { 0.43 }
-    } else if alert {
-        1.2
-    } else {
-        0.93
-    } + 0.035 * breath;
-    let neck = Transform::from_translation(body.transform_point(F * 0.215 + Y * 0.056))
-        .with_rotation(Quat::from_rotation_y(search * 0.45) * Quat::from_rotation_x(tilt));
-    let nod = if feeding {
-        -0.68 + 0.05 * (time * 5.).cos()
-    } else if moving {
-        0.051 * (beat * 2. - 0.6).sin()
-    } else {
-        0.047 * breath
-    };
-    let head = Transform::from_translation(neck.transform_point(F * 0.38)).with_rotation(
-        Quat::from_rotation_y(search)
-            * Quat::from_rotation_x(nod)
-            * Quat::from_rotation_z(-0.16 * search),
-    );
-    match part {
-        Part::Neck => neck,
-        Part::Head => head,
-        Part::Ear(side) => {
-            let twitch = (idle * 2.8 + side * 0.62).sin().max(0.).powi(12);
-            let socket = X * (side * 0.125) + Y * if hunter { 0.101 } else { 0.077 } - F * 0.023;
-            let fold = if alert && !hunter {
-                -0.79
-            } else {
-                -0.31 * twitch
-            };
-            Transform::from_translation(head.transform_point(socket)).with_rotation(
-                head.rotation
-                    * Quat::from_rotation_y(side * fold)
-                    * Quat::from_rotation_z(side * (0.08 * breath - 0.21 * twitch)),
-            )
-        }
-        Part::Bell => {
-            let swing = if moving {
-                0.35 * (beat - 0.54).sin()
-            } else {
-                0.066 * breath
-            };
-            Transform::from_translation(neck.transform_point(F * 0.215 - Y * 0.148))
-                .with_rotation(Quat::from_rotation_z(swing) * Quat::from_rotation_x(rock * 0.19))
-        }
-        _ => unreachable!(),
     }
 }

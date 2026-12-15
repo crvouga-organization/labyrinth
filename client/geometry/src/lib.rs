@@ -1,5 +1,10 @@
 //! Geometry for the offline workshop and the legacy in-game builders.
 //! Inputs use survey coordinates. Stored points and normals use Bevy -Z.
+pub mod bower;
+pub mod horizon;
+pub mod meadow;
+pub mod skerries;
+pub mod tide;
 pub mod people;
 pub use glam::{Vec3, vec3 as v};
 pub const Y: Vec3 = Vec3::Y;

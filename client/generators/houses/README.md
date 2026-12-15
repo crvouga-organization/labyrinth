@@ -3,8 +3,48 @@
 The moment to check is the walk back downhill. The streets should be
 recognisable from their working elevations and changing roof profiles.
 Look under the lowest wall, at a service hatch from the side, then over the
-roofs from the uphill return. This is original geometry and pigment. No
-third-party data, art or generated Rust is shipped.
+roofs from the uphill return. The island's building grammar and colours
+combine original work with fitted exterior parts by Quaternius.
+
+## Source credit and optional reimport
+
+**Quaternius** created the [Medieval Village MegaKit](https://quaternius.com/packs/medievalvillagemegakit.html).
+The artist's [Standard edition on OpenGameArt](https://opengameart.org/content/medieval-village-megakit)
+and its included `License_Standard.txt` specify [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+The SHA-256 of [the free ZIP](https://opengameart.org/sites/default/files/medieval_village_megakitstandard.zip)
+is `58c3e1b9713ee85749ade230c36e1195af5d96951435532b4411e993b46387bd`.
+[The importer](quaternius/import.py) also pins the license and five OBJ files.
+It reads these members directly from the archive. No third-party textures,
+engine packages, collision models or source archives are bundled.
+
+The house compiler consumes the small checked-in cuts. Only an author
+repeating the extraction needs the ZIP and Python 3.11 or newer. From
+the checkout root, run the first command to download once into
+`.local/houses/megakit.zip` and compare every byte. Run the second to
+regenerate all cuts from that cache. An optional positional path selects
+an existing archive. Ordinary builds, bakes and play require no network.
+
+```sh
+python3 client/generators/houses/quaternius/import.py --download --check
+python3 client/generators/houses/quaternius/import.py
+```
+
+| Original model | Local treatment |
+|---|---|
+| Window_Roof_Wide | Five irregular boards and twin struts span the shop jambs. A batten under the noses carries a cut edge of sailcloth at the fish and sail shops. |
+| Roof_Support2 | Five samples of the knee curve form each carved corbel beneath the stall board. |
+| Window_Wide_Flat1 | Recessed glazing bars and twelve lights reuse the house's sill and reveals. Wide workroom windows get paired casements. |
+| WindowShutters_Wide_Flat_Open | Slats and battens rest close to the wall. Omit a leaf if it would cross the next bay or corner post. |
+| Roof_Modular_RoundTiles | The outer section replaces the sharp ridge with a rounded cap over both pitches. |
+
+The three quad files hold one local part tag and four XYZ triplets per
+face. The two profiles hold five pairs each, ZY for the knee and XY for
+the ridge. All coordinates are signed little-endian 16-bit millimetres.
+The workshop remaps them into local bays, assigning the existing material
+families and vertex pigments before writing the ordinary house bank.
+Interior trim and concealed backs are omitted. The cladding approximates
+wear through a common roof repair and runoff position, with a paler crown
+and damp lower laps. The palette and wear do not require live weather.
 
 ## Sources and rules
 
@@ -62,7 +102,7 @@ The release has twenty shared shells, each with an authored distant mesh.
 A construction seed changes detail streams within a bank. A world seed
 chooses among already compiled records. The explicit example checks the
 envelope. The sweep compares every style across 32 construction seeds,
-the release and two unfamiliar seeds. It checks winding after quantization,
+the release and four additional seeds. It checks winding after quantization,
 degenerate triangles, malformed records, size and triangle ceilings. The
 fit fixtures vary cardinal approach, lateral offset, grade and dimensions.
 One eroded cell at a wall midpoint must lower support without moving the
@@ -71,6 +111,9 @@ the other three elevations. Changing only road wear may change a shop
 assignment while preserving its construction variant. The distance check
 compares support in 96 directions per shell. It measures envelope changes,
 leaving material transitions and interior silhouette changes for visual review.
+The fitted survey test decodes both levels on all town pages and two extra
+world seeds. It checks face bounds against the 0.36 m approach radius up to
+2.03 m above the ground and measures the mill sweep on the actual lots.
 
 The mill regression encloses the existing bucket tips in a 1.94 m radius
 square about the 2.23 m axle at `WHEEL`, extending 0.41 m back towards
@@ -123,22 +166,13 @@ lime 2, masonry 3, long timber 4, end grain 5, cloth 7 and vertical timber 8.
 
 The fixtures, gallery and client share the pure decoder and fit in
 `client/src/hamlet/kit.rs`. The independent compiler writes only the bank.
-Load `houses.pack` via `wire::content::read` with this magic and limit, then
-pass the unwrapped payload to
-`hamlet::house_batches(m.seed, bank.as_ref(), emit)?`. The callback takes
-`(wire::P, Paint, Paint)`, the plot centre, near and distant meshes, all in
-world space. Apply a single culling bound and complementary visibility
-ranges per pair. Single-batch callers can use
-`hamlet::houses(&mut b, m.seed, bank.as_ref())?` for near meshes alone.
-Remove the old front, cottage and duplicate mill door passes. Connect
-`surface(b, id)` to `b.surface(id)`. Replace `mod terrain;` with
-`use wire::terrain;` and remove the temporary terrain adapter when the
-planner lands. The release owner rebakes the pack and receipt centrally.
-Ordinary checks and launch only read the compiled bank.
+The release owner rebakes the pack and receipt centrally. Ordinary checks
+and launch only read the compiled bank. Each surveyed plot still has one
+near and one distant mesh with a shared culling bound.
 
-The integrated study still needs all real survey pages, the mill axle and
-approach swept against the wheel and watercourse, the inn at the landing,
-an unobstructed return with cargo, and the native four-player voyage.
+The integrated study still needs the moving axle and watercourse in game,
+the inn at the landing, an unobstructed return with cargo, and the native
+four-player voyage.
 Compare matched daylight, lantern and rear views in motion with the live
 mix. Measure sustained optimized Metal frame intervals, missed frames and
 stalls on the target M5 MacBook Air. The creative director decides acceptance.

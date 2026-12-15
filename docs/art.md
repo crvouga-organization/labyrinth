@@ -1,4 +1,4 @@
-# The Tideglass • art direction v6
+# The Tideglass • art direction v8
 
 **Sail to a living island. Bring the Tideglass back to your boat.**
 The village earns a living from its harbor. From the moving deck you can see
@@ -8,9 +8,39 @@ doorways. Shortcuts lead to real work. Residents go about their lives whether
 or not a ship comes in. Follow an errand up a side street and back and it
 should explain both the wear underfoot and the goods in somebody’s hands.
 
-Go wherever you can see. Explore beyond the busy streets, into woodland and up
-a headland. Between the vast walls the wind loses its warmth. The terrain hides
-a misty hollow. On the return, listen for the bell and watch for the lighthouse
+Go wherever you can see. Leave the last gardens, follow the watershed or
+cut across grass and woodland. The harbor falls away behind a long rise.
+The ancient labyrinth hangs over the distant country like a forbidden forest.
+At the crest, read interlocking walls climbing a very different hill, including
+occasional turns beyond the nearer courses. Warm rims of eroded stone catch low sun
+above cool shadow. Loose terraces cross the grain of the rock and vanish in
+haze. Keep the summit unmarked. A vertical perimeter looming over the last
+cottages, ruler-straight tiers or two identical banks fail the composition.
+
+The hill should hide as much as it shows. Break the outline with rock,
+old growth, occupied clearings and roofs over narrow cuts. A legible
+rectangular board, an exposed solution and a parade of empty square turns
+all fail. Make a player want to know what lies behind a moving grille.
+Show wear where loads travelled, moving cables under tension, the change
+in a creature's stance when it hears the machinery. Let stone, sound,
+movement and light explain the same invention. Each ring's puzzle opens
+a new place to explore and a lasting, two-way short route. On the way home
+show what the crew gained by discovering it. No icons or forced camera.
+
+Review licensed art in context. Record provenance and reproduce the
+offline conversion. Compare matching shots at the harbor, a human face,
+off the trail and in the maze. Reject mismatched scale, floating plants,
+plastic highlights, tiled stains and detail that crawls during movement.
+Every image remains a study until the creative director approves it.
+
+Keep this view available from a human height. No forced camera or scripted
+reveal. Compare consecutive seeds from the same terrain event, as well as
+from the deck, off the track and overhead. Include a worst sightline and
+measure the walked distance between the last homes and the opening. The
+crest, courses, trees and skyline are real ground and obstacles. Warm music
+should recede with distance from shelter. Let the wind and weight of the
+mechanisms become audible before the first cut. The terrain hides a misty
+hollow. On the return, listen for the bell and watch for the lighthouse
 through the stone. Protect that moment across whole families of generated
 islands. No beacon for the treasure, staged pursuit or forced nightfall. The
 single tangible Tideglass must make it onto the cradle for the crew to win.

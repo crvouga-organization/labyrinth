@@ -95,7 +95,9 @@ fn check(seed: u64, vertices: &[Vertex]) {
         / 20.;
     let depth = approach_depth(|i| vertices[i].sample.h);
     let mut grade: f32 = 0.;
-    for z in (wire::valley::PORTALS[0].center.z as i32..region::WALL_START as i32).step_by(2) {
+    // Check the saddle below the works. Each page has its own approach
+    // beyond this country, with its own clearance checks.
+    for z in (region::MILL_END as i32..-156).step_by(2) {
         let x = country::trail(z as f32);
         for dx in [-4., -2., 0., 2., 4.] {
             let i = nearest(p(x + dx, z as f32));
@@ -143,9 +145,74 @@ fn check(seed: u64, vertices: &[Vertex]) {
     }
 }
 
+struct Profile {
+    land: Vec<bool>,
+    peak: f32,
+    outlet_z: f32,
+}
+
+fn profile(vertices: &[Vertex]) -> Profile {
+    let mut peak = harbor::SEA;
+    let mut outlet = (0, 0.);
+    for (i, v) in vertices.iter().enumerate() {
+        let q = point(i);
+        if q.x.abs() > 180. {
+            peak = peak.max(v.sample.h);
+        }
+        // The strongest channel entering the sea on the western flank.
+        // In a saturated tie keep the first in survey order.
+        if q.x < -180. && v.runoff > outlet.0 {
+            let sea = |j: usize| vertices[j].sample.h <= harbor::SEA;
+            if [i - WIDTH, i, i + WIDTH]
+                .into_iter()
+                .any(|j| (j - 1..=j + 1).any(sea))
+            {
+                outlet = (v.runoff, q.z);
+            }
+        }
+    }
+    assert!(outlet.0 > 0);
+    Profile {
+        land: vertices.iter().map(|v| v.sample.h > harbor::SEA).collect(),
+        peak,
+        outlet_z: outlet.1,
+    }
+}
+
+// Compare every pair of pages. Small changes to noise alone should not
+// count as independent headlands, uplands and catchments.
+fn variety(profiles: &[Profile]) {
+    let mut moved = Vec::new();
+    for (i, a) in profiles.iter().enumerate() {
+        for b in &profiles[..i] {
+            let changed = a.land.iter().zip(&b.land).filter(|(a, b)| a != b).count();
+            moved.push(changed as f32 * region::STEP.powi(2));
+        }
+    }
+    moved.sort_unstable_by(f32::total_cmp);
+    let span = |f: fn(&Profile) -> f32| {
+        profiles.iter().map(f).fold(f32::MIN, f32::max)
+            - profiles.iter().map(f).fold(f32::MAX, f32::min)
+    };
+    let median = moved[moved.len() / 2];
+    let relief = span(|p| p.peak);
+    let mouths = span(|p| p.outlet_z);
+    println!(
+        "changed footprint in m², minimum {}, median {median}. Peak range {relief:.1} m, western outlet range {mouths:.1} m",
+        moved[0]
+    );
+    assert!(moved[0] >= 8_000. && median >= 20_000.);
+    assert!(relief >= 9. && mouths >= 80.);
+}
+
 #[test]
 fn bank_keeps_exact_vertex_bits_and_all_pages_are_repeatable() {
-    let bytes = bake(seeds(), check);
+    let mut profiles = Vec::new();
+    let bytes = bake(seeds(), |seed, vertices| {
+        check(seed, vertices);
+        profiles.push(profile(vertices));
+    });
+    variety(&profiles);
     assert_eq!(bytes.len(), 26_293_736);
     let (content, checksum) = bytes.split_at(bytes.len() - 32);
     assert_eq!(checksum, blake3::hash(content).as_bytes());
@@ -184,7 +251,9 @@ fn new_source_surveys_do_not_alias_the_release_pages() {
 #[ignore = "extended survey of independent source seeds"]
 fn unseen_islands() {
     let mut failures = Vec::new();
-    for i in 0..128 {
+    let count = std::env::var("BASIN_SURVEYS").map_or(128, |s| s.parse().unwrap());
+    assert!(count > 0);
+    for i in 0..count {
         let seed = wire::stream(0x1ced_51a7, i);
         if std::panic::catch_unwind(|| check(seed, &survey(seed))).is_err() {
             failures.push(seed);

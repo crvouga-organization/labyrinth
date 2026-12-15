@@ -1,5 +1,9 @@
 use super::*;
 use std::f32::consts::TAU;
+
+#[cfg(test)]
+mod tests;
+
 pub fn terrain(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 701));
@@ -18,6 +22,7 @@ pub fn terrain(m: &Layout) -> Paint {
         }
         dist
     };
+    b.surface(6);
     for j in 16..112 {
         for i in -28..28 {
             let corner = |i: i32, j: i32| {
@@ -39,7 +44,10 @@ pub fn terrain(m: &Layout) -> Paint {
                 } else {
                     0x739248
                 };
-                (ground(x + a * 0.12, z), tint(c, 1. + h * 0.13))
+                // Keep the perimeter on the survey grid where the coarse
+                // terrain takes over. A jittered rim opens cracks beside it.
+                let drift = if x.abs() == 14. { 0. } else { a * 0.12 };
+                (ground(x + drift, z), tint(c, 1. + h * 0.13))
             };
             let ((a, r), (e, s), (f, t), (g, u)) = (
                 corner(i, j),
@@ -50,6 +58,7 @@ pub fn terrain(m: &Layout) -> Paint {
             b.face(&[a, e, f, g], &[r, s, t, u], Y);
         }
     }
+    b.surface(0);
     let open = |x: f32, z: f32| {
         let pt = p(x, z);
         let d = pt - m.plate;
@@ -92,6 +101,7 @@ pub fn terrain(m: &Layout) -> Paint {
             continue;
         }
         // A new flower shouldn't rearrange the stone courses or the other trees.
+        b.surface(1);
         stone(
             &mut b,
             &mut Dice(stream(m.seed, 800 + i as u64)),
@@ -99,6 +109,7 @@ pub fn terrain(m: &Layout) -> Paint {
             &m.blocks,
         );
     }
+    b.surface(0);
     for _ in 0..65 {
         let x = d.between(-9., 9.);
         let z = d.between(26., 53.);
@@ -113,38 +124,19 @@ pub fn terrain(m: &Layout) -> Paint {
 // streams are independent of the flower and stone placement above.
 pub(super) fn trees(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    for (i, (x, y, z, s)) in [
-        // Shade the kitchen plot from its western corner, clear of the stall.
-        (-6.68, 0., -56.48, 0.89),
-        (4., 0., -60.1, 1.02),
-        // Above the kitchen plot, leaving the public lane clear below the crown.
-        (1.24, 0., -73.15, 1.09),
-        (8.2, 0., -65.4, 1.32),
-        (-5.4, 0., -49.4, 0.86),
-        (4.8, 0., -46.97, 0.92),
-        (-6.8, 2.8, 29.55, 1.18),
-        (m.width - 0.56, 2.8, 38.82, 1.13),
-        (3.8, 2.8, 48., 1.17),
-        (-5.4, 2.8, 53.1, 1.12),
+    for (i, (x, z, s)) in [
+        (-6.8, 29.55, 1.18),
+        (m.width - 0.56, 38.82, 1.13),
+        (3.8, 48., 1.17),
+        (-5.4, 53.1, 1.12),
     ]
     .into_iter()
     .enumerate()
     {
-        if z < 0. {
-            let z = z - wire::COUNTRY;
-            super::woodland::tree(
-                &mut b,
-                stream(m.seed, 900 + i as u64),
-                v(x, wire::ground(x, z), z),
-                s * 5.9,
-                2,
-            );
-            continue;
-        }
         tree(
             &mut b,
             &mut Dice(stream(m.seed, 900 + i as u64)),
-            v(x, if z < 8. { wire::ground(x, z) } else { y }, z),
+            v(x, wire::ground(x, z), z),
             s,
         );
     }

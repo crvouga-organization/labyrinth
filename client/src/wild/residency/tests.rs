@@ -216,7 +216,7 @@ fn cold_crossing_and_return_publish_within_the_upload_budget() {
     let home = harbor::seat(0, 0);
     let look = home + p(0., region::SIZE);
     let forest = wire::haven::site(seed).forest;
-    for eye in [home, look, home, forest, home] {
+    for (visit, eye) in [home, look, home, forest, home].into_iter().enumerate() {
         wood.move_to(&mut world.commands(), eye, seed);
         let mut cycles = 0;
         while wood.report.start.is_some() {
@@ -232,7 +232,13 @@ fn cold_crossing_and_return_publish_within_the_upload_budget() {
             assert!(frame.draws <= FRAME_DRAWS, "{} entity changes", frame.draws);
             wood.settle(&mut world.commands(), cycles, frame);
             world.flush();
-            assert!(wood.flights.len() <= FLIGHTS);
+            assert!(
+                wood.flights
+                    .iter()
+                    .map(|f| work(f.request.1))
+                    .sum::<usize>()
+                    <= WORK_SLOTS
+            );
             assert!(wood.recent.bytes <= CACHE_BYTES && wood.recent.entries.len() <= CACHE_SLOTS);
             for &(tile, layer) in wood.tiles.keys() {
                 if layer == Layer::Plants {
@@ -243,6 +249,12 @@ fn cold_crossing_and_return_publish_within_the_upload_budget() {
             assert!(cycles < 512, "stream stalled at {eye:?}");
         }
         assert!(world.contains_resource::<Ready>());
+        if visit == 2 {
+            assert_eq!(
+                wood.report.bytes, 0,
+                "a one-tile reversal re-uploaded geometry"
+            );
+        }
         let wanted = layout(seed, region::key(eye));
         assert_eq!(wood.tiles.len(), wanted.len());
         for (key, patch) in wanted {

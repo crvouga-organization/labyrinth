@@ -1,6 +1,6 @@
 //! The renderer, footing, placement and collision sample this same half-metre
 //! triangulation. North is positive z, with the quay below the mill.
-use super::{Block, COUNTRY, P, harbor, height, p, region, stream};
+use super::{COUNTRY, P, harbor, height, p, region, stream};
 
 #[doc(hidden)]
 pub mod format;
@@ -130,7 +130,7 @@ pub(crate) fn raw(x: f32, z: f32) -> f32 {
     if z >= NORTH {
         height(z)
     } else if z >= region::WALL_START {
-        hill(x, z)
+        crate::WORKS_BED + hill(x, z)
     } else if z <= region::MILL_END {
         cove(x, z + COUNTRY)
     } else {
@@ -185,10 +185,6 @@ pub fn meadow_height(x: f32, z: f32) -> f32 {
     ground(x.clamp(-BANK, BANK), z.clamp(-38., NORTH))
 }
 
-/// Temporary adapter for consumers being moved to seed-specific plots.
-pub fn homes() -> [Block; 10] {
-    plots(0)[..10].try_into().unwrap()
-}
 pub const WELL: P = p(2.5, -54. - COUNTRY);
 pub const MARKET: P = p(-3.8, -54. - COUNTRY);
 

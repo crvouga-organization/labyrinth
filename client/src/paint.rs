@@ -13,14 +13,13 @@ impl Upload for Paint {
             RenderAssetUsages::RENDER_WORLD,
         );
         if !self.detail.is_empty() {
-            self.detail.resize(self.points.len(), [0.;2]);
+            self.detail.resize(self.points.len(), [0.; 2]);
             mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.detail);
         }
-        mesh
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
-        .with_inserted_indices(Indices::U32(self.indices))
+        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+            .with_inserted_indices(Indices::U32(self.indices))
     }
 }
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
@@ -35,6 +34,16 @@ pub struct Gouache {
     pub clouds: Handle<Image>,
     #[uniform(105)]
     pub front: Vec4,
+    #[texture(106, dimension = "2d_array")]
+    #[sampler(107)]
+    pub pigments: Handle<Image>,
+    #[texture(108)]
+    #[sampler(109)]
+    pub daylight: Handle<Image>,
+    #[uniform(110)]
+    pub survey: Vec4,
+    #[texture(111, dimension = "2d_array")]
+    pub glazes: Handle<Image>,
 }
 impl bevy::pbr::MaterialExtension for Gouache {
     fn vertex_shader() -> bevy::shader::ShaderRef {
@@ -53,13 +62,21 @@ pub fn tile<const N: u32>(
     magic: &[u8; 8],
     format: bevy::render::render_resource::TextureFormat,
 ) -> Image {
+    layers::<N, 1>(name, bundled, magic, format)
+}
+
+fn layers<const N: u32, const COUNT: u32>(
+    name: &str,
+    bundled: &'static [u8],
+    magic: &[u8; 8],
+    format: bevy::render::render_resource::TextureFormat,
+) -> Image {
     use bevy::{
         image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor, TextureFormatPixelInfo},
         render::render_resource::{Extent3d, TextureDimension},
     };
-    assert!(N.is_power_of_two());
     let levels = N.ilog2() + 1;
-    let texels: u32 = (0..levels).map(|i| (N >> i).pow(2)).sum();
+    let texels: u32 = COUNT * (0..levels).map(|i| (N >> i).pow(2)).sum::<u32>();
     let size = texels as usize * format.pixel_size().expect("uncompressed tile format");
     let body = wire::content::read(name, bundled, magic, size + 40)
         .unwrap_or_else(|error| panic!("{error}"));
@@ -68,7 +85,7 @@ pub fn tile<const N: u32>(
         Extent3d {
             width: N,
             height: N,
-            depth_or_array_layers: 1,
+            depth_or_array_layers: COUNT,
         },
         TextureDimension::D2,
         format,
@@ -82,6 +99,36 @@ pub fn tile<const N: u32>(
         ..ImageSamplerDescriptor::linear()
     });
     image
+}
+
+pub fn glazes() -> Image {
+    layers::<384,20>(
+        "glazes",
+        include_bytes!("../../content/current/glazes.pack"),
+        b"MILLj001",
+        bevy::render::render_resource::TextureFormat::Rgba8Unorm,
+    )
+}
+
+pub fn pigments() -> Image {
+    layers::<320, 7>(
+        "pigments",
+        include_bytes!("../../content/current/pigments.pack"),
+        b"MILLm101",
+        bevy::render::render_resource::TextureFormat::Rgba8Unorm,
+    )
+}
+
+#[test]
+fn material_array_contains_each_layer_and_rounded_mips() {
+    let image = pigments();
+    assert_eq!(image.texture_descriptor.mip_level_count, 9);
+    assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 7);
+    assert_eq!(image.data.unwrap().len(), 3_822_840);
+    let image = glazes();
+    assert_eq!(image.texture_descriptor.mip_level_count,9);
+    assert_eq!(image.texture_descriptor.size.depth_or_array_layers,20);
+    assert_eq!(image.data.unwrap().len(),15_728_480);
 }
 
 pub fn leafage() -> Image {

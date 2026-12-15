@@ -12,6 +12,7 @@ mod face;
 mod gallery;
 mod gear;
 mod hair;
+mod head;
 mod shade;
 mod tailor;
 use cut::*;
@@ -44,6 +45,8 @@ enum Cargo {
     Map,
     Parcel,
     Bread,
+    Miller,
+    Reaper,
 }
 
 #[derive(Clone, Copy)]
@@ -57,6 +60,7 @@ struct Cut {
     facing: u32,
     hide: u32,
     locks: u32,
+    features: head::Features,
 }
 
 fn fitting(index: usize, seed: u64) -> Cut {
@@ -75,7 +79,7 @@ fn fitting(index: usize, seed: u64) -> Cut {
             Kerchief, Clay, 0.920, 1.06, 0.87, 0x4a4782, 0x68aaa1, 0xc38259, 0xe9cdb1,
         ),
         (
-            Beard, Tray, 1.068, 1.16, 0.56, 0x4e755e, 0xe9b96b, 0xe1a06b, 0x823f29,
+            Beard, Miller, 1.068, 1.16, 0.56, 0x4e755e, 0xe9b96b, 0xe1a06b, 0x823f29,
         ),
         (
             Watch, Catch, 1.025, 1.09, 0.44, 0x2c6877, 0xd59738, 0xa45631, 0x3a282e,
@@ -96,7 +100,7 @@ fn fitting(index: usize, seed: u64) -> Cut {
             Kerchief, Catch, 1.026, 0.92, 0.37, 0x395571, 0x79a584, 0xb46a43, 0x342329,
         ),
         (
-            Watch, Parcel, 1.087, 1.18, 0.29, 0xb2693c, 0x2d5366, 0x764027, 0x1c1d2a,
+            Watch, Reaper, 1.087, 1.18, 0.29, 0xb2693c, 0x2d5366, 0x764027, 0x1c1d2a,
         ),
         (
             Knot, Bread, 0.968, 1.06, 0.52, 0x7e4931, 0x348677, 0xdf8c59, 0x532b23,
@@ -113,14 +117,25 @@ fn fitting(index: usize, seed: u64) -> Cut {
         facing,
         hide,
         locks: tint(locks, d.between(0.92, 1.08)),
+        features: head::Features::new(seed, index),
     }
 }
 
 fn make(index: usize, seed: u64) -> Skin {
     let pattern = fitting(index, seed);
     let mut b = Block::new(pattern);
-    dress::coat(&mut b, pattern);
-    dress::limbs(&mut b, pattern);
+    // The harvesting basket is shared by the two flour trades. The mill
+    // worker retains an apron and waistcoat, the porter a short work shirt.
+    let clothes = Cut {
+        work: match pattern.work {
+            Cargo::Miller => Cargo::Tray,
+            Cargo::Reaper => Cargo::Parcel,
+            work => work,
+        },
+        ..pattern
+    };
+    dress::coat(&mut b, clothes);
+    dress::limbs(&mut b, clothes);
     face::sculpt(&mut b, pattern);
     hair::arrange(&mut b, pattern);
     gear::fit(&mut b, pattern);

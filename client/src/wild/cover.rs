@@ -169,13 +169,21 @@ mod tests {
         for seed in 0..valley::PAGES as u64 {
             let site = haven::site(seed);
             let check = |q: P| {
-                assert!(!valley::works(seed, q), "plant inside works at {seed} {q:?}");
-                assert!(!region::detailed(q.x, q.z), "plant in fine survey at {seed} {q:?}");
+                assert!(
+                    !valley::works(seed, q),
+                    "plant inside works at {seed} {q:?}"
+                );
+                assert!(
+                    !region::detailed(q.x, q.z),
+                    "plant in fine survey at {seed} {q:?}"
+                );
                 assert!(!site.field(q), "plant in farm at {seed} {q:?}");
                 assert_eq!(region::sea_depth(seed, q), 0., "wet root at {seed} {q:?}");
                 if site.wet(q) > 0. {
-                    assert!(region::height(seed, q.x, q.z) >= site.water_y + 0.12,
-                        "root under pond at {seed} {q:?}");
+                    assert!(
+                        region::height(seed, q.x, q.z) >= site.water_y + 0.12,
+                        "root under pond at {seed} {q:?}"
+                    );
                 }
             };
             for z in NORTHING {
@@ -188,22 +196,36 @@ mod tests {
                         for i in 0..CELLS {
                             let base = q + p(i as f32 * STEP, j as f32 * STEP);
                             let center = base + p(STEP * 0.5, STEP * 0.5);
-                            let above = [rows[j][i], rows[j][i+1], rows[j+1][i], rows[j+1][i+1]]
-                                .into_iter().any(|h| h >= TIDE);
+                            let above = [
+                                rows[j][i],
+                                rows[j][i + 1],
+                                rows[j + 1][i],
+                                rows[j + 1][i + 1],
+                            ]
+                            .into_iter()
+                            .any(|h| h >= TIDE);
                             let bed = tile.as_ref().and_then(|t| t.bed(i, j));
-                            assert_eq!(bed.is_some(), above && !region::detailed(center.x, center.z),
-                                "surface coverage at {seed} {center:?}");
+                            assert_eq!(
+                                bed.is_some(),
+                                above && !region::detailed(center.x, center.z),
+                                "surface coverage at {seed} {center:?}"
+                            );
                             if bed.is_none() {
                                 continue;
                             }
                             cells += 1;
                             let inside = valley::works(seed, center);
-                            assert_eq!(bed == Some(Bed::Paving), inside,
-                                "paving disagreement at {seed} {center:?}");
+                            assert_eq!(
+                                bed == Some(Bed::Paving),
+                                inside,
+                                "paving disagreement at {seed} {center:?}"
+                            );
                             paving += usize::from(inside);
                             let (form, mask) = tile.as_ref().unwrap().square(i, j);
                             for (k, tuft) in form.iter().enumerate() {
-                                if mask & (1 << k) == 0 { continue; }
+                                if mask & (1 << k) == 0 {
+                                    continue;
+                                }
                                 let stem = base + tuft.origin;
                                 check(stem);
                                 if !matches!(tuft.detail, Detail::Gravel) {

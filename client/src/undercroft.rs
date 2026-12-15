@@ -15,18 +15,20 @@ pub(super) fn build(m: &Layout) -> Paint {
     let mut d = Dice(stream(m.seed, 0x6865726f6e));
     let side = m.bend.signum();
     let across = X * side;
-    let outward = v(m.bend, 4.04, 23.6);
-    let home = v(0., 3.82, 19.4);
+    // The aqueduct uses a common sill for both sides of the ramp. Mounting
+    // each end relative to the sloping path would change the pipe gradients.
+    let outward = mount(m.bend, 4.04, 23.6);
+    let home = mount(0., 3.82, 19.4);
     heron(&mut b, outward, -across, -Z, true);
     heron(&mut b, home, across, Z, false);
 
     // Support the feed and return pipes against the solid side walls.
     let outer_x = m.bend + 2. * side;
-    let high = v(outer_x, 3.84, 21.28);
-    let low = v(-2. * side, 3.58, 21.23);
+    let high = mount(outer_x, 3.84, 21.28);
+    let low = mount(-2. * side, 3.58, 21.23);
     station(&mut b, &mut d, low, across, Z, 1.08);
     station(&mut b, &mut d, high, -across, -Z, 4.52);
-    let saddle = v(outer_x, 5.46, 18.);
+    let saddle = mount(outer_x, 5.46, 18.);
     pipe(&mut b, saddle, saddle - across * 4., 0.135);
     b.beam(
         saddle + Y * 0.85,
@@ -51,24 +53,23 @@ pub(super) fn build(m: &Layout) -> Paint {
     }
     portal(&mut b, &mut d);
     cistern(&mut b);
-    fishpond(&mut b, &mut d, v(outer_x, 2.44, 14.48), -across);
+    fishpond(&mut b, &mut d, mount(outer_x, 2.44, 14.48), -across);
     // The return landing gets the same pipe fittings as the upper landing.
-    station(&mut b, &mut d, v(m.bend, 2.42, 12.4), Z, -across, 1.21);
+    station(&mut b, &mut d, mount(m.bend, 2.42, 12.4), Z, -across, 1.21);
     b
+}
+
+fn mount(x: f32, above_sill: f32, z: f32) -> Vec3 {
+    v(x, wire::WORKS_BED + above_sill, z)
 }
 
 // A carp in fired slip leads the eye up the slope. This first turn is seen
 // from two metres away so even the thin gold outlines have a physical lip.
 fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
     let p = |x: f32, y: f32, z: f32| wall + Z * x + Y * y + n * z;
-    let edge = |x: f32| 0.2 * x;
-    b.slab(
-        p(0., 0., 0.06),
-        (Z + Y * 0.2) * 3.67,
-        Y * 2.57,
-        n * 0.148,
-        INDIGO,
-    );
+    let edge = |x: f32| height(wall.z + x) - height(wall.z);
+    let run = Z + Y * edge(1.);
+    b.slab(p(0., 0., 0.06), run * 3.67, Y * 2.57, n * 0.148, INDIGO);
     for j in -6..6 {
         let a = j as f32 * 0.3;
         let e = a + 0.297;
@@ -92,7 +93,7 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
             0.069,
         );
         for (h, w, c) in [(1.194, 0.143, COPPER), (1.087, 0.037, GOLD)] {
-            b.slab(p(0., h * s, 0.162), (Z + Y * 0.2) * 3.59, Y * w, n * w, c);
+            b.slab(p(0., h * s, 0.162), run * 3.59, Y * w, n * w, c);
         }
     }
     // Shoals of little crescents travel around the tail.
@@ -241,10 +242,26 @@ fn fishpond(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3) {
     }
 }
 
+const GLASS_Y: f32 = -0.601;
+const BRACKET_DROP: f32 = 1.7;
+
+fn portal_axis() -> Vec3 {
+    v(0., height(26.21) + 2.07, 26.21)
+}
+
+fn bracket(sign: f32) -> Vec3 {
+    portal_axis() + X * (sign * 3.28) + Y * (2.756 - BRACKET_DROP)
+}
+
+/// Middle of the milk glass, in +Z survey coordinates.
+pub(super) fn lamp_center(sign: f32) -> Vec3 {
+    bracket(sign) + Z * 0.76 + Y * GLASS_Y
+}
+
 // The roofline follows the actual mouth of the passage. The sunlit face
 // carries smaller versions of the ribs on the rain tank up on the ridge.
 fn portal(b: &mut Paint, d: &mut Dice) {
-    let q = v(0., height(26.) + 2.07, 26.21);
+    let q = portal_axis();
     let arch = |angle: f32, r: f32| q + (X * angle.cos() + Y * angle.sin()) * r;
     for i in 0..19 {
         let t = PI * i as f32 / 19.;
@@ -314,14 +331,14 @@ fn portal(b: &mut Paint, d: &mut Dice) {
             b.block(post + Y * y, v(0.67, 0.325, 0.46), BRASS);
             b.block(post + Y * y + Y * 0.074, v(0.68, 0.055, 0.49), GOLD);
         }
-        let crown = q + u * 3.28 + Y * 2.756;
+        let hook = bracket(s);
+        let crown = hook + Y * BRACKET_DROP;
         b.beam(crown - Y * 4.82 - Z * 0.14, crown - Z * 0.14, 0.325, WOOD);
         b.beam(crown - Y * 1.235, crown - u * 1.18, 0.208, COPPER);
         b.beam(crown - Y * 1.768, crown + u * 1.93, 0.216, DARK);
-        let hook = crown - Y * 1.7;
         b.beam(hook, hook + Z * 0.951, 0.137, DARK);
         b.beam(hook - Y * 0.492, hook + Z * 0.615, 0.101, WOOD);
-        lantern(b, hook + Z * 0.76);
+        lantern(b, lamp_center(s) - Y * GLASS_Y);
         for x in [1.8, 2.07, 2.42, 2.55, 3.06, 3.58, 4.29, 4.56, 4.83] {
             let a = walk + u * x + Z * 0.214;
             let len = d.between(0.6, 1.42) + (x - 1.8) * 0.518;
@@ -338,7 +355,7 @@ fn lantern(b: &mut Paint, hook: Vec3) {
             (-0.972, 0.167, BLUE),
             (-0.91, 0.223, GOLD),
             (-0.845, 0.203, CREAM),
-            (-0.601, 0.27, MILK),
+            (GLASS_Y, 0.27, MILK),
             (-0.394, 0.21, BRASS),
             (-0.342, 0.348, JADE),
             (-0.151, 0.057, DARK),
@@ -349,7 +366,7 @@ fn lantern(b: &mut Paint, hook: Vec3) {
     for i in 0..4 {
         let t = i as f32 * PI * 0.5;
         let u = X * t.cos() + Z * t.sin();
-        let shoulder = hook + u * 0.277 - Y * 0.601;
+        let shoulder = hook + u * 0.277 + Y * GLASS_Y;
         for y in [-0.898, -0.371] {
             b.beam(shoulder, hook + u * 0.211 + Y * y, 0.035, COPPER);
         }
@@ -357,7 +374,7 @@ fn lantern(b: &mut Paint, hook: Vec3) {
 }
 
 fn cistern(b: &mut Paint) {
-    let q = v(4.67, 8.48, 24.812);
+    let q = mount(4.67, 8.48, 24.812);
     // A ribbed reservoir with a bellied roof. Rolled copper joints
     // travel up the roof into a finial instead of stopping at the eaves.
     b.profile(
@@ -612,7 +629,7 @@ fn pipe(b: &mut Paint, a: Vec3, e: Vec3, radius: f32) {
 
 fn station(b: &mut Paint, d: &mut Dice, wall: Vec3, n: Vec3, along: Vec3, length: f32) {
     let center = wall + n * 0.159;
-    let run = along + Y * (along.z * 0.2);
+    let run = along + Y * (height(wall.z + along.z) - height(wall.z));
     let conduit = wall + n * 0.119;
     for (axis, end, r) in [(run, length, 0.072), (Y, 3.06, 0.087)] {
         let a = conduit - axis * 1.54;

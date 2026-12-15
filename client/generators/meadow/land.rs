@@ -24,6 +24,21 @@ impl Canopy {
                 }
             }
         }
+        // A crown still shelters damp ground when the distant renderer
+        // has replaced its branches with a cheaper mesh.
+        static HEIGHTS: std::sync::OnceLock<[f32; 3]> = std::sync::OnceLock::new();
+        let heights = HEIGHTS.get_or_init(|| {
+            let plants = super::bower::load(include_bytes!("../../../content/current/bower.pack"));
+            std::array::from_fn(|i| {
+                assert_eq!(plants[i].kind, super::bower::Kind::ALL[i]);
+                plants[i].height
+            })
+        });
+        for plant in wire::regrowth::all(seed) {
+            if plant.model <= wire::regrowth::SHRUB {
+                shade.add(plant.pos, heights[plant.model as usize] * plant.scale);
+            }
+        }
         for wall in wire::valley::walls(seed) {
             shade.wall(seed, wall);
         }
@@ -84,7 +99,30 @@ pub fn verge(seed: u64, q: P) -> f32 {
     };
     let wear = terrain::wear(seed, q);
     road.min(wire::valley::passage_distance(seed, q))
+        .min(tread(seed, q))
         .min((1. - wear) * 3.)
+}
+
+// Reconstruct the foot-worn centres of the works from every opening.
+// More joints meet under a crossing than at the end of a blind drain.
+// Closed walls never pull wear through the soil into an adjacent bay.
+fn tread(seed: u64, q: P) -> f32 {
+    use wire::valley::{bays, grid::*};
+    let Some(i) = index(q) else { return 100. };
+    let cell = bays(seed)[i];
+    if cell & ACTIVE == 0 {
+        return 100.;
+    }
+    let r = q - centre(i);
+    let mut nearest = r.len();
+    for (dir, (x, z)) in EDGES.iter().copied().enumerate() {
+        if cell & (1 << dir) != 0 {
+            let axis = p(x as f32, z as f32);
+            nearest = nearest.min((r - axis * r.dot(axis).max(0.)).len());
+        }
+    }
+    let junctions = (cell & 15).count_ones() as f32;
+    nearest * (1.4 - 0.14 * junctions)
 }
 
 fn blend(a: u32, b: u32, t: f32) -> u32 {
@@ -133,10 +171,14 @@ impl Soil {
         let clay = blend(0x9b673f, 0xd7ad70, 0.49 + 0.34 * grain);
         let dirt = blend(clay, 0x674939, wet * 0.31 + scour * 0.66);
         let pigment = if wire::valley::works(seed, q) {
-            // Pale sun-polished paving at the exposed steps falls to a
-            // cooler, damp mineral colour under the tall retaining faces.
-            let stone = blend(0xa89470, 0xd2ba84, 0.43 + grain * 0.38);
-            blend(stone, 0x544e43, shade * 0.76 + wet * 0.21)
+            // Underfoot the soft stone has weathered to iron-rich silt.
+            // Grass and moss take hold where the walls shade the joints.
+            let stone = blend(0x65594a, 0x998050, 0.43 + grain * 0.38);
+            let moss = blend(0x505533, 0x253c36, wet);
+            let silt = blend(stone, moss, shade * 0.9 + wet * 0.32 + scour * 0.49);
+            let loam = blend(litter, grass, 0.57 + 0.32 * grain);
+            let cover = (path - 0.95) * 0.47 + 0.36 * shade + wet * 0.19;
+            blend(silt, loam, cover + grain * 0.10)
         } else if site.field(q) {
             blend(0x88643b, 0xa16e40, grain * 0.42 + 0.46)
         } else {

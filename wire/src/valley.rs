@@ -3,6 +3,8 @@
 use crate::{Block, P, p, region::Tile};
 use std::sync::OnceLock;
 pub mod grid;
+pub mod lock;
+pub mod wicket;
 use grid::*;
 
 pub const LIFT: f32 = 5.;
@@ -38,6 +40,8 @@ impl Portal {
 
 struct Survey {
     gate: Portal,
+    lock: lock::Site,
+    wickets: [wicket::Wicket; wicket::COUNT],
     divide: f32,
     trail: [f32; SAMPLES],
     bays: [u8; BAYS],
@@ -48,7 +52,7 @@ fn page(seed: u64) -> &'static Survey {
     static SITES: OnceLock<[Survey; PAGES]> = OnceLock::new();
     let sites = SITES.get_or_init(|| {
         static BUNDLED: &[u8] = include_bytes!("../../content/current/valley.pack");
-        let bytes = crate::content::read("valley", BUNDLED, FORMAT, 700_000)
+        let bytes = crate::content::read("valley", BUNDLED, FORMAT, 1_200_000)
             .expect("validate hillside masonry");
         assert_eq!(
             bytes.as_ref(),
@@ -72,7 +76,28 @@ fn page(seed: u64) -> &'static Survey {
                 base: read(&mut data),
             };
             let divide = read(&mut data);
+            let mut lock = lock::Site::new(
+                p(read(&mut data), read(&mut data)),
+                read(&mut data),
+                read(&mut data),
+            );
+            lock.shortcut = Portal {
+                center: p(read(&mut data), read(&mut data)),
+                outward: p(read(&mut data), read(&mut data)),
+                base: read(&mut data),
+                half_width: 2.,
+            };
             let trail = std::array::from_fn(|_| read(&mut data));
+            let wickets = std::array::from_fn(|_| {
+                let center = p(read(&mut data), read(&mut data));
+                let outward = p(read(&mut data), read(&mut data));
+                assert!(outward.x.abs() + outward.z.abs() == 1. && outward.len() == 1.);
+                wicket::Wicket {
+                    center,
+                    outward,
+                    base: read(&mut data),
+                }
+            });
             let (plan, tail) = data.split_first_chunk::<BAYS>().expect("incomplete works");
             data = tail;
             let walls = (0..n)
@@ -90,6 +115,8 @@ fn page(seed: u64) -> &'static Survey {
                 .collect();
             Survey {
                 gate,
+                lock,
+                wickets,
                 divide,
                 trail,
                 bays: *plan,

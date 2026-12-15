@@ -9,6 +9,9 @@ use super::*;
 pub(super) const TOE: Vec3 = Vec3::new(0., -0.078, -0.161);
 const HEEL: Vec3 = Vec3::new(0., TOE.y, 0.077);
 const INSTEP: Vec3 = Vec3::new(0., TOE.y, 0.);
+/// Allow about half a footfall to step down the full 28 cm permitted
+/// by the walking model. Apply this speed to the pelvis and landing foot.
+pub(super) const STEP_SPEED: f32 = 1.55;
 
 #[derive(Clone, Copy)]
 struct Flight {
@@ -31,6 +34,9 @@ pub(super) struct Feet {
     pub support: f32,
     pub lift: f32,
     pub grade: f32,
+    /// Signed metres from the loaded sole to the next landing. Available
+    /// before contact, even when both boots are still on a flat step.
+    pub rise: f32,
 }
 
 fn floor(seed: u64, at: Vec3) -> f32 {
@@ -78,6 +84,9 @@ impl Feet {
         } = *frame;
         let scale = root.scale.y;
         let speed = velocity.length();
+        // The toe can clear a lip quickly. The ankle and body then lower
+        // together, even when the authority crosses that lip in one tick.
+        let descend = |y: f32| y.min(root.translation.y + 0.095 * scale) - dt * STEP_SPEED;
         let spread = hip_width + 0.019 - (speed * 0.012).min(0.019);
         let target = |i: usize| root.transform_point(v(SIDES[i] * spread, 0., -SIDES[i] * 0.037));
         let heading = |i: usize, lead: f32| {
@@ -127,10 +136,24 @@ impl Feet {
                 foot = if t >= 1. { support } else { f.foot };
             }
             self.signal = cycle;
-            if flight.is_none_or(|f| f.foot != foot) {
-                if let Some(f) = flight {
-                    self.world[f.foot] = sole(seed, f.landing, heading(f.foot, 0.), scale);
+            if let Some(f) = flight
+                && f.foot != foot
+            {
+                let landing = sole(seed, f.landing, heading(f.foot, 0.), scale);
+                let support = self.world[foot].translation;
+                let trail = (support - target(foot)).with_y(0.).length();
+                if trail < 0.375 * scale
+                    && landing.translation.y < descend(self.world[f.foot].translation.y)
+                {
+                    // Keep weight on the trailing leg until the heel finds
+                    // the lower ground, within that leg's useful reach.
+                    foot = f.foot;
+                    t = 1.;
+                } else {
+                    self.world[f.foot] = landing;
                 }
+            }
+            if flight.is_none_or(|f| f.foot != foot) {
                 // Give the arriving heel a frame of double support before
                 // lifting the other foot, even after a late snapshot.
                 t = 0.;
@@ -167,6 +190,7 @@ impl Feet {
         self.swing = None;
         self.support = 0.;
         self.lift = 0.;
+        let mut rise = 0.;
         if let Some(mut f) = flight {
             let i = f.foot;
             let side = SIDES[i];
@@ -194,6 +218,8 @@ impl Feet {
             let u = t * t * (3. - 2. * t);
             let from = f.start.translation;
             let plant = sole(seed, f.landing, heading(i, lead), scale);
+            let ahead = (plant.translation.y - self.world[1 - i].translation.y) / scale;
+            rise = ahead.clamp(-0.18, 0.18) * arc;
             let q = from.lerp(plant.translation, u);
             let climb = (plant.translation.y - from.y).clamp(0., 0.23);
             let lift = arc * scale * (0.048 + 0.24 * climb + 0.017 * speed.min(1.));
@@ -202,7 +228,9 @@ impl Feet {
             // The rolling heel already lifts the ankle. Add only the missing
             // clearance at the lowest point, including the approach to a lip.
             let low = clearance(seed, q, rotation, scale);
-            let y = q.y.max(low + lift);
+            let y =
+                q.y.max(low + lift)
+                    .max(descend(self.world[i].translation.y));
             if t > 0. {
                 self.world[i] = Transform::from_translation(q.with_y(y)).with_rotation(rotation);
             } else {
@@ -211,10 +239,11 @@ impl Feet {
             self.support = -side * arc;
             self.lift = lift / scale;
             f.t = t;
-            if t < 1. {
+            if t < 1. || y > low + 0.001 {
                 self.swing = Some(f);
             }
         }
+        self.rise += (rise - self.rise) * (1. - (-14. * dt).exp());
         let inv = root.rotation.inverse();
         let support = flight.map_or(0, |f| 1 - f.foot);
         let normal = inv * (self.world[support].rotation * Y);

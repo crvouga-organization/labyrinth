@@ -4,12 +4,12 @@ use super::*;
 use std::collections::BTreeMap;
 use wire::region::{self, CELLS, STEP, Tile};
 
-mod atlas;
+use lab_paint::meadow as atlas;
 mod cover;
 mod grass;
-use grass::sward;
-use cover::Bed;
 pub(super) use atlas::growth;
+use cover::Bed;
+use grass::sward;
 use region::offshore;
 use region::sea_depth;
 mod residency;
@@ -70,17 +70,17 @@ fn sheet((x, z): Tile) -> impl Iterator<Item = Tile> {
         .filter(|&key| !offshore(key))
 }
 
-fn layout(seed:u64, center: Tile) -> BTreeMap<Key, Patch> {
+fn layout(seed: u64, center: Tile) -> BTreeMap<Key, Patch> {
     let mut patches = BTreeMap::new();
     for z in atlas::NORTHING {
         for x in atlas::EASTING {
-            let tile=(x,z);
+            let tile = (x, z);
             if offshore(tile) {
                 continue;
             }
             patches.insert((sheet_origin(tile), Layer::Land), Patch::Ground);
-            let lod=level(tile,center);
-            if lod>0 || wire::grove::occupied(seed,tile) {
+            let lod = level(tile, center);
+            if lod > 0 || wire::grove::occupied(seed, tile) {
                 patches.insert((tile, Layer::Plants), Patch::Growth(lod));
             }
         }
@@ -99,7 +99,7 @@ pub(super) fn blade(wet: f32) -> u32 {
 }
 
 pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
-    crate::shore::colour(x,z,h).unwrap_or_else(|| cover::pigment(seed,x,z))
+    crate::shore::colour(x, z, h).unwrap_or_else(|| cover::pigment(seed, x, z))
 }
 
 type Heights = [[f32; CELLS + 1]; CELLS + 1];
@@ -120,7 +120,9 @@ fn submerged(seed: u64, key: Tile, rows: &Heights) -> bool {
 
 fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
     let q = region::corner(key);
-    let Some(tile) = cover::lookup(seed,key) else { return; };
+    let Some(tile) = cover::lookup(seed, key) else {
+        return;
+    };
     let rows = heights(seed, key);
 
     // One vertex per survey sample, shared by up to six triangles. Fetch
@@ -151,15 +153,19 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
             .normalize();
             *index = b.len() as u32;
             let soil = growth(seed, x, z);
-            let cover = tile.vertex(i as usize,j as usize);
+            let cover = tile.vertex(i as usize, j as usize);
             let bowl = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1)) * 0.25 - y;
-            let contact = ((bowl / STEP).max(0.)+0.39*cover.shade).min(1.);
-            b.surface(match bed { Bed::Grass=>6, Bed::Rock=>1, Bed::Paving=>3 });
+            let contact = ((bowl / STEP).max(0.) + 0.39 * cover.shade).min(1.);
+            b.surface(match bed {
+                Bed::Grass => 6,
+                Bed::Rock => 1,
+                Bed::Paving => 3,
+            });
             b.exposure(contact, soil.0, cover.wear);
-            let color = if bed==Bed::Rock {
+            let color = if bed == Bed::Rock {
                 crate::shore::colour(x, z, y).unwrap_or_else(|| colour(0xb09a81, 0x534f4d, soil.0))
             } else {
-                crate::shore::colour(x,z,y).unwrap_or(cover.pigment)
+                crate::shore::colour(x, z, y).unwrap_or(cover.pigment)
             };
             b.point(v(x, y, z), n, color);
         }
@@ -168,7 +174,9 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
     // The diagonal and winding are fixed by region::height and Paint::face.
     for j in 0..CELLS {
         for i in 0..CELLS {
-            let Some(bed) = tile.bed(i,j) else { continue; };
+            let Some(bed) = tile.bed(i, j) else {
+                continue;
+            };
             let a = vertex(b, i, j, bed);
             let e = vertex(b, i + 1, j, bed);
             let f = vertex(b, i + 1, j + 1, bed);
@@ -200,6 +208,7 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     let seed = 7;
     let key = (-1, -8);
     let rows = heights(seed, key);
+    let mut retained = std::collections::HashSet::new();
     for lod in [1, 2] {
         let mut plots = [(); 4].map(|_| Paint::default());
         sward(&mut plots, seed, key, lod, &rows);
@@ -222,6 +231,14 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
                 panic!("missing wind weights")
             };
             for (&[x, y, z], color) in pos.iter().zip(colors) {
+                // Approaching the tile must preserve the exact position,
+                // pigment and wind phase of every visible distant blade.
+                let sample = ([x, y, z].map(f32::to_bits), color.map(f32::to_bits));
+                if lod == 1 {
+                    retained.insert(sample);
+                } else {
+                    retained.remove(&sample);
+                }
                 if color[3] == 1. - ROOT_FLEX {
                     let burial = region::height(seed, x, -z) - y;
                     assert!(
@@ -235,6 +252,10 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
         }
         assert!(roots > 1000);
     }
+    assert!(
+        retained.is_empty(),
+        "a blade shifted during the detail change"
+    );
 }
 
 #[cfg(test)]

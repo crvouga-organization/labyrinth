@@ -3,6 +3,10 @@
 /// Let the review camera and network settle before the first movement.
 pub const SETTLE_TICKS: u32 = 88;
 use wire::*;
+mod navigation;
+pub use navigation::{return_route, route};
+/// Allow a full outward and return traverse within one day of daylight.
+pub const VOYAGE_TICKS: u32 = DUSK;
 #[derive(Debug, Clone, Copy)]
 enum Step {
     Walk(P),
@@ -15,6 +19,8 @@ enum Step {
     Open,
     Landfall,
     Latched,
+    Roll(P),
+    Raised,
 }
 #[derive(Default)]
 pub struct Walk {
@@ -49,10 +55,57 @@ impl Walk {
         .into()
     }
 
-    pub fn route(m: &Layout, fruit: bool) -> Self {
+    /// A reproducible experiment with the rail. These are ordinary public
+    /// controls. Other players can load the pan or hold it together.
+    fn outward(m: &Layout, guide: bool) -> std::collections::VecDeque<Step> {
         use Step::*;
         let mut steps = Self::landing();
-        steps.extend(m.route().into_iter().map(Walk));
+        let site = valley::lock::site(m.seed);
+        let at = site.gate.center - p(0., 4.);
+        for q in route(m) {
+            steps.push_back(Walk(q));
+            if q == at {
+                if guide {
+                    steps.extend([
+                        Look(site.gate.center, 0.19),
+                        Look(site.plate, -0.22),
+                        Walk(site.plate),
+                        Look(site.gate.center, -0.12),
+                        Wait(26),
+                        Walk(at),
+                        Look(site.ballast, -0.12),
+                        Walk(site.gate.center - p(0., 13.)),
+                        Walk(site.ballast - p(0., 2.)),
+                        Look(site.ballast, -0.39),
+                        Roll(site.plate),
+                        Look(site.gate.center, 0.12),
+                        Raised,
+                        Walk(at),
+                    ]);
+                } else {
+                    steps.push_back(Raised);
+                }
+            }
+        }
+        steps
+    }
+    pub fn approach(m: &Layout) -> Self {
+        let mut steps = Self::outward(m, true);
+        steps.push_back(Step::Walk(m.barrel - p(0., 1.26)));
+        steps.push_back(Step::Face(m.barrel));
+        Self { steps, index: 0 }
+    }
+    pub fn route(m: &Layout, fruit: bool) -> Self {
+        Self::voyage(m, fruit, return_route(m))
+    }
+    /// A control for comparing the return after learning a shorter route.
+    /// The simulation and the generated mechanisms are identical in both.
+    pub fn retrace(m: &Layout, fruit: bool) -> Self {
+        Self::voyage(m, fruit, route(m).into_iter().rev())
+    }
+    fn voyage(m: &Layout, fruit: bool, home: impl IntoIterator<Item = P>) -> Self {
+        use Step::*;
+        let mut steps = Self::outward(m, true);
         if fruit {
             steps.extend([
                 Walk(m.food - p(0., 1.2)),
@@ -60,7 +113,7 @@ impl Walk {
                 Use(Action::Use),
                 Walk(p(0., m.plate.z - 2.)),
                 Walk(m.plate - p(0., 2.10)),
-                Walk(m.plate - p(0., 1.32)),
+                Walk(m.plate - p(0., m.half_plate + 0.11)),
                 Face(m.plate),
                 Use(Action::Drop),
                 BackAway {
@@ -95,7 +148,7 @@ impl Walk {
             Walk(p(0., 37.)),
             Walk(p(0., 29.)),
         ]);
-        steps.extend(m.route().into_iter().rev().map(Walk));
+        steps.extend(home.into_iter().map(Walk));
         let socket = harbor::cradle(harbor::ARRIVAL);
         steps.extend([
             Walk(START),
@@ -116,7 +169,7 @@ impl Walk {
         use Step::*;
         let mut walk = Self::route(m, fruit);
         let mut steps = std::collections::VecDeque::new();
-        let route = m.route();
+        let route = Self::outward(m, true);
         steps.extend([
             Look(harbor::BEACON, 0.17),
             Wait(24),
@@ -128,7 +181,7 @@ impl Walk {
             steps.push_back(step);
             if let Some(phase) = leg
                 .checked_sub(Self::landing().len())
-                .filter(|n| *n < route.len())
+                .filter(|n| *n < route.len() - Self::landing().len())
             {
                 match phase {
                     1 => steps.extend([
@@ -142,14 +195,16 @@ impl Walk {
                         Wait(50),
                         Look(p(0., 8.), 0.19),
                     ]),
-                    n if n == route.len() - 8 => steps.extend([
+                    n if n == route.len() - Self::landing().len() - 8 => steps.extend([
                         Walk(p(0., -20.1)),
                         Look(p(-0.5, -18.5), -0.78),
                         Wait(22),
                         Look(p(0., 8.), 0.18),
                     ]),
-                    n if n == route.len() - 7 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
-                    n if n == route.len() - 5 => steps.push_back(Wait(12)),
+                    n if n == route.len() - Self::landing().len() - 7 => {
+                        steps.extend([Look(p(0., 8.), 0.35), Wait(26)])
+                    }
+                    n if n == route.len() - Self::landing().len() - 5 => steps.push_back(Wait(12)),
                     _ => (),
                 }
             }
@@ -172,11 +227,11 @@ impl Walk {
                     legs.extend([
                         Look(country::OAK, 0.055),
                         Wait(36),
-                        Look(p(country::trail(-231.), -231.), -0.11),
+                        Look(p(country::path(m.seed, -231.), -231.), -0.11),
                     ]);
                 }
                 if q.z == -222. {
-                    let foot = p(country::trail(-218.), -218.);
+                    let foot = p(country::path(m.seed, -218.), -218.);
                     legs.extend([
                         Walk(foot),
                         Walk(p(42., -218.)),
@@ -195,8 +250,7 @@ impl Walk {
     }
     /// A second real socket client leads the walk and stands clear of the encounter.
     pub fn scout(m: &Layout) -> Self {
-        let mut steps = Self::landing();
-        steps.extend(m.route().into_iter().map(Step::Walk));
+        let mut steps = Self::outward(m, true);
         steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
         Self { steps, index: 0 }
     }
@@ -205,9 +259,8 @@ impl Walk {
     pub fn escort(m: &Layout, slot: usize) -> Self {
         use Step::*;
         assert!((1..MAX).contains(&slot));
-        let mut steps = Self::landing();
+        let mut steps = Self::outward(m, false);
         steps.insert(1, Wait(29 * slot as u32));
-        steps.extend(m.route().into_iter().map(Walk));
         let station = p(-m.side * (2.3 + slot as f32), 27.10 + slot as f32 * 0.36);
         steps.extend([
             Walk(station),
@@ -215,7 +268,7 @@ impl Walk {
             Latched,
             Wait(33 * slot as u32),
         ]);
-        steps.extend(m.route().into_iter().rev().map(Walk));
+        steps.extend(return_route(m).into_iter().map(Walk));
         steps.extend([
             Walk(START),
             Walk(harbor::PIER.center),
@@ -317,6 +370,14 @@ impl Walk {
                         done = !moving && turn.abs() < 0.04 && (c.pitch - pitch).abs() < 0.04;
                     }
                 }
+                Step::Roll(pan) => {
+                    done = v.lock.caught || v.lock.ballast.pos.z >= pan.z + 0.42;
+                    if !done {
+                        c.walk = p((pan.x - pos.x) * 4., 1.).unit();
+                        c.pitch += (-0.38 - c.pitch).clamp(-0.035, 0.035);
+                    }
+                }
+                Step::Raised => done = v.lock.caught && v.lock.lift > 2.,
                 Step::Use(a) => c.action = *a,
                 Step::Wait(t) => {
                     *t -= 1;

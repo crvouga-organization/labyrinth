@@ -1,5 +1,5 @@
-//! Brief involuntary glances at nearby wingbeats. The authority supplies
-//! birds and work, clients only choose where to point the eyes and chin.
+//! A face in a greeting or a wingbeat close enough to catch the eye.
+//! The authority supplies the action. These cues affect only the pose.
 //! Eye lead and partial head alignment follow Andrist et al. (2012)
 //! https://graphics.cs.wisc.edu/Papers/2012/APMG12a/
 use super::*;
@@ -7,6 +7,8 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Glance {
     bird: Option<usize>,
+    partner: Option<Vec3>,
+    next_look: u64,
     next: u64,
     until: u64,
     pub(super) chin: Vec2,
@@ -15,6 +17,21 @@ pub(super) struct Glance {
 }
 
 impl Glance {
+    /// The authority turns toward its addressee. Recover eye contact from
+    /// that heading and visible faces, without sending private intentions.
+    pub(super) fn social(&mut self, r: &Resident, game: &Game, heights: &[f32; RESIDENTS]) {
+        if r.job != Job::Greet {
+            self.partner = None;
+            self.next_look = 0;
+            return;
+        }
+        if game.view.tick < self.next_look {
+            return;
+        }
+        self.next_look = game.view.tick + 3;
+        self.partner = addressee(r, &game.residents, heights, &game.map, &game.view);
+    }
+
     pub(super) fn update(
         &mut self,
         resident: &Resident,
@@ -34,7 +51,7 @@ impl Glance {
             b.airborne
                 && d.length_squared() < 16.
                 && -d.z > 0.18 * d.x.abs()
-                && map.clear(body.pos, b.pos, view.gate)
+                && map.visible(body.pos, b.pos, view, root.scale.y * 1.54)
         };
         // A greeting takes priority. Keep following the first bird through
         // the flock, then let attention return to the original task.
@@ -61,8 +78,9 @@ impl Glance {
         self.bird = self
             .bird
             .filter(|&id| tick < self.until && visible(&birds[id]));
-        let target = self.bird.map_or(Vec2::ZERO, |id| {
-            let d = direction(&birds[id]);
+        let face = self.partner.map(|p| root.rotation.inverse() * (p - eye));
+        let aim = face.or_else(|| self.bird.map(|id| direction(&birds[id])));
+        let target = aim.map_or(Vec2::ZERO, |d| {
             Vec2::new(
                 (-d.x).atan2(-d.z).clamp(-1.06, 1.06),
                 d.y.atan2(d.x.hypot(d.z)).clamp(-0.63, 0.61),
@@ -72,13 +90,101 @@ impl Glance {
         let follow = 1. - (-ease * dt).exp();
         self.eyes = self.eyes.lerp(target, 1. - (-37. * dt).exp());
         self.chin = self.chin.lerp(target * 0.79, follow);
-        self.weight += (f32::from(self.bird.is_some()) - self.weight) * follow;
+        self.weight += (f32::from(aim.is_some()) - self.weight) * follow;
     }
+}
+
+fn addressee(
+    speaker: &Resident,
+    neighbors: &[Resident; RESIDENTS],
+    heights: &[f32; RESIDENTS],
+    map: &Layout,
+    view: &View,
+) -> Option<Vec3> {
+    let mut best = f32::INFINITY;
+    let mut aim = None;
+    let facing = forward(speaker.body.yaw);
+    let mut consider = |body: Actor, height: f32| {
+        let d = body.pos - speaker.body.pos;
+        let range = d.len();
+        if !body.alive || !(0.24..=3.5).contains(&range) || d.dot(facing) < 0.53 * range {
+            return;
+        }
+        let score = (1. - d.dot(facing) / range) * 8. + range;
+        let sight = heights[speaker.id as usize].min(height);
+        if score < best && map.visible(speaker.body.pos, body.pos, view, sight) {
+            best = score;
+            aim = Some(at(body.pos, body.y + height));
+        }
+    };
+    for (other, height) in neighbors.iter().zip(heights) {
+        if other.id != speaker.id && other.job == Job::Greet {
+            consider(other.body, *height);
+        }
+    }
+    for player in &view.players {
+        if player.online && matches!(player.life, Life::Awake | Life::Down) {
+            let eye = if player.life == Life::Down { 0.56 } else { 1.6 };
+            consider(player.body, eye);
+        }
+    }
+    aim
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_greeting_tracks_the_receivers_actual_eyes_and_respects_occlusion() {
+        let mut heights = [1.54; RESIDENTS];
+        heights[1] = 1.39;
+        let mut workers = [Resident::default(); RESIDENTS];
+        let mut map = Layout::default();
+        let mut view = View::default();
+        let start = village(0., -8.);
+        for i in 0..2 {
+            let pos = start + p(0., i as f32 * 1.6);
+            workers[i] = Resident {
+                id: i as u8,
+                job: Job::Greet,
+                body: Actor {
+                    alive: true,
+                    pos,
+                    y: ground(pos.x, pos.z),
+                    yaw: i as f32 * PI,
+                    ..default()
+                },
+                ..default()
+            };
+        }
+        let target = workers[1].body;
+        let partner =
+            |map: &Layout, view: &View| addressee(&workers[0], &workers, &heights, map, view);
+        assert_eq!(
+            partner(&map, &view),
+            Some(at(target.pos, target.y + heights[1]))
+        );
+        map.blocks.push(Block {
+            center: start + p(0., 0.87),
+            half: p(0.16, 0.12),
+            top: target.y + 3.,
+        });
+        assert_eq!(partner(&map, &view), None);
+        view.players[0].body = Actor {
+            pos: start + p(0., -0.5),
+            ..target
+        };
+        view.players[0].online = true;
+        assert_eq!(partner(&map, &view), None);
+        view.players[0].body.pos = start + p(0., 0.6);
+        assert_eq!(
+            partner(&map, &view),
+            Some(at(view.players[0].body.pos, target.y + 1.6))
+        );
+        view.players[0].online = false;
+        assert_eq!(partner(&map, &view), None);
+    }
 
     #[test]
     fn one_takeoff_turns_the_eyes_before_the_chin_and_a_greeting_recalls_both() {

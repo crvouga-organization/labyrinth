@@ -59,8 +59,11 @@ pub fn landmarks(m: &Layout) -> Paint {
         let z = if z < 0. { z - COUNTRY } else { z };
         cypress(&mut b, &mut d, v(x, ground(x, z), z), h)
     }
-    for (z, y, r) in [(39.44, 6.05, 1.81)] {
-        let q = v(0., y, z);
+    {
+        // Match the spring line of the stone arch at the gate.
+        let r = 1.81;
+        let floor = height(GATE);
+        let q = v(0., floor + 3.25, 39.44);
         let apex = q + Y * (r + 1.33);
         // Close the spandrel and carry the lintel over the whole throat.
         for j in 0..22 {
@@ -77,7 +80,9 @@ pub fn landmarks(m: &Layout) -> Paint {
         }
         for s in [-1., 1.] {
             let col = q + X * s * (r + 0.71);
-            b.block(col + Y * 0.32, v(0.65, 5.4, 0.55), 0xc48c58);
+            let footing = v(col.x, floor, col.z);
+            let shaft = col.y + 3.02 - floor;
+            b.block(footing + Y * (shaft * 0.5), v(0.65, shaft, 0.55), 0xc48c58);
             b.block(col + Y * 2.92, v(0.88, 0.19, 0.81), BLUE);
             b.block(col + Y * 2.74, v(0.78, 0.085, 0.72), GOLD);
             b.block(col + Y * 1.14 - Z * 0.32, v(0.18, 2.7, 0.052), JADE);

@@ -7,6 +7,8 @@ use wire::harbor::*;
 mod boat;
 mod coast;
 mod littoral;
+mod sea;
+use lab_paint::tide;
 mod tideglass;
 const PITCH: u32 = 0x192e3b;
 const BOTTLE: u32 = 0x11565c;
@@ -37,7 +39,7 @@ fn line(b: &mut Paint, from: Vec3, to: Vec3, droop: f32, w: f32, c: u32) {
     }
 }
 
-fn sculptures(seed: u64) -> [Paint; 6] {
+fn sculptures(seed: u64) -> [Paint; 5] {
     let mut d = Dice(seed);
     let mut quay = Paint::default();
     coast::quay(&mut quay, &mut d);
@@ -49,11 +51,9 @@ fn sculptures(seed: u64) -> [Paint; 6] {
     tideglass::carve(&mut reliquary);
     let mut fasten = Paint::default();
     tideglass::clasps(&mut fasten);
-    let mut sea = Paint::default();
-    coast::inlet(&mut sea);
-    [quay, craft, lamp, reliquary, fasten, sea]
+    [quay, craft, lamp, reliquary, fasten]
 }
-fn check(parts: &[Paint; 6]) {
+fn check(parts: &[Paint; 5]) {
     let mut total = 0;
     for (i, b) in parts.iter().enumerate() {
         let n = b.indices.len() / 3;
@@ -85,9 +85,38 @@ pub fn build() {
     let seed = args.next().unwrap().parse().unwrap();
     let parts = sculptures(seed);
     check(&parts);
-    let mut buf = b"MILLq002".to_vec();
+    let mut buf = tide::MAGIC.to_vec();
     bincode::serialize_into(&mut buf, &(&parts, littoral::survey())).unwrap();
+    let start = buf.len();
+    let mut survey = Vec::new();
+    for page in 0..wire::valley::PAGES as u64 {
+        let water = sea::survey(page);
+        let data = bincode::serialize(&water).unwrap();
+        buf.extend((data.len() as u32).to_le_bytes());
+        buf.extend(data);
+        survey.push((
+            water.index_buffer().unwrap().len() / 3,
+            page,
+            water.vertices.len(),
+            water.shingle.len(),
+        ));
+    }
+    survey.sort();
+    let page = tide::select(&buf[start..], seed).expect("harbor directory");
+    let water: tide::Tide = bincode::deserialize(page).unwrap();
+    assert!(water.paint().unwrap().points.iter().all(|p| p[1] == SEA));
+    println!(
+        "sea min / median / max (triangles, page, vertices, bank pigments): {:?} {:?} {:?}",
+        survey[0],
+        survey[survey.len() / 2],
+        survey.last().unwrap()
+    );
     buf.extend(blake3::hash(&buf).as_bytes());
+    assert!(
+        buf.len() <= tide::LIMIT,
+        "harbor bank is {} bytes",
+        buf.len()
+    );
     std::fs::write(out, buf).unwrap();
 }
 #[test]

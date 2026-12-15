@@ -1,9 +1,9 @@
 mod craft;
+mod daylight;
 mod entrance_garden;
 mod entrance_swifts;
 mod exhibit;
 mod figures;
-mod forbidden;
 mod frame_cost;
 mod gear;
 mod hamlet;
@@ -12,6 +12,7 @@ mod hoist;
 mod landscape;
 mod light;
 mod locals;
+mod masonry;
 mod meadow;
 mod mill;
 mod orchard;
@@ -25,6 +26,11 @@ mod sound;
 mod swallows;
 mod thicket;
 mod undercroft;
+mod wicket;
+mod counterpoise;
+mod skerries;
+mod bower;
+mod regrowth;
 mod wild;
 mod woodland;
 use bevy::{
@@ -66,6 +72,8 @@ struct Game {
 }
 #[derive(Component)]
 enum Thing {
+    Wicket(usize, usize),
+    Counterpoise(counterpoise::Part),
     Door(usize, Vec3),
     Harvest,
     Gate,
@@ -127,7 +135,7 @@ fn main() -> wire::Result<()> {
     let view = peer.view.clone();
     let previous = view.players[id];
     let photo_tick = if mode == "photo-witness" {
-        81
+        view.tick + 15
     } else {
         view.tick + 70
     };
@@ -137,7 +145,11 @@ fn main() -> wire::Result<()> {
     );
     let auto = mode.contains("walk");
     let crew = mode.contains("crew");
-    let seats = if crew { MAX - 1 } else { usize::from(mode.contains("friend")) };
+    let seats = if crew {
+        MAX - 1
+    } else {
+        usize::from(mode.contains("friend"))
+    };
     for _ in 0..seats {
         // Use independent sockets. Observers never get a simulation handle.
         if !auto || addr.starts_with("wss://") {
@@ -281,15 +293,17 @@ fn play(game: Game) -> wire::Result<()> {
     };
     App::new()
         .insert_resource(game)
-        .add_plugins(frame_cost::plugins(DefaultPlugins.set(assets).set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Labyrinth  •  The Saffron Mill".into(),
-                resolution: (1280, 720).into(),
-                present_mode: bevy::window::PresentMode::AutoNoVsync,
+        .add_plugins(frame_cost::plugins(DefaultPlugins.set(assets).set(
+            WindowPlugin {
+                primary_window: Some(Window {
+                    title: "Labyrinth  •  The Saffron Mill".into(),
+                    resolution: (1280, 720).into(),
+                    present_mode: bevy::window::PresentMode::AutoNoVsync,
+                    ..default()
+                }),
                 ..default()
-            }),
-            ..default()
-        })))
+            },
+        )))
         .insert_resource(ClearColor(Color::srgb_u8(156, 208, 221)))
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .insert_resource(AmbientLight {
@@ -326,7 +340,9 @@ fn at(p: P, y: f32) -> Vec3 {
     v(p.x, y, -p.z)
 }
 fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Game>) {
-    if g.mode.is_empty() && let Some(mut cursor) = cursor {
+    if g.mode.is_empty()
+        && let Some(mut cursor) = cursor
+    {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
@@ -361,20 +377,22 @@ fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Gam
             ..default()
         }
         .build(),
-        Transform::from_xyz(-8., 13., 5.).looking_at(Vec3::ZERO, Y),
+        Transform::from_translation(daylight::direction()).looking_at(Vec3::ZERO, Y),
     ));
+    let west = undercroft::lamp_center(-1.);
+    let east = undercroft::lamp_center(1.);
     for (x, y, z) in [
         (-2.1, 2.46, VILLAGE_Z + 4.2),
         (2.5, 3.8, -54. - COUNTRY),
         (-2.16, 3.6, -54. - COUNTRY),
         (-3.6, 7.4, -68.7 - COUNTRY),
-        (1.2, 2.3, 14.5),
+        (1.2, height(14.5) + 1.40, 14.5),
         (2.9, 1.7, VILLAGE_Z + 2.),
         (-2.2, 1.55, VILLAGE_Z + 0.5),
-        (2.1, 5.35, 38.44),
+        (2.1, height(38.44) + 2.55, 38.44),
         (-3., 1.8, WHEEL.z),
-        (-3.28, 5.33, 26.97),
-        (3.28, 5.33, 26.97),
+        (west.x, west.y, west.z),
+        (east.x, east.y, east.z),
     ] {
         c.spawn((
             PointLight {
@@ -386,9 +404,9 @@ fn setup(mut c: Commands, cursor: Option<Single<&mut CursorOptions>>, g: Res<Gam
             Transform::from_xyz(x, y, -z),
         ));
     }
-    for (i, gate) in valley::PORTALS.iter().enumerate() {
+    for (i, gate) in valley::gates(g.map.seed).iter().enumerate() {
         for face in [-1., 1.] {
-            let lens = rampart::lamp_center(i, face);
+            let lens = rampart::lamp_center(g.map.seed, i, face);
             // Put the light just below the shade so the glass and sill catch it.
             let spill = p(lens.x, lens.z) + gate.outward * (face * 0.39);
             c.spawn((
@@ -456,6 +474,10 @@ fn build(
     let surface = mats.add(Surface {
         extension: Gouache {
             leafage: images.add(leafage()),
+            pigments: images.add(pigments()),
+            glazes: images.add(glazes()),
+            daylight: images.add(daylight::image(m.seed)),
+            survey: daylight::origin(),
             clouds: clouds.0.clone(),
             ..default()
         },
@@ -467,6 +489,7 @@ fn build(
         },
     });
     let crowns = wild::crowns(&mut mats, &surface);
+    regrowth::spawn(&mut commands, &mut meshes, &surface, &crowns, m.seed);
     commands.insert_resource(wild::Cover(surface.clone(), crowns.clone()));
     commands.spawn((
         District,
@@ -475,6 +498,23 @@ fn build(
     ));
     hoist::spawn(&mut commands, &mut meshes, &surface, m);
     swallows::spawn(&mut commands, &mut meshes, &surface);
+    masonry::spawn(&mut commands, &mut meshes, &surface, m);
+    let leaf = [0, 1].map(|i| meshes.add(wicket::leaf(i).mesh()));
+    for (site, &w) in valley::wicket::sites(m.seed).iter().enumerate() {
+        commands.spawn((
+            District,
+            Mesh3d(meshes.add(wicket::frame(w).mesh())),
+            MeshMaterial3d(surface.clone()),
+        ));
+        for (side, handle) in leaf.iter().enumerate() {
+            commands.spawn((
+                District,
+                Thing::Wicket(site, side),
+                Mesh3d(handle.clone()),
+                MeshMaterial3d(surface.clone()),
+            ));
+        }
+    }
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
             District,
@@ -485,13 +525,16 @@ fn build(
             entity.insert(k);
         }
     };
+    for (mesh, part) in counterpoise::build(m.seed) {
+        draw(mesh, Some(Thing::Counterpoise(part)));
+    }
     let mut fruit = Paint::default();
     gear::apple(&mut fruit);
     draw(fruit, Some(Thing::Fruit));
     draw(gear::grip(true), Some(Thing::Hand));
     draw(gear::grip(false), Some(Thing::Palm));
     let [pier, boat, light, relic, clasp, water] =
-        quay::read().expect("python3 tools/content.py bake harbor");
+        quay::for_seed(m.seed).expect("python3 tools/content.py bake harbor");
     draw(pier, None);
     draw(light, None);
     draw(boat, Some(Thing::Boat));
@@ -501,10 +544,8 @@ fn build(
     draw(landscape::terrain(m), None);
     draw(meadow::build(m), None);
     draw(hamlet::build(m), None);
-    draw(forbidden::build(m), None);
     draw(haven::build(m), None);
     draw(haven::harvest(m), Some(Thing::Harvest));
-    draw(rampart::build(m), None);
     for (i, gate) in valley::gates(m.seed).iter().enumerate() {
         let origin = at(gate.center, gate.base);
         draw(rampart::door(i, gate), Some(Thing::Door(i, origin)));
@@ -551,8 +592,10 @@ fn build(
 fn pose_figures(
     g: Res<Game>,
     time: Res<Time>,
+    mut animals: Local<figures::AnimalMotion>,
     mut parts: Query<(&figures::Figure, &mut Transform, &mut Visibility)>,
 ) {
+    animals.update(&g.view, time.elapsed_secs(), g.map.seed);
     for (part, mut transform, mut visibility) in &mut parts {
         let visible = figures::pose(
             part,
@@ -561,6 +604,7 @@ fn pose_figures(
             time.elapsed_secs(),
             &mut transform,
             g.map.seed,
+            &animals,
         );
         *visibility = if visible {
             Visibility::Inherited
@@ -692,6 +736,9 @@ fn animate(
     if g.mode == "photo-basin" {
         **cam = Transform::from_xyz(-73., 352., 370.).looking_at(v(0., 0., 180.), Y);
     }
+    if g.mode == "photo-plan" {
+        **cam = Transform::from_xyz(0., 520., 166.).looking_at(v(0., 0., 146.), Y);
+    }
     let t = g.view.tick as f32 / HZ as f32;
     let m = &g.map;
     let a = &g.view;
@@ -706,7 +753,20 @@ fn animate(
                 Y * ((growth - 1.) * 1.30)
             }
             Thing::Door(i, origin) => origin + Y * a.doors[i],
-            Thing::Gate => at(p(0., GATE), 2.8 + a.gate * 3.5),
+            Thing::Counterpoise(part) => {
+                let at = part.pose(m.seed,&a.lock);
+                tr.scale = at.scale;
+                rot = at.rotation;
+                at.translation
+            }
+            Thing::Wicket(i, side) => {
+                let w = valley::wicket::sites(m.seed)[i];
+                let pin = w.hinge(side);
+                let edge = w.tip(side, a.wickets[i][side]) - pin;
+                rot = Quat::from_rotation_y(edge.z.atan2(edge.x));
+                at(pin, w.base)
+            }
+            Thing::Gate => at(p(0., GATE), height(GATE) + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
             Thing::Boat => at(harbor::boat(a.tick), harbor::DECK),
             Thing::Prize => {
@@ -752,13 +812,15 @@ fn animate(
             Thing::Latch => {
                 rot = if a.latched {
                     tr.rotation.slerp(
-                        Quat::from_rotation_z(0.44 + 0.56 * (a.gate * std::f32::consts::TAU * 7.).cos()),
+                        Quat::from_rotation_z(
+                            0.44 + 0.56 * (a.gate * std::f32::consts::TAU * 7.).cos(),
+                        ),
                         1. - (-time.delta_secs() * 33.).exp(),
                     )
                 } else {
                     Quat::from_rotation_z(-1.)
                 };
-                at(m.latch, 4.)
+                at(m.latch, height(m.latch.z) + 1.2)
             }
         };
         tr.translation = pos;
@@ -769,8 +831,7 @@ fn animate(
             Visibility::Hidden
         }
     }
-    let near =
-        |q: P| pl.body.pos.dist(q) < 2.05 && m.unobstructed(pl.body.pos, q, a.gate, a.doors, 1.6);
+    let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.visible(pl.body.pos, q, a, 1.6);
     let visible = |q: P| near(q) && forward(g.yaw).dot((q - pl.body.pos).unit()) > 0.42;
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
@@ -804,7 +865,10 @@ fn animate(
         "E   Pump the return lever"
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
         "E   Secure the latch"
-    } else if a.clock >= DUSK && a.clock < NIGHT && valley::depth(pl.body.pos).abs() < 60. {
+    } else if a.clock >= DUSK
+        && a.clock < NIGHT
+        && valley::depth_at(m.seed, pl.body.pos).abs() < 60.
+    {
         "Night approaches    /    The doors will close"
     } else if near(m.refuge) && (a.clock > DUSK || visible(m.refuge)) {
         "Z   Rest until dawn"
@@ -816,9 +880,12 @@ fn animate(
         "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
-    } else if !a.found && harbor::aboard(pl.body.pos, harbor::boat(a.tick))
-        && pl.body.pos.dist(harbor::cradle(a.tick)) < 5.6 && g.pitch < -0.18
-        && forward(g.yaw).dot((harbor::cradle(a.tick) - pl.body.pos).unit()) > 0.62 {
+    } else if !a.found
+        && harbor::aboard(pl.body.pos, harbor::boat(a.tick))
+        && pl.body.pos.dist(harbor::cradle(a.tick)) < 5.6
+        && g.pitch < -0.18
+        && forward(g.yaw).dot((harbor::cradle(a.tick) - pl.body.pos).unit()) > 0.62
+    {
         "Empty cradle    /    Bring the Tideglass here"
     } else if a.tick < harbor::ARRIVAL && !g.mode.starts_with("photo") {
         "Find the Tideglass beyond the mill. Bring it back to your boat."
@@ -842,7 +909,10 @@ fn animate(
             .join("    ");
         message = format!("{slots}        {hint}");
     }
-    if g.mode == "photo-overview" {
+    if matches!(
+        g.mode.as_str(),
+        "photo-overview" | "photo-basin" | "photo-plan"
+    ) {
         message.clear();
     }
     if text.0 != message {
@@ -864,7 +934,9 @@ fn report(
     // before this point has never demonstrated a playable launch.
     if *startup < 20 && g.view.players[g.id].ack > 0 {
         *startup += 1;
-        if *startup == 20 && let Some(path) = env::var_os("LAB_READY_FILE") {
+        if *startup == 20
+            && let Some(path) = env::var_os("LAB_READY_FILE")
+        {
             if let Err(error) = std::fs::write(path, b"ready") {
                 eprintln!("Could not acknowledge desktop startup ({error})");
             }
@@ -884,40 +956,50 @@ fn report(
     }
     let tick = g.view.tick;
     if keys.just_pressed(KeyCode::F12)
-        || (g.mode.contains("photo") && ready.is_some() && tick >= g.photo_tick && g.frames.len() >= 12 && g.last == 0)
+        || (g.mode.contains("photo")
+            && ready.is_some()
+            && tick >= g.photo_tick
+            && g.frames.len() >= 12
+            && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
         let path = env::var("LAB_STILL").unwrap_or_else(|_| {
-                format!(
-                    ".local/photos/s{}-{}-{tick:05}.png",
-                    g.map.seed,
-                    if g.view.clock >= NIGHT {
-                        "night"
-                    } else {
-                        "day"
-                    }
-                )
-            });
+            format!(
+                ".local/photos/s{}-{}-{tick:05}.png",
+                g.map.seed,
+                if g.view.clock >= NIGHT {
+                    "night"
+                } else {
+                    "day"
+                }
+            )
+        });
         let mut photo = c.spawn(Screenshot(camera.target.clone()));
         if g.mode.contains("photo") {
             // Render readback is asynchronous. Never leave before the pixels
             // have reached disk, even if the system missed its target tick.
-            photo.observe(move |capture: On<ScreenshotCaptured>, mut state: ResMut<Game>| {
-                let result = capture.image.clone().try_into_dynamic()
-                    .map_err(|e| format!("{e:?}"))
-                    .and_then(|img| img.to_rgb8().save(&path).map_err(|e| e.to_string()));
-                if let Err(ref error) = result {
-                    eprintln!("Cannot write {path}: {error}");
-                }
-                state.photo_written = Some(result.is_ok());
-            });
+            photo.observe(
+                move |capture: On<ScreenshotCaptured>, mut state: ResMut<Game>| {
+                    let result = capture
+                        .image
+                        .clone()
+                        .try_into_dynamic()
+                        .map_err(|e| format!("{e:?}"))
+                        .and_then(|img| img.to_rgb8().save(&path).map_err(|e| e.to_string()));
+                    if let Err(ref error) = result {
+                        eprintln!("Cannot write {path}: {error}");
+                    }
+                    state.photo_written = Some(result.is_ok());
+                },
+            );
         } else {
             photo.observe(save_to_disk(path));
         }
         g.last = tick;
     }
-    if g.mode.contains("photo") && (g.photo_written == Some(false)
-        || (elapsed > 20. && g.photo_written.is_none())) {
+    if g.mode.contains("photo")
+        && (g.photo_written == Some(false) || (elapsed > 20. && g.photo_written.is_none()))
+    {
         eprintln!("Photo capture did not complete in the allotted time");
         exit.write(AppExit::error());
         return;

@@ -117,7 +117,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wire::{HZ, Layout, P, p, valley::PORTALS};
+    use wire::{HZ, Layout, P, p};
 
     fn world(seed: u64) -> World {
         let map = Layout {
@@ -183,18 +183,18 @@ mod tests {
         let mut w = world(7);
         for direction in [1., -1.] {
             w.set_daylight(false);
-            for (i, portal) in PORTALS.iter().enumerate() {
+            for (i, portal) in gates(7).iter().enumerate() {
                 w.place(i, portal.center - portal.outward * (direction * 2.2), true);
             }
             for open in [false, true] {
                 run(&mut w, if open { 9 } else { 1 }, open);
                 for _ in 0..2 * HZ {
-                    for (i, portal) in PORTALS.iter().enumerate() {
+                    for (i, portal) in gates(7).iter().enumerate() {
                         w.drive(i, portal.outward * (direction * 2.));
                     }
                     w.step(36., 46);
                 }
-                for (i, portal) in PORTALS.iter().enumerate() {
+                for (i, portal) in gates(7).iter().enumerate() {
                     w.drive(i, P::default());
                     let delta = w.read(i, 0.).pos - portal.center;
                     let travel = direction * delta.dot(portal.outward);
@@ -204,7 +204,7 @@ mod tests {
                     );
                 }
             }
-            for (i, portal) in PORTALS.iter().enumerate() {
+            for (i, portal) in gates(7).iter().enumerate() {
                 w.place(i, portal.center, false);
             }
         }

@@ -1,0 +1,9 @@
+{
+  "name":"daylight","version":1,"format":"MILLd102","limit":10485800,
+  "package":"lab-paint","example":"daylight",
+  "requires":["valley","basin","haven","town"],
+  "inputs":["client/geometry/examples/daylight.rs","client/geometry/Cargo.toml",
+            "client/geometry/src/horizon.rs","client/generators/daylight/*.rs",
+            "wire/src/valley.rs","wire/src/valley/*.rs","wire/src/region.rs",
+            "wire/src/terrain.rs","wire/src/lib.rs","wire/src/basin.rs","wire/src/haven.rs"]
+}

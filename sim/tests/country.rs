@@ -3,7 +3,9 @@ use sim::Expedition;
 use wire::*;
 #[test]
 fn detour_to_the_oak_and_return_before_close() {
-    let mut w = Expedition::fixture_at_clock(7, DUSK - 309 * HZ);
+    // Leave enough daylight to detour and traverse this bank. Measure the
+    // result against the actual gate clock rather than a video duration.
+    let mut w = Expedition::fixture_at_clock(7, DUSK - 365 * HZ);
     w.join(0);
     w.join(1);
     let mut first = scenario::Walk::excursion(w.map(), true);
@@ -11,7 +13,7 @@ fn detour_to_the_oak_and_return_before_close() {
     let mut reached = [false; 5];
     let mut distance = 0.;
     let mut prior = w.view().players[0].body.pos;
-    for i in 0..10300 {
+    for i in 0..scenario::VOYAGE_TICKS {
         let v = w.view();
         let p = v.players[0].body.pos;
         distance += p.dist(prior);
@@ -19,7 +21,7 @@ fn detour_to_the_oak_and_return_before_close() {
         let milestones = [
             p.z >= region::MILL_END,
             p.dist(country::OAK) < 4.3,
-            p.z >= 8.,
+            p.z >= valley::gates(w.map().seed)[0].center.z,
             v.found,
             v.won && harbor::aboard(p, harbor::BERTH),
         ];
@@ -65,5 +67,5 @@ fn detour_to_the_oak_and_return_before_close() {
         w.view().players[0].life,
         w.view().players[1].life
     );
-    assert!(w.view().latched && w.view().won);
+    assert!(w.view().latched && w.view().won && w.view().clock < NIGHT);
 }

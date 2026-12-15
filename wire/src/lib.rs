@@ -8,12 +8,13 @@ pub mod haven;
 pub mod lanes;
 pub mod port;
 pub mod region;
+pub mod regrowth;
 pub mod terrain;
 pub mod valley;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 pub const COUNTRY: f32 = 288.;
 pub const VILLAGE_Z: f32 = -46. - COUNTRY;
 pub const START: P = p(-4., -69. - COUNTRY);
@@ -112,8 +113,16 @@ impl P {
 pub fn forward(yaw: f32) -> P {
     p(yaw.sin(), yaw.cos())
 }
+/// Elevation of the old impoundment relative to the island survey, metres.
+/// The sill, both banks, the gate drive and the cistern share this datum.
+pub const WORKS_BED: f32 = 26.;
+pub const RAMP_START: f32 = 10.;
+pub const RAMP_END: f32 = 24.;
 pub fn height(z: f32) -> f32 {
-    (z - 10.).clamp(0., 14.) * 0.2
+    if z < region::WALL_START {
+        return 0.;
+    }
+    WORKS_BED + (z.clamp(RAMP_START, RAMP_END) - RAMP_START) * 0.2
 }
 pub fn stream(seed: u64, tag: u64) -> u64 {
     let mut x = seed ^ tag.wrapping_mul(0x9e3779b97f4a7c15);
@@ -157,6 +166,11 @@ pub struct Layout {
     pub half_plate: f32,
 }
 impl Layout {
+    pub fn visible(&self, a: P, b: P, view: &View, sight_height: f32) -> bool {
+        !valley::lock::blocked(self.seed, a, b, &view.lock, sight_height)
+            && !valley::wicket::blocked(self.seed, a, b, view.wickets)
+            && self.unobstructed(a, b, view.gate, view.doors, sight_height)
+    }
     pub fn clear(&self, a: P, b: P, gate: f32) -> bool {
         self.clear_at(a, b, gate, 1.6)
     }
@@ -181,30 +195,6 @@ impl Layout {
                 r.contains(q, 0.) && r.top >= region::height(self.seed, q.x, q.z) + sight_height
             }) || (q.x.abs() < 1.88 && (q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
         })
-    }
-    /// Sample a walkable test route. No spawn, event or resident reads it.
-    pub fn route(&self) -> Vec<P> {
-        let mut path = vec![
-            village(-1.4, -16.5),
-            village(0., -9.),
-            village(0., 1.),
-            village(0., 6.5),
-        ];
-        for j in 0..=36 {
-            let z = -326. + j as f32 * 8.;
-            path.push(p(country::trail(z), z));
-        }
-        path.extend([
-            p(0., -27.),
-            p(0., -12.),
-            p(0., 6.),
-            p(0., 14.5),
-            p(self.bend, 14.5),
-            p(self.bend, 21.5),
-            p(0., 21.5),
-            p(0., 27.),
-        ]);
-        path
     }
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -256,6 +246,11 @@ pub struct View {
     pub won: bool,
     #[serde(skip)]
     pub doors: valley::Lifts,
+    /// Radians for the two hinged leaves. Contacts are persisted by Rapier.
+    #[serde(skip)]
+    pub wickets: valley::wicket::Angles,
+    #[serde(skip)]
+    pub lock: valley::lock::State,
     /// Standing grain, measured in daylight ticks to maturity.
     #[serde(skip)]
     pub crop: u16,
@@ -326,14 +321,23 @@ mod snapshot {
     use super::*;
     use serde::{Deserializer, Serializer};
     pub fn serialize<S: Serializer>(v: &View, s: S) -> std::result::Result<S::Ok, S::Error> {
-        (v, v.won, v.doors, v.crop, v.cargo).serialize(s)
+        (v, v.won, v.doors, v.crop, v.cargo, v.wickets, v.lock).serialize(s)
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<View, D::Error> {
-        let (mut v, won, doors, crop, cargo) =
-            <(View, bool, valley::Lifts, u16, harbor::Cargo)>::deserialize(d)?;
+        let (mut v, won, doors, crop, cargo, wickets, lock) = <(
+            View,
+            bool,
+            valley::Lifts,
+            u16,
+            harbor::Cargo,
+            valley::wicket::Angles,
+            valley::lock::State,
+        )>::deserialize(d)?;
         v.cargo = cargo;
         v.won = won;
         v.doors = doors;
+        v.wickets = wickets;
+        v.lock = lock;
         v.crop = crop;
         Ok(v)
     }

@@ -1,15 +1,19 @@
 //! All lengths in metres, masses in kg. The last three stable body slots are props/inhabitants.
 mod land;
+mod lock;
 mod mechanism;
 mod perimeter;
+mod regrowth;
+mod transplant;
 mod voyage;
+mod wicket;
 use rapier3d::{
     parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
     prelude::*,
 };
 use serde::{Deserialize, Serialize};
 use wire::{Actor, HZ, Layout, P, height, p};
-use wire::{ground, terrain};
+use wire::{region, terrain};
 pub const WEIGHT: usize = 4;
 pub const GRAZER: usize = 5;
 pub const STALKER: usize = 6;
@@ -19,6 +23,8 @@ pub struct World {
     land: land::Land,
     #[serde(skip)]
     voyage: voyage::Voyage,
+    #[serde(skip)]
+    lock: Option<lock::Rig>,
     #[serde(skip)]
     pipe: PhysicsPipeline,
     islands: IslandManager,
@@ -55,7 +61,11 @@ impl World {
                 r.half.z,
             );
         }
-        block(0., -1., 9., 14., 1., 1.);
+        // The approach, incline and plate meet at the same heights used by
+        // the survey. Keep the top faces aligned even as the works rise.
+        let toe = wire::RAMP_START;
+        let apron = (toe - terrain::NORTH) * 0.5;
+        block(0., height(toe) - 1., toe - apron, 14., 1., apron);
         let (x, z, h) = (m.plate.x, m.plate.z, m.half_plate);
         let floor = height(z);
         let mut slab = |a: f32, b: f32, c: f32, d: f32, dy: f32| {
@@ -68,23 +78,12 @@ impl World {
                 (d - c) * 0.5,
             )
         };
-        slab(-14., 14., 24., z - h, 0.);
+        slab(-14., 14., land::LANDING_END, z - h, 0.);
         slab(-14., 14., z + h, 56., 0.);
         slab(-14., x - h, z - h, z + h, 0.);
         slab(x + h, 14., z - h, z + h, 0.);
         let plate = slab(x - h, x + h, z - h, z + h, 0.012);
         land::fine(&mut shapes);
-        let angle = -0.2_f32.atan();
-        shapes.insert(
-            ColliderBuilder::cuboid(14., 0.5, 7. * 1.04_f32.sqrt() + 0.02)
-                .rotation(vector![angle, 0., 0.])
-                .translation(vector![
-                    0.,
-                    1.4 - 0.5 * angle.cos(),
-                    17. - 0.5 * angle.sin()
-                ])
-                .build(),
-        );
         let mut joints = ImpulseJointSet::new();
         let gate = mechanism::install(&mut bodies, &mut shapes, &mut joints);
         let ids = std::array::from_fn(|i| {
@@ -97,9 +96,17 @@ impl World {
             let body = bodies.insert(
                 RigidBodyBuilder::dynamic()
                     .lock_rotations()
+                    // As the upright cask comes off its leading rim the base
+                    // can fall four centimetres in one step. Predict contact
+                    // before the rim penetrates the next face.
+                    .soft_ccd_prediction(if i == WEIGHT { 0.04 } else { 0. })
                     .can_sleep(false)
                     .enabled(i >= WEIGHT && kg > 0.)
-                    .translation(vector![q.x, ground(q.x, q.z) + y + 0.02, q.z])
+                    .translation(vector![
+                        q.x,
+                        region::height(m.seed, q.x, q.z) + y + 0.02,
+                        q.z
+                    ])
                     .build(),
             );
             let shape = if i == WEIGHT {
@@ -119,7 +126,8 @@ impl World {
         });
         perimeter::install(m.seed, &mut bodies, &mut shapes, &mut joints);
         let mut world = Self {
-            voyage: voyage::Voyage::install(&mut bodies, &mut shapes, m.prize),
+            voyage: voyage::Voyage::install(&mut bodies, &mut shapes, m),
+            lock: None,
             land: land::Land::default(),
             pipe: PhysicsPipeline::new(),
             islands: IslandManager::new(),
@@ -135,13 +143,15 @@ impl World {
             ids,
         };
         world.land.seed = m.seed;
+        world.install_wickets();
+        world.install_lock();
         world
     }
     pub fn place(&mut self, id: usize, q: P, enabled: bool) {
         let mut bottom = wire::region::height(self.land.seed, q.x, q.z);
         if wire::harbor::aboard(q, self.deck_origin()) || wire::harbor::PIER.contains(q, 0.01) {
             bottom = wire::harbor::DECK;
-        } else if wire::harbor::water(q) {
+        } else if wire::region::sea_depth(self.land.seed, q) > 0. {
             bottom = bottom.max(wire::harbor::SEA - 1.12);
         }
         let body = &mut self.bodies[self.ids[id]];
@@ -157,8 +167,9 @@ impl World {
         body.set_linvel(Vector::zeros(), true);
     }
     pub fn drive(&mut self, id: usize, v: P) {
+        let rise = self.walking_rise(id, v);
         let b = &mut self.bodies[self.ids[id]];
-        b.set_linvel(vector![v.x, b.linvel().y, v.z], true);
+        b.set_linvel(vector![v.x, rise, v.z], true);
     }
     pub fn read(&self, id: usize, yaw: f32) -> Actor {
         let b = &self.bodies[self.ids[id]];
@@ -174,6 +185,7 @@ impl World {
     /// Return the newly supported kilograms and the gate's actual fraction of travel.
     pub fn step(&mut self, balance_kg: f32, travel_ticks: u16) -> (f32, f32) {
         self.drive_gate(balance_kg, travel_ticks);
+        self.drive_lock();
         self.follow_ground();
         let params = IntegrationParameters {
             dt: 1. / HZ as f32,
@@ -194,6 +206,7 @@ impl World {
             &(),
             &(),
         );
+        self.catch_lock();
         (self.plate_load(), self.opening())
     }
 }

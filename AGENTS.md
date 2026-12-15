@@ -5,6 +5,59 @@ the playable trip out and back above the size of the world. A change should
 give players a clearer choice, a more convincing place or a smoother game.
 The world must remain worth watching when nobody intervenes.
 
+**Follow the island from the deck to the hills and back.** Players control
+their gaze on the arriving boat. Find the Tideglass, carry it through real
+openings and secure it aboard. Only the cradle awards the expedition. Keep
+desertion, rescue, death, trade, handoffs and recovery possible. Never require
+an intact crew at the dock or put a marker over the destination.
+
+**Make discovery pay off twice.** Explore a mysterious maze for the treasure
+at its center. In each ring let the player glimpse a place out of reach,
+read a clue in the world and experiment with a real mechanism. Each major
+advance requires solving a puzzle. Generate the obstacle, substantial new
+area and a second, faster passage together. A solution opens both passages
+permanently in that expedition. Test the shortcut in both directions after
+reloading, verify no route bypasses the unsolved mechanism and measure the
+time saved carrying the Tideglass. Make more than one physical solution
+possible. Wildlife has a life here and can help or hinder through its senses
+and ordinary actions. Let players learn from observing it.
+
+Prove one district at walking height with the actual sound mix before
+expanding to five rings. Reject a map that exposes the whole puzzle board
+or fills extra distance with identical empty corridors. Fun, surprise and
+the freedom to investigate come first. Use licensed, professionally crafted
+sources alongside original work. Check the rights, hash the inputs and
+bake the parts that suit the island. Never ship the source libraries.
+
+**The port grows late in the history of the island.** Bake geology, drowned
+coast, seabed, watersheds, soils and habitats before evaluating settlement.
+Keep the pre-settlement survey available. Compare it with the occupied land
+at the same scale. A landing needs navigable water, shelter, freshwater and
+buildable banks. Site the light by what a boat can see past the hazards.
+Run the mill where the river can turn it. A bridge needs traffic between
+banks. Grow fields from soil and access, lanes from actual journeys, and
+lots from demand, flood risk and grade. Confine earthworks to their cause.
+Derive deck, arrival, navigation, contacts, activity, materials, lighting
+and audio from those same sites. Never sculpt a bay around a fixed pier.
+Hold the geology fixed and move one input to trade or water. Show which
+addresses and paths moved and which distant facts stayed the same.
+Report consecutive seeds, independent histories and the worst rejection.
+
+The fishing port and maze are separate places. Between them lies open
+country with room to roam. From a natural rise at walking height, players
+should see interlocking courses of old stone spilling over irregular hills,
+sunlit rims, dark passages and more ridges disappearing into haze. Reject
+a sheer barrier behind the houses, a symmetric bowl and a marked summit.
+Derive the island outline, catchments, holdings, travel, cover, trail,
+viewshed and masonry from the same seeded survey. Put the most effort into
+what a person actually sees, hears and can do during this first voyage.
+
+Compare successive seeds in order, at the same scale and on foot, before
+promoting a generator. Report the number of distinct compiled layouts,
+repetition, travel metres, sightline failures and where fixed anchors remain.
+Keep the validation walk in `scenario`. Never use it to choose production
+seeds, position scenery, steer inhabitants or trigger events.
+
 - Trace each feature from a shared fact, in real units, to every consumer.
   For example, an inlet shapes a landing. The landing constrains hulls,
   routes, footfalls and trade. One measured clearance serves generation,

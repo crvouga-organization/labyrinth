@@ -111,14 +111,15 @@ pub fn update(
     fog: Single<(&mut DistanceFog, &Transform), (With<Camera3d>, Without<Lantern>)>,
     mut materials: ResMut<Assets<Surface>>,
     assets: Res<AssetServer>,
-    mut modified: Local<[Option<std::time::SystemTime>; 3]>,
+    mut modified: Local<[Option<std::time::SystemTime>; 4]>,
 ) {
     let t = time.elapsed_secs();
     if t >= state.next {
         state.next = t + 0.5;
-        for (stamp, shader) in modified
-            .iter_mut()
-            .zip(["gouache.wgsl", "sky.wgsl", "wind.wgsl"])
+        for (stamp, shader) in
+            modified
+                .iter_mut()
+                .zip(["gouache.wgsl", "sky.wgsl", "wind.wgsl", "pigments.wgsl"])
         {
             if let Ok(next) =
                 std::fs::metadata(format!("client/assets/{shader}")).and_then(|f| f.modified())
@@ -170,13 +171,13 @@ pub fn update(
     let amber = dusk * (1. - dark) * (1. - smooth((clock - DAY as f32 + 1800.) / 1800.));
     let rgb = |a: [u8; 3]| Srgba::rgb_u8(a[0], a[1], a[2]);
     let blend = |a, b, c| Color::from(rgb(a).mix(&rgb(b), amber).mix(&rgb(c), dark));
-    sun.color = blend([255, 228, 182], [255, 139, 71], [150, 177, 255]);
+    sun.color = blend([255, 222, 169], [255, 139, 71], [150, 177, 255]);
     sun.illuminance = l.sun_lux * (1. - 0.62 * amber - 0.934 * dark);
-    ambient.color = blend([177, 201, 255], [186, 155, 231], [130, 154, 227]);
+    ambient.color = blend([160, 196, 231], [186, 155, 231], [130, 154, 227]);
     ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
     let (mut fog, camera) = fog.into_inner();
-    fog.color = blend([180, 202, 215], [235, 176, 142], [50, 62, 99]);
+    fog.color = blend([141, 160, 163], [235, 176, 142], [50, 62, 99]);
     let eye = p(camera.translation.x, -camera.translation.z);
     let clearance = camera.translation.y - region::height(g.map.seed, eye.x, eye.z);
     let low = 1. - smooth((clearance - 8.) / 20.);
@@ -192,11 +193,11 @@ pub fn update(
     sun.color = mix_color(sun.color, Color::srgb_u8(175, 203, 196), shadow * 0.76);
     sun.illuminance *= 1. - 0.44 * shadow;
     ambient.brightness *= 1. + 0.21 * interior;
-    // At the default daylight setting exp(-(density * distance)^2)
-    // keeps 92% of open-air contrast at 150 m and 49% at 430 m.
+    // Separate receding ridges with sea haze. At 0.0031 the open air
+    // keeps 85% of local contrast at 150 m and 28% at 430 m.
     let high = smooth((clearance - 14.) / 160.);
     fog.falloff = FogFalloff::ExponentialSquared {
-        density: l.haze * (0.63 - 0.465 * high) + dark * 0.0045 + interior * 0.019,
+        density: l.haze * (0.85 - 0.685 * high) + dark * 0.0045 + interior * 0.019,
     };
     let (light, tr) = &mut *lamp;
     tr.translation = g.eye + v(0.14, -0.26, 0.);

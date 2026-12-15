@@ -64,13 +64,30 @@ impl Trade {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Stores {
+    // A shared field basket and the returner's last report, known at the mill.
+    pub(super) basket_away: bool,
+    pub(super) check_after: u64,
     // All weights are whole kg. Processing and meals are the only sinks.
-    quantities: [[u16; 4]; HOMES],
+    pub(super) quantities: [[u16; 4]; HOMES],
     pub grain_arrivals: u32,
     pub eaten_kg: u32,
-    ripening: u16,
+    pub(super) ripening: u16,
 }
 impl Stores {
+    // A collector can inspect these goods only on arriving at the counter.
+    pub(super) fn awaiting_food(&self, here: usize, id: usize, mind: &Mind) -> bool {
+        let trade = Trade::for_id(id);
+        let collecting = match here {
+            MARKET => trade.capacity > 0 && trade.workplaces.contains(&INN),
+            INN => mind.hunger > 20 * HZ as u16 && self.quantities[INN][Water as usize] > 0,
+            _ => false,
+        };
+        collecting
+            && mind.load.is_none()
+            && self.quantities[here][Fish as usize] == 0
+            && self.quantities[here][Meal as usize] == 0
+    }
+
     pub fn open(seed: u64) -> Self {
         let mut stores = Self::default();
         // Grain from the previous harvest, drinking water and food. The

@@ -71,6 +71,15 @@ const LIFT: Phrase = &[
     (2, Viol, 38, 2.31, 0.071, 0.19),
     (5, Choir, 51, 1.24, 0.047, -0.25),
 ];
+// Echo the two struck bronze modes of the ratchet. The minor second
+// closes on an exposed tritone. No bearing or destination in the stereo field.
+const CATCH: Phrase = &[
+    (1, Gong, 38, 3.86, 0.088, -0.08),
+    (2, Harmonic, 63, 1.08, 0.044, 0.13),
+    (3, Viol, 44, 3.10, 0.067, 0.06),
+    (4, Choir, 62, 2.74, 0.052, -0.12),
+    (6, Wire, 56, 1.56, 0.028, 0.02),
+];
 const TREASURE: Phrase = &[
     (0, Gong, 50, 3.58, 0.068, -0.39),
     (0, Wire, 68, 1.63, 0.054, 0.38),
@@ -145,6 +154,16 @@ impl Score {
     }
 
     fn gesture(&mut self, cue: Phrase) {
+        self.answer_at(cue, 1.);
+    }
+
+    pub(super) fn caught(&mut self, audible: f32) {
+        if audible > 0. {
+            self.answer_at(CATCH, audible);
+        }
+    }
+
+    fn answer_at(&mut self, cue: Phrase, gain: f32) {
         // Several resolved events can arrive close together after a stall.
         // Let the tail of an earlier gesture ring under the next one.
         for &(delay, part, key, seconds, level, pan) in cue {
@@ -152,7 +171,7 @@ impl Score {
                 part,
                 key,
                 seconds,
-                Stereo::pan(level, pan),
+                Stereo::pan(level * gain, pan),
                 delay as f32 * PULSE_SECONDS,
                 pan,
             ));

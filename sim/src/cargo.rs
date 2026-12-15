@@ -56,9 +56,7 @@ impl Expedition {
         let target = carrier.and_then(|a| {
             if item.pos.dist(a.pos) > harbor::REACH + 0.16
                 || (item.y - a.y).abs() > 1.95
-                || !self
-                    .map
-                    .unobstructed(a.pos, item.pos, v.gate, v.doors, 0.75)
+                || !self.map.visible(a.pos, item.pos, v, 0.75)
             {
                 return None;
             }

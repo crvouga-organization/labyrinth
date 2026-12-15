@@ -10,7 +10,13 @@ use bevy::{
 use std::collections::VecDeque;
 use std::time::Instant;
 
-const FLIGHTS: usize = 6;
+// Each close stand has four separately culled plots and individual roots.
+// Limit outstanding close builds to six without making inexpensive sheets
+// and distant instances wait behind the same narrow launch window.
+const WORK_SLOTS: usize = 24;
+fn work(patch: Patch) -> usize {
+    if patch == Patch::Growth(2) { 4 } else { 1 }
+}
 const FRAME_BYTES: usize = 2 * 1024 * 1024;
 const FRAME_DRAWS: usize = 160;
 const CACHE_BYTES: usize = 32 * 1024 * 1024;
@@ -278,10 +284,19 @@ impl Wood {
     }
 
     fn launch(&mut self, seed: u64) {
-        while self.flights.len() < FLIGHTS
-            && let Some(request) = self.pending.pop_front()
-        {
+        let mut slots = WORK_SLOTS
+            - self
+                .flights
+                .iter()
+                .map(|f| work(f.request.1))
+                .sum::<usize>();
+        while let Some(&request) = self.pending.front() {
             let ((origin, _), patch) = request;
+            if slots < work(patch) {
+                break;
+            }
+            self.pending.pop_front();
+            slots -= work(patch);
             let loaded = self.bank.known;
             let cached = self.recent.take(request);
             let job = cached.is_none().then(|| {

@@ -4,15 +4,19 @@ use harbor::Grip;
 use serde::{Deserialize, Serialize};
 use wire::{lanes::*, *};
 
+mod haul;
 mod intent;
 mod legacy;
 mod provisions;
 mod walking;
 
 use intent::Scene;
-pub use legacy::{InlandVillage, LegacyVillage};
+pub use legacy::{InlandVillage, LegacyVillage, VillageV9};
 pub use provisions::Delivery;
 use provisions::{Load, Stores, Trade};
+
+// Horizontal reach from a worker's feet to the shared working frontage.
+const REACH: f32 = 0.82;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Village {
@@ -23,6 +27,7 @@ pub struct Village {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Mind {
+    trip: Option<haul::Trip>,
     goal: u8,
     load: Option<Load>,
     speed: f32,
@@ -151,19 +156,38 @@ impl Village {
             if m.pursue(r, &previous, &scene) {
                 continue;
             }
+            if m.haul(r, &previous, &scene) {
+                continue;
+            }
             if v.clock >= DUSK && m.load.is_none() {
                 m.goal = (HOMES + i) as u8;
             }
             let goal = m.goal as usize;
             let at = scene.streets.destination(goal);
             let dist = at.dist(r.body.pos);
-            let close = if goal >= HOMES { 0.27 } else { 0.60 };
+            // A worker can unload within arm's reach of the surveyed
+            // frontage. Stop on the near side, leaving room for a neighbour.
+            let close = if goal >= HOMES { 0.27 } else { REACH };
             if dist > close || m.speed > 0.12 {
                 let lead = scene.streets.lead(r.body.pos, goal).unwrap_or(r.body.pos);
-                m.stride(r, &previous, &scene, lead, (dist - close * 0.72).max(0.));
+                let remaining = if dist <= close {
+                    0.
+                } else {
+                    dist - close * 0.72
+                };
+                m.stride(r, &previous, &scene, lead, remaining);
                 continue;
             }
             let off_duty = goal >= HOMES;
+            if v.clock < DUSK
+                && self.stores.awaiting_food(goal, i, m)
+                && let Some(carrier) = scene.incoming(*r, at, &previous)
+            {
+                // At an empty stall it pays to wait and watch the basket.
+                // Once the carrier leaves or unloads, try the counter again.
+                m.pause(r, Job::Rest, carrier);
+                continue;
+            }
             let watch = match goal {
                 WELL => terrain::WELL,
                 MARKET => terrain::MARKET,
@@ -184,6 +208,9 @@ impl Village {
             }
             if !off_duty {
                 let mut event = self.stores.visit(goal, i, m, v.clock < DUSK);
+                if goal == MILL {
+                    self.stores.basket_at_mill(m, r, &scene);
+                }
                 event.at = r.body.pos;
                 events[i] = event;
                 m.since[goal] = 0;
@@ -224,6 +251,7 @@ impl Mind {
         }
         r.body.moving = false;
         self.speed = 0.;
+        self.blocked = 0;
         walking::face(r, aim, 3.6);
         r.job = job;
         let cadence = if job == Job::Rest { 0.21 } else { 0.58 };
@@ -239,7 +267,7 @@ impl Mind {
         if self.glance == 0 {
             if let Some(spot) = self.interrupted {
                 let distance = r.body.pos.dist(spot);
-                if distance > 0.045 && self.blocked < 8 {
+                if distance > 0.045 && self.blocked < HZ as u16 {
                     self.stride(r, others, scene, spot, distance);
                     return true;
                 }
@@ -268,14 +296,15 @@ impl Mind {
                 let seconds = 1. / HZ as f32;
                 let comfort = (2.9 - spot.dist(self.attention)).clamp(0., 0.56);
                 let space = (comfort - r.body.pos.dist(spot)).max(0.);
-                let back = away * space.min(0.82 * seconds);
+                let back = walking::room(*r, others, scene, away * space.min(0.82 * seconds));
                 let at = r.body.pos + back;
                 if self.glance > 6
                     && back.len() > 0.001
-                    && walking::traverse(scene.streets, scene.map, r.body.pos, at)
-                    && others
-                        .iter()
-                        .all(|other| other.id == r.id || other.body.pos.dist(at) > 0.45)
+                    && if let Some(track) = self.trip.filter(|trip| trip.on_track()) {
+                        track.clear(scene, r.body.pos, at)
+                    } else {
+                        walking::traverse(scene.streets, scene.map, r.body.pos, at)
+                    }
                 {
                     r.body.pos = at;
                     r.body.y = port::floor(scene.map.seed, at);
@@ -320,9 +349,7 @@ impl Mind {
         let d = r.body.pos.dist(at);
         if v.tick.saturating_sub(seen) > u64::from(4 * HZ)
             || v.clock >= DUSK
-            || !scene
-                .map
-                .unobstructed(r.body.pos, at, v.gate, v.doors, 0.75)
+            || !scene.map.visible(r.body.pos, at, v, 0.75)
             || (d < 0.82 && (v.cargo.grip != Grip::Free || !scene.reach(r.body, v.cargo.item)))
         {
             self.last_object = None;

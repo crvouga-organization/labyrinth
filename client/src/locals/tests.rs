@@ -1,5 +1,7 @@
 use super::*;
 
+mod contact;
+
 fn worker(index: usize) -> Resident {
     let mut r = Resident {
         id: index as u8,
@@ -9,6 +11,93 @@ fn worker(index: usize) -> Resident {
     r.body.alive = true;
     r.body.moving = true;
     r
+}
+
+#[test]
+fn both_irises_face_out_of_the_skull() {
+    for (id, skin) in read().unwrap().iter().enumerate() {
+        for iris in [IrisL, IrisR] {
+            let mut gaze = 0.;
+            let mut points = 0;
+            for (normal, joints) in skin.mesh.normals.iter().zip(&skin.joints) {
+                if joints[0] as usize == iris as usize {
+                    gaze -= normal[2];
+                    points += 1;
+                }
+            }
+            assert!(gaze > 0.45 * points as f32, "resident {id} {iris:?}");
+        }
+    }
+}
+
+#[test]
+fn a_loaded_carrier_braces_for_the_next_foothold_before_contact() {
+    // A controlled pose comparison on two collision surfaces. This does
+    // not send a villager to the waterworks during play.
+    let rig = Rig::from_skin(4, &read().unwrap()[4]);
+    let mut climb = ActorMotion::default();
+    let mut level = ActorMotion::default();
+    let mut r = worker(4);
+    let mut lifted = false;
+    let dt = 1. / 60.;
+    for i in 0..90 {
+        let distance = i as f32 * dt;
+        r.phase = (distance / 1.24).fract();
+        let mut walk = |motion: &mut ActorMotion, z: f32| {
+            r.body.pos = p(0., z + distance);
+            r.body.y = wire::port::floor(0, r.body.pos);
+            let frame = motion.sample(&r, rig.scale, 12., dt);
+            motion.solve(frame, &rig, 0, distance, None)
+        };
+        let flat = walk(&mut level, RAMP_END + 3.);
+        let slope = walk(&mut climb, RAMP_START - 0.64);
+        if climb.feet.rise > 0.007 && climb.feet.grade.abs() < 0.002 {
+            let pitch = |pose: &[Transform; JOINTS]| (pose[Chest as usize].rotation * Y).z;
+            assert!(pitch(&slope) < pitch(&flat) - 0.004);
+            lifted = true;
+        }
+    }
+    assert!(
+        lifted,
+        "no uphill prediction before the support sole reached the ramp"
+    );
+}
+
+#[test]
+fn a_reply_opens_the_lips_only_during_the_audible_vowel() {
+    let id = RESIDENTS - 1;
+    let rig = Rig::from_skin(id, &read().unwrap()[id]);
+    let mut r = worker(id);
+    r.body.moving = false;
+    r.body.pos = village(0., -8.);
+    r.body.y = wire::port::floor(0, r.body.pos);
+    let dt = 1. / HZ as f32;
+    for job in [Job::Greet, Job::Startled] {
+        let cue = crate::sound::ResidentVoice::onset(id, Job::Walk, job).unwrap();
+        let mut actor = ActorMotion::default();
+        r.job = Job::Walk;
+        actor.sample(&r, rig.scale, 0., dt);
+        r.job = job;
+        // Keep the greeting gesture at onset to isolate the voice.
+        let mut widest = 0_f32;
+        for tick in 0..=HZ {
+            let time = tick as f32 * dt;
+            let frame = actor.sample(&r, rig.scale, 0., dt);
+            let pose = actor.solve(frame, &rig, 0, time, None);
+            let jaw = pose[Mouth as usize].scale.y;
+            widest = widest.max(jaw);
+            let audible = cue.envelope(time).is_some_and(|(_, open)| open > 0.20);
+            assert_eq!(jaw > 1., audible, "{time}s, {job:?} opens {jaw}");
+        }
+        assert!(widest > 1.9);
+        // Joining a live reply in progress must not repeat its onset.
+        let mut newcomer = ActorMotion::default();
+        for tick in 0..=HZ {
+            let frame = newcomer.sample(&r, rig.scale, 0., dt);
+            let pose = newcomer.solve(frame, &rig, 0, tick as f32 * dt, None);
+            assert!(pose[Mouth as usize].scale.y < 1.);
+        }
+    }
 }
 
 #[test]
@@ -67,6 +156,8 @@ fn load_moves_the_pelvis_back_and_lowers_a_basket_without_moving_the_boots() {
     let translation = |j: Joint| heavy[j as usize].translation - unloaded[j as usize].translation;
     assert!(translation(Hip).z > 0.035);
     assert!(translation(Load).y < -0.04);
+    let gaze = |pose: &[Transform; JOINTS]| (pose[Head as usize].rotation * Vec3::NEG_Z).y;
+    assert!(gaze(&heavy) < gaze(&unloaded) - 0.01);
     for (i, arm) in ARMS.into_iter().enumerate() {
         let contact = heavy[Load as usize].transform_point(rig.handles[i]);
         assert!(contact.distance(heavy[arm[2] as usize].translation) < 0.077);
@@ -76,8 +167,13 @@ fn load_moves_the_pelvis_back_and_lowers_a_basket_without_moving_the_boots() {
 #[test]
 fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
     let skins = read().unwrap();
-    for i in [0, 1, 4, 9, 11] {
-        let rig = Rig::from_skin(i, &skins[i]);
+    let mut baskets = 0;
+    for (i, skin) in skins.iter().enumerate() {
+        let rig = Rig::from_skin(i, skin);
+        if !rig.can_sling() {
+            continue;
+        }
+        baskets += 1;
         let mut worker = worker(i);
         worker.body.pos = village(-0.5, -11.);
         worker.body.y = wire::port::floor(7, worker.body.pos);
@@ -88,6 +184,7 @@ fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
             let f = actor.sample(&worker, rig.scale, kg, 1. / 60.);
             let pose = actor.solve(f, &rig, 7, n as f32 / 60., None);
             let basket = pose[Load as usize];
+            let fill = pose[Goods as usize].scale.x;
             let handle = basket.transform_point(rig.handles[1]);
             let wrist = pose[HandR as usize].translation;
             if n == 0 {
@@ -97,6 +194,16 @@ fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
             }
             if n > 0 {
                 assert!(basket.translation.distance(last) < 0.09);
+            }
+            if fill > 0.008 {
+                let other = basket.transform_point(rig.handles[0]);
+                assert!(
+                    other.distance(pose[HandL as usize].translation) < 0.08,
+                    "goods arrived before the second hand, {i} at frame {n}"
+                );
+            }
+            if n == 65 {
+                assert!(fill > 0.80, "basket was never filled");
             }
             if n == 89 {
                 assert!(basket.translation.x.abs() < 0.025);
@@ -111,6 +218,7 @@ fn empty_basket_hangs_under_one_handle_and_lifts_to_receive_a_load() {
             last = basket.translation;
         }
     }
+    assert!(baskets > 0, "the wardrobe contains no high-loop carrier");
 }
 
 #[test]
@@ -143,6 +251,41 @@ fn both_hands_follow_the_measured_relic_even_mid_greeting() {
             }
         }
     }
+}
+
+#[test]
+fn a_turning_carrier_reaches_around_the_actual_relic() {
+    let skins = read().unwrap();
+    let mut worst = 0f32;
+    for i in [5, 8] {
+        let rig = Rig::from_skin(i, &skins[i]);
+        let mut worker = worker(i);
+        worker.body.pos = village(-0.5, -11.);
+        worker.body.y = wire::port::floor(7, worker.body.pos);
+        // The simulated body can lag the torso during a turn or a step.
+        for turn in -13..=13 {
+            let angle = Quat::from_rotation_y(turn as f32 * 0.1);
+            for distance in [-0.09, 0., 0.08] {
+                for rise in [-0.12, 0., 0.12] {
+                    let center = angle
+                        * v(
+                            0.,
+                            harbor::GRIP_BASE + harbor::HALF_HEIGHT + rise,
+                            -harbor::LOCAL_HANDS - distance,
+                        );
+                    let mut actor = ActorMotion::default();
+                    let f = actor.sample(&worker, rig.scale, harbor::MASS, 1. / 60.);
+                    let pose = actor.solve(f, &rig, 7, 1., Some(center / rig.scale));
+                    for hand in [HandL, HandR] {
+                        let reach = pose[hand as usize].translation * rig.scale - center;
+                        let radial = reach.with_y(0.).length() - harbor::RADIUS;
+                        worst = worst.max(radial.abs()).max((reach.y - 0.059).abs());
+                    }
+                }
+            }
+        }
+    }
+    assert!(worst < 0.025, "largest turn grip error {worst} m");
 }
 
 #[test]

@@ -194,35 +194,6 @@ fn millhouse(b: &mut Paint, d: &mut Dice) {
         );
     }
     b.oval(vent + Y * 4.5, Vec3::splat(0.14), GOLD, 7);
-    // The grain store door is closed. Stay inside the player's clearance.
-    let door = v(-3.47, 2.8, 48.5);
-    b.block(door + Y * 1.14, v(0.12, 2.28, 1.34), DARK);
-    for i in -3..=3 {
-        b.block(
-            door + v(0.076, 1.09, i as f32 * 0.16),
-            v(0.055, 2.12, 0.153),
-            if i % 2 == 0 { JADE } else { OXIDE },
-        );
-    }
-    for y in [0.41, 1.79] {
-        b.block(door + v(0.111, y, 0.), v(0.05, 0.097, 1.16), BLUE);
-    }
-    let lintel = door + v(0.085, 2.18, 0.);
-    b.band(lintel, -Z, Y, 0., 0.65, 0., PI, BLUE);
-    b.band(lintel + X * 0.005, -Z, Y, 0.59, 0.72, 0., PI, WOOD);
-    b.band(lintel + X * 0.009, -Z, Y, 0.55, 0.59, 0., PI, BRASS);
-    for j in 1..8 {
-        let a = j as f32 * PI / 8.;
-        let radial = Y * a.sin() + Z * a.cos();
-        b.beam(lintel + radial * 0.13, lintel + radial * 0.565, 0.033, GOLD);
-    }
-    b.block(lintel, v(0.14, 0.11, 1.52), WOOD);
-    b.oval(
-        door + v(0.143, 1.12, -0.36),
-        v(0.036, 0.074, 0.074),
-        BRASS,
-        7,
-    );
     // A painted grain merchant's sign faces the gate. Its ear of wheat is
     // legible in silhouette against a dark, glazed field.
     let sign = v(-2.82, 5.82, 46.08);

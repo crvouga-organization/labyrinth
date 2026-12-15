@@ -64,18 +64,31 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     } else {
         scenario::Walk::route(game.map(), false)
     };
-    for _ in 0..9000 {
+    let gate = wire::valley::gates(seed)[0].center;
+    let court = wire::valley::lock::site(seed);
+    let divide = wire::valley::divide(seed);
+    for _ in 0..scenario::VOYAGE_TICKS {
         let v = game.view();
         let player = v.players[0].body;
         let arrived = match view {
-            "entry" | "overview" | "basin" => true,
+            "entry" | "overview" | "basin" | "plan" => true,
             "road"=>player.pos.z>=-276.,
             "valley"=>player.pos.z >= -246.2 && forward(player.yaw).x>0.845,
             "oak"=>player.pos.x>41.84 && v.players[0].pitch>0.44,
             "overlook"=>player.pos.x>41.84 && forward(player.yaw).x < -0.17,
-            "ridge"=>player.pos.z>= -121.,
+            "divide" => player.pos.z >= divide + 1.,
+            "ridge" => player.pos.z >= divide + 12.,
+            "mouth" => player.pos.z >= gate.z - 12.,
+            "maze" => player.pos.z >= gate.z + 3.,
+            "approach" => !v.lock.caught && player.pos.dist(court.gate.center-p(0.,4.)) < 0.35,
+            "pressure" => v.lock.load > 68. && v.lock.lift>0.38 && v.lock.load < 80. && !v.lock.caught,
+            "sled" => v.lock.ballast.pos.dist(court.ballast) > 0.9 && !v.lock.caught,
+            "open" => v.lock.caught && v.lock.shortcut_lift >= 0.08,
+            "beyond" => v.lock.caught && player.pos.z > court.gate.center.z + 2.,
+            "spillway" => v.cargo.grip.held_by(0) && player.pos.dist(court.shortcut.center) < 6.,
+            "home" => v.cargo.grip.held_by(0) && player.pos.z < divide - 9.,
             "edge" => player.pos.z >= -37.-COUNTRY,
-            "market" => player.pos.z>= -58.-COUNTRY,
+            "market" | "neighbor" => player.pos.z>= -58.-COUNTRY,
             "cloth" => player.pos.z>= -47.5-COUNTRY,
             "hollow" => player.pos.z>= -27.,
             "crest" => player.pos.z>= -13.,
@@ -84,46 +97,109 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
             "inside" => player.pos.z>= 11.,
             "field" => player.pos.z >= -21.,
             "threshold" => player.pos.z >= 1.,
-            "bend" => walk.index == game.map().route().len()-3,
-            "yard" => walk.index == game.map().route().len(),
+            "bend" => player.pos.z >= 14.3,
+            "yard" => player.pos.z >= 26.8,
             "mill" => {
                 player.pos.z >= VILLAGE_Z + 6.0 && forward(player.yaw).x < -0.83
             }
             "cistern" => v.latched && player.pos.z < 33.,
             "cradle" => v.tick>=wire::harbor::ARRIVAL/2,
             "carry" => v.cargo.grip.held_by(0) && player.pos.z<33.,
-            "lighthouse" => v.cargo.grip.held_by(0) && player.pos.z<wire::valley::PORTALS[0].center.z+9.,
+            "lighthouse" => v.cargo.grip.held_by(0) && player.pos.z < gate.z + 3.8,
             "payoff" => v.won,
             "return" => v.latched && player.pos.z < VILLAGE_Z - 2.,
             _ => return Err("expected entry, overview, market, cloth, crossing, mill, edge, road, valley, oak, overlook, ridge, hollow, field, trail, crest, threshold, inside, bend, yard, cistern or return".into()),
         };
         if arrived {
+            if view == "neighbor" {
+                let head = game
+                    .residents()
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, r)| {
+                        r.body.alive && game.map().visible(player.pos, r.body.pos, v, 1.32)
+                    })
+                    .min_by(|(_, a), (_, b)| {
+                        let framing = |pos: wire::P| (pos.dist(player.pos) - 2.35).abs();
+                        framing(a.body.pos).total_cmp(&framing(b.body.pos))
+                    });
+                if let Some((i, _)) = head {
+                    for _ in 0..18 {
+                        // The observer tracks the same pedestrian while the
+                        // simulation keeps running. Never pose the resident.
+                        let actor = game.residents()[i].body;
+                        let observer = game.view().players[0].body;
+                        let delta = actor.pos - observer.pos;
+                        let pitch = (actor.y + 1.43 - observer.y - 1.60).atan2(delta.len());
+                        let yaw = delta.yaw();
+                        let seq = game.view().players[0].ack + 1;
+                        game.step([
+                            Some(Input {
+                                seq,
+                                yaw,
+                                pitch,
+                                ..Input::default()
+                            }),
+                            None,
+                            None,
+                            None,
+                        ]);
+                    }
+                }
+            }
+            let v = game.view();
+            // Change the observer's gaze only after completing the walk.
+            // Steering and hand actions consume the same yaw and pitch.
+            let pitch = match view {
+                "approach" => Some(-0.09),
+                "pressure" | "open" | "spillway" => Some(0.14),
+                "sled" => Some(-0.52),
+                "home" => Some(-0.17),
+                "cradle" => Some(-0.39),
+                "carry" => Some(-0.41),
+                "edge" | "field" | "hollow" => Some(0.19),
+                "divide" | "ridge" => Some(-0.14),
+                "road" | "mouth" | "maze" => Some(0.035),
+                "crest" => Some(0.27),
+                "market" | "crossing" => Some(-0.18),
+                "cloth" => Some(0.15),
+                "trail" => Some(-0.8),
+                "inside" => Some(0.085),
+                "threshold" => Some(0.31),
+                _ => None,
+            };
+            if let Some(pitch) = pitch {
+                let yaw = match view {
+                    "approach" => {
+                        (court.plate * 0.41 + court.gate.center * 0.59 - player.pos).yaw()
+                    }
+                    "open" | "pressure" => (court.gate.center - player.pos).yaw(),
+                    "spillway" => (court.shortcut.center - player.pos).yaw(),
+                    "home" => (harbor::BEACON - player.pos).yaw(),
+                    _ => player.yaw,
+                };
+                let gaze = Input {
+                    pitch,
+                    yaw,
+                    seq: v.players[0].ack + 1,
+                    ..Input::default()
+                };
+                game.step([Some(gaze), None, None, None]);
+            }
+            let v = game.view();
+            let player = v.players[0].body;
             println!(
                 "{}",
                 json!({"pose":view,"seed":game.map().seed,"tick":v.tick,"position":player.pos,"yaw":player.yaw,"pitch":v.players[0].pitch})
             );
-            game.fixture_light(if night { NIGHT + 120 } else { 1200 });
-            return Ok(server::Room::fixture(game.into_fixture()));
+            let mut fixture = game.into_fixture();
+            fixture.fixture_light(if night { NIGHT + 120 } else { 1200 });
+            return Ok(server::Room::fixture(fixture));
         }
         if walk.done() {
             break;
         }
-        let mut input = walk.next(v, 0);
-        match view {
-            "cradle" => input.pitch=-0.39,
-            "carry" => input.pitch=-0.41,
-            "edge" | "field" | "hollow" => input.pitch = 0.19,
-            "road" | "ridge" => {
-                input.pitch = 0.035;
-            }
-            "crest" => input.pitch = 0.27,
-            "market" | "crossing" => input.pitch = -0.18,
-            "cloth" => input.pitch = 0.15,
-            "trail" => input.pitch = -0.8,
-            "inside" => input.pitch = 0.085,
-            "threshold" => input.pitch = 0.31,
-            _ => (),
-        }
+        let input = walk.next(v, 0);
         game.step([Some(input), None, None, None]);
     }
     Err(format!("unreachable pose, repeat cargo xtask still {seed} {view}").into())
@@ -135,7 +211,7 @@ pub(super) fn last_turn(seed: u64) -> Result<()> {
     // without waiting through a full recording on every iteration.
     let mut game = Expedition::new(seed);
     game.join(0);
-    let mut walk = scenario::Walk::route(game.map(),false);
+    let mut walk = scenario::Walk::route(game.map(), false);
     let mut samples = std::collections::VecDeque::new();
     for tick in 0..DAY {
         if game.view().won {

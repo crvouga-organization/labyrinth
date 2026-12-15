@@ -1,8 +1,8 @@
 {
-  "bytes": 260986,
+  "bytes": 382988,
   "domain": "valley",
-  "format": "MILLv004",
-  "inputs": "2fe45e4169b5679d6aca87e532d808aac80c0d1b2b9fb0ff804a574f75c4f15a",
-  "sha256": "c8c7db67f1803ee5ddfc76a7f5e3c73ec7e6aca16006481cae194d8f4c2809b6",
-  "version": 4
+  "format": "MILLv006",
+  "inputs": "7f653aa50648e74dec23ade9b3c7a1ea83887a2fc0b3059750f8f3e997425f3a",
+  "sha256": "09c3578a2dbe004f20693b2a92414bd63546e3835f816fef025477a50b915c40",
+  "version": 6
 }
