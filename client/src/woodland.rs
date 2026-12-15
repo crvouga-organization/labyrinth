@@ -77,6 +77,7 @@ struct Foliage {
     shadow: u32,
     bough: u32,
     new: u32,
+    hang: f32,
 }
 
 // Curl the tips down at the edge of each wind-pressed mass. The narrower
@@ -123,96 +124,127 @@ fn crown(
     let mut d = Dice(seed);
     let start = b.len();
     let offset = d.r() * TAU;
-    let high = center + (Y + X * 0.19 + radial(offset) * 0.33) * span;
-    let low = center - (Y * 0.75 + X * 0.18) * span;
     let dark = leaves.shadow;
     let sun = leaves.new;
-    let flex = if outer { 0.36 } else { 0.18 };
-    if lod == 0 {
-        // Cross the two leaf planes at the bud. At a few pixels across,
-        // this keeps the shaded underside visible even from the hillside.
+    let flex = if outer { 0.34 } else { 0.17 };
+    let droop = leaves.hang * span.y;
+    let high = center + (Y + X * 0.18 + radial(offset) * 0.21) * span;
+    let low = center - (Y * 0.83 + X * 0.12) * span - Y * droop * 0.48;
+    // The adjacent arcs belong to a single mass of leaves. Let the light
+    // turn continuously over it, even where the silhouette is very coarse.
+    let normal = |p| (p - center) / span + Y * 0.27;
+    if lod == 0 && !outer {
         for axis in [radial(offset), radial(offset).cross(Y)] {
             let side = axis * span * 1.24;
             b.face(
-                &[
-                    center - side - Y * span.y * 0.32,
-                    high,
-                    center + side,
-                    low - Y * span.y * 0.33,
-                ],
+                &[center - side - Y * span.y * 0.32, high, center + side, low],
                 &[leaves.bough, sun, leaves.bough, dark],
                 Y,
             );
         }
+        b.normals_from(start, normal);
         b.breeze_from(start, flex);
         return;
     }
-    let n = if lod == 3 { 9 } else { 6 };
+    let n = match lod {
+        0 => 3,
+        1 => 5,
+        2 if outer => 6,
+        2 => 8,
+        _ => 9,
+    };
     let mut rim = [Vec3::ZERO; 9];
     let mut lip = rim;
+    let mut greens = [0; 9];
+    let mut tips = [0; 9];
     for i in 0..n {
-        let u = radial(offset + (i as f32 + d.between(-0.19, 0.19)) * TAU / n as f32);
-        let r = d.between(0.81, 1.16);
-        let scale = if lod == 1 { 1.18 } else { 1. };
-        rim[i] = center + (u * (r * scale) + Y * d.between(-0.41, 0.24)) * span;
-        lip[i] = center + (u * (r * 0.76) + Y * d.between(0.31, 0.86) + X * 0.19) * span;
+        let u = radial(offset + (i as f32 + d.between(-0.11, 0.11)) * TAU / n as f32);
+        let r = d.between(0.88, 1.14);
+        let rise = d.between(-0.28, 0.18);
+        let drape = droop * d.between(0.2, 0.78);
+        let size = if lod < 2 { 1.17 } else { 1. };
+        rim[i] = center + (u * (r * size) + Y * rise) * span - Y * drape;
+        lip[i] = center + (u * (r * 0.8) + Y * d.between(0.51, 0.79) + X * 0.11) * span;
+        greens[i] = tint(leaves.bough, 0.94 + rise * 0.27 + d.between(-0.08, 0.08));
+        tips[i] = tint(sun, d.between(0.77, 0.97));
     }
     for i in 0..n {
         let k = (i + 1) % n;
-        let (a, e) = (rim[i], rim[k]);
-        let (c, f) = (lip[i], lip[k]);
+        let (a, e, c, f) = (rim[i], rim[k], lip[i], lip[k]);
         let side = (a + e - center * 2.).normalize_or_zero();
-        let green = tint(leaves.bough, d.between(0.9, 1.13));
-        let mid = tint(green, 0.78);
-        b.face(&[a, e, low], &[mid, green, dark], -Y);
-        if lod == 1 {
-            b.face(&[a, e, high], &[mid, green, sun], Y);
+        b.face(&[a, e, low], &[greens[i], greens[k], dark], -Y);
+        if lod == 0 {
+            b.face(&[a, e, high], &[greens[i], greens[k], sun], Y);
         } else {
-            b.face(&[a, e, f, c], &[mid, green, sun, green], side + Y * 0.45);
-            b.face(&[c, f, high], &[green, sun, sun], Y);
+            b.face(
+                &[a, e, f, c],
+                &[greens[i], greens[k], tips[k], tips[i]],
+                side + Y * 0.38,
+            );
+            b.face(&[c, f, high], &[tips[i], tips[k], sun], Y);
         }
     }
+    b.normals_from(start, normal);
     b.breeze_from(start, flex);
-    let (count, blades) = match lod {
-        3 => (9, 5),
-        2 if !outer => (3, 4),
-        2 => (1, 3),
-        _ => return,
-    };
-    // Broken scallops bridge the sunlit planes to irregular, trailing edges.
-    // Vary the fall independently so the skirt never reads as a ring.
+    if lod < 2 {
+        return;
+    }
+    // Lobed edges: short convex fans catch the light above each fork. Longer
+    // sprays underneath hang below the weight of the previous year's growth.
     let start = b.len();
-    for j in 0..n {
-        let k = (j + 1) % n;
-        for s in 0..if lod == 3 { 4 } else { 2 } {
-            let t = d.between(0.08, 0.95);
-            let mut root = rim[j].lerp(rim[k], t);
-            let top = lip[j].lerp(lip[k], t);
-            let upper = s % 2 == 1;
-            let reach = (root - center) * d.between(0.13, 0.37);
-            let tangent = (rim[j] - rim[k]) * d.between(0.14, 0.35);
-            let color = tint(leaves.bough, d.between(0.85, 1.23));
-            let tip = if upper {
-                root = root.lerp(top, 0.65);
-                top + reach + Y * d.between(-0.05, 0.35) * span.y
+    for i in 0..n {
+        let k = (i + 1) % n;
+        for j in 0..if lod == 3 { 2 } else { 1 } {
+            let t = d.between(0.16, 0.84);
+            let out = rim[i].lerp(rim[k], t);
+            let upper = lip[i].lerp(lip[k], t);
+            let lit = (i + j) % 3 == 0;
+            let root = if lit { upper } else { out };
+            let anchor = if lit {
+                root.lerp(center, 0.28)
             } else {
-                root + reach - Y * d.between(0.15, 0.7) * span.y
+                upper.lerp(center, 0.26)
             };
-            let base = root.lerp(center, 0.13);
+            let tangent = (rim[k] - rim[i]) * d.between(0.26, 0.57);
+            let end = (root - center) * d.between(0.19, 0.39)
+                + if lit {
+                    Y * span.y * d.between(0., 0.18)
+                } else {
+                    -Y * span.y * d.between(0.12, 0.48) - Y * droop * 0.51
+                };
+            let l = root - tangent;
+            let r = root + tangent;
+            let a = root + end * 0.77 - tangent * 0.59;
+            let bough = root + end + tangent * 0.41;
+            let light = if lit { sun } else { greens[k] };
+            let shade = if lit { tips[i] } else { tint(greens[i], 0.77) };
             b.face(
-                &[base - tangent, tip, base + tangent],
-                &[color, if upper { sun } else { dark }, color],
-                Y,
+                &[anchor, l, a, bough, r],
+                &[shade, shade, light, light, shade],
+                (root - center) + Y * span.y,
             );
         }
     }
-    b.breeze_from(start, 0.52);
+    b.normals_from(start, normal);
+    b.breeze_from(start, 0.51);
+    let (count, blades) = match (lod, outer) {
+        (3, _) => (9, 4),
+        (_, true) => (3, 3),
+        _ => (4, 4),
+    };
     for i in 0..count {
         let j = (i * 5 + 1) % n;
         let u = (rim[j] - center).normalize();
         let light = i % 3 == 1;
         let from = if light { lip[j] } else { rim[j] };
-        let axis = (u * 0.74 + Y * if light { 0.55 } else { -0.47 }) * span.x * 0.44;
+        let axis = (u * 0.73
+            + Y * if light {
+                0.28
+            } else {
+                -0.51 - leaves.hang * 0.71
+            })
+            * span.x
+            * d.between(0.29, 0.48);
         spray(
             b,
             &mut d,
@@ -231,18 +263,29 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
     let mut d = Dice(stream(seed, 0x74726565));
     let age = ((height - 12.) / 6.).clamp(0., 1.);
     let width = height * (0.029 + 0.018 * age);
-    let spread = d.between(0.23, 0.42) + age * 0.16;
+    // Swept, broad oaks, upright poplars, silver birches with pendent
+    // branchlets and the longer skirts of willows.
+    let kind = if age > 0.8 {
+        0
+    } else {
+        (stream(seed, 0x6721) % 6) as usize
+    };
+    let (reach, depth, hang, grain, shadow, bough, new) = match kind {
+        1 => (0.155, 1.4, 0.04, 0x79604b, 0x24483e, 0x517f41, 0xb3c459),
+        2 => (0.32, 1.14, 0.59, 0xb9afa0, 0x254e49, 0x678f50, 0xc6c875),
+        3 => (0.39, 1.09, 0.93, 0x604840, 0x204341, 0x4d7750, 0x99ae63),
+        4 => (0.28, 1.17, 0.13, 0x714c3e, 0x303e37, 0x87833e, 0xd3ac5a),
+        _ => (0.35, 1., 0.13, 0x654537, 0x1d4140, 0x507643, 0xa7b758),
+    };
+    let spread = reach * d.between(0.83, 1.18) + age * 0.16;
     let wind = X * (d.between(-0.055, 0.19) + age * 0.25) + Z * d.between(-0.14, 0.14);
     let angle = d.r() * TAU;
-    let grain = d.pick(&[0x654537, 0x674739, 0x59423b, 0x715341]);
-    let (shadow, bough, new) = [
-        (0x1d4140, 0x517447, 0xa5af53),
-        (0x274541, 0x617d38, 0xbebc55),
-        (0x204744, 0x476c49, 0x83a854),
-        (0x2c4e42, 0x699147, 0xbbc657),
-        (0x2b443c, 0x79873d, 0xd1ac52),
-    ][if age > 0.8 { 0 } else { (d.r() * 5.) as usize }];
-    let leaves = Foliage { shadow, bough, new };
+    let leaves = Foliage {
+        shadow,
+        bough,
+        new,
+        hang,
+    };
     let twist = radial(angle + 1.3) * (0.06 + age * 0.09);
     let trunk = Limb([
         base - Y * width * 0.82,
@@ -250,7 +293,8 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
         base + (Y * 0.47 + wind + twist) * height,
         base + (Y * 0.86 + wind) * height,
     ]);
-    trunk.bark(b, width, [1, 3, 5, 9][k], [3, 4, 7, 12][k], grain);
+    let sections = [1, 2, 5, 9][k];
+    trunk.bark(b, width, sections, [3, 4, 7, 12][k], grain);
     if lod >= 2 {
         let mut roots = Dice(stream(seed, 0x617368));
         for i in 0..if lod == 3 { 9 } else { 5 } {
@@ -277,13 +321,17 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
         let u = radial(angle + 2.4 * i as f32 + growth.between(-0.39, 0.39));
         let ratio = i as f32 / 5.;
         let joint = 0.31 + ratio * 0.47 + growth.between(-0.045, 0.05);
-        let start = if lod == 0 {
-            trunk.0[0].lerp(trunk.0[3], joint)
-        } else {
-            trunk.at(joint)
-        };
-        let lift = 0.51 + ratio * 0.37 + growth.between(-0.091, 0.081) * (1. - ratio);
-        let length = spread * (1. - ratio * 0.82) * growth.between(0.77, 1.14);
+        // Anchor the branch to the visible piece of the trunk, including
+        // when two long chords approximate the bend at middle distance.
+        let step = joint * sections as f32;
+        let start = trunk
+            .at(step.floor() / sections as f32)
+            .lerp(trunk.at(step.ceil() / sections as f32), step.fract());
+        let lift = 0.51 + ratio * 0.37 - (depth - 1.) * 0.31 * (1. - ratio)
+            + growth.between(-0.091, 0.081) * (1. - ratio);
+        let length = spread
+            * (1. - ratio.powf(if kind == 1 { 2.1 } else { 1.36 }) * 0.82)
+            * growth.between(0.77, 1.14);
         let light = u * length + wind * (0.7 + ratio * 0.43);
         let end = base + (Y * lift + light) * height;
         let elbow = start + (end - start) * 0.48 - Y * height * growth.between(0.015, 0.121);
@@ -305,10 +353,10 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
         } else {
             limb.bark(b, thick, [1, 2, 4, 8][k], [3, 3, 4, 7][k], grain);
         }
-        let radius = (0.10 + spread * 0.29) * growth.between(0.9, 1.07) * height;
+        let radius = (0.105 + spread * 0.29) * growth.between(0.9, 1.07) * height;
         let span = v(
             radius,
-            height * growth.between(0.093, 0.149),
+            height * growth.between(0.105, 0.158) * depth,
             radius * growth.between(0.7, 1.03),
         );
         let mut canopy = leaves;
@@ -326,7 +374,9 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
             let tip = if j == 2 {
                 end + X * span.x * 0.56 + Y * span.y * 0.35
             } else {
-                split.lerp(end, 0.57) + dir * radius * bud.between(0.54, 0.95) + u * radius * 0.24
+                split.lerp(end, bud.between(0.53, 0.93)) - Y * span.y * hang * 0.48
+                    + dir * radius * bud.between(0.54, 0.95)
+                    + u * radius * 0.24
             };
             if lod >= 2 {
                 let twig = Limb([
@@ -362,7 +412,7 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
 fn woodland_lod_budget_and_height() {
     use bevy::prelude::Mesh;
     for (seed, height) in [(stream(7, 2711), 19.), (42, 4.7), (17, 10.)] {
-        for (lod, cap) in [36, 220, 1_400, 6_500].into_iter().enumerate() {
+        for (lod, cap) in [36, 280, 1_768, 6_500].into_iter().enumerate() {
             let mut paint = Paint::default();
             tree(&mut paint, seed, v(204., 3., -146.), height, lod as u8);
             let mesh = paint.mesh();
