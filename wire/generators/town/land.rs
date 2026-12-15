@@ -2,6 +2,7 @@
 //! remain upstream facts even where people subsequently compact the ground.
 use super::*;
 
+#[derive(Clone)]
 pub(super) struct Land {
     pub grid: Grid,
     pub site: Site,
@@ -288,7 +289,10 @@ impl Land {
                 continue;
             }
             let depth = (0.013 + 0.019 * self.soil[i].moisture) * (tread as f32 / 255.);
-            self.height[i] -= depth.min((self.height[i] - DRY).max(0.));
+            // A rut on the downslope edge must not turn a walked triangle
+            // into a step. Both axis differences can change by this depth.
+            let headroom = (GRADE - self.grade[i]).max(0.) * SPACING * 0.70;
+            self.height[i] -= depth.min(headroom).min((self.height[i] - DRY).max(0.));
         }
         self.evaluate();
     }

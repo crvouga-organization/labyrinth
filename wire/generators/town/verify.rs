@@ -40,6 +40,20 @@ fn geometry(plan: &Plan, seed: u64) {
     for i in 0..CELLS {
         let q = land.point(i);
         assert!(land.height[i].is_finite());
+        if land.height[i] != land.natural[i] {
+            let in_foundation = plan.lots.iter().any(|l| l.block.contains(q, 0.001))
+                || rect(land.site.well, WELL_HALF).contains(q, 0.001)
+                || rect(land.site.market, MARKET_HALF).contains(q, 0.001);
+            let at_joint =
+                land.deck.contains(q, 6.) || rect(land.site.landing, p(2., 0.5)).contains(q, 5.);
+            let compacted = plan.wear[i] > 0
+                && land.height[i] < land.natural[i]
+                && land.natural[i] - land.height[i] <= 0.03201;
+            assert!(
+                in_foundation || at_joint || compacted,
+                "page {seed}, unjustified earthwork at {q:?}"
+            );
+        }
         if land.margin(q) <= 2. || land.river[i].is_some() {
             assert_eq!(
                 land.height[i],
@@ -92,27 +106,99 @@ fn freight(plan: &Plan, seed: u64) -> (f32, f32, f32) {
         assert!(d > 0. && d < 3.6);
         length += d;
         let steps = (d / 0.125).ceil() as usize;
-        let mut last = land.surface(a);
-        for j in 0..=steps {
-            let q = a + (b - a) * (j as f32 / steps as f32);
-            let floor = land.surface(q);
-            let i = land.node(q);
-            assert!(
-                floor >= DRY && land.open[i] && plan.wear[i] >= 64,
-                "page {seed} lost road at {q:?}"
-            );
-            for wall in &solids {
-                let dx = ((q.x - wall.center.x).abs() - wall.half.x).max(0.);
-                let dz = ((q.z - wall.center.z).abs() - wall.half.z).max(0.);
-                gap = gap.min((dx * dx + dz * dz).sqrt());
+        for (a, b) in [(a, b), (b, a)] {
+            let mut last = land.surface(a);
+            for j in 0..=steps {
+                let q = a + (b - a) * (j as f32 / steps as f32);
+                let floor = land.surface(q);
+                let i = land.node(q);
+                assert!(
+                    floor >= DRY && land.open[i] && plan.wear[i] >= 64,
+                    "page {seed} lost road at {q:?}"
+                );
+                for wall in &solids {
+                    let dx = ((q.x - wall.center.x).abs() - wall.half.x).max(0.);
+                    let dz = ((q.z - wall.center.z).abs() - wall.half.z).max(0.);
+                    gap = gap.min((dx * dx + dz * dz).sqrt());
+                }
+                grade = grade.max((floor - last).abs() * steps as f32 / d);
+                last = floor;
             }
-            grade = grade.max((floor - last).abs() * steps as f32 / d);
-            last = floor;
         }
     }
     assert!(gap >= reach, "page {seed} loaded clearance {gap} m");
     assert!(grade <= 0.42, "page {seed} loaded grade {grade}");
     (length, grade, gap)
+}
+
+fn census(seed: u64, plan: &Plan, reach: &[bool]) {
+    let h = &plan.history;
+    let homes = &h.households;
+    assert_eq!(h.generations.len(), economy::COHORTS as usize);
+    assert_eq!(homes.len(), plan.lots.len());
+    let active = homes.iter().filter(|h| h.residents > 0);
+    let mut workers = [0; 6];
+    for (lot, home) in plan.lots.iter().zip(homes).filter(|(_, h)| h.residents > 0) {
+        workers[home.work as usize] += usize::from(home.adults());
+        assert!(
+            reach[plan.land.node(home.workplace)],
+            "page {seed} unreachable job {home:?}"
+        );
+        assert!(home.trips > 0 && home.adults() >= 2);
+        assert!(f32::from(home.work_m) + 1. >= lot.door.dist(home.workplace));
+        if home.work == Trade::Garden {
+            assert!(
+                h.holdings
+                    .iter()
+                    .any(|field| field.gate == home.workplace && field.harvest > 0)
+            );
+        }
+    }
+    assert!(homes[terrain::MILL].residents > 0 && homes[terrain::INN].residents > 0);
+    assert!(
+        workers[Trade::Market as usize] > 0
+            && workers.iter().sum::<usize>() >= wire::RESIDENTS
+            && active.count() >= wire::RESIDENTS,
+        "page {seed} insufficient staffed addresses {workers:?}"
+    );
+    assert_eq!(
+        h.generations.iter().map(|g| g.crossings).sum::<u32>(),
+        plan.crossings
+    );
+    assert!(
+        h.generations[0].crossings > 0,
+        "page {seed} bridge without early demand"
+    );
+    assert!(
+        h.generations
+            .iter()
+            .all(|g| g.flour == g.grain * 4 / 5 && g.exports <= g.catch)
+    );
+    assert_eq!(
+        h.generations.last().unwrap().harvest,
+        h.holdings.iter().map(|f| f.harvest).sum::<u16>()
+    );
+    for (i, field) in h.holdings.iter().enumerate() {
+        let bed = rect(field.center, field.half);
+        assert!(!plan.lots.iter().any(|l| overlaps(l.block, bed, 0.)));
+        assert!(
+            !h.holdings[..i]
+                .iter()
+                .any(|p| overlaps(rect(p.center, p.half), bed, 0.))
+        );
+        assert!(
+            plan.land
+                .patch(field.center, field.half)
+                .all(|j| plan.land.river[j].is_none())
+        );
+        if field.harvest > 0 {
+            let tenant = homes[field.tenant];
+            assert!(tenant.residents > 0 && tenant.work == Trade::Garden);
+            assert!(bed.contains(tenant.workplace, 1.01));
+        }
+    }
+    let mut bytes = Vec::new();
+    plan.write(seed, &mut bytes);
 }
 
 #[derive(Default)]
@@ -121,6 +207,13 @@ pub(super) struct Batch {
     worst_grade: (f32, u64),
     narrowest: Option<(f32, u64)>,
     longest: (f32, u64),
+    shortage: (u16, u64, usize),
+    departures: (u16, u64, usize),
+    walk: (u16, u64),
+    vacancies: (u8, u64),
+    reused: usize,
+    full_pages: usize,
+    trade_mixes: std::collections::BTreeSet<[usize; 6]>,
 }
 
 impl Batch {
@@ -141,6 +234,7 @@ impl Batch {
         );
         assert_eq!(lots[terrain::INN].trade, Trade::Inn);
         let seen = reach(plan, None);
+        census(seed, plan, &seen);
         let reachable = |q: P| assert!(seen[land.node(q)], "page {seed}, unreachable {q:?}");
         for q in [site.landing, plan.stall, plan.well, site.exit] {
             reachable(q);
@@ -167,7 +261,8 @@ impl Batch {
             assert!(
                 obstacles
                     .iter()
-                    .all(|&o| !overlaps(b, o, 0.) && !o.contains(lot.door, PAD)),
+                    // The drive touches the mill wall. Allow roundoff at that joint.
+                    .all(|&o| !overlaps(b, o, -0.0001) && !o.contains(lot.door, PAD)),
                 "page {seed} public obstruction {lot:?}"
             );
             assert!(!overlaps(clear, b, 0.));
@@ -242,9 +337,24 @@ impl Batch {
             .sum::<f32>()
             * SPACING
             * SPACING;
+        let end = plan.history.generations.last().unwrap();
+        self.vacancies = self.vacancies.max((end.vacant, seed));
+        self.full_pages += usize::from(lots.len() == MAX);
+        self.trade_mixes.insert(trades);
+        self.reused += usize::from(plan.history.generations.iter().any(|g| g.reused > 0));
+        for (i, g) in plan.history.generations.iter().enumerate() {
+            self.shortage = self.shortage.max((g.shortfall, seed, i + 1));
+            self.departures = self.departures.max((g.departures, seed, i + 1));
+        }
+        for home in &plan.history.households {
+            if home.residents > 0 {
+                self.walk = self.walk.max((home.work_m, seed));
+            }
+        }
         println!(
-            "page {seed:2}  {} boats, {} lots, {} fish, {side_streets} off the main street, {dry:.2} m lowest yard, {step:.3} m highest doorstep, {} bridge trips, {length:.1} m freight walk, {grade:.3} peak grade, {gap:.2} m clearance, {earth:.1} m³ moved",
-            plan.fleet,
+            "page {seed:2}  {} residents, {} vacant, {} lots, {} fish, {side_streets} off the main street, {dry:.2} m lowest yard, {step:.3} m highest doorstep, {} bridge trips, {length:.1} m freight walk, {grade:.3} peak grade, {gap:.2} m clearance, {earth:.1} m³ moved",
+            end.population,
+            end.vacant,
             lots.len(),
             trades[Trade::Fish as usize],
             plan.crossings
@@ -271,6 +381,16 @@ impl Batch {
         println!(
             "{} towns, {min}–{max} buildings, median {median}. Steepest road {grade:.3} on {steep}, narrowest clearance {gap:.2} m on {narrow}, longest walk {length:.1} m on {far}.",
             counts.len()
+        );
+        let (deficit, hungry, season) = self.shortage;
+        let (departed, exodus, census) = self.departures;
+        let (work, haul) = self.walk;
+        let (vacant, empty) = self.vacancies;
+        println!(
+            "{} founding trade mixes, {} at directory limit, {} with reused houses. Worst shortfall {deficit} sacks on {hungry} in cohort {season}, most departures {departed} on {exodus} in cohort {census}. Most vacant {vacant} on {empty}, longest current walk to work {work} m on {haul}.",
+            self.trade_mixes.len(),
+            self.full_pages,
+            self.reused
         );
     }
 }

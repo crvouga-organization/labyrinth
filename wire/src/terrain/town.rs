@@ -1,7 +1,7 @@
 //! Read-only settlement history. The heavy grids are borrowed directly from
 //! the validated release. Only the selected page's small directory is decoded.
-pub use super::format::Trade;
 use super::format::*;
+pub use super::format::{COHORT_YEARS, Generation, History, Holding, Household, Trade};
 use crate::{Block, P, content, inlet, p, valley};
 use std::sync::OnceLock;
 
@@ -16,6 +16,7 @@ struct Page {
     well: P,
     deck: Block,
     route: Vec<P>,
+    history: Option<History>,
     heights: &'static [[u8; 4]],
     wear: &'static [u8],
 }
@@ -72,16 +73,7 @@ fn decode(seed: u64, page: &'static [u8]) -> Page {
         );
         plots.push(b);
         doors.push(door);
-        trades.push(
-            [
-                Trade::Mill,
-                Trade::Inn,
-                Trade::Fish,
-                Trade::Market,
-                Trade::Garden,
-                Trade::Grain,
-            ][record[RECORD - 1] as usize],
-        );
+        trades.push(Trade::ALL[record[RECORD - 1] as usize]);
     }
     assert_eq!(trades[super::MILL], Trade::Mill);
     assert_eq!(trades[super::INN], Trade::Inn);
@@ -102,15 +94,21 @@ fn decode(seed: u64, page: &'static [u8]) -> Page {
         well,
         deck,
         route,
+        history: History::read(&path[points * 8..], n, grid),
         heights: heights.as_chunks::<4>().0,
         wear,
     }
 }
 
+fn slot(seed: u64) -> usize {
+    assert!(seed < valley::PAGES as u64, "town {seed} is not installed");
+    seed as usize
+}
+
 fn page(seed: u64) -> &'static Page {
     static BANK: OnceLock<&[[u8; PAGE]]> = OnceLock::new();
     static PAGES: [OnceLock<Page>; valley::PAGES] = [const { OnceLock::new() }; valley::PAGES];
-    let i = (seed % valley::PAGES as u64) as usize;
+    let i = slot(seed);
     PAGES[i].get_or_init(|| {
         let pages = BANK.get_or_init(|| {
             let bytes = content::read("town", BUNDLED, MAGIC, BYTES).expect("validate town pack");
@@ -122,7 +120,7 @@ fn page(seed: u64) -> &'static Page {
             );
             bundled.as_chunks::<PAGE>().0
         });
-        decode(i as u64, &pages[i])
+        decode(seed, &pages[i])
     })
 }
 
@@ -138,6 +136,16 @@ pub fn door(seed: u64, index: usize) -> P {
 
 pub fn trade(seed: u64, index: usize) -> Trade {
     page(seed).trades[index]
+}
+
+/// Compiled generations and their surviving holdings. Original MILLt002
+/// releases contain the geometry and founding trades alone.
+pub fn history(seed: u64) -> Option<&'static History> {
+    page(seed).history.as_ref()
+}
+
+pub fn household(seed: u64, index: usize) -> Option<&'static Household> {
+    history(seed)?.households.get(index)
 }
 
 /// The principal freight walk, from the dry pier end to the inland track.
@@ -192,12 +200,14 @@ mod tests {
 
     #[test]
     fn selected_page_agrees_with_the_survey_and_its_footprints() {
-        let period = valley::PAGES as u64;
-        for seed in (0..period).chain([4_960_213, 15_111_609, u64::MAX]) {
+        for seed in 0..valley::PAGES as u64 {
             let site = inlet::site(seed);
             let homes = plots(seed);
-            assert!(std::ptr::eq(homes, plots(seed % period)));
-            assert!(std::ptr::eq(route(seed), route(seed % period)));
+            assert!(std::ptr::eq(homes, plots(seed)));
+            if let Some(h) = history(seed) {
+                assert_eq!(h.households.len(), homes.len());
+                assert_eq!(household(seed, homes.len()), None);
+            }
             assert_eq!(homes[terrain::MILL].center, site.wheel + inlet::MILL_OFFSET);
             assert_eq!(route(seed).first(), Some(&site.landing));
             assert_eq!(route(seed).last(), Some(&site.exit));
@@ -219,7 +229,6 @@ mod tests {
                 assert!(!homes.iter().any(|r| r.contains(q, 0.60)));
                 assert!(wear(seed, q) > 0.25);
                 assert_eq!(wear(seed, b.center), 0.);
-                assert_eq!(door(seed % period, i), q);
                 assert!(height(seed, q) > harbor::SEA);
                 assert!(inlet::water(seed, q).is_none());
             }

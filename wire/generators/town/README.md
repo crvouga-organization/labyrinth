@@ -1,122 +1,164 @@
-# Fishing town
+# A port over eight generations
 
-The island exists before the first boat lands. The inlet survey supplies
-a measured coast and river, the soil after erosion, a landing, a headland
-light, a working wheel, a potential crossing, a well, a market and a dry
-inland connection. Each of the 32 physical pages has its own 112 × 96 m
-window. The half-metre mesh shares the diagonal of the two-metre survey.
-The outer two metres and every wet river vertex keep their original height.
+The input is one complete, unoccupied island. The inlet compiler owns the
+coast, water, soil and feasible public sites. The town compiler refines
+the measured 112 × 96 m landing district on a 0.5 m lattice and returns
+one freight walk, a bridge, foundations, building addresses, cultivated
+parcels, wear, a census and household records. It never edits the natural
+survey. The inlet and town keys must identify the same installed island.
 
-## From a catch to a lane
+## What caused the town
 
-1. Accumulate local downslope area on the unbuilt land. The original soil
-   channels retain the wider catchment's influence. Fit a mill west of the
-   wheel and price dry load-bearing abutments on both banks. More exposed
-   timber, unstable banks and greater cuts all cost more. A separate deck
-   crosses the untouched bed. Grade short ramps to the deck and landing.
-2. Price the founders' fish, flour, water and grain trips on this common
-   starting surface. Walk around solids and water. Charge for distance,
-   directional slope, vegetation, flood exposure, runoff and unbroken soil.
-   A bridge earns traffic only when a journey reaches both ends of its span.
-   Reject a page without demand. A loaded inland shipment can follow those
-   early streets or break fresh ground. Its actual walk supplies the outward
-   and return polyline. Neither the route nor any camera controls the search.
-3. Give an inn and successive households competing bids on surviving
-   parcels. Building area, relief across the full footprint, soil, access
-   to work and water, and buyers passing a junction change the price. A
-   crowded neighborhood encourages lofts. A household must be able to
-   walk to work with its own walls in place. Its deliveries and errands
-   then change the choices for the next arrival. A wall cannot cross a
-   used lane. The fleet, arrival order and candidate parcels have separate
-   random streams.
-4. Bench dry foundations inside the walls. Compact paths by up to 32 mm,
-   subject to a dry margin and flush bridge and pier joints. Lateral spread
-   of tread depends on traffic, runoff and branching. The finished terrain
-   and occupied lots are checked again, independently of the growth search.
+- Measure nearshore nursery area, dry plant cover, soil fertility after
+  flood exposure, and the longitudinal current through the wheel. The
+  original soil channels include the wider watershed. D8 drainage on the
+  fine patch supplies an extra local penalty for concentrated runoff.
+- Survey the cheapest sound crossing with two dry abutments. The water
+  remains under a separate timber slab. The charter supplies the first
+  mill and lodging work. Consignments break ground in descending order of
+  demand. Every route is searched over the real slopes, wet ground and
+  buildings. A bridge needs journeys reaching both ends of the span.
+- Each step covers 20 years of household succession and one representative
+  trading season. An incoming family or a younger branch can take up work
+  if there are sufficient orders and timbers. A split carries its own
+  people and stores. Empty buildings spend at least one census vacant.
+  Repair costs less timber, but conversion and haulage still matter.
+- Households bid on measured parcels. Price the actual routes to suppliers
+  and customers, access to water, frontage, relief, flood risk, shared
+  courts, crowding and floor area. A busy bench can pay for a loft. The
+  available floor space then constrains the next household. Gardeners
+  reclaim fallow beds or cultivate an accessible fertile patch with its
+  own gate. New roofs and gardens reduce future woodlot regrowth.
+- Fishing effort removes stock. Survivors and nursery area determine the
+  next return. Crops respond to soil, rainfall, grade and flood exposure.
+  Inland grain is limited by the wheel's throughput and yields four
+  sacks of flour per five milled. Exports of spare catch pay for imported
+  provisions and timbers. People earn from actual work and pay for long
+  walks through reduced productive time. Stocks, need and income affect
+  births, departure and subsequent work.
+- Business and water journeys preserve their easements. Public carriers
+  can reroute each generation. Repeated passages lower travel cost and
+  broaden tread, while a disused frontage fades. No candidate may cut
+  across existing journeys. Only occupied walls, the pier and the deck
+  bearings justify foundations or grading. Trampling compacts soil by
+  at most 32 mm, bounded by dry height and each triangle's slope margin.
+  The wet bed and outer two metres keep their original elevations.
 
-The simplified model uses dry stone courses, axis-aligned walls, a level
-timber deck, a D8 contributing area confined to the window and weighted
-historical journeys. The encoded trade is the original use of a plot.
-Inhabitants, their current work and their inventories remain live decisions.
+The exposure and productivity curves are authored approximations for a
+small game port. A food sack represents one person's provisions for the
+sampled trading season. Timber units represent framing material. Plant
+cover is a proxy for a coppice, sheltered shallows for fishing potential
+and the local valley soil for the inland grain trade. A census tracks a
+working pair and up to one further pair per address, plus dependants.
+These quantities do not specify a live actor count. The fixed mill and
+inn indices, civic sites, rectangular foundations, cardinal doors, timber
+span, outgoing track joint, 22–38 building envelope and local +z approach
+are compatibility constraints. The counts of families and jobs emerge
+from investment, succession and production. An unsupportable district
+fails validation.
 
-## Readers and integration
+## What is available in play
 
-Build and expose the matching inlet before baking the town. Keep
-`terrain::format` and `terrain::town` public, and re-export `plots`,
-`door` and `wear` from `terrain`. All horizontal positions and heights
-are in world metres.
+Keep the terrain, bridge and carriage interfaces together. All positions,
+heights and route distances use game metres. The mill is plot 0 and the
+inn plot 1. Later plots keep construction order even through vacancy.
+The public market stand is separate from merchants' homes.
 
-- `terrain::town::inside(seed, q)` selects the fine site.
-  `height(seed, q)` returns earth, including the bed under the bridge.
-  `Grid(site.origin).point(i)` enumerates the 225 × 193 samples.
-- `terrain::plots(seed)` includes the mill and inn at indices 0 and 1,
-  followed by households in growth order. Each block has an absolute top.
-  `terrain::door(seed, i)` is a standing point one metre from its facade.
-  `terrain::town::trade(seed, i)` supplies the founding occupation.
-- `terrain::town::bridge(seed)` supplies a separate slab with absolute deck
-  level and half-width 1.65 m. Include it in foot support and contacts.
-  `rails(seed)` supplies both solids, half-thickness 0.08 m at ±1.50 m,
-  rising 1.05 m above the deck. `stall(seed)` and `well_side(seed)` are
-  accessible standing points outside the corresponding solids.
-- `terrain::wear(seed, q)` returns 0–1 tread and zero outside the window.
-  `terrain::town::route(seed)` starts exactly at the dry end of the pier
-  and ends exactly at the inlet's inland connection. Leave 1.35 m either
-  side of the next four metres for the island tracks.
+- `terrain::plots(seed)`, `terrain::door(seed, i)` and
+  `terrain::town::trade(seed, i)` give a footprint, a standing position
+  one metre outside its facade and its original trade.
+- `terrain::town::history(seed)` returns the optional settlement history.
+  `household(seed, i)` indexes precisely the same standing buildings,
+  including vacancies. Zero residents means vacant. `vacant_for` counts
+  cohorts since departure, with one for the first vacant census. Age at
+  the last census is `(generations.len() - founded) * COHORT_YEARS`
+  using the one-based founding number. `work` is the last use,
+  `workplace` the actual destination and `work_m` the rounded one-way
+  walk. `trips` counts the last season's work, supply and water journeys.
+  `income`, `stores` and `shortfall` are provision sacks.
+- A `Holding` gives a field rectangle, gate, last tenant index and last
+  yield. `tended(&history.households)` distinguishes active fields.
+  Initial life and navigation compilers can use occupied addresses,
+  adults, gates and local surpluses. Live work, stock, memory and
+  ownership remain in the simulation. The history never schedules an
+  encounter or a harvest during play.
+- `terrain::town::route(seed)` begins at the dry pier end and meets the
+  inland connection exactly. The next four metres have 1.35 m of side
+  clearance. `bridge(seed)` supplies the slab and `rails(seed)` its solids.
+  Deck half-width is 1.65 m, rail centres are ±1.50 m, rail half-thickness
+  0.08 m and height 1.05 m. `well_side(seed)` and `stall(seed)` are
+  unobstructed positions outside the corresponding solids.
+- `inside(seed, q)` selects the fine site. `height(seed, q)` gives the earth
+  on the same triangles as collision. `terrain::wear(seed, q)` gives
+  historical tread in [0, 1] and zero outside. The reader borrows both
+  heavy grids directly. No fitting or history simulation runs in play.
 
-The reader validates the bundle once, borrows both grids directly and
-decodes the selected page's small directory on first access. Each point
-query reads at most three samples. No search or fitting runs in play.
+## Compatibility and rejection
 
-## Reproduction and limits
+`MILLt002` keeps its original directory and stride. With 32 installed
+islands this is 7,082,728 bytes of a 7,100,000-byte budget including the
+BLAKE3 digest. Each page stores its exact u64 key, public stands, bridge
+half-span and top, counts, 38 plot slots and 384 waypoint slots, then
+225 × 193 f32 elevations and u8 tread. The little-endian `LOG1` record
+uses the previously zero-filled space after the last waypoint. Old
+pages return `None`. Earlier readers skip the record. Exceeding the
+available bytes rejects the bake before writing a pack. Never truncate a
+walk or select a substitute seed.
 
-After the integrator installs the matching inlet sources and pack, run
-from the repository root. Set the release path only after embedding the
-matching banks. The final command runs a separate extended test.
+The observer independently floods finished tread at 0.60 m pedestrian
+clearance. Require every doorstep, active workplace and public stand to
+be reachable, both service buildings staffed, an active merchant, and
+enough occupied addresses and working adults to anchor the resident cast.
+Check the people, property and provision balances and decode each new
+record. Loading reserves 1.34 m during pathfinding. Sweep the final
+route both ways every 0.125 m or less, including turning reach. Reject
+more than 0.42 rise per metre or a 0.26 m doorstep step. Check all
+pairs for repeating centres and lane area. These are offline geometric
+and economic checks. Native delivery, save migration, play, presentation
+and the four-player M5 Metal performance floor need separate verification.
+
+## Reproduce
+
+Run in the checkout containing the matching inlet. Write studies to an
+empty local directory. The first command runs the small fixtures. The
+last one is a separate survey of independent histories on every page.
 
 ```sh
-export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
-python3 tools/content.py test town
-python3 tools/content.py bake town
-python3 tools/content.py bake town --rebuild
-python3 tools/content.py check town
-cargo test --locked -j1 -p wire terrain::town::
-cargo test --locked -j1 --release -p wire --example town fresh_histories -- --ignored --nocapture
+cargo test -j1 --release --locked -p wire --example town -- --test-threads=1
+mkdir -p .local/town
+cargo run -j1 --release --locked -p wire --example town -- .local/town/town.pack
+cargo run -j1 --release --locked -p wire --example town -- --study .local/town/pairs 0 1 2 3 7
+python3 wire/generators/town/gallery.py .local/town/pairs
+cargo run -j1 --release --locked -p wire --example town -- --histories .local/town/families 0 0 32 9130617016477 16866438420112199329
+cargo test -j1 --release --locked -p wire --example town fresh_histories -- --ignored --test-threads=1 --nocapture
 ```
 
-Choose the matching, verified inlet and town packs together in the
-[offline gallery](gallery.html). It shows every page in order before and
-after occupation. The optional freight overlay is for inspection only.
-The extended test grows four fresh histories on each physical page,
-plus two reserved histories and the maximum u64 seed. These are new
-economic histories on the available geography. New island geography
-requires an independent inlet bake.
-
-The ordinary fixtures repeat a complete page byte for byte, change only
-fleet demand, close a crossing, reopen it and compare light and heavy use.
-The compiler independently floods final tread from the landing to every
-door, the public stands and the inland exit. A pedestrian requires 0.60 m
-solid clearance and 0.30 m of dry ground above sea level. The freight search
-reserves 1.34 m and checks shoulders. Verify the carried radius, local
-grade and dry support along the finished line at most 0.125 m apart.
-Reject more than 0.42 rise per metre on that line or 0.26 m of rise from
-yard to sill. Require 22–38 occupied plots, three or more facade directions,
-all six occupations and at least four doors away from the freight street.
-Compare every pair of pages for shared centres and changed worn area.
-
-`MILLt002` uses 7,082,728 bytes of its 7,100,000-byte budget. The header
-precedes 32 fixed-size pages and a BLAKE3 checksum. Each page stores its
-u64 index, two standing positions, bridge half-span and top, plot and
-route counts, 38 records of seven f32 values and one trade byte, 384
-waypoint slots, f32 earth heights and u8 tread. All numbers are
-little-endian. The selected inlet owns the origin and bridge axis.
+Omit the study keys to include every installed island in order.
+`--histories DIR ISLAND KEY...` holds geography fixed and changes only
+family and trade streams. A new history on island 0 is still island 0.
+Only the island compiler can supply an additional physical world.
+Every pair changes just the export price from 100% to 55%. The study
+writes `census.tsv`, `comparison.tsv`, footprint and address tables,
+and the exact unoccupied, early, mature and changed ground samples.
+The local `index.html` and SVGs use identical framing with inland +z up.
+Lane area counts cells crossing the 64/255 tread threshold. A changed
+address is a lost or added foundation centre. Keep every reported
+rejection when reviewing a batch. The older standalone pack viewer
+in `gallery.html` reads the original inlet layout only.
 
 ## Methods
 
 [Émilien et al.](https://perso.liris.cnrs.fr/egalin/Articles/2012-villages.pdf)
-informed the alternating growth of houses and paths.
+informed alternating settlement and road growth.
 [Galin et al.](https://diglib.eg.org/items/0aba12a9-bdbc-43a2-982c-5d1a9a43a2ba)
 informed terrain-dependent travel cost.
 [Helbing, Keltsch and Molnár](https://arxiv.org/abs/cond-mat/9805158)
-informed the feedback from prior use to future walks.
+informed feedback between traffic and later walks.
 [The D8 flow model](https://pro.arcgis.com/en/pro-app/3.3/tool-reference/spatial-analyst/how-flow-direction-works.htm)
-informed the local steepest-descent calculation.
+informed steepest-descent drainage.
+[Axtell et al.](https://doi.org/10.1073/pnas.092080799)
+informed the coupling of subsistence, household succession and movement.
+[FAO on stock and recruitment](https://www.fao.org/4/x8498e/x8498e0b.htm)
+informed the bounded Beverton–Holt return from the surviving stock.
+The coefficients describe the fictional island. No external datasets or
+art assets are distributed with the recipe.
