@@ -62,6 +62,15 @@ fn check(seed: u64, vertices: &[Vertex]) {
         vertices[index(f.lock().gate.center)].sample.h,
         f.lock().gate.base
     );
+    let rig = f.lock();
+    // Check both shoulders and the approach behind the load. A level
+    // shutter alone does not ensure a traveller can reach the rail.
+    for dz in (-14..=-2).step_by(2) {
+        for dx in [-2., 0., 2.] {
+            let q = p(rig.plate.x + dx, rig.gate.center.z + dz as f32);
+            assert_eq!(vertices[index(q)].sample.h, rig.gate.base, "{seed} {q:?}");
+        }
+    }
     let ratio = connected_area as f32 / dry as f32;
     println!(
         "island {seed} {} m² dry, {} m² reachable, {:.1}%, {runoff} concentrated drainage vertices",

@@ -70,7 +70,7 @@ impl Formation {
 
     /// Clamp only the excess. Inside each footing the bearing is level.
     /// A natural surface within the permitted grade remains untouched.
-    pub fn height(self, q: P, natural: f32) -> f32 {
+    pub fn height(self, q: P, natural: f32, exposure: f32) -> f32 {
         let d = q - self.pressure.gate.center;
         let margin = (d.x.abs() - 10.)
             .max(0.)
@@ -85,10 +85,12 @@ impl Formation {
         };
         let h = shelf(natural, self.pressure.gate.base, margin);
         let (along, side) = self.gate.offset(q);
-        shelf(
-            h,
-            self.gate.base,
-            (side - 4.).max(0.).hypot((along.abs() - 2.).max(0.)),
-        )
+        let apron = (side - 4.).max(0.).hypot((along.abs() - 2.).max(0.));
+        let grade = shelf(h, self.gate.base, apron);
+        // Both foundations were reserved on dry ground. Fading the cut
+        // underneath a runner leaves a step that blocks the person pushing
+        // it. Resume the coastal taper outside the bearing, over one bay.
+        let support = 1. - margin.min(apron) / crate::valley::grid::SPAN;
+        super::blend(natural, grade, exposure.max(support))
     }
 }

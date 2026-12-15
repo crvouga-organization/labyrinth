@@ -93,12 +93,8 @@ fn source_vertex(seed: u64, x: f32, z: f32) -> f32 {
     }
     let mut h = natural;
     if x.abs() < 255. && (-206. ..154.).contains(&z) {
-        let grade = strata::Formation::for_page(seed).height(q, natural);
-        h = blend(
-            natural,
-            grade,
-            ((natural - harbor::SEA) / 3.).min(town / 12.),
-        );
+        let exposure = ((natural - harbor::SEA) / 3.).min(town / 12.);
+        h = strata::Formation::for_page(seed).height(q, natural, exposure);
     }
     let edge = p(
         x.clamp(-terrain::BANK, terrain::BANK),

@@ -24,7 +24,7 @@ fn detour_to_a_mature_tree_and_return_before_close() {
             p.dist(tree) < 4.3,
             valley::gates(w.map().seed)[0].center.dist(p) < 1.8,
             v.found,
-            v.won && harbor::aboard(p, harbor::berth(w.map().seed)),
+            v.won && v.crossing.ship() && flagship::aboard(w.map().seed, p),
         ];
         for j in 0..milestones.len() {
             if milestones[j] && !reached[j] {

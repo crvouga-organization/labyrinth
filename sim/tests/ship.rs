@@ -95,8 +95,10 @@ fn two_landfalls_keep_the_same_hold_and_only_the_schooner_can_bank() {
         }
         assert!(
             moments.windows(2).all(|q| q[0] > 0 && q[1] > q[0]),
-            "{seed} {moments:?} {:?}",
-            walk.pending()
+            "{seed} {moments:?} {:?} at {:?} with {:?}",
+            walk.pending(),
+            world.view().players[0].body,
+            world.view().lock
         );
         assert!(
             passed.is_some_and(|t| t < u64::from(wire::NIGHT)),

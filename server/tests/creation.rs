@@ -145,7 +145,9 @@ fn survey_one_unseen_seed_twice() -> Result<()> {
         let mut world = sim::Expedition::try_new(id)?;
         world.join(0);
         let mut walk = scenario::Walk::route(world.map(), false);
-        for _ in 0..scenario::VOYAGE_TICKS {
+        // Gates close at night. The road and boat can still bring cargo
+        // home after sunset. Finish before the next day's opening.
+        for _ in 0..wire::DAY {
             let command = walk.next(world.view(), 0);
             world.step([Some(command), None, None, None]);
             if world.view().won {
