@@ -6,7 +6,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EDGES = {
-    "wire": "serde bincode",
+    "wire": "serde",
     "domain": "wire serde serde_json",
     "physics": "wire rapier3d serde",
     "sim": "domain wire physics serde bincode blake3 scenario",

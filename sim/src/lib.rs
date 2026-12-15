@@ -121,7 +121,10 @@ impl Expedition {
         }
     }
     pub fn checkpoint(&self) -> Vec<u8> {
-        let mut bytes = bincode::serialize(self).expect("serializable world");
+        // serialize() walks the whole terrain twice to pre-compute its size.
+        // Grow on demand instead, retaining identical checkpoint bytes.
+        let mut bytes = Vec::with_capacity(128 * 1024);
+        bincode::serialize_into(&mut bytes, self).expect("serializable world");
         bincode::serialize_into(&mut bytes, &self.village).expect("serializable residents");
         bytes
     }
