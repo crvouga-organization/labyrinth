@@ -45,6 +45,14 @@ impl Http {
         }
     }
 
+    pub fn chart(&self) -> Result<Option<Vec<u8>>> {
+        match self.request("GET", "/chart", &[])? {
+            (204, _) => Ok(None),
+            (200, bytes) => Ok(Some(bytes)),
+            (status, _) => Err(format!("private chart read failed (HTTP {status})").into()),
+        }
+    }
+
     // A response can disappear after either database commits. Reuse the
     // identical generation, bytes and destination on every ambiguous write.
     pub fn write(&self, method: &str, path: &str, bytes: &[u8]) -> Result<bool> {
@@ -69,8 +77,13 @@ impl Http {
             .to_socket_addrs()?
             .find_map(|addr| TcpStream::connect_timeout(&addr, TIMEOUT).ok())
             .ok_or_else(|| io::Error::other("private store unavailable"))?;
-        socket.set_write_timeout(Some(TIMEOUT))?;
-        socket.set_read_timeout(Some(TIMEOUT))?;
+        let timeout = if path == "/chart" {
+            Duration::from_secs(30)
+        } else {
+            TIMEOUT
+        };
+        socket.set_write_timeout(Some(timeout))?;
+        socket.set_read_timeout(Some(timeout))?;
         write!(
             socket,
             "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
@@ -87,7 +100,14 @@ impl Http {
         }
         socket.write_all(b"\r\n")?;
         socket.write_all(body)?;
-        response(BufReader::new(socket))
+        response(
+            BufReader::new(socket),
+            if path == "/chart" {
+                wire::chart::MAX_BYTES
+            } else {
+                MAX_SAVE
+            },
+        )
     }
 }
 
@@ -107,7 +127,7 @@ fn line(r: &mut impl BufRead) -> io::Result<String> {
 
 // Only a successful GET has a body. The Worker may frame its binary
 // response with a fixed length or chunked encoding. Bound both before allocation.
-fn response(mut r: impl BufRead) -> io::Result<(u16, Vec<u8>)> {
+fn response(mut r: impl BufRead, max: usize) -> io::Result<(u16, Vec<u8>)> {
     let status = line(&mut r)?;
     let mut words = status.split_ascii_whitespace();
     if !matches!(words.next(), Some("HTTP/1.1" | "HTTP/1.0")) {
@@ -151,7 +171,7 @@ fn response(mut r: impl BufRead) -> io::Result<(u16, Vec<u8>)> {
                 usize::from_str_radix(header.split(';').next().unwrap_or_default(), 16)
                     .map_err(|_| bad())?
             };
-            if size > MAX_SAVE - bytes.len() {
+            if size > max - bytes.len() {
                 return Err(bad());
             }
             let start = bytes.len();
@@ -177,7 +197,7 @@ mod tests {
 
     #[test]
     fn private_responses_require_complete_and_bounded_framing() {
-        let read = |rest: &str| response(format!("HTTP/1.1 {rest}").as_bytes());
+        let read = |rest: &str| response(format!("HTTP/1.1 {rest}").as_bytes(), MAX_SAVE);
         assert_eq!(
             read("200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n1\r\nc\r\n0\r\n\r\n")
                 .unwrap()

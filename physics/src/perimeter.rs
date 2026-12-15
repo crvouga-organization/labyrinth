@@ -117,7 +117,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wire::{HZ, Layout, P, p, valley::PORTALS};
+    use wire::{HZ, Layout, P, p};
 
     fn world(seed: u64) -> World {
         let map = Layout {
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_traveller_supports_one_slab_until_they_walk_out() {
-        for (seed, i, daylight) in [(7, 0, true), (11, 4, true), (29, 5, false)] {
+        for (seed, i, daylight) in [(7, 0, true), (11, 0, true), (29, 0, true)] {
             let mut w = world(seed);
             let portal = gates(seed)[i];
             w.set_daylight(daylight);
@@ -179,57 +179,22 @@ mod tests {
     }
 
     #[test]
-    fn outer_passages_trade_places_at_night_and_dawn() {
-        let seed = 17;
-        let mut w = world(seed);
-        let doors = gates(seed);
-        let exterior = &doors[PORTALS.len()..];
-        // Check installation before any fixture or drive updates.
-        assert_eq!(&w.door_lifts()[PORTALS.len()..], &[LIFT, 0.]);
-        for (daylight, direction) in [(true, 1.), (false, 1.), (false, -1.), (true, -1.)] {
-            run(&mut w, 9, daylight);
-            for (slot, portal) in exterior.iter().enumerate() {
-                w.place(
-                    slot,
-                    portal.center - portal.outward * (2.2 * direction),
-                    true,
-                );
-            }
-            for _ in 0..2 * HZ {
-                for (slot, portal) in exterior.iter().enumerate() {
-                    w.drive(slot, portal.outward * (2. * direction));
-                }
-                w.step(36., 46);
-            }
-            for (slot, portal) in exterior.iter().enumerate() {
-                let travel = direction * portal.offset(w.read(slot, 0.).pos).0;
-                let open = daylight == (slot == 0);
-                assert!(
-                    if open { travel > 1. } else { travel < -1. },
-                    "outer door {slot}, travel {travel}, daylight {daylight}, direction {direction}"
-                );
-                w.place(slot, portal.center, false);
-            }
-        }
-    }
-
-    #[test]
     fn a_closed_door_blocks_both_directions_and_dawn_restores_passage() {
         let mut w = world(7);
         for direction in [1., -1.] {
             w.set_daylight(false);
-            for (i, portal) in PORTALS.iter().enumerate() {
+            for (i, portal) in gates(7).iter().enumerate() {
                 w.place(i, portal.center - portal.outward * (direction * 2.2), true);
             }
             for open in [false, true] {
                 run(&mut w, if open { 9 } else { 1 }, open);
                 for _ in 0..2 * HZ {
-                    for (i, portal) in PORTALS.iter().enumerate() {
+                    for (i, portal) in gates(7).iter().enumerate() {
                         w.drive(i, portal.outward * (direction * 2.));
                     }
                     w.step(36., 46);
                 }
-                for (i, portal) in PORTALS.iter().enumerate() {
+                for (i, portal) in gates(7).iter().enumerate() {
                     w.drive(i, P::default());
                     let delta = w.read(i, 0.).pos - portal.center;
                     let travel = direction * delta.dot(portal.outward);
@@ -239,7 +204,7 @@ mod tests {
                     );
                 }
             }
-            for (i, portal) in PORTALS.iter().enumerate() {
+            for (i, portal) in gates(7).iter().enumerate() {
                 w.place(i, portal.center, false);
             }
         }

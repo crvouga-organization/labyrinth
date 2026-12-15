@@ -20,6 +20,7 @@ export class LocalRoom extends Room {
     start: ({ image, env, enableInternet, instance }) => {
       if (image !== "test-image" || instance !== "lite" || env.LABYRINTH_STORE !== "http://store.internal" ||
           enableInternet !== false || this.container.running) throw new Error("bad start");
+      this.seed = env.LABYRINTH_SEED;
       this.container.running = true;
     },
     getTcpPort: port => ({
@@ -43,7 +44,9 @@ export class LocalRoom extends Room {
         const [client, echo] = Object.values(new WebSocketPair());
         echo.binaryType = "arraybuffer";
         echo.accept();
-        echo.addEventListener("message", ({ data }) => echo.send(data));
+        echo.addEventListener("message", ({ data }) => {
+          echo.send(this.largeFrame ? new Uint8Array(32 * 1024 + 32).fill(89) : data);
+        });
         return new Response(null, { status: 101, webSocket: client });
       },
     }),
@@ -60,6 +63,24 @@ export class LocalRoom extends Room {
       return new Response(null);
     }
     if (url.pathname === "/timeout") return new Response(String(this.timeout));
+    if (url.pathname === "/seed") return Response.json(this.seed ?? null);
+    if (url.pathname === "/large") {
+      this.largeFrame = true;
+      return new Response(null);
+    }
+    if (url.pathname === "/parts") {
+      return Response.json(this.ctx.storage.sql.exec(
+        "SELECT count(*) AS parts, max(length(body)) AS largest FROM chart_parts",
+      ).one());
+    }
+    if (url.pathname === "/interrupted") {
+      // Create a mismatched stream behind the fixture's HTTP transport,
+      // which itself refuses to send incorrect Content-Length headers.
+      const { epoch } = this.ctx.storage.sql.exec("SELECT epoch FROM state").one();
+      return this.control(epoch, new Request("http://store.internal/chart", {
+        method: "PUT", body: request.body, headers: { "Content-Length": url.searchParams.get("expected") },
+      }));
+    }
     if (url.pathname === "/fail") {
       this.fail = true;
       return new Response(null);

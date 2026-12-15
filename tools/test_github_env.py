@@ -26,7 +26,7 @@ class Environments(unittest.TestCase):
             _, _, _, key, _, repo, _, name = args
             self.assertEqual(repo, f"github.com/{gh.REPO}")
             self.assertEqual(input, self.values[key].encode())
-            self.assertIn(key, gh.ENVIRONMENTS[name])
+            self.assertIn(key, gh.ENVIRONMENTS[name] + (gh.APPLE if name == "labyrinth-production" else ()))
             self.writes.append(("secret", key))
             self.state[name]["secrets"].append({"name": key})
             return CompletedProcess(args, 0, b"")
@@ -81,6 +81,19 @@ class Environments(unittest.TestCase):
         self.state["labyrinth-production"]["secrets"].pop()
         gh.reconcile(self.values, apply=True)
         self.assertEqual(self.writes, [("POST", "labyrinth-production"), ("secret", "LABYRINTH_ROOM")])
+
+    def test_apple_identity_is_optional_and_only_seeded_as_a_complete_set(self):
+        self.values[gh.APPLE[0]] = "private-certificate"
+        with self.assertRaisesRegex(RuntimeError, "Incomplete Apple"):
+            gh.reconcile(self.values, apply=True)
+        self.assertFalse(self.writes)
+        self.values.update({key: "private-" + key for key in gh.APPLE})
+        self.assertTrue(gh.reconcile(self.values, apply=True))
+        self.assertTrue(set(gh.APPLE).issubset(s["name"] for s in self.state["labyrinth-production"]["secrets"]))
+        self.writes.clear()
+        self.assertFalse(gh.reconcile({}, apply=True))
+        self.assertFalse(self.writes)
+        self.assertNotIn("private-", self.output.getvalue())
 
     def test_missing_input_and_unexpected_tag_prevent_all_writes(self):
         with self.assertRaisesRegex(RuntimeError, "VAULT_PASSWORD"):

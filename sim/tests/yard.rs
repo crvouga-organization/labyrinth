@@ -1,4 +1,5 @@
-//! One seed and identical input streams except for the named intervention.
+//! One seed, the same walk to the scale, then identical inputs except for
+//! the named intervention.
 //! No direct writes to poses, inventory, the clock or mechanism state.
 use scenario::Walk;
 use sim::{Expedition, Rules};
@@ -48,26 +49,63 @@ fn one_yard_different_causes() {
     let mut game = Expedition::new(7);
     let mut light = Expedition::configured(7, lighter);
     let mut empty = Expedition::configured(7, absent);
-    for world in [&mut game, &mut light, &mut empty] {
+    // Removing an entire rigid body can change earlier contact ordering.
+    // Navigate each actual world with the same feedback controller, then
+    // synchronize the three players at the drop before comparing loads.
+    let mut walks = std::array::from_fn::<_, 3, _>(|_| Walk::route(game.map(), true));
+    for (world, walk) in [&mut game, &mut light, &mut empty]
+        .into_iter()
+        .zip(&mut walks)
+    {
         world.join(0);
-    }
-    let mut walk = Walk::route(game.map(), true);
-    let mut kept = None;
-    for _ in 0..4800 {
-        let input = walk.next(game.view(), 0);
-        if input.action == Action::Drop {
-            kept = Some(Expedition::restore(&game.checkpoint()).unwrap());
+        for _ in 0..scenario::VOYAGE_TICKS {
+            let input = walk.next(world.view(), 0);
+            if input.action == Action::Drop {
+                break;
+            }
+            step(world, input);
         }
-        if let Some(control) = &mut kept {
+        assert!(world.view().players[0].slots[0], "failed to retrieve fruit");
+    }
+    let ready = game
+        .view()
+        .tick
+        .max(light.view().tick)
+        .max(empty.view().tick);
+    for world in [&mut game, &mut light, &mut empty] {
+        while world.view().tick < ready {
+            let player = world.view().players[0];
             step(
-                control,
+                world,
                 Input {
-                    action: Action::None,
-                    ..input
+                    seq: player.ack + 1,
+                    yaw: player.body.yaw,
+                    ..Default::default()
                 },
             );
-            assert_eq!((control.view().load, control.view().gate), (0., 0.));
         }
+    }
+    let mut kept = Expedition::restore(&game.checkpoint()).unwrap();
+    for t in 0..10 * HZ {
+        let input = if t == 0 {
+            let player = game.view().players[0];
+            Input {
+                seq: player.ack + 1,
+                yaw: player.body.yaw,
+                action: Action::Drop,
+                ..Default::default()
+            }
+        } else {
+            walks[0].next(game.view(), 0)
+        };
+        step(
+            &mut kept,
+            Input {
+                action: Action::None,
+                ..input
+            },
+        );
+        assert_eq!((kept.view().load, kept.view().gate), (0., 0.));
         for world in [&mut game, &mut light, &mut empty] {
             step(world, input);
         }
@@ -75,7 +113,6 @@ fn one_yard_different_causes() {
             break;
         }
     }
-    let kept = kept.expect("walk never dropped the apple");
     for (label, world) in [
         ("apple", &game),
         ("kept", &kept),

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From inlet to fishing town</title>
+<style>
+  body { background:#132a32; color:#fff1cd; font:15px system-ui; max-width:1260px; margin:2rem auto; padding:0 18px }
+  header, figure { margin:0 0 26px }
+  h1 { font:normal 2.2rem Georgia,serif; margin:0 }
+  p { max-width:84ch; line-height:1.55 }
+  input { color:inherit; background:#244556; padding:8px }
+  label, span { display:inline-block; margin:8px 12px 4px 0 }
+  i { display:inline-block; height:.83em; width:.83em; margin-right:.5em; border:1px solid #b8ba9a }
+  figcaption { border-top:1px solid #42626a; padding:10px 0; line-height:1.6 }
+  strong { color:#f4ac50; margin-right:1.3rem }
+  .pair { display:grid; gap:12px; grid-template-columns:1fr 1fr }
+  svg { display:block; width:100%; background:#244556 }
+  .track { display:none }
+  body:has(#walk:checked) .track { display:block }
+  @media (max-width:720px) { .pair { grid-template-columns:1fr } }
+</style>
+<header>
+  <h1>From inlet to fishing town</h1>
+  <p>Choose the verified inlet.pack and town.pack from the same release. Each pair shows the same 112 × 96 m of coast before settlement and after growth. North is up. Pale strokes lead to the doors. The light may stand outside the survey.</p>
+  <input id="bank" type="file" multiple accept=".pack" aria-label="Inlet and town packs">
+  <label><input type="checkbox" id="walk"> Trace the freight walk</label>
+  <div id="key"></div>
+</header>
+<main id="pages"></main>
+<script>
+const uses = ['Mill','Inn','Fishing','Market','Garden','Grain']
+const colours = ['#b75136','#ffbc47','#4888a6','#a06689','#76a56b','#cf9554']
+const cells = 225*193, page = 35 + 38*29 + 384*8 + cells*5, inletPage = 80 + 193*102*14
+const sea = -6.18
+const pair = (data, offset) => [data.getFloat32(offset,true), data.getFloat32(offset+4,true)]
+const distance = ([x,z],[u,v]) => Math.hypot(x-u,z-v)
+
+function bitmap(pixels) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 225
+  canvas.height = 193
+  canvas.getContext('2d').putImageData(new ImageData(pixels,225,193),0,0)
+  return canvas.toDataURL()
+}
+
+function landscape(inlet, start, [x,z], town, ground) {
+  const natural = new Float32Array(cells), water = new Float32Array(cells)
+  const built = new Float32Array(cells)
+  for (let i=0;i<cells;i++) {
+    const a = (x-56+192)/2 + (i%225)/4, b = (z-48+448)/2 + Math.floor(i/225)/4
+    const col = Math.min(191,Math.floor(a)), row = Math.min(100,Math.floor(b))
+    const u = a-col, v = b-row
+    const c = start+80+(row*193+col)*14, d = c+14*(u>v?1:193), e = c+194*14
+    const sample = f => (1-Math.max(u,v))*f(c) + Math.abs(u-v)*f(d) + Math.min(u,v)*f(e)
+    natural[i] = sample(k=>inlet.getFloat32(k,true))
+    built[i] = town.getFloat32(ground+i*4,true)
+    water[i] = Math.max(sea, sample(k=>inlet.getInt16(k+4,true)*.001))
+  }
+
+  function shade(grid, settled) {
+    const pixels = new Uint8ClampedArray(cells*4)
+    for (let i=0;i<cells;i++) {
+      const h = grid[i], drop = water[i]-h, x = i%225, z = Math.floor(i/225)
+      const dx = grid[x<224?i+1:i]-grid[x?i-1:i]
+      const dz = grid[z<192?i+225:i]-grid[z?i-225:i]
+      const light = 52*(dx-dz) + (h-sea)*1.6
+      const sand = Math.max(0,1-(h-sea)/1.6)
+      const use = settled ? town.getUint8(ground+4*cells+i)/255 : 0
+      const shore = [96+light+61*sand,128+light+25*sand,99+light+13*sand]
+      const blue = [51-4*drop,139-16*drop,155-11*drop]
+      const colour = drop>0 ? blue : shore
+      const j = ((192-z)*225+x)*4
+      for (let c=0;c<3;c++) pixels[j+c] = colour[c]*(1-use) + [246,207,142][c]*use
+      pixels[j+3] = 255
+    }
+    return bitmap(pixels)
+  }
+  return [shade(natural,false),shade(built,true)]
+}
+
+function study(seed, inlet, town) {
+  const start = 8 + inletPage*seed, base = 8 + page*seed
+  const [origin,landing,beacon,wheel,bridge,axis,well,market,exit] =
+    Array.from({length:9},(_,i)=>pair(inlet,start+8+i*8))
+  const n = town.getUint8(base+32), count = town.getUint16(base+33,true)
+  const span = town.getFloat32(base+24,true)
+  const path = base+35+38*29
+  const line = Array.from({length:count},(_,i)=>pair(town,path+i*8))
+  if (n<22 || n>38 || count<2 || count>384 || distance(line[0],landing) || distance(line.at(-1),exit))
+    throw Error('The sites do not match. Select a checked pair from one release.')
+  const length = line.slice(1).reduce((sum,q,i)=>sum+distance(q,line[i]),0)
+  const [before,after] = landscape(inlet,start,origin,town,path+384*8)
+  let structures = ''
+  function box([x,z],a,b,fill) {
+    structures += `<rect x="${x-a}" y="${z-b}" width="${2*a}" height="${2*b}" fill="${fill}" stroke="#233b41" stroke-width=".19"/>`
+  }
+  box([landing[0],landing[1]-7.25],1.55,7.25,'#b89067')
+  box(bridge,axis[0]?span:1.65,axis[0]?1.65:span,'#d3b280')
+  box(market,1.2,1.5,'#fff2c5')
+  box(well,.94,.94,'#c8d6cc')
+  box(beacon,2.2,2.2,'#fff2c5')
+  box(wheel,.95,2.2,'#894d2d')
+  for (let i=0;i<n;i++) {
+    const record = base+35+i*29
+    const [x,z] = pair(town,record), [a,b] = pair(town,record+8), [u,v] = pair(town,record+20)
+    const trade = town.getUint8(record+28)
+    box([x,z],a,b,colours[trade])
+    structures += `<path stroke="#fff2c5" stroke-width=".32" d="M${x} ${z}L${u} ${v}"/><circle cx="${u}" cy="${v}" r=".31" fill="#fff2c5"/>`
+  }
+  structures += `<polyline class="track" points="${line.join(' ')}" fill="none" stroke="#782d26" stroke-width=".38"/>`
+  const map = (image,caption,objects) => `<svg role="img" aria-label="${caption}" viewBox="0 0 112 96">
+    <image x="-.25" y="-.25" width="112.5" height="96.5" href="${image}"/>
+    <g transform="translate(${56-origin[0]} ${48+origin[1]}) scale(1 -1)">${objects}</g>
+    <rect x="3" y="3" width="24" height="5" rx=".5" fill="#162d36" opacity=".86"/>
+    <text x="5" y="6.45" font-size="2.7" fill="#fff1cd">${caption}</text></svg>`
+  return `<figure><figcaption><strong>Page ${seed}</strong>${n} buildings · ${length.toFixed(1)} m inland walk · ${2*span} m bridge · landing at (${landing.join(', ')}) m</figcaption><div class="pair">${map(before,'Inlet','')}${map(after,'Town',structures)}</div></figure>`
+}
+
+const bank = document.getElementById('bank'), pages = document.getElementById('pages')
+document.getElementById('key').innerHTML = uses.map((t,i)=>`<span><i style="background:${colours[i]}"></i>${t}</span>`).join('')
+bank.onchange = async () => {
+  pages.replaceChildren()
+  try {
+    const data = {}
+    for (const file of bank.files) {
+      const buffer = await file.arrayBuffer()
+      data[new TextDecoder().decode(buffer.slice(0,8))] = new DataView(buffer)
+    }
+    const inlet = data.MILLi001, town = data.MILLt002
+    if (inlet?.byteLength!==40+inletPage*32 || town?.byteLength!==40+page*32)
+      throw Error('Choose both MILLi001 and MILLt002 packs together.')
+    for (let seed=0;seed<32;seed++) {
+      pages.insertAdjacentHTML('beforeend',study(seed,inlet,town))
+      await new Promise(requestAnimationFrame)
+    }
+  } catch (error) {
+    pages.textContent = error.message
+  }
+}
+</script>
+</html>

@@ -1,6 +1,8 @@
 //! Single writer schedule. Only this module can step a world.
+mod cargo;
 mod inhabitants;
 mod interactions;
+mod migration;
 pub use domain::Rules;
 use domain::layout;
 use physics::{GRAZER, STALKER, WEIGHT, World};
@@ -14,6 +16,10 @@ pub struct Expedition {
     village: domain::village::Village,
     #[serde(skip, default = "empty_flock")]
     flock: domain::flock::Flock,
+    #[serde(skip)]
+    stock: Option<domain::stock::Flock>,
+    #[serde(skip)]
+    spent: [u8; MAX],
     version: u32,
     map: Layout,
     rules: Rules,
@@ -25,14 +31,30 @@ pub struct Expedition {
     occupied: [bool; MAX],
 }
 fn empty_flock() -> domain::flock::Flock {
-    domain::flock::Flock::new(0)
+    domain::flock::Flock::new(worlds::id(0))
 }
 impl Expedition {
+    pub fn sheep(&self) -> stock::Flock {
+        self.stock
+            .as_ref()
+            .map_or_else(Default::default, domain::stock::Flock::sheep)
+    }
+    pub fn fodder_grams(&self) -> u16 {
+        self.stock
+            .as_ref()
+            .map_or(0, domain::stock::Flock::fodder_grams)
+    }
     pub fn birds(&self) -> [Bird; BIRDS] {
         self.flock.birds()
     }
     pub fn new(seed: u64) -> Self {
-        Self::with_rules(seed, Rules::load())
+        Self::try_new(seed).unwrap_or_else(|e| panic!("{e}"))
+    }
+    /// For untrusted room and command-line requests. No spatial reader is
+    /// touched until the exact ID has been found in this release.
+    pub fn try_new(seed: u64) -> Result<Self> {
+        worlds::try_slot(seed)?;
+        Ok(Self::with_rules(seed, Rules::load()))
     }
     /// Tooling injects the selected definitions here. Game code never reads process settings.
     pub fn configured(seed: u64, rules: Rules) -> Self {
@@ -80,8 +102,17 @@ impl Expedition {
     }
     fn from_layout(map: Layout, rules: Rules) -> Self {
         let bodies = World::new(&map, rules.grazer.mass_kg, rules.scale.weight_kg);
+        let port = commerce::site(map.seed);
         let view = View {
+            crossing: voyage::Crossing::new(
+                port.provisions.try_into().expect("compiled provisions"),
+            ),
+            cargo: harbor::Cargo {
+                item: bodies.cargo(),
+                grip: harbor::Grip::Free,
+            },
             doors: bodies.door_lifts(),
+            lock: bodies.lock_state(),
             crop: DAY as u16,
             apple: (rules.food.scent_m > 0.).then_some(map.food),
             barrel: bodies.read(WEIGHT, 0.),
@@ -90,7 +121,9 @@ impl Expedition {
             ..Default::default()
         };
         Self {
-            village: domain::village::Village::default(),
+            village: domain::village::Village::settled(map.seed),
+            stock: (!port.abandoned).then(|| domain::stock::Flock::new(map.seed)),
+            spent: [0; MAX],
             flock: domain::flock::Flock::new(map.seed),
             version: VERSION,
             map,
@@ -115,9 +148,9 @@ impl Expedition {
     pub fn join(&mut self, i: usize) {
         let pl = &mut self.view.players[i];
         if !self.occupied[i] {
-            pl.body.pos = START + p([0., 1.25, -0.85, 0.][i], if i == 3 { -1.4 } else { 0. });
-            pl.body.yaw = 0.31;
-            pl.pitch = -0.14;
+            pl.body.pos = flagship::seat(self.map.seed, i);
+            pl.body.yaw = 0.125;
+            pl.pitch = 0.008;
             self.occupied[i] = true;
         }
         pl.online = true;
@@ -125,6 +158,7 @@ impl Expedition {
         pl.body = self.bodies.read(i, pl.body.yaw);
     }
     pub fn forget(&mut self, i: usize) {
+        self.leave(i);
         if self.view.players[i].slots.iter().any(|b| *b) {
             self.view.apple = Some(self.map.food)
         }
@@ -136,50 +170,121 @@ impl Expedition {
         pl.online = false;
         pl.voice = 0;
         self.bodies.place(i, pl.body.pos, false);
-        if self.view.holder == Some(i as u8) {
-            self.view.holder = None
+        self.release_hands(i);
+    }
+    /// Transfer a paused single-player pre-roll to its first local socket.
+    /// No tick intervenes. A real socket departure always calls leave().
+    pub fn into_fixture(mut self) -> Self {
+        for pl in &mut self.view.players {
+            pl.online = false;
         }
+        self
     }
     pub fn checkpoint(&self) -> Vec<u8> {
         // serialize() walks the whole terrain twice to pre-compute its size.
         // Grow on demand instead, retaining identical checkpoint bytes.
         let mut bytes = Vec::with_capacity(128 * 1024);
         bincode::serialize_into(&mut bytes, self).expect("serializable world");
+        // Only synthetic migration fixtures write historic payloads. Restore
+        // expects the original market-relative coordinate system there.
+        let prior = || p(0., 0.) - domain::village::legacy_offset(self.map.seed % 32);
         if self.version < 5 {
             bincode::serialize_into(
                 &mut bytes,
-                &domain::village::LegacyVillage::from(&self.village),
+                &domain::village::LegacyVillage::from(&self.village).translated(prior()),
             )
             .expect("legacy residents");
+        } else if self.version < 9 {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::village::InlandVillage::from(&self.village).translated(prior()),
+            )
+            .expect("inland residents");
+        } else if self.version == 9 {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::village::VillageV9::from(&self.village).translated(prior()),
+            )
+            .expect("original fishing town");
+        } else if self.version == 10 {
+            bincode::serialize_into(&mut bytes, &self.village.translated(prior()))
+                .expect("inland village");
         } else {
             bincode::serialize_into(&mut bytes, &self.village).expect("residents");
         }
-        if self.version >= 4 {
+        if (4..9).contains(&self.version) {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::flock::LegacyFlock::from(&self.flock).translated(prior()),
+            )
+            .expect("legacy flock");
+        } else if (9..11).contains(&self.version) {
+            bincode::serialize_into(&mut bytes, &self.flock.translated(prior()))
+                .expect("inland flock");
+        } else if self.version >= 11 {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
         if self.version >= 6 {
-            bincode::serialize_into(&mut bytes, &self.view.won).expect("escape flag");
+            bincode::serialize_into(&mut bytes, &self.view.won).expect("voyage outcome");
         }
-        bytes
+        if self.version >= 8 {
+            bincode::serialize_into(&mut bytes, &self.view.cargo.grip).expect("grip");
+        }
+        if self.version >= 12 {
+            bincode::serialize_into(&mut bytes, &worlds::signature()).expect("spatial revision");
+        }
+        if self.version >= 13 {
+            bincode::serialize_into(
+                &mut bytes,
+                &(self.view.crossing, self.view.hold, &self.stock, self.spent),
+            )
+            .expect("ship, provisions and livestock");
+        }
+        self.bodies.pack_terrain(bytes)
     }
     pub fn restore(bytes: &[u8]) -> Result<Self> {
+        let expanded = World::unpack_terrain(bytes)?;
+        let bytes = expanded.as_ref();
         let mut reader = std::io::Cursor::new(bytes);
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
+        if !(1..=VERSION).contains(&game.version) {
+            return Err("unsupported expedition revision".into());
+        }
+        // A pre-catalog save stored the original room draw, even when it
+        // exceeded the old bank size. Convert that legacy representation
+        // once. In particular an old draw of 32 belongs to island 0, even
+        // if this edition includes a genuinely different world with ID 32.
+        if game.version < 12 {
+            game.map.seed %= 32;
+        }
+        worlds::try_slot(game.map.seed)?;
         game.bodies.resume(game.map.seed);
         match game.version {
-            1 => (),
+            1 => game.village = domain::village::Village::new(game.map.seed),
             2..=4 => {
                 game.village =
                     bincode::deserialize_from::<_, domain::village::LegacyVillage>(&mut reader)?
-                        .into()
+                        .settle(game.map.seed)
             }
-            5..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            5..=8 => {
+                game.village =
+                    bincode::deserialize_from::<_, domain::village::InlandVillage>(&mut reader)?
+                        .settle(game.map.seed)
+            }
+            9 => {
+                game.village =
+                    bincode::deserialize_from::<_, domain::village::VillageV9>(&mut reader)?
+                        .try_into()?;
+            }
+            10..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         // Initial v4 builds ended exactly after the legacy residents. Reject
         // partial flock payloads and all short v5 saves.
         let early_four = game.version == 4 && reader.position() == bytes.len() as u64;
-        game.flock = if game.version >= 4 && !early_four {
+        game.flock = if (4..9).contains(&game.version) && !early_four {
+            bincode::deserialize_from::<_, domain::flock::LegacyFlock>(&mut reader)?.into()
+        } else if game.version >= 9 {
             bincode::deserialize_from(&mut reader)?
         } else {
             domain::flock::Flock::new(game.map.seed)
@@ -187,66 +292,62 @@ impl Expedition {
         if game.version >= 6 {
             game.view.won = bincode::deserialize_from(&mut reader)?;
         }
+        if game.version >= 8 {
+            use harbor::Grip;
+            let grip: Grip = bincode::deserialize_from(&mut reader)?;
+            if !game.bodies.valid_voyage()
+                || (grip == Grip::Secured) != game.view.won
+                || matches!(grip,Grip::Player(i)|Grip::Stowing(i) if i as usize>=MAX || !game.occupied[i as usize])
+                || matches!(grip,Grip::Resident(i) if i as usize>=RESIDENTS)
+            {
+                return Err("invalid saved island voyage".into());
+            }
+            game.view.cargo = harbor::Cargo {
+                item: game.bodies.cargo(),
+                grip,
+            };
+        }
+        let revised = game.version >= 12
+            && bincode::deserialize_from::<_, worlds::Signature>(&mut reader)?
+                != worlds::signature();
+        let port = commerce::site(game.map.seed);
+        if game.version >= 13 {
+            (game.view.crossing, game.view.hold, game.stock, game.spent) =
+                bincode::deserialize_from(&mut reader)?;
+            if !game.view.crossing.valid()
+                || !game.bodies.has_coffer()
+                || game.spent.iter().any(|&t| u32::from(t) >= HZ)
+                || (game.view.won && game.view.hold.recent().last() != Some(game.map.seed))
+            {
+                return Err("invalid ship manifest".into());
+            }
+        } else {
+            game.view.crossing =
+                voyage::Crossing::legacy(game.view.tick, port.provisions.try_into()?);
+            // A previously secured physical prize has already earned its
+            // reward. Restore the display, leaving participant records intact.
+            if game.view.won && game.version >= 8 {
+                game.view.hold.bank(game.map.seed);
+            }
+            game.stock = game
+                .village
+                .people()
+                .iter()
+                .any(|r| r.body.alive)
+                .then(|| domain::stock::Flock::new(game.map.seed));
+        }
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
-        if game.version < VERSION {
-            // v5 used this slot as a timer. v6 already tracked grain but
-            // only installed the four inner drives in its physics checkpoint.
-            if game.version < 6 {
-                game.crop = DAY as u16;
-            }
-            game.version = VERSION;
-            let relocate = game.map.refuge.z > -100.;
-            game.rebuild_sites(relocate);
-            game.bodies.set_daylight(game.view.clock < NIGHT);
+        if game.version < VERSION || revised {
+            game.rebuild_sites()?;
         }
+        game.version = VERSION;
         game.view.crop = game.crop;
         game.view.doors = game.bodies.door_lifts();
+        game.view.wickets = game.bodies.wicket_angles();
+        game.view.lock = game.bodies.lock_state();
         Ok(game)
-    }
-    // Version 4 opens the country where the old village met the entrance. Rebuild
-    // static geometry once. Retain ownership, deaths, gate, clock and rewards.
-    fn rebuild_sites(&mut self, relocate: bool) {
-        let old_village = self.map.refuge.z > -1.;
-        self.map = layout(self.map.seed, self.rules);
-        if relocate {
-            self.village = domain::village::Village::default();
-        }
-        self.bodies = World::new(
-            &self.map,
-            self.rules.grazer.mass_kg,
-            self.rules.scale.weight_kg,
-        );
-        self.bodies.migrate_gate(self.view.gate, self.view.latched);
-        let shift = |q: &mut P| {
-            if !relocate {
-                return;
-            }
-            if old_village && q.z < 8. {
-                q.z += VILLAGE_Z;
-            } else if q.z < -28. {
-                q.z -= COUNTRY;
-            }
-        };
-        for (i, pl) in self.view.players.iter_mut().enumerate() {
-            if self.occupied[i] {
-                shift(&mut pl.body.pos);
-                self.bodies
-                    .place(i, pl.body.pos, pl.online && pl.life != Life::Dead);
-            }
-        }
-        if let Some(apple) = &mut self.view.apple {
-            shift(apple)
-        }
-        for (id, body) in [
-            (WEIGHT, &mut self.view.barrel),
-            (GRAZER, &mut self.view.goat),
-            (STALKER, &mut self.view.hunter),
-        ] {
-            shift(&mut body.pos);
-            self.bodies.place(id, body.pos, body.alive);
-        }
     }
     pub fn hash(&self) -> String {
         blake3::hash(&self.checkpoint()).to_hex().to_string()
@@ -256,6 +357,8 @@ impl Expedition {
             return;
         }
         let mut noise = 0;
+        let before = self.view.crossing;
+        let mut cast_off = false;
         let mut calls = [false; MAX];
         for (i, cmd) in inputs.into_iter().enumerate() {
             let player = self.view.players[i];
@@ -279,19 +382,21 @@ impl Expedition {
                     speed = c.walk
                         * if self.view.holder == Some(i as u8) {
                             2.35
+                        } else if self.view.cargo.grip.held_by(i) {
+                            if before.provisions[i] > 0 { 3.88 } else { 3.45 }
                         } else {
                             4.
                         };
-                    self.interact(i, c);
+                    if c.action == Action::Use && self.view.cast_off(&self.map, i).is_some() {
+                        cast_off = true;
+                    } else {
+                        self.interact(i, c);
+                    }
                     calls[i] = c.action == Action::Call;
                     if player.body.pos.dist(self.view.goat.pos) < 7.
-                        && self.map.unobstructed(
-                            player.body.pos,
-                            self.view.goat.pos,
-                            self.view.gate,
-                            self.view.doors,
-                            1.6,
-                        )
+                        && self
+                            .map
+                            .visible(player.body.pos, self.view.goat.pos, &self.view, 1.6)
                     {
                         noise = noise.max(if c.action == Action::Call {
                             100
@@ -307,47 +412,75 @@ impl Expedition {
             return;
         }
         self.view.tick += 1;
-        self.view.clock = (self.view.clock + 1) % DAY;
+        self.view.clock = weather::advance(self.map.seed, &self.view);
+        // One cast-off per tick even if several people slip the line.
+        self.view.crossing.advance(cast_off);
+        if before.lid != self.view.crossing.lid {
+            self.bodies.open_coffer(self.view.crossing.lid, false);
+        }
+        self.bodies.sail(self.view.crossing.station());
         self.pull();
+        self.carry();
         self.decide(noise);
         let v = &mut self.view;
         let scale = self.rules.scale;
         self.bodies.sun_doors(v.clock < NIGHT);
         (v.load, v.gate) = self.bodies.step(scale.threshold_kg, scale.travel_ticks);
+        if v.latched {
+            self.bodies.catch_pawl();
+        }
         v.doors = self.bodies.door_lifts();
-        let mut escaped = false;
+        v.wickets = self.bodies.wicket_angles();
+        v.lock = self.bodies.lock_state();
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
-                let prior = pl.body.pos;
+                let old = pl.body;
                 pl.body = self.bodies.read(i, pl.body.yaw);
-                if !v.won
-                    && pl.life == Life::Awake
-                    && valley::crossed(self.map.seed, prior, pl.body.pos)
-                {
-                    escaped = true;
+                let drift = v.crossing.drift(self.map.seed, before, old);
+                if drift.len() > 0. {
+                    pl.body.moving = pl.body.pos.dist(old.pos + drift) * HZ as f32 > 0.16;
                 }
-            }
-        }
-        if escaped {
-            v.won = true;
-            for player in &mut v.players {
-                if player.online {
-                    player.trophy = true;
+                // Moving the launch costs no food. Count only actual work
+                // on foot with the item still in this sailor's hands.
+                if v.cargo.grip.held_by(i) && pl.body.moving && v.crossing.provisions[i] > 0 {
+                    self.spent[i] += 1;
+                    if self.spent[i] == HZ as u8 {
+                        v.crossing.provisions[i] -= 1;
+                        self.spent[i] = 0;
+                    }
                 }
+            } else if self.occupied[i] && v.crossing.station() != before.station() {
+                // Keep the reserved place on the deck when a passenger loses
+                // connection during the approach. Swimmers stay in the water.
+                pl.body.pos = pl.body.pos + v.crossing.drift(self.map.seed, before, pl.body);
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
         v.goat = self.bodies.read(GRAZER, v.goat.yaw);
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
         self.survival();
-        self.village.step(&self.map, &self.view, calls);
-        let field = haven::site(self.map.seed).farm;
-        if self
-            .village
-            .people()
-            .iter()
-            .any(|r| r.job == Job::Tend && r.body.pos.dist(field) < 1.)
+        self.resolve_cargo();
+        for delivery in self.village.step(&self.map, &self.view, calls) {
+            if delivery.spill_g > 0 {
+                self.flock.spill(delivery.at, delivery.spill_g);
+            }
+        }
+        if self.view.crossing.open()
+            && let Some(id) = self.village.claimant(&self.map, &self.view)
         {
+            self.view.cargo.grip = harbor::Grip::Resident(id);
+        }
+        if let Some(herd) = self.stock.as_mut() {
+            let id = husbandry::site(self.map.seed).farmer;
+            let farmer = self.village.people()[id];
+            let grams = herd.step(
+                self.map.seed,
+                &self.view,
+                farmer.body.alive.then_some(farmer),
+            );
+            self.village.rack_received(self.map.seed, grams);
+        }
+        if self.village.cutting() {
             self.crop = self.crop.saturating_sub(DAY.div_ceil(7 * HZ) as u16);
         } else if self.view.clock < DUSK && self.crop < DAY as u16 {
             self.crop += 1;
@@ -357,8 +490,12 @@ impl Expedition {
             .step(&self.map, &self.view, &self.village.people(), calls);
     }
     fn restart(&mut self) {
-        let mut next = Self::with_rules(stream(self.map.seed, 99), self.rules);
-        next.view.run = self.view.run + 1;
+        let mut next = Self::with_rules(
+            worlds::next(self.map.seed, self.view.run as u64),
+            self.rules,
+        );
+        next.view.run = self.view.run.wrapping_add(1);
+        next.view.hold = self.view.hold;
         for (i, pl) in self.view.players.iter().enumerate() {
             if pl.online {
                 next.join(i)
@@ -371,7 +508,7 @@ impl Expedition {
 }
 
 #[cfg(test)]
-mod migration {
+mod migration_tests {
     use super::*;
     #[test]
     fn upgrading_drives_preserves_harvest_and_uses_the_saved_clock() {
@@ -381,10 +518,10 @@ mod migration {
             game.version = version;
             game.crop = 591;
             game.view.clock = NIGHT + HZ;
-            game.view.seal = true;
+            game.view.found = true;
             let restored = Expedition::restore(&game.checkpoint()).unwrap();
             assert_eq!(restored.crop, if version == 5 { DAY as u16 } else { 591 });
-            assert!(restored.view.seal && !restored.view.won);
+            assert!(!restored.view.found && !restored.view.won);
             for (i, lift) in restored.view.doors.into_iter().enumerate() {
                 assert_eq!(
                     lift,
@@ -400,24 +537,30 @@ mod migration {
 
     #[test]
     fn both_v4_checkpoint_tails_resume_at_the_original_site() {
-        let mut game = Expedition::new(7);
+        let mut game = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
         game.join(0);
         game.version = 4;
+        game.village = domain::village::Village::on_street(game.map.seed);
         for _ in 0..95 {
             game.step([None; MAX]);
         }
         let full = game.checkpoint();
-        let len = full.len() - bincode::serialized_size(&game.flock).unwrap() as usize;
+        let len = full.len()
+            - bincode::serialized_size(&domain::flock::LegacyFlock::from(&game.flock)).unwrap()
+                as usize;
         for bytes in [&full[..len], &full[..]] {
             let restored = Expedition::restore(bytes).unwrap();
             assert_eq!(
                 restored.view.players[0].body.pos,
                 game.view.players[0].body.pos
             );
-            assert_eq!(
-                restored.village.people()[0].body.pos,
-                game.village.people()[0].body.pos
+            let before = game.village.people()[0];
+            let after = restored.village.people()[0];
+            assert!(
+                before.body.pos.dist(after.body.pos) < 0.001,
+                "{before:?} -> {after:?}"
             );
+            assert_eq!(after.job, before.job);
             let next = Expedition::restore(&restored.checkpoint()).unwrap();
             assert_eq!(next.hash(), restored.hash());
         }
@@ -439,8 +582,14 @@ mod migration {
         old.view.gate = 1.;
         old.view.clock = 310;
         let mut migrated = Expedition::restore(&old.checkpoint()).unwrap();
-        assert_eq!(migrated.map.refuge, START);
-        assert_eq!(migrated.view.players[0].body.pos, village(0., 2.));
+        assert_eq!(migrated.map.refuge, inlet::site(7).landing);
+        assert!(
+            migrated.view.players[0]
+                .body
+                .pos
+                .dist(migrated.map.refuge + p(0., 2.))
+                < 2.
+        );
         migrated.step([None; MAX]);
         assert!(migrated.view.players[0].slots[1] && migrated.view.apple.is_none());
         assert!(!migrated.view.goat.alive && migrated.view.latched);
@@ -451,7 +600,7 @@ mod migration {
     }
     #[test]
     fn restore_old_position_and_resume_a_live_greeting() {
-        let mut old = Expedition::new(7);
+        let mut old = Expedition::fixture_at(7, 0, inlet::site(7).landing, 0.31);
         old.join(0);
         for seq in 1..9 {
             old.step([
@@ -472,8 +621,15 @@ mod migration {
             old.view.players[0].body.pos,
             current.view.players[0].body.pos
         );
-        current.step([None; MAX]);
-        assert_eq!(current.residents()[0].job, Job::Greet);
+        // A household's door and workday vary by survey. Save a real
+        // conversation in progress instead of requiring a greeter at spawn.
+        for _ in 0..30 * HZ {
+            current.step([None; MAX]);
+            if current.residents().iter().any(|r| r.job == Job::Greet) {
+                break;
+            }
+        }
+        assert!(current.residents().iter().any(|r| r.job == Job::Greet));
         let mut resumed = Expedition::restore(&current.checkpoint()).unwrap();
         for _ in 0..70 {
             current.step([None; MAX]);

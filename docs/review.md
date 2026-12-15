@@ -1,8 +1,38 @@
 # Reviewing changes in motion
 
-Keep media local until publication is authorized. Show early milestones in
-the task conversation. Include the relevant evidence in the PR description
-when opening a PR. Keep a matching capture from the base commit before editing.
+Keep media local until publication is authorized. Reuse matching evidence
+from a stable local directory outside disposable worktrees. Send the owner
+paths, seeds and limitations only for material new results. Bundle related
+changes. Skip duplicate comparisons and presentation-only work. Include
+the relevant evidence in the PR description when opening a PR.
+
+Before accepting a port, inspect the five-ring reservation. Compare its
+area in connected, cargo-width bays to the unbuilt island. Report the
+narrowest usable join, the depth of the accessible branches and separate
+room for machinery and a second opening in every region. Show the worst
+case and failures alongside consecutive and new seeds. A reserve measures
+capacity only. Demonstrate the actual first ring with a player solving the
+lock, entering an inaccessible place and carrying cargo home through the
+second passage after reloading. Record the real walking gap from town.
+
+Run `cargo run --release --locked -p tools --example approaches` to sample
+the road every four metres with its actual bearings. The `islands` example
+uses the same observer at the walking player's position after physics.
+Both follow the [terrain horizon method of Wang, Robinson and White](https://www.asprs.org/wp-content/uploads/pers/1996journal/oct/1996_oct_1157-1164.pdf#page=1).
+The observer subtracts the angular intervals covered by foreground trunks,
+crowns and boulders. It measures the inner 78 degrees at a 1.6 m eye. A
+glimpse requires three distinct courses at least 0.005 radians high along
+five rays, three adjacent. Keep missing views in the survey. Verify them in
+the native game because simplified leaves, light, haze and stride change
+the result. Never move a camera, cut trees or choose a seed to pass it.
+
+Check natural coastlines before the port. Compare the same geographic
+frame and scale before and after choosing a landing, recording all rejected
+sites and the most similar pair of islands. Compare consecutive IDs,
+0 against 32, 1 against 33 and independent high IDs. Then hold the geology
+fixed and alter one input to settlement. Trace effects on migration, trade,
+vacancy, roads and the people encountered on an ordinary walk. Mark modeled
+history, physical interactions and purely visual details separately.
 
 | Change | Minimum useful comparison |
 |---|---|
@@ -17,35 +47,28 @@ resolution. For a new milestone reserve two fresh seeds before editing. Mark hum
 local loopback and hosted sessions separately. A still or frame comparison
 cannot sign off motion, sound or comfort.
 
-## The Haven and escape
+## The voyage and the first ring
 
-The player knows only **Find a way out.** Review a first attempt without
-directions, markers or the developer survey. Can the player recognize home,
-read the motion of a gate and find a familiar place again the next day?
-Watch one person go about their work, change one condition and come back.
-Look for reasons to stay and for different attitudes to leaving. Call out
-repeated animations and places where a sound has no visible cause.
+Start aboard the cutter. Check that looking around feels responsive and
+the empty cradle makes sense after the return. Step off the road, encounter
+a working resident, then locate the distant works without an instruction
+marker. Watch, change one cause and revisit the same place. Notice any
+gaze that fails to follow a visitor or sound without a visible source.
 
-Compare the developer surveys at the same scale after free play. Verify
-substantial connected habitat, offset, five uneven regions and different
-conditions at the outer wall. A shallow shortcut can be useful. Keep the
-outer openings beyond the first two regions without requiring a sequence
-of visits. Test an outward bearing, an unanticipated detour, a late join
-and a checkpoint during motion. Check escape under
-real input and collision for every page. A solver certifies feasibility
-only. It does not certify navigability, pleasure or ambition.
+Check that the player can glimpse somewhere worth unlocking. Try two
+solutions, a partial load, obstruction, withdrawal and a later arrival.
+A solved puzzle gives access to a substantial new place and a second
+route that still works in both directions after saving. Follow the
+creature independently of the player. Carry the Tideglass past the same
+obstacle on the way back. Locate home by the bell or lighthouse and
+secure it aboard. Only the loaded cradle should award the voyage.
 
-- Run `python3 tools/studio.py basin 7` for an overview. Change the pose
-  to `forest`, `pond`, `plain` or `farm` for player height.
-- Run `python3 tools/studio.py film 7 farm` to stand still beside the crop.
-  Pre-roll advances an ordinary quiet room by 238 seconds. A different
-  survey, demand or disturbance can leave the field empty.
-- Replace `farm` with `inner`, `outer` or `dawn` for real gate motion from
-  a known starting time and location. Use `escape` for a full synthetic
-  walk, or `last-turn` for its end. The latter verifies the whole walk
-  first, then restores a checkpoint 12–24 seconds before the crossing.
-  Disclose cuts, pre-roll and silent or missing portions. Keep routes,
-  locations of openings and comparisons out of player-facing material.
+- Run `cargo run --release --locked -p tools --example islands` for the
+  public-input voyage and control retrace. Compare ticks and distance.
+  These prove traversal. Creative acceptance still needs actual play.
+- Compare matched harbor, off-trail, ridge, first lock and return views.
+  A checkpoint excerpt needs the time, actual progress and cuts labelled.
+  Keep survey routes and possible solutions out of player-facing material.
 - Set `LAB_FRAME_COST=1` during a native run to record CPU and GPU spans.
   They overlap. Do not add them or equate one pass with total frame time.
 
@@ -54,8 +77,16 @@ only. It does not certify navigability, pleasure or ambition.
 Use a private Weston compositor with GL and XWayland, plus FFmpeg with X11
 capture and libx264. Build the server and client separately with
 `cargo build --locked -p server` and `cargo build --locked -p client`.
-Run `python3 tools/record.py 7 home` and repeat with `watch` and `interrupt`. This starts a new
-loopback server and a Bevy player. Only the travel runs add a companion. The recorder only
+Use `python3 tools/studio.py film 7 ramble` for an off-road round trip.
+Use `crew` for four independent sockets. The full voyage records to six
+seconds past the actual payoff, with a 670 second timeout. The final check
+uses the room's cargo grip and moving deck instead of a world coordinate.
+Use `home` for a late departure. The review tool measures a rehearsal to
+the return crossing and starts a fresh room with that much daylight plus
+eight seconds. It never corrects the clock along the way.
+
+Repeat with `watch` and `interrupt`. Each starts a new
+loopback server and a Bevy player. The recorder only
 opens its own private display. It captures the player view and the generated
 stereo mix to .local/review, with a log and JSON metadata. Inspect the actual
 walk at speed. Confirm that the clip includes the moment claimed. Keep a
@@ -68,7 +99,11 @@ the checkpoint at 250 seconds. The new client has fresh camera settling,
 a new audio engine and a separate recording clock. Keep the overlap for
 comparison. Label any splice and report the two sets of timings separately.
 
-Use seeds 7, 118 and 241 for the comparison sheet. Review the sloping market,
+Run a fresh player seed through [creation](content.md#world-by-seed).
+Report the ID before looking at the land, cold and cached times, any rejected
+sites, the guest’s restored state and the loaded return. Confirm an independent
+repeat, a different number and damage handling. Use consecutive installed
+IDs and the worst measured island. Review the market,
 bridge, open field, crest, first turn, scale and return. Compare lit
 and unlit scenes. Document the weakest moment, the underlying change and the
 new capture. Record gaps explicitly, especially Mac hardware and real voice.
@@ -113,8 +148,8 @@ separately from the uninterrupted walk. Keep the impact of recording visible.
    Match seed, light, camera, controls and preset after each iteration.
    Record a discarded candidate and its visible defect. A sheet is diagnostic.
    Select for composition and readability in motion after technical rejection.
-2. Run `python3 tools/studio.py film 7 home`. Follow the companion over uneven
-   land and the spur to the oak. Check the close pickup, the hoist, first
+2. Run `python3 tools/studio.py film 7 home`. Follow the marks of traffic over
+   uneven land. Check the close pickup, the hoist, first
    turn, reverse view and night return. A studio run is synthetic input at
    player speed. Dusk is an initial clock choice. No later clock changes.
 3. Run `python3 tools/studio.py film 7 watch` for five stationary minutes

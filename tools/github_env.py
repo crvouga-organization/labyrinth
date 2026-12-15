@@ -8,6 +8,8 @@ import json
 import subprocess
 
 REPO = "crvouga-organization/labyrinth"
+APPLE = ("APPLE_CERTIFICATE_BASE64", "APPLE_CERTIFICATE_PASSWORD", "APPLE_NOTARY_KEY_BASE64",
+         "APPLE_NOTARY_KEY_ID", "APPLE_NOTARY_ISSUER_ID")
 ENVIRONMENTS = {
     "labyrinth-production": ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
                              "LABYRINTH_D1_ID", "LABYRINTH_ROOM"),
@@ -68,6 +70,8 @@ def _inspect():
 
 def reconcile(values: dict[str, str], *, apply: bool = False, sync: bool = False) -> bool:
     """Return whether changes were needed. GitHub exposes secret names only."""
+    if any(key in values for key in APPLE) and not all(isinstance(values.get(k), str) and values[k] for k in APPLE):
+        raise RuntimeError("Incomplete Apple signing credentials in the project Vault record.")
     state = _inspect()
     pending = []
     missing = []
@@ -76,7 +80,10 @@ def reconcile(values: dict[str, str], *, apply: bool = False, sync: bool = False
             print(f"GitHub create environment {env}")
         if not protected:
             print(f"GitHub restrict {env} to branch main")
-        for name in ENVIRONMENTS[env]:
+        keys = ENVIRONMENTS[env]
+        if env == "labyrinth-production" and (APPLE[0] in values or names.intersection(APPLE)):
+            keys += APPLE
+        for name in keys:
             if name in names and not (sync and name in values):
                 continue
             pending.append((env, name))

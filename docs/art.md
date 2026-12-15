@@ -1,22 +1,72 @@
-# Saffron Mill • art direction v5
+# The Tideglass • art direction v9
+
+**Find the Tideglass. Bring it home.**
+
+Home is the ship. Leave room among the old prizes for the next one.
+From deck height make the difference in scale, use and fittings between
+the home ship and its landing boat immediately legible. A physical chest
+protects the treasure at the heart of the labyrinth. The boat gets the
+crew back alongside. The cradle and trophy gallery belong on the ship.
+Review the outward view and the return from below under real weather.
+
+Each island's climate and resource history influence its architecture,
+dress, food, instruments and daily sounds. Carry shared fictional family
+traits through individual characters. Use age, occupation, wear and
+weather to vary a person. Keep complexion independent of work and status.
+An empty town should reveal its former trades through things left behind.
+The village earns a living from its harbor. From the moving deck you can see
+what the crew came to fill. The pier joins a town grown around a sheltered
+landing, fresh water and a mill. Weather reaches roofs long before sheltered
+doorways. Shortcuts lead to real work. Residents go about their lives whether
+or not a ship comes in. Follow an errand up a side street and back and it
+should explain both the wear underfoot and the goods in somebody’s hands.
+
+Go wherever you can see. Leave the last gardens, follow the watershed or
+cut across grass and woodland. The harbor falls away behind a long rise.
+The ancient labyrinth hangs over the distant country like a forbidden forest.
+At the crest, read interlocking walls climbing a very different hill, including
+occasional turns beyond the nearer courses. Warm rims of eroded stone catch low sun
+above cool shadow. Loose terraces cross the grain of the rock and vanish in
+haze. Keep the summit unmarked. A vertical perimeter looming over the last
+cottages, ruler-straight tiers or two identical banks fail the composition.
+
+The hill should hide as much as it shows. Break the outline with rock,
+old growth, occupied clearings and roofs over narrow cuts. A legible
+rectangular board, an exposed solution and a parade of empty square turns
+all fail. Make a player want to know what lies behind a moving grille.
+Show wear where loads travelled, moving cables under tension, the change
+in a creature's stance when it hears the machinery. Let stone, sound,
+movement and light explain the same invention. Each ring's puzzle opens
+a new place to explore and a lasting, two-way short route. On the way home
+show what the crew gained by discovering it. No icons or forced camera.
+
+Review licensed art in context. Record provenance and reproduce the
+offline conversion. Compare matching shots at the harbor, a human face,
+off the trail and in the maze. Reject mismatched scale, floating plants,
+plastic highlights, tiled stains and detail that crawls during movement.
+Every image remains a study until the creative director approves it.
+
+Keep this view available from a human height. No forced camera or scripted
+reveal. Compare consecutive seeds from the same terrain event, as well as
+from the deck, off the track and overhead. Include a worst sightline and
+measure the walked distance between the last homes and the opening. The
+crest, courses, trees and skyline are real ground and obstacles. Warm music
+should recede with distance from shelter. Let the wind and weight of the
+mechanisms become audible before the first cut. The terrain hides a misty
+hollow. On the return, listen for the bell and watch for the lighthouse
+through the stone. Protect that moment across whole families of generated
+islands. No beacon for the treasure, staged pursuit or forced nightfall. The
+single tangible Tideglass must make it onto the cradle for the crew to win.
+Lifting it, crossing a wall and reaching the pier are still unfinished business.
 
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
-are historical seed 7 studies. Reject their flat street, short approach and
-repeated walls. The Haven is home and prison. A beautiful working village has survived
-for generations beneath the walls. The valley sits deep inside the labyrinth
-with its offset varying across surveys. The player's only objective is
-**Find a way out.** Leave the direction a mystery. Let weather, wear,
-habits and shared history hint at what lies beyond. No glowing destination,
-highlighted solution or five compulsory stages. Express acceptance, curiosity
-and opposition to exploration in different responses to the same traveller.
-A resident's memory must come from their own experience. Long farm
-roads lead to four openings in the encircling labyrinth. From any hill,
-the next ridge should reveal stone at a different distance and scale.
-Keep the interior forbidding. Each threshold needs a distinct silhouette,
-an audible warning from either side, readable travel and a ground contact.
-Show what shut a passage and what might hold it open. Preserve player agency
-outside at night. Escape means getting beyond the outermost wall.
+are historical studies. Reject repeated facades, glazed rock, rigid limbs,
+sheet-like ground cover and a quiet harbor where work should be audible.
+Assess the ordinary island and the worst in each batch on foot, on a detour
+and standing still. Require sustained 60 FPS on the M5 MacBook Air at the
+reviewed quality. Record the actual resolution and spikes.
+
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
 **The Legend of Zelda: Twilight Princess is the sole minimum for graphics, animation,
 character quality, sound design, music and overall audiovisual fidelity.** Create original designs,
@@ -105,9 +155,10 @@ Use these rules when choosing where computation belongs.
   Cache by source, tool version, parameters and seed. Require local execution,
   budgets, fixtures, a gallery or listening comparison and deterministic
   regeneration. Keep heavy authoring off the ordinary headless build.
-- **Creation.** Select an already fitted and certified world. Fit landforms,
-  watercourses, paths, houses, plants and a connected puzzle route offline.
-  Preserve the world revision in saves. Validate clearance, contact and
+- **Creation.** Fit the chosen seed’s landforms, watercourses, paths, houses,
+  plants and connected puzzle route once at world creation. Use the same
+  generators for the bundled surveys. Reuse the saved chart and inspect
+  its revision on return. Validate clearance, contact and
   recovery after fitting. Test a detour to a
   distant landmark, both flanks and the return. All visible land is a place
   the player should be able to reach. Give obstacles credible ways around.

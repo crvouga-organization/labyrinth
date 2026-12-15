@@ -44,11 +44,21 @@ class Systemic(unittest.TestCase):
             cwd=content.ROOT))
         cls.packages = {p["name"]: p for p in metadata["packages"]}
         cls.authority = reachable(cls.packages, "server")
+        # The geometry representation and metre survey are pure value
+        # contracts shared by readers and compilers. No runtime or renderer
+        # dependencies are allowed to hide behind either one.
+        cls.contracts = {content.ROOT / "wire/src", content.ROOT / "client/geometry/src"}
         shipping = cls.authority | reachable(cls.packages, "client")
-        cls.runtime = modules({
+        roots = {
             Path(t["src_path"]).resolve() for name in shipping for t in cls.packages[name]["targets"]
             if not {"test", "bench", "example"}.intersection(t["kind"])
-        })
+        }
+        # The server's isolated, on-demand compiler owns one entry point.
+        # Include its build scripts, if any, in the ordinary no-generation rule.
+        entry = content.ROOT / "cartography/src/lib.rs"
+        roots.remove(entry)
+        cls.runtime = modules(roots)
+        cls.compiler = modules({entry})
 
     def test_routes_cannot_drive_authority_even_indirectly(self):
         self.assertFalse(self.authority.intersection({"scenario", "tools", "client"}),
@@ -62,10 +72,40 @@ class Systemic(unittest.TestCase):
         packages["wire"] = dict(wire, dependencies=[*wire["dependencies"], edge])
         self.assertIn("scenario", reachable(packages, "server"))
 
-    def test_generators_stay_out_of_shipping_and_build_modules(self):
+    def test_generators_stay_out_of_play_and_build_modules(self):
         for path in self.runtime:
             self.assertNotIn("generators", path.relative_to(content.ROOT).parts,
                              f"Runtime reached {path}. Load its validated pack instead.")
+
+    def test_geometry_is_a_value_contract_and_has_no_gameplay_or_engine_dependencies(self):
+        self.assertEqual(reachable(self.packages, "lab-paint"), {"lab-paint", "wire"})
+        self.assertEqual(reachable(self.packages, "cartography"), {"cartography", "lab-paint", "wire"})
+        for name in self.authority - {"cartography", "lab-paint"}:
+            for dep in self.packages[name]["dependencies"]:
+                if dep["kind"] == "dev":
+                    continue
+                self.assertNotEqual(dep["name"], "lab-paint")
+                if dep["name"] == "cartography":
+                    self.assertEqual((name, dep["kind"]), ("server", None))
+        self.assertNotIn("cartography", reachable(self.packages, "client"))
+        for source in self.runtime:
+            if source.is_relative_to(content.ROOT / "client/src"):
+                self.assertFalse(any(source.is_relative_to(d) for d in self.contracts))
+
+    def test_in_game_creation_only_uses_seed_dependent_recipes(self):
+        # Imported art, media, and the default list of seeds stay offline.
+        # Check both directions so adding a spatial bank cannot silently
+        # reintroduce a dependency on one of the shipped islands.
+        recipes = content.recipes()
+        spatial = {k for k, spec in recipes.items() if spec.get("requires")}
+        inputs = {p.resolve() for k in spatial for pattern in recipes[k]["inputs"]
+                  for p in content.ROOT.glob(pattern)}
+        entries = {path for path in self.compiler if not path.is_relative_to(content.ROOT / "cartography")}
+        self.assertFalse(entries - inputs, f"Missing from release receipts: {entries - inputs}")
+        # Shared helpers like the house survey can belong to a reusable
+        # art library. Only its seed-dependent consumers may run in game.
+        seen = {p.parent.name for p in entries if p.name == "compile.rs"}
+        self.assertEqual(seen, spatial)
 
     def test_recipe_inputs_separate_shared_facts_from_implementations(self):
         for name, spec in content.recipes().items():
@@ -82,7 +122,7 @@ class Systemic(unittest.TestCase):
                     self.assertFalse(path.is_relative_to(content.BUNDLED),
                                      f"{path} would feed a release back into its own build")
                 for path in inputs & self.runtime:
-                    self.assertTrue(path.is_relative_to(content.ROOT / "wire/src"),
+                    self.assertTrue(any(path.is_relative_to(d) for d in self.contracts),
                                     f"{path} couples an offline bake to live gameplay or rendering")
 
     def test_path_attribute_cannot_hide_an_offline_module(self):

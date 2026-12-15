@@ -1,48 +1,6 @@
-//! Landmarks and atmospheric layers on the village to mill walk.
+//! Architectural ornament and planted stone seams within the inner works.
 use super::*;
 use std::f32::consts::{PI, TAU};
-pub fn backdrop(_m: &Layout) -> Paint {
-    let mut b = Paint::default();
-    let q = v(7.4, 5.4, -75. - COUNTRY);
-    let h = 5.5;
-    b.block(q + Y * h * 0.5, v(3.7, h, 3.1), 0xe9bb80);
-    for x in [-1., 1.] {
-        let e = q + Y * h + X * x * 2.2;
-        b.slab(
-            e - X * x * 1.1 + Y * 0.64,
-            X * 2.2 - Y * x * 1.52,
-            Z * 4.,
-            Y * 0.2,
-            JADE,
-        );
-        b.block(
-            q + Y * h * 0.5 + X * x * 1.65 + Z * 1.57,
-            v(0.17, h, 0.15),
-            WOOD,
-        );
-    }
-    let f = q + Y * h + Z * 1.56;
-    b.face(&[f - X * 2., f + X * 2., f + Y * 1.4], &[0xe5b16d], Z);
-    {
-        let a = f - Y * 1.43;
-        b.block(a, v(2., 2.36, 0.16), BLUE);
-        b.profile(
-            a + Z * 0.2 - Y * 0.55,
-            &[
-                (0., 0.66, GOLD),
-                (0.16, 0.66, COPPER),
-                (0.42, 0.43, 0xc58437),
-                (0.95, 0.37, GOLD),
-                (1.2, 0.1, DARK),
-            ],
-            12,
-        );
-        b.spar(a + Y, a + Y * 1.55, 0.05, 0.05, DARK, 8);
-        b.oval(a - Y * 0.56, Vec3::splat(0.17), GOLD, 7);
-        b.beam(a - X * 1.56 - Y * 1.3, a + X * 1.56 - Y * 1.3, 0.18, WOOD);
-    }
-    b
-}
 fn cypress(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32) {
     b.spar(q, q + Y * h * 0.8, 0.18, 0.075, WOOD, 8);
     for i in 0..12 {
@@ -89,20 +47,31 @@ fn creeper(b: &mut Paint, d: &mut Dice, a: Vec3, length: f32, n: Vec3) {
 pub fn landmarks(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 611));
-    for (x, z, h) in [
-        (-9.9, -47.2, 5.4),
-        (-10.35, -64.4, 5.3),
-        (3.8, -51.8, 4.7),
-        (-7.8, 31., 5.),
-        (7.3, 43., 7.),
-        (-2.96, 51., 5.75),
-        (2.55, 50., 6.9),
-    ] {
-        let z = if z < 0. { z - COUNTRY } else { z };
-        cypress(&mut b, &mut d, v(x, ground(x, z), z), h)
+    // Courtyard roots grow along block margins, away from the pressure plate.
+    for block in &m.blocks {
+        if !(28. ..52.).contains(&block.center.z)
+            || block.center.x.abs() < 5.
+            || block.center.x.abs() > 12.
+        {
+            continue;
+        }
+        let a = block.center;
+        let q = a - p(a.x.signum() * (block.half.x + 0.29), 0.);
+        if q.x.abs() < 4.
+            || q.dist(m.plate) < m.half_plate + 1.8
+            || d.r() > 0.44
+            || m.blocks.iter().any(|other| other.contains(q, 0.22))
+        {
+            continue;
+        }
+        let h = d.between(3.45, 6.4);
+        cypress(&mut b, &mut d, v(q.x, height(m.seed, q.z), q.z), h);
     }
-    for (z, y, r) in [(39.44, 6.05, 1.81)] {
-        let q = v(0., y, z);
+    {
+        // Match the spring line of the stone arch at the gate.
+        let r = 1.81;
+        let floor = height(m.seed, GATE);
+        let q = v(0., floor + 3.25, 39.44);
         let apex = q + Y * (r + 1.33);
         // Close the spandrel and carry the lintel over the whole throat.
         for j in 0..22 {
@@ -119,7 +88,9 @@ pub fn landmarks(m: &Layout) -> Paint {
         }
         for s in [-1., 1.] {
             let col = q + X * s * (r + 0.71);
-            b.block(col + Y * 0.32, v(0.65, 5.4, 0.55), 0xc48c58);
+            let footing = v(col.x, floor, col.z);
+            let shaft = col.y + 3.02 - floor;
+            b.block(footing + Y * (shaft * 0.5), v(0.65, shaft, 0.55), 0xc48c58);
             b.block(col + Y * 2.92, v(0.88, 0.19, 0.81), BLUE);
             b.block(col + Y * 2.74, v(0.78, 0.085, 0.72), GOLD);
             b.block(col + Y * 1.14 - Z * 0.32, v(0.18, 2.7, 0.052), JADE);
@@ -158,7 +129,7 @@ pub fn landmarks(m: &Layout) -> Paint {
     }
     // A dark iron watercourse and little landings mark the two bends.
     for (z, x) in [(15.9, 0.), (21.4, m.bend), (24.6, 0.)] {
-        let q = v(x, height(z), z);
+        let q = v(x, height(m.seed, z), z);
         for s in [-1., 1.] {
             let a = q + X * s * 1.59;
             b.spar(a, a + Y * 0.7, 0.21, 0.16, 0x74655a, 7);
@@ -175,7 +146,7 @@ pub fn landmarks(m: &Layout) -> Paint {
         {
             continue;
         }
-        let q = v(x, height(z), z);
+        let q = v(x, height(m.seed, z), z);
         b.oval(
             q,
             v(0.21, 0.13, 0.19) * d.between(0.28, 1.14),
@@ -193,23 +164,6 @@ pub fn landmarks(m: &Layout) -> Paint {
             );
         }
     }
-    let stream = v(-5.6, 0.1, WHEEL.z - 0.6);
-    b.block(stream, v(3.3, 0.13, 2.), 0x367583);
-    for _ in 0..56 {
-        let q = stream + v(d.between(-1.45, 1.45), 0.076, d.between(-0.89, 0.89));
-        b.block(
-            q,
-            v(d.between(0.1, 0.5), 0.018, 0.037),
-            d.pick(&[0x8edbd3, 0x65c5bd, 0x449ea2]),
-        );
-    }
-    for z in [42.86, 44.94] {
-        b.block(
-            v(-5.6, 0.15, z + mill::PLACEMENT.z),
-            v(3.5, 0.34, 0.19),
-            0x786555,
-        )
-    }
     // A row of shaped paving stones, set at the actual ramp angle.
     for i in 0..75 {
         let z = -3. + i as f32 * 0.64;
@@ -220,7 +174,7 @@ pub fn landmarks(m: &Layout) -> Paint {
             continue;
         }
         let x = d.between(-0.56, 0.56);
-        let q = v(x, height(z) + 0.012, z);
+        let q = v(x, height(m.seed, z) + 0.012, z);
         let c = d.pick(&[0xc8a16d, 0xd8af76, 0xc39d68, 0xe0b585]);
         let w = d.between(0.15, 0.48);
         let pts: Vec<_> = (0..7)
@@ -228,7 +182,7 @@ pub fn landmarks(m: &Layout) -> Paint {
                 let t = TAU * j as f32 / 7.;
                 let u = t.cos() * w;
                 let a = t.sin() * w * 0.61;
-                q + v(u, height(z + a) - height(z), a) * d.between(0.8, 1.14)
+                q + v(u, height(m.seed, z + a) - height(m.seed, z), a) * d.between(0.8, 1.14)
             })
             .collect();
         b.face(&pts, &[tint(c, 0.9), c, c, tint(c, 1.09), c, c, c], Y);

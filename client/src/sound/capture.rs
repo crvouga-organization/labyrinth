@@ -12,6 +12,7 @@ use std::{
 pub(super) struct Capture {
     file: BufWriter<File>,
     playback: Option<Playback>,
+    report_first_block: bool,
 }
 struct Playback {
     origin: Instant,
@@ -45,11 +46,18 @@ impl Capture {
         Some(Self {
             file: BufWriter::new(file),
             playback,
+            report_first_block: env::var("LAB_FRAME_COST").as_deref() == Ok("1"),
         })
     }
     pub fn push(&mut self, block: Pcm) -> io::Result<()> {
         let Some(p) = &mut self.playback else {
-            return self.file.write_all(&block);
+            self.file.write_all(&block)?;
+            if self.report_first_block {
+                self.file.flush()?;
+                println!("lab_mix rate={RATE} channels=2 frames={}", block.len() / 4);
+                self.report_first_block = false;
+            }
+            return Ok(());
         };
         let now = (p.origin.elapsed().as_secs_f64() * RATE as f64) as u64;
         while p.frames < now {

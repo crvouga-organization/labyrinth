@@ -21,7 +21,8 @@ def digest(data):
 
 def recipes():
     result = {}
-    for path in sorted(ROOT.glob("*/generators/*/recipe.json")):
+    # Contributor studies and preflight copies in .local are not owners.
+    for path in sorted(ROOT.glob("[!.]*/generators/*/recipe.json")):
         spec = json.loads(path.read_text())
         name = spec["name"]
         if (name != path.parent.name or not re.fullmatch(r"[a-z0-9_-]+", name)
@@ -30,7 +31,33 @@ def recipes():
         result[name] = spec
     if not result:
         raise ValueError("No recipes under */generators/*")
-    return result
+    return ordered(result)
+
+
+def ordered(specs):
+    """A downstream compiler sees exactly the same survey as the game."""
+    ready = {}
+    visiting = []
+
+    def visit(name):
+        if name not in specs:
+            raise ValueError(f"{visiting[-1]} requires missing content domain {name}")
+        if name in visiting:
+            raise ValueError("content cycle " + " -> ".join([*visiting, name]))
+        if name in ready:
+            return
+        visiting.append(name)
+        needs = specs[name].get("requires", [])
+        if not isinstance(needs, list) or not all(isinstance(x, str) for x in needs):
+            raise ValueError(f"{name} needs a list of content domain names")
+        for parent in needs:
+            visit(parent)
+        visiting.pop()
+        ready[name] = specs[name]
+
+    for name in specs:
+        visit(name)
+    return ready
 
 
 def dependencies(package, lock, manifest):
@@ -59,11 +86,15 @@ def dependencies(package, lock, manifest):
             *[selected[k] for k in sorted(selected)]]
 
 
-def key(spec):
+def key(spec, banks=BUNDLED):
     def load(name):
         return tomllib.loads((ROOT / name).read_text(encoding="utf-8"))
     inputs = {"recipe": spec,
               "deps": dependencies(spec["package"], load("Cargo.lock"), load("Cargo.toml"))}
+    # Hash actual prerequisite bytes. If a recomputed watershed did not
+    # change, every consumer downstream can still hit the shared cache.
+    for parent in spec.get("requires", []):
+        inputs[f"pack/{parent}"] = digest((banks / f"{parent}.pack").read_bytes())
     for pattern in ["rust-toolchain.toml", *spec["inputs"]]:
         files = sorted(ROOT.glob(pattern))
         if not files:
@@ -101,7 +132,7 @@ def check(spec, out, current=True):
     path = out / f"{name}.pack"
     if path.stat().st_size > spec["limit"]:
         raise ValueError(f"Oversized {path}")
-    expected = receipt(spec, key(spec) if current else info["inputs"], path.read_bytes())
+    expected = receipt(spec, key(spec, out) if current else info["inputs"], path.read_bytes())
     if info != expected:
         raise ValueError(f"stale inputs or invalid payload in {out} for {name}")
     return info
@@ -109,6 +140,22 @@ def check(spec, out, current=True):
 
 def bake(spec, out, cache, rebuild=False):
     name = spec["name"]
+    # Rust readers include their prerequisite data from content/current.
+    # A scratch output must never pretend it used a different survey.
+    if spec.get("requires"):
+        all_specs = recipes()
+        for parent in spec["requires"]:
+            try:
+                check(all_specs[parent], BUNDLED)
+            except (OSError, ValueError, KeyError) as error:
+                raise ValueError(f"{name} needs a current {parent}. Run python3 tools/content.py bake {parent}") from error
+            if out.resolve() != BUNDLED.resolve():
+                for suffix in (".json", ".pack"):
+                    dest = out / (parent + suffix)
+                    payload = (BUNDLED / dest.name).read_bytes()
+                    if dest.exists() and dest.read_bytes() != payload:
+                        raise ValueError(f"{dest} differs from the compiler's inputs. Bake prerequisites in content/current first.")
+                    write(dest, payload)
     fingerprint = key(spec)
     index = cache / "inputs" / fingerprint
     hit = False
@@ -122,7 +169,7 @@ def bake(spec, out, cache, rebuild=False):
     if not hit:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / f"{name}.pack"
-            subprocess.run(["cargo", "run", "--locked", "--quiet", "-p", spec["package"],
+            subprocess.run(["cargo", "run", "--release", "--locked", "--quiet", "-p", spec["package"],
                             "--example", spec["example"], "--", path, *map(str, spec.get("args", []))],
                            cwd=ROOT, check=True)
             data = path.read_bytes()
@@ -188,7 +235,8 @@ def main():
     ap.add_argument("--dest", type=Path, default=ROOT / ".local/releases")
     args = ap.parse_args()
     if args.action == "list":
-        print(json.dumps(sorted(specs)))
+        # Keep the same deterministic prerequisite order as a full bake.
+        print(json.dumps(list(specs)))
         return
     if args.action == "verify-release":
         verify_release(specs, args.out)

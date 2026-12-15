@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
+import { EventEmitter, on, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
-import { gunzipSync } from "node:zlib";
+import { inflateRawSync } from "node:zlib";
+import "../../client/web/lobby.test.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration, verifyDatabase } from "./configure.mjs";
@@ -15,19 +16,18 @@ import { hello, input, tick } from "./probe.mjs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
 
-test("the static client loads, speaks the Rust protocol and ships its art", {
+test("Worker assets contain the desktop lobby and no retired browser client", {
   skip: !existsSync(new URL("./public", import.meta.url)),
-}, async () => {
-  const client = await import("./public/client.js");
-  const gzip = readFileSync(new URL("./public/client.wasm.gz", import.meta.url));
-  await client.default({ module_or_path: gunzipSync(gzip) });
-  assert.deepEqual(Buffer.from(client.hello("0")), Buffer.from(hello()));
-  assert.throws(() => client.welcome(new Uint8Array([1])), /Invalid room packet/);
-  assert.match(read("public/index.html"), /id="game"/);
-  assert.match(read("public/_headers"), /wasm-unsafe-eval/);
-  for (const asset of ["sky.wgsl", "gouache.wgsl", "wind.wgsl", "packs/brook/flight/model.glb"]) {
-    assert.ok(existsSync(new URL("./public/assets/" + asset, import.meta.url)), asset);
+}, () => {
+  for (const file of ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"]) {
+    assert.deepEqual(readFileSync(new URL("./public/" + file, import.meta.url)),
+      readFileSync(new URL("../../client/web/" + file, import.meta.url)), file);
   }
+  for (const file of ["assets", "art.js", "play.js", "client.js", "client.wasm.gz", "client_bg.wasm"]) {
+    assert.equal(existsSync(new URL("./public/" + file, import.meta.url)), false, file);
+  }
+  assert.doesNotMatch(read("public/_headers"), /unsafe-eval/);
+  assert.doesNotMatch(read("public/lobby.js"), /navigator\.gpu|WebAssembly|new WebSocket/);
 });
 
 test("deployment requires one exact room and an existing D1 identifier", () => {
@@ -68,7 +68,7 @@ test("migration is pinned to the named database and the ID saved in Vault", asyn
   }
 });
 
-async function locally(t, server = "", allowed = "mill") {
+async function locally(t, server = "", allowed = "mill", beforeSeeds) {
   const mf = new Miniflare({
     cf: false,
     telemetry: { enabled: false },
@@ -82,6 +82,7 @@ async function locally(t, server = "", allowed = "mill") {
           "fixture.mjs": { type: "esm", contents: read("fixture.mjs") },
           "worker.js": { type: "esm", contents: stripTypeScriptTypes(read(config.main)) },
           "rooms.js": { type: "esm", contents: stripTypeScriptTypes(read("rooms.ts")) },
+          "chart.js": { type: "esm", contents: stripTypeScriptTypes(read("chart.ts")) },
         },
       },
       exports: { LocalRoom: config.exports.Room },
@@ -99,6 +100,8 @@ async function locally(t, server = "", allowed = "mill") {
   const db = await mf.getD1Database("TROPHIES");
   await db.prepare(read("migrations/0001_trophies.sql")).run();
   await db.exec(read("migrations/0002_rooms.sql"));
+  if (beforeSeeds) await beforeSeeds(db);
+  await db.prepare(read("migrations/0003_room_seed.sql")).run();
   const room = name => rooms.get(rooms.idFromName(name));
   const join = (name = "mill") => mf.dispatchFetch("http://local/rooms/" + name + "/join",
     { headers: { Upgrade: "websocket" } });
@@ -119,10 +122,10 @@ test("static requests never reach a room and missing files never fall back to HT
 
 function lobby(mf) {
   const origin = "https://local";
-  const send = (method, cookie = "", id = "", name = "Westmill", from = origin) =>
+  const send = (method, cookie = "", id = "", name = "Westmill", from = origin, seed) =>
     mf.dispatchFetch(origin + "/api/rooms" + (id ? "/" + id : ""), {
       method, headers: { Cookie: cookie, Origin: from, "Content-Type": "application/json" },
-      body: method === "POST" ? JSON.stringify({ name }) : undefined,
+      body: method === "POST" ? JSON.stringify({ name, seed }) : undefined,
     });
   const owner = async () => {
     const res = await send("GET");
@@ -132,12 +135,15 @@ function lobby(mf) {
     assert.match(token, /HttpOnly; Secure; SameSite=Lax/);
     return token.split(";")[0];
   };
-  const create = async (cookie, name) => {
-    const res = await send("POST", cookie, "", name);
+  const create = async (cookie, name, seed) => {
+    const res = await send("POST", cookie, "", name, origin, seed);
     assert.equal(res.status, 201);
     const room = await res.json();
     assert.match(room.id, /^[a-f0-9]{32}$/);
-    assert.deepEqual(Object.keys(room).sort(), ["createdAt", "id", "name"]);
+    const keys = ["createdAt", "id", "name"];
+    if (seed !== undefined) keys.push("seed");
+    assert.deepEqual(Object.keys(room).sort(), keys);
+    assert.equal(room.seed, seed);
     return room;
   };
   const list = async cookie => (await (await send("GET", cookie)).json()).rooms;
@@ -193,9 +199,143 @@ function exchange(ws, data) {
   return result.then(([event]) => Buffer.from(event.data));
 }
 
+test("only saved room membership chooses a private exact island seed", async t => {
+  const { mf, room, db } = await locally(t);
+  const { owner, list, create, send } = lobby(mf);
+  const cookie = await owner();
+  const max = "18446744073709551615";
+  for (const bad of [null, 0, 7, 1e20, {}, "", "01", "-1", "1.5", "1e4", " 7", "7 ", "18446744073709551616"]) {
+    assert.equal((await send("POST", cookie, "", "Bay", undefined, bad)).status, 400);
+  }
+  const first = await create(cookie, "West", max);
+  const second = await create(cookie, "East", "0");
+  const ordinary = await create(cookie, "Town");
+  assert.deepEqual(await list(cookie), [ordinary, second, first]);
+  assert.deepEqual(await list(await owner()), []);
+  assert.deepEqual(await db.prepare("SELECT seed, typeof(seed) AS type FROM rooms WHERE id = ?")
+    .bind(first.id).first(), { seed: max, type: "text" });
+  assert.deepEqual(await mf.listDurableObjectIds("LocalRoom"), []);
+  for (const { id, seed } of [ordinary, first, second, { id: "mill" }]) {
+    const res = await mf.dispatchFetch("http://local/rooms/" + id + "/join",
+      { headers: { Upgrade: "websocket", "X-Labyrinth-Seed": "99" } });
+    assert.equal(res.status, 101);
+    res.webSocket.accept();
+    const instance = room(id);
+    assert.equal(await (await instance.fetch("http://local/seed")).json(), seed ?? null);
+    assert.equal((await instance.fetch("http://local/chart")).status, 204);
+    if (!seed) {
+      assert.equal((await instance.fetch("http://local/chart", { method: "PUT", body: Buffer.of(3) })).status, 409);
+    }
+    if (seed === max) {
+      assert.equal((await instance.fetch("http://local/join", { headers: { "X-Labyrinth-Seed": "1" } })).status, 409);
+      await instance.fetch("http://local/large");
+      assert.deepEqual(await exchange(res.webSocket, Buffer.of(3)), Buffer.alloc(32 * 1024 + 32, 89));
+    }
+    res.webSocket.close();
+  }
+});
+
+test("migration preserves existing invitations and leaves the default authority unchanged", async t => {
+  const id = "af".repeat(16);
+  const { db, room, join } = await locally(t, "", "mill", db =>
+    db.prepare("INSERT INTO rooms VALUES (?, ?, ?, ?)").bind(id, Buffer.alloc(32), "Old harbor", 105).run());
+  assert.deepEqual(await db.prepare("SELECT id, name, created_at, seed FROM rooms").first(),
+    { id, name: "Old harbor", created_at: 105, seed: null });
+  const ws = (await join(id)).webSocket;
+  ws.accept();
+  assert.equal(await (await room(id).fetch("http://local/seed")).json(), null);
+  ws.close();
+});
+
+test("a short or oversized chart upload publishes no parts and the next attempt starts clean", async t => {
+  const { mf, room, join } = await locally(t);
+  const { owner, create } = lobby(mf);
+  const { id } = await create(await owner(), "Wood", "0");
+  const peer = (await join(id)).webSocket;
+  peer.accept();
+  const local = room(id);
+  const write = (length, body) => local.fetch("http://local/interrupted?expected=" + length,
+    { method: "PUT", body });
+  assert.equal((await write(64 * 1024 * 1024 + 1, Buffer.of(1))).status, 413);
+  assert.equal((await write(1024 * 1024, Buffer.alloc(512 * 1024 + 1, 67))).status, 400);
+  assert.equal((await local.fetch("http://local/chart")).status, 204);
+  assert.deepEqual(await (await local.fetch("http://local/parts")).json(), { parts: 0, largest: null });
+  const body = Buffer.alloc(512 * 1024, 73);
+  assert.equal((await local.fetch("http://local/chart", {
+    method: "PUT", body, headers: { "Content-Length": String(body.length) },
+  })).status, 204);
+  assert.deepEqual(Buffer.from(await (await local.fetch("http://local/chart")).arrayBuffer()), body);
+  peer.close();
+});
+
+test("immutable chart survives process replacement and eviction independently of the checkpoint", async t => {
+  const { mf, room, join } = await locally(t);
+  const { owner, create, send } = lobby(mf);
+  const cookie = await owner();
+  const { id } = await create(cookie, "Home", "7");
+  const other = await create(cookie, "Harbor", "7");
+  const connect = async key => {
+    const res = await join(key);
+    assert.equal(res.status, 101);
+    res.webSocket.accept();
+    return res.webSocket;
+  };
+  const call = (path, method = "GET", body, writer = 0) =>
+    room(id).fetch("http://local" + path + "?writer=" + writer, {
+      method, body, headers: body ? { "Content-Length": String(body.length) } : {},
+    });
+  const chart = Buffer.alloc(2 * 1024 * 1024 + 31);
+  for (let i = 0; i < chart.length; i++) chart[i] = (i ^ (i >>> 16)) % 251;
+  const save = Buffer.alloc(12);
+  save.writeBigUInt64LE(1n);
+  const first = await connect(id);
+  const neighbor = await connect(other.id);
+  assert.equal((await call("/chart")).status, 204);
+  assert.equal((await call("/checkpoint", "PUT", save)).status, 409);
+  assert.equal((await call("/chart", "PUT", Buffer.alloc(0))).status, 400);
+  assert.equal((await call("/chart", "PUT", chart)).status, 204);
+  assert.deepEqual(await (await call("/parts")).json(), { parts: 5, largest: 512 * 1024 });
+  assert.equal((await call("/chart", "PUT", chart)).status, 204);
+  assert.equal((await call("/chart", "PUT", chart.subarray(1))).status, 409);
+  const different = Buffer.from(chart);
+  different[different.length - 1] ^= 1;
+  assert.equal((await call("/chart", "PUT", different)).status, 409);
+  assert.equal((await call("/checkpoint")).status, 204);
+  assert.equal((await call("/checkpoint", "PUT", save)).status, 204);
+  assert.equal((await room(other.id).fetch("http://local/chart")).status, 204);
+  const verify = async writer => {
+    const read = await call("/chart", "GET", undefined, writer);
+    assert.equal(read.status, 200);
+    assert.equal(read.headers.get("content-length"), String(chart.length));
+    assert.deepEqual(Buffer.from(await read.arrayBuffer()), chart);
+    assert.deepEqual(Buffer.from(await (await call("/checkpoint", "GET", undefined, writer)).arrayBuffer()), save);
+  };
+  await verify(0);
+  first.close();
+  await call("/stop");
+  const second = await connect(id);
+  assert.equal((await call("/chart")).status, 409);
+  assert.equal((await call("/chart", "PUT", chart)).status, 409);
+  await verify(1);
+  const closed = once(second, "close", { signal: AbortSignal.timeout(3000) });
+  second.close();
+  await closed;
+  await mf.unsafeEvictDurableObject(config.name, "LocalRoom", { name: id });
+  const returning = await connect(id);
+  await verify(0);
+  assert.equal((await send("DELETE", await owner(), id)).status, 404);
+  await verify(0);
+  const revoked = once(returning, "close", { signal: AbortSignal.timeout(3000) });
+  assert.equal((await send("DELETE", cookie, id)).status, 204);
+  await revoked;
+  assert.equal((await call("/chart", "PUT", chart)).status, 409);
+  assert.deepEqual(await (await call("/parts")).json(), { parts: 0, largest: null });
+  neighbor.close();
+});
+
 test("public surface, concurrent capacity, binary relay and release", async t => {
   const { mf, room, join } = await locally(t);
-  for (const path of ["/checkpoint", "/claim/0", "/rooms/Bad/join", "/rooms/a/stop"]) {
+  for (const path of ["/checkpoint", "/chart", "/claim/0", "/rooms/Bad/join", "/rooms/a/stop"]) {
     assert.equal((await mf.dispatchFetch("http://local" + path)).status, 404);
   }
   assert.equal((await mf.dispatchFetch("http://local/rooms/mill/join")).status, 426);
@@ -297,32 +437,122 @@ test("private restore, generation and process fences, idempotent D1 claims", asy
 
 const binary = process.env.LABYRINTH_SERVER ||
   (existsSync("target/release/server") ? "target/release/server" : "target/debug/server");
-test("Rust loads and saves through the private store, then accepts a return ticket after restart", {
-  skip: !existsSync(binary) && !process.env.LABYRINTH_SERVER,
-  timeout: 15000,
-}, async t => {
+
+// Mirror net::survey's bounded transfer. Subscribe once before requesting
+// bytes so several consecutive WebSocket frames can arrive in one turn.
+async function receiveChart(ws, offer, seed, uploaded) {
+  assert.equal(offer.length, 48);
+  assert.equal(offer.readUInt32LE(), 2); // Reply::Chart
+  assert.equal(offer.readBigUInt64LE(40), BigInt(seed));
+  const frames = on(ws, "message", { close: ["close"], signal: AbortSignal.timeout(20000) });
+  const receive = async () => {
+    const { value, done } = await frames.next();
+    assert.ok(!done, "room closed during chart transfer");
+    return Buffer.from(value[0].data);
+  };
+  let compressed;
+  try {
+    ws.send(Buffer.of(1)); // Empty guest cache.
+    const size = await receive();
+    assert.equal(size.length, 4);
+    const bytes = size.readUInt32LE();
+    assert.ok(bytes > 0 && bytes <= 65 * 1024 * 1024);
+    compressed = Buffer.alloc(bytes);
+    const chunk = 32 * 1024;
+    let received = 0;
+    for (let offset = 0; offset < bytes; offset += chunk) {
+      const packet = await receive();
+      const length = Math.min(chunk, bytes - offset);
+      assert.equal(packet.length, length + 8);
+      assert.equal(packet.readBigUInt64LE(), BigInt(length));
+      packet.copy(compressed, offset, 8);
+      if (++received % 32 === 0) {
+        const ack = Buffer.alloc(4);
+        ack.writeUInt32LE(received);
+        ws.send(ack);
+      }
+    }
+    assert.ok(received >= 32, "exercise at least one flow-control window");
+  } finally {
+    await frames.return();
+  }
+  const { buffer: chart, engine } = inflateRawSync(compressed, {
+    info: true, maxOutputLength: 64 * 1024 * 1024,
+  });
+  assert.equal(engine.bytesWritten, compressed.length);
+  assert.ok(chart.equals(uploaded), "guest received the exact private upload");
+  assert.equal(chart.readUInt32LE(8), offer.readUInt32LE(36));
+  assert.equal(chart.readBigUInt64LE(12), BigInt(seed));
+  assert.ok(chart.subarray(-32).equals(offer.subarray(4, 36)));
+  // Use the production decoder for the BLAKE3 checks and derive-key XOF.
+  const checked = spawnSync(binary, ["--chart-signature"], {
+    input: chart, env: {}, timeout: 10000, maxBuffer: 4096,
+  });
+  assert.ifError(checked.error);
+  assert.equal(checked.status, 0, "server rejected the chart downloaded by the guest");
+  assert.equal(checked.stdout.length, 88);
+  return { offer, signature: checked.stdout };
+}
+
+async function restartRoom(t, seed) {
   // Model Docker networking with an ephemeral loopback port. Worker RPC,
   // SQLite storage, WebSockets and the server's HTTP client all run unchanged.
   let proc, authority, mill, writer = -1;
-  const reads = [];
+  const reads = [], writes = [], starts = [];
+  const stored = new EventEmitter();
+  let upload, loadedChart, checkpoint, restored;
   const bridge = createServer(async (req, res) => {
     if (req.url === "/start") {
       if (!proc) {
         writer++;
+        // Read the actual private Container environment captured by LocalRoom.
+        const supplied = await (await mill.fetch("http://local/seed")).json();
+        starts.push(supplied);
+        const env = { LABYRINTH_STORE: authority };
+        if (supplied !== null) env.LABYRINTH_SEED = supplied;
         proc = spawn(binary, ["127.0.0.1:0", "7"], {
-          env: { LABYRINTH_STORE: authority }, stdio: ["ignore", "pipe", "inherit"],
+          env, stdio: ["ignore", "pipe", "inherit"],
         });
-        const [address] = await once(proc.stdout, "data", { signal: AbortSignal.timeout(3000) });
-        proc.address = "http://" + address.toString().trim();
+        try {
+          const [address] = await Promise.race([
+            once(proc.stdout, "data", { signal: AbortSignal.timeout(supplied === null ? 3000 : 120000) }),
+            once(proc, "exit").then(() => []),
+          ]);
+          if (!address) throw new Error("Rust exited before announcing its port");
+          proc.address = "http://" + address.toString().trim();
+        } catch (error) {
+          // Mirror a stopped Container so the Worker ends its readiness loop.
+          await mill.fetch("http://local/stop");
+          console.error(error.message);
+          return res.writeHead(503).end();
+        }
       }
       return res.end(proc.address);
     }
-    const response = await mill.fetch("http://local" + req.url + "?writer=" + writer, {
-      method: req.method, body: req.method === "GET" ? undefined : await buffer(req),
-    });
-    if (req.method === "GET") reads.push(response.status);
-    res.writeHead(response.status);
-    res.end(Buffer.from(await response.arrayBuffer()));
+    const body = req.method === "GET" ? undefined : await buffer(req);
+    // A Durable Object stub does not infer Content-Length from a Node Buffer.
+    // Forward Rust's actual entity headers without synthesizing missing ones.
+    const headers = {};
+    for (const key of ["content-length", "content-type"]) {
+      if (req.headers[key] !== undefined) headers[key] = req.headers[key];
+    }
+    const response = await mill.fetch("http://local" + req.url + "?writer=" + writer,
+      { method: req.method, headers, body });
+    const data = Buffer.from(await response.arrayBuffer());
+    if (req.method === "GET") {
+      reads.push([writer, req.url, response.status]);
+      if (response.status === 200 && req.url === "/chart") loadedChart = data;
+      if (response.status === 200 && req.url === "/checkpoint") restored = data;
+    } else if (req.method === "PUT") {
+      writes.push([writer, req.url, response.status]);
+      if (req.url === "/chart") upload = body;
+      if (req.url === "/checkpoint" && response.status === 204) {
+        checkpoint = body;
+        stored.emit("checkpoint");
+      }
+    }
+    res.writeHead(response.status, response.status === 200 ? { "Content-Length": data.length } : {});
+    res.end(data);
   });
   const kill = async () => {
     if (proc && proc.exitCode === null && proc.kill()) await once(proc, "exit");
@@ -337,17 +567,30 @@ test("Rust loads and saves through the private store, then accepts a return tick
   });
   const { mf, join, room } = await locally(t, authority);
   const { owner, create } = lobby(mf);
-  const { id } = await create(await owner(), "Persistence");
+  const { id } = await create(await owner(), "Persistence", seed);
   mill = room(id);
-  let original;
+  let original, cache, saved, progressed;
   for (let round = 0; round < 2; round++) {
     const res = await join(id);
     assert.equal(res.status, 101);
     const ws = res.webSocket;
     ws.accept();
-    const welcome = await exchange(ws, hello(original));
+    let welcome = await exchange(ws, hello(original));
+    if (seed !== undefined) {
+      if (!cache) {
+        assert.deepEqual(writes, [[0, "/chart", 204]], "publish before seating or saving");
+        cache = await receiveChart(ws, welcome, seed, upload);
+      } else {
+        assert.ok(welcome.equals(cache.offer), "same seed, generation and digest after restart");
+        assert.ok(loadedChart.equals(upload), "restored the exact uploaded survey");
+        assert.ok(restored.equals(saved), "restored the guest's last checkpoint");
+        ws.send(Buffer.of(0)); // Already verified. The next reply must be Welcome.
+      }
+      welcome = await exchange(ws, cache.signature);
+    }
     assert.equal(welcome.readUInt32LE(), 0);
     assert.equal(welcome[4], 0);
+    if (seed !== undefined) assert.equal(welcome.readBigUInt64LE(21), BigInt(seed));
     const ticket = welcome.subarray(5, 21);
     assert.ok(ticket.some(Boolean));
     if (round === 0) original = ticket;
@@ -356,11 +599,40 @@ test("Rust loads and saves through the private store, then accepts a return tick
     assert.ok(first > 0n);
     if (round === 0) {
       await wait(2200); // The port readiness deadline must leave the upgraded socket alive.
-      assert.ok(tick(await exchange(ws, input(2))) > first);
+      progressed = tick(await exchange(ws, input(2)));
+      assert.ok(progressed > first);
+      if (seed !== undefined) {
+        const committed = once(stored, "checkpoint", { signal: AbortSignal.timeout(5000) });
+        ws.close();
+        await committed;
+        saved = checkpoint;
+      }
+    } else if (seed !== undefined) {
+      assert.ok(first > progressed, "the returning guest resumes the saved simulation");
     }
     await kill();
-    ws.close();
+    if (seed === undefined || round !== 0) ws.close();
     await mill.fetch("http://local/stop");
   }
-  assert.deepEqual(reads, [204, 200]);
+  assert.deepEqual(starts, [seed ?? null, seed ?? null]);
+  assert.deepEqual(reads.filter(([, path]) => path === "/checkpoint"),
+    seed === undefined ? [[0, "/checkpoint", 204], [1, "/checkpoint", 200]] :
+      [[0, "/checkpoint", 204], [0, "/checkpoint", 204], [1, "/checkpoint", 200]]);
+  assert.deepEqual(reads.filter(([, path]) => path === "/chart"),
+    seed === undefined ? [] : [[0, "/chart", 204], [1, "/chart", 200]]);
+  assert.deepEqual(writes.filter(([, path]) => path === "/chart"),
+    seed === undefined ? [] : [[0, "/chart", 204]]);
+}
+
+test("Rust loads and saves through the private store, then accepts a return ticket after restart", {
+  skip: !existsSync(binary) && !process.env.LABYRINTH_SERVER,
+  timeout: 15000,
+}, t => restartRoom(t));
+
+test("Rust loads a seeded room, transfers its chart and restores the guest after restart", {
+  skip: process.env.LABYRINTH_TEST_SEEDED !== "1",
+  timeout: 160000,
+}, t => {
+  assert.ok(existsSync(binary), "set LABYRINTH_SERVER to the release server");
+  return restartRoom(t, "18446744073709551615");
 });

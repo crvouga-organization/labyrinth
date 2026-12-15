@@ -57,12 +57,22 @@ impl Room {
         if h.version != VERSION {
             return Reply::Denied("incompatible protocol".into());
         }
+        if h.survey != wire::worlds::signature() {
+            return Reply::Denied("world content differs, update Labyrinth before joining".into());
+        }
         let found = if h.token != 0 {
             self.accounts.iter().position(|a| a.token == h.token)
         } else {
-            self.accounts.iter().enumerate().position(|(i, a)| {
-                a.token == 0
-                    || (!self.game.view().players[i].online && now().saturating_sub(a.left) > 300)
+            // An empty berth always wins. A long voyage can outlast a
+            // teammate's reconnection window, including after they die.
+            // Keep their identity through delivery or party loss.
+            let v = self.game.view();
+            self.accounts.iter().position(|a| a.token == 0).or_else(|| {
+                self.accounts.iter().enumerate().position(|(i, a)| {
+                    (v.won || v.wipe || !self.game.participated(i))
+                        && !v.players[i].online
+                        && now().saturating_sub(a.left) > 300
+                })
             })
         };
         let Some(i) = found else {
@@ -85,6 +95,7 @@ impl Room {
             token: self.accounts[i].token,
             map: self.game.map().clone(),
             view: self.game.view().clone(),
+            hold: self.game.view().hold,
         }
     }
     fn leave(&mut self, i: usize) {
@@ -96,11 +107,13 @@ enum Event {
     Join(Hello, SyncSender<Reply>),
     Step(usize, Input, SyncSender<Update>),
     Leave(usize),
+    Shutdown,
 }
 fn session(s: TcpStream, tx: SyncSender<Event>) -> Result<()> {
     let mut socket = Socket::accept(s)?;
     let (send, recv) = mpsc::sync_channel(1);
-    tx.send(Event::Join(socket.recv()?, send))?;
+    let hello = socket.room_greeting()?;
+    tx.send(Event::Join(hello, send))?;
     let reply = recv.recv()?;
     let Reply::Welcome { slot, .. } = reply else {
         socket.send(&reply)?;
@@ -121,6 +134,17 @@ fn session(s: TcpStream, tx: SyncSender<Event>) -> Result<()> {
 }
 pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> Result<()> {
     let (tx, rx) = mpsc::sync_channel(32);
+    // The installed game owns a private loopback room. EOF also fires if
+    // the launcher crashes. Hosted rooms have a different lifecycle.
+    if matches!(room.storage, Storage::Local { .. })
+        && std::env::var_os("LAB_DESKTOP_PIPE").is_some()
+    {
+        let owner = tx.clone();
+        thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            let _ = owner.send(Event::Shutdown);
+        });
+    }
     thread::spawn(move || {
         for s in listener.incoming().flatten() {
             let t = tx.clone();
@@ -131,6 +155,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
     });
     let mut next = Instant::now();
     let mut delivered_run = [None; MAX];
+    let mut delivered_hold = [None; MAX];
     let mut samples = Vec::new();
     let interval = Duration::from_secs_f64(1. / HZ as f64);
     loop {
@@ -140,10 +165,19 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
         let mut dirty = false;
         while let Ok(e) = rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
             match e {
+                Event::Shutdown => {
+                    for i in 0..MAX {
+                        if room.game.view().players[i].online {
+                            room.leave(i);
+                        }
+                    }
+                    return room.save();
+                }
                 Event::Join(h, out) => {
                     let reply = room.join(h);
                     if let Reply::Welcome { slot, ref view, .. } = reply {
                         delivered_run[slot as usize] = Some(view.run);
+                        delivered_hold[slot as usize] = Some(view.hold);
                         // A hosted ticket must be recoverable before it is issued.
                         if matches!(room.storage, Storage::Private(_)) {
                             room.save()?;
@@ -191,11 +225,16 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             let run = room.game.view().run;
             let _ = out.send(Update {
                 birds: room.game.birds(),
+                sheep: room.game.sheep(),
+                fodder_grams: room.game.fodder_grams(),
+                banked: (delivered_hold[i] != Some(room.game.view().hold))
+                    .then_some(room.game.view().hold),
                 residents: room.game.residents(),
                 view: room.game.view().clone(),
                 map: (delivered_run[i] != Some(run)).then(|| room.game.map().clone()),
             });
             delivered_run[i] = Some(run);
+            delivered_hold[i] = Some(room.game.view().hold);
         }
         if let Some(path) = metrics
             && active

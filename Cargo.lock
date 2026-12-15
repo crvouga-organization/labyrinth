@@ -1569,6 +1569,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cartography"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "blake3",
+ "lab-paint",
+ "serde",
+ "wire",
+]
+
+[[package]]
 name = "cc"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1625,12 +1636,11 @@ dependencies = [
  "bevy",
  "bincode",
  "cpal",
- "getrandom 0.3.4",
+ "lab-paint",
  "net",
  "scenario",
  "serde",
  "serde_json",
- "wasm-bindgen",
  "wire",
 ]
 
@@ -2786,6 +2796,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lab-paint"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "blake3",
+ "glam",
+ "serde",
+ "wire",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3092,6 +3113,7 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "blake3",
+ "flate2",
  "rustls",
  "serde",
  "tungstenite",
@@ -3578,6 +3600,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 name = "physics"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "rapier3d",
  "serde",
  "wire",
@@ -4207,8 +4230,10 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "bincode",
+ "cartography",
  "getrandom 0.3.4",
  "net",
+ "scenario",
  "serde",
  "sim",
  "wire",
@@ -4979,7 +5004,6 @@ dependencies = [
  "cfg_aliases",
  "document-features",
  "hashbrown 0.15.5",
- "js-sys",
  "log",
  "naga",
  "portable-atomic",
@@ -4987,9 +5011,6 @@ dependencies = [
  "raw-window-handle",
  "smallvec",
  "static_assertions",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
  "wgpu-core",
  "wgpu-hal",
  "wgpu-types",

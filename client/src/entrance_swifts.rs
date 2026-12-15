@@ -12,7 +12,7 @@ pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut kiln = Dice(stream(m.seed, 417));
     let u = X * m.bend.signum();
-    let sun = v(0., 3.43, 16.43) - u * 0.09;
+    let sun = v(0., wire::works_bed(m.seed) + 3.43, 16.43) - u * 0.09;
     medallion(&mut b, &mut kiln, sun, u);
     wind(&mut b, sun, u);
 

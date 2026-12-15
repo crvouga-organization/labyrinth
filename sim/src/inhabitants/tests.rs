@@ -74,11 +74,25 @@ fn simultaneous_pickups_grant_one_apple_and_replayed_inputs_cannot_retake_it() {
 }
 
 #[test]
-fn the_seal_is_optional_and_never_counts_as_an_escape() {
+fn two_simultaneous_takers_get_one_grip_and_no_reward() {
     let mut game = Expedition::new(7);
     let prize = game.map.prize;
-    compete(&mut game, prize);
-    assert!(game.view.seal && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy));
+    // Simultaneous use can start one lid but cannot grant a grip
+    // through it. Replay the press mid-swing and lift once fully open.
+    let opening = compete(&mut game, prize);
+    assert!(!game.view.found && !game.view.crossing.open());
+    game.step(opening);
+    assert_eq!(game.view.cargo.grip, harbor::Grip::Free);
+    wait(&mut game, u32::from(voyage::OPEN));
+    let mut take = opening;
+    for cmd in take.iter_mut().flatten() {
+        cmd.seq += 1;
+    }
+    game.step(take);
+    assert!(
+        game.view.found && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy)
+    );
+    assert_eq!(game.view.cargo.grip, harbor::Grip::Player(0));
     game.join(2);
     act(&mut game, 1, Action::Use);
     assert!(!game.view.players[2].trophy);
@@ -146,7 +160,7 @@ fn only_a_dead_party_wipes_and_a_returning_survivor_can_rest_until_dawn() {
     for pl in &game.view.players[..2] {
         assert!(pl.life == Life::Awake && pl.body.alive);
     }
-    assert!(game.view.players[0].body.pos.dist(wire::START) < 0.2);
+    assert!(game.view.players[0].body.pos.dist(game.map.refuge) < 0.2);
 }
 
 #[test]
@@ -169,7 +183,7 @@ fn a_feeding_grazer_can_prop_the_gate_until_it_walks_away() {
         wait(&mut game, 3 * HZ);
         assert_eq!(game.view.load, 0.);
         assert!((game.view.gate * 3.5 - clearance).abs() < 0.01);
-        assert!((game.view.goat.y - height(GATE)).abs() < 0.01);
+        assert!((game.view.goat.y - height(game.map.seed, GATE)).abs() < 0.01);
         let mut restored = Expedition::restore(&game.checkpoint()).unwrap();
         wait(&mut restored, HZ);
         assert!(restored.view.goat.alive && restored.view.feeding);
@@ -204,13 +218,12 @@ fn a_hunter_can_finish_crossing_as_the_gate_descends() {
 }
 
 #[test]
-fn only_the_top_stop_accepts_the_latch_and_holds_without_load() {
+fn unloaded_gate_coasts_while_a_seated_pawl_holds_without_load() {
     let mut game = Expedition::new(7);
     let (plate, latch) = (game.map.plate, game.map.latch);
     player(&mut game, 0, latch);
     player(&mut game, 1, plate);
-    wait(&mut game, HZ / 2);
-    act(&mut game, 0, Action::Use);
+    wait(&mut game, HZ / 2 + 1);
     let partial = game.view.gate;
     assert!(!game.view.latched && (0.1..0.5).contains(&partial));
 
@@ -238,4 +251,49 @@ fn only_the_top_stop_accepts_the_latch_and_holds_without_load() {
     wait(&mut latched, 3 * HZ);
     assert_eq!(latched.view.load, 0.);
     assert!(latched.view.latched && latched.view.gate == 1.);
+}
+
+#[test]
+fn far_lever_recovers_a_closed_gate_one_physical_stroke_at_a_time() {
+    let mut game = Expedition::new(13);
+    let q = game.map.latch;
+    player(&mut game, 0, q);
+    // Both branches begin with the expedition's apple in hand. A loose
+    // apple can bring the grazer across the plate during a lever stroke.
+    game.view.apple = None;
+    game.view.players[0].slots[0] = true;
+    wait(&mut game, HZ);
+    assert_eq!(game.view.gate, 0.);
+    let mut untouched = Expedition::restore(&game.checkpoint()).unwrap();
+    act(&mut game, 0, Action::Use);
+    let onset = game.view.gate;
+    assert!(game.view.latched && (0.0..0.04).contains(&onset));
+    wait(&mut game, 2 * HZ);
+    let held = game.view.gate;
+    assert!((0.04..0.32).contains(&held));
+    let mut resumed = Expedition::restore(&game.checkpoint()).unwrap();
+    for world in [&mut game, &mut resumed] {
+        for _ in 0..14 {
+            let old = world.view.gate;
+            act(world, 0, Action::Use);
+            if old == 1. {
+                break;
+            }
+            wait(world, HZ);
+            assert!(
+                world.view.gate > old,
+                "{old} -> {} limit {} pos {:?}",
+                world.view.gate,
+                world.view.latched,
+                world.view.players[0]
+            );
+            assert_eq!(world.view.load, 0.);
+        }
+        assert_eq!(world.view.gate, 1.);
+        wait(world, HZ);
+        assert_eq!(world.view.gate, 1.);
+    }
+    assert_eq!(game.hash(), resumed.hash());
+    wait(&mut untouched, game.view.tick as u32 - HZ);
+    assert_eq!(untouched.view.gate, 0.);
 }

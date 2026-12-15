@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 pub mod flock;
+pub mod stock;
 pub mod village;
 use std::collections::BTreeMap;
 use wire::*;
@@ -221,7 +222,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         blocks.push(Block {
             center: p((x0 + x1) * 0.5, (z0 + z1) * 0.5),
             half: p((x1 - x0) * 0.5, (z1 - z0) * 0.5),
-            top,
+            top: wire::works_bed(seed) + top,
         })
     };
     for (z0, z1, l, h, top) in [
@@ -237,41 +238,26 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         rect(-14., l, z0, z1, top);
         rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
     }
-    // The sluice now leads on to the northern galleries.
-    rect(-14., -2.5, 54., 56., 4.1);
-    rect(2.5, 14., 54., 56., 4.1);
-    // Horizontal footprints of the visible masses in the outer wall.
-    // The flanks, alleys between slabs and the rear face remain accessible.
-    for dir in [-1., 1.] {
-        for (x, end, z, back) in [
-            (14., 103., 7.86, 17.86),
-            (14., 18., 28., 43.),
-            (18., 37., 22., 37.),
-            (37., 64., 26., 41.),
-            (64., 126., 21., 36.),
-            (14., 29., 52., 67.),
-            (29., 63., 48., 63.),
-            (63., 81., 53., 68.),
-            (81., 150., 42., 57.),
-        ] {
-            let (l, r) = if dir < 0. { (-end, -x) } else { (x, end) };
-            rect(l, r, z, back, 42.);
-        }
+    // The end of this district is a closed cistern, approached through the sluice.
+    rect(-14., 14., 54., 56., 8.2);
+    blocks.extend(port::buildings(seed));
+    blocks.extend(wire::flagship::fittings(seed));
+    let farm = wire::husbandry::site(seed);
+    let roof = wire::stock::eave(seed, farm.shelter, farm.outward);
+    for center in wire::stock::posts(farm.shelter, farm.outward) {
+        let r = wire::stock::POST_RADIUS;
+        blocks.push(Block {
+            center,
+            half: p(r, r),
+            top: roof,
+        });
     }
-    rect(-1.44, -1.29, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
-    rect(1.29, 1.44, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
-    rect(5.55, 9.25, -76.55 - COUNTRY, -73.45 - COUNTRY, 10.9);
-    blocks.extend(terrain::homes());
-    blocks.push(MILL_RACE);
+    let center = wire::stock::manger(farm.shelter, farm.outward);
+    let radius = wire::stock::MANGER_RADIUS;
     blocks.push(Block {
-        center: terrain::WELL,
-        half: p(0.94, 0.94),
-        top: 4.95,
-    });
-    blocks.push(Block {
-        center: terrain::MARKET,
-        half: p(1.2, 1.5),
-        top: 4.55,
+        center,
+        half: p(radius, radius),
+        top: wire::region::height(seed, center.x, center.z) + wire::stock::MANGER_HEIGHT,
     });
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {
@@ -285,7 +271,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         food: p(-s * 1.75, 29.),
         pen: p(s * (w - 1.9), z + 1.),
         den: p(-s * (w - 1.), 37.),
-        refuge: START,
+        refuge: inlet::site(seed).landing,
         latch: p(1.42, 41.1),
         prize: p(0., 47.),
         half_plate: r.scale.half_m,

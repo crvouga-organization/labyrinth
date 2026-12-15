@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Labyrinth · Survey pages</title>
+<style>
+  body{margin:0 4vw 3em;background:#152928;color:#faedd4;font:16px/1.45 system-ui}
+  header{position:sticky;top:0;background:#152928;padding:1.3em 0 .6em}
+  h1{display:inline;margin-right:1.8em;font:32px Georgia,serif}
+  select{background:#29413b;border:1px solid #67877a;border-radius:5px;color:inherit;padding:.5em}
+  p{color:#bdd3bd;margin:.7em 0}
+  article{display:flex;gap:1.5vw;flex-wrap:wrap;margin-bottom:2em}
+  figure{flex:1 1 320px;max-width:720px;margin:0}
+  figcaption{padding:.4em 0;color:#fbd593}
+  canvas{width:100%;image-rendering:pixelated;background:#0d2023}
+</style>
+<header>
+  <h1>The Tideglass · Meadow</h1>
+  <select id="layer" aria-label="Survey layer">
+    <option>Ground colour</option><option>Canopy cover</option>
+    <option>Paths and wear</option><option>Roots and gravel</option>
+  </select>
+  <p>Every world · north up · 2 metres per pixel. Deep water has no ground block.
+  The counts include accepted tufts and gravel before distance culling.</p>
+</header>
+<main></main>
+<script>
+const banks = /*BANKS*/[];
+const views = [];
+for (const b of banks) {
+  b.data = new DataView(Uint8Array.from(atob(b.bytes), ch=>ch.charCodeAt(0)).buffer);
+  b.bytes = null;
+}
+function draw({bank:b, seed, canvas, caption}, layer) {
+  const {data:D,w,h,worlds,blocks,stride,s}=b, ctx=canvas.getContext("2d");
+  const {slot,palette}=worlds[seed];
+  const im=ctx.createImageData(w*s,h*s), pixels=im.data;
+  const tint=stride*(s+1)**2, length=tint+2*s*s;
+  let count=0;
+  for(let j=0;j<h;j++) for(let i=0;i<w;i++){
+    const id=D.getUint16(2*((slot*h+j)*w+i),true);
+    if(!id) continue;
+    const base=blocks+(id-1)*length;
+    for(let y=0;y<s;y++) for(let x=0;x<s;x++){
+      const vtx=base+stride*(x+y*(s+1)), out=4*((h*s-1-j*s-y)*w*s+i*s+x);
+      const pos=palette===null ? vtx : palette+4*D.getUint16(vtx,true);
+      let mask=D.getUint16(base+tint+2*(x+y*s),true)&511, n=0;
+      while(mask){n++;mask&=mask-1;}
+      count+=n;
+      if(!layer) {
+        for(let c=0;c<3;c++) pixels[out+c]=D.getUint8(pos+c);
+      } else {
+        const v=D.getUint8(pos+3);
+        const value=layer===1?(v>>4)/15:layer===2?(v&15)/15:n/9;
+        pixels[out]=25+226*value; pixels[out+1]=62+151*value; pixels[out+2]=60+42*value;
+      }
+      pixels[out+3]=255;
+    }
+  }
+  ctx.putImageData(im,0,0);
+  caption.textContent="World "+seed+" · "+b.label+" · "+b.key+" · "+count.toLocaleString("en-US");
+}
+for(const seed of new Set(banks.flatMap(b=>Object.keys(b.worlds)))){
+  const row=document.createElement("article");
+  for(const bank of banks){
+    const figure=document.createElement("figure"), caption=document.createElement("figcaption");
+    if(!Object.hasOwn(bank.worlds,seed)){
+      caption.textContent="World "+seed+" absent from "+bank.label;
+      figure.append(caption); row.append(figure);
+      continue;
+    }
+    const canvas=document.createElement("canvas");
+    canvas.width=bank.w*bank.s; canvas.height=bank.h*bank.s;
+    figure.append(caption,canvas); row.append(figure);
+    views.push({bank,seed,canvas,caption});
+  }
+  document.querySelector("main").append(row);
+}
+const layer = document.getElementById("layer");
+function redraw(){ for(const view of views) draw(view,layer.selectedIndex); }
+layer.addEventListener("change",redraw); redraw();
+</script>

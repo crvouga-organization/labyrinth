@@ -1,22 +1,42 @@
 # Labyrinth · The Saffron Mill
 
-**Find a way out.**
+**Sail to the island. Find the Tideglass. Bring it home.**
 
-You wake up in the Haven. Generations have farmed this valley, worked its
-mill and raised families beneath the walls. Each morning the gates open on
-an ancient labyrinth. Each evening they close. No one knows a way out.
+One to four treasure hunters arrive aboard their home ship. Find the empty
+cradle beside the crew’s old trophies. Take the smaller boat ashore and
+look for supplies in the port or from a trader. Beyond the last gardens, the freight
+track crosses open country toward a labyrinth in the hills. Its outer gate
+closes at night. Listen for the bell and look for the lighthouse on the way
+home.
 
-This checkout is a local development study for one to four players.
-The native and WebGPU Bevy clients share a 30 Hz Rapier authority.
-The public build follows main and can differ from this checkout.
+The desktop game uses Bevy and a shared 30 Hz Rapier authority. This
+checkout is a development study of the first district. The public build
+follows `main` and may be different. Browser gameplay is paused.
 
-Open [Labyrinth](https://labyrinth.chrisvouga.dev/) in a desktop browser with
-WebGPU. Choose **Create room** or open a friend's private invitation and
-select **Join room**. Click to play. Press Escape for **Copy invite** and
-**Save & leave**. Each room autosaves and seats up to four. Play, invite or
-delete from **Saved rooms** in the same browser. Clearing the site's cookies
-removes your management access. For local play use the native launcher below.
-Feature branches merge into `main`, which [deploys the game](docs/deployment.md).
+The [hosted lobby](https://labyrinth.chrisvouga.dev/) manages saved
+rooms and invitations. Use the standalone launcher to play. Each room
+autosaves and seats up to four. Keep your invitation private and use the
+same browser for room management. Clearing cookies removes management
+access. See [online play](net/README.md) and [desktop delivery](docs/deployment.md)
+for the installed channel and compatibility checks. Local play from a
+checkout needs no account or installed game.
+
+## Choose an island
+
+In the desktop launcher, choose **World by seed**, type a number from
+`0` through `18446744073709551615` and choose **Create world**.
+The game surveys that seed on your machine. Enter it again to pick up
+where you left off. **Continue solo** keeps its own save.
+
+For multiplayer, enter an optional **Island seed** while creating a room.
+Send the room invitation to friends. Everyone uses the host's chart and
+progress. Starting a second room from the same number makes a separate save.
+The seed alone cannot be used to join a private game.
+
+This version prepares two islands per custom voyage, the chosen number
+and its successor, wrapping the largest number to zero. Sailing on cycles
+between the two. The default expeditions still have 38 bundled islands.
+See [how worlds are generated and saved](docs/content.md).
 
 ## Play the selected checkout
 
@@ -32,21 +52,32 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | Control | Use |
 |---|---|
 | Mouse, WASD | Look and walk |
-| E | Pick up, grip, release, rescue, secure a latch or take the sun seal |
-| 1 to 4, Q | Choose a slot and set down its contents |
+| E | Use the boat, trade, open the chest, pick up, work a mechanism, rescue, pass or stow |
+| 1 to 4, Q | Choose a slot or set down what you carry |
 | F | Call out within earshot of workers or animals |
 | R | Recover a lost barrel near its original spot |
-| Z | Sleep at the last cottage |
+| Z | Sleep at the landward end of the pier |
 | N | Begin another expedition after a win or wipe |
 | F12, Escape | Save a first-person screenshot, leave |
 
-Explore at your own pace. Learn the landmarks, notice what the residents
-do and listen for the gates. You can come back another day. Opening a
-mechanism or finding a keepsake does not end the expedition.
+Explore the outer works. Follow the machinery to learn what moves together.
+Solving the first lock opens a district and a shorter way through it. Both
+stay open in the saved expedition. The inner sluice guards one Tideglass.
+Lifting it takes both hands. Look at a nearby friend to pass it, or put
+it down to free your hands. A dropped treasure stays in the world and
+someone nearby may take an interest. Hold the way open or work the latch
+from beyond the gate. Take the landing boat back, then secure the treasure
+in the home ship’s cradle to finish. Everyone who took part earns the trophy, including fallen crew.
 
 ### Iterating
 
-- `python3 tools/play.py 42` uses a different save and layout. The OS picks
+The [bundled list](wire/generators/worlds/recipe.json) includes 0 through 33
+and four larger IDs. It remains available for older saves and quick iteration.
+
+- `python3 tools/play.py --world 15772978588354686205` surveys a custom seed
+  and keeps the chart, ticket and checkpoint under `.local/islands/SEED/`.
+
+- `python3 tools/play.py 32` uses a different save and layout. The OS picks
   the port. A lease prevents two hosts writing the same checkout's save.
 - The launcher keeps the last working client while rebuilding Rust. A successful
   build restarts the room and reuses the return ticket. Compatible saves restore
@@ -59,11 +90,11 @@ mechanism or finding a keepsake does not end the expedition.
   or deleting a pack rebuilds the generated index. Imported models and
   art made in Rust rebuild and restart. Re-bake changed artwork first.
 
-Version 7 reads the earlier save formats and rebuilds collision for the
-enclosing maze and its six moving gates. It preserves earlier trophies as
-history and carries forward the grain from version 6. Completing
-the old seal challenge never awards an escape in the new world. Old input
-traces must be regenerated.
+Protocol 12 carries twelve residents independently of the four player
+seats. Earlier saves retain the party, trophies and standing grain.
+Past seal wins remain history and cannot produce a second delivery.
+Keep the original save when testing an upgrade. Record new input traces
+after an authority or content change.
 
 - `cargo xtask play 7` runs once without the development watcher.
   `cargo xtask four 7` launches four independent windows sharing that room.
@@ -77,10 +108,11 @@ traces must be regenerated.
 
 ## Verify
 
-`python3 tools/verify.py` exercises the headless path. Add `--sweep` for all
-layouts. For native review on Linux, use `python3 tools/studio.py market 7`,
+`python3 tools/verify.py` exercises the headless path. Use `--release --sweep`
+to play every installed island, check both directions of its shortcut
+after reload, try the crew solution and run the four-client probe. For native review on Linux, use `python3 tools/studio.py market 7`,
 `python3 tools/studio.py film 7 day` and `python3 tools/studio.py sheet`.
-For a two-client trip via the oak with a night return run
+For a two-client trip with a night return run
 `python3 tools/studio.py film 7 home`. Use `watch` and `interrupt` in place
 of `home` to stand by the market or call once. These walks send synthetic
 controls. There are no tour events in the simulation. For identical poses run
@@ -93,8 +125,8 @@ See [the next three worktree briefs](docs/tasks.md).
 
 Run `python3 tools/content.py check` to verify [compiled releases](docs/content.md).
 The [catchment generator](wire/generators/basin/README.md) makes shared
-terrain and soil data for all 32 compiled layouts. Walk toward the oak in the
-low part of the crossing and listen as footfalls change with the ground.
+terrain and soil data from the uninhabited island and local earthworks.
+Walk from a dry track to a pond margin and listen as footfalls change.
 Run `cargo test --locked --workspace --exclude client --exclude houses` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`
 for one pack, `cargo xtask packs` for all definitions, and
@@ -103,10 +135,12 @@ for one pack, `cargo xtask packs` for all definitions, and
 `cargo xtask sim 7 fruit` records ordered inputs and full checkpoint digests
 under .local/7.json. `cargo xtask replay 7` replays them through a mid-walk
 restore and stops at the first mismatch. Omit fruit for the solo barrel route.
-Run `cargo test --locked -p sim --test escape -- --ignored --nocapture` to
-walk all 32 compiled labyrinths through physical exits. Run
+Run `cargo test --locked --release -p sim --test voyage -- --ignored --nocapture`
+to carry the treasure through every compiled layout and back aboard.
+Run `cargo test --locked --release -p domain settlement_sweep -- --ignored --nocapture`
+to watch the residents through five minutes per page. Run
 `cargo test --locked -p sim layout_sweep -- --ignored --nocapture`
-to certify one case from each of the 144 puzzle layout classes. To drive a real server with
+to exercise the physical round trip on every installed island. To drive a real server with
 four synthetic socket clients, run `cargo build --locked -p server` then
 `cargo run --locked -p server --example probe`.
 

@@ -10,6 +10,18 @@ DB = {"name": infra.DB, "uuid": UUID}
 
 
 class Identity(unittest.TestCase):
+    def test_only_the_labyrinth_apple_identity_is_forwarded(self):
+        apple = {key: "fixture" for key in infra.github_env.APPLE}
+        operator = {"CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_API_TOKEN": "token",
+                    "APPLE_NOTARY_KEY_ID": "unrelated"}
+        project = {**IDENTITY, **apple, "unrelated": "private"}
+        with patch.object(infra, "vault", return_value=operator), \
+                patch.object(infra, "resources", return_value=(project, False)), \
+                patch.object(infra.sys, "argv", ["infra.py", "apply", "--sync"]), \
+                patch.object(infra.github_env, "reconcile", return_value=False) as reconcile:
+            infra.main()
+            reconcile.assert_called_once_with({**operator, **IDENTITY, **apple}, apply=True, sync=True)
+
     def test_existing_room_is_never_replaced(self):
         with patch.object(infra, "vault", return_value=IDENTITY) as store, \
                 patch.object(infra, "cloud", return_value=DB) as request:

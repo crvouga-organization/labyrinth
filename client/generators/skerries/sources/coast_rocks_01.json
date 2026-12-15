@@ -1,0 +1,26 @@
+{
+  "source": "https://polyhaven.com/a/coast_rocks_01",
+  "license": "CC0-1.0",
+  "files": {
+    "coast_rocks_01_1k.gltf": [
+      "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_01/coast_rocks_01_1k.gltf",
+      "9d45b232fe8bfc8f9d84aaa900ba28f150764e4b40accf7d50fbb45a3de54c51"
+    ],
+    "coast_rocks_01.bin": [
+      "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/coast_rocks_01/coast_rocks_01.bin",
+      "3d1c33b18fdcf0efebab46526e94d17efccbc3c9a06dc14b89b04b93109fa3d2"
+    ],
+    "textures/coast_rocks_01_nor_gl_1k.jpg": [
+      "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coast_rocks_01/coast_rocks_01_nor_gl_1k.jpg",
+      "848292bb5fd720fefd37fa94326071bc81e2290bbf409bb019efb6fb30399809"
+    ],
+    "textures/coast_rocks_01_arm_1k.jpg": [
+      "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coast_rocks_01/coast_rocks_01_arm_1k.jpg",
+      "13fddfb9051fa36720b5c35f4f52a49826b1e3a4063f66e440a7033dd90c30cc"
+    ],
+    "textures/coast_rocks_01_diff_1k.jpg": [
+      "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/coast_rocks_01/coast_rocks_01_diff_1k.jpg",
+      "a6814ce9c023fc7c90eb38c2afe658a3076b94ed44d136c2dbd3605d18fade7b"
+    ]
+  }
+}

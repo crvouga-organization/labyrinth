@@ -1,8 +1,8 @@
 {
-  "bytes": 1143912,
+  "bytes": 1102991,
   "domain": "houses",
-  "format": "MILLh001",
-  "inputs": "3a571aff503a6d96ee8f147df2ea67d02dac46c8d3458560ffccf404a5372ffa",
-  "sha256": "c50fd92facbb7719f7d555c65ba4df48006463e9421bf1bda9877d6f5e1a7757",
-  "version": 1
+  "format": "MILLh002",
+  "inputs": "ad924eb4bff570cadecbbb98bcbdea780dc8619d49f5555b150419ca2d6f37c8",
+  "sha256": "061f3d93ab716c0f4eb91d21264ae9c6a80993261e9afbdca8463f8f855e0e3a",
+  "version": 2
 }

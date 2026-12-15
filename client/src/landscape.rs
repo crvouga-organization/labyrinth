@@ -1,90 +1,42 @@
 use super::*;
 use std::f32::consts::TAU;
+
+mod court;
+pub(super) mod soil;
+
+#[cfg(test)]
+mod tests;
+
 pub fn terrain(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    let mut d = Dice(stream(m.seed, 701));
-    // Broad strokes vary in both hue and value. Path edges feather into the orchard.
-    let ground = |x: f32, z: f32| v(x, height(z), z);
-    let distance = |x: f32, z: f32| {
-        let mut dist = x.abs();
-        if z < 8. {
-            dist = (x - 0.32 * (z * 0.8).sin()).abs()
-        }
-        if z > 10. && z < 26. {
-            dist = 0.
-        }
-        if z > 26. && z < 39. {
-            dist = dist.min((x - m.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
-        }
-        dist
-    };
-    for j in 16..112 {
-        for i in -28..28 {
-            let corner = |i: i32, j: i32| {
-                let x = i as f32 * 0.5;
-                let z = j as f32 * 0.5;
-                let a = (x * 6.13 + z * 3.28).sin();
-                let h = (x * 1.25 + z * 0.87).sin() * 0.45
-                    + (x * 0.52 - z * 1.5).cos() * 0.36
-                    + a * 0.19;
-                let l = distance(x, z) + h * 0.38;
-                let c = if z >= 8. && z < 26. {
-                    0xad9a7f
-                } else if l < 1.14 {
-                    0xd39c64
-                } else if l < 1.6 {
-                    0xb6a152
-                } else if l < 2.2 {
-                    0x99a346
-                } else {
-                    0x739248
-                };
-                (ground(x + a * 0.12, z), tint(c, 1. + h * 0.13))
-            };
-            let ((a, r), (e, s), (f, t), (g, u)) = (
-                corner(i, j),
-                corner(i + 1, j),
-                corner(i + 1, j + 1),
-                corner(i, j + 1),
-            );
-            b.face(&[a, e, f, g], &[r, s, t, u], Y);
-        }
-    }
-    let open = |x: f32, z: f32| {
-        let pt = p(x, z);
-        let d = pt - m.plate;
-        !wire::MILL_RACE.contains(pt, 0.32)
-            && !m.blocks.iter().any(|a| a.contains(pt, 0.16))
-            && d.x.abs().max(d.z.abs()) > m.half_plate + 0.14
-            && pt.dist(m.food) > 0.5
-    };
-    for _ in 0..3600 {
+    court::floor(&mut b, m);
+    let ground = |x: f32, z: f32| v(x, height(m.seed, z), z);
+    let scatter = stream(m.seed, 701);
+    for i in 0..3600 {
+        let mut d = Dice(stream(scatter, i));
         let x = d.between(-9., 9.);
-        let z = d.between(8., 54.);
-        if !open(x, z) {
+        let z = d.between(wire::terrain::NORTH, 54.);
+        let q = ground(x, z);
+        let at = p(x, z);
+        let chip = court::distance(m, at) < 1.42 || z < court::LANDING;
+        // A grass fan reaches 22 cm at the root, 61 cm farther into
+        // its lean, plus 9 cm at full gust. Chips stay within 20 cm.
+        if !court::clear(m, at, if chip { 0.20 } else { 0.92 }) {
             continue;
         }
-        let q = ground(x, z);
-        let edge = distance(x, z);
-        if edge < 1.42 || z > 8. && z < 26. {
+        let bed = court::ground(m, at);
+        if chip {
             let s = d.between(0.02, 0.20);
             let c = d.pick(&[0xe1b37b, 0x997052, 0xbf8b5a, 0xb99176, 0xecbc84]);
-            let u = X * s;
-            let w = (ground(x, z + s * 0.48) - q) * d.between(0.55, 1.);
-            let a = q + Y * 0.008;
-            b.face(
-                &[
-                    a - u,
-                    a + w - u * 0.38,
-                    a + w * 0.65 + u * 0.74,
-                    a + u,
-                    a - w * 0.6,
-                ],
-                &[c],
-                Y,
-            );
-        } else {
-            grasses(&mut b, &mut d, q, (edge - 1.34).clamp(0.2, 1.));
+            let width = s * 0.48 * d.between(0.55, 1.);
+            let c = bed.pigment(c);
+            let rim = [(-1., 0.), (-0.38, 1.), (0.74, 0.65), (1., 0.), (0., -0.6)]
+                .map(|(u, w)| ground(x + u * s, z + w * width) + Y * 0.004);
+            b.face(&rim, &[c], Y);
+        } else if bed.soil.flood == 0. && inlet::stage(m.seed, at).is_none() {
+            let start = b.len();
+            grasses(&mut b, &mut d, q, bed);
+            b.wind_from(m.seed, start);
         }
     }
     for (i, a) in m.blocks.iter().enumerate() {
@@ -92,18 +44,30 @@ pub fn terrain(m: &Layout) -> Paint {
             continue;
         }
         // A new flower shouldn't rearrange the stone courses or the other trees.
+        b.surface(1);
         stone(
+            m.seed,
             &mut b,
             &mut Dice(stream(m.seed, 800 + i as u64)),
             a,
             &m.blocks,
         );
     }
-    for _ in 0..65 {
+    b.surface(0);
+    let blossoms = stream(m.seed, 702);
+    for i in 0..65 {
+        let mut d = Dice(stream(blossoms, i));
         let x = d.between(-9., 9.);
-        let z = d.between(26., 53.);
-        if distance(x, z) > 2.25 && open(x, z) {
-            flower(&mut b, &mut d, ground(x, z))
+        let z = d.between(court::LANDING, 53.);
+        let at = p(x, z);
+        if court::distance(m, at) > 2.25
+            && court::clear(m, at, 0.70)
+            && inlet::soil(m.seed, at).flood == 0.
+            && inlet::stage(m.seed, at).is_none()
+        {
+            let start = b.len();
+            flower(&mut b, &mut d, ground(x, z));
+            b.wind_from(m.seed, start);
         }
     }
     b
@@ -113,38 +77,19 @@ pub fn terrain(m: &Layout) -> Paint {
 // streams are independent of the flower and stone placement above.
 pub(super) fn trees(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    for (i, (x, y, z, s)) in [
-        // Shade the kitchen plot from its western corner, clear of the stall.
-        (-6.68, 0., -56.48, 0.89),
-        (4., 0., -60.1, 1.02),
-        // Above the kitchen plot, leaving the public lane clear below the crown.
-        (1.24, 0., -73.15, 1.09),
-        (8.2, 0., -65.4, 1.32),
-        (-5.4, 0., -49.4, 0.86),
-        (4.8, 0., -46.97, 0.92),
-        (-6.8, 2.8, 29.55, 1.18),
-        (m.width - 0.56, 2.8, 38.82, 1.13),
-        (3.8, 2.8, 48., 1.17),
-        (-5.4, 2.8, 53.1, 1.12),
+    for (i, (x, z, s)) in [
+        (-6.8, 29.55, 1.18),
+        (m.width - 0.56, 38.82, 1.13),
+        (3.8, 48., 1.17),
+        (-5.4, 53.1, 1.12),
     ]
     .into_iter()
     .enumerate()
     {
-        if z < 0. {
-            let z = z - wire::COUNTRY;
-            super::woodland::tree(
-                &mut b,
-                stream(m.seed, 900 + i as u64),
-                v(x, wire::ground(x, z), z),
-                s * 5.9,
-                2,
-            );
-            continue;
-        }
         tree(
             &mut b,
             &mut Dice(stream(m.seed, 900 + i as u64)),
-            v(x, if z < 8. { wire::ground(x, z) } else { y }, z),
+            v(x, wire::ground(m.seed, x, z), z),
             s,
         );
     }
@@ -156,11 +101,12 @@ fn radial(a: f32) -> Vec3 {
 }
 
 // The same wind combs the meadow in streaks. Broad drifts alternate with cropped turf.
-fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, verge: f32) {
+fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, bed: soil::Ground) {
     let wave = (q.z * 1.97 + 1.8 * (q.x * 0.83 + q.z).sin()).cos();
+    let verge = (1. - bed.wear) * (0.72 + 0.28 * bed.growth());
     let h = (0.18 + wave * 0.081) * verge * d.between(0.7, 1.32);
     let wind = X * 0.54 + Z * (0.43 * wave);
-    let c = if wave > 0.13 { 0xbac555 } else { 0x9fb256 };
+    let c = soil::mix(bed.foliage(), 0xc7c365, 0.41 + 0.21 * wave);
     let side = radial(d.r() * TAU);
     for i in 0..5 {
         let foot = q + side * (i as f32 - 2.) * 0.068 + Z * d.between(-0.084, 0.084);
@@ -400,11 +346,11 @@ fn crown(b: &mut Paint, d: &mut Dice, q: Vec3, radius: f32, green: u32, stretch:
         }
     }
 }
-fn stone(b: &mut Paint, d: &mut Dice, a: &Block, blocks: &[Block]) {
+fn stone(seed: u64, b: &mut Paint, d: &mut Dice, a: &Block, blocks: &[Block]) {
     let x = a.center.x;
     let z = a.center.z;
     let top = a.top;
-    let low = height(z - a.half.z) - 0.32;
+    let low = height(seed, z - a.half.z) - 0.32;
     let color = if z < 12. {
         0xdeb276
     } else if z < 26. {

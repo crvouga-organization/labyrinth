@@ -13,7 +13,7 @@ pub(super) fn build(m: &Layout) -> Paint {
     let mut d = Dice(stream(m.seed, 829));
     let side = m.bend.signum();
     // Wall at 16.6. Fit the bowls between the existing landing posts.
-    let floor = height(16.3);
+    let floor = height(m.seed, 16.3);
     let sill = v(0., floor, 16.56);
     let pool = sill + Y * 0.57;
     let cup = sill + Y * 1.53;

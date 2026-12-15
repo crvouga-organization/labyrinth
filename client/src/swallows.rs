@@ -8,6 +8,8 @@ const OIL: u32 = 0x285272;
 const MILK: u32 = 0xffedc6;
 const RUST: u32 = 0xd86536;
 const WRIST: f32 = 0.089;
+const HIP: f32 = 0.034;
+const SHANK: f32 = 0.032;
 
 #[derive(Clone, Copy)]
 enum Part {
@@ -141,7 +143,7 @@ fn paint_part(part: Part) -> Paint {
         Part::Feet => {
             for s in [-1., 1.] {
                 let q = X * s * 0.015;
-                let heel = q - Y * 0.032 - Z * 0.007;
+                let heel = q - Y * SHANK - Z * 0.007;
                 b.spar(q, heel, 0.003, 0.002, 0x904b35, 3);
                 for x in [-1., 1.] {
                     b.face(
@@ -225,7 +227,7 @@ fn paint_part(part: Part) -> Paint {
 
 #[derive(Default)]
 pub(super) struct Flight {
-    valid: bool,
+    district: Option<(u64, u32)>,
     last: Vec3,
     since: f32,
     pos: Vec3,
@@ -238,15 +240,18 @@ pub(super) struct Flight {
     phase: f32,
     chirp: f32,
     look: f32,
+    rest: f32,
+    breeze: f32,
 }
 
 impl Flight {
-    fn update(&mut self, i: usize, bird: &Bird, dt: f32) {
+    fn update(&mut self, i: usize, bird: &Bird, dt: f32, seed: u64, view: &wire::View) {
         let pos = at(bird.pos, bird.y);
-        let reset = !self.valid || self.pos.distance_squared(pos) > 4.;
+        let district = Some((seed, view.run));
+        let reset = self.district != district || self.pos.distance_squared(pos) > 4.;
         if reset {
             self.phase = (i as f32 * 0.618).fract() * TAU;
-            self.valid = true;
+            self.district = district;
             self.yaw = bird.yaw;
         }
         let follow = |rate: f32| if reset { 1. } else { 1. - (-rate * dt).exp() };
@@ -265,6 +270,13 @@ impl Flight {
             Vec3::ZERO
         };
         self.pos = self.pos.lerp(pos + ahead, follow(29.));
+        // Packets quantize the feet to centimetres. Recover a stationary
+        // bird's support at the interpolated point, including the footbridge.
+        // A moving bird already carries the authority's hop or flight height.
+        let grounded = !bird.airborne && bird.speed == 0. && bird.climb == 0.;
+        if grounded {
+            self.pos.y = wire::port::floor(seed, p(self.pos.x, -self.pos.z));
+        }
         let error = bird.yaw - self.yaw;
         let turn = error.sin().atan2(error.cos());
         self.yaw += turn * follow(14.);
@@ -285,6 +297,15 @@ impl Flight {
         self.chirp +=
             (f32::from(bird.sing) - self.chirp) * follow(if bird.sing { 42. } else { 10. });
         self.look += (turn.clamp(-0.69, 0.69) - self.look) * follow(19.);
+        // A quiet bird can tuck into its breast as the light fades. A
+        // call, turn or takeoff opens the posture immediately, even at night.
+        let quiet = grounded && !bird.sing && turn.abs() < 0.1;
+        let dusk = view.clock.saturating_sub(DUSK) as f32 / (NIGHT - DUSK) as f32;
+        let dawn = DAY.saturating_sub(view.clock) as f32 / (40 * HZ) as f32;
+        let rest = if quiet { dusk.min(dawn).min(1.) } else { 0. };
+        self.rest += (rest - self.rest) * follow(if quiet { 2. } else { 25. });
+        let breeze = gust(bird.pos, view.tick as f32 / HZ as f32);
+        self.breeze += (breeze - self.breeze) * follow(12.);
     }
 
     fn pose(&self, part: Part) -> Transform {
@@ -292,12 +313,14 @@ impl Flight {
         let perch = 1. - flight;
         let beat = self.phase.sin();
         let work = self.effort * flight;
-        let body = Transform::from_translation(
-            self.pos + Y * (0.064 + flight * 0.027 - work * beat * 0.009),
-        )
-        .with_rotation(
+        let pitch = 0.33 * perch + self.tilt - work * beat * 0.047;
+        // The feet sit below the pitched hip. Find the root from that
+        // contact before folding the legs and transferring lift to the wings.
+        let support = SHANK + HIP * pitch.cos();
+        let bob = support + flight * (0.091 - support) - work * beat * 0.009;
+        let body = Transform::from_translation(self.pos + Y * bob).with_rotation(
             Quat::from_rotation_y(-self.yaw)
-                * Quat::from_rotation_x(0.33 * perch + self.tilt - work * beat * 0.047)
+                * Quat::from_rotation_x(pitch)
                 * Quat::from_rotation_z(self.bank),
         );
         let wing = |s: f32| {
@@ -329,24 +352,31 @@ impl Flight {
             Part::Fork(s) => {
                 let fan = flight * (0.14 + 0.35 * self.effort + 0.27 * self.bank.abs());
                 Transform::from_xyz(s * 0.004, 0.01, 0.08).with_rotation(
-                    Quat::from_rotation_y(s * fan)
+                    Quat::from_rotation_y(s * fan + 0.075 * self.breeze * perch)
                         * Quat::from_rotation_x(
-                            -0.09 * perch + self.tilt * 0.42 + 0.1 * beat * work,
+                            -0.09 * perch
+                                + self.tilt * 0.42
+                                + 0.1 * beat * work
+                                + 0.11 * self.chirp,
                         ),
                 )
             }
-            Part::Feet => Transform::from_xyz(0., -0.034, 0.).with_rotation(Quat::from_rotation_x(
-                -0.33 * perch - 1.41 * flight - 0.7 * self.hop,
+            Part::Feet => Transform::from_xyz(0., -HIP, 0.).with_rotation(Quat::from_rotation_x(
+                -pitch * perch - 1.41 * flight - 0.7 * self.hop,
             )),
             Part::Head | Part::Bill => {
-                let head = Transform::from_xyz(0., 0.022 + self.chirp * 0.008, -0.059)
-                    .with_rotation(
-                        Quat::from_rotation_y(-self.look)
-                            * Quat::from_rotation_x(
-                                -0.3 * perch + 0.38 * self.chirp - 0.42 * self.tilt,
-                            )
-                            * Quat::from_rotation_z(-0.66 * self.bank),
-                    );
+                let head = Transform::from_xyz(
+                    0.,
+                    0.022 + self.chirp * 0.008 - 0.009 * self.rest,
+                    -0.059 + 0.008 * self.rest,
+                )
+                .with_rotation(
+                    Quat::from_rotation_y(-self.look)
+                        * Quat::from_rotation_x(
+                            -0.3 * perch + 0.38 * self.chirp - 0.42 * self.tilt - 0.36 * self.rest,
+                        )
+                        * Quat::from_rotation_z(-0.66 * self.bank),
+                );
                 if matches!(part, Part::Head) {
                     head
                 } else {
@@ -366,7 +396,7 @@ pub(super) fn animate(
     mut parts: Query<(&Plumage, &mut Transform, &mut Visibility)>,
 ) {
     for (i, bird) in g.birds.iter().enumerate() {
-        flock[i].update(i, bird, time.delta_secs());
+        flock[i].update(i, bird, time.delta_secs(), g.map.seed, &g.view);
     }
     for (part, mut tr, mut vis) in &mut parts {
         *tr = flock[part.0].pose(part.1);
@@ -378,10 +408,12 @@ pub(super) fn animate(
 fn flock_shares_the_budget_and_keeps_the_wrists_connected() {
     let triangles: usize = PARTS
         .into_iter()
-        .map(|p| paint_part(p).mesh().indices().unwrap().len() / 3)
+        .map(|p| paint_part(p).indices.len() / 3)
         .sum();
     assert!(triangles < 400, "{triangles} triangles per bird");
     let mut flight = Flight::default();
+    let seed = wire::worlds::id(0);
+    let view = wire::View::default();
     for i in 0..180 {
         let bird = Bird {
             pos: p(0., 0.),
@@ -392,7 +424,7 @@ fn flock_shares_the_budget_and_keeps_the_wrists_connected() {
             airborne: i < 120,
             sing: i >= 120,
         };
-        flight.update(0, &bird, 1. / 60.);
+        flight.update(0, &bird, 1. / 60., seed, &view);
         for side in [-1., 1.] {
             let wrist = flight
                 .pose(Part::Arm(side))
@@ -402,4 +434,47 @@ fn flock_shares_the_budget_and_keeps_the_wrists_connected() {
         }
     }
     assert!(flight.flight < 0.001);
+}
+
+#[test]
+fn the_same_bird_can_land_on_a_bridge_rest_and_launch_in_the_dark() {
+    let mut flight = Flight::default();
+    for &seed in wire::worlds::installed() {
+        let mut view = wire::View::default();
+        let q = wire::terrain::town::bridge(seed).center;
+        let floor = wire::port::floor(seed, q);
+        let mut bird = Bird {
+            pos: q,
+            y: (floor * 100.).round() * 0.01,
+            ..Default::default()
+        };
+        let dt = 1. / 60.;
+        flight.update(0, &bird, dt, seed, &view);
+        let heel = |flight: &Flight| {
+            flight
+                .pose(Part::Feet)
+                .transform_point(v(0.015, -SHANK, 0.007))
+                .y
+        };
+        assert!(
+            (heel(&flight) - floor).abs() < 0.001,
+            "bridge on world {seed}"
+        );
+        let upright = flight.pose(Part::Bill).translation.y;
+        view.clock = NIGHT;
+        for _ in 0..60 {
+            flight.update(0, &bird, dt, seed, &view);
+        }
+        assert!(flight.pose(Part::Bill).translation.y < upright - 0.01);
+        assert!((heel(&flight) - floor).abs() < 0.001);
+        bird.airborne = true;
+        bird.climb = 2.;
+        bird.speed = 3.;
+        for _ in 0..12 {
+            bird.y += bird.climb * dt;
+            bird.pos.z += bird.speed * dt;
+            flight.update(0, &bird, dt, seed, &view);
+        }
+        assert!(flight.rest < 0.01 && heel(&flight) > floor + 0.2);
+    }
 }

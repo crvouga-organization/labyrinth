@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.chrisvouga.labyrinth</string>
+  <key>CFBundleName</key><string>Labyrinth</string>
+  <key>CFBundleExecutable</key><string>Labyrinth</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>dev.chrisvouga.labyrinth.invitation</string>
+    <key>CFBundleURLSchemes</key><array><string>labyrinth</string></array>
+  </dict></array>
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>Labyrinth return ticket</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Owner</string>
+    <key>LSItemContentTypes</key><array><string>dev.chrisvouga.labyrinth.ticket</string></array>
+  </dict></array>
+  <key>UTExportedTypeDeclarations</key>
+  <array><dict>
+    <key>UTTypeIdentifier</key><string>dev.chrisvouga.labyrinth.ticket</string>
+    <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+    <key>UTTypeDescription</key><string>Labyrinth return ticket</string>
+    <key>UTTypeTagSpecification</key>
+    <dict><key>public.filename-extension</key><array><string>labyrinth</string></array></dict>
+  </dict></array>
+</dict>
+</plist>

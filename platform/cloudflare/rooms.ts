@@ -11,26 +11,34 @@ const empty = (status: number) => new Response(null, { status, headers });
 const random = (length: number) => Array.from(crypto.getRandomValues(new Uint8Array(length)),
   byte => byte.toString(16).padStart(2, "0")).join("");
 
-export async function exists(db: D1Database, id: string): Promise<boolean> {
-  return /^[0-9a-f]{32}$/.test(id) &&
-    await db.prepare("SELECT 1 FROM rooms WHERE id = ?").bind(id).first() !== null;
+export async function lookup(db: D1Database, id: string) {
+  if (!/^[0-9a-f]{32}$/.test(id)) return null;
+  return db.prepare("SELECT seed FROM rooms WHERE id = ?").bind(id).first<{ seed: string | null }>();
 }
 
-async function roomName(request: Request) {
+export function validSeed(value: unknown): value is string {
+  return typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value) &&
+    BigInt(value) <= 0xffffffffffffffffn;
+}
+
+async function roomDetails(request: Request) {
   // Also bound chunked requests with no Content-Length.
-  if (!request.body) return "";
+  if (!request.body) return null;
   const bytes = new Uint8Array(1024);
   let size = 0;
   for await (const part of request.body) {
-    if (size + part.byteLength > bytes.length) return "";
+    if (size + part.byteLength > bytes.length) return null;
     bytes.set(part, size);
     size += part.byteLength;
   }
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
-  const value = JSON.parse(decoder.decode(bytes.subarray(0, size)))?.name;
-  if (typeof value !== "string") return "";
-  const name = value.trim();
-  return [...name].length <= 48 && !/\p{Cc}/u.test(name) ? name : "";
+  const value = JSON.parse(decoder.decode(bytes.subarray(0, size)));
+  if (typeof value?.name !== "string") return null;
+  const name = value.name.trim();
+  if (!name || [...name].length > 48 || /\p{Cc}/u.test(name)) return null;
+  const seed: unknown = value.seed;
+  if (seed !== undefined && !validSeed(seed)) return null;
+  return { name, seed };
 }
 
 export async function manage(request: Request, env: Directory): Promise<Response> {
@@ -70,18 +78,19 @@ export async function manage(request: Request, env: Directory): Promise<Response
   if (method === "GET") {
     if (!existing) return reply({ rooms: [] });
     const { results } = await db.prepare(
-      "SELECT id, name, created_at AS createdAt FROM rooms WHERE owner = ? ORDER BY created_at DESC, rowid DESC",
-    ).bind(owner).all();
-    return reply({ rooms: results });
+      "SELECT id, name, created_at AS createdAt, seed FROM rooms WHERE owner = ? ORDER BY created_at DESC, rowid DESC",
+    ).bind(owner).all<{ id: string; name: string; createdAt: number; seed: string | null }>();
+    return reply({ rooms: results.map(({ seed, ...room }) => seed === null ? room : { ...room, seed }) });
   }
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return empty(415);
   }
-  const name = await roomName(request).catch(() => "");
-  if (!name) return empty(400);
+  const details = await roomDetails(request).catch(() => null);
+  if (!details) return empty(400);
+  const { name, seed } = details;
   const id = random(16);
   const createdAt = Date.now();
-  await db.prepare("INSERT INTO rooms (id, owner, name, created_at) VALUES (?, ?, ?, ?)")
-    .bind(id, owner, name, createdAt).run();
-  return reply({ id, name, createdAt }, 201);
+  await db.prepare("INSERT INTO rooms (id, owner, name, created_at, seed) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, owner, name, createdAt, seed ?? null).run();
+  return reply({ id, name, createdAt, seed }, 201);
 }

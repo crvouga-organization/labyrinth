@@ -1,24 +1,32 @@
-//! Data crossing the authority boundary. Positive z goes toward the mill.
+//! Data crossing the authority boundary. Positive z is inland from the boat.
 pub mod basin;
+pub mod biome;
+pub mod chart;
+pub mod commerce;
 pub mod content;
 pub mod country;
+pub mod flagship;
 pub mod grove;
+pub mod harbor;
 pub mod haven;
+pub mod husbandry;
+pub mod inlet;
+pub mod lanes;
+pub mod port;
 pub mod region;
+pub mod regrowth;
+pub mod stock;
 pub mod terrain;
+pub mod tracks;
 pub mod valley;
+pub mod voyage;
+pub mod weather;
+pub mod worlds;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
-pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 7;
-pub const COUNTRY: f32 = 288.;
-pub const VILLAGE_Z: f32 = -46. - COUNTRY;
-pub const START: P = p(-4., -69. - COUNTRY);
-pub const WHEEL: P = p(-5.6, VILLAGE_Z + 9.5);
-pub const fn village(x: f32, z: f32) -> P {
-    p(x, VILLAGE_Z + z)
-}
-pub const RESIDENTS: usize = 4;
+pub use terrain::{ground, meadow_height, path_x};
+pub const VERSION: u32 = 13;
+pub const RESIDENTS: usize = lanes::HOUSEHOLDS;
 pub const BIRDS: usize = 7;
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
 pub struct Bird {
@@ -31,6 +39,7 @@ pub struct Bird {
     pub sing: bool,
 }
 mod flight;
+mod townsfolk;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Job {
@@ -40,6 +49,7 @@ pub enum Job {
     Startled,
     #[default]
     Rest,
+    Sleep,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -48,6 +58,8 @@ pub struct Resident {
     pub body: Actor,
     pub job: Job,
     pub phase: f32,
+    /// The load actually supported by this person's hands in kilograms.
+    pub load_kg: u8,
 }
 /// Advected world-space wind, mirrored in client/assets/wind.wgsl.
 pub fn gust(q: P, t: f32) -> f32 {
@@ -106,8 +118,29 @@ impl P {
 pub fn forward(yaw: f32) -> P {
     p(yaw.sin(), yaw.cos())
 }
-pub fn height(z: f32) -> f32 {
-    (z - 10.).clamp(0., 14.) * 0.2
+/// Elevation of the old impoundment relative to the island survey, metres.
+/// The sill, both banks, the gate drive and the cistern share this datum.
+/// Read the compiled undisturbed threshold vertex. Keeping this independent
+/// of the town and finished basin prevents a circular height dependency.
+pub fn works_bed(seed: u64) -> f32 {
+    static HEIGHTS: std::sync::OnceLock<Box<[f32]>> = std::sync::OnceLock::new();
+    let heights = HEIGHTS.get_or_init(|| {
+        worlds::installed()
+            .iter()
+            .map(|&seed| {
+                inlet::height(seed, p(0., region::WALL_START)).expect("missing entrance survey")
+            })
+            .collect()
+    });
+    heights[worlds::slot(seed)]
+}
+pub const RAMP_START: f32 = 10.;
+pub const RAMP_END: f32 = 24.;
+pub fn height(seed: u64, z: f32) -> f32 {
+    if z < region::WALL_START {
+        return 0.;
+    }
+    works_bed(seed) + (z.clamp(RAMP_START, RAMP_END) - RAMP_START) * 0.2
 }
 pub fn stream(seed: u64, tag: u64) -> u64 {
     let mut x = seed ^ tag.wrapping_mul(0x9e3779b97f4a7c15);
@@ -121,12 +154,6 @@ pub struct Block {
     pub half: P,
     pub top: f32,
 }
-// Stone basin under the wheel. Shared footprint keeps the planting clear of its lip.
-pub const MILL_RACE: Block = Block {
-    center: village(-5.615, 8.88),
-    half: p(2.005, 1.12),
-    top: 0.45,
-};
 impl Block {
     pub fn contains(&self, a: P, pad: f32) -> bool {
         let d = a - self.center;
@@ -151,6 +178,11 @@ pub struct Layout {
     pub half_plate: f32,
 }
 impl Layout {
+    pub fn visible(&self, a: P, b: P, view: &View, sight_height: f32) -> bool {
+        !valley::lock::blocked(self.seed, a, b, &view.lock, sight_height)
+            && !valley::wicket::blocked(self.seed, a, b, view.wickets)
+            && self.unobstructed(a, b, view.gate, view.doors, sight_height)
+    }
     pub fn clear(&self, a: P, b: P, gate: f32) -> bool {
         self.clear_at(a, b, gate, 1.6)
     }
@@ -175,30 +207,6 @@ impl Layout {
                 r.contains(q, 0.) && r.top >= region::height(self.seed, q.x, q.z) + sight_height
             }) || (q.x.abs() < 1.88 && (q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
         })
-    }
-    /// Sample a walkable test route. No spawn, event or resident reads it.
-    pub fn route(&self) -> Vec<P> {
-        let mut path = vec![
-            village(-1.4, -16.5),
-            village(0., -9.),
-            village(0., 1.),
-            village(0., 6.5),
-        ];
-        for j in 0..=36 {
-            let z = -326. + j as f32 * 8.;
-            path.push(p(country::trail(z), z));
-        }
-        path.extend([
-            p(0., -27.),
-            p(0., -12.),
-            p(0., 6.),
-            p(0., 14.5),
-            p(self.bend, 14.5),
-            p(self.bend, 21.5),
-            p(0., 21.5),
-            p(0., 27.),
-        ]);
-        path
     }
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -242,14 +250,26 @@ pub struct View {
     pub apple: Option<P>,
     pub goat: Actor,
     pub hunter: Actor,
-    pub seal: bool,
+    /// Has the relic been lifted on this voyage? Never grants a reward.
+    pub found: bool,
+    #[serde(skip)]
+    pub cargo: harbor::Cargo,
     #[serde(skip)]
     pub won: bool,
     #[serde(skip)]
     pub doors: valley::Lifts,
+    /// Radians for the two hinged leaves. Contacts are persisted by Rapier.
+    #[serde(skip)]
+    pub wickets: valley::wicket::Angles,
+    #[serde(skip)]
+    pub lock: valley::lock::State,
     /// Standing grain, measured in daylight ticks to maturity.
     #[serde(skip)]
     pub crop: u16,
+    #[serde(skip)]
+    pub crossing: voyage::Crossing,
+    #[serde(skip)]
+    pub hold: voyage::Hold,
     pub wipe: bool,
     pub run: u32,
     pub scared: bool,
@@ -288,6 +308,7 @@ impl Input {
 pub struct Hello {
     pub version: u32,
     pub token: u128,
+    pub survey: worlds::Signature,
 }
 #[derive(Serialize, Deserialize)]
 pub enum Reply {
@@ -295,36 +316,33 @@ pub enum Reply {
         slot: u8,
         token: u128,
         map: Layout,
-        #[serde(with = "snapshot")]
+        #[serde(with = "snapshot::Frame")]
         view: View,
+        hold: voyage::Hold,
     },
     Denied(String),
+    /// A new room can offer its immutable survey before allocating a seat.
+    Chart {
+        digest: [u8; 32],
+        generation: u32,
+        seed: u64,
+    },
 }
 #[derive(Serialize, Deserialize)]
 pub struct Update {
     #[serde(with = "flight")]
     pub birds: [Bird; BIRDS],
+    #[serde(with = "townsfolk")]
     pub residents: [Resident; RESIDENTS],
-    #[serde(with = "snapshot")]
+    #[serde(with = "snapshot::Frame")]
     pub view: View,
     pub map: Option<Layout>,
+    pub sheep: stock::Flock,
+    pub fodder_grams: u16,
+    /// The hold only changes on banking or when reconnecting.
+    pub banked: Option<voyage::Hold>,
 }
 
-// Checkpoints own the Rapier door poses. Network peers need just the
-// resulting clearances. Keep the old fixed-width checkpoint prefix readable.
-mod snapshot {
-    use super::*;
-    use serde::{Deserializer, Serializer};
-    pub fn serialize<S: Serializer>(v: &View, s: S) -> std::result::Result<S::Ok, S::Error> {
-        (v, v.won, v.doors, v.crop).serialize(s)
-    }
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<View, D::Error> {
-        let (mut v, won, doors, crop) = <(View, bool, valley::Lifts, u16)>::deserialize(d)?;
-        v.won = won;
-        v.doors = doors;
-        v.crop = crop;
-        Ok(v)
-    }
-}
+mod snapshot;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;

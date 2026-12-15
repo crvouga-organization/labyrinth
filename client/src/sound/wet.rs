@@ -19,30 +19,31 @@ impl Contact {
             || !foot.moving
             || distance <= 0.
             || ticks == 0
-            || region::detailed(x, z)
         {
             return Self::default();
         }
-        let bank = wire::haven::site(seed).wet(foot.pos);
-        let Some(soil) = wire::basin::sample(seed, x, z).or_else(|| {
-            (bank > 0.).then_some(wire::basin::Soil {
-                damp: bank,
-                runoff: bank,
-            })
-        }) else {
-            return Self::default();
-        };
-        // The authority reports the bottom of the capsule. A running player
-        // can briefly clear a crest or walk on top of a supported object.
-        if (foot.y - region::height(seed, x, z)).abs() > 0.12 {
+        // A running player can briefly clear a crest. A bridge sits over
+        // the wet channel, but does not transmit mud to a boot on its deck.
+        if (foot.y - wire::port::floor(seed, foot.pos)).abs() > 0.12 {
             return Self::default();
         }
-        Self::from_soil(
-            surface,
-            distance * wire::HZ as f32 / ticks as f32,
-            soil.damp,
-            soil.runoff,
-        )
+        let speed = distance * wire::HZ as f32 / ticks as f32;
+        // The inlet survey spans the island. Only the fine settlement
+        // uses its original soil. Elsewhere drainage has reshaped it.
+        if wire::terrain::town::inside(seed, foot.pos) {
+            let soil = wire::inlet::soil(seed, foot.pos);
+            return Self::from_soil(surface, speed, soil.moisture, soil.flood);
+        }
+        if region::works(x, z) {
+            return Self::default();
+        }
+        let Some(soil) = wire::basin::sample(seed, x, z) else {
+            return Self::default();
+        };
+        // The pond fills after the catchment is baked. Standing water
+        // wets the sole and sheds spray even on a naturally dry bed.
+        let bank = wire::haven::site(seed).wet(foot.pos);
+        Self::from_soil(surface, speed, soil.damp.max(bank), soil.runoff.max(bank))
     }
 
     fn from_soil(surface: Surface, speed: f32, damp: f32, runoff: f32) -> Self {
@@ -134,16 +135,20 @@ mod tests {
     #[test]
     fn only_grounded_open_country_footprints_respond_to_soil() {
         let seed = 7;
-        // Search within the surveyed field so a rebake can move the wet bank.
-        let pos = (-290..-65)
-            .step_by(5)
-            .find_map(|z| {
-                let z = z as f32;
-                let x = wire::country::trail(z);
-                [-8., -3., 0., 3., 8.].into_iter().find_map(|dx| {
-                    let q = wire::p(x + dx, z);
+        // Sample across the actual road. Exclude the town and pond so
+        // the contact here must come from catchment moisture alone.
+        let pos = wire::tracks::road(seed)
+            .windows(3)
+            .find_map(|span| {
+                let tangent = (span[2] - span[0]).unit();
+                [-8., -3., 0., 3., 8.].into_iter().find_map(|side| {
+                    let q = span[1] + wire::p(tangent.z, -tangent.x) * side;
                     let s = wire::basin::sample(seed, q.x, q.z)?;
-                    (s.damp > 0.75).then_some(q)
+                    (s.damp > 0.75
+                        && !wire::terrain::town::inside(seed, q)
+                        && !region::works(q.x, q.z)
+                        && wire::haven::site(seed).wet(q) == 0.)
+                        .then_some(q)
                 })
             })
             .expect("seed 7 has damp ground along the crossing");
@@ -160,15 +165,17 @@ mod tests {
         assert!(contact(foot, 0.12, 1) > 0.);
         assert_eq!(contact(foot, 0., 1), 0.);
         assert_eq!(contact(foot, 0.12, 0), 0.);
+        let soil = wire::basin::sample(seed, pos.x, pos.z).unwrap();
         assert_eq!(
-            Contact::at(39, Surface::Grass, foot, 0.12, 1).softness,
-            contact(foot, 0.12, 1)
+            contact(foot, 0.12, 1),
+            Contact::from_soil(
+                Surface::Grass,
+                0.12 * wire::HZ as f32,
+                soil.damp,
+                soil.runoff
+            )
+            .softness
         );
-        let pond = wire::haven::site(seed).pond;
-        let mut wading = foot;
-        wading.pos = pond;
-        wading.y = region::height(seed, pond.x, pond.z);
-        assert!(contact(wading, 0.08, 1) > 0.);
         foot.moving = false;
         assert_eq!(contact(foot, 0.12, 1), 0.);
         foot.moving = true;
@@ -177,5 +184,26 @@ mod tests {
         foot.pos = wire::p(0., 34.);
         foot.y = region::height(seed, foot.pos.x, foot.pos.z);
         assert_eq!(contact(foot, 0.12, 1), 0.);
+    }
+
+    #[test]
+    fn pond_water_reaches_a_wading_boot_even_on_a_dry_catchment() {
+        for &seed in wire::worlds::installed() {
+            let pos = wire::haven::site(seed).pond;
+            let foot = Actor {
+                pos,
+                alive: true,
+                moving: true,
+                y: region::height(seed, pos.x, pos.z),
+                ..Default::default()
+            };
+            let wading = Contact::at(seed, Surface::Grass, foot, 0.08, 1);
+            assert!(
+                wading.squeeze > 0. && wading.film > 0.,
+                "dry pond on {seed}"
+            );
+            let deck = Contact::at(seed, Surface::Planks, foot, 0.08, 1);
+            assert_eq!(deck.softness, 0.);
+        }
     }
 }

@@ -119,7 +119,8 @@ def main():
         if not values["VAULT_PASSWORD"]:
             parser.error("Empty recovery input")
     project, created = resources(values, apply)
-    values.update({k: project[k] for k in ("LABYRINTH_D1_ID", "LABYRINTH_ROOM") if k in project})
+    keys = ("LABYRINTH_D1_ID", "LABYRINTH_ROOM", *github_env.APPLE)
+    values.update({k: project[k] for k in keys if k in project})
     changed = github_env.reconcile(values, apply=apply, sync=args.sync)
     if created or changed:
         print("Bootstrap applied" if apply else "Changes pending. Run python3 tools/infra.py apply.")

@@ -49,10 +49,9 @@ impl Doors {
         let pan = 0.82 * offset.dot(ears.right) / distance.max(1.);
         // A low split tone reaches across the fields. Never replay an old
         // warning on join, after a long pause, or when the day rolls over.
-        if i < valley::PORTALS.len()
-            && [DUSK, NIGHT - 10 * HZ, NIGHT - 2 * HZ]
-                .into_iter()
-                .any(|mark| prev.clock < mark && v.clock >= mark && v.clock - mark < HZ)
+        if [DUSK, NIGHT - 10 * HZ, NIGHT - 2 * HZ]
+            .into_iter()
+            .any(|mark| prev.clock < mark && v.clock >= mark && v.clock - mark < HZ)
         {
             self.warning.strike();
         }
@@ -113,9 +112,8 @@ impl Doors {
 
     pub(super) fn play(&mut self, out: &mut Stereo, low: f32, grit: f32) {
         let Some(i) = self.site else { return };
-        // Only the Haven has horns. Both outer shutters still share the
-        // brake, grinding and impact resonators below.
-        const HORNS: [f32; valley::PORTALS.len()] = [87.31, 73.42, 82.41, 65.41];
+        // The horn and brake sound from the same lift.
+        const HORNS: [f32; valley::DRIVES] = [87.31];
         if let Some(&voice) = HORNS.get(i) {
             self.warning.play(out, 3.5, |t| {
                 let x = voice * t;
@@ -165,18 +163,28 @@ impl Doors {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wire::{Layout, p, valley::PORTALS};
+    use wire::{Layout, p};
 
     #[test]
     fn warnings_cross_packet_gaps_and_sound_on_both_sides_of_every_gate() {
-        let map = Layout::default();
-        for (i, site) in PORTALS.iter().enumerate() {
+        for &seed in wire::worlds::installed() {
+            check_warnings(Layout {
+                seed,
+                ..Layout::default()
+            });
+        }
+    }
+
+    fn check_warnings(map: Layout) {
+        for (i, site) in valley::gates(map.seed).iter().enumerate() {
             for side in [-1., 1.] {
                 let ears = Ears {
                     map: &map,
-                    pos: site.center + site.outward * (side * 6.),
+                    pos: site.along(side * 6.),
                     right: site.outward,
                     doors: [LIFT; DRIVES],
+                    wickets: Default::default(),
+                    lock: Default::default(),
                     gate: 0.,
                 };
                 for mark in [DUSK, NIGHT - 10 * HZ, NIGHT - 2 * HZ] {
@@ -206,23 +214,21 @@ mod tests {
     }
 
     #[test]
-    fn outer_shutters_have_audible_travel_without_a_haven_horn() {
+    fn movement_is_audible_without_a_warning_between_clock_marks() {
         let map = Layout::default();
-        for (i, site) in valley::gates(map.seed)
-            .iter()
-            .enumerate()
-            .skip(PORTALS.len())
-        {
+        for (i, site) in valley::gates(map.seed).iter().enumerate() {
             let ears = Ears {
                 map: &map,
-                pos: site.center - site.outward * 5.,
+                pos: site.along(-5.),
                 right: site.outward,
                 doors: [LIFT; DRIVES],
+                wickets: Default::default(),
+                lock: Default::default(),
                 gate: 0.,
             };
             let mut doors = Doors::default();
             let prev = View {
-                clock: DUSK - 1,
+                clock: DUSK - 17,
                 ..View::default()
             };
             let mut v = prev.clone();
@@ -245,11 +251,14 @@ mod tests {
     #[test]
     fn a_blocked_slab_stops_grinding_without_a_final_impact() {
         let map = Layout::default();
+        let portal = valley::gates(map.seed)[0];
         let ears = Ears {
             map: &map,
-            pos: PORTALS[1].center - p(7., 0.),
-            right: p(1., 0.),
+            pos: portal.along(-7.),
+            right: p(portal.outward.z, -portal.outward.x),
             doors: [LIFT; DRIVES],
+            wickets: Default::default(),
+            lock: Default::default(),
             gate: 0.,
         };
         let mut doors = Doors::default();
@@ -260,7 +269,7 @@ mod tests {
         let mut update = |doors: &mut Doors, lift: f32| {
             let prev = v.clone();
             v.tick += 1;
-            v.doors[1] = lift;
+            v.doors[0] = lift;
             doors.observe(&ears, &v, &prev);
         };
         update(&mut doors, 1.51);

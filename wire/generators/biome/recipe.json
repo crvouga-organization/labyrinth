@@ -1,0 +1,12 @@
+{
+  "name": "biome", "version": 2, "format": "MILLB201",
+  "package": "wire", "example": "biome", "limit": 65536,
+  "requires": ["worlds", "inlet"],
+  "inputs": [
+    "wire/Cargo.toml", "wire/examples/biome.rs",
+    "wire/generators/biome/*.rs", "wire/src/biome/format.rs",
+    "wire/src/biome/climate.rs",
+    "wire/src/inlet.rs", "wire/src/inlet/*.rs",
+    "wire/src/harbor.rs", "wire/src/worlds.rs", "wire/src/lib.rs"
+  ]
+}

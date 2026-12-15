@@ -102,24 +102,17 @@ fn pickup(seq: u64) -> Input {
 
 fn play(bot: &mut Client) -> Result<()> {
     let start = bot.view.players[bot.id].body.pos;
-    let mut waypoints = bot
-        .map
-        .route()
-        .into_iter()
-        .chain([bot.map.barrel - p(0., 1.25)])
-        .peekable();
-    for step in 0..HZ * 155 {
+    let mut driver = scenario::Walk::approach(&bot.map);
+    for step in 0..HZ * 320 {
         let me = bot.view.players[bot.id];
         let seq = me.ack + 1;
         let mut input = Input {
             seq,
             ..Input::default()
         };
-        if bot.id == 0 {
-            while waypoints.next_if(|q| me.body.pos.dist(*q) < 0.15).is_some() {}
-            if let Some(q) = waypoints.peek() {
-                input.walk = (*q - me.body.pos).unit();
-                input.yaw = input.walk.yaw();
+        if bot.id == 0 && bot.view.tick >= wire::harbor::ARRIVAL {
+            if !driver.done() {
+                input = driver.next(&bot.view, bot.id);
             } else {
                 input = pickup(seq);
             }

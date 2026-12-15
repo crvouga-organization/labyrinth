@@ -12,6 +12,7 @@ wire.workspace = true
 tungstenite.workspace = true
 serde.workspace = true
 bincode.workspace = true
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 blake3 = { workspace = true, optional = true }
 # Tungstenite leaves selection of a rustls crypto provider to the application.
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"], optional = true }

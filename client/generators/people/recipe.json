@@ -1,0 +1,7 @@
+{
+  "name":"people","version":3,"format":"MILLp003","limit":24000000,
+  "package":"lab-paint","example":"people","args":[19837],
+  "inputs":["client/geometry/src/lib.rs","client/geometry/src/people.rs",
+            "client/geometry/Cargo.toml","client/geometry/examples/people.rs",
+            "client/generators/people/*.rs","client/generators/people/hm08-face.u16","wire/src/lib.rs"]
+}

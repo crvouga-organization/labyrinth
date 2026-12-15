@@ -6,18 +6,21 @@ mod gallery;
 mod tests;
 
 use std::{env, fs, io, path::PathBuf};
-use wire::{country, region};
+use wire::{
+    basin::{self, ROWS, WIDTH},
+    country, harbor, region,
+};
 
+#[cfg(test)]
 const PAGES: usize = wire::valley::PAGES;
-fn seeds() -> [u64; PAGES] {
-    std::array::from_fn(|i| i as u64)
-}
-const WIDTH: usize = 193;
-const ROWS: usize = 273;
-const PAGE_BYTES: usize = 8 + WIDTH * ROWS * 6;
-const HALO: usize = 16;
-const PITCH: usize = WIDTH + 2 * HALO;
 
+fn seeds() -> Vec<u64> {
+    wire::worlds::installed().to_vec()
+}
+
+pub fn survey_installed() -> Vec<u8> {
+    bake(wire::worlds::installed(), |_, _| {})
+}
 #[derive(Clone, Copy)]
 struct Sample {
     h: f32,
@@ -35,34 +38,93 @@ fn quantize(t: f32) -> u8 {
     (t.clamp(0., 1.) * 255.).round() as u8
 }
 
+fn point(i: usize) -> wire::P {
+    wire::p(
+        basin::WEST + (i % WIDTH) as f32 * region::STEP,
+        basin::SOUTH + (i / WIDTH) as f32 * region::STEP,
+    )
+}
+
+// The whole sweep of the axis-aligned cutter lies inside this envelope.
+// A linear triangle cannot be higher than its highest supporting vertex.
+// Round outwards to include every triangle touching the hull.
+fn approach_depth(seed: u64, height: impl Fn(usize) -> f32) -> f32 {
+    let lo = harbor::boat(seed, 0) - harbor::HALF;
+    let hi = harbor::berth(seed) + harbor::HALF;
+    let cell = |v: f32| v / region::STEP;
+    let left = cell(lo.x - basin::WEST).floor() as usize;
+    let right = cell(hi.x - basin::WEST).ceil() as usize;
+    let stern = cell(lo.z - basin::SOUTH).floor() as usize;
+    let bow = cell(hi.z - basin::SOUTH).ceil() as usize;
+    let mut depth = f32::INFINITY;
+    for row in stern..=bow {
+        for col in left..=right {
+            depth = depth.min(harbor::SEA - height(row * WIDTH + col));
+        }
+    }
+    depth
+}
+
+fn landing(seed: u64, grid: &[Sample]) {
+    // Voyage::install uses a 0.97 m half-height collider below the deck.
+    // Allow 20 cm of clear water below the physical keel.
+    let draft = harbor::SEA - (harbor::DECK - 2. * 0.97);
+    let depth = approach_depth(seed, |i| grid[i].h);
+    assert!(
+        depth >= draft + 0.20,
+        "shallow berth on page {seed}: {depth} m"
+    );
+    let end = wire::inlet::site(seed).landing;
+    let bank = wire::terrain::town::height(seed, end);
+    assert!(
+        bank > harbor::SEA && (bank - harbor::DECK).abs() <= 0.25,
+        "pier misses its dry bank on page {seed}: {bank} m"
+    );
+}
+
 fn survey(seed: u64) -> Vec<Vertex> {
-    // Include a 32 m belt of neighbouring land in the drainage calculation.
-    // Never sample the existing pack, even when rebuilding its own release.
-    let grid: Vec<_> = (0..PITCH * (ROWS + 2 * HALO))
+    // The entire catchment fits between submerged edges. Never sample an
+    // existing bank, even when rebuilding its own release.
+    let grid: Vec<_> = (0..WIDTH * ROWS)
         .map(|i| {
-            let x = -192. + (i % PITCH) as f32 * 2. - 2. * HALO as f32;
-            let z = -448. + (i / PITCH) as f32 * 2. - 2. * HALO as f32;
+            let wire::P { x, z } = point(i);
             let h = region::source_sample(seed, x, z);
-            let climate = country::moisture(seed, x, z);
+            let climate = wire::inlet::soil(seed, wire::p(x, z)).moisture;
             assert!(
                 h.is_finite() && (0. ..=1.).contains(&climate),
                 "invalid basin input at seed {seed}, x {x}, z {z}"
             );
+            if x == basin::WEST || x == basin::EAST || z == basin::SOUTH || z == basin::NORTH {
+                assert_eq!(
+                    h,
+                    country::SEABED,
+                    "exposed survey edge at seed {seed}, x {x}, z {z}"
+                );
+            }
             Sample { h, climate }
         })
         .collect();
-    let soil = flow::history(&grid, PITCH, seed);
+    landing(seed, &grid);
+    let soil = flow::history(&grid, WIDTH, seed);
     let mut out = Vec::with_capacity(WIDTH * ROWS);
-    for row in 0..ROWS {
-        for col in 0..WIDTH {
-            let i = (row + HALO) * PITCH + col + HALO;
-            let sample = grid[i];
+    for (i, &sample) in grid.iter().enumerate() {
+        if sample.h <= harbor::SEA {
+            out.push(Vertex {
+                sample,
+                damp: 0,
+                runoff: 0,
+                silt: 0.,
+            });
+        } else {
             // Seepage darkens the banks. Give neighbours across a sharp
             // step less influence than neighbours on the same floodplain.
             let mut weight = 0.;
             let mut signal = 0.;
-            for y in [i - PITCH, i, i + PITCH] {
+            for y in [i - WIDTH, i, i + WIDTH] {
                 for j in [y - 1, y, y + 1] {
+                    if grid[j].h <= harbor::SEA {
+                        continue;
+                    }
                     let dh = grid[j].h - sample.h;
                     let kernel = if i == j {
                         4.
@@ -76,9 +138,7 @@ fn survey(seed: u64) -> Vec<Vertex> {
                     weight += w;
                 }
             }
-            let edge = row.min(ROWS - row - 1).min(col.min(WIDTH - col - 1));
-            let blend = (edge as f32 / 8.).min(1.);
-            let damp = sample.climate + signal / weight * blend;
+            let damp = sample.climate + signal / weight;
             out.push(Vertex {
                 sample,
                 damp: quantize(damp),
@@ -91,9 +151,9 @@ fn survey(seed: u64) -> Vec<Vertex> {
 }
 
 fn bake(seeds: impl AsRef<[u64]>, mut review: impl FnMut(u64, &[Vertex])) -> Vec<u8> {
-    let bytes = 40 + seeds.as_ref().len() * PAGE_BYTES;
+    let bytes = 40 + seeds.as_ref().len() * basin::PAGE;
     let mut data = Vec::with_capacity(bytes);
-    data.extend_from_slice(b"MILLb002");
+    data.extend_from_slice(basin::FORMAT);
     for &seed in seeds.as_ref() {
         let vertices = survey(seed);
         review(seed, &vertices);
@@ -116,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|a| a.to_string_lossy().parse::<u64>())
         .collect::<Result<Vec<_>, _>>()?;
     let seeds = match requested.as_slice() {
-        [] => seeds().to_vec(),
+        [] => seeds(),
         &[a, b, c] if a != b && b != c && a != c => vec![a, b, c],
         _ => {
             return Err(io::Error::new(

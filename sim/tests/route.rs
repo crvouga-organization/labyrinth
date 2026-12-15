@@ -4,7 +4,9 @@ use wire::MAX;
 
 #[test]
 fn solo_checkpoint() {
-    for seed in [7, 42, 93, 0, u64::MAX] {
+    let ids = wire::worlds::installed();
+    for i in 0..5 {
+        let seed = ids[i * (ids.len() - 1) / 4];
         let mut world = Expedition::new(seed);
         assert_eq!(world.map().seed, seed, "unexpected fallback");
         assert_eq!((world.view().tick, world.view().clock), (0, 0));
@@ -12,7 +14,7 @@ fn solo_checkpoint() {
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
         let mut other = None;
-        for t in 0..9000 {
+        for t in 0..scenario::VOYAGE_TICKS {
             let input = walk.next(world.view(), 0);
             if t == 320 {
                 other = Some(Expedition::restore(&world.checkpoint()).unwrap())
@@ -35,9 +37,11 @@ fn solo_checkpoint() {
         assert!(
             walk.done()
                 && v.latched
-                && v.seal
-                && !v.won
-                && v.players[0].body.pos.dist(wire::START) < 0.2
+                && v.found
+                && v.won
+                && v.cargo.grip == wire::harbor::Grip::Secured
+                && v.players[0].trophy
+                && v.cargo.item.pos.dist(wire::harbor::cradle(seed, v.tick)) < 0.14
                 && v.clock < wire::DUSK,
             "seed {seed} step {} at {:?}, barrel {:?} plate {:?} gate {}, latch {} won {}",
             walk.index,
@@ -54,30 +58,29 @@ fn solo_checkpoint() {
 
 #[test]
 fn difficult_seeds_keep_the_requested_layout() {
-    // Longest bend, narrowest yard, both bend directions and both plate sides.
-    for seed in [2, 10, 33, 158, 143, 255, 656] {
+    for &seed in wire::worlds::installed() {
         assert_eq!(
-            Expedition::new(seed).map().seed,
+            Expedition::try_new(seed).unwrap().map().seed,
             seed,
             "unexpected fallback"
         );
     }
+    let absent = (0..=wire::worlds::COUNT as u64)
+        .find(|s| wire::worlds::try_slot(*s).is_err())
+        .unwrap();
+    assert!(Expedition::try_new(absent).is_err());
 }
 
 #[test]
 #[ignore = "cargo test --locked -p sim layout_sweep -- --ignored --nocapture"]
 fn layout_sweep() {
-    let rules = domain::Rules::load();
-    let mut seen = std::collections::BTreeSet::new();
-    for seed in 0..1024 {
-        let m = domain::layout(seed, rules);
-        if !seen.insert([m.bend, m.side, m.width, m.plate.z].map(f32::to_bits)) {
-            continue;
-        }
+    // Similar-looking heart courts still belong to different islands.
+    // Exercise their shore, lock and loaded return separately.
+    for &seed in wire::worlds::installed() {
         let mut world = Expedition::new(seed);
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
-        for _ in 0..9000 {
+        for _ in 0..scenario::VOYAGE_TICKS {
             let input = walk.next(world.view(), 0);
             world.step([Some(input), None, None, None]);
             if walk.done() {
@@ -85,11 +88,10 @@ fn layout_sweep() {
             }
         }
         assert!(
-            walk.done() && world.view().seal && !world.view().won,
-            "northern passage seed {seed}"
+            walk.done() && world.view().found && world.view().won,
+            "round trip seed {seed}"
         );
     }
-    assert_eq!(seen.len(), 6 * 2 * 4 * 3);
 }
 
 #[test]

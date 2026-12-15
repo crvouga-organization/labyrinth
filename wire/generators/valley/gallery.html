@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Labyrinth · The island works</title>
+<style>
+* {box-sizing:border-box}
+:root {color-scheme:dark; background:#101f26; color:#fbefcd; font:15px/1.5 system-ui,sans-serif}
+body {max-width:1560px; margin:auto; padding:clamp(12px,3vw,50px)}
+h1,h2 {margin:0; font:normal clamp(26px,4.4vw,52px)/1.1 Georgia,serif; letter-spacing:-.02em}
+h2 {font-size:26px}
+header,footer,.key {display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 23px}
+header {justify-content:space-between}
+header span,footer,small,p {color:#afc5bc}
+small {display:block; font-size:13px}
+p {max-width:90ch; margin:12px 0 18px}
+label {cursor:pointer; margin-right:1em}
+input {accent-color:#95dbcf; vertical-align:middle; margin:0 6px 3px 0}
+:focus-visible {outline:3px solid #ffc47b; outline-offset:3px}
+.key {margin-top:12px; gap:6px 20px}
+.key i {display:inline-block; width:14px; height:12px; margin-right:6px; border-radius:2px}
+.key b {display:inline-block; min-width:21px; text-align:center; color:#142a2c; border-radius:50%; margin-right:4px}
+.L {background:#fff3d1;fill:#fff3d1}
+.G {background:#ffd16b;fill:#ffd16b}
+.P {background:#ff876b;fill:#ff876b}
+.S {background:#91e5ef;fill:#91e5ef}
+.lower {background:#d8b564;fill:#d8b564}
+.upper {background:#68cebc;fill:#68cebc}
+.yard {background:#d7c8de;fill:#d7c8de}
+.bands {display:none}
+#future:checked ~ * .bands {display:inline}
+#future:checked ~ * .plan {display:none}
+#future:checked ~ .key .bands {display:flex; flex-wrap:wrap; gap:12px}
+#hide:checked ~ main .pins {display:none}
+#pair:checked ~ main {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,510px),1fr)); gap:0 20px}
+#pair:checked ~ main .charts {grid-template-columns:1fr}
+#pair:checked ~ main svg:first-child {max-height:320px}
+article {margin:22px 0 8px; border-top:1px solid #365258; padding-top:16px; break-inside:avoid}
+.charts {display:grid; grid-template-columns:1fr 1.51fr; margin:14px 0; gap:5px; background:#183542}
+svg {display:block; width:100%; min-width:0}
+svg .plan,svg .bands {opacity:.82}
+svg text {text-anchor:middle; fill:#122328; font:bold 6.4px system-ui,sans-serif}
+circle,.push {stroke:#122328;stroke-width:1.15}
+.stone {fill:#182d34}
+.lots {fill:#ffd69a;stroke:#472f25;stroke-width:1}
+.farm {fill:#e8b164;stroke:#96623c;stroke-width:1}
+.push {fill:#fff7d8;stroke-linejoin:round}
+.pan {stroke:#641f1e;stroke-width:1.3;fill:#ff876b}
+.roads {fill:none; stroke:#f6d587;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.roads polyline:first-child,.roads polyline:nth-child(2) {stroke:#fff2c2;stroke-width:4}
+.scale,.measure {stroke:#172a32;stroke-width:1.6;fill:#fff5e1;paint-order:stroke}
+.scale {fill:none;stroke:#fff5e1;stroke-width:1}
+svg:first-child .measure {font-size:24px;stroke-width:5}
+svg:first-child .scale {stroke-width:4}
+footer b {color:#fbefcd}
+@media (max-width:870px){.charts {grid-template-columns:1fr}svg:first-child {max-height:460px}}
+</style>
+<header><h1>The island works</h1><span>Labyrinth · Offline survey · __REVISION__</span></header>
+<p>Follow the pale road inland from the landing. The dashed frame marks the detailed survey.
+Each tile spans eight metres. The pressure shutter and a second opening connect the two districts.</p>
+<input id="future" type="checkbox"><label for="future">Show the five planning bands</label>
+<input id="hide" type="checkbox"><label for="hide">Hide markers</label>
+<input id="pair" type="checkbox"><label for="pair">Compare side by side</label>
+<div class="key">
+<span><b class="L">L</b> Landing</span><span><b class="G">G</b> Daylight gate</span>
+<span><b class="P">P</b> Pressure shutter and pan</span><span><b class="S">S</b> Linked shortcut</span><span>➤ Push direction</span>
+</div>
+<div class="key">
+<span class="plan"><i class="lower"></i>Entry district</span>
+<span class="plan"><i class="upper"></i>Upper district</span>
+<span class="plan"><i class="yard"></i>Waterworks</span>
+<div class="bands"><span>Future capacity only</span><!-- palette --></div>
+</div>
+<main><!-- cards --></main>
+<p>Boat heading +Z is up throughout. Area counts occupied bays before subtracting walls.
+Loops count ordinary passage connections with the pressure shutter open, excluding the shortcut and push doors.
+The central waterworks has its own detailed survey.</p>
+<small>Static developer reference. Terrain samples are two metres apart. Check headroom, obstruction,
+daylight timing and the loaded return in the game. Keep this map out of player materials.</small>
+</html>

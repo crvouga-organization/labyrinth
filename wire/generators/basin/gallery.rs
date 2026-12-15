@@ -24,5 +24,9 @@ pub fn finish(rows: String) -> String {
     include_str!("gallery.html")
         .replace("$WIDTH", &WIDTH.to_string())
         .replace("$ROWS", &ROWS.to_string())
+        .replace("$WEST", &wire::basin::WEST.to_string())
+        .replace("$SOUTH", &wire::basin::SOUTH.to_string())
+        .replace("$STEP", &wire::region::STEP.to_string())
+        .replace("$SEA", &wire::harbor::SEA.to_string())
         .replace("$MAPS", &rows)
 }

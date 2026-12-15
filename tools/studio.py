@@ -40,7 +40,7 @@ def main():
     if sys.platform != "linux":
         sys.exit("For desktop review use cargo xtask still 7 entry day. Private capture requires Linux.")
     action = sys.argv[1] if len(sys.argv) > 1 else "entry"
-    choices = "overview basin pond forest farm plain entry market cloth crossing mill edge road valley oak overlook ridge quiet call hollow field trail crest threshold inside bend yard cistern return sheet film"
+    choices = "overview basin pond forest farm fold plain entry cradle market cloth crossing mill edge road valley oak overlook ridge quiet call hollow field trail crest threshold inside bend yard cistern chest return hold sheet film"
     if action not in choices.split():
         sys.exit(f"Use python3 tools/studio.py ACTION [seed] [day|home|dusk|night|watch|interrupt]. Choose from {choices}")
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7
@@ -53,7 +53,7 @@ def main():
     os.environ.setdefault("CARGO_BUILD_JOBS", "2")
     # Separate builds keep rendering features out of the authority's dependency cache.
     for packages in (["-p", "tools", "-p", "server"], ["-p", "client"]):
-        sp.run(["cargo", "build", "--locked", *packages], check=True)
+        sp.run(["cargo", "build", "--locked", *([] if record.PROFILE == "debug" else ["--release"]), *packages], check=True)
     os.environ["LAB_CLIENT_PREBUILT"] = "1"
     if action == "film":
         record.record(seed, sys.argv[3] if len(sys.argv) > 3 else "day")
@@ -66,7 +66,7 @@ def main():
             for light in (["day"] if action in {"quiet","call","basin"} else ["day","night"]):
                 output = play.LOCAL / "photos" / f"{seed}-{action}-{light}.png"
                 record.keep_previous(output)
-                sp.run(["target/debug/tools","still",str(seed),action,light], env=env, check=True)
+                sp.run([record.BIN / "tools","still",str(seed),action,light], env=env, check=True)
                 if not output.is_file():
                     sys.exit(f"No capture at {output}. Retry python3 tools/studio.py {action} {seed}")
                 print(output, flush=True)

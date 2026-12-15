@@ -1,9 +1,12 @@
-//! Broad landforms outside the mill and gate, sampled in metres on the world grid.
-//! The same channels that cut into the earth feed the vegetation.
-use crate::{P, p, stream};
+//! Continuous source for the island compiler. Heights, distances and offsets
+//! are in metres, positive z north. Gameplay reads the finished triangles.
+pub use crate::tracks::x as path;
+use crate::{P, harbor, p, stream};
 
-/// The old oak stands above the cut, on the east shoulder of the valley.
-pub const OAK: P = p(46., -218.);
+// Survey anchor on the east shoulder, above the turn in the stream.
+const SHOULDER: P = p(46., -218.);
+/// Beyond the wave-cut platform the survey continues as a submerged floor.
+pub const SEABED: f32 = harbor::SEA - 4.5;
 
 fn ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
@@ -12,6 +15,10 @@ fn ease(t: f32) -> f32 {
 
 fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
+}
+
+fn signed(seed: u64, key: u64) -> f32 {
+    (stream(seed, key) >> 40) as f32 * (2. / 16_777_216.) - 1.
 }
 
 // Give long ascents a broader, gentler middle. The extra term and its
@@ -32,20 +39,16 @@ fn noise(seed: u64, x: f32, z: f32) -> f32 {
     let x = a as i32 as u32;
     let z = b as i32 as u32;
     let row = |j: u32| {
-        let value = |i: u32| {
-            let h = stream(seed, ((i as u64) << 32) | j as u64);
-            (h >> 40) as f32 * (2. / 16_777_216.) - 1.
-        };
+        let value = |i: u32| signed(seed, ((i as u64) << 32) | j as u64);
         mix(value(x), value(x.wrapping_add(1)), u)
     };
     mix(row(z), row(z.wrapping_add(1)), v)
 }
 
-/// Follow the lower saddle between successive shoulders. The last shallow
-/// bend brings the opening back into view as the track meets the old meadow.
+/// Follow the lower saddle between successive shoulders.
 pub fn trail(z: f32) -> f32 {
     let (from, to, left, right) = if z < -276. {
-        (-326., -276., 0., 7.)
+        (-308., -276., 0., 7.)
     } else if z < -218. {
         (-276., -218., 7., -8.)
     } else if z < -160. {
@@ -60,75 +63,192 @@ pub fn trail(z: f32) -> f32 {
     mix(left, right, ease((z - from) / (to - from)))
 }
 
-// The high ground on the east bank noses into the valley. The gully bends
-// around its foot. Both position and width vary along its course.
-fn drainage(seed: u64, x: f32, z: f32, fold: f32) -> f32 {
-    let lateral = noise(seed ^ 0xcef8, x / 29., 0.41);
-    let bed = z + 218. + 28. * ease((x + 5.) / 61.) + lateral * 4.;
-    let crossing = ease(1. - bed.abs() / (11. + 3. * lateral)) * ease((148. - x.abs()) / 60.);
-    let rills = ease(1. - (fold + 0.19).abs() * 5.4);
-    crossing.max(rills * 0.46)
+// Rounded intersection of two cuts. k is the width of their joint.
+fn cut(a: f32, b: f32, k: f32) -> f32 {
+    a.min(b) - (k - (a - b).abs()).max(0.).powi(2) / (4. * k)
 }
 
-fn contours(seed: u64, x: f32, z: f32) -> (f32, f32, f32) {
-    let u = x * 0.8 + z * 0.6;
-    let v = z * 0.8 - x * 0.6;
-    let uplift = noise(seed ^ 0x512d, u / 192., v / 147.);
-    let fold = noise(
-        seed ^ 0xa113,
-        (x + uplift * 16.) / 83.,
-        (z - uplift * 18.) / 69.,
-    );
-    let rib = noise(seed ^ 0x5eda, (u + 9. * fold) / 31., (v + 6. * fold) / 36.);
-    (uplift, fold, rib)
+struct Rock {
+    uplift: f32,
+    fold: f32,
+    joint: f32,
+    // Signed lateral distance to the local channel, in metres.
+    bank: f32,
+    stream: f32,
+}
+
+// Two independent folds meet at the saddle. Each wing carries a long crest
+// down to a cape, with a softer trough on its opposite side. The same throw
+// that displaces the crest steers a stream towards the lower shore.
+struct Wing {
+    tilt: f32,
+    reach: f32,
+    lift: f32,
+}
+
+fn wing_seed(seed: u64, x: f32) -> u64 {
+    seed ^ if x < 0. { 0x09cf_6281 } else { 0xbf26_b753 }
+}
+
+fn tilt(seed: u64, x: f32) -> f32 {
+    signed(wing_seed(seed, x), 1)
+}
+
+fn wing(seed: u64, x: f32, z: f32, r: &Rock, tilt: f32) -> Wing {
+    let key = wing_seed(seed, x);
+    let strike = signed(key, 2);
+    let width = 118. + 27. * signed(key, 3);
+    let axis = -193. + 117. * tilt + 0.42 * strike * (x.abs() - 250.);
+    let t = (z - axis + 8. * r.fold) / width;
+    let crest = (1. - t * t).max(0.).powi(2);
+    let amplitude = 12. + 6. * x.signum() * signed(seed, 0x278c) + 3. * signed(key, 4);
+    let emergence =
+        ease((x.abs() - 140.) / 100.).max(ease((x.abs() - 46.) / 118.) * ease((-z - 155.) / 90.));
+    Wing {
+        tilt,
+        reach: 371. + 10. * signed(key, 5) + 16. * crest,
+        lift: amplitude * crest * emergence,
+    }
+}
+
+fn rock(seed: u64, x: f32, z: f32, tilt: f32) -> Rock {
+    // The long ridges swing towards the south-east. Cross joints split
+    // individual beds at a shorter scale, in a different coordinate frame.
+    let u = 0.93 * x + 0.37 * z;
+    let v = 0.93 * z - 0.37 * x;
+    let uplift = noise(seed ^ 0x512d, u / 138., v / 173.);
+    let fold = noise(seed ^ 0xa113, (u + 19. * uplift) / 49., v / 97.);
+    let joint = noise(seed ^ 0x5eda, (x - 0.57 * z + 7. * fold) / 27., u / 16.);
+    let meander = noise(seed ^ 0xcef8, x / 72., 0.41);
+    let mut thalweg =
+        SHOULDER.z - 0.095 * x - 24. * ease(x / 65.) + (4. + 20. * ease(-x / 260.)) * meander;
+    let branch = ease((x.abs() - 140.) / 205.);
+    if branch > 0. {
+        let mouth = -208. - 77. * tilt;
+        thalweg = mix(thalweg, mouth + 13. * meander, branch);
+    }
+    Rock {
+        uplift,
+        fold,
+        joint,
+        bank: z - thalweg,
+        stream: ease((SHOULDER.x - x) / 56.) + ease((x - 140.) / 104.),
+    }
 }
 
 pub fn moisture(seed: u64, x: f32, z: f32) -> f32 {
-    let (uplift, fold, rib) = contours(seed, x, z);
-    let wet = drainage(seed, x, z, fold + rib * 0.23);
-    let cool = ease(1. - (z + 218.).abs() / 58.) * ease((72. - x.abs()) / 58.);
-    (0.44 + 0.44 * wet + 0.19 * cool - 0.22 * uplift - 0.17 * fold + 0.16 * rib).clamp(0., 1.)
+    let r = rock(seed, x, z, tilt(seed, x));
+    let bottom = ease(1. - r.bank.abs() / 18.) * (ease((88. - x) / 64.) + ease((x - 140.) / 104.));
+    (0.48 + 0.49 * bottom - 0.19 * r.uplift - 0.16 * r.fold + 0.11 * r.joint).clamp(0., 1.)
+}
+
+// Elevation above datum before marine erosion. The long saddle, transverse
+// valley and spur exist independently of the track crossing them.
+fn relief(x: f32, z: f32, r: &Rock, wing: &Wing) -> f32 {
+    let flank = ease(x.abs() / 118.);
+    let bend = (0.16 * x + 11. * r.fold + 2. * r.joint) * flank;
+    let reach = z + bend;
+    let saddle = 1.9 * grade((reach + 312.) / 36.) - 4. * grade((reach + 276.) / 58.)
+        + 19.8 * grade((reach + 218.) / 97.)
+        - 17.7 * grade((reach + 121.) / 83.);
+    let dx = (x - SHOULDER.x - 10.) / 65.;
+    let dz = (z - SHOULDER.z - 0.34 * (x - SHOULDER.x) + 4. * r.joint) / 78.;
+    let spur = 8.4 * (1. - dx * dx - dz * dz).max(0.).powi(2);
+    let upland = 7.9 + 7.8 * r.uplift + 3.8 * r.fold + 0.92 * r.joint;
+    let apron = ease((z - 6.) / 76.) + ease((-z - 310.) / 62.);
+    let country = mix(saddle + spur, upland, flank + apron * (1. - flank)) + wing.lift;
+
+    // A compound cross-section widens into the softer beds. The main bed
+    // falls west at 8 mm per metre. A shorter eastern catchment descends
+    // from a higher source on the far side of the divide.
+    let throat = ease(1. - x.abs() / 64.);
+    let curvature = (0.0038 + 0.0008 * r.fold + 0.006 * throat) / (1. + 0.018 * wing.lift);
+    let bed = if x < 140. {
+        -2.82 + x * 0.008
+    } else {
+        0.7 - (x - 140.) * 0.021
+    };
+    let valley = bed + 0.034 * r.bank.abs() + curvature * r.bank * r.bank;
+    mix(country, cut(country, valley, 1.5), r.stream)
+}
+
+struct Shore {
+    inland: f32,
+    hard: f32,
+}
+
+// Resistant headlands on the open coast. The southern river and
+// drowned shelf are surveyed independently before harbour selection.
+fn coast(x: f32, z: f32, r: &Rock, wing: &Wing) -> Shore {
+    let shear = 17. * r.uplift + 7. * r.fold + 2. * r.joint;
+    let outer = ease((x.abs() - 156.) / 126.);
+    let length = mix(389., wing.reach, outer);
+    let u = (x - 5. + shear) / length;
+    let bench = 15. * ease((-z - 260.) / 100.);
+    // The broad northern shelf rises with the folds. Their southern ends
+    // have retreated farther, leaving only the tilted points and bay.
+    let warp = (20. + 51. * wing.tilt) * outer;
+    let v = (z + 148. + bench + 17. * r.fold + 4. * r.joint - warp) / 245.;
+    let radius = mix(245., length, u * u * outer);
+    let mut land = radius * (1. - (u * u + v * v).sqrt());
+    let hard = ease(0.50 + 0.54 * r.fold + 0.22 * r.joint);
+    // Exposed weak seams retreat into coves. At each mouth the valley
+    // that collects the rain opens into a wider tidal estuary.
+    let exposed = ease((x.abs() - 288.) / 91.)
+        .max(ease((z - 22.) / 78.))
+        .max(ease((-z - 342.) / 52.) * ease((x.abs() - 72.) / 86.));
+    land -= 34. * exposed * ease(0.48 - 0.45 * r.fold - 0.29 * r.uplift);
+    land -= 42. * ease((x.abs() - 218.) / 116.) * ease(1. - r.bank.abs() / 52.);
+    Shore { inland: land, hard }
+}
+
+// Inclined beds with unequal thickness. Keep the same bedding plane across
+// a cove. Fast erosion between its contacts leaves narrow risers on the face.
+fn ledge(seed: u64, level: f32) -> f32 {
+    let contact = |i: i32| {
+        let h = stream(seed ^ 0xa9d4, i as u64);
+        i as f32 * 3.6 + (h >> 40) as f32 * (1.8 / 16_777_216.)
+    };
+    let i = (level / 3.6).floor() as i32;
+    let i = if level < contact(i) { i - 1 } else { i };
+    let (a, b) = (contact(i), contact(i + 1));
+    let t = (level - a) / (b - a);
+    (ease((t - 0.28) / 0.44) - t) * (b - a)
 }
 
 pub fn survey(seed: u64, x: f32, z: f32) -> f32 {
-    // Carry the plateau behind the houses, and keep a continuous apron at
-    // the wall so that both flanks and the far side can be walked.
-    let over = x.abs() - 28.;
-    let village = over.max((z + 346.).abs() - 20.);
-    let approach = over.max((z + 15.).abs() - 23.);
-    let wall = (x.abs() - 155.).max((z - 40.).abs() - 32.);
-    let apron = ease(wall / 60.);
-    let ridge = 5.44 * ease((-z - 330.) / 27.) * ease(1. - village / 73.);
-    let plots = village.min(approach);
-    if plots <= 0. || wall <= 0. {
-        return ridge;
+    section(seed, x, z, tilt(seed, x))
+}
+
+fn section(seed: u64, x: f32, z: f32, tilt: f32) -> f32 {
+    let r = rock(seed, x, z, tilt);
+    let wing = wing(seed, x, z, &r, tilt);
+    let Shore { inland, hard } = coast(x, z, &r, &wing);
+    if inland <= -16. {
+        return SEABED;
     }
-
-    // Warp the fall line independently of the road. Preserve a shallow
-    // saddle on the walk but allow folded ground to grow beyond its verges.
-    let (uplift, fold, rib) = contours(seed, x, z);
-    let distance = (x - trail(z)).abs();
-    let bank = ease(distance / 78.);
-    let extent = ease((169. - x.abs()) / 134.) * ease((z + 409.) / 83.) * ease(-z / 38.);
-    let bend = (0.16 * x + 8. * fold + 2. * rib) * bank;
-    let reach = z + bend;
-    let approach_rise = 1.7 * ease((reach + 326.) / 47.);
-    let valley = -7.4 * ease((reach + 279.) / 61.);
-    let climb = 19.7 * grade((reach + 218.) / 97.);
-    let descent = -14. * grade((reach + 121.) / 83.);
-    let main = (approach_rise + valley + climb + descent) * extent;
-
-    let dx = (x - OAK.x - 9.) / 62.;
-    let dz = (z - OAK.z - 0.43 * (x - OAK.x) + 5. * rib) / 84.;
-    let shoulder = (1. - dx * dx - dz * dz).max(0.);
-    let spur = 11.4 * shoulder * shoulder;
-    let variation = 12. * uplift + 4.2 * fold + 1.26 * rib;
-    let freedom = ease(plots.min(wall) / 95.) * (1. - 0.94 * extent * (1. - bank * bank));
-    let wet = drainage(seed, x, z, fold + 0.23 * rib);
-    let gravel = noise(seed ^ 0x18c3, (x - rib * 2.) / 12., (z + x * 0.17) / 10.);
-    let wear = 1. - (1. - ease(distance / 3.)) * extent;
-    let texture = gravel * (0.05 + 0.24 * wear) - wet * (0.71 + 0.41 * bank) + 0.085 * wear;
-    ridge + variation * freedom + (main + spur + texture) * apron * ease(plots / 18.)
+    if inland < 0. {
+        return mix(harbor::SEA, SEABED, ease(-inland / 16.));
+    }
+    let gravel = noise(
+        seed ^ 0x18c3,
+        (x - 2. * r.joint) / 12.,
+        (z + 0.17 * x) / 10.,
+    );
+    let cover = ease(x.abs() / 56.).max(ease((-315. - z) / 34.));
+    let scour = ease(1. - r.bank.abs() / 7.) * r.stream;
+    let h = relief(x, z, &r, &wing) + gravel * (0.06 + 0.19 * cover) * (1. - 0.95 * scour);
+    // Higher folds shed more rock onto both the platform and the talus
+    // apron. The extra run keeps long slopes open between resistant beds.
+    let platform = 3.2 + 2.4 * (1. - hard) + r.joint + 0.13 * wing.lift;
+    let width = 10. + 20. * (1. - hard) + 0.45 * (h - harbor::SEA) + 0.72 * wing.lift;
+    let cliff = ease((inland - platform) / width);
+    // Don't build a shingle dam across a low stream mouth.
+    let shingle = 0.15 * inland.min(platform + 2.);
+    let beach = harbor::SEA + shingle.min((h - harbor::SEA).max(0.) * inland / (inland + 4.));
+    let y = mix(beach, h, cliff);
+    let rock = ease((y - harbor::SEA) / 1.7) * (1. - ease((inland - width) / 21.));
+    y + rock * hard * 0.68 * ledge(seed, y + 0.36 * x + 0.14 * z + 0.7 * r.fold)
 }
 
 #[cfg(test)]
@@ -136,36 +256,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn walkable_grade_and_an_exposed_spur() {
+    fn walkable_saddle_and_an_exposed_spur() {
         for seed in (0..144).chain([991, 1563, 1849, u64::MAX]) {
             let track = |z| survey(seed, trail(z), z);
-            assert_eq!(track(-326.), 0.);
-            assert_eq!(track(-38.), 0.);
-            assert!(survey(seed, 0., -366.) > 5.);
+            assert!(track(-276.) - track(SHOULDER.z) > 3.);
             assert!(track(-121.) - track(-218.) > 18.);
-            assert!(survey(seed, OAK.x, OAK.z) - track(OAK.z) > 5.);
-            for z in (-326..-38).step_by(2) {
+            assert!(survey(seed, SHOULDER.x, SHOULDER.z) - track(SHOULDER.z) > 5.);
+            for z in (-316..crate::region::WALL_START as i32).step_by(2) {
                 let z = z as f32;
                 let run = (trail(z + 2.) - trail(z)).hypot(2.);
-                let grade = (track(z + 2.) - track(z)).abs() / run;
-                assert!(grade < 0.4, "seed {seed}, z {z}, grade {grade}");
+                for dx in [-4., 0., 4.] {
+                    let h = |z| survey(seed, trail(z) + dx, z);
+                    let grade = (h(z + 2.) - h(z)).abs() / run;
+                    assert!(grade < 0.4, "seed {seed}, dx {dx}, z {z}, grade {grade}");
+                }
             }
         }
     }
 
     #[test]
-    fn the_wall_disappears_behind_the_saddle_then_returns() {
-        let track = |z| survey(7, trail(z), z);
-        let eye = track(-206.) + 1.6;
-        let line = |z: f32| mix(eye, 35., (z + 206.) / 214.);
-        let x = mix(trail(-206.), 0., (-142. + 206.) / 214.);
-        assert!(survey(7, x, -142.) > line(-142.));
-        let eye = track(-118.) + 1.6;
-        for z in (-116..-38).step_by(2) {
-            let z = z as f32;
-            let t = (z + 118.) / 126.;
-            let x = mix(trail(-118.), 0., t);
-            assert!(survey(7, x, z) < mix(eye, 1.6, t));
+    fn shifting_the_fold_north_moves_the_western_channel_south() {
+        for seed in 0..32 {
+            // Keep every smaller bed, joint and meander identical.
+            let height = |z, t| section(seed, -250., z, t);
+            let stream_z = |t| -200. - rock(seed, -250., -200., t).bank;
+            assert!(stream_z(-0.85) - stream_z(0.85) > 65.);
+            assert!(height(-94., 0.85) > height(-94., -0.85) + 2.);
+            assert!(height(-292., -0.85) > height(-292., 0.85) + 2.);
+            assert_eq!(
+                section(seed, -96., -128., 0.85),
+                section(seed, -96., -128., -0.85)
+            );
         }
     }
 }

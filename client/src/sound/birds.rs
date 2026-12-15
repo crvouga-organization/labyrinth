@@ -81,10 +81,12 @@ mod tests {
     fn ears(map: &Layout) -> Ears<'_> {
         Ears {
             map,
-            pos: wire::START,
+            pos: wire::inlet::site(map.seed).market,
             right: p(1., 0.),
             gate: 1.,
             doors: [wire::valley::LIFT; wire::valley::DRIVES],
+            wickets: Default::default(),
+            lock: Default::default(),
         }
     }
 
@@ -93,7 +95,7 @@ mod tests {
         let map = Layout::default();
         let ears = ears(&map);
         let mut bird = Bird {
-            pos: wire::START + p(-2., 0.),
+            pos: ears.pos + p(-2., 0.),
             y: 7.,
             sing: true,
             airborne: true,
@@ -133,7 +135,7 @@ mod tests {
         let ears = ears(&map);
         let mut voice = Voice::default();
         let mut bird = Bird {
-            pos: wire::START + p(-2., 0.),
+            pos: ears.pos + p(-2., 0.),
             y: 7.,
             ..Bird::default()
         };
@@ -149,7 +151,7 @@ mod tests {
         bird.y += 12.;
         voice.observe(&bird, &ears, 7.);
         assert!(voice.feathers.pan.target.1 < 0.2 * r2);
-        bird.pos = wire::country::OAK;
+        bird.pos = wire::valley::gates(map.seed)[0].center;
         voice.observe(&bird, &ears, 7.);
         assert_eq!(voice.feathers.pan.target.1, 0.);
     }

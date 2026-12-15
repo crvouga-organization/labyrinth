@@ -66,7 +66,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pack-${{ matrix.domain }}
-          path: .local/stage/*
+          # Each compiler stages its own input snapshots too. Only the
+          # producer of a pack may supply its bytes to the combined release.
+          path: |
+            .local/stage/${{ matrix.domain }}.pack
+            .local/stage/${{ matrix.domain }}.json
           if-no-files-found: error
           retention-days: 3
 
@@ -82,7 +86,9 @@ jobs:
           merge-multiple: true
       - env:
           RELEASE: ${{ inputs.version || format('weekly-{0}', github.run_id) }}
-        run: python3 tools/content.py release --version "$RELEASE" --out .local/assembled
+        run: |
+          python3 tools/content.py check --out .local/assembled
+          python3 tools/content.py release --version "$RELEASE" --out .local/assembled
       - uses: actions/upload-artifact@v4
         with:
           name: world-release

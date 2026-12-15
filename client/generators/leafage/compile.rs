@@ -60,26 +60,35 @@ fn texture(seed: u64, shoots: usize) -> Vec<Pixel> {
         let mut r = Seed(wire::stream(seed, shoot as u64));
         let (x, y) = (r.pick(0, N - 1), r.pick(0, N - 1));
         let hand = if r.pick(0, 1) == 1 { 1 } else { -1 };
-        let (dx, dy) = (hand * r.pick(32, 69), r.pick(-54, 75));
-        let flush = r.pick(96, 181);
-        leaf(&mut field, [x, y], [dx, dy], 0, 4, 47);
-        for j in 0..11 {
+        let (dx, dy) = (hand * r.pick(28, 59), r.pick(-44, 66));
+        let flush = r.pick(104, 184);
+        let bend = r.pick(-23, 23);
+        leaf(&mut field, [x, y], [dx, dy], bend, 5, 52);
+        // Take the attachment and tangent from the same curved rachis.
+        // Stagger the opposite blades. A shorter new pair opens at the tip.
+        for j in 0..12 {
             let side = if j % 2 == 0 { 1 } else { -1 };
-            let step = j * 10 + r.pick(0, 4);
-            let start = [x + dx * step / 100, y + dy * step / 100];
-            let along = r.pick(20, 43);
-            let out = side * (r.pick(32, 49) - j * 2);
-            let blade = [
-                (dx * along - dy * out) / 100,
-                (dy * along + dx * out) / 100 + r.pick(-3, 7),
+            let step = (j * 9 + r.pick(0, 3)).min(99);
+            let offset = bend * step * (100 - step) / 6400;
+            let start = [
+                x + (dx * step - dy * offset) / 100,
+                y + (dy * step + dx * offset) / 100,
             ];
-            let value = flush + j * 3 + r.pick(-25, 14);
+            let turn = bend * (100 - 2 * step) / 64;
+            let (tx, ty) = (dx - dy * turn / 100, dy + dx * turn / 100);
+            let along = r.pick(22, 43);
+            let out = side * (r.pick(32, 50) - j * 2);
+            let blade = [
+                (tx * along - ty * out) / 100,
+                (ty * along + tx * out) / 100 + r.pick(-2, 5),
+            ];
+            let value = flush + j * 3 + r.pick(-23, 12);
             leaf(
                 &mut field,
                 start,
                 blade,
                 side * r.pick(9, 38),
-                r.pick(42, 76),
+                r.pick(40, 67),
                 value,
             );
         }
@@ -121,4 +130,18 @@ fn spray_wraps_and_preserves_average_coverage() {
     let bytes = mip_chain(field);
     assert_eq!(bytes.len(), 699090);
     assert!(cover.abs_diff(bytes[bytes.len() - 34] as u32) < 5);
+}
+
+#[test]
+fn new_shoots_break_the_edge_without_losing_the_far_crown() {
+    for seed in [7143, 739142, 1749013] {
+        let field = texture(seed, 148);
+        assert_eq!(field, texture(seed, 148));
+        let cover = field.iter().filter(|p| p[0] > 0).count() as f32 / field.len() as f32;
+        let bytes = mip_chain(field);
+        let distant = bytes[bytes.len() - 34] as f32 / 255.;
+        println!("seed {seed}: cover {cover:.3}, last mip {distant:.3}");
+        assert!((0.56..0.76).contains(&cover));
+        assert!((cover - distant).abs() < 0.02);
+    }
 }

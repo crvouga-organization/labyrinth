@@ -1,0 +1,40 @@
+{
+  "quaternius": {
+    "artist": "Quaternius",
+    "name": "Stylized Nature MegaKit, Standard-1.0 (free edition)",
+    "page": "https://quaternius.com/packs/stylizednaturemegakit.html",
+    "distribution": "https://store.godotengine.org/asset/quaternius/stylized-nature-megakit/",
+    "license": "CC0-1.0",
+    "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "members": {
+      "License_Standard.txt": "120710e542c3ebaf83856c4eb55b4a1e680593b39302eba7fdc5d942dfe78c58",
+      "glTF/TwistedTree_2.gltf": "7d57307e4ba817e807d84cf8020693ed31a82297593cca32e1780cfcdc6397c2",
+      "glTF/TwistedTree_2.bin": "968895bfe950e40a2a0ba82c5a7f67571a5959629ec03ad23076990280386d69",
+      "glTF/Bush_Common_Flowers.gltf": "08768c680e3abeafd25858c9d3f369bcb7eed014661d3b6825a397f2a6a3deea",
+      "glTF/Bush_Common_Flowers.bin": "15f56a013afe0eecaded0eb97fd8f323305af11e1f0f7bb9b68472ec4cdc20d5"
+    },
+    "files": {
+      "Standard.zip": [
+        "https://store.godotengine.org/asset/quaternius/stylized-nature-megakit/download/31/",
+        "298f6732b872e4cf7b30e6e7abf9641c7f6dc6b326df37ac089533ed7e3d58c9"
+      ]
+    }
+  },
+  "fern_02": {
+    "artist": "Rico Cilliers (modeling), Rob Tuytel (scanning)",
+    "name": "Fern 02",
+    "page": "https://polyhaven.com/a/fern_02",
+    "license": "CC0-1.0",
+    "terms": "https://polyhaven.com/license",
+    "files": {
+      "fern_02_1k.gltf": [
+        "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fern_02/fern_02_1k.gltf",
+        "33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f"
+      ],
+      "fern_02.bin": [
+        "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fern_02/fern_02.bin",
+        "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c"
+      ]
+    }
+  }
+}

@@ -24,12 +24,31 @@ Check the market at eye level for low branches hiding residents.
 
 ## Derive ground effects
 
-Use `wire::basin::sample(seed, x, z)` for the local soil. A damp hollow should
+Use `wire::basin::island_soil(seed, x, z)` for the island soil. A damp hollow should
 change the surface, the height of the plants and the attack of a shoe in the
 same place. Use `wire::region::height` for support. Keep contact with timber
 and stone distinct. For new environmental facts follow the [offline
 survey](../wire/generators/basin/README.md). Check the least flattering edge
-of the grid and a seed beyond the bank as well as the reference walk.
+of the grid, a high ID from `wire::worlds::installed()` and the reference walk.
+Evaluate unseen IDs through the desktop seed picker as well as the shared
+compiler. Guests load the authority’s chart before play. Reject a missing ID
+in a running room without altering the chart.
+
+## Review the trip through the hillside
+
+Use `cargo xtask still 7 inner2 day` to reach the midpoint of the unlocked
+passage with ordinary inputs. Compare `inner1`, `inner2` and `inner3` on
+consecutive worlds and the worst examples. These views divide the walk
+from the pressure gate to the waterworks by distance. Keep the walker's
+gaze. Compare both visibility levels on the return and check the full
+motion and sound before judging the result. A recognizable patch of
+growth should reflect the ground, shadow and water that sustain it.
+
+For a comparable view during movement, run `cargo xtask still 7 walk2020 day`.
+Replace the number after `walk` with a tick on the ordinary input replay.
+Keep the pose and light fixed across builds. Use the measured position
+and yaw when comparing against a crew run, since its join time differs.
+A still photograph does not measure frame pace, audio or playability.
 
 ## Paint and import the village cloth
 

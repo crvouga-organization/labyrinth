@@ -11,6 +11,18 @@ import zipfile
 import content
 
 
+class Catalogue(unittest.TestCase):
+    def test_list_matches_the_build_order(self):
+        specs = content.recipes()
+        with patch("sys.argv", ["content.py", "list"]), patch("builtins.print") as output:
+            content.main()
+        names = json.loads(output.call_args.args[0])
+        self.assertEqual(names, list(specs))
+        for name, spec in specs.items():
+            for parent in spec.get("requires", []):
+                self.assertLess(names.index(parent), names.index(name))
+
+
 class Content(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -47,6 +59,25 @@ class Content(unittest.TestCase):
         self.assertEqual(original, key())
         rows[2]["checksum"] = "active version"
         self.assertNotEqual(original, key())
+
+    def test_topology_tracks_real_dependencies_and_rejects_cycles(self):
+        specs = {"paths": {"requires": ["town", "rain"]},
+                 "town": {"requires": ["rain"]}, "rain": {}}
+        self.assertEqual(list(content.ordered(specs)), ["rain", "town", "paths"])
+        specs["rain"]["requires"] = ["paths"]
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            content.ordered(specs)
+        del specs["rain"]
+        with self.assertRaisesRegex(ValueError, "town requires missing content domain rain"):
+            content.ordered(specs)
+
+    def test_only_a_change_to_consumed_bytes_invalidates_a_downstream_pack(self):
+        spec = dict(self.houses, requires=["basin"])
+        first = content.key(spec, self.current)
+        (self.current / "basin.json").write_text("updated compiler provenance")
+        self.assertEqual(first, content.key(spec, self.current))
+        (self.current / "basin.pack").write_bytes(b"different river")
+        self.assertNotEqual(first, content.key(spec, self.current))
 
     def test_cache_is_verified_and_never_runs_on_a_hit(self):
         receipt = content.check(self.houses, self.current)

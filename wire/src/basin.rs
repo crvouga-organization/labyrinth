@@ -3,14 +3,16 @@
 //! release can vary the history of the soil without moving anyone's feet.
 use std::{borrow::Cow, sync::OnceLock};
 
-use crate::valley::PAGES;
-const WIDTH: usize = 193;
-const ROWS: usize = 273;
+pub use crate::inlet::{EAST, NORTH, SOUTH, WEST};
+use crate::{region::STEP, worlds};
+pub const WIDTH: usize = ((EAST - WEST) / STEP) as usize + 1;
+pub const ROWS: usize = ((NORTH - SOUTH) / STEP) as usize + 1;
+pub const FORMAT: &[u8; 8] = b"MILLb004";
 const CELL: usize = 6;
-const PAGE: usize = 8 + WIDTH * ROWS * CELL;
+pub const PAGE: usize = 8 + WIDTH * ROWS * CELL;
 // One address across codegen units. Inlining the byte slice as a const can
-// embed a second complete copy of the survey in the browser module.
-static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
+// embed a second complete copy of the survey in each executable.
+pub(crate) static BUNDLED: &[u8] = include_bytes!("../../content/current/basin.pack");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Soil {
@@ -21,7 +23,8 @@ pub struct Soil {
 }
 
 fn compatible(bytes: &[u8]) -> bool {
-    bytes.len() == PAGES * PAGE
+    BUNDLED.len() == bytes.len() + 40
+        && BUNDLED.starts_with(FORMAT)
         && bytes
             .chunks_exact(PAGE)
             .zip(BUNDLED[8..].chunks_exact(PAGE))
@@ -34,26 +37,30 @@ fn compatible(bytes: &[u8]) -> bool {
             })
 }
 
-fn survey(seed: u64) -> Option<&'static [u8]> {
+fn survey(seed: u64) -> &'static [u8] {
     static BANK: OnceLock<Cow<'static, [u8]>> = OnceLock::new();
     let data = BANK.get_or_init(|| {
-        let data = crate::content::read("basin", BUNDLED, b"MILLb002", 40 + PAGES * PAGE)
+        let ids = worlds::installed();
+        let data = crate::content::read("basin", BUNDLED, FORMAT, 40 + ids.len() * PAGE)
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            data.len() == PAGES * PAGE && (matches!(data, Cow::Borrowed(_)) || compatible(&data)),
+            data.len() == ids.len() * PAGE
+                && data
+                    .chunks_exact(PAGE)
+                    .zip(ids)
+                    .all(|(page, id)| page[..8] == id.to_le_bytes())
+                && (crate::content::compatible("basin", &data, BUNDLED) || compatible(&data)),
             "Incompatible survey. Select the basin release for this server."
         );
         data
     });
-    let index = (seed % PAGES as u64) as usize;
-    let page = &data[index * PAGE..][..PAGE];
-    assert_eq!(page[..8], (index as u64).to_le_bytes());
-    Some(&page[8..])
+    let index = worlds::slot(seed);
+    &data[index * PAGE + 8..(index + 1) * PAGE]
 }
 
 fn grid(x: f32, z: f32) -> Option<(f32, f32)> {
-    if (-192. ..=192.).contains(&x) && (-448. ..=96.).contains(&z) {
-        Some(((x + 192.) * 0.5, (z + 448.) * 0.5))
+    if (WEST..=EAST).contains(&x) && (SOUTH..=NORTH).contains(&z) {
+        Some(((x - WEST) / STEP, (z - SOUTH) / STEP))
     } else {
         None
     }
@@ -61,22 +68,23 @@ fn grid(x: f32, z: f32) -> Option<(f32, f32)> {
 
 /// Collision needs the exact f32 samples, including the shared edges of tiles.
 /// Never bilinearly smooth a height. region::height owns triangle selection.
-pub(super) fn height(seed: u64, x: f32, z: f32) -> Option<f32> {
+/// Offline access to an exact 2 m survey vertex before habitat overlays.
+#[doc(hidden)]
+pub fn height(seed: u64, x: f32, z: f32) -> Option<f32> {
     let (u, v) = grid(x, z)?;
-    if x % 2. != 0. || z % 2. != 0. {
+    if x % STEP != 0. || z % STEP != 0. {
         return None;
     }
     let offset = (v as usize * WIDTH + u as usize) * CELL;
     Some(f32::from_le_bytes(
-        survey(seed)?[offset..offset + 4].try_into().unwrap(),
+        survey(seed)[offset..offset + 4].try_into().unwrap(),
     ))
 }
 
-pub fn sample(seed: u64, x: f32, z: f32) -> Option<Soil> {
-    // Blend against the same climate page as the surrounding unsurveyed ground.
-    let seed = seed % PAGES as u64;
+/// Bilinear soil observations across the whole island, including its shores.
+pub fn island_soil(seed: u64, x: f32, z: f32) -> Option<Soil> {
     let (u, v) = grid(x, z)?;
-    let page = survey(seed)?;
+    let page = survey(seed);
     let i = (u as usize).min(WIDTH - 2);
     let j = (v as usize).min(ROWS - 2);
     let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
@@ -91,26 +99,25 @@ pub fn sample(seed: u64, x: f32, z: f32) -> Option<Soil> {
         };
         lerp(row(j), row(j + 1), v - j as f32) / 255.
     };
-    let mut damp = channel(4);
-    let mut runoff = channel(5);
-    let edge = (192. - x.abs()).min(z + 448.).min(96. - z);
-    if edge < 16. {
-        let cover = edge / 16.;
-        damp = lerp(crate::country::moisture(seed, x, z), damp, cover);
-        runoff *= cover;
-    }
-    Some(Soil { damp, runoff })
+    Some(Soil {
+        damp: channel(4),
+        runoff: channel(5),
+    })
 }
+
+/// Soil at the contact point. All consumers share one sampled watershed.
+pub use island_soil as sample;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn release_preserves_the_server_surface_and_borders() {
-        for seed in 0..PAGES as u64 {
+        for &seed in crate::worlds::installed() {
             for (x, z) in [
-                (-192., -448.),
-                (192., 96.),
+                (WEST, SOUTH),
+                (EAST, NORTH),
+                (294., -100.),
                 (16., -218.),
                 (0., -38.),
                 (-22., -280.),
@@ -119,23 +126,97 @@ mod tests {
                     height(seed, x, z).unwrap().to_bits(),
                     crate::region::source_sample(seed, x, z).to_bits()
                 );
-                let s = sample(seed, x, z).unwrap();
+                let s = island_soil(seed, x, z).unwrap();
                 assert!((0. ..=1.).contains(&s.damp) && (0. ..=1.).contains(&s.runoff));
             }
-            assert_eq!(sample(seed, 192., 0.).unwrap().runoff, 0.);
+            assert_eq!(sample(seed, EAST, NORTH).unwrap().runoff, 0.);
             for (x, z) in [(191., -46.), (-192., 18.), (24., -448.), (9., 87.)] {
                 let base = sample(seed, x, z).unwrap();
-                let alias = sample(seed + PAGES as u64, x, z).unwrap();
-                assert_eq!((alias.damp, alias.runoff), (base.damp, base.runoff));
+                assert!(base.damp.is_finite() && base.runoff.is_finite());
             }
         }
-        assert_eq!(height(8, 0., 0.), height(40, 0., 0.));
-        assert!(height(7, 0.1, 0.).is_none());
-        assert!(sample(7, 192.5, 0.).is_none());
+        let mut unknown = 0;
+        while crate::worlds::try_slot(unknown).is_ok() {
+            unknown += 1;
+        }
+        assert!(std::panic::catch_unwind(|| height(unknown, 0., 0.)).is_err());
+        for &seed in worlds::installed() {
+            assert!(height(seed, 0.1, 0.).is_none());
+            assert!(sample(seed, 192.5, 0.).is_some());
+            assert!(island_soil(seed, 192.5, 0.).is_some());
+            assert!(island_soil(seed, EAST + 0.5, 0.).is_none());
+        }
         let mut data = BUNDLED[8..BUNDLED.len() - 32].to_vec();
         data[12] ^= 1;
         assert!(compatible(&data));
         data[8] ^= 1;
         assert!(!compatible(&data));
+    }
+
+    #[test]
+    fn the_exterior_has_no_procedural_fallback_or_open_seam() {
+        use crate::{country::SEABED, harbor, p, region, terrain};
+        for &seed in crate::worlds::installed() {
+            let site = crate::inlet::site(seed);
+            let half = crate::inlet::HALF;
+            for (sw, ne) in [
+                (site.origin - half, site.origin + half),
+                (
+                    p(-terrain::BANK, region::WALL_START),
+                    p(terrain::BANK, terrain::NORTH),
+                ),
+            ] {
+                let check = |x, z| {
+                    let coarse =
+                        terrain::interpolate(x, z, STEP, |a, b| region::sample(seed, a, b));
+                    assert!(
+                        (coarse - region::height(seed, x, z)).abs() < 1e-5,
+                        "{seed} ({x}, {z})"
+                    );
+                };
+                for i in 0..=((ne.z - sw.z) / terrain::SPACING) as usize {
+                    for x in [sw.x, ne.x] {
+                        check(x, sw.z + i as f32 * terrain::SPACING);
+                    }
+                }
+                for i in 0..=((ne.x - sw.x) / terrain::SPACING) as usize {
+                    for z in [sw.z, ne.z] {
+                        check(sw.x + i as f32 * terrain::SPACING, z);
+                    }
+                }
+            }
+            for q in [
+                p(WEST - 1., 0.),
+                p(EAST + 1., -119.),
+                p(43., SOUTH - 2.),
+                p(8., NORTH + 4.),
+            ] {
+                assert_eq!(region::height(seed, q.x, q.z), SEABED);
+                assert!(region::offshore(region::key(q)));
+                assert_eq!(region::sea_depth(seed, q), harbor::SEA - SEABED);
+            }
+            assert!(!region::offshore(region::key(harbor::berth(seed))));
+            assert!(region::sea_depth(seed, harbor::berth(seed)) >= 1.5);
+            assert_eq!(region::sea_depth(seed, site.landing), 0.);
+            // Fractional root positions, including both diagonals, the old
+            // pack boundary, a shore and the far side of the yard. Stay clear
+            // of the independently excavated pond in this source comparison.
+            for q in [
+                site.origin + p(-23.5, -half.z - 2.75),
+                site.origin + p(12.32, -half.z + 0.65),
+                site.origin + p(half.x + 0.33, -11.6),
+                p(-191.95, -202.2),
+                p(-192.05, -202.2),
+                p(331.3, -215.6),
+                p(14.3, 56.1),
+            ] {
+                if crate::haven::site(seed).pond.dist(q) < 70. {
+                    continue;
+                }
+                let expected = region::source_sample(seed, q.x, q.z);
+                assert_eq!(region::height(seed, q.x, q.z), expected);
+                assert_eq!(region::sample(seed, q.x, q.z), expected);
+            }
+        }
     }
 }

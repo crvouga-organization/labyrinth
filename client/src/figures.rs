@@ -15,6 +15,33 @@ pub(super) struct Figure {
     part: Part,
 }
 
+impl Figure {
+    pub(super) fn contact(&self, map: &mut light::Contacts, foot: &Transform) {
+        let Part::Leg {
+            side,
+            fore,
+            joint: Joint::End,
+        } = self.part
+        else {
+            return;
+        };
+        // Use the toe offsets and projected areas of the three meshes.
+        let hind = usize::from(fore < 0.);
+        let quadrupeds = RESIDENTS + MAX;
+        let (pair, toe, radius) = match self.role {
+            Role::Traveler(i) => (RESIDENTS + i, 0.054, 0.134),
+            Role::Goat => (quadrupeds + hind, 0.013, 0.069),
+            Role::Hunter => (quadrupeds + 2 + hind, 0.037, 0.094),
+        };
+        map.place(
+            pair,
+            side > 0.,
+            foot.transform_point(F * toe),
+            radius * foot.scale.x,
+        );
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Role {
     Goat,
@@ -34,6 +61,7 @@ enum Part {
     Body,
     Head,
     Neck,
+    Jaw,
     Ear(f32),
     Bell,
     Tail,
@@ -65,6 +93,7 @@ pub(super) fn models() -> Vec<(Paint, Figure)> {
         } else {
             add(Part::Neck);
             add(Part::Tail);
+            add(Part::Jaw);
             if matches!(role, Role::Goat) {
                 add(Part::Bell);
             }
@@ -96,6 +125,21 @@ pub(super) fn models() -> Vec<(Paint, Figure)> {
     parts
 }
 
+/// One history per animal, shared by all its articulated parts. Update once
+/// before the mesh query so iteration order cannot influence foot contacts.
+#[derive(Default)]
+pub(super) struct AnimalMotion {
+    goat: animals::Motion,
+    hunter: animals::Motion,
+}
+
+impl AnimalMotion {
+    pub(super) fn update(&mut self, view: &wire::View, seconds: f32, seed: u64) {
+        self.goat.update(view, false, seconds, seed);
+        self.hunter.update(view, true, seconds, seed);
+    }
+}
+
 pub(super) fn pose(
     f: &Figure,
     view: &wire::View,
@@ -103,41 +147,30 @@ pub(super) fn pose(
     seconds: f32,
     tr: &mut Transform,
     seed: u64,
+    motion: &AnimalMotion,
 ) -> bool {
-    let (actor, scale) = match f.role {
-        Role::Goat => (view.goat, 1.),
-        Role::Hunter => (view.hunter, 1.24),
+    let animal = match f.role {
+        Role::Goat => &motion.goat,
+        Role::Hunter => &motion.hunter,
         Role::Traveler(i) => {
             let player = view.players[i];
-            if i == local || !player.online || player.life == Life::Dead {
+            if i == local || !player.online || player.life == Life::Dead || !player.body.alive {
                 return false;
             }
-            (player.body, 1.)
-        }
-    };
-    if !actor.alive {
-        return false;
-    }
-    let root = Transform::from_translation(at(actor.pos, actor.y))
-        .with_rotation(Quat::from_rotation_y(-actor.yaw))
-        .with_scale(Vec3::splat(scale));
-    let part = match f.role {
-        Role::Traveler(i) => {
+            let actor = player.body;
+            let root = Transform::from_translation(at(actor.pos, actor.y))
+                .with_rotation(Quat::from_rotation_y(-actor.yaw));
             let Some(part) = travelers::pose(f.part, view, i, seconds, &root, seed) else {
                 return false;
             };
-            part
+            *tr = root * part;
+            return true;
         }
-        _ => animals::pose(
-            f.part,
-            view,
-            matches!(f.role, Role::Hunter),
-            seconds,
-            &root,
-            seed,
-        ),
     };
-    *tr = root * part;
+    let Some(part) = animal.pose(f.part) else {
+        return false;
+    };
+    *tr = part;
     true
 }
 
@@ -209,16 +242,16 @@ fn leg(
     length: f32,
     seed: u64,
 ) -> Transform {
-    let ankle = plant_on(root, foot, |x, z| wire::region::height(seed, x, z));
+    let ankle = plant(root, foot, seed);
     if matches!(joint, Joint::End) {
         return ankle;
     }
     limb(joint, hip, ankle.translation, bend, length)
 }
 
-// Residents stay in the authored village. Roaming actors need the world seed.
+// A deck or bridge can be above the survey's soil or river bed.
 pub(super) fn plant(root: &Transform, foot: Vec3, seed: u64) -> Transform {
-    plant_on(root, foot, |x, z| wire::region::height(seed, x, z))
+    plant_on(root, foot, |x, z| wire::port::floor(seed, wire::p(x, z)))
 }
 
 // Feet are authored in local space, with Y equal to sole depth plus swing.
@@ -272,26 +305,32 @@ mod tests {
 
     #[test]
     fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
-        for (x, z, yaw, scale) in [
-            (-2., -62.5 - wire::COUNTRY, 0.62, 0.919),
-            (0., -39.5 - wire::COUNTRY, 0., 1.),
-            (0.4, -20., -1.48, 1.24),
-            (0., -13., 0.35, 1.),
-            (0., 15., 1.57, 1.),
+        let seed = wire::worlds::id(0);
+        let site = wire::inlet::site(seed);
+        let floor = |x, z| wire::port::floor(seed, wire::p(x, z));
+        for (q, yaw, scale) in [
+            (wire::terrain::town::stall(seed), 0.62, 0.919),
+            (site.bridge, 0., 1.),
+            (wire::harbor::pier(seed).center, -1.48, 1.24),
+            (site.exit, 0.35, 1.),
+            (wire::terrain::town::well_side(seed), 1.57, 1.),
         ] {
-            let root = Transform::from_xyz(x, wire::ground(x, z) + 0.02, -z)
+            let root = Transform::from_xyz(q.x, floor(q.x, q.z) + 0.02, -q.z)
                 .with_scale(Vec3::splat(scale))
                 .with_rotation(Quat::from_rotation_y(yaw));
             for lift in [0., 0.12] {
                 let foot = v(0.14, 0.081 + lift, -0.26);
-                let pose = root * plant(&root, foot, 7);
+                let pose = root * plant(&root, foot, seed);
                 let q = pose.translation;
                 let up = pose.rotation * Y;
-                let distance = (q.y - wire::ground(q.x, -q.z)) * up.y;
+                let distance = (q.y - floor(q.x, -q.z)) * up.y;
                 assert!((distance - foot.y * scale).abs() < 1e-5);
                 for tangent in [X, Z] {
                     let tip = pose.transform_point(tangent * 0.085 - Y * foot.y);
-                    assert!((tip.y - wire::ground(tip.x, -tip.z)).abs() < 0.015);
+                    assert!(
+                        (tip.y - floor(tip.x, -tip.z)).abs() < 0.015,
+                        "{q} yaw {yaw}"
+                    );
                 }
             }
         }
@@ -299,9 +338,14 @@ mod tests {
 
     #[test]
     fn roaming_soles_follow_the_seeded_surface_and_keep_body_clearance() {
-        for seed in [7, 42, 93] {
-            let h = |x, z| wire::region::height(seed, x, z);
-            for (x, z) in [(45.9, -218.35), (-67.4, -173.3), (82.25, 135.8)] {
+        for &seed in wire::worlds::installed() {
+            let h = |x, z| wire::port::floor(seed, wire::p(x, z));
+            let road = wire::tracks::road(seed);
+            for wire::P { x, z } in [
+                road[road.len() / 3],
+                wire::haven::site(seed).farm,
+                wire::valley::lock::site(seed).plate,
+            ] {
                 for gap in [0., 0.73] {
                     let root = Transform::from_xyz(x, h(x, z) + gap, -z)
                         .with_rotation(Quat::from_rotation_y(0.62));

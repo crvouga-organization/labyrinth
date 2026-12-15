@@ -31,20 +31,17 @@ fn route(mut args: impl Iterator<Item = String>) -> Result<(bool, Option<String>
     Ok((fruit, variant))
 }
 fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]) -> Result<Trace> {
+    worlds::try_slot(seed)?;
     let mut w = Expedition::configured(seed, domain::Rules::select(packs, variant.as_deref())?);
     w.join(0);
     let mut walk = scenario::Walk::route(w.map(), fruit);
     let mut commands = vec![];
-    while !walk.done() && w.view().tick < 9000 {
+    while !walk.done() && w.view().tick < u64::from(scenario::VOYAGE_TICKS) {
         let input = walk.next(w.view(), 0);
         w.step([Some(input), None, None, None]);
         commands.push((input, w.hash()));
     }
-    if !walk.done()
-        || !w.view().seal
-        || !w.view().latched
-        || w.view().players[0].body.pos.dist(wire::START) > 0.24
-    {
+    if !walk.done() || !w.view().found || !w.view().latched || !w.view().won {
         return Err(format!(
             "failed step {} at {:?}, repeat cargo xtask sim {seed} {} {}",
             walk.index,
@@ -65,6 +62,7 @@ fn replay(t: &Trace, packs: &[(&str, &str)]) -> Result<()> {
     if t.version != VERSION {
         return Err("trace revision mismatch".into());
     }
+    worlds::try_slot(t.seed)?;
     let mut w = Expedition::configured(t.seed, domain::Rules::select(packs, t.variant.as_deref())?);
     w.join(0);
     for (i, (c, expected)) in t.commands.iter().enumerate() {
@@ -83,7 +81,7 @@ fn replay(t: &Trace, packs: &[(&str, &str)]) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"source":"synthetic","version":VERSION,"seed":t.seed,"variant":t.variant,"ticks":w.view().tick,"hash":w.hash(),"latched":w.view().latched,"home":w.view().players[0].body.pos.dist(wire::START)<0.25})
+        json!({"source":"synthetic","version":VERSION,"seed":t.seed,"variant":t.variant,"ticks":w.view().tick,"hash":w.hash(),"latched":w.view().latched,"home":w.view().won})
     );
     Ok(())
 }
@@ -91,10 +89,69 @@ fn main() -> Result<()> {
     fs::create_dir_all(".local/photos")?;
     let mut args = env::args().skip(1);
     let command = args.next().unwrap_or_default();
+    // Keep edit/test builds light, but play on the shipping profile by default.
+    if cfg!(debug_assertions)
+        && matches!(command.as_str(), "play" | "four" | "capture")
+        && env::var("LAB_FAST_DEV").as_deref() != Ok("1")
+        && env::var_os("LAB_CLIENT_PREBUILT").is_none()
+    {
+        let status = Command::new(env!("CARGO"))
+            .args(["run", "--locked", "--release", "-q", "-p", "tools", "--"])
+            .args(env::args_os().skip(1))
+            .status()?;
+        return if status.success() {
+            Ok(())
+        } else {
+            Err("native session failed".into())
+        };
+    }
     let arg = args.next().unwrap_or_else(|| "7".into());
+    // A custom chart may use the same integer as a bundled world. Never
+    // borrow a different world's checkpoint or ticket on a development run.
+    let profile = if matches!(command.as_str(), "play" | "four") {
+        let seed: u64 = arg.parse()?;
+        if let Some(dir) = env::var_os("LAB_ISLAND") {
+            let selected = chart::active()?.ok_or("missing island chart")?;
+            if selected.seed != seed {
+                return Err(format!("This chart starts at seed {}.", selected.seed).into());
+            }
+            std::path::PathBuf::from(dir).join("island")
+        } else {
+            std::path::Path::new(".local").join(seed.to_string())
+        }
+    } else {
+        std::path::PathBuf::new()
+    };
+    if matches!(
+        command.as_str(),
+        "watch-from"
+            | "observe"
+            | "last-turn"
+            | "dusk-return"
+            | "sim"
+            | "capture"
+            | "preview"
+            | "still"
+    ) || (matches!(command.as_str(), "play" | "four")
+        && !profile.with_extension("save").exists())
+    {
+        worlds::try_slot(arg.parse()?)?;
+    }
     match command.as_str() {
+        "worlds" => {
+            let ids = worlds::catalog()?;
+            println!("{}", json!({"ids":ids.iter().map(u64::to_string).collect::<Vec<_>>(),"count":ids.len()}));
+        }
+        "observe" => {
+            let pose = args.next().ok_or("expected farm, fold, cradle, chest or hold")?;
+            if let Some(extra) = args.next() {
+                return Err(format!("unexpected argument {extra} for observe").into());
+            }
+            witness::observe(arg.parse()?, &pose)?;
+        }
         "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
         "last-turn" => still::last_turn(arg.parse()?)?,
+        "dusk-return" => still::dusk_return(arg.parse()?)?,
         "sim" => {
             let (fruit, variant) = route(args)?;
             let t = trace(arg.parse()?, fruit, variant, domain::PACKS)?;
@@ -128,8 +185,8 @@ fn main() -> Result<()> {
             };
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
-                "still" if matches!(pose.as_str(),"quiet"|"call") => "photo-witness".into(),
-                "still" if matches!(pose.as_str(),"overview"|"basin") => format!("photo-{pose}"),
+                "still" if matches!(pose.as_str(),"quiet"|"call") || witness::supported(&pose) => "photo-witness".into(),
+                "still" if matches!(pose.as_str(),"overview"|"basin"|"plan") => format!("photo-{pose}"),
                 "preview" if selected.is_some() => String::new(),
                 "preview" | "still" => "photo".into(),
                 _ => String::new(),
@@ -140,6 +197,7 @@ fn main() -> Result<()> {
             if env::var_os("LAB_CLIENT_PREBUILT").is_none() {
                 let status = Command::new(env!("CARGO"))
                     .args(["build", "--locked", "-p", "client"])
+                    .args((!cfg!(debug_assertions)).then_some("--release"))
                     .status()?;
                 if !status.success() {
                     return Err("client build failed".into());
@@ -158,7 +216,7 @@ fn main() -> Result<()> {
             } else {
                 server::Room::open(
                     arg.parse()?,
-                    persist.then(|| format!(".local/{arg}.save").into()),
+                    persist.then(|| profile.with_extension("save")),
                 )?
             };
             if persist && env::var_os("LAB_DEV").is_some() {
@@ -179,7 +237,9 @@ fn main() -> Result<()> {
                     );
                 }
                 if persist {
-                    cmd.arg(format!(".local/{arg}-{i}.ticket"));
+                    let mut path = profile.as_os_str().to_owned();
+                    path.push(format!("-{i}.ticket"));
+                    cmd.arg(path);
                 }
                 clients.push(cmd.spawn()?);
             }
@@ -198,7 +258,7 @@ fn main() -> Result<()> {
             )
         }
         _ => return Err(
-            "cargo xtask {play|four|preview|capture|still|sim|replay} [seed] [mode] or cargo xtask packs"
+            "cargo xtask {play|four|preview|capture|still|observe|sim|replay} [seed] [mode] or cargo xtask packs"
                 .into(),
         ),
     }

@@ -12,6 +12,7 @@ use players::{
     Part::{self, *},
     Room,
 };
+use wire::biome::People;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Place {
@@ -27,8 +28,7 @@ impl Place {
     fn follow(self, here: Surroundings) -> Self {
         // Leave warmth behind at the last house. Give the darker side
         // of each threshold half a metre of grace on the way back.
-        if !here.outside && (here.interior >= 0. || (self == Self::Forest && here.interior > -0.5))
-        {
+        if here.interior >= 0. || (self == Self::Forest && here.interior > -0.5) {
             Self::Forest
         } else if here.village >= 0.5 || (self == Self::Village && here.village >= 0.) {
             Self::Village
@@ -41,6 +41,9 @@ impl Place {
 #[derive(Default)]
 pub(super) struct Score {
     place: Place,
+    people: Option<People>,
+    abandoned: bool,
+    rain: f32,
     shadow: f32,
     entered: bool,
     opened: bool,
@@ -54,6 +57,8 @@ pub(super) struct Score {
     gain: f32,
     target: f32,
     backing: f32,
+    foreground: f32,
+    space: f32,
 }
 
 // First foot under the roof, first full lift, treasure. The bronze
@@ -72,6 +77,15 @@ const LIFT: Phrase = &[
     (2, Viol, 38, 2.31, 0.071, 0.19),
     (5, Choir, 51, 1.24, 0.047, -0.25),
 ];
+// Echo the two struck bronze modes of the ratchet. The minor second
+// closes on an exposed tritone. No bearing or destination in the stereo field.
+const CATCH: Phrase = &[
+    (1, Gong, 38, 3.86, 0.088, -0.08),
+    (2, Harmonic, 63, 1.08, 0.044, 0.13),
+    (3, Viol, 44, 3.10, 0.067, 0.06),
+    (4, Choir, 62, 2.74, 0.052, -0.12),
+    (6, Wire, 56, 1.56, 0.028, 0.02),
+];
 const TREASURE: Phrase = &[
     (0, Gong, 50, 3.58, 0.068, -0.39),
     (0, Wire, 68, 1.63, 0.054, 0.38),
@@ -84,7 +98,7 @@ const TREASURE: Phrase = &[
 ];
 // The two opening voices finally agree on D beyond the last stone.
 // Leave a breath before the upper voice, then let the landscape take over.
-const ESCAPE: Phrase = &[
+const HOMECOMING: Phrase = &[
     (0, Viol, 38, 3.50, 0.074, -0.21),
     (0, Harmonic, 57, 3.72, 0.043, 0.34),
     (4, Choir, 62, 3.28, 0.058, -0.19),
@@ -93,12 +107,20 @@ const ESCAPE: Phrase = &[
 ];
 
 impl Score {
+    pub(super) fn settlement(&mut self, people: People, abandoned: bool, rain: f32) {
+        self.people = Some(people);
+        self.abandoned = abandoned;
+        self.rain = rain;
+    }
+
     pub fn follow(&mut self, here: Surroundings, v: &View, prev: &View, first: bool) {
         let next = self.place.follow(here);
         self.shadow = (1. - here.wall / 112.).clamp(0., 1.);
         let night = v.clock >= NIGHT;
         if next != self.place || (next == Place::Village && night != self.night) {
             self.pulse = 0;
+            self.foreground = 0.;
+            self.space = 0.;
             for note in &mut self.notes {
                 note.release();
             }
@@ -115,10 +137,10 @@ impl Score {
             self.remaining = FRAMES * 2;
             self.gain = 0.65;
             self.backing = 1.;
-        } else if here.outside && v.won && !prev.won {
-            self.gesture(ESCAPE);
+        } else if v.won && !prev.won {
+            self.gesture(HOMECOMING);
         } else if next == Place::Forest {
-            if here.gallery && v.seal && !prev.seal {
+            if here.gallery && v.found && !prev.found {
                 self.gesture(TREASURE);
             } else if here.gallery && lifted {
                 self.gesture(LIFT);
@@ -145,7 +167,28 @@ impl Score {
         };
     }
 
+    // A reply gets an immediate, smooth dip in the accompaniment. Hold
+    // the loudest local sound until the next bar to inform its voicing.
+    pub(super) fn listen(&mut self, foreground: f32) {
+        if self.place != Place::Forest {
+            self.target *= 1. - 0.46 * foreground;
+        }
+        if self.place == Place::Village {
+            self.foreground = self.foreground.max(foreground);
+        }
+    }
+
     fn gesture(&mut self, cue: Phrase) {
+        self.answer_at(cue, 1.);
+    }
+
+    pub(super) fn caught(&mut self, audible: f32) {
+        if audible > 0. {
+            self.answer_at(CATCH, audible);
+        }
+    }
+
+    fn answer_at(&mut self, cue: Phrase, gain: f32) {
         // Several resolved events can arrive close together after a stall.
         // Let the tail of an earlier gesture ring under the next one.
         for &(delay, part, key, seconds, level, pan) in cue {
@@ -153,7 +196,7 @@ impl Score {
                 part,
                 key,
                 seconds,
-                Stereo::pan(level, pan),
+                Stereo::pan(level * gain, pan),
                 delay as f32 * PULSE_SECONDS,
                 pan,
             ));
@@ -217,6 +260,16 @@ impl Score {
         let home = self.entered;
         let index = measure % VILLAGE.len();
         let reprise = measure >= VILLAGE.len();
+        if step == 0 {
+            // Keep the opening call recognizable. On its return, busy
+            // streets give the lead to the harp and low answering strings.
+            self.space = if reprise {
+                (self.foreground * 1.65).min(1.)
+            } else {
+                0.34 * self.foreground
+            };
+            self.foreground *= 0.68;
+        }
         let &Bar([bass, low, mid, top], melody) = if home && index < HOME.len() {
             &HOME[index]
         } else {
@@ -234,15 +287,34 @@ impl Score {
             volume *= 0.72;
         }
 
+        // The local instrument makers keep the same tune and pulse. A
+        // hollow wood flute, cane reed or open horn carries the first call.
+        // In rain, leave the brighter attacks shorter and further back.
+        let (call, answer, pluck, evening) = match self.people.unwrap_or(People::Linden) {
+            People::Linden => (Flute, Bow, Harp, Reed),
+            People::Nacre => (Reed, Flute, Harp, Bow),
+            People::Flint => (Horn, Bow, Celesta, Horn),
+        };
+        let bright = volume * (1. - 0.38 * self.rain);
+        if self.abandoned {
+            // All that remains in empty streets is the bass and an
+            // occasional fragment in the old workshop's timbre.
+            if step == 0 {
+                self.note(Bow, bass, unit * 9., 0.034 * volume, 0.25);
+            } else if step == 6 && index.is_multiple_of(2) {
+                self.note(pluck, mid, unit * 4., 0.029 * bright, -0.36);
+            }
+            return;
+        }
         let lead = if self.night {
-            Reed
+            evening
         } else if (home || (4..8).contains(&index)) ^ reprise {
-            Bow
+            answer
         } else {
-            Flute
+            call
         };
         for &(at, beats, pitch) in melody {
-            if at as usize == step {
+            if at as usize == step && self.space < 0.95 {
                 let accent = if step.is_multiple_of(6) {
                     1.
                 } else if beats == 1 {
@@ -256,21 +328,29 @@ impl Score {
                 } else {
                     pitch
                 };
-                self.note(lead, key, length, 0.079 * accent * volume, -0.13);
+                let breath = 1. - self.space;
+                self.note(
+                    lead,
+                    key,
+                    length * (1. - 0.16 * self.rain),
+                    0.079 * accent * volume * breath,
+                    -0.13,
+                );
             }
         }
 
         if step == 0 {
-            self.note(Bow, bass, unit * 10.7, 0.049 * volume, 0.25);
-            self.note(Bow, mid, unit * 9.1, 0.029 * volume, -0.52);
+            let bed = volume * (1. - 0.52 * self.space);
+            self.note(Bow, bass, unit * 10.7, 0.049 * bed, 0.25);
+            self.note(Bow, mid, unit * 9.1, 0.029 * bed, -0.52);
             if !self.night {
-                self.note(Harp, bass + 12, unit * 5., 0.055 * volume, -0.36);
+                self.note(pluck, bass + 12, unit * 5., 0.055 * bright, -0.36);
             }
         }
         if self.night {
             if step == 4 || (step == 9 && index.is_multiple_of(2)) {
                 let key = if step == 4 { top + 12 } else { mid + 12 };
-                self.note(Celesta, key, unit * 5., 0.044 * volume, 0.5);
+                self.note(Celesta, key, unit * 5., 0.044 * bright, 0.5);
             }
         } else {
             let pattern = if home || reprise {
@@ -278,15 +358,18 @@ impl Score {
             } else {
                 [low, mid, top, low, top, mid]
             };
-            if step.is_multiple_of(2) && !(index % 4 == 3 && step >= 8) {
+            if step.is_multiple_of(2)
+                && !(index % 4 == 3 && step >= 8)
+                && (self.space < 0.65 || step.is_multiple_of(6))
+            {
                 let level = if step == 6 { 0.058 } else { 0.043 };
-                self.note(Harp, pattern[step / 2], unit * 4., level * volume, 0.48);
+                self.note(pluck, pattern[step / 2], unit * 4., level * bright, 0.48);
             }
             if step == 6 {
-                self.note(Harp, low - 12, unit * 3., 0.052 * volume, -0.44);
+                self.note(pluck, low - 12, unit * 3., 0.052 * bright, -0.44);
             }
             // An inner voice moves against the tune. On the way home the
-            // line passes to the flute, now above the fiddle.
+            // line returns to the first player, now above the response.
             let reply = match (index % 4, step) {
                 (0, 6) => Some((mid, 5.)),
                 (1, 0) => Some((top, 4.)),
@@ -297,8 +380,14 @@ impl Score {
                 _ => None,
             };
             if let Some((key, duration)) = reply {
-                let (part, key) = if home { (Flute, key + 12) } else { (Horn, key) };
-                self.note(part, key, unit * duration, 0.031 * volume, 0.37);
+                let (part, key) = if home { (call, key + 12) } else { (Horn, key) };
+                self.note(
+                    part,
+                    key,
+                    unit * duration,
+                    0.031 * volume * (1. - 0.53 * self.space),
+                    0.37,
+                );
             }
         }
     }

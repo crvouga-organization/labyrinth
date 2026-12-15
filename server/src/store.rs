@@ -35,7 +35,7 @@ pub(super) enum Storage {
 impl Room {
     pub fn open(seed: u64, save: Option<PathBuf>) -> Result<Self> {
         let Some(path) = save else {
-            return Ok(Self::fixture(Expedition::new(seed)));
+            return Ok(Self::fixture(Expedition::try_new(seed)?));
         };
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -54,7 +54,7 @@ impl Room {
         let mut room = match fs::read(&path) {
             Ok(bytes) => Self::decode(&bytes)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Self::fixture(Expedition::new(seed))
+                Self::fixture(Expedition::try_new(seed)?)
             }
             Err(e) => return Err(e.into()),
         };
@@ -62,10 +62,44 @@ impl Room {
         Ok(room)
     }
 
+    /// A named room keeps the exact survey independently of short, frequent
+    /// checkpoints. Never regenerate underneath a live crew or an old save.
+    pub fn seeded(seed: u64, url: &str) -> Result<Self> {
+        let http = Http::new(url)?;
+        match http.chart()? {
+            Some(bytes) => {
+                let cached = wire::chart::Chart::decode(&bytes)?;
+                if cached.seed != seed {
+                    return Err("room seed disagrees with stored survey".into());
+                }
+                wire::chart::mount(cached)?;
+            }
+            None => {
+                if http.load()?.is_some() {
+                    return Err("saved room has lost its original survey".into());
+                }
+                let data = cartography::generate(seed)?;
+                Self::verify_chart()?;
+                if !http.write("PUT", "/chart", &data)? {
+                    return Err("failed to persist the room survey".into());
+                }
+            }
+        }
+        Self::hosted(seed, url)
+    }
+
+    pub fn verify_chart() -> Result<()> {
+        for &id in wire::worlds::installed() {
+            let game = Expedition::try_new(id)?;
+            Expedition::restore(&game.checkpoint())?;
+        }
+        Ok(())
+    }
+
     pub fn hosted(seed: u64, url: &str) -> Result<Self> {
         let http = Http::new(url)?;
         let mut room = match http.load()? {
-            None => Self::fixture(Expedition::new(seed)),
+            None => Self::fixture(Expedition::try_new(seed)?),
             Some(bytes) => Self::decode(&bytes).map_err(|_| "invalid private checkpoint")?,
         };
         room.storage = Storage::Private(http);
@@ -119,8 +153,8 @@ impl Room {
         if matches!(self.storage, Storage::Private(_)) && !won && after.won {
             // Freeze the winning identities now. Tickets and even run numbers
             // can change while an earlier trophy still awaits D1 delivery.
-            for (player, account) in after.players.iter().zip(self.accounts) {
-                if player.online && player.trophy && account.token != 0 {
+            for (i, account) in self.accounts.iter().enumerate() {
+                if self.game.participated(i) && account.token != 0 {
                     self.claims.push(Claim {
                         run: after.run,
                         ticket: account.token,

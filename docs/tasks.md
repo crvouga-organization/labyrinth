@@ -1,51 +1,62 @@
-# Three independent worktree briefs
+# Working on the first expedition
 
-Each block is a separate T3 task. Use the indicated working base or a
-descendant. Keep media local and user approval pending. The sole minimum
-reference for original art, sound and performance in motion is The Legend of
-Zelda: Twilight Princess. Judge success at walking speed in the real game.
+Start from the agreed green commit in a separate T3 worktree. Read the
+[ownership map](owners.md), [art guide](art.md), [current audit](systemic-audit.md)
+and [review practice](review.md). These briefs are independent ways to test
+the same trip. Keep original work at the Twilight Princess quality floor,
+including inhabitants, sound and movement.
 
-## 1. The miller's delivery
+For every brief, name the physical cause, the person or system that can
+change it, and the observation that would prove it wrong. Compare consecutive
+installed islands and unseen histories. Keep the worst failure alongside
+the ordinary case. A validation walker belongs in `scenario`. Keep decisions,
+events, scenery and seeds independent of what a review camera will see.
 
-> Use a separate T3 worktree from the current verified Haven commit. Own domain/src/village.rs and
-> domain/src/village/ only. Make the miller pause and give way to someone
-> carrying produce across the bridge, then resume the delivery. Use the
-> existing Circuit, Memory and Job contracts. Observe positions and movement
-> in the previous resident view. Keep it a general passing rule with no player
-> or route triggers. No serialization, collision, renderer or protocol changes.
-> Start from daily_work_reaches_each_address_and_stays_outside. Test opposing
-> traffic, a blocked bridge, dusk and checkpoint continuation. Run cargo test
-> --locked -p domain village, cargo test --locked -p sim and python3
-> tools/studio.py film 7 day. Compare a greeting and a crossing from the same
-> inputs, including feet and audible work. Merge independently if both actors
-> still reach work and home and the miller can visit the ripe field.
+## Freight at a busy crossing
 
-## 2. Read the broken masonry in shadow
+Work in [the village](../domain/src/village/README.md). Trace a delivery
+from a staffed address to the mill and along the worn route to unloading.
+Observe the same morning twice, once with a clear crossing and once with
+actual traffic in the way. Compare who yielded, who still ate, where the
+grain fell and what the birds did. A person needs a local reason to pause,
+give way, change plans or resume. Keep their place in the world across a
+checkpoint. Test both travel directions, a late arrival and no players.
 
-> Use a separate T3 worktree from the current verified Haven commit. Own client/src/thicket.rs and
-> client/src/thicket/ only. Give the first turn a root system with branching
-> structure, bark, damp damage and a visible source high in a seam. Use
-> wire::Layout.bend and wire::height, shared Paint materials, metres and
-> deterministic streams. Preserve the actual opening and existing climb.
-> No global light, shader, mix, movement or collision edits. Use python3
-> tools/studio.py inside 7 and repeat with bend and seeds 42 and 93 before
-> and after. Run cargo test --locked -p client and python3 tools/studio.py
-> film 7 day. Check hand-height clearance, inward and outward silhouettes,
-> torch shadows, shimmer and frame percentiles. Add local geometry and
-> budget tests. Merge independently after reviewing both bend directions.
+Run `cargo test --locked -p domain village`, the flock fixtures and
+`cargo test --locked -p sim`. If a crossing fails, trace the bad sightline,
+clearance or decision before changing movement.
 
-## 3. A voice in the market
+## Finding a way through the first ring
 
-> Use a separate T3 worktree from the current verified Haven commit. Own client/src/sound/residents.rs
-> and client/src/sound/residents/ only. Give each resident a distinctive
-> nonverbal response to greetings, interrupted work and surprise. Drive the
-> existing Foley::observe and Foley::play methods from replicated changes to
-> wire::Resident. No central mix, score, level, platform, simulation or
-> protocol edits. For any recorded material include author, permission,
-> original, rights and a repeatable conversion in the owning directory.
-> Use duplicate observations, out-of-range re-entry and a second greeting
-> as isolated fixtures. Run cargo test --locked -p client sound and python3
-> tools/studio.py film 7 day. Compare the same market passage with the score,
-> check clipping, perspective and speech space and name what was actually
-> heard. Merge independently if repeated packets cannot retrigger a response
-> and village voices stop outside.
+Follow the [compiled approaches](../wire/generators/tracks/README.md) from
+both the settlement and open country to the [first lock](../wire/generators/valley/README.md).
+At walking height, find what points to a place beyond reach. Check the
+actual pan, load, chain and both shutters. Try removing the load before
+the catch seats. Compare a single traveller moving ballast with two people
+standing together. Verify that moving the catch grants access to a real
+district and that it also opens a faster route home.
+
+Run `cargo test --locked --release -p sim --test first_ring -- --ignored --test-threads=1`. Use the extended
+`python3 tools/verify.py --release --sweep` separately for every installed
+world. Log the new area, detour and loaded seconds saved. Check both ways
+after restoring a moving mechanism. Keep future ring capacity distinct
+from what a player can actually explore today.
+
+## Voices and stone
+
+Use [the existing resident voice](../client/src/sound/residents.rs) and
+[measured overhead surfaces](../client/src/sound/rib.rs). Compare a
+resident's reaction during work with a quiet passage. Keep lips, sound
+onsets and effort together. A repeated snapshot or reconnect should never
+repeat a greeting. Trace a footfall from the port to a cut and under an
+arch. Check that moving the source or changing the height changes what
+the listener hears, with no route cue. Keep the original live mix and
+verify headroom, perspective and quiet gaps. Run
+`cargo test --locked -p client sound`. Document licenses and reproducible
+conversion for any new sources.
+
+Use [the native protocol](performance.md) for matched, optimized trials.
+The target is sustained 60 FPS on the player's M5 MacBook Air. Keep
+offscreen and proxy results separate. Share only material visual changes
+in the local review gallery. Report what was actually seen, heard and
+tested, with any remaining gaps.
