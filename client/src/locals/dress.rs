@@ -208,13 +208,25 @@ pub(super) fn apron(b: &mut Paint) {
 }
 
 pub(super) fn scarf(b: &mut Paint) {
+    // Split tails hang from one knot. Both turn outward over the shoulder
+    // blades and twist back in near the gold selvedge.
     for s in SIDES {
-        let mid = v(0.105 + s * 0.069, -0.102, -0.213);
-        let tip = v(0.277 + s * 0.134, -0.283 - s * 0.118, -0.369);
-        let span = v(0.058, 0.018, 0.031);
-        fold(b, Vec3::ZERO, mid, tip, span, -Z * 0.053, 0xff583c);
-        let end = tip.lerp(mid, 0.34) - Z * 0.019;
-        b.slab(end, span * 0.68, (mid - tip) * 0.098, Z * 0.009, GOLD);
+        let end = v(0.035 + s * 0.089, -0.349 - s * 0.067, -0.089);
+        let mid = v(0.014 + s * 0.064, -0.171, -0.114);
+        let twist = v(0.044, 0.01 * s, -0.018 * s);
+        let mut a = Vec3::ZERO;
+        let mut width = X * 0.026;
+        for (q, span, shade) in [
+            (v(s * 0.043, -0.068, -0.082), X * 0.047, 0xe54437),
+            (mid, v(0.055, 0., 0.018 * s), 0xfe6340),
+            (end.lerp(mid, 0.34), twist, 0xf54e39),
+            (end.lerp(mid, 0.25), twist, GOLD),
+            (end, twist, 0xcc4039),
+        ] {
+            b.face(&[a - width, a + width, q + span, q - span], &[shade], -Z);
+            a = q;
+            width = span;
+        }
     }
 }
 

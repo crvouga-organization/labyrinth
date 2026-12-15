@@ -24,8 +24,8 @@ for suffix in [".html",".json"]:
     keep_previous(out/f"sheet{suffix}")
 rows=[]
 reports=[]
-for seed in (7,42,93):
-    for pose in ("entry","market","mill","edge","field","crest","threshold","bend","yard","return"):
+for seed in (7,118,241):
+    for pose in ("entry","market","mill","edge","road","ridge","trail","threshold","inside","bend","yard","return"):
         pair=[]
         reference=None
         for light in ("day","night"):

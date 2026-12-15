@@ -155,13 +155,6 @@ pub fn buildings(m: &Layout) -> Paint {
     b.beam(end, top, 0.21, WOOD);
     b.beam(top, top - X * m.side * 0.95, 0.18, WOOD);
     b.beam(top - Y * 0.88, top - X * m.side * 0.8, 0.12, DARK);
-    let a = top - X * m.side * 0.73;
-    let mid = v(m.side * 2.14, 7.34, 39.16);
-    for (start, finish) in [(a - Y * 4.63, a), (a, mid), (mid, v(0., 8.45, 39.64))] {
-        b.spar(start, finish, 0.042, 0.042, 0xc38543, 7);
-        b.spar(finish - Z * 0.12, finish + Z * 0.12, 0.235, 0.235, BLUE, 12);
-        b.spar(finish - Z * 0.15, finish - Z * 0.13, 0.158, 0.158, GOLD, 12);
-    }
     let q = v(m.latch.x, 3.92, m.latch.z);
     b.beam(q - Y * 1.1, q + Y * 0.36, 0.25, WOOD);
     b.block(q, v(0.43, 0.31, 0.37), BLUE);
@@ -395,9 +388,6 @@ pub fn moving(m: &Layout) -> Vec<(Paint, Thing)> {
         )
     }
     shapes.push((b, Thing::Gate));
-    let mut b = Paint::default();
-    b.spar(Vec3::ZERO, -Y * 2.12, 0.046, 0.046, 0xbe8448, 7);
-    shapes.push((b, Thing::Rope));
     let mut b = Paint::default();
     b.beam(-Y * 0.48, Y * 0.48, 0.105, COPPER);
     b.oval(Y * 0.5, Vec3::splat(0.135), GOLD, 10);

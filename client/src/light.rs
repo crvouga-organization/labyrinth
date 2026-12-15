@@ -81,7 +81,7 @@ pub fn update(
         }
     }
     // The same 30 Hz source drives cloth, grass, wheel, water and spatial audio.
-    // Skip unchanged stamps, particularly during still capture.
+    // Keep the simulation and render clocks aligned across reconnects.
     let clock = g.view.tick as f32 / HZ as f32;
     for (_, surface) in materials.iter_mut() {
         surface.extension.world_seconds = clock;

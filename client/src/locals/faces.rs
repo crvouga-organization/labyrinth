@@ -2,6 +2,12 @@ use super::*;
 
 pub(super) fn head(b: &mut Paint, trade: Trade) {
     let (_, trim, skin, hair) = trade.palette();
+    // Warm reflected light from the straw brim across the cheekbones.
+    let cheekbone = if matches!(trade, Gardener) {
+        0xffd49b
+    } else {
+        skin
+    };
     let jaw = match trade {
         Gardener => 0.119,
         Courier => 0.095,
@@ -14,8 +20,8 @@ pub(super) fn head(b: &mut Paint, trade: Trade) {
         &[
             (-0.162, jaw * 0.61, 0.107, tint(skin, 0.86)),
             (-0.124, jaw, 0.145, skin),
-            (-0.067, 0.165, 0.177, skin),
-            (0.048, 0.189, 0.18, skin),
+            (-0.067, 0.165, 0.177, cheekbone),
+            (0.048, 0.189, 0.18, cheekbone),
             (0.119, 0.163, 0.15, skin),
             (0.17, 0.107, 0.095, hair),
         ],
@@ -52,7 +58,7 @@ pub(super) fn head(b: &mut Paint, trade: Trade) {
                 cheek + across,
                 cheek - Y * 0.018,
             ],
-            &[skin, 0xd66950, skin, 0xd66950],
+            &[cheekbone, 0xd66950, cheekbone, 0xd66950],
             Z,
         );
         if matches!(trade, Gardener | Courier) {
@@ -90,14 +96,14 @@ pub(super) fn head(b: &mut Paint, trade: Trade) {
 
 fn gardener(b: &mut Paint, hair: u32) {
     for s in SIDES {
-        let lock = v(s * 0.159, 0.036, 0.085);
-        b.oval(lock, v(0.05, 0.111, 0.063), hair, 8);
+        let lock = v(s * 0.169, 0.069, 0.048);
+        b.oval(lock, v(0.041, 0.088, 0.056), hair, 8);
         fold(
             b,
             lock + Y * 0.1,
-            v(s * 0.161, 0.02, 0.123),
-            v(s * 0.147, -0.068, 0.11),
-            X * 0.029,
+            v(s * 0.169, 0.052, 0.112),
+            v(s * 0.177, -0.014, 0.081),
+            X * 0.021,
             Z * 0.029,
             0xa24a30,
         );
@@ -133,10 +139,10 @@ fn gardener(b: &mut Paint, hair: u32) {
     // Wide straw brim, turned edge, grosgrain band and a single poppy.
     shell(
         b,
-        Vec3::ZERO,
+        v(0., 0.027, -0.024),
         &[
-            (0.112, 0.35, 0.322, 0xc8752e),
-            (0.127, 0.358, 0.33, 0xffde83),
+            (0.112, 0.332, 0.285, 0xffc65d),
+            (0.127, 0.341, 0.295, 0xffe299),
             (0.148, 0.245, 0.239, 0xd18a3a),
             (0.157, 0.223, 0.217, 0x227666),
             (0.202, 0.211, 0.207, 0xffc355),
@@ -144,7 +150,7 @@ fn gardener(b: &mut Paint, hair: u32) {
             (0.286, 0.104, 0.107, 0xffdf8d),
         ],
     );
-    let q = v(-0.174, 0.193, 0.144);
+    let q = v(-0.174, 0.22, 0.12);
     for i in 0..6 {
         let (s, c) = (i as f32 * PI / 3.).sin_cos();
         let u = v(c, s, 0.);
@@ -162,34 +168,69 @@ fn gardener(b: &mut Paint, hair: u32) {
 }
 
 fn courier(b: &mut Paint, hair: u32) {
-    let plum = 0x513452;
-    b.oval(v(0., 0.108, -0.031), v(0.21, 0.146, 0.198), hair, 11);
-    // Swept fringe and a plume of curls carried high on one side.
-    for i in 0..4 {
-        let t = i as f32;
-        let x = 0.105 - t * 0.064;
+    let plum = 0x67405a;
+    let tie = v(0.138, 0.18, -0.124);
+    // Comb the hair diagonally into the knot. Break the hairline at the
+    // temple and leave one loose curl behind the opposite ear.
+    for (x, tip, shade) in [
+        (-0.163, -0.178, hair),
+        (-0.099, -0.162, plum),
+        (-0.04, -0.133, 0x492e46),
+        (0.02, -0.088, plum),
+        (0.081, -0.009, hair),
+        (0.138, 0.078, 0x573149),
+    ] {
+        let crown = v(x, 0.244 - x * x * 2.9, 0.071);
         fold(
             b,
-            v(0.098, 0.192, 0.054),
-            v(x, 0.129, 0.168 - x.abs() * 0.32),
-            v(x - 0.081, 0.05 + t * 0.012, 0.163 - x.abs() * 0.33),
-            v(0.045, -0.026, 0.),
-            Z * 0.043,
-            if i % 2 == 0 { plum } else { hair },
+            tie,
+            crown,
+            v(tip, 0.089 + tip * 0.26, 0.164 - tip * tip * 2.1),
+            v(0.061, 0.015 - 2. * x * 0.061, -0.014),
+            v(-0.009, 0.019, 0.052),
+            shade,
+        );
+        fold(
+            b,
+            v(x, -0.083, -0.17 + 2.5 * x * x),
+            v(x, 0.092 + x * 0.21, -0.239 + 2.6 * x * x),
+            tie,
+            v(0.042, -0.023, x * 0.15),
+            v(0.018, 0.02, -0.018),
+            shade,
         );
     }
     for s in SIDES {
-        b.oval(v(s * 0.17, 0.064, 0.057), v(0.048, 0.114, 0.076), hair, 8);
+        let side = v(s * 0.173, 0.072, 0.057);
+        b.oval(side, v(0.043, 0.085, 0.069), hair, 7);
+        fold(
+            b,
+            side + Y * 0.062,
+            side + v(s * 0.013, -0.042, 0.044),
+            v(s * 0.155, -0.061 + s * 0.017, 0.104),
+            X * 0.022,
+            Z * 0.017,
+            plum,
+        );
     }
-    let tie = v(0.153, 0.193, -0.105);
-    b.oval(tie, Vec3::splat(0.082), GOLD, 9);
+    b.oval(tie, Vec3::splat(0.069), GOLD, 7);
     for (x, y, z, r) in [
-        (0.068, 0.075, -0.067, 0.106),
-        (0.121, 0.011, -0.127, 0.103),
-        (0.087, -0.074, -0.142, 0.076),
-        (0.146, -0.127, -0.171, 0.046),
+        (0.058, 0.086, -0.039, 0.098),
+        (0.108, 0.015, -0.106, 0.094),
+        (0.065, -0.066, -0.146, 0.075),
+        (0.119, -0.13, -0.161, 0.041),
     ] {
-        b.oval(tie + v(x, y, z), Vec3::splat(r), hair, 8);
+        let curl = tie + v(x, y, z);
+        b.oval(curl, Vec3::splat(r), hair, 7);
+        fold(
+            b,
+            curl + X * r,
+            curl + Y * r,
+            curl - X * r,
+            Z * r * 0.68,
+            Y * r * 0.11,
+            plum,
+        );
     }
     for x in [0.121, 0.157] {
         b.beam(v(x, 0.098, 0.152), v(x + 0.036, 0.145, 0.101), 0.017, GOLD);

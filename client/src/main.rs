@@ -6,6 +6,7 @@ mod figures;
 mod forbidden;
 mod gear;
 mod hamlet;
+mod hoist;
 mod landscape;
 mod light;
 mod locals;
@@ -52,6 +53,7 @@ struct Game {
     start: Instant,
     frames: Vec<f32>,
     duration: f32,
+    photo_tick: u64,
     last: u64,
     eye: Vec3,
 }
@@ -66,7 +68,6 @@ enum Thing {
     Vane,
     Wheel,
     Latch,
-    Rope,
     Showcase,
 }
 #[derive(Component)]
@@ -95,6 +96,11 @@ fn main() -> wire::Result<()> {
     let map = peer.map.clone();
     let view = peer.view.clone();
     let previous = view.players[id];
+    let photo_tick = if mode == "photo-witness" {
+        81
+    } else {
+        view.tick + 70
+    };
     println!(
         "joined at tick={} x={:.3} z={:.3}",
         view.tick, previous.body.pos.x, previous.body.pos.z
@@ -210,6 +216,7 @@ fn main() -> wire::Result<()> {
                 } else {
                     272.
                 }),
+            photo_tick,
             last: 0,
             eye: Vec3::ZERO,
         })
@@ -252,6 +259,7 @@ fn main() -> wire::Result<()> {
                 locals::animate,
                 wild::update,
                 swallows::animate,
+                hoist::animate,
                 mill::animate,
                 exhibit::wind,
                 light::update,
@@ -382,6 +390,7 @@ fn build(
         },
     });
     commands.insert_resource(wild::Cover(surface.clone()));
+    hoist::spawn(&mut commands, &mut meshes, &surface, m);
     swallows::spawn(&mut commands, &mut meshes, &surface);
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
@@ -479,7 +488,7 @@ fn control(
         exit.write(AppExit::Success);
     }
     loop {
-        if g.mode == "photo-witness" && g.view.tick >= 81 {
+        if g.mode.starts_with("photo") && g.view.tick >= g.photo_tick {
             break;
         }
         let packet = g.rx.lock().unwrap().try_recv();
@@ -656,10 +665,6 @@ fn animate(
                 };
                 at(m.latch, 4.)
             }
-            Thing::Rope => {
-                tr.scale.y = 1. - a.gate * 0.8;
-                at(p(0., GATE), 8.45)
-            }
         };
         tr.translation = pos;
         tr.rotation = rot;
@@ -738,12 +743,20 @@ fn report(
     mut exit: MessageWriter<AppExit>,
 ) {
     let elapsed = g.start.elapsed().as_secs_f32();
-    if elapsed > 2. {
-        g.frames.push(time.delta_secs() * 1000.)
+    if elapsed > 2. && !g.mode.is_empty() {
+        let ms = time.delta_secs() * 1000.;
+        g.frames.push(ms);
+        if g.mode.contains("film") && ms > 50. {
+            let q = g.view.players[g.id].body.pos;
+            println!(
+                "slow tick={} x={:.2} z={:.2} ms={:.2}",
+                g.view.tick, q.x, q.z, ms
+            );
+        }
     }
     let tick = g.view.tick;
     if keys.just_pressed(KeyCode::F12)
-        || (g.mode.contains("photo") && g.frames.len() >= 12 && g.last == 0)
+        || (g.mode.contains("photo") && tick >= g.photo_tick && g.frames.len() >= 12 && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
         c.spawn(Screenshot::primary_window()).observe(save_to_disk(
@@ -761,7 +774,8 @@ fn report(
         ));
         g.last = tick;
     }
-    if (g.mode.contains("photo") && ((elapsed > 4. && g.frames.len() > 44) || elapsed > 20.))
+    if (g.mode.contains("photo")
+        && ((g.last > 0 && g.frames.len() > 24 && elapsed > 2.8) || elapsed > 20.))
         || (g.mode.contains("walk") && elapsed > g.duration)
         || keys.just_pressed(KeyCode::Escape)
     {
@@ -769,10 +783,12 @@ fn report(
         let n = g.frames.len();
         if n > 0 {
             println!(
-                "frames={n} ms p50={} p95={} p99={} tick={tick} won={}",
+                "frames={n} ms p50={} p95={} p99={} max={} over50={} tick={tick} won={}",
                 g.frames[n / 2],
                 g.frames[n * 95 / 100],
                 g.frames[n * 99 / 100],
+                g.frames[n - 1],
+                g.frames.iter().filter(|x| **x > 50.).count(),
                 g.view.won
             );
         }

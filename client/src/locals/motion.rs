@@ -144,11 +144,11 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
             ));
         }
         Part::Scarf => {
-            let flutter = (idle * 2.1).sin() * 0.12 + 0.22 * swing;
+            let flutter = (idle * 2.1).sin() * 0.047 + 0.094 * stride.sin() * walking;
             return Some(
                 body * Transform::from_xyz(0.036, 0.43, 0.129).with_rotation(
-                    Quat::from_rotation_x(0.09 + flutter + 0.28 * swing.abs())
-                        * Quat::from_rotation_y(0.15 * (idle * 1.7).cos()),
+                    Quat::from_rotation_x(-0.12 + flutter - 0.41 * walking)
+                        * Quat::from_rotation_y(0.18 * (idle * 1.7).cos() - 0.27 * swing),
                 ),
             );
         }
@@ -156,12 +156,18 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
             let tilt = [-0.056, 0.095, -0.086, 0.031][f.index];
             let nod = 0.035 * idle.sin() + 0.086 * wave * (2. * beat).sin();
             let glance = (idle * 0.72 + 0.43 * (idle * 0.31).sin()).sin();
-            let gaze = 1.65 * actor.lead + 0.165 * glance * (1. - wave) - 0.19 * work;
+            // Look along the whole flower bed as the can tips. The chin
+            // stays clear of the high collar even at the bottom of the pour.
+            let (look, dip) = match trade {
+                Gardener => (0.61 + 0.14 * (idle * 0.63).sin(), 0.182),
+                _ => (-0.19, 0.36),
+            };
+            let gaze = 1.65 * actor.lead + 0.165 * glance * (1. - wave) + look * work;
             let face = Transform::from_translation(body.transform_point(v(0., 0.694, -0.022)))
                 .with_rotation(
                     Quat::from_rotation_y(gaze.clamp(-0.79, 0.79))
                         * Quat::from_rotation_x(
-                            nod + shock * 0.264 + wave * 0.073 - work * 0.36 - rest * 0.266,
+                            nod + shock * 0.264 + wave * 0.073 - work * dip - rest * 0.266,
                         )
                         * Quat::from_rotation_z(tilt + sway + 0.12 * wave - 0.101 * shock),
                 );
@@ -213,11 +219,11 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
         ),
         Courier => (
             v(
-                0.422 - 0.241 * work,
-                0.1 + 0.117 * work,
-                -0.157 - 0.294 * work + 0.124 * swing,
+                0.391 - 0.204 * work + 0.018 * swing,
+                0.128 + 0.092 * work + 0.024 * swing.abs(),
+                -0.201 - 0.229 * work + 0.084 * swing,
             ),
-            swing * 0.19,
+            swing * 0.11 + 0.05 * walking * stride.sin(),
             0.108 * swing,
         ),
         Potter => (
@@ -268,22 +274,30 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
         let idle_hand = v(-0.319, -0.097 + 0.09 * swing.abs(), -0.097 - swing * 0.241);
         let hand = match trade {
             Gardener => body.transform_point(idle_hand.lerp(v(-0.476, 0.117, 0.118), work)),
-            Courier => body.transform_point(idle_hand.lerp(v(0.033, 0.241, -0.436), work)),
+            Courier => {
+                let free = v(-0.293, -0.041 + 0.09 * swing.abs(), -0.161 - swing * 0.168);
+                body.transform_point(free.lerp(v(0.024, 0.232, -0.42), work))
+            }
             Potter => load.transform_point(v(-0.294, 0.032 + 0.08 * work, -0.06 - 0.043 * work)),
             Miller => body.transform_point(idle_hand.lerp(v(-0.12, 0.593, -0.27), work)),
         };
         let hello = (beat * 2.).sin();
         let raised = body.transform_point(match trade {
             Gardener => v(-0.472 + 0.087 * hello, 0.662 + 0.05 * hello, -0.162),
-            Courier => v(-0.419 + 0.132 * hello, 0.771 + 0.041 * hello, -0.086),
+            Courier => v(-0.361 + 0.076 * hello, 0.653 + 0.028 * hello, -0.216),
             Potter => v(-0.31 + 0.03 * hello, 0.464 + 0.043 * sine, -0.29),
             Miller => v(-0.535 + 0.043 * sine, 0.59 + 0.069 * hello, -0.196),
         });
         let recoil = body.transform_point(v(-0.415, 0.517, -0.326));
-        let hand = hand.lerp(raised, wave).lerp(recoil, shock);
+        let mut hand = hand.lerp(raised, wave);
+        if matches!(trade, Courier) {
+            // Travel in a shallow arc around the jacket, wrist leading.
+            hand += body.rotation * v(-0.085, 0., -0.12) * (4. * wave * (1. - wave));
+        }
+        let hand = hand.lerp(recoil, shock);
         let angle = match trade {
             Potter => 1.388,
-            Courier => 2.921 - work * 1.16,
+            Courier => 2.64 - work * 1.04 - 0.25 * swing,
             Miller => 2.921 - work * 2.75,
             Gardener => 2.921,
         };
@@ -292,10 +306,11 @@ pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transfor
                 * Quat::from_rotation_x(-angle * (1. - wave) * (1. - shock)),
         )
     };
-    let pole = if s < 0. {
-        v(-0.7 + 0.39 * wave, -0.91 - 1.14 * wave, 0.82 - 0.79 * wave)
-    } else {
-        v(0.76, -0.98, 0.62)
+    let pole = match (trade, s < 0.) {
+        (Courier, true) => body.rotation * v(-0.51 - 0.51 * wave, -0.96, 0.72 - 0.87 * wave),
+        (Courier, false) => body.rotation * v(0.28, -0.95, 0.61),
+        (_, true) => v(-0.7 + 0.39 * wave, -0.91 - 1.14 * wave, 0.82 - 0.79 * wave),
+        (_, false) => v(0.76, -0.98, 0.62),
     };
     Some(limb(j, shoulder, palm, pole, ARM))
 }

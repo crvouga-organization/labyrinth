@@ -1,7 +1,7 @@
 //! Country tiles travel with the viewer. Foliage density changes with distance,
 //! but every ground diagonal and trunk comes from the same survey as Rapier.
 use super::*;
-use bevy::tasks::ComputeTaskPool;
+use bevy::tasks::{AsyncComputeTaskPool, ComputeTaskPool, Task, block_on, poll_once};
 use std::collections::BTreeMap;
 use wire::region::{self, CELLS, STEP, Tile};
 
@@ -10,7 +10,9 @@ pub(super) struct Cover(pub Handle<Surface>);
 #[derive(Default)]
 pub(super) struct Wood {
     center: Option<(u64, Tile)>,
-    tiles: BTreeMap<Tile, (i32, Entity)>,
+    tiles: BTreeMap<Tile, (i32, Option<Entity>)>,
+    pending: std::collections::VecDeque<(Tile, i32)>,
+    running: Vec<(Tile, i32, Task<Paint>)>,
 }
 fn level((x, z): Tile, (i, j): Tile) -> i32 {
     let d = (x - i).pow(2) + (z - j).pow(2);
@@ -29,42 +31,81 @@ pub(super) fn update(
     mut wood: Local<Wood>,
 ) {
     let seed = g.map.seed;
-    let tile = region::key(p(g.eye.x, -g.eye.z));
-    if wood.center == Some((seed, tile)) {
-        return;
-    }
-    let same = wood.center.is_some_and(|(old, _)| old == seed);
-    wood.center = Some((seed, tile));
-    wood.tiles.retain(|&cell, &mut (old, e)| {
-        if same && old == level(cell, tile) {
-            return true;
-        }
-        commands.entity(e).despawn();
-        false
+    let eye = p(g.eye.x, -g.eye.z);
+    let tile = region::key(eye);
+    // Give the traveller five metres to turn back before changing ownership.
+    // This also stops churn when the road centre follows a tile boundary.
+    let nearest = wood.center.filter(|&(old, cell)| {
+        let d = eye - region::corner(cell);
+        let inside = |x| (-5. ..region::SIZE + 5.).contains(&x);
+        old == seed && inside(d.x) && inside(d.z)
     });
-    // Independent jobs own their Paint arrays. Only the main thread installs meshes.
-    let fresh = ComputeTaskPool::get().scope(|scope| {
+    let mut fresh = Vec::new();
+    if nearest.is_none() {
+        let initial = wood.center.is_none_or(|(old, _)| old != seed);
+        wood.center = Some((seed, tile));
+        wood.running.clear(); // dropping outstanding Bevy tasks cancels them
+        wood.pending.clear();
+        wood.tiles.retain(|&cell, (_, e)| {
+            if !initial && level(cell, tile) >= 0 {
+                return true;
+            }
+            if let Some(entity) = e {
+                commands.entity(*entity).despawn();
+            }
+            false
+        });
         for i in -14..=14 {
             for j in -14..=14 {
                 let cell = (tile.0 + i, tile.1 + j);
                 let lod = level(cell, tile);
-                if lod >= 0 && !wood.tiles.contains_key(&cell) {
-                    scope.spawn(async move { (cell, lod, paint(seed, cell, lod)) });
+                if lod >= 0 && !wood.tiles.get(&cell).is_some_and(|&(old, _)| old == lod) {
+                    wood.pending.push_back((cell, lod));
                 }
             }
         }
+        if initial {
+            // Join only for first visibility or a new expedition, never on a walk.
+            fresh = ComputeTaskPool::get().scope(|scope| {
+                for (cell, lod) in wood.pending.drain(..) {
+                    scope.spawn(async move { (cell, lod, paint(seed, cell, lod)) });
+                }
+            });
+        } else {
+            wood.pending
+                .make_contiguous()
+                .sort_by_key(|&((x, z), _)| (x - tile.0).pow(2) + (z - tile.1).pow(2));
+        }
+    }
+    // Keep lower detail visible until its replacement is ready. The queue
+    // covers at most the active disc, even if the viewer doubles back.
+    while wood.running.len() < 6
+        && let Some((cell, lod)) = wood.pending.pop_front()
+    {
+        let job = AsyncComputeTaskPool::get().spawn(async move { paint(seed, cell, lod) });
+        wood.running.push((cell, lod, job));
+    }
+    wood.running.retain_mut(|(cell, lod, job)| {
+        if fresh.len() < 3
+            && let Some(b) = block_on(poll_once(job))
+        {
+            fresh.push((*cell, *lod, b));
+            return false;
+        }
+        true
     });
     for (cell, lod, b) in fresh {
-        if b.len() == 0 {
-            continue;
+        let e = (b.len() > 0).then(|| {
+            commands
+                .spawn((
+                    Mesh3d(meshes.add(b.mesh())),
+                    MeshMaterial3d(cover.0.clone()),
+                ))
+                .id()
+        });
+        if let Some((_, Some(old))) = wood.tiles.insert(cell, (lod, e)) {
+            commands.entity(old).despawn();
         }
-        let e = commands
-            .spawn((
-                Mesh3d(meshes.add(b.mesh())),
-                MeshMaterial3d(cover.0.clone()),
-            ))
-            .id();
-        wood.tiles.insert(cell, (lod, e));
     }
 }
 
@@ -171,14 +212,15 @@ fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
             let a = d.between(0., std::f32::consts::TAU);
             let radial = v(a.cos(), 0., a.sin());
             let r = base + radial * d.between(0.015, 0.14);
-            let span = radial.cross(Y) * d.between(0.018, 0.091);
-            let top = r + (Y * d.between(0.75, 1.16) + X * 0.18 + radial * 0.58) * length;
+            let span = radial.cross(Y) * d.between(0.011, 0.051);
+            let top = r + (Y * d.between(0.67, 1.21) + X * 0.25 + radial * 0.46) * length;
             let first = b.len();
             b.face(
                 &[r - span, r + span, top],
                 &[tint(green, 0.49), tint(green, 0.7), tip],
                 Y,
             );
+            b.normals_from(first, |_| Y + radial * 0.66);
             b.breeze_from(first + 2, length * 1.56);
         }
         if lod == 2 && wave > 0.53 && d.r() < 0.28 {
