@@ -31,6 +31,16 @@ jobs:
           workspaces: ". -> platform/cloudflare/target"
       - run: python3 tools/content.py check
       - run: cargo build --locked --release -p server --target-dir platform/cloudflare/target
+      - name: Build the browser client for Worker Static Assets
+        env:
+          CARGO_TARGET_DIR: platform/cloudflare/target
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cli=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$cli.tar.gz" -o "$RUNNER_TEMP/bindgen.tar.gz"
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/bindgen.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/bindgen.tar.gz" -C "$RUNNER_TEMP" "$cli/wasm-bindgen"
+          PATH="$RUNNER_TEMP/$cli:$PATH" python3 tools/web.py
       - name: Check the Worker against the built server
         working-directory: platform/cloudflare
         run: |
@@ -51,5 +61,9 @@ jobs:
           node domain.mjs
           node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
           node_modules/.bin/wrangler deploy --config wrangler.generated.json --no-autoconfig
-      - name: Check the public page
-        run: curl -fsS --retry 5 --retry-all-errors --max-time 10 -o /dev/null https://labyrinth.chrisvouga.dev/
+      - name: Check the deployed client
+        run: |
+          for file in index.html play.js client.js client.wasm.gz; do
+            curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://labyrinth.chrisvouga.dev/$file" -o "$RUNNER_TEMP/$file"
+            cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/$file"
+          done

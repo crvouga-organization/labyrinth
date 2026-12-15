@@ -67,12 +67,36 @@ Use the custom hostname for all invitations. A Worker rename changes its
 workers.dev address. The client stores separate tickets per host, so changing
 hosts may assign a new seat. The expedition stays in the same Room namespace.
 
+## Browser build
+
+The same Worker serves the static client and accepts the private WebSocket
+upgrade. The browser runs the native game's Bevy scene, controls and mixer
+with WebGPU and Web Audio. Physics and persistent state stay in the room.
+Use a desktop browser with hardware acceleration. Paste the room name or
+its custom-domain WSS invitation at [Labyrinth](https://labyrinth.chrisvouga.dev/).
+The client stores a return ticket in browser storage for this origin and
+room. Clearing site data loses the ticket. Native tickets stay separate.
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.130
+python3 tools/web.py
+```
+
+The command assembles only runtime files in ignored `platform/cloudflare/public/`.
+It uses the same precompiled packs as the desktop. The browser streams
+the compressed module through DecompressionStream. Keep the gzip file intact
+as an asset under the [per-file limit](https://developers.cloudflare.com/workers/static-assets/platform/limits/).
+Build before any manual Wrangler deploy. No room name or credential belongs
+in the bundle. A normal desktop or server build skips this target.
+
 ## Continuous deployment
 
 Each push to `main` starts **Deploy Labyrinth**. GitHub keeps one deployment
 running and the latest push queued. Use the manual run on `main` to retry.
 The runner verifies precompiled content, builds the server with cached Rust
-dependencies and tests the Worker against it. Only the publish step receives
+dependencies, builds the static client and tests the Worker against the server.
+Only the publish step receives
 production credentials. It applies D1 migrations, deploys the Worker and
 Container, and checks the custom domain. The nightly **Expedition** workflow
 and manual runs cover the Docker smoke test, replay and desktop builds.

@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration } from "./configure.mjs";
@@ -14,6 +15,22 @@ import { hello, input, tick } from "./probe.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
+
+test("the static client loads, speaks the Rust protocol and ships its art", {
+  skip: !existsSync(new URL("./public", import.meta.url)),
+}, async () => {
+  const client = await import("./public/client.js");
+  const gzip = readFileSync(new URL("./public/client.wasm.gz", import.meta.url));
+  await client.default({ module_or_path: gunzipSync(gzip) });
+  assert.deepEqual(Buffer.from(client.hello("0")), Buffer.from(hello()));
+  assert.throws(() => client.welcome(new Uint8Array([1])), /Invalid room packet/);
+  assert.match(read("public/index.html"), /id="game"/);
+  assert.match(read("public/_headers"), /wasm-unsafe-eval/);
+  for (const asset of ["sky.wgsl", "gouache.wgsl", "wind.wgsl", "packs/brook/flight/model.glb"]) {
+    assert.ok(existsSync(new URL("./public/assets/" + asset, import.meta.url)), asset);
+  }
+});
+
 test("deployment requires one exact room and an existing D1 identifier", () => {
   const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
   const actual = configuration(env);
@@ -65,7 +82,6 @@ async function locally(t, server = "", allowed = "mill") {
         modules: {
           "fixture.mjs": { type: "esm", contents: read("fixture.mjs") },
           "worker.js": { type: "esm", contents: stripTypeScriptTypes(read(config.main)) },
-          "landing.html": { type: "text", contents: read("landing.html") },
         },
       },
       exports: { LocalRoom: config.exports.Room },
@@ -87,30 +103,13 @@ async function locally(t, server = "", allowed = "mill") {
   return { mf, db, room, join };
 }
 
-test("only the bare root serves the static native quick start without allocating a room", async t => {
+test("static requests never reach a room and missing files never fall back to HTML", async t => {
   const { mf } = await locally(t, "", "hidden-room");
   const home = "https://labyrinth.chrisvouga.dev/";
-  const get = await mf.dispatchFetch(home);
-  assert.equal(get.status, 200);
-  assert.equal(get.headers.get("content-type"), "text/html; charset=utf-8");
-  assert.equal(get.headers.get("referrer-policy"), "no-referrer");
-  const html = await get.text();
-  assert.equal(html, read("landing.html"));
-  for (const text of ["Saffron Mill", "https://github.com/crvouga-organization/labyrinth/tree/main",
-    "python3 tools/play.py</code>", "python3 tools/play.py online", ".local/hosted-room"]) {
-    assert.ok(html.includes(text), text);
-  }
-  assert.doesNotMatch(html, /hidden-room|wss:\/\/|\/rooms\/|<script|\/releases\b/i);
-  const head = await mf.dispatchFetch(home, { method: "HEAD" });
-  assert.equal(head.status, 200);
-  assert.equal(await head.text(), "");
-  for (const name of ["content-type", "cache-control", "content-security-policy", "referrer-policy"]) {
-    assert.equal(head.headers.get(name), get.headers.get(name));
-  }
-  const post = await mf.dispatchFetch(home, { method: "POST" });
-  assert.equal(post.status, 405);
-  assert.equal(post.headers.get("allow"), "GET, HEAD");
-  for (const path of ["?room=test", "index.html", "landing.html", "rooms/hidden-room/join/", "claim/0"]) {
+  assert.equal(config.assets.directory, "./public");
+  assert.equal(config.assets.not_found_handling, "none");
+  // Test the fallback Worker directly. Cloudflare handles matching assets before fetch.
+  for (const path of ["", "?room=test", "index.html", "missing.js", "rooms/hidden-room/join/", "claim/0"]) {
     assert.equal((await mf.dispatchFetch(home + path)).status, 404);
   }
   assert.deepEqual(await mf.listDurableObjectIds("LocalRoom"), []);

@@ -1,8 +1,10 @@
 # Labyrinth room adapter
 
-The Worker serves the native desktop quick start at `GET /` and `HEAD /`.
-Wrangler bundles `landing.html` as a text module, including the original
-inline mill illustration. These requests use no room, storage or Container.
+The `labyrinth` Worker serves the Bevy client at `/` using
+[Static Assets](https://developers.cloudflare.com/workers/static-assets/).
+Wrangler uploads the [browser build](../../docs/deployment.md#browser-build)
+with this Worker. A matching static file bypasses the room code. Missing
+files fall through to the handler and get 404. Opening the site uses no seat.
 
 A single public `GET /rooms/<name>/join` WebSocket route accepts the exact
 `LABYRINTH_ROOM` binding. The Worker rejects unknown names before looking
@@ -65,6 +67,7 @@ through the release. Generated configuration is ignored, enables the
 Worker's public workers.dev endpoint and disables preview URLs.
 
 ```sh
+python3 ../../tools/web.py
 npm run dry-run
 ```
 
