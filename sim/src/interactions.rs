@@ -19,7 +19,7 @@ impl Expedition {
                     friend.life = Life::Awake;
                     return;
                 }
-                if pos.z > GATE + 0.3 && near(m.latch) {
+                if pos.z > GATE + 0.3 && near(m.latch) && self.bodies.engage_latch() {
                     v.latched = true;
                     return;
                 }

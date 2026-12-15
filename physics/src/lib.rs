@@ -1,10 +1,12 @@
 //! All lengths in metres, masses in kg. The last three stable body slots are props/inhabitants.
+mod mechanism;
+
 use rapier3d::{
     parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
     prelude::*,
 };
 use serde::{Deserialize, Serialize};
-use wire::{Actor, GATE, HZ, Layout, P, height, p};
+use wire::{Actor, HZ, Layout, P, height, p};
 use wire::{ground, terrain};
 pub const WEIGHT: usize = 4;
 pub const GRAZER: usize = 5;
@@ -101,16 +103,8 @@ impl World {
                 ])
                 .build(),
         );
-        let gate = bodies.insert(
-            RigidBodyBuilder::kinematic_position_based()
-                .translation(vector![0., floor + 1.8, GATE])
-                .build(),
-        );
-        shapes.insert_with_parent(
-            ColliderBuilder::cuboid(1.85, 1.8, 0.19).build(),
-            gate,
-            &mut bodies,
-        );
+        let mut joints = ImpulseJointSet::new();
+        let gate = mechanism::install(&mut bodies, &mut shapes, &mut joints);
         let ids = std::array::from_fn(|i| {
             let (q, r, y, kg) = match i {
                 WEIGHT => (m.barrel, 0.38, 0.51, weight_kg),
@@ -148,7 +142,7 @@ impl World {
             narrow: NarrowPhase::new(),
             bodies,
             shapes,
-            joints: ImpulseJointSet::new(),
+            joints,
             multi: MultibodyJointSet::new(),
             ccd: CCDSolver::new(),
             plate,
@@ -184,18 +178,15 @@ impl World {
             moving: p(b.linvel().x, b.linvel().z).len() > 0.14,
         }
     }
-    pub fn step(&mut self, opening: f32) -> f32 {
-        self.bodies[self.gate].set_next_kinematic_translation(vector![
-            0.,
-            height(GATE) + 1.8 + 3.5 * opening,
-            GATE
-        ]);
+    /// Return the newly supported kilograms and the gate's actual fraction of travel.
+    pub fn step(&mut self, balance_kg: f32, travel_ticks: u16) -> (f32, f32) {
+        self.drive_gate(balance_kg, travel_ticks);
         let params = IntegrationParameters {
             dt: 1. / HZ as f32,
             ..default_params()
         };
         self.pipe.step(
-            &vector![0., -9.81, 0.],
+            &vector![0., -mechanism::GRAVITY, 0.],
             &params,
             &mut self.islands,
             &mut self.broad,
@@ -209,22 +200,7 @@ impl World {
             &(),
             &(),
         );
-        self.narrow
-            .contact_pairs_with(self.plate)
-            .filter(|pair| {
-                pair.has_any_active_contact
-                    && pair.manifolds.iter().any(|m| m.data.normal.y.abs() > 0.85)
-            })
-            .filter_map(|pair| {
-                self.shapes[if pair.collider1 == self.plate {
-                    pair.collider2
-                } else {
-                    pair.collider1
-                }]
-                .parent()
-            })
-            .map(|h| self.bodies[h].mass())
-            .sum()
+        (self.plate_load(), self.opening())
     }
 }
 fn default_params() -> IntegrationParameters {

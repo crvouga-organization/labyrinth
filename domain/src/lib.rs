@@ -49,8 +49,10 @@ pub struct Food {
 #[serde(deny_unknown_fields)]
 pub struct Scale {
     pub weight_kg: f32,
+    /// Supported mass at which the lever balances the counterweighted gate.
     pub threshold_kg: f32,
     pub half_m: f32,
+    /// Nominal speed rating for the brake. The load determines actual travel time.
     pub travel_ticks: u16,
 }
 impl Default for Scale {
@@ -281,16 +283,6 @@ pub fn forage(g: Grazer, pos: P, home: P, fruit: Option<(P, f32)>, noise: u8, ev
     fruit
         .filter(|(q, r)| pos.dist(*q) <= r.min(g.follows_fruit_m))
         .map_or(home, |(q, _)| q)
-}
-/// A delayed release prevents chatter at plank seams.
-pub fn lift(scale: Scale, load: f32, latched: bool, grace: &mut u16, gate: &mut f32) {
-    if load >= scale.threshold_kg {
-        *grace = 12
-    } else {
-        *grace = grace.saturating_sub(1)
-    }
-    *gate = (*gate + (if latched || *grace > 0 { 1. } else { -1. }) / scale.travel_ticks as f32)
-        .clamp(0., 1.);
 }
 #[cfg(test)]
 mod tests {
