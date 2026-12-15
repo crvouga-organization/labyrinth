@@ -4,8 +4,38 @@ use std::f32::consts::{PI, TAU};
 pub fn buildings(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 37));
+    // Four regional families baked against the ten actual lots. No grammar
+    // evaluation in play. Local faces use u along the wall, y up, depth out.
+    let banks: [&[u8]; 4] = [
+        include_bytes!(concat!(env!("OUT_DIR"), "/houses-0.bin")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/houses-1.bin")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/houses-2.bin")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/houses-3.bin")),
+    ];
+    type Elevation = Vec<(u32, Vec<[f32; 3]>)>;
+    let fronts: Vec<Elevation> = bincode::deserialize(banks[(stream(m.seed, 351) % 4) as usize])
+        .expect("validated cottage fronts");
     for (i, a) in wire::terrain::homes().iter().enumerate() {
-        cottage(&mut b, &mut d, a, matches!(i, 0 | 3 | 5 | 6 | 8))
+        cottage(
+            &mut b,
+            &mut Dice(stream(m.seed, 2000 + i as u64)),
+            a,
+            matches!(i, 0 | 3 | 5 | 6 | 8),
+        );
+        let side = -a.center.x.signum();
+        let origin = v(
+            a.center.x + side * a.half.x,
+            ground(a.center.x, a.center.z),
+            a.center.z,
+        );
+        for (c, pts) in &fronts[i] {
+            let points: Vec<_> = pts
+                .iter()
+                .map(|&[u, y, d]| origin + v(side * d, y, -side * u))
+                .collect();
+            let out = (points[1] - points[0]).cross(points[2] - points[0]);
+            b.face(&points, &[*c], out);
+        }
     }
     // Sockets in the eave posts carry the two linen panels.
     let line = |x: f32| v(x, 4.087 + x * x * 0.043, VILLAGE_Z + 3.92);
@@ -303,83 +333,10 @@ fn cottage(b: &mut Paint, d: &mut Dice, a: &Block, sage: bool) {
     }
     let u = q + X * side * (r + 0.04);
     let door = u + X * side * 0.135;
-    b.block(door + Y * 1.08, v(0.18, 2.18, 1.21), DARK);
-    for i in -3..=3 {
-        b.block(
-            door + X * side * 0.096 + Z * i as f32 * 0.14 + Y * 1.01,
-            v(0.044, 2., 0.134),
-            if sage { 0x32605a } else { 0x924737 },
-        );
-    }
-    for h in [0.32, 1.68] {
-        b.block(door + X * side * 0.129 + Y * h, v(0.035, 0.09, 0.93), WOOD);
-    }
-    b.oval(
-        door + X * side * 0.18 + Y + Z * 0.32,
-        Vec3::splat(0.059),
-        GOLD,
-        8,
-    );
     for j in 0..4 {
         let step = door + X * side * (0.25 + 0.29 * j as f32) - Y * (0.05 + j as f32 * 0.143);
         if step.y + 0.12 > ground(step.x, step.z) {
             b.block(step, v(0.33, 0.23, 1.54), 0xc3ae8f);
-        }
-    }
-    for i in [0, 1, 3, 4] {
-        let z = (i as f32 / 2. - 1.) * w;
-        let post = u + Z * z;
-        b.beam(post, post + Y * h, 0.155, WOOD);
-        for s in [-1., 1.] {
-            b.beam(
-                post + Y * (h - 0.68),
-                post + Y * (h - 0.08) + Z * s * 0.54,
-                0.115,
-                WOOD,
-            )
-        }
-    }
-    for y in [0.21, 0.48, h - 0.23] {
-        b.block(u + Y * y, v(0.15, 0.14, w * 2.), WOOD)
-    }
-    for k in [-1., 1.] {
-        let center = u + Z * k * w * 0.58 + Y * 1.57 + X * side * 0.105;
-        b.block(center, v(0.13, 1.33, 1.24), DARK);
-        b.block(center + X * side * 0.075, v(0.055, 1.17, 1.08), BLUE);
-        for i in -1..=1 {
-            b.block(
-                center + X * side * 0.12 + Z * (i as f32 * 0.48),
-                v(0.08, 1.15, 0.047),
-                GOLD,
-            );
-            b.block(
-                center + X * side * 0.12 + Y * (i as f32 * 0.51),
-                v(0.08, 0.05, 1.06),
-                GOLD,
-            );
-        }
-        for s in [k] {
-            let panel = center + Z * s * 0.87;
-            for i in 0..4 {
-                b.block(
-                    panel + Z * (i as f32 - 1.5) * 0.12,
-                    v(0.135, 1.28, 0.113),
-                    JADE,
-                )
-            }
-            for j in [-1., 1.] {
-                b.block(
-                    panel + Y * j * 0.5 + X * side * 0.08,
-                    v(0.07, 0.08, 0.54),
-                    BLUE,
-                )
-            }
-        }
-        let boxpos = center - Y * 0.69 + X * side * 0.12;
-        b.block(boxpos, v(0.36, 0.26, 1.52), WOOD);
-        for _ in 0..15 {
-            let pt = boxpos + Z * d.between(-0.68, 0.68);
-            landscape::flower(b, d, pt)
         }
     }
 }

@@ -1,5 +1,5 @@
 [workspace]
-members = ["wire", "domain", "physics", "sim", "server", "client", "tools", "scenario", "net"]
+members = ["wire", "domain", "physics", "sim", "server", "client", "tools", "scenario", "net", "client/generators/houses"]
 resolver = "2"
 
 [workspace.package]

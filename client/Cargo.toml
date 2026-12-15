@@ -12,3 +12,7 @@ scenario.workspace = true
 net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+bincode.workspace = true
+
+[build-dependencies]
+houses = { path = "generators/houses" }
