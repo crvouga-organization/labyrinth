@@ -7,8 +7,16 @@ mass, a generic fruit or the isolated bounds of the gadget.
 Run cargo test --locked -p domain with the directory basename as filter.
 
 Give an alternative to an installed capability a unique ID and set
-`"variant": true`. Opt in with `cargo xtask preview 7 namespace.name`.
-The default world stays unchanged. Test the selected definition via
+`"variant": true`. The default world stays unchanged. Test the selected definition via
 `Rules::select(&rows, Some("namespace.name"))`. Keep validation rules and
 new kinds in the domain owner’s task. Do not change a sibling’s pack to
 make yours take priority.
+
+- `cargo xtask sim 7 fruit namespace.name` runs the fruit route with your
+  variant. Use `barrel` for the weight route.
+- `cargo xtask replay 7` reselects the recorded ID and checks each tick.
+  Run it before another sim replaces the trace for this seed. Rerun sim
+  after changing the pack to establish a new trace.
+- `cargo xtask preview 7 namespace.name` starts an interactive, unsaved
+  expedition with the selected variant. Escape exits. Without a variant,
+  preview still captures the entry and exits.
