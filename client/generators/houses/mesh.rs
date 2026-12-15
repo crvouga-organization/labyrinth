@@ -26,7 +26,7 @@ pub fn scale(v: Point, s: f32) -> Point {
 fn dot(a: Point, b: Point) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn cross([x, y, z]: Point, [a, b, c]: Point) -> Point {
+pub fn cross([x, y, z]: Point, [a, b, c]: Point) -> Point {
     [y * c - z * b, z * a - x * c, x * b - y * a]
 }
 fn unit(v: Point) -> Point {
@@ -185,6 +185,24 @@ impl Mesh {
             return;
         }
         self.solid(o, [[w, 0., 0.], [0., h, 0.], [0., 0., d]], c, mat, true);
+    }
+
+    /// Both ends are housed in rails. The cheeks turn back into the reveal.
+    pub fn stile(&mut self, [x, y, z]: Point, [w, h, d]: Point, c: u32) {
+        let [l, r] = [x - w * 0.5, x + w * 0.5];
+        let [lo, hi] = [y - h * 0.5, y + h * 0.5];
+        let [back, front] = [z - d * 0.5, z + d * 0.5];
+        self.panel([l, r], [lo, hi], front, [wash(c, 0.79), c], POST);
+        if !self.distant {
+            for (u, s) in [(l, -1.), (r, 1.)] {
+                self.poly(
+                    [[u, lo, back], [u, lo, front], [u, hi, front], [u, hi, back]],
+                    [wash(c, 0.66), c, c, wash(c, 0.72)],
+                    scale(X, s),
+                    POST,
+                );
+            }
+        }
     }
 
     pub fn beam(&mut self, a: Point, b: Point, w: f32, c: u32, mat: u8) {

@@ -5,6 +5,7 @@ use super::{
     BRASS, CHAR, CUT, HEMP, House, IRON, OAK, PITCH, Trade, front,
     kit::{PLATE, RADIUS as R, TIE},
     mesh::*,
+    quaternius,
     walls::lime,
 };
 
@@ -14,21 +15,11 @@ pub fn shop(b: &mut Mesh, h: House, span: [f32; 2]) {
     let [l, r] = [x - w, x + w];
     let lo = 0.89;
     let hi = 2.23;
-    let outer = R + 0.52;
-    let top = |u: f32, t: f32| [u, hi + 0.079 - t * 0.13, R - 0.044 + t * 0.564];
-    let n = [0., 1., 0.23];
+    let jamb = w + 0.031;
+    let [_, rail, edge] = quaternius::awning(b, h, x, jamb, hi);
     if b.distant {
         lime(b, h, span, [super::walls::SOLE, TIE]);
         b.panel([l, r], [lo, hi], R + 0.011, [0x58402f, CHAR], PLAIN);
-        let q = [top(l, 0.), top(r, 0.), top(r, 1.), top(l, 1.)];
-        b.face(q, h.paint, n, WOOD);
-        b.face(q, wash(h.paint, 0.69), scale(n, -1.), WOOD);
-        b.trim(
-            [x, hi - 0.068, outer],
-            [2. * w + 0.148, 0.088, 0.069],
-            PITCH,
-            WOOD,
-        );
         b.trim(
             [x, lo + 0.031, R + 0.27],
             [2. * w + 0.137, 0.096, 0.075],
@@ -44,6 +35,32 @@ pub fn shop(b: &mut Mesh, h: House, span: [f32; 2]) {
         return;
     }
     front::opening(b, h, span, [l, r], [lo, hi], R - 0.63);
+    if matches!(h.trade, Trade::Sail | Trade::Fish) {
+        // Short, pieced sailcloth shades the catch. The reinforced hem
+        // hangs from the awning batten, behind the board noses.
+        let dye = mix(h.paint, 0x377b75, 0.33);
+        for i in 0..5 {
+            let a = l + 2. * w * i as f32 / 5.;
+            let d = a + 2. * w / 5.;
+            let z = edge + 0.008;
+            let y = rail - 0.069 - draw(h.seed, 0x653 + i) * 0.015;
+            let tip = [(a + d) * 0.5, y - 0.036, z + 0.009];
+            let tint = if i == 0 || i == 4 { HEMP } else { dye };
+            let shade = wash(tint, 0.63);
+            b.poly(
+                [[a, y, z], [d, y, z], [d, rail, edge], [a, rail, edge]],
+                [tint, tint, shade, shade],
+                Z,
+                CLOTH,
+            );
+            b.poly(
+                [[a, y, z], tip, [d, y, z]],
+                [tint, mix(tint, HEMP, 0.63), tint],
+                Z,
+                CLOTH,
+            );
+        }
+    }
     // The hinged lower shutter folds out to become the stall board. Set
     // the stock in the recess and keep its front arris close to the wall.
     b.block([x, lo, R - 0.17], [2. * w + 0.12, 0.084, 0.91], OAK, WOOD);
@@ -53,47 +70,14 @@ pub fn shop(b: &mut Mesh, h: House, span: [f32; 2]) {
         CUT,
         WOOD,
     );
-    for i in 0..6 {
-        let a = l - 0.047 + (r - l + 0.094) * i as f32 / 6.;
-        let c = a + (r - l + 0.094) / 6.;
-        let q = [top(a, 0.), top(c, 0.), top(c, 1.), top(a, 1.)];
-        let col = wash(h.paint, 0.83 + 0.22 * draw(h.seed, 0x630 + i));
-        b.poly(q, [PITCH, PITCH, col, wash(col, 1.08)], n, WOOD);
-        b.face(
-            q.map(|p| sub(p, scale(Y, 0.043))),
-            wash(col, 0.74),
-            scale(n, -1.),
-            WOOD,
-        );
-    }
-    b.block(
-        [x, hi - 0.068, outer],
-        [2. * w + 0.148, 0.088, 0.069],
-        PITCH,
-        WOOD,
-    );
-    for u in [l - 0.031, r + 0.031] {
+    for u in [x - jamb, x + jamb] {
         b.trim(
             [u, (lo + hi) * 0.5, R + 0.027],
             [0.087, hi - lo, 0.121],
             PITCH,
             POST,
         );
-        b.beam(
-            [u, lo - 0.34, R + 0.016],
-            [u, lo - 0.026, R + 0.227],
-            0.079,
-            OAK,
-            WOOD,
-        );
-        b.beam(
-            [u, hi - 0.58, R + 0.059],
-            [u, hi - 0.081, outer - 0.043],
-            0.056,
-            CUT,
-            WOOD,
-        );
-        b.beam(top(u, 0.), top(u, 1.), 0.078, OAK, WOOD);
+        quaternius::knee(b, u, lo - 0.041);
     }
     // A worn edge and a narrow shelf farther back in the opening.
     b.panel(

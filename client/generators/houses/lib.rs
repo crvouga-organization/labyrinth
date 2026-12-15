@@ -5,6 +5,7 @@ mod fixture;
 mod front;
 pub mod kit;
 mod mesh;
+mod quaternius;
 mod roof;
 mod trade;
 mod walls;
