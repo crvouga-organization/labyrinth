@@ -149,7 +149,8 @@ pub fn buildings(m: &Layout) -> Paint {
             b.spar(post + Y * y, post + Y * (y + 0.1), 0.203, 0.203, COPPER, 8);
         }
     }
-    for (q, _s) in [(m.prize, 1.), (village(2.8, -1.8), 1.)] {
+    {
+        let q = village(2.8, -1.8);
         b.profile(
             v(q.x, ground(q.x, q.z), q.z),
             &[
@@ -467,7 +468,8 @@ pub fn moving(m: &Layout) -> Vec<(Paint, Thing)> {
         Z,
     );
     shapes.push((b, Thing::Vane));
-    for k in [Thing::Prize, Thing::Showcase] {
+    {
+        let k = Thing::Showcase;
         let mut b = Paint::default();
         b.spar(Vec3::ZERO, Y * 0.5, 0.12, 0.045, JADE, 8);
         let q = Y * 0.54;

@@ -35,9 +35,11 @@ fn solo_checkpoint() {
         assert!(
             walk.done()
                 && v.latched
-                && v.seal
-                && !v.won
-                && v.players[0].body.pos.dist(wire::START) < 0.2
+                && v.found
+                && v.won
+                && v.cargo.grip == wire::harbor::Grip::Secured
+                && v.players[0].trophy
+                && v.cargo.item.pos.dist(wire::harbor::cradle(v.tick)) < 0.14
                 && v.clock < wire::DUSK,
             "seed {seed} step {} at {:?}, barrel {:?} plate {:?} gate {}, latch {} won {}",
             walk.index,
@@ -85,8 +87,8 @@ fn layout_sweep() {
             }
         }
         assert!(
-            walk.done() && world.view().seal && !world.view().won,
-            "northern passage seed {seed}"
+            walk.done() && world.view().found && world.view().won,
+            "round trip seed {seed}"
         );
     }
     assert_eq!(seen.len(), 6 * 2 * 4 * 3);

@@ -130,7 +130,7 @@ pub(super) fn last_turn(seed: u64) -> Result<()> {
     // without waiting through a full recording on every iteration.
     let mut game = Expedition::new(seed);
     game.join(0);
-    let mut walk = scenario::Walk::escape(game.map()).ok_or("no reachable opening")?;
+    let mut walk = scenario::Walk::route(game.map(),false);
     let mut samples = std::collections::VecDeque::new();
     for tick in 0..DAY {
         if game.view().won {
@@ -146,7 +146,7 @@ pub(super) fn last_turn(seed: u64) -> Result<()> {
         game.step([Some(input), None, None, None]);
     }
     if !game.view().won {
-        return Err("full escape failed before capture".into());
+        return Err("full return failed before capture".into());
     }
     let (bytes, index) = samples.pop_front().ok_or("no progress")?;
     let mut resumed = Expedition::restore(&bytes)?;

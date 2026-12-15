@@ -43,7 +43,7 @@ fn catchment(seed: u64) -> (P, f32, f32) {
     let mut result = None;
     for side in [-1., 1.] {
         for x in (244..=292).step_by(4) {
-            for z in (-180..=-120).step_by(4) {
+            for z in (-108..=-76).step_by(4) {
                 let q = p(side * x as f32, z as f32);
                 let base = elevation(seed, q);
                 let mut low = f32::INFINITY;
@@ -112,7 +112,7 @@ fn farm(seed: u64) -> P {
             })
             .collect();
         let soil = flow::history(&grid, W, seed);
-        for x in (72usize..=120).step_by(8) {
+        for x in (128usize..=136).step_by(8) {
             let center = p(side * x as f32, -324.);
             let mut cost = x as f32 * 0.045;
             for col in ((x - 52) / 2..=(x + 12) / 2).step_by(4) {
@@ -142,8 +142,8 @@ fn shoulders(seed: u64) -> (P, P) {
     for side in [-1., 1.] {
         let mut sites = [(f32::NEG_INFINITY, P::default()); 2];
         for (i, (score, center)) in sites.iter_mut().enumerate() {
-            for x in [152., 184., 216.] {
-                for z in [-508., -524., -540.] {
+            for x in [188., 208., 228.] {
+                for z in [-192., -206., -218.] {
                     let q = p(if i == 0 { side * x } else { -side * x }, z);
                     let mut value = 0.;
                     for k in 0..49 {
@@ -219,8 +219,12 @@ fn habitat(seed: u64, centre: P, forest: bool, out: &mut Vec<u8>) {
     }
     for (i, cost) in distance.into_iter().enumerate() {
         let d = offset(i, MASK_SIDE, 8.);
-        let border = ease((144. - d.x.abs().max(d.z.abs())) / 22.);
-        out.push((255. * ease((138. - cost as f32 * 0.01) / 55.) * border).round() as u8);
+        let q = centre + d;
+        let border = ease((144. - d.x.abs().max(d.z.abs())) / 22.)
+            * ease((q.z + 298.) / 18.)
+            * ease((-119. - q.z) / 24.);
+        let reach = if forest { 158. } else { 149. };
+        out.push((255. * ease((reach - cost as f32 * 0.01) / 55.) * border).round() as u8);
     }
 }
 

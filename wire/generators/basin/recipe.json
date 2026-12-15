@@ -7,6 +7,6 @@
   "example": "basin",
   "inputs": [
     "wire/generators/basin/compile.rs", "wire/generators/basin/flow.rs",
-    "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/country.rs", "wire/src/region.rs", "wire/src/valley.rs", "wire/Cargo.toml"
+    "wire/src/harbor.rs", "wire/src/lib.rs", "wire/src/terrain.rs", "wire/src/country.rs", "wire/src/region.rs", "wire/src/valley.rs", "wire/Cargo.toml"
   ]
 }

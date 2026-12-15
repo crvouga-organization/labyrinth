@@ -3,7 +3,7 @@ use wire::*;
 
 #[test]
 fn a_call_changes_a_nearby_workers_position_and_next_departure() {
-    let mut scene = Expedition::new(7);
+    let mut scene = Expedition::fixture_at(7, 0, START, 0.31);
     scene.join(0);
     let origin = scene.view().players[0].body.pos;
     let (index, _) = scene

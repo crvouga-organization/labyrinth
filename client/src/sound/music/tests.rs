@@ -126,7 +126,7 @@ fn the_lift_and_treasure_have_separate_one_shots() {
     score.follow(road(32.), &v, &prev, false);
     assert!(score.answer.is_empty());
     let prev = v.clone();
-    v.seal = true;
+    v.found = true;
     score.follow(road(46.), &v, &prev, false);
     assert_eq!(score.answer.len(), TREASURE.len());
     play(&mut score, 7 * HZ);
@@ -137,12 +137,12 @@ fn the_lift_and_treasure_have_separate_one_shots() {
 #[test]
 fn only_escaping_resolves_the_theme_and_only_beyond_the_outer_wall() {
     let seal = View {
-        seal: true,
+        found: true,
         ..View::default()
     };
     let escaped = View {
         won: true,
-        ..seal.clone()
+        ..found.clone()
     };
     let mut score = Score::default();
     let far = road(1000.);

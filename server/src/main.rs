@@ -37,7 +37,7 @@ fn main() -> wire::Result<()> {
             server::Room::fixture(game)
         }
         (None, None, Some(mode @ ("inner" | "outer" | "dawn"))) => {
-            let door = wire::valley::PORTALS[1];
+            let door = wire::valley::PORTALS[0];
             let facing = door.outward * if mode == "outer" { -1. } else { 1. };
             let clock = if mode == "dawn" {
                 wire::DAY - 4 * wire::HZ

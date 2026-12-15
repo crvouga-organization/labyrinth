@@ -237,9 +237,8 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         rect(-14., l, z0, z1, top);
         rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
     }
-    // The sluice now leads on to the northern galleries.
-    rect(-14., -2.5, 54., 56., 4.1);
-    rect(2.5, 14., 54., 56., 4.1);
+    // The end of this district is a closed cistern, approached through the sluice.
+    rect(-14., 14., 54., 56., 8.2);
     // Horizontal footprints of the visible masses in the outer wall.
     // The flanks, alleys between slabs and the rear face remain accessible.
     for dir in [-1., 1.] {
@@ -260,18 +259,25 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
     }
     rect(-1.44, -1.29, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
     rect(1.29, 1.44, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
-    rect(5.55, 9.25, -76.55 - COUNTRY, -73.45 - COUNTRY, 10.9);
+    let lamp = harbor::BEACON;
+    rect(
+        lamp.x - 1.85,
+        lamp.x + 1.85,
+        lamp.z - 1.85,
+        lamp.z + 1.85,
+        harbor::LIGHT,
+    );
     blocks.extend(terrain::homes());
     blocks.push(MILL_RACE);
     blocks.push(Block {
         center: terrain::WELL,
         half: p(0.94, 0.94),
-        top: 4.95,
+        top: terrain::town_height(terrain::WELL.x, -54.) + 3.17,
     });
     blocks.push(Block {
         center: terrain::MARKET,
         half: p(1.2, 1.5),
-        top: 4.55,
+        top: terrain::town_height(terrain::MARKET.x, -54.) + 2.77,
     });
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {

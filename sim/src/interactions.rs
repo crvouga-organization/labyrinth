@@ -1,6 +1,9 @@
 use super::*;
 impl Expedition {
     pub(super) fn interact(&mut self, i: usize, c: Input) {
+        if self.handle_cargo(i, c.action) {
+            return;
+        }
         let v = &mut self.view;
         let m = &self.map;
         let pos = v.players[i].body.pos;
@@ -21,10 +24,6 @@ impl Expedition {
                 }
                 if pos.z > GATE + 0.3 && near(m.latch) && self.bodies.engage_latch() {
                     v.latched = true;
-                    return;
-                }
-                if !v.seal && near(m.prize) {
-                    v.seal = true;
                     return;
                 }
                 if v.apple.is_some_and(near) && !v.players[i].slots[c.slot as usize] {

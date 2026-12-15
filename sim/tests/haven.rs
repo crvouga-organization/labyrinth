@@ -3,11 +3,11 @@
 use sim::{Expedition, Rules};
 use wire::{HZ, Input, Layout, Life, P, START, haven, p, region, valley};
 
-// Two-metre terrain vertices, bounded well inside all four walls. Leave
+// Two-metre terrain vertices, from the dry quay to the north headland. Leave
 // an impassable rim so a horizontal step cannot wrap to the next row.
 const W: usize = 337;
-const H: usize = 297;
-const SW: P = p(-336., -664.);
+const H: usize = 193;
+const SW: P = p(-336., -362.);
 fn point(i: usize) -> P {
     SW + p((i % W) as f32, (i / W) as f32) * 2.
 }
@@ -24,6 +24,11 @@ fn survey(map: &Layout) -> Vec<P> {
         for col in 1..W - 1 {
             let i = row * W + col;
             let q = point(i);
+            if valley::walls(seed).iter().any(|b| b.contains(q, 0.6))
+                || map.blocks.iter().any(|b| b.contains(q, 0.6))
+            {
+                continue;
+            }
             ground[i] = region::height(seed, q.x, q.z);
             assert!(ground[i].is_finite(), "seed {seed} at {q:?}");
         }
@@ -102,7 +107,8 @@ fn survey(map: &Layout) -> Vec<P> {
             centre = i;
         }
         for j in [i - W, i + W, i - 1, i + 1] {
-            if from[j] != usize::MAX || (ground[i] - ground[j]).abs() > 1. {
+            if from[j] != usize::MAX || !ground[j].is_finite() || (ground[i] - ground[j]).abs() > 1.
+            {
                 continue;
             }
             let to = point(j);
@@ -152,7 +158,7 @@ fn connected_interiors_on_every_compiled_page() {
 
 #[test]
 fn walk_from_home_into_the_woods() {
-    let mut game = Expedition::new(7);
+    let mut game = Expedition::fixture_at(7, 0, START, 0.31);
     assert_eq!(game.map().seed, 7);
     game.join(0);
     for target in survey(game.map()) {
@@ -175,7 +181,7 @@ fn walk_from_home_into_the_woods() {
             let q = player.body.pos;
             assert!(
                 (player.body.y - region::height(7, q.x, q.z)).abs() < 0.5,
-                "lost ground at {q:?}"
+                "lost ground at {q:?}: feet={} surface={} target={target:?}",player.body.y,region::height(7,q.x,q.z)
             );
         }
         let q = game.view().players[0].body.pos;

@@ -74,11 +74,14 @@ fn simultaneous_pickups_grant_one_apple_and_replayed_inputs_cannot_retake_it() {
 }
 
 #[test]
-fn the_seal_is_optional_and_never_counts_as_an_escape() {
+fn two_simultaneous_takers_get_one_grip_and_no_reward() {
     let mut game = Expedition::new(7);
     let prize = game.map.prize;
     compete(&mut game, prize);
-    assert!(game.view.seal && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy));
+    assert!(
+        game.view.found && !game.view.won && game.view.players[..2].iter().all(|pl| !pl.trophy)
+    );
+    assert_eq!(game.view.cargo.grip, harbor::Grip::Player(0));
     game.join(2);
     act(&mut game, 1, Action::Use);
     assert!(!game.view.players[2].trophy);

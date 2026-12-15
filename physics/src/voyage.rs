@@ -1,0 +1,194 @@
+//! The deck moves as one kinematic body. The cargo always has one collider,
+//! including during a handoff. A bounded velocity target lets the solver
+//! stop it at jambs, other bodies or the shutter. Only a load on the socket
+//! itself can be locked down. No camera transform participates in physics.
+use super::*;
+use wire::harbor::*;
+
+const BOAT: u128 = 0x534b494646;
+const RELIC: u128 = 0x52454c4943;
+const SOCKET_TAG: u128 = 0x53454154;
+
+#[derive(Default)]
+pub(super) struct Voyage {
+    pub relic: RigidBodyHandle,
+    boat: RigidBodyHandle,
+    socket: ColliderHandle,
+}
+impl Voyage {
+    pub fn install(bodies: &mut RigidBodySet, shapes: &mut ColliderSet, prize: P) -> Self {
+        let start = boat(0);
+        let hull = bodies.insert(
+            RigidBodyBuilder::kinematic_position_based()
+                .translation(vector![start.x, DECK, start.z])
+                .user_data(BOAT),
+        );
+        let thickness = 0.97;
+        shapes.insert_with_parent(
+            ColliderBuilder::cuboid(HALF.x, thickness, HALF.z)
+                .translation(vector![0., -thickness, 0.]),
+            hull,
+            bodies,
+        );
+        let socket = shapes.insert_with_parent(
+            ColliderBuilder::cylinder(LIP * 0.5, 0.47)
+                .translation(vector![SOCKET.x, LIP * 0.5, SOCKET.z])
+                .user_data(SOCKET_TAG),
+            hull,
+            bodies,
+        );
+        shapes.insert(
+            ColliderBuilder::cuboid(PIER.half.x, thickness, PIER.half.z).translation(vector![
+                PIER.center.x,
+                DECK - thickness,
+                PIER.center.z
+            ]),
+        );
+        let relic = bodies.insert(
+            RigidBodyBuilder::dynamic()
+                .lock_rotations()
+                .ccd_enabled(true)
+                .translation(vector![
+                    prize.x,
+                    height(prize.z) + HALF_HEIGHT + 0.015,
+                    prize.z
+                ])
+                .user_data(RELIC),
+        );
+        // The rolled rims keep the vessel from snagging on a triangle edge.
+        shapes.insert_with_parent(
+            ColliderBuilder::round_cylinder(HALF_HEIGHT - 0.055, RADIUS - 0.055, 0.055)
+                .mass(MASS)
+                .friction(0.86),
+            relic,
+            bodies,
+        );
+        Self {
+            relic,
+            boat: hull,
+            socket,
+        }
+    }
+}
+
+impl World {
+    pub(super) fn resume_voyage(&mut self) {
+        // Keep the handles out of the old Rapier prefix. Earlier scenes are
+        // rebuilt on migration, so a missing tag is only valid until then.
+        for (h, b) in self.bodies.iter() {
+            match b.user_data {
+                BOAT => self.voyage.boat = h,
+                RELIC => self.voyage.relic = h,
+                _ => {}
+            }
+        }
+        for (h, b) in self.shapes.iter() {
+            if b.user_data == SOCKET_TAG {
+                self.voyage.socket = h;
+            }
+        }
+    }
+    pub fn valid_voyage(&self) -> bool {
+        self.bodies
+            .get(self.voyage.relic)
+            .is_some_and(|b| b.user_data == RELIC)
+            && self
+                .bodies
+                .get(self.voyage.boat)
+                .is_some_and(|b| b.user_data == BOAT)
+            && self
+                .shapes
+                .get(self.voyage.socket)
+                .is_some_and(|c| c.user_data == SOCKET_TAG)
+    }
+    pub(super) fn deck_origin(&self) -> P {
+        let t = self.bodies[self.voyage.boat].translation();
+        p(t.x, t.z)
+    }
+    pub fn dock_at(&mut self, tick: u64) {
+        let q = boat(tick);
+        let b = &mut self.bodies[self.voyage.boat];
+        b.set_translation(vector![q.x, DECK, q.z], true);
+        b.set_next_kinematic_translation(vector![q.x, DECK, q.z]);
+    }
+    pub fn sail(&mut self, tick: u64) {
+        let current = self.deck_origin();
+        let q = boat(tick);
+        self.bodies[self.voyage.boat].set_next_kinematic_translation(vector![q.x, DECK, q.z]);
+        for id in 0..wire::MAX {
+            let a = self.read(id, 0.);
+            if !a.alive {
+                continue;
+            }
+            let b = &mut self.bodies[self.ids[id]];
+            if tick <= ARRIVAL && aboard(a.pos, current) && (a.y - DECK).abs() < 0.2 {
+                let vel = (q - current) * HZ as f32;
+                let mut v = *b.linvel();
+                v.x += vel.x;
+                v.z += vel.z;
+                b.set_linvel(v, true);
+            } else if water(a.pos) && a.y < SEA - 0.55 {
+                // Immersion supports a swimmer at shoulder level. Swim back
+                // to either sloping bank, including if you leave before docking.
+                let mut v = *b.linvel();
+                v.y = ((SEA - 1.12 - a.y) * 5.).clamp(-1.7, 3.) + 0.2;
+                v.x *= 0.56;
+                v.z *= 0.56;
+                b.set_linvel(v, true);
+            }
+        }
+    }
+    pub fn cargo(&self) -> Actor {
+        let b = &self.bodies[self.voyage.relic];
+        let t = b.translation();
+        Actor {
+            pos: p(t.x, t.z),
+            y: t.y - HALF_HEIGHT,
+            alive: true,
+            moving: b.linvel().norm() > 0.12,
+            ..Default::default()
+        }
+    }
+    /// Feet of the object, in world coordinates. Carry, don't teleport.
+    pub fn guide_cargo(&mut self, target: Option<(P, f32)>) {
+        let a = self.cargo();
+        let b = &mut self.bodies[self.voyage.relic];
+        if b.is_fixed() {
+            return;
+        }
+        if let Some((q, y)) = target {
+            let d = q - a.pos;
+            let v = d.unit() * (d.len() * 16.).min(7.6);
+            let lift = ((y - a.y) * 15.).clamp(-3.2, 5.5) + 0.19;
+            b.set_linvel(vector![v.x, lift, v.z], true);
+        } else if water(a.pos) && a.y < SEA - 0.14 {
+            let mut v = *b.linvel();
+            v.y = ((SEA - 0.26 - a.y) * 5.).clamp(-1., 3.) + 0.2;
+            v.x *= 0.92;
+            v.z *= 0.92;
+            b.set_linvel(v, true);
+        }
+    }
+    pub fn seated(&self) -> bool {
+        let a = self.cargo();
+        let shape = self.bodies[self.voyage.relic].colliders()[0];
+        a.pos.dist(self.deck_origin() + SOCKET) < 0.14
+            && (a.y - (DECK + LIP)).abs() < 0.025
+            && self
+                .narrow
+                .contact_pair(shape, self.voyage.socket)
+                .is_some_and(|pair| {
+                    pair.has_any_active_contact && pair.total_impulse_magnitude() > 0.
+                })
+    }
+    pub fn secure(&mut self) {
+        let b = &mut self.bodies[self.voyage.relic];
+        b.set_body_type(RigidBodyType::Fixed, true);
+    }
+    pub fn recover_cargo(&mut self, q: P) {
+        let b = &mut self.bodies[self.voyage.relic];
+        let floor = wire::region::height(self.land.seed, q.x, q.z);
+        b.set_translation(vector![q.x, floor + HALF_HEIGHT + 0.05, q.z], true);
+        b.set_linvel(Vector::zeros(), true);
+    }
+}

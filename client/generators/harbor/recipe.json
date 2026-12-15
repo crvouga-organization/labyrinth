@@ -1,0 +1,7 @@
+{
+  "name":"harbor","version":1,"format":"MILLq001","limit":3800000,
+  "package":"lab-paint","example":"harbor","args":[1927],
+  "inputs":["client/geometry/src/lib.rs","client/geometry/Cargo.toml",
+            "client/geometry/examples/harbor.rs","client/generators/harbor/*.rs",
+            "wire/src/harbor.rs","wire/src/lib.rs","wire/src/terrain.rs","wire/src/region.rs","wire/src/country.rs","wire/src/valley.rs"]
+}

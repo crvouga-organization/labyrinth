@@ -45,7 +45,7 @@ fn noise(seed: u64, x: f32, z: f32) -> f32 {
 /// bend brings the opening back into view as the track meets the old meadow.
 pub fn trail(z: f32) -> f32 {
     let (from, to, left, right) = if z < -276. {
-        (-326., -276., 0., 7.)
+        (-308., -276., 0., 7.)
     } else if z < -218. {
         (-276., -218., 7., -8.)
     } else if z < -160. {

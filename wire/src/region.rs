@@ -36,15 +36,10 @@ pub fn height(seed: u64, x: f32, z: f32) -> f32 {
 pub fn sample(seed: u64, x: f32, z: f32) -> f32 {
     let page = seed % crate::valley::PAGES as u64;
     let h = crate::basin::height(seed, x, z).unwrap_or_else(|| source_sample(page, x, z));
-    // The three new portals rest on level stone. Blend the cut into the
-    // hillside before either renderer or collision triangulates this tile.
     if x.abs() < 200. && z > -450. && z < 100. {
         return h;
     }
-    let h = crate::haven::site(seed).ground(p(x, z), h);
-    let d = crate::valley::passage_distance(seed, p(x, z));
-    let t = ((d - 5.) / 42.).clamp(0., 1.);
-    h * t * t * (3. - 2. * t)
+    crate::haven::site(seed).ground(p(x, z), h)
 }
 
 /// Offline survey input. Never use the derived grid to generate itself.
@@ -62,6 +57,18 @@ pub fn source_sample(seed: u64, x: f32, z: f32) -> f32 {
             let v = terrain::raw(a, b);
             h = v + (h - v) * u * u * (3. - 2. * u);
         }
+    }
+    // Cut a level sill for the daily lift and let the survey roll away
+    // behind it. Bake the capes into the same triangulation as the road.
+    let gate = crate::valley::PORTALS[0];
+    let d = (z - gate.center.z).abs().max(x.abs());
+    let fall = ((d - 4.) / 7.).clamp(0., 1.);
+    h *= fall * fall * (3. - 2. * fall);
+    if z < MILL_START {
+        let cape = (x.abs() - 14.).clamp(0., 15.);
+        let cut = ((MILL_START - z) / (10. + 2.7 * cape)).clamp(0., 1.);
+        let bed = crate::harbor::SEA - 4.5;
+        h += (bed - h) * cut * cut * (3. - 2. * cut);
     }
     h
 }

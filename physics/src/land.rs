@@ -79,6 +79,7 @@ pub(super) fn fine(shapes: &mut ColliderSet) {
 }
 impl World {
     pub fn resume(&mut self, seed: u64) {
+        self.resume_voyage();
         self.land.seed = seed;
         self.land.loaded.clear();
         for (handle, c) in self.shapes.iter() {
@@ -91,7 +92,7 @@ impl World {
     }
     pub(super) fn follow_ground(&mut self) {
         let mut wanted = BTreeSet::new();
-        for &handle in &self.ids {
+        for &handle in self.ids.iter().chain([&self.voyage.relic]) {
             let b = &self.bodies[handle];
             if !b.is_enabled() {
                 continue;

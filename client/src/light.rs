@@ -133,7 +133,7 @@ pub fn update(
     fog.color = blend([172, 204, 219], [229, 167, 149], [50, 62, 99]);
     let eye = p(g.eye.x, -g.eye.z);
     let depth = valley::depth(eye);
-    let within = smooth((9. - valley::outer_depth(g.map.seed, eye)) / 12.);
+    let within = smooth((118. - eye.x.abs()) / 28.);
     let shadow = within * smooth((depth + 14.) / 19.);
     let interior = within * smooth((depth - 2.) / 11.);
     let mix_color =
@@ -150,7 +150,7 @@ pub fn update(
         density: if g.mode == "photo-basin" {
             0.00051
         } else {
-            l.haze * 0.82 + dark * 0.011 + interior * 0.021
+            l.haze * 0.82 + dark * 0.011 + interior * (0.006 + 0.013 * smooth((eye.z + 40.) / 55.))
         },
     };
     let (light, tr) = &mut *lamp;

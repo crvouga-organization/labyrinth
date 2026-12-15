@@ -12,10 +12,14 @@ use wire::{
 #[allow(dead_code)]
 #[path = "../haven/compile.rs"]
 mod haven;
+#[allow(dead_code)]
+#[path = "../valley/compile.rs"]
+mod stone;
 
 fn reserved(land: &Site, q: P) -> bool {
     let P { x, z } = q;
-    valley::depth(q) > -5.
+    z < region::MILL_START
+        || z > 80.
         || valley::PORTALS.iter().any(|portal| {
             let (along, side) = portal.offset(q);
             along.abs() < 16. && side < portal.half_width + 3.
@@ -122,10 +126,17 @@ pub fn build() {
         haven::page(seed, &mut page);
         let land = Site::decode(page.leak());
         let mut stands = Stands::new();
+        let walls = stone::generate(seed);
         let mut interior = 0;
         for cell in cells() {
             for (tree, tag) in candidates(seed, &land, cell) {
-                if !spaced(&stands, cell, tree.pos) {
+                if walls.iter().any(|&[x0, z0, x1, z1, _]| {
+                    tree.pos.x >= x0 as f32 - 1.
+                        && tree.pos.x <= x1 as f32 + 1.
+                        && tree.pos.z >= z0 as f32 - 1.
+                        && tree.pos.z <= z1 as f32 + 1.
+                }) || !spaced(&stands, cell, tree.pos)
+                {
                     continue;
                 }
                 assert_eq!(region::key(tree.pos), cell);

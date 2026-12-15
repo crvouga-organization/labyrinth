@@ -13,7 +13,7 @@ pub(super) fn room(seed: u64, call: bool, night: bool) -> Result<server::Room> {
         .into());
     }
 
-    let mut scene = Expedition::new(seed);
+    let mut scene = Expedition::fixture_at(seed,0,START,0.31);
     scene.join(0);
     for _ in 0..66 {
         scene.step([None; MAX]);

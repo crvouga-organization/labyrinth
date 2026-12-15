@@ -31,7 +31,7 @@ def main():
     for method in ("barrel", "fruit"):
         steps.extend([["cargo", "xtask", "sim", "7", method], ["cargo", "xtask", "replay", "7"]])
     if args.sweep:
-        steps.append(["cargo", "test", "--locked", "-p", "sim", "--test", "escape",
+        steps.append(["cargo", "test", "--locked", "-p", "sim", "--test", "voyage",
                       "--", "--ignored", "--nocapture"])
         steps.append(["cargo", "test", "--locked", "-p", "sim", "layout_sweep",
                       "--", "--ignored", "--nocapture"])

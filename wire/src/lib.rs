@@ -3,6 +3,7 @@ pub mod basin;
 pub mod content;
 pub mod country;
 pub mod grove;
+pub mod harbor;
 pub mod haven;
 pub mod region;
 pub mod terrain;
@@ -10,7 +11,7 @@ pub mod valley;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 pub const COUNTRY: f32 = 288.;
 pub const VILLAGE_Z: f32 = -46. - COUNTRY;
 pub const START: P = p(-4., -69. - COUNTRY);
@@ -242,7 +243,10 @@ pub struct View {
     pub apple: Option<P>,
     pub goat: Actor,
     pub hunter: Actor,
-    pub seal: bool,
+    /// Has the relic been lifted on this voyage? Never grants a reward.
+    pub found: bool,
+    #[serde(skip)]
+    pub cargo: harbor::Cargo,
     #[serde(skip)]
     pub won: bool,
     #[serde(skip)]
@@ -316,10 +320,12 @@ mod snapshot {
     use super::*;
     use serde::{Deserializer, Serializer};
     pub fn serialize<S: Serializer>(v: &View, s: S) -> std::result::Result<S::Ok, S::Error> {
-        (v, v.won, v.doors, v.crop).serialize(s)
+        (v, v.won, v.doors, v.crop, v.cargo).serialize(s)
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<View, D::Error> {
-        let (mut v, won, doors, crop) = <(View, bool, valley::Lifts, u16)>::deserialize(d)?;
+        let (mut v, won, doors, crop, cargo) =
+            <(View, bool, valley::Lifts, u16, harbor::Cargo)>::deserialize(d)?;
+        v.cargo = cargo;
         v.won = won;
         v.doors = doors;
         v.crop = crop;

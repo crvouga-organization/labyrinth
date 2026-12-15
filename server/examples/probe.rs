@@ -102,10 +102,7 @@ fn pickup(seq: u64) -> Input {
 
 fn play(bot: &mut Client) -> Result<()> {
     let start = bot.view.players[bot.id].body.pos;
-    let mut waypoints = bot
-        .map
-        .route()
-        .into_iter()
+    let mut waypoints = [wire::harbor::PIER.center,wire::START].into_iter().chain(bot.map.route())
         .chain([bot.map.barrel - p(0., 1.25)])
         .peekable();
     for step in 0..HZ * 155 {
@@ -115,7 +112,7 @@ fn play(bot: &mut Client) -> Result<()> {
             seq,
             ..Input::default()
         };
-        if bot.id == 0 {
+        if bot.id == 0 && bot.view.tick >= wire::harbor::ARRIVAL {
             while waypoints.next_if(|q| me.body.pos.dist(*q) < 0.15).is_some() {}
             if let Some(q) = waypoints.peek() {
                 input.walk = (*q - me.body.pos).unit();

@@ -41,9 +41,9 @@ fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]
         commands.push((input, w.hash()));
     }
     if !walk.done()
-        || !w.view().seal
+        || !w.view().found
         || !w.view().latched
-        || w.view().players[0].body.pos.dist(wire::START) > 0.24
+        || !w.view().won
     {
         return Err(format!(
             "failed step {} at {:?}, repeat cargo xtask sim {seed} {} {}",
@@ -83,7 +83,7 @@ fn replay(t: &Trace, packs: &[(&str, &str)]) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"source":"synthetic","version":VERSION,"seed":t.seed,"variant":t.variant,"ticks":w.view().tick,"hash":w.hash(),"latched":w.view().latched,"home":w.view().players[0].body.pos.dist(wire::START)<0.25})
+        json!({"source":"synthetic","version":VERSION,"seed":t.seed,"variant":t.variant,"ticks":w.view().tick,"hash":w.hash(),"latched":w.view().latched,"home":w.view().won})
     );
     Ok(())
 }

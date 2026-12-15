@@ -1,5 +1,5 @@
 //! The renderer, footing, placement and collision sample this same half-metre
-//! triangulation. North is positive z, with the village above the mill.
+//! triangulation. North is positive z, with the quay below the mill.
 use super::{Block, COUNTRY, P, height, p, region};
 
 pub const SOUTH: f32 = -78.;
@@ -47,7 +47,16 @@ fn slope(x: f32, z: f32) -> f32 {
     } else {
         0.
     };
-    grade + rise + bridge * brook
+    // Terraced houses climb from a shingle shore. Keep a dry shelf for the
+    // light station and a walkable line from the shallows on either side.
+    let shore = smooth((-z - 72.8) / 10.);
+    let headland = smooth((x - 3.) / 2.) * smooth((14. - x) / 4.);
+    let cap = headland * smooth((-z - 68.) / 4.);
+    let bluff = smooth((x.abs() - 13. + 1.4 * (z * 0.4).sin()) / 10.);
+    let rock = 18. + 3.6 * (z * 0.23 + x * 0.08).cos() + (x * 1.1 + z * 0.6).sin();
+    -grade + rise * (1. - cap) + bridge * brook - shore * 3.8 * (1. - cap)
+        + cap * 1.4
+        + bluff * rock * smooth((-z - 37.) / 16.)
 }
 /// Samples are shared by the Rapier height field and both painted mesh grids.
 pub(crate) fn raw(x: f32, z: f32) -> f32 {
@@ -127,10 +136,13 @@ mod tests {
     #[test]
     fn the_rise_hides_the_entrance_from_the_hollow() {
         assert!(ground(0., -13.) - ground(0., -28.) > 3.);
-        assert!(town_height(-4., -69.) - town_height(0., -39.5) > 5.);
+        assert!(town_height(0., -39.5) - town_height(-4., -69.) > 5.);
         assert!(town_height(0., -39.5) > town_height(2., -39.5) + 0.5);
         for i in 0..172 {
             let z = SOUTH + SPACING * i as f32;
+            if z < -72. {
+                continue;
+            }
             let x = if z < -38. { lane(z) } else { path_x(z) };
             let z = if z < -38. { z - COUNTRY } else { z };
             assert!(

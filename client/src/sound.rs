@@ -162,7 +162,7 @@ impl Surface {
 // Signed distance inside the last yards. A traveller can leave in any direction.
 fn village_depth(pos: P) -> f32 {
     (17. - pos.x.abs())
-        .min(pos.z - region::MILL_START)
+        .min(pos.z - wire::harbor::boat(0).z + 6.)
         .min(region::MILL_END - pos.z)
 }
 
@@ -171,21 +171,16 @@ struct Surroundings {
     village: f32,
     interior: f32,
     wall: f32,
-    outside: bool,
     gallery: bool,
 }
 
 impl Surroundings {
     fn at(map: &Layout, pos: P) -> Self {
-        // Use the same inner and outer boundaries as collision and escape.
-        // The far side of the old seal room is now deep inside the maze.
-        let depth = valley::depth(pos);
-        let interior = depth.min(3. - valley::outer_depth(map.seed, pos));
+        let interior = valley::depth(pos);
         Self {
             village: village_depth(pos),
             interior,
             wall: (-interior).max(0.),
-            outside: valley::outside(map.seed, pos),
             gallery: pos.dist(p(0., GATE)) < 22. || pos.dist(map.prize) < 12.,
         }
     }

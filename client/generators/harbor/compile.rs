@@ -1,0 +1,97 @@
+//! The Tideglass, its negative in the bow, and the light station all share
+//! a brass six-lobed shell. Metres, local +Z points towards the pier.
+use lab_paint::*;
+use std::f32::consts::{PI, TAU};
+use wire::harbor::*;
+
+mod boat;
+mod coast;
+mod tideglass;
+const PITCH: u32 = 0x192e3b;
+const BOTTLE: u32 = 0x11565c;
+const BRONZE: u32 = 0xad5b2f;
+const IVORY: u32 = 0xfbe3ba;
+const LINE: u32 = 0xae8153;
+const RED: u32 = 0xae3925;
+
+fn radial(angle: f32) -> Vec3 {
+    v(angle.cos(), 0., angle.sin())
+}
+fn ring(b: &mut Paint, q: Vec3, u: Vec3, w: Vec3, r: f32, thick: f32, n: usize, c: u32) {
+    let pt = |i: usize| {
+        let a = i as f32 * TAU / n as f32;
+        q + (u * a.cos() + w * a.sin()) * r
+    };
+    for i in 0..n {
+        b.beam(pt(i), pt(i + 1), thick, c);
+    }
+}
+fn line(b: &mut Paint, from: Vec3, to: Vec3, droop: f32, w: f32, c: u32) {
+    let mut a = from;
+    for i in 1..=10 {
+        let t = i as f32 / 10.;
+        let z = from.lerp(to, t) - Y * (4. * t * (1. - t) * droop);
+        b.beam(a, z, w, c);
+        a = z;
+    }
+}
+
+fn sculptures(seed: u64) -> [Paint; 6] {
+    let mut d = Dice(seed);
+    let mut quay = Paint::default();
+    coast::quay(&mut quay, &mut d);
+    let mut craft = Paint::default();
+    boat::cutter(&mut craft, &mut d);
+    let mut lamp = Paint::default();
+    coast::tower(&mut lamp);
+    let mut reliquary = Paint::default();
+    tideglass::carve(&mut reliquary);
+    let mut fasten = Paint::default();
+    tideglass::clasps(&mut fasten);
+    let mut sea = Paint::default();
+    coast::inlet(&mut sea);
+    [quay, craft, lamp, reliquary, fasten, sea]
+}
+fn check(parts: &[Paint; 6]) {
+    let mut total = 0;
+    for (i, b) in parts.iter().enumerate() {
+        let n = b.indices.len() / 3;
+        assert!(n > 20 && b.indices.iter().all(|&ix| (ix as usize) < b.len()));
+        assert!(
+            b.normals
+                .iter()
+                .all(|&a| (Vec3::from(a).length() - 1.).abs() < 0.001)
+        );
+        assert!(
+            b.points
+                .iter()
+                .flatten()
+                .all(|v| v.is_finite() && v.abs() < 500.)
+        );
+        if i == 3 {
+            assert!(b.points.iter().all(|&[x, y, z]| x.hypot(z) <= RADIUS + 0.01
+                && (-0.001..=2. * HALF_HEIGHT + 0.001).contains(&y)));
+            assert!(b.points.iter().any(|q| q[1] > 0.64));
+        }
+        total += n;
+    }
+    assert!(total < 36000, "{total} triangles exceed harbor budget");
+    println!("island harbor: {total} triangles");
+}
+pub fn build() {
+    let mut args = std::env::args().skip(1);
+    let out = args.next().unwrap();
+    let seed = args.next().unwrap().parse().unwrap();
+    let parts = sculptures(seed);
+    check(&parts);
+    let mut buf = b"MILLq001".to_vec();
+    bincode::serialize_into(&mut buf, &parts).unwrap();
+    buf.extend(blake3::hash(&buf).as_bytes());
+    std::fs::write(out, buf).unwrap();
+}
+#[test]
+fn cut_and_weather_preserve_contacts() {
+    for s in [0, 1927, 95379] {
+        check(&sculptures(s));
+    }
+}

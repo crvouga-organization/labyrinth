@@ -1,48 +1,6 @@
 //! Landmarks and atmospheric layers on the village to mill walk.
 use super::*;
 use std::f32::consts::{PI, TAU};
-pub fn backdrop(_m: &Layout) -> Paint {
-    let mut b = Paint::default();
-    let q = v(7.4, 5.4, -75. - COUNTRY);
-    let h = 5.5;
-    b.block(q + Y * h * 0.5, v(3.7, h, 3.1), 0xe9bb80);
-    for x in [-1., 1.] {
-        let e = q + Y * h + X * x * 2.2;
-        b.slab(
-            e - X * x * 1.1 + Y * 0.64,
-            X * 2.2 - Y * x * 1.52,
-            Z * 4.,
-            Y * 0.2,
-            JADE,
-        );
-        b.block(
-            q + Y * h * 0.5 + X * x * 1.65 + Z * 1.57,
-            v(0.17, h, 0.15),
-            WOOD,
-        );
-    }
-    let f = q + Y * h + Z * 1.56;
-    b.face(&[f - X * 2., f + X * 2., f + Y * 1.4], &[0xe5b16d], Z);
-    {
-        let a = f - Y * 1.43;
-        b.block(a, v(2., 2.36, 0.16), BLUE);
-        b.profile(
-            a + Z * 0.2 - Y * 0.55,
-            &[
-                (0., 0.66, GOLD),
-                (0.16, 0.66, COPPER),
-                (0.42, 0.43, 0xc58437),
-                (0.95, 0.37, GOLD),
-                (1.2, 0.1, DARK),
-            ],
-            12,
-        );
-        b.spar(a + Y, a + Y * 1.55, 0.05, 0.05, DARK, 8);
-        b.oval(a - Y * 0.56, Vec3::splat(0.17), GOLD, 7);
-        b.beam(a - X * 1.56 - Y * 1.3, a + X * 1.56 - Y * 1.3, 0.18, WOOD);
-    }
-    b
-}
 fn cypress(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32) {
     b.spar(q, q + Y * h * 0.8, 0.18, 0.075, WOOD, 8);
     for i in 0..12 {

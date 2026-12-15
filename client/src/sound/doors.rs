@@ -113,9 +113,8 @@ impl Doors {
 
     pub(super) fn play(&mut self, out: &mut Stereo, low: f32, grit: f32) {
         let Some(i) = self.site else { return };
-        // Only the Haven has horns. Both outer shutters still share the
-        // brake, grinding and impact resonators below.
-        const HORNS: [f32; valley::PORTALS.len()] = [87.31, 73.42, 82.41, 65.41];
+        // The horn and brake sound from the same lift.
+        const HORNS: [f32; valley::PORTALS.len()] = [87.31];
         if let Some(&voice) = HORNS.get(i) {
             self.warning.play(out, 3.5, |t| {
                 let x = voice * t;
@@ -247,7 +246,7 @@ mod tests {
         let map = Layout::default();
         let ears = Ears {
             map: &map,
-            pos: PORTALS[1].center - p(7., 0.),
+            pos: PORTALS[0].center - p(0., 7.),
             right: p(1., 0.),
             doors: [LIFT; DRIVES],
             gate: 0.,

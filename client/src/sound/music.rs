@@ -27,8 +27,7 @@ impl Place {
     fn follow(self, here: Surroundings) -> Self {
         // Leave warmth behind at the last house. Give the darker side
         // of each threshold half a metre of grace on the way back.
-        if !here.outside && (here.interior >= 0. || (self == Self::Forest && here.interior > -0.5))
-        {
+        if here.interior >= 0. || (self == Self::Forest && here.interior > -0.5) {
             Self::Forest
         } else if here.village >= 0.5 || (self == Self::Village && here.village >= 0.) {
             Self::Village
@@ -84,7 +83,7 @@ const TREASURE: Phrase = &[
 ];
 // The two opening voices finally agree on D beyond the last stone.
 // Leave a breath before the upper voice, then let the landscape take over.
-const ESCAPE: Phrase = &[
+const HOMECOMING: Phrase = &[
     (0, Viol, 38, 3.50, 0.074, -0.21),
     (0, Harmonic, 57, 3.72, 0.043, 0.34),
     (4, Choir, 62, 3.28, 0.058, -0.19),
@@ -115,10 +114,10 @@ impl Score {
             self.remaining = FRAMES * 2;
             self.gain = 0.65;
             self.backing = 1.;
-        } else if here.outside && v.won && !prev.won {
-            self.gesture(ESCAPE);
+        } else if v.won && !prev.won {
+            self.gesture(HOMECOMING);
         } else if next == Place::Forest {
-            if here.gallery && v.seal && !prev.seal {
+            if here.gallery && v.found && !prev.found {
                 self.gesture(TREASURE);
             } else if here.gallery && lifted {
                 self.gesture(LIFT);

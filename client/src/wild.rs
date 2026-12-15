@@ -16,12 +16,18 @@ pub(super) fn crowns(mats: &mut Assets<Surface>, opaque: &Handle<Surface>) -> Ha
     mats.add(mask)
 }
 
+// Keep the survey's 32 m detail rings. Pack four neighbours into a single
+// opaque mesh and a single crown mesh, never across a material boundary.
+// Like geometry clipmaps, only the changed strips need work on a walk.
+// https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry
+type Patch = [i32; 4];
+
 #[derive(Default)]
 pub(super) struct Wood {
     center: Option<(u64, Tile)>,
-    tiles: BTreeMap<Tile, (i32, [Option<Entity>; 2])>,
-    pending: std::collections::VecDeque<(Tile, i32)>,
-    running: Vec<(Tile, i32, Task<[Paint; 2]>)>,
+    tiles: BTreeMap<Tile, (Patch, [Option<Entity>; 2])>,
+    pending: std::collections::VecDeque<(Tile, Patch)>,
+    running: Vec<(Tile, Patch, Task<[Paint; 2]>)>,
 }
 fn level((x, z): Tile, (i, j): Tile) -> i32 {
     let d = (x - i).pow(2) + (z - j).pow(2);
@@ -32,6 +38,33 @@ fn level((x, z): Tile, (i, j): Tile) -> i32 {
         _ => -1,
     }
 }
+fn layout(center: Tile, basin: bool) -> BTreeMap<Tile, Patch> {
+    let mut patches = BTreeMap::new();
+    let radius: i32 = if basin { 33 } else { 14 };
+    for j in -radius..=radius {
+        let z = center.1 + j;
+        // Even the longest cape is under two survey tiles deep. Test
+        // the landward edge, retaining whole tiles at the waterline.
+        if (z + 1) as f32 * region::SIZE <= region::MILL_START - 2. * region::SIZE {
+            continue;
+        }
+        for i in -radius..=radius {
+            let x = center.0 + i;
+            let lod = match (basin, i.abs().max(j.abs()) > 14) {
+                (true, true) => 3,
+                (true, false) => level((x, z), center).max(0),
+                (false, _) => level((x, z), center),
+            };
+            if lod >= 0 {
+                let origin = (x & !1, z & !1);
+                let offset = (x - origin.0) + (z - origin.1) * 2;
+                patches.entry(origin).or_insert([-1; 4])[offset as usize] = lod;
+            }
+        }
+    }
+    patches
+}
+
 pub(super) fn update(
     mut commands: Commands,
     g: Res<Game>,
@@ -53,35 +86,26 @@ pub(super) fn update(
     if nearest.is_none() {
         let initial = wood.center.is_none_or(|(old, _)| old != seed);
         wood.center = Some((seed, tile));
-        wood.running.clear(); // dropping outstanding Bevy tasks cancels them
+        let mut wanted = layout(tile, g.mode == "photo-basin");
         wood.pending.clear();
-        wood.tiles.retain(|&cell, (_, e)| {
-            if !initial && level(cell, tile) >= 0 {
+        wood.tiles.retain(|cell, (lod, entities)| {
+            if !initial && let Some(next) = wanted.get(cell) {
+                if next == lod {
+                    wanted.remove(cell);
+                }
                 return true;
             }
-            for entity in e.iter().flatten() {
+            for entity in entities.iter().flatten() {
                 commands.entity(*entity).despawn();
             }
             false
         });
-        let radius: i32 = if g.mode == "photo-basin" { 33 } else { 14 };
-        for i in -radius..=radius {
-            for j in -radius..=radius {
-                let cell = (tile.0 + i, tile.1 + j);
-                let lod = if g.mode == "photo-basin" {
-                    if i.abs().max(j.abs()) > 14 {
-                        3
-                    } else {
-                        level(cell, tile).max(0)
-                    }
-                } else {
-                    level(cell, tile)
-                };
-                if lod >= 0 && !wood.tiles.get(&cell).is_some_and(|&(old, _)| old == lod) {
-                    wood.pending.push_back((cell, lod));
-                }
-            }
-        }
+        // A second boundary crossing can happen before a distant strip
+        // finishes. Only cancel work that no longer belongs to this view.
+        wood.running.retain(|(cell, lod, _)| {
+            !initial && wanted.get(cell) == Some(lod) && wanted.remove(cell).is_some()
+        });
+        wood.pending.extend(wanted);
         if initial {
             // Join only for first visibility or a new expedition, never on a walk.
             fresh = ComputeTaskPool::get().scope(|scope| {
@@ -104,7 +128,7 @@ pub(super) fn update(
         wood.running.push((cell, lod, job));
     }
     wood.running.retain_mut(|(cell, lod, job)| {
-        if fresh.len() < 3
+        if fresh.len() < 2
             && let Some(b) = block_on(poll_once(job))
         {
             fresh.push((*cell, *lod, b));
@@ -183,8 +207,20 @@ pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
         (verge(seed, x, z) - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
     )
 }
-fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
-    let mut b = Paint::default();
+fn paint(seed: u64, origin: Tile, patch: Patch) -> [Paint; 2] {
+    let mut ground = Paint::default();
+    let mut crowns = Paint::default();
+    for (offset, lod) in patch.into_iter().enumerate() {
+        if lod >= 0 {
+            let i = offset as i32;
+            let key = (origin.0 + i % 2, origin.1 + i / 2);
+            tile_mesh(seed, key, lod, &mut ground, &mut crowns);
+        }
+    }
+    [ground, crowns]
+}
+
+fn tile_mesh(seed: u64, key: Tile, lod: i32, b: &mut Paint, trees: &mut Paint) {
     let q = region::corner(key);
     let grid = |i: usize, j: usize| {
         let x = q.x + i as f32 * STEP;
@@ -198,10 +234,15 @@ fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
         for (e, ce) in [grid(CELLS, 0), grid(0, CELLS)] {
             b.face(&[a, e, f], &[ca, ce, cf], Y);
         }
-        return [b, Paint::default()];
+        return;
     }
     let rows: [[_; CELLS + 1]; CELLS + 1] =
         std::array::from_fn(|j| std::array::from_fn(|i| grid(i, j)));
+    if q.z + region::SIZE <= region::MILL_START
+        && rows.iter().flatten().all(|(point, _)| point.y < SEA_FLOOR)
+    {
+        return;
+    }
     for j in 0..CELLS {
         for i in 0..CELLS {
             let (a, ca) = rows[j][i];
@@ -209,12 +250,16 @@ fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
                 continue;
             }
             let (f, cf) = rows[j + 1][i + 1];
+            if f.z <= region::MILL_START
+                && a.y.max(f.y).max(rows[j][i + 1].0.y).max(rows[j + 1][i].0.y) < SEA_FLOOR
+            {
+                continue;
+            }
             for (e, ce) in [rows[j][i + 1], rows[j + 1][i]] {
                 b.face(&[a, e, f], &[ca, ce, cf], Y);
             }
         }
     }
-    let mut trees = Paint::default();
     for tree in region::trees(seed, key) {
         let P { x, z } = tree.pos;
         let quality = if tree.pos == country::OAK {
@@ -223,7 +268,7 @@ fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
             lod as u8
         };
         woodland::tree(
-            &mut trees,
+            trees,
             tree.seed,
             v(x, region::height(seed, x, z), z),
             tree.height,
@@ -231,10 +276,12 @@ fn paint(seed: u64, key: Tile, lod: i32) -> [Paint; 2] {
         );
     }
     if lod > 0 {
-        sward(&mut b, seed, key, lod, &rows);
+        sward(b, seed, key, lod, &rows);
     }
-    [b, trees]
 }
+
+// Below the lowest possible trough in wind.wgsl (0.116 + 0.061 m).
+const SEA_FLOOR: f32 = wire::harbor::SEA - 0.30;
 
 // Mark the lower edge as foliage while keeping its movement under a millimetre.
 const ROOT_FLEX: f32 = 0.002;
@@ -273,6 +320,7 @@ fn sward(
     let step = region::SIZE / ROW as f32;
     let tile = stream(stream(seed, key.0 as u64), key.1 as u64 ^ 674);
     let mut blossoms = 0;
+    let land = wire::haven::site(seed);
     // Walk the patches in a coprime stride. A full flower budget thus thins
     // out the whole tile evenly instead of leaving a bare northern strip.
     for slot in 0..ROW * ROW {
@@ -285,14 +333,14 @@ fn sward(
             let delta = |i: usize, k: usize, r: f32| (i as f32 + (k as f32 + r) * 0.5) * step;
             let x = corner.x + delta(patch % ROW, cell % 2, d.r());
             let z = corner.z + delta(patch / ROW, cell / 2, d.r());
-            let land = wire::haven::site(seed);
+            let center = v(x, 0., z);
             if region::detailed(x, z)
+                || (wire::harbor::water(p(x, z)) && anchor(center).y < wire::harbor::SEA + 0.18)
                 || land.field(p(x, z))
                 || (land.wet(p(x, z)) > 0. && region::height(seed, x, z) < land.water_y + 0.12)
             {
                 continue;
             }
-            let center = v(x, 0., z);
             // The long sweep crosses tile borders, the shorter ripples split
             // it into shelves of spring growth and mats of dry last-year straw.
             let wave =
@@ -459,7 +507,7 @@ fn grass_roots_follow_the_collision_diagonal_at_both_distances() {
     });
     for lod in [1, 2] {
         let mut b = Paint::default();
-        sward(&mut b, seed, key, lod, &rows);
+        sward(b, seed, key, lod, &rows);
         let mesh = b.mesh();
         let tris = mesh.indices().unwrap().len() / 3;
         assert!(

@@ -2,6 +2,7 @@
 mod land;
 mod mechanism;
 mod perimeter;
+mod voyage;
 use rapier3d::{
     parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
     prelude::*,
@@ -16,6 +17,8 @@ pub const STALKER: usize = 6;
 pub struct World {
     #[serde(skip)]
     land: land::Land,
+    #[serde(skip)]
+    voyage: voyage::Voyage,
     #[serde(skip)]
     pipe: PhysicsPipeline,
     islands: IslandManager,
@@ -45,10 +48,10 @@ impl World {
         for r in &m.blocks {
             block(
                 r.center.x,
-                (r.top - 2.) / 2.,
+                (r.top - 64.) / 2.,
                 r.center.z,
                 r.half.x,
-                (r.top + 2.) / 2.,
+                (r.top + 64.) / 2.,
                 r.half.z,
             );
         }
@@ -116,6 +119,7 @@ impl World {
         });
         perimeter::install(m.seed, &mut bodies, &mut shapes, &mut joints);
         let mut world = Self {
+            voyage: voyage::Voyage::install(&mut bodies, &mut shapes, m.prize),
             land: land::Land::default(),
             pipe: PhysicsPipeline::new(),
             islands: IslandManager::new(),
@@ -134,14 +138,18 @@ impl World {
         world
     }
     pub fn place(&mut self, id: usize, q: P, enabled: bool) {
+        let mut bottom = wire::region::height(self.land.seed, q.x, q.z);
+        if wire::harbor::aboard(q, self.deck_origin()) || wire::harbor::PIER.contains(q, 0.01) {
+            bottom = wire::harbor::DECK;
+        } else if wire::harbor::water(q) {
+            bottom = bottom.max(wire::harbor::SEA - 1.12);
+        }
         let body = &mut self.bodies[self.ids[id]];
         body.set_enabled(enabled);
         body.set_translation(
             vector![
                 q.x,
-                wire::region::height(self.land.seed, q.x, q.z)
-                    + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id]
-                    + 0.02,
+                bottom + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id] + 0.02,
                 q.z
             ],
             true,

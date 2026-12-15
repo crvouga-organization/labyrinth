@@ -14,7 +14,8 @@ EDGES = {
     "net": "wire tungstenite serde bincode rustls blake3",
     "scenario": "wire",
     "tools": "wire net scenario domain sim server serde serde_json bincode",
-    "client": "wire net scenario bevy cpal serde serde_json bincode getrandom wasm-bindgen",
+    "lab-paint": "wire glam serde bincode blake3",
+    "client": "lab-paint wire net scenario bevy cpal serde serde_json bincode getrandom wasm-bindgen",
     "houses": "wire bincode blake3",
 }
 def edge(owner, dep, kind):
@@ -24,7 +25,7 @@ def edge(owner, dep, kind):
 
 def headless(path):
     name = path[-1]
-    if name.startswith(("bevy", "wgpu", "winit", "cpal", "rodio", "kira", "alsa", "image", "naga")) or name in ("client", "houses"):
+    if name.startswith(("bevy", "wgpu", "winit", "cpal", "rodio", "kira", "alsa", "image", "naga")) or name in ("client", "houses", "lab-paint"):
         raise ValueError(f"render/audio in headless graph {' -> '.join(path)}")
 
 def check():

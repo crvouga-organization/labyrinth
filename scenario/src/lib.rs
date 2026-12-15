@@ -1,5 +1,5 @@
 //! A black-box walker. It receives exactly the view a remote player gets.
-pub mod escape;
+
 /// Let the review camera and network settle before the first movement.
 pub const SETTLE_TICKS: u32 = 88;
 use wire::*;
@@ -12,7 +12,8 @@ enum Step {
     Use(Action),
     Wait(u32),
     Open,
-    Passage(usize),
+    Landfall,
+    Latched,
 }
 #[derive(Default)]
 pub struct Walk {
@@ -24,7 +25,8 @@ impl Walk {
     /// persists. No residents or animals can tell this apart from a player.
     pub fn watch(call: bool) -> Self {
         use Step::*;
-        let mut steps = std::collections::VecDeque::from([
+        let mut steps = Self::landing();
+        steps.extend([
             Walk(village(-1.4, -16.5)),
             Walk(village(-0.45, -11.7)),
             Look(village(-0.3, -6.5), -0.17),
@@ -35,9 +37,20 @@ impl Walk {
         }
         Self { steps, index: 0 }
     }
+    fn landing() -> std::collections::VecDeque<Step> {
+        use Step::*;
+        [
+            Landfall,
+            Walk(harbor::BERTH + p(-0.40, 3.75)),
+            Walk(harbor::PIER.center),
+            Walk(START),
+        ]
+        .into()
+    }
+
     pub fn route(m: &Layout, fruit: bool) -> Self {
         use Step::*;
-        let mut steps = std::collections::VecDeque::new();
+        let mut steps = Self::landing();
         steps.extend(m.route().into_iter().map(Walk));
         if fruit {
             steps.extend([
@@ -82,8 +95,18 @@ impl Walk {
             Walk(p(0., 29.)),
         ]);
         steps.extend(m.route().into_iter().rev().map(Walk));
-        steps.push_back(Walk(START));
-        steps.push_back(Wait(12));
+        let socket = harbor::cradle(harbor::ARRIVAL);
+        steps.extend([
+            Walk(START),
+            Walk(harbor::PIER.center),
+            Walk(harbor::BERTH + p(-0.15, 3.04)),
+            Look(socket, -0.76),
+            Wait(14),
+            Use(Action::Use),
+            Wait(HZ * 2),
+            Look(harbor::BEACON, 0.56),
+            Wait(50),
+        ]);
         Self { steps, index: 0 }
     }
     /// Review the same route with time to notice the trades, the wheel and the return.
@@ -93,11 +116,20 @@ impl Walk {
         let mut walk = Self::route(m, fruit);
         let mut steps = std::collections::VecDeque::new();
         let route = m.route();
-        steps.extend([Look(p(-1., -59. - COUNTRY), -0.21), Wait(37)]);
+        steps.extend([
+            Look(harbor::BEACON, 0.17),
+            Wait(24),
+            Look(harbor::cradle(0), -0.27),
+            Wait(25),
+            Look(START, 0.07),
+        ]);
         for (leg, step) in walk.steps.into_iter().enumerate() {
             steps.push_back(step);
-            if leg < route.len() {
-                match leg {
+            if let Some(phase) = leg
+                .checked_sub(Self::landing().len())
+                .filter(|n| *n < route.len())
+            {
+                match phase {
                     1 => steps.extend([
                         Look(terrain::WELL, -0.13),
                         Wait(51),
@@ -121,7 +153,7 @@ impl Walk {
                 }
             }
         }
-        steps.extend([Look(p(-1., -60. - COUNTRY), -0.17), Wait(30)]);
+
         walk.steps = steps;
         walk
     }
@@ -162,13 +194,53 @@ impl Walk {
     }
     /// A second real socket client leads the walk and stands clear of the encounter.
     pub fn scout(m: &Layout) -> Self {
-        let mut steps = m
-            .route()
-            .into_iter()
-            .map(Step::Walk)
-            .collect::<std::collections::VecDeque<_>>();
+        let mut steps = Self::landing();
+        steps.extend(m.route().into_iter().map(Step::Walk));
         steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
         Self { steps, index: 0 }
+    }
+    /// Other players can take the road together and turn back as soon as
+    /// the latch is in. Leave the narrow crossing clear for the carrier.
+    pub fn escort(m: &Layout, slot: usize) -> Self {
+        use Step::*;
+        assert!((1..MAX).contains(&slot));
+        let mut steps = Self::landing();
+        steps.insert(1, Wait(29 * slot as u32));
+        steps.extend(m.route().into_iter().map(Walk));
+        let station = p(-m.side * (2.3 + slot as f32), 27.10 + slot as f32 * 0.36);
+        steps.extend([
+            Walk(station),
+            Look(m.latch, 0.),
+            Latched,
+            Wait(33 * slot as u32),
+        ]);
+        steps.extend(m.route().into_iter().rev().map(Walk));
+        steps.extend([
+            Walk(START),
+            Walk(harbor::PIER.center),
+            Walk(harbor::BERTH + p(-0.57, 3.89)),
+            Walk(harbor::BERTH + p(-0.64, 0.13)),
+            Walk(harbor::seat(slot, harbor::ARRIVAL)),
+            Look(harbor::cradle(harbor::ARRIVAL), -0.31),
+        ]);
+        Self { steps, index: 0 }
+    }
+    /// The suffix capture reconnects with empty hands. Physically reclaim
+    /// the dropped relic before resuming the outstanding walking input.
+    pub fn resume_return(m: &Layout, index: usize, v: &View) -> Self {
+        let mut walk = Self::route(m, false);
+        walk.steps.drain(..index);
+        walk.index = index;
+        if v.found && !v.won && v.cargo.grip == harbor::Grip::Free {
+            for step in [
+                Step::Wait(13),
+                Step::Use(Action::Use),
+                Step::Face(v.cargo.item.pos),
+            ] {
+                walk.steps.push_front(step);
+            }
+        }
+        walk
     }
     pub fn done(&self) -> bool {
         self.steps.is_empty()
@@ -211,8 +283,12 @@ impl Walk {
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
                     let pitch = if moving {
-                        if d.z > 0. && pos.z < -42. - COUNTRY {
-                            -0.19
+                        if d.z > 0. && pos.z < START.z {
+                            0.085
+                        } else if d.z > 0. && pos.z < -42. - COUNTRY {
+                            0.045
+                        } else if d.z < 0. && pos.z < -318. {
+                            -0.16
                         } else if pos.z > -323. && pos.z < -40. {
                             -0.022
                         } else if pos.z < 6. && d.z > 0. && pos.z > -40. {
@@ -240,7 +316,8 @@ impl Walk {
                     done = *t == 0
                 }
                 Step::Open => done = v.gate > 0.96,
-                Step::Passage(i) => done = v.doors[*i] > 2.2,
+                Step::Latched => done = v.latched,
+                Step::Landfall => done = v.tick >= harbor::ARRIVAL,
             }
             if done {
                 self.steps.pop_front();

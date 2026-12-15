@@ -1,6 +1,4 @@
-//! The enclosing works. Fit the same stone sections to the surveyed solids
-//! on both sides. The four lift houses have different broken skylines, and
-//! the missing ray on each seal points to its gate on a map of the valley.
+//! Both sides of the cut share one survey and the same masonry joints.
 use super::paint::*;
 use bevy::prelude::Vec3;
 use wire::{
@@ -67,15 +65,8 @@ fn stone(b: &mut Paint, r: &Block) {
             &[JOINT, JOINT, pale, pale],
             n,
         );
-        // The valley side is faced with overhanging, stepped castings.
-        // Keep every projection above the player's reach.
-        let delta = r.center - valley::CENTRE;
-        let facing = if n.x != 0. {
-            (delta.x + n.x * valley::HALF.x).abs() <= d + 4. && delta.z.abs() <= valley::HALF.z + w
-        } else {
-            (delta.z + n.z * valley::HALF.z).abs() <= d + 4. && delta.x.abs() <= valley::HALF.x + w
-        };
-        if facing && w > 3. {
+        let walls_of_pass = r.center.x.abs() < 55.;
+        if walls_of_pass && w > 3.3 {
             casting(b, o + front, across, n, w, r.top);
         }
     }
@@ -170,8 +161,8 @@ fn axes(p: &Portal) -> (Vec3, Vec3) {
     (Y.cross(n), n)
 }
 
-fn jamb_depth(i: usize) -> f32 {
-    if i == 0 { 1.06 } else { 2.82 }
+fn jamb_depth(_i: usize) -> f32 {
+    4.32
 }
 
 // The lantern hangs just forward of a crossbar joining the two gauge posts.
@@ -210,41 +201,8 @@ fn frame(b: &mut Paint, i: usize, p: &Portal) {
     let (x, z) = axes(p);
     let o = v(p.center.x, p.base, p.center.z);
     let w = p.half_width;
-    if i >= PORTALS.len() {
-        // Recessed cheeks fit inside the six-metre wall. The slot between
-        // them receives the full raised shutter without a tower or beacon.
-        let top = LIFT * 2. + 1.12;
-        let bottom = LIFT + 0.08;
-        for n in [z, -z] {
-            b.slab(
-                o + Y * ((top + bottom) * 0.5) + n * 1.89,
-                x * (2. * w),
-                Y * (top - bottom),
-                n * 1.94,
-                IRON,
-            );
-            for side in [-1., 1.] {
-                let foot = o + x * (side * (w + 0.125)) + n * 3.01;
-                b.slab(foot + Y * 3., x * 0.24, Y * 6., n * 0.16, JOINT);
-            }
-        }
-        b.slab(
-            o + Y * (top + 0.18),
-            x * (2. * w),
-            Y * 0.36,
-            z * 5.72,
-            SHALE,
-        );
-        return;
-    }
-    // The north lift slots into the old root-bound throat.
-    if i != 0 {
-        let (left, right, head) = [
-            (0., 0., 0.),
-            (122., 94., 48.),
-            (91., 101., 75.),
-            (76., 126., 32.),
-        ][i];
+    {
+        let (left, right, head) = (49., 53., 46.);
         let depth = z * 7.2;
         for (s, h) in [(-1., left), (1., right)] {
             let pier = o + x * (s * (w + 3.1));

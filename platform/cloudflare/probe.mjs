@@ -1,7 +1,7 @@
-// Fixed-width bincode v7. Keep the small subset used by both live probes here.
+// Fixed-width bincode v8. Keep the small subset used by both live probes here.
 export function hello(ticket) {
   const packet = Buffer.alloc(20);
-  packet.writeUInt32LE(7);
+  packet.writeUInt32LE(8);
   ticket?.copy(packet, 4);
   return packet;
 }

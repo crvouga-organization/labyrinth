@@ -1,4 +1,5 @@
 //! Single writer schedule. Only this module can step a world.
+mod cargo;
 mod inhabitants;
 mod interactions;
 pub use domain::Rules;
@@ -81,6 +82,10 @@ impl Expedition {
     fn from_layout(map: Layout, rules: Rules) -> Self {
         let bodies = World::new(&map, rules.grazer.mass_kg, rules.scale.weight_kg);
         let view = View {
+            cargo: harbor::Cargo {
+                item: bodies.cargo(),
+                grip: harbor::Grip::Free,
+            },
             doors: bodies.door_lifts(),
             crop: DAY as u16,
             apple: (rules.food.scent_m > 0.).then_some(map.food),
@@ -115,9 +120,9 @@ impl Expedition {
     pub fn join(&mut self, i: usize) {
         let pl = &mut self.view.players[i];
         if !self.occupied[i] {
-            pl.body.pos = START + p([0., 1.25, -0.85, 0.][i], if i == 3 { -1.4 } else { 0. });
-            pl.body.yaw = 0.31;
-            pl.pitch = -0.14;
+            pl.body.pos = harbor::seat(i, self.view.tick);
+            pl.body.yaw = 0.125;
+            pl.pitch = -0.048;
             self.occupied[i] = true;
         }
         pl.online = true;
@@ -125,6 +130,7 @@ impl Expedition {
         pl.body = self.bodies.read(i, pl.body.yaw);
     }
     pub fn forget(&mut self, i: usize) {
+        self.leave(i);
         if self.view.players[i].slots.iter().any(|b| *b) {
             self.view.apple = Some(self.map.food)
         }
@@ -136,9 +142,7 @@ impl Expedition {
         pl.online = false;
         pl.voice = 0;
         self.bodies.place(i, pl.body.pos, false);
-        if self.view.holder == Some(i as u8) {
-            self.view.holder = None
-        }
+        self.release_hands(i);
     }
     pub fn checkpoint(&self) -> Vec<u8> {
         // serialize() walks the whole terrain twice to pre-compute its size.
@@ -158,7 +162,10 @@ impl Expedition {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
         if self.version >= 6 {
-            bincode::serialize_into(&mut bytes, &self.view.won).expect("escape flag");
+            bincode::serialize_into(&mut bytes, &self.view.won).expect("voyage outcome");
+        }
+        if self.version >= 8 {
+            bincode::serialize_into(&mut bytes, &self.view.cargo.grip).expect("grip");
         }
         bytes
     }
@@ -187,6 +194,21 @@ impl Expedition {
         if game.version >= 6 {
             game.view.won = bincode::deserialize_from(&mut reader)?;
         }
+        if game.version >= 8 {
+            use harbor::Grip;
+            let grip: Grip = bincode::deserialize_from(&mut reader)?;
+            if !game.bodies.valid_voyage()
+                || (grip == Grip::Secured) != game.view.won
+                || matches!(grip,Grip::Player(i)|Grip::Stowing(i) if i as usize>=MAX || !game.occupied[i as usize])
+                || matches!(grip,Grip::Resident(i) if i as usize>=RESIDENTS)
+            {
+                return Err("invalid saved island voyage".into());
+            }
+            game.view.cargo = harbor::Cargo {
+                item: game.bodies.cargo(),
+                grip,
+            };
+        }
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
@@ -200,6 +222,14 @@ impl Expedition {
             let relocate = game.map.refuge.z > -100.;
             game.rebuild_sites(relocate);
             game.bodies.set_daylight(game.view.clock < NIGHT);
+            // The old boolean seal has no body or owner to migrate. Retain
+            // earned trophies, never manufacture a second delivery claim.
+            game.view.won = false;
+            game.view.found = false;
+            game.view.cargo = harbor::Cargo {
+                item: game.bodies.cargo(),
+                grip: harbor::Grip::Free,
+            };
         }
         game.view.crop = game.crop;
         game.view.doors = game.bodies.door_lifts();
@@ -218,6 +248,7 @@ impl Expedition {
             self.rules.grazer.mass_kg,
             self.rules.scale.weight_kg,
         );
+        self.bodies.dock_at(self.view.tick);
         self.bodies.migrate_gate(self.view.gate, self.view.latched);
         let shift = |q: &mut P| {
             if !relocate {
@@ -232,8 +263,19 @@ impl Expedition {
         for (i, pl) in self.view.players.iter_mut().enumerate() {
             if self.occupied[i] {
                 shift(&mut pl.body.pos);
+                let q = pl.body.pos;
+                if q.z < region::MILL_START
+                    || q.z > 53.
+                    || q.x.abs() > 380.
+                    || valley::walls(self.map.seed)
+                        .iter()
+                        .any(|b| b.contains(q, 0.32))
+                {
+                    pl.body.pos = harbor::seat(i, self.view.tick);
+                }
                 self.bodies
                     .place(i, pl.body.pos, pl.online && pl.life != Life::Dead);
+                pl.body = self.bodies.read(i, pl.body.yaw);
             }
         }
         if let Some(apple) = &mut self.view.apple {
@@ -279,6 +321,8 @@ impl Expedition {
                     speed = c.walk
                         * if self.view.holder == Some(i as u8) {
                             2.35
+                        } else if self.view.cargo.grip.held_by(i) {
+                            3.45
                         } else {
                             4.
                         };
@@ -308,38 +352,25 @@ impl Expedition {
         }
         self.view.tick += 1;
         self.view.clock = (self.view.clock + 1) % DAY;
+        self.bodies.sail(self.view.tick);
         self.pull();
+        self.carry();
         self.decide(noise);
         let v = &mut self.view;
         let scale = self.rules.scale;
         self.bodies.sun_doors(v.clock < NIGHT);
         (v.load, v.gate) = self.bodies.step(scale.threshold_kg, scale.travel_ticks);
         v.doors = self.bodies.door_lifts();
-        let mut escaped = false;
         for (i, pl) in v.players.iter_mut().enumerate() {
             if pl.online {
-                let prior = pl.body.pos;
                 pl.body = self.bodies.read(i, pl.body.yaw);
-                if !v.won
-                    && pl.life == Life::Awake
-                    && valley::crossed(self.map.seed, prior, pl.body.pos)
-                {
-                    escaped = true;
-                }
-            }
-        }
-        if escaped {
-            v.won = true;
-            for player in &mut v.players {
-                if player.online {
-                    player.trophy = true;
-                }
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
         v.goat = self.bodies.read(GRAZER, v.goat.yaw);
         v.hunter = self.bodies.read(STALKER, v.hunter.yaw);
         self.survival();
+        self.resolve_cargo();
         self.village.step(&self.map, &self.view, calls);
         let field = haven::site(self.map.seed).farm;
         if self
@@ -381,10 +412,10 @@ mod migration {
             game.version = version;
             game.crop = 591;
             game.view.clock = NIGHT + HZ;
-            game.view.seal = true;
+            game.view.found = true;
             let restored = Expedition::restore(&game.checkpoint()).unwrap();
             assert_eq!(restored.crop, if version == 5 { DAY as u16 } else { 591 });
-            assert!(restored.view.seal && !restored.view.won);
+            assert!(!restored.view.found && !restored.view.won);
             for (i, lift) in restored.view.doors.into_iter().enumerate() {
                 assert_eq!(
                     lift,
@@ -400,7 +431,7 @@ mod migration {
 
     #[test]
     fn both_v4_checkpoint_tails_resume_at_the_original_site() {
-        let mut game = Expedition::new(7);
+        let mut game = Expedition::fixture_at(7, 0, START, 0.31);
         game.join(0);
         game.version = 4;
         for _ in 0..95 {
@@ -451,7 +482,7 @@ mod migration {
     }
     #[test]
     fn restore_old_position_and_resume_a_live_greeting() {
-        let mut old = Expedition::new(7);
+        let mut old = Expedition::fixture_at(7, 0, START, 0.31);
         old.join(0);
         for seq in 1..9 {
             old.step([

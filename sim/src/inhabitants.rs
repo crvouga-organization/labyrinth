@@ -118,7 +118,7 @@ impl Expedition {
                 _ => {}
             }
         }
-        if awake + sleeping == 0 && !offline_survivor {
+        if !v.won && awake + sleeping == 0 && !offline_survivor {
             v.wipe = true;
             return;
         }

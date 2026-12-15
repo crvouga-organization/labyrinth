@@ -1,26 +1,44 @@
 # Labyrinth
 
+**Ship the standalone desktop game continuously.** The hosted site is for
+room management, invitations and desktop downloads. Keep browser gameplay
+paused. Preserve the single hosted multiplayer service, tickets and existing
+worlds. Every green main delivery must build and test the native packages
+with the same compiled content as the authority. Verify signatures, stage
+downloads in the background, activate between sessions, and keep a known
+working version for rollback. A stale build must update before joining an
+incompatible authority. Never run installed updates in a development worktree.
+
+Treat visual quality and frame time as release blockers. Compare the same
+native harbor route on the same hardware at the same resolution, lighting
+and quality. Report p50, p95 and p99 frame intervals, startup and stalls,
+and separate CPU and GPU evidence where measured. Review motion with
+the live mix. A new target platform alone proves no improvement.
+
 **Author the rules. Generate the world offline. Simulate the consequences at runtime.**
-**Find a way out.** You awaken in the Haven. Generations have made a
-beautiful, self-sufficient village inside impossibly tall ancient walls.
-Nobody knows a way out. Some residents make a life here, some seek escape,
-and some discourage anyone from trying. Express these differences in what
-people remember, notice and do. Home should be hard to leave.
+**Sail to the island. Find the treasure. Bring it back to your boat.**
+One expedition for one to four voluntary treasure hunters. Start on the
+arriving boat with camera control. Show the empty cargo cradle. A worn
+road climbs from the fishing village between cliffs, past the lighthouse
+and through a narrow opening into the ancient works. Keep natural
+shorelines. On the return let players recognize home by the bell and
+the lighthouse. No waypoint, beacon, spire or scripted reveal.
 
-Each Haven lies deep inside a larger labyrinth. Vary the offset. Derive
-five irregular, overlapping regions of difficulty from navigable distance
-and local conditions. Routes can skip regions or return to them. Preserve
-landmarks and shortcuts across visits. Players choose their own bearings.
-Keep all validation paths in review tools. No objective markers, visible
-destination, prescribed heading, mandatory sequence, hand-picked production
-seed or scripted reveal. Only crossing the outer wall earns escape.
+Prove the whole round trip in this district before adding any more
+rings. The mill stands in for the heart of the eventual five rings.
+A shortcut must work both ways across days. Keep the daily clock, real
+mechanisms, voluntary shelter, rescue, dawn, shared risk and genuine
+party wipe. Nobody gets relocated or killed for being outside at dusk.
+An undisturbed return earned through preparation is a success.
 
-Keep substantial, accessible forest interior, open plains, a pond, working
-farmland, town and mill on every page. Derive them from shared land and
-water. The four Haven gates open at dawn and close each evening. Drive
-real mechanisms through the shared clock. Let anyone outside face actual
-conditions, with no forced relocation or automatic death. Outer openings
-differ in location, width and conditions. The sun seal is optional.
+There is one physical treasure. Check its dimensions in both directions,
+including a fallen carrier, handoff, loss, disconnect and save recovery.
+Use existing reach, sight and ownership rules for everyone. Residents
+may covet, take and lose it only through local decisions and physical
+access. Never schedule a betrayal, danger spike or forced nightfall.
+Only securing it aboard awards the expedition. Pay every participant
+once, including dead and absent crew. The trophy belongs in the village
+on subsequent voyages. Retain the four-player cap and persistent saves.
 
 Start every feature by identifying its source facts, shared actions or
 properties, compiled products, live state owner and falsifiable check.
@@ -67,8 +85,8 @@ compatible compiled world at creation. Give each generator its own fixture, budg
 reproduction command. Reject broken output mechanically. The creative director
 chooses what is beautiful. Read [the production rules](docs/art.md) first.
 
-Make the downhill market, working mill, open country and forbidden walls
-distinct at walking speed. Ground daily life in the Haven. Prefer a small
+Make the fishing quay, uphill market, working mill and forbidden hollow
+distinct at walking speed. Ground daily life in the harbor. Prefer a small
 change in one owner’s directory. Gameplay meets through sensed stimuli, contact
 and resolved facts. Keep the authority usable without graphics or a network account.
 

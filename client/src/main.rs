@@ -18,6 +18,7 @@ mod meadow;
 mod mill;
 mod orchard;
 mod paint;
+mod quay;
 mod rampart;
 mod sky;
 mod sound;
@@ -76,6 +77,8 @@ enum Thing {
     Harvest,
     Gate,
     Weight,
+    Boat,
+    Clasp,
     Prize,
     Fruit,
     Hand,
@@ -156,15 +159,15 @@ fn main() -> wire::Result<()> {
     let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
     let freeze = mode.contains("sill");
-    let escape = mode.contains("escape");
+    let resume = mode.contains("return");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
-        let mut bot = if escape {
+        let mut bot = if resume {
             let index = env::var("LAB_REVIEW_STEP")
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0);
-            scenario::Walk::resume_escape(&peer.map, index).expect("no surveyed escape")
+            scenario::Walk::resume_return(&peer.map, index, &peer.view)
         } else if observe {
             scenario::Walk::watch(call)
         } else if ramble {
@@ -479,7 +482,14 @@ fn build(
     draw(fruit, Some(Thing::Fruit));
     draw(gear::grip(true), Some(Thing::Hand));
     draw(gear::grip(false), Some(Thing::Palm));
-    draw(orchard::backdrop(m), None);
+    let [pier, boat, light, relic, clasp, water] =
+        quay::read().expect("python3 tools/content.py bake harbor");
+    draw(pier, None);
+    draw(light, None);
+    draw(water, None);
+    draw(boat, Some(Thing::Boat));
+    draw(relic, Some(Thing::Prize));
+    draw(clasp, Some(Thing::Clasp));
     draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
     draw(meadow::build(m), None);
@@ -658,7 +668,6 @@ fn animate(
     mut cam: Single<&mut Transform, With<Camera3d>>,
     mut things: Query<(&Thing, &mut Transform, &mut Visibility), Without<Camera3d>>,
     mut text: Single<&mut Text, With<Hint>>,
-    mut reward: Local<(bool, Option<f32>)>,
 ) {
     let pl = g.view.players[g.id];
     let mut body = pl.body;
@@ -689,28 +698,15 @@ fn animate(
     };
     if g.mode == "photo-overview" {
         **cam =
-            Transform::from_xyz(-17., 25., 63. + COUNTRY).looking_at(v(0., 1.8, 53. + COUNTRY), Y);
+            Transform::from_xyz(-29., 37., 108. + COUNTRY).looking_at(v(0., 0.8, 69. + COUNTRY), Y);
     }
     if g.mode == "photo-basin" {
-        **cam = Transform::from_xyz(-69., 717., 635.).looking_at(v(0., 0., 407.), Y);
+        **cam = Transform::from_xyz(-73., 352., 370.).looking_at(v(0., 0., 180.), Y);
     }
     let t = g.view.tick as f32 / HZ as f32;
     let m = &g.map;
     let a = &g.view;
-    // Only a newly observed claim near this pedestal lifts the seal.
-    // Joining a completed expedition never plays a distant pickup.
-    if a.seal && !reward.0 && pl.body.pos.dist(m.prize) < 2.05 && pl.online {
-        reward.1 = Some(t);
-    }
-    reward.0 = a.seal;
-    if !a.seal {
-        reward.1 = None
-    }
-    let age = reward.1.map_or(100., |then| t - then);
-    let rise = (age / 0.56).clamp(0., 1.);
-    let lift = rise * rise * (3. - 2. * rise);
-    let lower = ((age - 1.21) * 2.72).clamp(0., 1.);
-    let grip = g.eye + cam.rotation * v(0.19, -0.135 - 0.55 * lower * lower, -0.51);
+    // The same body is visible at rest, in transit and after delivery.
     for (k, mut tr, mut vis) in &mut things {
         let mut on = true;
         let mut rot = Quat::IDENTITY;
@@ -723,19 +719,20 @@ fn animate(
             Thing::Door(i, origin) => origin + Y * a.doors[i],
             Thing::Gate => at(p(0., GATE), 2.8 + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
+            Thing::Boat => at(harbor::boat(a.tick), harbor::DECK),
             Thing::Prize => {
-                on = !a.seal || age < 1.6;
-                let take = if a.seal { lift } else { 0. };
-                let size = 1. - 0.755 * take;
-                tr.scale = Vec3::splat(size);
-                rot = Quat::IDENTITY.slerp(cam.rotation, take);
-                at(m.prize, 3.85).lerp(grip - rot * Y * 0.09, take)
-                    + Y * (0.23 * (take * std::f32::consts::PI).sin())
+                let item = a.cargo.item;
+                on = item.alive;
+                at(item.pos, item.y)
+            }
+            Thing::Clasp => {
+                on = a.won;
+                at(harbor::cradle(a.tick), harbor::DECK + harbor::LIP)
             }
             Thing::Palm => {
-                on = age < 1.6;
-                rot = cam.rotation;
-                grip - rot * Y * ((1. - lift) * 0.52)
+                on = a.cargo.grip.held_by(g.id);
+                rot = Quat::from_rotation_y(-g.yaw);
+                at(a.cargo.item.pos, a.cargo.item.y) + rot * v(0.21, 0.018, 0.11)
             }
             Thing::Showcase => {
                 on = pl.trophy;
@@ -747,7 +744,10 @@ fn animate(
                 at(q, region::height(m.seed, q.x, q.z) + 0.12)
             }
             Thing::Hand => {
-                on = pl.slots[g.slot as usize] && pl.life == Life::Awake && a.holder.is_none();
+                on = pl.slots[g.slot as usize]
+                    && pl.life == Life::Awake
+                    && a.holder.is_none()
+                    && !a.cargo.grip.held_by(g.id);
                 rot = cam.rotation;
                 g.eye + rot * v(0.32, -0.235 + 0.006 * (t * 2.6).sin(), -0.57)
             }
@@ -786,7 +786,7 @@ fn animate(
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
     } else if a.won {
-        "A way out was found    /    N   New expedition"
+        "Treasure secured aboard    /    N   New voyage"
     } else if pl.life == Life::Down {
         "Down    /    A friend can help"
     } else if a.holder == Some(g.id as u8) {
@@ -795,6 +795,16 @@ fn animate(
         "Watching a survivor until dawn"
     } else if pl.life == Life::Asleep {
         "Resting / Waiting for your party"
+    } else if let Some(action) = a.handling(m, g.id) {
+        use harbor::Handling::*;
+        match action {
+            Lift => "E   Lift the Tideglass",
+            Reclaim => "E   Take back the Tideglass",
+            Pass(_) => "E   Pass to crewmate     Q   Set down",
+            Land => "E   Secure aboard",
+            Lowering => "Lowering into the cradle",
+            Occupied => "Q   Set down the Tideglass",
+        }
     } else if a
         .players
         .iter()
@@ -803,8 +813,6 @@ fn animate(
         "E   Help up"
     } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
         "E   Secure the latch"
-    } else if visible(m.prize) && !a.seal {
-        "E   Take the sun seal"
     } else if a.clock >= DUSK && a.clock < NIGHT && valley::depth(pl.body.pos).abs() < 60. {
         "Night approaches    /    The doors will close"
     } else if near(m.refuge) && (a.clock > DUSK || visible(m.refuge)) {
@@ -817,10 +825,10 @@ fn animate(
         "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
-    } else if age < 2.5 {
-        "Sun seal recovered"
-    } else if a.tick < 5 * HZ as u64 && !g.mode.starts_with("photo") {
-        "Find a way out."
+    } else if a.tick < harbor::ARRIVAL && !g.mode.starts_with("photo") {
+        "Find the Tideglass. Bring it back to your boat."
+    } else if !a.found && near(harbor::cradle(a.tick)) {
+        "The cargo cradle is empty"
     } else {
         ""
     };
@@ -898,14 +906,14 @@ fn report(
         let n = g.frames.len();
         if n > 0 {
             println!(
-                "frames={n} ms p50={} p95={} p99={} max={} over50={} tick={tick} won={} seal={}",
+                "frames={n} ms p50={} p95={} p99={} max={} over50={} tick={tick} won={} found={}",
                 g.frames[n / 2],
                 g.frames[n * 95 / 100],
                 g.frames[n * 99 / 100],
                 g.frames[n - 1],
                 g.frames.iter().filter(|x| **x > 50.).count(),
                 g.view.won,
-                g.view.seal
+                g.view.found
             );
         }
         exit.write(AppExit::Success);

@@ -6,6 +6,7 @@
 
 }
 
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> world_seconds: f32;
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var clouds: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var sky_filter: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> weather: vec4<f32>;
@@ -93,6 +94,20 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let canopy = vec3(0.48, 0.70, 0.79) + shaft;
     let paint = mix(albedo, mix(albedo,vec3(dot(albedo,vec3(0.26,0.64,0.1))),0.26) * canopy, shade);
     surface.material.base_color = vec4(paint * (1. - 0.29 * portico), 1.);
+    if (v.color.a > 1.9) {
+        let drift = vec2(world_seconds*0.55,world_seconds*0.32);
+        let ripples = wash(world.xz*vec2(2.3,5.)-drift);
+        let foam = wash(world.zx*vec2(3.,1.6)+drift*1.6);
+        let nearshore = v.color.r;
+        let trough = 0.14+0.76*smoothstep(-0.12,0.11,world.y+6.18+0.04*foam);
+        let sea = mix(vec3(0.012,0.092,0.165),vec3(0.052,0.425,0.421),0.38*trough+0.60*nearshore);
+        let rim = 1. - max(0.,dot(surface.V,surface.N));
+        let tip = smoothstep(1.26,1.46, 0.44*foam+0.41*ripples+0.34*trough+nearshore*0.88);
+        let spec = smoothstep(0.70,0.84,0.55*ripples+0.45*foam)*trough;
+        let shine = vec3(0.27,0.48,0.59)*rim*rim+vec3(0.92,0.83,0.58)*spec;
+        surface.material.base_color = vec4(mix(sea*light+shine,vec3(0.77,0.93,0.89),tip),1.);
+        surface.material.perceptual_roughness = 0.32;
+    }
     var output: FragmentOutput;
     output.color = main_pass_post_lighting_processing(surface, apply_pbr_lighting(surface));
     return output;

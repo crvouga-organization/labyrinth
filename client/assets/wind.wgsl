@@ -16,7 +16,14 @@ fn vertex(v: Vertex) -> VertexOutput {
     var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     var normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
     out.color = v.color;
-    if (v.color.a < 1.) {
+    if (v.color.a > 1.9) {
+        // Travelling swells. The near shore loses energy at the shingle.
+        let a = dot(pos.xz,vec2(0.37,1.184)) + 2.31*world_seconds;
+        let b = dot(pos.xz,vec2(0.91,-0.67)) - 1.64*world_seconds;
+        let strength = (1. - 0.69*v.color.r);
+        pos.y += (0.116*sin(a)+0.061*sin(b))*strength;
+        normal = normalize(vec3((-0.044*cos(a)-0.056*cos(b))*strength,1.,(-0.137*cos(a)+0.041*cos(b))*strength));
+    } else if (v.color.a < 1.) {
         let advect = pos.x * 0.78 - 3.2 * world_seconds + 0.38 * pos.z;
         let gust = sin(advect + 0.9 * sin(pos.z * 0.52 + world_seconds * 0.71));
         let flutter = sin(advect * 2.65 + pos.z * 3.81 + pos.x * 0.63);

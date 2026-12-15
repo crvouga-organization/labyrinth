@@ -119,8 +119,8 @@ impl Room {
         if matches!(self.storage, Storage::Private(_)) && !won && after.won {
             // Freeze the winning identities now. Tickets and even run numbers
             // can change while an earlier trophy still awaits D1 delivery.
-            for (player, account) in after.players.iter().zip(self.accounts) {
-                if player.online && player.trophy && account.token != 0 {
+            for (i, account) in self.accounts.iter().enumerate() {
+                if self.game.participated(i) && account.token != 0 {
                     self.claims.push(Claim {
                         run: after.run,
                         ticket: account.token,
