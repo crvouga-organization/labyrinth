@@ -1,13 +1,18 @@
 mod craft;
 mod entrance_garden;
 mod entrance_swifts;
+mod exhibit;
 mod figures;
 mod gear;
 mod landscape;
 mod light;
+mod locals;
+mod mill;
 mod orchard;
 mod paint;
+mod sky;
 mod sound;
+mod undercroft;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     input::mouse::AccumulatedMouseMotion,
@@ -52,7 +57,6 @@ enum Thing {
     Wheel,
     Latch,
     Rope,
-    Flag,
     Showcase,
 }
 #[derive(Component)]
@@ -191,12 +195,23 @@ fn main() -> wire::Result<()> {
             brightness: 870.,
             ..default()
         })
+        .add_plugins(sky::SkyPlugin)
         .add_plugins(MaterialPlugin::<Surface>::default())
         .init_resource::<light::Lighting>()
-        .add_systems(Startup, (setup, build))
+        .add_systems(Startup, (setup, build, exhibit::hang))
         .add_systems(
             Update,
-            (control, animate, pose_figures, light::update, report).chain(),
+            (
+                control,
+                animate,
+                pose_figures,
+                pose_locals,
+                mill::animate,
+                exhibit::wind,
+                light::update,
+                report,
+            )
+                .chain(),
         )
         .run();
     Ok(())
@@ -248,6 +263,8 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
         (-2.2, 1.55, 0.5),
         (2.1, 5.35, 38.44),
         (-3., 4.6, 44.),
+        (-3.28, 5.33, 26.97),
+        (3.28, 5.33, 26.97),
     ] {
         c.spawn((
             PointLight {
@@ -332,6 +349,8 @@ fn build(
     draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
     draw(craft::buildings(m), None);
+    draw(mill::build(m), None);
+    draw(undercroft::build(m), None);
     let entrance = match env::var("LAB_ENTRANCE").as_deref() {
         Ok("garden") => entrance_garden::build(m),
         _ => entrance_swifts::build(m),
@@ -340,6 +359,22 @@ fn build(
     for (shape, kind) in craft::moving(m) {
         draw(shape, Some(kind))
     }
+    for (mesh, part) in mill::moving() {
+        commands.spawn((
+            District,
+            Mesh3d(meshes.add(mesh.mesh())),
+            MeshMaterial3d(surface.clone()),
+            part,
+        ));
+    }
+    for (mesh, local) in locals::models() {
+        commands.spawn((
+            District,
+            Mesh3d(meshes.add(mesh.mesh())),
+            MeshMaterial3d(surface.clone()),
+            local,
+        ));
+    }
     for (mesh, figure) in figures::models() {
         commands.spawn((
             District,
@@ -347,6 +382,25 @@ fn build(
             MeshMaterial3d(surface.clone()),
             figure,
         ));
+    }
+}
+fn pose_locals(
+    g: Res<Game>,
+    time: Res<Time>,
+    mut parts: Query<(&locals::Local, &mut Transform, &mut Visibility)>,
+) {
+    for (part, mut transform, mut visibility) in &mut parts {
+        let visible = locals::pose(
+            part,
+            &g.residents[part.index],
+            time.elapsed_secs(),
+            &mut transform,
+        );
+        *visibility = if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
 }
 fn pose_figures(
@@ -502,16 +556,13 @@ fn animate(
                 at(p(-3.13, 3.67), 5.21)
             }
             Thing::Wheel => {
-                rot = Quat::from_rotation_z(t * 0.26);
-                at(p(-5.6, 44.5), 5.03)
+                rot = Quat::from_rotation_z(t * mill::SPEED);
+                let q = mill::AXLE;
+                v(q.x, q.y, -q.z)
             }
             Thing::Latch => {
                 rot = Quat::from_rotation_z(if a.latched { 1. } else { -1. });
                 at(m.latch, 4.)
-            }
-            Thing::Flag => {
-                rot = Quat::from_rotation_x(0.12 + (t * 1.8).sin() * 0.09);
-                at(p(0.15, 3.92), 4.5)
             }
             Thing::Rope => {
                 tr.scale.y = 1. - a.gate * 0.8;

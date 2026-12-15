@@ -53,7 +53,9 @@ pub fn terrain(m: &Layout) -> Paint {
     for _ in 0..3700 {
         let x = d.between(-9., 9.);
         let z = d.between(-4., 54.);
-        if m.blocks.iter().any(|a| a.contains(p(x, z), 0.)) {
+        if wire::MILL_RACE.contains(p(x, z), 0.22)
+            || m.blocks.iter().any(|a| a.contains(p(x, z), 0.))
+        {
             continue;
         }
         let q = ground(x, z);
@@ -89,7 +91,7 @@ pub fn terrain(m: &Layout) -> Paint {
         }
     }
     for (i, a) in m.blocks.iter().enumerate() {
-        if [3, 4, 22, 23].contains(&i) {
+        if [3, 4, 22, 23].contains(&i) || a.center == wire::MILL_RACE.center {
             continue;
         }
         stone(&mut b, &mut d, a);
@@ -108,7 +110,7 @@ pub fn terrain(m: &Layout) -> Paint {
     for _ in 0..70 {
         let x = d.between(-9., 9.);
         let z = d.between(26., 53.);
-        if distance(x, z) > 1.85 {
+        if distance(x, z) > 1.85 && !m.blocks.iter().any(|b| b.contains(p(x, z), 0.21)) {
             flower(&mut b, &mut d, ground(x, z))
         }
     }

@@ -1,5 +1,5 @@
 """Linux review capture. Always isolate X11 recording from the operator's desktop."""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
@@ -14,9 +14,8 @@ OUT = ROOT / ".local/review"
 os.chdir(ROOT)
 OUT.mkdir(parents=True, exist_ok=True)
 
-def record(seed, light):
-    assert light in {"day", "night", "dusk"}
-    stem = OUT / f"walk-{seed}-{light}"
+@contextmanager
+def display(stem):
     env = dict(os.environ, WAYLAND_DISPLAY="mill-" + uuid.uuid4().hex,
                WGPU_BACKEND="vulkan")
     env.pop("DISPLAY", None)
@@ -43,6 +42,14 @@ def record(seed, light):
         if not display.isdecimal() or x.poll() is not None:
             raise RuntimeError(f"No private display, see {log.name}")
         env["DISPLAY"] = ":" + display
+        yield env, spawn, log, work
+
+
+def record(seed, light):
+    if light not in {"day", "night", "dusk"}:
+        raise SystemExit("Use day, dusk or night")
+    stem = OUT / f"walk-{seed}-{light}"
+    with display(stem) as (env, spawn, log, work):
         server = spawn(["target/debug/server", "127.0.0.1:0", str(seed), "-", str(work / "ticks"), light],
                        stdout=sp.PIPE)
         addr = server.stdout.readline().strip().decode()

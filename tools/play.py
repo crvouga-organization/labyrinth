@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import platform
+import art
 import re
 import shutil
 import signal
@@ -87,7 +88,7 @@ def sources():
     roots = (p for p in ROOT.iterdir() if (p / "Cargo.toml").is_file())
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml"]
     for base in roots:
-        paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name == "pack.json")
+        paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb"})
     # Existing JSON definitions are revalidated by xtask and applied at the next tick.
     # A new path or a deletion changes the embedded index and needs a build.
     return {p: (0 if p.name == "pack.json" else p.stat().st_mtime_ns)
@@ -127,7 +128,9 @@ def main():
                 time.sleep(.35)
                 last = sources()
                 print("Checking changes before relaunch…", flush=True)
-                if subprocess.call(["cargo", "build", "--locked", "-p", "client"]):
+                if art.main():
+                    print("Invalid hanging art. Keeping current session.", flush=True)
+                elif subprocess.call(["cargo", "build", "--locked", "-p", "client"]):
                     print("Build failed. Edit a source to retry.", flush=True)
                 elif subprocess.call(["cargo", "xtask", "packs"]):
                     print("Invalid content. Keeping current session.", flush=True)

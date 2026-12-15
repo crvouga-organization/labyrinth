@@ -45,19 +45,18 @@ pub fn update(
     mut fog: Single<&mut DistanceFog>,
     mut materials: ResMut<Assets<Surface>>,
     assets: Res<AssetServer>,
-    mut modified: Local<Option<std::time::SystemTime>>,
+    mut modified: Local<[Option<std::time::SystemTime>; 2]>,
 ) {
     let t = time.elapsed_secs();
     if t >= state.next {
         state.next = t + 0.5;
-        if let Ok(stamp) =
-            std::fs::metadata("client/assets/gouache.wgsl").and_then(|f| f.modified())
-        {
-            if let Some(prev) = modified.replace(stamp)
-                && prev != stamp
+        for (stamp, shader) in modified.iter_mut().zip(["gouache.wgsl", "sky.wgsl"]) {
+            if let Ok(next) =
+                std::fs::metadata(format!("client/assets/{shader}")).and_then(|f| f.modified())
+                && stamp.replace(next).is_some_and(|prev| prev != next)
             {
-                assets.reload("gouache.wgsl");
-                info!("reloaded world shader");
+                assets.reload(shader);
+                info!("reloaded {shader}");
             }
         }
         if let Ok(raw) = std::fs::read_to_string("client/look.json")

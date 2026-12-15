@@ -8,6 +8,33 @@ pub fn buildings(m: &Layout) -> Paint {
             cottage(&mut b, &mut d, a, i % 2 == 0)
         }
     }
+    // Sockets in the eave posts carry the two linen panels.
+    let line = |x: f32| v(x, 4.087 + x * x * 0.043, 3.92);
+    for j in -21..23 {
+        let x = j as f32 * 0.15;
+        b.beam(line(x), line(x + 0.15), 0.021, DARK);
+    }
+    for center in [-1.64, 1.94] {
+        let q = line(center);
+        b.spar(q - X * 0.54, q + X * 0.54, 0.028, 0.028, WOOD, 8);
+        for sign in [-1., 1.] {
+            let end = q + X * sign * 0.54;
+            b.oval(end, Vec3::splat(0.056), GOLD, 7);
+            b.beam(end, line(center + sign * 0.54), 0.021, COPPER);
+        }
+    }
+    for j in -4..=4 {
+        let x = 0.221 * j as f32 + 0.15;
+        let q = line(x);
+        let point = q - Y * (0.09 + 0.11 * (j as f32 * 1.57).cos().abs());
+        b.spar(q, point, 0.009, 0.012, WOOD, 5);
+        b.oval(
+            point,
+            v(0.037, 0.07, 0.037),
+            if j % 2 == 0 { GOLD } else { JADE },
+            7,
+        );
+    }
     arch(&mut b, 8., 0., 2., 3.14);
     arch(&mut b, 39.52, 2.8, 1.81, 3.25);
     for (x, z, s) in [
@@ -383,6 +410,7 @@ pub fn moving(m: &Layout) -> Vec<(Paint, Thing)> {
         }
     }
     b.spar(-Z * 0.47, Z * 0.55, 0.29, 0.26, JADE, 12);
+    mill::rim(&mut b);
     shapes.push((b, Thing::Wheel));
     let mut b = Paint::default();
     b.spar(-Y * 1.83, Y * 0.34, 0.052, 0.035, COPPER, 8);
@@ -403,28 +431,6 @@ pub fn moving(m: &Layout) -> Vec<(Paint, Thing)> {
         Z,
     );
     shapes.push((b, Thing::Vane));
-    let mut b = Paint::default();
-    for i in -20..20 {
-        let a = i as f32 * 0.148;
-        let line = |x: f32| X * x + Y * (x * x * 0.043 - 0.4);
-        b.beam(line(a), line(a + 0.148), 0.021, DARK);
-    }
-    for i in -3..=3 {
-        let x = i as f32 * 0.71;
-        let a = X * x + Y * (x * x * 0.043 - 0.4);
-        let c = [CREAM, JADE, ROSE, 0xffd660][(i + 3) as usize % 4];
-        for j in 0..7 {
-            let t = j as f32 / 7.;
-            let f = |s: f32| a + X * (s - 0.5) * 0.55 + Z * (s * 12.).sin() * 0.046;
-            let bottom = |r: f32| f(r) - Y * (0.73 + (0.5 - r) * 0.1) + Z * 0.14;
-            b.face(
-                &[f(t), f(t + 0.143), bottom(t + 0.143), bottom(t)],
-                &[c, c, tint(c, 0.81), tint(c, 0.87)],
-                Z,
-            );
-        }
-    }
-    shapes.push((b, Thing::Flag));
     for k in [Thing::Prize, Thing::Showcase] {
         let mut b = Paint::default();
         b.spar(Vec3::ZERO, Y * 0.5, 0.12, 0.045, JADE, 8);

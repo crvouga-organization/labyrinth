@@ -242,6 +242,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
     rect(-14., 14., 54., 56., 4.1);
     rect(-w, -3.6, 45., 52., 8.);
     rect(w - 2.1, w, 47., 54., 6.2);
+    blocks.push(wire::MILL_RACE);
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {
         seed,

@@ -3,7 +3,11 @@ use super::*;
 pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     let mut game = Expedition::new(seed);
     game.join(0);
-    let mut walk = scenario::Walk::route(game.map(), false);
+    let mut walk = if view == "mill" {
+        scenario::Walk::tour(game.map(), false)
+    } else {
+        scenario::Walk::route(game.map(), false)
+    };
     for _ in 0..2000 {
         let v = game.view();
         let player = v.players[0].body;
@@ -11,9 +15,12 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
             "entry" => true,
             "bend" => walk.index == 3,
             "yard" => walk.index == 6,
-            "mill" => v.latched && player.pos.z >= 43.,
+            "mill" => {
+                player.pos.z >= 41.4 && forward(player.yaw).x < -0.85 && v.players[0].pitch > 0.075
+            }
+            "cistern" => v.latched && player.pos.z < 33.,
             "return" => v.latched && player.pos.z < 8.,
-            _ => return Err("expected entry, bend, yard, mill or return".into()),
+            _ => return Err("expected entry, bend, yard, mill, cistern or return".into()),
         };
         if arrived {
             println!(

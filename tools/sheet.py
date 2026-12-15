@@ -20,7 +20,7 @@ commit=sp.check_output(["git","rev-parse","HEAD"],text=True).strip()
 rows=[]
 reports=[]
 for seed in (7,42,93):
-    for pose in ("entry","bend","yard","mill","return"):
+    for pose in ("entry","bend","yard","mill","cistern","return"):
         pair=[]
         reference=None
         for light in ("day","night"):

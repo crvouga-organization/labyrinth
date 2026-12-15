@@ -88,6 +88,12 @@ pub struct Block {
     pub half: P,
     pub top: f32,
 }
+// Stone basin under the wheel. Shared footprint keeps the planting clear of its lip.
+pub const MILL_RACE: Block = Block {
+    center: p(-5.615, 43.88),
+    half: p(2.005, 1.12),
+    top: 3.25,
+};
 impl Block {
     pub fn contains(&self, a: P, pad: f32) -> bool {
         let d = a - self.center;

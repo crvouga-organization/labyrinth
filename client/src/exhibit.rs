@@ -1,0 +1,73 @@
+//! Small, non-colliding hanging pieces. Builds use the checked-in GLB, never Blender.
+use super::*;
+use std::path::{Path, PathBuf};
+
+#[derive(serde::Deserialize)]
+struct Hanging {
+    placements: Vec<[f32; 3]>,
+    motion: String,
+}
+#[derive(Component)]
+pub(super) struct Cloth(f32);
+
+fn folders(parent: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut dirs = vec![];
+    for entry in parent.read_dir()? {
+        let path = entry?.path();
+        if path.is_dir() {
+            dirs.push(path)
+        }
+    }
+    dirs.sort();
+    Ok(dirs)
+}
+
+pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::prelude::Result {
+    let root = Path::new("client/assets");
+    for ns in folders(&root.join("packs"))? {
+        for dir in folders(&ns)? {
+            let meta = dir.join("asset.json");
+            if !meta.exists() {
+                continue;
+            }
+            let asset: Hanging = serde_json::from_slice(&std::fs::read(&meta)?).map_err(|e| {
+                std::io::Error::other(format!("{}: {e}. Run python3 tools/art.py", meta.display()))
+            })?;
+            let path = dir.strip_prefix(root).unwrap().join("model.glb");
+            let mesh = assets.load(
+                GltfAssetLabel::Primitive {
+                    mesh: 0,
+                    primitive: 0,
+                }
+                .from_asset(path.clone()),
+            );
+            let mat: Handle<StandardMaterial> = assets.load(
+                GltfAssetLabel::Material {
+                    index: 0,
+                    is_scale_inverted: false,
+                }
+                .from_asset(path),
+            );
+            for [x, y, z] in asset.placements {
+                let mut entity = commands.spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(mat.clone()),
+                    Transform::from_xyz(x, y, -z),
+                ));
+                if asset.motion == "wind" {
+                    entity.insert(Cloth(x * 0.95));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+pub(super) fn wind(t: Res<Time>, mut cloth: Query<(&Cloth, &mut Transform)>) {
+    let tick = t.elapsed_secs();
+    let gust = (tick * 1.8).sin();
+    for (&Cloth(phase), mut tr) in &mut cloth {
+        let lag = (tick * 2.1 + phase).sin();
+        tr.rotation = Quat::from_rotation_x(0.055 + 0.09 * gust + 0.045 * lag)
+            * Quat::from_rotation_y(0.035 * lag);
+    }
+}
