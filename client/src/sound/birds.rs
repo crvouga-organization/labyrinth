@@ -65,7 +65,10 @@ impl Voice {
             let down = wave(cycle).max(0.).powi(2);
             let up = wave(cycle + 0.5).max(0.).powi(4);
             let tail = (1. - t / 0.52).powi(2);
-            self.attack * tail * (down * (0.21 * air + 0.46 * low) + up * 0.089 * air)
+            0.52 * (t * 45.).min(1.)
+                * self.attack
+                * tail
+                * (down * (0.21 * air + 0.46 * low) + up * 0.089 * air)
         });
     }
 }

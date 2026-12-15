@@ -22,7 +22,7 @@ const TIMBER: u32 = 0x673c2a;
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let paths = shortcuts();
-    hillside(&mut b, &paths);
+    hillside(&mut b, &paths, m.seed);
     // Changing a bed should not reshuffle the paving or roof tiles.
     let dice = |tag| Dice(stream(m.seed, tag));
     cobbles(&mut b, &mut dice(412));
@@ -30,6 +30,7 @@ pub(super) fn build(m: &Layout) -> Paint {
     market(&mut b, &mut dice(414));
     crossing(&mut b, &mut dice(415));
     yards(&mut b, &mut dice(416), m, &paths);
+    verge(&mut b, &mut dice(417), m, &paths);
     b.translate(-Z * COUNTRY);
     b
 }
@@ -77,13 +78,27 @@ fn wear(a: P, paths: &[(P, P)]) -> f32 {
     dist.min(court)
 }
 
-fn hillside(b: &mut Paint, paths: &[(P, P)]) {
+// Follow the bend out of town. At the join the coarse meadow vertices
+// dictate both the diagonal's height and the colour along its edge.
+fn field_weight(z: f32) -> f32 {
+    let t = (1. - (MEADOW_EDGE - z) / 5.).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn hillside(b: &mut Paint, paths: &[(P, P)], seed: u64) {
     // Evaluate pigment once per shared vertex. Keep the walkable diagonal.
     let rows = ((MEADOW_EDGE - SOUTH) / SPACING) as usize;
     let columns = (2. * BANK / SPACING) as usize;
     let stride = columns + 1;
     let mut vertices = Vec::with_capacity(stride * (rows + 1));
     let homes = homes();
+    let step = wire::region::STEP;
+    let edge: Vec<_> = (0..=(2. * BANK / step) as usize)
+        .map(|i| {
+            let x = i as f32 * step - BANK;
+            super::wild::pigment(seed, x, wire::region::MILL_END, ground(x, MEADOW_EDGE))
+        })
+        .collect();
     for j in 0..=rows {
         let z = SOUTH + j as f32 * SPACING;
         for i in 0..=columns {
@@ -117,10 +132,15 @@ fn hillside(b: &mut Paint, paths: &[(P, P)]) {
             let shade = 0.63 + gap.clamp(0., 1.) * 0.37;
             let c = tint(mix(pigment, 0x484f43, wet), shade + fleck * 0.057);
             let outside = (BANK - x.abs()).min(z - SOUTH);
-            let c = if j == rows {
-                super::meadow::surface(x, z)
-            } else if outside < 4. {
+            let c = if outside < 4. {
                 mix(c, super::meadow::surface(x, z), 1. - outside * 0.25)
+            } else {
+                c
+            };
+            let c = if z > MEADOW_EDGE - 5. {
+                let u = (x + BANK) / step;
+                let k = (u as usize).min(edge.len() - 2);
+                mix(c, mix(edge[k], edge[k + 1], u - k as f32), field_weight(z))
             } else {
                 c
             };
@@ -881,11 +901,112 @@ fn yards(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
     b.wind_from_site(first, -COUNTRY);
 }
 
+// The last two kitchen yards open onto the field. Continue the meadow's
+// gusts and growing conditions up to the foot traffic near the millrace.
+fn verge(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
+    let cottages = homes();
+    let trail = wire::country::trail(wire::region::MILL_END);
+    for i in 0..1850 {
+        let span = if i < 1480 { BANK } else { 8. };
+        let a = p(d.between(-span, span), d.between(-37.95, MEADOW_EDGE));
+        let world = p(a.x, a.z - COUNTRY);
+        let mut gap = a.z + 38.;
+        for home in &cottages {
+            let q = a - home.center;
+            let side = -home.center.x.signum();
+            // Four steps on the inward side of each house.
+            let run = side * q.x - home.half.x;
+            let steps = (run - 1.48).max(q.z.abs() - 0.79).max(-run);
+            gap = gap
+                .min(steps)
+                .min((q.x.abs() - home.half.x).max(q.z.abs() - home.half.z));
+        }
+        if gap < 0.24
+            || wire::MILL_RACE.contains(world, 0.57)
+            || m.blocks.iter().any(|blk| blk.contains(world, 0.22))
+        {
+            continue;
+        }
+        let P { x, z } = world;
+        let wave =
+            (0.61 * x + 0.94 * z + (x * 0.51).sin() * 2.4).sin() * (z * 0.33 - x * 0.17).cos();
+        let t = field_weight(a.z);
+        let edge = (wear(a, paths) + 1.15) * (1. - t) + (x - trail).abs() * t + wave * 0.23;
+        if edge < d.between(0.72, 1.59) {
+            if d.r() < 0.37 {
+                let q = at(a) + Y * 0.008;
+                let r = radial(d.r() * TAU) * d.between(0.019, 0.089);
+                let w = r.cross(Y) * 0.73;
+                b.face(
+                    &[q - r, q + w, q + r, q - w],
+                    &[0x946949, 0xc4a579, 0xd9b482, 0x996848],
+                    Y,
+                );
+            }
+            continue;
+        }
+        let wet = wire::country::moisture(m.seed, x, z);
+        let growth = (0.3 + wet * 0.64 + wave * 0.37).clamp(0.08, 1.);
+        let length = growth * d.between(0.23, 0.85) * (edge - 0.55).min(1.) * (0.54 + 0.46 * t);
+        let length = length.min((gap - 0.155) * 0.81);
+        let green = tint(mix(0xc3bf54, 0x50834a, wet), d.between(0.87, 1.15));
+        let tip = mix(green, 0xffdf80, (wave - 0.28) * 1.26);
+        for _ in 0..4 {
+            let axis = radial(d.r() * TAU);
+            let q = at(a + p(axis.x, axis.z) * d.between(0.015, 0.13)) - Y * 0.02;
+            let width = axis.cross(Y) * d.between(0.018, 0.087);
+            let top = q + (Y * d.between(0.75, 1.16) + X * 0.18 + axis * 0.58) * length;
+            let first = b.len();
+            b.face(
+                &[q - width, q + width, top],
+                &[tint(green, 0.49), tint(green, 0.7), tip],
+                Y,
+            );
+            b.breeze_from(first + 2, length * 1.56);
+        }
+    }
+}
+
+#[test]
+fn field_reaches_both_sides_of_the_exit_without_growing_through_the_steps() {
+    use bevy::prelude::Mesh;
+    let mut b = Paint::default();
+    let m = Layout {
+        seed: 7,
+        ..Default::default()
+    };
+    verge(&mut b, &mut Dice(stream(m.seed, 417)), &m, &shortcuts());
+    let mesh = b.mesh();
+    let points = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .unwrap()
+        .as_float3()
+        .unwrap();
+    let cottages = wire::terrain::homes();
+    let mut sides = [0; 2];
+    for &[x, y, z] in points {
+        let q = p(x, -z - COUNTRY);
+        if y <= wire::ground(x, q.z) + 0.055 {
+            continue;
+        }
+        assert!(!wire::MILL_RACE.contains(q, 0.));
+        for home in &cottages {
+            assert!(!home.contains(q, 0.));
+            let run = (home.center.x - x) * home.center.x.signum() - home.half.x;
+            assert!(!(0. ..1.48).contains(&run) || (q.z - home.center.z).abs() >= 0.77);
+        }
+        if x.abs() < 6. && -z > MEADOW_EDGE - 2. {
+            sides[usize::from(x > 0.)] += 1;
+        }
+    }
+    assert!(sides.iter().all(|n| *n > 30), "exit blades {sides:?}");
+}
+
 #[test]
 fn slope_follows_authoritative_triangles() {
     use bevy::prelude::Mesh;
     let mut b = Paint::default();
-    hillside(&mut b, &shortcuts());
+    hillside(&mut b, &shortcuts(), 7);
     let mesh = b.mesh();
     let positions = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)

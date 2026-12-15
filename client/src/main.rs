@@ -119,13 +119,14 @@ fn main() -> wire::Result<()> {
             }
         });
     }
+    let call = mode.contains("call");
     let observe = mode.contains("watch");
     let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
         let mut bot = if observe {
-            scenario::Walk::watch()
+            scenario::Walk::watch(call)
         } else if ramble {
             scenario::Walk::excursion(&peer.map, fruit)
         } else {
@@ -146,6 +147,9 @@ fn main() -> wire::Result<()> {
             }
             waiting += 1;
             c.seq = peer.view.players[id].ack + 1;
+            if auto && c.action != Action::None {
+                println!("input tick={} action={:?}", peer.view.tick, c.action);
+            }
             let run = peer.view.run;
             if let Err(e) = peer.exchange(c) {
                 eprintln!("connection ended: {e}");
@@ -369,7 +373,7 @@ fn build(
 ) {
     let m = &g.map;
     let surface = mats.add(Surface {
-        extension: Gouache {},
+        extension: Gouache::default(),
         base: StandardMaterial {
             perceptual_roughness: 0.92,
             cull_mode: None,
@@ -581,7 +585,7 @@ fn animate(
         **cam =
             Transform::from_xyz(-17., 25., 63. + COUNTRY).looking_at(v(0., 1.8, 53. + COUNTRY), Y);
     }
-    let t = time.elapsed_secs();
+    let t = g.view.tick as f32 / HZ as f32;
     let m = &g.map;
     let a = &g.view;
     // Only a newly observed claim near this pedestal lifts the seal.
@@ -633,7 +637,7 @@ fn animate(
                 g.eye + rot * v(0.32, -0.235 + 0.006 * (t * 2.6).sin(), -0.57)
             }
             Thing::Vane => {
-                rot = Quat::from_rotation_y(0.4 + (t * 0.65).sin() * 0.45);
+                rot = Quat::from_rotation_y(0.4 + gust(village(-3.13, 3.67), t) * 0.39);
                 at(village(-3.13, 3.67), 5.21)
             }
             Thing::Wheel => {

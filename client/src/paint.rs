@@ -50,6 +50,14 @@ impl Paint {
     pub fn len(&self) -> usize {
         self.points.len()
     }
+    pub fn normals_from(&mut self, start: usize, f: impl Fn(Vec3) -> Vec3) {
+        for (&[x, y, z], normal) in self.points[start..].iter().zip(&mut self.normals[start..]) {
+            let n = f(v(x, y, -z)).normalize_or_zero();
+            if n != Vec3::ZERO {
+                *normal = [n.x, n.y, -n.z];
+            }
+        }
+    }
     pub fn breeze_from(&mut self, start: usize, amount: f32) {
         for c in &mut self.colors[start..] {
             c[3] = 1. - amount.clamp(0., 1.);
@@ -197,7 +205,10 @@ impl Paint {
     }
 }
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
-pub struct Gouache {}
+pub struct Gouache {
+    #[uniform(100)]
+    pub world_seconds: f32,
+}
 impl bevy::pbr::MaterialExtension for Gouache {
     fn vertex_shader() -> bevy::shader::ShaderRef {
         "wind.wgsl".into()

@@ -18,18 +18,18 @@ pub struct Walk {
 impl Walk {
     /// Walk to the upper edge of the market and stop. The final zero input
     /// persists. No residents or animals can tell this apart from a player.
-    pub fn watch() -> Self {
+    pub fn watch(call: bool) -> Self {
         use Step::*;
-        Self {
-            index: 0,
-            steps: [
-                Walk(village(-1.4, -16.5)),
-                Walk(village(-0.45, -11.7)),
-                Look(village(-0.3, -6.5), -0.17),
-                Wait(1),
-            ]
-            .into(),
+        let mut steps = std::collections::VecDeque::from([
+            Walk(village(-1.4, -16.5)),
+            Walk(village(-0.45, -11.7)),
+            Look(village(-0.3, -6.5), -0.17),
+            Wait(1),
+        ]);
+        if call {
+            steps.extend([Wait(15 * HZ), Use(Action::Call), Wait(1)]);
         }
+        Self { steps, index: 0 }
     }
     pub fn route(m: &Layout, fruit: bool) -> Self {
         use Step::*;

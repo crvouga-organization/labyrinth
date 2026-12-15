@@ -80,6 +80,12 @@ pub fn update(
             state.source = raw;
         }
     }
+    // The same 30 Hz source drives cloth, grass, wheel, water and spatial audio.
+    // Skip unchanged stamps, particularly during still capture.
+    let clock = g.view.tick as f32 / HZ as f32;
+    for (_, surface) in materials.iter_mut() {
+        surface.extension.world_seconds = clock;
+    }
     let l = &state.look;
     let clock = g.view.clock as f32;
     let smooth = |v: f32| {

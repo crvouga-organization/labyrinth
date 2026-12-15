@@ -53,10 +53,11 @@ def display(stem):
 
 
 def record(seed, light):
-    if light not in {"day", "night", "dusk", "watch"}:
-        raise SystemExit("Use day, dusk, watch or night")
-    watch = light=="watch"
-    seconds = int(os.getenv("LAB_SECONDS", "316" if watch else "306" if light=="day" else "272"))
+    if light not in {"day","home","night","dusk","watch","interrupt"}:
+        raise SystemExit("Use day, home, dusk, watch, interrupt or night")
+    watch = light in {"watch","interrupt"}
+    length = {"watch":316, "interrupt":76, "day":306, "home":306}.get(light,272)
+    seconds = int(os.getenv("LAB_SECONDS",str(length)))
     if seconds < 6:
         raise SystemExit("Set LAB_SECONDS to at least six seconds")
     stem = OUT / f"walk-{seed}-{light}"
@@ -77,7 +78,13 @@ def record(seed, light):
                          "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        mode = "walk-watch-film" if watch else "walk-fruit-friend-ramble-film" if light == "day" else "walk-friend-film"
+        if watch:
+            mode = "walk-watch-film" + ("-call" if light=="interrupt" else "")
+        elif light in {"day","home"}:
+            mode = "walk-fruit-friend-ramble-film"
+        else:
+            mode = "walk-friend-film"
+        env["LAB_SECONDS"] = str(seconds)
         client = spawn(["target/debug/client", addr, mode], stdout=log)
         if client.wait(timeout=seconds+27) or capture.wait(timeout=20):
             raise RuntimeError(f"Capture failed, see {log.name}")
@@ -103,6 +110,16 @@ def record(seed, light):
                 "dirty":dirty, "source":source, "audio_offset_s":offset,
                 "render":next((l for l in frames.splitlines() if "AdapterInfo" in l), "unknown"),
                 "client":result}
+        stills = re.findall(r"walk tick=(\d+) x=(\S+) z=(\S+) y=(\S+) yaw=(\S+)",frames)
+        if watch and stills:
+            last = stills[-1][1:]
+            changed = max((int(r[0]) for r in stills if r[1:]!=last),default=0)
+            meta["stationary_seconds"] = round((int(stills[-1][0])-changed)/30-1,2)
+            if seconds >= length and meta["stationary_seconds"] < (300 if light=="watch" else 60):
+                raise RuntimeError(f"Watch was too short. Inspect {log.name}")
+        if light=="home" and seconds >= length:
+            if not stills or "won=true" not in result or float(stills[-1][2]) > -356:
+                raise RuntimeError(f"Walk did not reach home. Inspect {log.name}")
         level = sp.run(["ffmpeg", "-nostdin", "-i", str(stem.with_suffix(".mp4")),
                         "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
                         capture_output=True, text=True, check=True).stderr.split("Summary:")[-1]

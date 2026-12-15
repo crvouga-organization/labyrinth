@@ -134,7 +134,15 @@ impl Expedition {
         // Grow on demand instead, retaining identical checkpoint bytes.
         let mut bytes = Vec::with_capacity(128 * 1024);
         bincode::serialize_into(&mut bytes, self).expect("serializable world");
-        bincode::serialize_into(&mut bytes, &self.village).expect("serializable residents");
+        if self.version < 5 {
+            bincode::serialize_into(
+                &mut bytes,
+                &domain::village::LegacyVillage::from(&self.village),
+            )
+            .expect("legacy residents");
+        } else {
+            bincode::serialize_into(&mut bytes, &self.village).expect("residents");
+        }
         if self.version >= 4 {
             bincode::serialize_into(&mut bytes, &self.flock).expect("serializable flock");
         }
@@ -146,7 +154,12 @@ impl Expedition {
         game.bodies.resume(game.map.seed);
         match game.version {
             1 => (),
-            2 | 3 | VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            2..=4 => {
+                game.village =
+                    bincode::deserialize_from::<_, domain::village::LegacyVillage>(&mut reader)?
+                        .into()
+            }
+            VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         game.flock = if game.version >= 4 {

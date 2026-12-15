@@ -2,8 +2,10 @@
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
-    mesh_view_bindings::globals,
+
 }
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> world_seconds: f32;
 
 fn pigment(p: vec2<f32>) -> f32 {
     var f = fract(vec3(p.xyx) * vec3(0.11369, 0.13787, 0.09987));
@@ -27,7 +29,7 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let base = wash(q * 2.3);
     let grain = wash((q + 0.018 * base) * vec2(6., 34.));
     let stroke = pigment(floor((q + 0.007 * grain) * vec2(26., 89.)));
-    let cloud = wash(world.xz * 0.065 + vec2(globals.time * 0.022, 0.1));
+    let cloud = wash(world.xz * 0.065 + vec2(world_seconds * 0.022, 0.1));
     let stain = 0.82 + 0.20 * base + 0.14 * floor(grain * 4.) * 0.33 + 0.095 * (stroke - 0.5);
     let fleck = smoothstep(0.79, 0.89, 0.5 * base + 0.35 * grain + 0.15 * stroke);
     let light = mix(vec3(0.78, 0.84, 0.93), vec3(1.07, 1.02, 0.96), smoothstep(0.23,0.61,cloud));

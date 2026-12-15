@@ -62,10 +62,10 @@ pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::pr
     }
     Ok(())
 }
-pub(super) fn wind(t: Res<Time>, mut cloth: Query<(&Cloth, &mut Transform)>) {
-    let tick = t.elapsed_secs();
-    let gust = (tick * 1.8).sin();
+pub(super) fn wind(g: Res<Game>, mut cloth: Query<(&Cloth, &mut Transform)>) {
+    let tick = g.view.tick as f32 / HZ as f32;
     for (&Cloth(phase), mut tr) in &mut cloth {
+        let gust = gust(p(tr.translation.x, -tr.translation.z), tick);
         let lag = (tick * 2.1 + phase).sin();
         tr.rotation = Quat::from_rotation_x(0.055 + 0.09 * gust + 0.045 * lag)
             * Quat::from_rotation_y(0.035 * lag);

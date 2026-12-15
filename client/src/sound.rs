@@ -286,8 +286,7 @@ impl Mixer {
         // Follow the travelling wave in wind.wgsl (render-space Z is reversed).
         // Use replicated time so a neighbour hears the same passing gust.
         let t = view.tick as f32 / HZ as f32;
-        let wave = pos.x * 0.78 - 3.2 * t - 0.38 * pos.z;
-        let gust = (wave + 0.9 * (-pos.z * 0.52 + t * 0.71).sin()).sin();
+        let gust = wire::gust(pos, t);
         let field = 0.72 + (1.4 + 0.29 * gust) * (1. - shelter);
         s.wind.target = Stereo::pan(0.36 + exposure * (field - 0.36), 0.);
         if prev.clock < DUSK && view.clock >= DUSK {

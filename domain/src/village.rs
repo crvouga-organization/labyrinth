@@ -18,6 +18,66 @@ struct Memory {
 pub struct Village {
     people: [Resident; RESIDENTS],
     memory: [Memory; RESIDENTS],
+    rounds: [Round; RESIDENTS],
+}
+
+/// Versions 2–4 stored only the current assignment and attention.
+#[derive(Serialize, Deserialize)]
+pub struct LegacyVillage {
+    people: [Resident; RESIDENTS],
+    memory: [Memory; RESIDENTS],
+}
+impl From<&Village> for LegacyVillage {
+    fn from(v: &Village) -> Self {
+        Self {
+            people: v.people,
+            memory: v.memory,
+        }
+    }
+}
+impl From<LegacyVillage> for Village {
+    fn from(v: LegacyVillage) -> Self {
+        Self {
+            people: v.people,
+            memory: v.memory,
+            rounds: Default::default(),
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Round {
+    speed: f32,
+    // Ticks of outstanding work. A newly serviced patch can go a while
+    // without attention, whereas foot traffic creates fresh demand.
+    due: [i32; 3],
+}
+impl Round {
+    fn next(
+        &mut self,
+        r: &Circuit,
+        here: P,
+        stop: usize,
+        visitors: impl Iterator<Item = P> + Clone,
+        draw: u64,
+    ) -> usize {
+        self.due[stop] = -((draw % (4 * u64::from(r.work))) as i32);
+        (0..r.stops.len())
+            .filter(|&j| j != stop)
+            .max_by_key(|&j| {
+                let site = r.stops[j];
+                let travel = (site.dist(here) / r.speed * HZ as f32) as i32;
+                let occupied = visitors.clone().any(|q| q.dist(site) < 0.81);
+                self.due[j] - travel - if occupied { (6 * HZ) as i32 } else { 0 }
+            })
+            .expect("each round has multiple work sites")
+    }
+
+    fn stride(&mut self, desired: f32) -> f32 {
+        let dt = 1. / HZ as f32;
+        self.speed += (desired - self.speed).clamp(-3.6 * dt, 2.5 * dt);
+        self.speed * dt
+    }
 }
 struct Circuit {
     home: P,
@@ -77,7 +137,10 @@ fn towards(here: P, goal: P) -> P {
     if here.z < bridge.z && goal.z > bridge.z
         || goal.z < bridge.z && here.z > bridge.z && here.x < -0.68
     {
-        bridge - here
+        // Round the end of the rail without stopping at the waypoint.
+        let approach = bridge - here;
+        let weight = (approach.len() / 0.58).min(1.);
+        approach.unit() * weight + (goal - here).unit() * (1. - weight)
     } else if goal.x > terrain::WELL.x && here.z > terrain::WELL.z - 1.44 {
         town(1.02, -55.65) - here
     } else {
@@ -104,6 +167,35 @@ fn face(body: &mut Actor, yaw: f32) -> f32 {
     turn
 }
 
+// Use the previous snapshot so the order of residents cannot determine
+// who notices a wave first. A passing worker needs time to notice and reply.
+fn passing_greeting(
+    me: &Resident,
+    people: &[Resident; RESIDENTS],
+    memory: &[Memory; RESIDENTS],
+    map: &Layout,
+    gate: f32,
+) -> Option<(P, u16)> {
+    let here = me.body.pos;
+    for (other, attention) in people.iter().zip(memory) {
+        let delta = other.body.pos - here;
+        if other.id == me.id || !other.body.alive || delta.len() > 2.15 {
+            continue;
+        }
+        let passing = other.body.moving
+            && forward(other.body.yaw).dot(delta.unit()) < -0.18
+            && forward(me.body.yaw).dot(delta.unit()) > -0.25;
+        let addressed = other.job == Job::Greet
+            && other.phase > 0.21
+            && attention.previous_slot.is_none()
+            && here.dist(attention.attention) < 0.72;
+        if (passing || addressed) && map.clear(here, other.body.pos, gate) {
+            return Some((other.body.pos, if addressed { 27 } else { 34 }));
+        }
+    }
+    None
+}
+
 impl Default for Village {
     fn default() -> Self {
         let people = std::array::from_fn(|i| {
@@ -126,7 +218,11 @@ impl Default for Village {
             work: [198, 15, 106, 96][i],
             ..Memory::default()
         });
-        Self { people, memory }
+        Self {
+            people,
+            memory,
+            rounds: Default::default(),
+        }
     }
 }
 impl Village {
@@ -135,12 +231,14 @@ impl Village {
     }
     pub fn step(&mut self, map: &Layout, v: &View, callers: [bool; MAX]) {
         let previous = self.people;
+        let prior = self.memory;
         for (i, person) in self.people.iter_mut().enumerate() {
             if !person.body.alive {
                 continue;
             }
             let r = &ROUTES[i];
             let mem = &mut self.memory[i];
+            let round = &mut self.rounds[i];
             let a = &mut person.body;
             let here = a.pos;
             let mut nearest = None;
@@ -177,27 +275,52 @@ impl Village {
             } else {
                 mem.previous_slot = None
             }
-            if i == 2
+            let sleeping = v.clock >= DUSK;
+            let visitors = previous
+                .iter()
+                .filter(|n| n.id as usize != i && n.body.alive)
+                .map(|n| n.body.pos)
+                .chain(
+                    v.players
+                        .iter()
+                        .filter(|p| p.online && p.life == Life::Awake)
+                        .map(|p| p.body.pos),
+                );
+            if !sleeping
                 && mem.glance == 0
                 && v.tick >= mem.next_greeting
-                && here.dist(previous[1].body.pos) < 1.6
+                && nearest.is_none()
+                && let Some((toward, duration)) =
+                    passing_greeting(&previous[i], &previous, &prior, map, v.gate)
             {
-                mem.attention = previous[1].body.pos;
-                mem.glance = 34;
-                mem.next_greeting = v.tick + 180;
+                mem.attention = toward;
+                mem.glance = duration;
+                mem.next_greeting = v.tick + u64::from(8 * HZ);
                 person.job = Job::Greet;
                 person.phase = 0.;
             }
-            let sleeping = v.clock >= DUSK;
             let mut stop = mem.stop as usize;
-            if !sleeping && mem.work == 0 && here.dist(r.stops[stop]) < 0.08 {
-                stop = (stop + 1) % 3;
-                mem.stop = stop as u8;
+            if !sleeping {
+                for (site, due) in r.stops.iter().zip(&mut round.due) {
+                    let busy = visitors.clone().any(|p| p.dist(*site) < 1.7);
+                    *due = due.saturating_add(1 + i32::from(busy));
+                }
+                if mem.work == 0 && here.dist(r.stops[stop]) < 0.08 {
+                    let draw = stream(map.seed, v.tick * RESIDENTS as u64 + i as u64);
+                    stop = round.next(r, here, stop, visitors.clone(), draw);
+                    mem.stop = stop as u8;
+                }
             }
             let target = if sleeping { r.home } else { r.stops[stop] };
             a.moving = false;
             if mem.glance > 0 && !sleeping {
-                let look = mem.attention - here;
+                if person.job == Job::Greet && round.speed > 0. {
+                    let coast = forward(a.yaw) * round.stride(0.);
+                    advance(map, a, coast);
+                } else {
+                    round.speed = 0.;
+                }
+                let look = mem.attention - a.pos;
                 face(a, look.yaw());
                 // A short recoil makes room for the source. Work is suspended,
                 // then resumed at its actual address, with the time left intact.
@@ -219,12 +342,7 @@ impl Village {
                 } else {
                     0.19 * (delta.len() * 0.55).min(1.)
                 };
-                for other in previous
-                    .iter()
-                    .filter(|n| n.id != person.id && n.body.alive)
-                    .map(|n| n.body.pos)
-                    .chain(v.players.iter().filter(|p| p.online).map(|p| p.body.pos))
-                {
+                for other in visitors {
                     let offset = other - here;
                     if offset.dot(dir) > 0. && offset.len() < 1.05 {
                         let clearance = (1.05 - offset.len()) * 2.8;
@@ -243,9 +361,9 @@ impl Village {
                 person.job = Job::Walk;
                 // Plant and pivot before setting off, shortening the last
                 // steps. Sound and animation advance by actual travel.
-                let ease = (here.dist(target) / 0.54).clamp(0.30, 1.);
-                let speed = r.speed * ease * turn.cos().max(0.);
-                let step = (speed / HZ as f32).min(delta.len());
+                let braking = (3.3 * (here.dist(target) - 0.08)).sqrt();
+                let desired = r.speed.min(braking.max(0.10)) * turn.cos().max(0.);
+                let step = round.stride(desired).min(here.dist(target));
                 let mut walked = advance(map, a, aim * step);
                 if walked == 0. && step > 0. {
                     // A wide turn or another walker can crowd the edge of a
@@ -257,15 +375,18 @@ impl Village {
                         }
                     }
                 }
+                round.speed = walked * HZ as f32;
                 person.phase = (person.phase + walked / r.pace).fract();
                 if a.pos.dist(target) <= 0.08 && mem.work == 0 {
                     let draw = stream(map.seed, v.tick * RESIDENTS as u64 + i as u64);
                     mem.work = (r.work as u32 * (82 + (draw % 37) as u32) / 100) as u16;
                 }
             } else if sleeping {
+                round.speed = 0.;
                 mem.glance = 0;
                 person.job = Job::Rest;
             } else {
+                round.speed = 0.;
                 let turn = face(a, r.face[stop]);
                 if person.job != Job::Tend {
                     person.phase = 0.;
@@ -284,6 +405,82 @@ impl Village {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn five_minutes_of_work_show_returned_greetings_and_different_departures() {
+        let mut village = Village::default();
+        let map = crate::layout(7, crate::Rules::load());
+        let mut v = View::default();
+        let mut visits: [Vec<usize>; RESIDENTS] = Default::default();
+        let mut waves = [0; RESIDENTS];
+        let mut replies = 0;
+        let mut speeds = [0.; RESIDENTS];
+        for _ in 0..300 * HZ {
+            let previous = village.people();
+            v.tick += 1;
+            v.clock += 1;
+            village.step(&map, &v, [false; MAX]);
+            for (i, person) in village.people().iter().enumerate() {
+                let here = person.body.pos;
+                // Measure actual strides, including pivots and bridge turns.
+                // Allow for rounding large world coordinates in f32.
+                let speed = here.dist(previous[i].body.pos) * HZ as f32;
+                let acceleration = (speed - speeds[i]) * HZ as f32;
+                assert!(
+                    (-3.67..2.57).contains(&acceleration),
+                    "worker {i} accelerated at {acceleration} m/s² at tick {}",
+                    v.tick
+                );
+                speeds[i] = speed;
+                if person.job == Job::Greet && previous[i].job != Job::Greet {
+                    waves[i] += 1;
+                    if previous
+                        .iter()
+                        .any(|other| other.job == Job::Greet && other.body.pos.dist(here) < 2.3)
+                    {
+                        replies += 1;
+                    }
+                }
+                if person.job == Job::Tend {
+                    let site = ROUTES[i]
+                        .stops
+                        .iter()
+                        .position(|p| p.dist(here) < 0.09)
+                        .unwrap();
+                    if visits[i].last() != Some(&site) {
+                        visits[i].push(site);
+                    }
+                }
+            }
+        }
+        println!(
+            "Five minutes, seed 7. Work stops {:?}, greetings {waves:?}, replies {replies}",
+            visits.each_ref().map(Vec::len)
+        );
+        assert!(replies > 0 && waves.iter().filter(|n| **n > 0).count() >= 2);
+        for round in visits {
+            assert!(round.len() >= 8);
+            assert!(
+                round.windows(2).any(|trip| {
+                    round
+                        .windows(2)
+                        .any(|other| trip[0] == other[0] && trip[1] != other[1])
+                }),
+                "each stop always led to the same next stop in {round:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn shared_workplaces_and_outstanding_needs_change_the_choice() {
+        let route = &ROUTES[1];
+        let [start, stall, _] = route.stops;
+        let mut round = Round::default();
+        assert_eq!(round.next(route, start, 0, std::iter::empty(), 0), 1);
+        assert_eq!(round.next(route, start, 0, [stall].into_iter(), 0), 2);
+        // A long enough wait outweighs the cost of sharing the site.
+        round.due[1] = (10 * HZ) as i32;
+        assert_eq!(round.next(route, start, 0, [stall].into_iter(), 0), 1);
+    }
     #[test]
     fn a_call_interrupts_work_and_changes_spacing_until_the_worker_returns() {
         let map = crate::layout(7, crate::Rules::load());

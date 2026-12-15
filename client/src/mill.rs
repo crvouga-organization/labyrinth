@@ -483,8 +483,8 @@ pub(super) fn moving() -> Vec<(Paint, Race)> {
     parts
 }
 
-pub(super) fn animate(time: Res<Time>, mut parts: Query<(&Race, &mut Transform)>) {
-    let seconds = time.elapsed_secs();
+pub(super) fn animate(game: Res<super::Game>, mut parts: Query<(&Race, &mut Transform)>) {
+    let seconds = game.view.tick as f32 / wire::HZ as f32;
     let angle = seconds * SPEED;
     for (kind, mut tr) in &mut parts {
         let q = match *kind {
@@ -504,7 +504,14 @@ pub(super) fn animate(time: Res<Time>, mut parts: Query<(&Race, &mut Transform)>
                     )
             }
         };
-        let q = q + PLACEMENT;
+        let mut q = q + PLACEMENT;
+        let gust = wire::gust(wire::p(q.x, q.z), seconds);
+        q.x += gust
+            * if matches!(kind, Race::Splash(_)) {
+                0.064
+            } else {
+                0.012
+            };
         tr.translation = v(q.x, q.y, -q.z);
     }
 }

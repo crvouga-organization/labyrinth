@@ -1,9 +1,11 @@
 #import bevy_pbr::{
     forward_io::{Vertex, VertexOutput},
     mesh_functions,
-    mesh_view_bindings::globals,
+
     view_transformations::position_world_to_clip,
 }
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> world_seconds: f32;
 
 // A painted alpha mask weights individual tips. The same material also draws
 // the stone and characters, whose vertices keep their full, rigid alpha.
@@ -14,8 +16,8 @@ fn vertex(v: Vertex) -> VertexOutput {
     var pos = mesh_functions::mesh_position_local_to_world(model, vec4(v.position, 1.));
     var normal = mesh_functions::mesh_normal_local_to_world(v.normal, v.instance_index);
     if (v.color.a < 1.) {
-        let advect = pos.x * 0.78 - 3.2 * globals.time + 0.38 * pos.z;
-        let gust = sin(advect + 0.9 * sin(pos.z * 0.52 + globals.time * 0.71));
+        let advect = pos.x * 0.78 - 3.2 * world_seconds + 0.38 * pos.z;
+        let gust = sin(advect + 0.9 * sin(pos.z * 0.52 + world_seconds * 0.71));
         let flutter = sin(advect * 2.65 + pos.z * 3.81 + pos.x * 0.63);
         let sway = (1. - v.color.a) * (0.10 + 0.135 * gust + 0.033 * flutter);
         pos.x += sway;

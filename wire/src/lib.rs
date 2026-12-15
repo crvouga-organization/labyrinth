@@ -5,7 +5,7 @@ pub mod terrain;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 pub const COUNTRY: f32 = 288.;
 pub const VILLAGE_Z: f32 = -46. - COUNTRY;
 pub const START: P = p(-4., -69. - COUNTRY);
@@ -43,6 +43,11 @@ pub struct Resident {
     pub body: Actor,
     pub job: Job,
     pub phase: f32,
+}
+/// Advected world-space wind, mirrored in client/assets/wind.wgsl.
+pub fn gust(q: P, t: f32) -> f32 {
+    let phase = q.x * 0.78 - 3.2 * t - 0.38 * q.z;
+    (phase + 0.9 * (-q.z * 0.52 + t * 0.71).sin()).sin()
 }
 pub const HZ: u32 = 30;
 pub const DAY: u32 = HZ * 60 * 16;
