@@ -10,6 +10,12 @@ pub(super) enum Part {
     Horn,
     Harp,
     Celesta,
+    Viol,
+    Choir,
+    Harmonic,
+    Drum,
+    Gong,
+    Wire,
 }
 
 // A steady core and a second, independently tuned spectrum. The latter
@@ -20,7 +26,7 @@ type Table = [[f32; 2]; SIZE];
 
 impl Part {
     fn table(self) -> &'static Table {
-        static BANK: [OnceLock<Table>; 6] = [const { OnceLock::new() }; 6];
+        static BANK: [OnceLock<Table>; 12] = [const { OnceLock::new() }; 12];
         BANK[self as usize].get_or_init(|| {
             let (core, colour): (&[f32], &[f32]) = match self {
                 Flute => (&[1., 0.17, 0.07], &[0., 0.18, 0.10, 0.05, 0.02]),
@@ -38,6 +44,28 @@ impl Part {
                     &[0., 0.30, 0.28, 0.11, 0.02, 0.09, 0.05, 0.02],
                 ),
                 Celesta => (&[1., 0.07, 0.03], &[0.38, 0.12, 0.04]),
+                // The low strings have a dark core. Two slightly out-of-tune
+                // sets of upper partials rub as the bow digs into the string.
+                Viol => (
+                    &[0.62, 0.36, 0.19, 0.07, 0.14, 0.10, 0.03, 0.04],
+                    &[
+                        0.28, 0.24, 0.2, 0.04, 0.16, 0.19, 0.08, 0.02, 0.07, 0.1, 0.06,
+                    ],
+                ),
+                Choir => (
+                    &[0.62, 0.22, 0.05, 0.02],
+                    &[0.28, 0.21, 0.38, 0.23, 0.04, 0.02, 0.01, 0.1, 0.07],
+                ),
+                Harmonic => (&[0.66, 0.06, 0.02], &[0.34, 0.05, 0.12, 0.04, 0.02]),
+                Drum => (&[0.96, 0.27, 0.12], &[0.62, 0.3, 0.06]),
+                Gong => (
+                    &[0.8, 0.13, 0.24, 0., 0.09],
+                    &[0.48, 0.24, 0.31, 0.11, 0.15, 0., 0.07],
+                ),
+                Wire => (
+                    &[0.63, 0.4, 0.01, 0.16, 0.12, 0.07, 0.04],
+                    &[0.48, 0.34, 0.2, 0.18, 0.09, 0.07],
+                ),
             };
             std::array::from_fn(|i| {
                 let x = TAU * i as f32 / SIZE as f32;
@@ -61,6 +89,7 @@ pub(super) struct Note {
     table: &'static Table,
     hz: f32,
     length: f32,
+    release_at: f32,
     age: i32,
     pan: Stereo,
     phase: [u32; 2],
@@ -78,6 +107,7 @@ impl Note {
             table: part.table(),
             hz: 440. * ((key as f32 - 69.) / 12.).exp2() * (1. + 0.0012 * variation),
             length: seconds,
+            release_at: seconds,
             age: -(delay * RATE as f32) as i32,
             pan,
             phase: [0; 2],
@@ -90,7 +120,9 @@ impl Note {
     }
 
     pub fn release(&mut self) {
-        self.length = self.length.min(self.age.max(0) as f32 / RATE as f32);
+        // Keep the original bow and breath curves under the release.
+        // Shortening them at a crossing snaps a half-finished swell shut.
+        self.release_at = self.release_at.min(self.age.max(0) as f32 / RATE as f32);
     }
 
     // Control rate for the hands and breath, audio rate for the two
@@ -108,15 +140,45 @@ impl Note {
             Horn => (0.063, 0.15, 0.9992, 0.018),
             Harp => (0.004, 0.18, 1.0019, 0.014),
             Celesta => (0.003, 0.32, 2.758, 0.),
+            Viol => (0.72, 1.32, 0.992, 0.059),
+            Choir => (0.54, 1.48, 1.004, 0.079),
+            Harmonic => (0.85, 1.8, 0.997, 0.144),
+            Drum => (0.014, 0.55, 1.581, 0.046),
+            Wire => (0.008, 0.78, 2.033, 0.051),
+            Gong => (0.09, 1.25, 1.427, 0.014),
         };
         for group in out.chunks_mut(64) {
             self.age += group.len() as i32;
             let t = self.age as f32 / RATE as f32;
-            let fade = (1. - (t - self.length).max(0.) / tail).max(0.);
+            let fade = (1. - (t - self.release_at).max(0.) / tail).max(0.);
             let env = (t / attack).min(1.) * fade * fade;
             let (level, colour, bend) = match self.part {
                 Harp => ((-3.6 * t).exp(), (-12. * t).exp(), 0.004 * (-45. * t).exp()),
                 Celesta => ((-2.2 * t).exp(), (-5. * t).exp(), 0.),
+                Drum => ((-3.4 * t).exp(), (-7. * t).exp(), 0.64 * (-26. * t).exp()),
+                Gong => (
+                    (-0.84 * t).exp(),
+                    (-1.2 * t).exp(),
+                    -0.048 * (-7. * t).exp(),
+                ),
+                Wire => (
+                    (-1.75 * t).exp(),
+                    (-3.4 * t).exp(),
+                    0.016 * (-23. * t).exp() - 0.014 * t.min(1.),
+                ),
+                Viol | Choir | Harmonic => {
+                    let arc = (0.5 * TAU * (t / self.length.max(0.1)).min(1.)).sin();
+                    let drift = (t * (3.3 + self.variation) + self.variation).sin();
+                    let vibrato = (t * 27. + 2.4 * drift + self.variation).sin();
+                    let breath = 0.43 + 0.44 * arc + 0.10 * drift + 0.03 * vibrato;
+                    let bend = 0.0028 * drift + 0.0018 * vibrato - 0.026 * (-6. * t).exp();
+                    let colour = match self.part {
+                        Viol => breath * (0.87 + 0.21 * (t * 34. + 2. * drift).sin()),
+                        Choir => breath * breath * (0.86 + 0.24 * drift),
+                        _ => breath * (0.8 + 0.17 * vibrato),
+                    };
+                    (breath, colour, bend)
+                }
                 _ => {
                     let shimmer = (t * (32. + self.variation * 3.) + self.variation).sin();
                     let swell = (t / self.length.max(0.1)).min(1.);
@@ -161,6 +223,7 @@ pub(super) struct Room {
     taps: Vec<[f32; 4]>,
     head: usize,
     low: [f32; 4],
+    depth: f32,
 }
 
 impl Default for Room {
@@ -169,12 +232,18 @@ impl Default for Room {
             taps: vec![[0.; 4]; 4096],
             head: 0,
             low: [0.; 4],
+            depth: 0.,
         }
     }
 }
 
 impl Room {
-    pub fn reflect(&mut self, sound: &mut Stereo) {
+    pub fn reflect(&mut self, sound: &mut Stereo, shadow: f32) {
+        // The overhang reaches out into the field. Lengthen the decay
+        // without moving the taps (and bending the notes already in flight).
+        self.depth += 0.0001 * (shadow - self.depth);
+        let feedback = 0.35 + 0.095 * self.depth;
+        let wet = 0.17 + 0.086 * self.depth;
         let lengths = [1753, 2141, 2671, 3109];
         for (i, delay) in lengths.into_iter().enumerate() {
             let v = self.taps[(self.head + 4096 - delay) & 4095][i];
@@ -182,13 +251,13 @@ impl Room {
         }
         let [a, b, c, d] = self.low;
         self.taps[self.head] = [
-            sound.0 + 0.35 * (a + b + c + d),
-            sound.1 + 0.35 * (a - b + c - d),
-            sound.1 + 0.35 * (a + b - c - d),
-            sound.0 + 0.35 * (a - b - c + d),
+            sound.0 + feedback * (a + b + c + d),
+            sound.1 + feedback * (a - b + c - d),
+            sound.1 + feedback * (a + b - c - d),
+            sound.0 + feedback * (a - b - c + d),
         ];
         self.head = (self.head + 1) & 4095;
-        sound.0 += 0.17 * (a - c);
-        sound.1 += 0.17 * (b - d);
+        sound.0 += wet * (a - c);
+        sound.1 += wet * (b - d);
     }
 }
