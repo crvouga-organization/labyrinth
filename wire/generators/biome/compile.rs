@@ -84,7 +84,7 @@ pub fn bake() -> Vec<u8> {
             .map(|m| m.celsius)
             .fold(f32::INFINITY, f32::min);
         println!(
-            "{seed} {:?} {:?} {:.4} {:.4} {:.4} lat={:.2} mean_c={:.2} cold_c={coldest:.2} \
+            "{seed} {:?} {:?} {:.4} {:.4} {:.4} mean_c={:.2} cold_c={coldest:.2} \
              rain_mm={:.1} dry_mm={:.1} humidity={:.4} light_h={:.2} cloud={:.4} \
              potential={:.4} jungle={} group={} islets={} satellite={:.4} cliffs={:.4} \
              plains={:.4} relief_m={:.2} river={:.4}",
@@ -93,7 +93,6 @@ pub fn bake() -> Vec<u8> {
             survey.shares[0],
             survey.shares[1],
             survey.shares[2],
-            c.latitude_deg,
             c.mean_c,
             c.rain_mm,
             c.dry_month_mm,
