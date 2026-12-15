@@ -1,0 +1,87 @@
+name: Offline content
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Independent content release name
+        required: true
+        type: string
+      rebuild:
+        description: Rebuild even when cached, checking byte identity
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: world-${{ github.ref }}-${{ inputs.version || 'audit' }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      domains: ${{ steps.discover.outputs.domains }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: discover
+        run: echo "domains=$(python3 tools/content.py list)" >> "$GITHUB_OUTPUT"
+
+  bake:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        domain: ${{ fromJSON(needs.discover.outputs.domains) }}
+    env:
+      DOMAIN: ${{ matrix.domain }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: generator-${{ matrix.domain }}
+      - id: fingerprint
+        run: echo "key=$(python3 tools/content.py key "$DOMAIN")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .local/content-cache
+          key: offline-v1-${{ matrix.domain }}-${{ steps.fingerprint.outputs.key }}
+      - name: Bake and verify
+        env:
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          flags=()
+          if [[ "$REBUILD" == true ]]; then flags+=(--rebuild); fi
+          python3 tools/content.py bake "$DOMAIN" --out .local/stage "${flags[@]}"
+          python3 tools/content.py check "$DOMAIN" --out .local/stage
+          cmp ".local/stage/$DOMAIN.pack" "content/current/$DOMAIN.pack"
+      - if: matrix.domain == 'houses'
+        run: cargo test --locked -p houses && cargo run --locked -p houses
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pack-${{ matrix.domain }}
+          path: .local/stage/*
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: bake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pack-*
+          path: .local/assembled
+          merge-multiple: true
+      - env:
+          RELEASE: ${{ inputs.version }}
+        run: python3 tools/content.py release --version "$RELEASE" --out .local/assembled
+      - uses: actions/upload-artifact@v4
+        with:
+          name: world-release
+          path: .local/releases/*
+          if-no-files-found: error
+          retention-days: 14

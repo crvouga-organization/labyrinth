@@ -1,0 +1,46 @@
+# Secure room joins
+
+Build the native client with the optional remote transport. From the checkout
+root, substitute an authorized room URL for the example below.
+
+```sh
+cargo run --locked -p client --features remote -- wss://HOST/rooms/brook/join
+```
+
+Use a DNS name and a room name of 1–32 lowercase letters, digits, underscores
+or hyphens. An explicit TLS port is optional. No redirects, URL credentials,
+query strings or raw remote ticket arguments are accepted. Ordinary local
+play continues to use a loopback address and the launcher's own ticket file.
+The dedicated server and default development client build without TLS.
+
+The first join saves a private binary ticket under `.local/remote/` in this
+worktree. The filename hashes the host, effective port, room and profile.
+Run the same command from this checkout to rejoin. Do not copy, publish or
+attach tickets to reviews. A corrupted or rejected ticket stops the join.
+After a room reset, archive the matching ticket privately before deliberately
+claiming a new seat. An interrupted first join can leave a `.pending` file.
+Check that the first process is gone before moving that file aside.
+
+## Headless probe
+
+Use a disposable room with a free seat. The probe claims a separate player,
+sends 30 idle inputs, closes the socket and reconnects to the same seat for
+30 more inputs. It advances the world. It reports handshake and exchange
+times, ticks and payload bytes. Exchange time includes the server's tick wait.
+
+```sh
+cargo run --locked -p net --features remote --example remote -- wss://HOST/rooms/brook/join
+```
+
+## Local verification
+
+Run the last test with OpenSSL available. It generates a temporary localhost
+certificate, starts the Rust server, verifies rejection of an untrusted issuer
+and a mismatched hostname, then uses a test-only trust store to exercise WSS
+join, binary input, close and reconnect. No hosted account is needed.
+
+```sh
+cargo test --locked -p net --features remote -j2
+cargo build --locked -p server -j2
+LABYRINTH_SERVER="$PWD/target/debug/server" cargo test --locked -p net --features remote -j2 secure_join_and_reconnect -- --ignored
+```

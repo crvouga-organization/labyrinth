@@ -1,0 +1,9 @@
+{
+  "name": "houses",
+  "version": 1,
+  "format": "MILLh001",
+  "limit": 2000000,
+  "package": "houses",
+  "example": "fronts",
+  "inputs": ["client/generators/houses/*.rs", "client/generators/houses/Cargo.toml", "wire/src/*.rs", "wire/Cargo.toml"]
+}

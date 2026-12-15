@@ -1,15 +1,17 @@
 //! One expedition, one clock. Socket readers may submit at most one pending command.
+mod store;
 use net::Socket;
 use serde::{Deserialize, Serialize};
 use sim::Expedition;
 use std::{
     fs,
     net::{TcpListener, TcpStream},
-    path::{Path, PathBuf},
+    path::Path,
     sync::mpsc::{self, SyncSender},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use store::Storage;
 use wire::*;
 #[derive(Serialize, Deserialize, Default, Clone, Copy)]
 struct Account {
@@ -19,10 +21,9 @@ struct Account {
 pub struct Room {
     game: Expedition,
     accounts: [Account; MAX],
-    save: Option<PathBuf>,
+    storage: Storage,
+    claims: Vec<store::Claim>,
     generation: u64,
-    // Keep the OS lease for the lifetime of the authority, across atomic renames.
-    _lease: Option<fs::File>,
     tuning: Option<mpsc::Receiver<sim::Rules>>,
 }
 fn now() -> u64 {
@@ -34,14 +35,7 @@ fn now() -> u64 {
 impl Room {
     /// Local verification only. Never changes a persisted clock.
     pub fn capture(seed: u64, clock: u32) -> Self {
-        Self {
-            game: Expedition::fixture_at_clock(seed, clock),
-            accounts: Default::default(),
-            save: None,
-            generation: 0,
-            _lease: None,
-            tuning: None,
-        }
+        Self::fixture(Expedition::fixture_at_clock(seed, clock))
     }
     pub fn preview(seed: u64, rules: sim::Rules) -> Self {
         Self::fixture(Expedition::configured(seed, rules))
@@ -50,81 +44,14 @@ impl Room {
         Self {
             game,
             accounts: Default::default(),
-            save: None,
+            storage: Storage::Memory,
+            claims: vec![],
             generation: 0,
-            _lease: None,
             tuning: None,
         }
     }
     pub fn development(&mut self, updates: mpsc::Receiver<sim::Rules>) {
         self.tuning = Some(updates);
-    }
-    pub fn open(seed: u64, save: Option<PathBuf>) -> Result<Self> {
-        let lease = if let Some(path) = &save {
-            if let Some(dir) = path.parent() {
-                fs::create_dir_all(dir)?;
-            }
-            let lock = fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(false)
-                .open(path.with_extension("lease"))?;
-            lock.try_lock().map_err(|e| {
-                format!(
-                    "cannot acquire {} (close any other copy of this room): {e}",
-                    path.display()
-                )
-            })?;
-            Some(lock)
-        } else {
-            None
-        };
-        if let Some(f) = &save
-            && f.exists()
-        {
-            let (generation, accounts, bytes): (u64, [Account; MAX], Vec<u8>) =
-                bincode::deserialize(&fs::read(f)?)?;
-            let mut room = Self {
-                game: Expedition::restore(&bytes)?,
-                accounts,
-                save,
-                generation,
-                _lease: lease,
-                tuning: None,
-            };
-            for i in 0..MAX {
-                if room.game.view().players[i].online {
-                    room.leave(i)
-                }
-            }
-            return Ok(room);
-        }
-        Ok(Self {
-            game: Expedition::new(seed),
-            accounts: Default::default(),
-            save,
-            generation: 0,
-            _lease: lease,
-            tuning: None,
-        })
-    }
-    fn save(&mut self) -> Result<()> {
-        if let Some(file) = &self.save {
-            if let Some(dir) = file.parent() {
-                fs::create_dir_all(dir)?
-            }
-            self.generation += 1;
-            let tmp = file.with_extension("tmp");
-            let mut pending = fs::File::create(&tmp)?;
-            bincode::serialize_into(
-                &mut pending,
-                &(self.generation, self.accounts, self.game.checkpoint()),
-            )?;
-            pending.sync_all()?;
-            drop(pending);
-            fs::rename(tmp, file)?;
-        }
-        Ok(())
     }
     fn join(&mut self, h: Hello) -> Reply {
         if h.version != VERSION {
@@ -217,10 +144,16 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
                     let reply = room.join(h);
                     if let Reply::Welcome { slot, ref view, .. } = reply {
                         delivered_run[slot as usize] = Some(view.run);
+                        // A hosted ticket must be recoverable before it is issued.
+                        if matches!(room.storage, Storage::Private(_)) {
+                            room.save()?;
+                        } else {
+                            dirty = true;
+                        }
                     }
-                    dirty = true;
                     if let Err(mpsc::SendError(Reply::Welcome { slot, .. })) = out.send(reply) {
-                        room.leave(slot as usize)
+                        room.leave(slot as usize);
+                        dirty = true;
                     }
                 }
                 Event::Leave(i) => {
@@ -252,18 +185,8 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
                 );
             }
         }
-        let run = room.game.view().run;
-        let prev = room.game.view().won;
         let active = room.game.view().players.iter().any(|pl| pl.online);
-        room.game.step(inputs);
-        let changed = room.game.view().run != run;
-        if dirty
-            || changed
-            || prev != room.game.view().won
-            || (active && room.game.view().tick.is_multiple_of(150))
-        {
-            room.save()?
-        }
+        room.advance(inputs, dirty)?;
         for (i, out) in replies {
             let run = room.game.view().run;
             let _ = out.send(Update {

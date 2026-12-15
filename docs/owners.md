@@ -8,6 +8,7 @@
 | physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |
 | wire/src/country.rs and region.rs | world owner, metre grid, ground interpolation and trunk survey |
 | client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
+| tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
 | domain/src/flock.rs | wildlife owner, saved motives, local steering and bird observations |
 | sim | integrator, fixed schedule and checkpoint. Interactions and inhabitants submit commands here |
 | scenario | test owner, reads replicated views and emits only legal inputs |
@@ -28,7 +29,10 @@ animation, sound design, music and overall fidelity. Keep all work original.
 Name the biggest break in immersion and keep the user’s approval pending.
 Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
 with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
-Choose STAGE and cite TECHNIQUE. Describe the local CAUSE and how one changed condition changes the result. Do not change NON_GOALS. Run CHECK. Commit only these paths when CRITERIA pass.
+Derive as much as possible. Name the shared fact, its units, owner and consumers.
+Bake it offline unless a live interaction requires updating it. Cite TECHNIQUE.
+Demonstrate how one changed CAUSE changes the result. Do not change NON_GOALS.
+Run CHECK. Commit only these paths when CRITERIA pass.
 Report the commit, checks, integration order and any limitations.
 
 ## Creative ownership

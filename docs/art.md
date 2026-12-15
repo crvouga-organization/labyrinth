@@ -63,6 +63,14 @@ bare wall tops need a stronger silhouette. Judge the route in reverse too.
 
 ## Give the place a history
 
+**Derive as much as possible.** A hillside gives a spring its catchment,
+the spring gives the mill its site, and years of deliveries give a lane
+its shape. Carry that history through different disciplines. Someone
+stepping onto the damp verge should shift their weight and sound different.
+Ground a reaction in what they heard, saw or felt. Test it by changing one
+condition while leaving the rest of the world alone. A plausible cause can
+be a simple approximation. Keep only complexity the player can appreciate.
+
 One district has to hold up for five minutes with the player standing still.
 Give water a source and an outlet, a path a destination, each building a use,
 every room circulation and each person a reason to cross the square. Set wear
@@ -77,14 +85,17 @@ Use these rules when choosing where computation belongs.
   lighting, material response, anatomy, gait, acoustics and plausible variation.
   Generate candidates in batches. Explore a range, an ordinary case and the
   worst failure. Keep the better fixed hero asset whenever variation hurts.
-- **Build.** Bake static structure, erosion, branching, interiors, wear, rigs,
-  textures, ambient occlusion, musical performances and recordings when useful.
+- **Offline compilation.** Default to baking static structure, erosion,
+  branching, interiors, wear, historical movement, rigs, textures, ambient
+  occlusion, musical performances and recordings. Use the [content
+  pipeline](content.md) outside normal builds and PR checks.
   Cache by source, tool version, parameters and seed. Require local execution,
   budgets, fixtures, a gallery or listening comparison and deterministic
   regeneration. Keep heavy authoring off the ordinary headless build.
-- **Creation.** Fit designed landforms, watercourses, paths, houses, plants
-  and a connected puzzle route together. Preserve the world revision in saves.
-  Validate clearance, contact and recovery after fitting. Test a detour to a
+- **Creation.** Select an already fitted and certified world. Fit landforms,
+  watercourses, paths, houses, plants and a connected puzzle route offline.
+  Preserve the world revision in saves. Validate clearance, contact and
+  recovery after fitting. Test a detour to a
   distant landmark, both flanks and the return. All visible land is a place
   the player should be able to reach. Give obstacles credible ways around.
 - **Play.** Simulate decisions, perception, relationships, wildlife, changing

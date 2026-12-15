@@ -1,0 +1,45 @@
+name: Deploy Labyrinth
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labyrinth-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: labyrinth-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: python3 tools/content.py check
+      - run: cargo build --locked --release -p server --target-dir platform/cloudflare/target
+      - name: Exercise the real authority and image before accessing deployment credentials
+        working-directory: platform/cloudflare
+        run: |
+          npm ci
+          npm run check
+          LABYRINTH_SERVER="$PWD/target/release/server" npm test
+          npm run smoke
+      - name: Migrate trophies and publish the room
+        working-directory: platform/cloudflare
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+          LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node configure.mjs
+          node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
+          node_modules/.bin/wrangler deploy --config wrangler.generated.json --no-autoconfig
