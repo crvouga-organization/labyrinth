@@ -59,27 +59,22 @@ return after container shutdown when deploying.
 
 ## Authorized deployment
 
-Use an existing D1 database. Supply its UUID in `LABYRINTH_D1_ID` and one
-name matching `[a-z0-9_-]{1,32}` in `LABYRINTH_ROOM`. Optional
-`LABYRINTH_WORKER_NAME` and `LABYRINTH_D1_NAME` default to
-`labyrinth` and `labyrinth-trophies`. Keep the same environment
-through the release. Generated configuration is ignored, enables the
-Worker's public workers.dev endpoint and disables preview URLs.
+Use the [infrastructure bootstrap](../../docs/deployment.md#infrastructure-as-code)
+for D1 identity, Vault initialization and GitHub environments. The checked-in
+Wrangler template owns the Worker, static client, room namespace, Container,
+D1 binding and preview settings. Build the client first. From this directory:
 
 ```sh
 python3 ../../tools/web.py
 npm run dry-run
 ```
 
-This generates `wrangler.generated.json`, runs Docker smoke and bundles
-with Wrangler locally. Run `npm run config` to generate configuration alone.
-Only a release owner with publication approval should run the remote steps.
-
-```sh
-LABYRINTH_CUSTOM_DOMAIN=labyrinth.chrisvouga.dev node domain.mjs
-./node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
-npm run deploy
-```
+The dry run uses fixture values. The deploy workflow runs `npm run deploy`
+with four production environment secrets. It verifies the database and hostname,
+applies the SQL migrations, and publishes the assets and encrypted room binding
+with the Worker. The room travels through a private temporary file. A missing
+hostname is attached after publication with every override disabled. Conflicts
+stop the job. DNS and TLS are managed by the custom domain attachment.
 
 The public page and the private room share the `labyrinth` Worker. Check the
 existing [domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)

@@ -1,9 +1,9 @@
 # Deploying Labyrinth
 
 Open a feature PR into `main`. Its one check verifies the committed world
-and artwork, runs the Python tests and checks Rust formatting. Merge to
-deploy. The [public page](https://labyrinth.chrisvouga.dev/) explains how
-to start the native game. Multiplayer invitations stay private.
+and artwork, runs the Python tests and checks Rust formatting. A merge
+publishes the [browser client](https://labyrinth.chrisvouga.dev/) and
+authority together. Multiplayer invitations stay private.
 
 The room runs a native Rust authority inside Cloudflare Containers. The
 [adapter](../platform/cloudflare/README.md) describes its one-room limit,
@@ -13,55 +13,47 @@ A room name is a discovery barrier. Anyone with the link can occupy a seat.
 Use the bounded pilot for invited play only. Do not publish room names,
 return tickets, private links or traffic dumps.
 
-## Credentials and rotation
+## Infrastructure as code
 
-[Vault](https://vault.chrisvouga.dev) is the operator's source of credentials.
-Use an authorized individual login or a short-lived, scoped Vault token.
-The KV v2 mount is `secret`. Operators seed GitHub Actions environment
-secrets from Vault. The deployment needs no Vault session. Never put a
-credential in a prompt, command argument, workflow input, repository file,
-log or build artifact. Disable shell tracing. Never grant fork builds access.
+Use the checked-in definitions for production. Do not create resources in a
+dashboard or copy secrets by hand. Use a trusted checkout with a GitHub
+admin session and an authorized operator session at [Vault](https://vault.chrisvouga.dev).
+The existing Cloudflare account and parent zone, Vault service and GitHub
+organization are shared foundations outside the game's ownership.
+
+```bash
+python3 tools/infra.py plan
+python3 tools/infra.py apply
+python3 tools/infra.py plan
+```
+
+The [bootstrap](../tools/infra.py) verifies the existing D1 UUID and name.
+On a fresh account with no project identity, matching database or host, it
+creates the [trophies database](https://developers.cloudflare.com/api/d1/methods/create/),
+generates the private room and records both in [KV v2](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2)
+with create-only semantics. A missing record alongside existing infrastructure
+requires recovery from Vault history. Never invent a replacement room.
+
+[GitHub reconciliation](../tools/github_env.py) creates missing environments,
+applies the [main branch rule](https://docs.github.com/en/rest/deployments/branch-policies),
+and checks both scopes before piping missing values to GitHub. Unexpected
+policies stop the run. An unchanged apply performs reads only.
+[GitHub](https://docs.github.com/en/rest/actions/secrets) returns secret
+metadata only. Use `python3 tools/infra.py apply --sync` after Vault rotation.
+Use `--recovery-stdin` with a private pipe for first setup of the isolated
+recovery credential. Only pass it when setting or rotating that credential.
+No workflow reads it or logs into Vault.
 
 | GitHub environment | Values | Source |
 |---|---|---|
-| labyrinth-production | CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN | Operator's Cloudflare record in Vault |
-| labyrinth-production | LABYRINTH_D1_ID, LABYRINTH_ROOM | Vault path secret/projects/labyrinth |
-| labyrinth-vault | VAULT_PASSWORD | Operator-supplied recovery credential, isolated from deployment |
+| labyrinth-production | CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN | Vault secret/personal/prd |
+| labyrinth-production | LABYRINTH_D1_ID, LABYRINTH_ROOM | Vault secret/projects/labyrinth |
+| labyrinth-vault | VAULT_PASSWORD | Operator's recovery input |
 
-Both environments allow deployments from the `main` branch only. Preserve this
-restriction during rotation. No repository workflow consumes the recovery
-password. Keep the operator password out of routine automation. Prefer a
-dedicated Cloudflare token scoped to the Worker, Containers and D1 when
-rotating. Verify GitHub environment policies before writing. In a private
-operator shell with the appropriate Vault session and GitHub access, the pattern
-for a single value is
-
-```bash
-set -euo pipefail
-set +x
-export VAULT_ADDR=https://vault.chrisvouga.dev
-value="$(vault kv get -field=LABYRINTH_D1_ID secret/projects/labyrinth)"
-test -n "$value"
-printf '%s' "$value" | gh secret set LABYRINTH_D1_ID --env labyrinth-production
-unset value
-```
-
-Confirm the secret name and update time only. Protect the generated Wrangler
-config, temporary Docker registry credentials and local invitation. For a
-new trusted checkout on Linux, populate the invitation in a private shell.
-
-```bash
-set -euo pipefail
-set +x
-umask 077
-export VAULT_ADDR=https://vault.chrisvouga.dev
-room="$(vault kv get -field=LABYRINTH_ROOM secret/projects/labyrinth)"
-test -n "$room"
-mkdir -p .local
-printf 'wss://labyrinth.chrisvouga.dev/rooms/%s/join\n' "$room" > .local/hosted-room
-unset room
-python3 tools/play.py online
-```
+Keep credentials out of arguments, workflow inputs, logs, public assets
+and artifacts. Do not grant deployments or secrets to fork or feature builds.
+For the local native launcher use the existing private invitation in
+`.local/hosted-room` or `LABYRINTH_JOIN` as described in the [network guide](../net/README.md).
 
 Use the custom hostname for all invitations. A Worker rename changes its
 workers.dev address. The client stores separate tickets per host, so changing
