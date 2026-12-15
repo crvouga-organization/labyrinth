@@ -50,6 +50,20 @@ pub(super) struct Batch {
     previous: Vec<(u64, Vec<P>, Vec<u8>)>,
 }
 
+// Compare the mass of neighbourhoods even when the same row was shifted
+// or divided into smaller houses. Omit only the fixed mill. Equal bins
+// measure about eight metres across, enough for two small frontages.
+fn density(centers: &[P]) -> [usize; 42] {
+    let mut cells = [0; 42];
+    for center in &centers[1..] {
+        let col = (7. * (center.x + BANK) / (2. * BANK)) as usize;
+        let row = (6. * (center.z - region::MILL_START) / (region::MILL_END - region::MILL_START))
+            as usize;
+        cells[row * 7 + col] += 1;
+    }
+    cells
+}
+
 impl Batch {
     pub fn check(&mut self, land: &Land, seed: u64, plan: &Plan) {
         border(land, seed);
@@ -73,6 +87,13 @@ impl Batch {
             land.west,
         ] {
             reachable(at);
+        }
+        // Flood both shoulders of the loaded route after the last claim.
+        for row in node(LANDING) / WIDTH..ROWS {
+            let z = point(row * WIDTH).z;
+            for side in [-PAD, 0., PAD] {
+                reachable(p(lane(z + COUNTRY) + side, z));
+            }
         }
         let mut frontage = [0; 4];
         let mut back = 0;
@@ -102,6 +123,7 @@ impl Batch {
             assert!(lots.iter().all(|l| !l.block.contains(lot.door, PAD)));
             for k in patch(lot.door, lot.yard().half) {
                 assert!(land.open[k] && !lots.iter().any(|l| l.block.contains(point(k), 0.)));
+                assert!(land.slope[k] <= 0.32, "page {seed}, steep yard {i}");
                 dry = dry.min(land.height[k] - harbor::SEA);
             }
             let wall = b.top - land.level(b.center);
@@ -154,7 +176,35 @@ impl Batch {
         );
     }
 
+    pub fn compare_density(&self) {
+        let mut pairs = vec![];
+        for (i, (seed, current, _)) in self.previous.iter().enumerate() {
+            let cells = density(current);
+            for (other, previous, _) in &self.previous[..i] {
+                let shared: usize = cells
+                    .into_iter()
+                    .zip(density(previous))
+                    .map(|(a, b)| a.min(b))
+                    .sum();
+                let union = current.len() + previous.len() - 2 - shared;
+                pairs.push((shared as f32 / union as f32, other, seed));
+            }
+        }
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (peak, a, b) = pairs.last().unwrap();
+        let median = (pairs[(pairs.len() - 1) / 2].0 + pairs[pairs.len() / 2].0) * 0.5;
+        println!(
+            "{} pairs, neighbourhood overlap median {median:.3}, highest {peak:.3} on {a}/{b}",
+            pairs.len()
+        );
+        assert!(
+            median < 0.59,
+            "repeated settlement pattern across the batch"
+        );
+    }
+
     pub fn finish(self) {
+        self.compare_density();
         let mut counts: Vec<_> = self
             .previous
             .iter()
@@ -163,11 +213,16 @@ impl Batch {
         assert_eq!(counts.len(), valley::PAGES);
         counts.sort_unstable();
         let min = counts[0];
-        let median = counts[counts.len() / 2];
+        let median = (counts[counts.len() / 2] + counts[(counts.len() - 1) / 2]) as f32 * 0.5;
         let max = counts[counts.len() - 1];
+        let doors = counts.iter().sum::<usize>();
+        assert!(
+            doors >= 835,
+            "fewer accessible doors than the original survey"
+        );
         assert!(max - min >= 3);
         println!(
-            "{} distinct towns, {min}–{max} buildings, median {median}",
+            "{} distinct towns, {min}–{max} buildings, median {median}, {doors} reachable doors",
             counts.len()
         );
     }

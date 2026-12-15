@@ -66,13 +66,64 @@ fn a_closed_frontage_redirects_a_walk_without_moving_either_end() {
 }
 
 #[test]
+fn the_price_survey_and_walk_take_the_same_detour() {
+    let land = Land::survey();
+    let mut streets = Streets::new(&land);
+    let inland = node(exit());
+    let before = streets.effort(&land, LANDING);
+    let direct = streets.walk(&land, LANDING, exit(), None).unwrap();
+    streets.occupy(rect(BRIDGE, p(1.5, 0.5)));
+    let blocked = streets.effort(&land, LANDING);
+    // On unbuilt land a longer route around the west bank remains.
+    let detour = streets.walk(&land, LANDING, exit(), None).unwrap();
+    assert!(blocked[inland].is_finite() && blocked[inland] > before[inland]);
+    assert!(detour.len() > direct.len());
+    assert!(blocked[node(BRIDGE)].is_infinite());
+    assert_eq!(blocked[node(START)], before[node(START)]);
+    assert!(!detour.contains(&node(BRIDGE)));
+}
+
+#[test]
+fn changing_the_landing_trade_changes_addresses_and_work_trips() {
+    let land = Land::survey();
+    // Hold the fleet size, survey, claim pool and all random streams fixed.
+    let quay = settle::with_fleet(&land, 7, 6, 1);
+    let beach = settle::with_fleet(&land, 7, 6, 5);
+    let mut batch = verify::Batch::default();
+    batch.check(&land, 7, &quay);
+    batch.check(&land, 7, &beach);
+    assert_eq!(
+        quay.lots[terrain::MILL].door,
+        beach.lots[terrain::MILL].door
+    );
+    assert!(quay.wear[node(LANDING)] > beach.wear[node(LANDING)]);
+    assert!(beach.wear[node(land.beach)] > quay.wear[node(land.beach)]);
+    let mut original = vec![];
+    quay.write(7, &mut original);
+    let mut replay = vec![];
+    settle::with_fleet(&land, 7, 6, 1).write(7, &mut replay);
+    assert_eq!(blake3::hash(&original), blake3::hash(&replay));
+}
+
+#[test]
 #[ignore = "extended survey of histories outside the release pages"]
 fn fresh_histories() {
     let land = Land::survey();
     let mut batch = verify::Batch::default();
-    for history in 0..128 {
-        let seed = stream(0x7368_6f61_6c73, history);
+    // Reserved before changing growth, in addition to the original sweep.
+    let new = [
+        3_713_780_960,
+        3_169_386_620,
+        358_106_219,
+        2_219_242_856,
+        938_193_357,
+        3_763_417_167,
+        1_912_498_555,
+        2_497_350_516,
+    ];
+    for seed in (0..128).map(|i| stream(0x7368_6f61_6c73, i)).chain(new) {
         let plan = settle::grow(&land, seed);
         batch.check(&land, seed, &plan);
     }
+    batch.compare_density();
 }

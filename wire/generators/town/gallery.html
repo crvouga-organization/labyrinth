@@ -10,10 +10,16 @@
   figure { margin: 0 }
   button, input { color: inherit; background: #244556; padding: 6px; border: 0 }
   p { max-width: 70ch; line-height: 1.5 }
+  #density { max-width: 565px; image-rendering: pixelated }
 </style>
 <h1>Fishing town surveys</h1>
 <p>Choose a verified town.pack. North is up. The pale tracks show historical traffic and the short strokes point to door approaches. Gold marks the inn and copper marks the mill. This is the offline survey, without live inhabitants or exterior terrain.</p>
 <p><input id="bank" type="file" accept=".pack"></p>
+<figure id="summary" hidden>
+  <canvas id="density" width="113" height="101"></canvas>
+  <figcaption>Building occupation across all pages, excluding the fixed mill. Dark ground is empty and orange is occupied most often.</figcaption>
+  <p id="comparison"></p>
+</figure>
 <main id="pages"></main>
 <script>
 const bank = document.getElementById('bank'), pages = document.getElementById('pages')
@@ -21,6 +27,8 @@ bank.onchange = async () => {
   if (!bank.files.length) return
   const buffer = await bank.files[0].arrayBuffer(), data = new DataView(buffer)
   const w = 113, h = 101, cells = w*h, page = 9 + 34*28 + cells
+  const summary = document.getElementById('summary')
+  summary.hidden = true
   pages.replaceChildren()
   if (buffer.byteLength !== 40+4*cells+32*page ||
       new TextDecoder().decode(buffer.slice(0,8)) !== 'MILLt001') {
@@ -28,9 +36,16 @@ bank.onchange = async () => {
     return
   }
   const level = i => data.getFloat32(8+4*i,true)
+  const density = new Uint8Array(cells), previous = [], pairs = []
+  // Each page has disjoint rectangles, so pairwise intersection areas add.
+  const span = (a,b) => Math.max(0, Math.min(a[1],b[1]) - Math.max(a[0],b[0]))
+  let doors = 0
   const m = 15
   for (let seed=0; seed<32; seed++) {
     const row = 8+4*cells+seed*page, n = data.getUint8(row+8)
+    const blocks = []
+    let area = 0
+    doors += n
     const figure = document.createElement('figure')
     const canvas = document.createElement('canvas')
     canvas.width = 56*m
@@ -48,6 +63,12 @@ bank.onchange = async () => {
     }
     for (let i=0; i<n; i++) {
       const [x,z,a,b,top,u,v] = Array.from({length:7},(_,k)=>data.getFloat32(row+9+i*28+4*k,true))
+      if (i > 0) {
+        blocks.push([[x-a,x+a],[z-b,z+b]])
+        area += 4*a*b
+        for (let j=Math.ceil(2*(z-b+366)); j<=2*(z+b+366); j++)
+          for (let k=Math.ceil(2*(x-a+28)); k<=2*(x+a+28); k++) density[j*w+k]++
+      }
       c.fillStyle = '#263e40'
       c.fillRect(x-a+.17,z-b-.26,2*a,2*b)
       c.fillStyle = i===0 ? '#398c80' : i===1 ? '#f4ac50' : '#985740'
@@ -69,7 +90,26 @@ bank.onchange = async () => {
     label.textContent = 'Survey '+seed+' · '+n+' buildings · 56 × 50 m'
     figure.append(canvas,label)
     pages.append(figure)
+    for (const old of previous) {
+      let shared = 0
+      for (const [x,z] of blocks) for (const [u,v] of old.blocks) shared += span(x,u)*span(z,v)
+      pairs.push({a:old.seed,b:seed,ratio:shared/(area+old.area-shared)})
+    }
+    previous.push({seed,blocks,area})
   }
+  const heat = document.getElementById('density').getContext('2d')
+  density.forEach((n,i) => {
+    const f = n/32
+    heat.fillStyle = `rgb(${24+231*f},${48+105*f},${60-20*f})`
+    heat.fillRect(i%w,h-1-Math.floor(i/w),1,1)
+  })
+  pairs.sort((a,b) => a.ratio-b.ratio)
+  const worst = pairs.at(-1), mid = pairs.length/2
+  const percent = n => (n*100).toFixed(1)+'%'
+  document.getElementById('comparison').textContent =
+    `${doors} doors. Across ${pairs.length} pairs the median footprint intersection over union is ${percent((pairs[mid-1].ratio+pairs[mid].ratio)/2)}. `+
+    `Surveys ${worst.a} and ${worst.b} overlap most at ${percent(worst.ratio)}.`
+  summary.hidden = false
 }
 </script>
 </html>
