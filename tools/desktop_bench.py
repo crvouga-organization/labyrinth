@@ -63,6 +63,9 @@ def evidence(output):
     end = re.search(r"^frames=\d+ .*?tick=(\d+) won=(true|false)", output, re.M)
     first = re.search(r"^lab_first_render after_join_ms=([\d.]+)", output, re.M)
     quality = re.search(r"^lab_quality (.*)$", output, re.M)
+    slow = (dict(tick=int(tick), x=float(x), z=float(z), ms=float(ms))
+            for tick, x, z, ms in re.findall(
+                r"^slow tick=(\d+) x=(-?[\d.]+) z=(-?[\d.]+) ms=([\d.]+)", output, re.M))
     crossings = []
     for line in output.splitlines():
         if line.startswith("stream tick="):
@@ -77,6 +80,7 @@ def evidence(output):
         "last_tick": int(end[1]) if end else None,
         "won": end[2] == "true" if end else None,
         "first_render_after_join_ms": float(first[1]) if first else None,
+        "worst_hitch": max(slow, key=lambda sample: sample["ms"], default=None),
         "crossings": crossings,
         "shader_error": bool(re.search(r"(?im)^.*(?:ERROR.*shader|shader.*ERROR|wgpu validation error)", output)),
     }
@@ -163,6 +167,14 @@ def benchmark(args, root, room_for_check):
               f"slowest 5 s {worst} FPS · p50/p95/p99 {total['p50']}/{total['p95']}/{total['p99']} ms · "
               f"{total['missed']}/{total['n']} frames over 16.67 ms")
     print(result)
+    for label, key in (("Camera GPU", "camera_gpu"), ("Opaque GPU", "gpu"),
+                       ("Offscreen CPU queue wait", "queue_wait")):
+        if key == "queue_wait" and args.onscreen:
+            continue
+        count = total.get(key + "_n")
+        value = total.get(key + "_p95")
+        print(f"{label} p95 {value} ms from {count} samples" if count and value is not None
+              else f"{label} timing unavailable")
     print(f"Full measurements at {path}")
     if report["shader_error"]:
         raise SystemExit("The renderer reported a shader error. Inspect the log before comparing frames.")
@@ -206,8 +218,13 @@ def compare(before, after):
 
     row("Mean FPS", [r["total"]["fps"] for r in reports])
     row("Slowest five seconds, FPS", [r["lowest_window_fps"] for r in reports])
+    row("Slowest five seconds start, s", [r["total"].get("rolling_start_s") for r in reports])
     row("Over 16.67 ms, %", [100 * r["total"]["missed"] / r["total"]["n"] for r in reports])
-    for label, key in (("Frame", ""), ("Main CPU", "cpu_"), ("Camera GPU", "camera_gpu_"), ("Opaque GPU", "gpu_")):
+    row("Longest frame, ms", [r["total"].get("max") for r in reports])
+    for label, key in (("Frame", ""), ("Main CPU", "cpu_"), ("Camera GPU", "camera_gpu_"),
+                       ("Opaque GPU", "gpu_"), ("CPU queue wait", "queue_wait_")):
+        if key == "queue_wait_" and not total["offscreen"]:
+            continue
         for p in ("p50", "p95", "p99"):
             row(f"{label} {p}, ms", [r["total"].get(key + p) for r in reports])
     row("Peak client RSS, MiB", [r["client_peak_rss_bytes"] / 2**20 if r.get("client_peak_rss_bytes") else None

@@ -52,6 +52,10 @@ impl Block {
                 pivots[bone as usize] = [side * 0.097 * style.build, y, 0.];
             }
         }
+        // The right hand keeps the load. Only the balancing hand needs
+        // to open. All four fingers share one axis through the knuckles.
+        pivots[FingersL as usize] =
+            (Vec3::from(pivots[HandL as usize]) + v(-0.022, -0.024, 0.)).to_array();
         Self(Skin {
             mesh: Paint::default(),
             joints: vec![],
@@ -137,6 +141,16 @@ impl Block {
         length: usize,
         f: impl Fn(f32) -> (Vec3, f32, u32),
     ) {
+        self.sweep(sides, length, |_| on(j), f);
+    }
+
+    pub fn sweep(
+        &mut self,
+        sides: usize,
+        length: usize,
+        weights: impl Fn(f32) -> Mix,
+        f: impl Fn(f32) -> (Vec3, f32, u32),
+    ) {
         let points: Vec<_> = (0..=length).map(|i| f(i as f32 / length as f32)).collect();
         let mut axis = (points[1].0 - points[0].0)
             .normalize()
@@ -152,7 +166,11 @@ impl Block {
             let (a, b) = basis[i];
             let (s, c) = (u * TAU).sin_cos();
             let (p, r, dye) = points[i];
-            (p + (a * s + b * c) * r, dye, on(j))
+            (
+                p + (a * s + b * c) * r,
+                dye,
+                weights(i as f32 / length as f32),
+            )
         });
     }
 

@@ -330,6 +330,35 @@ impl Wood {
         }
     }
 
+    fn advance(
+        &mut self,
+        commands: &mut Commands,
+        cover: &Cover,
+        meshes: &mut Assets<Mesh>,
+        seed: u64,
+    ) -> Frame {
+        self.launch(seed);
+        let mut frame = Frame::default();
+        let mut i = 0;
+        while i < self.flights.len() {
+            let (key @ (tile, layer), _) = self.flights[i].request;
+            // A small stand can finish before its much larger parent sheet.
+            // Never show floating trunks, even on a completely cold start.
+            let supported =
+                layer == Layer::Land || self.tiles.contains_key(&(sheet_origin(tile), Layer::Land));
+            let old = self.tiles.get(&key).map_or(0, |r| r.entities.len());
+            if supported && self.flights[i].ready(meshes, &mut self.bank, &mut frame, old) {
+                let flight = self.flights.remove(i);
+                self.publish(commands, cover, flight);
+            } else {
+                i += 1;
+            }
+        }
+        self.retire(commands, &mut frame);
+        self.launch(seed);
+        frame
+    }
+
     fn settle(&mut self, commands: &mut Commands, tick: u64, frame: Frame) {
         self.report.bytes += frame.bytes;
         self.report.peak = self.report.peak.max(frame.bytes);
@@ -385,25 +414,7 @@ pub(crate) fn update(
     if wood.report.start.is_none() {
         return;
     }
-    wood.launch(seed);
-    let mut frame = Frame::default();
-    let mut i = 0;
-    while i < wood.flights.len() {
-        let (key @ (tile, layer), _) = wood.flights[i].request;
-        // A small stand can finish before its much larger parent sheet.
-        // Never show floating trunks, even on a completely cold start.
-        let supported =
-            layer == Layer::Land || wood.tiles.contains_key(&(sheet_origin(tile), Layer::Land));
-        let old = wood.tiles.get(&key).map_or(0, |r| r.entities.len());
-        if supported && wood.flights[i].ready(&mut meshes, &mut wood.bank, &mut frame, old) {
-            let flight = wood.flights.remove(i);
-            wood.publish(&mut commands, &cover, flight);
-        } else {
-            i += 1;
-        }
-    }
-    wood.retire(&mut commands, &mut frame);
-    wood.launch(seed);
+    let frame = wood.advance(&mut commands, &cover, &mut meshes, seed);
     wood.settle(&mut commands, g.view.tick, frame);
 }
 

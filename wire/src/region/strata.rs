@@ -116,14 +116,19 @@ impl Formation {
         let high = gate.base
             + (self.throw + 8. * fold + 7. * flank) * dip
             + 12. * resistant * ease((front + 12.) / 65.);
-        let brook = ease((q.x.abs() - 21.) / 69.);
-        let sink = 1. - ease((z + 81.) / 64.);
-        let cut = brook + sink * (1. - brook);
-        let relief = high * cut + (0.31 * natural + 1.) * (1. - cut);
+        // A stream grades its valley to the downstream bed, even through
+        // resistant strata. Limit the height of the *whole* tributary
+        // hollow, rather than squeezing the last 20 m into a cliff at the
+        // waterworks seam. The curved banks meet a nearly level floodplain.
+        let dx = (x.abs() - 8.).max(0.);
+        let dz = (super::WALL_START - z).max(z - 56.).max(0.);
+        let valley = (dx * dx + dz * dz + 144.).sqrt() - 12.;
+        let ceiling = 0.355 * valley;
+        let relief = high.min(ceiling);
         let bench = relief * 0.125;
         let bed = bench.fract();
         let benches = (ease((bed - 0.13) / 0.67) - bed) * 1.36;
-        let ancient = relief + benches + 1.25 * creek * cut;
+        let ancient = relief + (benches + 1.25 * creek) * ease(valley / 42.);
         let inner = blend(low, ancient, (depth + 28.) / 50.);
         let h = blend(natural, inner, apron);
         // Make the joint flush, then feather it into the available apron.

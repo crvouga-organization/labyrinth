@@ -91,6 +91,7 @@ with the live mix in a separate run.
   Each window ends at the reported tick, world `x`, `z` in metres and
   `yaw` in radians. Compare the first turn and return through the same
   area. Inspect individual `slow` lines for frames over 50 ms.
+  `worst_hitch` retains the longest such interval with its tick and position.
   When available, `crossings` gives terrain residency by tick and tile
   centre. Match repeated centres to inspect first-visit upload cost, peak
   bytes per frame, time until ready and cumulative cache hits.
@@ -103,6 +104,12 @@ with the live mix in a separate run.
   means unavailable. GPU results can arrive a few frames late. Compare
   distributions, check that the camera interval covers its constituent
   draw pass and never add overlapping times.
+* `queue_wait_p*` measures how long the offscreen render thread waited for
+  the preceding submission to complete. A low value can mean the GPU was
+  already finished. A high one warrants investigation of the render queue
+  and scheduling. This CPU wait overlaps other work. Keep it separate from
+  GPU execution even when Metal reports zero usable timestamp samples.
+  `queue_wait_n` counts fresh observations. Onscreen runs omit this wait.
 
 The [Bevy headless example](https://github.com/bevyengine/bevy/blob/v0.17.3/examples/app/headless_renderer.rs)
 informs the windowless path. The terrain cache borrows incremental updates

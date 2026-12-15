@@ -10,7 +10,7 @@ pub(super) fn cavities(skin: &mut Skin) {
     let mesh = &mut skin.mesh;
     let mut area = vec![0_f32; mesh.len()];
     let points: Vec<_> = mesh.points.iter().copied().map(Vec3::from).collect();
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let a = points[tri[0] as usize];
         let b = points[tri[1] as usize];
         let c = points[tri[2] as usize];

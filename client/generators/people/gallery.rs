@@ -28,8 +28,7 @@ pub fn paint(directory: &std::path::Path, seed: u64, yaw: f32) {
         };
         let normal = |i: u32| rotate(Vec3::from(p.normals[i as usize]));
         let rgb = |i: u32| Vec3::from_slice(&p.colors[i as usize][..3]);
-        for tri in p.indices.chunks_exact(3) {
-            let [ia, ib, ic] = [tri[0], tri[1], tri[2]];
+        for &[ia, ib, ic] in p.indices.as_chunks::<3>().0 {
             let [a, b, c] = [ia, ib, ic].map(project);
             let lo = a.min(b).min(c).floor();
             let hi = a.max(b).max(c).ceil();

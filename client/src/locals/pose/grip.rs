@@ -15,12 +15,16 @@ impl ActorMotion {
     ) {
         let bind = |j: Joint| rig.pivots[j as usize];
         let phase = self.gesture * TAU;
+        // A pot, tray or open chart still needs both hands when empty.
+        // Acknowledging someone with a small lift costs less than taking a
+        // hand away. That lift fades as the load grows heavy.
+        let lift = 0.036 * self.wave * (1. - heaviness);
         let juggling = (0.032 + 0.021 * step) * self.shock;
         let grip = bind(Load) - bind(Chest);
         let pivot = chest.transform_point(grip)
             + v(
                 -0.014 * inertia.x + 0.021 * step,
-                -0.066 * heaviness + juggling + 0.043 * self.work,
+                -0.066 * heaviness + juggling + lift + 0.043 * self.work,
                 0.043 * heaviness + 0.009 * inertia.z - 0.053 * self.work,
             );
         let angle = Quat::from_rotation_y(-0.071 * self.turn + 0.24 * phase.sin() * self.work)
@@ -29,7 +33,7 @@ impl ActorMotion {
         // A high loop can suspend an empty basket from one hand. Gravity
         // draws the mass below that loop. The other arm balances the gait.
         let handle = rig.handles[1];
-        let swing = if cargo.is_none() && handle.y > 0.075 {
+        let swing = if cargo.is_none() && rig.can_sling() {
             self.sling * self.sling * (3. - 2. * self.sling)
         } else {
             0.
@@ -65,7 +69,10 @@ impl ActorMotion {
         let packed = if cargo.is_some() { 0.001 } else { 1. };
         bones[Load as usize] = load.with_scale(Vec3::splat(packed));
         bones[Goods as usize] = load.with_scale(Vec3::splat(packed * contents));
-        let nod = (phase * 2.).sin();
+        let free = swing * swing;
+        let wave = free * self.wave;
+        let shock = free * self.shock;
+        let fullness = ((rig.mass_kg / rig.scale - 50.) / 35.).clamp(0., 1.);
         for (i, arm) in ARMS.into_iter().enumerate() {
             let s = SIDES[i];
             let shoulder = shoulders[i];
@@ -88,22 +95,32 @@ impl ActorMotion {
                     swing,
                 ) + v(-0.213, 0., -0.039) * arc;
                 wrist = wrist.slerp(Quat::from_rotation_x(-0.18 * stride), swing);
-                // A laden worker inclines their head rather than abandoning
-                // a heavy load to wave. The free arm can greet or recoil.
-                let free = (1. - self.load / 5.).clamp(0., 1.);
-                let wave = free * self.wave;
-                let shock = free * self.shock;
-                let raised =
-                    shoulder + v(-0.219 + 0.086 * nod, 0.279 + 0.049 * phase.sin(), -0.167);
+                // A high loop frees the balancing arm. A broader shoulder
+                // needs less lateral travel to clear the head and hat.
+                let flick = (phase * 2. - fullness * 0.58).sin();
+                let raised = shoulder
+                    + v(
+                        -0.122 + 0.041 * fullness + 0.055 * flick,
+                        0.219 + 0.058 * phase.sin() - 0.087 * fullness,
+                        -0.253 - 0.052 * fullness,
+                    );
                 hand = hand.lerp(raised, wave) + v(-0.092, 0., -0.067) * (4. * wave * (1. - wave));
                 hand = hand.lerp(shoulder + v(-0.167, 0.136, -0.306), shock);
-                let turn = Quat::from_rotation_z(0.35 - 0.48 * nod) * Quat::from_rotation_x(-2.67);
+                let turn = Quat::from_rotation_z(0.21 - 0.39 * flick)
+                    * Quat::from_rotation_y(PI * 0.5)
+                    * Quat::from_rotation_x(-2.93);
                 wrist = wrist.slerp(turn, (wave + shock).min(1.));
             }
             let wrist_tip = shoulder + (hand - shoulder).clamp_length_max(lengths[i]);
             let palm = Transform::from_translation(wrist_tip).with_rotation(wrist);
             pair(bones, rig, arm, shoulder, palm, v(s * 0.435, -1., 0.71));
         }
+        // Ease the fingers out of the handle's curve as the hand releases.
+        // Extend them further to greet someone. Keep the loaded grip shut.
+        let relax = 0.43 * free + 0.83 * wave + 0.61 * shock;
+        bones[FingersL as usize] = bones[HandL as usize]
+            * Transform::from_translation(bind(FingersL) - bind(HandL))
+                .with_rotation(Quat::from_rotation_z(-relax));
     }
 }
 

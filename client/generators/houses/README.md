@@ -22,8 +22,11 @@ third-party data, art or generated Rust is shipped.
   informed the heavier lower courses and staggered lap. Each pitch gives
   the rafter tails, decking, verges, covering and flashing their positions.
   Slate sizes are exaggerated for legibility. Only the exposed edges get
-  full depth. The roof shape is a construction study, with no structural
-  simulation or interior.
+  full depth. Scale the full pitch, including its verge, as one plane so a
+  narrow survey cannot pull the slate through the boarding. The lower shed
+  follows the span between tie and plate. A test samples slate centres
+  against the transformed deck. This construction study omits structural
+  simulation and interiors.
 - [Müller and colleagues](https://doi.org/10.1145/1141911.1141931) informed
   the split from mass to bays to joinery. [Dorsey, Pedersen and Hanrahan](https://graphics.stanford.edu/papers/flow/)
   informed the wash under projecting ledges. This is a bounded approximation
@@ -69,6 +72,13 @@ assignment while preserving its construction variant. The distance check
 compares support in 96 directions per shell. It measures envelope changes,
 leaving material transitions and interior silhouette changes for visual review.
 
+The mill regression encloses the existing bucket tips in a 1.94 m radius
+square about the 2.23 m axle at `WHEEL`, extending 0.41 m back towards
+the mill. It checks both house meshes against this conservative sweep.
+The bucket dimensions mirror the rim and moving wheel in the client.
+The axle itself enters the bearing. Live water, bearing hardware and
+the projecting headrace remain part of the integrated review.
+
 ## Contracts
 
 The planner owns `terrain::plots(seed)`, `terrain::door(seed, index)` and
@@ -104,7 +114,7 @@ a control byte, then three or four vertices. A vertex is three signed
 little-endian i16 millimetre coordinates followed by three sRGB bytes.
 The low nibble is a surface ID and bit 4 denotes a triangle. Bits 5–7
 select one fitting frame. Values 0–3 mean whole shell, door-centred,
-buried masonry and door-centred masonry. Values 4–6 select right, rear
+main pitch and lower shed pitch. Values 4–6 select right, rear
 and left returns. Value 7 is reserved. The
 reader rejects unknown flags and materials, incomplete or trailing data,
 folded or out-of-range faces, empty records, more than 3,200 near or 420

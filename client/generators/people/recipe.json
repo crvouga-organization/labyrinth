@@ -1,5 +1,5 @@
 {
-  "name":"people","version":1,"format":"MILLp001","limit":8000000,
+  "name":"people","version":2,"format":"MILLp002","limit":8000000,
   "package":"lab-paint","example":"people","args":[19837],
   "inputs":["client/geometry/src/lib.rs","client/geometry/src/people.rs",
             "client/geometry/Cargo.toml","client/geometry/examples/people.rs",

@@ -15,6 +15,10 @@ use bevy::{
     window::ExitCondition,
     winit::WinitPlugin,
 };
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 pub(super) fn offscreen() -> bool {
     std::env::var("LAB_OFFSCREEN").as_deref() == Ok("1")
@@ -57,6 +61,7 @@ impl Plugin for FrameCost {
         }
         if std::env::var("LAB_FRAME_COST").as_deref() == Ok("1") {
             app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin)
+                .init_resource::<QueueWait>()
                 .init_resource::<native::Samples>()
                 .add_systems(First, native::quality.run_if(run_once))
                 .add_systems(First, native::begin)
@@ -65,14 +70,35 @@ impl Plugin for FrameCost {
     }
 
     fn finish(&self, app: &mut App) {
+        let wait = app.world().get_resource::<QueueWait>().cloned();
         if offscreen()
             && let Some(render) = app.get_sub_app_mut(RenderApp)
         {
+            if let Some(wait) = wait {
+                render.insert_resource(wait);
+            }
             render.add_systems(Render, bound_queue.in_set(RenderSystems::Cleanup));
         }
         if app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>() {
             boundaries::install(app);
         }
+    }
+}
+
+// One mailbox per profiled app. A zero slot means no new observation.
+// This is CPU time waiting for the prior submission, never GPU execution.
+#[derive(Resource, Default, Clone)]
+struct QueueWait(Arc<AtomicU64>);
+
+impl QueueWait {
+    fn publish(&self, elapsed: std::time::Duration) {
+        self.0
+            .store(elapsed.as_nanos() as u64 + 1, Ordering::Relaxed);
+    }
+
+    fn take_ms(&self) -> Option<f64> {
+        let ns = self.0.swap(0, Ordering::Relaxed);
+        (ns != 0).then(|| (ns - 1) as f64 / 1e6)
     }
 }
 
@@ -84,10 +110,15 @@ fn bound_queue(
     queue: Res<RenderQueue>,
     device: Res<RenderDevice>,
     mut previous: Local<Option<PollType>>,
+    wait: Option<Res<QueueWait>>,
 ) {
     let current = PollType::WaitForSubmissionIndex(queue.submit([]));
     if let Some(earlier) = previous.replace(current) {
+        let begin = std::time::Instant::now();
         device.poll(earlier).expect("offscreen GPU completion");
+        if let Some(wait) = wait {
+            wait.publish(begin.elapsed());
+        }
     }
 }
 
@@ -223,6 +254,7 @@ mod native {
     struct Frame {
         ms: f64,
         cpu_ms: f64,
+        queue_wait_ms: Option<f64>,
         gpu_ms: Option<f64>,
         camera_gpu_ms: Option<f64>,
         players: usize,
@@ -314,6 +346,9 @@ mod native {
         let over = |budget| frames.iter().filter(|frame| frame.ms > budget).count();
         let [p50, p95, p99] = percentiles(frames.iter().map(|frame| frame.ms).collect());
         let [c50, c95, c99] = percentiles(frames.iter().map(|frame| frame.cpu_ms).collect());
+        let waits: Vec<_> = frames.iter().filter_map(|f| f.queue_wait_ms).collect();
+        let wait_n = waits.len();
+        let [q50, q95, q99] = percentiles(waits);
         let gpu = frames.iter().filter_map(|f| f.gpu_ms).collect::<Vec<_>>();
         let gpu_n = gpu.len();
         let [g50, g95, g99] = percentiles(gpu);
@@ -335,6 +370,7 @@ mod native {
             missed={} over33={} over50={} width={} height={} offscreen={} resized={} players={players} tick={tick} \
             cpu_p50={c50:.3} cpu_p95={c95:.3} cpu_p99={c99:.3} gpu_p50={g50:.3} gpu_p95={g95:.3} gpu_p99={g99:.3} gpu_n={gpu_n} \
             camera_gpu_p50={v50:.3} camera_gpu_p95={v95:.3} camera_gpu_p99={v99:.3} camera_gpu_n={camera_n} \
+            queue_wait_p50={q50:.3} queue_wait_p95={q95:.3} queue_wait_p99={q99:.3} queue_wait_n={wait_n} \
             x={x:.3} z={z:.3} yaw={yaw:.3}{rolling}",
             start_ms / 1000.,
             (start_ms + elapsed) / 1000.,
@@ -357,6 +393,7 @@ mod native {
             Frame {
                 ms,
                 cpu_ms: 1.,
+                queue_wait_ms: None,
                 gpu_ms: None,
                 camera_gpu_ms: None,
                 players: 4,
@@ -376,10 +413,24 @@ mod native {
             frames[2].players = 3;
             frames[3].gpu_ms = Some(4.125);
             frames[3].camera_gpu_ms = Some(7.125);
+            frames[3].queue_wait_ms = Some(0.625);
             let line = metrics("lab_frame_total", &frames, 0., 75);
             assert!(line.contains("resized=1 players=3"));
             assert!(line.contains("gpu_p50=4.125 gpu_p95=4.125 gpu_p99=4.125 gpu_n=1"));
             assert!(line.contains("camera_gpu_p95=7.125 camera_gpu_p99=7.125 camera_gpu_n=1"));
+            assert!(line.contains("queue_wait_p95=0.625 queue_wait_p99=0.625 queue_wait_n=1"));
+        }
+
+        #[test]
+        fn queue_wait_counts_each_completion_at_most_once() {
+            let read = QueueWait::default();
+            let write = read.clone();
+            assert_eq!(read.take_ms(), None);
+            write.publish(std::time::Duration::ZERO);
+            assert_eq!(read.take_ms(), Some(0.));
+            write.publish(std::time::Duration::from_micros(1500));
+            assert_eq!(read.take_ms(), Some(1.5));
+            assert_eq!(read.take_ms(), None);
         }
 
         #[test]
@@ -436,6 +487,7 @@ mod native {
         game: Res<Game>,
         time: Res<Time<Real>>,
         diagnostics: Res<DiagnosticsStore>,
+        wait: Res<QueueWait>,
         camera: Single<&Camera, With<Camera3d>>,
         mut samples: ResMut<Samples>,
         mut exit: MessageReader<AppExit>,
@@ -449,6 +501,7 @@ mod native {
             println!("lab_first_render after_join_ms={:.3}", elapsed * 1000.);
             samples.first_render = true;
         }
+        let queue_wait_ms = wait.take_ms();
         if elapsed <= 2. || time.delta().is_zero() {
             return;
         }
@@ -487,6 +540,7 @@ mod native {
             Frame {
                 ms: time.delta_secs_f64() * 1000.,
                 cpu_ms: update,
+                queue_wait_ms,
                 gpu_ms,
                 camera_gpu_ms,
                 players: game.view.players.iter().filter(|p| p.online).count(),

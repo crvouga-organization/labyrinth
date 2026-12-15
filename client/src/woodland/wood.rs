@@ -197,3 +197,64 @@ pub(super) fn roots(b: &mut Paint, tree: &Tree, radius: f32) {
         }
     }
 }
+
+/// Only the landmark has a fixed root beside a possible cutting. Give each
+/// stone one separating plane. On that side growth slows from the flared
+/// trunk to the available span. Clear sides keep their original silhouette.
+pub(super) fn fit_stone(
+    b: &mut Paint,
+    tree: &Tree,
+    first: usize,
+    roots: usize,
+    walls: &[wire::Block],
+) {
+    use wire::grove::{FLARE, SWAY};
+    let base = tree.base;
+    let reach = tree.form.species.clearance(tree.h) - SWAY;
+    let keep = tree.radius() * FLARE;
+    let mut room = [reach; 4];
+    for wall in walls {
+        let d = wall.center - p(base.x, base.z);
+        let x = d.x.abs() - wall.half.x;
+        let z = d.z.abs() - wall.half.z;
+        let side = if x > z {
+            usize::from(d.x < 0.)
+        } else {
+            2 + usize::from(d.z < 0.)
+        };
+        room[side] = room[side].min(x.max(z) - SWAY);
+    }
+    if room == [reach; 4] {
+        return;
+    }
+    let bend = |offset: f32, axis: usize| {
+        let span = room[axis + usize::from(offset < 0.)];
+        let u = offset.abs() - keep;
+        if u <= 0. || span >= reach {
+            return (offset, 1.);
+        }
+        // u/(1+ku) meets the upright trunk with unit slope. Apply the
+        // reciprocal derivative to the normal to preserve the bark light.
+        let k = (span - keep).max(0.001).recip() - (reach - keep).recip();
+        let scale = (1. + k * u).recip();
+        ((keep + u * scale).copysign(offset), scale * scale)
+    };
+    for i in first..b.len() {
+        let [x, y, z] = b.points[i];
+        let (dx, sx) = bend(x - base.x, 0);
+        let (dz, sz) = bend(-z - base.z, 2);
+        if sx == 1. && sz == 1. {
+            continue;
+        }
+        let (nx, nz) = (base.x + dx, base.z + dz);
+        let lift = if i >= roots {
+            region::height(tree.page, nx, nz) - region::height(tree.page, x, -z)
+        } else {
+            0.
+        };
+        b.points[i] = [nx, y + lift, -nz];
+        b.normals[i] = (Vec3::from(b.normals[i]) / v(sx, 1., sz))
+            .normalize()
+            .to_array();
+    }
+}

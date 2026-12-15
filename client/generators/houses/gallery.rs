@@ -31,7 +31,7 @@ fn bmp(rgb: &[u8]) -> Vec<u8> {
     }
     bytes[26] = 1;
     bytes[28] = 24;
-    for row in rgb.chunks_exact(WIDTH * 3).rev() {
+    for row in rgb.as_chunks::<{ WIDTH * 3 }>().0.iter().rev() {
         bytes.extend_from_slice(row);
     }
     bytes
@@ -109,7 +109,7 @@ fn draw(buffer: &mut [u8], index: usize, faces: &[Face], yaw: f32, tilt: f32) {
 
 fn sheet(bank: &Kit, yaw: f32, tilt: f32, grade: f32, distant: bool) -> Vec<u8> {
     let mut pixels = vec![0; SIZE];
-    for c in pixels.chunks_exact_mut(3) {
+    for c in pixels.as_chunks_mut::<3>().0 {
         c.copy_from_slice(&[219, 222, 213]);
     }
     for trade in TRADES {

@@ -10,24 +10,11 @@ use wire::{
 
 pub(super) const WIND: P = p(0.90, -0.44); // propagation of wire::gust in survey axes
 
-// Integration adapters for the island-wide survey. The smaller basin in the
-// original checkout uses the same unsurveyed-ground fallback as the meadow.
-fn island_soil(seed: u64, x: f32, z: f32) -> Option<basin::Soil> {
-    basin::sample(seed, x, z).or_else(|| {
-        Some(basin::Soil {
-            damp: country::moisture(seed, x, z),
-            runoff: 0.,
-        })
-    })
-}
+use wire::{basin::island_soil, region::sea_depth};
 
-fn sea_depth(seed: u64, q: P) -> f32 {
-    (harbor::SEA - region::height(seed, q.x, q.z)).max(0.)
-}
-
-pub(super) fn road_distance(_seed: u64, q: P) -> f32 {
-    if (region::MILL_END..=region::WALL_START).contains(&q.z) {
-        (q.x - country::trail(q.z)).abs()
+pub(super) fn road_distance(seed: u64, q: P) -> f32 {
+    if (region::MILL_END..=valley::gates(seed)[0].center.z).contains(&q.z) {
+        (q.x - country::path(seed, q.z)).abs()
     } else {
         f32::INFINITY
     }
@@ -37,6 +24,7 @@ pub(super) fn reserved(seed: u64, land: &Site, q: P) -> bool {
     let P { x, z } = q;
     region::site(x, z)
         || region::detailed(x, z)
+        || valley::works(seed, q)
         || valley::gates(seed).iter().any(|portal| {
             let (along, side) = portal.offset(q);
             along.abs() < 16. && side < portal.half_width + 3.
@@ -46,7 +34,6 @@ pub(super) fn reserved(seed: u64, land: &Site, q: P) -> bool {
         || ((x.abs() - 360.).abs() < 3. && (-348. ..-296.).contains(&z))
         || ((z + 344.).abs() < 3. && x.abs() > 354.)
         || (x.abs() < 3. && (-336. ..-296.).contains(&z))
-        || (x.abs() < 155. && (-1. ..=68.).contains(&z))
         || road_distance(seed, q) < 4.3
         || q.dist(country::OAK) < 13.
         || ((z + 218.).abs() < 3.8 && x > -20. && x < 50.)
@@ -210,11 +197,10 @@ impl Survey {
 
     pub fn check_density(&self, interior: usize) {
         let (dry, fertile) = self.woodland();
-        // A mask that reaches the water can contain very little soil. Keep
-        // at least one stem per 60 productive m², up to the full 350, plus
-        // a floor of 80 per hectare across the entire dry footprint.
+        // The island compiler must provide both area and canopy even
+        // on the least fertile survey.
         let minimum = ((fertile / 60.).ceil() as usize)
-            .min(350)
+            .max(350)
             .max(dry.div_ceil(125));
         assert!(
             dry > 0 && interior >= minimum,

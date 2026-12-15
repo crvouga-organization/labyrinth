@@ -367,7 +367,14 @@ pub(super) fn limbs(b: &mut Block, style: Cut) {
             let start = h + v(s * 0.022, -0.024, z);
             let mid = h + v(s * 0.023, -0.091, z);
             let end = h + v(-s * 0.039, -0.051, z);
-            b.stroke(hand, 5, 4, |t| {
+            let flex = |t| {
+                if hand == HandL {
+                    between(hand, FingersL, t * 0.84)
+                } else {
+                    on(hand)
+                }
+            };
+            b.sweep(5, 4, flex, |t| {
                 (
                     arc(start, mid, end, t),
                     0.0114 - 0.0022 * t,

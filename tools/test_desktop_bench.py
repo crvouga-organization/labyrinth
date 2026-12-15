@@ -32,6 +32,14 @@ class FrameEvidence(unittest.TestCase):
         self.assertFalse(end["shader_error"])
         self.assertTrue(desktop_bench.evidence("ERROR Shader compilation failed")["shader_error"])
 
+    def test_longest_hitch_keeps_its_location_for_reproduction(self):
+        output = ("slow tick=99 x=0.12 z=-301.21 ms=71.64\n"
+                  "slow tick=5194 x=2.62 z=21.51 ms=126.73\n"
+                  "slow tick=8150 x=-0.04 z=-315.12 ms=57.80\n")
+        self.assertEqual(desktop_bench.evidence(output)["worst_hitch"],
+                         dict(tick=5194, x=2.62, z=21.51, ms=126.73))
+        self.assertIsNone(desktop_bench.evidence("")["worst_hitch"])
+
     def test_revisits_keep_their_own_upload_and_cache_costs(self):
         data = ("stream tick=12 center=8,-1 ready_ms=53.82 uploaded_bytes=7800 cache_hits=0\n"
                 "stream tick=840 center=8,-1 ready_ms=1.23 uploaded_bytes=0 cache_hits=12\n")
@@ -48,6 +56,10 @@ class FrameEvidence(unittest.TestCase):
         summary = desktop_bench.compare(result, result)
         self.assertIn("offscreen proxy", summary)
         self.assertIn("unavailable", summary)
+        waits = dict(result, total=dict(total, queue_wait_n=15500, queue_wait_p95=2.345))
+        summary = desktop_bench.compare(waits, waits)
+        self.assertIn("2.345", next(line for line in summary.splitlines() if "CPU queue wait p95" in line))
+        self.assertIn("unavailable", next(line for line in summary.splitlines() if "Camera GPU p95" in line))
         for change in ({"adapter": "other"}, {"quality": None}, {"won": False}, {"seed": 8},
                        {"total": dict(total, offscreen=0)}, {"total": dict(total, resized=1)}):
             with self.subTest(change=change), self.assertRaises(ValueError):

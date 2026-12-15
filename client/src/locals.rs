@@ -58,6 +58,12 @@ struct Rig {
 }
 
 impl Rig {
+    /// A loop above the rim can suspend the empty load below a single
+    /// wrist. The handles on the other vessels are at their sides.
+    fn can_sling(&self) -> bool {
+        self.handles[1].y > 0.075
+    }
+
     fn from_skin(index: usize, skin: &Skin) -> Self {
         Self {
             index,

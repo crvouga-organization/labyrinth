@@ -28,9 +28,10 @@ fn writer_and_reader_agree_on_metres_flags_and_slots() {
         [RADIUS, PLATE, FOOT, JAMB, TIE]
     );
     assert_eq!(
-        [writer::TRIANGLE, writer::FRONT, writer::BASE],
-        [TRIANGLE, FRONT, BASE]
+        [writer::TRIANGLE, writer::FRONT, writer::ROOF, writer::WING],
+        [TRIANGLE, FRONT, ROOF, WING]
     );
+    assert_eq!(super::mesh::STONE, MASONRY);
     assert_eq!(writer::STYLES, STYLES);
     assert_eq!(writer::RETURNS, RETURNS);
     assert_eq!(format!("{:?}", writer::TRADES), format!("{TRADES:?}"));
@@ -49,6 +50,10 @@ fn decode_rejects_bad_records_even_after_an_outer_checksum() {
     let mut flags = payload.to_vec();
     flags[4] |= 0xe0;
     assert!(Kit::read(&flags).is_err());
+    let mut misplaced = payload.to_vec();
+    // The first face belongs to the footing and cannot use a roof frame.
+    misplaced[4] |= ROOF;
+    assert!(Kit::read(&misplaced).is_err());
     let mut collapsed = payload.to_vec();
     collapsed[5..5 + 3 * VERTEX].fill(0);
     assert!(Kit::read(&collapsed).is_err());
@@ -157,7 +162,7 @@ fn sloped_survey_keeps_the_door_clear_and_supports_all_four_elevations() {
                                             "blocked approach {trade:?} {f:?}"
                                         );
                                     }
-                                    if f.control & 0xc0 == BASE && y < fit.sill - 1.93 {
+                                    if f.control & MATERIAL == MASONRY && y < fit.sill - 1.93 {
                                         assert!(
                                             y <= ground(p(x, z)) - 0.08,
                                             "floating foot {trade:?} {f:?} {fit:?}"
@@ -192,6 +197,109 @@ fn sloped_survey_keeps_the_door_clear_and_supports_all_four_elevations() {
 }
 
 #[test]
+fn slates_clear_the_continuous_deck_on_narrow_and_broad_lots() {
+    use super::{
+        CHAR,
+        mesh::{SLATE, WOOD},
+    };
+    let data = bake(RELEASE);
+    let kit = Kit::read(body(&data)).unwrap();
+    let mut checked = 0;
+    let mut least = f32::INFINITY;
+    for (half, height) in [
+        (p(1.72, 1.86), 2.67),
+        (p(3.61, 2.02), 5.42),
+        (p(2.14, 3.67), 3.73),
+    ] {
+        let fit = example(p(0., 1.), half, 0., height, |_| 0.);
+        for trade in TRADES {
+            for style in 0..STYLES {
+                let surfaces = || {
+                    kit.faces(trade, style)
+                        .filter(|f| f.len() == 4 && matches!(f.control & 0xe0, ROOF | WING))
+                        .filter_map(|f| fit.place(f))
+                };
+                let decks = surfaces()
+                    .filter(|f| f.control & MATERIAL == WOOD && f.colors == [CHAR; 4])
+                    .collect::<Vec<_>>();
+                assert!(decks.len() >= 2);
+                // Select lapped surfaces and omit the uniform, vertical drip edges.
+                for slate in surfaces()
+                    .filter(|f| f.control & MATERIAL == SLATE && f.colors[0] != f.colors[2])
+                {
+                    let [x, y, z]: Point = std::array::from_fn(|i| {
+                        slate.points.iter().map(|q| q[i]).sum::<f32>() * 0.25
+                    });
+                    for deck in decks
+                        .iter()
+                        .filter(|d| d.control & 0xe0 == slate.control & 0xe0)
+                    {
+                        for i in 1..=2 {
+                            let [a, b, c] = [deck.points[0], deck.points[i], deck.points[i + 1]];
+                            let relative = |q: Point| p(q[0] - a[0], q[2] - a[2]);
+                            let (ab, ac, q) = (relative(b), relative(c), relative([x, y, z]));
+                            let cross = |u: P, v: P| u.x * v.z - u.z * v.x;
+                            let u = cross(q, ac) / cross(ab, ac);
+                            let v = cross(ab, q) / cross(ab, ac);
+                            if u >= 0. && v >= 0. && u + v <= 1. {
+                                let gap = y - (a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]));
+                                assert!(
+                                    gap > 0.005,
+                                    "buried slate {trade:?} {style} {gap} {fit:?}"
+                                );
+                                checked += 1;
+                                least = least.min(gap);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{checked} slate centres above deck, least clearance {least:.4} m");
+    assert!(checked > 11000);
+}
+
+#[test]
+fn wheel_return_keeps_the_paddle_sweep_clear() {
+    // Mirror the town planner's mill fixture against the shared basin.
+    // The shaft enters the bearing. Only the bucket sweep needs daylight.
+    let race = wire::MILL_RACE;
+    let wheel = wire::WHEEL;
+    let half = p(2.65, 3.5);
+    let lot = Block {
+        center: p(wheel.x - 0.65, race.center.z + race.half.z + half.z),
+        half,
+        top: 5.2,
+    };
+    let fit = Fit::survey(&lot, lot.center + p(half.x + 1., 0.), |_| 0.);
+    let data = bake(RELEASE);
+    let stock = Kit::read(body(&data)).unwrap();
+    let mut nearest = f32::INFINITY;
+    for style in 0..STYLES {
+        for detail in [
+            stock.faces(Trade::Mill, style),
+            stock.distant(Trade::Mill, style),
+        ] {
+            // Conservative square about the 1.927 m revolving bucket tips.
+            for f in detail.filter_map(|f| fit.place(f)) {
+                let pts = &f.points[..f.len()];
+                if [wheel.x, 2.23].into_iter().enumerate().any(|(i, mid)| {
+                    pts.iter().all(|p| p[i] < mid - 1.94) || pts.iter().all(|p| p[i] > mid + 1.94)
+                }) {
+                    continue;
+                }
+                for p in pts {
+                    nearest = nearest.min(p[2] - wheel.z - 0.41);
+                }
+            }
+        }
+    }
+    println!("clearance behind the paddle sweep {nearest:.4} m");
+    assert!(nearest > 0.02 && nearest < 0.10);
+}
+
+#[test]
 fn one_eroded_cell_changes_the_foot_without_moving_the_approach() {
     let flat = example(p(0., 1.), p(2.6, 2.6), 0., 3.6, |_| 0.);
     let gully = example(p(0., 1.), p(2.6, 2.6), 0., 3.6, |a| {
@@ -200,8 +308,8 @@ fn one_eroded_cell_changes_the_foot_without_moving_the_approach() {
     assert_eq!(flat.sill, gully.sill);
     assert_eq!(flat.height, gully.height);
     let bottom = [RADIUS, FOOT, 0.];
-    assert!((gully.point(bottom, BASE)[1] + 4.12).abs() < 1e-5);
-    assert!(flat.point(bottom, BASE)[1] > gully.point(bottom, BASE)[1] + 2.);
+    assert!((gully.point(bottom, MASONRY)[1] + 4.12).abs() < 1e-5);
+    assert!(flat.point(bottom, MASONRY)[1] > gully.point(bottom, MASONRY)[1] + 2.);
     assert_eq!(
         flat.point([0., 0., RADIUS], FRONT),
         gully.point([0., 0., RADIUS], FRONT)
@@ -219,7 +327,7 @@ fn one_raised_bank_lifts_only_its_openings() {
     assert_eq!(flat.hand, bank.hand);
     let window = [RADIUS, 0.67, 0.];
     assert!(bank.point(window, RETURNS[0])[1] > 1.55);
-    for frame in [FRONT, RETURNS[1], RETURNS[2], BASE, 0] {
+    for frame in [FRONT, RETURNS[1], RETURNS[2], MASONRY, 0] {
         assert_eq!(flat.point(window, frame), bank.point(window, frame));
     }
     let mirrored = Fit { hand: -1., ..bank };

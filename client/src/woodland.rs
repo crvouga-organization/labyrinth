@@ -73,7 +73,11 @@ pub(super) fn tree(b: &mut Paint, seed: u64, base: Vec3, height: f32, quality: u
         (*x, *z) = (c * *x + s * *z, -s * *x + c * *z);
     }
     if quality >= 2 {
+        let roots = b.len();
         wood::roots(b, &tree, tree.radius());
+        if p(base.x, base.z) == wire::country::OAK {
+            wood::fit_stone(b, &tree, first, roots, wire::valley::walls(tree.page));
+        }
     }
 }
 

@@ -231,13 +231,15 @@ impl ActorMotion {
         let bind = |j: Joint| rig.pivots[j as usize];
         let head = chest.transform_point(bind(Head) - bind(Chest));
         let nod = (self.gesture * TAU * 2.).sin();
+        let occupied = if rig.can_sling() { 1. - self.sling } else { 1. };
         let work = self.work * (1. - self.glance.weight);
         let glance =
             0.087 * (idle * 0.53 + 0.38 * (idle * 0.39).sin()).sin() * (1. - self.glance.weight);
-        let pitch = 0.031 * breath + 0.24 * self.shock + 0.082 * self.wave * nod
-            - 0.331 * work
-            - 0.153 * self.rest
-            + self.glance.chin.y;
+        let pitch =
+            0.031 * breath + 0.24 * self.shock + self.wave * (0.082 * nod - 0.143 * occupied)
+                - 0.331 * work
+                - 0.153 * self.rest
+                + self.glance.chin.y;
         let yaw = (self.lead * 1.4 + self.glance.chin.x + glance + work * 0.18).clamp(-0.93, 0.93);
         let tilt = 0.037 * (2.47 * rig.index as f32).sin() + 0.096 * self.wave - 0.027 * self.turn;
         let face = Transform::from_translation(head).with_rotation(

@@ -182,6 +182,20 @@ fn grow(survey: &Survey) -> Stands {
         height: 19.,
         species: Species::Oak,
     };
+    // The landmark has a fixed root. Its limbs can grow away from a
+    // nearby stone face, but the flared foot of the trunk cannot move.
+    let foot = region::Tree {
+        pos: oak.q,
+        height: oak.height,
+        seed: oak.id,
+    };
+    assert!(
+        !valley::walls(survey.seed)
+            .iter()
+            .any(|b| b.contains(oak.q, foot.radius() * grove::FLARE + grove::SWAY)),
+        "page {}: stone obstructs the old oak's root",
+        survey.seed
+    );
     stands.entry(region::key(oak.q)).or_default().push(oak);
     for site in microsites(survey) {
         let Some(tree) = recruit(site, &stands) else {
@@ -189,7 +203,7 @@ fn grow(survey: &Survey) -> Stands {
         };
         // Keep the crown, roots and trunk outside the stone, including walls
         // in a neighbouring cell. The wet, spreading forms need the most room.
-        let pad = tree.height * [0.56, 0.57, 0.43, 0.48][tree.species as usize];
+        let pad = tree.species.clearance(tree.height);
         if valley::walls(survey.seed)
             .iter()
             .any(|b| b.contains(tree.q, pad))

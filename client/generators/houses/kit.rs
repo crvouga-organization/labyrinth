@@ -40,10 +40,11 @@ pub const TRADES: [Trade; 10] = [
 pub const STYLES: usize = 2;
 pub const TRIANGLE: u8 = 0x10;
 pub const FRONT: u8 = 0x20;
-pub const BASE: u8 = 0x40;
+pub const ROOF: u8 = 0x40;
+pub const WING: u8 = 0x60;
 pub const RETURNS: [u8; 3] = [0x80, 0xa0, 0xc0];
 
-pub struct Face {
+pub(crate) struct Face {
     pub control: u8,
     pub points: [Point; 4],
     pub colors: [u32; 4],

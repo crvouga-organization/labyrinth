@@ -35,7 +35,9 @@ with the least convincing face and record how the generator changed it.
 For a carry review keep the same work shift and compare a full basket with
 an empty one. A worker can carry an empty basket at the hip by a high loop.
 Watch the free arm balance against the legs. The second hand should come
-back as the basket takes weight. Look for shoes drifting on a bank,
+back as the basket takes weight. Only the free hand opens in greeting.
+Residents carrying a pot or tray nod while keeping their grip, even if the
+vessel is empty. Look for shoes drifting on a bank,
 disconnected sleeves, a handle moving without the fingers and both arms
 waving under a load. Verify a worker who takes the Tideglass leaves both
 hands on its measured rim, including as it moves off centre.
@@ -49,7 +51,7 @@ hands on its measured rim, including as it moves off centre.
   and occupation. Correct bad fits here for all residents.
 - [Skin contract](../../geometry/src/people.rs) owns the palette, four
   influences per vertex, metre bind points and validation. No mesh editing
-  in the frame loop. Maximum 12,000 triangles, 8,000 vertices and 25 joints
+  in the frame loop. Maximum 12,000 triangles, 8,000 vertices and 26 joints
   per actor. All twelve skins together must fit 8 MB. Check actual frame
   intervals on M5 MacBook Air at full quality during the voyage, in the
   market and with four players. The target is sustained 60 FPS.

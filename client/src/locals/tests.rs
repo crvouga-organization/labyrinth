@@ -146,6 +146,46 @@ fn both_hands_follow_the_measured_relic_even_mid_greeting() {
 }
 
 #[test]
+fn a_greeting_or_a_scare_may_only_use_a_free_hand() {
+    for (i, skin) in read().unwrap().iter().enumerate() {
+        let rig = Rig::from_skin(i, skin);
+        let mut r = worker(i);
+        r.body.moving = false;
+        r.body.pos = village(-0.5, -11.);
+        r.body.y = wire::port::floor(7, r.body.pos);
+        for kg in [0., 1., 9.] {
+            for job in [Job::Greet, Job::Startled] {
+                r.job = job;
+                r.phase = 0.34;
+                let mut actor = ActorMotion::default();
+                let f = actor.sample(&r, rig.scale, kg, 1. / 60.);
+                let pose = actor.solve(f, &rig, 7, 3., None);
+                let open = pose[HandL as usize]
+                    .rotation
+                    .angle_between(pose[FingersL as usize].rotation);
+                if kg == 0. && rig.can_sling() {
+                    assert!(open > 0.6, "free hand {i} is clenched");
+                } else {
+                    assert!(open < 0.002, "gripping fingers {i} released");
+                }
+                for (k, j) in [HandL, HandR].into_iter().enumerate() {
+                    let grip = pose[Load as usize].transform_point(rig.handles[k]);
+                    let distance = grip.distance(pose[j as usize].translation);
+                    if k == 0 && kg == 0. && rig.can_sling() {
+                        assert!(distance > 0.3, "free arm {i} did not react");
+                    } else {
+                        assert!(
+                            distance < 0.072,
+                            "resident {i} released hand {k} by {distance} m"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
     let skins = read().unwrap();
     let mut worst_clearance = 1f32;

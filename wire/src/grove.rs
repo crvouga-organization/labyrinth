@@ -40,6 +40,20 @@ pub enum Species {
     Pine,
 }
 
+// Horizontal excursion at full flex in wind.wgsl, including the turn of
+// a leaf tip: (0.11 + 0.16 + 0.8 * 0.074) * hypot(1, 0.23) < 0.34 m.
+pub const SWAY: f32 = 0.34;
+/// The flared base and bark ridges occupy this many trunk radii.
+pub const FLARE: f32 = 1.6;
+
+impl Species {
+    /// Space from the root to the outer leaf in a gust, in metres.
+    /// The woodland mesh fixtures check the still-air part at every LOD.
+    pub fn clearance(self, height: f32) -> f32 {
+        [0.68, 0.62, 0.49, 0.56][self as usize] * height + SWAY
+    }
+}
+
 /// Eight branch patterns, from an open-grown crown to a wind-pruned fan.
 /// The compiler rotates each looking for the closest match to the surviving
 /// buds. Four species and two life stages share 64 normalized silhouettes.

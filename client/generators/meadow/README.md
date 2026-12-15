@@ -65,16 +65,28 @@ and its surviving roots. Empty cells identify terrain owned by another
 survey, submerged ground, paving or rock. The format constants and validation
 are in `client/src/wild/atlas.rs`. The loader validates the stamp library and
 tile directory once. Only visible distance bands expand the selected tufts
-into meshes and place roots against the authority surface. The two most
-separated starting clumps and their first two blades survive into middle
+into meshes and place roots against the authority surface. A separated pair
+of starting clumps and their first two blades survive into middle
 distance. Wind remains live in world space.
 
 Keep the ordinary bank under 24 MB and the worst possible bank below
 30 MB. The compiler checks the hard size limit. A high-detail tile carries
-at most 15,000 grass triangles, including flowers and gravel. Use
-`cargo test --release --locked -p client offline_cover_decode -- --ignored --nocapture`
-for an independent CPU cost survey. This measures mesh assembly, excludes GPU
-submission and cannot certify 60 FPS. Collect the optimized four-player trip
+at most 15,000 grass triangles, including flowers and gravel.
+
+Run the extended survey independently of the routine build.
+
+```sh
+cargo test --release --locked -p client wild:: -- --ignored --test-threads=1 --nocapture
+```
+
+This checks visible cell coverage on every page and clearance of surviving
+roots from water, the fine surveys and the ancient works. It drives a cold
+start, crossing, reversal and a woodland detour through the Bevy asset queue.
+Each publishing cycle permits 2 MiB of mesh payload and 160 entity changes.
+The test completes worker jobs before each publication, so the number of
+cycles measures scheduling pressure. A separate CPU survey times the
+assembly of the near meshes. Neither test submits GPU work or certifies
+60 FPS. Collect the optimized four-player trip
 on the M5 MacBook Air separately. With `LAB_FRAME_COST=1`, a settled
 stream reports uploaded mesh payload, peak upload per update, shared tree
 instances, retained bytes and cache hits. Actual GPU memory, process memory

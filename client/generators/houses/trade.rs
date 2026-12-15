@@ -171,7 +171,7 @@ pub fn shop(b: &mut Mesh, h: House, span: [f32; 2]) {
         }
         Trade::Cooper => {
             tub(b, x - 0.235, lo + 0.042, R - 0.056, 0.291);
-            tub(b, x + 0.318, lo + 0.042, R + 0.085, 0.164);
+            tub(b, x + 0.32, lo + 0.042, R + 0.085, 0.164);
         }
         Trade::Inn => {
             for i in 0..4 {

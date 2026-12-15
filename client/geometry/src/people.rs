@@ -2,7 +2,7 @@
 //! relative to the ground under the pelvis. +Y up, -Z forward in Bevy.
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT: &[u8; 8] = b"MILLp001";
+pub const FORMAT: &[u8; 8] = b"MILLp002";
 pub const LIMIT: usize = 8_000_000;
 pub const FAMILIES: usize = 12;
 pub const MAX_TRIANGLES: usize = 12_000;
@@ -38,9 +38,10 @@ pub enum Joint {
     SleeveR,
     HandL,
     HandR,
+    FingersL,
 }
 
-pub const JOINTS: usize = Joint::HandR as usize + 1;
+pub const JOINTS: usize = Joint::FingersL as usize + 1;
 pub const LEGS: [[Joint; 3]; 2] = [
     [Joint::ThighL, Joint::ShinL, Joint::BootL],
     [Joint::ThighR, Joint::ShinR, Joint::BootR],

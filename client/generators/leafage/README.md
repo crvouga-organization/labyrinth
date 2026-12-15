@@ -8,6 +8,10 @@ use a base pivot, unit height, a positive Bevy Y rotation and the measured
 tree height as uniform scale. Close trees use the same model coordinates
 before adding individual forks, fluted roots, fronds and fallen leaves on
 the actual ground. The old oak keeps its wider collision radius.
+Only that fixed tree needs a stone survey when its mesh is built. Where
+a wall limits growth, the flared trunk stays put and the outer growth
+shortens progressively towards that face. The roots follow the new ground
+contacts. Ordinary trees reserve their full radius during the grove bake.
 
 ```sh
 export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1

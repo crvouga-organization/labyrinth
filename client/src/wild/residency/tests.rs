@@ -202,3 +202,61 @@ fn established_lod_payloads_never_need_a_single_unbounded_upload() {
         }
     }
 }
+
+#[test]
+#[ignore = "CPU streaming through a real Bevy world, without rendering"]
+fn cold_crossing_and_return_publish_within_the_upload_budget() {
+    use bevy::tasks::TaskPoolBuilder;
+    AsyncComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(1).build());
+    let seed = 0x4c78_356d_07a1;
+    let mut wood = Wood::default();
+    let mut world = World::new();
+    let mut meshes = Assets::<Mesh>::default();
+    let cover = Cover(Handle::default(), Handle::default());
+    let home = harbor::seat(0, 0);
+    let look = home + p(0., region::SIZE);
+    let forest = wire::haven::site(seed).forest;
+    for eye in [home, look, home, forest, home] {
+        wood.move_to(&mut world.commands(), eye, seed);
+        let mut cycles = 0;
+        while wood.report.start.is_some() {
+            // Complete each job before the next publish step. These cycles
+            // test asset budgets and support order, not frame intervals.
+            for flight in &mut wood.flights {
+                if let Some(job) = flight.job.take() {
+                    flight.incoming = block_on(job);
+                }
+            }
+            let frame = wood.advance(&mut world.commands(), &cover, &mut meshes, seed);
+            assert!(frame.bytes <= FRAME_BYTES, "upload {} bytes", frame.bytes);
+            assert!(frame.draws <= FRAME_DRAWS, "{} entity changes", frame.draws);
+            wood.settle(&mut world.commands(), cycles, frame);
+            world.flush();
+            assert!(wood.flights.len() <= FLIGHTS);
+            assert!(wood.recent.bytes <= CACHE_BYTES && wood.recent.entries.len() <= CACHE_SLOTS);
+            for &(tile, layer) in wood.tiles.keys() {
+                if layer == Layer::Plants {
+                    assert!(wood.tiles.contains_key(&(sheet_origin(tile), Layer::Land)));
+                }
+            }
+            cycles += 1;
+            assert!(cycles < 512, "stream stalled at {eye:?}");
+        }
+        assert!(world.contains_resource::<Ready>());
+        let wanted = layout(seed, region::key(eye));
+        assert_eq!(wood.tiles.len(), wanted.len());
+        for (key, patch) in wanted {
+            let live = &wood.tiles[&key];
+            assert!(live.patch == patch);
+            assert_eq!(live.assets.batches.len(), live.entities.len());
+            for (&entity, draw) in live.entities.iter().zip(&live.assets.batches) {
+                assert_eq!(world.get::<Mesh3d>(entity).unwrap().0, draw.geometry.mesh);
+            }
+        }
+        println!(
+            "eye={eye:?} cycles={cycles} bytes={} peak={} cache_hits={}",
+            wood.report.bytes, wood.report.peak, wood.recent.hits,
+        );
+    }
+    assert!(wood.recent.hits > 0, "no cached assets survived the return");
+}
