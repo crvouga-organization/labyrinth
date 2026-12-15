@@ -28,6 +28,41 @@ pub struct Walk {
     pub index: usize,
     seed: u64,
 }
+/// An off-trail landmark for the inspection tools, chosen from the same
+/// mature stems and clear walks available to a free-roaming player.
+pub fn detour(seed:u64)->Option<(P,P,P)> {
+    let road=tracks::road(seed);
+    let site=haven::site(seed);
+    for &start in road.iter().skip(1) {
+        if start.dist(road[0])<14. {continue;}
+        let (x,z)=region::key(start);
+        let grove:Vec<_>=(x-1..=x+1).flat_map(|u|(z-1..=z+1).flat_map(move|v|region::trees(seed,(u,v)))).collect();
+        let dry=|q:P| {
+            let h=region::height(seed,q.x,q.z);
+            h>harbor::SEA+0.4 && inlet::water(seed,q).is_none() && site.wet(q)==0.
+                && !region::site(seed,q.x,q.z) && !valley::works(seed,q)
+                && !regrowth::obstructs(seed,q,h,0.6,1.8)
+                && !grove.iter().any(|t| t.pos.dist(q)<t.radius()+0.7)
+        };
+        for tree in &grove {
+            let d=tree.pos.dist(start);
+            if !(9. ..=23.).contains(&d) || tree.height<8. {continue;}
+            let foot=tree.pos+(start-tree.pos).unit()*3.1;
+            if tracks::distance(seed,foot)<3.5 {continue;}
+            let n=((d-3.1)*4.).ceil();
+            let mut floor=region::height(seed,start.x,start.z);
+            if (1..=n as usize).all(|i| {
+                let q=start+(foot-start)*(i as f32/n);
+                let h=region::height(seed,q.x,q.z);
+                let grade=(h-floor).abs()*n/(d-3.1);
+                floor=h;
+                grade<0.53 && dry(q)
+            }) {return Some((start,foot,tree.pos))}
+        }
+    }
+    None
+}
+
 impl Walk {
     /// Walk to the upper edge of the market and stop. The final zero input
     /// persists. No residents or animals can tell this apart from a player.
@@ -241,39 +276,25 @@ impl Walk {
         walk.steps = steps;
         walk
     }
-    /// A detour to the old oak. All coordinates are walking targets, including
-    /// the overlook. Nothing here is read by inhabitants or world generation.
+    /// Follow the first open verge to a surviving stand. A change to
+    /// the survey changes this optional review walk, never the forest.
     pub fn excursion(m: &Layout, fruit: bool) -> Self {
         use Step::*;
         let mut walk = Self::tour(m, fruit);
-        let mut legs = std::collections::VecDeque::new();
-        let mut visited = false;
-        for step in walk.steps {
-            legs.push_back(step);
-            if !visited && let Walk(q) = step {
-                if q.z == -246. {
-                    legs.extend([
-                        Look(country::OAK, 0.055),
-                        Wait(36),
-                        Look(p(country::path(m.seed, -231.), -231.), -0.11),
-                    ]);
-                }
-                if q.z == -222. {
-                    let foot = p(country::path(m.seed, -218.), -218.);
-                    legs.extend([
-                        Walk(foot),
-                        Walk(p(42., -218.)),
-                        Look(country::OAK, 0.45),
-                        Wait(54),
-                        Look(p(0., 8.), 0.09),
-                        Wait(40),
-                        Walk(foot),
-                    ]);
-                    visited = true;
-                }
-            }
-        }
-        walk.steps = legs;
+        let Some((from, foot, tree)) = detour(m.seed) else { return walk; };
+        let Some(i) = walk.steps.iter().position(|s| matches!(s, Walk(q) if *q==from)) else { return walk; };
+        let tail = walk.steps.split_off(i+1);
+        walk.steps.extend([
+            Look(tree, 0.055),
+            Wait(20),
+            Walk(foot),
+            Look(tree, 0.45),
+            Wait(54),
+            Look(valley::gates(m.seed)[0].center, 0.09),
+            Wait(40),
+            Walk(from),
+        ]);
+        walk.steps.extend(tail);
         walk
     }
     /// A second real socket client leads the walk and stands clear of the encounter.

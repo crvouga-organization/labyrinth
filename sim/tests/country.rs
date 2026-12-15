@@ -2,12 +2,13 @@
 use sim::Expedition;
 use wire::*;
 #[test]
-fn detour_to_the_oak_and_return_before_close() {
+fn detour_to_a_mature_tree_and_return_before_close() {
     // Leave enough daylight to detour and traverse this bank. Measure the
     // result against the actual gate clock rather than a video duration.
-    let mut w = Expedition::fixture_at_clock(7, DUSK - 365 * HZ);
+    let mut w = Expedition::fixture_at_clock(7, DUSK - 515 * HZ);
     w.join(0);
     w.join(1);
+    let (_,_,tree) = scenario::detour(w.map().seed).expect("off-road walk");
     let mut first = scenario::Walk::excursion(w.map(), true);
     let mut second = scenario::Walk::scout(w.map());
     let mut reached = [false; 5];
@@ -19,18 +20,18 @@ fn detour_to_the_oak_and_return_before_close() {
         distance += p.dist(prior);
         prior = p;
         let milestones = [
-            p.z >= region::MILL_END,
-            p.dist(country::OAK) < 4.3,
+            p.dist(inlet::site(w.map().seed).exit)<0.5,
+            p.dist(tree) < 4.3,
             p.z >= valley::gates(w.map().seed)[0].center.z,
             v.found,
-            v.won && harbor::aboard(p, harbor::BERTH),
+            v.won && harbor::aboard(p, harbor::berth(w.map().seed)),
         ];
         for j in 0..milestones.len() {
             if milestones[j] && !reached[j] {
                 reached[j] = true;
                 println!(
                     "{} at tick {} ({:.1} s, {:.1} m, light {})",
-                    ["edge", "oak", "threshold", "prize", "home"][j],
+                    ["edge", "stand", "threshold", "prize", "home"][j],
                     i,
                     i as f32 / HZ as f32,
                     distance,

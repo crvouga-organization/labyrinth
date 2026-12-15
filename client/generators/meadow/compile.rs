@@ -2,6 +2,7 @@
 //! No generator code is linked into either the authority or the game.
 use lab_paint::bower;
 mod land;
+mod littoral;
 mod stamps;
 use crate::atlas::*;
 use lab_paint::Dice;
@@ -32,9 +33,11 @@ fn swept(seed: u64, q: P) -> bool {
 fn dry(seed: u64, q: P) -> bool {
     let site = wire::haven::site(seed);
     !(wire::valley::works(seed, q) && swept(seed, q))
-        && !region::detailed(q.x, q.z)
+        && !region::detailed(seed, q.x, q.z)
         && sea_depth(seed, q) == 0.
         && !site.field(q)
+        && wire::inlet::water(seed,q).is_none()
+        && q.dist(harbor::beacon(seed)) > 2.4
         && (site.wet(q) == 0. || region::height(seed, q.x, q.z) >= site.water_y + 0.12)
 }
 
@@ -54,7 +57,7 @@ fn choose(
     blooms: &mut usize,
 ) -> u16 {
     let center = base + p(0.5 * STEP, 0.5 * STEP);
-    if region::detailed(center.x, center.z)
+    if region::detailed(seed, center.x, center.z)
         || (heights.iter().all(|y| *y < TIDE) && sea_depth(seed, center) > 0.)
     {
         return OMIT;
@@ -78,7 +81,7 @@ fn choose(
     let border = heights.iter().any(|h| *h < harbor::SEA + 0.5)
         || bank.x.abs().max(bank.z.abs()) < wire::haven::BANK_SIDE as f32 + 2.
         || center.dist(island.farm) < wire::haven::FIELD_HALF.len() + 2.
-        || (center.x.abs() < wire::terrain::BANK + 2. && center.z < region::MILL_END + 2.)
+        || center.z < wire::inlet::NORTH + STEP
         || (center.x.abs() < wire::valley::grid::EAST + 2.
             && (wire::valley::grid::SOUTH - 2. ..wire::valley::grid::NORTH + 2.)
                 .contains(&center.z));

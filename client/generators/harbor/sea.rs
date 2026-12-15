@@ -1,6 +1,6 @@
 //! Keep both ends of every changing depth cell. Adjacent rows share their
 //! indices, even where the next constant-depth run spans several kilometres.
-use super::{littoral, tide::*};
+use super::tide::*;
 use std::ops::Range;
 use wire::{
     basin,
@@ -65,10 +65,7 @@ pub fn survey(seed: u64) -> Tide {
         .iter()
         .map(|&z| xs.iter().map(|&x| shoal(seed, x, z)).collect::<Vec<_>>())
         .collect::<Vec<_>>();
-    let mut sea = Tide {
-        shingle: littoral::shingle(seed),
-        ..Tide::default()
-    };
+    let mut sea = Tide::default();
     sea.vertices
         .extend([(-EXTENT, -EXTENT, 0, 0), (EXTENT, -EXTENT, 0, 0)]);
     let mut last = 0..2;

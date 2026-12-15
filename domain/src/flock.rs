@@ -229,6 +229,12 @@ impl Flock {
         self.birds
     }
 
+    #[cfg(test)]
+    pub(crate) fn feeding(&self) -> impl Iterator<Item = &Bird> {
+        self.birds.iter().zip(&self.habits)
+            .filter_map(|(b,h)| (!b.airborne && h.appetite.feeding).then_some(b))
+    }
+
     pub fn step(
         &mut self,
         map: &Layout,

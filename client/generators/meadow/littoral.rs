@@ -1,7 +1,7 @@
 //! A tide mark on fractured slates. The same measurements decide which
 //! ledges carry soil, expose pale beds, or are scoured by the sea.
 use lab_paint::tint;
-use wire::{basin, harbor::SEA, region};
+use wire::{harbor::SEA, region};
 
 fn mix(a: u32, b: u32, t: f32) -> u32 {
     let t = t.clamp(0., 1.);
@@ -42,20 +42,4 @@ pub fn tone(seed: u64, x: f32, z: f32) -> u32 {
     let c = mix(beach, face, crest - 1.2 + 0.32 * fold);
 
     tint(c, 0.7 + 0.3 * (crest + 0.2).clamp(0., 1.))
-}
-
-/// Only keep the wet slates and exposed shingle. Meadow owns the soil above.
-pub fn shingle(seed: u64) -> Vec<(u32, u32)> {
-    let mut points = Vec::new();
-    for j in 0..basin::ROWS {
-        let z = basin::SOUTH + j as f32 * region::STEP;
-        for i in 0..basin::WIDTH {
-            let x = basin::WEST + i as f32 * region::STEP;
-            let elevation = region::sample(seed, x, z) - SEA;
-            if (-0.8..=2.1).contains(&elevation) {
-                points.push(((j * basin::WIDTH + i) as u32, tone(seed, x, z)));
-            }
-        }
-    }
-    points
 }

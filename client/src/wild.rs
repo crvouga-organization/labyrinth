@@ -98,8 +98,8 @@ pub(super) fn blade(wet: f32) -> u32 {
     colour(0xb6b54c, 0x3e7949, wet)
 }
 
-pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
-    crate::shore::colour(x, z, h).unwrap_or_else(|| cover::pigment(seed, x, z))
+pub(super) fn pigment(seed: u64, x: f32, z: f32, _height: f32) -> u32 {
+    cover::pigment(seed, x, z)
 }
 
 type Heights = [[f32; CELLS + 1]; CELLS + 1];
@@ -162,10 +162,10 @@ fn terrain_mesh(seed: u64, key: Tile, b: &mut Paint) {
                 Bed::Paving => 3,
             });
             b.exposure(contact, soil.0, cover.wear);
-            let color = if bed == Bed::Rock {
-                crate::shore::colour(x, z, y).unwrap_or_else(|| colour(0xb09a81, 0x534f4d, soil.0))
+            let color = if bed == Bed::Rock && y > harbor::SEA + 2.1 {
+                colour(0xb09a81, 0x534f4d, soil.0)
             } else {
-                crate::shore::colour(x, z, y).unwrap_or(cover.pigment)
+                cover.pigment
             };
             b.point(v(x, y, z), n, color);
         }

@@ -128,7 +128,11 @@ impl Inlet {
             let swell = 0.80 + 0.13 * wave(time * 0.81) + 0.07 * wave(time * 1.27);
             self.channel.mix(
                 out,
-                swell * (0.13 * low + 0.038 * foam + 0.033 * droplets(time, 21., 590.)),
+                swell
+                    * (0.19 * low
+                        + 0.051 * foam
+                        + 0.067 * droplets(time, 21., 590.)
+                        + 0.040 * droplets(time, 11., 285.)),
             );
         }
         if self.wash.iter().any(Pan::audible) {

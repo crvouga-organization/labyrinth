@@ -2,7 +2,7 @@
 //! the local shoaling factor and the resolved swell amplitude. Sea level
 //! and the rest normal are identical for every point on every page.
 use crate::Paint;
-use wire::{basin, harbor::SEA, valley::PAGES};
+use wire::{harbor::SEA, valley::PAGES};
 
 pub const MAGIC: &[u8; 8] = b"MILLq004";
 pub const LIMIT: usize = 8_000_000;
@@ -15,9 +15,6 @@ pub struct Tide {
     /// Each strip follows the previous row and stores the next row's
     /// length plus one bit per face selecting which endpoint advances.
     pub strips: Vec<(u16, Vec<u8>)>,
-    /// Sorted two-metre basin vertex index and sRGB. The fine port
-    /// terrain has its own, common half-metre survey.
-    pub shingle: Vec<(u32, u32)>,
 }
 
 impl Tide {
@@ -26,10 +23,6 @@ impl Tide {
         if !((4..=VERTICES).contains(&n)
             && self.vertices.iter().all(|&(x, z, _, _)| {
                 (-EXTENT..=EXTENT).contains(&x) && (-EXTENT..=EXTENT).contains(&z)
-            })
-            && self.shingle.windows(2).all(|p| p[0].0 < p[1].0)
-            && self.shingle.iter().all(|&(i, c)| {
-                (i as usize) < basin::WIDTH * basin::ROWS && (1..=0xffffff).contains(&c)
             }))
         {
             return None;

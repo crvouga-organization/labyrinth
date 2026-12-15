@@ -134,7 +134,7 @@ impl Foley {
         }
         self.thresh.pan.target = pan;
     }
-    pub(super) fn observe(&mut self, map:&wire::Layout, npc: &Resident, pan: Stereo) {
+    pub(super) fn observe(&mut self, map: &wire::Layout, npc: &Resident, pan: Stereo) {
         // Reset on leaving earshot. Rejoining an action midway must not
         // replay its onset. The server continues the job independently.
         if !npc.body.alive || pan.0 + pan.1 < 0.02 {
@@ -164,8 +164,8 @@ impl Foley {
         let crossed = |mark: f32| moved < 0.25 && (npc.phase - mark).rem_euclid(1.) < moved;
         match npc.job {
             Job::Walk if npc.body.moving && (crossed(0.) || crossed(0.5)) => {
-                self.ground = Surface::at(map,npc.body.pos);
-                self.burden = (npc.load_kg as f32 / wire::harbor::MASS).clamp(0.,1.);
+                self.ground = Surface::at(map, npc.body.pos);
+                self.burden = (npc.load_kg as f32 / wire::harbor::MASS).clamp(0., 1.);
                 let foot = u64::from(crossed(0.5));
                 let wear = wire::stream(map.seed, 2 * npc.id as u64 + foot);
                 self.shoe = (wear >> 40) as f32 / 8388608. - 1.;
@@ -184,7 +184,7 @@ impl Foley {
         let id = npc.id as usize;
         self.step.play(out, 0.23, |t| {
             let t = t * (1.08 + 0.09 * self.shoe - 0.12 * self.burden);
-            let heel = sole(self.ground,t,self.shoe,low,grit);
+            let heel = sole(self.ground, t, self.shoe, low, grit);
             let buckle = if id == 1 {
                 0.012 * wave(t * 1748.) * (-33. * (t - 0.09).abs()).exp()
             } else {
@@ -289,6 +289,32 @@ mod tests {
     }
 
     #[test]
+    fn residents_strike_the_same_deck_and_stone_as_the_listener() {
+        let map = wire::Layout::default();
+        let render = |at, load, expected| {
+            let mut layer = Foley::default();
+            let mut r = local(Job::Walk, 0.48);
+            let pan = Stereo(1., 1.);
+            r.load_kg = load;
+            r.body.pos = at;
+            layer.observe(&map, &r, pan);
+            r.phase = 0.52;
+            layer.observe(&map, &r, pan);
+            assert!(layer.step.active() && layer.ground == expected);
+            std::array::from_fn::<_, 256, _>(|_| {
+                let mut out = Stereo::default();
+                layer.play(&mut out, 0.2, 0.1);
+                out.0
+            })
+        };
+        let site = wire::inlet::site(map.seed);
+        let deck = render(site.bridge, 0, Surface::Planks);
+        let stone = render(wire::terrain::town::well_side(map.seed), 0, Surface::Stone);
+        assert_ne!(deck, stone);
+        assert_ne!(deck, render(site.bridge, 10, Surface::Planks));
+    }
+
+    #[test]
     fn contact_follows_the_foot_and_can_including_cycle_wrap() {
         let mut layer = Foley::default();
         let pan = Stereo(1., 0.3);
@@ -301,7 +327,11 @@ mod tests {
         layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), pan);
         layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), pan);
         assert_eq!(layer.stroke, 1);
-        layer.observe(&wire::Layout::default(), &local(Job::Tend, 0.32), Stereo::default());
+        layer.observe(
+            &wire::Layout::default(),
+            &local(Job::Tend, 0.32),
+            Stereo::default(),
+        );
         assert!(!layer.work.active());
     }
 

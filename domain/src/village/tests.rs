@@ -200,13 +200,12 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
     let mut map = layout(seed, Rules::load());
     let streets = streets(seed);
     let market = streets.destination(MARKET);
-    if barricade {
-        map.blocks.push(Block {
-            center: market,
-            half: p(0.65, 0.65),
-            top: 100.,
-        });
-    }
+    let barrier = Block {
+        center: market,
+        half: p(0.65, 0.65),
+        top: 100.,
+    };
+    let mut closed=false;
     let mut flock = Flock::new(seed);
     let mut village = Village::new(seed);
     let mut v = View {
@@ -221,6 +220,14 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
         v.tick += 1;
         v.clock += 1;
         let before = village.people();
+        // The birds begin on the apron. The test can close the stall only
+        // when there is room to put a real obstruction down.
+        if barricade && !closed
+            && before.iter().all(|r| !barrier.contains(r.body.pos,0.27))
+            && flock.birds().iter().all(|b| !barrier.contains(b.pos,0.15)) {
+            map.blocks.push(barrier);
+            closed=true;
+        }
         for delivery in village.step(&map, &v, [false; MAX]) {
             if delivery.spill_g > 0 {
                 flock.spill(delivery.at, delivery.spill_g);
@@ -233,9 +240,8 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
         let people = village.people();
         flock.step(&map, &v, &people, [false; MAX]);
         count.fed_ticks += flock
-            .birds()
-            .iter()
-            .filter(|bird| !bird.airborne && bird.pos.dist(market) < 2.5)
+            .feeding()
+            .filter(|bird| bird.pos.dist(market) < 2.5)
             .count() as u32;
         for (i, r) in people.iter().enumerate() {
             let a = r.body;
@@ -285,6 +291,7 @@ fn watch(seed: u64, barricade: bool, seconds: u32) -> Count {
         }
     }
     count.meals = village.stores.eaten_kg;
+    assert_eq!(closed,barricade);
     count
 }
 
@@ -372,7 +379,11 @@ fn a_visible_unclaimed_object_can_change_a_residents_plans() {
             assert_eq!(workers.claimant(map, &v), None);
         }
     }
-    assert_eq!(workers.claimant(&map, &v), Some(5));
+    let worker=workers.people[5];
+    assert_eq!(workers.claimant(&map, &v), Some(5),
+        "worker {worker:?}, item {:?}, clear {}, visible {}, sighting {:?}, glance {}",
+        v.cargo.item, paths.clear(pos),map.visible(worker.body.pos,pos,&v,0.7),
+        workers.minds[5].last_object,workers.minds[5].glance);
     v.cargo.grip = Grip::Player(0);
     assert_eq!(workers.claimant(&map, &v), None);
 }

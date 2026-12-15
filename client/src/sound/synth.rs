@@ -63,7 +63,7 @@ pub(super) struct Step {
 
 // Ground is shared by nearby people. The shoe and carried load colour a
 // footfall, while stone, boards, grass and soil keep their own response.
-pub(super) fn sole(surface: Surface, t:f32, variation:f32, low:f32, grit:f32) -> f32 {
+pub(super) fn sole(surface: Surface, t: f32, variation: f32, low: f32, grit: f32) -> f32 {
     let toe = (t - 0.068 - 0.013 * variation).abs();
     let sole = (0.11 * wave(t * (132. - 295. * t)) + 0.32 * low) * (-42. * t).exp();
     let roll = (-62. * toe).exp();
@@ -88,7 +88,7 @@ impl Step {
             // A heel strike followed by a lighter toe roll. Left and right
             // shoes have different resonances and the sole flexes each time.
             let t = t * (1. + 0.082 * self.variation + if self.left { 0.035 } else { 0. });
-            let sound = sole(self.surface,t,self.variation,low,grit);
+            let sound = sole(self.surface, t, self.variation, low, grit);
             self.wet.color(sound, t, self.variation, low, foam) * (0.83 + 0.12 * self.variation)
         });
     }
@@ -145,6 +145,7 @@ pub(super) struct Synth {
     release: f32,
     period: f32,
     flex: f32,
+    stroke: f32,
 }
 
 pub(super) fn wave(cycles: f32) -> f32 {
@@ -228,6 +229,10 @@ impl Synth {
         self.paddle = drive.phase(t) * self.period;
         self.release = drive.lift_phase(t) * self.period;
         self.flex = 0.75 + 0.25 * drive.angle(t).sin();
+        // Vertical entry speed, in metres per second. The shallow dip of
+        // a slowly turning wheel should not sound like an axe on a plank.
+        let entry = drive.radius * speed * drive.entry.sin();
+        self.stroke = (entry / 0.40).sqrt().min(1.1);
     }
 
     fn wheel_sample(&mut self, out: &mut Stereo, time: f32, eddy: f32, foam: f32) {
@@ -251,11 +256,11 @@ impl Synth {
             * (65. * paddle).min(1.);
         let flex = wave(172. * paddle + 0.23 * wave(17. * paddle));
         let frame = (0.061 * flex + 0.033 * wave(355. * paddle))
-            * (-9. * (paddle - 0.22).abs()).exp()
+            * (-6. * (paddle - 0.22).abs()).exp()
             * self.flex
             * (64. * paddle).min(1.);
         let joint = (paddle - 0.13).max(0.);
-        let timber = 0.57 * board(joint * 0.74, foam) * (joint * 210.).min(1.);
+        let timber = 0.46 * board(joint * 0.74, foam) * (joint * 158.).min(1.);
         let spill = (0.13 * eddy + 0.062 * foam + 0.10 * droplets(time, 17., 535.))
             * (-5. * release).exp()
             * (55. * release).min(1.);
@@ -264,8 +269,8 @@ impl Synth {
             0.18 * eddy
                 + 0.051 * foam
                 + 0.031 * droplets(time, 4., 880.)
-                + tail(paddle) * (1.42 * impact + 1.35 * frame + 1.6 * timber)
-                + tail(release) * 1.32 * spill,
+                + self.stroke * tail(paddle) * (1.42 * impact + 1.31 * frame + 1.20 * timber)
+                + self.stroke * tail(release) * 1.65 * spill,
         );
     }
 

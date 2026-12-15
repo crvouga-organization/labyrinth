@@ -91,13 +91,8 @@ impl Canopy {
 }
 
 pub fn verge(seed: u64, q: P) -> f32 {
-    let P { x, z } = q;
-    let road = if (region::MILL_END..=wire::valley::gates(seed)[0].center.z).contains(&z) {
-        (x - wire::country::path(seed, z)).abs()
-    } else {
-        100.
-    };
-    let wear = terrain::wear(seed, q);
+    let road = wire::tracks::distance(seed,q);
+    let wear = terrain::wear(seed, q).max(wire::tracks::wear(seed,q));
     road.min(wire::valley::passage_distance(seed, q))
         .min(wire::valley::tread(seed, q))
         .min((1. - wear) * 3.)
@@ -148,7 +143,9 @@ impl Soil {
         let grass = blend(grass, litter, shade * 0.78);
         let clay = blend(0x9b673f, 0xd7ad70, 0.49 + 0.34 * grain);
         let dirt = blend(clay, 0x674939, wet * 0.31 + scour * 0.66);
-        let pigment = if wire::valley::works(seed, q) {
+        let pigment = if (-0.8..=2.1).contains(&(y - wire::harbor::SEA)) {
+            super::littoral::tone(seed, x, z)
+        } else if wire::valley::works(seed, q) {
             // Underfoot the soft stone has weathered to iron-rich silt.
             // Grass and moss take hold where the walls shade the joints.
             let stone = blend(0x65594a, 0x998050, 0.43 + grain * 0.38);

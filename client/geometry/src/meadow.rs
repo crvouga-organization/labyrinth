@@ -33,7 +33,11 @@ pub const BLOCK: usize = VERTICES + CELLS * CELLS * 2;
 /// The catchment feeds a green shoulder first. Only the strongest channels
 /// scour the soil bare. Detailed and coarse ground share these two weights.
 pub fn growth(seed: u64, x: f32, z: f32) -> (f32, f32) {
-    if let Some(soil) = wire::basin::island_soil(seed, x, z) {
+    let q = wire::p(x,z);
+    if wire::inlet::inside(q) {
+        let soil = wire::inlet::soil(seed, q);
+        (soil.moisture, soil.flood)
+    } else if let Some(soil) = wire::basin::island_soil(seed, x, z) {
         (
             (soil.damp + soil.runoff * 0.43).min(1.),
             ((soil.runoff - 0.43) * 2.3).clamp(0., 1.),

@@ -16,8 +16,12 @@ mod tests;
 const SHUTTER: u128 = 0x4849474801;
 const PLATE: u128 = 0x4849474802;
 const STONE: u128 = 0x4849474803;
-const RAIL: u128 = 0x4849474804;
+pub(super) const RAIL: u128 = 0x4849474804;
 const SHORTCUT: u128 = 0x4849474805;
+
+pub(super) fn has_catch(tag: u128) -> bool {
+    matches!(tag, SHUTTER | SHORTCUT)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Rig {

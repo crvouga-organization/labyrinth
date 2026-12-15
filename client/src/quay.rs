@@ -19,9 +19,16 @@ pub fn for_seed(seed: u64) -> Result<[Paint; 6], String> {
         .with_fixint_encoding()
         .with_limit(tide::LIMIT as u64)
         .reject_trailing_bytes();
-    let meshes: [Paint; 5] = codec
+    let mut meshes: [Paint; 5] = codec
         .deserialize_from(&mut bank)
         .map_err(|e| e.to_string())?;
+    for mesh in &mut meshes {
+        mesh.detail = codec.deserialize_from(&mut bank).map_err(|e| e.to_string())?;
+        if (!mesh.detail.is_empty() && mesh.detail.len() != mesh.len())
+            || mesh.detail.iter().flatten().any(|v| !v.is_finite()) {
+            return Err("bad surface assignments in harbor.pack".into());
+        }
+    }
     let page = tide::select(bank, seed).ok_or("invalid harbor page directory")?;
     let sea: tide::Tide = codec.deserialize(page).map_err(|e| e.to_string())?;
     for b in &meshes {
@@ -50,6 +57,5 @@ pub fn for_seed(seed: u64) -> Result<[Paint; 6], String> {
         tower.z,
     ));
     let water = sea.paint().ok_or("invalid water geometry in harbor.pack")?;
-    crate::shore::install_shingle(sea.shingle);
     Ok([pier, boat, light, relic, clasp, water])
 }

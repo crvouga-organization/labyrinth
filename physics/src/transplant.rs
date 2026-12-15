@@ -7,43 +7,58 @@ use wire::{Block, basin, harbor, region, valley};
 mod tests;
 
 impl World {
-    /// Preserve the stroke, speed and caught tooth of the mill guide. The
-    /// island slab keeps its displacement relative to its new sill.
+    /// Transfer only tagged mechanisms present in both worlds. Sills,
+    /// axis directions and hinge offsets belong to the destination survey.
     pub fn transplant_guides(&mut self, old: &Self, island: bool) {
-        for (_, joint) in self
-            .joints
-            .iter_mut()
-            .filter(|(_, j)| j.data.as_prismatic().is_some())
-        {
+        for (_, joint) in self.joints.iter_mut() {
+            let tag = joint.data.user_data;
             let mill = joint.body2 == self.gate;
-            // Tag zero belongs only to the old central mill. A newly fitted
-            // guide must not inherit that mill's stroke or contact load.
-            if !mill && (!island || joint.data.user_data == 0) {
+            if !mill && (!island || tag == 0) {
                 continue;
             }
-            let Some((_, saved)) = old
-                .joints
-                .iter()
-                .filter(|(_, j)| j.data.as_prismatic().is_some())
-                .find(|(_, j)| {
-                    if mill {
-                        j.body2 == old.gate
-                    } else {
-                        j.data.user_data == joint.data.user_data
-                    }
-                })
+            let Some((_, saved)) = old.joints.iter().find(|(_, j)| {
+                if mill {
+                    j.body2 == old.gate && j.data.as_prismatic().is_some()
+                } else {
+                    j.data.user_data == tag && j.data.locked_axes == joint.data.locked_axes
+                }
+            })
             else {
                 continue;
             };
             let prior = &old.bodies[saved.body2];
-            let stroke = prior.translation().y - old.bodies[saved.body1].translation().y;
+            let frame = &old.bodies[saved.body1];
+            let stroke = prior.translation() - frame.translation();
             let seat = *self.bodies[joint.body1].translation();
             let moving = &mut self.bodies[joint.body2];
-            moving.set_translation(seat + Vector::y() * stroke, true);
-            moving.set_linvel(Vector::y() * prior.linvel().y, true);
-            if mill {
-                joint.data = saved.data;
-                joint.impulses = saved.impulses;
+            if tag == lock::RAIL {
+                // The stone is free to bear on the pan or bounce above it.
+                // Transfer its travel along the runner AND its vertical play.
+                moving.set_translation(seat + vector![0.,stroke.y,stroke.z], true);
+                moving.set_linvel(vector![0.,prior.linvel().y,prior.linvel().z],true);
+            } else if let Some(hinge) = saved.data.as_revolute() {
+                // Preserve opening and angular momentum around the new pin,
+                // even when this seam now faces another cardinal direction.
+                let angle = hinge.angle(frame.rotation(),prior.rotation());
+                let axis = joint.data.local_axis1();
+                let rotation = Rotation::from_axis_angle(&axis, angle);
+                let arm = -(rotation * joint.data.local_anchor2().coords);
+                let speed = prior.angvel().dot(&saved.data.local_axis1());
+                let spin = axis.into_inner() * speed;
+                moving.set_translation(seat + arm,true);
+                moving.set_rotation(rotation,true);
+                moving.set_angvel(spin,true);
+                moving.set_linvel(spin.cross(&arm),true);
+            } else if joint.data.as_prismatic().is_some() {
+                moving.set_translation(seat + Vector::y() * stroke.y, true);
+                moving.set_linvel(Vector::y() * prior.linvel().y, true);
+                // Guide limits are the physical state of both the pressure
+                // pawl and the released pin at the other end of the cable.
+                // Daylight doors instead inherit the current clock's motor.
+                if mill || lock::has_catch(tag) {
+                    joint.data = saved.data;
+                    joint.impulses = saved.impulses;
+                }
             }
         }
     }
@@ -105,8 +120,7 @@ impl World {
             bed_shift: frame(self)
                 .zip(frame(old))
                 .map_or(0., |(now, was)| now - was),
-            // New hinges and the high lock's sliding stone have no saved
-            // stroke. Their real bodies still occupy the new openings.
+            // Use the transferred poses even before the next contact solve.
             doors: self
                 .joints
                 .iter()

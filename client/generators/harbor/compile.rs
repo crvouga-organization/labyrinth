@@ -6,7 +6,6 @@ use wire::harbor::*;
 
 mod boat;
 mod coast;
-mod littoral;
 mod sea;
 use lab_paint::tide;
 mod tideglass;
@@ -87,6 +86,7 @@ pub fn build() {
     check(&parts);
     let mut buf = tide::MAGIC.to_vec();
     bincode::serialize_into(&mut buf, &parts).unwrap();
+    for part in &parts { bincode::serialize_into(&mut buf, &part.detail).unwrap(); }
     let start = buf.len();
     let mut survey = Vec::new();
     for page in 0..wire::valley::PAGES as u64 {
@@ -98,7 +98,6 @@ pub fn build() {
             water.index_buffer().unwrap().len() / 3,
             page,
             water.vertices.len(),
-            water.shingle.len(),
         ));
     }
     survey.sort();
@@ -106,7 +105,7 @@ pub fn build() {
     let water: tide::Tide = bincode::deserialize(page).unwrap();
     assert!(water.paint().unwrap().points.iter().all(|p| p[1] == SEA));
     println!(
-        "sea min / median / max (triangles, page, vertices, bank pigments): {:?} {:?} {:?}",
+        "sea min / median / max (triangles, page, vertices): {:?} {:?} {:?}",
         survey[0],
         survey[survey.len() / 2],
         survey.last().unwrap()
