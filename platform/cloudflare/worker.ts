@@ -1,4 +1,5 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import landing from "./landing.html";
 
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
@@ -17,14 +18,28 @@ const maxSaveBytes = 1024 * 1024;
 const idleMs = 60_000;
 const portWaitMs = 12_000;
 const status = (code: number) => new Response(null, { status: code });
+const pageHeaders = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "public, max-age=300",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
 
 export default {
   fetch(request, env) {
     // Reject before looking up a DO. A path supplied by a stranger must
     // never allocate another room, even with an unset or malformed binding.
     const url = new URL(request.url);
+    if (url.search) return status(404);
+    if (url.pathname === "/") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+      }
+      return new Response(request.method === "HEAD" ? null : landing, { headers: pageHeaders });
+    }
     const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room || room[1] !== env.LABYRINTH_ROOM || url.search) return status(404);
+    if (!room || room[1] !== env.LABYRINTH_ROOM) return status(404);
     if (request.method !== "GET") return status(405);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
     return env.ROOMS.getByName(env.LABYRINTH_ROOM).fetch("http://room/join", upgrade);

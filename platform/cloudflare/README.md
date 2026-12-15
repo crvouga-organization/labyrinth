@@ -1,5 +1,9 @@
 # Labyrinth room adapter
 
+The Worker serves the native desktop quick start at `GET /` and `HEAD /`.
+Wrangler bundles `landing.html` as a text module, including the original
+inline mill illustration. These requests use no room, storage or Container.
+
 A single public `GET /rooms/<name>/join` WebSocket route accepts the exact
 `LABYRINTH_ROOM` binding. The Worker rejects unknown names before looking
 up a Durable Object. One SQLite object owns this room, its saved expedition
@@ -7,10 +11,11 @@ and one `lite` server. Four reservations include pending upgrades. A full
 room returns 409 and a failed start returns 503. Retry a cold start with
 backoff. Binary messages from the client are capped at 256 bytes.
 
-Rust handles Hello, tickets, player slots, idle sockets and every tick. A
-room name is public. Anyone who knows it can try to join or keep the room
-active. Treat return tickets as credentials and keep message bodies out of
-logs. Changing the room name selects different persistent data.
+Rust handles Hello, tickets, player slots, idle sockets and every tick.
+Keep invitation URLs and room names private. Anyone who knows the name can
+try to join or keep the room active. Treat return tickets as credentials
+and keep message bodies out of logs. Changing the room name selects
+different persistent data.
 
 The [Durable Object scheduling policy](https://developers.cloudflare.com/containers/guides/migrate-to-durable-object-scheduling-policy/)
 requires enforcing the instance limit in code. The only public lookup uses
@@ -70,7 +75,21 @@ Only a release owner with publication approval should run the remote steps.
 ```sh
 ./node_modules/.bin/wrangler d1 migrations apply TROPHIES --remote --config wrangler.generated.json
 npm run deploy
+LABYRINTH_CUSTOM_DOMAIN=labyrinth.chrisvouga.dev node domain.mjs
 ```
+
+Run the last command only in the production deploy step with its existing
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It checks the exact
+[Worker domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)
+and attaches it to `labyrinth-rooms` only if missing. Cloudflare manages
+[DNS and TLS](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+Keep custom domains out of Wrangler routes. The pinned CLI enables DNS and
+origin replacement in noninteractive deployments. The script uses the same
+domain endpoint with all overrides disabled. Stop on conflicts.
+
+Keep [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+enabled for existing invitations. Clients save return tickets per host,
+so returning players should keep using the address they first joined.
 
 ## Private storage
 
