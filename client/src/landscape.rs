@@ -102,7 +102,8 @@ pub fn terrain(m: &Layout) -> Paint {
     for (i, (x, y, z, s)) in [
         (-4.15, 0., -57.1, 0.89),
         (4., 0., -60.1, 1.02),
-        (0.27, 0., -69.8, 1.09),
+        // Above the kitchen plot, leaving the public lane clear below the crown.
+        (1.24, 0., -73.15, 1.09),
         (8.2, 0., -65.4, 1.32),
         (-5.4, 0., -49.4, 0.86),
         (4.8, 0., -46.97, 0.92),

@@ -118,17 +118,42 @@ fn colour(a: u32, b: u32, t: f32) -> u32 {
 fn verge(x: f32, z: f32) -> f32 {
     if (region::MILL_END..=region::WALL_START).contains(&z) {
         (x - country::trail(z)).abs()
+    } else if (region::WALL_START..=wire::terrain::NORTH).contains(&z) {
+        (x - wire::path_x(z)).abs()
     } else {
         100.
     }
 }
+
+// The catchment feeds a green shoulder first. Only the strongest channels
+// scour the soil bare. Both meshes use these weights at construction time.
+pub(super) fn growth(seed: u64, x: f32, z: f32) -> (f32, f32) {
+    if let Some(soil) = wire::basin::sample(seed, x, z) {
+        let wet = (soil.damp + soil.runoff * 0.43).min(1.);
+        let scour = ((soil.runoff - 0.43) * 2.3).clamp(0., 1.);
+        (wet, scour)
+    } else {
+        (country::moisture(seed, x, z), 0.)
+    }
+}
+
+pub(super) fn blade(wet: f32) -> u32 {
+    colour(0xb6b54c, 0x3e7949, wet)
+}
+
 pub(super) fn pigment(seed: u64, x: f32, z: f32, h: f32) -> u32 {
-    let wet = country::moisture(seed, x, z);
+    let (wet, scour) = growth(seed, x, z);
     let grain = (x * 0.758 + z * 0.33).sin() * (x * 0.241 - z * 0.74).cos();
-    let grass = colour(0xb1b24f, 0x345e40, wet + 0.112 * grain);
-    let grass = colour(grass, 0x8f925b, (h - 8.) * 0.055);
-    let dirt = colour(0x966339, 0xe2ba7c, 0.45 + 0.31 * grain);
-    colour(dirt, grass, (verge(x, z) - 0.77) * 0.74)
+    let grass = colour(0x969e45, 0x345e40, wet + 0.14 * grain);
+    let grass = colour(grass, 0x91914d, (h - 8.) * 0.055);
+    let grass = colour(grass, 0x574c3d, scour * 0.9);
+    let clay = colour(0x9b673f, 0xd7ad70, 0.49 + 0.34 * grain);
+    let dirt = colour(clay, 0x674939, wet * 0.31 + scour * 0.66);
+    colour(
+        dirt,
+        grass,
+        (verge(x, z) - 0.8 + grain * 0.24 - scour * 0.4) * 0.84,
+    )
 }
 fn paint(seed: u64, key: Tile, lod: i32) -> Paint {
     let mut b = Paint::default();
@@ -194,7 +219,7 @@ fn sward(
         let u = (p.x - corner.x) / STEP;
         let w = (p.z - corner.z) / STEP;
         let valid = 0. ..CELLS as f32;
-        if !valid.contains(&u) || !valid.contains(&w) {
+        if !valid.contains(&u) || !valid.contains(&w) || region::detailed(p.x, p.z) {
             return p.with_y(region::height(seed, p.x, p.z));
         }
         let (i, j) = (u as usize, w as usize);
@@ -233,11 +258,13 @@ fn sward(
             let wave =
                 (0.61 * x + 0.94 * z + (x * 0.51).sin() * 2.4).sin() * (z * 0.33 - x * 0.17).cos();
             let fold = (0.53 * x - 2.5 * z + (x * 0.86 + z * 1.35).sin()).cos();
-            let edge = verge(x, z) + wave * 0.23;
+            let (wet, scour) = growth(seed, x, z);
+            let edge = verge(x, z) + wave * 0.23 - scour * 0.4;
             if edge < d.between(0.74, 1.62) {
                 if lod == 2 && d.r() < 0.53 {
                     let radius = d.between(0.025, 0.14);
                     let col = d.pick(&[0xa77b54, 0xd8b37a, 0x8b664d, 0xc69563]);
+                    let col = colour(col, 0x66564d, scour * 0.72 + wet * 0.18);
                     let top = anchor(center) + Y * radius * d.between(0.13, 0.46);
                     let phase = d.r() * TAU;
                     let rim = |i: usize| {
@@ -254,11 +281,14 @@ fn sward(
                 }
                 continue;
             }
-            let wet = country::moisture(seed, x, z);
+            if scour > 0. && d.r() < scour * 0.78 {
+                continue;
+            }
             let pressed = (0.06 - wave * 0.78 + fold * 0.32).clamp(0., 1.);
-            let growth = (0.39 + wet * 0.54 + wave * 0.21 - pressed * 0.28).clamp(0.23, 1.);
+            let growth =
+                (0.41 + wet * 0.54 + wave * 0.21 - pressed * 0.28 - scour * 0.45).clamp(0.23, 1.);
             let length = growth * d.between(0.35, 0.74) * (edge - 0.51).clamp(0.24, 1.);
-            let grass = colour(0xbcb64a, 0x467d4a, wet);
+            let grass = blade(wet);
             let green = tint(
                 colour(grass, 0xae883a, pressed * 0.78),
                 d.between(0.91, 1.12),
@@ -303,7 +333,7 @@ fn sward(
             if lod == 2
                 && blossoms < 96
                 && wave + fold * 0.36 > 0.56
-                && d.r() < 0.25
+                && d.r() < 0.08 + 0.28 * wet - 0.25 * scour
                 && length > 0.2
             {
                 blossoms += 1;
@@ -362,6 +392,13 @@ fn bloom(
         );
     }
     b.breeze_from(start, flex);
+}
+
+#[test]
+fn grass_at_the_survey_edge_matches_unsurveyed_country() {
+    for (seed, x, z) in [(7, 192., -180.), (118, 42., -448.), (42, 0., -38.)] {
+        assert_eq!(growth(seed, x, z), (country::moisture(seed, x, z), 0.));
+    }
 }
 
 #[test]
