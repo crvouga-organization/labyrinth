@@ -1,0 +1,12 @@
+{
+  "name": "Labyrinth.Audio",
+  "rootNamespace": "Labyrinth.Audio",
+  "references": [
+    "Labyrinth.Contracts"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ]
+}

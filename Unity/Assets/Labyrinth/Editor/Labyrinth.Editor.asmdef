@@ -1,0 +1,16 @@
+{
+  "name": "Labyrinth.Editor",
+  "rootNamespace": "Labyrinth.Editor",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.Session",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Universal.Editor"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "includePlatforms": [
+    "Editor"
+  ]
+}

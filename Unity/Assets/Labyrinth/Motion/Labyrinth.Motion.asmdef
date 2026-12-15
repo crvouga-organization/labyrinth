@@ -1,0 +1,13 @@
+{
+  "name": "Labyrinth.Motion",
+  "rootNamespace": "Labyrinth.Motion",
+  "references": [
+    "Labyrinth.Contracts",
+    "Unity.Animation.Rigging"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ]
+}

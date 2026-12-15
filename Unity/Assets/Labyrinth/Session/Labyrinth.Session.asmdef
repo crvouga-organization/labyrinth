@@ -1,0 +1,13 @@
+{
+  "name": "Labyrinth.Session",
+  "rootNamespace": "Labyrinth.Session",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.World",
+    "Labyrinth.Life",
+    "Labyrinth.Simulation",
+    "Labyrinth.Persistence"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false
+}

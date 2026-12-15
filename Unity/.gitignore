@@ -1,0 +1,15 @@
+/Library/
+/Temp/
+/Obj/
+/obj/
+/Logs/
+/Builds/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+/Assets/Generated/
+/Assets/Generated.meta
+/*.csproj
+/*.sln*
+/.vs/
+/.idea/

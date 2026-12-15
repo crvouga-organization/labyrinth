@@ -1,0 +1,12 @@
+{
+  "name": "Labyrinth.World",
+  "rootNamespace": "Labyrinth.World",
+  "references": [
+    "Labyrinth.Contracts",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Mathematics"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false
+}

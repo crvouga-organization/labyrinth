@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+
+namespace Labyrinth.Contracts
+{
+    public enum Trade : byte { Mill, Inn, Fish, Market, Garden, Grain }
+    public enum Supplier : byte { Shop, Merchant, TradingBoat }
+
+    public readonly struct Plot
+    {
+        public readonly Block Walls;
+        public readonly Point Door;
+        public readonly Trade Use;
+        public Plot(Block walls, Point door, Trade use)
+        {
+            if (!door.Finite || use > Trade.Grain) throw new ArgumentException("Invalid plot");
+            Walls = walls;
+            Door = door;
+            Use = use;
+        }
+    }
+
+    public readonly struct Geography
+    {
+        public readonly Point Origin, North;
+        public Geography(Point origin, Point north)
+        {
+            if (!origin.Finite || MathF.Abs(north.Length - 1) > 0.0001f || !north.Finite)
+                throw new ArgumentException("Invalid survey orientation");
+            Origin = origin;
+            North = north;
+        }
+        public Point ToWorld(Point geographic)
+        {
+            Point d = geographic - Origin;
+            return North.Right * d.X + North * d.Z;
+        }
+        public Point ToGeographic(Point world) => Origin + new Point(world.Dot(North.Right), world.Dot(North));
+    }
+
+    public readonly struct Port
+    {
+        public readonly Point Center, Landing, Beacon, Wheel, Well, Market, Exit;
+        public readonly Block Bridge;
+        public readonly Point Counter;
+        public readonly Supplier Supplier;
+        public readonly byte Price, Stock;
+        public readonly bool Abandoned;
+
+        public Port(Point center, Point landing, Point beacon, Point wheel, Point well, Point market,
+                    Point exit, Block bridge, Point counter, Supplier supplier, byte price, byte stock, bool abandoned)
+        {
+            if (!center.Finite || !landing.Finite || !beacon.Finite || !wheel.Finite || !well.Finite ||
+                !market.Finite || !exit.Finite || !counter.Finite || supplier > Supplier.TradingBoat ||
+                price < 1 || price > 5 || stock == 0)
+                throw new ArgumentException("Invalid port");
+            Center = center; Landing = landing; Beacon = beacon; Wheel = wheel; Well = well;
+            Market = market; Exit = exit; Bridge = bridge; Counter = counter; Supplier = supplier;
+            Price = price; Stock = stock; Abandoned = abandoned;
+        }
+    }
+
+    public readonly struct Surface
+    {
+        public readonly float Y, Water, Moisture, Fertility, Flood, Cover, Wear;
+        public readonly Point Flow;
+        public Surface(float y, float water, float moisture, float fertility, float flood,
+                       float cover, float wear, Point flow)
+        {
+            Y = y; Water = water; Moisture = moisture; Fertility = fertility;
+            Flood = flood; Cover = cover; Wear = wear; Flow = flow;
+        }
+        public float Depth => MathF.Max(0, Water - Y);
+    }
+
+    // Stable facts only. A guest mounts identical bytes before joining the crew.
+    public interface IIsland
+    {
+        ulong Seed { get; }
+        Geography Frame { get; }
+        Port Port { get; }
+        IReadOnlyList<Plot> Plots { get; }
+        IReadOnlyList<Block> Walls { get; }
+        Surface Sample(Point p);
+    }
+}

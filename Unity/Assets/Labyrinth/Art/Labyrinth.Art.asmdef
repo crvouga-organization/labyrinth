@@ -1,0 +1,12 @@
+{
+  "name": "Labyrinth.Art",
+  "rootNamespace": "Labyrinth.Art",
+  "references": [
+    "Labyrinth.Contracts"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ]
+}

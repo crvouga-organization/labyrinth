@@ -1,0 +1,12 @@
+{
+  "name": "Labyrinth.Persistence",
+  "rootNamespace": "Labyrinth.Persistence",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.World",
+    "Labyrinth.Life",
+    "Labyrinth.Simulation"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false
+}
