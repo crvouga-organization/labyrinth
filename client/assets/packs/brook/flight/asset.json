@@ -1,0 +1,13 @@
+{
+  "id": "brook.flight",
+  "author": "Labyrinth team",
+  "rights": "Original artwork and geometry created for Labyrinth, no third-party inputs",
+  "sources": ["cloth.svg", "bake.py"],
+  "unit": "m",
+  "pivot": "top_center",
+  "material": "Flax",
+  "motion": "wind",
+  "collision": "none",
+  "size_m": [0.94, 1.41, 0.22],
+  "placements": [[-1.64, 4.20, 3.92], [1.94, 4.25, 3.92]]
+}

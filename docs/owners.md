@@ -1,0 +1,57 @@
+# Write boundaries
+
+| Path | Owner and public contract |
+|---|---|
+| wire | integrator, versioned value types and stable coordinates |
+| domain/packs/<namespace>/<name> | content author, pack.json and local fixture.rs |
+| domain/src | rules owner, typed definitions, layout, sensory choices and mechanical response |
+| physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |
+| wire/src/country.rs and region.rs | world owner, metre grid, ground interpolation and trunk survey |
+| client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
+| tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
+| domain/src/flock.rs | wildlife owner, saved motives, local steering and bird observations |
+| sim | integrator, fixed schedule and checkpoint. Interactions and inhabitants submit commands here |
+| scenario | test owner, reads replicated views and emits only legal inputs |
+| net | network owner, binary codec and client transport |
+| server | session owner, membership, fixed deadline and durable storage |
+| client | presentation owner, Bevy schedules, lighting, generated art and mix |
+| tools | verification owner, replay runner and dependency enforcement |
+
+Cargo metadata enforces the direct edges in tools/boundaries.py. A negative
+control is available with `python3 tools/boundaries.py --forbidden`. Rust packages
+build into each checkout's target directory. The OS assigns a port. Save,
+trace and ticket files are under .local in the checkout.
+
+## Copy for one task
+
+Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
+animation, sound design, music and overall fidelity. Keep all work original.
+Name the biggest break in immersion and keep the user’s approval pending.
+Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
+with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
+Derive as much as possible. Name the shared fact, its units, owner and consumers.
+Bake it offline unless a live interaction requires updating it. Cite TECHNIQUE.
+Demonstrate how one changed CAUSE changes the result. Do not change NON_GOALS.
+Run CHECK. Commit only these paths when CRITERIA pass.
+Report the commit, checks, integration order and any limitations.
+
+## Creative ownership
+
+Immersion decides priority across disciplines. The presentation owner maintains
+shared camera, light, shader families, scale, master mix and technical budgets.
+The user decides artistic acceptance. Each brief names just one owned path and
+one moment the player should notice. Present competing treatments in isolated
+worktrees with matched inputs. Integrate only after checking in game.
+
+| Discipline | Working boundary |
+|---|---|
+| Art direction | docs/art.md and approved reference decisions separate from studies |
+| Technical art | client/src/light.rs, sky.rs, exhibit.rs and shared shaders |
+| Environment | One local pack in client/assets/packs or one landmark module |
+| Character | One model family in client/src/locals or client/src/figures |
+| Animation | Pose and gait in that family's motion module, consuming replicated state |
+| NPC behavior | domain/src/village.rs or one pack fixture, independent of appearance |
+| Composition | client/src/sound/music, including players and parts |
+| Sound design | client/src/sound/synth.rs and individual cue layers within agreed levels |
+| Independent review | A fresh reviewer uses local evidence and owns no production files |
+| Hosting | platform/cloudflare, coupled only to public network and persistence formats |

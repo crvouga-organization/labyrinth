@@ -1,0 +1,21 @@
+[package]
+name = "houses"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "houses"
+path = "gallery.rs"
+
+[dependencies]
+wire.workspace = true
+bincode.workspace = true
+blake3.workspace = true
+
+[[example]]
+name = "fronts"
+path = "compile.rs"

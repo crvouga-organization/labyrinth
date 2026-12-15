@@ -1,0 +1,390 @@
+use super::*;
+
+const FRONT: Vec3 = Vec3::NEG_Z;
+
+/// Keep the two feet and the last gesture per resident, never per mesh.
+/// Leaving a job relaxes the old pose while the new one gathers weight.
+#[derive(Default)]
+pub(crate) struct Performance {
+    pub(super) root: Transform,
+    alive: bool,
+    job: Job,
+    gait: f32,
+    walking: f32,
+    pivot: f32,
+    lead: f32,
+    work: f32,
+    wave: f32,
+    shock: f32,
+    rest: f32,
+    gesture: f32,
+    boots: [Boot; 2],
+}
+
+impl Performance {
+    pub(super) fn update(&mut self, index: usize, resident: &Resident, dt: f32) {
+        use Job::*;
+        let a = resident.body;
+        if !a.alive || index != resident.id as usize {
+            *self = Self::default();
+            return;
+        }
+        let pos = at(a.pos, a.y);
+        let reset = !self.alive || pos.distance_squared(self.root.translation) > 1.;
+        let blend = |rate: f32| if reset { 1. } else { 1. - (-rate * dt).exp() };
+        let follow = blend(22.);
+        let facing = Quat::from_rotation_y(-a.yaw);
+        let prior = self.root.rotation;
+        self.root.translation = self.root.translation.lerp(pos, follow);
+        self.root.rotation = prior.slerp(facing, blend(10.));
+        self.root.scale = Vec3::splat([0.946, 1.012, 0.919, 1.082][index]);
+        // The eyes find the speaker before the shoulders finish turning.
+        self.lead = (self.root.rotation.inverse() * facing).to_scaled_axis().y;
+        let walk = resident.job == Walk && a.moving;
+        if walk {
+            let delta = (resident.phase - self.gait + 0.5).rem_euclid(1.) - 0.5;
+            self.gait = if reset || self.walking < 0.1 {
+                resident.phase
+            } else {
+                (self.gait + delta * follow).rem_euclid(1.)
+            };
+        } else if !reset && self.walking < 0.1 {
+            // Feet trade support during a standing turn, by angle turned.
+            self.gait = (self.gait + prior.angle_between(self.root.rotation) / 1.7).fract();
+        }
+        self.walking += (f32::from(walk) - self.walking) * blend(12.);
+        self.pivot = (self.lead.abs() * 3.5).min(1.) * (1. - self.walking);
+        for (boot, side) in self.boots.iter_mut().zip(SIDES) {
+            if reset {
+                boot.anchor = None;
+            }
+            boot.step(index, &self.root, side, self.gait, self.walking, self.pivot);
+        }
+
+        let phase = resident.phase;
+        if !matches!(resident.job, Walk | Rest) {
+            self.gesture = if reset || self.job != resident.job {
+                phase
+            } else {
+                let delta = (phase - self.gesture + 0.5).rem_euclid(1.) - 0.5;
+                (self.gesture + delta * follow).rem_euclid(1.)
+            };
+        }
+        let cycle = 0.5 - 0.5 * (phase * TAU).cos();
+        let shock = (phase * PI).sin().max(0.).sqrt() * (1. - phase * 0.72);
+        let ease = blend(13.);
+        self.work += (f32::from(resident.job == Tend) * cycle - self.work) * ease;
+        self.wave += (f32::from(resident.job == Greet) * (cycle * 3.2).min(1.) - self.wave) * ease;
+        self.shock += (f32::from(resident.job == Startled) * shock - self.shock) * blend(22.);
+        self.rest += (f32::from(resident.job == Rest) - self.rest) * blend(5.);
+        self.job = resident.job;
+        self.alive = true;
+    }
+}
+
+pub(super) fn pose(f: &Local, actor: &Performance, time: f32) -> Option<Transform> {
+    if !actor.alive {
+        return None;
+    }
+    let trade = f.trade;
+    let beat = actor.gesture * TAU;
+    let sine = beat.sin();
+    let idle = time * (1.64 + f.index as f32 * 0.147) + f.index as f32 * 2.29;
+    let walking = actor.walking;
+    let stride = actor.gait * TAU;
+    let swing = stride.cos() * walking;
+    let sway = (idle * 0.63).sin() * 0.015 * (1. - walking)
+        + stride.sin() * (0.031 * walking + 0.024 * actor.pivot);
+    let bounce = idle.sin() * 0.008 * (1. - walking)
+        - (2. * stride).cos() * (0.023 * walking + 0.012 * actor.pivot);
+    let (work, wave, shock, rest) = (actor.work, actor.wave, actor.shock, actor.rest);
+    let (stoop, bend, set) = match trade {
+        Gardener => (0.036, 0.302, 0.009),
+        Courier => (0.072, 0.149, 0.044),
+        Potter => (0.184, 0.078, -0.03),
+        Miller => (0.091, 0.194, -0.105),
+    };
+    let shift = sway - 0.035 * work + 0.032 * rest;
+    let bob = bounce - 0.029 * work + 0.032 * shock - 0.032 * rest;
+    let yaw = 0.144 * swing + 0.195 * work - 0.084 * wave + actor.lead * 0.43;
+    let lean = 0.28 * shock - stoop - bend * work - 0.064 * swing.abs() - 0.065 * rest;
+    let body = Transform::from_xyz(shift, 0.85 + bob, shock * 0.071).with_rotation(
+        Quat::from_rotation_x(lean)
+            * Quat::from_rotation_y(yaw)
+            * Quat::from_rotation_z(set - sway * 1.75 + work * 0.05),
+    );
+
+    match f.part {
+        Part::Body => return Some(body),
+        Part::Apron => {
+            let seam = body.transform_point(v(0., 0.09, -0.225));
+            return Some(Transform::from_translation(seam).with_rotation(
+                body.rotation * Quat::from_rotation_x(0.153 + swing.abs() * 0.141 - lean),
+            ));
+        }
+        Part::Hem => {
+            let flare = if matches!(trade, Miller) { 0. } else { walking };
+            let pitch =
+                0.055 + (0.144 + 0.041 * stride.sin().abs()) * flare + 0.063 * work + 0.072 * rest;
+            let belt = Y * 0.058;
+            let rotation = Quat::from_rotation_x(pitch) * Quat::from_rotation_z(-sway);
+            return Some(
+                Transform::from_translation(body.transform_point(belt) - rotation * belt)
+                    .with_rotation(rotation)
+                    .with_scale(v(1., 1., 1. + 0.135 * flare)),
+            );
+        }
+        Part::Leg(s, j) => {
+            return Some(limb(
+                j,
+                body.transform_point(X * s * 0.112),
+                actor.boots[usize::from(s > 0.)].pose,
+                FRONT + X * s * 0.144,
+                LEG,
+            ));
+        }
+        Part::Scarf => {
+            let flutter = (idle * 2.1).sin() * 0.047 + 0.094 * stride.sin() * walking;
+            return Some(
+                body * Transform::from_xyz(0.036, 0.43, 0.129).with_rotation(
+                    Quat::from_rotation_x(-0.12 + flutter - 0.41 * walking)
+                        * Quat::from_rotation_y(0.18 * (idle * 1.7).cos() - 0.27 * swing),
+                ),
+            );
+        }
+        Part::Head | Part::Eyes | Part::Lids | Part::Brows | Part::Mouth => {
+            let tilt = [-0.056, 0.095, -0.086, 0.031][f.index];
+            let nod = 0.035 * idle.sin() + 0.086 * wave * (2. * beat).sin();
+            let glance = (idle * 0.72 + 0.43 * (idle * 0.31).sin()).sin();
+            // Look along the whole flower bed as the can tips. The chin
+            // stays clear of the high collar even at the bottom of the pour.
+            let (look, dip) = match trade {
+                Gardener => (0.61 + 0.14 * (idle * 0.63).sin(), 0.182),
+                _ => (-0.19, 0.36),
+            };
+            let gaze = 1.65 * actor.lead + 0.165 * glance * (1. - wave) + look * work;
+            let face = Transform::from_translation(body.transform_point(v(0., 0.694, -0.022)))
+                .with_rotation(
+                    Quat::from_rotation_y(gaze.clamp(-0.79, 0.79))
+                        * Quat::from_rotation_x(
+                            nod + shock * 0.264 + wave * 0.073 - work * dip - rest * 0.266,
+                        )
+                        * Quat::from_rotation_z(tilt + sway + 0.12 * wave - 0.101 * shock),
+                );
+            let open = 1. + shock * 0.31 - wave * 0.16;
+            let blink =
+                ((idle * 0.87 + 0.42 * (idle * 0.43).sin()).rem_euclid(TAU) - PI).abs() * 7.4;
+            let closed = rest > 0.55 || blink < 0.26;
+            return Some(match f.part {
+                Part::Lids if !closed => return None,
+                Part::Eyes if closed => return None,
+                Part::Eyes => face.with_scale(v(1., open * blink.min(1.), 1.)),
+                Part::Brows => {
+                    face * Transform::from_xyz(
+                        0.,
+                        0.057 + 0.026 * shock + 0.009 * wave - 0.012 * rest,
+                        0.,
+                    )
+                }
+                Part::Mouth => {
+                    let (y, z) = if matches!(trade, Miller) {
+                        (-0.128, -0.171)
+                    } else {
+                        (-0.098, -0.164)
+                    };
+                    face * Transform::from_xyz(0., y, z).with_scale(v(
+                        0.85 + 0.25 * wave - shock * 0.51,
+                        0.53 + 0.67 * wave + shock * 1.28 - rest * 0.32,
+                        1.,
+                    ))
+                }
+                _ => face,
+            });
+        }
+        _ => {}
+    }
+
+    // Carrying hand, relative to the hip. The gardener tips the can, the courier
+    // lifts the basket, the potter turns the glaze into the light and the miller
+    // hefts a sack from the crook of the arm back onto the shoulder.
+    let (palm, pitch, turn) = match trade {
+        Gardener => (
+            v(
+                0.401 - 0.079 * work,
+                0.062 + 0.063 * work,
+                -0.234 - 0.219 * work + 0.093 * swing,
+            ),
+            -0.936 * work + 0.125 * swing,
+            -0.087,
+        ),
+        Courier => (
+            v(
+                0.391 - 0.204 * work + 0.018 * swing,
+                0.128 + 0.092 * work + 0.024 * swing.abs(),
+                -0.201 - 0.229 * work + 0.084 * swing,
+            ),
+            swing * 0.11 + 0.05 * walking * stride.sin(),
+            0.108 * swing,
+        ),
+        Potter => (
+            v(
+                0.212 + 0.077 * wave,
+                0.063 + 0.085 * work,
+                -0.378 - 0.056 * work,
+            ),
+            -0.054 + 0.138 * work,
+            sine * work * 0.51,
+        ),
+        Miller => (
+            v(0.375, 0.444 + 0.095 * work, -0.168 - work * 0.039),
+            0.081 - work * 0.22,
+            0.,
+        ),
+    };
+    let grip = body.transform_point(palm + v(0.057, 0.139, 0.066) * shock - Y * rest * 0.045);
+    let load = Transform::from_translation(grip).with_rotation(
+        Quat::from_rotation_y(yaw + turn)
+            * Quat::from_rotation_x(pitch)
+            * Quat::from_rotation_z(0.041 * swing + 0.178 * shock),
+    );
+    if let Part::Drop(i) = f.part {
+        if work <= 0.64 {
+            return None;
+        }
+        let nozzle = load.transform_point(v(1., 1., -1.) * goods::SPOUT);
+        let t = (time * 2.43 + i as f32 / 6.).fract();
+        let u = (work * 5. - 3.2).clamp(0., 1.);
+        let fall = v(
+            0.031 * (i as f32 - 2.5),
+            -nozzle.y * t,
+            -0.235 - 0.018 * i as f32,
+        ) * t;
+        return Some(
+            Transform::from_translation(nozzle + fall)
+                .with_scale(Vec3::splat(u * (1. - t * t).max(0.01))),
+        );
+    }
+    let Part::Arm(s, j) = f.part else {
+        return Some(load);
+    };
+    let shoulder = body.transform_point(v(s * trade.shoulder(), 0.374, 0.));
+    let palm = if s > 0. {
+        load
+    } else {
+        let idle_hand = v(-0.319, -0.097 + 0.09 * swing.abs(), -0.097 - swing * 0.241);
+        let hand = match trade {
+            Gardener => body.transform_point(idle_hand.lerp(v(-0.476, 0.117, 0.118), work)),
+            Courier => {
+                let free = v(-0.293, -0.041 + 0.09 * swing.abs(), -0.161 - swing * 0.168);
+                body.transform_point(free.lerp(v(0.024, 0.232, -0.42), work))
+            }
+            Potter => load.transform_point(v(-0.294, 0.032 + 0.08 * work, -0.06 - 0.043 * work)),
+            Miller => body.transform_point(idle_hand.lerp(v(-0.12, 0.593, -0.27), work)),
+        };
+        let hello = (beat * 2.).sin();
+        let raised = body.transform_point(match trade {
+            Gardener => v(-0.472 + 0.087 * hello, 0.662 + 0.05 * hello, -0.162),
+            Courier => v(-0.361 + 0.076 * hello, 0.653 + 0.028 * hello, -0.216),
+            Potter => v(-0.31 + 0.03 * hello, 0.464 + 0.043 * sine, -0.29),
+            Miller => v(-0.535 + 0.043 * sine, 0.59 + 0.069 * hello, -0.196),
+        });
+        let recoil = body.transform_point(v(-0.415, 0.517, -0.326));
+        let mut hand = hand.lerp(raised, wave);
+        if matches!(trade, Courier) {
+            // Travel in a shallow arc around the jacket, wrist leading.
+            hand += body.rotation * v(-0.085, 0., -0.12) * (4. * wave * (1. - wave));
+        }
+        let hand = hand.lerp(recoil, shock);
+        let angle = match trade {
+            Potter => 1.388,
+            Courier => 2.64 - work * 1.04 - 0.25 * swing,
+            Miller => 2.921 - work * 2.75,
+            Gardener => 2.921,
+        };
+        Transform::from_translation(hand).with_rotation(
+            Quat::from_rotation_z(wave * (0.24 - hello * 0.53) + shock * 0.546)
+                * Quat::from_rotation_x(-angle * (1. - wave) * (1. - shock)),
+        )
+    };
+    let pole = match (trade, s < 0.) {
+        (Courier, true) => body.rotation * v(-0.51 - 0.51 * wave, -0.96, 0.72 - 0.87 * wave),
+        (Courier, false) => body.rotation * v(0.28, -0.95, 0.61),
+        (_, true) => v(-0.7 + 0.39 * wave, -0.91 - 1.14 * wave, 0.82 - 0.79 * wave),
+        (_, false) => v(0.76, -0.98, 0.62),
+    };
+    Some(limb(j, shoulder, palm, pole, ARM))
+}
+
+#[derive(Default)]
+struct Boot {
+    anchor: Option<Vec3>,
+    pose: Transform,
+}
+
+impl Boot {
+    fn step(
+        &mut self,
+        index: usize,
+        root: &Transform,
+        side: f32,
+        gait: f32,
+        walk: f32,
+        pivot: f32,
+    ) {
+        // Half the cycle is planted. Pin that contact in world space through
+        // bends and let it go smoothly as the heel lifts into the next step.
+        let pace = [1.10, 1.30, 0.96, 1.15][index] / root.scale.y;
+        let t = (gait + if side > 0. { 0. } else { 0.5 }).fract() * 2.;
+        let u = (t - 1.).max(0.);
+        let stride = if t <= 1. {
+            0.25 - 0.5 * t
+        } else {
+            u * u * (1.5 - u) - 0.25
+        };
+        let travel = 0.062 * side * (1. - walk) + pace * stride * walk;
+        let pitch = -0.32 * (u * TAU).sin() * walk;
+        let lift = (0.073 * walk + 0.045 * pivot) * (u * PI).sin().powi(2)
+            + 0.201 * (-pitch).max(0.)
+            + 0.114 * pitch.max(0.);
+        let mut foot = v(side * 0.127, 0.081 + lift, -travel);
+        if t <= 1.3 && walk > 0.8 {
+            let pin = self
+                .anchor
+                .get_or_insert_with(|| root.transform_point(foot));
+            let local = root.rotation.inverse() * (*pin - root.translation) / root.scale;
+            let lock = ((walk - 0.8) * 5.).min(1.) * (1. - u / 0.3);
+            // A sudden change of direction can put the last contact beyond
+            // the leg's reach. Release it before the knee overextends.
+            foot += (local.with_y(foot.y) - foot).clamp_length_max(0.085) * lock;
+        } else {
+            self.anchor = None;
+        }
+        self.pose = crate::figures::plant(root, foot);
+        self.pose.rotation *= Quat::from_rotation_x(pitch) * Quat::from_rotation_y(-side * 0.073);
+    }
+}
+
+// Solve both links about the same pole and keep the wrist or ankle fixed.
+// The mesh's long axis runs down from the proximal joint.
+fn limb(j: Joint, start: Vec3, end: Transform, pole: Vec3, length: f32) -> Transform {
+    if matches!(j, Joint::End) {
+        return end;
+    }
+    let line = end.translation - start;
+    let dir = line.normalize_or_zero();
+    let bend = (pole - dir * pole.dot(dir)).normalize_or_zero();
+    let middle = start
+        + line * 0.5
+        + bend
+            * (length * length - line.length_squared() * 0.25)
+                .max(0.)
+                .sqrt();
+    let (a, b) = if matches!(j, Joint::Upper) {
+        (start, middle)
+    } else {
+        (middle, end.translation)
+    };
+    Transform::from_translation(a)
+        .with_rotation(Quat::from_rotation_arc(-Y, (b - a).normalize()))
+        .with_scale(v(1., a.distance(b) / length, 1.))
+}

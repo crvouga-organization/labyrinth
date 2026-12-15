@@ -1,0 +1,172 @@
+//! Lockstep request/response transport. The server ticks independently of reads.
+use bincode::Options;
+use serde::{Serialize, de::DeserializeOwned};
+use std::{
+    fs,
+    io::ErrorKind,
+    net::{TcpStream, ToSocketAddrs},
+    time::Duration,
+};
+use tungstenite::{Message, WebSocket, protocol::WebSocketConfig, stream::MaybeTlsStream};
+use wire::*;
+#[cfg(feature = "remote")]
+pub mod remote;
+
+pub struct Socket(WebSocket<MaybeTlsStream<TcpStream>>);
+impl Socket {
+    pub fn accept(s: TcpStream) -> Result<Self> {
+        s.set_nodelay(true)?;
+        s.set_read_timeout(Some(Duration::from_secs(12)))?;
+        s.set_write_timeout(Some(Duration::from_secs(5)))?;
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(256))
+            .max_frame_size(Some(256));
+        Ok(Self(
+            tungstenite::accept_with_config(MaybeTlsStream::Plain(s), Some(config))
+                .map_err(|e| e.to_string())?,
+        ))
+    }
+    pub fn send(&mut self, value: &impl Serialize) -> Result<usize> {
+        let data = bincode::serialize(value)?;
+        let n = data.len();
+        self.0.send(Message::Binary(data.into()))?;
+        Ok(n)
+    }
+    pub fn recv<T: DeserializeOwned>(&mut self) -> Result<T> {
+        let bytes = loop {
+            match self.0.read()? {
+                Message::Binary(bytes) => break bytes,
+                Message::Ping(_) => self.0.flush()?,
+                Message::Pong(_) => continue,
+                Message::Close(_) => {
+                    let _ = self.0.flush();
+                    return Err("connection closed".into());
+                }
+                _ => return Err("binary messages only".into()),
+            }
+        };
+        Ok(bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .with_limit(65536)
+            .reject_trailing_bytes()
+            .deserialize(&bytes)?)
+    }
+}
+pub struct Client {
+    pub birds: [Bird; BIRDS],
+    pub residents: [Resident; RESIDENTS],
+    socket: Socket,
+    pub id: usize,
+    pub token: u128,
+    pub map: Layout,
+    pub view: View,
+    pub bytes: usize,
+}
+impl Client {
+    /// Local sessions retain the launcher's ticket-file convention. WSS
+    /// credentials are always selected by origin and room, never by path.
+    pub fn join_saved(addr: &str, local_ticket: Option<&str>) -> Result<Self> {
+        if addr.starts_with("wss://") {
+            if local_ticket.is_some() {
+                return Err("omit the local ticket file when joining a remote room".into());
+            }
+            #[cfg(feature = "remote")]
+            return remote::join_saved(addr, "player");
+            #[cfg(not(feature = "remote"))]
+            return Err("build the client with --features remote to use WSS".into());
+        }
+        let token = match local_ticket.map(fs::read_to_string).transpose() {
+            Ok(Some(s)) => s.trim().parse().map_err(|_| "invalid local ticket")?,
+            Ok(None) => 0,
+            Err(e) if e.kind() == ErrorKind::NotFound => 0,
+            Err(e) => return Err(e.into()),
+        };
+        let peer = Self::join(addr, token)?;
+        if let Some(path) = local_ticket {
+            fs::write(path, peer.token.to_string())?;
+        }
+        Ok(peer)
+    }
+
+    pub fn join(addr: &str, token: u128) -> Result<Self> {
+        #[cfg(feature = "remote")]
+        if addr.starts_with("wss://") {
+            if token != 0 {
+                return Err("use join_saved to reconnect to a remote room".into());
+            }
+            return remote::guest(addr);
+        }
+        if addr.contains("://") {
+            return Err("use loopback HOST:PORT or build with --features remote and use wss://HOST/rooms/ROOM/join".into());
+        }
+        let local: Vec<_> = addr
+            .to_socket_addrs()?
+            .filter(|a| a.ip().is_loopback())
+            .collect();
+        if local.is_empty() {
+            return Err("remote rooms require wss://HOST/rooms/ROOM/join".into());
+        }
+        let stream = TcpStream::connect(&local[..])?;
+        stream.set_nodelay(true)?;
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let socket = Socket(
+            tungstenite::client(format!("ws://{addr}/room"), MaybeTlsStream::Plain(stream))
+                .map_err(|e| e.to_string())?
+                .0,
+        );
+        Self::hello(socket, token)
+    }
+
+    fn hello(mut socket: Socket, token: u128) -> Result<Self> {
+        socket
+            .send(&Hello {
+                version: VERSION,
+                token,
+            })
+            .map_err(|_| "could not send room greeting")?;
+        match socket.recv::<Reply>()? {
+            Reply::Welcome {
+                slot,
+                token,
+                map,
+                view,
+            } if (slot as usize) < MAX && token != 0 => Ok(Self {
+                birds: Default::default(),
+                residents: Default::default(),
+                socket,
+                id: slot as usize,
+                token,
+                map,
+                view,
+                bytes: 0,
+            }),
+            Reply::Welcome { .. } => Err("server sent an invalid seat or ticket".into()),
+            Reply::Denied(e) => Err(match e.as_str() {
+                "incompatible protocol"
+                | "room full or unknown return ticket"
+                | "already connected" => e.into(),
+                _ => "room denied the connection".into(),
+            }),
+        }
+    }
+
+    pub fn close(mut self) -> Result<()> {
+        self.socket.0.close(None)?;
+        match self.socket.0.read() {
+            Ok(Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed) => Ok(()),
+            _ => Err("connection closed without acknowledgement".into()),
+        }
+    }
+    pub fn exchange(&mut self, input: Input) -> Result<()> {
+        self.bytes += self.socket.send(&input)?;
+        let u: Update = self.socket.recv()?;
+        self.bytes += bincode::serialized_size(&u)? as usize;
+        if let Some(m) = u.map {
+            self.map = m
+        }
+        self.birds = u.birds;
+        self.residents = u.residents;
+        self.view = u.view;
+        Ok(())
+    }
+}

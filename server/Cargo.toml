@@ -1,0 +1,13 @@
+[package]
+name = "server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+sim.workspace = true
+wire.workspace = true
+serde.workspace = true
+bincode.workspace = true
+net.workspace = true
+getrandom.workspace = true

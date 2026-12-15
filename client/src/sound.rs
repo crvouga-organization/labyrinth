@@ -1,0 +1,401 @@
+//! Presentation only. The optional LAB_AUDIO file contains the same interleaved
+//! 48 kHz signed little-endian stereo samples sent to the playback queue.
+mod birds;
+mod capture;
+mod music;
+mod output;
+mod residents;
+mod synth;
+#[cfg(test)]
+mod tests;
+
+use wire::{COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region};
+
+const RATE: usize = 48_000;
+const FRAMES: usize = RATE / HZ as usize;
+type Pcm = [u8; FRAMES * 4];
+
+pub struct Sound {
+    output: Option<output::Output>,
+    capture: Option<capture::Capture>,
+    mixer: Mixer,
+}
+
+impl Sound {
+    pub fn start() -> Self {
+        let capture = capture::Capture::start();
+        Self {
+            output: output::Output::start(),
+            capture,
+            mixer: Mixer::default(),
+        }
+    }
+
+    pub fn update(
+        &mut self,
+        map: &Layout,
+        view: &View,
+        listener: usize,
+        yaw: f32,
+        people: &[wire::Resident; wire::RESIDENTS],
+        birds: &[wire::Bird; wire::BIRDS],
+    ) {
+        if (self.output.is_none() && self.capture.is_none()) || listener >= MAX {
+            return;
+        }
+        // Cover skipped packets, bounding catch-up work after a long stall.
+        // A frozen view (e.g. a wipe) still gets a block of ambience per reply.
+        let ticks = self.mixer.elapsed(view).clamp(1, HZ as u64 / 4);
+        for i in 1..=ticks {
+            if i == ticks {
+                self.mixer.update(map, view, listener, yaw);
+                let f = forward(yaw);
+                let ears = Ears {
+                    map,
+                    pos: view.players[listener].body.pos,
+                    right: p(f.z, -f.x),
+                    gate: view.gate,
+                };
+                for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
+                    layer.observe(npc, ears.village(npc.body.pos, 3.7));
+                }
+                let head = view.players[listener].body.y + 1.6;
+                for (bird, voice) in birds.iter().zip(&mut self.mixer.synth.birds) {
+                    voice.observe(bird, &ears, head);
+                }
+            }
+            let pcm = self.mixer.synth.render();
+            if let Some(file) = &mut self.capture
+                && let Err(e) = file.push(pcm)
+            {
+                eprintln!("audio capture stopped: {e}");
+                self.capture = None;
+            }
+            if let Some(out) = &self.output {
+                out.play(pcm);
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Mixer {
+    previous: Option<View>,
+    stride: [f32; MAX],
+    hoof_stride: f32,
+    joint: P,
+    synth: synth::Synth,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Surface {
+    #[default]
+    Earth,
+    Grass,
+    Stone,
+    Planks,
+}
+
+impl Surface {
+    fn at(map: &Layout, pos: P) -> Self {
+        let P { x, z } = pos;
+        let plate = pos - map.plate;
+        if plate.x.abs().max(plate.z.abs()) < map.half_plate {
+            return Self::Planks;
+        }
+        let local = z + COUNTRY;
+        if (-40.9..-38.2).contains(&local) && x.abs() < 1.45 {
+            return Self::Planks;
+        }
+        if pos.dist(wire::terrain::WELL) < 4.4 && x < 4.6 && (local + 54.).abs() < 3.5 {
+            return Self::Stone;
+        }
+        if x.abs() < 14. && (8. ..26.).contains(&z) {
+            return Self::Stone;
+        }
+        let earth = if z < region::MILL_END {
+            local >= -73. && (x - wire::lane(local)).abs() < 1.55
+        } else if z < region::WALL_START {
+            (x - wire::country::trail(z)).abs() < 1.4
+        } else if z < 8. {
+            (x - wire::path_x(z)).abs() < 0.92
+        } else if z < 39. {
+            x.abs()
+                .min((x - map.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
+                < 1.42
+        } else {
+            z < 54. && x.abs() < 1.42
+        };
+        if earth { Self::Earth } else { Self::Grass }
+    }
+}
+
+// Signed distance inside the last yards. A traveller can leave in any direction.
+fn village_depth(pos: P) -> f32 {
+    (17. - pos.x.abs())
+        .min(pos.z - region::MILL_START)
+        .min(region::MILL_END - pos.z)
+}
+
+#[derive(Clone, Copy)]
+struct Surroundings {
+    village: f32,
+    interior: f32,
+    wall: f32,
+}
+
+impl Surroundings {
+    fn at(map: &Layout, pos: P) -> Self {
+        // Walking the flanks can bring the listener within touching distance
+        // of a slab without ever crossing the threshold into the galleries.
+        let interior = (14. - pos.x.abs()).min(pos.z - 8.).min(56. - pos.z);
+        let mut wall_squared = (-interior).max(0.).powi(2);
+        for b in map.blocks.iter().filter(|b| b.center.z > 0.) {
+            let d = b.center - pos;
+            let dx = (d.x.abs() - b.half.x).max(0.);
+            let dz = (d.z.abs() - b.half.z).max(0.);
+            wall_squared = wall_squared.min(dx * dx + dz * dz);
+        }
+        Self {
+            village: village_depth(pos),
+            interior,
+            wall: wall_squared.sqrt(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Stereo(f32, f32);
+
+impl Stereo {
+    fn pan(level: f32, pan: f32) -> Self {
+        Self(level * (1. - pan).sqrt(), level * (1. + pan).sqrt())
+    }
+}
+
+struct Ears<'a> {
+    map: &'a Layout,
+    pos: P,
+    right: P,
+    gate: f32,
+}
+
+impl Ears<'_> {
+    fn village(&self, source: P, radius: f32) -> Stereo {
+        let level = (village_depth(self.pos) / 6.).clamp(0., 1.);
+        if level == 0. {
+            return Stereo::default();
+        }
+        let Stereo(l, r) = self.at(source, radius);
+        Stereo(l * level, r * level)
+    }
+
+    fn at(&self, source: P, radius: f32) -> Stereo {
+        self.elevated(source, radius, 0.)
+    }
+
+    fn elevated(&self, source: P, radius: f32, rise: f32) -> Stereo {
+        let offset = source - self.pos;
+        // Layout::clear samples every ten centimetres. Fade to silence before
+        // the cutoff and never trace across unloaded countryside.
+        let distance = (offset.dot(offset) + rise * rise).sqrt();
+        let limit = (radius * 7.).min(48.);
+        if distance >= limit {
+            return Stereo::default();
+        }
+        let fade = ((limit - distance) / (limit * 0.25)).min(1.);
+        let range = distance / radius;
+        let transmission = if self.map.clear(self.pos, source, self.gate) {
+            1.
+        } else {
+            0.24
+        };
+        Stereo::pan(
+            fade * transmission / (1. + range * range),
+            0.82 * offset.dot(self.right) / distance.max(0.0001),
+        )
+    }
+}
+
+impl Mixer {
+    fn elapsed(&self, view: &View) -> u64 {
+        self.previous
+            .as_ref()
+            .filter(|v| v.run == view.run)
+            .map_or(1, |v| view.tick.saturating_sub(v.tick))
+    }
+
+    fn update(&mut self, map: &Layout, view: &View, listener: usize, yaw: f32) {
+        let first = self
+            .previous
+            .as_ref()
+            .is_none_or(|v| v.run != view.run || view.tick < v.tick);
+        if first {
+            self.stride = [0.; MAX];
+            self.hoof_stride = 0.;
+            self.synth = synth::Synth::new(map.seed);
+            self.previous = Some(view.clone());
+        }
+        let prev = self.previous.as_ref().unwrap();
+        let pos = view.players[listener].body.pos;
+        let f = forward(yaw);
+        let ears = Ears {
+            map,
+            pos,
+            right: p(f.z, -f.x),
+            gate: view.gate,
+        };
+        let s = &mut self.synth;
+        let here = Surroundings::at(map, pos);
+        s.music.follow(here, view, prev, first);
+        s.water.target = ears.village(wire::WHEEL, 8.);
+        // Each slab slips on the shared world clock, even if no one is
+        // listening. Crossing a time boundary handles dropped packets.
+        let second = u64::from(HZ);
+        let slot = view.tick / (13 * second);
+        let slip = wire::stream(map.seed, 130 + slot);
+        let onset = (slot * 13 + 4) * second + slip % (4 * second);
+        if prev.tick < onset && onset <= view.tick && view.tick - onset < second && here.wall < 48.
+        {
+            s.stone.strike();
+            s.detune = 0.86 + (slip >> 56) as f32 * 0.001;
+            // Pick the closest of the joints under stress at this instant.
+            // Keep it fixed throughout the rumble, even if the player moves.
+            let side = if slip & 128 == 0 { -1. } else { 1. };
+            self.joint = p(side * 12., 7.9);
+            for b in map
+                .blocks
+                .iter()
+                .filter(|b| b.center.z > 0. && b.center.x.abs() > 14.)
+            {
+                let joint = b.center
+                    + p(
+                        b.half.x * side,
+                        if slip & 32 == 0 { b.half.z } else { -b.half.z },
+                    );
+                if pos.dist(joint) < pos.dist(self.joint) {
+                    self.joint = joint;
+                }
+            }
+        }
+        if s.stone.active() {
+            s.stone.pan.target = ears.at(self.joint, 23.);
+        }
+        let shelter = (here.village / 9.).clamp(0., 1.);
+        let exposure = (here.wall / 14.).min(1.);
+        // Follow the travelling wave in wind.wgsl (render-space Z is reversed).
+        // Use replicated time so a neighbour hears the same passing gust.
+        let t = view.tick as f32 / HZ as f32;
+        let gust = wire::gust(pos, t);
+        let field = 0.72 + (1.4 + 0.29 * gust) * (1. - shelter);
+        s.wind.target = Stereo::pan(0.36 + exposure * (field - 0.36), 0.);
+        if prev.clock < DUSK && view.clock >= DUSK {
+            s.bell.strike();
+        }
+        if s.bell.active() {
+            s.bell.pan.target = ears.village(p(7.4, -75. - COUNTRY), 48.);
+        }
+
+        // The moving door shouldn't occlude its own timber or its end stops.
+        let travel = view.gate - prev.gate;
+        let gate = if travel != 0. {
+            Ears { gate: 1., ..ears }.at(p(0., GATE), 8.)
+        } else {
+            Stereo::default()
+        };
+        let stopped = view.gate == 0. || view.gate == 1.;
+        if travel != 0. && !stopped {
+            s.timber.target = gate;
+            s.rope.target = ears.at(map.plate, 6.);
+            s.pitch = 72. + 13. * view.gate + 4. * travel.signum();
+            if (view.gate * 7.) as u8 != (prev.gate * 7.) as u8 {
+                s.pawl.strike();
+                s.pawl.pan.target = gate;
+            }
+        } else {
+            s.timber.target = Stereo::default();
+            s.rope.target = Stereo::default();
+        }
+        if travel != 0. && stopped {
+            s.knock.strike();
+            s.knock.pan.target = gate;
+        }
+        if view.latched && !prev.latched {
+            s.latch.strike();
+            s.latch.pan.target = ears.at(map.latch, 5.);
+        }
+        if view.load > 0. && prev.load == 0. && !s.plate.active() {
+            s.plate.strike();
+            s.plate.pan.target = ears.at(map.plate, 6.);
+        }
+        if view.apple.is_some() != prev.apple.is_some() {
+            s.pickup = view.apple.is_none();
+            s.fruit.strike();
+            s.fruit.pan.target = ears.at(view.apple.or(prev.apple).unwrap(), 3.5);
+        }
+        if view.goat.alive {
+            if view.scared && !prev.scared {
+                s.bleat.strike();
+            }
+            if view.feeding && !prev.feeding {
+                s.crunch.strike();
+            }
+            let moved = view.goat.pos.dist(prev.goat.pos);
+            if view.goat.moving && prev.goat.alive && moved < 1. {
+                self.hoof_stride += moved;
+                if self.hoof_stride >= 0.78 {
+                    self.hoof_stride -= 0.78;
+                    s.hooves.strike();
+                }
+            } else {
+                self.hoof_stride = 0.;
+            }
+            if s.bleat.active() || s.crunch.active() || s.hooves.active() {
+                s.bleat.pan.target = ears.at(view.goat.pos, 7.);
+                s.crunch.pan.target = s.bleat.pan.target;
+                s.hooves.pan.target = s.bleat.pan.target;
+            }
+        }
+        if view.hunter.alive && view.clock >= NIGHT {
+            if prev.clock < NIGHT || (view.hunter.moving && !prev.hunter.moving) {
+                s.growl.strike();
+            }
+            if s.growl.active() {
+                s.growl.pan.target = ears.at(view.hunter.pos, 8.);
+            }
+        }
+
+        // Integrate real displacement, so pushing into a wall stays quiet and
+        // hauling the weight slows the cadence. Ignore revives and teleports.
+        for (i, pl) in view.players.iter().enumerate() {
+            let old = prev.players[i];
+            let distance = pl.body.pos.dist(old.body.pos);
+            if !pl.online
+                || !old.online
+                || pl.life != Life::Awake
+                || old.life != Life::Awake
+                || !pl.body.moving
+                || distance > 1.4
+            {
+                self.stride[i] = 0.;
+                continue;
+            }
+            self.stride[i] += distance;
+            if self.stride[i] >= 1.35 {
+                self.stride[i] -= 1.35;
+                let step = &mut s.steps[i];
+                step.hit.strike();
+                step.left = !step.left;
+                step.surface = Surface::at(map, pl.body.pos);
+                step.variation =
+                    (wire::stream(view.tick, i as u64) as i64) as f32 / i64::MAX as f32;
+                step.hit.pan.target = if i == listener {
+                    Stereo::pan(1., if step.left { -0.12 } else { 0.12 })
+                } else {
+                    ears.at(pl.body.pos, 3.5)
+                };
+            }
+        }
+        self.previous = Some(view.clone());
+    }
+}

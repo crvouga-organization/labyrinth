@@ -1,0 +1,21 @@
+[package]
+name = "net"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+remote = ["tungstenite/rustls-tls-webpki-roots", "dep:rustls", "dep:blake3"]
+
+[dependencies]
+wire.workspace = true
+tungstenite.workspace = true
+serde.workspace = true
+bincode.workspace = true
+blake3 = { workspace = true, optional = true }
+# Tungstenite leaves selection of a rustls crypto provider to the application.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[[example]]
+name = "remote"
+required-features = ["remote"]

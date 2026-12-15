@@ -1,0 +1,247 @@
+//! A black-box walker. It receives exactly the view a remote player gets.
+use wire::*;
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    Walk(P),
+    Face(P),
+    Look(P, f32),
+    BackAway { destination: P, look: P },
+    Use(Action),
+    Wait(u32),
+    Open,
+}
+#[derive(Default)]
+pub struct Walk {
+    steps: std::collections::VecDeque<Step>,
+    pub index: usize,
+}
+impl Walk {
+    /// Walk to the upper edge of the market and stop. The final zero input
+    /// persists. No residents or animals can tell this apart from a player.
+    pub fn watch(call: bool) -> Self {
+        use Step::*;
+        let mut steps = std::collections::VecDeque::from([
+            Walk(village(-1.4, -16.5)),
+            Walk(village(-0.45, -11.7)),
+            Look(village(-0.3, -6.5), -0.17),
+            Wait(1),
+        ]);
+        if call {
+            steps.extend([Wait(15 * HZ), Use(Action::Call), Wait(1)]);
+        }
+        Self { steps, index: 0 }
+    }
+    pub fn route(m: &Layout, fruit: bool) -> Self {
+        use Step::*;
+        let mut steps = std::collections::VecDeque::new();
+        steps.extend(m.route().into_iter().map(Walk));
+        if fruit {
+            steps.extend([
+                Walk(m.food - p(0., 1.2)),
+                Face(m.food),
+                Use(Action::Use),
+                Walk(p(0., m.plate.z - 2.)),
+                Walk(m.plate - p(0., 2.10)),
+                Walk(m.plate - p(0., 1.32)),
+                Face(m.plate),
+                Use(Action::Drop),
+                BackAway {
+                    destination: p(0., m.plate.z - 3.3),
+                    look: m.plate * 0.7 + p(0., GATE) * 0.3,
+                },
+                Wait(115),
+            ]);
+        } else {
+            steps.extend([
+                Walk(m.barrel - p(0., 1.26)),
+                Face(m.barrel),
+                Use(Action::Use),
+                Walk(m.plate - p(0., 1.25)),
+                Wait(14),
+                Use(Action::Use),
+                Walk(p(0., m.plate.z - 1.5)),
+            ]);
+        }
+        steps.extend([
+            Face(p(0., GATE)),
+            Open,
+            Walk(p(0., 38.)),
+            Walk(p(0., 41.6)),
+            Face(m.latch),
+            Use(Action::Use),
+            Wait(18),
+            Walk(p(0., 45.65)),
+            Face(m.prize),
+            Use(Action::Use),
+            Wait(46),
+            Walk(p(0., 37.)),
+            Walk(p(0., 29.)),
+        ]);
+        steps.extend(m.route().into_iter().rev().map(Walk));
+        steps.push_back(Walk(START));
+        steps.push_back(Wait(12));
+        Self { steps, index: 0 }
+    }
+    /// Review the same route with time to notice the trades, the wheel and the return.
+    /// These are ordinary view inputs, with no changes to the world or the player's speed.
+    pub fn tour(m: &Layout, fruit: bool) -> Self {
+        use Step::*;
+        let mut walk = Self::route(m, fruit);
+        let mut steps = std::collections::VecDeque::new();
+        let route = m.route();
+        steps.extend([Look(p(-1., -59. - COUNTRY), -0.21), Wait(37)]);
+        for (leg, step) in walk.steps.into_iter().enumerate() {
+            steps.push_back(step);
+            if leg < route.len() {
+                match leg {
+                    1 => steps.extend([
+                        Look(terrain::WELL, -0.13),
+                        Wait(51),
+                        Look(p(0., -44. - COUNTRY), -0.19),
+                    ]),
+                    3 => steps.extend([
+                        Walk(p(0., -38.24 - COUNTRY)),
+                        Look(WHEEL, 0.045),
+                        Wait(50),
+                        Look(p(0., 8.), 0.19),
+                    ]),
+                    n if n == route.len() - 8 => steps.extend([
+                        Walk(p(0., -20.1)),
+                        Look(p(-0.5, -18.5), -0.78),
+                        Wait(22),
+                        Look(p(0., 8.), 0.18),
+                    ]),
+                    n if n == route.len() - 7 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
+                    n if n == route.len() - 5 => steps.push_back(Wait(12)),
+                    _ => (),
+                }
+            }
+        }
+        steps.extend([Look(p(-1., -60. - COUNTRY), -0.17), Wait(30)]);
+        walk.steps = steps;
+        walk
+    }
+    /// A detour to the old oak. All coordinates are walking targets, including
+    /// the overlook. Nothing here is read by inhabitants or world generation.
+    pub fn excursion(m: &Layout, fruit: bool) -> Self {
+        use Step::*;
+        let mut walk = Self::tour(m, fruit);
+        let mut legs = std::collections::VecDeque::new();
+        let mut visited = false;
+        for step in walk.steps {
+            legs.push_back(step);
+            if !visited && let Walk(q) = step {
+                if q.z == -246. {
+                    legs.extend([
+                        Look(country::OAK, 0.055),
+                        Wait(36),
+                        Look(p(country::trail(-231.), -231.), -0.11),
+                    ]);
+                }
+                if q.z == -222. {
+                    let foot = p(country::trail(-218.), -218.);
+                    legs.extend([
+                        Walk(foot),
+                        Walk(p(42., -218.)),
+                        Look(country::OAK, 0.45),
+                        Wait(54),
+                        Look(p(0., 8.), 0.09),
+                        Wait(40),
+                        Walk(foot),
+                    ]);
+                    visited = true;
+                }
+            }
+        }
+        walk.steps = legs;
+        walk
+    }
+    /// A second real socket client leads the walk and stands clear of the encounter.
+    pub fn scout(m: &Layout) -> Self {
+        let mut steps = m
+            .route()
+            .into_iter()
+            .map(Step::Walk)
+            .collect::<std::collections::VecDeque<_>>();
+        steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
+        Self { steps, index: 0 }
+    }
+    pub fn done(&self) -> bool {
+        self.steps.is_empty()
+    }
+    pub fn next(&mut self, v: &View, id: usize) -> Input {
+        let pl = v.players[id];
+        let pos = pl.body.pos;
+        let mut c = Input {
+            seq: pl.ack + 1,
+            yaw: pl.body.yaw,
+            pitch: pl.pitch,
+            ..Default::default()
+        };
+        if let Some(s) = self.steps.front_mut() {
+            let mut done = true;
+            match s {
+                Step::BackAway { destination, look } => {
+                    let d = *destination - pos;
+                    c.walk = d.unit() * (d.len() * 3.8).min(1.);
+                    let target = (*look - pos).yaw();
+                    let turn = (target - c.yaw + std::f32::consts::PI)
+                        .rem_euclid(std::f32::consts::TAU)
+                        - std::f32::consts::PI;
+                    c.yaw += turn.clamp(-0.08, 0.08);
+                    c.pitch += (-0.11 - c.pitch).clamp(-0.035, 0.035);
+                    done = d.len() < 0.12;
+                }
+                Step::Look(q, pitch) => {
+                    let turn = ((*q - pos).yaw() - c.yaw + std::f32::consts::PI)
+                        .rem_euclid(std::f32::consts::TAU)
+                        - std::f32::consts::PI;
+                    c.yaw += (turn * 0.25).clamp(-0.062, 0.062);
+                    c.pitch += (*pitch - c.pitch).clamp(-0.022, 0.022);
+                    done = turn.abs() < 0.025 && (c.pitch - *pitch).abs() < 0.02;
+                }
+                Step::Walk(q) | Step::Face(q) => {
+                    let d = *q - pos;
+                    let moving = matches!(s, Step::Walk(_));
+                    let turn = (d.yaw() - c.yaw + std::f32::consts::PI)
+                        .rem_euclid(std::f32::consts::TAU)
+                        - std::f32::consts::PI;
+                    let pitch = if moving {
+                        if d.z > 0. && pos.z < -42. - COUNTRY {
+                            -0.19
+                        } else if pos.z > -323. && pos.z < -40. {
+                            -0.022
+                        } else if pos.z < 6. && d.z > 0. && pos.z > -40. {
+                            0.19
+                        } else if d.z < 0. && pos.z < -43. - COUNTRY {
+                            0.055
+                        } else {
+                            -0.06
+                        }
+                    } else {
+                        -0.45
+                    };
+                    c.pitch += (pitch - c.pitch).clamp(-0.055, 0.055);
+                    if d.len() > 0.115 {
+                        c.yaw += (turn * 0.42).clamp(-0.087, 0.087);
+                        if moving && turn.abs() < 0.25 {
+                            c.walk = d.unit() * (d.len() * 3.8).min(1.);
+                        }
+                        done = !moving && turn.abs() < 0.04 && (c.pitch - pitch).abs() < 0.04;
+                    }
+                }
+                Step::Use(a) => c.action = *a,
+                Step::Wait(t) => {
+                    *t -= 1;
+                    done = *t == 0
+                }
+                Step::Open => done = v.gate > 0.96,
+            }
+            if done {
+                self.steps.pop_front();
+                self.index += 1;
+            }
+        }
+        c
+    }
+}

@@ -1,0 +1,6 @@
+/target
+/.local
+node_modules/
+.wrangler
+*.tmp
+__pycache__/

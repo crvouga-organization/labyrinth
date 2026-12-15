@@ -1,0 +1,213 @@
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+
+interface Env {
+  ROOMS: DurableObjectNamespace<Room>;
+  TROPHIES: D1Database;
+  LABYRINTH_ROOM: string;
+}
+
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps { mainModule: typeof import("./worker") }
+  }
+}
+
+const upgrade = { headers: { Upgrade: "websocket" } };
+const maxSaveBytes = 1024 * 1024;
+const idleMs = 60_000;
+const portWaitMs = 12_000;
+const status = (code: number) => new Response(null, { status: code });
+
+export default {
+  fetch(request, env) {
+    // Reject before looking up a DO. A path supplied by a stranger must
+    // never allocate another room, even with an unset or malformed binding.
+    const url = new URL(request.url);
+    const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
+    if (!room || room[1] !== env.LABYRINTH_ROOM || url.search) return status(404);
+    if (request.method !== "GET") return status(405);
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
+    return env.ROOMS.getByName(env.LABYRINTH_ROOM).fetch("http://room/join", upgrade);
+  },
+} satisfies ExportedHandler<Env>;
+
+// Only the Container's outbound intercept gets this binding. Neither the URL
+// nor client-supplied headers select the room or the writer's lifetime.
+type Writer = { id: string; epoch: number };
+export class Store extends WorkerEntrypoint<Env, Writer> {
+  fetch(request: Request): Response | Promise<Response> {
+    if (new URL(request.url).origin !== "http://store.internal") return status(403);
+    const { id, epoch } = this.ctx.props;
+    const room = this.env.ROOMS.get(this.env.ROOMS.idFromString(id));
+    return room.control(epoch, request.method === "GET" ? new Request(request.url) : request);
+  }
+}
+
+export class Room extends DurableObject<Env> {
+  protected readonly container = this.ctx.container!;
+  private readonly sql = this.ctx.storage.sql;
+  private starting?: Promise<void>;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Ordinary (non-hibernating) socket pairs cannot survive object restart.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS seats (id TEXT PRIMARY KEY)");
+    this.sql.exec("DELETE FROM seats");
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS state (
+      id INTEGER PRIMARY KEY, epoch INTEGER, generation INTEGER, save BLOB)`);
+    this.sql.exec("INSERT OR IGNORE INTO state VALUES (1, 0, 0, NULL)");
+    // A DO can restart independently of its container and loses this setting.
+    if (this.container?.running) {
+      void ctx.blockConcurrencyWhile(() => this.container.setInactivityTimeout(idleMs));
+    }
+  }
+
+  private async start() {
+    const { epoch } = this.sql.exec<{ epoch: number }>(
+      "UPDATE state SET epoch = epoch + 1 RETURNING epoch",
+    ).one();
+    const store = this.ctx.exports.Store({ props: { id: this.ctx.id.toString(), epoch } });
+    await this.container.interceptOutboundHttp("store.internal", store);
+    this.container.start({
+      image: this.container.images.server,
+      instance: "lite",
+      enableInternet: false,
+      env: { LABYRINTH_STORE: "http://store.internal" },
+    });
+    await this.container.setInactivityTimeout(idleMs);
+  }
+
+  private async openSocket() {
+    if (!this.container.running) {
+      this.starting ??= this.start().finally(() => { this.starting = undefined; });
+    }
+    await this.starting;
+    // Let Rust restore before the first upgrade. Keep incoming store RPCs unblocked.
+    const port = this.container.getTcpPort(8080);
+    const deadline = Date.now() + portWaitMs;
+    let last = "no listener";
+    while (this.container.running && Date.now() < deadline) {
+      // A fetch signal stays attached to the upgraded socket. Cancel the timer
+      // once the HTTP handshake completes so it cannot disconnect a player.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      try {
+        const response = await port.fetch("http://server/room", {
+          ...upgrade, signal: controller.signal,
+        });
+        if (response.webSocket) return response.webSocket;
+        await response.body?.cancel();
+        last = `port HTTP ${response.status}`;
+        if (response.status !== 502 && response.status !== 503) break;
+      } catch (error) {
+        last = String(error);
+      } finally {
+        clearTimeout(timer);
+      }
+      await scheduler.wait(200);
+    }
+    console.warn("Authority unavailable", this.container.running, last);
+    return null;
+  }
+
+  private empty() {
+    return !this.sql.exec("SELECT 1 FROM seats LIMIT 1").toArray().length;
+  }
+
+  // Inactivity is counted from object eviction. Bound the actual time without
+  // players even if the object stays in memory or receives another request.
+  async alarm() {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (this.empty() && this.container.running) await this.container.destroy();
+    });
+  }
+
+  async fetch() {
+    const id = crypto.randomUUID();
+    const seat = this.sql.exec(
+      "INSERT INTO seats SELECT ? WHERE (SELECT count(*) FROM seats) < 4", id,
+    );
+    if (!seat.rowsWritten) return status(409);
+    const release = () => {
+      this.sql.exec("DELETE FROM seats WHERE id = ?", id);
+      if (this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
+    };
+    try {
+      const server = await this.openSocket();
+      if (server) return relay(server, release);
+    } catch (error) {
+      console.error("Authority launch failed", String(error));
+    }
+    release();
+    return status(503);
+  }
+
+  async control(epoch: number, request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    const current = () => this.container.running &&
+      this.sql.exec("SELECT epoch FROM state").one().epoch === epoch;
+    if (!current()) return status(409);
+    if (path === "/checkpoint" && request.method === "GET") {
+      const { save } = this.sql.exec<{ save: ArrayBuffer | null }>("SELECT save FROM state").one();
+      console.info("Checkpoint read", save?.byteLength ?? 0);
+      return save ? new Response(save) : status(204);
+    }
+    const size = Number(request.headers.get("Content-Length"));
+    if (path === "/checkpoint" && request.method === "PUT") {
+      if (size > maxSaveBytes) return status(413);
+      const save = await request.arrayBuffer();
+      if (save.byteLength > maxSaveBytes) return status(413);
+      if (save.byteLength <= 8) return status(400);
+      const generation = Number(new DataView(save).getBigUint64(0, true));
+      if (!Number.isSafeInteger(generation) || generation < 1) return status(400);
+      // Check the writer again after awaiting the body. Equal generations may
+      // acknowledge a lost response only when the full bytes match.
+      if (!current()) return status(409);
+      const write = this.sql.exec(
+        "UPDATE state SET generation = ?, save = ? WHERE generation < ?",
+        generation, save, generation,
+      );
+      if (write.rowsWritten) return status(204);
+      const { same } = this.sql.exec(
+        "SELECT generation = ? AND save = ? AS same FROM state", generation, save,
+      ).one();
+      return status(same ? 204 : 409);
+    }
+    const claim = /^\/claim\/(0|[1-9][0-9]{0,9})$/.exec(path);
+    if (!claim || request.method !== "POST") return status(404);
+    const run = Number(claim[1]);
+    if (run > 0xffffffff || size > 16) return status(400);
+    const ticket = await request.arrayBuffer();
+    if (ticket.byteLength !== 16 || !new Uint8Array(ticket).some(Boolean)) return status(400);
+    const player = await crypto.subtle.digest("SHA-256", ticket);
+    if (!current()) return status(409);
+    await this.env.TROPHIES.prepare(
+      "INSERT INTO trophies (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    ).bind(this.ctx.id.toString(), run, player).run();
+    return status(204);
+  }
+}
+
+function relay(server: WebSocket, release: () => void) {
+  const { 0: client, 1: edge } = new WebSocketPair();
+  let closed = false;
+  const close = (code: number) => {
+    if (closed) return;
+    closed = true;
+    release();
+    edge.close(code);
+    server.close(code);
+  };
+  for (const [from, to] of [[edge, server], [server, edge]]) {
+    from.binaryType = "arraybuffer";
+    from.addEventListener("close", () => close(1000));
+    from.addEventListener("error", () => close(1011));
+    from.addEventListener("message", ({ data }) => {
+      if (!(data instanceof ArrayBuffer)) return close(1003);
+      if (from === edge && data.byteLength > 256) return close(1009);
+      try { to.send(data); } catch { close(1011); }
+    });
+    from.accept();
+  }
+  return new Response(null, { status: 101, webSocket: client });
+}
