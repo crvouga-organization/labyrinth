@@ -183,7 +183,7 @@ fn main() -> wire::Result<()> {
             if let Ok(input) = inputs.try_recv() {
                 c = input;
             }
-            if auto && !freeze && waiting > 87 && !bot.done() {
+            if auto && !freeze && waiting >= scenario::SETTLE_TICKS && !bot.done() {
                 c = bot.next(&peer.view, id)
             }
             waiting += 1;

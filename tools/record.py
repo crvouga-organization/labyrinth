@@ -57,16 +57,22 @@ def record(seed, light):
         raise SystemExit("Use day, home, dusk, watch, interrupt, night, farm, inner, outer, dawn escape or last-turn")
     watch = light in {"watch","interrupt"}
     length = {"last-turn":36,"farm":33,"inner":17,"outer":17,"dawn":17,"escape":750,"watch":316, "interrupt":76, "day":306, "home":306}.get(light,272)
-    seconds = int(os.getenv("LAB_SECONDS",str(length)))
+    start = int(os.getenv("LAB_WATCH_FROM", "0")) if light == "watch" else 0
+    if start and not 10 <= start <= length - 6:
+        raise SystemExit("Use LAB_WATCH_FROM=10..310 for a partial market recording")
+    seconds = int(os.getenv("LAB_SECONDS",str(length - start)))
     if seconds < 6:
         raise SystemExit("Set LAB_SECONDS to at least six seconds")
-    stem = OUT / f"walk-{seed}-{light}"
+    stem = OUT / (f"walk-{seed}-{light}" + (f"-from-{start}" if start else ""))
     for suffix in [".mp4", ".log", ".json"]:
         keep_previous(stem.with_suffix(suffix))
     source = sp.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(sp.check_output(["git","status","--porcelain"]))
     with display(stem) as (env, spawn, log, work):
-        if light == "last-turn":
+        if start:
+            server = spawn(["target/debug/tools", "watch-from", str(seed), str(start)], stdout=sp.PIPE)
+            addr = server.stdout.readline().strip().decode()
+        elif light == "last-turn":
             server = spawn(["target/debug/tools","last-turn",str(seed)], stdout=sp.PIPE)
             addr, step, tick = server.stdout.readline().decode().split()
             env["LAB_REVIEW_STEP"] = step
@@ -84,7 +90,7 @@ def record(seed, light):
                          "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        if light in {"inner","outer","dawn","farm"}:
+        if start or light in {"inner","outer","dawn","farm"}:
             mode="walk-sill-film"
         elif light in {"escape","last-turn"}:
             mode="walk-escape-film"
@@ -123,11 +129,18 @@ def record(seed, light):
         stills = re.findall(r"walk tick=(\d+) x=(\S+) z=(\S+) y=(\S+) yaw=(\S+)",frames)
         if light=="last-turn":
             meta.update(resume_tick=int(tick), resume_step=int(step))
-        if watch and stills:
+        if start:
+            meta["resume_tick"] = start * 30
+        if watch:
+            if not stills:
+                raise RuntimeError(f"Missing player samples. Inspect {log.name}")
             last = stills[-1][1:]
-            changed = max((int(r[0]) for r in stills if r[1:]!=last),default=0)
-            meta["stationary_seconds"] = round((int(stills[-1][0])-changed)/30-1,2)
-            if seconds >= length and meta["stationary_seconds"] < (300 if light=="watch" else 60):
+            changed = max((int(r[0]) for r in stills if r[1:] != last), default=start * 30)
+            meta["stationary_seconds"] = round((int(stills[-1][0]) - changed) / 30 - 1, 2)
+            minimum = 300 if light == "watch" else 60
+            if start:
+                minimum = length - start - 4
+            if seconds >= length - start and meta["stationary_seconds"] < minimum:
                 raise RuntimeError(f"Watch was too short. Inspect {log.name}")
         if light in {"escape","last-turn"} and seconds >= length and "won=true" not in result:
             raise RuntimeError(f"Exit not reached. Inspect {log.name}")

@@ -28,8 +28,10 @@ repeated animations and places where a sound has no visible cause.
 
 Compare the developer surveys at the same scale after free play. Verify
 substantial connected habitat, offset, five uneven regions and different
-conditions at the outer wall. A shallow shortcut can be useful. Keep the outer openings beyond the first two regions without requiring a sequence of visits. Test an outward bearing, an unanticipated
-detour, a late join and a checkpoint during motion. Check escape under
+conditions at the outer wall. A shallow shortcut can be useful. Keep the
+outer openings beyond the first two regions without requiring a sequence
+of visits. Test an outward bearing, an unanticipated detour, a late join
+and a checkpoint during motion. Check escape under
 real input and collision for every page. A solver certifies feasibility
 only. It does not certify navigability, pleasure or ambition.
 
@@ -58,6 +60,13 @@ opens its own private display. It captures the player view and the generated
 stereo mix to .local/review, with a log and JSON metadata. Inspect the actual
 walk at speed. Confirm that the clip includes the moment claimed. Keep a
 separate run without recording for frame-time comparisons.
+
+For short capture jobs run `LAB_SECONDS=270 python3 tools/studio.py film 7 watch`
+and `LAB_WATCH_FROM=250 python3 tools/studio.py film 7 watch`. The second
+command checks 306 seconds of stillness with normal inputs, then restores
+the checkpoint at 250 seconds. The new client has fresh camera settling,
+a new audio engine and a separate recording clock. Keep the overlap for
+comparison. Label any splice and report the two sets of timings separately.
 
 Use seeds 7, 118 and 241 for the comparison sheet. Review the sloping market,
 bridge, open field, crest, first turn, scale and return. Compare lit

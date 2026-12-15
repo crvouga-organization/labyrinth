@@ -1,5 +1,7 @@
 //! A black-box walker. It receives exactly the view a remote player gets.
 pub mod escape;
+/// Let the review camera and network settle before the first movement.
+pub const SETTLE_TICKS: u32 = 88;
 use wire::*;
 #[derive(Debug, Clone, Copy)]
 enum Step {

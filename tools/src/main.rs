@@ -93,6 +93,7 @@ fn main() -> Result<()> {
     let command = args.next().unwrap_or_default();
     let arg = args.next().unwrap_or_else(|| "7".into());
     match command.as_str() {
+        "watch-from" => witness::watch_from(arg.parse()?, args.next().ok_or("missing start second")?.parse()?)?,
         "last-turn" => still::last_turn(arg.parse()?)?,
         "sim" => {
             let (fruit, variant) = route(args)?;
