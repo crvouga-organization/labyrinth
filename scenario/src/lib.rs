@@ -26,7 +26,8 @@ impl Walk {
                 Face(m.food),
                 Use(Action::Use),
                 Walk(p(0., m.plate.z - 2.)),
-                Walk(m.plate - p(0., 1.22)),
+                Walk(m.plate - p(0., 2.10)),
+                Walk(m.plate - p(0., 1.32)),
                 Face(m.plate),
                 Use(Action::Drop),
                 BackAway {
@@ -53,15 +54,16 @@ impl Walk {
             Walk(p(0., 41.6)),
             Face(m.latch),
             Use(Action::Use),
+            Wait(18),
             Walk(p(0., 45.65)),
             Face(m.prize),
             Use(Action::Use),
-            Wait(30),
+            Wait(46),
             Walk(p(0., 37.)),
             Walk(p(0., 29.)),
         ]);
         steps.extend(m.route().into_iter().rev().map(Walk));
-        steps.push_back(Walk(p(0., 0.)));
+        steps.push_back(Walk(START));
         steps.push_back(Wait(12));
         Self { steps, index: 0 }
     }
@@ -71,21 +73,36 @@ impl Walk {
         use Step::*;
         let mut walk = Self::route(m, fruit);
         let mut steps = std::collections::VecDeque::new();
-        steps.extend([
-            Look(p(-1.25, 3.3), -0.09),
-            Wait(72),
-            Look(p(0.25, 6.), 0.05),
-            Wait(64),
-        ]);
-        for step in walk.steps {
+        let route = m.route();
+        steps.extend([Look(p(-1., -59.), -0.21), Wait(37)]);
+        for (leg, step) in walk.steps.into_iter().enumerate() {
             steps.push_back(step);
-            if let Walk(q) = step
-                && q == p(0., 41.6)
-            {
-                steps.extend([Look(p(-5.6, 44.5), 0.09), Wait(63)]);
+            if leg < route.len() {
+                match leg {
+                    1 => steps.extend([
+                        Look(terrain::WELL, -0.13),
+                        Wait(51),
+                        Look(p(0., -44.), -0.19),
+                    ]),
+                    3 => steps.extend([
+                        Walk(p(0., -38.24)),
+                        Look(WHEEL, 0.045),
+                        Wait(50),
+                        Look(p(0., 8.), 0.19),
+                    ]),
+                    4 => steps.extend([
+                        Walk(p(0., -20.1)),
+                        Look(p(-0.5, -18.5), -0.78),
+                        Wait(22),
+                        Look(p(0., 8.), 0.18),
+                    ]),
+                    5 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
+                    7 => steps.push_back(Wait(12)),
+                    _ => (),
+                }
             }
         }
-        steps.extend([Look(p(-1.65, 3.45), 0.015), Wait(45)]);
+        steps.extend([Look(p(-1., -60.), -0.17), Wait(30)]);
         walk.steps = steps;
         walk
     }
@@ -135,10 +152,22 @@ impl Walk {
                     let turn = (d.yaw() - c.yaw + std::f32::consts::PI)
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
-                    let pitch = if moving { -0.06 } else { -0.45 };
+                    let pitch = if moving {
+                        if d.z > 0. && pos.z < -42. {
+                            -0.19
+                        } else if pos.z < 6. && d.z > 0. && pos.z > -40. {
+                            0.19
+                        } else if d.z < 0. && pos.z < -43. {
+                            0.055
+                        } else {
+                            -0.06
+                        }
+                    } else {
+                        -0.45
+                    };
                     c.pitch += (pitch - c.pitch).clamp(-0.055, 0.055);
                     if d.len() > 0.115 {
-                        c.yaw += turn.clamp(-0.115, 0.115);
+                        c.yaw += (turn * 0.42).clamp(-0.087, 0.087);
                         if moving && turn.abs() < 0.25 {
                             c.walk = d.unit() * (d.len() * 3.8).min(1.);
                         }

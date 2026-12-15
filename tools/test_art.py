@@ -8,6 +8,26 @@ import art
 
 
 class Hanging(unittest.TestCase):
+    def test_stale_bake(self):
+        with tempfile.TemporaryDirectory() as work:
+            pack = Path(work) / "brook/flight"
+            shutil.copytree(art.ROOT / "brook/flight", pack)
+            for name in ["cloth.svg", "bake.py", "model.glb"]:
+                with self.subTest(name=name):
+                    path = pack / name
+                    raw = path.read_bytes()
+                    # A valid GLB from a different export still passes structural checks.
+                    changed = raw.replace(b"Fly", b"Sky", 1) if name == "model.glb" else raw + b"\n"
+                    self.assertNotEqual(changed, raw)
+                    path.write_bytes(changed)
+                    with self.assertRaisesRegex(ValueError, rf"{name} changed.*brook/flight/bake.py"):
+                        art.check(pack)
+                    path.write_bytes(raw)
+            receipt = pack / "bake.json"
+            receipt.unlink()
+            with self.assertRaisesRegex(ValueError, "bake.json.*brook/flight/bake.py"):
+                art.check(pack)
+
     def test_two_contributors_cannot_fill_one_socket(self):
         anchors = {}
         source = art.ROOT / "brook/flight"
@@ -40,9 +60,10 @@ class Hanging(unittest.TestCase):
             meta.write_text(json.dumps(base))
             mesh = copy / "model.glb"
             raw = mesh.read_bytes()
-            for bad in [raw.replace(b"PNG", b"BAD"), raw + bytes(1024**2)]:
+            for bad, reason in [(raw.replace(b"PNG", b"BAD"), "embed the base colour PNG"),
+                                (raw + bytes(1024**2), "GLB exceeds 1 MiB")]:
                 mesh.write_bytes(bad)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, reason):
                     art.check(copy)
 
 

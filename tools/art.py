@@ -1,4 +1,5 @@
 """Check imported hangings without installing the authoring stack or executing pack code."""
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -12,6 +13,21 @@ ROOT = Path(__file__).resolve().parents[1] / "client/assets/packs"
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def check_bake(folder, sources, blob):
+    """Verify the exact export inputs and result, without running the recipe."""
+    command = f".local/blender/bin/python client/assets/packs/{folder.parent.name}/{folder.name}/bake.py"
+    try:
+        receipt = json.loads((folder / "bake.json").read_bytes())
+    except (OSError, ValueError) as error:
+        raise ValueError(f"missing or malformed bake.json. Run {command}") from error
+    require(isinstance(receipt, dict) and set(receipt) == {*sources, "model.glb"},
+            f"bake.json differs from the declared sources. Check asset.json and run {command}")
+    for name in receipt:
+        raw = blob if name == "model.glb" else (folder / name).read_bytes()
+        require(receipt[name] == sha256(raw).hexdigest(),
+                f"{name} changed since the last bake. Run {command}")
 
 
 def check(folder, anchors=None):
@@ -78,6 +94,7 @@ def check(folder, anchors=None):
             "embed the base colour PNG")
     width,height = struct.unpack_from(">II", buf, offset+16)
     require(0 < max(width, height) <= 1024, "texture exceeds 1024 px")
+    check_bake(folder, data["sources"], blob)
     return dict(id=name, triangles=indices // 3, instances=len(data["placements"]),
                 bytes=len(blob), texture=[width, height])
 
@@ -94,7 +111,8 @@ def main():
                   file=sys.stderr)
             return 1
     if not results:
-        sys.exit("Missing visual packs under client/assets/packs")
+        print("Missing visual packs under client/assets/packs", file=sys.stderr)
+        return 1
     print(json.dumps(results))
     return 0
 

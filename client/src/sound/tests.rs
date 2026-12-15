@@ -23,8 +23,8 @@ fn wheel_follows_the_camera_and_fades_across_the_map() {
         mixer.synth.render();
         energy(&mixer.synth.render())
     };
-    let [l, r] = listen(44.5, 0.);
-    let [back_l, back_r] = listen(44.5, PI);
+    let [l, r] = listen(wire::WHEEL.z, 0.);
+    let [back_l, back_r] = listen(wire::WHEEL.z, PI);
     let [far_l, far_r] = listen(0., 0.);
     assert!(l > r * 2. && back_r > back_l * 2.);
     assert!(l + r > 2. * (far_l + far_r));
@@ -52,6 +52,60 @@ fn both_stone_and_the_lowered_gate_muffle_a_source() {
         top: 6.,
     });
     assert!(level(&map, 1.) < open / 3.);
+}
+
+#[test]
+fn the_same_slab_slips_for_listeners_facing_opposite_directions() {
+    let map = Layout {
+        seed: 7,
+        ..Default::default()
+    };
+    let mut v = View::default();
+    let mut mix = Mixer::default();
+    // Discover the first joint by listening on every third tick.
+    v.players[0].body.pos = p(0., 5.);
+    for tick in (0..13 * HZ as u64).step_by(3) {
+        v.tick = tick;
+        mix.update(&map, &v, 0, 0.);
+        if mix.synth.stone.active() {
+            break;
+        }
+    }
+    assert!(mix.synth.stone.active());
+    let Stereo(l, r) = mix.synth.stone.pan.target;
+    assert!((l - r).abs() > 0.5);
+    mix.update(&map, &v, 0, PI);
+    let Stereo(back_l, back_r) = mix.synth.stone.pan.target;
+    assert!((l - back_r).abs() < 1e-5 && (r - back_l).abs() < 1e-5);
+    for _ in 0..5 * HZ {
+        mix.synth.render();
+    }
+    mix.update(&map, &v, 0, 0.);
+    assert!(
+        !mix.synth.stone.active(),
+        "duplicate packet retriggered slip"
+    );
+    let mut late = Mixer::default();
+    late.update(&map, &v, 0, 0.);
+    assert!(!late.synth.stone.active());
+}
+
+#[test]
+fn village_sounds_fall_away_at_the_cut_and_slips_cannot_reach_home() {
+    let mut v = View::default();
+    let mut mix = Mixer::default();
+    let map = Layout::default();
+    v.players[0].body.pos = wire::START;
+    mix.update(&map, &v, 0, 0.);
+    mix.synth.stone.strike();
+    mix.update(&map, &v, 0, 0.);
+    let Stereo(l, r) = mix.synth.stone.pan.target;
+    assert_eq!((l, r), (0., 0.));
+    v.players[0].body.pos = p(0., 9.);
+    mix.update(&map, &v, 0, 0.);
+    for layer in mix.synth.birds.iter().chain([&mix.synth.water]) {
+        assert_eq!((layer.target.0, layer.target.1), (0., 0.));
+    }
 }
 
 #[test]
@@ -152,11 +206,15 @@ fn shoe_material_tracks_path_verge_stone_and_scale() {
         side: -1.,
         ..Layout::default()
     };
-    assert!(Surface::at(&map, p(0., 5.)) == Surface::Earth);
+    assert!(Surface::at(&map, wire::village(0., 5.)) == Surface::Earth);
     assert!(Surface::at(&map, p(-2.65, 31.)) == Surface::Earth);
     assert!(Surface::at(&map, p(2.65, 31.)) == Surface::Grass);
     assert!(Surface::at(&map, p(4., 18.)) == Surface::Stone);
     assert!(Surface::at(&map, map.plate) == Surface::Planks);
+    assert!(Surface::at(&map, p(0., -39.5)) == Surface::Planks);
+    assert!(Surface::at(&map, p(0., -54.)) == Surface::Stone);
+    assert!(Surface::at(&map, p(wire::path_x(-22.), -22.)) == Surface::Earth);
+    assert!(Surface::at(&map, p(6., -22.)) == Surface::Grass);
 }
 
 #[test]

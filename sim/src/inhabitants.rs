@@ -137,7 +137,7 @@ impl Expedition {
             v.clock = 0;
             for (i, pl) in v.players.iter_mut().enumerate() {
                 if pl.life == Life::Dead {
-                    pl.body.pos = p(i as f32 * 0.8, 0.);
+                    pl.body.pos = START + p(i as f32 * 0.8, 0.);
                     place_actor(&mut self.bodies, i, &mut pl.body, pl.online)
                 }
                 pl.life = Life::Awake;

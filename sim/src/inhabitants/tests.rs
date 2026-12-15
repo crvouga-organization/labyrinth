@@ -146,7 +146,7 @@ fn only_a_dead_party_wipes_and_a_returning_survivor_can_rest_until_dawn() {
     for pl in &game.view.players[..2] {
         assert!(pl.life == Life::Awake && pl.body.alive);
     }
-    assert!(game.view.players[0].body.pos.len() < 0.2);
+    assert!(game.view.players[0].body.pos.dist(wire::START) < 0.2);
 }
 
 #[test]

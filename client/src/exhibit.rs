@@ -52,7 +52,7 @@ pub(super) fn hang(mut commands: Commands, assets: Res<AssetServer>) -> bevy::pr
                 let mut entity = commands.spawn((
                     Mesh3d(mesh.clone()),
                     MeshMaterial3d(mat.clone()),
-                    Transform::from_xyz(x, y, -z),
+                    Transform::from_xyz(x, y, -z - VILLAGE_Z),
                 ));
                 if asset.motion == "wind" {
                     entity.insert(Cloth(x * 0.95));

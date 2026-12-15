@@ -39,7 +39,7 @@ impl Hit {
         self.sample != 0
     }
 
-    fn play(&mut self, out: &mut Stereo, duration: f32, wave: impl FnOnce(f32) -> f32) {
+    pub(super) fn play(&mut self, out: &mut Stereo, duration: f32, wave: impl FnOnce(f32) -> f32) {
         if self.active() {
             let t = self.sample as f32 * DT;
             self.pan.mix(out, wave(t));
@@ -63,22 +63,22 @@ impl Step {
             // shoes have different resonances and the sole flexes each time.
             let t = t * (1. + 0.082 * self.variation + if self.left { 0.035 } else { 0. });
             let toe = (t - 0.068 - 0.013 * self.variation).abs();
-            let sole = (0.14 * wave(t * (132. - 295. * t)) + 0.50 * low) * (-42. * t).exp();
+            let sole = (0.11 * wave(t * (132. - 295. * t)) + 0.32 * low) * (-42. * t).exp();
             let roll = (-62. * toe).exp();
             let sound = match self.surface {
                 Surface::Stone => {
-                    let click = 0.078 * wave(352. * t) + 0.041 * wave(817. * t) + 0.18 * grit;
+                    let click = 0.061 * wave(352. * t) + 0.029 * wave(817. * t) + 0.086 * grit;
                     sole + click * ((-70. * t).exp() + 0.53 * roll)
                         + 0.033 * wave(193. * t) * (-23. * (t - 0.084).abs()).exp()
                 }
                 Surface::Planks => sole + board(t, grit) * 0.73,
-                Surface::Grass => 0.56 * sole + 0.102 * grit * (-19. * (t - 0.09).abs()).exp(),
+                Surface::Grass => 0.56 * sole + 0.046 * grit * (-19. * (t - 0.09).abs()).exp(),
                 Surface::Earth => {
                     let grains = 0.52 + 0.21 * wave(49. * t) + 0.19 * wave(83. * t);
-                    sole + 0.2 * grit * grains * ((-37. * t).exp() + 0.81 * roll)
+                    sole + 0.093 * grit * grains * ((-37. * t).exp() + 0.68 * roll)
                 }
             };
-            sound * (0.92 + 0.10 * self.variation)
+            sound * (0.83 + 0.12 * self.variation)
         });
     }
 }
@@ -104,6 +104,8 @@ pub(super) struct Synth {
     pub music: super::music::Score,
     pub wind: Pan,
     pub water: Pan,
+    pub stone: Hit,
+    pub detune: f32,
     pub birds: [Pan; 2],
     pub timber: Pan,
     pub rope: Pan,
@@ -120,6 +122,7 @@ pub(super) struct Synth {
     pub hooves: Hit,
     pub growl: Hit,
     pub steps: [Step; MAX],
+    pub residents: [super::residents::Foley; wire::RESIDENTS],
     noise: [Noise; 2],
     seed: u32,
     samples: u64,
@@ -131,8 +134,18 @@ pub(super) struct Synth {
     tune: f32,
 }
 
-fn wave(cycles: f32) -> f32 {
+pub(super) fn wave(cycles: f32) -> f32 {
     (TAU * cycles).sin()
+}
+
+// Different sized bubbles rise to different pitches. Keep an independent
+// clock for each stream so adding a second source leaves the first unchanged.
+pub(super) fn droplets(time: f32, rate: f32, base: f32) -> f32 {
+    let n = time * rate;
+    let radius = (wire::stream(n as u64, rate as u64) >> 40) as f32 / 16777216.;
+    let age = (n.fract() - 0.32 * radius).max(0.);
+    let pitch = base * (0.57 + radius + 0.19 * age);
+    wave(age * pitch / rate) * (-6. * age).exp() * (1. - age)
 }
 
 fn copper(t: f32, noise: f32) -> f32 {
@@ -211,32 +224,80 @@ impl Synth {
         let width = self.wind.current.0 * gust * eddy * 0.55;
         out.0 += width;
         out.1 -= width;
-        let paddle = (0.26 * 18. * time).sin();
+        let axle = 0.26 * time;
+        let paddle = (axle * 18.).rem_euclid(TAU) / (0.26 * 18.);
+        // The bucket hits the race, the joint flexes, then spray falls back
+        // into the trough. A slight eccentricity colours each revolution.
+        let impact = (0.36 * eddy + 0.066 * foam + 0.071 * wave(92. * paddle))
+            * (-9. * paddle).exp()
+            * (65. * paddle).min(1.);
+        let flex = wave(172. * paddle + 0.23 * wave(17. * paddle));
+        let frame = (0.061 * flex + 0.033 * wave(355. * paddle))
+            * (-9. * (paddle - 0.22).abs()).exp()
+            * (0.75 + 0.25 * axle.sin());
+        let joint = (paddle - 0.13).max(0.);
+        let timber = 0.57 * board(joint * 0.74, foam) * (joint * 210.).min(1.);
+        let spill = (0.13 * eddy + 0.062 * foam + 0.10 * droplets(time, 17., 535.))
+            * (-5. * (paddle - 0.46).abs()).exp();
         let drop = self.droplet();
         self.water.mix(
             &mut out,
-            (0.23 + 0.052 * paddle) * eddy + (0.078 + 0.03 * paddle) * foam + drop,
+            0.18 * eddy
+                + 0.051 * foam
+                + drop
+                + 1.42 * impact
+                + 1.35 * frame
+                + 1.6 * timber
+                + 1.32 * spill,
         );
         self.birdsong(&mut out);
+
+        // Stress gathers in the joint, the heavy section drops, then grit
+        // skitters down its face. A second, softer impact returns off stone.
+        self.stone.play(&mut out, 4.6, |t| {
+            let x = t * self.detune;
+            let rasp = (-4.5 * (x - 0.61).abs()).exp() * (0.8 + 0.2 * wave(x * 14.));
+            let strain = 0.035 * wave(x * (106. - 16. * x) + 0.055 * wave(x * 22.));
+            let hit = |age: f32| {
+                let u = age.max(0.);
+                let mode = 0.084 * wave(44. * u + 0.17 * wave(2.6 * u)) + 0.047 * wave(71.3 * u);
+                let dust = (0.079 * grit + 0.18 * wind) * (-4. * u).exp();
+                (mode + dust + 0.27 * eddy) * (110. * u).min(1.) * (-1.94 * u).exp()
+            };
+            rasp * (strain + 0.19 * wind + 0.019 * foam) + hit(x - 0.78) + 0.42 * hit(x - 0.97)
+        });
 
         // A flexing beam with a slower, rough pulley rasp at the plate.
         let strain = wave(3.7 * time);
         self.phase = (self.phase + (self.pitch + 2.6 * strain + 5. * wind) * DT).fract();
         let x = self.phase;
-        let groan = 0.064 * wave(x) + 0.032 * wave(2. * x) + 0.013 * wave(5. * x);
+        let groan = 0.076 * wave(x) + 0.031 * wave(2. * x) + 0.014 * wave(3. * x + 0.19 * strain);
         self.timber
             .mix(&mut out, (groan + 0.14 * wind) * (0.82 + 0.18 * strain));
         self.rope.mix(
             &mut out,
-            (0.037 * wave(4. * x) + 0.076 * grit) * (0.55 + 0.45 * strain),
+            (0.017 * wave(4. * x) + 0.032 * grit + 0.22 * wind) * (0.55 + 0.45 * strain),
         );
         self.plate.play(&mut out, 0.33, |t| board(t, grit));
         self.pawl.play(&mut out, 0.13, |t| {
-            0.53 * board(1.42 * t, foam) + 0.067 * wave(1165. * t) * (-47. * t).exp()
+            0.94 * board(1.22 * t, foam)
+                + 0.103 * wave(1165. * t) * (-34. * t).exp()
+                + 0.033 * wave((387. - 625. * t) * t + 0.12 * wave(48. * t)) * wave(t / 0.26)
         });
-        self.knock.play(&mut out, 0.45, |t| copper(t, foam));
-        self.latch
-            .play(&mut out, 0.35, |t| 0.63 * copper(t * 1.43, grit));
+        self.knock.play(&mut out, 0.45, |t| {
+            copper(t, foam)
+                + 0.137 * wave(t * (99. - 85. * t)) * (-13. * t).exp()
+                + if t > 0.075 {
+                    0.48 * board(t - 0.075, grit)
+                } else {
+                    0.
+                }
+        });
+        self.latch.play(&mut out, 0.48, |t| {
+            let seat = (t - 0.14).max(0.);
+            0.51 * copper(t * 1.67, grit)
+                + (seat * 600.).min(1.) * (0.68 * copper(seat, foam) + 0.29 * board(seat, grit))
+        });
         self.bell.play(&mut out, 6., |t| {
             // Slightly split hum and inharmonic upper partials decay independently.
             0.058 * (wave(196. * t) + wave(196.74 * t)) * (-0.91 * t).exp()
@@ -282,6 +343,9 @@ impl Synth {
         });
         for step in &mut self.steps {
             step.play(&mut out, wind, grit);
+        }
+        for resident in &mut self.residents {
+            resident.play(&mut out, eddy, grit);
         }
         out
     }

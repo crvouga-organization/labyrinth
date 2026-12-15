@@ -3,15 +3,19 @@ mod entrance_garden;
 mod entrance_swifts;
 mod exhibit;
 mod figures;
+mod forbidden;
 mod gear;
+mod hamlet;
 mod landscape;
 mod light;
 mod locals;
+mod meadow;
 mod mill;
 mod orchard;
 mod paint;
 mod sky;
 mod sound;
+mod thicket;
 mod undercroft;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
@@ -53,6 +57,7 @@ enum Thing {
     Prize,
     Fruit,
     Hand,
+    Palm,
     Vane,
     Wheel,
     Latch,
@@ -95,7 +100,7 @@ fn main() -> wire::Result<()> {
         std::thread::spawn(move || {
             let mut walk = scenario::Walk::scout(&companion.map);
             loop {
-                let input = if companion.view.tick < 205 {
+                let input = if companion.view.tick < 122 {
                     Input {
                         seq: companion.view.tick + 1,
                         ..default()
@@ -133,7 +138,7 @@ fn main() -> wire::Result<()> {
                 eprintln!("connection ended: {e}");
                 break;
             }
-            stage.update(&peer.map, &peer.view, id, c.yaw);
+            stage.update(&peer.map, &peer.view, id, c.yaw, &peer.residents);
             c.action = Action::None;
             if views
                 .send(wire::Update {
@@ -156,11 +161,7 @@ fn main() -> wire::Result<()> {
             tx,
             rx: Mutex::new(rx),
             yaw: previous.body.yaw,
-            pitch: if previous.ack == 0 {
-                0.065
-            } else {
-                previous.pitch
-            },
+            pitch: previous.pitch,
             action: Action::None,
             slot: 0,
             mode,
@@ -258,11 +259,15 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
         Transform::from_xyz(-8., 13., 5.).looking_at(Vec3::ZERO, Y),
     ));
     for (x, y, z) in [
-        (-2.1, 2.46, 6.97),
-        (2.9, 1.7, 2.),
-        (-2.2, 1.55, 0.5),
+        (-2.1, 2.46, VILLAGE_Z + 4.2),
+        (2.5, 3.8, -54.),
+        (-2.16, 3.6, -54.),
+        (-3.6, 7.4, -68.7),
+        (1.2, 2.3, 14.5),
+        (2.9, 1.7, VILLAGE_Z + 2.),
+        (-2.2, 1.55, VILLAGE_Z + 0.5),
         (2.1, 5.35, 38.44),
-        (-3., 4.6, 44.),
+        (-3., 1.8, WHEEL.z),
         (-3.28, 5.33, 26.97),
         (3.28, 5.33, 26.97),
     ] {
@@ -344,18 +349,24 @@ fn build(
     let mut fruit = Paint::default();
     gear::apple(&mut fruit);
     draw(fruit, Some(Thing::Fruit));
-    draw(gear::grip(), Some(Thing::Hand));
+    draw(gear::grip(true), Some(Thing::Hand));
+    draw(gear::grip(false), Some(Thing::Palm));
     draw(orchard::backdrop(m), None);
     draw(orchard::landmarks(m), None);
     draw(landscape::terrain(m), None);
+    draw(meadow::build(m), None);
+    draw(hamlet::build(m), None);
+    draw(forbidden::build(m), None);
     draw(craft::buildings(m), None);
     draw(mill::build(m), None);
     draw(undercroft::build(m), None);
-    let entrance = match env::var("LAB_ENTRANCE").as_deref() {
-        Ok("garden") => entrance_garden::build(m),
-        _ => entrance_swifts::build(m),
+    draw(thicket::build(m), None);
+    match env::var("LAB_ENTRANCE").as_deref() {
+        Ok("garden") => draw(entrance_garden::build(m), None),
+        Ok("swifts") => draw(entrance_swifts::build(m), None),
+        _ => (),
     };
-    draw(entrance, None);
+
     for (shape, kind) in craft::moving(m) {
         draw(shape, Some(kind))
     }
@@ -502,6 +513,7 @@ fn animate(
     mut cam: Single<&mut Transform, With<Camera3d>>,
     mut things: Query<(&Thing, &mut Transform, &mut Visibility), Without<Camera3d>>,
     mut text: Single<&mut Text, With<Hint>>,
+    mut reward: Local<(bool, Option<f32>)>,
 ) {
     let pl = g.view.players[g.id];
     let mut body = pl.body;
@@ -523,10 +535,33 @@ fn animate(
     }
     g.eye = g.eye.lerp(eye, 1. - (-time.delta_secs() * 31.).exp());
     cam.translation = g.eye;
-    cam.rotation = Quat::from_rotation_y(-g.yaw) * Quat::from_rotation_x(g.pitch);
+    let facing = Quat::from_rotation_y(-g.yaw) * Quat::from_rotation_x(g.pitch);
+    cam.rotation = if g.mode.contains("walk") {
+        cam.rotation
+            .slerp(facing, 1. - (-time.delta_secs() * 19.).exp())
+    } else {
+        facing
+    };
+    if g.mode == "photo-overview" {
+        **cam = Transform::from_xyz(-17., 25., 63.).looking_at(v(0., 1.8, 53.), Y);
+    }
     let t = time.elapsed_secs();
     let m = &g.map;
     let a = &g.view;
+    // Only a newly observed claim near this pedestal lifts the seal.
+    // Joining a completed expedition never plays a distant pickup.
+    if a.won && !reward.0 && pl.body.pos.dist(m.prize) < 2.05 && pl.online {
+        reward.1 = Some(t);
+    }
+    reward.0 = a.won;
+    if !a.won {
+        reward.1 = None
+    }
+    let age = reward.1.map_or(100., |then| t - then);
+    let rise = (age / 0.56).clamp(0., 1.);
+    let lift = rise * rise * (3. - 2. * rise);
+    let lower = ((age - 1.21) * 2.72).clamp(0., 1.);
+    let grip = g.eye + cam.rotation * v(0.19, -0.135 - 0.55 * lower * lower, -0.51);
     for (k, mut tr, mut vis) in &mut things {
         let mut on = true;
         let mut rot = Quat::IDENTITY;
@@ -534,17 +569,27 @@ fn animate(
             Thing::Gate => at(p(0., GATE), 2.8 + a.gate * 3.5),
             Thing::Weight => at(a.barrel.pos, a.barrel.y),
             Thing::Prize => {
-                on = !a.won;
-                at(m.prize, 3.85)
+                on = !a.won || age < 1.6;
+                let take = if a.won { lift } else { 0. };
+                let size = 1. - 0.755 * take;
+                tr.scale = Vec3::splat(size);
+                rot = Quat::IDENTITY.slerp(cam.rotation, take);
+                at(m.prize, 3.85).lerp(grip - rot * Y * 0.09, take)
+                    + Y * (0.23 * (take * std::f32::consts::PI).sin())
+            }
+            Thing::Palm => {
+                on = age < 1.6;
+                rot = cam.rotation;
+                grip - rot * Y * ((1. - lift) * 0.52)
             }
             Thing::Showcase => {
                 on = pl.trophy;
-                at(p(2.8, 5.8), 1.05)
+                at(village(2.8, -1.8), ground(2.8, VILLAGE_Z - 1.8) + 1.05)
             }
             Thing::Fruit => {
                 on = a.apple.is_some();
                 let q = a.apple.unwrap_or_default();
-                at(q, height(q.z) + 0.12)
+                at(q, ground(q.x, q.z) + 0.12)
             }
             Thing::Hand => {
                 on = pl.slots[g.slot as usize] && pl.life == Life::Awake && a.holder.is_none();
@@ -553,15 +598,22 @@ fn animate(
             }
             Thing::Vane => {
                 rot = Quat::from_rotation_y(0.4 + (t * 0.65).sin() * 0.45);
-                at(p(-3.13, 3.67), 5.21)
+                at(village(-3.13, 3.67), 5.21)
             }
             Thing::Wheel => {
                 rot = Quat::from_rotation_z(t * mill::SPEED);
-                let q = mill::AXLE;
+                let q = mill::AXLE + mill::PLACEMENT;
                 v(q.x, q.y, -q.z)
             }
             Thing::Latch => {
-                rot = Quat::from_rotation_z(if a.latched { 1. } else { -1. });
+                rot = if a.latched {
+                    tr.rotation.slerp(
+                        Quat::from_rotation_z(1.),
+                        1. - (-time.delta_secs() * 33.).exp(),
+                    )
+                } else {
+                    Quat::from_rotation_z(-1.)
+                };
                 at(m.latch, 4.)
             }
             Thing::Rope => {
@@ -578,6 +630,7 @@ fn animate(
         }
     }
     let near = |q: P| pl.body.pos.dist(q) < 2.05 && m.clear(pl.body.pos, q, a.gate);
+    let visible = |q: P| near(q) && forward(g.yaw).dot((q - pl.body.pos).unit()) > 0.42;
     let hint = if a.wipe {
         "Expedition lost    /    N   Begin again"
     } else if pl.life == Life::Down {
@@ -594,22 +647,24 @@ fn animate(
         .any(|p| p.online && p.life == Life::Down && near(p.body.pos))
     {
         "E   Help up"
-    } else if near(m.latch) && pl.body.pos.z > GATE && !a.latched {
+    } else if visible(m.latch) && pl.body.pos.z > GATE + 0.3 && !a.latched {
         "E   Secure the latch"
-    } else if near(m.prize) && !a.won {
+    } else if visible(m.prize) && !a.won {
         "E   Take the sun seal"
-    } else if near(m.refuge) {
+    } else if near(m.refuge) && a.won {
+        "N   Next expedition     /     Z   Rest until dawn"
+    } else if near(m.refuge) && (a.clock > DUSK || visible(m.refuge)) {
         "Z   Rest until dawn"
-    } else if a.apple.is_some_and(near) {
+    } else if a.apple.is_some_and(visible) {
         "E   Take apple"
-    } else if near(a.barrel.pos) {
+    } else if visible(a.barrel.pos) && a.holder.is_none() {
         "E   Grip barrel"
     } else if near(m.barrel) && a.holder.is_none() && a.barrel.pos.dist(m.barrel) > 3. {
         "R   Recover barrel"
     } else if pl.slots[g.slot as usize] {
         "Q   Set down apple"
-    } else if a.won {
-        "Sun seal recovered    /    N   Next expedition"
+    } else if age < 2.5 {
+        "Sun seal recovered"
     } else {
         ""
     };
@@ -628,6 +683,9 @@ fn animate(
             .join("    ");
         message = format!("{slots}        {hint}");
     }
+    if g.mode == "photo-overview" {
+        message.clear();
+    }
     if text.0 != message {
         text.0 = message;
     }
@@ -645,7 +703,7 @@ fn report(
     }
     let tick = g.view.tick;
     if keys.just_pressed(KeyCode::F12)
-        || (g.mode.contains("photo") && elapsed > 2. && g.last == 0)
+        || (g.mode.contains("photo") && g.frames.len() >= 12 && g.last == 0)
         || (g.mode.contains("walk") && !g.mode.contains("film") && tick >= g.last + 60)
     {
         c.spawn(Screenshot::primary_window()).observe(save_to_disk(
@@ -663,8 +721,8 @@ fn report(
         ));
         g.last = tick;
     }
-    if (g.mode.contains("photo") && elapsed > 4.)
-        || (g.mode.contains("walk") && elapsed > 64.)
+    if (g.mode.contains("photo") && ((elapsed > 4. && g.frames.len() > 44) || elapsed > 20.))
+        || (g.mode.contains("walk") && elapsed > 108.)
         || keys.just_pressed(KeyCode::Escape)
     {
         g.frames.sort_by(f32::total_cmp);

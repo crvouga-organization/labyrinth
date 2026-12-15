@@ -8,19 +8,29 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     } else {
         scenario::Walk::route(game.map(), false)
     };
-    for _ in 0..2000 {
+    for _ in 0..2800 {
         let v = game.view();
         let player = v.players[0].body;
         let arrived = match view {
-            "entry" => true,
-            "bend" => walk.index == 3,
-            "yard" => walk.index == 6,
+            "entry" | "overview" => true,
+            "edge" => player.pos.z >= -37.,
+            "market" => player.pos.z>= -58.,
+            "cloth" => player.pos.z>= -47.5,
+            "hollow" => player.pos.z>= -27.,
+            "crest" => player.pos.z>= -13.,
+            "trail" => player.pos.z>= -20.,
+            "crossing" => player.pos.z>= -43.,
+            "inside" => player.pos.z>= 11.,
+            "field" => player.pos.z >= -21.,
+            "threshold" => player.pos.z >= 1.,
+            "bend" => walk.index == 9,
+            "yard" => walk.index == 12,
             "mill" => {
-                player.pos.z >= 41.4 && forward(player.yaw).x < -0.85 && v.players[0].pitch > 0.075
+                player.pos.z >= VILLAGE_Z + 6.0 && forward(player.yaw).x < -0.83
             }
             "cistern" => v.latched && player.pos.z < 33.,
-            "return" => v.latched && player.pos.z < 8.,
-            _ => return Err("expected entry, bend, yard, mill, cistern or return".into()),
+            "return" => v.latched && player.pos.z < VILLAGE_Z - 2.,
+            _ => return Err("expected entry, overview, market, cloth, crossing, mill, edge, hollow, field, trail, crest, threshold, inside, bend, yard, cistern or return".into()),
         };
         if arrived {
             println!(
@@ -34,7 +44,18 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
         if walk.done() {
             break;
         }
-        game.step([Some(walk.next(v, 0)), None, None, None]);
+        let mut input = walk.next(v, 0);
+        match view {
+            "edge" | "field" | "hollow" => input.pitch = 0.19,
+            "crest" => input.pitch = 0.27,
+            "market" | "crossing" => input.pitch = -0.18,
+            "cloth" => input.pitch = 0.15,
+            "trail" => input.pitch = -0.8,
+            "inside" => input.pitch = 0.085,
+            "threshold" => input.pitch = 0.31,
+            _ => (),
+        }
+        game.step([Some(input), None, None, None]);
     }
     Err(format!("unreachable pose, repeat cargo xtask still {seed} {view}").into())
 }

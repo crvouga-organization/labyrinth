@@ -17,7 +17,7 @@ fn call_interrupts_feeding_and_taking_the_apple_keeps_the_gate_closed() {
     let mut game = Expedition::new(7);
     game.join(0);
     let mut approach = Walk::route(game.map(), true);
-    for _ in 0..1000 {
+    for _ in 0..1600 {
         let input = approach.next(game.view(), 0);
         game.step([Some(input), None, None, None]);
         if game.view().feeding && game.view().gate == 1. {
@@ -25,8 +25,7 @@ fn call_interrupts_feeding_and_taking_the_apple_keeps_the_gate_closed() {
         }
     }
 
-    // The walker can touch the plate while dropping the apple. Once clear,
-    // only the grazer should support the gate, well beyond the release delay.
+    // Only the grazer should support the gate, well beyond the release delay.
     let plate = game.map().plate;
     let apple = game.view().apple.unwrap();
     let mass = domain::Rules::load().grazer.mass_kg;
@@ -35,7 +34,7 @@ fn call_interrupts_feeding_and_taking_the_apple_keeps_the_gate_closed() {
         game.step([None; MAX]);
         let v = game.view();
         assert!(v.players[0].body.pos.dist(plate) > 2. && v.barrel.pos.dist(plate) > 2.);
-        assert!(v.feeding && v.goat.pos.dist(plate) < 0.55);
+        assert!(v.feeding && v.goat.pos.dist(apple) < 0.55);
         assert!((v.load - mass).abs() < 0.01 && v.gate == 1. && !v.latched);
     }
 
@@ -74,4 +73,39 @@ fn call_interrupts_feeding_and_taking_the_apple_keeps_the_gate_closed() {
     }
     assert!(!game.view().scared && !game.view().latched);
     assert!(left_on_plate.view().feeding && left_on_plate.view().gate == 1.);
+}
+
+#[test]
+fn the_first_lift_comes_from_the_grazer_on_both_input_walks() {
+    let mass = domain::Rules::load().grazer.mass_kg;
+    for tour in [false, true] {
+        let mut game = Expedition::new(7);
+        game.join(0);
+        let mut walk = if tour {
+            Walk::tour(game.map(), true)
+        } else {
+            Walk::route(game.map(), true)
+        };
+        let mut dropped = false;
+        let mut lifted = false;
+        for _ in 0..3200 {
+            let c = walk.next(game.view(), 0);
+            game.step([Some(c), None, None, None]);
+            let v = game.view();
+            if !lifted && v.load > 0. {
+                assert!(dropped, "plate pressed before drop at {}", v.tick);
+                assert!((v.load - mass).abs() < 0.01);
+                assert!(v.players[0].body.pos.dist(game.map().plate) > 2.);
+                lifted = true;
+            }
+            if !lifted {
+                assert_eq!(v.gate, 0.)
+            }
+            dropped |= c.action == Action::Drop;
+            if walk.done() {
+                break;
+            }
+        }
+        assert!(lifted && walk.done() && game.view().won && game.view().latched);
+    }
 }

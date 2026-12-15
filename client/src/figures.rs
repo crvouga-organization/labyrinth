@@ -200,17 +200,29 @@ fn leg(
     bend: Vec3,
     length: f32,
 ) -> Transform {
-    let z = -root.translation.z;
-    let foot_z = z - (root.rotation * foot).z * root.scale.z;
-    let ankle = foot + Y * ((wire::height(foot_z) - wire::height(z)) / root.scale.y);
-    let mut pose = limb(joint, hip, ankle, bend, length);
+    let ankle = plant(root, foot);
     if matches!(joint, Joint::End) {
-        // Sample across the sole so the shoe eases onto and off the mill road.
-        let slope = (wire::height(foot_z + 0.1) - wire::height(foot_z - 0.1)) / 0.2;
-        pose.rotation =
-            root.rotation.inverse() * Quat::from_rotation_x(slope.atan()) * root.rotation;
+        return ankle;
     }
-    pose
+    limb(joint, hip, ankle.translation, bend, length)
+}
+
+// Feet are authored in local space, with Y equal to sole depth plus swing.
+// Average the gradient across a shoe so its pitch and roll change continuously
+// as the heel crosses a triangle edge. Only world Z flips at the wire boundary.
+pub(super) fn plant(root: &Transform, foot: Vec3) -> Transform {
+    let world = root.transform_point(foot);
+    let (x, z) = (world.x, -world.z);
+    let h = wire::ground;
+    let r = 0.13;
+    let up = v(h(x - r, z) - h(x + r, z), 2. * r, h(x, z + r) - h(x, z - r)).normalize();
+    // Take up the small clearance of a capsule resting on a slope. Preserve
+    // larger offsets when the body is airborne or standing on another object.
+    let clearance = root.translation.y - h(root.translation.x, -root.translation.z);
+    let support = clearance * ((clearance.abs() - 0.035) / 0.08).clamp(0., 1.);
+    let y = (h(x, z) + support - root.translation.y) / root.scale.y + foot.y / up.y;
+    Transform::from_xyz(foot.x, y, foot.z)
+        .with_rotation(Quat::from_rotation_arc(Y, root.rotation.inverse() * up))
 }
 
 // A two-link limb with a fixed bend direction. Meshes run down -Y from
@@ -239,4 +251,36 @@ fn segment(a: Vec3, b: Vec3, length: f32) -> Transform {
     Transform::from_translation(a)
         .with_rotation(Quat::from_rotation_arc(-Y, delta.normalize()))
         .with_scale(v(1., delta.length() / length, 1.))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
+        for (x, z, yaw, scale) in [
+            (-2., -62.5, 0.62, 0.919),
+            (0., -39.5, 0., 1.),
+            (0.4, -20., -1.48, 1.24),
+            (0., -13., 0.35, 1.),
+            (0., 15., 1.57, 1.),
+        ] {
+            let root = Transform::from_xyz(x, wire::ground(x, z) + 0.02, -z)
+                .with_scale(Vec3::splat(scale))
+                .with_rotation(Quat::from_rotation_y(yaw));
+            for lift in [0., 0.12] {
+                let foot = v(0.14, 0.081 + lift, -0.26);
+                let pose = root * plant(&root, foot);
+                let q = pose.translation;
+                let up = pose.rotation * Y;
+                let distance = (q.y - wire::ground(q.x, -q.z)) * up.y;
+                assert!((distance - foot.y * scale).abs() < 1e-5);
+                for tangent in [X, Z] {
+                    let tip = pose.transform_point(tangent * 0.085 - Y * foot.y);
+                    assert!((tip.y - wire::ground(tip.x, -tip.z)).abs() < 0.015);
+                }
+            }
+        }
+    }
 }

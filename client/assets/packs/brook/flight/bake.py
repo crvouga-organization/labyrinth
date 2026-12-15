@@ -1,4 +1,8 @@
 """Original dyed flax. Blender is Z up. The export converts to glTF metres, Y up."""
+from contextlib import redirect_stdout
+from hashlib import sha256
+from io import StringIO
+import json
 import math
 from pathlib import Path
 import tempfile
@@ -6,6 +10,7 @@ import bpy
 import cairosvg
 
 root = Path(__file__).resolve().parent
+sources = {name: sha256((root / name).read_bytes()).hexdigest() for name in ("bake.py", "cloth.svg")}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 cols, rows = 32, 22
 vertices, quads, st = [], [], []
@@ -39,13 +44,32 @@ nodes = mat.node_tree.nodes
 surface = nodes.get("Principled BSDF")
 surface.inputs["Roughness"].default_value = .94
 paint = nodes.new("ShaderNodeTexImage")
-with tempfile.TemporaryDirectory() as work:
+with tempfile.TemporaryDirectory(dir=root) as work:
     image = str(Path(work) / "cloth.png")
     cairosvg.svg2png(url=str(root / "cloth.svg"), write_to=image)
     paint.image = bpy.data.images.load(image)
     paint.image.pack()
     mat.node_tree.links.new(paint.outputs["Color"], surface.inputs["Base Color"])
     mesh.materials.append(mat)
-    bpy.ops.export_scene.gltf(filepath=str(root / "model.glb"), export_format="GLB",
-                              export_animations=False, export_yup=True,
-                              export_image_format="AUTO", export_cameras=False, export_lights=False)
+    model = Path(work) / "flight.glb"
+    # bpy probes this optional library even for uncompressed exports.
+    log = StringIO()
+    try:
+        with redirect_stdout(log):
+            result = bpy.ops.export_scene.gltf(
+                filepath=str(model), export_format="GLB", export_animations=False, export_yup=True,
+                export_image_format="AUTO", export_cameras=False, export_lights=False)
+    finally:
+        for line in log.getvalue().splitlines():
+            if line.startswith("ERROR Draco mesh compression is not available because "):
+                line = "Optional Draco compression unavailable. Exporting uncompressed GLB."
+            print(line)
+    if "FINISHED" not in result:
+        raise RuntimeError(f"Blender export failed with {result}")
+    receipt = Path(work) / "receipt.json"
+    receipt.write_text(json.dumps({**sources, "model.glb": sha256(model.read_bytes()).hexdigest()},
+                                  indent=2, sort_keys=True) + "\n")
+    # The play watcher sees the new model only after the receipt is in place.
+    receipt.replace(root / "bake.json")
+    model.replace(root / "model.glb")
+print("Baked model.glb and bake.json. Run python3 tools/art.py to validate.")

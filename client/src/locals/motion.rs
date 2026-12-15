@@ -254,18 +254,8 @@ fn step(
             pitch,
         )
     };
-    let mut foot = v(s * 0.127, 0.081 + lift, -travel);
-    let z = -root.translation.z;
-    let at_foot = z - (root.rotation * foot).z * root.scale.z;
-    foot.y += (wire::height(at_foot) - wire::height(z)) / root.scale.y;
-    let slope = (wire::height(at_foot + 0.1) - wire::height(at_foot - 0.1)) / 0.2;
-    let boot = Transform::from_translation(foot).with_rotation(
-        root.rotation.inverse()
-            * Quat::from_rotation_x(slope.atan())
-            * root.rotation
-            * Quat::from_rotation_x(pitch)
-            * Quat::from_rotation_y(-s * 0.073),
-    );
+    let mut boot = crate::figures::plant(root, v(s * 0.127, 0.081 + lift, -travel));
+    boot.rotation *= Quat::from_rotation_x(pitch) * Quat::from_rotation_y(-s * 0.073);
     limb(
         j,
         body.transform_point(X * s * 0.112),

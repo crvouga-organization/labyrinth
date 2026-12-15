@@ -40,6 +40,23 @@ pub struct Paint {
     indices: Vec<u32>,
 }
 impl Paint {
+    pub fn translate(&mut self, delta: Vec3) {
+        for [x, y, z] in &mut self.points {
+            *x += delta.x;
+            *y += delta.y;
+            *z -= delta.z;
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.points.len()
+    }
+    pub fn wind_from(&mut self, start: usize) {
+        for (point, color) in self.points[start..].iter().zip(&mut self.colors[start..]) {
+            let [x, y, z] = *point;
+            let flex = ((y - wire::ground(x, -z)) / 0.79).clamp(0., 1.);
+            color[3] = 1. - flex * flex;
+        }
+    }
     pub fn mesh(self) -> Mesh {
         Mesh::new(
             PrimitiveTopology::TriangleList,
@@ -174,6 +191,9 @@ impl Paint {
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
 pub struct Gouache {}
 impl bevy::pbr::MaterialExtension for Gouache {
+    fn vertex_shader() -> bevy::shader::ShaderRef {
+        "wind.wgsl".into()
+    }
     fn fragment_shader() -> bevy::shader::ShaderRef {
         "gouache.wgsl".into()
     }

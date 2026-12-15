@@ -32,9 +32,11 @@ pub(super) fn apple(b: &mut Paint) {
         );
     }
 }
-pub(super) fn grip() -> Paint {
+pub(super) fn grip(fruit: bool) -> Paint {
     let mut b = Paint::default();
-    apple(&mut b);
+    if fruit {
+        apple(&mut b);
+    }
     let leather = 0x854531;
     let hide = 0xc5814b;
     let wrist = v(0.088, -0.166, -0.055);

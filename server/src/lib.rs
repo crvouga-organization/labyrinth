@@ -277,7 +277,7 @@ pub fn serve(listener: TcpListener, mut room: Room, metrics: Option<&Path>) -> R
             && active
         {
             samples.push(start.elapsed().as_micros() as u64);
-            if samples.len() % 30 == 0 {
+            if samples.len().is_multiple_of(30) {
                 fs::write(path, bincode::serialize(&samples)?)?
             }
             if samples.len() > 18000 {

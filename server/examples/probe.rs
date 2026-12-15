@@ -108,7 +108,7 @@ fn play(bot: &mut Client) -> Result<()> {
         .into_iter()
         .chain([bot.map.barrel - p(0., 1.25)])
         .peekable();
-    for step in 0..HZ * 25 {
+    for step in 0..HZ * 50 {
         let me = bot.view.players[bot.id];
         let seq = me.ack + 1;
         let mut input = Input {
@@ -305,6 +305,16 @@ fn probe(dir: &Path) -> Result<()> {
         percentile(95),
         percentile(99)
     );
+    let deadline_us = 1_000_000 / u64::from(HZ);
+    if percentile(99) >= deadline_us {
+        return Err(format!("p99 exceeded the {deadline_us} µs tick budget. Repeat cargo run --locked -p server --example probe on an idle host").into());
+    }
+    if rates.iter().any(|&bytes| bytes > 16 * 1024) {
+        return Err(
+            "Player payload exceeds 16 KiB/s. Inspect wire::Update and rerun the four-client probe"
+                .into(),
+        );
+    }
     Ok(())
 }
 

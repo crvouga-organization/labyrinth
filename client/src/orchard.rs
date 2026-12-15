@@ -6,9 +6,9 @@ pub fn backdrop(m: &Layout) -> Paint {
     let mut d = Dice(stream(m.seed, 773));
     // Three receding ridgelines, low shoulders kept clear of the line to the mill.
     for (i, r, shade, sun) in [
-        (0., 66., 0x5e799d, 0xb7bac3),
-        (1., 51., 0x365675, 0x78949a),
-        (2., 38., 0x305559, 0x698354),
+        (0., 134., 0x5e799d, 0xb7bac3),
+        (1., 113., 0x365675, 0x78949a),
+        (2., 92., 0x305559, 0x698354),
     ] {
         let peak = |j: i32| {
             let a = j as f32 * TAU / 224.;
@@ -18,13 +18,13 @@ pub fn backdrop(m: &Layout) -> Paint {
                 + (a * 7. + i * 3.).sin() * 2.1
                 + (a * 12. - i * 2.).cos() * 1.1
                 + detail;
-            v(0., h, 22.) + u * r
+            v(0., h, -8.) + u * r
         };
         for j in 0..224 {
             let a = peak(j);
             let e = peak(j + 1);
-            let f = v(a.x * 0.87, -12., 22. + (a.z - 22.) * 0.87);
-            let g = v(e.x * 0.87, -12., 22. + (e.z - 22.) * 0.87);
+            let f = v(a.x * 0.87, -12., -8. + (a.z + 8.) * 0.87);
+            let g = v(e.x * 0.87, -12., -8. + (e.z + 8.) * 0.87);
             let c = if a.y > e.y { shade } else { sun };
             b.face(&[a, e, g, f], &[c, c, shade, shade], -a);
             if i > 1. && j % 2 == 0 {
@@ -46,8 +46,8 @@ pub fn backdrop(m: &Layout) -> Paint {
     // An orchard fringe makes the village feel set into the hillside.
     for i in -16..=16 {
         let x = i as f32 * 0.91;
-        let z = d.between(-18., -9.);
-        let q = v(x, -0.3, z);
+        let z = d.between(-78., -74.);
+        let q = v(x, ground(x, z) - 0.3, z);
         let h = d.between(2., 5.);
         b.spar(q, q + Y * h, 0.16, 0.09, DARK, 6);
         for _ in 0..5 {
@@ -60,8 +60,8 @@ pub fn backdrop(m: &Layout) -> Paint {
             );
         }
     }
-    for i in -2..3 {
-        let q = v(i as f32 * 4.46 - 0.9, 0., -9. - (i as f32).abs());
+    for i in [0] {
+        let q = v(7.4, 5.4, -75.);
         let h = if i == 0 { 5.5 } else { d.between(2., 4.) };
         b.block(q + Y * h * 0.5, v(3.7, h, 3.1), 0xe9bb80);
         for x in [-1., 1.] {
@@ -160,17 +160,17 @@ pub fn landmarks(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 611));
     for (x, z, h) in [
-        (-3.85, 5.63, 5.4),
-        (-5., -3.2, 5.3),
-        (3.8, -2.6, 4.7),
+        (-9.9, -47.2, 5.4),
+        (-10.35, -64.4, 5.3),
+        (3.8, -51.8, 4.7),
         (-7.8, 31., 5.),
         (7.3, 43., 7.),
         (-2.96, 51., 5.75),
         (2.55, 50., 6.9),
     ] {
-        cypress(&mut b, &mut d, v(x, height(z), z), h)
+        cypress(&mut b, &mut d, v(x, ground(x, z), z), h)
     }
-    for (z, y, r) in [(7.88, 3.14, 2.), (39.44, 6.05, 1.81)] {
+    for (z, y, r) in [(39.44, 6.05, 1.81)] {
         let q = v(0., y, z);
         let apex = q + Y * (r + 1.33);
         // Close the spandrel and carry the lintel over the whole throat.
@@ -262,7 +262,7 @@ pub fn landmarks(m: &Layout) -> Paint {
             );
         }
     }
-    let stream = v(-5.6, 2.9, 43.9);
+    let stream = v(-5.6, 0.1, WHEEL.z - 0.6);
     b.block(stream, v(3.3, 0.13, 2.), 0x367583);
     for _ in 0..56 {
         let q = stream + v(d.between(-1.45, 1.45), 0.076, d.between(-0.89, 0.89));
@@ -273,11 +273,18 @@ pub fn landmarks(m: &Layout) -> Paint {
         );
     }
     for z in [42.86, 44.94] {
-        b.block(v(-5.6, 2.95, z), v(3.5, 0.34, 0.19), 0x786555)
+        b.block(
+            v(-5.6, 0.15, z + mill::PLACEMENT.z),
+            v(3.5, 0.34, 0.19),
+            0x786555,
+        )
     }
     // A row of shaped paving stones, set at the actual ramp angle.
     for i in 0..75 {
         let z = -3. + i as f32 * 0.64;
+        if z < 8. {
+            continue;
+        }
         if (11.8..24.1).contains(&z) || (33.0..37.0).contains(&z) {
             continue;
         }

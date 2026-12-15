@@ -95,7 +95,9 @@ impl Expedition {
     pub fn join(&mut self, i: usize) {
         let pl = &mut self.view.players[i];
         if !self.occupied[i] {
-            pl.body.pos = p([0., 1.35, -1.35, 0.][i], if i == 3 { -1.4 } else { 0. });
+            pl.body.pos = START + p([0., 1.25, -0.85, 0.][i], if i == 3 { -1.4 } else { 0. });
+            pl.body.yaw = 0.31;
+            pl.pitch = -0.14;
             self.occupied[i] = true;
         }
         pl.online = true;
@@ -127,15 +129,54 @@ impl Expedition {
         let mut reader = std::io::Cursor::new(bytes);
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
         match game.version {
-            // The original district already had the same physics and geometry.
-            1 => game.version = VERSION,
-            VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            1 => (),
+            2 | VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         if reader.position() != bytes.len() as u64 {
             return Err("unknown checkpoint extension".into());
         }
+        if game.version < VERSION {
+            game.version = VERSION;
+            if game.map.refuge.z > -1. {
+                game.move_village();
+            }
+        }
         Ok(game)
+    }
+    // Version 3 opens a meadow where the old village met the entrance. Rebuild
+    // static geometry once. Retain ownership, deaths, gate, clock and rewards.
+    fn move_village(&mut self) {
+        self.map = layout(self.map.seed, self.rules);
+        self.village = domain::village::Village::default();
+        self.bodies = World::new(
+            &self.map,
+            self.rules.grazer.mass_kg,
+            self.rules.scale.weight_kg,
+        );
+        let shift = |q: &mut P| {
+            if q.z < 8. {
+                q.z += VILLAGE_Z;
+            }
+        };
+        for (i, pl) in self.view.players.iter_mut().enumerate() {
+            if self.occupied[i] {
+                shift(&mut pl.body.pos);
+                self.bodies
+                    .place(i, pl.body.pos, pl.online && pl.life != Life::Dead);
+            }
+        }
+        if let Some(apple) = &mut self.view.apple {
+            shift(apple)
+        }
+        for (id, body) in [
+            (WEIGHT, &mut self.view.barrel),
+            (GRAZER, &mut self.view.goat),
+            (STALKER, &mut self.view.hunter),
+        ] {
+            shift(&mut body.pos);
+            self.bodies.place(id, body.pos, body.alive);
+        }
     }
     pub fn hash(&self) -> String {
         blake3::hash(&self.checkpoint()).to_hex().to_string()
@@ -232,6 +273,29 @@ impl Expedition {
 #[cfg(test)]
 mod migration {
     use super::*;
+    #[test]
+    fn moving_the_village_keeps_inventory_deaths_and_progress() {
+        let mut old = Expedition::new(7);
+        old.join(0);
+        old.version = 2;
+        old.map.refuge = p(0., 0.);
+        old.view.players[0].body.pos = p(0., 2.);
+        old.view.players[0].slots[1] = true;
+        old.view.apple = None;
+        old.view.goat.alive = false;
+        old.view.latched = true;
+        old.view.gate = 1.;
+        old.view.clock = 310;
+        let mut migrated = Expedition::restore(&old.checkpoint()).unwrap();
+        assert_eq!(migrated.map.refuge, START);
+        assert_eq!(migrated.view.players[0].body.pos, village(0., 2.));
+        migrated.step([None; MAX]);
+        assert!(migrated.view.players[0].slots[1] && migrated.view.apple.is_none());
+        assert!(!migrated.view.goat.alive && migrated.view.latched);
+        assert_eq!(migrated.view.clock, 311);
+        let again = Expedition::restore(&migrated.checkpoint()).unwrap();
+        assert_eq!(migrated.hash(), again.hash());
+    }
     #[test]
     fn restore_old_position_and_resume_a_live_greeting() {
         let mut old = Expedition::new(7);

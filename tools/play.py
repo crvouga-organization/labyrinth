@@ -84,14 +84,14 @@ def linux_dependencies():
     for var, path in [("PKG_CONFIG_PATH", pc.parent), ("LD_LIBRARY_PATH", lib)]:
         os.environ[var] = os.pathsep.join(filter(None, [str(path), os.getenv(var)]))
 
-def sources():
+def sources(live=False):
     roots = (p for p in ROOT.iterdir() if (p / "Cargo.toml").is_file())
     paths = [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "rust-toolchain.toml"]
     for base in roots:
-        paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb"})
+        paths.extend(p for p in base.rglob("*") if p.suffix in {".rs", ".toml"} or p.name in {"pack.json", "asset.json", "model.glb", "bake.json"})
     # Existing JSON definitions are revalidated by xtask and applied at the next tick.
     # A new path or a deletion changes the embedded index and needs a build.
-    return {p: (0 if p.name == "pack.json" else p.stat().st_mtime_ns)
+    return {p: (0 if live and p.name == "pack.json" else p.stat().st_mtime_ns)
             for p in paths if p.exists()}
 
 def main():
@@ -120,12 +120,15 @@ def main():
         stop.unlink(missing_ok=True)
     try:
         last = None
+        live = False
         while True:
             if current and current.poll() is not None:
                 return current.returncode
-            signature = sources()
+            signature = sources(live)
             if signature != last:
                 time.sleep(.35)
+                # Until a successful start, no watcher handles JSON fixes.
+                live = False
                 last = sources()
                 print("Checking changes before relaunch…", flush=True)
                 if art.main():
@@ -137,6 +140,8 @@ def main():
                 else:
                     close()
                     current = subprocess.Popen(["cargo", "xtask", "play", seed])
+                    live = True
+                    last = {p: 0 if p.name == "pack.json" else stamp for p, stamp in last.items()}
             time.sleep(.5)
     except KeyboardInterrupt:
         return 0

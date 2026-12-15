@@ -18,7 +18,7 @@ pub fn terrain(m: &Layout) -> Paint {
         }
         dist
     };
-    for j in -10..110 {
+    for j in 16..110 {
         for i in -22..22 {
             let corner = |i: i32, j: i32| {
                 let x = i as f32 * 0.5;
@@ -50,19 +50,25 @@ pub fn terrain(m: &Layout) -> Paint {
             b.face(&[a, e, f, g], &[r, s, t, u], Y);
         }
     }
-    for _ in 0..3700 {
+    let open = |x: f32, z: f32| {
+        let pt = p(x, z);
+        let d = pt - m.plate;
+        !wire::MILL_RACE.contains(pt, 0.32)
+            && !m.blocks.iter().any(|a| a.contains(pt, 0.16))
+            && d.x.abs().max(d.z.abs()) > m.half_plate + 0.14
+            && pt.dist(m.food) > 0.5
+    };
+    for _ in 0..3600 {
         let x = d.between(-9., 9.);
-        let z = d.between(-4., 54.);
-        if wire::MILL_RACE.contains(p(x, z), 0.22)
-            || m.blocks.iter().any(|a| a.contains(p(x, z), 0.))
-        {
+        let z = d.between(8., 54.);
+        if !open(x, z) {
             continue;
         }
         let q = ground(x, z);
-        let l = distance(x, z);
-        if l < 1.42 || z > 8. && z < 26. {
-            let s = d.between(0.02, 0.24);
-            let c = d.pick(&[0xeaba83, 0x997052, 0xbf8b5a, 0xb99176, 0xf4cb90]);
+        let edge = distance(x, z);
+        if edge < 1.42 || z > 8. && z < 26. {
+            let s = d.between(0.02, 0.20);
+            let c = d.pick(&[0xe1b37b, 0x997052, 0xbf8b5a, 0xb99176, 0xecbc84]);
             let u = X * s;
             let w = (ground(x, z + s * 0.48) - q) * d.between(0.55, 1.);
             let a = q + Y * 0.008;
@@ -78,117 +84,303 @@ pub fn terrain(m: &Layout) -> Paint {
                 Y,
             );
         } else {
-            grasses(&mut b, &mut d, q, distance(x, z) > 1.8);
-        }
-    }
-    for _ in 0..550 {
-        let z = d.between(-2., 7.95);
-        let x = d.between(1.38, 3.52) * if d.r() < 0.5 { 1. } else { -1. };
-        let q = ground(x, z);
-        grasses(&mut b, &mut d, q, true);
-        if d.r() < 0.22 {
-            flower(&mut b, &mut d, q)
+            grasses(&mut b, &mut d, q, (edge - 1.34).clamp(0.2, 1.));
         }
     }
     for (i, a) in m.blocks.iter().enumerate() {
-        if [3, 4, 22, 23].contains(&i) || a.center == wire::MILL_RACE.center {
+        if a.center.z < 8. || a.center.x.abs() > 14. {
             continue;
         }
-        stone(&mut b, &mut d, a);
+        // A new flower shouldn't rearrange the stone courses or the other trees.
+        stone(
+            &mut b,
+            &mut Dice(stream(m.seed, 800 + i as u64)),
+            a,
+            &m.blocks,
+        );
     }
-    for (x, y, z, s) in [
-        (2.76, 0., 6.85, 0.65),
-        (-5., 0., -3., 1.4),
-        (5.8, 0., -3.8, 1.5),
-        (-6.8, 2.8, 28., 1.3),
-        (6.8, 2.8, 38., 1.02),
-        (4.7, 2.8, 49., 1.35),
-        (-8.2, 2.8, 46.5, 1.12),
-    ] {
-        tree(&mut b, &mut d, v(x, y, z), s);
+    for (i, (x, y, z, s)) in [
+        (-4.15, 0., -57.1, 0.89),
+        (4., 0., -60.1, 1.02),
+        (0.27, 0., -69.8, 1.09),
+        (8.2, 0., -65.4, 1.32),
+        (-5.4, 0., -49.4, 0.86),
+        (4.8, 0., -46.97, 0.92),
+        (-6.8, 2.8, 29.55, 1.18),
+        (m.width - 0.56, 2.8, 38.82, 1.13),
+        (3.8, 2.8, 48., 1.17),
+        (-5.4, 2.8, 53.1, 1.12),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        tree(
+            &mut b,
+            &mut Dice(stream(m.seed, 900 + i as u64)),
+            v(x, if z < 8. { wire::ground(x, z) } else { y }, z),
+            s,
+        );
     }
-    for _ in 0..70 {
+    for _ in 0..65 {
         let x = d.between(-9., 9.);
         let z = d.between(26., 53.);
-        if distance(x, z) > 1.85 && !m.blocks.iter().any(|b| b.contains(p(x, z), 0.21)) {
+        if distance(x, z) > 2.25 && open(x, z) {
             flower(&mut b, &mut d, ground(x, z))
         }
     }
     b
 }
-fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, big: bool) {
-    let h = if big { d.between(0.12, 0.43) } else { 0.12 };
-    let shade = d.pick(&[0x9ab649, 0xced653, 0x77ae55, 0xc3bc56, 0x8fa741]);
-    for i in 0..6 {
-        let a = i as f32 * 2.4 + q.z * 1.74;
-        let u = v(a.cos(), 0., a.sin());
-        let r = q + u * h * 0.17;
-        let base = r - u.cross(Y) * 0.028;
-        let tip =
-            q + (Y * d.between(0.55, 1.2) + u * 0.52 + X * (0.17 + 0.29 * (q.z * 3.4).cos())) * h;
+
+fn radial(a: f32) -> Vec3 {
+    v(a.cos(), 0., a.sin())
+}
+
+// The same wind combs the meadow in streaks. Broad drifts alternate with cropped turf.
+fn grasses(b: &mut Paint, d: &mut Dice, q: Vec3, verge: f32) {
+    let wave = (q.z * 1.97 + 1.8 * (q.x * 0.83 + q.z).sin()).cos();
+    let h = (0.18 + wave * 0.081) * verge * d.between(0.7, 1.32);
+    let wind = X * 0.54 + Z * (0.43 * wave);
+    let c = if wave > 0.13 { 0xbac555 } else { 0x9fb256 };
+    let side = radial(d.r() * TAU);
+    for i in 0..5 {
+        let foot = q + side * (i as f32 - 2.) * 0.068 + Z * d.between(-0.084, 0.084);
+        let u = radial(i as f32 * 2.4 + q.x);
+        let w = u.cross(Y) * d.between(0.014, 0.033);
+        let length = h * d.between(0.76, 1.4);
+        let bend = foot + (Y * 0.66 + u * 0.25 + wind * 0.16) * length;
+        let tip = foot + (Y * 0.9 + u * 0.57 + wind) * length;
         b.face(
-            &[base, r + u.cross(Y) * 0.028, tip],
-            &[0x445f39, 0x688238, shade],
+            &[foot - w, foot + w, bend + w * 0.64, bend - w * 0.64],
+            &[0x526934, 0x697f3c, c, c],
+            Y,
+        );
+        b.face(
+            &[bend - w * 0.64, bend + w * 0.64, tip],
+            &[c, c, tint(c, 1.12)],
             Y,
         );
     }
 }
+
+fn leaf(b: &mut Paint, a: Vec3, tip: Vec3, w: Vec3, color: u32) {
+    let mid = a.lerp(tip, 0.43) + Y * w.length() * 0.55;
+    b.face(
+        &[a, mid + w, tip, mid - w],
+        &[0x294d43, color, tint(color, 1.22), tint(color, 0.86)],
+        Y,
+    );
+}
+
 pub fn flower(b: &mut Paint, d: &mut Dice, q: Vec3) {
-    let q1 = q + v(d.between(-0.12, 0.12), d.between(0.35, 0.74), 0.04);
-    b.beam(q, q1, 0.015, 0x4f7336);
-    let c = d.pick(&[0xffc338, 0xf45529, 0xfff1bd, 0xefa8a0, 0xd82b24]);
-    for i in 0..6 {
-        let a = i as f32 * 1.047;
-        let u = v(a.cos(), a.sin(), 0.38 * a.sin());
-        let w = v(-a.sin(), a.cos(), 0.2);
+    // The planters share a random stream with the cottages. Take a fixed three draws.
+    let length = d.between(0.31, 0.68);
+    let toward = radial(d.r() * TAU);
+    let kind = d.r();
+    let mut detail = Dice(d.0);
+    let top = q + Y * length + toward * (0.25 * length);
+    let stalk = top - q;
+    for side in [X, Z] {
         b.face(
             &[
-                q1,
-                q1 + u * 0.064 + w * 0.044,
-                q1 + u * 0.103,
-                q1 + u * 0.06 - w * 0.04,
+                q - side * 0.011,
+                q + side * 0.011,
+                top + side * 0.007,
+                top - side * 0.007,
             ],
-            &[GOLD, c, c, c],
-            Y - Z,
+            &[0x324940, 0x456840, 0x8caa43, 0x8caa43],
+            side.cross(Y),
         );
     }
-    b.oval(q1 - Z * 0.014, Vec3::splat(0.035), 0x9c5124, 5);
-}
-fn tree(b: &mut Paint, d: &mut Dice, q: Vec3, s: f32) {
-    let elbow = q + v(0.17, 1.72, -0.1) * s;
-    b.spar(q, elbow, 0.24 * s, 0.16 * s, DARK, 8);
-    for i in 0..7 {
-        let a = i as f32 * 2.4;
-        let arm = v(a.sin(), 0., a.cos());
-        let mid = elbow + (arm * 0.74 + Y * d.between(0.45, 1.32)) * s;
-        let tip = mid + (arm * 0.68 + Y * d.between(0.56, 1.7)) * s;
-        b.spar(elbow, mid, 0.145 * s, 0.105 * s, 0x684133, 7);
-        b.spar(mid, tip, 0.11 * s, 0.05 * s, DARK, 6);
-        for _ in 0..6 {
-            let o = tip
-                + v(
-                    d.between(-0.74, 0.74),
-                    d.between(-0.21, 0.65),
-                    d.between(-0.74, 0.74),
-                ) * s;
-            let c = d.pick(&[0x497942, 0x91aa37, 0x7b952d, 0x597e32, 0xb2b338]);
-            b.oval(o, v(0.98, 0.59, 0.96) * s, c, 7);
-            for _ in 0..22 {
-                let a = d.r() * TAU;
-                let u = v(a.sin(), 0., a.cos());
-                let pt = o + (u * d.between(0.65, 1.1) + Y * d.between(-0.48, 0.48)) * s;
-                let h = d.between(0.055, 0.17) * s;
-                let w = (u.cross(Y) + Y) * h * 0.55;
-                b.face(
-                    &[pt - w, pt + u * h * 1.7, pt + w, pt - u * h],
-                    &[c, tint(c, 1.26), c, tint(c, 0.66)],
-                    Y,
-                );
-            }
+    for i in 0..4 {
+        let a = q + stalk * (0.3 + i as f32 * 0.12);
+        let u = radial(i as f32 * 2.4 + q.x * 8.);
+        leaf(
+            b,
+            a,
+            a + u * length * 0.36 + Y * 0.08,
+            u.cross(Y) * 0.045,
+            if i < 2 { 0x518157 } else { 0x81a14c },
+        );
+    }
+    // Orange trumpets, pale star flowers and the taller wine-red spires.
+    let (petals, c) = if kind < 0.40 {
+        (5, 0xf4773a)
+    } else if kind < 0.67 {
+        (7, 0xffefb8)
+    } else if kind < 0.83 {
+        (5, 0xfca827)
+    } else {
+        (4, 0xba4359)
+    };
+    let radius = detail.between(0.052, 0.108);
+    let axis = (Y * 0.63 + toward * 0.66 - Z * 0.38).normalize();
+    let right = axis.cross(Y).normalize();
+    let up = axis.cross(right);
+    for i in 0..petals {
+        let a = TAU * (i as f32 + kind) / petals as f32;
+        let u = (right * a.cos() + up * a.sin()) * radius;
+        let w = (up * a.cos() - right * a.sin()) * radius * (1.9 / petals as f32);
+        let rim = top + axis * (if petals == 7 { 0.018 } else { 0.041 });
+        b.face(
+            &[
+                top,
+                rim + u * 0.61 - w,
+                rim + u * 0.98 - w * 0.53,
+                rim + u * 0.91 + w * 0.66,
+                rim + u * 0.61 + w,
+            ],
+            &[0xa44222, c, tint(c, 1.24), tint(c, 1.13), c],
+            axis,
+        );
+    }
+    b.oval(
+        top + axis * 0.021,
+        Vec3::splat(0.024),
+        if petals == 7 { 0xd57a31 } else { 0xffda67 },
+        4,
+    );
+    if petals == 4 {
+        for i in 1..4 {
+            let base = top - stalk * i as f32 * 0.12;
+            let u = radial(i as f32 * 2.39);
+            let w = u.cross(Y) * 0.033;
+            let e = base + u * 0.078 + Y * 0.06;
+            b.face(
+                &[base, e - w, e + Y * 0.042, e + w],
+                &[0x682f4c, c, 0xff927c, c],
+                u,
+            );
         }
     }
 }
-fn stone(b: &mut Paint, d: &mut Dice, a: &Block) {
+
+// Orchard trees lean away from masonry. Fork each leader at a different height so that
+// daylight can still break through under the crown and light the inhabitants.
+fn tree(b: &mut Paint, d: &mut Dice, q: Vec3, s: f32) {
+    let lane = q.z > 0. && q.z < 8.;
+    let inward = -X * q.x.signum();
+    let rise = if lane { 0.36 } else { 0. };
+    let knee = q + (inward * 0.09 + Y * 0.87 + Z * 0.12) * s;
+    let fork = q + (-inward * 0.14 + Y * (1.57 + rise) - Z * 0.083) * s;
+    let head = fork + (inward * 0.31 + Y * 1.24 + Z * 0.14) * s;
+    for (a, e, r0, r1) in [
+        (q, knee, 0.31, 0.213),
+        (knee, fork, 0.23, 0.17),
+        (fork, head, 0.178, 0.103),
+    ] {
+        b.spar(a, e, s * r0, s * r1, 0x613b37, 8);
+        // Long broken planes of ash-grey bark catching the side light.
+        for i in 0..5 {
+            let u = radial(i as f32 * 1.257);
+            let w = u.cross(Y) * s * 0.053;
+            let from = a + u * (r0 * s);
+            let to = e + u * (r1 * s);
+            b.face(
+                &[from - w, from + w, to],
+                &[0x714537, 0x835943, 0x573b36],
+                u,
+            );
+        }
+    }
+    for i in 0..5 {
+        let u = radial(i as f32 * 1.257);
+        b.spar(
+            q + Y * (0.47 * s),
+            q + (u * 0.64 - Y * 0.04) * s,
+            0.154 * s,
+            0.056 * s,
+            0x614039,
+            5,
+        );
+    }
+    let green = d.pick(&[0x799d48, 0x80a440, 0x729945]);
+    let angle = if lane { 0.25 } else { d.r() * TAU };
+    let edge = match q.z {
+        _ if lane => v(0.71, 1., 0.38),
+        z if z < 0. || z > 52. || (38. ..40.).contains(&z) => v(1., 1., 0.29),
+        z if z > 46. => v(0.49, 1., 1.),
+        _ => Vec3::ONE,
+    };
+    for (i, (azimuth, spread, lift, r)) in [
+        (0., 1.16, 1.26, 0.82),
+        (-1.04, 1.46, 1.76, 0.93),
+        (1.27, 1.51, 1.64, 0.87),
+        (2.78, 1.37, 1.55, 0.94),
+        (-2.14, 1.53, 2.34, 0.98),
+        (0.56, 1.18, 2.44, 1.04),
+        (1.96, 0.52, 2.94, 1.01),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let a = azimuth + angle;
+        let u = inward * a.cos() + Z * a.sin();
+        let from = fork.lerp(head, 0.14 * i as f32);
+        let out = u * spread * edge;
+        let middle = from + (out * 0.51 + Y * 0.39) * s;
+        let tip = fork + (out + Y * (lift + d.between(-0.13, 0.14))) * s;
+        b.spar(from, middle, s * 0.132, s * 0.085, 0x5d3c32, 6);
+        b.spar(middle, tip, s * 0.092, s * 0.049, 0x684336, 5);
+        crown(b, d, tip, s * r, green, edge);
+        if i % 2 == 0 {
+            let bud = tip + (u.cross(Y) * 0.78 - Y * 0.22) * s * edge;
+            b.spar(middle, bud, s * 0.045, s * 0.024, 0x594035, 5);
+            crown(b, d, bud, s * 0.55, green, edge);
+        }
+    }
+}
+
+// Paint a cool underside, a broken lip of new growth and irregular sunlit ridges.
+// Each hanging spray grows from the same lip rather than floating outside a solid.
+fn crown(b: &mut Paint, d: &mut Dice, q: Vec3, radius: f32, green: u32, stretch: Vec3) {
+    let offset = d.r() * TAU;
+    let n = 11;
+    let rim: [_; 11] = std::array::from_fn(|i| {
+        let u = radial(offset + TAU * i as f32 / n as f32);
+        let p = u * d.between(0.82, 1.16) * stretch;
+        q + (p + Y * d.between(-0.18, 0.09)) * radius
+    });
+    let peak = q + (radial(offset) * 0.21 + Y * 0.62) * radius * stretch;
+    let foot = q - Y * 0.39 * radius;
+    for i in 0..n {
+        let a = rim[i];
+        let e = rim[(i + 1) % n];
+        let mid = a.lerp(e, 0.55);
+        let u = (mid - q).normalize();
+        let w = u.cross(Y).normalize();
+        let c = tint(green, d.between(0.89, 1.09));
+        let shelf = mid + (Y * 0.28 - u * 0.17) * radius;
+        b.face(&[a, e, foot], &[0x547343, 0x4a7249, 0x224642], -Y);
+        b.face(&[a, e, shelf], &[0x63854a, c, tint(c, 1.14)], u + Y);
+        b.face(&[a, shelf, peak], &[c, tint(c, 1.19), 0xbec74c], Y);
+        b.face(&[shelf, e, peak], &[tint(c, 1.19), c, 0xbec74c], Y);
+        let outer = mid + (u * 0.116 - Y * d.between(0.07, 0.31)) * radius;
+        b.face(&[a, e, outer], &[0x547546, c, tint(c, 0.8)], u);
+        for j in 0..3 {
+            let pos = if j == 2 {
+                shelf.lerp(a, 0.45)
+            } else {
+                mid.lerp(outer, 0.68)
+            };
+            let edge =
+                (w * (j as f32 - 0.89) * 0.27 + u * 0.13 - Y * d.between(0.01, 0.27)) * radius;
+            leaf(
+                b,
+                pos,
+                pos + edge,
+                (w * 0.093 + Y * 0.041) * radius,
+                if j == 2 { tint(c, 1.22) } else { c },
+            );
+        }
+        if i == 2 || i == 7 {
+            let tip = outer - Y * (0.087 * radius);
+            let w = w * radius * 0.037;
+            b.face(&[outer - w * 0.23, outer + w * 0.23, tip], &[0x5d6e33], u);
+            b.oval(tip, v(0.057, 0.074, 0.057) * radius, 0xdc7833, 4);
+        }
+    }
+}
+fn stone(b: &mut Paint, d: &mut Dice, a: &Block, blocks: &[Block]) {
     let x = a.center.x;
     let z = a.center.z;
     let top = a.top;
@@ -215,7 +407,23 @@ fn stone(b: &mut Paint, d: &mut Dice, a: &Block) {
             if mid.x.abs() > 12. || mid.z > 55. {
                 continue;
             }
-            let mut y = low;
+            // Only face a wall above the adjoining block. Rapier and the solid core
+            // retain the original volume, including portions buried in the next wall.
+            let adjacent = |from: Vec3, to: Vec3| {
+                let test = |b: &Block, q: Vec3| {
+                    let pt = q + normal * 0.19;
+                    b.contains(p(pt.x, pt.z), 0.001)
+                };
+                blocks
+                    .iter()
+                    .filter(|b| test(b, from) && test(b, to))
+                    .map(|b| b.top)
+                    .fold(low, f32::max)
+            };
+            let mut y = adjacent(mid - u * length, mid + u * length);
+            if y >= top {
+                continue;
+            }
             while y < top - 0.03 {
                 let h = (top - y).min(d.between(0.45, 0.92));
                 let mut l = -length;
@@ -225,6 +433,10 @@ fn stone(b: &mut Paint, d: &mut Dice, a: &Block) {
                         color,
                         d.between(0.84, 1.11) * if y < low + 0.4 { 0.73 } else { 1. },
                     );
+                    if adjacent(mid + u * l, mid + u * (l + w)) >= y + h {
+                        l += w;
+                        continue;
+                    }
                     let p = mid
                         + u * (l + w * 0.5)
                         + Y * (y + h * 0.5)

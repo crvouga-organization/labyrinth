@@ -6,6 +6,7 @@ use std::f32::consts::{PI, TAU};
 use wire::{Layout, stream};
 
 pub(super) const AXLE: Vec3 = v(-5.6, 5.03, 44.5);
+pub(super) const PLACEMENT: Vec3 = v(0., -2.8, wire::WHEEL.z - AXLE.z);
 const PITCH: f32 = TAU / 18.;
 pub(super) const SPEED: f32 = 0.26;
 const SHADE: u32 = 0x233b41;
@@ -18,9 +19,10 @@ const FOAM: u32 = 0xdaf5dd;
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 947));
-    aqueduct(&mut b, &mut d);
     millhouse(&mut b, &mut d);
     water(&mut b, &mut d);
+    b.translate(PLACEMENT);
+    aqueduct(&mut b, &mut d);
     // Inlay the broken sun flush with the paving. Its spokes surround the plinth,
     // leaving the sightline from the gate to the real, removable seal open.
     let q = v(m.prize.x, 2.823, m.prize.z);
@@ -502,6 +504,7 @@ pub(super) fn animate(time: Res<Time>, mut parts: Query<(&Race, &mut Transform)>
                     )
             }
         };
+        let q = q + PLACEMENT;
         tr.translation = v(q.x, q.y, -q.z);
     }
 }

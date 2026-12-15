@@ -4,14 +4,18 @@ use super::*;
 use scenario::Walk;
 
 const FALLBACK_SEED: u64 = 7;
-const WALK_LIMIT: u32 = 2_000;
+const WALK_LIMIT: u32 = 2_800;
 
 pub(super) fn select(seed: u64, rules: Rules) -> Layout {
+    certified(seed, rules, solvable)
+}
+
+fn certified(seed: u64, rules: Rules, mut check: impl FnMut(&Layout, Rules) -> bool) -> Layout {
     let seeds = [seed, stream(seed, 48), FALLBACK_SEED];
     seeds
         .into_iter()
         .map(|s| layout(s, rules))
-        .find(|map| solvable(map, rules))
+        .find(|map| check(map, rules))
         .unwrap_or_else(|| {
             panic!("solo route failed for all seeds {seeds:?}, repeat cargo xtask sim {seed}")
         })
@@ -46,7 +50,11 @@ fn solvable(map: &Layout, rules: Rules) -> bool {
             && v.barrel.pos.dist(map.plate) < map.half_plate
             && v.load >= rules.scale.weight_kg;
         if walk.done() {
-            return loaded && v.latched && v.won && player.trophy && player.body.pos.len() < 0.2;
+            return loaded
+                && v.latched
+                && v.won
+                && player.trophy
+                && player.body.pos.dist(wire::START) < 0.2;
         }
     }
     false
@@ -55,6 +63,25 @@ fn solvable(map: &Layout, rules: Rules) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loss_of_support_tries_one_alternate_then_the_reference() {
+        // Inject a jammed plate on earlier attempts. Certification still runs
+        // through the same walk, including on the last-resort district.
+        for failures in [1, 2] {
+            let mut attempts = Vec::new();
+            let map = certified(33, Rules::load(), |candidate, mut rules| {
+                if attempts.len() < failures {
+                    rules.scale.threshold_kg = f32::MAX;
+                }
+                attempts.push(candidate.seed);
+                solvable(candidate, rules)
+            });
+            let expected = [33, stream(33, 48), FALLBACK_SEED];
+            assert_eq!(attempts, expected[..=failures]);
+            assert_eq!(map.seed, expected[failures]);
+        }
+    }
 
     #[test]
     #[should_panic(expected = "solo route failed for all seeds")]

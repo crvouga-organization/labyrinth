@@ -45,12 +45,15 @@ pub fn update(
     mut fog: Single<&mut DistanceFog>,
     mut materials: ResMut<Assets<Surface>>,
     assets: Res<AssetServer>,
-    mut modified: Local<[Option<std::time::SystemTime>; 2]>,
+    mut modified: Local<[Option<std::time::SystemTime>; 3]>,
 ) {
     let t = time.elapsed_secs();
     if t >= state.next {
         state.next = t + 0.5;
-        for (stamp, shader) in modified.iter_mut().zip(["gouache.wgsl", "sky.wgsl"]) {
+        for (stamp, shader) in modified
+            .iter_mut()
+            .zip(["gouache.wgsl", "sky.wgsl", "wind.wgsl"])
+        {
             if let Ok(next) =
                 std::fs::metadata(format!("client/assets/{shader}")).and_then(|f| f.modified())
                 && stamp.replace(next).is_some_and(|prev| prev != next)
@@ -95,8 +98,20 @@ pub fn update(
     ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
     fog.color = blend([172, 204, 219], [229, 167, 149], [50, 62, 99]);
+    let shadow = smooth((-g.eye.z + 6.) / 19.);
+    let interior = smooth((-g.eye.z - 5.) / 11.);
+    let mix_color =
+        |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
+    fog.color = mix_color(
+        fog.color,
+        Color::srgb_u8(65, 90, 96),
+        shadow * (0.84 - 0.36 * dark),
+    );
+    sun.color = mix_color(sun.color, Color::srgb_u8(175, 203, 196), shadow * 0.76);
+    sun.illuminance *= 1. - 0.44 * shadow;
+    ambient.brightness *= 1. + 0.21 * interior;
     fog.falloff = FogFalloff::ExponentialSquared {
-        density: l.haze + dark * 0.018,
+        density: l.haze + dark * 0.011 + interior * 0.025,
     };
     let (light, tr) = &mut *lamp;
     tr.translation = g.eye + v(0.14, -0.26, 0.);

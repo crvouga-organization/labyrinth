@@ -221,11 +221,6 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
             top,
         })
     };
-    rect(-12., 12., -5., -4., 1.);
-    rect(-12., -7., -4., 8., 1.1);
-    rect(7., 12., -4., 8., 1.1);
-    rect(-7., -2.9, -2., 4., 3.3);
-    rect(3.35, 7., 1., 6.5, 3.05);
     for (z0, z1, l, h, top) in [
         (8., 12.4, -1.97, 1.97, 10.4),
         (12.4, 16.6, bend.min(0.) - 2., bend.max(0.) + 2., 11.6),
@@ -240,9 +235,26 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
     }
     rect(-14., 14., 54., 56., 4.1);
-    rect(-w, -3.6, 45., 52., 8.);
-    rect(w - 2.1, w, 47., 54., 6.2);
-    blocks.push(wire::MILL_RACE);
+    // Only the walls around the old waterworks rise above the ridge.
+    rect(-28., -14., 8., 54., 12.);
+    rect(14., 28., 8., 54., 12.);
+    rect(-30., -28., -78., 8., 14.);
+    rect(28., 30., -78., 8., 14.);
+    rect(-28., 28., -80., -78., 14.);
+    rect(-1.44, -1.29, -40.82, -38.34, 1.);
+    rect(1.29, 1.44, -40.82, -38.34, 1.);
+    blocks.extend(terrain::homes());
+    blocks.push(MILL_RACE);
+    blocks.push(Block {
+        center: terrain::WELL,
+        half: p(0.94, 0.94),
+        top: 4.95,
+    });
+    blocks.push(Block {
+        center: terrain::MARKET,
+        half: p(1.2, 1.5),
+        top: 4.55,
+    });
     let z = 34.5 + ((a >> 9) % 3) as f32 * 0.55;
     Layout {
         seed,
@@ -255,7 +267,7 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         food: p(-s * 1.75, 29.),
         pen: p(s * (w - 1.9), z + 1.),
         den: p(-s * (w - 1.), 37.),
-        refuge: p(-1.95, 3.5),
+        refuge: START,
         latch: p(1.42, 41.1),
         prize: p(0., 47.),
         half_plate: r.scale.half_m,

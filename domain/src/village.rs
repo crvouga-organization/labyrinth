@@ -9,7 +9,8 @@ struct Memory {
     glance: u16,
     next_greeting: u64,
     attention: P,
-    noticed_lift: bool,
+    // Retain the v2 memory slot for save compatibility.
+    _legacy_notice: bool,
     previous_slot: Option<u8>,
 }
 #[derive(Serialize, Deserialize)]
@@ -25,36 +26,36 @@ struct Circuit {
     pace: f32,
     work: u16,
 }
-// The three village trades share one lane and exchange attention as the courier passes.
+// From the upper gardens to the stalls, the well, and the grist delivery crossing.
 const ROUTES: [Circuit; RESIDENTS] = [
     Circuit {
-        home: p(-2.32, 0.45),
-        stops: [p(-1.58, 2.53), p(-1.46, 0.92), p(-1.46, 3.78)],
-        face: [-1.79, -1.38, -1.8],
+        home: p(-5.0, -67.7),
+        stops: [p(-3.48, -66.9), p(-3.63, -60.35), p(-2.05, -55.6)],
+        face: [-1.25, -1.7, -1.15],
         speed: 0.93,
         pace: 1.1,
         work: 212,
     },
     Circuit {
-        home: p(2.57, 1.21),
-        stops: [p(1.75, 4.13), p(-1.08, 5.43), p(1.46, 5.05)],
-        face: [2.35, -1.18, 1.93],
+        home: p(4.62, -57.4),
+        stops: [p(1.33, -55.68), p(-1.72, -54.55), p(0.85, -49.21)],
+        face: [0.63, -1.41, 0.1],
         speed: 1.39,
         pace: 1.3,
         work: 74,
     },
     Circuit {
-        home: p(-2.34, 4.3),
-        stops: [p(-1.73, 5.88), p(-1.27, 6.88), p(-1.75, 4.81)],
-        face: [-1.77, -0.6, -2.07],
+        home: p(-2.32, -45.8),
+        stops: [p(-1.88, -53.63), p(1.02, -53.63), p(-1.41, -48.56)],
+        face: [-1.75, 1.85, -1.66],
         speed: 0.78,
         pace: 0.96,
         work: 258,
     },
     Circuit {
-        home: p(-3.08, 47.),
-        stops: [p(-2.27, 43.53), p(1.88, 44.44), p(2.79, 47.93)],
-        face: [-1.17, 2.72, 1.47],
+        home: p(-3.07, -34.0),
+        stops: [p(-3.01, -36.89), p(-0.44, -37.96), p(-0.34, -42.33)],
+        face: [-1.27, 2.69, 1.78],
         speed: 1.08,
         pace: 1.15,
         work: 186,
@@ -69,7 +70,7 @@ impl Default for Village {
                 id: i as u8,
                 body: Actor {
                     pos,
-                    y: height(pos.z),
+                    y: ground(pos.x, pos.z),
                     yaw: r.face[0],
                     alive: true,
                     moving: false,
@@ -129,16 +130,6 @@ impl Village {
             } else {
                 mem.previous_slot = None
             }
-            if i == 3 && v.gate > 0.3 && !mem.noticed_lift {
-                mem.noticed_lift = true;
-                mem.glance = 49;
-                mem.attention = map.latch;
-                person.job = Job::Greet;
-                person.phase = 0.;
-            }
-            if v.gate < 0.05 {
-                mem.noticed_lift = false
-            }
             if i == 2
                 && mem.glance == 0
                 && v.tick >= mem.next_greeting
@@ -157,7 +148,15 @@ impl Village {
                 mem.stop = stop as u8;
             }
             let target = if sleeping { r.home } else { r.stops[stop] };
-            let mut delta = target - here;
+            // Keep both directions on the bridge until clear of its stone shoulders.
+            let crossing = i == 3 && here.z.min(target.z) < -39.0 && here.z.max(target.z) > -38.0;
+            let waypoint = p(-0.44, -37.96);
+            let mut delta =
+                if crossing && here.dist(waypoint) > 0.10 && (here.z < -38. || here.x < -0.68) {
+                    waypoint - here
+                } else {
+                    target - here
+                };
             let mut yaw = r.face[stop];
             let mut cadence = 0.51 + i as f32 * 0.057;
             a.moving = false;
@@ -183,7 +182,7 @@ impl Village {
                 let to = here + delta.unit() * max_step.min(delta.len());
                 if !map.blocks.iter().any(|b| b.contains(to, 0.23)) {
                     a.pos = to;
-                    a.y = height(to.z);
+                    a.y = ground(to.x, to.z);
                     a.moving = true;
                 }
                 yaw = delta.yaw();
@@ -210,12 +209,38 @@ impl Village {
 mod tests {
     use super::*;
     #[test]
+    fn daily_work_reaches_each_address_and_stays_outside() {
+        let mut village = Village::default();
+        let map = crate::layout(7, crate::Rules::load());
+        let mut v = View::default();
+        let mut visits = [[false; 3]; RESIDENTS];
+        for tick in 0..3600 {
+            v.tick = tick;
+            village.step(&map, &v, [false; MAX]);
+            for (i, person) in village.people.iter().enumerate() {
+                let q = person.body.pos;
+                assert!(q.z <= -32. && (person.body.y - ground(q.x, q.z)).abs() < 1e-4);
+                assert!(
+                    !map.blocks.iter().any(|b| b.contains(q, 0.2)),
+                    "worker {i} entered a wall at {q:?}"
+                );
+                if (-40.9..-38.2).contains(&q.z) {
+                    assert!(q.x.abs() < 1.1, "worker {i} missed the bridge");
+                }
+                for (seen, stop) in visits[i].iter_mut().zip(ROUTES[i].stops) {
+                    *seen |= person.job == Job::Tend && q.dist(stop) < 0.09;
+                }
+            }
+        }
+        assert_eq!(visits, [[true; 3]; RESIDENTS]);
+    }
+    #[test]
     fn one_greets_one_crosses_then_both_retire() {
         let mut village = Village::default();
         let map = crate::layout(7, crate::Rules::load());
         let mut v = View::default();
         v.players[0].online = true;
-        v.players[0].body.pos = p(0., 1.);
+        v.players[0].body.pos = START;
         village.step(&map, &v, [false; MAX]);
         assert_eq!(village.people[0].job, Job::Greet);
         for t in 2..90 {
@@ -225,7 +250,7 @@ mod tests {
         assert!(village.people[1].body.pos.x < 0.);
         v.clock = NIGHT;
         v.players[0].online = false;
-        for t in 90..600 {
+        for t in 90..1200 {
             v.tick = t;
             village.step(&map, &v, [false; MAX]);
         }

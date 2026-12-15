@@ -1,7 +1,15 @@
 //! Data crossing the authority boundary. Positive z goes toward the mill.
+pub mod terrain;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
-pub const VERSION: u32 = 2;
+pub use terrain::{ground, lane, meadow_height, path_x};
+pub const VERSION: u32 = 3;
+pub const VILLAGE_Z: f32 = -46.;
+pub const START: P = p(-4., -69.);
+pub const WHEEL: P = p(-5.6, VILLAGE_Z + 9.5);
+pub const fn village(x: f32, z: f32) -> P {
+    p(x, VILLAGE_Z + z)
+}
 pub const RESIDENTS: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -90,9 +98,9 @@ pub struct Block {
 }
 // Stone basin under the wheel. Shared footprint keeps the planting clear of its lip.
 pub const MILL_RACE: Block = Block {
-    center: p(-5.615, 43.88),
+    center: village(-5.615, 8.88),
     half: p(2.005, 1.12),
-    top: 3.25,
+    top: 0.45,
 };
 impl Block {
     pub fn contains(&self, a: P, pad: f32) -> bool {
@@ -125,12 +133,21 @@ impl Layout {
         let n = (a.dist(b) * 10.).ceil().max(1.) as i32;
         (1..n).all(|i| {
             let q = a + (b - a) * (i as f32 / n as f32);
-            !(self.blocks.iter().any(|r| r.contains(q, 0.))
+            !(self
+                .blocks
+                .iter()
+                .any(|r| r.contains(q, 0.) && r.top >= ground(q.x, q.z) + sight_height)
                 || ((q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
         })
     }
-    pub fn route(&self) -> [P; 6] {
+    pub fn route(&self) -> [P; 12] {
         [
+            p(-1.4, -62.5),
+            p(0., -55.),
+            p(0., -45.),
+            p(0., -39.5),
+            p(0., -27.),
+            p(0., -12.),
             p(0., 6.),
             p(0., 14.5),
             p(self.bend, 14.5),

@@ -32,7 +32,20 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let fleck = smoothstep(0.79, 0.89, 0.5 * base + 0.35 * grain + 0.15 * stroke);
     let light = mix(vec3(0.78, 0.84, 0.93), vec3(1.07, 1.02, 0.96), smoothstep(0.23,0.61,cloud));
     let albedo = surface.material.base_color.rgb * light * stain + fleck * vec3(0.09,0.063,0.04);
-    surface.material.base_color = vec4(albedo, 1.);
+    // Light reaches beneath the canopy only in irregular shafts. Give the
+    // first turn a cool recess even when the distant shadow cascade ends.
+    let forest = smoothstep(5.9, 11.6, -world.z);
+    let portico = smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
+    let shade = forest * (1. - smoothstep(7., 21., world.y));
+    // A sliver of sky crosses the root wall and the first landing.
+    let slit = abs(-world.z - 14.87 + world.x * 0.46 + world.y * 0.37);
+    let broken = 0.53 * base + 0.47 * wash(world.xz * 0.72 + world.yy * 0.4);
+    let spill = 1. - smoothstep(0.24, 1.95, slit + 0.54*broken);
+    let shaft = smoothstep(0.52, 0.8, cloud + 0.16 * base) * 0.48 + spill*(0.85 + broken);
+    surface.material.perceptual_roughness -= 0.21 * shade * broken;
+    let canopy = vec3(0.48, 0.70, 0.79) + shaft;
+    let paint = mix(albedo, mix(albedo,vec3(dot(albedo,vec3(0.26,0.64,0.1))),0.26) * canopy, shade);
+    surface.material.base_color = vec4(paint * (1. - 0.29 * portico), 1.);
     var output: FragmentOutput;
     output.color = main_pass_post_lighting_processing(surface, apply_pbr_lighting(surface));
     return output;

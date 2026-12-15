@@ -1,12 +1,13 @@
 //! Presentation only. The optional LAB_AUDIO file contains the same interleaved
 //! 48 kHz signed little-endian stereo samples sent to the playback queue.
+mod capture;
 mod music;
 mod output;
+mod residents;
 mod synth;
 #[cfg(test)]
 mod tests;
 
-use std::{env, fs::File, io::Write};
 use wire::{DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p};
 
 const RATE: usize = 48_000;
@@ -15,17 +16,13 @@ type Pcm = [u8; FRAMES * 4];
 
 pub struct Sound {
     output: Option<output::Output>,
-    capture: Option<File>,
+    capture: Option<capture::Capture>,
     mixer: Mixer,
 }
 
 impl Sound {
     pub fn start() -> Self {
-        let capture = env::var_os("LAB_AUDIO").and_then(|path| {
-            File::create(path)
-                .inspect_err(|e| eprintln!("audio capture unavailable: {e}"))
-                .ok()
-        });
+        let capture = capture::Capture::start();
         Self {
             output: output::Output::start(),
             capture,
@@ -33,7 +30,14 @@ impl Sound {
         }
     }
 
-    pub fn update(&mut self, map: &Layout, view: &View, listener: usize, yaw: f32) {
+    pub fn update(
+        &mut self,
+        map: &Layout,
+        view: &View,
+        listener: usize,
+        yaw: f32,
+        people: &[wire::Resident; wire::RESIDENTS],
+    ) {
         if (self.output.is_none() && self.capture.is_none()) || listener >= MAX {
             return;
         }
@@ -43,10 +47,20 @@ impl Sound {
         for i in 1..=ticks {
             if i == ticks {
                 self.mixer.update(map, view, listener, yaw);
+                let f = forward(yaw);
+                let ears = Ears {
+                    map,
+                    pos: view.players[listener].body.pos,
+                    right: p(f.z, -f.x),
+                    gate: view.gate,
+                };
+                for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
+                    layer.observe(npc, ears.at(npc.body.pos, 3.7));
+                }
             }
             let pcm = self.mixer.synth.render();
             if let Some(file) = &mut self.capture
-                && let Err(e) = file.write_all(&pcm)
+                && let Err(e) = file.push(pcm)
             {
                 eprintln!("audio capture stopped: {e}");
                 self.capture = None;
@@ -82,12 +96,25 @@ impl Surface {
         if plate.x.abs().max(plate.z.abs()) < map.half_plate {
             return Self::Planks;
         }
+        if (-40.9..-38.2).contains(&z) && x.abs() < 1.45 {
+            return Self::Planks;
+        }
+        if (-56.4..-51.7).contains(&z) && x.abs() < 3.5 {
+            return Self::Stone;
+        }
+        if (-38. ..8.).contains(&z) {
+            return if (x - wire::path_x(z)).abs() < 0.92 {
+                Self::Earth
+            } else {
+                Self::Grass
+            };
+        }
         if (8. ..26.).contains(&z) {
             return Self::Stone;
         }
         // Match the winding orchard path and the spur to the scale in terrain().
         let distance = if z < 8. {
-            (x - 0.32 * (z * 0.8).sin()).abs()
+            (x - wire::lane(z)).abs()
         } else if z < 39. {
             x.abs()
                 .min((x - map.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
@@ -119,6 +146,15 @@ struct Ears<'a> {
 }
 
 impl Ears<'_> {
+    fn village(&self, source: P, radius: f32) -> Stereo {
+        let level = ((8. - self.pos.z) / 12.).clamp(0., 1.);
+        if level == 0. {
+            return Stereo::default();
+        }
+        let Stereo(l, r) = self.at(source, radius);
+        Stereo(l * level, r * level)
+    }
+
     fn at(&self, source: P, radius: f32) -> Stereo {
         let offset = source - self.pos;
         let range = offset.len() / radius;
@@ -164,18 +200,39 @@ impl Mixer {
         };
         let s = &mut self.synth;
         s.music.follow(pos.z, view, prev, first);
-        s.water.target = ears.at(p(-5.6, 44.5), 8.);
+        s.water.target = ears.village(wire::WHEEL, 8.);
+        // Each slab slips on the shared world clock, even if no one is
+        // listening. Crossing a time boundary handles dropped packets.
+        let second = u64::from(HZ);
+        let slot = view.tick / (13 * second);
+        let slip = wire::stream(map.seed, 130 + slot);
+        let onset = (slot * 13 + 4) * second + slip % (4 * second);
+        if prev.tick < onset && onset <= view.tick && view.tick - onset < second {
+            s.stone.strike();
+            s.detune = 0.86 + (slip >> 56) as f32 * 0.001;
+        }
+        if s.stone.active() {
+            let x = if slip & 128 == 0 { -13. } else { 11. };
+            let Stereo(l, r) = ears.at(p(x, 7.9), 23.);
+            let level = ((pos.z + 32.) / 12.).clamp(0., 1.) * ((26. - pos.z) / 10.).clamp(0., 1.);
+            s.stone.pan.target = Stereo(l * level, r * level);
+        }
         s.wind.target = Stereo::pan(
-            if (8. ..26.).contains(&pos.z) {
-                0.45
+            if pos.z >= 8. {
+                0.36
             } else {
-                1.
+                let field = ((pos.z - wire::VILLAGE_Z - 6.) / 12.).clamp(0., 1.);
+                0.72 + 1.4 * field * ((9. - pos.z) / 9.).clamp(0., 1.)
             },
             0.,
         );
-        for (bird, tree) in s.birds.iter_mut().zip([p(-2.62, 5.5), p(2.53, 6.85)]) {
+        for (bird, tree) in s
+            .birds
+            .iter_mut()
+            .zip([wire::p(-4.15, -57.1), wire::p(0.27, -69.8)])
+        {
             bird.target = if view.clock < DUSK {
-                ears.at(tree, 8.)
+                ears.village(tree, 8.)
             } else {
                 Stereo::default()
             };
@@ -184,7 +241,7 @@ impl Mixer {
             s.bell.strike();
         }
         if s.bell.active() {
-            s.bell.pan.target = ears.at(p(0.2, 5.9), 48.);
+            s.bell.pan.target = ears.village(wire::p(7.4, -75.), 48.);
         }
 
         // The moving door shouldn't occlude its own timber or its end stops.

@@ -1,15 +1,14 @@
+mod gables;
 use super::*;
 use std::f32::consts::{PI, TAU};
 pub fn buildings(m: &Layout) -> Paint {
     let mut b = Paint::default();
     let mut d = Dice(stream(m.seed, 37));
-    for (i, a) in m.blocks.iter().enumerate() {
-        if [3, 4, 22, 23].contains(&i) {
-            cottage(&mut b, &mut d, a, i % 2 == 0)
-        }
+    for (i, a) in wire::terrain::homes().iter().enumerate() {
+        cottage(&mut b, &mut d, a, matches!(i, 0 | 3 | 5 | 6 | 8))
     }
     // Sockets in the eave posts carry the two linen panels.
-    let line = |x: f32| v(x, 4.087 + x * x * 0.043, 3.92);
+    let line = |x: f32| v(x, 4.087 + x * x * 0.043, VILLAGE_Z + 3.92);
     for j in -21..23 {
         let x = j as f32 * 0.15;
         b.beam(line(x), line(x + 0.15), 0.021, DARK);
@@ -35,7 +34,7 @@ pub fn buildings(m: &Layout) -> Paint {
             7,
         );
     }
-    arch(&mut b, 8., 0., 2., 3.14);
+
     arch(&mut b, 39.52, 2.8, 1.81, 3.25);
     for (x, z, s) in [
         (-2.34, 0.8, 1.),
@@ -43,21 +42,22 @@ pub fn buildings(m: &Layout) -> Paint {
         (2.6, 2.9, 1.14),
         (2.19, 3.5, 0.57),
         (2.7, 4., 0.93),
-        (-2.23, 6., 1.12),
+        (-2.23, -0.32, 1.12),
         (2.86, 1.4, 0.64),
     ] {
-        pot(&mut b, v(x, 0., z), s);
+        let z = z + VILLAGE_Z;
+        pot(&mut b, v(x, ground(x, z), z), s);
         for _ in 0..7 {
             let pt = v(
                 x + d.between(-0.18, 0.18),
-                0.42 * s,
+                ground(x, z) + 0.42 * s,
                 z + d.between(-0.18, 0.18),
             );
             landscape::flower(&mut b, &mut d, pt)
         }
     }
     for x in [-1., 1.] {
-        let a = v(x * 2.08, 0., 7.8);
+        let a = v(x * 2.08, 0., VILLAGE_Z + 4.2);
         b.profile(
             a,
             &[
@@ -79,9 +79,9 @@ pub fn buildings(m: &Layout) -> Paint {
             b.spar(post + Y * y, post + Y * (y + 0.1), 0.203, 0.203, COPPER, 8);
         }
     }
-    for (q, _s) in [(m.prize, 1.), (p(2.8, 5.8), 1.)] {
+    for (q, _s) in [(m.prize, 1.), (village(2.8, -1.8), 1.)] {
         b.profile(
-            v(q.x, height(q.z), q.z),
+            v(q.x, ground(q.x, q.z), q.z),
             &[
                 (0., 0.51, BLUE),
                 (0.12, 0.48, COPPER),
@@ -224,10 +224,35 @@ fn cottage(b: &mut Paint, d: &mut Dice, a: &Block, sage: bool) {
     let side = -a.center.x.signum();
     let r = a.half.x;
     let w = a.half.z;
-    let floor = height(a.center.z);
+    let floor = ground(a.center.x, a.center.z);
     let h = a.top - floor;
     let q = v(a.center.x, floor, a.center.z);
-    let wall = if sage { 0xf4c07d } else { 0xffdb99 };
+    // Stone courses support a level floor. Extend only the exposed ends.
+    b.block(q - Y * 0.82, v(r * 2., 1.64, w * 2.), 0x685549);
+    for side in [-1., 1.] {
+        for (normal, span, offset, width) in [(X * side, Z, r, w), (Z * side, X, w, r)] {
+            let base = q + normal * (offset + 0.008);
+            for j in 0..6 {
+                let mut x = -width;
+                while x < width {
+                    let length = d.between(0.41, 0.95).min(width - x);
+                    let center = base + span * (x + length * 0.5) + Y * (0.064 - 0.278 * j as f32);
+                    if center.y + 0.36 >= ground(center.x, center.z) {
+                        b.slab(
+                            center,
+                            span * (length - 0.009),
+                            Y * 0.265,
+                            normal * 0.068,
+                            d.pick(&[0x98816c, 0xa8997b, 0xb39779, 0x847164]),
+                        );
+                    }
+                    x += length;
+                }
+            }
+        }
+    }
+    gables::finish(b, q, r, w, h, sage);
+    let wall = if sage { 0xecc181 } else { 0xf7d69f };
     b.block(q + Y * h * 0.5, v(r * 2., h, w * 2.), wall);
     for s in [-1., 1.] {
         let face = q + Z * w * s + Y * h;
@@ -277,7 +302,31 @@ fn cottage(b: &mut Paint, d: &mut Dice, a: &Block, sage: bool) {
         }
     }
     let u = q + X * side * (r + 0.04);
-    for i in 0..5 {
+    let door = u + X * side * 0.135;
+    b.block(door + Y * 1.08, v(0.18, 2.18, 1.21), DARK);
+    for i in -3..=3 {
+        b.block(
+            door + X * side * 0.096 + Z * i as f32 * 0.14 + Y * 1.01,
+            v(0.044, 2., 0.134),
+            if sage { 0x32605a } else { 0x924737 },
+        );
+    }
+    for h in [0.32, 1.68] {
+        b.block(door + X * side * 0.129 + Y * h, v(0.035, 0.09, 0.93), WOOD);
+    }
+    b.oval(
+        door + X * side * 0.18 + Y + Z * 0.32,
+        Vec3::splat(0.059),
+        GOLD,
+        8,
+    );
+    for j in 0..4 {
+        let step = door + X * side * (0.25 + 0.29 * j as f32) - Y * (0.05 + j as f32 * 0.143);
+        if step.y + 0.12 > ground(step.x, step.z) {
+            b.block(step, v(0.33, 0.23, 1.54), 0xc3ae8f);
+        }
+    }
+    for i in [0, 1, 3, 4] {
         let z = (i as f32 / 2. - 1.) * w;
         let post = u + Z * z;
         b.beam(post, post + Y * h, 0.155, WOOD);
@@ -294,7 +343,7 @@ fn cottage(b: &mut Paint, d: &mut Dice, a: &Block, sage: bool) {
         b.block(u + Y * y, v(0.15, 0.14, w * 2.), WOOD)
     }
     for k in [-1., 1.] {
-        let center = u + Z * k * w * 0.48 + Y * 1.57 + X * side * 0.105;
+        let center = u + Z * k * w * 0.58 + Y * 1.57 + X * side * 0.105;
         b.block(center, v(0.13, 1.33, 1.24), DARK);
         b.block(center + X * side * 0.075, v(0.055, 1.17, 1.08), BLUE);
         for i in -1..=1 {
@@ -309,7 +358,7 @@ fn cottage(b: &mut Paint, d: &mut Dice, a: &Block, sage: bool) {
                 GOLD,
             );
         }
-        for s in [-1., 1.] {
+        for s in [k] {
             let panel = center + Z * s * 0.87;
             for i in 0..4 {
                 b.block(

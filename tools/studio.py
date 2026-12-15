@@ -40,8 +40,9 @@ def main():
     if sys.platform != "linux":
         sys.exit("For desktop review use cargo xtask still 7 entry day. Private capture requires Linux.")
     action = sys.argv[1] if len(sys.argv) > 1 else "entry"
-    if action not in {"entry", "bend", "yard", "mill", "cistern", "return", "sheet", "film"}:
-        sys.exit("Use python3 tools/studio.py [entry|bend|yard|mill|cistern|return|sheet|film] [seed] [day|dusk]")
+    choices = "overview entry market cloth crossing mill edge hollow field trail crest threshold inside bend yard cistern return sheet film"
+    if action not in choices.split():
+        sys.exit(f"Use python3 tools/studio.py ACTION [seed] [day|dusk|night]. Choose from {choices}")
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 7
     if art.main():
         return 1
@@ -64,7 +65,7 @@ def main():
         else:
             for light in ["day","night"]:
                 output = play.LOCAL / "photos" / f"{seed}-{action}-{light}.png"
-                output.unlink(missing_ok=True)
+                record.keep_previous(output)
                 sp.run(["target/debug/tools","still",str(seed),action,light], env=env, check=True)
                 if not output.is_file():
                     sys.exit(f"No capture at {output}. Retry python3 tools/studio.py {action} {seed}")

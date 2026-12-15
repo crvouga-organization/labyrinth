@@ -1,7 +1,11 @@
 //! All lengths in metres, masses in kg. The last three stable body slots are props/inhabitants.
-use rapier3d::prelude::*;
+use rapier3d::{
+    parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
+    prelude::*,
+};
 use serde::{Deserialize, Serialize};
 use wire::{Actor, GATE, HZ, Layout, P, height, p};
+use wire::{ground, terrain};
 pub const WEIGHT: usize = 4;
 pub const GRAZER: usize = 5;
 pub const STALKER: usize = 6;
@@ -43,7 +47,7 @@ impl World {
                 r.half.z,
             );
         }
-        block(0., -1., 0., 16., 1., 10.);
+        block(0., -1., 9., 16., 1., 1.);
         let (x, z, h) = (m.plate.x, m.plate.z, m.half_plate);
         let floor = height(z);
         let mut slab = |a: f32, b: f32, c: f32, d: f32, dy: f32| {
@@ -61,6 +65,31 @@ impl World {
         slab(-16., x - h, z - h, z + h, 0.);
         slab(x + h, 16., z - h, z + h, 0.);
         let plate = slab(x - h, x + h, z - h, z + h, 0.012);
+        let width = terrain::BANK * 2.;
+        let length = terrain::NORTH - terrain::SOUTH;
+        let heights = nalgebra::DMatrix::from_fn(
+            (length / terrain::SPACING) as usize + 1,
+            (width / terrain::SPACING) as usize + 1,
+            |row, col| {
+                terrain::survey(
+                    col as f32 * terrain::SPACING - terrain::BANK,
+                    row as f32 * terrain::SPACING + terrain::SOUTH,
+                )
+            },
+        );
+        let mut hills = HeightField::with_flags(
+            heights,
+            vector![width, 1., length],
+            HeightFieldFlags::FIX_INTERNAL_EDGES,
+        );
+        hills
+            .cells_statuses_mut()
+            .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
+        shapes.insert(
+            ColliderBuilder::new(SharedShape::new(hills))
+                .translation(vector![0., 0., terrain::SOUTH + length * 0.5])
+                .build(),
+        );
         let angle = -0.2_f32.atan();
         shapes.insert(
             ColliderBuilder::cuboid(16., 0.5, 7. * 1.04_f32.sqrt() + 0.02)
@@ -94,7 +123,7 @@ impl World {
                     .lock_rotations()
                     .can_sleep(false)
                     .enabled(i >= WEIGHT && kg > 0.)
-                    .translation(vector![q.x, height(q.z) + y + 0.02, q.z])
+                    .translation(vector![q.x, ground(q.x, q.z) + y + 0.02, q.z])
                     .build(),
             );
             let shape = if i == WEIGHT {
@@ -133,7 +162,7 @@ impl World {
         body.set_translation(
             vector![
                 q.x,
-                height(q.z) + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id] + 0.02,
+                ground(q.x, q.z) + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id] + 0.02,
                 q.z
             ],
             true,

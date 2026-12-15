@@ -12,7 +12,7 @@ fn solo_checkpoint() {
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
         let mut other = None;
-        for t in 0..2000 {
+        for t in 0..2800 {
             let input = walk.next(world.view(), 0);
             if t == 320 {
                 other = Some(Expedition::restore(&world.checkpoint()).unwrap())
@@ -36,7 +36,7 @@ fn solo_checkpoint() {
             walk.done()
                 && v.latched
                 && v.won
-                && v.players[0].body.pos.len() < 0.2
+                && v.players[0].body.pos.dist(wire::START) < 0.2
                 && v.clock < wire::DUSK,
             "seed {seed} step {} at {:?}, barrel {:?} plate {:?} gate {}, latch {} won {}",
             walk.index,
@@ -48,7 +48,7 @@ fn solo_checkpoint() {
             v.won
         );
         assert_eq!(world.hash(), other.unwrap().hash());
-        // Both the next layout after seed 93 and its retry lose the load too early.
+        // New runs go through the same certification as a fresh session.
         if seed == 93 {
             let mut commands = [None; MAX];
             commands[0] = Some(Input {
@@ -57,7 +57,10 @@ fn solo_checkpoint() {
                 ..Default::default()
             });
             world.step(commands);
-            assert_eq!(world.map().seed, 7);
+            assert_eq!(
+                world.map().seed,
+                Expedition::new(wire::stream(seed, 99)).map().seed
+            );
             let next = world.view();
             assert_eq!((next.run, next.tick, next.clock), (1, 0, 0));
             assert!(next.players[0].online && next.players[0].trophy);
@@ -69,22 +72,13 @@ fn solo_checkpoint() {
 #[test]
 fn difficult_seeds_keep_the_requested_layout() {
     // Longest bend, narrowest yard, both bend directions and both plate sides.
-    for seed in [2, 158, 143, 255, 656] {
+    for seed in [2, 10, 33, 158, 143, 255, 656] {
         assert_eq!(
             Expedition::new(seed).map().seed,
             seed,
             "unexpected fallback"
         );
     }
-}
-
-#[test]
-fn early_gate_closure_triggers_retry_then_verified_fallback() {
-    // On 10 the retry works. On 33 the weight slips again on the retry.
-    assert_eq!(Expedition::new(10).map().seed, wire::stream(10, 48));
-    let fallback = Expedition::new(33);
-    assert_eq!(fallback.map().seed, 7);
-    assert_eq!(fallback.hash(), Expedition::new(7).hash());
 }
 
 #[test]

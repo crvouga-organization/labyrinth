@@ -39,7 +39,7 @@ impl Output {
 
 // Allow one reply of jitter. After a longer stall, ramp down, then reprime
 // before ramping up. The callback never waits for the network or file I/O.
-fn source(rx: Receiver<Pcm>) -> impl FnMut() -> [f32; 2] {
+pub(super) fn source(rx: Receiver<Pcm>) -> impl FnMut() -> [f32; 2] {
     let mut block = [0; FRAMES * 4];
     let mut index = FRAMES;
     let mut wait = 0;
