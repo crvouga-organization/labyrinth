@@ -3,6 +3,10 @@
 | Path | Owner and public contract |
 |---|---|
 | wire | integrator, versioned value types and stable coordinates |
+| wire/generators/worlds, wire/src/worlds | release integrator, exact ordered world identities and admission |
+| wire/generators/inlet, wire/src/inlet | geology owner, prehuman relief, flow, soil and full-coast site search |
+| wire/generators/tracks, wire/src/tracks | travel owner, freight clearance, light paths and wear |
+| wire/generators/millrace, wire/src/port/current.rs | contact owner, wheel fit and paddle entries shared by sound and movement |
 | domain/packs/<namespace>/<name> | content author, pack.json and local fixture.rs |
 | domain/src | rules owner, typed definitions, layout, sensory choices and mechanical response |
 | physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |

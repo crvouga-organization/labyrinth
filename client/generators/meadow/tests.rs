@@ -46,7 +46,7 @@ fn loss_of_soil_and_shade_change_cover_without_moving_neighbours() {
 #[test]
 fn a_tile_rebuilt_in_isolation_keeps_the_same_edge_and_mask() {
     let stamps = stamps::forms(0x9863_3512);
-    for seed in [7, 0x0488_2abd, 0xe391_4d5c] {
+    for &seed in wire::worlds::installed() {
         let cover = Canopy::page(seed);
         let here = block(seed, (0, -8), &cover, &stamps).unwrap();
         let next = block(seed, (1, -8), &cover, &stamps).unwrap();
@@ -71,13 +71,14 @@ fn a_tile_rebuilt_in_isolation_keeps_the_same_edge_and_mask() {
 
 #[test]
 fn atlas_indices_are_complete_and_even_a_dry_island_fits() {
+    use wire::worlds::{self, COUNT as PAGES};
     const { assert!(WIDTH * ROWS * PAGES < u16::MAX as usize) };
     let mut next = 0;
-    for seed in 0..PAGES as u64 {
+    for &seed in worlds::installed() {
         for z in NORTHING {
             for x in EASTING {
                 assert_eq!(index(seed, (x, z)), Some(next));
-                assert_eq!(index(seed + PAGES as u64, (x, z)), Some(next));
+                assert_eq!(worlds::id(next/(2*WIDTH*ROWS)),seed);
                 next += 2;
             }
         }

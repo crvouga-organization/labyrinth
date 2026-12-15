@@ -126,7 +126,7 @@ fn only_timber_and_stone_have_load_bearing_shapes() {
 #[test]
 #[ignore = "all shipped rocks, including adjacent tile contacts"]
 fn outcrop_contacts() {
-    for seed in 0..PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         for i in bank::all(seed).iter().filter(|i| i.model >= ROCK) {
             let owner = region::key(i.pos);
             let (s, c) = i.yaw.sin_cos();

@@ -34,7 +34,9 @@ fn loaded_stone_and_both_lock_pins_survive_a_survey_change() {
     use wire::valley::lock::{LIFT, MASS, STOP, site};
     let first = scene(7);
     let s = site(first.seed);
-    let moved = (0..valley::PAGES as u64)
+    let moved = wire::worlds::installed()
+        .iter()
+        .copied()
         .find(|&i| site(i).plate != s.plate)
         .unwrap();
     let next = scene(moved);
@@ -99,7 +101,9 @@ fn held_wicket_rebases_its_angle_and_push_onto_the_new_jamb() {
     let first = scene(7);
     let w = sites(first.seed)[0];
     let next = scene(
-        (0..valley::PAGES as u64)
+        wire::worlds::installed()
+            .iter()
+            .copied()
             .find(|&seed| sites(seed)[0].outward != w.outward)
             .expect("wicket bearing must vary"),
     );
@@ -127,7 +131,9 @@ fn held_wicket_rebases_its_angle_and_push_onto_the_new_jamb() {
 #[test]
 fn migrating_the_berth_preserves_local_footing_and_salvage() {
     let first = scene(0);
-    let moved = (1..wire::valley::PAGES as u64)
+    let moved = wire::worlds::installed()
+        .iter()
+        .copied()
         .find(|&seed| harbor::pier(seed).center != harbor::pier(first.seed).center)
         .expect("the landing must vary across expeditions");
     let next = scene(moved);

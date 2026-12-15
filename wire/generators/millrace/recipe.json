@@ -5,7 +5,7 @@
   "package": "wire",
   "example": "millrace",
   "limit": 65536,
-  "requires": ["inlet", "town"],
+  "requires": ["worlds", "inlet", "town"],
   "inputs": [
     "wire/Cargo.toml",
     "wire/examples/millrace.rs",
@@ -16,6 +16,8 @@
     "wire/src/terrain/*.rs",
     "wire/src/port.rs",
     "wire/src/port/current.rs",
+    "wire/src/worlds.rs",
+    "wire/src/worlds/*.rs",
     "wire/src/valley.rs",
     "wire/src/lib.rs"
   ]

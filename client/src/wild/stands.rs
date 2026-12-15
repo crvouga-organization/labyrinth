@@ -103,18 +103,16 @@ pub(super) fn prepare(seed: u64, origin: Tile, patch: Patch, mut loaded: u128) -
             for tree in region::trees(seed, origin) {
                 let P { x, z } = tree.pos;
                 let base = v(x, region::height(seed, x, z), z);
-                // A broad bole has visibly different roots and collision.
-                // Preserve its full silhouette from any distance. Ordinary
-                // trees regain individual root detail within walking range.
-                let broad = tree.radius() > 0.04 * tree.height;
-                if broad || lod == 2 {
+                // Nearby roots meet the individual survey. Distant crowns
+                // share their mesh and preserve the same trunk radius.
+                if lod == 2 {
                     let mut crown = Paint::default();
                     woodland::tree(
                         &mut crown,
                         tree.seed,
                         base,
                         tree.height,
-                        if broad { 3 } else { 2 },
+                        2,
                     );
                     stand.add(Kind::Crown, crown);
                     continue;

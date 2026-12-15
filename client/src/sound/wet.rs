@@ -161,10 +161,10 @@ mod tests {
         assert!(contact(foot, 0.12, 1) > 0.);
         assert_eq!(contact(foot, 0., 1), 0.);
         assert_eq!(contact(foot, 0.12, 0), 0.);
-        assert_eq!(
-            Contact::at(39, Surface::Grass, foot, 0.12, 1).softness,
-            contact(foot, 0.12, 1)
-        );
+        let soil = wire::basin::sample(seed,pos.x,pos.z).unwrap();
+        assert_eq!(contact(foot,0.12,1),Contact::from_soil(
+            Surface::Grass,0.12 * wire::HZ as f32,soil.damp,soil.runoff
+        ).softness);
         let pond = wire::haven::site(seed).pond;
         let mut wading = foot;
         wading.pos = pond;

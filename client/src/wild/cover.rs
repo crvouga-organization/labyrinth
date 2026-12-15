@@ -161,20 +161,33 @@ mod tests {
 
     #[test]
     #[ignore = "extended survey of all visible cells and compiled root positions"]
-    fn every_page_retains_dry_ground_and_keeps_plants_clear_of_the_works() {
+    fn every_page_retains_dry_ground_and_keeps_plants_clear_of_water_and_mechanisms() {
         use wire::{P, haven, p, valley};
         let mut cells = 0;
         let mut roots = 0;
         let mut paving = 0;
-        for seed in 0..valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let site = haven::site(seed);
             let check = |q: P| {
+                // Growth in an abandoned court is intentional. Wet
+                // ground and the moving works must still stay clear.
+                assert!(wire::inlet::water(seed,q).is_none(),"river over root at {seed} {q:?}");
+                assert!(q.dist(wire::harbor::beacon(seed)) > 2.4);
+                if valley::works(seed,q) {
+                    let lock = valley::lock::site(seed);
+                    let delta = q - lock.plate;
+                    assert!(delta.x.abs() >= valley::lock::PAN+1.
+                        || !(-valley::lock::RUN-2.0..=valley::lock::PAN+1.).contains(&delta.z),
+                        "root in counterweight run at {seed} {q:?}");
+                    for shutter in [lock.gate,lock.shortcut,valley::gates(seed)[0]] {
+                        let (along,side)=shutter.offset(q);
+                        assert!(along.abs()>=3.5 || side>=shutter.half_width+0.8,
+                            "root across opening at {seed} {q:?}");
+                    }
+                    assert!(valley::wicket::sites(seed).iter().all(|w|q.dist(w.center)>=3.1));
+                }
                 assert!(
-                    !valley::works(seed, q),
-                    "plant inside works at {seed} {q:?}"
-                );
-                assert!(
-                    !region::detailed(q.x, q.z),
+                    !region::detailed(seed,q.x,q.z),
                     "plant in fine survey at {seed} {q:?}"
                 );
                 assert!(!site.field(q), "plant in farm at {seed} {q:?}");
@@ -207,7 +220,7 @@ mod tests {
                             let bed = tile.as_ref().and_then(|t| t.bed(i, j));
                             assert_eq!(
                                 bed.is_some(),
-                                above && !region::detailed(center.x, center.z),
+                                above && !region::detailed(seed,center.x, center.z),
                                 "surface coverage at {seed} {center:?}"
                             );
                             if bed.is_none() {

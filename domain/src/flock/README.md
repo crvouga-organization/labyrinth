@@ -65,7 +65,8 @@ Count grounded bird-seconds within 1.25 m for five minutes. The blocked
 branch receives a late 1 g spill to test recovery. This isolates the
 arrival event from the carrier's route. A separate test runs the village
 for five minutes and checks continuous movement and landing clearance.
-The extended survey covers every compiled page and two held-out seeds.
+The extended survey covers every installed world. Unseen surveys are
+compiler experiments and must be installed before a runtime observation.
 The timed fixture surrounds the flock with moving actors, fills all spill
 sites and injects calls. It measures only `Flock::step` on the host CPU.
 Full authority timing and native Metal performance need separate runs.

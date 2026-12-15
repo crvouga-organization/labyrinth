@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn selected_port_loads_only_local_foundations_and_finite_poses() {
-    for &i in wire::port::current::installed() {
+    for &i in wire::worlds::installed() {
         let pieces = build(i);
         let triangles = pieces
             .iter()

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use wire::{
     P,
     region::{CELLS, Tile},
-    valley::PAGES,
+    worlds::COUNT as PAGES,
 };
 
 pub const MAGIC: &[u8; 8] = b"MILLm001";
@@ -43,7 +43,7 @@ pub fn growth(seed: u64, x: f32, z: f32) -> (f32, f32) {
             ((soil.runoff - 0.43) * 2.3).clamp(0., 1.),
         )
     } else {
-        (wire::country::moisture(seed % PAGES as u64, x, z), 0.)
+        (wire::country::moisture(seed, x, z), 0.)
     }
 }
 
@@ -53,7 +53,7 @@ pub fn index(seed: u64, (x, z): Tile) -> Option<usize> {
     if column >= WIDTH || row >= ROWS {
         return None;
     }
-    Some(2 * (((seed % PAGES as u64) as usize * ROWS + row) * WIDTH + column))
+    Some(2 * ((wire::worlds::slot(seed) * ROWS + row) * WIDTH + column))
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]

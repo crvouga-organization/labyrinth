@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn a_crossing_carries_dry_boots_over_audible_running_water() {
         use crate::sound::Surface;
-        for seed in 0..wire::valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let map = wire::Layout {
                 seed,
                 ..Default::default()

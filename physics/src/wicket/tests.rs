@@ -62,7 +62,9 @@ fn both_contact_faces_follow_the_reported_pins_and_free_edges() {
 #[test]
 #[ignore = "all surveyed wicket leaves under load from both sides"]
 fn wicket_edge_sweep() {
-    let (seed, worst) = (0..wire::valley::PAGES as u64)
+    let (seed, worst) = wire::worlds::installed()
+        .iter()
+        .copied()
         .map(|seed| (seed, edge_discrepancy(seed)))
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap();

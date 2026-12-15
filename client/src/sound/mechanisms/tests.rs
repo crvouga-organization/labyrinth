@@ -58,7 +58,7 @@ fn push_unload_stall_and_release_have_different_sound() {
 
 #[test]
 fn ratchet_reaches_the_pan_and_the_link_follows_its_own_motion() {
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let map = Layout {
             seed,
             ..Layout::default()

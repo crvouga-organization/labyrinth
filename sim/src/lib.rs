@@ -374,7 +374,7 @@ impl Expedition {
             .step(&self.map, &self.view, &self.village.people(), calls);
     }
     fn restart(&mut self) {
-        let mut next = Self::with_rules(stream(self.map.seed, 99), self.rules);
+        let mut next = Self::with_rules(worlds::next(self.map.seed, self.view.run as u64), self.rules);
         next.view.run = self.view.run + 1;
         for (i, pl) in self.view.players.iter().enumerate() {
             if pl.online {

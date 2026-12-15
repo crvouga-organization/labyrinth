@@ -29,13 +29,32 @@ the freedom to investigate come first. Use licensed, professionally crafted
 sources alongside original work. Check the rights, hash the inputs and
 bake the parts that suit the island. Never ship the source libraries.
 
+**Start with the bare island.** Before any town or puzzle work, compare
+uninhabited coastlines at the same metres per pixel, north up. Uplift,
+faults, rock resistance, erosion and flooding should sometimes leave long
+broken ridges, deep inlets or islets. A centered mask with noisy edges
+will keep giving us the same island. Check the closest pair of outlines
+and the rejected candidates. Test the same distribution after navigation
+and settlement filters. Keep the original geographic coordinates when
+rotating the survey into the boat's frame. Search the whole navigable coast.
+A failed player route is evidence against a rule, never a reason to
+silently substitute a favorite seed or stamp out a fixed southern port.
+
+Each release lists the full 64-bit IDs it carries. Compile independent
+worlds offline. A storage slot is private to a pack. Use
+`wire::worlds::installed()` for runtime surveys, validate external IDs
+before a lookup and reject absent worlds clearly. Compare 0 with 32,
+1 with 33, consecutive IDs and unseen high IDs. Preserve existing saves.
+Show the number actually installed separately from compiler coverage.
+
 **The port grows late in the history of the island.** Bake geology, drowned
 coast, seabed, watersheds, soils and habitats before evaluating settlement.
 Keep the pre-settlement survey available. Compare it with the occupied land
 at the same scale. A landing needs navigable water, shelter, freshwater and
 buildable banks. Site the light by what a boat can see past the hazards.
 Run the mill where the river can turn it. A bridge needs traffic between
-banks. Grow fields from soil and access, lanes from actual journeys, and
+banks. Model arrivals, growth, shortage, reuse and vacancy across generations.
+Grow fields from soil and access, lanes from actual journeys, and
 lots from demand, flood risk and grade. Confine earthworks to their cause.
 Derive deck, arrival, navigation, contacts, activity, materials, lighting
 and audio from those same sites. Never sculpt a bay around a fixed pier.
@@ -102,14 +121,12 @@ the live mix. A new target platform alone proves no improvement.
 **Author the rules. Generate the world offline. Simulate the consequences at runtime.**
 **Sail to the island. Find the treasure. Bring it back to your boat.**
 One expedition for one to four voluntary treasure hunters. Start on the
-arriving boat with camera control. Show the empty cargo cradle. A worn
-road climbs from the fishing village between cliffs, past the lighthouse
-and through a narrow opening into the ancient works. Keep natural
+arriving boat with camera control. Show the empty cargo cradle. Let trade and terrain determine the roads out of town and the ways into the ancient works. Keep natural
 shorelines. On the return let players recognize home by the bell and
-the lighthouse. No waypoint, beacon, spire or scripted reveal.
+the lighthouse. Keep quest markers, artificial beacons and scripted reveals out of play.
 
 Prove the whole round trip in this district before adding any more
-rings. The mill stands in for the heart of the eventual five rings.
+rings. The inner waterworks shelter the treasure. The working mill belongs to the port.
 A shortcut must work both ways across days. Keep the daily clock, real
 mechanisms, voluntary shelter, rescue, dawn, shared risk and genuine
 party wipe. Nobody gets relocated or killed for being outside at dusk.
@@ -174,7 +191,7 @@ distinct at walking speed. Ground daily life in the harbor. Prefer a small
 change in one owner’s directory. Gameplay meets through sensed stimuli, contact
 and resolved facts. Keep the authority usable without graphics or a network account.
 
-Read [owners](docs/owners.md) and [art guide v5](docs/art.md) before changing
+Read [owners](docs/owners.md) and [art guide](docs/art.md) before changing
 contracts or presentation. Start each task from the named green commit in a
 separate T3 worktree. Leave Cargo.lock, workspace policy, protocol, saves,
 schedule, CI and global style to their owners. No generated source in Git.
@@ -194,7 +211,10 @@ frames. Pause to watch village life, improvise a physical interaction, then
 return through the same place. Review in motion with the live mix.
 
 Report exact checks and owned paths. Follow [review practice](docs/review.md).
-Show early in-game views in chat so the user can steer. Preserve matched
+Give every agent the same review brief. Share a visual only when something
+material has changed and the user can steer it. Label offline studies,
+in-game captures and unverified claims. Reuse evidence in a stable local
+gallery outside disposable worktrees. Keep routine checks quiet. Preserve matched
 before/after evidence, short motion clips with sound and frame measurements
 when applicable. Keep evidence local unless publication is requested.
 Use local git. Never provision hosted services as part of a content change.

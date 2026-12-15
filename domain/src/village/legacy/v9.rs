@@ -157,7 +157,7 @@ impl Village {
 
 #[test]
 fn migration_preserves_an_errand_and_the_previous_balance_when_a_lot_moves() {
-    let seed = 1849;
+    let seed = 25;
     let map = crate::layout(seed, crate::Rules::load());
     let mut old = VillageV9::from(&Village::new(seed));
     let id = 3;

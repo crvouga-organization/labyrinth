@@ -3,7 +3,7 @@ use wire::{inlet, terrain::town};
 
 #[test]
 fn contact_grid_follows_the_fine_diagonal_up_to_each_shifted_border() {
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let c = inlet::site(seed).origin;
         let half = inlet::HALF;
         let mut visited = BTreeSet::new();
@@ -33,7 +33,7 @@ fn contact_grid_follows_the_fine_diagonal_up_to_each_shifted_border() {
 
 #[test]
 fn the_physical_bridge_keeps_walkers_on_its_upper_face() {
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let deck = town::bridge(seed);
         let map = Layout {
             seed,

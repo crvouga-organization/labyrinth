@@ -9,9 +9,10 @@ use lab_paint::{Dice, Paint, Vec3, X, Y, Z, tint, v};
 use wire::{
     port::{
         self,
-        current::{Drive, drive, installed},
+        current::{Drive, drive},
     },
     terrain::{format, town},
+    worlds::installed,
 };
 
 const OAK: u32 = 0x995735;

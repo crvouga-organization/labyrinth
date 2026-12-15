@@ -1,5 +1,5 @@
 use super::*;
-use wire::{inlet, valley};
+use wire::{inlet, worlds};
 
 fn port(seed: u64) -> World {
     let map = Layout {
@@ -25,7 +25,7 @@ fn drop_at(world: &mut World, q: P, bottom: f32) {
 
 #[test]
 fn walking_and_unloaded_cargo_stay_dry_over_a_live_channel() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in worlds::installed() {
         let b = terrain::town::bridge(seed);
         let q = b.center;
         let stage = inlet::water(seed, q).expect("bridge over live river");
@@ -54,7 +54,7 @@ fn walking_and_unloaded_cargo_stay_dry_over_a_live_channel() {
 fn only_the_wetted_bed_carries_a_free_vessel_downstream() {
     let mut total = 0;
     let mut deepest = 0_f32;
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in worlds::installed() {
         let s = inlet::site(seed);
         let mut reach = None;
         let mut best = CARGO_DRAFT + 0.04;

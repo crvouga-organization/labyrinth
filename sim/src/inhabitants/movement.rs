@@ -150,7 +150,7 @@ fn both_animals_can_move_without_seeing_the_crew_or_fruit() {
 #[test]
 #[ignore = "watch the unprompted yard on every page"]
 fn yard_sweep() {
-    for seed in (0..valley::PAGES as u64).chain([stream(41, 77), stream(19, 27)]) {
+    for &seed in wire::worlds::installed() {
         assert!(watch(seed).into_iter().all(|distance| distance > 1.));
     }
 }

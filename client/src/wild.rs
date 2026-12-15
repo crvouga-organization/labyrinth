@@ -194,11 +194,13 @@ const ROOT_DEPTH: f32 = 0.009;
 
 #[test]
 fn grass_beyond_the_survey_matches_unsurveyed_country() {
-    for (seed, x, z) in [(7, 640., -180.), (118, 42., -552.), (42, -570., -38.)] {
+    for &seed in wire::worlds::installed() {
+        for (x,z) in [(640., -180.), (42., -552.), (-570., -38.)] {
         assert_eq!(
             growth(seed, x, z),
-            (country::moisture(seed % valley::PAGES as u64, x, z), 0.)
+            (wire::country::moisture(seed, x, z), 0.)
         );
+        }
     }
 }
 

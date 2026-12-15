@@ -244,9 +244,13 @@ fn unloaded_gate_coasts_while_a_seated_pawl_holds_without_load() {
 
 #[test]
 fn far_lever_recovers_a_closed_gate_one_physical_stroke_at_a_time() {
-    let mut game = Expedition::new(77);
+    let mut game = Expedition::new(13);
     let q = game.map.latch;
     player(&mut game, 0, q);
+    // Both branches begin with the expedition's apple in hand. A loose
+    // apple can bring the grazer across the plate during a lever stroke.
+    game.view.apple = None;
+    game.view.players[0].slots[0] = true;
     wait(&mut game, HZ);
     assert_eq!(game.view.gate, 0.);
     let mut untouched = Expedition::restore(&game.checkpoint()).unwrap();

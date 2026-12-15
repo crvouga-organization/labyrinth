@@ -295,7 +295,7 @@ fn steps_are_driven_by_distance_and_skip_teleports() {
 
 #[test]
 fn shoe_material_tracks_the_survey_across_all_layouts() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let world = Layout {
             seed,
             plate: p(-2.65, 35.),
@@ -347,7 +347,7 @@ fn shoe_material_tracks_the_survey_across_all_layouts() {
 #[test]
 fn the_soft_shoulder_is_heard_beside_the_worn_centres_in_every_maze() {
     use valley::grid;
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let world = Layout {
             seed,
             ..Layout::default()

@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn walking_between_the_quay_and_the_high_ridge_preserves_the_entire_horizon() {
-    let boat = region::key(wire::harbor::seat(0, 0));
-    for seed in [7, 0x40_23_80] {
+    for seed in [wire::worlds::id(0),wire::worlds::id(wire::worlds::COUNT-1)] {
+        let boat = region::key(wire::harbor::seat(seed,0,0));
         let mut previous = None;
         for eye in [
             boat,
@@ -52,7 +52,7 @@ fn only_empty_seafloor_is_skipped_on_every_page() {
         .flat_map(|i| [(i, z.start - 1), (i, z.end)])
         .chain(z.clone().flat_map(|j| [(x.start - 1, j), (x.end, j)]))
         .collect::<Vec<_>>();
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         for &key in &edges {
             assert!(offshore(key));
             assert!(region::trees(seed, key).is_empty());
@@ -119,7 +119,7 @@ fn the_tide_covers_no_grass_roots_and_cuts_no_visible_ground() {
             for j in 0..CELLS {
                 for i in 0..CELLS {
                     let center = p(q.x + (i as f32 + 0.5) * STEP, q.z + (j as f32 + 0.5) * STEP);
-                    if region::detailed(center.x, center.z) {
+                    if region::detailed(seed,center.x, center.z) {
                         continue;
                     }
                     let h = [

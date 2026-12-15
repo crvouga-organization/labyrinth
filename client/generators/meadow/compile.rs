@@ -11,7 +11,6 @@ use wire::{
     P, harbor, p,
     region::{self, CELLS, STEP, Tile},
     stream,
-    valley::PAGES,
 };
 
 use region::sea_depth;
@@ -201,7 +200,7 @@ pub fn build() {
     bytes.resize(start + DIRECTORY, 0);
     let mut pages = Vec::new();
     let mut count = 0u16;
-    for seed in 0..PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let cover = Canopy::page(seed);
         let mut live = 0;
         let first = count;

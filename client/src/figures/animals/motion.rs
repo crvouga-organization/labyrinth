@@ -56,14 +56,15 @@ impl Movement {
         let blend = 1. - (-16. * dt).exp();
         let speed = (self.root.translation - old.translation).with_y(0.) / dt;
         self.velocity = self.velocity.lerp(speed.clamp_length_max(3.6), blend);
-        let rotation = (old.rotation.inverse() * self.root.rotation)
-            .to_scaled_axis()
-            .y;
+        // The replicated heading can wrap at any time. Compare the two
+        // facing axes so opposite quaternion signs describe the same turn.
+        let yaw_delta = |from: Quat,to: Quat| {
+            let axis = from.inverse() * (to * Z);
+            axis.x.atan2(axis.z)
+        };
+        let rotation = yaw_delta(old.rotation,self.root.rotation);
         self.turn += ((rotation / dt).clamp(-4., 4.) - self.turn) * blend;
-        (self.root.rotation.inverse() * facing)
-            .to_scaled_axis()
-            .y
-            .clamp(-0.9, 0.9)
+        yaw_delta(self.root.rotation,facing).clamp(-0.9,0.9)
     }
 }
 

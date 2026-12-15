@@ -4,7 +4,8 @@ use super::paint::{Paint, Vec3, v};
 use bevy::prelude::{Quat, Transform};
 use wire::{
     inlet, p,
-    port::current::{Drive, drive, slot},
+    port::current::{Drive, drive},
+    worlds::slot,
 };
 
 #[path = "../generators/mill/format.rs"]

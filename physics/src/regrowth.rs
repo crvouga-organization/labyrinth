@@ -11,7 +11,6 @@ use wire::{
     P, p,
     region::{self, Tile},
     regrowth::{self as bank, FORMS, Instance, ROCK, TREE},
-    valley::PAGES,
 };
 
 const EMBED: f32 = 0.2;
@@ -48,7 +47,11 @@ pub(super) fn prepare() -> &'static [Option<SharedShape>] {
     static SHAPES: OnceLock<Vec<Option<SharedShape>>> = OnceLock::new();
     SHAPES.get_or_init(|| {
         let mut shapes = vec![None; FORMS * SCALE_CODES];
-        for instance in (0..PAGES as u64).flat_map(bank::all) {
+        for instance in wire::worlds::installed()
+            .iter()
+            .copied()
+            .flat_map(bank::all)
+        {
             if instance.model == TREE || instance.model >= ROCK {
                 shapes[slot(instance)].get_or_insert_with(|| shape(instance.model, instance.scale));
             }

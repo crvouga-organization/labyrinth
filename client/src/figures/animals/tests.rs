@@ -89,6 +89,34 @@ fn walk_and_trot_have_stationary_contacts_and_clear_the_ground() {
 }
 
 #[test]
+fn wrapping_a_heading_does_not_startle_the_animal() {
+    let seed = wire::worlds::installed()[0];
+    for hunter in [false,true] {
+        let mut a = Motion::default();
+        let mut b = Motion::default();
+        let mut view = wire::View::default();
+        for frame in 0..80 {
+            let time = frame as f32/60.;
+            let mut body=animal(seed,0.,14.);
+            body.yaw=PI-0.1+time*0.75;
+            view.goat=body;
+            view.hunter=body;
+            a.update(&view,hunter,time,seed);
+            body.yaw=(body.yaw+PI).rem_euclid(TAU)-PI;
+            view.goat=body;
+            view.hunter=body;
+            b.update(&view,hunter,time,seed);
+            for part in [Part::Head,Part::Body] {
+                let x=a.pose(part).unwrap();
+                let y=b.pose(part).unwrap();
+                let error=(x.rotation*F).distance(y.rotation*F);
+                assert!(error<0.002,"hunter={hunter} changed gaze on frame {frame}, error={error}");
+            }
+        }
+    }
+}
+
+#[test]
 fn fruit_drives_the_muzzle_and_jaw_and_alarm_breaks_contact() {
     let mut view = wire::View {
         goat: animal(0, 0., 14.),

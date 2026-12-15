@@ -14,6 +14,34 @@ fn worker(index: usize) -> Resident {
 }
 
 #[test]
+fn a_full_turn_of_heading_cannot_twist_a_carrier_away_from_their_feet() {
+    let rig = Rig::from_skin(3, &read().unwrap()[3]);
+    let mut motions = [ActorMotion::default(), ActorMotion::default()];
+    let mut r = worker(3);
+    r.body.pos = wire::terrain::town::stall(0);
+    let dt = 1. / HZ as f32;
+    for tick in 0..100 {
+        let yaw = PI - 0.24 + tick as f32 * 0.018;
+        r.body.pos = r.body.pos + forward(yaw)*dt;
+        r.body.y = wire::port::floor(0,r.body.pos);
+        r.phase = (r.phase + dt / 1.26).fract();
+        let mut solve = |i:usize,heading:f32| {
+            r.body.yaw=heading;
+            let frame=motions[i].sample(&r,rig.scale,10.,dt);
+            motions[i].solve(frame,&rig,0,tick as f32*dt,None)
+        };
+        let a = solve(0,yaw);
+        let b = solve(1,yaw-TAU);
+        for part in [Chest,Head,Load,HandL,HandR] {
+            let (x,y)=(a[part as usize],b[part as usize]);
+            let error=(x.rotation*Z).distance(y.rotation*Z);
+            assert!(error<0.002,"{part:?} turned on wrap at {yaw} radians: {error}");
+            assert!(x.translation.distance(y.translation)<0.002);
+        }
+    }
+}
+
+#[test]
 fn both_irises_face_out_of_the_skull() {
     for (id, skin) in read().unwrap().iter().enumerate() {
         for iris in [IrisL, IrisR] {
@@ -357,7 +385,7 @@ fn turning_into_a_climb_shortens_the_first_step_and_keeps_the_grip() {
             let mut r = worker(i);
             let mut actor = ActorMotion::default();
             let mut last = [Vec3::ZERO; 2];
-            let seed = 72841;
+            let seed = wire::worlds::installed()[0];
             let (start, heading) = up_bank(seed, 1.);
             r.body.pos = start;
             for tick in 0..120 {
@@ -409,7 +437,7 @@ fn steps_on_the_bank_hold_one_support_through_stop_and_turn() {
     let mut worst = 0_f32;
     let mut worst_reach = 0_f32;
     let mut samples = 0;
-    for seed in [7, 19837, 72841] {
+    for &seed in wire::worlds::installed().iter().take(3) {
         for hz in [30, 60, 120] {
             for index in [1, 2, 10] {
                 let rig = Rig::from_skin(index, &skins[index]);

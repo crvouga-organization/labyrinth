@@ -81,7 +81,7 @@ fn the_field_and_forest_keep_their_place_when_pacing() {
 #[test]
 fn all_generated_moorings_and_homes_share_the_appropriate_music() {
     use wire::{terrain::town, tracks, valley};
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let map = Layout {
             seed,
             ..Layout::default()

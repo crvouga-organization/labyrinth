@@ -145,7 +145,7 @@ fn solo_push_and_return_survive_emptying_the_scale() {
 #[test]
 #[ignore = "all high district approaches and return passages"]
 fn lock_sweep() {
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         solo_crossing(seed);
     }
 }

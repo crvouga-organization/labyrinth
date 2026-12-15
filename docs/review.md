@@ -1,8 +1,18 @@
 # Reviewing changes in motion
 
-Keep media local until publication is authorized. Show early milestones in
-the task conversation. Include the relevant evidence in the PR description
-when opening a PR. Keep a matching capture from the base commit before editing.
+Keep media local until publication is authorized. Reuse matching evidence
+from a stable local directory outside disposable worktrees. Send the owner
+paths, seeds and limitations only for material new results. Bundle related
+changes. Skip duplicate comparisons and presentation-only work. Include
+the relevant evidence in the PR description when opening a PR.
+
+Check natural coastlines before the port. Compare the same geographic
+frame and scale before and after choosing a landing, recording all rejected
+sites and the most similar pair of islands. Compare consecutive IDs,
+0 against 32, 1 against 33 and independent high IDs. Then hold the geology
+fixed and alter one input to settlement. Trace effects on migration, trade,
+vacancy, roads and the people encountered on an ordinary walk. Mark modeled
+history, physical interactions and purely visual details separately.
 
 | Change | Minimum useful comparison |
 |---|---|

@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn roaming_soles_follow_the_seeded_surface_and_keep_body_clearance() {
-        for seed in [7, 42, 93] {
+        for &seed in wire::worlds::installed() {
             let h = |x, z| wire::port::floor(seed, wire::p(x, z));
             let road = wire::tracks::road(seed);
             for wire::P { x, z } in [

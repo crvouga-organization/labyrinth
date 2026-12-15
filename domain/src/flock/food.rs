@@ -157,7 +157,7 @@ mod tests {
     fn a_walkable_crest_can_hide_a_meal_from_a_ground_bird() {
         let mut hidden = 0;
         let mut visible = 0;
-        for seed in 0..valley::PAGES as u64 {
+        for &seed in wire::worlds::installed() {
             let map = crate::layout(seed, crate::Rules::load());
             let street = Street {
                 map: &map,

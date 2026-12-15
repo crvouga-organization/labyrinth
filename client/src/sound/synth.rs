@@ -176,7 +176,7 @@ fn board(t: f32, noise: f32) -> f32 {
 #[test]
 fn arriving_mid_turn_keeps_both_water_crossings_in_sync() {
     let mut s = Synth::default();
-    for seed in 0..wire::valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let drive = wire::port::current::drive(seed);
         let mut end = 0.;
         let mut hits = 0;

@@ -46,7 +46,7 @@ fn delivery(map: &Layout) -> P {
 
 #[test]
 fn birds_leave_and_regain_dry_footing_across_the_inlets() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let map = crate::layout(seed, crate::Rules::load());
         let mut birds = Flock::new(seed);
         let mut view = View::default();
@@ -349,15 +349,16 @@ fn five_minutes_after_a_missed_or_completed_delivery() {
 }
 
 #[test]
-#[ignore = "extended survey of every compiled page and two unseen seeds"]
-fn all_pages_and_fresh_seeds() {
-    let mut results: Vec<_> = (0..valley::PAGES as u64)
-        .chain([2_567_723_531, 144_887_796])
+#[ignore = "extended survey of every installed world"]
+fn every_installed_inlet() {
+    let mut results: Vec<_> = wire::worlds::installed()
+        .iter()
+        .copied()
         .map(|seed| (seed, compare_deliveries(seed)))
         .collect();
     results.sort_by(|a, b| a.1.total_cmp(&b.1));
     let mid = results.len() / 2;
-    let median = (results[mid - 1].1 + results[mid].1) * 0.5;
+    let median = (results[(results.len() - 1) / 2].1 + results[mid].1) * 0.5;
     println!(
         "Additional bird-seconds, worst {:?}, median {median:.2}",
         results[0],

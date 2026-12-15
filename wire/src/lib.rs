@@ -13,6 +13,7 @@ pub mod regrowth;
 pub mod terrain;
 pub mod tracks;
 pub mod valley;
+pub mod worlds;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, meadow_height, path_x};

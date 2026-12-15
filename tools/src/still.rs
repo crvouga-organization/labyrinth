@@ -67,15 +67,29 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
     let gate = wire::valley::gates(seed)[0].center;
     let court = wire::valley::lock::site(seed);
     let divide = wire::valley::divide(seed);
+    let site = inlet::site(seed);
+    let street = terrain::town::route(seed);
+    let stop = |point: P| {
+        *street
+            .iter()
+            .min_by(|a, b| a.dist(point).total_cmp(&b.dist(point)))
+            .expect("town route from the landing")
+    };
+    let market = stop(site.market);
+    let crossing = stop(site.bridge);
+    let road = tracks::road(seed);
+    let detour = matches!(view, "valley" | "oak" | "overlook")
+        .then(|| scenario::detour(seed).ok_or("no safe off-trail walk on this release"))
+        .transpose()?;
     for _ in 0..scenario::VOYAGE_TICKS {
         let v = game.view();
         let player = v.players[0].body;
         let arrived = match view {
             "entry" | "overview" | "basin" | "plan" => true,
-            "road"=>player.pos.z>=-276.,
-            "valley"=>player.pos.z >= -246.2 && forward(player.yaw).x>0.845,
-            "oak"=>player.pos.x>41.84 && v.players[0].pitch>0.44,
-            "overlook"=>player.pos.x>41.84 && forward(player.yaw).x < -0.17,
+            "road" => player.pos.dist(road[road.len() / 3]) < 0.35,
+            "valley" => detour.is_some_and(|(start, _, _)| player.pos.dist(start) < 0.24),
+            "oak" => detour.is_some_and(|(_, foot, _)| player.pos.dist(foot) < 0.24 && v.players[0].pitch > 0.44),
+            "overlook" => detour.is_some_and(|(_, foot, _)| player.pos.dist(foot) < 0.24 && (v.players[0].pitch - 0.09).abs() < 0.005 && forward(player.yaw).dot((gate-player.pos).unit()) > 0.999),
             "divide" => player.pos.z >= divide + 1.,
             "ridge" => player.pos.z >= divide + 12.,
             "mouth" => player.pos.z >= gate.z - 12.,
@@ -87,27 +101,27 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
             "beyond" => v.lock.caught && player.pos.z > court.gate.center.z + 2.,
             "spillway" => v.cargo.grip.held_by(0) && player.pos.dist(court.shortcut.center) < 6.,
             "home" => v.cargo.grip.held_by(0) && player.pos.z < divide - 9.,
-            "edge" => player.pos.z >= -37.-COUNTRY,
-            "market" | "neighbor" => player.pos.z>= -58.-COUNTRY,
-            "cloth" => player.pos.z>= -47.5-COUNTRY,
+            "edge" => player.pos.dist(site.exit) < 0.3,
+            "market" | "neighbor" => player.pos.dist(market) < 0.3,
+            "cloth" => player.pos.dist(site.bridge) < 4.0,
             "hollow" => player.pos.z>= -27.,
             "crest" => player.pos.z>= -13.,
             "trail" => player.pos.z>= -20.,
-            "crossing" => player.pos.z>= -43.-COUNTRY,
+            "crossing" => player.pos.dist(crossing) < 0.3,
             "inside" => player.pos.z>= 11.,
             "field" => player.pos.z >= -21.,
             "threshold" => player.pos.z >= 1.,
             "bend" => player.pos.z >= 14.3,
             "yard" => player.pos.z >= 26.8,
             "mill" => {
-                player.pos.z >= VILLAGE_Z + 6.0 && forward(player.yaw).x < -0.83
+                player.pos.dist(crossing) < 0.35 && forward(player.yaw).dot((site.wheel-player.pos).unit()) > 0.998
             }
             "cistern" => v.latched && player.pos.z < 33.,
             "cradle" => v.tick>=wire::harbor::ARRIVAL/2,
             "carry" => v.cargo.grip.held_by(0) && player.pos.z<33.,
             "lighthouse" => v.cargo.grip.held_by(0) && player.pos.z < gate.z + 3.8,
             "payoff" => v.won,
-            "return" => v.latched && player.pos.z < VILLAGE_Z - 2.,
+            "return" => v.cargo.grip.held_by(0) && player.pos.dist(site.landing) < 3.,
             _ => return Err("expected entry, overview, market, cloth, crossing, mill, edge, road, valley, oak, overlook, ridge, hollow, field, trail, crest, threshold, inside, bend, yard, cistern or return".into()),
         };
         if arrived {
@@ -175,7 +189,11 @@ pub fn room(seed: u64, view: &str, night: bool) -> Result<server::Room> {
                     }
                     "open" | "pressure" => (court.gate.center - player.pos).yaw(),
                     "spillway" => (court.shortcut.center - player.pos).yaw(),
-                    "home" => (harbor::BEACON - player.pos).yaw(),
+                    "home" => (harbor::beacon(seed) - player.pos).yaw(),
+                    "market" => (site.market - player.pos).yaw(),
+                    "cloth" => (terrain::town::rails(seed)[0].center - player.pos).yaw(),
+                    "crossing" => (site.wheel - player.pos).yaw(),
+                    "divide" | "ridge" | "mouth" => (gate - player.pos).yaw(),
                     _ => player.yaw,
                 };
                 let gaze = Input {
@@ -213,7 +231,7 @@ pub(super) fn last_turn(seed: u64) -> Result<()> {
     game.join(0);
     let mut walk = scenario::Walk::route(game.map(), false);
     let mut samples = std::collections::VecDeque::new();
-    for tick in 0..DAY {
+    for tick in 0..scenario::VOYAGE_TICKS {
         if game.view().won {
             break;
         }

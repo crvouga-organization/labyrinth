@@ -1,7 +1,7 @@
 //! Shared stock is followed by the foundations for each independent
 //! port. Only the selected page needs to be decoded into vertex buffers.
 use lab_paint::Paint;
-use wire::port::current::installed;
+use wire::worlds::installed;
 
 pub const MAGIC: &[u8; 8] = b"MILLU001";
 pub const LIMIT: usize = 4_000_000;

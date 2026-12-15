@@ -8,7 +8,7 @@ fn lowering_a_load_down_a_step_is_continuous() {
     let skins = read().unwrap();
     let mut peak = 0_f32;
     let mut count = 0;
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let pier = harbor::pier(seed);
         let floor = |at| wire::port::floor(seed, at);
         for side in SIDES {
@@ -61,5 +61,6 @@ fn lowering_a_load_down_a_step_is_continuous() {
             }
         }
     }
+    assert!(count > 0,"no legal pier-to-shore step was exercised");
     println!("{count} pier samples, maximum vertical hip velocity {peak} m/s");
 }

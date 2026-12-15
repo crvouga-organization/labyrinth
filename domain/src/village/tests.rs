@@ -158,7 +158,7 @@ fn compare_field(seed: u64) -> Option<u32> {
 }
 
 fn sample() -> impl Iterator<Item = u64> {
-    (0..valley::PAGES as u64).chain([stream(117, 42), stream(31, 19)])
+    wire::worlds::installed().iter().copied()
 }
 
 #[test]

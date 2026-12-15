@@ -1,23 +1,15 @@
 //! Shared kinematics at the working reach. Coordinates below use survey +Z.
 //! A float's phase is zero as its lip enters the stream on the upstream
 //! side. The mixer and native view sample that same crossing independently.
-use crate::{P, p, valley::PAGES};
+use crate::{
+    P, p,
+    worlds::{installed, slot},
+};
 use std::{f32::consts::TAU, sync::OnceLock};
 
 pub const MAGIC: &[u8; 8] = b"MILLR001";
 pub const RECORD: usize = 56;
 const BUNDLED: &[u8] = include_bytes!("../../../content/current/millrace.pack");
-
-pub fn installed() -> &'static [u64] {
-    static IDS: OnceLock<[u64; PAGES]> = OnceLock::new();
-    IDS.get_or_init(|| std::array::from_fn(|slot| slot as u64))
-}
-
-pub fn slot(seed: u64) -> usize {
-    installed()
-        .binary_search(&seed)
-        .expect("unsupported expedition world")
-}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Drive {

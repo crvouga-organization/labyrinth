@@ -71,7 +71,7 @@ fn survey(seed: u64) -> Drive {
 
 pub fn bake() -> Vec<u8> {
     let mut out = current::MAGIC.to_vec();
-    for &seed in current::installed() {
+    for &seed in wire::worlds::installed() {
         let d = survey(seed);
         let fields = [
             d.center.x,

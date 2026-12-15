@@ -8,7 +8,7 @@ pub mod wicket;
 use grid::*;
 
 pub const LIFT: f32 = 5.;
-pub const PAGES: usize = 32;
+pub const PAGES: usize = crate::worlds::COUNT;
 pub const DRIVES: usize = 1;
 pub type Lifts = [f32; DRIVES];
 pub const fn rises_in_daylight(_i: usize) -> bool {

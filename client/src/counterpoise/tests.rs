@@ -5,7 +5,7 @@ fn both_shutters_and_the_pressure_court_fit_the_draw_budget() {
     let mut most = 0;
     let mut bytes = 0;
     let mut worst = 0;
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let parts = build(seed);
         assert_eq!(parts.len(), 16);
         let mut triangles = 0;
@@ -73,7 +73,7 @@ fn both_shutters_and_the_pressure_court_fit_the_draw_budget() {
 #[test]
 fn independent_strokes_keep_both_taut_lines_seated() {
     let mut axes = [false; 2];
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let s = site(seed);
         for spur in [false, true] {
             let t = Tower::survey(seed, s, spur);
@@ -115,7 +115,7 @@ fn independent_strokes_keep_both_taut_lines_seated() {
 
 #[test]
 fn standing_on_the_pan_keeps_the_gauge_and_passage_in_one_glance() {
-    for seed in 0..valley::PAGES as u64 {
+    for &seed in wire::worlds::installed() {
         let s = site(seed);
         let tower = Tower::survey(seed, s, false);
         let dial = Part(tower, Piece::Gauge);
