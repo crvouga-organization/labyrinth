@@ -4,7 +4,7 @@ use super::*;
 use scenario::Walk;
 
 const FALLBACK_SEED: u64 = 7;
-const WALK_LIMIT: u32 = 2_800;
+const WALK_LIMIT: u32 = 9_000;
 
 pub(super) fn select(seed: u64, rules: Rules) -> Layout {
     certified(seed, rules, solvable)

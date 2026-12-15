@@ -8,7 +8,7 @@ mod synth;
 #[cfg(test)]
 mod tests;
 
-use wire::{DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p};
+use wire::{COUNTRY, DUSK, GATE, HZ, Layout, Life, MAX, NIGHT, P, View, forward, p, region};
 
 const RATE: usize = 48_000;
 const FRAMES: usize = RATE / HZ as usize;
@@ -55,7 +55,7 @@ impl Sound {
                     gate: view.gate,
                 };
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
-                    layer.observe(npc, ears.at(npc.body.pos, 3.7));
+                    layer.observe(npc, ears.village(npc.body.pos, 3.7));
                 }
             }
             let pcm = self.mixer.synth.render();
@@ -77,6 +77,7 @@ struct Mixer {
     previous: Option<View>,
     stride: [f32; MAX],
     hoof_stride: f32,
+    joint: P,
     synth: synth::Synth,
 }
 
@@ -96,35 +97,63 @@ impl Surface {
         if plate.x.abs().max(plate.z.abs()) < map.half_plate {
             return Self::Planks;
         }
-        if (-40.9..-38.2).contains(&z) && x.abs() < 1.45 {
+        let local = z + COUNTRY;
+        if (-40.9..-38.2).contains(&local) && x.abs() < 1.45 {
             return Self::Planks;
         }
-        if (-56.4..-51.7).contains(&z) && x.abs() < 3.5 {
+        if pos.dist(wire::terrain::WELL) < 4.4 && x < 4.6 && (local + 54.).abs() < 3.5 {
             return Self::Stone;
         }
-        if (-38. ..8.).contains(&z) {
-            return if (x - wire::path_x(z)).abs() < 0.92 {
-                Self::Earth
-            } else {
-                Self::Grass
-            };
-        }
-        if (8. ..26.).contains(&z) {
+        if x.abs() < 14. && (8. ..26.).contains(&z) {
             return Self::Stone;
         }
-        // Match the winding orchard path and the spur to the scale in terrain().
-        let distance = if z < 8. {
-            (x - wire::lane(z)).abs()
+        let earth = if z < region::MILL_END {
+            local >= -73. && (x - wire::lane(local)).abs() < 1.55
+        } else if z < region::WALL_START {
+            (x - wire::country::trail(z)).abs() < 1.4
+        } else if z < 8. {
+            (x - wire::path_x(z)).abs() < 0.92
         } else if z < 39. {
             x.abs()
                 .min((x - map.side * 2.7).abs() + ((z - 33.).abs() - 3.).max(0.))
+                < 1.42
         } else {
-            x.abs()
+            z < 54. && x.abs() < 1.42
         };
-        if distance < 1.42 {
-            Self::Earth
-        } else {
-            Self::Grass
+        if earth { Self::Earth } else { Self::Grass }
+    }
+}
+
+// Signed distance inside the last yards. A traveller can leave in any direction.
+fn village_depth(pos: P) -> f32 {
+    (17. - pos.x.abs())
+        .min(pos.z - region::MILL_START)
+        .min(region::MILL_END - pos.z)
+}
+
+#[derive(Clone, Copy)]
+struct Surroundings {
+    village: f32,
+    interior: f32,
+    wall: f32,
+}
+
+impl Surroundings {
+    fn at(map: &Layout, pos: P) -> Self {
+        // Walking the flanks can bring the listener within touching distance
+        // of a slab without ever crossing the threshold into the galleries.
+        let interior = (14. - pos.x.abs()).min(pos.z - 8.).min(56. - pos.z);
+        let mut wall_squared = (-interior).max(0.).powi(2);
+        for b in map.blocks.iter().filter(|b| b.center.z > 0.) {
+            let d = b.center - pos;
+            let dx = (d.x.abs() - b.half.x).max(0.);
+            let dz = (d.z.abs() - b.half.z).max(0.);
+            wall_squared = wall_squared.min(dx * dx + dz * dz);
+        }
+        Self {
+            village: village_depth(pos),
+            interior,
+            wall: wall_squared.sqrt(),
         }
     }
 }
@@ -147,7 +176,7 @@ struct Ears<'a> {
 
 impl Ears<'_> {
     fn village(&self, source: P, radius: f32) -> Stereo {
-        let level = ((8. - self.pos.z) / 12.).clamp(0., 1.);
+        let level = (village_depth(self.pos) / 6.).clamp(0., 1.);
         if level == 0. {
             return Stereo::default();
         }
@@ -157,14 +186,22 @@ impl Ears<'_> {
 
     fn at(&self, source: P, radius: f32) -> Stereo {
         let offset = source - self.pos;
-        let range = offset.len() / radius;
+        // Layout::clear samples every ten centimetres. Fade to silence before
+        // the cutoff and never trace across unloaded countryside.
+        let distance = offset.len();
+        let limit = (radius * 7.).min(48.);
+        if distance >= limit {
+            return Stereo::default();
+        }
+        let fade = ((limit - distance) / (limit * 0.25)).min(1.);
+        let range = distance / radius;
         let transmission = if self.map.clear(self.pos, source, self.gate) {
             1.
         } else {
             0.24
         };
         Stereo::pan(
-            transmission / (1. + range * range),
+            fade * transmission / (1. + range * range),
             0.82 * offset.unit().dot(self.right),
         )
     }
@@ -199,7 +236,8 @@ impl Mixer {
             gate: view.gate,
         };
         let s = &mut self.synth;
-        s.music.follow(pos.z, view, prev, first);
+        let here = Surroundings::at(map, pos);
+        s.music.follow(here, view, prev, first);
         s.water.target = ears.village(wire::WHEEL, 8.);
         // Each slab slips on the shared world clock, even if no one is
         // listening. Crossing a time boundary handles dropped packets.
@@ -207,29 +245,45 @@ impl Mixer {
         let slot = view.tick / (13 * second);
         let slip = wire::stream(map.seed, 130 + slot);
         let onset = (slot * 13 + 4) * second + slip % (4 * second);
-        if prev.tick < onset && onset <= view.tick && view.tick - onset < second {
+        if prev.tick < onset && onset <= view.tick && view.tick - onset < second && here.wall < 48.
+        {
             s.stone.strike();
             s.detune = 0.86 + (slip >> 56) as f32 * 0.001;
+            // Pick the closest of the joints under stress at this instant.
+            // Keep it fixed throughout the rumble, even if the player moves.
+            let side = if slip & 128 == 0 { -1. } else { 1. };
+            self.joint = p(side * 12., 7.9);
+            for b in map
+                .blocks
+                .iter()
+                .filter(|b| b.center.z > 0. && b.center.x.abs() > 14.)
+            {
+                let joint = b.center
+                    + p(
+                        b.half.x * side,
+                        if slip & 32 == 0 { b.half.z } else { -b.half.z },
+                    );
+                if pos.dist(joint) < pos.dist(self.joint) {
+                    self.joint = joint;
+                }
+            }
         }
         if s.stone.active() {
-            let x = if slip & 128 == 0 { -13. } else { 11. };
-            let Stereo(l, r) = ears.at(p(x, 7.9), 23.);
-            let level = ((pos.z + 32.) / 12.).clamp(0., 1.) * ((26. - pos.z) / 10.).clamp(0., 1.);
-            s.stone.pan.target = Stereo(l * level, r * level);
+            s.stone.pan.target = ears.at(self.joint, 23.);
         }
-        s.wind.target = Stereo::pan(
-            if pos.z >= 8. {
-                0.36
-            } else {
-                let field = ((pos.z - wire::VILLAGE_Z - 6.) / 12.).clamp(0., 1.);
-                0.72 + 1.4 * field * ((9. - pos.z) / 9.).clamp(0., 1.)
-            },
-            0.,
-        );
+        let shelter = (here.village / 9.).clamp(0., 1.);
+        let exposure = (here.wall / 14.).min(1.);
+        // Follow the travelling wave in wind.wgsl (render-space Z is reversed).
+        // Use replicated time so a neighbour hears the same passing gust.
+        let t = view.tick as f32 / HZ as f32;
+        let wave = pos.x * 0.78 - 3.2 * t - 0.38 * pos.z;
+        let gust = (wave + 0.9 * (-pos.z * 0.52 + t * 0.71).sin()).sin();
+        let field = 0.72 + (1.4 + 0.29 * gust) * (1. - shelter);
+        s.wind.target = Stereo::pan(0.36 + exposure * (field - 0.36), 0.);
         for (bird, tree) in s
             .birds
             .iter_mut()
-            .zip([wire::p(-4.15, -57.1), wire::p(0.27, -69.8)])
+            .zip([p(-4.15, -57.1 - COUNTRY), p(0.27, -69.8 - COUNTRY)])
         {
             bird.target = if view.clock < DUSK {
                 ears.village(tree, 8.)
@@ -241,12 +295,16 @@ impl Mixer {
             s.bell.strike();
         }
         if s.bell.active() {
-            s.bell.pan.target = ears.village(wire::p(7.4, -75.), 48.);
+            s.bell.pan.target = ears.village(p(7.4, -75. - COUNTRY), 48.);
         }
 
         // The moving door shouldn't occlude its own timber or its end stops.
-        let gate = Ears { gate: 1., ..ears }.at(p(0., GATE), 8.);
         let travel = view.gate - prev.gate;
+        let gate = if travel != 0. {
+            Ears { gate: 1., ..ears }.at(p(0., GATE), 8.)
+        } else {
+            Stereo::default()
+        };
         let stopped = view.gate == 0. || view.gate == 1.;
         if travel != 0. && !stopped {
             s.timber.target = gate;
@@ -294,15 +352,19 @@ impl Mixer {
             } else {
                 self.hoof_stride = 0.;
             }
-            s.bleat.pan.target = ears.at(view.goat.pos, 7.);
-            s.crunch.pan.target = s.bleat.pan.target;
-            s.hooves.pan.target = s.bleat.pan.target;
+            if s.bleat.active() || s.crunch.active() || s.hooves.active() {
+                s.bleat.pan.target = ears.at(view.goat.pos, 7.);
+                s.crunch.pan.target = s.bleat.pan.target;
+                s.hooves.pan.target = s.bleat.pan.target;
+            }
         }
         if view.hunter.alive && view.clock >= NIGHT {
             if prev.clock < NIGHT || (view.hunter.moving && !prev.hunter.moving) {
                 s.growl.strike();
             }
-            s.growl.pan.target = ears.at(view.hunter.pos, 8.);
+            if s.growl.active() {
+                s.growl.pan.target = ears.at(view.hunter.pos, 8.);
+            }
         }
 
         // Integrate real displacement, so pushing into a wall stays quiet and

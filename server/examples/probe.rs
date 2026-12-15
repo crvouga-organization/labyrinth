@@ -108,7 +108,7 @@ fn play(bot: &mut Client) -> Result<()> {
         .into_iter()
         .chain([bot.map.barrel - p(0., 1.25)])
         .peekable();
-    for step in 0..HZ * 50 {
+    for step in 0..HZ * 155 {
         let me = bot.view.players[bot.id];
         let seq = me.ack + 1;
         let mut input = Input {

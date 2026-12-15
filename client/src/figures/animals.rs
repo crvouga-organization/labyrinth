@@ -318,6 +318,7 @@ pub(super) fn pose(
     hunter: bool,
     time: f32,
     root: &Transform,
+    seed: u64,
 ) -> Transform {
     let moving = if hunter {
         view.hunter.moving
@@ -394,7 +395,15 @@ pub(super) fn pose(
                 0.325
             };
             let foot = X * (side * 0.14) + F * (fore * stance + travel) + Y * (pad + lift);
-            return leg(root, joint, hip, foot, -F * fore + X * side * 0.24, LEG);
+            return leg(
+                root,
+                joint,
+                hip,
+                foot,
+                -F * fore + X * side * 0.24,
+                LEG,
+                seed,
+            );
         }
         _ => {}
     }

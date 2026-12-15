@@ -17,7 +17,7 @@ fn call_interrupts_feeding_and_taking_the_apple_keeps_the_gate_closed() {
     let mut game = Expedition::new(7);
     game.join(0);
     let mut approach = Walk::route(game.map(), true);
-    for _ in 0..1600 {
+    for _ in 0..4800 {
         let input = approach.next(game.view(), 0);
         game.step([Some(input), None, None, None]);
         if game.view().feeding && game.view().gate == 1. {
@@ -88,7 +88,7 @@ fn the_first_lift_comes_from_the_grazer_on_both_input_walks() {
         };
         let mut dropped = false;
         let mut lifted = false;
-        for _ in 0..3200 {
+        for _ in 0..9600 {
             let c = walk.next(game.view(), 0);
             game.step([Some(c), None, None, None]);
             let v = game.view();

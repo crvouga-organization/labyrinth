@@ -6,7 +6,7 @@ pub(super) fn finish(b: &mut Paint, q: Vec3, r: f32, w: f32, h: f32, sage: bool)
     let timber = if sage { 0x69412f } else { 0x633830 };
     let paint = if sage { 0x285c60 } else { 0x973f2e };
     let loft = h > 3.5;
-    let downhill = q.z > -50.;
+    let downhill = q.z + wire::COUNTRY > -50.;
     let stack = q + v(-r * 0.48, h + 1., w * if downhill { -0.6 } else { 0.58 });
     if loft || !sage {
         b.block(stack, v(0.62, 2.9, 0.68), 0xac7352);
@@ -45,7 +45,7 @@ pub(super) fn finish(b: &mut Paint, q: Vec3, r: f32, w: f32, h: f32, sage: bool)
     );
     for s in [-1., 1.] {
         // The wheel, bearings and millhouse facade are built by the mill.
-        if q.z > -34. && q.x < 0. && s < 0. {
+        if q.z + wire::COUNTRY > -34. && q.x < 0. && s < 0. {
             continue;
         }
         let n = Z * s;

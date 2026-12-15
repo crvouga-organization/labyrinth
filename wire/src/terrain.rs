@@ -1,6 +1,6 @@
 //! The renderer, footing, placement and collision sample this same half-metre
 //! triangulation. North is positive z, with the village above the mill.
-use super::{Block, P, height, p};
+use super::{Block, COUNTRY, P, height, p, region};
 
 pub const SOUTH: f32 = -78.;
 pub const NORTH: f32 = 8.;
@@ -50,33 +50,48 @@ fn slope(x: f32, z: f32) -> f32 {
     grade + rise + bridge * brook
 }
 /// Samples are shared by the Rapier height field and both painted mesh grids.
-pub fn survey(x: f32, z: f32) -> f32 {
+pub(crate) fn raw(x: f32, z: f32) -> f32 {
     if z >= NORTH {
         height(z)
-    } else if z >= -38. {
+    } else if z >= region::WALL_START {
         hill(x, z)
+    } else if z + COUNTRY >= -38. {
+        0.
     } else {
-        slope(x, z)
+        slope(x, z + COUNTRY)
+    }
+}
+pub fn survey(x: f32, z: f32) -> f32 {
+    // The fine border follows the same straight edges as its larger neighbour.
+    if x.abs() == BANK || region::SITES.iter().any(|&(lo, hi)| z == lo || z == hi) {
+        return interpolate(x, z, region::STEP, raw);
+    }
+    raw(x, z)
+}
+pub(crate) fn interpolate(x: f32, z: f32, grid: f32, f: impl Fn(f32, f32) -> f32) -> f32 {
+    let a = (x / grid).floor() * grid;
+    let b = (z / grid).floor() * grid;
+    let u = (x - a) / grid;
+    let v = (z - b) / grid;
+    let h = f(a, b);
+    if u == 0. && v == 0. {
+        return h;
+    }
+    let far = f(a + grid, b + grid);
+    if u > v {
+        h * (1. - u) + (u - v) * f(a + grid, b) + v * far
+    } else {
+        h * (1. - v) + (v - u) * f(a, b + grid) + u * far
     }
 }
 pub fn ground(x: f32, z: f32) -> f32 {
     if z >= NORTH {
         return height(z);
     }
-    let a = (x / SPACING).floor() * SPACING;
-    let b = (z / SPACING).floor() * SPACING;
-    let u = (x - a) / SPACING;
-    let v = (z - b) / SPACING;
-    let h = survey(a, b);
-    if u == 0. && v == 0. {
-        return h;
-    }
-    let opposite = survey(a + SPACING, b + SPACING);
-    if u > v {
-        h * (1. - u) + (u - v) * survey(a + SPACING, b) + v * opposite
-    } else {
-        h * (1. - v) + (v - u) * survey(a, b + SPACING) + u * opposite
-    }
+    interpolate(x, z, SPACING, survey)
+}
+pub fn town_height(x: f32, z: f32) -> f32 {
+    ground(x, z - COUNTRY)
 }
 pub fn meadow_height(x: f32, z: f32) -> f32 {
     ground(x.clamp(-BANK, BANK), z.clamp(-38., NORTH))
@@ -98,13 +113,13 @@ pub fn homes() -> [Block; 10] {
         (7.4, -34.3, 1.87, 2.53, 3.4),
     ]
     .map(|(x, z, dx, dz, h)| Block {
-        center: p(x, z),
+        center: p(x, z - COUNTRY),
         half: p(dx, dz),
-        top: ground(x, z) + h,
+        top: town_height(x, z) + h,
     })
 }
-pub const WELL: P = p(2.5, -54.);
-pub const MARKET: P = p(-3.8, -54.);
+pub const WELL: P = p(2.5, -54. - COUNTRY);
+pub const MARKET: P = p(-3.8, -54. - COUNTRY);
 
 #[cfg(test)]
 mod tests {
@@ -112,11 +127,12 @@ mod tests {
     #[test]
     fn the_rise_hides_the_entrance_from_the_hollow() {
         assert!(ground(0., -13.) - ground(0., -28.) > 3.);
-        assert!(ground(-4., -69.) - ground(0., -39.5) > 5.);
-        assert!(ground(0., -39.5) > ground(2., -39.5) + 0.5);
+        assert!(town_height(-4., -69.) - town_height(0., -39.5) > 5.);
+        assert!(town_height(0., -39.5) > town_height(2., -39.5) + 0.5);
         for i in 0..172 {
             let z = SOUTH + SPACING * i as f32;
             let x = if z < -38. { lane(z) } else { path_x(z) };
+            let z = if z < -38. { z - COUNTRY } else { z };
             assert!(
                 (ground(x, z) - ground(x, z + SPACING)).abs() < 0.26,
                 "excessive grade at {z}"

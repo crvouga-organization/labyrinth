@@ -5,7 +5,7 @@ mod players;
 #[cfg(test)]
 mod tests;
 
-use super::{DUSK, FRAMES, NIGHT, RATE, Stereo, View};
+use super::{DUSK, FRAMES, NIGHT, RATE, Stereo, Surroundings, View};
 use parts::{Bar, FIELD, FOREST, HOME, INWARD, OUTWARD, Phrase, VILLAGE};
 use players::{
     Note,
@@ -21,17 +21,15 @@ enum Place {
     Forest,
 }
 
-const MILL_EDGE: f32 = -35.;
-const TREE_LINE: f32 = 8.;
 const PULSE_SECONDS: f32 = 0.25;
 
 impl Place {
-    fn follow(self, z: f32) -> Self {
+    fn follow(self, here: Surroundings) -> Self {
         // Leave warmth behind at the last house. Give the darker side
         // of each threshold half a metre of grace on the way back.
-        if z >= TREE_LINE || (self == Self::Forest && z > TREE_LINE - 0.5) {
+        if here.interior >= 0. || (self == Self::Forest && here.interior > -0.5) {
             Self::Forest
-        } else if z <= MILL_EDGE - 0.5 || (self == Self::Village && z <= MILL_EDGE) {
+        } else if here.village >= 0.5 || (self == Self::Village && here.village >= 0.) {
             Self::Village
         } else {
             Self::Field
@@ -85,9 +83,9 @@ const TREASURE: Phrase = &[
 ];
 
 impl Score {
-    pub fn follow(&mut self, z: f32, v: &View, prev: &View, first: bool) {
-        let next = self.place.follow(z);
-        self.shadow = ((z - MILL_EDGE) / (TREE_LINE - MILL_EDGE)).clamp(0., 1.);
+    pub fn follow(&mut self, here: Surroundings, v: &View, prev: &View, first: bool) {
+        let next = self.place.follow(here);
+        self.shadow = (1. - here.wall / 112.).clamp(0., 1.);
         let night = v.clock >= NIGHT;
         if next != self.place || (next == Place::Village && night != self.night) {
             self.pulse = 0;
@@ -121,15 +119,18 @@ impl Score {
             0.15
         } else if v.players.iter().any(|p| p.online && p.voice > 0) {
             0.34
-        } else if v.gate != prev.gate || v.scared || (self.dusk && !night) {
+        } else if (here.wall < 12. && (v.gate != prev.gate || v.scared)) || (self.dusk && !night) {
             0.65
         } else {
             1.
         };
-        if next == Place::Village {
-            // Let the tune fall away over the last few metres of houses.
-            self.target *= 0.26 + 0.74 * ((MILL_EDGE - z) / 3.5).clamp(0., 1.);
-        }
+        // Leave the air to the wind in open country. The low strings take
+        // over as the listener comes under the wall, even on the far side.
+        self.target *= match next {
+            Place::Village => 0.22 + 0.78 * (here.village / 6.).clamp(0., 1.),
+            Place::Field => 0.22 + 0.78 * self.shadow,
+            Place::Forest => 1.,
+        };
     }
 
     fn gesture(&mut self, cue: Phrase) {

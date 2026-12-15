@@ -235,14 +235,27 @@ pub fn layout(seed: u64, r: Rules) -> Layout {
         rect(h, 14., z0, z1, top + if top > 6. { 0.7 } else { 0. });
     }
     rect(-14., 14., 54., 56., 4.1);
-    // Only the walls around the old waterworks rise above the ridge.
-    rect(-28., -14., 8., 54., 12.);
-    rect(14., 28., 8., 54., 12.);
-    rect(-30., -28., -78., 8., 14.);
-    rect(28., 30., -78., 8., 14.);
-    rect(-28., 28., -80., -78., 14.);
-    rect(-1.44, -1.29, -40.82, -38.34, 1.);
-    rect(1.29, 1.44, -40.82, -38.34, 1.);
+    // Horizontal footprints of the visible masses in the outer wall.
+    // The flanks, alleys between slabs and the rear face remain accessible.
+    for dir in [-1., 1.] {
+        for (x, end, z, back) in [
+            (14., 103., 7.86, 17.86),
+            (14., 18., 28., 43.),
+            (18., 37., 22., 37.),
+            (37., 64., 26., 41.),
+            (64., 126., 21., 36.),
+            (14., 29., 52., 67.),
+            (29., 63., 48., 63.),
+            (63., 81., 53., 68.),
+            (81., 150., 42., 57.),
+        ] {
+            let (l, r) = if dir < 0. { (-end, -x) } else { (x, end) };
+            rect(l, r, z, back, 42.);
+        }
+    }
+    rect(-1.44, -1.29, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
+    rect(1.29, 1.44, -40.82 - COUNTRY, -38.34 - COUNTRY, 1.);
+    rect(5.55, 9.25, -76.55 - COUNTRY, -73.45 - COUNTRY, 10.9);
     blocks.extend(terrain::homes());
     blocks.push(MILL_RACE);
     blocks.push(Block {

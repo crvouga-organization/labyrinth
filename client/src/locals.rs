@@ -125,25 +125,26 @@ pub(super) fn models() -> Vec<(Paint, Local)> {
     models
 }
 
-pub(super) fn pose(f: &Local, resident: &wire::Resident, seconds: f32, tr: &mut Transform) -> bool {
-    let a = resident.body;
-    if !a.alive || resident.id as usize != f.index {
-        return false;
+/// Each client blends its own snapshots. The authority owns the path,
+/// contact phase, activity and timing, including any interruptions.
+pub(super) fn animate(
+    game: Res<Game>,
+    time: Res<Time>,
+    mut actors: bevy::prelude::Local<[motion::Performance; RESIDENTS]>,
+    mut parts: Query<(&Local, &mut Transform, &mut Visibility)>,
+) {
+    for (i, actor) in actors.iter_mut().enumerate() {
+        actor.update(i, &game.residents[i], time.delta_secs());
     }
-    let scale = match f.trade {
-        Gardener => 0.946,
-        Courier => 1.012,
-        Potter => 0.919,
-        Miller => 1.082,
-    };
-    let root = Transform::from_translation(at(a.pos, a.y))
-        .with_rotation(Quat::from_rotation_y(-a.yaw))
-        .with_scale(Vec3::splat(scale));
-    let Some(part) = motion::pose(f, resident, seconds, &root) else {
-        return false;
-    };
-    *tr = root * part;
-    true
+    for (part, mut transform, mut visibility) in &mut parts {
+        let actor = &actors[part.index];
+        if let Some(pose) = motion::pose(part, actor, time.elapsed_secs()) {
+            *transform = actor.root * pose;
+            *visibility = Visibility::Inherited;
+        } else {
+            *visibility = Visibility::Hidden;
+        }
+    }
 }
 
 // A continuous elliptical shell with a flat facet front and centre. The colour

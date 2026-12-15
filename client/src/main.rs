@@ -17,6 +17,8 @@ mod sky;
 mod sound;
 mod thicket;
 mod undercroft;
+mod wild;
+mod woodland;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     input::mouse::AccumulatedMouseMotion,
@@ -47,6 +49,7 @@ struct Game {
     mode: String,
     start: Instant,
     frames: Vec<f32>,
+    duration: f32,
     last: u64,
     eye: Vec3,
 }
@@ -114,10 +117,15 @@ fn main() -> wire::Result<()> {
             }
         });
     }
+    let ramble = mode.contains("ramble");
     let fruit = mode.contains("fruit");
     std::thread::spawn(move || {
         let mut stage = sound::Sound::start();
-        let mut bot = scenario::Walk::tour(&peer.map, fruit);
+        let mut bot = if ramble {
+            scenario::Walk::excursion(&peer.map, fruit)
+        } else {
+            scenario::Walk::tour(&peer.map, fruit)
+        };
         let mut waiting = 0;
         let mut c = Input {
             yaw: previous.body.yaw,
@@ -137,6 +145,13 @@ fn main() -> wire::Result<()> {
             if let Err(e) = peer.exchange(c) {
                 eprintln!("connection ended: {e}");
                 break;
+            }
+            if auto && waiting % 30 == 0 {
+                let pl = peer.view.players[id].body;
+                println!(
+                    "walk tick={} x={:.2} z={:.2} y={:.2} yaw={:.2} gate={:.2} won={}",
+                    peer.view.tick, pl.pos.x, pl.pos.z, pl.y, pl.yaw, peer.view.gate, peer.view.won
+                );
             }
             stage.update(&peer.map, &peer.view, id, c.yaw, &peer.residents);
             c.action = Action::None;
@@ -167,6 +182,10 @@ fn main() -> wire::Result<()> {
             mode,
             start: Instant::now(),
             frames: vec![],
+            duration: env::var("LAB_SECONDS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(if ramble { 306. } else { 272. }),
             last: 0,
             eye: Vec3::ZERO,
         })
@@ -206,7 +225,8 @@ fn main() -> wire::Result<()> {
                 control,
                 animate,
                 pose_figures,
-                pose_locals,
+                locals::animate,
+                wild::update,
                 mill::animate,
                 exhibit::wind,
                 light::update,
@@ -260,9 +280,9 @@ fn setup(mut c: Commands, mut cursor: Single<&mut CursorOptions>, g: Res<Game>) 
     ));
     for (x, y, z) in [
         (-2.1, 2.46, VILLAGE_Z + 4.2),
-        (2.5, 3.8, -54.),
-        (-2.16, 3.6, -54.),
-        (-3.6, 7.4, -68.7),
+        (2.5, 3.8, -54. - COUNTRY),
+        (-2.16, 3.6, -54. - COUNTRY),
+        (-3.6, 7.4, -68.7 - COUNTRY),
         (1.2, 2.3, 14.5),
         (2.9, 1.7, VILLAGE_Z + 2.),
         (-2.2, 1.55, VILLAGE_Z + 0.5),
@@ -336,6 +356,7 @@ fn build(
             ..default()
         },
     });
+    commands.insert_resource(wild::Cover(surface.clone()));
     let mut draw = |mesh: Paint, kind: Option<Thing>| {
         let mut entity = commands.spawn((
             District,
@@ -395,32 +416,20 @@ fn build(
         ));
     }
 }
-fn pose_locals(
-    g: Res<Game>,
-    time: Res<Time>,
-    mut parts: Query<(&locals::Local, &mut Transform, &mut Visibility)>,
-) {
-    for (part, mut transform, mut visibility) in &mut parts {
-        let visible = locals::pose(
-            part,
-            &g.residents[part.index],
-            time.elapsed_secs(),
-            &mut transform,
-        );
-        *visibility = if visible {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-    }
-}
 fn pose_figures(
     g: Res<Game>,
     time: Res<Time>,
     mut parts: Query<(&figures::Figure, &mut Transform, &mut Visibility)>,
 ) {
     for (part, mut transform, mut visibility) in &mut parts {
-        let visible = figures::pose(part, &g.view, g.id, time.elapsed_secs(), &mut transform);
+        let visible = figures::pose(
+            part,
+            &g.view,
+            g.id,
+            time.elapsed_secs(),
+            &mut transform,
+            g.map.seed,
+        );
         *visibility = if visible {
             Visibility::Inherited
         } else {
@@ -444,6 +453,9 @@ fn control(
         exit.write(AppExit::Success);
     }
     loop {
+        if g.mode == "photo-witness" && g.view.tick >= 81 {
+            break;
+        }
         let packet = g.rx.lock().unwrap().try_recv();
         match packet {
             Ok(u) => {
@@ -543,7 +555,8 @@ fn animate(
         facing
     };
     if g.mode == "photo-overview" {
-        **cam = Transform::from_xyz(-17., 25., 63.).looking_at(v(0., 1.8, 53.), Y);
+        **cam =
+            Transform::from_xyz(-17., 25., 63. + COUNTRY).looking_at(v(0., 1.8, 53. + COUNTRY), Y);
     }
     let t = time.elapsed_secs();
     let m = &g.map;
@@ -589,7 +602,7 @@ fn animate(
             Thing::Fruit => {
                 on = a.apple.is_some();
                 let q = a.apple.unwrap_or_default();
-                at(q, ground(q.x, q.z) + 0.12)
+                at(q, region::height(m.seed, q.x, q.z) + 0.12)
             }
             Thing::Hand => {
                 on = pl.slots[g.slot as usize] && pl.life == Life::Awake && a.holder.is_none();
@@ -722,7 +735,7 @@ fn report(
         g.last = tick;
     }
     if (g.mode.contains("photo") && ((elapsed > 4. && g.frames.len() > 44) || elapsed > 20.))
-        || (g.mode.contains("walk") && elapsed > 108.)
+        || (g.mode.contains("walk") && elapsed > g.duration)
         || keys.just_pressed(KeyCode::Escape)
     {
         g.frames.sort_by(f32::total_cmp);

@@ -102,6 +102,7 @@ pub(super) fn pose(
     local: usize,
     seconds: f32,
     tr: &mut Transform,
+    seed: u64,
 ) -> bool {
     let (actor, scale) = match f.role {
         Role::Goat => (view.goat, 1.),
@@ -122,12 +123,19 @@ pub(super) fn pose(
         .with_scale(Vec3::splat(scale));
     let part = match f.role {
         Role::Traveler(i) => {
-            let Some(part) = travelers::pose(f.part, view, i, seconds, &root) else {
+            let Some(part) = travelers::pose(f.part, view, i, seconds, &root, seed) else {
                 return false;
             };
             part
         }
-        _ => animals::pose(f.part, view, matches!(f.role, Role::Hunter), seconds, &root),
+        _ => animals::pose(
+            f.part,
+            view,
+            matches!(f.role, Role::Hunter),
+            seconds,
+            &root,
+            seed,
+        ),
     };
     *tr = root * part;
     true
@@ -199,21 +207,26 @@ fn leg(
     foot: Vec3,
     bend: Vec3,
     length: f32,
+    seed: u64,
 ) -> Transform {
-    let ankle = plant(root, foot);
+    let ankle = plant_on(root, foot, |x, z| wire::region::height(seed, x, z));
     if matches!(joint, Joint::End) {
         return ankle;
     }
     limb(joint, hip, ankle.translation, bend, length)
 }
 
+// Residents stay in the authored village. Roaming actors need the world seed.
+pub(super) fn plant(root: &Transform, foot: Vec3) -> Transform {
+    plant_on(root, foot, wire::ground)
+}
+
 // Feet are authored in local space, with Y equal to sole depth plus swing.
 // Average the gradient across a shoe so its pitch and roll change continuously
 // as the heel crosses a triangle edge. Only world Z flips at the wire boundary.
-pub(super) fn plant(root: &Transform, foot: Vec3) -> Transform {
+fn plant_on(root: &Transform, foot: Vec3, h: impl Fn(f32, f32) -> f32) -> Transform {
     let world = root.transform_point(foot);
     let (x, z) = (world.x, -world.z);
-    let h = wire::ground;
     let r = 0.13;
     let up = v(h(x - r, z) - h(x + r, z), 2. * r, h(x, z + r) - h(x, z - r)).normalize();
     // Take up the small clearance of a capsule resting on a slope. Preserve
@@ -260,8 +273,8 @@ mod tests {
     #[test]
     fn turning_feet_follow_both_axes_of_the_hill_and_keep_swing_clearance() {
         for (x, z, yaw, scale) in [
-            (-2., -62.5, 0.62, 0.919),
-            (0., -39.5, 0., 1.),
+            (-2., -62.5 - wire::COUNTRY, 0.62, 0.919),
+            (0., -39.5 - wire::COUNTRY, 0., 1.),
             (0.4, -20., -1.48, 1.24),
             (0., -13., 0.35, 1.),
             (0., 15., 1.57, 1.),
@@ -279,6 +292,25 @@ mod tests {
                 for tangent in [X, Z] {
                     let tip = pose.transform_point(tangent * 0.085 - Y * foot.y);
                     assert!((tip.y - wire::ground(tip.x, -tip.z)).abs() < 0.015);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn roaming_soles_follow_the_seeded_surface_and_keep_body_clearance() {
+        for seed in [7, 42, 93] {
+            let h = |x, z| wire::region::height(seed, x, z);
+            for (x, z) in [(45.9, -218.35), (-67.4, -173.3), (82.25, 135.8)] {
+                for gap in [0., 0.73] {
+                    let root = Transform::from_xyz(x, h(x, z) + gap, -z)
+                        .with_rotation(Quat::from_rotation_y(0.62));
+                    let foot = v(0.13, 0.083, -0.36);
+                    let pose = root * leg(&root, Joint::End, Y, foot, F, 0.44, seed);
+                    let p = pose.translation;
+                    let normal = pose.rotation * Y;
+                    let depth = (p.y - h(p.x, -p.z) - gap) * normal.y;
+                    assert!((depth - foot.y).abs() < 1e-5, "seed {seed} at {p}");
                 }
             }
         }

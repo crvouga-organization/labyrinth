@@ -3,10 +3,19 @@
 use super::paint::*;
 use bevy::prelude::Vec3;
 use std::f32::consts::{PI, TAU};
-use wire::terrain::{BANK, MARKET as STALL, SOUTH, SPACING, WELL, homes};
-use wire::{Layout, P, ground, lane, p, stream};
+use wire::terrain::{BANK, SOUTH, SPACING, town_height as ground};
+use wire::{COUNTRY, Layout, P, lane, p, stream};
 
-const MEADOW_EDGE: f32 = wire::VILLAGE_Z + 8.;
+// Sculpt in town coordinates. Move the complete mesh once, with its collision site.
+const WELL: P = p(wire::terrain::WELL.x, wire::terrain::WELL.z + COUNTRY);
+const STALL: P = p(wire::terrain::MARKET.x, wire::terrain::MARKET.z + COUNTRY);
+fn homes() -> [wire::Block; 10] {
+    wire::terrain::homes().map(|mut house| {
+        house.center.z += COUNTRY;
+        house
+    })
+}
+const MEADOW_EDGE: f32 = wire::region::MILL_END + COUNTRY;
 const MASONRY: &[u32] = &[0x948678, 0x9d8f7a, 0xb09979, 0xc0ae91, 0x807a70];
 const TIMBER: u32 = 0x673c2a;
 
@@ -21,6 +30,7 @@ pub(super) fn build(m: &Layout) -> Paint {
     market(&mut b, &mut dice(414));
     crossing(&mut b, &mut dice(415));
     yards(&mut b, &mut dice(416), m, &paths);
+    b.translate(-Z * COUNTRY);
     b
 }
 
@@ -602,7 +612,7 @@ fn crossing(b: &mut Paint, d: &mut Dice) {
                 Y - Z,
             );
         }
-        b.wind_from(first);
+        b.wind_from_site(first, -COUNTRY);
     }
     for j in 0..15 {
         let z = -41. + j as f32 * 0.2;
@@ -810,7 +820,7 @@ fn border(b: &mut Paint, d: &mut Dice, center: P, span: f32) {
             );
         }
     }
-    b.wind_from(first);
+    b.wind_from_site(first, -COUNTRY);
 }
 
 fn yards(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
@@ -834,7 +844,10 @@ fn yards(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
         let z = d.between(-76., -41.72);
         let x = lane(z) + d.between(-10., 10.);
         let a = p(x, z);
-        if m.blocks.iter().any(|blk| blk.contains(a, 0.08)) {
+        if m.blocks
+            .iter()
+            .any(|blk| blk.contains(p(a.x, a.z - COUNTRY), 0.08))
+        {
             continue;
         }
         let pos = at(a);
@@ -865,7 +878,7 @@ fn yards(b: &mut Paint, d: &mut Dice, m: &Layout, paths: &[(P, P)]) {
             }
         }
     }
-    b.wind_from(first);
+    b.wind_from_site(first, -COUNTRY);
 }
 
 #[test]
@@ -896,7 +909,7 @@ fn settlement_triangle_budget() {
     for seed in [7, 42, 93] {
         let mesh = build(&Layout {
             seed,
-            blocks: homes().to_vec(),
+            blocks: wire::terrain::homes().to_vec(),
             ..Default::default()
         })
         .mesh();

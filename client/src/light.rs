@@ -98,8 +98,9 @@ pub fn update(
     ambient.brightness = l.sky_fill * (1. - 0.45 * amber - 0.78 * dark);
     sky.0 = blend([126, 201, 230], [253, 168, 123], [32, 45, 80]);
     fog.color = blend([172, 204, 219], [229, 167, 149], [50, 62, 99]);
-    let shadow = smooth((-g.eye.z + 6.) / 19.);
-    let interior = smooth((-g.eye.z - 5.) / 11.);
+    let within = smooth((156. - g.eye.x.abs()) / 40.) * smooth((80. + g.eye.z) / 22.);
+    let shadow = within * smooth((-g.eye.z + 6.) / 19.);
+    let interior = within * smooth((-g.eye.z - 5.) / 11.);
     let mix_color =
         |a: Color, b: Color, amount: f32| Color::from(a.to_srgba().mix(&b.to_srgba(), amount));
     fog.color = mix_color(

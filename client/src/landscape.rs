@@ -18,8 +18,8 @@ pub fn terrain(m: &Layout) -> Paint {
         }
         dist
     };
-    for j in 16..110 {
-        for i in -22..22 {
+    for j in 16..112 {
+        for i in -28..28 {
             let corner = |i: i32, j: i32| {
                 let x = i as f32 * 0.5;
                 let z = j as f32 * 0.5;
@@ -114,6 +114,17 @@ pub fn terrain(m: &Layout) -> Paint {
     .into_iter()
     .enumerate()
     {
+        if z < 0. {
+            let z = z - wire::COUNTRY;
+            super::woodland::tree(
+                &mut b,
+                stream(m.seed, 900 + i as u64),
+                v(x, wire::ground(x, z), z),
+                s * 5.9,
+                2,
+            );
+            continue;
+        }
         tree(
             &mut b,
             &mut Dice(stream(m.seed, 900 + i as u64)),

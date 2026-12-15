@@ -55,6 +55,9 @@ def display(stem):
 def record(seed, light):
     if light not in {"day", "night", "dusk"}:
         raise SystemExit("Use day, dusk or night")
+    seconds = int(os.getenv("LAB_SECONDS", "306" if light=="day" else "272"))
+    if seconds < 6:
+        raise SystemExit("Set LAB_SECONDS to at least six seconds")
     stem = OUT / f"walk-{seed}-{light}"
     for suffix in [".mp4", ".log", ".json"]:
         keep_previous(stem.with_suffix(suffix))
@@ -70,12 +73,12 @@ def record(seed, light):
         env["LAB_AUDIO_CLOCK"] = "1"
         capture = spawn(["ffmpeg", "-nostdin", "-loglevel", "info", "-nostats", "-f", "x11grab",
                          "-framerate", "30", "-video_size", "1280x720", "-draw_mouse", "0",
-                         "-i", env["DISPLAY"], "-t", "107", "-c:v", "libx264", "-threads", "3",
+                         "-i", env["DISPLAY"], "-t", str(seconds - 1), "-c:v", "libx264", "-threads", "3",
                          "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
                          str(work / "walk.mkv")])
-        mode = "walk-fruit-friend-film" if light == "day" else "walk-friend-film"
+        mode = "walk-fruit-friend-ramble-film" if light == "day" else "walk-friend-film"
         client = spawn(["target/debug/client", addr, mode], stdout=log)
-        if client.wait(timeout=135) or capture.wait(timeout=20):
+        if client.wait(timeout=seconds+27) or capture.wait(timeout=20):
             raise RuntimeError(f"Capture failed, see {log.name}")
         log.flush()
         frames = Path(log.name).read_text()

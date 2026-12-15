@@ -50,10 +50,18 @@ impl Paint {
     pub fn len(&self) -> usize {
         self.points.len()
     }
+    pub fn breeze_from(&mut self, start: usize, amount: f32) {
+        for c in &mut self.colors[start..] {
+            c[3] = 1. - amount.clamp(0., 1.);
+        }
+    }
     pub fn wind_from(&mut self, start: usize) {
+        self.wind_from_site(start, 0.);
+    }
+    pub fn wind_from_site(&mut self, start: usize, dz: f32) {
         for (point, color) in self.points[start..].iter().zip(&mut self.colors[start..]) {
             let [x, y, z] = *point;
-            let flex = ((y - wire::ground(x, -z)) / 0.79).clamp(0., 1.);
+            let flex = ((y - wire::ground(x, -z + dz)) / 0.79).clamp(0., 1.);
             color[3] = 1. - flex * flex;
         }
     }

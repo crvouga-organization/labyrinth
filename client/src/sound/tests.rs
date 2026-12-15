@@ -109,6 +109,34 @@ fn village_sounds_fall_away_at_the_cut_and_slips_cannot_reach_home() {
 }
 
 #[test]
+fn bell_and_birds_come_from_the_houses_and_stop_outside_the_yards() {
+    let mut mix = Mixer::default();
+    let mut v = View::default();
+    let map = Layout::default();
+    v.players[0].body.pos = wire::START;
+    mix.update(&map, &v, 0, 0.);
+    assert!(mix.synth.birds[1].target.1 > 0.8);
+    let sheltered = mix.synth.wind.target.0;
+    v.clock = DUSK;
+    mix.update(&map, &v, 0, 0.);
+    assert!(mix.synth.bell.pan.target.1 > 1.);
+    for pos in [
+        p(25., wire::START.z),
+        wire::country::OAK,
+        p(0., -54.),
+        p(-4., -700.),
+    ] {
+        v.players[0].body.pos = pos;
+        v.clock = 0;
+        mix.update(&map, &v, 0, 0.);
+        assert!(mix.synth.wind.target.0 > 2. * sheltered);
+        assert_eq!(mix.synth.bell.pan.target.1, 0.);
+        assert_eq!(mix.synth.birds[1].target.1, 0.);
+        assert_eq!(mix.synth.water.target.0, 0.);
+    }
+}
+
+#[test]
 fn bell_requires_a_crossing_in_the_same_expedition() {
     let mut mixer = Mixer::default();
     let mut v = View {
@@ -211,10 +239,22 @@ fn shoe_material_tracks_path_verge_stone_and_scale() {
     assert!(Surface::at(&map, p(2.65, 31.)) == Surface::Grass);
     assert!(Surface::at(&map, p(4., 18.)) == Surface::Stone);
     assert!(Surface::at(&map, map.plate) == Surface::Planks);
-    assert!(Surface::at(&map, p(0., -39.5)) == Surface::Planks);
-    assert!(Surface::at(&map, p(0., -54.)) == Surface::Stone);
+    assert!(Surface::at(&map, p(0., -39.5 - COUNTRY)) == Surface::Planks);
+    assert!(Surface::at(&map, p(0., -54. - COUNTRY)) == Surface::Stone);
     assert!(Surface::at(&map, p(wire::path_x(-22.), -22.)) == Surface::Earth);
     assert!(Surface::at(&map, p(6., -22.)) == Surface::Grass);
+    for z in [-284., -218., -133., -54.] {
+        let x = wire::country::trail(z);
+        assert!(Surface::at(&map, p(x, z)) == Surface::Earth);
+        assert!(Surface::at(&map, p(x + 3., z)) == Surface::Grass);
+    }
+    for pos in [p(0., -39.5), p(0., -54.)] {
+        assert!(Surface::at(&map, pos) != Surface::Planks);
+        assert!(Surface::at(&map, pos) != Surface::Stone);
+    }
+    for pos in [p(84., 14.), p(0., 87.), p(-4., -500.)] {
+        assert!(Surface::at(&map, pos) == Surface::Grass);
+    }
 }
 
 #[test]

@@ -131,9 +131,10 @@ impl Expedition {
     pub fn restore(bytes: &[u8]) -> Result<Self> {
         let mut reader = std::io::Cursor::new(bytes);
         let mut game: Self = bincode::deserialize_from(&mut reader)?;
+        game.bodies.resume(game.map.seed);
         match game.version {
             1 => (),
-            2 | VERSION => game.village = bincode::deserialize_from(&mut reader)?,
+            2 | 3 | VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
         }
         if reader.position() != bytes.len() as u64 {
@@ -141,15 +142,16 @@ impl Expedition {
         }
         if game.version < VERSION {
             game.version = VERSION;
-            if game.map.refuge.z > -1. {
+            if game.map.refuge.z > -100. {
                 game.move_village();
             }
         }
         Ok(game)
     }
-    // Version 3 opens a meadow where the old village met the entrance. Rebuild
+    // Version 4 opens the country where the old village met the entrance. Rebuild
     // static geometry once. Retain ownership, deaths, gate, clock and rewards.
     fn move_village(&mut self) {
+        let old_village = self.map.refuge.z > -1.;
         self.map = layout(self.map.seed, self.rules);
         self.village = domain::village::Village::default();
         self.bodies = World::new(
@@ -158,8 +160,10 @@ impl Expedition {
             self.rules.scale.weight_kg,
         );
         let shift = |q: &mut P| {
-            if q.z < 8. {
+            if old_village && q.z < 8. {
                 q.z += VILLAGE_Z;
+            } else if q.z < -28. {
+                q.z -= COUNTRY;
             }
         };
         for (i, pl) in self.view.players.iter_mut().enumerate() {

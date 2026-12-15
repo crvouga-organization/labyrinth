@@ -3,14 +3,13 @@
 use super::paint::*;
 use bevy::prelude::Vec3;
 use std::f32::consts::TAU;
-use wire::terrain::{BANK, NORTH, SOUTH as VILLAGE_BACK, SPACING};
+use wire::terrain::{BANK, NORTH, SPACING};
 use wire::{Layout, MILL_RACE, meadow_height, p, path_x, stream};
 
-const SOUTH: f32 = wire::VILLAGE_Z + 8.;
+const SOUTH: f32 = wire::region::WALL_START;
 
 pub(super) fn build(m: &Layout) -> Paint {
     let mut b = Paint::default();
-    chalk_downs(&mut b);
     turf(&mut b);
     scuffs(&mut b, m.seed);
     scree(&mut b, m.seed);
@@ -292,120 +291,9 @@ fn flowers(b: &mut Paint, m: &Layout) {
     }
 }
 
-fn hill(x: f32, z: f32) -> f32 {
-    // Carry the village slope out to the horizon. Its back and sides have
-    // different elevations, including the stream cut under the bridge.
-    let distance = (x.abs() - BANK).max(VILLAGE_BACK - z).max(0.);
-    let edge = wire::ground(x.clamp(-BANK, BANK), z.clamp(VILLAGE_BACK, NORTH));
-    let rise = 1. - (-0.048 * distance).exp();
-    let wave = (x * 0.077 + z * 0.13).cos() * 3.1 + (z * 0.28 - x * 0.13).sin() * 1.42;
-    edge * (1. - rise) + rise * (6.6 + wave) + 0.075 * distance
-}
-
 fn hillside_tint(x: f32, z: f32, y: f32) -> u32 {
     let c = dye(0x3d6842, 0x90a045, comb(x * 0.27, z * 0.17));
     dye(c, 0x587c7b, (y - 3.) * 0.10)
-}
-
-fn chalk_downs(b: &mut Paint) {
-    let mut d = Dice(stream(48, 1233));
-    let half = (BANK / SPACING) as i32;
-    let mut xs: Vec<_> = (-half..=half).map(|i| i as f32 * SPACING).collect();
-    for x in [
-        30., 32., 34., 36., 39., 42., 46., 51., 57., 64., 72., 83., 96., 112.,
-    ] {
-        xs.push(x);
-        xs.insert(0, -x);
-    }
-    let corner = |x: f32, z: f32| {
-        let y = hill(x, z);
-        (v(x, y, z), hillside_tint(x, z, y))
-    };
-    let mut zs = vec![-102.];
-    while let Some(&z) = zs.last() {
-        if z >= 24. {
-            break;
-        }
-        let step = if (VILLAGE_BACK..SOUTH).contains(&z) {
-            SPACING
-        } else {
-            2.
-        };
-        zs.push(z + step);
-    }
-    for pair in xs.windows(2) {
-        let (left, right) = (pair[0], pair[1]);
-        for span in zs.windows(2) {
-            let (z, next) = (span[0], span[1]);
-            if (VILLAGE_BACK..NORTH).contains(&z) && left >= -BANK && right <= BANK {
-                continue;
-            }
-            if z >= NORTH && left >= -14. && right <= 14. {
-                continue;
-            }
-            let (a, c) = corner(left, z);
-            let (e, f) = corner(right, z);
-            let (g, h) = corner(right, next);
-            let (k, l) = corner(left, next);
-            b.face(&[a, e, g, k], &[c, f, h, l], Y);
-        }
-    }
-    for side in [-1., 1.] {
-        for (x, z, count) in [
-            (34., -8., 5),
-            (39., -32., 9),
-            (51., -50., 7),
-            (54., 5., 7),
-            (72., -21., 8),
-            (38., -68., 6),
-        ] {
-            for _ in 0..count {
-                let x = (x + d.between(-4., 6.)) * side;
-                let z = z + d.between(-4., 4.) + side * 2.;
-                let h = d.between(2.5, 7.7);
-                pine(b, &mut d, v(x, hill(x, z), z), h);
-            }
-        }
-    }
-}
-
-// Windswept stone pines. The windward branch is short, the sheltered
-// branches reach out into broad, broken fans of needles.
-fn pine(b: &mut Paint, d: &mut Dice, q: Vec3, h: f32) {
-    let bark = 0x473934;
-    let c = d.pick(&[0x315f4e, 0x3b6442, 0x507431, 0x466631]);
-    let bend = q + h * v(d.between(0.05, 0.22), 0.58, d.between(-0.11, 0.11));
-    b.spar(q - Y, bend, h * 0.042, h * 0.022, bark, 4);
-    let twist = d.r() * TAU;
-    for j in 0..3 {
-        let angle = twist + j as f32 * TAU / 3.;
-        let spread = v(angle.cos(), 0., angle.sin());
-        let tip =
-            bend + h * (X * 0.12 + spread * d.between(0.13, 0.23) + Y * (0.016 + j as f32 * 0.105));
-        b.spar(
-            q.lerp(bend, 0.69 + 0.15 * j as f32),
-            tip,
-            h * 0.022,
-            h * 0.009,
-            bark,
-            3,
-        );
-        let size = h * d.between(0.18, 0.32);
-        let high = tip + size * v(-0.14, d.between(0.48, 0.99), 0.);
-        let low = tip - Y * size * 0.30;
-        let tint_top = dye(c, 0xb1c751, d.between(0.24, 0.54));
-        let rim: [Vec3; 9] = std::array::from_fn(|k| {
-            let a = angle + k as f32 * TAU / 9.;
-            let w = d.between(0.71, 1.2);
-            tip + size * v(a.cos() * w * 1.16, d.between(-0.11, 0.28), a.sin() * w)
-        });
-        for k in 0..rim.len() {
-            let a = rim[k];
-            let e = rim[(k + 1) % rim.len()];
-            b.face(&[a, e, high], &[c, c, tint_top], Y);
-            b.face(&[a, e, low], &[c, c, tint(c, 0.51)], -Y);
-        }
-    }
 }
 
 // Fieldstone and scuffed dirt mark the hollow. Re-sample the footprint,

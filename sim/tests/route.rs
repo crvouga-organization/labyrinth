@@ -12,7 +12,7 @@ fn solo_checkpoint() {
         world.join(0);
         let mut walk = Walk::route(world.map(), false);
         let mut other = None;
-        for t in 0..2800 {
+        for t in 0..9000 {
             let input = walk.next(world.view(), 0);
             if t == 320 {
                 other = Some(Expedition::restore(&world.checkpoint()).unwrap())

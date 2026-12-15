@@ -1,4 +1,5 @@
 //! All lengths in metres, masses in kg. The last three stable body slots are props/inhabitants.
+mod land;
 use rapier3d::{
     parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags},
     prelude::*,
@@ -11,6 +12,8 @@ pub const GRAZER: usize = 5;
 pub const STALKER: usize = 6;
 #[derive(Serialize, Deserialize)]
 pub struct World {
+    #[serde(skip)]
+    land: land::Land,
     #[serde(skip)]
     pipe: PhysicsPipeline,
     islands: IslandManager,
@@ -47,7 +50,7 @@ impl World {
                 r.half.z,
             );
         }
-        block(0., -1., 9., 16., 1., 1.);
+        block(0., -1., 9., 14., 1., 1.);
         let (x, z, h) = (m.plate.x, m.plate.z, m.half_plate);
         let floor = height(z);
         let mut slab = |a: f32, b: f32, c: f32, d: f32, dy: f32| {
@@ -60,39 +63,15 @@ impl World {
                 (d - c) * 0.5,
             )
         };
-        slab(-16., 16., 24., z - h, 0.);
-        slab(-16., 16., z + h, 60., 0.);
-        slab(-16., x - h, z - h, z + h, 0.);
-        slab(x + h, 16., z - h, z + h, 0.);
+        slab(-14., 14., 24., z - h, 0.);
+        slab(-14., 14., z + h, 56., 0.);
+        slab(-14., x - h, z - h, z + h, 0.);
+        slab(x + h, 14., z - h, z + h, 0.);
         let plate = slab(x - h, x + h, z - h, z + h, 0.012);
-        let width = terrain::BANK * 2.;
-        let length = terrain::NORTH - terrain::SOUTH;
-        let heights = nalgebra::DMatrix::from_fn(
-            (length / terrain::SPACING) as usize + 1,
-            (width / terrain::SPACING) as usize + 1,
-            |row, col| {
-                terrain::survey(
-                    col as f32 * terrain::SPACING - terrain::BANK,
-                    row as f32 * terrain::SPACING + terrain::SOUTH,
-                )
-            },
-        );
-        let mut hills = HeightField::with_flags(
-            heights,
-            vector![width, 1., length],
-            HeightFieldFlags::FIX_INTERNAL_EDGES,
-        );
-        hills
-            .cells_statuses_mut()
-            .fill(HeightFieldCellStatus::ZIGZAG_SUBDIVISION);
-        shapes.insert(
-            ColliderBuilder::new(SharedShape::new(hills))
-                .translation(vector![0., 0., terrain::SOUTH + length * 0.5])
-                .build(),
-        );
+        land::fine(&mut shapes);
         let angle = -0.2_f32.atan();
         shapes.insert(
-            ColliderBuilder::cuboid(16., 0.5, 7. * 1.04_f32.sqrt() + 0.02)
+            ColliderBuilder::cuboid(14., 0.5, 7. * 1.04_f32.sqrt() + 0.02)
                 .rotation(vector![angle, 0., 0.])
                 .translation(vector![
                     0.,
@@ -141,7 +120,8 @@ impl World {
             );
             body
         });
-        Self {
+        let mut world = Self {
+            land: land::Land::default(),
             pipe: PhysicsPipeline::new(),
             islands: IslandManager::new(),
             broad: DefaultBroadPhase::new(),
@@ -154,7 +134,9 @@ impl World {
             plate,
             gate,
             ids,
-        }
+        };
+        world.land.seed = m.seed;
+        world
     }
     pub fn place(&mut self, id: usize, q: P, enabled: bool) {
         let body = &mut self.bodies[self.ids[id]];
@@ -162,7 +144,9 @@ impl World {
         body.set_translation(
             vector![
                 q.x,
-                ground(q.x, q.z) + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id] + 0.02,
+                wire::region::height(self.land.seed, q.x, q.z)
+                    + [0.88, 0.88, 0.88, 0.88, 0.51, 0.45, 0.68][id]
+                    + 0.02,
                 q.z
             ],
             true,
@@ -190,6 +174,7 @@ impl World {
             height(GATE) + 1.8 + 3.5 * opening,
             GATE
         ]);
+        self.follow_ground();
         let params = IntegrationParameters {
             dt: 1. / HZ as f32,
             ..default_params()

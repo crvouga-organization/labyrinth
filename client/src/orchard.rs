@@ -1,115 +1,45 @@
 //! Landmarks and atmospheric layers on the village to mill walk.
 use super::*;
 use std::f32::consts::{PI, TAU};
-pub fn backdrop(m: &Layout) -> Paint {
+pub fn backdrop(_m: &Layout) -> Paint {
     let mut b = Paint::default();
-    let mut d = Dice(stream(m.seed, 773));
-    // Three receding ridgelines, low shoulders kept clear of the line to the mill.
-    for (i, r, shade, sun) in [
-        (0., 134., 0x5e799d, 0xb7bac3),
-        (1., 113., 0x365675, 0x78949a),
-        (2., 92., 0x305559, 0x698354),
-    ] {
-        let peak = |j: i32| {
-            let a = j as f32 * TAU / 224.;
-            let u = v(a.cos(), 0., a.sin());
-            let detail = (a * 33. + i * 9.).sin() * 0.75 + (a * 67.).sin() * 0.24;
-            let h = (14. - 4.3 * i)
-                + (a * 7. + i * 3.).sin() * 2.1
-                + (a * 12. - i * 2.).cos() * 1.1
-                + detail;
-            v(0., h, -8.) + u * r
-        };
-        for j in 0..224 {
-            let a = peak(j);
-            let e = peak(j + 1);
-            let f = v(a.x * 0.87, -12., -8. + (a.z + 8.) * 0.87);
-            let g = v(e.x * 0.87, -12., -8. + (e.z + 8.) * 0.87);
-            let c = if a.y > e.y { shade } else { sun };
-            b.face(&[a, e, g, f], &[c, c, shade, shade], -a);
-            if i > 1. && j % 2 == 0 {
-                for _ in 0..4 {
-                    let q = a.lerp(e, d.r());
-                    let h = d.between(0.8, 3.4);
-                    b.spar(
-                        q - Y * 0.3,
-                        q + Y * h,
-                        0.55,
-                        0.025,
-                        d.pick(&[0x496452, 0x436357, 0x3e5251]),
-                        5,
-                    );
-                }
-            }
-        }
+    let q = v(7.4, 5.4, -75. - COUNTRY);
+    let h = 5.5;
+    b.block(q + Y * h * 0.5, v(3.7, h, 3.1), 0xe9bb80);
+    for x in [-1., 1.] {
+        let e = q + Y * h + X * x * 2.2;
+        b.slab(
+            e - X * x * 1.1 + Y * 0.64,
+            X * 2.2 - Y * x * 1.52,
+            Z * 4.,
+            Y * 0.2,
+            JADE,
+        );
+        b.block(
+            q + Y * h * 0.5 + X * x * 1.65 + Z * 1.57,
+            v(0.17, h, 0.15),
+            WOOD,
+        );
     }
-    // An orchard fringe makes the village feel set into the hillside.
-    for i in -16..=16 {
-        let x = i as f32 * 0.91;
-        let z = d.between(-78., -74.);
-        let q = v(x, ground(x, z) - 0.3, z);
-        let h = d.between(2., 5.);
-        b.spar(q, q + Y * h, 0.16, 0.09, DARK, 6);
-        for _ in 0..5 {
-            let f = q + Y * h + v(d.between(-1., 1.), d.r(), d.between(-1., 1.));
-            b.oval(
-                f,
-                v(1.35, 0.91, 1.25),
-                d.pick(&[0x80a34f, 0xa3a634, 0x57874f]),
-                6,
-            );
-        }
-    }
-    for i in [0] {
-        let q = v(7.4, 5.4, -75.);
-        let h = if i == 0 { 5.5 } else { d.between(2., 4.) };
-        b.block(q + Y * h * 0.5, v(3.7, h, 3.1), 0xe9bb80);
-        for x in [-1., 1.] {
-            let e = q + Y * h + X * x * 2.2;
-            b.slab(
-                e - X * x * 1.1 + Y * 0.64,
-                X * 2.2 - Y * x * 1.52,
-                Z * 4.,
-                Y * 0.2,
-                if i == 0 { JADE } else { COPPER },
-            );
-            b.block(
-                q + Y * h * 0.5 + X * x * 1.65 + Z * 1.57,
-                v(0.17, h, 0.15),
-                WOOD,
-            );
-        }
-        let f = q + Y * h + Z * 1.56;
-        b.face(&[f - X * 2., f + X * 2., f + Y * 1.4], &[0xe5b16d], Z);
-        if i == 0 {
-            let a = f - Y * 1.43;
-            b.block(a, v(2., 2.36, 0.16), BLUE);
-            b.profile(
-                a + Z * 0.2 - Y * 0.55,
-                &[
-                    (0., 0.66, GOLD),
-                    (0.16, 0.66, COPPER),
-                    (0.42, 0.43, 0xc58437),
-                    (0.95, 0.37, GOLD),
-                    (1.2, 0.1, DARK),
-                ],
-                12,
-            );
-            b.spar(a + Y, a + Y * 1.55, 0.05, 0.05, DARK, 8);
-            b.oval(a - Y * 0.56, Vec3::splat(0.17), GOLD, 7);
-            b.beam(a - X * 1.56 - Y * 1.3, a + X * 1.56 - Y * 1.3, 0.18, WOOD);
-        }
-    }
-    for i in -9..10 {
-        let x = i as f32 * 5.;
-        for j in 0..7 {
-            let z = 59. + j as f32 * 4.;
-            let h = 5. + (x * 0.2 + z * 0.23).cos() * 1.5 + j as f32 * 1.02;
-            b.block(v(x, h * 0.5, z), v(5.2, h, 0.75), 0x8e988a);
-            if d.r() < 0.7 {
-                b.block(v(x, h * 0.5, z + 2.), v(0.82, h, 4.6), 0x9c9584)
-            }
-        }
+    let f = q + Y * h + Z * 1.56;
+    b.face(&[f - X * 2., f + X * 2., f + Y * 1.4], &[0xe5b16d], Z);
+    {
+        let a = f - Y * 1.43;
+        b.block(a, v(2., 2.36, 0.16), BLUE);
+        b.profile(
+            a + Z * 0.2 - Y * 0.55,
+            &[
+                (0., 0.66, GOLD),
+                (0.16, 0.66, COPPER),
+                (0.42, 0.43, 0xc58437),
+                (0.95, 0.37, GOLD),
+                (1.2, 0.1, DARK),
+            ],
+            12,
+        );
+        b.spar(a + Y, a + Y * 1.55, 0.05, 0.05, DARK, 8);
+        b.oval(a - Y * 0.56, Vec3::splat(0.17), GOLD, 7);
+        b.beam(a - X * 1.56 - Y * 1.3, a + X * 1.56 - Y * 1.3, 0.18, WOOD);
     }
     b
 }
@@ -168,6 +98,7 @@ pub fn landmarks(m: &Layout) -> Paint {
         (-2.96, 51., 5.75),
         (2.55, 50., 6.9),
     ] {
+        let z = if z < 0. { z - COUNTRY } else { z };
         cypress(&mut b, &mut d, v(x, ground(x, z), z), h)
     }
     for (z, y, r) in [(39.44, 6.05, 1.81)] {

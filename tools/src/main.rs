@@ -5,6 +5,7 @@ use std::{env, fs, net::TcpListener, process::Command, thread};
 use wire::*;
 mod still;
 mod tuning;
+mod witness;
 #[derive(Serialize, Deserialize)]
 struct Trace {
     version: u32,
@@ -34,7 +35,7 @@ fn trace(seed: u64, fruit: bool, variant: Option<String>, packs: &[(&str, &str)]
     w.join(0);
     let mut walk = scenario::Walk::route(w.map(), fruit);
     let mut commands = vec![];
-    while !walk.done() && w.view().tick < 2800 {
+    while !walk.done() && w.view().tick < 9000 {
         let input = walk.next(w.view(), 0);
         w.step([Some(input), None, None, None]);
         commands.push((input, w.hash()));
@@ -125,6 +126,7 @@ fn main() -> Result<()> {
             };
             let mode = match command.as_str() {
                 "capture" => args.next().unwrap_or("walk".into()),
+                "still" if matches!(pose.as_str(),"quiet"|"call") => "photo-witness".into(),
                 "still" if pose == "overview" => "photo-overview".into(),
                 "preview" if selected.is_some() => String::new(),
                 "preview" | "still" => "photo".into(),

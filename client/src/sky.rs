@@ -10,7 +10,8 @@ impl Plugin for SkyPlugin {
             prepass_enabled: false,
             ..default()
         })
-        .add_systems(Startup, backdrop);
+        .add_systems(Startup, backdrop)
+        .add_systems(PostUpdate, follow.before(TransformSystems::Propagate));
     }
 }
 
@@ -46,8 +47,15 @@ fn backdrop(
         ],
     };
     // Sample by view direction, so even the nearest bank has no parallax.
-    let shell = Mesh::from(Cuboid::from_size(Vec3::splat(620.)))
+    let shell = Mesh::from(Cuboid::from_size(Vec3::splat(1110.)))
         .with_inverted_winding()
         .expect("indexed sky faces");
     commands.spawn((Mesh3d(meshes.add(shell)), MeshMaterial3d(skies.add(sky))));
+}
+
+fn follow(
+    camera: Single<&Transform, With<Camera3d>>,
+    mut sky: Single<&mut Transform, (With<MeshMaterial3d<Sky>>, Without<Camera3d>)>,
+) {
+    sky.translation = camera.translation;
 }

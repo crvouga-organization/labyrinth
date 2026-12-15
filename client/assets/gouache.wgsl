@@ -34,8 +34,9 @@ fn fragment(v: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutp
     let albedo = surface.material.base_color.rgb * light * stain + fleck * vec3(0.09,0.063,0.04);
     // Light reaches beneath the canopy only in irregular shafts. Give the
     // first turn a cool recess even when the distant shadow cascade ends.
-    let forest = smoothstep(5.9, 11.6, -world.z);
-    let portico = smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
+    let inside = (1. - smoothstep(125., 155., abs(world.x))) * (1. - smoothstep(58., 80., -world.z));
+    let forest = inside * smoothstep(5.9, 11.6, -world.z);
+    let portico = inside * smoothstep(6.4, 10., -world.z) * (1. - smoothstep(17., 23., -world.z));
     let shade = forest * (1. - smoothstep(7., 21., world.y));
     // A sliver of sky crosses the root wall and the first landing.
     let slit = abs(-world.z - 14.87 + world.x * 0.46 + world.y * 0.37);

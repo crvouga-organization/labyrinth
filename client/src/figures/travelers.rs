@@ -221,6 +221,7 @@ pub(super) fn pose(
     i: usize,
     time: f32,
     root: &Transform,
+    seed: u64,
 ) -> Option<Transform> {
     let player = view.players[i];
     let resting = player.life != Life::Awake;
@@ -326,7 +327,7 @@ pub(super) fn pose(
                 (0.055 * side, 0.)
             };
             let foot = X * (side * 0.131) + F * travel + Y * (0.083 + lift);
-            leg(root, joint, hip, foot, F + X * (side * 0.11), LEG)
+            leg(root, joint, hip, foot, F + X * (side * 0.11), LEG, seed)
         }
         _ => unreachable!(),
     })

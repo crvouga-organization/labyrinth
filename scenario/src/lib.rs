@@ -19,7 +19,7 @@ impl Walk {
     pub fn route(m: &Layout, fruit: bool) -> Self {
         use Step::*;
         let mut steps = std::collections::VecDeque::new();
-        steps.extend(m.route().map(Walk));
+        steps.extend(m.route().into_iter().map(Walk));
         if fruit {
             steps.extend([
                 Walk(m.food - p(0., 1.2)),
@@ -74,7 +74,7 @@ impl Walk {
         let mut walk = Self::route(m, fruit);
         let mut steps = std::collections::VecDeque::new();
         let route = m.route();
-        steps.extend([Look(p(-1., -59.), -0.21), Wait(37)]);
+        steps.extend([Look(p(-1., -59. - COUNTRY), -0.21), Wait(37)]);
         for (leg, step) in walk.steps.into_iter().enumerate() {
             steps.push_back(step);
             if leg < route.len() {
@@ -82,33 +82,72 @@ impl Walk {
                     1 => steps.extend([
                         Look(terrain::WELL, -0.13),
                         Wait(51),
-                        Look(p(0., -44.), -0.19),
+                        Look(p(0., -44. - COUNTRY), -0.19),
                     ]),
                     3 => steps.extend([
-                        Walk(p(0., -38.24)),
+                        Walk(p(0., -38.24 - COUNTRY)),
                         Look(WHEEL, 0.045),
                         Wait(50),
                         Look(p(0., 8.), 0.19),
                     ]),
-                    4 => steps.extend([
+                    n if n == route.len() - 8 => steps.extend([
                         Walk(p(0., -20.1)),
                         Look(p(-0.5, -18.5), -0.78),
                         Wait(22),
                         Look(p(0., 8.), 0.18),
                     ]),
-                    5 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
-                    7 => steps.push_back(Wait(12)),
+                    n if n == route.len() - 7 => steps.extend([Look(p(0., 8.), 0.35), Wait(26)]),
+                    n if n == route.len() - 5 => steps.push_back(Wait(12)),
                     _ => (),
                 }
             }
         }
-        steps.extend([Look(p(-1., -60.), -0.17), Wait(30)]);
+        steps.extend([Look(p(-1., -60. - COUNTRY), -0.17), Wait(30)]);
         walk.steps = steps;
+        walk
+    }
+    /// A detour to the old oak. All coordinates are walking targets, including
+    /// the overlook. Nothing here is read by inhabitants or world generation.
+    pub fn excursion(m: &Layout, fruit: bool) -> Self {
+        use Step::*;
+        let mut walk = Self::tour(m, fruit);
+        let mut legs = std::collections::VecDeque::new();
+        let mut visited = false;
+        for step in walk.steps {
+            legs.push_back(step);
+            if !visited && let Walk(q) = step {
+                if q.z == -246. {
+                    legs.extend([
+                        Look(country::OAK, 0.055),
+                        Wait(36),
+                        Look(p(country::trail(-231.), -231.), -0.11),
+                    ]);
+                }
+                if q.z == -222. {
+                    let foot = p(country::trail(-218.), -218.);
+                    legs.extend([
+                        Walk(foot),
+                        Walk(p(42., -218.)),
+                        Look(country::OAK, 0.45),
+                        Wait(54),
+                        Look(p(0., 8.), 0.09),
+                        Wait(40),
+                        Walk(foot),
+                    ]);
+                    visited = true;
+                }
+            }
+        }
+        walk.steps = legs;
         walk
     }
     /// A second real socket client leads the walk and stands clear of the encounter.
     pub fn scout(m: &Layout) -> Self {
-        let mut steps = std::collections::VecDeque::from(m.route().map(Step::Walk));
+        let mut steps = m
+            .route()
+            .into_iter()
+            .map(Step::Walk)
+            .collect::<std::collections::VecDeque<_>>();
         steps.extend([Step::Walk(p(-m.side * 4.3, 31.)), Step::Face(m.plate)]);
         Self { steps, index: 0 }
     }
@@ -153,11 +192,13 @@ impl Walk {
                         .rem_euclid(std::f32::consts::TAU)
                         - std::f32::consts::PI;
                     let pitch = if moving {
-                        if d.z > 0. && pos.z < -42. {
+                        if d.z > 0. && pos.z < -42. - COUNTRY {
                             -0.19
+                        } else if pos.z > -323. && pos.z < -40. {
+                            -0.022
                         } else if pos.z < 6. && d.z > 0. && pos.z > -40. {
                             0.19
-                        } else if d.z < 0. && pos.z < -43. {
+                        } else if d.z < 0. && pos.z < -43. - COUNTRY {
                             0.055
                         } else {
                             -0.06

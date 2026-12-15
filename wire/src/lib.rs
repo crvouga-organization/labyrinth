@@ -1,11 +1,14 @@
 //! Data crossing the authority boundary. Positive z goes toward the mill.
+pub mod country;
+pub mod region;
 pub mod terrain;
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 pub use terrain::{ground, lane, meadow_height, path_x};
-pub const VERSION: u32 = 3;
-pub const VILLAGE_Z: f32 = -46.;
-pub const START: P = p(-4., -69.);
+pub const VERSION: u32 = 4;
+pub const COUNTRY: f32 = 288.;
+pub const VILLAGE_Z: f32 = -46. - COUNTRY;
+pub const START: P = p(-4., -69. - COUNTRY);
 pub const WHEEL: P = p(-5.6, VILLAGE_Z + 9.5);
 pub const fn village(x: f32, z: f32) -> P {
     p(x, VILLAGE_Z + z)
@@ -133,19 +136,24 @@ impl Layout {
         let n = (a.dist(b) * 10.).ceil().max(1.) as i32;
         (1..n).all(|i| {
             let q = a + (b - a) * (i as f32 / n as f32);
-            !(self
-                .blocks
-                .iter()
-                .any(|r| r.contains(q, 0.) && r.top >= ground(q.x, q.z) + sight_height)
-                || ((q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
+            !(self.blocks.iter().any(|r| {
+                r.contains(q, 0.) && r.top >= region::height(self.seed, q.x, q.z) + sight_height
+            }) || (q.x.abs() < 1.88 && (q.z - GATE).abs() < 0.22 && gate * 3.5 < sight_height))
         })
     }
-    pub fn route(&self) -> [P; 12] {
-        [
-            p(-1.4, -62.5),
-            p(0., -55.),
-            p(0., -45.),
-            p(0., -39.5),
+    /// Sample a walkable test route. No spawn, event or resident reads it.
+    pub fn route(&self) -> Vec<P> {
+        let mut path = vec![
+            village(-1.4, -16.5),
+            village(0., -9.),
+            village(0., 1.),
+            village(0., 6.5),
+        ];
+        for j in 0..=36 {
+            let z = -326. + j as f32 * 8.;
+            path.push(p(country::trail(z), z));
+        }
+        path.extend([
             p(0., -27.),
             p(0., -12.),
             p(0., 6.),
@@ -154,7 +162,8 @@ impl Layout {
             p(self.bend, 21.5),
             p(0., 21.5),
             p(0., 27.),
-        ]
+        ]);
+        path
     }
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
