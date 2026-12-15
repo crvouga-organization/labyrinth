@@ -1,7 +1,7 @@
-//! Infinite 32 m squares, sampled the same way by visibility and collision.
+//! A finite island on a 32 m tile grid, shared by visibility and collision.
 //! The two small authored sites keep a finer mesh. Their outside edges
 //! lie exactly on the coarse two-metre grid.
-use crate::{COUNTRY, P, country, p, terrain};
+use crate::{COUNTRY, P, basin, country, harbor, p, terrain};
 pub type Tile = (i32, i32);
 pub const SIZE: f32 = 32.;
 pub const STEP: f32 = 2.;
@@ -18,6 +18,21 @@ pub fn corner((i, j): Tile) -> P {
     p(i as f32 * SIZE, j as f32 * SIZE)
 }
 
+/// True only if the complete tile lies on the deep bed. Tiles inside the
+/// survey may still be submerged. Use their actual vertex heights to cull.
+pub fn offshore(tile: Tile) -> bool {
+    let q = corner(tile);
+    q.x >= basin::EAST
+        || q.x + SIZE <= basin::WEST
+        || q.z >= basin::NORTH
+        || q.z + SIZE <= basin::SOUTH
+}
+
+/// Still-water depth in metres above the same triangle used for contact.
+pub fn sea_depth(seed: u64, q: P) -> f32 {
+    (harbor::SEA - height(seed, q.x, q.z)).max(0.)
+}
+
 /// Use cell centres, so adjacent meshes neither overlap nor leave gaps.
 pub fn detailed(x: f32, z: f32) -> bool {
     x.abs() < terrain::BANK && SITES.iter().any(|&(south, north)| z > south && z < north)
@@ -26,54 +41,92 @@ pub fn detailed(x: f32, z: f32) -> bool {
 pub fn site(x: f32, z: f32) -> bool {
     x.abs() <= terrain::BANK && SITES.iter().any(|&(south, north)| z >= south && z <= north)
 }
-pub fn height(seed: u64, x: f32, z: f32) -> f32 {
+fn surface(x: f32, z: f32, vertex: impl Fn(f32, f32) -> f32) -> f32 {
     if site(x, z) || (x.abs() <= 14. && (8. ..=56.).contains(&z)) {
         terrain::ground(x, z)
     } else {
-        terrain::interpolate(x, z, STEP, |x, z| sample(seed, x, z))
+        terrain::interpolate(x, z, STEP, vertex)
     }
+}
+fn baked(seed: u64, x: f32, z: f32) -> Option<f32> {
+    let h = basin::height(seed, x, z)?;
+    // The nearest possible pond bank ends at 244 m - 44 m.
+    if x.abs() < 200. {
+        return Some(h);
+    }
+    Some(crate::haven::site(seed).ground(p(x, z), h))
+}
+pub fn height(seed: u64, x: f32, z: f32) -> f32 {
+    surface(x, z, |x, z| baked(seed, x, z).unwrap_or(country::SEABED))
 }
 pub fn sample(seed: u64, x: f32, z: f32) -> f32 {
-    let page = seed % crate::valley::PAGES as u64;
-    let h = crate::basin::height(seed, x, z).unwrap_or_else(|| source_sample(page, x, z));
-    if x.abs() < 200. && z > -450. && z < 100. {
-        return h;
-    }
-    crate::haven::site(seed).ground(p(x, z), h)
+    baked(seed, x, z).unwrap_or_else(|| height(seed, x, z))
 }
 
-/// Offline survey input. Never use the derived grid to generate itself.
-pub fn source_sample(seed: u64, x: f32, z: f32) -> f32 {
-    if x.abs() <= 15. && (8. ..=56.).contains(&z) {
-        return crate::height(z);
+// Follow the fine perimeter for a short distance on either side of the
+// nearest sample. At a corner the stencil turns onto the adjoining edge.
+fn border(q: P, south: f32, north: f32, offset: f32) -> f32 {
+    let w = terrain::BANK;
+    if q.z == south || q.z == north {
+        let x = q.x + offset;
+        let turn = (x.abs() - w).max(0.);
+        terrain::survey(
+            x.clamp(-w, w),
+            q.z + if q.z == south { turn } else { -turn },
+        )
+    } else {
+        let z = q.z + offset;
+        let turn = (south - z).max(z - north).max(0.);
+        terrain::survey(q.x - q.x.signum() * turn, z.clamp(south, north))
     }
+}
+
+/// Offline ground before the pond excavation. Fit even fractional positions
+/// to the same triangles as the game, without reading a previous release.
+pub fn source_sample(seed: u64, x: f32, z: f32) -> f32 {
+    surface(x, z, |x, z| source_vertex(seed, x, z))
+}
+
+fn source_vertex(seed: u64, x: f32, z: f32) -> f32 {
+    if site(x, z) {
+        return terrain::raw(x, z);
+    }
+    let q = p(x, z);
     let mut h = country::survey(seed, x, z);
     for (south, north) in SITES {
-        let a = x.clamp(-terrain::BANK, terrain::BANK);
-        let b = z.clamp(south, north);
-        let span = (a - x).abs().max((b - z).abs());
-        if span < 20. {
-            let u = span / 20.;
-            let v = terrain::raw(a, b);
-            h = v + (h - v) * u * u * (3. - 2. * u);
+        let edge = p(
+            x.clamp(-terrain::BANK, terrain::BANK),
+            z.clamp(south, north),
+        );
+        let d = q.dist(edge);
+        if d < 24. {
+            // Widen the footprint with distance. A detail one metre across
+            // cannot extrude straight out to sea as a twenty-metre fin.
+            let span = 0.7 * d;
+            let mid = terrain::survey(edge.x, edge.z);
+            let low = border(edge, south, north, -span);
+            let high = border(edge, south, north, span);
+            let support = 0.25 * (low + 2. * mid + high);
+            let length = (8. + (support - h).abs()).min(24.);
+            h = blend(support, h, d / length);
         }
     }
-    // Cut a level sill for the daily lift and let the survey roll away
-    // behind it. Bake the capes into the same triangulation as the road.
+    // Extend the sloping floor under the mill, including its far edge.
+    let yard = p(x.clamp(-14., 14.), z.clamp(terrain::NORTH, 56.));
+    h = blend(crate::height(yard.z), h, q.dist(yard) / 18.);
+    // Flat sill at the lifted opening, feathered to the available apron.
     let gate = crate::valley::PORTALS[0];
-    let d = (z - gate.center.z).abs().max(x.abs());
-    let fall = ((d - 4.) / 7.).clamp(0., 1.);
-    h *= fall * fall * (3. - 2. * fall);
-    if z < MILL_START {
-        let cape = (x.abs() - 14.).clamp(0., 15.);
-        let face = MILL_START - z;
-        let strike = (x * 0.88 + z * 0.10).sin() * 0.22 + 0.10 * (x * 2.39).sin();
-        let along = (face / (10. + 2.7 * cape)).clamp(0., 1.);
-        let cut = (along + 3.6 * along * (1. - along) * strike * (cape / 15.)).clamp(0., 1.);
-        let bed = crate::harbor::SEA - 4.5;
-        h += (bed - h) * cut * cut * (3. - 2. * cut);
+    let (along, across) = gate.offset(q);
+    let d = p(along, (across - gate.half_width).max(0.)).len();
+    blend(gate.base, h, (d - 1.) / (gate.center.z - MILL_END - 1.))
+}
+
+fn blend(a: f32, b: f32, t: f32) -> f32 {
+    if t >= 1. {
+        return b;
     }
-    h
+    let u = t.max(0.);
+    a + (b - a) * u * u * (3. - 2. * u)
 }
 #[derive(Clone, Copy)]
 pub struct Tree {

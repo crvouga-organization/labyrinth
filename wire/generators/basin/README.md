@@ -1,61 +1,108 @@
-# Rain above Saffron Mill
+# Rain on the island
 
-Use this offline study to place thirsty grass in hollows, drier growth on
-steep shoulders and damp bands where sediment settles. The compiler copies
-every ground height bit for bit from `region::source_sample`. Neither a
-previous bake nor runtime physics feeds the survey.
+The source is a folded rock mass cut by a westward stream and a drowned
+inlet. The lower western bank gives way to a broad bay. On the other side
+of the landing a more resistant spur reaches out to sea. Lengths and
+elevations are in metres. Positive z points inland from the arriving boat.
 
-## Reproduce from the workspace root
+## Reproduce a study
+
+Run from the workspace root. Keep the test bank separate from the game.
 
 ```sh
-cargo test --locked -p wire --example basin -- --nocapture
+export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
 mkdir -p .local/review/basin
-BASIN_GALLERY=.local/review/basin/index.html cargo run --locked -p wire --example basin -- .local/review/basin/trial.pack
-python3 tools/content.py bake basin --out .local/review/basin
+cargo test --locked --release -p wire --example basin -- --nocapture
+BASIN_GALLERY=.local/review/basin/index.html cargo run --locked --release -p wire --example basin -- .local/review/basin/study.pack 7 118 241
+python3 tools/content.py bake basin --out .local/review/basin --rebuild
 python3 tools/content.py check basin --out .local/review/basin
-cmp .local/review/basin/trial.pack .local/review/basin/basin.pack
+cargo run --locked --release -p wire --example basin -- .local/review/basin/repeat.pack
+cmp .local/review/basin/repeat.pack .local/review/basin/basin.pack
 ```
 
-Open the local HTML file. Each row compares the original climate, upstream
-area, trapped silt and final dampness on identical relief. Point at a pixel
-to read coordinates, height in metres and values from 0 to 255. Look for
-dark green at the foot of hills, broken banks and dry divides. Watch for
-grid lines, changes in overall colour and seams at the border. The sheet
-shows the data behind the terrain. Judge the vegetation in the game at
-walking height before accepting a change.
+The gallery compares the original moisture, upstream area, trapped silt
+and final dampness over the measured relief. Point at a cell for its
+location, elevation, water depth and soil bytes. Inspect the contact between
+the inlet and settlement, the shore around the headland, the creek at the
+oak, and the tread on both sides of a divide. A gallery is a diagnostic.
+Judge the scale and silhouette from the native game in motion.
 
-To compare other surveys, append exactly three distinct unsigned seeds to
-the Cargo run command. The normal recipe uses all pages from 0 through 31. Keep trials
-separate from the shared release. For a deliberate release update run
-`python3 tools/content.py bake basin`, then `python3 tools/content.py check basin`.
+Exactly three distinct optional seeds build a small study from source,
+without reducing them modulo 32. Omit those arguments to bake the full
+bank. To sample 128 further source seeds run this separate survey.
 
-## How the ground remembers rain
+```sh
+cargo test --locked --release -p wire --example basin unseen_islands -- --ignored --nocapture
+```
 
-The routing follows the [SAGA top-down D8 reference](https://saga-gis.sourceforge.io/saga_tool_doc/9.11.4/ta_hydrology_0.html).
-Each vertex drains down its steepest descending grade, with the true
-diagonal distance and a seeded choice between equal slopes. High cells
-contribute to lower cells once. Flat surfaces and closed pits retain
-water locally. A 32 m survey margin brings in nearby runoff. More distant
-catchments are truncated.
+## What shapes the ground
 
-Three showers of decreasing strength carry loose soil. The water loses
-volume to infiltration. When the grade eases, excess silt settles and
-holds moisture through later showers. A small smoothing pass spreads
-moisture along banks and limits seepage across sharp changes in height.
-The effect fades to the original climate over the last 16 m of the grid.
-The storms and soil response are original art controls, with no imported
-terrain data, runtime fluid simulation or claim of physical calibration.
+- [Génevaux et al., Terrain Generation Using Procedural Models Based on Hydrology](https://www.cs.purdue.edu/cgvlab/www/resources/papers/Genevaux-ACM_Trans_Graph-2013-Terrain_Generation_Using_Procedural_Models_Based_on_Hydrology.pdf)
+  informed carving a continuous valley along a watercourse before sampling
+  the ground. Here a single primary channel bends around the oak spur.
+  Its nominal bed falls 8 mm per metre westward. Surface runoff supplies
+  the tributaries. The road and the boat's progress never shape the relief.
+- The [National Park Service description of rocky coasts](https://www.nps.gov/articles/rocky-coast-landforms.htm)
+  informed the contrast between sheltered beaches, wave-cut shelves and
+  resistant faces. Uplift, folding and shorter cross joints displace the
+  shoreline. The same beds determine how far the wave-cut platform extends
+  and where the scarp rises. Contacts have unequal spacing and dip across
+  the exposed rock. Tide level is fixed at `harbor::SEA`. The horizontal
+  distance used to form the shelf approximates distance along the normal.
+  This height field cannot represent caves or overhangs.
+- `region::source_sample` meets the half-metre village and mill survey
+  on their exact two-metre perimeter vertices. Outside each perimeter a
+  widening stencil turns around corners, losing fine detail with distance.
+  The mill floor and the lift sill keep their shared elevations. The
+  compiler checks the entire swept hull with an outward-rounded rectangle
+  of supporting vertices, including 20 cm under the 1.20 m draft, and
+  verifies the dry end of the pier.
 
-## MILLb002
+## Where rain goes
 
-The bank is exactly 10,116,584 bytes. It starts with the eight ASCII magic
-bytes, followed by 32 records in seed order. Each record begins with a
-little-endian u64 seed, then 193 × 273 vertices. Rows run from z = −448 to
-96 m, x fastest from −192 to 192 m, both inclusive at 2 m intervals.
+The [Priority-Flood algorithm of Barnes, Lehman and Mulla](https://arxiv.org/abs/1511.04463)
+informed the flood from the shore to each lowest spill. The resulting water
+level is temporary. Ground heights stay bit-identical to the source. On a
+slope [D8](https://saga-gis.sourceforge.io/saga_tool_doc/9.11.4/ta_hydrology_0.html)
+sends each cell down the steepest grade using the diagonal distance where
+appropriate. A seeded tie break avoids compass bias. On a flooded flat the
+predecessor in the flood reaches the spill first. Accumulating in reverse
+order counts each dry cell once. The compiler checks that the sea receives
+the entire contributing area. Submerged cells supply no rainfall.
 
-Each six-byte vertex stores a little-endian f32 height, a dampness byte
-from dry to saturated and a runoff byte. Runoff encodes the contributing
-cell count including this cell as `round(255 × min(1, log2(count) / 12))`.
-A cell covers 4 m². A value of 255 means at least about 4,096 cells.
-The last 32 bytes are the BLAKE3 digest of everything preceding them.
-Silt remains in the offline study. Only its effect on dampness ships.
+Three showers of decreasing strength transport loose soil. Infiltration
+reduces the flow. Falling capacity leaves silt on gentle slopes. Seepage
+spreads along similar elevations, with reduced influence across a steep
+bank. Soil response and the depth of the offshore floor are stylized.
+The model estimates drainage after saturation. It does not simulate
+individual tides, streams in real time or a mass budget for the mill wheel.
+
+The land-use compiler operates on smaller windows. Where such a window
+has no marine outlet, closed pits retain their water. The pond's separate
+bank and wetness overlay comes from `haven` after the geological survey.
+The basin models runoff on the original relief. It does not feed that
+later local excavation back into the land-use decision.
+
+## Bank and consumers
+
+`MILLb003` occupies 26,293,736 bytes. The eight-byte header precedes 32
+pages in seed order. Each starts with a little-endian u64 followed by
+449 × 305 vertices, x fastest, from (−448, −448) to (448, 160) inclusive
+at 2 m spacing. Each vertex stores a little-endian f32 elevation, one byte of
+dampness and one of contributing area. The last 32 bytes are a BLAKE3
+digest of the header and body. Dry-land runoff encodes
+`round(255 × min(1, log2(cell count) / 12))`. A cell covers 4 m², so
+255 represents at least about 16,384 m². Silt remains in the study.
+
+Gameplay chooses a page by seed remainder. `region::height` interpolates
+the collision triangles. `region::sea_depth` uses that surface and the
+still-water line. `region::offshore` can reject whole tiles outside the
+bank. All four outer edges must meet the constant submerged floor.
+`basin::island_soil` provides bilinear soil values across the whole bank.
+`basin::sample` preserves the central survey's old extent and 16 m transition
+for callers that switch to other measurements beyond it.
+
+Rebake the basin, dependent land use, trunks, stone and harbor products
+together before running the game or the bundled reader tests. Runtime
+loading rejects earlier formats, changed elevation bytes, wrong page
+identities and invalid checksums. Do not install a study as a release.
