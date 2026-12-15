@@ -26,10 +26,12 @@ need the ALSA development package, pkg-config, and XKB X11 runtime.
 | N | Begin another expedition after a win or wipe |
 | F12, Escape | Save a first-person screenshot, leave |
 
-Walk through the arch, climb the two bends and enter the mill yard. The
-barrel follows your grip while you move. Leave it inside the brass ring.
-Cross and work the latch on the right. Take the small brass sun beyond the
-wheel. On the next expedition look near the last cottage.
+From the high doorstep, walk downhill past the market and covered well.
+Cross the brook beside the working wheel. Follow the ruts over the meadow
+to the great wall and climb the two bends into the abandoned waterworks.
+The barrel follows your grip while you move. Leave it inside the brass ring.
+Cross and work the latch on the right. Take the small brass sun beyond
+the gate. Back in the village, look for it on the plinth above the bridge.
 
 For a different outcome, take the red apple just inside the yard, stand a
 pace short of the plate and face its centre. Set the apple down with Q and
@@ -48,7 +50,12 @@ out before securing the gate. Try the same thing after latching it.
   client/assets reload in the running client. Existing gameplay packs can
   retune scent, movement and lift timing at a tick boundary in development.
   Changes to mass, collision bounds or layout require a fresh seed. Adding
-  or deleting a pack rebuilds the generated index. Art made in Rust rebuilds.
+  or deleting a pack rebuilds the generated index. Imported models and
+  art made in Rust rebuild and restart. Re-bake changed artwork first.
+  Version 3 moves old village positions to the lower lane, rebuilds static
+  collision and resets resident routines and velocity. Inventory, animal
+  deaths, progress and return tickets persist. For the new doorstep use a
+  fresh seed. Old traces must be regenerated.
 - `cargo xtask play 7` runs once without the development watcher.
   `cargo xtask four 7` launches four independent windows sharing that room.
   For separate machines, the standalone server prints its assigned address.
@@ -60,6 +67,11 @@ out before securing the gate. Try the same thing after latching it.
   The ordinary day lasts 16 minutes.
 
 ## Verify
+
+`python3 tools/verify.py` exercises the headless path. Add `--sweep` for all
+layouts. For native review on Linux, use `python3 tools/studio.py market 7`,
+`python3 tools/studio.py film 7 day` and `python3 tools/studio.py sheet`.
+See [the next three worktree briefs](docs/tasks.md).
 
 Run `cargo test --locked --workspace --exclude client` without a display,
 sound device or render packages. Use `cargo test --locked -p domain goat`

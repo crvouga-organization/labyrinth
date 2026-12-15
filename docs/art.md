@@ -1,8 +1,9 @@
-# Saffron Mill • art direction v2
+# Saffron Mill • art direction v3
 
 The presentation owner maintains shared materials, camera, sun, fog and mix.
 [First village pass](review/first.png) and [mill approach](review/yard.png)
-are real seed 7 views at 1280 × 720. These are working studies awaiting polish.
+are historical seed 7 studies. Reject their flat street, short approach and
+repeated walls. The village and labyrinth are now separate places.
 Run `cargo xtask capture 7` for the walk and `cargo xtask preview 7` for the entry.
 **The Legend of Zelda: Twilight Princess is the sole minimum for graphics, animation,
 character quality, sound design, music and overall audiovisual fidelity.** Create original designs,
@@ -11,13 +12,28 @@ director can promote a capture. Approved references will carry the review
 decision, revision, seed, input route and time of day.
 
 Use [the cloth pack](../client/AGENTS.md) as a verified production example.
-The two swift banners carry the far mural's silhouette into the foreground.
-Use that economy of shape and value. The older unmarked striped rectangles
-obscured the arch and could belong anywhere. The copper sheaves on the wheel
-and the sign over the miller's door should explain a trade at walking speed.
-The score's six-beat phrase thins behind stone and returns changed after the
-seal. Keep space for speech and let players hear the approaching wheel before
-they see it. A lifting gate must sound distinct from a latched one.
+The two swift banners mark the last crossing. The copper sheaves and the sign
+over the miller's door should explain a trade at walking speed. Let players
+hear the approaching wheel before they see it. Keep the well usable as a
+meeting place. A gardener can reach a kitchen bed from a real doorstep.
+The miller crosses the stream to the lane. All four return to their homes.
+Keep the terraces, doors, plants and feet on the shared terrain in
+`wire/src/terrain.rs`. Use metres and preserve clear space on the bridge.
+
+At walking height let the meadow swallow the entrance below a crest. Cold
+concrete, distant rumbling and slits of sky should outweigh the player.
+The Maze Runner films inform scale and atmosphere. Use original architecture
+and compositions. Give the interior the unease of forbidden woodland.
+Keep the sky cut, the shadow under the lintel and one readable path through it.
+Warmth recedes with the houses. Wind and a dissonant answer take over the field.
+No village theme or friendly victory fanfare inside. Leave room for silence,
+speech and a mechanical response distinct from the latch.
+
+Run `python3 tools/studio.py overview 7` for a layout diagram rendered in game.
+Use the ordinary camera for acceptance. Inspect `entry`, `market`, `cloth`,
+`mill`, `edge`, `hollow`, `trail`, `crest`, `threshold`, `inside`, `bend` and
+`return` with the same command. Use the film command in [review](review.md)
+to judge the crossing and changed homecoming.
 
 Choose the technique by its effect in play. Scripted Blender, rigging, painted
 art, shaders, original recordings, permissioned samples and synthesis are all

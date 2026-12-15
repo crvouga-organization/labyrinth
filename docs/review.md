@@ -29,8 +29,8 @@ stereo mix to .local/review, with a log and JSON metadata. Inspect the actual
 walk at speed. Confirm that the clip includes the moment claimed. Keep a
 separate run without recording for frame-time comparisons.
 
-Use seeds 7, 42 and 93 for the comparison sheet. Review the entry, both bends,
-the weight, the latch, the hill beyond the wheel and the way back. Compare lit
+Use seeds 7, 42 and 93 for the comparison sheet. Review the sloping market,
+bridge, open field, crest, first turn, scale and return. Compare lit
 and unlit scenes. Document the weakest moment, the underlying change and the
 new capture. Record gaps explicitly, especially Mac hardware and real voice.
 
@@ -52,10 +52,18 @@ repeat the capture before moving to a new area. Test free play separately from
 the repeatable input walk.
 
 On Linux run `python3 tools/studio.py entry 7`, `python3 tools/studio.py sheet`,
-and `python3 tools/studio.py film 7 day` or substitute dusk. The sheet pairs six
-locations under both lights. Save the base files before repeating in a checkout.
+and `python3 tools/studio.py film 7 day` or substitute dusk. The sheet pairs ten
+locations under both lights. Studio keeps the last files in .local/review/previous.
+Archive important studies separately before a third run.
 Check builds with the same preset and without competing captures. Share the
 shortest useful clip with synchronized sound early. Ask someone who did not
 author the change to review it. Separate what was seen, what was heard and on
 what device, what was measured and what could not be verified. Record dissent.
 No automated score or agent vote approves the work.
+
+The authority must finish the p99 tick inside its 30 Hz interval. The local
+four-client probe also rejects over 16 KiB/s of payload per player excluding
+handshake, framing and media. These are regression alarms. Inspect smaller
+changes against matched runs. Aim for 16.67 ms at 1280 × 720 on the native
+client. Record the adapter and p50, p95, p99. Report still capture latency
+separately from the uninterrupted walk. Keep the impact of recording visible.

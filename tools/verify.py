@@ -1,0 +1,47 @@
+"""Local authority gate. Never require Bevy, Blender, an editor, or a display."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sweep", action="store_true", help="certify every distinct district")
+    args = parser.parse_args()
+    os.chdir(Path(__file__).resolve().parents[1])
+    os.environ.setdefault("CARGO_BUILD_JOBS", "2")
+    steps = [
+        ["cargo", "fmt", "--all", "--", "--check"],
+        [sys.executable, "tools/boundaries.py"],
+        [sys.executable, "tools/art.py"],
+        [sys.executable, "tools/test_art.py"],
+        [sys.executable, "tools/test_play.py"],
+        ["cargo", "test", "--locked", "--workspace", "--exclude", "client"],
+        ["cargo", "xtask", "packs"],
+    ]
+    for method in ("barrel", "fruit"):
+        steps.extend([["cargo", "xtask", "sim", "7", method], ["cargo", "xtask", "replay", "7"]])
+    if args.sweep:
+        steps.append(["cargo", "test", "--locked", "-p", "sim", "layout_sweep",
+                      "--", "--ignored", "--nocapture"])
+    steps.extend([["cargo", "build", "--locked", "-p", "server"],
+                  ["cargo", "run", "--locked", "-p", "server", "--example", "probe"]])
+    start = time.monotonic()
+    for step in steps:
+        print("+", shlex.join(step), flush=True)
+        status = subprocess.call(step)
+        if status:
+            print(json.dumps({"failed": step, "status": status}), file=sys.stderr)
+            return status
+    print(json.dumps({"verified": "headless", "sweep": args.sweep, "steps": len(steps),
+                      "seconds": round(time.monotonic() - start, 2)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

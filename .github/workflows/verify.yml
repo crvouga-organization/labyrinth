@@ -23,6 +23,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: python3 tools/boundaries.py
       - run: python3 tools/art.py && python3 tools/test_art.py
+      - run: python3 tools/test_play.py
       - run: cargo test --locked --workspace --exclude client
       - run: cargo xtask sim 7 fruit && cargo xtask replay 7
       - if: github.event_name != 'pull_request'
