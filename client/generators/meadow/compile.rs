@@ -36,7 +36,7 @@ fn dry(seed: u64, q: P) -> bool {
         && !region::detailed(seed, q.x, q.z)
         && sea_depth(seed, q) == 0.
         && !site.field(q)
-        && wire::inlet::water(seed,q).is_none()
+        && wire::inlet::water(seed, q).is_none()
         && q.dist(harbor::beacon(seed)) > 2.4
         && (site.wet(q) == 0. || region::height(seed, q.x, q.z) >= site.water_y + 0.12)
 }

@@ -86,7 +86,9 @@ pub fn build() {
     check(&parts);
     let mut buf = tide::MAGIC.to_vec();
     bincode::serialize_into(&mut buf, &parts).unwrap();
-    for part in &parts { bincode::serialize_into(&mut buf, &part.detail).unwrap(); }
+    for part in &parts {
+        bincode::serialize_into(&mut buf, &part.detail).unwrap();
+    }
     let start = buf.len();
     let mut survey = Vec::new();
     for page in 0..wire::valley::PAGES as u64 {

@@ -21,7 +21,8 @@ def digest(data):
 
 def recipes():
     result = {}
-    for path in sorted(ROOT.glob("*/generators/*/recipe.json")):
+    # Contributor studies and preflight copies in .local are not owners.
+    for path in sorted(ROOT.glob("[!.]*/generators/*/recipe.json")):
         spec = json.loads(path.read_text())
         name = spec["name"]
         if (name != path.parent.name or not re.fullmatch(r"[a-z0-9_-]+", name)

@@ -348,15 +348,20 @@ impl Mind {
             return false;
         };
         let d = r.body.pos.dist(at);
+        // The cargo can sit below a worker's feet on a downhill street.
+        // A horizontal arm's length alone cannot establish hand contact.
+        // Keep closing the gap until the carrying stance is reached.
+        const STANCE: f32 = 0.53;
         if v.tick.saturating_sub(seen) > u64::from(4 * HZ)
             || v.clock >= DUSK
             || !scene.map.visible(r.body.pos, at, v, 0.75)
-            || (d < 0.82 && (v.cargo.grip != Grip::Free || !scene.reach(r.body, v.cargo.item)))
+            || (d < REACH && v.cargo.grip != Grip::Free)
+            || (d < STANCE + 0.03 && !scene.reach(r.body, v.cargo.item))
         {
             self.last_object = None;
             return false;
         }
-        self.stride(r, others, scene, at, (d - 0.53).max(0.));
+        self.stride(r, others, scene, at, (d - STANCE).max(0.));
         true
     }
 }

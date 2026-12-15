@@ -3,9 +3,9 @@
 pub mod bower;
 pub mod horizon;
 pub mod meadow;
+pub mod people;
 pub mod skerries;
 pub mod tide;
-pub mod people;
 pub use glam::{Vec3, vec3 as v};
 pub const Y: Vec3 = Vec3::Y;
 pub const X: Vec3 = Vec3::X;
@@ -107,7 +107,8 @@ impl Paint {
         let [contact, damp, wear] = self.conditions;
         if self.material != 0 || !self.detail.is_empty() {
             self.detail.resize(self.points.len(), [0.; 2]);
-            self.detail.push([self.material as f32 + contact * 0.5, damp]);
+            self.detail
+                .push([self.material as f32 + contact * 0.5, damp]);
         }
         self.points.push([a.x, a.y, -a.z]);
         self.normals.push([n.x, n.y, -n.z]);
@@ -117,8 +118,12 @@ impl Paint {
         };
         // Abrasion exposes the lighter, duller inner material. Bake the
         // colour change once, leaving separate channels for wetness and AO.
-        self.colors.push([ch(16) * (1. + 0.17 * wear), ch(8) * (1. + 0.19 * wear),
-            ch(0) * (1. + 0.23 * wear), 1.]);
+        self.colors.push([
+            ch(16) * (1. + 0.17 * wear),
+            ch(8) * (1. + 0.19 * wear),
+            ch(0) * (1. + 0.23 * wear),
+            1.,
+        ]);
     }
     pub fn face(&mut self, ps: &[Vec3], cs: &[u32], out: Vec3) {
         let mut n = (ps[1] - ps[0]).cross(ps[2] - ps[0]).normalize_or_zero();

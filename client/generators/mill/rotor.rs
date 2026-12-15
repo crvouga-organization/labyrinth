@@ -7,6 +7,36 @@ fn radial(a: f32) -> Vec3 {
     v(0., -a.cos(), a.sin())
 }
 
+/// A chased copper cap protects the end grain. The long bright quill
+/// lets the slow rotation read even when the floats hide one another.
+fn cap(b:&mut Paint, end:f32, r:f32) {
+    b.surface(0);
+    let at = X*(end-0.014);
+    b.spar(at-X*0.019,at, r*0.983,r*0.959, COPPER,24);
+    b.spar(at-X*0.001, at+X*0.003, r*0.9,r*0.869, IRON, 24);
+    b.band(at+X*0.004,-Y,-Z,r*0.819,r*0.86,0.,TAU,GOLD);
+    let face = at + X*0.005;
+    for i in 0..3 {
+        let phase = i as f32*TAU/3.;
+        let quill = |t:f32| {
+            let bend = phase+1.98*t - 0.48;
+            let width = 0.51*(std::f32::consts::PI*t).sin();
+            let reach = r*(0.115+0.683*t);
+            [face+radial(bend-width)*reach,
+             face+X*0.005+radial(bend)*reach,
+             face+radial(bend+width)*reach]
+        };
+        let mut prior = quill(0.02);
+        for j in 1..=8 {
+            let next=quill(0.02+0.96*j as f32/8.);
+            b.face(&[prior[0],next[0],next[1],prior[1]], &[if i==0{COPPER}else{JADE}], X);
+            b.face(&[prior[1],next[1],next[2],prior[2]], &[if i==0{0xffd582}else{0x7eb49b}], X);
+            prior=next;
+        }
+    }
+    b.spar(at+X*0.004,at+X*0.014,r*0.19,r*0.148,GOLD,8);
+}
+
 pub(super) fn wheel(d: Drive, shaft: wire::Block) -> Paint {
     let mut b = Paint::default();
     let r = d.radius;
@@ -18,15 +48,16 @@ pub(super) fn wheel(d: Drive, shaft: wire::Block) -> Paint {
     let axle = shaft.half.z;
     b.surface(4);
     b.exposure(0.3, 0.26, 0.2);
-    b.spar(-X * axle_end, X * trunnion, axle, axle, 0x72402b, 12);
+    b.spar(-X * axle_end, X * (trunnion-0.031), axle-0.006, axle-0.006, 0x72402b, 12);
+    cap(&mut b,trunnion,axle);
     b.surface(0);
     for x in [-axle_end + 0.31, -trunnion - 0.24, -0.27, 0.27] {
         b.spar(X * (x - 0.047), X * (x + 0.047), axle, axle, IRON, 16);
         b.spar(
             X * (x - 0.046),
             X * (x - 0.031),
-            axle + 0.003,
-            axle + 0.003,
+            axle + 0.001,
+            axle + 0.001,
             COPPER,
             16,
         );

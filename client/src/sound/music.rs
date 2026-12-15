@@ -53,6 +53,8 @@ pub(super) struct Score {
     gain: f32,
     target: f32,
     backing: f32,
+    foreground: f32,
+    space: f32,
 }
 
 // First foot under the roof, first full lift, treasure. The bronze
@@ -107,6 +109,8 @@ impl Score {
         let night = v.clock >= NIGHT;
         if next != self.place || (next == Place::Village && night != self.night) {
             self.pulse = 0;
+            self.foreground = 0.;
+            self.space = 0.;
             for note in &mut self.notes {
                 note.release();
             }
@@ -151,6 +155,15 @@ impl Score {
             Place::Field => 0.22 + 0.78 * self.shadow,
             Place::Forest => 1.,
         };
+    }
+
+    // A reply gets an immediate, smooth dip in the accompaniment. Hold
+    // the loudest local sound until the next bar to inform its voicing.
+    pub(super) fn listen(&mut self, foreground: f32) {
+        if self.place == Place::Village {
+            self.target *= 1. - 0.46 * foreground;
+            self.foreground = self.foreground.max(foreground);
+        }
     }
 
     fn gesture(&mut self, cue: Phrase) {
@@ -235,6 +248,16 @@ impl Score {
         let home = self.entered;
         let index = measure % VILLAGE.len();
         let reprise = measure >= VILLAGE.len();
+        if step == 0 {
+            // Keep the opening call recognizable. On its return, busy
+            // streets give the lead to the harp and low answering strings.
+            self.space = if reprise {
+                (self.foreground * 1.65).min(1.)
+            } else {
+                0.34 * self.foreground
+            };
+            self.foreground *= 0.68;
+        }
         let &Bar([bass, low, mid, top], melody) = if home && index < HOME.len() {
             &HOME[index]
         } else {
@@ -260,7 +283,7 @@ impl Score {
             Flute
         };
         for &(at, beats, pitch) in melody {
-            if at as usize == step {
+            if at as usize == step && self.space < 0.95 {
                 let accent = if step.is_multiple_of(6) {
                     1.
                 } else if beats == 1 {
@@ -274,13 +297,15 @@ impl Score {
                 } else {
                     pitch
                 };
-                self.note(lead, key, length, 0.079 * accent * volume, -0.13);
+                let breath = 1. - self.space;
+                self.note(lead, key, length, 0.079 * accent * volume * breath, -0.13);
             }
         }
 
         if step == 0 {
-            self.note(Bow, bass, unit * 10.7, 0.049 * volume, 0.25);
-            self.note(Bow, mid, unit * 9.1, 0.029 * volume, -0.52);
+            let bed = volume * (1. - 0.52 * self.space);
+            self.note(Bow, bass, unit * 10.7, 0.049 * bed, 0.25);
+            self.note(Bow, mid, unit * 9.1, 0.029 * bed, -0.52);
             if !self.night {
                 self.note(Harp, bass + 12, unit * 5., 0.055 * volume, -0.36);
             }
@@ -296,7 +321,10 @@ impl Score {
             } else {
                 [low, mid, top, low, top, mid]
             };
-            if step.is_multiple_of(2) && !(index % 4 == 3 && step >= 8) {
+            if step.is_multiple_of(2)
+                && !(index % 4 == 3 && step >= 8)
+                && (self.space < 0.65 || step.is_multiple_of(6))
+            {
                 let level = if step == 6 { 0.058 } else { 0.043 };
                 self.note(Harp, pattern[step / 2], unit * 4., level * volume, 0.48);
             }
@@ -316,7 +344,13 @@ impl Score {
             };
             if let Some((key, duration)) = reply {
                 let (part, key) = if home { (Flute, key + 12) } else { (Horn, key) };
-                self.note(part, key, unit * duration, 0.031 * volume, 0.37);
+                self.note(
+                    part,
+                    key,
+                    unit * duration,
+                    0.031 * volume * (1. - 0.53 * self.space),
+                    0.37,
+                );
             }
         }
     }

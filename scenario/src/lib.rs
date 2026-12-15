@@ -30,34 +30,54 @@ pub struct Walk {
 }
 /// An off-trail landmark for the inspection tools, chosen from the same
 /// mature stems and clear walks available to a free-roaming player.
-pub fn detour(seed:u64)->Option<(P,P,P)> {
-    let road=tracks::road(seed);
-    let site=haven::site(seed);
+pub fn detour(seed: u64) -> Option<(P, P, P)> {
+    let road = tracks::road(seed);
+    let site = haven::site(seed);
     for &start in road.iter().skip(1) {
-        if start.dist(road[0])<14. {continue;}
-        let (x,z)=region::key(start);
-        let grove:Vec<_>=(x-1..=x+1).flat_map(|u|(z-1..=z+1).flat_map(move|v|region::trees(seed,(u,v)))).collect();
-        let dry=|q:P| {
-            let h=region::height(seed,q.x,q.z);
-            h>harbor::SEA+0.4 && inlet::water(seed,q).is_none() && site.wet(q)==0.
-                && !region::site(seed,q.x,q.z) && !valley::works(seed,q)
-                && !regrowth::obstructs(seed,q,h,0.6,1.8)
-                && !grove.iter().any(|t| t.pos.dist(q)<t.radius()+0.7)
+        if start.dist(road[0]) < 14. {
+            continue;
+        }
+        let (x, z) = region::key(start);
+        let grove: Vec<_> = (x - 1..=x + 1)
+            .flat_map(|u| (z - 1..=z + 1).flat_map(move |v| region::trees(seed, (u, v))))
+            .collect();
+        let dry = |q: P| {
+            let h = region::height(seed, q.x, q.z);
+            h > harbor::SEA + 0.4
+                && inlet::water(seed, q).is_none()
+                && site.wet(q) == 0.
+                && !region::site(seed, q.x, q.z)
+                && !valley::works(seed, q)
+                && !regrowth::all(seed).iter().any(|r| {
+                    let envelope = match r.model {
+                        regrowth::TREE => 0.56,
+                        regrowth::SHRUB | regrowth::FERN => return false,
+                        _ => 1.28,
+                    };
+                    r.pos.dist(q) < envelope * r.scale + 0.6
+                })
+                && !grove.iter().any(|t| t.pos.dist(q) < t.radius() + 0.7)
         };
         for tree in &grove {
-            let d=tree.pos.dist(start);
-            if !(9. ..=23.).contains(&d) || tree.height<8. {continue;}
-            let foot=tree.pos+(start-tree.pos).unit()*3.1;
-            if tracks::distance(seed,foot)<3.5 {continue;}
-            let n=((d-3.1)*4.).ceil();
-            let mut floor=region::height(seed,start.x,start.z);
+            let d = tree.pos.dist(start);
+            if !(9. ..=23.).contains(&d) || tree.height < 8. {
+                continue;
+            }
+            let foot = tree.pos + (start - tree.pos).unit() * 3.1;
+            if tracks::distance(seed, foot) < 3.5 {
+                continue;
+            }
+            let n = ((d - 3.1) * 4.).ceil();
+            let mut floor = region::height(seed, start.x, start.z);
             if (1..=n as usize).all(|i| {
-                let q=start+(foot-start)*(i as f32/n);
-                let h=region::height(seed,q.x,q.z);
-                let grade=(h-floor).abs()*n/(d-3.1);
-                floor=h;
-                grade<0.53 && dry(q)
-            }) {return Some((start,foot,tree.pos))}
+                let q = start + (foot - start) * (i as f32 / n);
+                let h = region::height(seed, q.x, q.z);
+                let grade = (h - floor).abs() * n / (d - 3.1);
+                floor = h;
+                grade < 0.53 && dry(q)
+            }) {
+                return Some((start, foot, tree.pos));
+            }
         }
     }
     None
@@ -281,9 +301,17 @@ impl Walk {
     pub fn excursion(m: &Layout, fruit: bool) -> Self {
         use Step::*;
         let mut walk = Self::tour(m, fruit);
-        let Some((from, foot, tree)) = detour(m.seed) else { return walk; };
-        let Some(i) = walk.steps.iter().position(|s| matches!(s, Walk(q) if *q==from)) else { return walk; };
-        let tail = walk.steps.split_off(i+1);
+        let Some((from, foot, tree)) = detour(m.seed) else {
+            return walk;
+        };
+        let Some(i) = walk
+            .steps
+            .iter()
+            .position(|s| matches!(s, Walk(q) if *q==from))
+        else {
+            return walk;
+        };
+        let tail = walk.steps.split_off(i + 1);
         walk.steps.extend([
             Look(tree, 0.055),
             Wait(20),

@@ -70,6 +70,22 @@ The timed fixture surrounds the flock with moving actors, fills all spill
 sites and injects calls. It measures only `Flock::step` on the host CPU.
 Full authority timing and native Metal performance need separate runs.
 
+## Inlet survey
+
+With twelve residents, the seed 7 five-minute watch recorded 20 to 24
+landings per bird. A call during a meal reduced foot contact within 1.25 m
+from 823 to 226 bird-ticks over the following five seconds. In the paired
+market watch, three delivered loads shed 60 g. Birds spent 581 bird-ticks
+feeding nearby. Closing the stall prevented both delivery and feeding.
+
+The first fixed-distance trial on page 8 left 5 g after five minutes.
+The drop was walkable but hidden over a crest. The visible-delivery trial
+now measures line of sight from the stand before placing the comparison
+spill. A separate trial checks both visible ground and hidden slopes.
+Across 32 inlets and two held-out seeds, the visible spill gained a median
+775.78 grounded bird-seconds over the empty location. The smallest gain
+was 668.10 on page 5. These are unpaced headless observations.
+
 ## Observations on the four-resident base
 
 In the paired seed 7 run the birds spent 7.1 grounded bird-seconds at the

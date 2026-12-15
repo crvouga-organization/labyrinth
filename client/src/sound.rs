@@ -74,6 +74,7 @@ impl Sound {
                     wickets: view.wickets,
                     lock: view.lock,
                 };
+                let mut foreground = 0_f32;
                 for (npc, layer) in people.iter().zip(&mut self.mixer.synth.residents) {
                     let pan = ears.at(npc.body.pos, 3.7);
                     layer.observe(map, npc, pan);
@@ -82,7 +83,9 @@ impl Sound {
                     {
                         layer.gather(view.crop, pan);
                     }
+                    foreground = foreground.max(layer.foreground());
                 }
+                self.mixer.synth.music.listen(foreground);
                 let head = view.players[listener].body.y + 1.6;
                 for (bird, voice) in birds.iter().zip(&mut self.mixer.synth.birds) {
                     voice.observe(bird, &ears, head);

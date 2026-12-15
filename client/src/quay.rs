@@ -23,9 +23,12 @@ pub fn for_seed(seed: u64) -> Result<[Paint; 6], String> {
         .deserialize_from(&mut bank)
         .map_err(|e| e.to_string())?;
     for mesh in &mut meshes {
-        mesh.detail = codec.deserialize_from(&mut bank).map_err(|e| e.to_string())?;
+        mesh.detail = codec
+            .deserialize_from(&mut bank)
+            .map_err(|e| e.to_string())?;
         if (!mesh.detail.is_empty() && mesh.detail.len() != mesh.len())
-            || mesh.detail.iter().flatten().any(|v| !v.is_finite()) {
+            || mesh.detail.iter().flatten().any(|v| !v.is_finite())
+        {
             return Err("bad surface assignments in harbor.pack".into());
         }
     }

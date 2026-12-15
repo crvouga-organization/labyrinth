@@ -121,6 +121,20 @@ pub(super) struct Foley {
 }
 
 impl Foley {
+    /// Foreground activity after distance and occlusion. A conversation on
+    /// the other side of town must never change what the listener hears.
+    pub(super) fn foreground(&self) -> f32 {
+        let presence = |hit: &Hit| {
+            if hit.active() {
+                let Stereo(l, r) = hit.pan.target;
+                ((l * l + r * r) * 0.5).sqrt().min(1.)
+            } else {
+                0.
+            }
+        };
+        presence(&self.voice).max(0.56 * presence(&self.work).max(presence(&self.thresh)))
+    }
+
     pub(super) fn gather(&mut self, crop: u16, pan: Stereo) {
         // A new sheaf tears free as the harvest crosses a bundle boundary.
         // Hearing the first packet of a visit cannot trigger a contact.

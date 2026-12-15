@@ -6,12 +6,16 @@ impl Flock {
     pub fn resurvey(&mut self, map: &Layout) {
         let shift = crate::village::market_shift(map.seed);
         let district = lanes::streets(map.seed);
+        self.grain.resurvey(district, shift);
         let mut occupied = Vec::with_capacity(BIRDS);
         for (b, h) in self.birds.iter_mut().zip(&mut self.habits) {
             let old = b.pos;
             b.pos = crate::village::resettle(district, old + shift, &occupied, ROOM)
                 .expect("no free space in the market court");
             occupied.push(b.pos);
+            if h.appetite.feeding && !self.grain.within_reach(map.seed, b.pos) {
+                h.appetite.feeding = false;
+            }
             // v4..10 did not retain old terrain samples. The old flight
             // target and hop clock give a bounded clearance on the new bed.
             let clearance = if b.airborne {
@@ -26,7 +30,6 @@ impl Flock {
             h.aim = h.aim + shift;
             h.fled_from = h.fled_from + shift;
         }
-        self.grain.resurvey(district, shift);
     }
 }
 

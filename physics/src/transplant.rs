@@ -22,8 +22,7 @@ impl World {
                 } else {
                     j.data.user_data == tag && j.data.locked_axes == joint.data.locked_axes
                 }
-            })
-            else {
+            }) else {
                 continue;
             };
             let prior = &old.bodies[saved.body2];
@@ -34,21 +33,21 @@ impl World {
             if tag == lock::RAIL {
                 // The stone is free to bear on the pan or bounce above it.
                 // Transfer its travel along the runner AND its vertical play.
-                moving.set_translation(seat + vector![0.,stroke.y,stroke.z], true);
-                moving.set_linvel(vector![0.,prior.linvel().y,prior.linvel().z],true);
+                moving.set_translation(seat + vector![0., stroke.y, stroke.z], true);
+                moving.set_linvel(vector![0., prior.linvel().y, prior.linvel().z], true);
             } else if let Some(hinge) = saved.data.as_revolute() {
                 // Preserve opening and angular momentum around the new pin,
                 // even when this seam now faces another cardinal direction.
-                let angle = hinge.angle(frame.rotation(),prior.rotation());
+                let angle = hinge.angle(frame.rotation(), prior.rotation());
                 let axis = joint.data.local_axis1();
                 let rotation = Rotation::from_axis_angle(&axis, angle);
                 let arm = -(rotation * joint.data.local_anchor2().coords);
                 let speed = prior.angvel().dot(&saved.data.local_axis1());
                 let spin = axis.into_inner() * speed;
-                moving.set_translation(seat + arm,true);
-                moving.set_rotation(rotation,true);
-                moving.set_angvel(spin,true);
-                moving.set_linvel(spin.cross(&arm),true);
+                moving.set_translation(seat + arm, true);
+                moving.set_rotation(rotation, true);
+                moving.set_angvel(spin, true);
+                moving.set_linvel(spin.cross(&arm), true);
             } else if joint.data.as_prismatic().is_some() {
                 moving.set_translation(seat + Vector::y() * stroke.y, true);
                 moving.set_linvel(Vector::y() * prior.linvel().y, true);
@@ -66,32 +65,64 @@ impl World {
     /// A body supporting the moving slab belongs to the sill. Mere proximity
     /// to a former opening is not a reason to move anyone.
     fn support_shift(&self, old: &Self, handle: RigidBodyHandle) -> Vector<f32> {
-        for (_, joint) in self.joints.iter().filter(|(_, j)| {
-            j.body2 != self.gate && j.data.user_data != 0 && j.data.as_prismatic().is_some()
-        }) {
+        let body = &old.bodies[handle];
+        if !body.is_enabled() {
+            return Vector::zeros();
+        }
+        let support = body.colliders()[0];
+        let contact = |other| {
+            old.narrow.contact_pair(support, other).filter(|pair| {
+                pair.has_any_active_contact
+                    && pair
+                        .manifolds
+                        .iter()
+                        .any(|m| m.points.iter().any(|p| p.data.impulse > 0.))
+            })
+        };
+        // A traveller still weighing down the pan must continue to do
+        // so in the new survey. Mere proximity to a lock is insufficient.
+        if let Some((_, pan)) = old
+            .shapes
+            .iter()
+            .find(|(h, c)| c.user_data == lock::PLATE && contact(*h).is_some())
+            && let Some((_, next)) = self.shapes.iter().find(|(_, c)| c.user_data == lock::PLATE)
+        {
+            return next.translation() - pan.translation();
+        }
+        for (_, joint) in self
+            .joints
+            .iter()
+            .filter(|(_, j)| j.body2 != self.gate && j.data.user_data != 0)
+        {
             let Some((_, saved)) = old
                 .joints
                 .iter()
-                .filter(|(_, j)| j.data.as_prismatic().is_some())
                 .find(|(_, j)| j.data.user_data == joint.data.user_data)
             else {
                 continue;
             };
             let slab = &old.bodies[saved.body2];
-            let body = &old.bodies[handle];
-            let support = body.colliders()[0];
-            if body.is_enabled()
-                && old
-                    .narrow
-                    .contact_pair(support, slab.colliders()[0])
-                    .is_some_and(|pair| {
-                        let sign = if pair.collider1 == support { 1. } else { -1. };
-                        pair.has_any_active_contact
-                            && pair.manifolds.iter().any(|m| {
-                                sign * m.data.normal.y > 0.85
-                                    && m.points.iter().any(|p| p.data.impulse > 0.)
-                            })
-                    })
+            let Some(pair) = contact(slab.colliders()[0]) else {
+                continue;
+            };
+            if joint.data.as_revolute().is_some() {
+                // Preserve the side and radial station of a person or load
+                // still leaning on a leaf, including a rotated doorway.
+                let leaf = &self.bodies[joint.body2];
+                let before = slab.rotation() * saved.data.local_anchor2().coords.normalize();
+                let after = leaf.rotation() * joint.data.local_anchor2().coords.normalize();
+                let d = body.translation() - slab.translation();
+                return leaf.translation()
+                    + after * d.dot(&before)
+                    + Vector::y().cross(&after) * d.dot(&Vector::y().cross(&before))
+                    + Vector::y() * d.y
+                    - body.translation();
+            }
+            let sign = if pair.collider1 == support { 1. } else { -1. };
+            if joint.data.user_data == lock::RAIL
+                || pair.manifolds.iter().any(|m| {
+                    sign * m.data.normal.y > 0.85 && m.points.iter().any(|p| p.data.impulse > 0.)
+                })
             {
                 return self.bodies[joint.body1].translation()
                     - old.bodies[saved.body1].translation();
@@ -131,9 +162,11 @@ impl World {
                 })
                 .map(|(_, joint)| {
                     let body = &self.bodies[joint.body2];
-                    self.shapes[body.colliders()[0]]
+                    let size = self.shapes[body.colliders()[0]]
                         .shape()
-                        .compute_aabb(body.position())
+                        .compute_local_aabb()
+                        .half_extents();
+                    (*body.position(), size)
                 })
                 .collect(),
             taken: vec![],
@@ -149,7 +182,7 @@ pub struct Sites<'a> {
     island: bool,
     pier: Option<Block>,
     bed_shift: f32,
-    doors: Vec<Aabb>,
+    doors: Vec<(Isometry<f32>, Vector<f32>)>,
     taken: Vec<(P, f32)>,
 }
 
@@ -293,10 +326,14 @@ impl Sites<'_> {
         if self.map.blocks.iter().any(blocked)
             || valley::walls(self.map.seed).iter().any(blocked)
             || regrowth::obstructs(self.map.seed, q, y, radius, height)
-            || self.doors.iter().any(|d| {
-                let center = d.center();
-                let half = d.half_extents();
-                d.mins.y < y + height - 0.01 && overlaps(p(center.x, center.z), p(half.x, half.z))
+            || self.doors.iter().any(|(pose, half)| {
+                // A half-open wicket's axis-aligned bounds fill most of
+                // the passage, including valid contact on the pushing side.
+                let d = pose.inverse_transform_point(&point![q.x, y, q.z]);
+                d.y + height - 0.01 > -half.y
+                    && d.y < half.y - 0.01
+                    && p((d.x.abs() - half.x).max(0.), (d.z.abs() - half.z).max(0.)).len()
+                        < radius - 0.01
             })
         {
             return false;

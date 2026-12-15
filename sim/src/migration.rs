@@ -27,9 +27,13 @@ impl Expedition {
             }
         };
         for (i, pl) in self.view.players.iter_mut().enumerate() {
-            if self.occupied[i] { shift(&mut pl.body.pos); }
+            if self.occupied[i] {
+                shift(&mut pl.body.pos);
+            }
         }
-        if let Some(apple) = &mut self.view.apple { shift(apple); }
+        if let Some(apple) = &mut self.view.apple {
+            shift(apple);
+        }
         shift(&mut self.view.barrel.pos);
         shift(&mut self.view.goat.pos);
         shift(&mut self.view.hunter.pos);
@@ -58,7 +62,9 @@ impl Expedition {
         if self.version >= 9 {
             self.village.resurvey_v9(&self.map)?;
         }
-        if self.version >= 4 { self.flock.resurvey(&self.map); }
+        if self.version >= 4 {
+            self.flock.resurvey(&self.map);
+        }
         let mut sites = next.sites(&self.bodies, &self.map, voyage);
         let actors = v
             .players

@@ -210,8 +210,9 @@ impl Expedition {
                         .settle(game.map.seed)
             }
             9 => {
-                game.village = bincode::deserialize_from::<_, domain::village::VillageV9>(&mut reader)?
-                    .try_into()?;
+                game.village =
+                    bincode::deserialize_from::<_, domain::village::VillageV9>(&mut reader)?
+                        .try_into()?;
             }
             10..=VERSION => game.village = bincode::deserialize_from(&mut reader)?,
             _ => return Err("unsupported expedition revision".into()),
@@ -340,7 +341,8 @@ impl Expedition {
             } else if self.occupied[i] && v.tick <= harbor::ARRIVAL {
                 // Keep the reserved place on the deck when a passenger loses
                 // connection during the approach. Swimmers stay in the water.
-                pl.body.pos = pl.body.pos + harbor::deck_motion(self.map.seed, pl.body, v.tick - 1, v.tick);
+                pl.body.pos =
+                    pl.body.pos + harbor::deck_motion(self.map.seed, pl.body, v.tick - 1, v.tick);
             }
         }
         v.barrel = self.bodies.read(WEIGHT, 0.);
@@ -457,7 +459,13 @@ mod migration_tests {
         old.view.clock = 310;
         let mut migrated = Expedition::restore(&old.checkpoint()).unwrap();
         assert_eq!(migrated.map.refuge, inlet::site(7).landing);
-        assert!(migrated.view.players[0].body.pos.dist(migrated.map.refuge + p(0., 2.)) < 2.);
+        assert!(
+            migrated.view.players[0]
+                .body
+                .pos
+                .dist(migrated.map.refuge + p(0., 2.))
+                < 2.
+        );
         migrated.step([None; MAX]);
         assert!(migrated.view.players[0].slots[1] && migrated.view.apple.is_none());
         assert!(!migrated.view.goat.alive && migrated.view.latched);

@@ -1,7 +1,7 @@
 //! Audit the shared collision survey, then drive a real player to a forest
 //! interior. The grid and waypoints only exist in this test.
 use sim::{Expedition, Rules};
-use wire::{HZ, Input, Layout, Life, P, inlet, haven, p, region, valley};
+use wire::{HZ, Input, Layout, Life, P, haven, inlet, p, region, valley};
 
 // Two-metre terrain vertices, from the dry quay to the north headland. Leave
 // an impassable rim so a horizontal step cannot wrap to the next row.

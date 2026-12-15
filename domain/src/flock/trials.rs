@@ -20,19 +20,23 @@ fn nearby(flock: &Flock, seed: u64, at: P) -> u32 {
         .count() as u32
 }
 
-// A second delivery in the same court. A fixed offset could put the
-// test spill inside the counter or another building on a different page.
+// A second delivery in the same visible court. A fixed offset could put
+// the spill behind a crest, or inside the counter on another page. Choose
+// by measured sight before either branch of the trial has started.
 fn delivery(map: &Layout) -> P {
     let paths = lanes::streets(map.seed);
     let at = market_lane(map.seed);
     let out = (at - inlet::site(map.seed).market).yaw();
+    let street=Street {
+        map,view:&View::default(),people:&[Resident::default();RESIDENTS],callers:[false;MAX],
+    };
     (0..32)
         .find_map(|i| {
             let turn = ((i + 1) / 2) as f32 * if i % 2 == 0 { 1. } else { -1. };
             let dir = forward(out + turn * std::f32::consts::TAU / 32.);
             let q = at + dir * 4.;
             ((1..=8).all(|j| paths.clear(at + dir * (j as f32 * 0.5)))
-                && map.clear_at(at, q, 0., 0.15))
+                && street.accessible(at,q))
             .then_some(q)
         })
         .expect("no free delivery frontage")
@@ -306,7 +310,14 @@ fn compare_deliveries(seed: u64) -> f32 {
             depleted.get_or_insert((v.clock, visits[1]));
         }
     }
-    let (at_tick, before) = depleted.expect("the supply must run out");
+    let (at_tick, before) = depleted.unwrap_or_else(|| {
+        let street=Street {
+            map:&map, view:&v, people:&[Resident::default();RESIDENTS], callers:[false;MAX],
+        };
+        let sight=street.accessible(market_lane(seed),at);
+        let range=supplied.birds().map(|b|(b.pos.dist(at),street.accessible(b.pos,at)));
+        panic!("delivery on {seed} at {at:?} has {} g remaining, visible from stall {sight}, fed {fed:?}, distances and sight {range:?}",supplied.grain_grams())
+    });
     let present = before as f32 / at_tick as f32;
     let gone = (visits[1] - before) as f32 / (v.clock - at_tick) as f32;
     let visits = visits.map(|n| n as f32 / HZ as f32);

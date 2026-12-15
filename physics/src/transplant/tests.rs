@@ -13,6 +13,117 @@ fn scene(seed: u64) -> Layout {
     }
 }
 
+/// The checkpoint deliberately drops runtime handles. Migration can
+/// consult its old contacts and joint tags, never the new terrain.
+fn rehouse(saved: &World, map: &Layout) -> World {
+    let bytes = bincode::serialize(saved).unwrap();
+    let mut old: World = bincode::deserialize(&bytes).unwrap();
+    old.resume(saved.land.seed);
+    let mut world = World::new(map, 0., 0.);
+    world.transplant_guides(&old, true);
+    let mut actor = old.read(0, 0.);
+    world
+        .sites(&old, map, true)
+        .actors([(0, true, &mut actor)].into_iter())
+        .unwrap();
+    world
+}
+
+#[test]
+fn loaded_stone_and_both_lock_pins_survive_a_survey_change() {
+    use wire::valley::lock::{LIFT, MASS, STOP, site};
+    let first = scene(7);
+    let s = site(first.seed);
+    let moved = (0..valley::PAGES as u64)
+        .find(|&i| site(i).plate != s.plate)
+        .unwrap();
+    let next = scene(moved);
+    let target = site(moved);
+    let mut old = World::new(&first, 0., 0.);
+    old.place(0, s.ballast - p(0., 1.35), true);
+    // Let actual walking contact push the captive stone onto the pan.
+    // Stop while both loads are still driving the rising slab.
+    for _ in 0..6 * HZ {
+        let q = old.lock_state().ballast.pos;
+        let pushing = (q - s.plate).z < STOP - 0.02;
+        old.drive(0, p(0., if pushing { 4. } else { 0. }));
+        old.step(36., 46);
+        let state = old.lock_state();
+        if !pushing && state.load == MASS + 72. && state.lift > 0.9 {
+            break;
+        }
+    }
+    let part = old.lock_state();
+    assert_eq!(part.load, MASS + 72.);
+    assert!((0.8..LIFT - 0.1).contains(&part.lift) && !part.caught);
+    let mut active = rehouse(&old, &next);
+    let copied = active.lock_state();
+    assert!((copied.lift - part.lift).abs() < 1e-4 && !copied.caught);
+    assert!(copied.shortcut_lift < 0.01);
+    assert!(((copied.ballast.pos - target.plate) - (part.ballast.pos - s.plate)).len() < 1e-4);
+    assert!(
+        ((active.read(0, 0.).pos - target.plate) - (old.read(0, 0.).pos - s.plate)).len() < 0.02
+    );
+    for _ in 0..5 {
+        active.step(36., 46);
+    }
+    assert_eq!(active.lock_state().load, MASS + 72.);
+    // The released shortcut is still rising in the second checkpoint.
+    for _ in 0..6 * HZ {
+        active.step(36., 46);
+        if active.lock_state().shortcut_lift > 0.4 {
+            break;
+        }
+    }
+    let raised = active.lock_state();
+    assert!(raised.caught && (0.4..LIFT - 0.1).contains(&raised.shortcut_lift));
+    let mut home = rehouse(&active, &first);
+    assert!(home.lock_state().caught);
+    assert!((home.lock_state().shortcut_lift - raised.shortcut_lift).abs() < 1e-4);
+    home.place(0, s.plate - p(0., 2.6), true);
+    for _ in 0..5 * HZ {
+        home.step(36., 46);
+    }
+    let mut open = rehouse(&home, &next);
+    for _ in 0..HZ {
+        open.step(36., 46);
+    }
+    let state = open.lock_state();
+    assert_eq!(state.load, MASS);
+    assert!(state.caught && state.lift > LIFT - 0.01 && state.shortcut_lift > LIFT - 0.01);
+}
+
+#[test]
+fn held_wicket_rebases_its_angle_and_push_onto_the_new_jamb() {
+    use wire::valley::wicket::sites;
+    let first = scene(7);
+    let w = sites(first.seed)[0];
+    let next = scene(
+        (0..valley::PAGES as u64)
+            .find(|&seed| sites(seed)[0].outward != w.outward)
+            .expect("wicket bearing must vary"),
+    );
+    let mut old = World::new(&first, 0., 0.);
+    let line = w.center + (w.hinge(0) - w.center) * 0.4;
+    old.place(0, line - w.outward, true);
+    for _ in 0..HZ {
+        old.drive(0, w.outward * 4.);
+        old.step(36., 46);
+        if old.wicket_angles()[0][0] > 0.47 {
+            break;
+        }
+    }
+    let angle = old.wicket_angles()[0][0];
+    assert!((0.47..1.3).contains(&angle));
+    let mut moved = rehouse(&old, &next);
+    let door = sites(next.seed)[0];
+    assert!((moved.wicket_angles()[0][0] - angle).abs() < 0.001);
+    assert!(moved.read(0, 0.).pos.dist(door.center) < 1.6);
+    moved.drive(0, door.outward * 4.);
+    moved.step(36., 46);
+    assert!(moved.wicket_angles()[0][0] > angle);
+}
+
 #[test]
 fn migrating_the_berth_preserves_local_footing_and_salvage() {
     let first = scene(0);

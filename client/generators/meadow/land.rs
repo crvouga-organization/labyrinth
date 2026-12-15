@@ -91,8 +91,8 @@ impl Canopy {
 }
 
 pub fn verge(seed: u64, q: P) -> f32 {
-    let road = wire::tracks::distance(seed,q);
-    let wear = terrain::wear(seed, q).max(wire::tracks::wear(seed,q));
+    let road = wire::tracks::distance(seed, q);
+    let wear = terrain::wear(seed, q).max(wire::tracks::wear(seed, q));
     road.min(wire::valley::passage_distance(seed, q))
         .min(wire::valley::tread(seed, q))
         .min((1. - wear) * 3.)

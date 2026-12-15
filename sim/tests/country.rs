@@ -8,7 +8,7 @@ fn detour_to_a_mature_tree_and_return_before_close() {
     let mut w = Expedition::fixture_at_clock(7, DUSK - 515 * HZ);
     w.join(0);
     w.join(1);
-    let (_,_,tree) = scenario::detour(w.map().seed).expect("off-road walk");
+    let (_, _, tree) = scenario::detour(w.map().seed).expect("off-road walk");
     let mut first = scenario::Walk::excursion(w.map(), true);
     let mut second = scenario::Walk::scout(w.map());
     let mut reached = [false; 5];
@@ -20,7 +20,7 @@ fn detour_to_a_mature_tree_and_return_before_close() {
         distance += p.dist(prior);
         prior = p;
         let milestones = [
-            p.dist(inlet::site(w.map().seed).exit)<0.5,
+            p.dist(inlet::site(w.map().seed).exit) < 0.5,
             p.dist(tree) < 4.3,
             p.z >= valley::gates(w.map().seed)[0].center.z,
             v.found,

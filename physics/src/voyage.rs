@@ -10,6 +10,30 @@ const RELIC: u128 = 0x52454c4943;
 const SOCKET_TAG: u128 = 0x53454154;
 const PIER_TAG: u128 = 0x50494552;
 
+#[cfg(test)]
+mod tests;
+
+pub(super) const SWIM_DRAFT: f32 = 1.12;
+const CARGO_DRAFT: f32 = 0.26;
+
+/// A bridge can have a flowing channel underneath. Test the moving body's
+/// actual feet against the surface, and the draft against the earth, so
+/// both the dry deck and a shallow ford retain normal ground contact.
+fn water(seed: u64, a: Actor, onset: f32, draft: f32) -> Option<(f32, P)> {
+    if let Some(stage) = wire::inlet::water(seed, a.pos)
+        && stage >= SEA
+    {
+        // The channel bed can dip below sea level upstream. Never
+        // substitute ocean buoyancy in a shallow stretch of river.
+        return (a.y < stage - onset && stage - region::height(seed, a.pos.x, a.pos.z) > draft)
+            .then(|| (stage, wire::inlet::flow(seed, a.pos).unwrap_or_default()));
+    }
+    if a.y < SEA - onset && region::sea_depth(seed, a.pos) > 0. {
+        return Some((SEA, P::default()));
+    }
+    None
+}
+
 #[derive(Default)]
 pub(super) struct Voyage {
     pub relic: RigidBodyHandle,
@@ -166,13 +190,13 @@ impl World {
                 v.x += vel.x;
                 v.z += vel.z;
                 b.set_linvel(v, true);
-            } else if a.y < SEA - 0.55 && wire::region::sea_depth(self.land.seed, a.pos) > 0. {
+            } else if let Some((surface, flow)) = water(self.land.seed, a, 0.55, SWIM_DRAFT) {
                 // Immersion supports a swimmer at shoulder level. Swim back
                 // to either sloping bank, including if you leave before docking.
                 let mut v = *b.linvel();
-                v.y = ((SEA - 1.12 - a.y) * 5.).clamp(-1.7, 3.) + 0.2;
-                v.x *= 0.56;
-                v.z *= 0.56;
+                v.y = ((surface - SWIM_DRAFT - a.y) * 5.).clamp(-1.7, 3.) + 0.2;
+                v.x = flow.x + (v.x - flow.x) * 0.56;
+                v.z = flow.z + (v.z - flow.z) * 0.56;
                 b.set_linvel(v, true);
             }
         }
@@ -200,11 +224,11 @@ impl World {
             let v = d.unit() * (d.len() * 16.).min(7.6);
             let lift = ((y - a.y) * 15.).clamp(-3.2, 5.5) + 0.19;
             b.set_linvel(vector![v.x, lift, v.z], true);
-        } else if a.y < SEA - 0.14 && wire::region::sea_depth(self.land.seed, a.pos) > 0. {
+        } else if let Some((surface, flow)) = water(self.land.seed, a, 0.14, CARGO_DRAFT) {
             let mut v = *b.linvel();
-            v.y = ((SEA - 0.26 - a.y) * 5.).clamp(-1., 3.) + 0.2;
-            v.x *= 0.92;
-            v.z *= 0.92;
+            v.y = ((surface - CARGO_DRAFT - a.y) * 5.).clamp(-1., 3.) + 0.2;
+            v.x = flow.x + (v.x - flow.x) * 0.92;
+            v.z = flow.z + (v.z - flow.z) * 0.92;
             b.set_linvel(v, true);
         }
     }

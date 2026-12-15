@@ -157,8 +157,15 @@ impl World {
         let mut bottom = wire::port::floor(self.land.seed, q);
         if wire::harbor::aboard(q, self.deck_origin()) {
             bottom = wire::harbor::DECK;
-        } else if wire::region::sea_depth(self.land.seed, q) > 0. {
-            bottom = bottom.max(wire::harbor::SEA - 1.12);
+        } else {
+            if wire::region::sea_depth(self.land.seed, q) > 0. {
+                bottom = bottom.max(wire::harbor::SEA - voyage::SWIM_DRAFT);
+            }
+            if id < wire::MAX
+                && let Some(stage) = wire::inlet::water(self.land.seed, q)
+            {
+                bottom = bottom.max(stage - voyage::SWIM_DRAFT);
+            }
         }
         let body = &mut self.bodies[self.ids[id]];
         body.set_enabled(enabled);

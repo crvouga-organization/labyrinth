@@ -93,7 +93,10 @@ fn v8_keeps_a_disconnected_passenger_on_the_arriving_boat() {
     restored.join(1);
     advance(&mut restored, 7 * HZ);
     for pl in restored.view.players {
-        assert!(harbor::aboard(pl.body.pos, harbor::berth(restored.map.seed)));
+        assert!(harbor::aboard(
+            pl.body.pos,
+            harbor::berth(restored.map.seed)
+        ));
         assert!((pl.body.y - harbor::DECK).abs() < 0.04);
     }
 }
@@ -196,7 +199,11 @@ fn v8_rebuilds_the_port_while_a_carrier_is_returning_with_a_partial_latch() {
 fn v7_preserves_the_crew_and_clock_without_awarding_a_second_victory() {
     let mut game = Expedition::fixture_at_clock(991, NIGHT + HZ);
     for i in 0..MAX {
-        place(&mut game, i, inlet::site(991).landing + p(i as f32 * 0.7, 0.));
+        place(
+            &mut game,
+            i,
+            inlet::site(991).landing + p(i as f32 * 0.7, 0.),
+        );
     }
     game.leave(3);
     game.version = 7;

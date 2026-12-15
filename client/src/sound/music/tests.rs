@@ -290,6 +290,37 @@ fn an_observer_at_the_shortcut_hears_the_answer_only_after_the_slab_moves() {
 }
 
 #[test]
+fn audible_work_leaves_space_in_the_reprise_without_restarting_it() {
+    let mut busy = Score::default();
+    let mut quiet = Score::default();
+    let v = View::default();
+    for score in [&mut quiet, &mut busy] {
+        score.follow(market(), &v, &v, true);
+        score.pulse = 12 * VILLAGE.len();
+        score.remaining = 0;
+    }
+    let normal = quiet.target;
+    busy.listen(1.);
+    quiet.listen(0.);
+    assert!(busy.target < normal * 0.6 && quiet.target == normal);
+    // At the next packet the brief dip ends. The harp carries the rest
+    // of the bar while the high melody stays out of the conversation.
+    busy.follow(market(), &v, &v, false);
+    assert_eq!(busy.target, quiet.target);
+    let busy_energy = play(&mut busy, HZ);
+    let full_energy = play(&mut quiet, HZ);
+    assert!(busy_energy > 0. && busy_energy < full_energy * 0.55);
+    assert_eq!(busy.pulse, quiet.pulse);
+    assert_eq!(busy.remaining, quiet.remaining);
+    assert!(busy.answer.is_empty());
+    busy.follow(road(42.), &v, &v, false);
+    let forest = busy.target;
+    busy.listen(1.);
+    assert_eq!(busy.target, forest);
+    assert_eq!(busy.space, 0.);
+}
+
+#[test]
 fn night_slows_the_phrase_and_voice_ducks_the_actual_samples() {
     let listen = |clock, voice, here| {
         let mut score = Score::default();
