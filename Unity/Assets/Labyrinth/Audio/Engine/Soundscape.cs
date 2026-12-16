@@ -31,7 +31,13 @@ namespace Labyrinth.Audio
             try
             {
                 if (!camera.TryGetComponent<AudioListener>(out _))
-                    sound.ownedListener = node.AddComponent<AudioListener>();
+                {
+                    // Keep the procedural filter on its source alone. Other
+                    // mixer channels can then reach the listener independently.
+                    var ears = new GameObject("Listener");
+                    ears.transform.SetParent(node.transform, false);
+                    sound.ownedListener = ears.AddComponent<AudioListener>();
+                }
                 source.outputAudioMixerGroup = output;
                 source.spatialBlend = 0; // Each individual contact is already spatialised.
                 source.playOnAwake = false;
@@ -53,8 +59,12 @@ namespace Labyrinth.Audio
         {
             if (closed) return;
             int rate = AudioSettings.outputSampleRate;
+            Volatile.Write(ref patch, null);
             source.Stop();
+            source.clip = null;
             if (carrier) Object.Destroy(carrier);
+            carrier = null;
+            if (rate == 0) return; // A device change can leave the output temporarily unavailable.
             var next = new AudioPatch(rate, seed);
             next.Publish(scene);
             Volatile.Write(ref patch, next);

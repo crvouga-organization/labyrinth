@@ -50,7 +50,10 @@ swept lid vertices, signed paddle crossings, channel reversal,
 propagation delay, occlusion, queue pressure, warmed managed allocations
 and sample identity across different audio block sizes. Maximum budgets
 are 9,000 triangles per skin, 25,000 triangles for the fitting sample,
-32 active contact voices and 128 pending arrivals.
+32 active contact voices and 128 pending arrivals. The game-to-audio
+queue reserves space for four crew actions and a bank strike. The test
+compares its first 512 stereo frames after a burst of 300 distant steps
+with the same strike in isolation.
 
 These checks cannot certify a shader import, native rig deformation,
 actual output routing, listening quality or sustained Metal frame time.
@@ -66,4 +69,5 @@ No external meshes, recordings or scores are required.
 - [Daniel Holden on foot locking](https://theorangeduck.com/page/inverse-kinematics-foot-locking) informed the support transition and bounded two-link reach.
 - [Unity mesh winding](https://docs.unity.com/en-us/engine/6000.7/manual/assets-and-media/asset-types/mesh/get-started-with-meshes/anatomyofa/index-data) and [bind poses](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/mesh/bindposes) inform the import and joint conventions.
 - [URP shadows](https://docs.unity.com/en-us/engine/6000.7/manual/materials-and-shaders/shaders/writing-custom-shaders-urp/use-built-in-shader-methods/shadows) and [additional lights](https://docs.unity.com/en-us/engine/6000.7/manual/lighting-overview/lighting/custom-lighting/use-built-in-shader-methods-additional-lights-fplus) describe the forward and clustered lighting APIs.
-- [Unity audio-thread callbacks](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/monobehaviour/onaudiofilterread) informed the isolated DSP bus. [Julius O. Smith's Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/) discusses resonant modes and feedback delay networks.
+- Unity's [audio-thread callback](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/monobehaviour/onaudiofilterread), [DSP clock](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/audiosettings/dsptime) and [audio configuration event](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/audiosettings/onaudioconfigurationchanged) informed the stereo bus.
+- [Julius O. Smith's Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/) discusses resonant modes and feedback delay networks.
