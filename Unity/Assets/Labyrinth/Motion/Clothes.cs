@@ -1,0 +1,203 @@
+using Labyrinth.Contracts;
+using static Labyrinth.Motion.Wardrobe;
+
+namespace Labyrinth.Motion
+{
+    internal sealed partial class Tailor
+    {
+        const uint Ink = 0x244556, Brass = 0xd79851, Leather = 0x78432d, Sole = 0x452e2d;
+        const byte Matte = 0, Hide = 1, Metal = 2, Cloth = 3;
+
+        void Dress(BodyShape shape, Wardrobe cloth)
+        {
+            float shoulder = shape.Shoulders / h, hip = shape.Hips / h;
+            Garment cut = cloth.Cut;
+            uint dye = cloth.Coat;
+            uint shade = Mix(dye, Ink, 0.56f);
+            uint breeches = Mix(0x313547, dye, 0.25f + 0.27f * Rules.Unit(shape.Identity, 0x63));
+            uint linen = cloth.Linen;
+            float hem = cut switch
+            {
+                Garment.Smock => -0.344f, Garment.Jacket => -0.328f,
+                Garment.Vest => -0.263f, _ => -0.287f
+            };
+            float flare = cut == Garment.Smock || cut == Garment.Jacket ? 1.14f : 1;
+            Panel(Bone.Pelvis, breeches, Cloth, 14,
+                new Ring(-0.057f, hip * 0.89f, 0.07f), new Ring(-0.014f, hip * 0.99f, 0.076f),
+                new Ring(0.068f, hip * 0.82f, 0.066f));
+            Panel(Bone.Chest, dye, Cloth, 16,
+                new Ring(hem, hip * flare, 0.088f), new Ring(-0.203f, hip * 0.82f, 0.069f),
+                new Ring(-0.105f, shoulder * 0.445f, 0.076f), new Ring(-0.042f, shoulder * 0.532f, 0.080f),
+                new Ring(0.009f, shoulder * 0.516f, 0.066f), new Ring(0.055f, 0.046f, 0.042f));
+            Panel(Bone.Neck, cloth.Skin, Matte, 12,
+                new Ring(-0.047f, 0.033f, 0.033f), new Ring(0.038f, 0.033f, 0.03f));
+
+            if (cut == Garment.Vest)
+            {
+                // Open lapels and a gathered peasant shirt, with the sash
+                // knotted off to one side rather than a centre buckle.
+                Panel(Bone.Chest, linen, Cloth, 10,
+                    new Ring(-0.204f, 0.031f, 0.009f, 0, 0.067f),
+                    new Ring(-0.056f, 0.026f, 0.012f, 0, 0.079f),
+                    new Ring(0.026f, 0.043f, 0.013f, 0, 0.055f));
+                foreach (int side in new[] { -1, 1 })
+                    Panel(Bone.Chest, shade, Cloth, 7,
+                        new Ring(-0.176f, 0.009f, 0.007f, side * 0.031f, 0.071f),
+                        new Ring(-0.027f, 0.015f, 0.012f, side * 0.034f, 0.075f),
+                        new Ring(0.036f, 0.013f, 0.024f, side * 0.052f, 0.039f));
+                Sash(hip, cloth.Sash, 0.038f);
+                Tie(Bone.Chest, cloth.Sash, 0.067f, -0.209f, 0.063f);
+            }
+            else if (cut == Garment.Smock)
+            {
+                Panel(Bone.Chest, shade, Cloth, 16,
+                    new Ring(hem, hip * flare + 0.002f, 0.09f),
+                    new Ring(hem + 0.021f, hip * flare, 0.088f));
+                Panel(Bone.Neck, cloth.Sash, Cloth, 12, new Ring(-0.047f, 0.082f, 0.068f),
+                    new Ring(-0.018f, 0.06f, 0.063f), new Ring(0.002f, 0.049f, 0.051f));
+                Tie(Bone.Chest, cloth.Sash, -0.028f, 0.018f, 0.068f);
+                Sash(hip, Leather, 0.018f);
+                Pocket(0.084f, -0.221f, 0.057f, Leather, 0.037f);
+            }
+            else if (cut == Garment.Apron)
+            {
+                uint canvas = Mix(linen, 0x855637, 0.32f);
+                Sash(hip, shade, 0.029f);
+                Panel(Bone.Chest, canvas, Cloth, 12,
+                    new Ring(-0.319f, hip * 0.91f, 0.026f, 0, 0.074f),
+                    new Ring(-0.204f, hip * 0.73f, 0.023f, 0, 0.065f),
+                    new Ring(-0.054f, 0.061f, 0.016f, 0, 0.077f));
+                foreach (int s in new[] { -1, 1 })
+                    Panel(Bone.Chest, Leather, Hide, 7,
+                        new Ring(-0.08f, 0.008f, 0.006f, s * 0.044f, 0.087f),
+                        new Ring(0.005f, 0.009f, 0.008f, s * 0.068f, 0.057f),
+                        new Ring(0.043f, 0.009f, 0.02f, s * 0.066f, 0.013f));
+                Pocket(-0.016f, -0.237f, 0.095f, shade, 0.046f);
+            }
+            else if (cut == Garment.Mantle)
+            {
+                // A close neck and a second, broader shoulder line.
+                Panel(Bone.Chest, shade, Cloth, 16,
+                    new Ring(-0.083f, shoulder * 0.688f, 0.097f),
+                    new Ring(0.016f, shoulder * 0.614f, 0.085f), new Ring(0.06f, 0.06f, 0.056f));
+                Panel(Bone.Chest, cloth.Sash, Cloth, 16,
+                    new Ring(-0.082f, shoulder * 0.697f, 0.098f),
+                    new Ring(-0.073f, shoulder * 0.692f, 0.098f));
+                Oval(Bone.Chest, Brass, Metal, 9, 0.052f, -0.023f, 0.085f, 0.02f, 0.02f, 0.009f);
+                Sash(hip, cloth.Sash, 0.048f);
+            }
+            else
+            {
+                Panel(Bone.Neck, shade, Cloth, 12, new Ring(-0.039f, 0.071f, 0.055f),
+                    new Ring(-0.003f, 0.053f, 0.057f), new Ring(0.015f, 0.057f, 0.059f));
+                Panel(Bone.Chest, Mix(dye, 0xecc588, 0.32f), Cloth, 8,
+                    new Ring(hem + 0.003f, 0.012f, 0.006f, -0.029f, 0.086f),
+                    new Ring(-0.196f, 0.012f, 0.006f, -0.027f, 0.068f),
+                    new Ring(-0.052f, 0.012f, 0.007f, -0.02f, 0.079f),
+                    new Ring(0.041f, 0.014f, 0.011f, 0.045f, 0.046f));
+                for (int i = 0; i < 3; ++i)
+                    Oval(Bone.Chest, Brass, Metal, 7, -0.022f, -0.161f + i * 0.053f,
+                         0.077f + i * 0.004f, 0.007f, 0.007f, 0.005f);
+                Sash(hip, Leather, 0.027f);
+                Pocket(-hip * 0.68f, -0.217f, 0.058f, Leather, 0.031f);
+            }
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Sleeve(s < 0 ? Bone.ArmL : Bone.ArmR, s, shape, cloth);
+                Trouser(s < 0 ? Bone.ThighL : Bone.ThighR, shape, cloth, breeches);
+            }
+        }
+
+        void Sash(float hip, uint dye, float width)
+        {
+            Panel(Bone.Chest, dye, Cloth, 16,
+                new Ring(-0.205f - width / 2, hip * 0.9f, 0.078f),
+                new Ring(-0.204f, hip * 0.875f, 0.077f),
+                new Ring(-0.205f + width / 2, hip * 0.89f, 0.077f));
+        }
+
+        void Tie(Bone joint, uint color, float x, float y, float z)
+        {
+            Oval(joint, color, Cloth, 8, x, y, z, 0.024f, 0.021f, 0.019f);
+            for (int i = 0; i < 2; ++i)
+                Panel(joint, color, Cloth, 7,
+                    new Ring(y - 0.112f + 0.031f * i, 0.016f, 0.007f, x + (i == 0 ? -0.02f : 0.026f), z + 0.031f),
+                    new Ring(y, 0.011f, 0.009f, x, z + 0.005f));
+        }
+
+        void Pocket(float x, float y, float z, uint dye, float size)
+        {
+            Panel(Bone.Chest, dye, Hide, 9,
+                new Ring(y - 0.064f, size * 0.82f, 0.016f, x, z),
+                new Ring(y - 0.046f, size, 0.023f, x, z),
+                new Ring(y, size, 0.018f, x, z));
+            Oval(Bone.Chest, Brass, Metal, 7, x, y - 0.014f, z + 0.019f, 0.006f, 0.006f, 0.004f);
+        }
+
+        void Sleeve(Bone arm, int side, BodyShape shape, Wardrobe cloth)
+        {
+            float a = shape.Arm / h, b = shape.Forearm / h;
+            bool rolled = cloth.Cut == Garment.Apron || cloth.Cut == Garment.Vest;
+            bool smock = cloth.Cut == Garment.Smock;
+            uint upper = cloth.Cut == Garment.Vest ? cloth.Linen : cloth.Coat;
+            float cap = rolled ? 0.049f : 0.042f;
+            Panel(arm, upper, Cloth, 11, new Ring(-a - 0.006f, 0.036f, 0.036f),
+                new Ring(-a * 0.75f, cap * 0.92f, cap * 0.98f),
+                new Ring(-0.038f, cap, cap * 1.06f), new Ring(0.013f, cap * 0.81f, cap * 0.85f),
+                new Ring(0.03f, 0.014f, 0.017f));
+            if (rolled)
+            {
+                Panel(arm + 1, cloth.Skin, Matte, 10,
+                    new Ring(-b * 0.92f, 0.019f, 0.021f), new Ring(-0.077f, 0.031f, 0.034f),
+                    new Ring(0.022f, 0.032f, 0.032f));
+                Panel(arm + 1, cloth.Linen, Cloth, 11, new Ring(-0.054f, 0.037f, 0.038f),
+                    new Ring(-0.043f, 0.044f, 0.044f), new Ring(-0.018f, 0.046f, 0.047f),
+                    new Ring(0.022f, 0.036f, 0.039f));
+            }
+            else
+            {
+                float width = smock ? 0.044f : 0.027f;
+                Panel(arm + 1, upper, Cloth, 11,
+                    new Ring(-b * 0.83f, width, width), new Ring(-0.083f, 0.041f, 0.041f),
+                    new Ring(0.023f, 0.036f, 0.038f));
+                Panel(arm + 1, smock ? cloth.Sash : Leather, smock ? Cloth : Hide, 10,
+                    new Ring(-b * 0.855f, width + 0.002f, width + 0.002f),
+                    new Ring(-b * (smock ? 0.77f : 0.59f), 0.04f, 0.04f));
+            }
+            Oval(arm + 2, cloth.Skin, Matte, 9, 0, 0.004f, 0, 0.019f, 0.039f, 0.027f);
+            Oval(arm + 2, cloth.Skin, Matte, 7, -side * 0.014f, 0.003f, 0.019f, 0.011f, 0.025f, 0.013f);
+            for (int i = -1; i <= 1; ++i)
+                Oval(arm + 2, cloth.Skin, Matte, 6, -side * 0.005f, -0.025f, i * 0.014f,
+                    0.013f, i == 0 ? 0.026f : 0.021f, 0.009f);
+        }
+
+        void Trouser(Bone thigh, BodyShape shape, Wardrobe cloth, uint dye)
+        {
+            float a = shape.Thigh / h, b = shape.Shin / h;
+            bool loose = cloth.Cut == Garment.Mantle || cloth.Cut == Garment.Smock;
+            float cuff = cloth.Cut == Garment.Jacket ? 0.24f : loose ? 0.51f : 0.69f;
+            float knee = loose ? 0.055f : 0.041f;
+            Panel(thigh, dye, Cloth, 11, new Ring(-a - 0.016f, knee, knee * 1.07f),
+                new Ring(-a * 0.67f, knee + 0.009f, knee + 0.014f),
+                new Ring(-0.055f, shape.Hips / h * 0.49f, 0.064f), new Ring(0.023f, shape.Hips / h * 0.48f, 0.061f));
+            if (cloth.Cut == Garment.Apron || cloth.Cut == Garment.Jacket)
+            {
+                uint outer = cloth.Cut == Garment.Apron ? Mix(cloth.Linen, 0x855637, 0.32f) : cloth.Coat;
+                Panel(thigh, outer, Cloth, 10,
+                    new Ring(-a * 0.58f, 0.059f, 0.021f, 0, 0.055f),
+                    new Ring(-0.019f, 0.061f, 0.021f, 0, 0.066f), new Ring(0.026f, 0.052f, 0.016f, 0, 0.059f));
+            }
+            Panel(thigh + 1, dye, Cloth, 11, new Ring(-b * (cuff + 0.09f), 0.036f, 0.037f),
+                new Ring(-b * (cuff - 0.077f), knee, knee), new Ring(0.027f, knee, knee));
+            uint boot = cloth.Cut == Garment.Jacket ? Sole : Leather;
+            Panel(thigh + 1, boot, Hide, 11, new Ring(-b, 0.034f, 0.034f),
+                new Ring(-b * 0.8f, 0.033f, 0.039f), new Ring(-b * cuff, 0.047f, 0.046f));
+            Panel(thigh + 1, Mix(boot, Ink, 0.47f), Hide, 11, new Ring(-b * (cuff + 0.083f), 0.046f, 0.049f),
+                new Ring(-b * (cuff - 0.026f), 0.051f, 0.054f));
+            Panel(thigh + 2, Sole, Hide, 12, new Ring(-0.048f, 0.039f, 0.079f, 0, 0.038f),
+                new Ring(-0.036f, 0.041f, 0.081f, 0, 0.038f));
+            Panel(thigh + 2, boot, Hide, 12, new Ring(-0.036f, 0.041f, 0.079f, 0, 0.038f),
+                new Ring(-0.016f, 0.038f, 0.076f, 0, 0.037f), new Ring(0.021f, 0.034f, 0.037f));
+        }
+    }
+}

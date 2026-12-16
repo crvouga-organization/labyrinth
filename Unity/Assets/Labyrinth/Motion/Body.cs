@@ -27,6 +27,9 @@ namespace Labyrinth.Motion
 
         public static BodyShape For(ulong identity) => new BodyShape(identity,
             1.55f + 0.35f * Rules.Unit(identity, 0x43), 0.89f + 0.26f * Rules.Unit(identity, 0x44));
+
+        public static BodyShape Resident(ulong face, float height) =>
+            new BodyShape(face, height, 0.89f + 0.22f * Rules.Unit(face, 0x44));
     }
 
     // A measured tangent plane at At. Origin and Yaw describe the *support's* frame,

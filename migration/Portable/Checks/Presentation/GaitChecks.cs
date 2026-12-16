@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -11,6 +12,7 @@ namespace Labyrinth.Checks
         {
             CheckTailoring();
             CheckFastTravel();
+            CheckRestingPosture();
             var shape = new BodyShape(61, 1.73f);
             var deck = new Harbor(new Point(74, -420));
             var motion = new BodyMotion(shape);
@@ -132,10 +134,17 @@ namespace Labyrinth.Checks
         static void CheckTailoring()
         {
             int triangles = 0;
+            var faceProfiles = new HashSet<(int, int, int)>();
+            var cuts = new HashSet<(int, int, int)>();
+            double shoulders = 0;
             for (ulong id = 0; id < 64; ++id)
             {
-                var shape = BodyShape.For(id);
-                var cut = new Tailor(shape, Wardrobe.For(id));
+                const float height = 1.7f;
+                var shape = BodyShape.Resident(id, height);
+                var cloth = Wardrobe.For(id);
+                var cut = new Tailor(shape, cloth);
+                float brim = 0, crown = 0, jaw = 0, hem = 0, mantle = 0, cuff = 0;
+                shoulders += shape.Shoulders / shape.Height;
                 var assigned = new bool[(int)Bone.Count];
                 float sole = 0;
                 foreach (var v in cut.Vertices)
@@ -145,6 +154,18 @@ namespace Labyrinth.Checks
                             MathF.Abs(v.Normal.Length() - 1) < 0.0001f &&
                             v.Kind <= 3 && v.Dye <= 0xffffff, "invalid fitted vertex");
                     if (v.Joint == Bone.BootL) sole = MathF.Min(sole, v.At.Y);
+                    if (v.Joint == Bone.Head)
+                    {
+                        brim = MathF.Max(brim, MathF.Abs(v.At.X));
+                        crown = MathF.Max(crown, v.At.Y);
+                        if (v.At.Y < -0.04f * height) jaw = MathF.Max(jaw, MathF.Abs(v.At.X));
+                    }
+                    if (v.Joint == Bone.Chest)
+                    {
+                        hem = MathF.Min(hem, v.At.Y);
+                        mantle = MathF.Max(mantle, MathF.Abs(v.At.X));
+                    }
+                    if (v.Joint == Bone.ShinL && v.Kind == 1) cuff = MathF.Max(cuff, v.At.Y + shape.Shin);
                 }
                 Require(Array.TrueForAll(assigned, bound => bound) &&
                         MathF.Abs(sole + shape.Ankle) < 0.00001f, "missing binding or boot gap");
@@ -158,9 +179,68 @@ namespace Labyrinth.Checks
                             "degenerate or disconnected garment");
                 }
                 triangles = Math.Max(triangles, cut.Indices.Count / 3);
+                int Cm(float v) => (int)MathF.Round(v * 100);
+                faceProfiles.Add((Cm(brim), Cm(crown), Cm(jaw)));
+                cuts.Add((Cm(hem), Cm(mantle), Cm(cuff)));
+                var dark = Wardrobe.For(id, 51, 63, 0.89f, Trade.Mill);
+                var light = Wardrobe.For(id, 51, 63, 0.15f, Trade.Mill);
+                var young = Wardrobe.For(id, 51, 23, 0.89f, Trade.Mill);
+                Require(dark.Skin != light.Skin && dark.Coat == light.Coat && dark.Cut == light.Cut &&
+                        dark.Hair == light.Hair && dark.Sash == light.Sash && dark.Hair != young.Hair &&
+                        dark.Skin == Wardrobe.For(id, 51, 63, 0.89f, Trade.Market).Skin, "appearance leaked into work");
             }
-            Require(triangles < 9000, "character triangle budget");
-            Console.WriteLine($"64 body recipes, {(int)Bone.Count} bindings, {triangles} triangles each");
+            Require(triangles < 9000 && Math.Abs(shoulders / 64 - 0.224) < 0.007, "body scale or triangle budget");
+            Require(faceProfiles.Count >= 12 && cuts.Count >= 9, "identical silhouettes");
+            Console.WriteLine($"64 bodies at fixed height, {faceProfiles.Count} head and {cuts.Count} garment profiles " +
+                              $"at 1 cm, {(int)Bone.Count} bindings, up to {triangles} triangles");
+        }
+
+        static void CheckRestingPosture()
+        {
+            float high = 0, across = 0, pressure = 0, gestures = 0;
+            int relaxed = 0;
+            for (ulong id = 0; id < 24; ++id)
+            {
+                var shape = BodyShape.Resident(id, 1.7f);
+                var pose = new BodyMotion(shape);
+                var idle = new BodyInput(default, 0, 0, default, default, default);
+                var initial = pose.Step(idle, 0);
+                float bottom = initial.Pelvis.Y, top = bottom, lo = 1, hi = 0;
+                float x0 = initial.Pelvis.X, x1 = x0;
+                if (MathF.Abs(initial.LeftArm.Hand.Y - initial.RightArm.Hand.Y) > 0.1f) ++relaxed;
+                for (int i = 0; i < 640; ++i)
+                {
+                    var state = pose.Step(idle, Rules.Seconds);
+                    float weight = state.RightFoot.Pressure;
+                    Require(!state.LeftFoot.Landed && !state.RightFoot.Landed &&
+                            Vector3.Distance(initial.LeftFoot.Sole, state.LeftFoot.Sole) < 0.0001f &&
+                            Vector3.Distance(initial.RightFoot.Sole, state.RightFoot.Sole) < 0.0001f &&
+                            MathF.Abs(state.LeftFoot.Pressure + weight - 1) < 0.00001f,
+                            "rest posture lost its anchor or invented a landing");
+                    bottom = MathF.Min(bottom, state.Pelvis.Y); top = MathF.Max(top, state.Pelvis.Y);
+                    x0 = MathF.Min(x0, state.Pelvis.X); x1 = MathF.Max(x1, state.Pelvis.X);
+                    lo = MathF.Min(lo, weight); hi = MathF.Max(hi, weight);
+                }
+                high = MathF.Max(high, top - bottom);
+                across = MathF.Max(across, x1 - x0); pressure += hi - lo;
+                var voice = idle; voice.Speaking = 0.84f;
+                var reply = pose.Copy();
+                BodyPose quiet = default, talking = default;
+                for (int i = 0; i < 15; ++i)
+                {
+                    quiet = pose.Step(idle, Rules.Seconds);
+                    talking = reply.Step(voice, Rules.Seconds);
+                }
+                Require(Vector3.Distance(quiet.LeftFoot.Sole, talking.LeftFoot.Sole) < 0.0001f &&
+                        talking.Mouth > quiet.Mouth, "speaking changed its support");
+                gestures += MathF.Max(Vector3.Distance(quiet.LeftArm.Hand, talking.LeftArm.Hand),
+                                      Vector3.Distance(quiet.RightArm.Hand, talking.RightArm.Hand));
+            }
+            Console.WriteLine($"24 resting bodies, {relaxed} asymmetric hand rests, max pelvis range " +
+                              $"{high * 1000:F1} mm up, {across * 1000:F1} mm across, " +
+                              $"mean stance transfer {pressure / 24:P1}, hand gesture {gestures / 24:F3} m");
+            Require(relaxed >= 9 && high <= 0.009f && across > 0.03f && across < 0.067f &&
+                    pressure / 24 > 0.2f && gestures / 24 > 0.1f, "rigid or bouncing idle");
         }
 
         static void CheckFastTravel()
