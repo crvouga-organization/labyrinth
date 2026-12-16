@@ -32,7 +32,7 @@ internal static class Integrity
             string error = process.StandardError.ReadToEnd();
             Check(process.WaitForExit(5000) && process.ExitCode == 1 &&
                 (option == "--install" ? error.Contains(Production.Trust) && error.Contains(Production.Apple)
-                                       : error.Contains(Production.Unsupported)), "Installed entry fails closed");
+                                       : error.Contains(Labyrinth.Bootstrap.Program.Unsupported)), "Installed entry fails closed");
         }
 
         Reject<InvalidDataException>(() => Channel.Verify(a.Proof, new Verifier(badKey)), "test signature");
@@ -45,7 +45,7 @@ internal static class Integrity
             { Manifest = envelope.Manifest + " " }), verifier), "test signature");
         Reject<InvalidDataException>(() => Channel.Verify(new byte[Channel.MaxProof + 1], verifier), "proof length");
         var duplicate = Encoding.UTF8.GetBytes(envelope.Manifest.Replace("{\"format\":", "{\"format\":2,\"format\":"));
-        Reject<InvalidDataException>(() => Channel.Verify(signer.Sign(duplicate), verifier), "record");
+        Reject<InvalidDataException>(() => Channel.Verify(signer.Sign(sample, duplicate), verifier), "record");
         void Invalid(Manifest bad, string message) =>
             Reject<InvalidDataException>(() => Channel.Verify(signer.Sign(bad), verifier), message);
         void InvalidPackage(Package bad, string message) =>
@@ -53,7 +53,8 @@ internal static class Integrity
         Invalid(sample with { Format = 1 }, "package format");
         Invalid(sample with { Platforms = new() { ["windows-x64"] = package } }, "platform");
         InvalidPackage(package with { MinimumOs = "9999.0" }, "operating system");
-        foreach (var bad in new[] { sample with { Id = 0 }, sample with { Revision = "abc" },
+        foreach (var bad in new[] { sample with { Id = 0 }, sample with { Id = ulong.MaxValue },
+            sample with { Generator = uint.MaxValue }, sample with { Revision = "abc" },
             sample with { Protocol = 0 }, sample with { Content = new string('g', 64) },
             sample with { Schema = 0 }, sample with { Generator = 0 } }) Invalid(bad, "identity");
         InvalidPackage(package with { Chunks = [] }, "chunk plan");
@@ -69,6 +70,12 @@ internal static class Integrity
         InvalidPackage(package with { Files = overlap }, "overlap");
         missing.Remove(Channel.Helper);
         InvalidPackage(package with { Files = missing }, "bootstrap");
+        missing = new(package.Files);
+        missing.Remove(Channel.TrustRoot);
+        InvalidPackage(package with { Files = missing }, "root");
+        missing = new(package.Files);
+        missing.Remove(Channel.Cosign);
+        InvalidPackage(package with { Files = missing }, "bootstrap");
         var tooBig = new Dictionary<string, Entry>(package.Files)
         {
             ["extra"] = new Entry(package.Archive with { Bytes = Channel.MaxExpanded }, false)
@@ -82,7 +89,9 @@ internal static class Integrity
         File.WriteAllBytes(feed.Current, new byte[1025]);
         Reject<InvalidDataException>(() => clean.Install.Stage(feed), "pointer");
         Example.Store(feed.Current, new Pointer(sample.Id));
-        File.WriteAllBytes(feed.ChannelFile(sample.Id), Encode(envelope with { Manifest = "tampered" }));
+        File.WriteAllBytes(feed.ChannelFile(sample.Id), Encode(envelope with { Manifest = envelope.Manifest + " " }));
+        Reject<InvalidDataException>(() => clean.Install.Stage(feed), "signature");
+        File.WriteAllBytes(feed.ChannelFile(sample.Id), Encode(envelope with { ArchiveBundle = envelope.Bundle }));
         Reject<InvalidDataException>(() => clean.Install.Stage(feed), "signature");
         File.WriteAllBytes(feed.ChannelFile(sample.Id), signer.Sign(sample with { Id = sample.Id + 1 }));
         Reject<InvalidDataException>(() => clean.Install.Stage(feed), "pointer mismatch");
@@ -107,6 +116,8 @@ internal static class Integrity
         changed = new(package.Files) { ["Data/common.bank"] = new Entry(new Blob(Channel.Chunk * 2,
             new string('a', 64)), false) };
         BadArchive(package with { Files = changed }, "application digest");
+        changed = new(package.Files) { ["Data/common.bank"] = package.Files["Data/common.bank"] with { Executable = true } };
+        BadArchive(package with { Files = changed }, "archive entry");
 
         using (var zip = new MemoryStream())
         {

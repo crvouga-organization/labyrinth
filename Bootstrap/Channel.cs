@@ -20,17 +20,16 @@ internal sealed record Entry(Blob File, bool Executable);
 internal sealed record Package(string MinimumOs, Blob Archive, string[] Chunks, Dictionary<string, Entry> Files);
 internal sealed record Manifest(int Format, ulong Id, string Revision, ushort Protocol, string Content,
     uint Generator, ushort Schema, Dictionary<string, Package> Platforms);
-internal sealed record Envelope(string Manifest, JsonElement Bundle);
+internal sealed record Envelope(string Manifest, JsonElement Bundle, JsonElement ArchiveBundle);
 internal sealed record Pointer(ulong Id);
-internal sealed record Publisher(string Issuer, string Workflow, bool TransparencyVerified);
 internal sealed record VersionKey(ulong Id, string Digest);
 internal sealed record Release(VersionKey Key, Build Build, Package Package);
 
-// Authentication must return claims from a verified identity, never fields
-// taken on faith from the manifest, pointer, command line or environment.
+// Both independent blob signatures must satisfy the same pinned identity and
+// commit. No publisher claims from the network are accepted as evidence.
 internal interface IVerification
 {
-    Publisher Authenticate(byte[] message, JsonElement bundle);
+    void Authenticate(string sha256, string revision, JsonElement bundle);
     void VerifyApplication(string directory, string platform);
 }
 
@@ -38,7 +37,7 @@ internal interface IChannel
 {
     byte[] Pointer();
     byte[] Proof(ulong id, string platform);
-    Stream OpenRange(ulong id, string platform, long offset, long length);
+    Stream OpenRange(ulong id, string platform, long offset, long length, long total);
 }
 
 internal static class Channel
@@ -46,7 +45,9 @@ internal static class Channel
     internal const string Current = "https://labyrinth.chrisvouga.dev/desktop/current.json";
     internal const string Archives = "https://github.com/crvouga-organization/labyrinth/releases/download/desktop";
     internal const string Issuer = "https://token.actions.githubusercontent.com";
-    internal const string Workflow = "https://github.com/crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main";
+    internal const string Repository = "crvouga-organization/labyrinth";
+    internal const string Branch = "refs/heads/main";
+    internal const string Workflow = "https://github.com/" + Repository + "/.github/workflows/deploy.yml@" + Branch;
     internal const string BundleId = "dev.chrisvouga.labyrinth";
     internal const int MaxProof = 2 << 20, Chunk = 1 << 20, MaxArchive = 768 << 20, MaxFiles = 4096;
     internal const long MaxExpanded = 2L << 30;
@@ -63,13 +64,16 @@ internal static class Channel
 
     internal static string Player => OperatingSystem.IsMacOS() ? "Labyrinth.app/Contents/MacOS/Labyrinth" : "Labyrinth";
     internal static string Helper => OperatingSystem.IsMacOS() ? "Labyrinth.app/Contents/Helpers/Labyrinth.Bootstrap" : "Labyrinth.Bootstrap";
+    internal static string Cosign => OperatingSystem.IsMacOS() ? "Labyrinth.app/Contents/Helpers/cosign" : "cosign";
+    internal static string TrustRoot => OperatingSystem.IsMacOS() ? "Labyrinth.app/Contents/Resources/trusted_root.json" : "trusted_root.json";
+    internal const string Launcher = "Labyrinth.app/Contents/MacOS/Launcher";
 
     internal static (Release Release, byte[] Proof) Read(IChannel source, IVerification verifier)
     {
         var pointer = source.Pointer();
         Require(pointer.Length is > 0 and <= 1024, "Invalid channel pointer.");
         ulong id = Decode<Pointer>(pointer).Id;
-        Require(id > 0, "Invalid build ID.");
+        Require(id is > 0 and <= long.MaxValue, "Invalid build ID.");
         var proof = source.Proof(id, Native);
         var release = Verify(proof, verifier);
         Require(release.Key.Id == id, "Channel pointer mismatch.");
@@ -81,11 +85,16 @@ internal static class Channel
         Require(proof.Length is > 0 and <= MaxProof, "Invalid proof length.");
         var envelope = Decode<Envelope>(proof);
         var bytes = Encoding.UTF8.GetBytes(envelope.Manifest);
-        var signer = verifier.Authenticate(bytes, envelope.Bundle);
-        Require(signer == new Publisher(Issuer, Workflow, true), "Untrusted publisher or transparency evidence.");
+        // Until the verifier succeeds only use the claimed revision to narrow
+        // the required certificate identity. Never use it to choose a key.
+        var header = Decode<JsonElement>(bytes);
+        Require(header.ValueKind == JsonValueKind.Object, "Invalid release header.");
+        Require(header.TryGetProperty("revision", out var revision) && revision.ValueKind == JsonValueKind.String &&
+            Blob.Hex(revision.GetString(), 40), "Incomplete release identity.");
+        verifier.Authenticate(Blob.Hash(bytes), revision.GetString()!, envelope.Bundle);
         var m = Decode<Manifest>(bytes);
         Require(m.Format == 2, "Unsupported package format.");
-        Require(m.Id > 0 && m.Protocol > 0 && m.Generator > 0 && m.Schema > 0 &&
+        Require(m.Id is > 0 and <= long.MaxValue && m.Protocol > 0 && m.Generator is > 0 and <= int.MaxValue && m.Schema > 0 &&
             Blob.Hex(m.Revision, 40) && Blob.Hex(m.Content), "Incomplete release identity.");
         Require(m.Platforms.Count == 1 && m.Platforms.ContainsKey(Native), "Wrong desktop platform.");
         var package = m.Platforms[Native];
@@ -110,15 +119,23 @@ internal static class Channel
         foreach (string name in names)
             for (int end = name.IndexOf('/'); end != -1; end = name.IndexOf('/', end + 1))
                 Require(!names.Contains(name[..end]), "File and directory paths overlap.");
-        foreach (string required in new[] { Player, Helper })
+        foreach (string required in new[] { Player, Helper, Cosign })
             Require(package.Files.TryGetValue(required, out var file) && file.Executable,
                 "Required application or bootstrap is absent.");
+        Require(package.Files.TryGetValue(TrustRoot, out var root) && !root.Executable,
+            "Missing offline trust root.");
+        if (OperatingSystem.IsMacOS())
+            Require(package.Files.TryGetValue(Launcher, out var launcher) && launcher.Executable,
+                "Missing desktop launcher.");
+        // Verify the signature over the full ZIP before pinning the release.
+        // Stage independently hashes the reconstructed bytes before extraction.
+        verifier.Authenticate(archive.Sha256, m.Revision, envelope.ArchiveBundle);
         var build = new Build(m.Id, m.Revision, m.Protocol, m.Content, m.Generator, m.Schema);
         return new Release(new VersionKey(m.Id, Blob.Hash(proof)), build, package);
     }
 
     internal static bool SafeName(string name) =>
         name.Length is > 0 and <= 512 && name.Split('/').All(part =>
-            part.Length is > 0 and <= 255 && part[0] != '.' && part[^1] != '.' &&
-            part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'));
+            part.Length is > 0 and <= 255 && part[0] is not ('.' or ' ') && part[^1] is not ('.' or ' ') &&
+            part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or ' ' or '+'));
 }

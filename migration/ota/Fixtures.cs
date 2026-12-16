@@ -9,17 +9,21 @@ namespace Rehearsal;
 
 // An ephemeral identity for one private test run. Only this assembly knows
 // how to read its test bundle. No certificates, key files or machine stores.
+internal sealed record Publisher(string Issuer, string Workflow, bool TransparencyVerified);
 internal sealed class Verifier(ECDsa publicKey, Publisher? simulated = null) : IVerification
 {
     // Pin the observed policy independently of the code under test. These
     // simulated claims exercise the policy comparison, never real inclusion.
     internal static readonly Publisher Fixture = new("https://token.actions.githubusercontent.com",
         "https://github.com/crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main", true);
-    public Publisher Authenticate(byte[] message, JsonElement bundle)
+    public void Authenticate(string sha256, string revision, JsonElement bundle)
     {
+        Require(bundle.ValueKind == JsonValueKind.Object && bundle.TryGetProperty("fixture", out _),
+            "Missing test signature.");
         byte[] signature = bundle.GetProperty("fixture").GetBytesFromBase64();
-        Require(publicKey.VerifyData(message, signature, HashAlgorithmName.SHA256), "Bad test signature.");
-        return simulated ?? Fixture;
+        Require(publicKey.VerifyHash(Convert.FromHexString(sha256), signature), "Bad test signature.");
+        Require((simulated ?? Fixture) == new Publisher(Channel.Issuer, Channel.Workflow, true) &&
+            bundle.GetProperty("revision").GetString() == revision, "Unexpected test publisher.");
     }
 
     public void VerifyApplication(string directory, string platform)
@@ -41,12 +45,16 @@ internal sealed class PublisherFixture : IDisposable
     private readonly ECDsa signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     internal byte[] PublicKey => signer.ExportSubjectPublicKeyInfo();
 
-    internal byte[] Sign(Manifest manifest) => Sign(Encode(manifest));
+    private JsonElement SignHash(string revision, byte[] hash) =>
+        JsonSerializer.SerializeToElement(new { fixture = signer.SignHash(hash), revision });
 
-    internal byte[] Sign(byte[] bytes)
+    internal byte[] Sign(Manifest manifest, byte[]? bytes = null)
     {
-        var bundle = JsonSerializer.SerializeToElement(new { fixture = signer.SignData(bytes, HashAlgorithmName.SHA256) });
-        return Encode(new Envelope(Encoding.UTF8.GetString(bytes), bundle));
+        bytes ??= Encode(manifest);
+        var bundle = SignHash(manifest.Revision, SHA256.HashData(bytes));
+        string archive = manifest.Platforms.Values.First().Archive.Sha256;
+        return Encode(new Envelope(Encoding.UTF8.GetString(bytes), bundle,
+            SignHash(manifest.Revision, Convert.FromHexString(archive))));
     }
 
     private static string Output(string project) => Path.GetFullPath(
@@ -71,6 +79,11 @@ internal sealed class PublisherFixture : IDisposable
             }
         }
         files.Add(Path.Combine(Path.GetDirectoryName(Channel.Player)!, "build.json"), (Encode(build), false));
+        // Inert entries exercise layout and mode checks only. They are never
+        // used as a verifier or a trust root by this rehearsal.
+        files.Add(Channel.Cosign, ("fixture only"u8.ToArray(), true));
+        files.Add(Channel.TrustRoot, ("fixture only"u8.ToArray(), false));
+        if (OperatingSystem.IsMacOS()) files.Add(Channel.Launcher, ("fixture only"u8.ToArray(), true));
         byte[] changes = new byte[Channel.Chunk + 1234];
         new Random((int)id).NextBytes(changes);
         files.Add("Data/changed.bank", (changes, false));
@@ -81,6 +94,7 @@ internal sealed class PublisherFixture : IDisposable
             foreach (var (name, file) in files)
             {
                 var entry = zip.CreateEntry(name, CompressionLevel.NoCompression);
+                entry.ExternalAttributes = (file.Executable ? 0x81ed : 0x81a4) << 16;
                 entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
                 using var output = entry.Open();
                 output.Write(file.Bytes);
@@ -134,12 +148,13 @@ internal sealed class Feed(string directory) : IChannel
         return File.ReadAllBytes(ChannelFile(id));
     }
 
-    public Stream OpenRange(ulong id, string platform, long offset, long length)
+    public Stream OpenRange(ulong id, string platform, long offset, long length, long total)
     {
         if (Offline) throw new IOException("Test channel unavailable.");
         Require(platform == Channel.Native && offset >= 0 && length is > 0 and <= Channel.Chunk,
             "Invalid archive range.");
         using var source = File.OpenRead(Archive(id));
+        Require(total == source.Length, "Incorrect archive length.");
         source.Position = offset;
         byte[] bytes = new byte[Math.Min(CutAfter ?? int.MaxValue, length)];
         source.ReadExactly(bytes);

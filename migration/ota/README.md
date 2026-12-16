@@ -19,12 +19,20 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
   immutable ZIP. They need no additional release asset per chunk. Production
   range handling and [release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
   still need live delivery evidence.
-- A disposable P-256 key signs the exact UTF-8 manifest in the harness only.
-  [.NET ECDsa.VerifyData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ecdsa.verifydata?view=net-10.0)
-  verifies it using the ephemeral public key. Issuer, protected workflow
+- A disposable P-256 key independently signs the SHA-256 digests of the
+  exact UTF-8 manifest and complete archive in the harness only.
+  [.NET ECDsa.VerifyHash](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ecdsa.verifyhash?view=net-10.0)
+  verifies each using the ephemeral public key. Issuer, protected workflow
   and log verification are simulated verifier outputs. The negative cases
   change one at a time. The installed entry refuses the fixture. This proves
   no GitHub OIDC identity, Sigstore inclusion, Apple signature or notarization.
+- [Channel checks](ChannelChecks.cs) pin the production verifier arguments,
+  refuse absent inclusion proofs, substitute an archive signature and
+  run the read-only release check with the fixture signer. The two required
+  verifier files are inert layout entries. No release verifier or certificate
+  is downloaded, generated or invoked. A scripted HTTP handler has no socket
+  implementation. It changes redirects, byte ranges and response headers
+  while keeping the signed release unchanged.
 - The unpublished format-2 fixture adds generator, schema, minimum OS,
   executable modes and SHA-256 per 1 MiB range to the manifest. Authentication
   precedes interpretation. The original complete proof, archive, expanded
