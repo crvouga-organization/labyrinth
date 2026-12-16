@@ -95,8 +95,6 @@ namespace Labyrinth.Art
         static readonly int[] Sides = { -1, 1 };
         readonly IIsland island;
         readonly Harbor harbor;
-        readonly List<Vertex> vertices = new List<Vertex>();
-        readonly List<int> indices = new List<int>();
 
         internal Workshop(IIsland island)
         {
@@ -105,14 +103,6 @@ namespace Labyrinth.Art
         }
 
         internal bool HasMesh => indices.Count != 0;
-
-        internal Chunk Take(byte group = 0)
-        {
-            var batch = new Chunk(group, vertices.ToArray(), indices.ToArray());
-            vertices.Clear();
-            indices.Clear();
-            return batch;
-        }
 
         static V At(Point p, float h) => new V(p.X, h, p.Z);
         static V Rad(float angle) => new V(Sin(angle), 0, Cos(angle));
