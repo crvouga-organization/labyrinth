@@ -3,6 +3,8 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Life
 {
+    public enum SupplyOffer : byte { None, Buy, SoldOut, Packed, TooDear }
+
     public sealed partial class Village
     {
         public const byte ProvisionSeconds = 120;
@@ -20,16 +22,23 @@ namespace Labyrinth.Life
 
         // Caller already owns action admission and exclusions (occupied hands,
         // victory, wipe). The seller's stall has a box for unattended trade.
-        public bool CanBuy(Sailor buyer)
+        public SupplyOffer Offer(Sailor buyer)
         {
-            if (!buyer.Active || Stock == 0 || buyer.Provisions != 0 || buyer.Purse < Price) return false;
+            if (!buyer.Active) return SupplyOffer.None;
             Port port = island.Port;
             Point d = port.Seller - buyer.Position;
+            if (!(buyer.Position.Distance(port.Counter) <= 1.12f && d.Length <= 2.25f &&
+                  d.Unit.Dot(Point.Forward(buyer.Yaw)) >= 0.22f)) return SupplyOffer.None;
             float y = ground.Height(port.Counter);
-            return buyer.Position.Distance(port.Counter) <= 1.12f && d.Length <= 2.25f &&
-                   d.Unit.Dot(Point.Forward(buyer.Yaw)) >= 0.22f && MathF.Abs(buyer.Y - y) <= 1 &&
-                   ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f);
+            if (!(MathF.Abs(buyer.Y - y) <= 1) ||
+                !ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f))
+                return SupplyOffer.None;
+            if (Stock == 0) return SupplyOffer.SoldOut;
+            if (buyer.Provisions != 0) return SupplyOffer.Packed;
+            return buyer.Purse < Price ? SupplyOffer.TooDear : SupplyOffer.Buy;
         }
+
+        public bool CanBuy(Sailor buyer) => Offer(buyer) == SupplyOffer.Buy;
 
         public bool TryBuy(int seat, ref Sailor buyer)
         {
@@ -65,8 +74,8 @@ namespace Labyrinth.Life
                 ripening = Math.Min(190 * Hz, ripening + 1);
             Point wheel = island.Port.Wheel;
             Surface current = island.Sample(wheel);
-            // A 1.6 m, twelve-paddle wheel
-            // follows the surveyed flow. A stopped or dry race grinds nothing.
+            // A 1.6 m, twelve-paddle wheel follows the surveyed flow.
+            // A stopped or dry race grinds nothing.
             float drive = current.Flow.Length * Rules.Clamp(current.Depth / 0.22f, 0, 1);
             WheelRadiansPerSecond = MathF.Min(drive / 1.6f, 2.4f) * (current.Flow.Z < 0 ? -1 : 1);
             WheelPhase += MathF.Abs(WheelRadiansPerSecond) * (12 / (2 * MathF.PI)) * Dt;
