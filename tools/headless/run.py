@@ -193,6 +193,30 @@ def urp_guid(asset):
     return match[1]
 
 
+POPULATED_PROFILE_SHA256 = "cff19bfa0537261260a7fc39a27eb7671a53d8a56fe31c81c5e44ecf5b2e9f66"
+
+
+def profile_digest(volume):
+    # A graphics import fills the empty default with 23 volume components.
+    # Unity generates new signed local IDs and sorts the documents by ID.
+    # Retain component order and every byte of their fields and class IDs.
+    if hashlib.sha256(volume).hexdigest() == PROFILE_SHA256:
+        return PROFILE_SHA256
+    names = re.findall(rb"^  - \{fileID: (-?[1-9][0-9]{0,18})\}$", volume, re.M)
+    docs = re.split(rb"^--- !u!114 &(-?[1-9][0-9]{0,18})\n", volume, flags=re.M)
+    keys = [b"11400000", *names]
+    if (len(keys) != 24 or len(set(keys)) != 24 or len(docs) != 49
+            or any(not -(1 << 63) <= int(k) < (1 << 63) for k in keys)
+            or set(keys) != set(docs[1::2])):
+        raise Blocked("Unexpected generated URP volume components")
+    fields = dict(zip(docs[1::2], docs[2::2]))
+    ordered = docs[0] + b"".join(b"--- !u!114 &" + str(i).encode() + b"\n" + fields[k]
+                                for i, k in enumerate(keys))
+    ordered = re.sub(rb"^  - \{fileID: (-?[1-9][0-9]{0,18})\}$",
+                     lambda m: b"  - {fileID: " + str(keys.index(m[1])).encode() + b"}", ordered, flags=re.M)
+    return hashlib.sha256(ordered).hexdigest()
+
+
 def check_urp(project, source):
     profile = urp_guid(project / PROFILE)
     settings = urp_guid(project / GLOBALS)
@@ -220,7 +244,7 @@ def check_urp(project, source):
 
     yaml, count = re.subn(rb"rid: ([1-9][0-9]{0,18})$", normalize, yaml, flags=re.M)
     if (count != 94 or len(ids) != 47 or hashlib.sha256(yaml).hexdigest() != GLOBALS_SHA256
-            or hashlib.sha256(volume).hexdigest() != PROFILE_SHA256):
+            or profile_digest(volume) not in (PROFILE_SHA256, POPULATED_PROFILE_SHA256)):
         raise Blocked("Unreviewed generated URP asset or class reference")
 
 

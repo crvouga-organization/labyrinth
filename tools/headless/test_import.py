@@ -120,3 +120,20 @@ class ImportTests(unittest.TestCase):
         self.reject(self.settings, body.replace("11500000", "0"), body + "--- !u!114 &2\n",
                     body.replace("rid: 100", "rid: 101", 1), body.replace("rid: 100", "rid: 101"),
                     body.replace("rid: 100", "rid: 9223372036854775808"), body.replace("rid: 100", "rid: 0"))
+
+    def test_populated_profile_pins_links_and_fields_across_editor_id_changes(self):
+        def profile(ids):
+            refs = "".join(f"  - {{fileID: {key}}}\n" for key in ids)
+            objects = [(11400000, "components:\n" + refs)]
+            objects.extend((key, f"  m_Name: Volume {i}\n") for i, key in enumerate(ids))
+            return "%YAML 1.1\n" + "".join(f"--- !u!114 &{key}\n{body}" for key, body in sorted(objects))
+        old = profile(range(100, 123))
+        new = profile(range(-30, -53, -1))
+        with patch.object(run, "POPULATED_PROFILE_SHA256", run.profile_digest(old.encode())):
+            self.profile.write_text(new)
+            run.check_import(self.project)
+            self.reject(self.profile, new.replace("Volume 2", "Volume X"),
+                        new.replace("&-30\n", "&-31\n"), new.replace("fileID: -30", "fileID: -31"),
+                        new.replace("-30", "-9999999999999999999"),
+                        new.replace("fileID: -30", "fileID: -61").replace("fileID: -31", "fileID: -30")
+                        .replace("fileID: -61", "fileID: -31"))
