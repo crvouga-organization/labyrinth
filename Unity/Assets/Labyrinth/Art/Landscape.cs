@@ -160,7 +160,7 @@ namespace Labyrinth.Art
                 if (Abs(x[k]-center.X) > 72 || Abs(z[j]-center.Z) > 72 || depth[i] > .136f) continue;
                 ulong key = Rules.Stream(island.Seed ^ 0x464c4f5241UL,(ulong)i);
                 Point p = new Point(x[k]+.4f*Rules.Unit(key,2)-.2f,z[j]+.4f*Rules.Unit(key,3)-.2f);
-                if (harbor.OnPier(p) || island.Port.Bridge.Contains(p,.25f) ||
+                if (OnTimber(p,.12f) || island.Port.Bridge.Contains(p,.25f) ||
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
                     p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
                 float wear = Max(s.Wear,traffic[i]);
@@ -201,6 +201,7 @@ namespace Labyrinth.Art
         void Paving(Point at, ulong key, float flood)
         {
             float w = .172f+.062f*Rules.Unit(key,42), d = .132f+.067f*Rules.Unit(key,43);
+            if (OnTimber(at,1.03f*Max(w,d))) return;
             float angle = (Rules.Unit(key,39)-.5f)*.24f;
             Point along = Point.Forward(angle), across = along.Right;
             int color = Mix(0x7c7465,0xb0977b,Rules.Unit(key,41));
@@ -230,6 +231,7 @@ namespace Labyrinth.Art
                 ulong id = Rules.Stream(key,(ulong)i);
                 Point center = at+Point.Forward(6.28f*Rules.Unit(id,1))*(i*.119f);
                 float r = (.033f+.103f*Rules.Unit(id,2))*(1-.174f*i);
+                if (OnTimber(center,r)) continue;
                 int c = Mix(0x846348,0xdbb78a,Rules.Unit(id,4));
                 V high = Ground(center)+Y*(.012f+wear*.009f);
                 V Edge(int j)
@@ -255,6 +257,8 @@ namespace Labyrinth.Art
             float angle = Tau*Rules.Unit(key,10);
             bool fern = !reed && fertility > .417f && Rules.Unit(key,11) > .712f;
             int count = reed ? 8 : fern ? 7 : 5;
+            float reach = .014f*(count-1)+scale*1.14f*(reed ? .328f : fern ? 1.103f : .786f);
+            if (OnTimber(new Point(p.X,p.Z),reach)) return;
             for (int i = 0; i < count; i++)
             {
                 V ray = Rad(angle+i*2.39996f);
@@ -299,6 +303,7 @@ namespace Labyrinth.Art
 
         void Boulder(V p, ulong key, float size)
         {
+            if (OnTimber(new Point(p.X,p.Z),size*1.15f)) return;
             V Rim(int j)
             {
                 float angle = (j%7)*Tau/7;
