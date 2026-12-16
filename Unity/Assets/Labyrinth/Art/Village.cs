@@ -36,12 +36,18 @@ namespace Labyrinth.Art
 
         void House(Plot plot, int index)
         {
+            Residence? home = null;
+            if (island is ISettlement settlement)
+                foreach (Residence household in settlement.Homes)
+                    if (household.Plot == index) { home = household; break; }
             Block wall = plot.Walls;
             Point offset = plot.Door-wall.Center;
-            bool sideDoor = Abs(offset.X)-wall.Half.X > Abs(offset.Z)-wall.Half.Z;
+            bool sideDoor = home.HasValue ? Abs(home.Value.Outward.X) > .5f :
+                Abs(offset.X)-wall.Half.X > Abs(offset.Z)-wall.Half.Z;
             float w = sideDoor ? wall.Half.Z : wall.Half.X;
             float d = sideDoor ? wall.Half.X : wall.Half.Z;
-            V outwards = sideDoor ? (offset.X > 0 ? X : -X) : (offset.Z > 0 ? Z : -Z);
+            V outwards = home.HasValue ? At(home.Value.Outward,0) :
+                sideDoor ? (offset.X > 0 ? X : -X) : (offset.Z > 0 ? Z : -Z);
             V across = V.Cross(Y,outwards);
             int use = (int)plot.Use;
             ulong key = Rules.Stream(island.Seed^0x486f757365UL,(ulong)index);
@@ -52,20 +58,24 @@ namespace Labyrinth.Art
             bool faded = island.Port.Abandoned;
             if (faded) { trim = Mix(trim,0x706556,.6f); roof = Mix(roof,0x756459,.49f); }
             const float halfOpening = .566f;
-            float shift = Rules.Clamp(V.Dot(At(offset,0),across),-w+halfOpening,w-halfOpening);
-            V doorway = At(wall.Center,0)+outwards*d+across*shift;
-            Point at = new Point(doorway.X,doorway.Z);
-            Point jamb = new Point(across.X,across.Z)*.5f;
-            float sill = .065f+Max(island.Sample(at).Y,Max(island.Sample(at+jamb).Y,island.Sample(at-jamb).Y));
+            Point along = new Point(across.X,across.Z);
+            float shift = Rules.Clamp((home?.Door ?? plot.Door).Dot(along)-wall.Center.Dot(along),
+                                      -w+halfOpening,w-halfOpening);
+            Point at = home?.Door ?? wall.Center+new Point(outwards.X,outwards.Z)*d+along*shift;
+            Point jamb = along*.5f;
+            float sill = home?.Sill ?? .065f+Max(island.Sample(at).Y,
+                Max(island.Sample(at+jamb).Y,island.Sample(at-jamb).Y));
+            float floor = home?.Floor ?? sill+.028f;
             V basePoint = At(wall.Center,sill);
             float height = Max(3.05f,wall.Top-sill);
             bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
             float eave = Rules.Clamp((upperFloor ? .76f : .55f+.17f*Rules.Unit(key,61))*height,2.395f,height-.49f);
             V front = basePoint+outwards*d;
-            V door = front+across*shift;
+            V door = At(at,sill);
             // The door and room share the resident's clear passage, sill and floor.
-            Slab(basePoint-Y*1.548f,across*(2*w),Y*3.112f,outwards*(2*d),0x877665,Matte);
-            Slab(basePoint+Y*.018f,across*(2*w-.124f),Y*.020f,outwards*(2*d-.124f),Teak);
+            Slab(basePoint-Y*1.548f,across*(2*w),Y*3.096f,outwards*(2*d),0x877665,Matte);
+            Slab(At(wall.Center,floor)-Y*.026f-outwards*.1f,across*(2*w-.124f),Y*.052f,
+                 outwards*(2*d-.2f),Teak);
             Slab(basePoint-outwards*(d-.088f)+Y*(eave*.5f),across*(2*w-.042f),Y*eave,
                  outwards*.135f,finish,Matte);
             Lining(basePoint-outwards*(d-.16f),outwards,w-.159f,eave);
@@ -131,7 +141,9 @@ namespace Labyrinth.Art
             V back = basePoint-outwards*d;
             Window(back+Y*1.454f,-outwards,trim,faded);
             if (plot.Use == Trade.Garden && !faded) WindowBox(back+Y*1.454f,-outwards,key);
-            Entry(door,across,outwards,d,trim,key);
+            V bed = home.HasValue ? At(home.Value.Bed,floor) :
+                At(at,floor)-outwards*Min(2,2*d-.45f);
+            Entry(door,across,outwards,bed,d,trim,key);
             if (!faded)
             {
                 V hook = door+across*.812f+Y*2.173f;
