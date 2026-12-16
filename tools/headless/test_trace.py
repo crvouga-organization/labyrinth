@@ -181,10 +181,11 @@ class EvidenceTests(unittest.TestCase):
         path = self.stage / "report.xml"
         raw = nunit("edit")
         first = run.TESTS["edit"][2][0]
+        total = len(run.TESTS["edit"][2]) + 1  # Also includes the unrelated canary.
         for bad in (
                 raw.replace(f'fullname="{CANARY}" name=', f'fullname="{first}" name='),
-                raw.replace("passed=\"3\"", "passed=\"0\""),
-                raw.replace("total=\"3\"", "total=\"0\""),
+                raw.replace(f'passed="{total}"', 'passed="0"'),
+                raw.replace(f'total="{total}"', 'total="0"'),
                 raw.replace(first, ""),
                 raw.replace(first, "Unrelated"),
                 raw.replace("<test-case ", '<test-case id="42" '),

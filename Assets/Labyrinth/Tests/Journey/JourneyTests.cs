@@ -46,5 +46,52 @@ namespace Labyrinth.Tests.Journey
             }
             recording.Complete(reports);
         }
+
+        [Test]
+        public void CrewKeepTheirFootingOnTheMarketSlopeAcrossReload()
+        {
+            JourneyDriver.CheckMarketFooting(Surveyor.Create(7, null, CancellationToken.None));
+        }
+    }
+
+    internal sealed partial class JourneyDriver
+    {
+        internal static void CheckMarketFooting(Chart chart)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            using var walk = new JourneyDriver(chart, sha.ComputeHash(chart.Encode()),
+                life => new UnityContacts(world => life.Village.Attach(world)), null);
+            walk.Join(0);
+            walk.Join(1);
+            walk.SailAshore();
+            var port = walk.Site.Port;
+            var map = Passages.Port(walk.Site);
+            walk.Route(port.Counter, map: map);
+            walk.Face(port.Seller, -0.18f);
+            int expectedPurse = walk.game[0].Purse - port.Price;
+            walk.Use(UseAction.Buy);
+            Assert.That(walk.game[0].Purse, Is.EqualTo(expectedPurse));
+
+            // The standing place from the market walk, measured from the trading counter.
+            walk.Route(port.Counter + new Point(-5.47f, 0.816f), map: map);
+            walk.Face(port.Seller);
+            walk.Wait(10);
+            Assert.That(walk.game[BodyId.Seat0].On(Support.Ground));
+            var anchor = walk.Here;
+            var span = new Point(0, 0.25f);
+            float rise = walk.Site.Sample(anchor + span).Y - walk.Site.Sample(anchor - span).Y;
+            Assert.That(System.Math.Abs(rise), Is.GreaterThan(0.01f), "The test needs sloping ground");
+            float worst = 0;
+            for (int i = 0; i < 30 * Rules.Hz; i++)
+            {
+                if (i == 15 * Rules.Hz) walk.Reload();
+                walk.Step();
+                worst = System.Math.Max(worst, anchor.Distance(walk.Here));
+            }
+            TestContext.WriteLine($"Max drift {worst * 1000:F3} mm over 30 seconds on a {rise / 0.5f:P1} grade");
+            Assert.That(worst, Is.LessThan(0.01f), "Idle crew slid downhill");
+            walk.Route(port.Counter, map: map);
+            Assert.That(walk.game[0].Purse, Is.EqualTo(expectedPurse));
+        }
     }
 }

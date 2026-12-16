@@ -13,6 +13,9 @@ namespace Labyrinth.Simulation
     internal sealed partial class VoyagePhysicsSystem
     {
         const uint Actor = 1, Masonry = 2, Ground = 4, Door = 8, Deck = 16, Lid = 32, Sight = 64;
+        const float GroundFriction = 0.75f;
+        readonly (PhysicsCollider Walk, PhysicsCollider Stand)[] boots = new (PhysicsCollider, PhysicsCollider)[Rules.Crew];
+        readonly bool[] planted = new bool[Rules.Crew];
         static readonly float3 Up = new float3(0, 1, 0);
         readonly List<BlobAssetReference<Collider>> permanent = new List<BlobAssetReference<Collider>>();
         readonly bool[] active = new bool[(int)BodyId.Count];
@@ -61,13 +64,13 @@ namespace Labyrinth.Simulation
                 Orientation = quaternion.RotateX(-MathF.PI / 2) // cylinder height is along local Z
             }, Filter(layer), SurfaceMaterial(0.76f, layer == Actor));
 
-        static BlobAssetReference<Collider> Capsule(BodyDrive body)
+        static BlobAssetReference<Collider> Capsule(BodyDrive body, float friction = 0)
         {
             float3 end = Up * (body.Height / 2 - body.Radius);
             return CapsuleCollider.Create(new CapsuleGeometry
             {
                 Vertex0 = -end, Vertex1 = end, Radius = body.Radius
-            }, Filter(Actor), SurfaceMaterial(0, true));
+            }, Filter(Actor), SurfaceMaterial(friction, true));
         }
 
         Entity Moving(BlobAssetReference<Collider> shape, float kg, bool guided = false)
@@ -154,6 +157,12 @@ namespace Labyrinth.Simulation
                     _ => Capsule(d)
                 };
                 bodies[i] = Moving(shape, d.Fixed ? 0 : math.max(0.1f, d.Kg));
+                if (i < Rules.Crew)
+                {
+                    var sole = Capsule(d, GroundFriction);
+                    permanent.Add(sole);
+                    boots[i] = (new PhysicsCollider { Value = shape }, new PhysicsCollider { Value = sole });
+                }
                 active[i] = true;
                 actors.Add(bodies[i], id);
             }
@@ -180,6 +189,17 @@ namespace Labyrinth.Simulation
                     EntityManager.SetEnabled(e, active[i]);
                 }
                 if (!active[i]) continue;
+                if (i < Rules.Crew)
+                {
+                    // A walking capsule can slide past a jamb. When standing on a slope,
+                    // give the solver traction against gravity without locking the body.
+                    bool stand = d.Start.On(Support.Ground) && d.Velocity.Squared == 0;
+                    if (planted[i] != stand)
+                    {
+                        EntityManager.SetComponentData(e, stand ? boots[i].Stand : boots[i].Walk);
+                        planted[i] = stand;
+                    }
+                }
                 if (d.Fixed && EntityManager.GetComponentData<PhysicsMass>(e).InverseMass > 0)
                 {
                     var shape = EntityManager.GetComponentData<PhysicsCollider>(e);

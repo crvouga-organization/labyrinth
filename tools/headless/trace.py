@@ -22,6 +22,7 @@ TESTS = {
     "edit": ("EditMode", "Labyrinth.Tests", (
         "Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput",
         "Labyrinth.Tests.Journey.JourneyTests.BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce",
+        "Labyrinth.Tests.Journey.JourneyTests.CrewKeepTheirFootingOnTheMarketSlopeAcrossReload",
     )),
     "play": ("StandaloneLinux64", "Labyrinth.PlayTests", (
         "Labyrinth.PlayTests.VoyageTests.BoardFromDeck",

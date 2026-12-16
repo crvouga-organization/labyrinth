@@ -194,13 +194,13 @@ class NativePair(unittest.TestCase):
     def test_editor_modes_use_separate_private_projects_and_real_case_contracts(self):
         invoke = self.isolated_build()
         with patch.dict(os.environ, {"DISPLAY": ":0", "WAYLAND_DISPLAY": "display"}):
-            for job, count in (("edit", 2), ("play", 4)):
+            for job in ("edit", "play"):
                 invoke.reset_mock()
                 report = native.command(["--test", job])
                 source = Path(report["source"])
                 self.assertEqual(source.parent.parent, native.ROOT / ".local/tests")
                 self.assertEqual(invoke.call_count, 3 if job == "play" else 2)
-                self.assertEqual(report["passed"], count)
+                self.assertEqual(report["passed"], len(run.TESTS[job][2]))
                 self.assertEqual(report["assembly"], run.TESTS[job][1] + ".dll")
                 self.assertEqual(report["validation"]["id"], 0)
                 self.assertEqual("preparedIdentity" in report, job == "play")

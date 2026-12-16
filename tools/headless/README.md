@@ -63,6 +63,9 @@ uses the Editor. The protected runner tests a standalone Linux player.
 
 The Edit Mode journey surveys the same pair twice and checks byte equality
 on that Editor. It reopens the issued chart before running Unity Physics.
+The footing test walks to the market, buys supplies and stops on the slope
+for 30 seconds, reloading halfway through. It checks for less than 1 cm of
+horizontal drift and walks back to verify the purchase.
 Find `journey-7-unity-v1.chart` beside the JSON trace and CSV commands under
 `Source/.local/headless/edit/review/`. Compare its SHA-256 with the trace's
 `chartSha256` before using those coordinates. For a cross-runtime check,

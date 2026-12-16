@@ -105,7 +105,7 @@ namespace Labyrinth.Simulation
                         faces[face++] = new int3(a + 1, a + Stride, a + Stride + 1);
                     }
                 var filter = Filter(Ground);
-                var surface = SurfaceMaterial(0.75f);
+                var surface = SurfaceMaterial(GroundFriction);
                 GroundMesh.Create(ref vertices, ref faces, ref filter, ref surface, out var mesh);
                 AddPart(mesh, At(origin, 0), Support.Ground);
             }
