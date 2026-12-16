@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import test_web_player
 import web_review as review
+from player.test_server_payload import SERVER_ASSEMBLIES
 
 web = review.web
 
@@ -24,8 +25,8 @@ class AdditiveReview(unittest.TestCase):
         self.browser = fixture.job
         identity = self.browser["identity"]
         identity["id"] = 9007199254740993
-        report = dict(self.browser["build"], platform="StandaloneLinux64", backend="Mono2x", subtarget="Server",
-                      output="Builds/Server/LabyrinthServer", assemblies=["Labyrinth.Session", "Labyrinth.Simulation"])
+        report = dict(self.browser["build"], platform="StandaloneLinux64", backend="IL2CPP", subtarget="Server",
+                      output="Builds/Server/LabyrinthServer", assemblies=list(SERVER_ASSEMBLIES))
         self.server = dict(self.browser, build=report, job="server", burstLibraries=[], packageSha256="3" * 64)
         web.stage(fixture.package, self.browser, self.public, False)
         self.pointer = self.public / "desktop/current.json"
@@ -60,6 +61,10 @@ class AdditiveReview(unittest.TestCase):
         self.assertNotIn("registry.cloudflare.com", json.dumps(report))
         self.assertNotIn("LABYRINTH_ROOM", json.dumps(report))
         self.assertEqual(review.inventory(self.public), baseline)
+
+    def test_matching_release_identity_cannot_substitute_a_different_server_backend(self):
+        with patch.dict(self.server["build"], backend="Mono2x"), self.assertRaisesRegex(ValueError, "server receipt"):
+            self.compare()
 
     def test_rejects_unstable_or_incompatible_service_and_missing_existing_assets(self):
         prior = self.before

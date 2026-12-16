@@ -284,10 +284,13 @@ empty bootstrap scene and a one-scene build list. The player owns runtime
 startup. The build checks [compiled assembly references](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/compilation/compilationpipeline/getassemblies)
 before invoking `BuildPipeline.BuildPlayer`. Any Editor or test assembly,
 or a presentation assembly on the server, blocks the build. A fresh
-BuildReport, executable header, expected runtime and server managed
-assembly checks are required before a local product can replace its predecessor.
-The Linux x64 server requests Mono with dedicated server optimizations.
-The Linux desktop player uses IL2CPP. The Mac check explicitly selects
+BuildReport, executable header and expected runtime are required before
+a local product can replace its predecessor. Both Linux targets use IL2CPP.
+The [dedicated server check](../player/server_payload.py) verifies the
+native game library, metadata, six project assemblies and both startup
+methods in the stripped product. Local server builds compile one C++ file
+at a time to keep peak compiler memory down.
+The Mac check explicitly selects
 [Apple Silicon](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/osxstandalone/userbuildsettings/architecture)
 and Metal.
 

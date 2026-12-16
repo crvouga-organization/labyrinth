@@ -15,6 +15,15 @@ import subprocess
 from .package import file_digest, package_digest
 
 
+SERVER_MODULES = ("Contracts", "Life", "Persistence", "Session", "Simulation", "World")
+SERVER_ASSEMBLIES = tuple("Labyrinth." + name for name in SERVER_MODULES)
+
+
+def server_assemblies(names):
+    return (isinstance(names, list) and all(isinstance(n, str) for n in names)
+            and sorted(names) == list(SERVER_ASSEMBLIES))
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -92,7 +101,7 @@ class Checkout:
 PRODUCTS = {
     "linux": ("Linux", "Labyrinth", "StandaloneLinux64", "IL2CPP"),
     "mac": ("Mac", "Labyrinth.app", "StandaloneOSX", "CoreCLR"),
-    "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "Mono2x"),
+    "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "IL2CPP"),
     "web": ("Web", "", "WebGL", "IL2CPP"),
 }
 
@@ -225,6 +234,7 @@ def check_report(checkout, target, job, *, local_server=False, local_web=False):
     assemblies = report.get("assemblies")
     require(isinstance(assemblies, list) and "Labyrinth.Session" in assemblies and
             "Labyrinth.Simulation" in assemblies and
+            (target != "server" or server_assemblies(assemblies)) and
             ("Labyrinth.Player" in assemblies) == (target != "server") and
             not {"Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests"}.intersection(assemblies),
             "Unexpected assemblies in local package")
@@ -279,6 +289,9 @@ def executable_in(folder, target):
     require(local(executable).is_file() and os.access(executable, os.X_OK) and local(data).is_dir(),
             "Required player executable or data directory missing")
     native_header(executable, target)
+    if target == "server":
+        from .server_payload import check_server_runtime
+        check_server_runtime(folder)
     return executable, data
 
 

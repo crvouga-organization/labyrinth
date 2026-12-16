@@ -30,7 +30,7 @@ class Recovery(unittest.TestCase):
         fixture.record["packageSha256"] = package_digest(fixture.server)
         builds = fixture.root / "Builds"
         builds.mkdir()
-        fixture.server.rename(builds / "Server")
+        self.packaged = fixture.server.rename(builds / "Server")
         pointer = receipt_path(fixture.root, "server")
         pointer.parent.mkdir(parents=True)
         pointer.write_text(json.dumps(fixture.record))
@@ -81,6 +81,26 @@ class Recovery(unittest.TestCase):
                 self.restore()
             self.assertFalse(self.server.exists())
             self.assertFalse(self.record.exists())
+
+    def test_rehashed_handoff_cannot_install_a_server_with_invalid_native_metadata(self):
+        metadata = self.packaged / "LabyrinthServer_Data/il2cpp_data/Metadata/global-metadata.dat"
+        metadata.write_bytes(b"invalid")
+        archive = self.artifact / "player.tar.gz"
+        record = self.artifact / "receipt.json"
+        with tarfile.open(archive, "w:gz") as stream:
+            stream.add(self.packaged, arcname="Server", filter=bundle.clean_member)
+        job = dict(json.loads(record.read_bytes()), archiveSha256=file_digest(archive),
+                   packageSha256=package_digest(self.packaged))
+        record.write_text(json.dumps(job, sort_keys=True) + "\n")
+        # The real builder pins stop replacement before extraction. Even a
+        # separately pinned malformed product must fail its runtime checks.
+        with patch.object(receive, "extract") as extract, self.assertRaisesRegex(ValueError, "handoff digest"):
+            self.restore()
+        extract.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "IL2CPP metadata"):
+            receive.restore(self.source, self.artifact, self.sha, file_digest(archive), file_digest(record))
+        self.assertFalse(self.server.exists())
+        self.assertFalse(self.record.exists())
 
     def test_unsafe_entries_cannot_write_outside_the_server(self):
         for name, kind, link in [

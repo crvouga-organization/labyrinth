@@ -17,16 +17,17 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
-from player.build import content_digest, content_files, desktop, git, local, read_json, require
+from player.build import (SERVER_MODULES, content_digest, content_files, desktop, git, local, read_json,
+                          require, server_assemblies)
 from player.launch import valid_seed
 from player.package import file_digest, package_digest
+from player.server_payload import check_server_runtime
 from summary import observations, assess
 
 
 # CPU microseconds per 100 ms period, memory MiB, disk GB.
 TIERS = {"lite": (6250, 256, 2), "basic": (25000, 1024, 4),
          "standard-1": (50000, 4096, 8), "standard-2": (100000, 6144, 12)}
-MODULES = ("Contracts", "Session", "Life", "Persistence", "Simulation", "World")
 
 
 def verified(args):
@@ -42,9 +43,9 @@ def verified(args):
     require(re.fullmatch("[a-f0-9]{40}", revision) and git(ROOT, "rev-parse", revision) == revision
             and type(identity["id"]) is int and identity["id"] == 0 and report["release"] is False
             and report["platform"] == "StandaloneLinux64" and report["subtarget"] == "Server"
-            and report["backend"] == "Mono2x" and report["hz"] == 30 and
+            and report["backend"] == "IL2CPP" and report["hz"] == 30 and
             report["output"] == "Builds/Server/LabyrinthServer" and
-            set(report["assemblies"]) == {"Labyrinth." + name for name in MODULES}
+            server_assemblies(report["assemblies"])
             and re.fullmatch("[a-f0-9]{32}", report["unityBuildId"]), "Expected a validation server")
     contract = json.loads(git(ROOT, "show", revision + ":platform/cloudflare/room-contract.json"))
     require(all(type(identity[k]) is int and identity[k] == v == report[k] for k, v in contract.items()),
@@ -53,6 +54,7 @@ def verified(args):
     require(version == "m_EditorVersion: " + report["editor"], "Editor pin mismatch")
     require(re.fullmatch("[a-f0-9]{64}", args.package_sha256)
             and package_digest(args.server) == args.package_sha256, "Wrong packaged server digest")
+    check_server_runtime(args.server)
     data = args.server / "LabyrinthServer_Data"
     assets = data / "StreamingAssets"
     trees = {key: git(ROOT, "rev-parse", revision + ":" + key) for key in ("Assets", "Packages", "ProjectSettings")}
@@ -72,7 +74,7 @@ def compile_guests(root, revision):
     # No packages, Unity installation, user profiles or application cache.
     source = root / "source"
     archive = subprocess.check_output(["git", "-C", ROOT, "archive", revision,
-                                       *("Assets/Labyrinth/" + name for name in MODULES)],
+                                       *("Assets/Labyrinth/" + name for name in SERVER_MODULES)],
                                       env={"PATH": os.defpath}, timeout=20)
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         require(all(member.isfile() or member.isdir() for member in files), "Unexpected source link")

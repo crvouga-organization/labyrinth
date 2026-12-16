@@ -86,7 +86,7 @@ namespace Labyrinth.Editor
                 Require(!symbols.Contains("LABYRINTH_VALIDATION") && !symbols.Contains("UNITY_INCLUDE_TESTS"),
                         "Unexpected validation settings in a release build.");
             }
-            var backend = server ? ScriptingImplementation.Mono2x : ScriptingImplementation.IL2CPP;
+            var backend = ScriptingImplementation.IL2CPP;
             if (web)
             {
                 PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;

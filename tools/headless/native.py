@@ -166,8 +166,11 @@ def compile_target(source, job, work, record, runner, check=unchanged):
         if step in MODES:
             require(not os.path.lexists(stage / "results.xml"), "Previous Unity test report")
         log = "prepare-cli.log" if step == "prepare" else "cli.log"
-        invoke(arguments(step, stage, *pins), stage, dict(environment(), EMCC_CORES="3", BEE_MAX_JOBS="3"),
-               stage / log)
+        # Unity's player build backend launches its own C++ workers,
+        # independently of the Editor's -job-worker-count.
+        env = dict(environment(), EMCC_CORES="3", DOTNET_PROCESSOR_COUNT="2",
+                   BEE_BUILD_THREADS="1" if step == "server" else "2")
+        invoke(arguments(step, stage, *pins), stage, env, stage / log)
         check(source)
         require(installation(runner, Path.home()) == pins and
                 read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and

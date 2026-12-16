@@ -13,8 +13,10 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from player.build import Checkout, check_builder, content_digest, content_files, git, local, receipt_path
+from player.build import (Checkout, check_builder, content_digest, content_files, git, local,
+                          receipt_path, server_assemblies)
 from player.package import file_digest, package_digest
+from player.server_payload import check_server_runtime
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 # Pin the entire recipe, including COPY, launch arguments and the context allowlist.
@@ -26,9 +28,6 @@ RECIPE = {
 # A Dockerfile cannot make the root mount read-only or bound a tmpfs.
 SCRATCH = "rw,nodev,nosuid,size=67108864,mode=1777"
 RUN_OPTIONS = ["--pull=never", "--platform=linux/amd64", "--read-only", "--tmpfs=/tmp:" + SCRATCH]
-REQUIRED = {"Labyrinth.Session", "Labyrinth.Simulation"}
-EXCLUDED = {"Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests", "Labyrinth.Art",
-            "Labyrinth.Audio", "Labyrinth.Rendering", "Labyrinth.Motion", "Labyrinth.Player"}
 
 
 def require(ok, message):
@@ -66,18 +65,14 @@ def check_receipt(receipt, source, *, loopback=False):
             release == (identity["id"] > 0), "Invalid server build number")
     require(content_digest(inputs, source.trees) == identity["content"], "Missing or changed server content")
     expected = dict(CONTRACT, platform="StandaloneLinux64", subtarget="Server", editor=source.editor,
-                    release=release, output="Builds/Server/LabyrinthServer", backend="Mono2x", hz=30)
+                    release=release, output="Builds/Server/LabyrinthServer", backend="IL2CPP", hz=30)
     require(all(type(build[k]) is type(v) and build[k] == v for k, v in expected.items()) and
             all(type(identity[k]) is int and identity[k] == v for k, v in CONTRACT.items()) and
             re.fullmatch("[a-fA-F0-9]{32}", build["unityBuildId"]) and
             isinstance(build["assemblies"], list) and
             type(build["size"]) is int and build["size"] > 0,
             "Incompatible dedicated server receipt")
-    check_assemblies(set(build["assemblies"]))
-
-
-def check_assemblies(names):
-    require(REQUIRED <= names and not names & EXCLUDED, "Incorrect dedicated server assemblies")
+    require(server_assemblies(build["assemblies"]), "Incorrect dedicated server assemblies")
 
 
 def check_package(server, receipt):
@@ -98,9 +93,7 @@ def check_package(server, receipt):
     require(sorted(p.name for p in server.rglob("*burst_generated*") if p.is_file()) == receipt["burstLibraries"],
             "Server and build report have different Burst libraries")
     require(product.stat().st_mode & 0o111, "Invalid server executable")
-    assemblies = list((data / "Managed").glob("Labyrinth.*.dll"))
-    require(all(p.is_file() and p.stat().st_size for p in assemblies), "Empty server assembly")
-    check_assemblies({p.stem for p in assemblies})
+    check_server_runtime(server)
     # C# owns the catalogue reader. Bind its staged index and the complete
     # package, including every installed page, native library and plug-in.
     collection = data / "StreamingAssets/Labyrinth"

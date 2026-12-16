@@ -13,6 +13,7 @@ import promotion
 import server_image as image
 from player.build import NATIVE_EDITOR
 from player.test_catalogue import make_catalogue
+from player.test_server_payload import SERVER_ASSEMBLIES, make_server_payload
 
 
 class ServerImage(unittest.TestCase):
@@ -38,16 +39,12 @@ class ServerImage(unittest.TestCase):
             payload = f"ingredient {i}".encode()
             self.ingredient = ingredients / (sha256(payload).hexdigest() + ".ingredient")
             self.ingredient.write_bytes(payload)
-        self.managed = self.data / "Managed"
-        self.managed.mkdir()
-        self.names = ["Labyrinth.Simulation", "Labyrinth.Session"]
-        for name in self.names:
-            (self.managed / (name + ".dll")).write_bytes(name.encode())
+        self.names = list(SERVER_ASSEMBLIES)
+        make_server_payload(self.server)
         header = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00" + b"synthetic"
         self.product = self.server / "LabyrinthServer"
         self.product.write_bytes(header)
         self.product.chmod(0o755)
-        (self.server / "UnityPlayer.so").write_bytes(header)
         self.library = self.data / "Plugins/x86_64/lib_burst_generated.so"
         self.library.parent.mkdir(parents=True)
         self.library.write_bytes(header)
@@ -55,7 +52,7 @@ class ServerImage(unittest.TestCase):
                   "islands.index": image.file_digest(self.collection / "islands.index")}
         identity = {"id": 0, "revision": self.source.revision, "protocol": 14, "generator": 2, "schema": 1,
                     "content": sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
-        build = dict(platform="StandaloneLinux64", subtarget="Server", editor=self.source.editor, backend="Mono2x",
+        build = dict(platform="StandaloneLinux64", subtarget="Server", editor=self.source.editor, backend="IL2CPP",
                      output="Builds/Server/LabyrinthServer", release=False, hz=30, protocol=14, generator=2, schema=1,
                      assemblies=self.names, size=100, unityBuildId="d" * 32)
         self.record = dict(job="server", release=False, build=build, identity=identity, contentInputs=inputs,
@@ -196,7 +193,7 @@ class ServerImage(unittest.TestCase):
                 ("identity", "id", 1), ("identity", "content", "1" * 64), ("identity", "revision", "d" * 40),
                 ("identity", "protocol", 13), ("identity", "schema", True), ("identity", "generator", 3),
                 ("contentInputs", "trees", {}), ("contentInputs", "reusable", None),
-                ("build", "subtarget", "Player"), ("build", "backend", "IL2CPP"),
+                ("build", "subtarget", "Player"), ("build", "backend", "Mono2x"),
                 ("build", "release", True), ("build", "protocol", 15), ("build", "schema", 2),
                 ("build", "generator", 1), ("build", "hz", 60), ("build", "assemblies", ["Labyrinth.Session"]),
                 ("build", "assemblies", self.names + ["Labyrinth.Rendering"])]:
@@ -208,30 +205,55 @@ class ServerImage(unittest.TestCase):
                     self.stage()
                 self.assertFalse(self.target.exists())
 
-    def test_reject_incomplete_or_wrong_product_even_with_updated_package_digest(self):
-        for path, change in [(self.product, None), (self.server / "UnityPlayer.so", b"wrong platform"),
-                             (self.library, None), (self.library, b"wrong architecture"),
-                             (self.managed / "Labyrinth.Session.dll", None),
-                             (self.managed / "Labyrinth.Player.dll", b"presentation"),
-                             (self.index, b"changed"), (self.ingredient, None), (self.ingredient, b"wrong"),
-                             (self.collection / "islands.index", b"different catalogue"),
-                             (self.collection / "0.island", None)]:
-            with self.subTest(name=path.name):
-                original = path.read_bytes() if path.exists() else None
-                if change is None:
-                    path.unlink()
-                else:
-                    path.write_bytes(change)
-                self.record["packageSha256"] = image.package_digest(self.server)
-                self.receipt.write_text(json.dumps(self.record))
-                with self.assertRaises(ValueError):
+    def reject_rehashed(self, path, change, reason="."):
+        with self.subTest(name=path.name, reason=reason):
+            original = path.read_bytes() if path.exists() else None
+            if change is None:
+                path.unlink()
+            else:
+                path.write_bytes(change)
+            try:
+                changed = dict(self.record, packageSha256=image.package_digest(self.server))
+                self.receipt.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(ValueError, reason):
                     self.stage()
                 self.assertEqual([], list(self.target.iterdir()))
+            finally:
                 if original is None:
                     path.unlink()
                 else:
                     path.write_bytes(original)
                 self.product.chmod(0o755)
+
+    def test_reject_incomplete_or_wrong_product_even_with_updated_package_digest(self):
+        for path, change in [(self.product, None), (self.server / "UnityPlayer.so", b"wrong platform"),
+                             (self.library, None), (self.library, b"wrong architecture"),
+                             (self.index, b"changed"), (self.ingredient, None), (self.ingredient, b"wrong"),
+                             (self.collection / "islands.index", b"different catalogue"),
+                             (self.collection / "0.island", None)]:
+            self.reject_rehashed(path, change)
+
+    def test_rehashed_package_still_requires_the_native_authority_and_both_startup_hooks(self):
+        library = self.server / "GameAssembly.so"
+        metadata = self.data / "il2cpp_data/Metadata/global-metadata.dat"
+        table = self.data / "ScriptingAssemblies.json"
+        methods = self.data / "RuntimeInitializeOnLoads.json"
+        hooks = json.loads(methods.read_bytes())["root"]
+        rows = json.loads(table.read_bytes())
+        rows["names"].remove("Labyrinth.Session.dll")
+        rows["types"].pop()
+        managed = self.data / "Managed"
+        managed.mkdir()
+        for path, change, reason in [
+                (library, None, "GameAssembly"),
+                (library, self.product.read_bytes(), "native Linux x64 game library"),
+                (metadata, None, "global-metadata"), (metadata, b"wrong magic", "IL2CPP metadata"),
+                (managed / "Labyrinth.Player.dll", b"presentation", "Managed server payload"),
+                (table, None, "ScriptingAssemblies"), (table, image.canonical(rows), "server assemblies"),
+                (methods, None, "RuntimeInitializeOnLoads"),
+                (methods, image.canonical(dict(root=hooks[:1])), "entry points"),
+                (methods, image.canonical(dict(root=hooks[1:])), "entry points")]:
+            self.reject_rehashed(path, change, reason)
 
     def test_missing_receipt_and_outside_link_fail_before_publication(self):
         self.receipt.write_text('{"job":"server","job":"server"}')

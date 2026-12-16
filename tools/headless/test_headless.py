@@ -17,6 +17,7 @@ import packages
 import policy
 import run
 from policy import Blocked
+from player.test_server_payload import SERVER_ASSEMBLIES, make_server_payload
 
 
 def metadata(archive):
@@ -257,18 +258,19 @@ class RunnerTests(unittest.TestCase):
             (product.parent / "LabyrinthServer_Data").mkdir()
             product.write_bytes(b"missing architecture")
             product.chmod(0o755)
-            with self.assertRaises(Blocked):
+            with self.assertRaisesRegex(ValueError, "GameAssembly"):
                 run.verify_build(builds, "server")
-            managed = product.parent / "LabyrinthServer_Data/Managed"
-            managed.mkdir()
-            (managed / "Labyrinth.Session.dll").touch()
-            (managed / "Labyrinth.Simulation.dll").touch()
+            data = make_server_payload(product.parent)
             with self.assertRaisesRegex(Blocked, "ELF"):
                 run.verify_build(builds, "server")
             product.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00" + bytes(12))
             self.assertEqual(image.digest(product), run.verify_build(builds, "server"))
-            (managed / "Labyrinth.Rendering.dll").touch()
-            with self.assertRaisesRegex(Blocked, "contaminated"):
+            table = data / "ScriptingAssemblies.json"
+            rows = json.loads(table.read_bytes())
+            rows["names"].append("Labyrinth.Rendering.dll")
+            rows["types"].append(2)
+            table.write_text(json.dumps(rows))
+            with self.assertRaisesRegex(ValueError, "server assemblies"):
                 run.verify_build(builds, "server")
 
     def test_mac_validation_requires_arm64_and_coreclr(self):
@@ -294,13 +296,15 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "build.json"
             report = {"platform": "StandaloneLinux64", "subtarget": "Server", "editor": policy.VERSION,
-                      "output": "Builds/Server/LabyrinthServer", "release": True, "backend": "Mono2x",
+                      "output": "Builds/Server/LabyrinthServer", "release": True, "backend": "IL2CPP",
                       "hz": 30, "protocol": 14, "generator": 2, "schema": 1,
                       "unityBuildId": "1" * 32, "size": 100,
-                      "assemblies": ["Labyrinth.Session", "Labyrinth.Simulation"]}
+                      "assemblies": list(SERVER_ASSEMBLIES)}
             path.write_text(json.dumps(report))
             self.assertEqual(report, run.verify_report(path, "server", True))
-            for key, value in (("backend", "IL2CPP"), ("editor", "wrong"), ("subtarget", "Player"),
+            for key, value in (("backend", "Mono2x"), ("editor", "wrong"), ("subtarget", "Player"),
+                               ("assemblies", list(SERVER_ASSEMBLIES[:-1])),
+                               ("assemblies", list(SERVER_ASSEMBLIES) + ["Labyrinth.Contracts"]),
                                ("release", False), ("size", 0), ("assemblies", []), ("hz", 60)):
                 path.write_text(json.dumps(dict(report, **{key: value})))
                 with self.subTest(key=key), self.assertRaises(Blocked):

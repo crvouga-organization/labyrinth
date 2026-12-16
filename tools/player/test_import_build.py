@@ -17,6 +17,7 @@ from unittest.mock import patch
 from . import build, import_build as importer
 from .package import file_digest, package_digest
 from .test_catalogue import make_catalogue
+from .test_server_payload import SERVER_ASSEMBLIES, make_server_payload
 
 
 class ImportBuild(unittest.TestCase):
@@ -77,9 +78,12 @@ class ImportBuild(unittest.TestCase):
         recipe = {"format": 1, "trees": self.checkout.trees, "islands.index": file_digest(index),
                   "reusable": file_digest(parts)}
         rules = dict(protocol=14, generator=2, schema=1)
-        assemblies = ["Labyrinth.Session", "Labyrinth.Simulation"]
-        if target != "server":
-            assemblies.append("Labyrinth.Player")
+        if target == "server":
+            self.assertEqual(backend, "IL2CPP")
+            make_server_payload(self.source)
+            assemblies = list(SERVER_ASSEMBLIES)
+        else:
+            assemblies = ["Labyrinth.Session", "Labyrinth.Simulation", "Labyrinth.Player"]
         self.burst = data / ("lib_burst_generated.bundle" if target == "mac" else "lib_burst_generated.so")
         self.burst.write_bytes(self.executable.read_bytes())
         self.job = dict(job=target, burstLibraries=[self.burst.name], revision=self.checkout.revision,
@@ -240,6 +244,26 @@ class ImportBuild(unittest.TestCase):
                 self.pack()
                 self.assertEqual(self.install(), target)
                 self.assertEqual(build.read_json(self.pointer)["burstLibraries"], [])
+
+    def test_import_and_local_stage_require_the_native_server_payload(self):
+        self.make("server")
+        self.install()
+        previous = package_digest(self.destination), file_digest(self.pointer)
+        code = Path("LabyrinthServer_Data/il2cpp_data/Metadata/global-metadata.dat")
+        (self.source / code).write_bytes(b"invalid")
+        self.pack()
+        with self.assertRaisesRegex(ValueError, "IL2CPP metadata"):
+            self.install()
+        self.assertEqual((package_digest(self.destination), file_digest(self.pointer)), previous)
+
+        (self.destination / code).write_bytes(b"invalid")
+        job = dict(self.job, nativeEditor=build.NATIVE_EDITOR)
+        del job["image"]
+        self.pointer.write_text(json.dumps(job))
+        with patch.dict(os.environ, {}, clear=True), patch.object(build, "desktop", return_value="linux"), \
+                patch.object(build, "git", return_value=self.checkout.revision), \
+                self.assertRaisesRegex(ValueError, "IL2CPP metadata"):
+            build.Build.stage(self.checkout, "server", self.base / "staged", local_server=True)
 
     def test_restaging_checks_the_frozen_native_inventory(self):
         self.make()

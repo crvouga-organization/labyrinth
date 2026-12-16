@@ -24,8 +24,9 @@ from policy import Blocked
 
 sys.path.insert(0, str(doctor.ROOT / "tools"))
 from headless import trace
-from player.build import PRODUCTS as LAYOUT, WEB_MODULE, catalogue_files, local
+from player.build import PRODUCTS as LAYOUT, WEB_MODULE, catalogue_files, local, read_json, server_assemblies
 from player.package import file_digest, package_digest
+from player.server_payload import check_server_runtime
 
 
 TESTS = trace.TESTS
@@ -106,12 +107,7 @@ def verify_build(builds, target):
     elif not (product.parent / "UnityPlayer.so").is_file() or not product.with_name(product.name + "_Data").is_dir():
         raise Blocked("Missing Linux player data or runtime")
     elif target == "server":
-        managed = product.with_name(product.name + "_Data") / "Managed"
-        names = {p.stem for p in managed.glob("Labyrinth.*.dll")}
-        if not {"Labyrinth.Session", "Labyrinth.Simulation"} <= names or names & {
-                "Labyrinth.Player", "Labyrinth.Art", "Labyrinth.Rendering", "Labyrinth.Audio", "Labyrinth.Motion",
-                "Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests"}:
-            raise Blocked("Dedicated server assemblies missing or contaminated")
+        check_server_runtime(product.parent)
     if product.is_symlink() or not os.access(product, os.X_OK):
         raise Blocked("Expected a fresh executable player")
     with product.open("rb") as stream:
@@ -125,7 +121,7 @@ def verify_build(builds, target):
 
 
 def verify_report(path, target, release):
-    report = json.loads(path.read_text())
+    report = read_json(path)
     expected = {
         "platform": LAYOUT[target][2],
         "subtarget": "Server" if target == "server" else "Player",
@@ -136,6 +132,7 @@ def verify_report(path, target, release):
     if (any(type(report.get(k)) is not type(v) or report[k] != v for k, v in expected.items())
             or not re.fullmatch("[0-9a-fA-F]{32}", report.get("unityBuildId", ""))
             or not isinstance(report.get("assemblies"), list) or not report["assemblies"]
+            or (target == "server" and not server_assemblies(report["assemblies"]))
             or type(report.get("size")) is not int or report["size"] <= 0):
         raise Blocked("BuildReport disagrees with the requested product")
     return report
