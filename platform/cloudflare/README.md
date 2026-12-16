@@ -160,6 +160,49 @@ to an unknown live version. The [production workflow](../../.github/workflows/de
 currently builds private candidates only and has no Web publication job.
 Follow the [production checks](../../docs/deployment.md) before any live change.
 
+### Compare a browser addition with the active service
+
+Use [web_review.py](web_review.py) for the **first** browser addition when
+the release authority is already installed. This offline comparison has
+no write access to the site, no signing step and no authority to release.
+Stage the authenticated release Web player and existing desktop pointer
+first. Supply the production server and Web receipts from the same clean
+checkout under `.local/headless/`. Obtain the independent SHA-256 pins for
+both receipts from the protected builder. Keep two independently
+authenticated operator observations of the live service outside the checkout. Never use a digest
+taken from the input being checked as its trust anchor.
+
+```sh
+python3 -IB platform/cloudflare/web_review.py "$REVIEW/installed.json" "$REVIEW/rechecked.json" \
+  --installed-sha256 "$INSTALLED_SHA256" --rechecked-sha256 "$RECHECKED_SHA256" \
+  --server-sha256 "$SERVER_RECEIPT_SHA256" --web-sha256 "$WEB_RECEIPT_SHA256"
+```
+
+Both JSON observations use the following fields. Only `observedAt` may
+change between them. Capture them in order within the last five minutes,
+the same freshness window as the [desktop inventory](../desktop/retention.py).
+
+| Field | Required evidence |
+| --- | --- |
+| `format`, `observedAt` | Integer 1 and the observation time in Unix seconds |
+| `host`, `version`, `trafficPercent` | `labyrinth.chrisvouga.dev`, one active Worker version UUID and integer 100 |
+| `identity`, `serverPackageSha256` | Active build identity and complete server package digest from the authenticated image record |
+| `image` | The active [named image](https://developers.cloudflare.com/containers/guides/image-management/) in Cloudflare's registry, pinned by digest |
+| `bindings` | SHA-256 of the authenticated binding records keyed by `ROOMS`, `TROPHIES` and `LABYRINTH_ROOM`. Use the secret's opaque version reference. Never include its value or a hash of its value. |
+| `serviceSha256` | SHA-256 of the deployed Wrangler configuration in the [project template](wrangler.example.json) form. Use the active `image` in place of the Dockerfile and omit the new asset binding. Keep account-specific binding identities in `bindings`. |
+| `sources` | Map the deployed `worker.ts`, `rooms.ts`, `chart.ts` and `package-lock.json` filenames to the SHA-256 of their exact source bytes. The comparison permits only the three explicit additions to the handler for Web assets. |
+| `assets` | Complete map of public input paths to SHA-256, including `_headers` and `desktop/current.json`. Exclude the leading slash. Unknown paths stop review. |
+| `downloads` | Sorted list of all five desktop ZIP URLs from the active lobby |
+
+Configuration and report digests use sorted compact ASCII JSON. The
+review rebuilds the staged static files privately and returns the matching
+build and Worker version plus digests for the proposed sources, configuration,
+bindings and assets. The operator must independently confirm signatures,
+backups, the preserved named image and bindings, rollback and the exact
+version receiving traffic. A mismatch in the running authority requires
+the [full promotion review](promotion.py). Do not use the Dockerfile-based
+deployment command to publish this comparison.
+
 ## Check the Worker offline
 
 From the repository root with Node 26 and Python 3, run
