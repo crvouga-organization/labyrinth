@@ -31,6 +31,14 @@ first. When a shared host advertises many CPUs under a small quota, use
 workers for every visible CPU and can stall a second browser. Frame rates
 here describe software rendering only.
 
+The two-browser run exposed a stall when consecutive frames took about
+700 ms. Test it with `dotnet run --project tools/checks -c Release -- room --browser`.
+After a gap longer than the 16-command window the client sends one current
+command. If the same walk continues over successive slow frames under two
+seconds each, it can use eight commands per frame, matching the reply budget.
+Action presses still fire once. Loss of focus or credit, changing direction
+and longer suspensions all break that continuity.
+
 The captain creates a seeded room, copies the invitation using the lobby,
 and the guest opens that address in another browser. A real canvas click
 captures the mouse. The test supplies a relative mouse event, walks with W

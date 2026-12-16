@@ -244,6 +244,43 @@ namespace Labyrinth.Checks
                 Frame(0, Buttons.None, full);
                 Require(!room.Window.Pending && commands.Count == received, "late browser command missing");
                 ++actions;
+                // In the two-browser crossing, consecutive rendered frames
+                // took about 0.7 s. A single hitch must still be a single
+                // input. A continuing held key can use the next send budget.
+                at = commands.Count;
+                Frame(.67, Buttons.W, full);
+                Require(commands.Count == at + 1, "walk backdated across a hitch");
+                Frame(.78, Buttons.W | Buttons.F, full);
+                Frame(.69, Buttons.W, full);
+                Require(commands.Count == at + 1 + full, "walk collapsed during consecutive long frames");
+                for (int i = at; i < commands.Count; ++i)
+                    Require(commands[i].Walk.Length > .99f &&
+                        commands[i].Action == (i == at + 1 ? Verb.Call : Verb.None), "repeated held action");
+                ++actions;
+                at = commands.Count;
+                Frame(.72, Buttons.S, full);
+                Frame(.76, Buttons.None, full);
+                Require(commands.Count == at + 2 && commands[at].Walk.Z < -.99f &&
+                    commands[at + 1].Walk.Length == 0, "replayed movement on direction change or release");
+                at = commands.Count;
+                Frame(.8, Buttons.W, full);
+                Frame(7, Buttons.W, full);
+                Frame(.65, Buttons.W, full);
+                Require(commands.Count == at + 3, "replayed a held walk across suspension");
+                voyage.Controls.Release();
+                Frame(.75, Buttons.W | Buttons.E, full);
+                Require(commands.Count == at + 4 && commands[at + 3].Walk.Length == 0 &&
+                    commands[at + 3].Action == Verb.None, "focus return replayed input");
+                Frame(0, Buttons.None, full);
+                Require(!room.Window.Pending && commands.Count == received && peak == full,
+                    "long-frame recovery lost the window bound");
+                at = commands.Count;
+                Frame(.8, Buttons.W | Buttons.S, full);
+                Frame(.8, Buttons.W | Buttons.S, full);
+                Frame(0, Buttons.None, full);
+                Require(commands.Count == at + 2 && commands.Count == received &&
+                    commands[at].Walk.Length == 0 && commands[at + 1].Walk.Length == 0,
+                    "opposing keys counted as a continuing walk");
                 Console.WriteLine($"Browser cadence passed {received} commands, {actions} actions, peak {peak} outstanding.");
             }
         }

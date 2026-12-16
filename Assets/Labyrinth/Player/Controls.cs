@@ -23,6 +23,7 @@ namespace Labyrinth.Player
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public byte Slot { get; private set; }
+        internal Buttons Movement { get; private set; }
 
         public void Orient(Sailor sailor)
         {
@@ -37,6 +38,7 @@ namespace Labyrinth.Player
         {
             focused = false;
             walk = default;
+            Movement = Buttons.None;
             edges.Clear();
         }
 
@@ -53,7 +55,9 @@ namespace Labyrinth.Player
             }
 
             int Held(Buttons key) => (keys & key) == 0 ? 0 : 1;
-            walk = Command.WorldWalk(Held(Buttons.D) - Held(Buttons.A), Held(Buttons.W) - Held(Buttons.S), Yaw);
+            int right = Held(Buttons.D) - Held(Buttons.A), forward = Held(Buttons.W) - Held(Buttons.S);
+            Movement = right == 0 && forward == 0 ? Buttons.None : keys & (Buttons.W | Buttons.S | Buttons.A | Buttons.D);
+            walk = Command.WorldWalk(right, forward, Yaw);
             for (byte i = 0; i < Rules.Slots; ++i)
                 if (Held((Buttons)((int)Buttons.One << i)) != 0) Slot = i;
 

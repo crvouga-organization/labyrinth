@@ -12,6 +12,7 @@ namespace Labyrinth.Player
         readonly List<PlayContact> contacts = new List<PlayContact>(16);
         PlaySnapshot previous;
         double ticks;
+        Buttons slowWalk;
         bool hasContact;
         ulong lastTick, lastSequence;
 
@@ -31,12 +32,19 @@ namespace Labyrinth.Player
             contacts.Clear();
             var room = session as IPacedRoom;
             room?.PollFrame();
-            // A slow frame can still use half the input window, the same
-            // amount RoomWindow can drain per frame. After a pause longer
-            // than an entire window, resume with one current command.
             double due = Math.Max(elapsed, 0) * Rules.Hz;
-            ticks += room == null ? Math.Min(due, 8) :
-                due > RoomLimits.CommandsInFlight ? 1 : Math.Min(due, RoomLimits.CommandsInFlight / 2);
+            if (room == null) ticks += Math.Min(due, 8);
+            else
+            {
+                // Keep one half-window for replies. A single long gap cannot
+                // establish how long a new key has been down. Consecutive slow
+                // frames with the same walk can sample the bounded batch again.
+                const int budget = RoomLimits.CommandsInFlight / 2;
+                var held = due >= budget && elapsed < 2 ? Controls.Movement : Buttons.None;
+                bool continuing = held != Buttons.None && held == slowWalk;
+                slowWalk = held;
+                ticks += due > RoomLimits.CommandsInFlight && !continuing ? 1 : Math.Min(due, budget);
+            }
             while (ticks >= 1 - 1e-9)
             {
                 // A guest reply or a durable solo checkpoint may have arrived
@@ -48,6 +56,7 @@ namespace Labyrinth.Player
                     // Time spent waiting for credit is not future movement.
                     // Keep the fractional display phase and unsampled edges.
                     ticks = Math.Max(0, ticks - Math.Floor(ticks + 1e-9));
+                    slowWalk = Buttons.None;
                     previous = Current;
                     break;
                 }
@@ -92,6 +101,7 @@ namespace Labyrinth.Player
             {
                 contacts.Clear();
                 Controls.Orient(next.Crew[next.Seat]);
+                slowWalk = Buttons.None;
                 hasContact = false;
             }
             if (cut || !sameTick) previous = cut ? next : Current;
