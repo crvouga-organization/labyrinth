@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Labyrinth.Contracts;
+using Labyrinth.Persistence;
 using static Labyrinth.Checks.Banks;
 
 namespace Labyrinth.Checks
 {
-    public sealed partial class LegacyIsland : IIsland
+    public sealed partial class LegacyIsland : IArchivedSurvey
     {
         public ulong Seed { get; }
         public Geography Frame { get; }
@@ -18,60 +19,43 @@ namespace Labyrinth.Checks
         public Works Works { get; }
         public Farm Farm { get; }
         public Climate Climate { get; }
+        public SurveyField Field { get; }
+        public uint SurveyRevision => 1;
+        public string SourceSha256 => source.Digest;
+        public Surface Sample(Point p) => Field.Sample(p);
 
-        private static class Source
+        readonly Source source;
+        readonly ReadOnlyMemory<byte> inlet, town;
+        static readonly Lazy<Source> Release = new Lazy<Source>(Source.Release);
+        public static IReadOnlyList<ulong> Seeds => Array.AsReadOnly(Release.Value.Seeds);
+        public static IIsland Load(ulong seed) => Load(Release.Value, seed);
+
+        internal static LegacyIsland Load(Source banks, ulong seed)
         {
-            public static readonly ulong[] Seeds = Catalogue();
-            public static readonly byte[] Inlet = Read("inlet", "MILLi002");
-            public static readonly byte[] Town = Read("town", "MILLt002");
-            public static readonly byte[] Commerce = Read("commerce", "MILLC101");
-            public static readonly byte[] Grove = Read("grove", "MILLg002");
-            public static readonly byte[] Husbandry = Read("husbandry", "MILLh004");
-            public static readonly byte[] Valley = Read("valley", "MILLv008");
-            public static readonly byte[] Biome = Read("biome", "MILLB201");
-            public static readonly byte[] Basin = Read("basin", "MILLb004");
-            public static readonly byte[] Tracks = Read("tracks", "MILLr010");
-
-            static ulong[] Catalogue()
-            {
-                var r = new Cursor(Read("worlds", "MILLW001"));
-                if (r.Remaining != 38 * 8) throw new InvalidDataException("Unexpected release catalogue.");
-                var seeds = new ulong[r.Remaining / 8];
-                for (int i = 0; i < seeds.Length; ++i)
-                {
-                    seeds[i] = r.U64();
-                    if (i > 0 && seeds[i] <= seeds[i - 1]) throw new InvalidDataException("Invalid island order.");
-                }
-                return seeds;
-            }
-        }
-
-        public static IReadOnlyList<ulong> Seeds => Array.AsReadOnly(Source.Seeds);
-        public static IIsland Load(ulong seed)
-        {
-            int i = Array.BinarySearch(Source.Seeds, seed);
+            int i = Array.BinarySearch(banks.Seeds, seed);
             if (i < 0) throw new InvalidDataException($"Absent chart {seed}.");
-            return new LegacyIsland(i, seed);
+            return new LegacyIsland(banks, i, seed);
         }
 
-        ReadOnlyMemory<byte> Page(byte[] bank, int i, int stride)
+        ReadOnlyMemory<byte> Page(byte[] bank, int i, int stride, int skip = 0)
         {
-            if (bank.Length - 40 != Source.Seeds.Length * stride)
+            if (bank.Length - 40 - skip != source.Seeds.Length * stride)
                 throw new InvalidDataException("Unexpected page width.");
-            ReadOnlyMemory<byte> page = bank.AsMemory(8 + i * stride, stride);
+            ReadOnlyMemory<byte> page = bank.AsMemory(8 + skip + i * stride, stride);
             if (new Cursor(page.Span).U64() != Seed) throw new InvalidDataException("Island page mismatch.");
             return page;
         }
 
-        LegacyIsland(int index, ulong seed)
+        LegacyIsland(Source banks, int index, ulong seed)
         {
             Seed = seed;
-            inlet = Page(Source.Inlet, index, InletPage);
+            source = banks;
+            inlet = Page(source.Inlet, index, InletPage);
             var site = new Cursor(inlet.Span[8..]);
             Point center = site.Point(), landing = site.Point(), beacon = site.Point(), wheel = site.Point();
             Point span = site.Point(), across = site.Point(), well = site.Point(), market = site.Point(), exit = site.Point();
             Frame = new Geography(site.Point(), site.Point());
-            town = Page(Source.Town, index, TownPage);
+            town = Page(source.Town, index, TownPage);
             var t = new Cursor(town.Span[24..]);
             float length = t.F32(), top = t.F32();
             Block bridge = Bridge(span, across, length, top);
@@ -79,32 +63,13 @@ namespace Labyrinth.Checks
             Port = new Port(center, landing, beacon, wheel, well, market, exit, bridge, trade.stand,
                 trade.seller, trade.kind, trade.price, trade.stores, trade.abandoned);
             Plots = ReadPlots();
-            Road = ReadRoad(index);
+            var paths = new List<Footway>();
+            Road = ReadRoad(index, paths);
             Trees = ReadTrees(index);
-            Farm = ReadFarm(index);
+            Farm = ReadFarm(index, paths);
             Climate = ReadClimate(index);
+            Field = ReadField(index, paths.ToArray());
             (Walls, Works) = ReadWorks(index);
-        }
-    }
-
-    internal static partial class Program
-    {
-        public static void LegacyChecks(string[] args)
-        {
-            int visited = 0;
-            foreach (ulong seed in LegacyIsland.Seeds)
-            {
-                var island = LegacyIsland.Load(seed);
-                Require(island.Seed == seed && island.Plots.Count >= 2 &&
-                    island.Road[0].Equals(island.Port.Landing) && island.Walls.Count > 0,
-                    $"Missing island facts for {seed}");
-                Require(island.Plots[0].Use == Trade.Mill && island.Plots[1].Use == Trade.Inn,
-                    $"Plot order for {seed}");
-                Require(island.Sample(island.Port.Bridge.Center).Y < island.Port.Bridge.Top,
-                    $"Bridge ground for {seed}");
-                ++visited;
-            }
-            Console.WriteLine($"Read {visited} original islands from verified receipts.");
         }
     }
 }

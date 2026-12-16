@@ -52,7 +52,7 @@ def arguments(job, release=False, prepare=False):
         argv += ["-executeMethod", "Labyrinth.Editor.Build." + target.title(), "-quit"]
         if release:
             argv += ["-labRelease"]
-    policy.check_surface(argv)
+    policy.check_editor_process([str(policy.EDITOR), *argv])
     return target, argv
 
 

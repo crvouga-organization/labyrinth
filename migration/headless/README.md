@@ -14,6 +14,7 @@ verify the signature attached to the Docker Hub index without pulling layers.
 ```sh
 python3 -m unittest discover -s migration/headless
 ./lab doctor --policy
+./lab doctor --packages
 ./lab doctor --metadata --target server
 ./lab doctor --signature
 ./lab build server --plan
@@ -33,6 +34,12 @@ record independent SHA-256 digests. The released metadata supplies no SHA-256
 for these installers. Authenticity depends on HTTPS, the pinned signed base,
 the trusted CLI and an isolated build cache. A SHA-256 computed after transfer
 does not authenticate the publisher.
+
+The [package audit](packages.md) separates the version checks from the pending
+first import. The December 2026 preflight also matched Unity's release metadata
+for each of the three modules. A separate Notation 1.3.2 run verified the
+pinned base and inspected the signing leaf. These checks fetched public
+metadata only. No image layers or Unity installers were pulled.
 
 ## Authorized runner
 
@@ -56,6 +63,20 @@ is generated per target. It copies two scripts, installs one supported module,
 matches the executable against the verified archive’s `Editor/Unity` member
 and rechecks its SHA-256 before use.
 
+The [PR workflow](../../.github/workflows/pr.yml) uses an ordinary hosted
+runner. It checks the frozen Git objects, project sources and portable
+fixtures without access to a licensing server. The separate
+[manual validation workflow](../../.github/workflows/unity-validation.yml)
+stays inactive unless a repository administrator explicitly approves the
+current protected main SHA in `LABYRINTH_UNITY_APPROVED_SHA`. Before that
+approval the infrastructure owner must restrict the `labyrinth-unity-headless`
+runner group to this workflow on main and configure the `unity-validation`
+environment with required reviewers and main-only branch protection.
+[GitHub retains these approvals with deployment creation disabled](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
+The job accepts only a target selection. It publishes no artifacts and
+has no signing or deployment permissions. This repository change does not
+provision a runner, environment or license.
+
 ```sh
 ./lab doctor --ci --target server
 ./lab test edit
@@ -65,13 +86,45 @@ and rechecks its SHA-256 before use.
 ./lab build mac
 ```
 
-Each invocation holds the checkout lock, mounts the project, provides 8 GiB
-of shared memory and writes private evidence to `.local/headless/`. Build
-outputs stay under `Unity/Builds/`. A prior target directory moves into that
-job’s private evidence before a build. Keep raw logs private. Sign and test
-the product separately. [Play Mode](https://docs.unity3d.com/Packages/com.unity.test-framework@1.3/manual/reference-command-line.html)
-targets a built Linux x64 player. The required NUnit methods, successful
-counts and zero skipped cases are checked on fresh results.
+Each invocation holds the checkout lock, provides 8 GiB shared memory and
+writes private evidence to `.local/headless/`. Only the verified local
+image ID is accepted. Each job gets empty generated asset and build folders
+and an isolated copy of ProjectSettings. The checkout's Library stays local.
+Import changes to tracked project files or new untracked assets fail the job.
+The prior output in `Unity/Builds/` moves into private evidence only after
+its replacement passes report and file checks. Keep raw logs private.
+
+## Editor entry points
+
+[Build.cs](../../Unity/Assets/Labyrinth/Editor/Build.cs) checks the actual
+active platform, fixed step and runtime startup methods. It creates an
+empty bootstrap scene and a one-scene build list. The player owns runtime
+startup. The build checks [compiled assembly references](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/compilation/compilationpipeline/getassemblies)
+before invoking `BuildPipeline.BuildPlayer`. Any Editor or test assembly,
+or a presentation assembly on the server, blocks the build. A fresh
+BuildReport, executable header, expected runtime and server managed
+assembly checks are required before a local product can replace its predecessor.
+The Linux x64 server requests Mono with dedicated server optimizations.
+The Linux desktop player uses IL2CPP. The Mac check explicitly selects
+[Apple Silicon](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/osxstandalone/userbuildsettings/architecture)
+and Metal.
+
+[Presentation.cs](../../Unity/Assets/Labyrinth/Editor/Presentation.cs)
+generates an [URP 17.7](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/api/UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset.html)
+Forward+ renderer and pipeline with linear lighting, HDR, 2× MSAA, native
+render scale, depth, SRP batching and a 2048-pixel main shadow map.
+The logical material names `Labyrinth/Lit` and `Labyrinth/Unlit` keep both
+URP shader families reachable from the empty scene. No generated reference
+is saved in a chart or in a tracked asset. Two clean imports must still
+confirm generated asset identity and shader retention.
+
+For [Play Mode](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/test-framework-introduction/reference-command-line)
+the runner prepares this same scene and pipeline first, then launches a
+second process with the same staged assets for a built Linux x64 player.
+Edit Mode uses its own assembly. Both jobs require the named NUnit case,
+nonzero successful counts and zero skipped tests on fresh XML. A Linux
+test player launch without a display remains unverified. No virtual display
+fallback is permitted.
 
 ## Open gates
 
@@ -90,3 +143,7 @@ counts and zero skipped cases are checked on fresh results.
   signed player, lease return, rendering, stereo sound or sustained frame
   time. On the M5 Air keep validation offscreen and silent until the user
   schedules an onscreen run. Preserve the 60 FPS requirement.
+- The executable inventory, installer receipts and process lines present in
+  Editor logs cover the controlled commands. An independent trace of every
+  subprocess and transfer on a real runner remains outstanding. Preserve
+  that evidence privately along with clean and incremental measurements.

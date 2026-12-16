@@ -1,5 +1,5 @@
 uniform bool mirrored;
-in vec3 world, local, facing, pigment;
+in vec3 world, local, facing, grainNormal, pigment;
 flat in int kind;
 layout(location=0) out vec4 radiance;
 layout(location=1) out vec4 direction;
@@ -18,7 +18,7 @@ void main() {
     if (dot(v, n) < 0.0) n = -n;
     float dist = length(world - eye);
     vec3 base = pow(clamp(pigment, vec3(0.012), vec3(1)), vec3(2.2));
-    vec3 a = abs(n);
+    vec3 a = abs(grainNormal);
     vec2 plane = a.y > max(a.x, a.z) ? local.xz : (a.x > a.z ? local.zy : local.xy);
     vec2 grain = local.xz + local.y * vec2(0.38, 0.81);
     float mottling = field(grain * 0.59) - 0.5;

@@ -15,6 +15,9 @@ A converter must read the format without consulting sample offsets.
 
 ## Reproduce the baseline
 
+Run `./lab verify --baseline` for the integrated checks against the frozen
+observations. The commands below run the original version separately.
+
 Use Python 3.12 or newer on Linux, the pinned Git object and the repository
 Rust toolchain. Each command verifies the archived input tree, uses a single
 build worker, writes private evidence under `.local/reference`, and compares
@@ -27,6 +30,7 @@ isolated converter has been verified and current-format fixtures replace them.
 |---|---|
 | `golden` | Initial deck state, fresh, duplicate and late commands, clamped voice level and empty-room pause |
 | `landing` | All 551 commands and resulting positions and angles through the first dry landing |
+| `survey` | Compare the 38 original surveys, terrain vertices, occupied sites, groves and tread samples |
 | `voyage` | Record the bot's two voyages and check all 27 restored checkpoints and all inputs |
 | `replay` | Run the frozen inputs against a new expedition without asking the bot for any decisions |
 | `life` | Observe from dawn to dawn, obstruct the farmer's walk, restore under load and replay |

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 import image
+import packages
 import policy
 from policy import Blocked
 
@@ -39,6 +40,9 @@ def project_lock(project):
             or manifest.get("enableLockFile", True) is not True):
         raise Blocked("Expected locked packages from the Unity registry")
     check_packages()
+    lock = json.loads((project / "Packages/packages-lock.json").read_text())["dependencies"]
+    packages.check_pins(lock)
+    return lock
 
 
 def probe(command, timeout=10, env=None):
@@ -152,13 +156,16 @@ def verify_base():
     policy.check_signatures(report)
 
 
-def preflight(target, release=False, *, ci=False, offline=False, metadata=False, signature=False):
+def preflight(target, release=False, *, ci=False, offline=False, metadata=False, signature=False, audit_packages=False):
     selected = policy.module(target, release)
     policy.negative_control(target)
     policy.check_surface(image.recipe(target).splitlines())
-    project_lock(PROJECT)
-    print(f"PASS    Unity {policy.VERSION} ({policy.REVISION}), {selected.name}, package locks and GUI rejection")
+    lock = project_lock(PROJECT)
+    print(f"PASS    Unity {policy.VERSION} ({policy.REVISION}), {selected.name}, offline package pins and GUI rejection")
     print("LIMIT   Mac CoreCLR supports validation only. Native Burst and M5 performance remain unverified.")
+    if audit_packages:
+        packages.compare_public_metadata(lock)
+        return
     if metadata:
         image.release(target)
         print("PASS    Unity release metadata matches the pinned download identities")
@@ -208,10 +215,11 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--policy", action="store_true", help="check locks and negative controls offline")
     mode.add_argument("--metadata", action="store_true", help="compare Unity release metadata only")
+    mode.add_argument("--packages", action="store_true", help="compare public package docs and registry metadata")
     mode.add_argument("--signature", action="store_true", help="verify the base signature without pulling image layers")
     mode.add_argument("--ci", action="store_true", help="require a configured runner and verify licensing service health")
     parser.add_argument("--target", choices=policy.TARGETS, default="server")
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     sys.exit(report(lambda: preflight(args.target, args.release, ci=args.ci, offline=args.policy,
-                                      metadata=args.metadata, signature=args.signature)))
+                                      metadata=args.metadata, signature=args.signature, audit_packages=args.packages)))

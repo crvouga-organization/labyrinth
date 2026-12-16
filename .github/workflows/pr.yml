@@ -20,3 +20,61 @@ jobs:
           python3 -m unittest discover -s tools
           cargo fmt --all -- --check
           cargo fmt --manifest-path desktop/Cargo.toml -- --check
+
+  migration:
+    name: Portable migration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      # A PR merge commit includes both parents at depth two. While main is
+      # still the frozen baseline this needs just one copy of the large packs.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            Unity
+            migration
+            content/current
+            domain/packs
+            tools/fixtures
+            wire/src
+            client/web
+            platform/cloudflare
+      - name: Fetch the frozen snapshot if main has moved
+        if: github.event.pull_request.base.sha != '4df38544ff5f5e661dcd310b4c503804f9bf8c7c'
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 4df38544ff5f5e661dcd310b4c503804f9bf8c7c
+          path: .local/frozen
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /content/current/
+            /wire/src/chart.rs
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Reject graphical installers and invalid test evidence offline
+        run: |
+          ./lab doctor --policy
+          python3 -m unittest discover -s migration/headless
+      - name: Check project metadata, frozen inventory and C# fixtures
+        run: |
+          if [[ -d .local/frozen/.git/objects ]]; then
+            export GIT_ALTERNATE_OBJECT_DIRECTORIES="$PWD/.local/frozen/.git/objects"
+          fi
+          ./lab verify --baseline
+          dotnet run --project migration/delivery --configuration Release
+      - name: Exercise the retained Worker and lobby in memory
+        run: node --test migration/delivery/*.test.mjs

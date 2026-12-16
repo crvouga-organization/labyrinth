@@ -1,0 +1,164 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Labyrinth.Contracts;
+using Labyrinth.Persistence;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        public static void LegacyChecks(string[] args)
+        {
+            int i = 1;
+            bool export = i < args.Length && args[i] == "--export";
+            if (export) ++i;
+            if (i == args.Length)
+            {
+                CompareRelease(export);
+                return;
+            }
+            if (args[i++] != "--room" || (args.Length - i != 1 && args.Length - i != 3))
+                throw new ArgumentException("legacy [--export] [--room path [verifiedSeed verifiedSha256]]");
+            string path = args[i++];
+            if (new FileInfo(path).Length > Rules.ChartLimit) throw new InvalidDataException("Room exceeds limit.");
+            byte[] raw = File.ReadAllBytes(path);
+            ulong seed;
+            string expected;
+            if (i == args.Length)
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/chart-v1.json"));
+                var fixture = doc.RootElement;
+                Require(fixture.GetProperty("schema").GetInt32() == 1 && fixture.GetProperty("base").GetString() == Base,
+                    "Wrong room fixture version.");
+                seed = Rules.ParseSeed(fixture.GetProperty("seed").GetString());
+                expected = fixture.GetProperty("sha256").GetString();
+            }
+            else
+            {
+                seed = Rules.ParseSeed(args[i++]);
+                expected = args[i];
+            }
+            var source = Banks.Source.Pair(raw, seed, expected);
+            ulong next = Rules.Successor(seed);
+            RejectArchive(() => Banks.Source.Pair(raw, next, expected));
+            raw[^1] ^= 1;
+            RejectArchive(() => Banks.Source.Pair(raw, seed, expected));
+            raw[^1] ^= 1;
+            var index = ConvertSurveys(source.Seeds, source.First, id => LegacyIsland.Load(source, id),
+                (page, _) => Require(page.SourceSha256 == expected, "Lost room provenance."), export);
+            Require(index.Next(seed, 0) == next && index.Next(next, 1) == seed, "Incorrect room succession.");
+            Require(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) == expected,
+                "Source chart changed during import.");
+            Console.WriteLine($"Mounted verified original room {seed} and {next}, source preserved.");
+        }
+
+        static void RejectArchive(Action action)
+        {
+            try { action(); }
+            catch (InvalidDataException) { return; }
+            throw new Exception("Accepted an invalid archive.");
+        }
+
+        static void DamageChecks(byte[] page, ulong seed, IslandIndex index, byte[] catalog)
+        {
+            RejectArchive(() => IslandArchive.Read(page, Rules.Successor(seed)));
+            RejectArchive(() => IslandArchive.Read(page[..^1], seed));
+            RejectArchive(() => IslandArchive.Read(new byte[IslandArchive.PageLimit + 1], seed));
+            RejectArchive(() => index.Mount(page, index.Seeds[1]));
+            RejectArchive(() => IslandIndex.Read(catalog[..^1]));
+            var bad = (byte[])page.Clone();
+            bad[bad.Length / 2] ^= 1;
+            RejectArchive(() => IslandArchive.Read(bad, seed));
+            RejectArchive(() => index.Mount(bad, seed));
+
+            // Bypass the envelope check to exercise bounded structural decoding.
+            static void Seal(byte[] bytes) =>
+                SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes.AsSpan(bytes.Length - 32));
+            void InvalidWord(int offset, int bits)
+            {
+                Array.Copy(page, bad, page.Length);
+                BinaryPrimitives.WriteInt32LittleEndian(bad.AsSpan(offset), bits);
+                Seal(bad);
+                RejectArchive(() => IslandArchive.Read(bad, seed));
+            }
+            InvalidWord(0, 0);                // schema
+            InvalidWord(16, 0);               // source revision
+            InvalidWord(52, 0x7fc00000);      // nonfinite frame
+            InvalidWord(164, int.MaxValue);   // plot count
+            var longer = new byte[page.Length + 1];
+            Array.Copy(page, longer, page.Length);
+            Seal(longer);
+            RejectArchive(() => IslandArchive.Read(longer, seed));
+            var duplicate = (byte[])catalog.Clone();
+            // Header, original request, revision, SHA-256, count, then 44-byte rows.
+            Array.Copy(duplicate, 56, duplicate, 100, 8);
+            Seal(duplicate);
+            RejectArchive(() => IslandIndex.Read(duplicate));
+        }
+
+        static IslandIndex ConvertSurveys(IReadOnlyList<ulong> ids, ulong first, Func<ulong, IIsland> load,
+                                         Action<IArchivedSurvey, int> check, bool export)
+        {
+            var builder = new IslandIndex.Builder(first);
+            byte[] firstPage = null;
+            long total = 0;
+            int largest = 0;
+            string stage = null;
+            const string root = ".local/reference/converted";
+            if (export)
+            {
+                stage = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(stage);
+            }
+            try
+            {
+                for (int i = 0; i < ids.Count; ++i)
+                {
+                    ulong seed = ids[i];
+                    byte[] bytes = IslandArchive.Write(load(seed));
+                    var page = builder.Add(bytes, seed);
+                    Require(IslandArchive.Write(page).AsSpan().SequenceEqual(bytes), $"Noncanonical page {seed}.");
+                    check(page, i);
+                    if (i == 0)
+                    {
+                        firstPage = bytes;
+                        RejectArchive(() => builder.Add(bytes, seed));
+                        RejectArchive(() => builder.Write());
+                    }
+                    total += bytes.Length;
+                    largest = Math.Max(largest, bytes.Length);
+                    if (export) File.WriteAllBytes(Path.Combine(stage, $"{seed}.island"), bytes);
+                }
+
+                byte[] catalog = builder.Write();
+                var index = IslandIndex.Read(catalog);
+                Require(ids.SequenceEqual(index.Seeds) && first == index.First, "Changed archive identity.");
+                index.Mount(firstPage, ids[0]);
+                DamageChecks(firstPage, ids[0], index, catalog);
+                if (export)
+                {
+                    File.WriteAllBytes(Path.Combine(stage, "islands.index"), catalog);
+                    string target = Path.Combine(root, Convert.ToHexStringLower(SHA256.HashData(catalog)));
+                    if (!Directory.Exists(target)) Directory.Move(stage, target);
+                    Require(File.ReadAllBytes(Path.Combine(target, "islands.index")).AsSpan().SequenceEqual(catalog),
+                        "Existing index differs.");
+                    foreach (ulong id in ids)
+                        index.Mount(File.ReadAllBytes(Path.Combine(target, $"{id}.island")), id);
+                    Console.WriteLine($"Verified exported survey at {target}");
+                }
+                Console.WriteLine($"Canonical archive of {ids.Count} islands, {total} bytes, largest page {largest} bytes. " +
+                    "Wrong IDs, duplicates, damage, invalid counts, revisions and trailing data rejected.");
+                return index;
+            }
+            finally
+            {
+                if (stage != null && Directory.Exists(stage)) Directory.Delete(stage, true);
+            }
+        }
+    }
+}

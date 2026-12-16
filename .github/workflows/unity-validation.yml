@@ -1,0 +1,58 @@
+name: Unity validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: One isolated test or validation build
+        required: true
+        type: choice
+        options: [edit, play, server, linux, mac]
+
+permissions:
+  contents: read
+concurrency:
+  group: labyrinth-unity-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    # Only the protected main revision approved by the infrastructure owner.
+    # Authorize the runner group for this workflow alone. Never run PR code here.
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      vars.LABYRINTH_UNITY_APPROVED_SHA == github.sha
+    environment:
+      name: unity-validation
+      deployment: false
+    runs-on:
+      group: labyrinth-unity-headless
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            Unity
+            migration
+      - name: Check pinned project and GUI rejection before installation
+        run: |
+          python3 migration/project.py
+          ./lab doctor --policy
+          python3 -m unittest discover -s migration/headless
+      - name: Run the authorized target after full runner preflight
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          case "$TARGET" in
+            edit|play) ./lab test "$TARGET" ;;
+            server|linux|mac) ./lab build "$TARGET" ;;
+            *) exit 2 ;;
+          esac
+      - name: Record the scope of this validation
+        if: always()
+        run: |
+          echo 'Validation only. Check lease return separately in the floating server records, including after failure.' >> "$GITHUB_STEP_SUMMARY"

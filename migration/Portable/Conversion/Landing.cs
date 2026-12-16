@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Labyrinth.Contracts;
+using Labyrinth.Persistence;
 using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
@@ -38,7 +39,8 @@ namespace Labyrinth.Checks
             Program.Require(trace.GetProperty("base").GetString() == Program.Base &&
                 trace.GetProperty("hz").GetInt32() == Rules.Hz && trace.GetProperty("schema").GetInt32() == 1,
                 "Landing trace revision");
-            IIsland island = LegacyIsland.Load(Rules.ParseSeed(trace.GetProperty("seed").GetString()));
+            ulong seed = Rules.ParseSeed(trace.GetProperty("seed").GetString());
+            IIsland island = IslandArchive.Read(IslandArchive.Write(LegacyIsland.Load(seed)), seed);
             Harbor harbor = new Harbor(island.Port.Landing);
             Crew crew = new Crew(harbor);
             crew.Join(0);

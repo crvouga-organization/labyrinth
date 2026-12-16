@@ -2,6 +2,7 @@
 """Offscreen mesh study. The C# export owns every triangle, camera and boat pose."""
 import argparse
 from dataclasses import dataclass
+import hashlib
 import json
 from math import cos, isfinite, sin, tan
 from pathlib import Path
@@ -24,23 +25,22 @@ RADII = (34.0, 196.0)
 LIGHT_DEPTH = 1400.0
 VERSION = "#version 330 core\n"
 DEPTH_VERTEX = """
-uniform mat4 transform;
-uniform vec3 offset;
+uniform mat4 transform, placement;
 in vec3 point;
-void main() { gl_Position = transform * vec4(point + offset, 1); }
+void main() { gl_Position = transform * (placement * vec4(point, 1)); }
 """
 SURFACE_VERTEX = """
-uniform mat4 transform;
-uniform vec3 offset;
+uniform mat4 transform, placement;
 in vec3 point, normal, tint;
 in float material;
-out vec3 world, local, facing, pigment;
+out vec3 world, local, facing, grainNormal, pigment;
 flat out int kind;
 void main() {
-    world = point + offset;
+    world = (placement * vec4(point, 1)).xyz;
     local = point;
     pigment = tint;
-    facing = normal;
+    facing = mat3(placement) * normal;
+    grainNormal = normal;
     kind = int(material + 0.5);
     gl_Position = transform * vec4(world, 1);
 }
@@ -138,6 +138,44 @@ class Chunk:
     extent: np.ndarray
 
 
+def wheel_drive(mesh):
+    path = mesh.with_suffix(".wheel.json")
+    if not path.exists():  # LABMESH1 predates the wheel sidecar.
+        return None
+    if path.stat().st_size > 4096:
+        raise ValueError("Unexpected wheel sidecar size")
+    drive = json.loads(path.read_bytes())
+    if not isinstance(drive, dict) or drive.get("schema") != 1:
+        raise ValueError("Unknown wheel sidecar")
+    with mesh.open("rb") as stream:
+        if drive.get("mesh_sha256") != hashlib.file_digest(stream, "sha256").hexdigest():
+            raise ValueError("Wheel sidecar belongs to another mesh")
+    for key, size in (("pivot_m", 3), ("axis", 3), ("radius_m", 1), ("immersion_m", 1), ("radians_per_second", 1)):
+        values = drive.get(key) if size > 1 else [drive.get(key)]
+        if (not isinstance(values, list) or len(values) != size or
+                not all(type(v) in (int, float) and isfinite(v) for v in values)):
+            raise ValueError(f"Bad wheel measurement {key}")
+    if (abs(np.linalg.norm(drive["axis"]) - 1) > 1e-5 or drive["radius_m"] <= 0 or
+            not 0 <= drive["immersion_m"] <= drive["radius_m"]):
+        raise ValueError("Bad wheel axis or immersion")
+    return drive
+
+
+def placements(boat, drive, seconds):
+    fixed, launch, wheel = np.eye(4), np.eye(4), np.eye(4)
+    launch[:3, 3] = boat
+    if drive is not None:
+        pivot = np.array(drive["pivot_m"])
+        axis = unit(np.array(drive["axis"]))
+        x, y, z = axis
+        angle = drive["radians_per_second"] * seconds
+        cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+        rotation = np.eye(3) + sin(angle) * cross + (1 - cos(angle)) * (cross @ cross)
+        wheel[:3, :3] = rotation
+        wheel[:3, 3] = pivot - rotation @ pivot
+    return fixed, launch, fixed, wheel
+
+
 def exact(stream, size):
     data = stream.read(size)
     if len(data) != size:
@@ -219,6 +257,7 @@ class Capture:
         self.grade = ctx.vertex_array(self.finish, [])
         self.water = ctx.program(vertex_shader=VERSION + WATER_VERTEX, fragment_shader=VERSION + WATER_FRAGMENT)
         self.chunks = load_mesh(ctx, mesh, self.depth, self.surface, self.water)
+        self.wheel = wheel_drive(mesh)
 
         def texture(size, components=4, dtype="f2"):
             result = ctx.texture(size, components, dtype=dtype)
@@ -258,7 +297,7 @@ class Capture:
         self.mirror_plane = np.diag([1.0, -1.0, 1.0, 1.0])
         self.mirror_plane[1, 3] = 2 * WATER
 
-    def draw(self, program, matrix, boat, water=False):
+    def draw(self, program, matrix, models, water=False):
         uniforms(program, transform=matrix)
         # Cull whole exported chunks. Never infer new surfaces from the camera.
         planes = np.vstack((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
@@ -268,42 +307,47 @@ class Capture:
         for chunk in self.chunks:
             if (chunk.group == 2) != water:
                 continue
-            move = boat if chunk.group == 1 else (0.0, 0.0, 0.0)
-            if (normals @ (chunk.center + move) + constants + absolute @ chunk.extent < -0.01).any():
+            model = models[chunk.group]
+            basis = model[:3, :3]
+            center = basis @ chunk.center + model[:3, 3]
+            extent = np.abs(basis) @ chunk.extent
+            if (normals @ center + constants + absolute @ extent < -0.01).any():
                 continue
             if prior != chunk.group:
-                uniforms(program, offset=move)
+                uniforms(program, placement=model)
                 prior = chunk.group
             (chunk.depth if program is self.depth else chunk.surface).render()
 
     def render(self, pose):
         eye, vp, rays = camera(pose, self.size[0] / self.size[1])
         boat = (pose["boat_x"], 0.0, pose["boat_z"])
+        seconds = pose["tick"] / RATE
+        models = placements(boat, self.wheel, seconds)
         matrices = [light_camera(eye, r) for r in RADII]
         self.ctx.enable_only(gl.DEPTH_TEST)  # two-sided, including mirrored geometry
         for i, (target, matrix) in enumerate(zip(self.shadow, matrices)):
-            key = (matrix.tobytes(), boat)
+            key = (matrix.tobytes(), boat, models[3].tobytes())
             if self.shadow_key[i] != key:
                 target.use()
                 target.clear(depth=1.0)
-                self.draw(self.depth, matrix, boat)
+                self.draw(self.depth, matrix, models)
                 self.shadow_key[i] = key
         self.noise.use(0)
         for i, shadow in enumerate(self.shadow):
             shadow.depth_attachment.use(i + 1)
         for program in (self.surface, self.resolve):
-            uniforms(program, eye=eye, seconds=pose["tick"] / RATE, nearLight=matrices[0], farLight=matrices[1])
+            uniforms(program, eye=eye, seconds=seconds, nearLight=matrices[0], farLight=matrices[1])
         self.sea.use()
         self.sea.clear(depth=1.0)
-        self.draw(self.water, vp, boat, water=True)
+        self.draw(self.water, vp, models, water=True)
         self.mirror.use()
         self.mirror.clear()
         uniforms(self.surface, mirrored=True, eye=(self.mirror_plane @ np.append(eye, 1))[:3])
-        self.draw(self.surface, vp @ self.mirror_plane, boat)
+        self.draw(self.surface, vp @ self.mirror_plane, models)
         self.scene.use()
         self.scene.clear()
         uniforms(self.surface, mirrored=False, eye=eye)
-        self.draw(self.surface, vp, boat)
+        self.draw(self.surface, vp, models)
         self.ctx.disable(gl.DEPTH_TEST)
         self.hdr.use()
         for i, texture in enumerate([*self.scene.color_attachments, self.scene.depth_attachment,

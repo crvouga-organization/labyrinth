@@ -65,8 +65,11 @@ def main():
     label = "offline-landing-seed-" + trace["seed"]
     destination = Path.home() / ".local/share/labyrinth/review/unity" / revision
     destination.mkdir(mode=0o700, parents=True, exist_ok=True)
-    inputs = {str(p.relative_to(ROOT)): sha(p) for p in
-              [REFERENCE, MESH, CAMERAS, render.ROOT / "render.py", *sorted(render.ROOT.glob("*.glsl"))]}
+    sources = [REFERENCE, MESH, CAMERAS, render.ROOT / "render.py", *sorted(render.ROOT.glob("*.glsl"))]
+    wheel = MESH.with_suffix(".wheel.json")
+    if wheel.exists():
+        sources.append(wheel)
+    inputs = {str(p.relative_to(ROOT)): sha(p) for p in sources}
     if args.stage == "clip":
         stills = destination / (label + "-stills.json")
         if not stills.is_file() or json.loads(stills.read_bytes())["inputs_sha256"] != inputs:
@@ -74,6 +77,8 @@ def main():
 
     ctx = moderngl.create_standalone_context(require=330, backend="egl")
     capture = render.Capture(ctx, MESH, SIZE, args.scale)
+    if capture.wheel is not None and capture.wheel.get("seed") != trace["seed"]:
+        parser.error("The wheel and landing must describe the same seed")
     receipt = {
         "schema": 1, "tested_commit": revision, "baseline": trace["base"], "seed": trace["seed"],
         "captured_utc": datetime.now(timezone.utc).isoformat(), "stage": args.stage,
@@ -82,7 +87,7 @@ def main():
         "label": "Offline EGL mesh study, silent. No Unity player, Metal or gameplay timing evidence.",
         "route": "C# level-deck replay of merged legal input. Exported 1.6 m eye. No camera smoothing.",
         "camera": {"vertical_fov_rad": render.FOV, "near_m": render.NEAR, "far_m": render.FAR},
-        "light": "Procedural sunrise with cloud shade", "wheel": "static exported pose",
+        "light": "Procedural sunrise with cloud shade", "wheel": capture.wheel or "static exported pose",
         "renderer": ctx.info["GL_RENDERER"], "opengl": ctx.info["GL_VERSION"],
         "host": f"{platform.system()} {platform.release()} {platform.machine()}",
         "software": {name: version(name) for name in ("moderngl", "glcontext", "numpy", "pillow")},

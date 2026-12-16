@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import plistlib
 import tarfile
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest import mock
 
 import doctor
 import image
+import packages
 import policy
 import run
 from policy import Blocked
@@ -23,6 +25,15 @@ def metadata(archive):
 
 
 class InstallerTests(unittest.TestCase):
+    def test_core_dependency_regression_is_rejected_before_network(self):
+        lock = doctor.project_lock(doctor.PROJECT)
+        for key, item in (("version", "1.20.2"), ("source", "registry"), ("url", "https://invalid.invalid"),
+                          ("dependencies", {"com.unity.modules.uielements": "2.0.0"})):
+            with (self.subTest(key=key), mock.patch.dict(lock["com.unity.inputsystem"], {key: item}),
+                  mock.patch.object(packages, "urlopen") as fetch, self.assertRaises(Blocked)):
+                packages.compare_public_metadata(lock)
+            fetch.assert_not_called()
+
     def test_no_graphical_fallback(self):
         for target in policy.TARGETS:
             policy.negative_control(target)
@@ -51,11 +62,17 @@ class InstallerTests(unittest.TestCase):
     def test_no_hidden_gui_or_activation(self):
         for text in ("Unity%20Hub.app", "xvfb-run -a Unity -batchmode -nographics", "weston --headless",
                      "XWayland", "game-ci/unity-builder@4", "unityci/editor:6000", "Unity -serial X",
-                     "unity terms accept 6000.7.0f1 --yes", "UnityHub.AppImage", "/usr/bin/xdotool",
+                     "unity terms accept 6000.7.0f1 --yes", "UnityHub.AppImage", "UnityHubSetup.exe", "/usr/bin/xdotool",
                      "https://example/LinuxEditorInstaller/Unity-6000.7.0f1.tar.xz"):
             with self.subTest(text=text), self.assertRaises(Blocked):
                 policy.check_surface([text])
-        policy.check_surface(["Unity -batchmode", "LinuxEditorHeadlessInstaller", "linux-server"])
+        policy.check_surface(["LinuxEditorHeadlessInstaller", "linux-server"])
+        command = [str(policy.EDITOR), "-batchmode", "-nographics"]
+        policy.check_editor_process(command)
+        for unsafe in (["Unity", *command[1:]], ["unityhub", *command], command[:-1],
+                       [*command, "unity", "terms", "accept"]):
+            with self.subTest(unsafe=unsafe), self.assertRaises(Blocked):
+                policy.check_editor_process(unsafe)
 
     def test_control_fails_if_policy_were_disabled(self):
         with mock.patch.object(policy, "check_installer"), mock.patch.object(image, "urlopen") as fetch:
@@ -185,10 +202,16 @@ class RunnerTests(unittest.TestCase):
         _, play = run.arguments("play")
         self.assertIn("StandaloneLinux64", play)
         self.assertNotIn("-quit", play)
+        _, prepare = run.arguments("play", prepare=True)
+        self.assertIn("Labyrinth.Editor.Build.PreparePlay", prepare)
+        self.assertNotIn("-runTests", prepare)
+        self.assertIn("-quit", prepare)
         argv = run.docker_args("sha256:"+"1"*64, Path("/output"), play)
         self.assertIn("--shm-size=8g", argv)
         self.assertIn("--pull=never", argv)
         self.assertIn("dst=/usr/share/unity3d/config/services-config.json,readonly", " ".join(argv))
+        for folder in ("Builds", "ProjectSettings", "Assets/Generated"):
+            self.assertIn("dst=/workspace/project/" + folder, " ".join(argv))
         with self.assertRaises(Blocked):
             run.docker_args("unityci/editor:latest", Path("/out"), play)
 
@@ -220,3 +243,65 @@ class RunnerTests(unittest.TestCase):
             product.chmod(0o755)
             with self.assertRaises(Blocked):
                 run.verify_build(builds, "server")
+            managed = product.parent / "LabyrinthServer_Data/Managed"
+            managed.mkdir()
+            (managed / "Labyrinth.Session.dll").touch()
+            (managed / "Labyrinth.Simulation.dll").touch()
+            with self.assertRaisesRegex(Blocked, "ELF"):
+                run.verify_build(builds, "server")
+            product.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00" + bytes(12))
+            self.assertEqual(image.digest(product), run.verify_build(builds, "server"))
+            (managed / "Labyrinth.Rendering.dll").touch()
+            with self.assertRaisesRegex(Blocked, "contaminated"):
+                run.verify_build(builds, "server")
+
+    def test_mac_validation_requires_arm64_and_coreclr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            builds = Path(tmp)
+            contents = builds / run.PRODUCTS["mac"] / "Contents"
+            binary = contents / "MacOS/Labyrinth"
+            binary.parent.mkdir(parents=True)
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleExecutable": "Labyrinth", "CFBundleIdentifier": "dev.chrisvouga.labyrinth"
+            }))
+            binary.write_bytes(bytes.fromhex("cffaedfe07000001"))
+            binary.chmod(0o755)
+            with self.assertRaisesRegex(Blocked, "CoreCLR"):
+                run.verify_build(builds, "mac")
+            (contents / "libcoreclr.dylib").touch()
+            with self.assertRaisesRegex(Blocked, "arm64"):
+                run.verify_build(builds, "mac")
+            binary.write_bytes(bytes.fromhex("cffaedfe0c000001"))
+            self.assertEqual(image.digest(binary), run.verify_build(builds, "mac"))
+
+    def test_report_matches_the_requested_subtarget_and_backend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build.json"
+            report = {"platform": "StandaloneLinux64", "subtarget": "Server", "editor": policy.VERSION,
+                      "output": "Builds/Server/LabyrinthServer", "release": True, "backend": "Mono2x",
+                      "hz": 30, "unityBuildId": "1" * 32, "size": 100,
+                      "assemblies": ["Labyrinth.Session", "Labyrinth.Simulation"]}
+            path.write_text(json.dumps(report))
+            self.assertEqual(report, run.verify_report(path, "server", True))
+            for key, value in (("backend", "IL2CPP"), ("editor", "wrong"), ("subtarget", "Player"),
+                               ("release", False), ("size", 0), ("assemblies", []), ("hz", 60)):
+                path.write_text(json.dumps(dict(report, **{key: value})))
+                with self.subTest(key=key), self.assertRaises(Blocked):
+                    run.verify_report(path, "server", True)
+
+    def test_local_output_survives_failed_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(doctor, "PROJECT", Path(tmp) / "project"):
+            old = doctor.PROJECT / "Builds" / run.PRODUCTS["server"]
+            old.parent.mkdir(parents=True)
+            old.write_text("previous")
+            stage = Path(tmp) / "stage"
+            stage.mkdir()
+            with self.assertRaises(OSError):
+                run.install_build(stage, "server")
+            self.assertEqual("previous", old.read_text())
+            fresh = stage / "Builds" / run.PRODUCTS["server"]
+            fresh.parent.mkdir(parents=True)
+            fresh.write_text("fresh")
+            run.install_build(stage, "server")
+            self.assertEqual("fresh", old.read_text())
+            self.assertEqual("previous", (stage / "previous" / old.name).read_text())

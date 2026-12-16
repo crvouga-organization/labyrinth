@@ -8,8 +8,9 @@ is intentionally silent. Keep exports and images in the local review area.
 Run from the checkout root with the existing local Python environment.
 Supply the actual mesh and camera export paths.
 
-For the seed 7 landing place the C# exports at `.local/review/harbor.mesh`
-and `.local/review/landing.json`. Capture the five fixed views and inspect
+For the seed 7 landing place the C# exports `harbor.mesh`,
+`harbor.wheel.json` and `landing.json` in `.local/review/`.
+Capture the five fixed views and inspect
 the frames at ticks 0, 139, 300, 409 and 551 before encoding the full route.
 
 ```sh
@@ -50,7 +51,15 @@ ten f32 values per vertex and a u32 triangle index list. The values are
 position in metres, normal, sRGB colour in [0,1] and material number.
 Both windings render. Group 0 uses world coordinates. Group 1 uses the
 sample's horizontal boat translation. Group 2 identifies water. Group 3
-is the wheel, held at its exported pose until angular samples are available.
+is the mill wheel.
+
+The [C# exporter](../Portable/Studies/MeshExport.cs) writes a sibling
+`<stem>.wheel.json` with the seed, mesh SHA-256 and the measured
+[wheel mount](../../Unity/Assets/Labyrinth/Art/Waterfront.cs). The wheel turns
+about that pivot and unit axis by `radians_per_second × tick / 30` in all
+views and shadow maps. This extrapolates a constant flow from the export.
+It cannot show a subsequent obstruction or change in river stage. A mismatched
+sidecar stops rendering. Older meshes without it keep the static wheel.
 
 The JSON array supplies `tick`, `x`, `y`, `z`, `yaw`, `pitch`, `boat_x` and
 `boat_z` per observation. The exporter supplies full eye height. The view
@@ -69,6 +78,9 @@ the view. Timber grain follows local coordinates. Cloud shade and sky
 share a moving field. Water at −6.18 m combines a reflected scene,
 [moving wave slopes](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models),
 and [depth-checked screen refraction](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation).
+The elevated river uses its own pigment, surface height and sky reflection.
+When the export provides only vertical normals, adjacent triangle areas
+determine the river slope.
 The waves never move collisions. Bloom and the
 [Narkowicz filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
 (CC0 or MIT, 2016) operate in linear light before sRGB output.

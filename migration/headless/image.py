@@ -121,12 +121,13 @@ def check_receipt(record, target):
 
 def start(target, args):
     check_receipt(json.loads(RECEIPT.read_text()), target)
-    policy.check_surface(args)
+    command = [str(policy.EDITOR), *args]
+    policy.check_editor_process(command)
     # Copy the operator's prior terms record into container-local storage. No
     # script in this project accepts terms or performs a named-user activation.
     shutil.copytree("/run/terms", os.environ["XDG_DATA_HOME"])
     shutil.copyfile(RECEIPT, "/evidence/editor.json")
-    os.execv(policy.EDITOR, [str(policy.EDITOR), *args])
+    os.execv(policy.EDITOR, command)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 use wire::{Action, HZ, Input, MAX, p};
 
 mod life;
+mod survey;
 mod voyage;
 
 const BASE: &str = "4df38544ff5f5e661dcd310b4c503804f9bf8c7c";
@@ -83,6 +84,7 @@ fn main() {
     fs::create_dir_all(root).unwrap();
     match args[1].as_str() {
         "golden" => golden(root),
+        "survey" => survey::record(root),
         "landing" => voyage::landing(root),
         "voyage" => voyage::record(root, 7),
         "replay" => voyage::replay(root),

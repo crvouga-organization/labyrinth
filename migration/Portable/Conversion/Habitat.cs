@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using Labyrinth.Contracts;
+using Labyrinth.Persistence;
 using static Labyrinth.Checks.Banks;
 
 namespace Labyrinth.Checks
@@ -17,7 +18,7 @@ namespace Labyrinth.Checks
 
         (Point stand, Point seller, Supplier kind, byte price, byte stores, bool abandoned) Commerce(int index)
         {
-            var row = new Cursor(Source.Commerce.AsSpan(8 + index * 189, 189));
+            var row = new Cursor(source.Commerce.AsSpan(8 + index * 189, 189));
             if (row.U64() != Seed) throw new InvalidDataException("Wrong trading ledger.");
             Supplier kind = (Supplier)row.Byte();
             row.Byte();
@@ -38,7 +39,7 @@ namespace Labyrinth.Checks
             return plots;
         }
 
-        List<Point> ReadRoad(int index)
+        List<Point> ReadRoad(int index, List<Footway> paths)
         {
             int count = BinaryPrimitives.ReadUInt16LittleEndian(town.Span[33..]);
             if (count < 2 || count > 384) throw new InvalidDataException("Invalid road count.");
@@ -47,14 +48,45 @@ namespace Labyrinth.Checks
             for (int j = 0; j < count; j++) road.Add(row.Point());
             if (!road[0].Equals(Port.Landing) || !road[^1].Equals(Port.Exit))
                 throw new InvalidDataException("Road disconnected from the port.");
+            var tracks = new Cursor(source.Tracks);
+            for (int page = 0; page <= index; ++page)
+            {
+                int routes = tracks.Byte();
+                if (routes < 1 || routes > 3) throw new InvalidDataException("Invalid path count.");
+                for (int route = 0; route < routes; ++route)
+                {
+                    int n = tracks.U16();
+                    if (n < 2 || n > 512) throw new InvalidDataException("Invalid path length.");
+                    if (page != index) { tracks.Take(n * 10); continue; }
+                    Point previous = default;
+                    float pressure = 0, width = 0;
+                    for (int j = 0; j < n; ++j)
+                    {
+                        Point p = tracks.Point();
+                        float load = tracks.Byte() / 255f, radius = tracks.Byte() * 0.01f;
+                        if (j > 0) paths.Add(new Footway(previous, p, pressure, load, width, radius));
+                        if (route == 0)
+                        {
+                            if (j > 0) road.Add(p);
+                            else if (!p.Equals(road[^1])) throw new InvalidDataException("Track misses port exit.");
+                        }
+                        previous = p;
+                        pressure = load;
+                        width = radius;
+                    }
+                }
+                tracks.Take(4);
+                tracks.Take(tracks.Byte() * tracks.Byte() * 2);
+                tracks.Take(tracks.U16() * 2);
+            }
             return road;
         }
 
-        static List<Stem> ReadTrees(int index)
+        List<Stem> ReadTrees(int index)
         {
             const int columns = 36, cells = columns * columns;
-            int offset = 8 + (cells * Source.Seeds.Length + 1) * 4;
-            var directory = new Cursor(Source.Grove.AsSpan(8 + index * cells * 4, (cells + 1) * 4));
+            int offset = 8 + (cells * source.Seeds.Length + 1) * 4;
+            var directory = new Cursor(source.Grove.AsSpan(8 + index * cells * 4, (cells + 1) * 4));
             int start = checked((int)directory.U32());
             var trees = new List<Stem>();
             for (int tile = 0; tile < cells; tile++)
@@ -62,7 +94,7 @@ namespace Labyrinth.Checks
                 int stop = checked((int)directory.U32());
                 if (stop < start || stop > start + 42) throw new InvalidDataException("Invalid stem run.");
                 var corner = new Point(tile % columns * 32 - 576, tile / columns * 32 - 576);
-                var records = new Cursor(Source.Grove.AsSpan(checked(offset + start * 12), (stop - start) * 12));
+                var records = new Cursor(source.Grove.AsSpan(checked(offset + start * 12), (stop - start) * 12));
                 while (start < stop)
                 {
                     var at = corner + new Point(records.U16() / 1000f, records.U16() / 1000f);
@@ -76,17 +108,5 @@ namespace Labyrinth.Checks
             return trees;
         }
 
-        void Refine(Point p, ref float y, ref float wear)
-        {
-            Point d = p - Port.Center;
-            if (MathF.Abs(d.X) > 56 || MathF.Abs(d.Z) > 48) return;
-            var t = new Triangle(d.X * 2 + 112, d.Z * 2 + 96, TownWidth, TownHeight);
-            var heights = town.Span[TownGrid..];
-            var use = heights[(TownWidth * TownHeight * 4)..];
-            y = t.Blend(BinaryPrimitives.ReadSingleLittleEndian(heights[(4 * t.A)..]),
-                        BinaryPrimitives.ReadSingleLittleEndian(heights[(4 * t.B)..]),
-                        BinaryPrimitives.ReadSingleLittleEndian(heights[(4 * t.C)..]));
-            wear = t.Blend(use[t.A], use[t.B], use[t.C]) / 255f;
-        }
     }
 }

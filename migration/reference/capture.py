@@ -234,7 +234,7 @@ def history(source, out, env, record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("group", choices=[
-        "golden", "landing", "voyage", "replay", "life", "chart", "history", "extract",
+        "golden", "landing", "voyage", "replay", "life", "chart", "history", "extract", "survey",
     ])
     parser.add_argument("--record", action="store_true", help="refresh the named fixture only")
     args = parser.parse_args()
@@ -280,6 +280,20 @@ def observe(args, out):
     name = f"{args.group}-v1.json"
     data = (out / name).read_bytes()
     assert json.loads(data)["base"] == BASE
+    if args.group == "survey":
+        inventory = json.loads(data)
+        digest = hashlib.sha256()
+        for bank in ("worlds", "inlet", "town", "commerce", "grove", "husbandry",
+                     "valley", "biome", "basin", "tracks", "haven"):
+            with (source / "content" / "current" / f"{bank}.pack").open("rb") as payload:
+                digest.update(hashlib.file_digest(payload, "sha256").digest())
+        inventory["source_sha256"] = digest.hexdigest()
+        for row in inventory["islands"]:
+            for group in ("natural", "occupied", "geometry", "trees"):
+                part = out / f"{row['seed']}-{group}.bin"
+                row[group] = hashlib.sha256(part.read_bytes()).hexdigest()
+        data = (json.dumps(inventory, separators=(",", ":")) + "\n").encode()
+        (out / name).write_bytes(data)
     if args.group == "voyage":
         inputs = (out / "inputs.ndjson").read_bytes()
         trace = HERE / "inputs-v1.ndjson.gz"

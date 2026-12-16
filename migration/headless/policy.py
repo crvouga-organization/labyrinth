@@ -110,12 +110,20 @@ def negative_control(target):
         except Blocked:
             continue
         raise Blocked("Forbidden installer negative control failed")
+    for command in (["Unity", "-batchmode", "-nographics"],
+                    ["/opt/unity/Editor/Unity", "-batchmode", "-nographics"],
+                    ["xvfb-run", str(EDITOR), "-batchmode", "-nographics"]):
+        try:
+            check_editor_process(command)
+        except Blocked:
+            continue
+        raise Blocked("Forbidden Editor invocation negative control failed")
 
 
 # Also apply this rule to inventory paths, process traces and build logs. Test and
 # diagnose violations without echoing the offending line, which may contain a URL.
 FORBIDDEN = re.compile(
-    r"(?<![\w])(?:unity[\s._-]*hub|linuxeditorinstaller|maceditorinstaller|"
+    r"(?<![\w])(?:unity[\s._-]*hub(?:[\s._-]*(?:setup|installer))?|linuxeditorinstaller|maceditorinstaller|"
     r"windowseditorinstaller|unitydownloadassistant|unitysetup64|"
     r"unity\.app|unityci/editor|game-ci/unity-builder|xvfb(?:-run)?|"
     r"x11vnc|xvnc|xwayland|weston|xdotool|ydotool|pyautogui|"
@@ -127,6 +135,16 @@ def check_surface(lines):
     for line in lines:
         if FORBIDDEN.search(unquote(line).replace("\\", "/")):
             raise Blocked("Forbidden GUI, automation or activation input")
+
+
+def check_editor_process(argv):
+    # This is an invocation check. The image must also verify the executable's
+    # digest against the original Headless Editor archive before exec.
+    if (not argv or argv[0] != str(EDITOR) or argv.count("-batchmode") != 1
+            or argv.count("-nographics") != 1):
+        raise Blocked("Only the verified Headless Editor batch invocation is allowed")
+    check_surface(argv)
+    check_surface([" ".join(argv)])
 
 
 def check_signatures(payload):
