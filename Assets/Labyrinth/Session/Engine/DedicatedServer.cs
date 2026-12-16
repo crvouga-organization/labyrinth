@@ -1,4 +1,4 @@
-#if UNITY_SERVER || LABYRINTH_VALIDATION
+#if UNITY_SERVER || LABYRINTH_VALIDATION || UNITY_EDITOR
 using System;
 using System.Threading;
 using Labyrinth.Contracts;
@@ -16,6 +16,10 @@ namespace Labyrinth.Session
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void StartServer()
         {
+#if UNITY_EDITOR
+            // The build checks the entry point via TypeCache. Edit and Play
+            // Mode runs have their own test worlds and never host a room here.
+#else
 #if !UNITY_SERVER
             string[] args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "--serve") < 0) return;
@@ -30,6 +34,7 @@ namespace Labyrinth.Session
             var entry = new GameObject("Room authority");
             DontDestroyOnLoad(entry);
             entry.AddComponent<DedicatedServer>();
+#endif
         }
 
         async void Start()

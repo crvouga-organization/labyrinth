@@ -113,10 +113,18 @@ namespace Labyrinth.Editor
             string startup = server ? "Labyrinth.Session" : "Labyrinth.Player";
             Require(names.Contains("Labyrinth.Session") && names.Contains("Labyrinth.Simulation") &&
                     names.Contains(startup), "Missing authority or runtime entry assembly.");
-            Require(TypeCache.GetMethodsWithAttribute<RuntimeInitializeOnLoadMethodAttribute>().Any(method =>
-                    method.DeclaringType?.Assembly.GetName().Name == startup && method.IsStatic &&
-                    method.GetParameters().Length == 0 && method.ReturnType == typeof(void)),
-                    $"The empty scene requires a runtime entry point in {startup}.");
+            var methods = TypeCache.GetMethodsWithAttribute<RuntimeInitializeOnLoadMethodAttribute>();
+            void Entry(string assembly, string type, string name)
+            {
+                Require(methods.Any(method =>
+                        method.DeclaringType?.Assembly.GetName().Name == assembly &&
+                        method.DeclaringType.FullName == assembly + "." + type && method.Name == name &&
+                        method.IsStatic && method.GetParameters().Length == 0 && method.ReturnType == typeof(void)),
+                        $"The startup scene requires {type}.{name} in {assembly}.");
+            }
+            Entry("Labyrinth.Session", "SessionStartup", "Install");
+            if (server) Entry(startup, "DedicatedServer", "StartServer");
+            else Entry(startup, "DesktopPlayer", "Boot");
             return names;
         }
 
