@@ -100,6 +100,26 @@ class Admission(unittest.TestCase):
         for text in ("secrets:", "secrets.", "pull_request_target", ": write", "--release", "workflow_dispatch:"):
             self.assertNotIn(text, WORKFLOW)
 
+    def test_room_recovery_only_uses_the_reviewed_run(self):
+        build, recovery = WORKFLOW.split("\n  recovery:\n")
+        for name in ("archive_sha256", "receipt_sha256"):
+            self.assertIn(f"steps.bundle.outputs.{name}", build)
+            self.assertIn(f"needs.validate.outputs.{name}", recovery)
+        for text in ("needs: [authorize, validate]", "success() && github.event.repository.private",
+                     "needs.authorize.outputs.target == 'server'", "runs-on: ubuntu-24.04",
+                     "ref: ${{ github.sha }}", "persist-credentials: false",
+                     "name: validation-server-${{ github.sha }}-${{ github.run_id }}",
+                     "digest-mismatch: error", "npm --prefix platform/cloudflare ci --ignore-scripts",
+                     "npm --prefix platform/cloudflare run check", "python3 -IB tools/lobby.py"):
+            self.assertIn(text, recovery)
+        for text in ("self-hosted", "github-token:", "run-id:", "upload-artifact", "docker ", "deploy"):
+            self.assertNotIn(text, recovery)
+        self.assertLess(recovery.index("validation/receive.py"), recovery.index("validation/loopback.sh"))
+        script = Path(__file__).with_name("loopback.sh").read_text()
+        for text in ("unshare --net", "ip link set dev lo up", "setpriv --reuid", "--clear-groups",
+                     "--no-new-privs", "--bounding-set=-all", "env -i", "npm --prefix platform/cloudflare test"):
+            self.assertIn(text, script)
+
 
 class Package(unittest.TestCase):
     def test_server_libraries_come_from_the_same_package(self):

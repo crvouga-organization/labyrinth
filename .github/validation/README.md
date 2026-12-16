@@ -3,7 +3,8 @@
 Use the [manual Expedition workflow](../workflows/verify.yml) with the approved
 branch selected. Its normal choice and the existing schedule run the expedition.
 Choosing one of `edit`, `play`, `server`, `linux` or `mac` requests exactly one
-validation job. The [reusable workflow](../workflows/unity-validation.yml)
+licensed job. A verified server build also runs the room recovery check
+on a fresh GitHub-hosted machine. The [reusable workflow](../workflows/unity-validation.yml)
 comes from that same commit. Start a fresh request for each review.
 
 ## Authorization
@@ -55,11 +56,36 @@ gh run download "$RUN_ID" --repo crvouga-organization/labyrinth \
 ```
 
 Compare the SHA-256 of `player.tar.gz` with both the run's verified archive
-digest and `archiveSha256` in `receipt.json`. These are integrity checks.
+digest and `archiveSha256` in `receipt.json`. Compare the SHA-256 of
+`receipt.json` with the builder's separate receipt digest. These are
+integrity checks.
 The artifact carries no release signature. Verify the matching revision,
 target and validation ID zero before unpacking the target directory into
 the matching checkout's `Builds` folder. Place its receipt at
 `.local/headless/<target>.json`. Keep the build separate from installed apps
 and production channels. The launcher checks the entire package again.
+
+## Isolated server recovery
+
+After the local guest and checkpoint probe succeeds, the builder passes the
+two SHA-256 values as job outputs. A separate Ubuntu x64 job checks out the
+same commit, copies the six public lobby assets and checks the locked Worker
+dependencies. The [artifact action](https://github.com/actions/download-artifact/releases/tag/v8.0.2)
+downloads just that run's private server bundle.
+
+The [receiver](receive.py) verifies both hashes, a clean checkout, the
+validation identity and the room contract before extraction. It restores the
+package into a new directory, preserves internal links and executable bits,
+and verifies every byte against the receipt before exposing the server.
+Existing builds are never replaced.
+
+Only [network setup](loopback.sh) uses the hosted runner's passwordless
+sudo. It creates a disposable network namespace and brings up loopback.
+It then drops privileges, supplementary groups and capabilities and starts
+the [Worker and lobby tests](../../platform/cloudflare/README.md#exercise-hosted-recovery)
+as the runner with an empty home and offline npm. The packaged server and
+Miniflare must recover four guests after replacement for both bundled and
+seeded rooms. A failure fails the server request. Recovery uploads nothing
+and uses no Unity installation, Docker daemon, production account or tokens.
 
 Run `python3 -B -m unittest discover -s .github/validation` for offline tests.

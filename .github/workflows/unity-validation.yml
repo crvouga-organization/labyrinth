@@ -66,6 +66,9 @@ jobs:
 
   validate:
     needs: authorize
+    outputs:
+      archive_sha256: ${{ steps.bundle.outputs.archive_sha256 }}
+      receipt_sha256: ${{ steps.bundle.outputs.receipt_sha256 }}
     name: Review ${{ needs.authorize.outputs.target }} at ${{ github.sha }}
     if: >-
       github.event.repository.private && github.sha == vars.LABYRINTH_UNITY_APPROVED_SHA &&
@@ -135,6 +138,7 @@ jobs:
         if: env.TARGET == 'server'
         run: python3 -IB tools/player/server_check.py
       - name: Verify the complete player and prepare only its receipt and archive
+        id: bundle
         if: env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac'
         run: python3 -IB .github/validation/bundle.py
       - name: Retain the verified private build for one day
@@ -154,3 +158,50 @@ jobs:
         if: always()
         run: |
           echo 'Validation only. Verify lease return separately in the floating server records, including after failure.' >> "$GITHUB_STEP_SUMMARY"
+
+  recovery:
+    name: Recover a private room on a fresh Ubuntu runner
+    needs: [authorize, validate]
+    if: >-
+      success() && github.event.repository.private && needs.authorize.outputs.target == 'server' &&
+      github.sha == vars.LABYRINTH_UNITY_APPROVED_SHA
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/validation
+            Assets
+            Packages
+            ProjectSettings
+            platform/cloudflare
+            platform/lobby
+            tools/player
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check the reviewed commit and stage the lobby
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB tools/lobby.py
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+      - name: Download only this run's private validation server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: validation-server-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/validation
+          digest-mismatch: error
+      - name: Verify both builder digests, the checkout and the complete server
+        env:
+          ARCHIVE_SHA256: ${{ needs.validate.outputs.archive_sha256 }}
+          RECEIPT_SHA256: ${{ needs.validate.outputs.receipt_sha256 }}
+        run: python3 -IB .github/validation/receive.py
+      - name: Exercise recovery without external networking
+        run: bash .github/validation/loopback.sh

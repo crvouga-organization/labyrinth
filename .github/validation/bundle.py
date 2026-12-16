@@ -69,13 +69,19 @@ def package(checkout, target, revision, temp):
             bundle.add(folder, arcname=folder.name, filter=clean_member)
         require(package_digest(folder) == frozen.digest, "Player changed during packaging")
         job["archiveSha256"] = file_digest(archive)
-        (output / "receipt.json").write_text(json.dumps(job, sort_keys=True) + "\n")
+        record = output / "receipt.json"
+        record.write_text(json.dumps(job, sort_keys=True) + "\n")
+        receipt_hash = file_digest(record)
     print(f"Verified {target} archive SHA-256 {job['archiveSha256']}")
+    print(f"Verified {target} receipt SHA-256 {receipt_hash}")
+    return job["archiveSha256"], receipt_hash
 
 
 if __name__ == "__main__":
     try:
-        package(Checkout.inspect(ROOT), os.environ["TARGET"], os.environ["GITHUB_SHA"],
-                Path(os.environ["RUNNER_TEMP"]))
+        archive, record = package(Checkout.inspect(ROOT), os.environ["TARGET"], os.environ["GITHUB_SHA"],
+                                  Path(os.environ["RUNNER_TEMP"]))
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"archive_sha256={archive}", f"receipt_sha256={record}", sep="\n", file=output)
     except Exception:
         raise SystemExit("Validation package rejected. Inspect private build evidence.") from None
