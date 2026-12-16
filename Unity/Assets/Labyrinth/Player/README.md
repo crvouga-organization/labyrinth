@@ -1,0 +1,43 @@
+# Desktop player
+
+The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel and controls when that scene loads. The [versioned panel callback](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/uielements/panelrenderer/registeruireloadcallback) mounts a C# visual tree. The [runtime theme](https://docs.unity.com/en-us/engine/6000.7/manual/uitoolkits/uielements/uie-uss/uie-tss) supplies text editing, keyboard focus and default control styles. The harbor print is original vector artwork in a 1280 × 720 design space. It supplies no chart or gameplay information.
+
+| Input | Effect |
+| --- | --- |
+| Mouse, WASD | Look immediately and walk relative to the new heading |
+| E, Q | Interact or set down |
+| 1–4, F | Choose a slot or call out |
+| R, Z, N | Recover the weight, sleep, start the next voyage or retry |
+| F1 | Read controls, change settings or leave for the title screen. The session continues with neutral input. |
+| F12 | Save a PNG in the data root’s photos folder |
+| Escape | Exit play, go back within a menu or request cancellation during loading |
+
+## Opening a voyage
+
+The default data root is Unity’s persistent data path. `--data-root <absolute-folder>` isolates profiles, photos and settings. The session receives its `profiles` subfolder. Choose one launch action or use the title screen.
+
+- `--seed 18446744073709551615` creates a new history. The seed stays in canonical unsigned decimal form. The authority owns the successor, survey, cancellation and atomic publication.
+- `--profile <id>` resumes an entry from the session’s profile list. Identical seeds can have different IDs.
+- `--join <room-or-invitation>` accepts a room name, `labyrinth://join/<id>` or the official HTTPS invitation. The room management button opens the existing lobby.
+- `--ticket-file <absolute-file>` or a positional local .labyrinth document imports a private return seat. The platform’s document-open and file-drop handler can call `OpenDocument(string)` on the Labyrinth object on the main thread. The ticket stays out of URLs, arguments, settings, messages and receipts.
+
+`--offscreen` directs the camera and panel to separate render textures. The launch process supplies `-batchmode` to suppress the native window. Keep the graphics device enabled. `--silent` omits the sound bus and mutes the listener. The launcher can additionally supply `-noaudio`.
+
+An installed trial needs the inherited bootstrap pipes and an independent packaged build identity at `Resources/Labyrinth/Build.json`. The player holds the supplied lease, opens the cloned data folder, verifies the observed authority identity and hashes progress after rendering the first seat. Input waits for acknowledgement. Previous-build recovery requires a matching reply while the session is closed. Development, validation and editor builds, Git checkouts and custom data roots skip this path.
+
+## From measurements to display
+
+| Source | Live owner and consumers | Changed-cause check |
+| --- | --- | --- |
+| [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/manual/index.html) pixels, held keys, press edges | Controls uses 0.0024 radians per pixel at 100%, a ±1.48 radian pitch limit and the shared world-walk transform. Voyage submits one sequenced command at 30 Hz. | Vary display rate from 15 to 240 Hz. Keep the command count, final look and one-shot actions fixed. Lose focus and verify neutral input. |
+| Two ordered authority snapshots | The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. Run, seat and large position discontinuities cut interpolation. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
+| Offers, seat condition and ordered contacts | The session supplies admitted choices and status. The HUD formats these, including price, stock, passing and rescue. Crew and resident footfalls and birdsong come from confirmed contacts. The district wheel supplies the same angle and entry used by the sound observer. | Withhold an offer or repeat a packet. No replacement prompt or duplicate sound appears. Grip alone never reports banking. |
+| [End-of-frame capture](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/screencapture/capturescreenshotintorendertexture) | The player owns up to two outstanding captures. GPU readback precedes [thread-safe PNG encoding](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/imageconversion/encodearraytopng), flushing and rename. Unsupported devices read pixels synchronously. | Hold the writer open, then fail a second read. Exit still waits for the first file. |
+
+Deck balance is a camera-only approximation based on hull footprint, resolved foot height and wind. It never changes aim sent to the room. Ground gradients approximate underfoot slope where there is no raised support. Roof cover and surface sound use the occupied chart. Fine bone poses have no authority over contact.
+
+## Review
+
+`--review-output <absolute-folder>` publishes `player-ready.json` after a seated camera renders. This contains seed digits, an opaque solo profile key or empty hosted key, seat, run, tick, frame, dimensions and mode flags. It contains no room or credential. The optional `DesktopPlayer.BeforeAdvance` callback receives the current snapshot and command. A replacement must preserve sequence and pass command validation. `RenderedSeat` delivers the borrowed frame, ordered contacts and camera until the next advance. In validation builds only, an isolated review can use `--join ws://127.0.0.1:<port>/room` with both explicit roots. The validation authority uses `--serve` and skips player startup.
+
+The portable entry point is `Labyrinth.Checks.Program.ControlChecks`. With the controls command registered, run `dotnet run --project migration/Portable -c Release -- controls`. Append `--print <output.svg>` for an offline study of the illustration. The checks exercise recorded views and file lifecycle. Unity import, native input, the live mix, actual GPU readback, desktop file registration and performance require packaged review.
