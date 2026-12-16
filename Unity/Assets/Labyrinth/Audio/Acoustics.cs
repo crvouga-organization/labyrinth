@@ -72,6 +72,22 @@ namespace Labyrinth.Audio
                                         float moisture, ulong id) =>
             new SoundContact(Cue.Foot, at, y, pressure, id, surface, moisture);
 
+        internal float Gain(float distance)
+        {
+            float radius = Kind switch
+            {
+                Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
+                Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f, _ => 7
+            };
+            float d = distance / radius;
+            return (1 - 0.77f * Obstruction) / (1 + d * d);
+        }
+
+        internal float Priority(float distance) => Energy * Gain(distance) * (Kind switch
+        {
+            Cue.Bank => 6, Cue.Lift => 3, Cue.Discovery => 3, Cue.Call => 2, Cue.Latch => 2, _ => 1
+        });
+
         // Bounded acoustic estimate, never used for collision, hearing AI or reach.
         // A direct authority measurement can be supplied instead via Obstruction.
         public SoundContact Screened(IIsland island, in AcousticScene scene)
@@ -81,8 +97,12 @@ namespace Labyrinth.Audio
             float blocked = Obstruction;
             var walls = island.Walls;
             for (int i = 0; i < walls.Count && blocked < 0.98f; ++i)
+            {
+                // The vibrating leaf is itself audible on both sides.
+                if ((Kind == Cue.Mechanism || Kind == Cue.Latch) && walls[i].Contains(At)) continue;
                 if (Crosses(walls[i], scene.Listener, scene.Y, path, Y))
                     blocked += (1 - blocked) * 0.78f;
+            }
             var plots = island.Plots;
             for (int i = 0; i < plots.Count && blocked < 0.98f; ++i)
                 if (Crosses(plots[i].Walls, scene.Listener, scene.Y, path, Y))
@@ -102,7 +122,7 @@ namespace Labyrinth.Audio
 
         static bool Crosses(Block wall, Point from, float y, Point path, float endY)
         {
-            if (wall.Top <= MathF.Min(y, endY) || wall.Contains(from + path)) return false;
+            if (wall.Top <= MathF.Min(y, endY) || wall.Contains(from) && wall.Contains(from + path)) return false;
             float a = 0, b = 1;
             Point delta = wall.Center - from;
             return Clip(delta.X, wall.Half.X, path.X, ref a, ref b) &&
@@ -127,6 +147,7 @@ namespace Labyrinth.Audio
         bool ready, caught;
         ulong previous;
         float height;
+        int direction;
 
         public bool Observe(ulong tick, Portal gate, float lift, bool latched, out SoundContact sound)
         {
@@ -137,8 +158,11 @@ namespace Labyrinth.Audio
             float change = lift - height;
             bool tooth = MathF.Floor(lift * 4) != MathF.Floor(height * 4);
             float speed = linked ? MathF.Abs(change) * Hz / (tick - previous) : 0;
+            int sign = speed > 0.03f ? Math.Sign(change) : 0;
+            bool started = sign != 0 && sign != direction;
+            direction = sign;
             previous = tick; height = lift; caught = latched; ready = true;
-            if (!linked || !(latch || (tooth && speed > 0.015f))) return false;
+            if (!linked || !(latch || started || (tooth && speed > 0.015f))) return false;
             sound = new SoundContact(latch ? Cue.Latch : Cue.Mechanism, gate.Center,
                 gate.Base + lift + 0.27f, latch ? 1 : Clamp(speed * 0.45f, 0.18f, 1), tick);
             return true;
