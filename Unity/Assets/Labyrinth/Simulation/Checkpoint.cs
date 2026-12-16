@@ -63,7 +63,7 @@ namespace Labyrinth.Simulation
             using var w = new BinaryWriter(data);
             w.Write(Magic); w.Write(chartIdentity);
             w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
-            w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase);
+            w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase); w.Write(eventSequence);
             w.Write(Lid); w.Write(Stock); w.Write(Holder); w.Write(Carrier); w.Write((byte)Grip);
             w.Write(Found); w.Write(Wipe); w.Write(Latched); w.Write(Feeding); w.Write(fear);
             w.Write(Fruit.HasValue);
@@ -76,7 +76,7 @@ namespace Labyrinth.Simulation
                 w.Write(p.Occupied); w.Write(p.Online); w.Write(p.Moving); w.Write((byte)p.Life);
                 w.Write(p.Ack); w.Write(p.Pitch); w.Write(p.Selected); w.Write(p.Voice);
                 w.Write(p.Items); w.Write(p.Purse); w.Write(p.Provisions); w.Write(p.WorkTicks);
-                w.Write(p.Trophies); w.Write(bleed[i]);
+                w.Write(p.Trophies); w.Write(bleed[i]); w.Write(stride[i]);
             }
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -116,6 +116,8 @@ namespace Labyrinth.Simulation
             Valid(r.ReadUInt64() == Island.Seed, "landfall");
             crew = new Crew(new Harbor(Island.Port.Landing));
             crew.Restore(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
+            eventSequence = r.ReadUInt64();
+            Valid(eventSequence < ulong.MaxValue - (ulong)events.Length, "event sequence");
             Valid(Tick < ulong.MaxValue && (uint)Clock < Rules.Day && (uint)Phase < 2 * Harbor.Journey, "clock");
             Lid = r.ReadInt32(); byte stock = r.ReadByte();
             Holder = r.ReadInt32(); Carrier = r.ReadInt32(); Grip = (Grip)r.ReadByte();
@@ -138,7 +140,8 @@ namespace Labyrinth.Simulation
                 p.Occupied = Flag(r); p.Online = Flag(r); p.Moving = Flag(r); p.Life = (Condition)r.ReadByte();
                 p.Ack = r.ReadUInt64(); p.Pitch = r.ReadSingle(); p.Selected = r.ReadByte(); p.Voice = r.ReadByte();
                 p.Items = r.ReadByte(); p.Purse = r.ReadByte(); p.Provisions = r.ReadByte(); p.WorkTicks = r.ReadByte();
-                p.Trophies = r.ReadUInt32(); bleed[i] = r.ReadInt32();
+                p.Trophies = r.ReadUInt32(); bleed[i] = r.ReadInt32(); stride[i] = r.ReadSingle();
+                Valid(stride[i] >= 0 && stride[i] < StepLength, "foot phase");
                 Valid((!p.Online || p.Occupied) && (!p.Moving || p.Online) && p.Life <= Condition.Asleep &&
                     (p.Occupied || (p.Life == Condition.Awake && p.Items == 0)) &&
                     MathF.Abs(p.Pitch) <= 1.55f && p.Selected < Rules.Slots && p.Voice <= 100 &&
@@ -157,7 +160,9 @@ namespace Labyrinth.Simulation
                                               : i != (int)BodyId.Grazer || tuning.GrazerKg > 0;
                 Valid(b.Active == enabled && b.Finite && ValidPoint(b.Position) && MathF.Abs(b.Y) < 4096 &&
                       MathF.Abs(b.Yaw) <= 10000 && b.Velocity.Length <= 256 && MathF.Abs(b.Vertical) <= 256 &&
-                      (int)b.Support < 1024 && (b.Active || b.Support == Support.None), "body");
+                      (int)b.Support < 1024 && (b.Active || b.Support == Support.None ||
+                      (i < Rules.Crew && crew[i].Occupied && !crew[i].Online && b.Support == Support.Boat &&
+                       Harbor.OnBoat(b.Position, Phase, -0.32f, -0.32f))), "body");
                 bodies[i] = b;
                 if (i >= Rules.Crew) continue;
                 ref Sailor p = ref crew.Mutable(i);

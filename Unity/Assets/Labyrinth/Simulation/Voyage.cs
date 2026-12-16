@@ -23,6 +23,11 @@ namespace Labyrinth.Simulation
         bool TryClaim(in ExpeditionSnapshot observation, out int id);
     }
 
+    public interface IVoyageCargoObserver
+    {
+        void ObserveCargo(Body cargo, Grip grip, int carrier);
+    }
+
     public interface IVoyageWeather
     {
         Air At(uint run, ulong tick, int clock);
@@ -70,23 +75,24 @@ namespace Labyrinth.Simulation
         CastOff, Docked, Bought, Call, FruitTaken, FruitDropped, BarrelHeld, BarrelReleased, WeightReset,
         PanChanged, PlateChanged, Caught, Pawl, Pump, Moving, Stopped, Unsealed, Opened,
         Lifted, Dropped, Passed, Claimed, Stowing, Recovered, Banked, Paid, Next,
-        Dusk, Night, DawnWarning, Dawn, Asleep, Down, Rescued, Dead, Wipe, Feeding, Startled
+        Dusk, Night, DawnWarning, Dawn, Asleep, Down, Rescued, Dead, Wipe, Feeding, Startled,
+        Foot, Splash, Impact, Voice
     }
 
     public readonly struct VoyageEvent
     {
         public readonly VoyageEventKind Kind;
         public readonly uint Run;
-        public readonly ulong Tick, Seed, Sequence;
+        public readonly ulong Tick, Seed, Sequence, CommandSequence;
         public readonly int Seat, Target;
         public readonly Point At;
-        public readonly float Value;
+        public readonly float Y, Value;
 
         internal VoyageEvent(VoyageEventKind kind, uint run, ulong tick, ulong seed, ulong sequence,
-                             int seat, int target, Point at, float value)
+                             ulong command, int seat, int target, Point at, float y, float value)
         {
             Kind = kind; Run = run; Tick = tick; Seed = seed; Sequence = sequence;
-            Seat = seat; Target = target; At = at; Value = value;
+            CommandSequence = command; Seat = seat; Target = target; At = at; Y = y; Value = value;
         }
     }
 

@@ -5,6 +5,8 @@ namespace Labyrinth.Simulation
 {
     public sealed partial class Expedition
     {
+        const float StepLength = 1.35f;
+
         void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance)
         {
             frame.Boat = Harbor.Boat(phase);
@@ -91,11 +93,34 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
                 Body result = report.Read(id, drive);
+                if (result.Active && !drive.Fixed)
+                {
+                    if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)
+                        Notify(VoyageEventKind.Impact, result.Position, i < Rules.Crew ? i : -1, i,
+                               report.Impact(id), result.Y);
+                    Surface water = Island.Sample(result.Position);
+                    if (water.Depth > 0 && result.Y < water.Water - 0.1f &&
+                        drive.Start.Y >= Island.Sample(drive.Start.Position).Water - 0.1f)
+                        Notify(VoyageEventKind.Splash, result.Position, i < Rules.Crew ? i : -1, i,
+                               drive.Start.Velocity.Length, water.Water);
+                }
                 if (i < Rules.Crew)
                 {
                     if (!result.Active) continue;
                     crew.Contact(i, result.Position, result.Y, Drift(drive.Start));
                     ref Sailor p = ref crew.Mutable(i);
+                    float distance = result.Position.Distance(drive.Start.Position + Drift(drive.Start));
+                    if (!p.Active || !p.Moving || distance > 1.4f) stride[i] = 0;
+                    else if (result.Support != Support.None)
+                    {
+                        stride[i] += distance;
+                        if (stride[i] >= StepLength)
+                        {
+                            stride[i] %= StepLength;
+                            Notify(VoyageEventKind.Foot, result.Position, i, (int)result.Support,
+                                   distance * Rules.Hz, result.Y);
+                        }
+                    }
                     if (p.Moving && HeldBy(i) && p.Provisions > 0 && ++p.WorkTicks == Rules.Hz)
                     {
                         p.Provisions--;

@@ -60,7 +60,7 @@ namespace Labyrinth.Simulation
             if (!p.Active || Won || Wipe) return default;
             if (Holder == seat) return new Interaction(UseAction.ReleaseBarrel);
             Interaction cargo = Handling(seat);
-            if (cargo.Action != UseAction.None) return cargo;
+            if (cargo.Action != UseAction.None && cargo.Action != UseAction.Pass) return cargo;
             if (Grip == Grip.Stowing && Carrier == seat) return default;
             Body b = this[(BodyId)seat];
             if (crew.CanCastOff(seat))
@@ -72,7 +72,7 @@ namespace Labyrinth.Simulation
                 if (b.On(Phase == 0 ? Support.Pier : Support.Ship) && Near(p, bell, Harbor.Deck))
                     return new Interaction(UseAction.Recall);
             }
-            if (HeldBy(seat)) return default;
+            if (HeldBy(seat)) return cargo;
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
                     return new Interaction(UseAction.Rescue, i);
@@ -97,7 +97,7 @@ namespace Labyrinth.Simulation
                     Use(seat, Hint(seat), ref castOff);
                     break;
                 case Verb.Call:
-                    Notify(VoyageEventKind.Call, p.Position, seat, value: 100);
+                    Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
                     break;
                 case Verb.Sleep when CanSleep(seat):
                     p.Life = Condition.Asleep;
