@@ -46,6 +46,7 @@ jobs:
             domain/packs
             tools/fixtures
             tools/player
+            tools/ingredients
             wire/src
             platform/lobby
             platform/cloudflare

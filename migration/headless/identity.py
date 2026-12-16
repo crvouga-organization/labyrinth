@@ -12,6 +12,9 @@ from policy import Blocked
 DEPLOY = "crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main"
 TREES = ("Assets", "Packages", "ProjectSettings")
 CATALOGUE = "migration/catalogue"
+INGREDIENTS = "tools/ingredients"
+FAMILIES = ("ashlar", "bower", "cumulus", "flagship", "glazes", "houses", "leafage",
+            "people", "pigments", "skerries", "timbres")
 MISSING = "validation-only:missing"
 
 
@@ -69,6 +72,65 @@ def stage_catalogue(root, project):
     return files
 
 
+def ingredient_files(directory):
+    """Inventory the exact bytes handed to the desktop and server loaders."""
+    if directory.is_symlink() or not directory.is_dir():
+        raise Blocked("Missing or linked ingredient directory")
+    files = {}
+    for path in directory.iterdir():
+        if path.is_symlink() or not path.is_file():
+            raise Blocked("Unexpected ingredient object")
+        if path.suffix == ".meta":
+            continue
+        index = path.name == "ingredients.index"
+        if not index and not re.fullmatch(r"[a-f0-9]{64}\.ingredient", path.name):
+            raise Blocked("Unexpected ingredient payload")
+        size = path.stat().st_size
+        if not 0 < size <= (8192 if index else 16 << 20):
+            raise Blocked("Invalid ingredient size")
+        with path.open("rb") as stream:
+            digest = hashlib.sha256()
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        files[path.name] = digest.hexdigest()
+        if not index and path.stem != files[path.name]:
+            raise Blocked("Damaged ingredient payload")
+    if "ingredients.index" not in files or len(files) != len(FAMILIES) + 1:
+        raise Blocked("Incomplete ingredient package")
+    return files
+
+
+def stage_ingredients(root, project):
+    """Bake from the same checkout as the player and re-open all families."""
+    streaming = project / "Assets/StreamingAssets"
+    streaming.mkdir(exist_ok=True)
+    args = ["dotnet", "run", "--project", INGREDIENTS, "-c", "Release"]
+
+    def run(arguments):
+        result = subprocess.run(args + arguments, cwd=root, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, text=True, check=True)
+        try:
+            receipt = json.loads(result.stdout)
+            entries = receipt["entries"]
+            if (receipt["format"] != 1 or receipt["index"] != "Ingredients/ingredients.index" or
+                    tuple(e["family"] for e in entries) != FAMILIES):
+                raise Blocked("Unexpected recipe set")
+            manifest = {"ingredients.index": receipt["sha256"]}
+            for entry in entries:
+                manifest[entry["sha256"] + ".ingredient"] = entry["sha256"]
+        except (KeyError, ValueError, TypeError) as error:
+            raise Blocked("Malformed ingredient receipt") from error
+        return manifest
+
+    staged = run(["--", "stage", str(streaming)])
+    if staged != ingredient_files(streaming / "Ingredients"):
+        raise Blocked("Staged ingredients differ from receipt")
+    verified = run(["--no-build", "--", "verify", str(streaming), staged["ingredients.index"]])
+    if verified != staged:
+        raise Blocked("Ingredient verification disagrees with the staged files")
+    return verified
+
+
 def release_id(revision):
     # The protected workflow's prepare job owns BUILD, shared across every
     # platform. Rerunning a failed matrix job can retain the earlier prepare ID.
@@ -97,13 +159,16 @@ def inputs(revision, content, release):
     return {"id": release_id(revision) if release else 0, "revision": revision, "content": content}
 
 
-def verify(project, evidence, expected):
+def verify(project, evidence, expected, ingredients=None):
     # Read the staged asset and the independent Editor receipt. Neither a
     # CLI argument nor a user profile can supply the packaged identity.
     asset = project / "Assets/Generated/Resources/Labyrinth/Build.json"
     raw = asset.read_bytes()
     if (evidence / "identity.json").read_bytes() != raw:
         raise Blocked("Build resource and Editor receipt differ")
+    if ingredients is not None:
+        if asset.with_name("Ingredients.txt").read_bytes() != ingredients.encode("ascii"):
+            raise Blocked("The packaged ingredient digest differs from the staged index")
     value = json.loads(raw)
     if (value != {**expected, "protocol": 14, "generator": 2, "schema": 1}
             or any(type(value[key]) is not int for key in ("id", "protocol", "generator", "schema"))):

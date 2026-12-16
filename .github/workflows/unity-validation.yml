@@ -39,6 +39,7 @@ jobs:
             Unity
             migration
             tools/player
+            tools/ingredients
             content/islands
       - uses: actions/setup-dotnet@v5
         with:

@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Art
+{
+    public sealed class IngredientInfo
+    {
+        public readonly string Family, Recipe, Sha256;
+        public readonly int Bytes;
+        public string Path => "Ingredients/" + Sha256 + ".ingredient";
+
+        internal IngredientInfo(string family, string recipe, string sha256, int bytes)
+        {
+            Family = family; Recipe = recipe; Sha256 = sha256; Bytes = bytes;
+        }
+    }
+
+    // One catalogue per installed build. The caller supplies its trusted digest.
+    // Mount on a loading thread and keep the decoded family for the whole scene.
+    public sealed class IngredientLibrary
+    {
+        public const string IndexPath = "Ingredients/ingredients.index";
+        public const int IndexLimit = 8192, FamilyLimit = 16 << 20;
+        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT01";
+        readonly Func<string, byte[]> read;
+        readonly Dictionary<string, IngredientFamily> loaded = new Dictionary<string, IngredientFamily>();
+        public readonly IReadOnlyList<IngredientInfo> Entries;
+
+        IngredientLibrary(Func<string, byte[]> read, IngredientInfo[] entries)
+        {
+            this.read = read;
+            Entries = Array.AsReadOnly(entries);
+        }
+
+        internal static void Check(bool condition)
+        {
+            if (!condition) throw new InvalidDataException("Invalid or damaged ingredient data.");
+        }
+
+        internal static string Digest(byte[] bytes)
+        {
+            using var sha = SHA256.Create();
+            return Hex(sha.ComputeHash(bytes));
+        }
+
+        static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+
+        internal static byte[] Exact(BinaryReader reader, int count)
+        {
+            Check(count >= 0 && count <= reader.BaseStream.Length - reader.BaseStream.Position);
+            return reader.ReadBytes(count);
+        }
+
+        internal static string Name(BinaryReader reader)
+        {
+            int length = reader.ReadByte();
+            Check(length >= 1 && length <= 48);
+            var value = Encoding.ASCII.GetString(Exact(reader, length));
+            foreach (char c in value)
+                Check(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-');
+            return value;
+        }
+
+        public static IngredientLibrary Open(Func<string, byte[]> read, string expectedDigest)
+        {
+            if (read == null) throw new ArgumentNullException(nameof(read));
+            byte[] raw = read(IndexPath);
+            Check(raw != null && raw.Length <= IndexLimit && Digest(raw) == expectedDigest);
+            using var reader = new BinaryReader(new MemoryStream(raw, false));
+            Check(Encoding.ASCII.GetString(Exact(reader, 8)) == IndexTag);
+            int count = reader.ReadByte();
+            Check(count > 0 && count <= 64);
+            var entries = new IngredientInfo[count];
+            int total = 0;
+            for (int i = 0; i < count; i++)
+            {
+                string family = Name(reader);
+                Check(i == 0 || string.CompareOrdinal(entries[i - 1].Family, family) < 0);
+                var entry = new IngredientInfo(family, Hex(Exact(reader, 32)), Hex(Exact(reader, 32)), reader.ReadInt32());
+                Check(entry.Bytes > 0 && entry.Bytes <= FamilyLimit);
+                total += entry.Bytes;
+                Check(total <= 96 << 20);
+                entries[i] = entry;
+            }
+            Check(reader.BaseStream.Position == raw.Length);
+            return new IngredientLibrary(read, entries);
+        }
+
+        public IngredientFamily Load(string family)
+        {
+            if (loaded.TryGetValue(family, out var value)) return value;
+            foreach (var entry in Entries)
+            {
+                if (entry.Family != family) continue;
+                value = Decode(entry, read(entry.Path));
+                loaded.Add(family, value);
+                return value;
+            }
+            throw new KeyNotFoundException(family);
+        }
+
+        internal static IngredientFamily Decode(IngredientInfo entry, byte[] bytes)
+        {
+            Check(bytes != null && bytes.Length == entry.Bytes && bytes.Length <= FamilyLimit &&
+                  Digest(bytes) == entry.Sha256);
+            using var reader = new BinaryReader(new MemoryStream(bytes, false));
+            Check(Encoding.ASCII.GetString(Exact(reader, 8)) == FamilyTag &&
+                  Name(reader) == entry.Family && Hex(Exact(reader, 32)) == entry.Recipe);
+            var result = IngredientReader.Read(reader);
+            Check(reader.BaseStream.Position == bytes.Length);
+            return result;
+        }
+
+        // The ship uses a fixed world transform. The launch stays in boat space
+        // with its deck at the same absolute height as the crew's supports.
+        public IEnumerable<Chunk> Fleet(Harbor harbor)
+        {
+            var ships = Load("flagship");
+            var source = ships.Model("schooner").Geometry;
+            var launch = ships.Model("launch").Geometry;
+            Check(source.Group == 0 && launch.Group == 1);
+            var vertices = new Vertex[source.Vertices.Length];
+            var at = harbor.Ship;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var v = source.Vertices[i];
+                int rgb = ((int)(v.R * 255 + .5f) << 16) | ((int)(v.G * 255 + .5f) << 8) | (int)(v.B * 255 + .5f);
+                vertices[i] = new Vertex(new Vector3(at.X + v.X, v.Y, at.Z + v.Z),
+                    new Vector3(v.NX, v.NY, v.NZ), rgb, (int)v.Material);
+            }
+            yield return new Chunk(0, vertices, source.Indices);
+            yield return launch;
+        }
+    }
+}

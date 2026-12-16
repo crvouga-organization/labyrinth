@@ -18,6 +18,13 @@ namespace Labyrinth.Editor
         const string Input = "/run/labyrinth-build.json";
         const string Generated = "Assets/Generated";
         const string Resource = Generated + "/Resources/Labyrinth/Build.json";
+        const string IndexDigest = Generated + "/Resources/Labyrinth/Ingredients.txt";
+
+        [Serializable]
+        sealed class ContentInput
+        {
+            public string ingredients = "";
+        }
 
         public ulong id = 0;
         public string revision = "";
@@ -28,8 +35,11 @@ namespace Labyrinth.Editor
 
         public static void Bake(bool release)
         {
-            var value = JsonUtility.FromJson<BuildIdentity>(File.ReadAllText(Input));
+            string input = File.ReadAllText(Input);
+            var value = JsonUtility.FromJson<BuildIdentity>(input);
+            string digest = JsonUtility.FromJson<ContentInput>(input)?.ingredients;
             if (value == null || (value.id > 0) != release ||
+                !Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z") ||
                 !Regex.IsMatch(value.revision ?? "", @"\A[0-9a-f]{40}\z") ||
                 !Regex.IsMatch(value.content ?? "", @"\A[0-9a-f]{64}\z"))
                 throw new BuildFailedException("Missing or incorrect validated build identity.");
@@ -39,18 +49,26 @@ namespace Labyrinth.Editor
             var json = JsonUtility.ToJson(value);
 
             if (!AssetDatabase.IsValidFolder(Generated) ||
-                AssetDatabase.GetAllAssetPaths().Any(path =>
-                    Path.ChangeExtension(path, null).EndsWith("/Resources/Labyrinth/Build",
-                                                              StringComparison.OrdinalIgnoreCase)))
+                AssetDatabase.GetAllAssetPaths().Any(path => {
+                    string resource = Path.ChangeExtension(path, null);
+                    return resource.EndsWith("/Resources/Labyrinth/Build", StringComparison.OrdinalIgnoreCase) ||
+                        resource.EndsWith("/Resources/Labyrinth/Ingredients", StringComparison.OrdinalIgnoreCase);
+                }))
                 throw new BuildFailedException("Expected a fresh generated directory and unique build resource.");
             AssetDatabase.CreateFolder(Generated, "Resources");
             AssetDatabase.CreateFolder(Generated + "/Resources", "Labyrinth");
-            File.WriteAllText(Resource, json, new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(Resource, ImportAssetOptions.ForceSynchronousImport);
-            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(Resource);
-            if (!asset || asset.text != json)
-                throw new BuildFailedException("Compiled identity differs from the requested resource.");
+            Write(Resource, json);
+            Write(IndexDigest, digest);
             File.WriteAllText("/evidence/identity.json", json, new UTF8Encoding(false));
+        }
+
+        static void Write(string path, string value)
+        {
+            File.WriteAllText(path, value, new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            if (!asset || asset.text != value)
+                throw new BuildFailedException("Compiled identity differs from the requested resource.");
         }
     }
 }

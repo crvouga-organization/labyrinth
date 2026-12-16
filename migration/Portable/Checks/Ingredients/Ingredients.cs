@@ -1,0 +1,85 @@
+using System;
+using System.IO;
+using System.Linq;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void IngredientChecks(string[] args)
+        {
+            Require(args.Length == 3, "Expected ingredients STREAMING_ASSETS INDEX_SHA256");
+            int reads = 0;
+            byte[] Read(string relative)
+            {
+                reads++;
+                var file = new FileInfo(Path.Combine(args[1], relative));
+                int limit = relative == IngredientLibrary.IndexPath ? IngredientLibrary.IndexLimit :
+                    IngredientLibrary.FamilyLimit;
+                Require(file.Exists && file.Length > 0 && file.Length <= limit, "ingredient size");
+                return File.ReadAllBytes(file.FullName);
+            }
+            var library = IngredientLibrary.Open(Read, args[2]);
+            Require(reads == 1 && library.Entries.Count == 11, "mount only the ingredient index");
+            foreach (var info in library.Entries)
+                Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
+            Require(reads == 1 + library.Entries.Count, "one read per family");
+
+            var at = new Harbor(new Point(17, 50));
+            var moved = new Harbor(new Point(-19, 107));
+            var first = library.Fleet(at).ToArray();
+            var second = library.Fleet(moved).ToArray();
+            Require(first.Length == 2 && first[0].Group == 0 && first[1].Group == 1, "ship and launch frames");
+            Require(ReferenceEquals(first[1], second[1]), "launch retains its boat frame");
+            var fixedHull = library.Load("flagship").Model("schooner").Geometry;
+            Require(first[0].Indices.SequenceEqual(fixedHull.Indices), "preserve hull triangles");
+            for (int i = 0; i < first[0].Vertices.Length; i++)
+            {
+                var a = first[0].Vertices[i];
+                var b = second[0].Vertices[i];
+                var source = fixedHull.Vertices[i];
+                Require(a.X == at.Ship.X + source.X && a.Z == at.Ship.Z + source.Z &&
+                        b.X == moved.Ship.X + source.X && b.Z == moved.Ship.Z + source.Z &&
+                        a.Y == b.Y && a.Y == source.Y && a.Material == b.Material &&
+                        a.R == source.R && a.G == source.G && a.B == source.B, "move only the surveyed berth");
+            }
+            var people = library.Load("people");
+            for (int i = 0; i < 4; i++)
+            {
+                var profile = BodyShape.For((ulong)i);
+                var fitted = new Tailor(profile, Wardrobe.For(profile.Identity));
+                var model = people.Model("crew-" + i);
+                Require(model.Identity == profile.Identity && model.Height == profile.Height &&
+                        model.JointCount == (int)Bone.Count && model.Joints.Length == fitted.Vertices.Count &&
+                        model.Geometry.Indices.SequenceEqual(fitted.Indices), "body and rig match the outfit");
+                for (int j = 0; j < fitted.Vertices.Count; j++)
+                {
+                    var v = model.Geometry.Vertices[j];
+                    var sample = fitted.Vertices[j];
+                    Require(sample.At.X == v.X && sample.At.Y == v.Y && sample.At.Z == v.Z &&
+                            sample.Normal.X == v.NX && sample.Normal.Y == v.NY && sample.Normal.Z == v.NZ &&
+                            (byte)sample.Joint == model.Joints[j] && sample.Kind == v.Material,
+                            "joint-local position, normal and binding");
+                }
+            }
+            Require(library.Load("cumulus").Tile("clouds").Linear &&
+                    library.Load("glazes").Tile("timber").Linear &&
+                    !library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
+            Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
+            Reject(() => IngredientLibrary.Open(Read, new string('0', 64)), "mismatched ingredient identity");
+            byte[] Damaged(string name)
+            {
+                var bytes = Read(name);
+                if (name != IngredientLibrary.IndexPath) bytes[bytes.Length - 1] ^= 1;
+                return bytes;
+            }
+            var broken = IngredientLibrary.Open(Damaged, args[2]);
+            Reject(() => broken.Load("flagship"), "damaged ship");
+            Reject(() => broken.Load("flagship"), "damaged ship reused");
+            Console.WriteLine($"Verified {library.Entries.Count} reusable families, two landings, four crew rigs and cache isolation.");
+        }
+    }
+}

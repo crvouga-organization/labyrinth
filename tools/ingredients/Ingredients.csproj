@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Game>../../Assets/Labyrinth</Game>
+    <Game Condition="!Exists('$(Game)')">../../Unity/Assets/Labyrinth</Game>
+  </PropertyGroup>
+  <ItemGroup>
+    <Recipes Include="*.cs;Recipes/*.cs" />
+    <Runtime Include="$(Game)/Contracts/*.cs" Area="Contracts" />
+    <Runtime Include="$(Game)/Art/*.cs" Area="Art" />
+    <Runtime Include="$(Game)/Art/Ingredients/*.cs" Area="Art/Ingredients" />
+    <Runtime Include="$(Game)/Motion/*.cs" Area="Motion" />
+    <Runtime Include="$(Game)/Audio/*.cs" Area="Audio" />
+    <Compile Include="@(Recipes);@(Runtime)" />
+    <!-- Hash the code that this offline executable was actually built from. -->
+    <EmbeddedResource Include="@(Recipes)">
+      <LogicalName>Recipes/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="@(Runtime)">
+      <LogicalName>Game/%(Area)/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Ingredients.csproj" LogicalName="Recipes/Ingredients.csproj" />
+    <EmbeddedResource Include="$(Game)/Rendering/Resources/LabyrinthLight.hlsl" LogicalName="Game/Rendering/LabyrinthLight.hlsl" />
+  </ItemGroup>
+</Project>

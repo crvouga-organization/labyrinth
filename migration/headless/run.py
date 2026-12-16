@@ -157,7 +157,8 @@ def clean():
     project = doctor.PROJECT.relative_to(doctor.ROOT).as_posix()
     tools = Path(__file__).resolve().parent.relative_to(doctor.ROOT).as_posix()
     if doctor.probe(["git", "-C", str(doctor.ROOT), "status", "--porcelain=v1", "--untracked-files=all",
-                     "--", project, "lab", tools, "tools/player", identity.CATALOGUE, "content/islands"]):
+                     "--", project, "lab", tools, "tools/player", identity.CATALOGUE, identity.INGREDIENTS,
+                     "content/islands"]):
         raise Blocked("Unity project has uncommitted files or was modified during import")
 
 
@@ -193,12 +194,14 @@ def stage_project(project):
     (project / "Assets/Generated").mkdir()
 
 
-def check_catalogue(builds, target, expected):
+def check_catalogue(builds, target, expected, ingredients=None):
     product = builds / PRODUCTS[target]
     data = (product / "Contents/Resources/Data" if target == "mac" else
             product.with_name(product.name + "_Data"))
     if identity.catalogue_files(data / "StreamingAssets/Labyrinth") != expected:
         raise Blocked("Built player catalogue differs from the verified staging directory")
+    if ingredients is not None and identity.ingredient_files(data / "StreamingAssets/Ingredients") != ingredients:
+        raise Blocked("Built player ingredients differ from the verified staging directory")
 
 
 def invoke(iid, evidence, args):
@@ -281,16 +284,18 @@ def perform(job, release=False, plan=False):
         project = stage / "Project"
         stage_project(project)
         catalogue = identity.stage_catalogue(doctor.ROOT, project)
-        # Reusable-asset staging still needs its own verified receipt. Never
-        # substitute an arbitrary file digest or a caller-supplied build ID.
-        recipe, content = identity.source_content(trees, catalogue.get("islands.index"), None, release)
+        if not catalogue:
+            raise Blocked("A complete island catalogue is required for this job")
+        ingredients = identity.stage_ingredients(doctor.ROOT, project)
+        digest = ingredients["ingredients.index"]
+        recipe, content = identity.source_content(trees, catalogue["islands.index"], digest, release)
         expected = identity.inputs(revision, content, release)
-        (stage / "build-input.json").write_text(json.dumps(expected) + "\n")
+        (stage / "build-input.json").write_text(json.dumps({**expected, "ingredients": digest}) + "\n")
         (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
         iid = build_image(target, stage)
         if job == "play":
             invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
-            identity.verify(project, stage / "prepare", expected)
+            identity.verify(project, stage / "prepare", expected, digest)
         evidence = stage / "run"
         invoke(iid, evidence, args)
         if revision_of("HEAD") != revision:
@@ -301,14 +306,14 @@ def perform(job, release=False, plan=False):
                    "seconds": round(time.monotonic() - started, 3), "leaseReturn": "unverified"}
         if job != "edit":
             path = stage / "prepare" if job == "play" else evidence
-            receipt["identity"] = identity.verify(project, path, expected)
+            receipt["identity"] = identity.verify(project, path, expected, digest)
         if job in TESTS:
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
             (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         else:
             receipt["build"] = verify_report(evidence / "build.json", job, release)
             receipt["executableSha256"] = verify_build(project / "Builds", job)
-            check_catalogue(project / "Builds", job, catalogue)
+            check_catalogue(project / "Builds", job, catalogue, ingredients)
             receipt["burstLibraries"] = sorted(
                 p.name for p in (project / "Builds").rglob("*burst_generated*") if p.is_file())
             install_build(stage, job, receipt)

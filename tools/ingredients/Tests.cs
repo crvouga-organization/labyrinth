@@ -1,0 +1,137 @@
+using System;
+using System.IO;
+using System.Linq;
+using Labyrinth.Art;
+using static Labyrinth.Art.IngredientLibrary;
+
+namespace Labyrinth.Baking
+{
+    internal static class Tests
+    {
+        internal static object Run()
+        {
+            string work = Directory.CreateTempSubdirectory("ingredients-").FullName;
+            try { return Exercise(work); }
+            finally { Directory.Delete(work, true); }
+        }
+
+        static object Exercise(string work)
+        {
+            int refused = 0;
+            void Reject(Action action)
+            {
+                try { action(); }
+                catch (Exception e) when (e is InvalidDataException || e is IOException || e is ArgumentException)
+                {
+                    refused++;
+                    return;
+                }
+                throw new InvalidOperationException("An invalid package was accepted.");
+            }
+            string At(string name) => Path.Combine(work, name);
+            var recipes = Recipe.All();
+            var edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+            edits["Game/Motion/BodyMotion.cs"] = new string('0', 64);
+            foreach (var recipe in recipes)
+                Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "people"));
+            edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+            edits["Game/Contracts/Harbor.cs"] = new string('1', 64);
+            var flagship = recipes.Single(r => r.Family == "flagship");
+            Check(flagship.KeyFor(edits) != flagship.Key);
+            string cache = At("cache");
+            var cold = Package.Stage(At("cold"), cache, recipes);
+            var warm = Package.Stage(At("warm"), cache, recipes);
+            var independent = Package.Stage(At("independent"), At("other-cache"), Recipe.All());
+            Check(cold.Hits == 0 && warm.Hits == recipes.Length && independent.Hits == 0);
+            Check(cold.Digest == warm.Digest && cold.Digest == independent.Digest);
+            Check(Package.Verify(At("cold"), cold.Digest, recipes).Digest == cold.Digest);
+            Reject(() => Package.Stage(At("cold"), cache, recipes));
+            Reject(() => Package.Verify(At("cold"), new string('0', 64), recipes));
+            Reject(() => Package.Stage(At("nested"), At("nested/cache"), recipes));
+            Reject(() => Recipe.All(variants: 0));
+            Reject(() => Recipe.All(grain: 33));
+            Reject(() => Program.Batch(At("duplicates"), "7,7", cache, 4, 12));
+            Reject(() => Program.Batch(At("too-many"), "0,1,2,3,4,5,6,7,8", cache, 4, 12));
+            Check(!Directory.Exists(At("duplicates")) && !Directory.Exists(At("too-many")));
+
+            // Changing timber grain invalidates one family. Restore the first
+            // profile exclusively from its verified cache and compare all bytes.
+            var variant = Package.Stage(At("study"), cache, Recipe.All(grain: 18));
+            Check(variant.Hits == recipes.Length - 1 && variant.Digest != cold.Digest);
+            foreach (var item in cold.Library.Entries)
+            {
+                var revised = variant.Library.Entries.Single(e => e.Family == item.Family);
+                Check((item.Sha256 != revised.Sha256) == (item.Family == "glazes"));
+                Check((item.Recipe != revised.Recipe) == (item.Family == "glazes"));
+            }
+            var original = cold.Library.Load("glazes");
+            var changed = variant.Library.Load("glazes");
+            Check(!original.Tile("timber").Rgba.SequenceEqual(changed.Tile("timber").Rgba));
+            Check(original.Tile("stone").Rgba.SequenceEqual(changed.Tile("stone").Rgba));
+            Reject(() => Package.Verify(At("study"), variant.Digest, recipes));
+            var restored = Package.Stage(At("restored"), cache, recipes);
+            Check(restored.Hits == recipes.Length && restored.Digest == cold.Digest);
+            Reject(() => Package.Verify(At("restored"), variant.Digest, recipes));
+
+            // Authenticate deliberately broken envelopes again to exercise the
+            // format checks independently from the outer digest mismatch.
+            byte[] index = File.ReadAllBytes(Path.Combine(At("warm"), IndexPath));
+            void InvalidIndex(byte[] data) => Reject(() => Open(_ => data, Digest(data)));
+            index[7] = (byte)'9';
+            InvalidIndex(index);
+            InvalidIndex(Encode.Index(cold.Library.Entries.Reverse().ToArray()));
+            var first = cold.Library.Entries[0];
+            InvalidIndex(Encode.Index(new[] { first, first }));
+            InvalidIndex(Encode.Index(new[] { new IngredientInfo("ashlar", first.Recipe, first.Sha256, FamilyLimit + 1) }));
+            InvalidIndex(Encode.Index(new[] { new IngredientInfo("../tree", first.Recipe, first.Sha256, 10) }));
+            byte[] asset = File.ReadAllBytes(Path.Combine(At("warm"), first.Path));
+            void InvalidAsset(byte[] data) => Reject(() => Decode(
+                new IngredientInfo(first.Family, first.Recipe, Digest(data), data.Length), data));
+            InvalidAsset(asset.Take(asset.Length - 1).ToArray());
+            InvalidAsset(asset.Concat(new byte[] { 0 }).ToArray());
+            var stale = (byte[])asset.Clone();
+            stale[7] = (byte)'0';
+            InvalidAsset(stale);
+            stale = (byte[])asset.Clone();
+            stale[9 + first.Family.Length] ^= 1;
+            InvalidAsset(stale);
+            var block = cold.Library.Load("ashlar").Model("block-0");
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { block, block })));
+            var mesh = block.Geometry;
+            var invalid = new IngredientModel("bad", 0, new Chunk(0, mesh.Vertices, new[] { 0, 1, int.MaxValue }));
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { invalid })));
+            var zero = new IngredientModel("flat", 0, new Chunk(0, mesh.Vertices, new[] { 0, 0, 1 }));
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { zero })));
+            var invalidVertices = (Vertex[])mesh.Vertices.Clone();
+            invalidVertices[0] = new Vertex(new System.Numerics.Vector3(float.NaN),
+                                            System.Numerics.Vector3.UnitY, 0, 0);
+            var nonFinite = new IngredientModel("bad", 0, new Chunk(0, invalidVertices, mesh.Indices));
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { nonFinite })));
+            invalidVertices[0] = new Vertex(default, default, 0, 0);
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { nonFinite })));
+            var joints = new byte[mesh.Vertices.Length];
+            joints[0] = 1;
+            var brokenRig = new IngredientModel("bad", 0, mesh, joints, 1, 1.7f);
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(new[] { brokenRig })));
+            foreach (short sample in new short[] { 0, short.MinValue, short.MaxValue })
+            {
+                var clip = new IngredientSound("bell", 48000, new[] { sample });
+                InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily(sounds: new[] { clip })));
+            }
+            string missing = Path.Combine(At("independent"), first.Path);
+            File.Delete(missing);
+            Reject(() => Package.Verify(At("independent"), independent.Digest, recipes));
+            File.WriteAllText(At("warm/Ingredients/extra"), "extra");
+            Reject(() => Package.Verify(At("warm"), warm.Digest, recipes));
+            string objectPath = Path.Combine(cache, Package.Platform, first.Recipe, first.Sha256 + Package.Extension);
+            File.WriteAllBytes(objectPath, stale);
+            Reject(() => Package.Stage(At("bad"), cache, recipes));
+            Check(File.ReadAllBytes(objectPath).SequenceEqual(stale));
+            Check(!Directory.EnumerateFileSystemEntries(At("bad")).Any());
+            Check(Package.Verify(At("cold"), cold.Digest, recipes).Digest == cold.Digest);
+            return new { format = 1, sha256 = cold.Digest, families = recipes.Length,
+                bytes = cold.Library.Entries.Sum(e => e.Bytes), coldHits = cold.Hits, warmHits = warm.Hits,
+                changedHits = variant.Hits, restoredHits = restored.Hits, rejected = refused };
+        }
+    }
+}

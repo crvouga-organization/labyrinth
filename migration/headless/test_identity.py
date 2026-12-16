@@ -128,3 +128,50 @@ class IdentityTests(unittest.TestCase):
             (project / "Packages/packages-lock.json").write_text("changed")
             self.assertNotEqual(expected, run.imported_sources(project))
             self.assertEqual("{}", (doctor.PROJECT / "Packages/packages-lock.json").read_text())
+
+    def test_verified_art_and_packaged_content_have_the_same_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / "Project"
+            stage = project / "Assets/StreamingAssets/Ingredients"
+            stage.mkdir(parents=True)
+            entries = []
+            for family in identity.FAMILIES:
+                body = family.encode()
+                digest = hashlib.sha256(body).hexdigest()
+                (stage / (digest + ".ingredient")).write_bytes(body)
+                entries.append({"family": family, "sha256": digest})
+            index = stage / "ingredients.index"
+            index.write_bytes(b"verified index")
+            digest = hashlib.sha256(index.read_bytes()).hexdigest()
+            receipt = {"format": 1, "index": "Ingredients/ingredients.index", "sha256": digest,
+                       "entries": entries}
+            ok = mock.Mock(stdout=json.dumps(receipt))
+            with mock.patch.object(identity.subprocess, "run", return_value=ok) as bake:
+                files = identity.stage_ingredients(root, project)
+                self.assertEqual(bake.call_count, 2)
+                self.assertEqual(bake.call_args.args[0][-3:], ["verify", str(stage.parent), digest])
+            wrong = mock.Mock(stdout=json.dumps(dict(receipt, sha256="0" * 64)))
+            for calls in ([wrong], [ok, wrong], [mock.Mock(stdout="")]):
+                with mock.patch.object(identity.subprocess, "run", side_effect=calls), self.assertRaises(Blocked):
+                    identity.stage_ingredients(root, project)
+            contents = root / "Mac/Labyrinth.app/Contents/Resources/Data"
+            contents.mkdir(parents=True)
+            stage.parent.rename(contents / "StreamingAssets")
+            target = contents / "StreamingAssets/Ingredients"
+            run.check_catalogue(root, "mac", {}, files)
+            payload = target / (entries[0]["sha256"] + ".ingredient")
+            for path in (target / "ingredients.index", payload, target / "extra.ingredient"):
+                original = path.read_bytes() if path.exists() else None
+                path.write_bytes(b"altered")
+                with self.subTest(path=path), self.assertRaises(Blocked):
+                    run.check_catalogue(root, "mac", {}, files)
+                path.unlink()
+                if original is not None:
+                    with self.assertRaises(Blocked):
+                        run.check_catalogue(root, "mac", {}, files)
+                    path.write_bytes(original)
+            payload.unlink()
+            payload.symlink_to(target / "ingredients.index")
+            with self.assertRaises(Blocked):
+                run.check_catalogue(root, "mac", {}, files)
