@@ -1,0 +1,194 @@
+using System;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Tests.Journey
+{
+    internal sealed partial class JourneyDriver
+    {
+        void SailAshore()
+        {
+            stage = "Deck";
+            Check(game.Phase == 0 && !game.Found && !game.Won && game.Grip == Grip.Free &&
+                game.Lid == 0 && Cargo.Position.Distance(Works.Chest) < 0.1f &&
+                game.Hold.Visible == game.Run, "wrong cargo or display at departure");
+            for (int i = 0; i < 2; i++)
+                Check(game[i].Active && Harbor.OnShip(game[i].Position), "crew did not start aboard");
+            Face(Harbor.Cradle, -0.48f);
+            Wait(Rules.Hz);
+            stage = "Board";
+            Go(Harbor.Boat(0) + new Point(-0.28f, 1));
+            Go(Harbor.Boat(0) + new Point(0.78f, -0.65f), 1);
+            Check(game.Seat(0).Body.On(Support.Boat) && game.Seat(1).Body.On(Support.Boat),
+                "launch lacks support");
+            stage = "Crossing";
+            Use(UseAction.Ashore);
+            Wait(Rules.Hz - 1);
+            Check(game.Phase == Rules.Hz, "launch failed to leave");
+            Point seat = game[1].Position - Harbor.Boat(game.Phase);
+            Leave(1);
+            Reload();
+            Until(() => game.Phase == Harbor.Journey, Harbor.Journey, "did not reach the pier");
+            Check(!game[1].Online && game[1].Position.Distance(Harbor.Berth + seat) < 0.08f,
+                "lost passenger in transit");
+            Join(1);
+            Check(game.Seat(1).Body.On(Support.Boat), "rejoined passenger lost the launch");
+            Go(Harbor.Landing);
+        }
+
+        void VisitPort()
+        {
+            stage = "Port";
+            var map = Passages.Port(Site);
+            Port port = Site.Port;
+            Check(life.Village.Residents.Length == (port.Abandoned ? 0 : Site.Plots.Count),
+                "wrong occupied addresses");
+            Route(port.Counter, map: map);
+            int price = port.Price, purse = game[0].Purse, spectator = game[1].Purse, stock = game.Stock;
+            Face(Here - (port.Seller - Here));
+            Check(!game.CanBuy(0), "sale while looking away");
+            Face(port.Seller, -0.18f);
+            Use(UseAction.Buy);
+            Check(game[0].Purse == purse - price && game[1].Purse == spectator &&
+                game[0].Provisions == Village.ProvisionSeconds && !game.CanBuy(0) &&
+                game.Stock == stock - 1 && life.Village.Stock == game.Stock, "supply debit or inventory");
+            Reload();
+            Check(game.Stock == stock - 1 && game[0].Purse == purse - price, "purchase lost on restart");
+            Route(port.Exit, map: map);
+            if (report.Cooperative)
+            {
+                Go(Harbor.Landing, 1);
+                Point toward = (port.Landing - port.Exit).Unit;
+                Route(port.Exit + toward * 2, 1, map);
+                following = true;
+                trail.Clear();
+                trail.Enqueue(last = Here);
+            }
+            stage = "Country";
+            Road(true);
+            stage = "Entrance";
+            Cross(DoorId.Entrance, Works.Entrance, true);
+        }
+
+        void RaiseLock()
+        {
+            Portal gate = Works.Lock;
+            Point axis = (Works.Pan - Works.Ballast).Unit;
+            Point stone = game[BodyId.Ballast].Position;
+            Check(!game.Caught && game[DoorId.Lock].Lift == 0 && game[DoorId.Shortcut].Lift == 0,
+                "opened before loading");
+            if (report.Cooperative)
+            {
+                stage = "Crew";
+                Route(gate.Along(-5));
+                following = false;
+                // Approach together, then take turns stepping onto the pan.
+                // A following sailor can otherwise arrive on its near corner.
+                Route(gate.Along(-7.5f), 1);
+                Route(Works.Pan + axis * 0.85f);
+                Face(gate.Center);
+                Until(() => game[DoorId.Lock].Lift > 0.18f, 2 * Rules.Hz, "missing partial lift");
+                Check(!game.Caught && game[DoorId.Lock].Load == Mechanics.SailorKg, "one sailor load");
+                Route(Works.Pan - axis * 0.85f, 1);
+                Check(game[DoorId.Lock].Load == 2 * Mechanics.SailorKg &&
+                    stone.Distance(game[BodyId.Ballast].Position) < 0.1f, "combined load moved ballast");
+            }
+            else
+            {
+                stage = "Ballast";
+                Route(stone - axis * 1.55f);
+                Face(stone, -0.28f);
+                Go(Works.Pan - axis * (Mechanics.SailorRadius + Mechanics.BallastHalf), face: axis);
+                Check(game[DoorId.Lock].Load == Mechanics.SailorKg + Mechanics.BallastKg &&
+                    game[BodyId.Ballast].On(Support.Pan), "unsupported ballast");
+            }
+            stage = "Lift";
+            Until(() => game[DoorId.Lock].Lift > 0.18f, 3 * Rules.Hz, "lock did not move");
+            Check(!game.Caught && game[DoorId.Lock].Speed > 0 && game[DoorId.Shortcut].Lift == 0,
+                "missed moving lock or released shortcut early");
+            Reload();
+            Face(gate.Center, 0.04f);
+            Until(() => game.Caught, 10 * Rules.Hz, "catch did not engage");
+            if (report.Cooperative) Leave(1);
+            Until(() => game[DoorId.Shortcut].Lift > 0.1f, 2 * Rules.Hz, "shortcut did not move");
+            Reload();
+            Until(() => game[DoorId.Shortcut].Lift >= Mechanics.LockTravel - Mechanics.Bevel,
+                8 * Rules.Hz, "shortcut not fully raised");
+            stage = "Lock";
+            Cross(DoorId.Lock, gate, true);
+            Check(game.Caught && game[DoorId.Lock].Load < Mechanics.SailorKg, "unloaded catch did not hold");
+        }
+
+        void FeedGrazer()
+        {
+            stage = "Fruit";
+            Portal sluice = Works.Sluice;
+            Point side = (Works.Plate - sluice.Center).Dot(sluice.Outward.Right) > 0
+                ? sluice.Outward.Right : -sluice.Outward.Right;
+            Route(Works.Fruit + side);
+            Face(Works.Fruit, -0.65f);
+            Use(UseAction.TakeFruit);
+            Check(!game.Fruit.HasValue && game[0].Items != 0, "fruit was not taken");
+            Route(Works.Plate - side * Mechanics.FruitDrop);
+            Face(Works.Plate, -0.55f);
+            Check(game.CanDrop(0) && !game.Feeding && game[DoorId.Sluice].Load == 0, "fruit stance");
+            using (var withheld = Fork())
+            {
+                withheld.Wait(4 * Rules.Hz);
+                Check(!withheld.game.Feeding && withheld.game[DoorId.Sluice].Lift == 0 &&
+                    withheld.game.Caught, "unoffered fruit opened the sluice");
+            }
+            Step(Input(0, verb: Verb.Drop));
+            Check(game.Fruit.HasValue && game.Fruit.Value.Distance(Works.Plate) < 0.08f, "missed plate");
+            Go(sluice.Along(-4), face: side);
+            Face(Works.Plate, -0.32f);
+            Until(() => game.Feeding && game[DoorId.Sluice].Lift >= Mechanics.SluiceTravel - Mechanics.Bevel,
+                14 * Rules.Hz, "grazer did not open the sluice");
+            Check(game[BodyId.Grazer].On(Support.Plate) &&
+                game[DoorId.Sluice].Load == VoyageTuning.Default.GrazerKg, "non-grazer on plate");
+        }
+
+        void MoveBarrel()
+        {
+            stage = "Barrel";
+            Point barrel = game[BodyId.Barrel].Position;
+            Point axis = (Works.Plate - barrel).Unit;
+            Route(barrel - axis * 1.3f);
+            Face(barrel, -0.45f);
+            Use(UseAction.TakeBarrel);
+            Go(Works.Plate - axis * 1.4f, face: axis);
+            Wait(Rules.Hz / 2);
+            Use(UseAction.ReleaseBarrel);
+            Route(Works.Sluice.Along(-4));
+            Until(() => game[DoorId.Sluice].Lift >= Mechanics.SluiceTravel - Mechanics.Bevel,
+                7 * Rules.Hz, "barrel did not open the sluice");
+            Check(game.Holder < 0 && game[BodyId.Barrel].On(Support.Plate) &&
+                game[DoorId.Sluice].Load == VoyageTuning.Default.BarrelKg, "unsupported barrel");
+        }
+
+        void Retrieve()
+        {
+            if (report.Cooperative) MoveBarrel(); else FeedGrazer();
+            stage = "Sluice";
+            Cross(DoorId.Sluice, Works.Sluice, true);
+            Face(Works.Latch, -0.25f);
+            Use(UseAction.Lever);
+            Check(game.Latched && game[DoorId.Sluice].Stop == Mechanics.SluiceTravel, "far pawl");
+            stage = "Chest";
+            Point front = new Point(0, -1);
+            Route(Works.Chest + front * 1.25f);
+            Face(Works.Chest, -0.64f);
+            Use(UseAction.Unseal);
+            Check(!game.Found && game.Lid > 0 && game.Lid < Harbor.Open, "missed moving lid");
+            Reload();
+            Until(() => game.Lid == Harbor.Open, Harbor.Open, "lid jam");
+            Use(UseAction.Lift);
+            Wait(Rules.Hz);
+            Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
+                Mechanics.ChestRim, "cargo did not clear coffer");
+            Go(Works.Chest + front * 2.6f, face: -front);
+            Reload();
+        }
+    }
+}

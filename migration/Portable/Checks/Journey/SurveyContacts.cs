@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Checks.Journey
+{
+    // Portable test fixture only. Clip a single bounded drive against surveyed
+    // footprints and give Expedition the resulting bearings. No friction, torque,
+    // capsule slopes, articulated lid or rigid-body impulse model. The Edit Mode
+    // test must still complete the same journey with Unity Physics.
+    internal sealed class SurveyContacts : IVoyageContacts
+    {
+        readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
+        readonly Guide[] guides = new Guide[(int)DoorId.Count];
+        readonly float[] lift = new float[(int)DoorId.Count];
+        readonly Point[] at = new Point[(int)BodyId.Count];
+        readonly float[] bottom = new float[(int)BodyId.Count];
+        IIsland site;
+        Harbor harbor;
+        Works works;
+        Point boat;
+
+        public void Bind(IIsland island, MotionFrame start)
+        {
+            site = island;
+            works = island.Works;
+            harbor = new Harbor(island.Port.Landing);
+            boat = start.Boat;
+            solids.Clear();
+            foreach (var wall in site.Walls) Add(wall);
+            foreach (var plot in site.Plots) Add(plot.Walls);
+            foreach (var tree in site.Trees)
+            {
+                float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
+                Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
+            }
+            Add(new Block(works.Chest, Mechanics.ChestHalf, site.Sample(works.Chest).Y + Mechanics.ChestRim));
+            for (int i = 0; i < guides.Length; i++)
+            {
+                guides[i] = start[(DoorId)i];
+                lift[i] = guides[i].Lift;
+            }
+        }
+
+        static int Tile(float n) => (int)MathF.Floor(n / 8);
+        void Add(Block block)
+        {
+            Point low = block.Center - block.Half, high = block.Center + block.Half;
+            for (int z = Tile(low.Z); z <= Tile(high.Z); z++)
+            for (int x = Tile(low.X); x <= Tile(high.X); x++)
+            {
+                if (!solids.TryGetValue((x, z), out var list))
+                    solids.Add((x, z), list = new List<Block>());
+                list.Add(block);
+            }
+        }
+
+        // Clip a swept footprint against the actual sill axes, including
+        // transverse locks and approaches from either direction.
+        static bool Hit(Point a, Point b, Point half)
+        {
+            Point mid = (a + b) * 0.5f, d = (b - a) * 0.5f;
+            return MathF.Abs(mid.X) < half.X + MathF.Abs(d.X) &&
+                   MathF.Abs(mid.Z) < half.Z + MathF.Abs(d.Z) &&
+                   MathF.Abs(mid.Dot(d.Right)) <= half.X * MathF.Abs(d.Z) + half.Z * MathF.Abs(d.X);
+        }
+
+        static bool InDoor(Guide guide, Point a, Point b, float pad)
+        {
+            Portal p = guide.Opening;
+            Point Local(Point q) => new Point((q - p.Center).Dot(p.Outward.Right), (q - p.Center).Dot(p.Outward));
+            var half = new Point(p.HalfWidth - Mechanics.Jamb + pad, guide.Depth / 2 + pad);
+            return Hit(Local(a), Local(b), half);
+        }
+
+        bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false)
+        {
+            for (int i = 0; i < guides.Length; i++)
+            {
+                float sill = guides[i].Opening.Base + lift[i];
+                if (high > sill && low < sill + guides[i].Height && InDoor(guides[i], a, b, pad)) return true;
+            }
+            var extra = new Point(pad, pad);
+            for (int z = Tile(MathF.Min(a.Z, b.Z) - pad); z <= Tile(MathF.Max(a.Z, b.Z) + pad); z++)
+            for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
+            {
+                if (!solids.TryGetValue((x, z), out var list)) continue;
+                foreach (var s in list)
+                {
+                    if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
+                    if (Hit(a - s.Center, b - s.Center, s.Half + extra)) return true;
+                }
+            }
+            return false;
+        }
+
+        public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
+        {
+            if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius)) return false;
+            int n = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 2));
+            if (n > 128) throw new InvalidDataException("Sight request exceeds local contact fixture");
+            for (int j = 0; j <= n; j++)
+            {
+                float t = j / (float)n;
+                if (site.Sample(a + (b - a) * t).Y > yA + (yB - yA) * t - radius) return false;
+            }
+            return true;
+        }
+
+        static bool Inside(Point d, float halfX, float halfZ) =>
+            MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
+
+        float Floor(BodyId id, Point p, out Support surface)
+        {
+            if (harbor.OnShip(p))
+            {
+                if (p.Distance(harbor.Cradle) <= Mechanics.CradleRadius)
+                {
+                    surface = Support.Cradle;
+                    return Harbor.Deck + Harbor.Lip;
+                }
+                surface = Support.Ship;
+                return Harbor.Deck;
+            }
+            if (Inside(p - boat, Harbor.BoatHalfWidth, Harbor.BoatHalfLength))
+            {
+                surface = Support.Boat;
+                return Harbor.Deck;
+            }
+            if (harbor.OnPier(p)) { surface = Support.Pier; return Harbor.Deck; }
+            Block bridge = site.Port.Bridge;
+            if (bridge.Contains(p)) { surface = Support.Bridge; return bridge.Top; }
+            if (Inside(p - works.Pan, Mechanics.PanHalf, Mechanics.PanHalf))
+            {
+                surface = Support.Pan;
+                return works.Lock.Base + Mechanics.PanLip;
+            }
+            if (id == BodyId.Ballast)
+            {
+                surface = Support.Other;
+                return works.Lock.Base + Mechanics.PanLip;
+            }
+            if (Inside(p - works.Plate, Mechanics.PlateHalf, Mechanics.PlateHalf))
+            {
+                surface = Support.Plate;
+                return site.Sample(works.Plate).Y + Mechanics.PanLip;
+            }
+            if (Inside(p - works.Chest, Mechanics.ChestHalf.X, Mechanics.ChestHalf.Z))
+            {
+                surface = Support.Chest;
+                return site.Sample(works.Chest).Y + Mechanics.ChestRest;
+            }
+            surface = Support.Ground;
+            return site.Sample(p).Y;
+        }
+
+        void Push(Point start, ref Point end, ref Point stone)
+        {
+            Point axis = (works.Pan - works.Ballast).Unit;
+            const float touch = Mechanics.SailorRadius + Mechanics.BallastHalf;
+            if (MathF.Abs((end - stone).Dot(axis.Right)) >= touch ||
+                MathF.Abs((end - stone).Dot(axis)) >= touch) return;
+            float contact = (stone - start).Dot(axis);
+            if (MathF.Abs(contact) < touch - 0.01f || contact * (end - start).Dot(axis) <= 0)
+            {
+                end = start;
+                return;
+            }
+            float sign = MathF.Sign(contact);
+            float stroke = (end - works.Ballast).Dot(axis) + sign * touch;
+            stone = works.Ballast + axis * Rules.Clamp(stroke, 0,
+                works.Ballast.Distance(works.Pan) + Mechanics.RailStop);
+            end += axis * ((stone - end).Dot(axis) - sign * touch);
+        }
+
+        public void Solve(MotionFrame motion, ContactReport report)
+        {
+            boat = motion.BoatTo;
+            Point stone = motion[BodyId.Ballast].Start.Position;
+            for (int i = 0; i < at.Length; i++)
+            {
+                BodyId id = (BodyId)i;
+                BodyDrive d = motion[id];
+                Body b = d.Start;
+                at[i] = b.Position;
+                bottom[i] = b.Y;
+                if (!b.Active || d.Fixed) continue;
+                Point q = b.Position + d.Velocity * Rules.Seconds;
+                float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
+                float y = b.Y + vertical * Rules.Seconds;
+                if (id == BodyId.Ballast) q = stone;
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass))
+                    q = b.Position;
+                if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
+                if (id == BodyId.Tideglass)
+                {
+                    Point delta = b.Position - works.Chest;
+                    Point half = Mechanics.ChestHalf;
+                    if (Inside(delta, half.X, half.Z) && y < site.Sample(works.Chest).Y + Mechanics.ChestRim)
+                    {
+                        const float allowance = Mechanics.ChestWall + Harbor.CargoRadius;
+                        Point u = q - works.Chest;
+                        q = works.Chest + new Point(Rules.Clamp(u.X, allowance - half.X, half.X - allowance),
+                                                    Rules.Clamp(u.Z, allowance - half.Z, half.Z - allowance));
+                    }
+                }
+                float floor = Floor(id, q, out Support surface);
+                Point velocity = (q - b.Position) * Rules.Hz;
+                if (y <= floor + 0.001f)
+                {
+                    if (floor - b.Y > 0.22f)
+                        throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m");
+                    y = floor;
+                    vertical = 0;
+                    report.Bear(id, surface, 1, d.Kg * Mechanics.Gravity * Rules.Seconds);
+                    if (id == BodyId.Tideglass || id == BodyId.Ballast || id == BodyId.Barrel) velocity = default;
+                }
+                report.Resolve(id, q, y, velocity, vertical);
+                at[i] = q;
+                bottom[i] = y;
+            }
+
+            for (int i = 0; i < Rules.Crew; i++)
+                if (motion[(BodyId)i].Start.Active && at[i].Distance(at[(int)BodyId.Hunter]) < 0.70f &&
+                    MathF.Abs(bottom[i] - bottom[(int)BodyId.Hunter]) < 1.05f &&
+                    Clear(at[i], bottom[i] + 1, at[(int)BodyId.Hunter], bottom[(int)BodyId.Hunter] + 1))
+                    report.HunterContact(i);
+
+            for (int i = 0; i < guides.Length; i++)
+            {
+                Guide g = guides[i] = motion[(DoorId)i];
+                float low = g.Minimum;
+                for (int j = 0; j < at.Length; j++)
+                {
+                    BodyDrive b = motion[(BodyId)j];
+                    if (!b.Start.Active || !InDoor(g, at[j], at[j], b.Radius)) continue;
+                    float top = bottom[j] + b.Height - g.Opening.Base;
+                    if (top <= g.Lift + 0.002f) low = MathF.Max(low, top);
+                }
+                lift[i] = Rules.Clamp(g.Lift + g.Velocity * Rules.Seconds, low, g.Maximum);
+                report.Resolve((DoorId)i, lift[i], lift[i] == low || lift[i] == g.Maximum ? 0 : g.Velocity);
+            }
+        }
+
+        public void Dispose() => solids.Clear();
+    }
+}
