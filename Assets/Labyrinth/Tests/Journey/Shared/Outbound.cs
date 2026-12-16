@@ -113,6 +113,11 @@ namespace Labyrinth.Tests.Journey
                 Route(stone - axis * 1.55f);
                 Face(stone, -0.28f);
                 Go(Works.Pan - axis * (Mechanics.SailorRadius + Mechanics.BallastHalf), face: axis);
+                // The runner and the pan meet at a seam. A pushed stone may
+                // cross the target while airborne. Stop pushing and observe
+                // actual load transfer before testing the moving shutter.
+                for (int i = 0; i < Rules.Hz && !game[BodyId.Ballast].On(Support.Pan); i++)
+                    Step(default);
                 var sled = game[BodyId.Ballast];
                 var sailor = game.Seat(0).Body;
                 Check(game[DoorId.Lock].Load == Mechanics.SailorKg + Mechanics.BallastKg &&
