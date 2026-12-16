@@ -57,11 +57,13 @@ def observations(root, options):
                         laterInputs=distribution(r["pending"] for r in chunk))
         report["warmupWindow"] = window(rows[:options["warmup"]])
         if len(rows) > n + 90:
-            # Compare the same wall-clock intervals on the same connections.
-            # For all seats skip the first half-second after the measured block.
-            after = [r for r in rows[n:] if r["sent"] >= n * 1000 / 30 + 500]
+            # Compare each connection to its own last measured input. When
+            # saturated these times can be several seconds apart across seats.
+            last = samples[-1]["sent"]
+            after = [r for r in rows[n:] if r["sent"] >= last + 500]
             report["queueProbe"] = dict(before=window(samples[-60:]), after=window(after[:60]),
-                                        pauseMs=500 if report["seat"] == 0 else 0)
+                                        pauseTargetMs=500 if report["seat"] == 0 else 0,
+                                        sendGapMs=round(rows[n]["sent"] - last, 3))
         if samples_cpu:
             gaps = []
             for first, last in pairwise(samples):

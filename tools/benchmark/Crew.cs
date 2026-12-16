@@ -71,8 +71,8 @@ static class Crew
         await Await(() => File.Exists(Signal("begin")), token);
         double start = long.Parse(File.ReadAllText(Signal("begin"))) / 1e6;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        // After measuring all four, omit exactly half a second of new input
-        // for one seat. Its socket stays open and all replies are consumed.
+        // After measuring all four, withhold a half-second of new inputs on one
+        // seat. Its socket stays open and all replies are consumed.
         int pause = seat == 0 ? Rules.Hz / 2 : 0;
         int last = count + 4 * Rules.Hz - pause;
         var sent = new double[last + 1];
@@ -82,7 +82,11 @@ static class Crew
         {
             int index = ++scheduled;
             if (seat == 3 && index > last) await Task.Delay(Timeout.Infinite, cancel);
-            double due = start + (index - 1 + (index > count ? pause : 0)) * 1000.0 / Rules.Hz;
+            double due = start + (index - 1) * 1000.0 / Rules.Hz;
+            // A saturated sender can be seconds behind its nominal schedule.
+            // Start the pause at the actual last send and resume at 30 Hz.
+            if (pause != 0 && index > count)
+                due = sent[count] + (index - count + pause) * 1000.0 / Rules.Hz;
             while (Millis < due) await Task.Delay(Math.Max(1, (int)(due - Millis)), cancel);
             // Pace back and forth on distinct lanes near the actual spawn points.
             float side = (seat & 1) == 0 ? -1 : 1;

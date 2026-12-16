@@ -100,6 +100,7 @@ def attempt(root, args, identity, clients, tier):
     warmup = 90
     config = dict(seed=args.seed, tier=tier, quota=quota, memory=mib << 20, disk=gb * 10**9,
                   dotnet=clients[0], crew=clients[1], content=identity["content"], package=args.package_sha256,
+                  processors=args.processors, workers=args.job_workers,
                   warmup=warmup, frames=warmup + 30 * args.seconds)
     unit = f"labyrinth-bench-{secrets.token_hex(8)}.service"
     command = ["systemd-run", "--user", "--unit=" + unit, "--wait", "--pipe", "--collect", "--quiet",
@@ -142,6 +143,7 @@ def measure(args):
                    unityBuildId=report["unityBuildId"], editor=report["editor"], system=platform.system(),
                    kernel=platform.release(), machine=platform.machine(), warmupSeconds=3,
                    measuredSeconds=args.seconds, clientCount=4, requestedHz=30,
+                   backend=report["backend"], processors=args.processors, jobWorkers=args.job_workers,
                    benchmarkSha256={file.name: file_digest(file) for file in HERE.iterdir()
                                     if file.suffix in (".py", ".cs", ".csproj")})
     (args.output / "run.json").write_text(json.dumps(context, indent=2, sort_keys=True) + "\n")
@@ -167,7 +169,12 @@ def main():
     source.add_argument("--seed", default=str(secrets.randbits(64)))
     source.add_argument("--bundled", action="store_true", help="Leave seed blank and let the authority draw a shipped island")
     parser.add_argument("--seconds", type=int, default=20)
-    parser.add_argument("--control", action="store_true", help="Only use the two-CPU control without a quota")
+    placement = parser.add_mutually_exclusive_group()
+    placement.add_argument("--control", action="store_true", help="Only use the two-CPU control without a quota")
+    placement.add_argument("--processors", type=int, choices=(1, 2),
+                           help="Restrict just the server child to this many allowed CPUs, retaining its quota")
+    parser.add_argument("--job-workers", type=int, choices=(1, 2),
+                        help="Set the Unity job worker count on the measured server")
     parser.add_argument("--first", choices=TIERS, default="lite")
     parser.add_argument("--last", choices=TIERS, default="standard-2")
     args = parser.parse_args()

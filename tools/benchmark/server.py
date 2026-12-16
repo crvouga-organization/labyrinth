@@ -164,16 +164,20 @@ def run(options):
     (room / "data").mkdir()
     endpoint = room / "output/endpoint"
     args = server_args(room, options["seed"], desktop=True)
+    if options["workers"] is not None:
+        args = ["-job-worker-count", str(options["workers"]), *args]
     env = environment(room, offscreen=True, silent=True)
     require(package_digest(product) == options["package"], "Server staging digest mismatch")
     cgroup, controls = limit(options["quota"], options["memory"])
     result = dict(tier=options["tier"], seed=options["seed"], controls=controls,
                   packageSha256=options["package"], packageDiskBytes=disk(product),
                   roomPeakBytes=0, status="starting")
-    affinity = sorted(os.sched_getaffinity(0))[:2] if options["quota"] == "max" else []
+    count = 2 if options["quota"] == "max" else options["processors"]
+    affinity = sorted(os.sched_getaffinity(0))[:count] if count else []
     if affinity:
-        require(len(affinity) == 2, "Two logical processors are required for the control")
-        result["controlLogicalCPUs"] = affinity
+        require(len(affinity) == count, "Insufficient allowed logical processors for the server")
+        result["controlLogicalCPUs" if options["tier"] == "control" else "serverLogicalCPUs"] = affinity
+    result["jobWorkers"] = options["workers"]
     def constrain():
         # Single-threaded observer. Move only the fork before exec.
         (cgroup / "cgroup.procs").write_text("0")

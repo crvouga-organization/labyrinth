@@ -31,6 +31,16 @@ duration and build, and a new output path. This run pins just the server to
 two allowed logical CPUs, reads back its affinity, and sets no CPU bandwidth
 quota. It uses 4 GiB of memory and the 8 GB disk budget.
 
+For a matched test under the original tier limits use `--processors 1` or
+`--processors 2` in place of `--control`. This restricts only the server
+child before launch, taking IDs from the allowed Linux CPU mask. The observer
+checks the child's actual mask and records it in `serverLogicalCPUs`. To test
+Unity job scheduling independently, add `--job-workers 1` or `--job-workers 2`.
+Without these flags, a capped tier uses the normal process placement and
+Unity defaults. Keep the same package, seed and measurement duration for
+each comparison. The local CPU mask does not establish scheduler behavior
+inside the hosted container.
+
 | Tier | CPU per 100 ms | Memory | Disk budget |
 | --- | ---: | ---: | ---: |
 | lite | 6.25 ms | 256 MiB | 2 GB |
@@ -51,8 +61,9 @@ and four independent client processes stay outside those limits.
 The server runs through the developer launch arguments with `--serve`,
 `127.0.0.1:0`, private roots, no display and no audio. Startup measures process
 launch through the atomic ready file, after world creation and checkpoint
-publication. The startup screen uses the Worker’s existing budgets of 120
-seconds for a generated room and 12 seconds for the blank seed. The local
+publication. The startup targets remain 120 seconds for a generated room
+and 12 seconds for a bundled island. The Worker keeps a bundled connection
+open for up to 30 seconds so crews can still reach a slow room. The local
 observer keeps waiting up to 120 seconds in either case so a slow bundled
 start still yields a gameplay measurement. A late startup fails the
 screen even if every later interaction succeeds. Package verification warms
@@ -66,9 +77,12 @@ at staggered intervals. Each sender matches the call to the acknowledged tick,
 position, height and level. Every other guest must see its contact sequence.
 
 The next four seconds are a separate queue probe. Seat zero withholds new
-commands for 500 ms while continuing to receive replies. The other clients
-keep sending at 30 Hz. Compare the last 60 measured acknowledgements and
-the first 60 after seat zero resumes. `laterInputs` counts additional commands
+commands for 15 intervals while continuing to receive replies. The other
+clients keep sending at 30 Hz. Each connection compares its last 60 measured
+acknowledgements with 60 for inputs sent at least 500 ms after its last
+measured input. `pauseTargetMs` gives the requested pause. `sendGapMs` is
+the actual spacing between the last measured and first subsequent sends,
+including the ordinary frame interval. `laterInputs` counts additional commands
 issued before an acknowledgement arrives. It does not locate the queued
 commands in a particular component.
 
