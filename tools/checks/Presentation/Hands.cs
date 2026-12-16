@@ -20,9 +20,23 @@ namespace Labyrinth.Checks
                     !ArmPanels.Visible(false, Condition.Awake) &&
                     !ArmPanels.Visible(true, Condition.Down) &&
                     !ArmPanels.Visible(true, Condition.Asleep), "wrong first-person skin on crew change");
+            view.Cargo = new PropPose(default, 0, 0);
+            view.Offers = new[] { new PlayOffer(OfferKind.Lift) };
+            Require(!ViewFrame.LiftOffered(view, 0) && !ViewFrame.LiftOffered(view, eye),
+                    "local offer leaked to a survivor");
             party[3].Online = false;
             Require(!ArmPanels.Visible(true, party[ViewFrame.Watching(view)].Life),
                     "showed a grip with no surviving crew");
+            party[0].Life = Condition.Awake;
+            Require(ViewFrame.LiftOffered(view, 0), "missed confirmed lift");
+            view.Offers = new[] { new PlayOffer(OfferKind.Opening) };
+            Require(!ViewFrame.LiftOffered(view, 0), "reached during unsealing");
+            view.Offers = new[] { new PlayOffer(OfferKind.Reclaim) };
+            Require(!ViewFrame.LiftOffered(view, 0), "reclaimed unowned cargo");
+            view.Grip = Grip.Resident;
+            Require(ViewFrame.LiftOffered(view, 0), "missed admitted reclaim");
+            view.Cargo = default;
+            Require(!ViewFrame.LiftOffered(view, 0), "reached for hidden cargo");
 
             int triangles = 0;
             float error = 0;
@@ -30,6 +44,8 @@ namespace Labyrinth.Checks
             for (int seat = 0; seat < Rules.Crew; ++seat)
             {
                 var shape = BodyShape.For((ulong)seat);
+                CheckLowGrip(shape, false);
+                CheckLowGrip(shape, true);
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 var subset = new ArmPanels(cut);
@@ -119,6 +135,61 @@ namespace Labyrinth.Checks
             Require(error < 0.001f, "settled wrist missed the rail");
             Console.WriteLine($"Four {(loaded == null ? "fitted" : "baked")} crew rigs, up to {triangles} " +
                               $"first-person triangles, ground and deck grip error {error * 1000:F3} mm");
+        }
+
+        static void CheckLowGrip(BodyShape shape, bool wet)
+        {
+            var reach = new CrewReach(shape.Identity);
+            Require(shape.Height == reach.Height && shape.Shoulders == 2 * reach.HalfShoulders &&
+                    MathF.Abs(shape.Arm + shape.Forearm - 0.001f - reach.ArmReach) < 0.000001f,
+                    "authority and crew proportions differ");
+            var at = new Point(5, 9);
+            var floor = new FootSupport(at, 3);
+            float yaw = (float)shape.Identity * 1.57f;
+            var forward = Point.Forward(yaw);
+            var input = new BodyInput(at, floor.Y, yaw, default, floor, floor)
+            {
+                Rain = wet ? 1 : 0, Wind = wet ? new Point(-10, 7) : default
+            };
+            var motion = new BodyMotion(shape);
+            var resting = motion.Step(input, Rules.Seconds);
+            var axis = at + forward * 0.85f;
+            var low = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw);
+            var foot = reach.LowShoulder(at, floor.Y, forward, -1, out float y);
+            Require(Vector3.Distance(BodyMotion.XYZ(foot, y), low.Left) <= reach.ArmReach,
+                    "fixture outside a bent reach");
+            var remote = motion.Copy();
+            input.Handles = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw, active: false);
+            var ready = motion.Step(input, Rules.Seconds);
+            Require(ready.Effort == 0 && !input.Handles.Active &&
+                    Vector3.Distance(ready.LeftArm.Hand, low.Left) < Vector3.Distance(resting.LeftArm.Hand, low.Left) &&
+                    Vector3.Distance(ready.LeftArm.Hand, low.Left) > 0.02f, "offer took the weight or failed to prepare");
+            input.LoadKg = Harbor.CargoKg;
+            for (int i = 0; i <= 20; ++i)
+            {
+                // Both shoulders must support each lift, including the first
+                // stationary contact and the change to an off-centre hold.
+                float moved = MathF.Max(0, (i - 10) * 0.1f);
+                Point carried = axis + (forward * 0.04f + forward.Right * 0.19f) * moved;
+                input.Handles = Handholds.Tideglass(carried, floor.Y + 0.013f +
+                                                    (Harbor.GripHeight - 0.013f) * (i * 0.05f), yaw);
+                var local = motion.Step(input, Rules.Seconds);
+                var watched = remote.Step(input, Rules.Seconds);
+                Require(MathF.Max(local.LeftArm.GripError, local.RightArm.GripError) < 0.0001f &&
+                        MathF.Max(watched.LeftArm.GripError, watched.RightArm.GripError) < 0.0001f &&
+                        Vector3.Distance(local.LeftFoot.Sole, resting.LeftFoot.Sole) < 0.0001f &&
+                        Vector3.Distance(local.RightFoot.Sole, resting.RightFoot.Sole) < 0.0001f,
+                        "missed a confirmed lift or moved planted feet");
+            }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            float witness = 0;
+            for (int i = 0; i < 80; ++i)
+            {
+                var pose = motion.Step(input, Rules.Seconds);
+                witness += new Forearm(pose, false).PalmUp.X + new Forearm(pose, true).PalmUp.Z;
+            }
+            Require(GC.GetAllocatedBytesForCurrentThread() == before && float.IsFinite(witness),
+                    "warm wrist updates allocated or produced an invalid transform");
         }
 
         static void CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)

@@ -27,7 +27,7 @@ namespace Labyrinth.Motion
             // Local +Z points toward the thumb. The tube runs along that
             // axis, with the palm facing inward and four fingers over it.
             int side = right ? 1 : -1;
-            var outward = BodyMotion.XYZ(Handholds.Radial(pose.RailForward, side));
+            var outward = BodyMotion.XYZ(Harbor.RailOffset(pose.RailForward, side).Unit);
             bool rail = outward.LengthSquared() > 0.5f;
             var span = rail ? Vector3.Cross(Vector3.UnitY, outward) * side :
                 (right ? pose.LeftArm.Hand : pose.RightArm.Hand) - arm.Hand;

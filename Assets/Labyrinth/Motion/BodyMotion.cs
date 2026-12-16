@@ -177,7 +177,7 @@ namespace Labyrinth.Motion
             float targetYaw = input.Gaze.Squared > 0.0001f ? input.Gaze.Yaw : input.Yaw;
             float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
-            float holding = input.Handles.Active ? 1 : 0;
+            float holding = input.Handles.Active ? 1 : input.Handles.OnRail ? 0.82f : 0;
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
             if (!ready)
@@ -204,7 +204,10 @@ namespace Labyrinth.Motion
             eyePitch += (pitch - eyePitch) * Follow(26, dt);
             exertion += (load - exertion) * Follow(7, dt);
             grip += (holding - grip) * Follow(18, dt);
-            if (input.Handles.Active) railForward = input.Handles.RailForward;
+            // Ownership is confirmed before the first lift. A remote crew
+            // member can take a grip even when their offers are private.
+            if (shape.Crew.Height > 0 && input.Handles.Active && input.Handles.OnRail) grip = 1;
+            if (input.Handles.Active || input.Handles.OnRail) railForward = input.Handles.RailForward;
 
             if (input.Life != Condition.Awake)
             {
@@ -246,6 +249,8 @@ namespace Labyrinth.Motion
                                   0.024f * Clamp(input.Fatigue, 0, 1));
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
             SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
+            if (shape.Crew.Height > 0 && input.Handles.Active && input.Handles.OnRail)
+                SeatGrip(input, ref torsoYaw, ref pelvis, ref chest, ref bend);
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
             var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
             var pose = new BodyPose
@@ -273,12 +278,12 @@ namespace Labyrinth.Motion
         void SupportReach(in Handholds handles, float yaw, float dt, ref Vector3 pelvis,
                           ref Vector3 chest, ref Point bend)
         {
-            if (!handles.Active && reachLean.Squared == 0 && reachDrop == 0) return;
+            if (!handles.Active && !handles.OnRail && reachLean.Squared == 0 && reachDrop == 0) return;
             var spine = chest - pelvis;
             float h = shape.Height;
             Point shift = default;
             float drop = 0;
-            if (handles.Active)
+            if (handles.Active || handles.OnRail)
             {
                 Point forward = Point.Forward(yaw);
                 var center = chest + XYZ(forward) * (0.047f * h * grip);
@@ -315,6 +320,58 @@ namespace Labyrinth.Motion
             pelvis.Y -= reachDrop;
             chest = pelvis + XYZ(plane, MathF.Sqrt(spine.LengthSquared() - plane.Squared));
             bend = plane * (1 / h);
+        }
+
+        // If breathing, wind or the initial weight transfer left one hand
+        // short, move both shoulders towards one admitted posture. Intersect
+        // the two reach spheres along that motion, keeping the spine length.
+        void SeatGrip(in BodyInput input, ref float yaw, ref Vector3 pelvis, ref Vector3 chest, ref Point bend)
+        {
+            var crew = shape.Crew;
+            var hands = input.Handles;
+            var forward = Point.Forward(yaw);
+            float advance = 0.047f * shape.Height;
+            var center = chest + XYZ(forward) * advance;
+            var half = XYZ(forward.Right) * crew.HalfShoulders;
+            float reach2 = crew.ArmReach * crew.ArmReach;
+            bool Fits(Vector3 leftShoulder, Vector3 rightShoulder) =>
+                Vector3.DistanceSquared(leftShoulder, hands.Left) <= reach2 &&
+                Vector3.DistanceSquared(rightShoulder, hands.Right) <= reach2;
+            if (Fits(center - half, center + half)) return;
+
+            forward = hands.RailForward;
+            var a = crew.StandingShoulder(input.Position, input.Bottom, forward, -1, out float y);
+            var b = crew.StandingShoulder(input.Position, input.Bottom, forward, 1, out _);
+            if (!Fits(XYZ(a, y), XYZ(b, y)))
+            {
+                a = crew.LowShoulder(input.Position, input.Bottom, forward, -1, out y);
+                b = crew.LowShoulder(input.Position, input.Bottom, forward, 1, out _);
+                if (!Fits(XYZ(a, y), XYZ(b, y))) return;
+            }
+
+            yaw = forward.Yaw;
+            center = chest + XYZ(forward) * advance;
+            half = XYZ(forward.Right) * crew.HalfShoulders;
+            var shift = XYZ((a + b) * 0.5f, y) - center;
+            float length2 = shift.LengthSquared();
+            float Needed(Vector3 arm)
+            {
+                float extra = arm.LengthSquared() - reach2;
+                if (extra <= 0) return 0;
+                if (length2 < 1e-10f) return 1;
+                float dot = Vector3.Dot(arm, shift);
+                return Clamp((dot - MathF.Sqrt(MathF.Max(0, dot * dot - length2 * extra))) / length2, 0, 1);
+            }
+            float amount = MathF.Max(Needed(hands.Left - (center - half)), Needed(hands.Right - (center + half)));
+            float spine2 = (chest - pelvis).LengthSquared();
+            chest += shift * amount;
+            var plane = new Point(chest.X - pelvis.X, chest.Z - pelvis.Z);
+            float rise = MathF.Sqrt(MathF.Max(0, spine2 - plane.Squared));
+            float minHip = input.Bottom + 0.32f * shape.Height;
+            rise = MathF.Min(chest.Y - minHip, MathF.Max(rise, MathF.Sqrt(spine2) * 0.62f));
+            plane = plane.Unit * MathF.Sqrt(MathF.Max(0, spine2 - rise * rise));
+            pelvis = chest - XYZ(plane, rise);
+            bend = plane * (1 / shape.Height);
         }
 
         float Blink(float rain)
@@ -389,7 +446,7 @@ namespace Labyrinth.Motion
             // The last reach follows the releasing shoulder. The hands relax
             // back to swing without dragging a dropped or transferred object.
             var target = side < 0 ? handles.Left : handles.Right;
-            if (handles.Active) reach = target - shoulder;
+            if (handles.Active || handles.OnRail) reach = target - shoulder;
             hand = Vector3.Lerp(hand, shoulder + reach, grip);
             var pole = -forward * 0.57f + across * (0.34f + 0.25f * ease) - up;
             pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,

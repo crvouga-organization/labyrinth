@@ -68,6 +68,8 @@ namespace Labyrinth.Player
                 var person = crew[i] ??= new Person(crewOutfits[i], surface);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
+                if (ViewFrame.LiftOffered(current, i) && frame.Cargo.Visible)
+                    input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, active: false);
                 person.Show(input, i == frame.EyeSeat, current.Grip == Grip.Player && current.Holder == i, frame, dt);
             }
 

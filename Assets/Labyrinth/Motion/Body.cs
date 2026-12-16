@@ -9,6 +9,7 @@ namespace Labyrinth.Motion
     {
         public readonly ulong Identity;
         public readonly float Height, Shoulders, Hips, Thigh, Shin, Arm, Forearm;
+        internal readonly CrewReach Crew;
         public float Ankle => Height * 0.048f;
 
         public BodyShape(ulong identity, float height, float breadth = 1f)
@@ -16,6 +17,7 @@ namespace Labyrinth.Motion
             if (!(height >= 1.25f && height <= 2.25f && breadth >= 0.75f && breadth <= 1.35f))
                 throw new ArgumentOutOfRangeException(nameof(height));
             Identity = identity;
+            Crew = default;
             Height = height;
             Shoulders = height * breadth * 0.224f;
             Hips = height * breadth * 0.115f;
@@ -25,8 +27,14 @@ namespace Labyrinth.Motion
             Forearm = height * 0.396f - Arm; // Includes the palm to the centre of a grip.
         }
 
-        public static BodyShape For(ulong identity) => new BodyShape(identity,
-            1.55f + 0.35f * Rules.Unit(identity, 0x43), 0.89f + 0.26f * Rules.Unit(identity, 0x44));
+        BodyShape(ulong identity, CrewReach crew) : this(identity, crew.Height, crew.Breadth)
+        {
+            Crew = crew;
+            Shoulders = 2 * crew.HalfShoulders;
+            Forearm = crew.ArmReach + 0.001f - Arm;
+        }
+
+        public static BodyShape For(ulong identity) => new BodyShape(identity, new CrewReach(identity));
 
         public static BodyShape Resident(ulong face, float height) =>
             new BodyShape(face, height, 0.89f + 0.22f * Rules.Unit(face, 0x44));
@@ -81,27 +89,25 @@ namespace Labyrinth.Motion
         public readonly Vector3 Left, Right;
         public readonly bool Active;
         internal readonly Point RailForward;
+        internal bool OnRail => RailForward.Squared > 0.5f;
         public Handholds(Vector3 left, Vector3 right) : this(left, right, default) { }
 
-        Handholds(Vector3 left, Vector3 right, Point railForward)
+        Handholds(Vector3 left, Vector3 right, Point railForward, bool active = true)
         {
             if (!Rules.Finite(left.LengthSquared()) || !Rules.Finite(right.LengthSquared()))
                 throw new ArgumentException("Invalid handholds");
-            Left = left; Right = right; Active = true; RailForward = railForward;
+            Left = left; Right = right; Active = active; RailForward = railForward;
         }
 
-        // Unit radii on the near arc. The palms turn with these radii, even
-        // while a carrier turns independently of the bronze cage.
-        internal static Point Radial(Point ahead, int side) => ahead.Right * (side * 0.6f) - ahead * 0.8f;
-
         // The continuous bronze rail permits a grip from any side. Facing is the
-        // carrier's yaw, not an instruction to rotate or translate the relic.
-        public static Handholds Tideglass(Point at, float bottom, float facing)
+        // carrier's yaw. A confirmed offer lets the hands approach without
+        // taking the weight or claiming the grip.
+        public static Handholds Tideglass(Point at, float bottom, float facing, bool active = true)
         {
             Point ahead = Point.Forward(facing);
             float y = bottom + Harbor.CargoHalfHeight;
-            return new Handholds(BodyMotion.XYZ(at + Radial(ahead, -1) * Harbor.RailRadius, y),
-                                 BodyMotion.XYZ(at + Radial(ahead, 1) * Harbor.RailRadius, y), ahead);
+            return new Handholds(BodyMotion.XYZ(at + Harbor.RailOffset(ahead, -1), y),
+                                 BodyMotion.XYZ(at + Harbor.RailOffset(ahead, 1), y), ahead, active);
         }
     }
 

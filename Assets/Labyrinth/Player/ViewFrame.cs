@@ -113,5 +113,16 @@ namespace Labyrinth.Player
                     if (view.Crew[i].Active) return i;
             return view.Seat;
         }
+
+        // Only the admitted seat's primary interaction can prepare a reach.
+        // Watching another survivor never lends them the local seat's offers.
+        public static bool LiftOffered(PlaySnapshot view, int seat)
+        {
+            if (seat != view.Seat || (uint)seat >= view.Crew.Count || !view.Crew[seat].Active ||
+                view.Won || view.Wipe || !view.Cargo.Visible || view.Offers.Count == 0) return false;
+            var offer = view.Offers[0].Kind;
+            return view.Grip == Grip.Free && offer == OfferKind.Lift ||
+                   view.Grip == Grip.Resident && offer == OfferKind.Reclaim;
+        }
     }
 }
