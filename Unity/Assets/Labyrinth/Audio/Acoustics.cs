@@ -151,29 +151,34 @@ namespace Labyrinth.Audio
         ulong previous;
         double angle;
 
-        // Feed the unwrapped rotation used for the visible wheel. At phase zero
-        // one blade is at the bottom. Immersion is measured up from that point.
+        // For a horizontal waterline the entry angle follows from the dip.
         public bool Observe(ulong tick, Point center, float axle, Point axis, float radius,
-                            float immersion, int paddles, double radians, out SoundContact sound)
+                            float immersion, int paddles, double radians, out SoundContact sound) =>
+            Observe(tick, center, axle, axis, radius, immersion, paddles, radians,
+                    MathF.Acos(Clamp(1 - immersion / radius, -1, 1)), out sound);
+
+        // Use the same signed, unwrapped angle as the wheel. At zero one
+        // blade points down. A sloping millrace supplies its own entry angle.
+        public bool Observe(ulong tick, Point center, float axle, Point axis, float radius,
+                            float immersion, int paddles, double radians, float entry, out SoundContact sound)
         {
             sound = default;
             if (!(radius > 0 && paddles > 0 && MathF.Abs(axis.Length - 1) < 0.001f) ||
-                double.IsNaN(radians) || double.IsInfinity(radians))
+                !Finite(entry) || !Finite(immersion) || double.IsNaN(radians) || double.IsInfinity(radians))
                 throw new ArgumentException("Invalid paddle geometry");
             if (ready && tick == previous) return false;
             double before = angle, delta = radians - before;
             bool linked = ready && tick > previous && tick - previous <= Hz / 4;
             float speed = linked ? (float)Math.Abs(delta) * radius * Hz / (tick - previous) : 0;
             angle = radians; previous = tick; ready = true;
-            if (!linked || speed < 0.01f || immersion <= 0 || immersion >= 2 * radius) return false;
-            double entry = Math.Acos(1 - immersion / radius);
-            double pitch = 2 * Math.PI / paddles;
+            if (!linked || speed < 0.01f || entry <= 0 || entry >= MathF.PI) return false;
+            double pitch = 2 * MathF.PI / paddles;
             int sign = Math.Sign(delta);
             if (Math.Floor((sign * before + entry) / pitch) ==
                 Math.Floor((sign * radians + entry) / pitch)) return false;
             Point at = center - axis.Right * ((float)Math.Sin(entry) * sign * radius);
-            sound = new SoundContact(Cue.Wheel, at, axle - radius + immersion,
-                Clamp(speed * MathF.Sqrt(immersion / radius), 0.1f, 1.5f), tick, Footing.Water, 1);
+            sound = new SoundContact(Cue.Wheel, at, axle - radius * MathF.Cos(entry),
+                Clamp(speed * MathF.Sqrt(MathF.Max(0, immersion) / radius), 0.1f, 1.5f), tick, Footing.Water, 1);
             return true;
         }
     }
