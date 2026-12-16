@@ -49,7 +49,7 @@ namespace Labyrinth.Checks
             ulong? selected = null;
             string shard = null;
             int? crew = null;
-            bool sweep = false, actions = false, replay = false, overnight = false;
+            bool sweep = false, actions = false, replay = false, overnight = false, room = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
@@ -64,12 +64,14 @@ namespace Labyrinth.Checks
                 else if (args[i] == "--shard" && shard == null && i + 1 < args.Length) shard = args[++i];
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
+                else if (args[i] == "--room" && !room) room = true;
                 else if (args[i] == "--overnight") overnight = true;
-                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--overnight] or journey --sweep [--shard PART/COUNT]");
+                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--room] [--overnight] or journey --sweep [--shard PART/COUNT]");
             }
             Require(shard == null || sweep, "Shards require --sweep");
-            Require(!sweep || !selected.HasValue && !crew.HasValue && !actions && !replay && !overnight,
+            Require(!sweep || !selected.HasValue && !crew.HasValue && !actions && !replay && !overnight && !room,
                 "Choose a recorded journey or the sweep");
+            Require(!room || crew == 4 && actions && replay, "Use --room with --crew 4 --actions --replay");
             Require(crew != 4 || actions, "Use --crew 4 with --actions to record a four-seat review");
             ulong[] seeds = sweep ? JourneySeeds(shard) : new[] { selected ?? 7UL };
             if (shard != null)
@@ -83,7 +85,7 @@ namespace Labyrinth.Checks
                     var chart = Surveyor.Create(seed, null, CancellationToken.None);
                     if (crew == 4)
                     {
-                        FourSeatJourney.Run(chart, overnight, replay);
+                        FourSeatJourney.Run(chart, overnight, replay, room);
                         continue;
                     }
                     var recording = sweep ? null : new JourneyRecording(".local/review", chart, false,

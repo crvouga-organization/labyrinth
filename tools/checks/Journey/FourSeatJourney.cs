@@ -137,7 +137,7 @@ namespace Labyrinth.Checks.Journey
                 $"Restored checkpoint SHA-256 {Convert.ToHexStringLower(SHA256.HashData(expected))}");
         }
 
-        internal static void Run(Chart chart, bool overnight, bool replay)
+        internal static void Run(Chart chart, bool overnight, bool replay, bool room)
         {
             byte[] bytes = chart.Encode();
             ulong seed = chart.First.Seed;
@@ -189,6 +189,7 @@ namespace Labyrinth.Checks.Journey
                 {
                     Replay(bytes, seed, review + pending, firstSteps, 1, first);
                     Replay(bytes, seed, pair + pending, crew.steps, 2, final);
+                    if (room) BridgeSuite.FourSeatRoom(bytes, seed, pair + pending, firstSteps, crew.steps, first, final);
                 }
                 File.Move(pair + pending, pair, true);
                 File.Move(review + pending, review, true);

@@ -16,20 +16,22 @@ namespace Labyrinth.Checks
         // room codec's actual packet including its header for every frame pair.
         sealed class FrameMeter
         {
-            readonly RoomDelta delta = new RoomDelta();
+            readonly RoomDelta delta;
             readonly int command = RoomWire.Input(default).Length;
             readonly Queue<int> recent = new Queue<int>();
-            RoomFrame previous, older;
+            RoomFrame previous, older, decoded;
             int count, peak, largest, currentWindow, worstWindow;
             bool afterTransfer;
             uint peakRun;
             ulong peakTick;
             internal int Recoveries { get; private set; }
             const int Window = Rules.Hz;
-            long full, changed, sent;
+            long full, changed, sent, combined;
             internal int LastLength { get; private set; }
             internal bool NewPeak { get; private set; }
             internal bool WithinBudget => worstWindow <= 16 * 1024;
+
+            internal FrameMeter(RoomDelta encoder = null) => delta = encoder ?? new RoomDelta();
 
             void CheckRecovery(RoomFrame basis, RoomFrame result)
             {
@@ -43,15 +45,17 @@ namespace Labyrinth.Checks
                 Recoveries++;
             }
 
-            internal void Record(RoomFrame frame)
+            internal RoomFrame Record(RoomFrame frame, bool checkRecovery = false, int? commandBytes = null)
             {
                 byte[] raw = frame.Bytes;
                 if (count++ > 0)
                 {
                     byte[] packet = delta.Encode(previous, frame);
                     LastLength = packet.Length;
-                    recent.Enqueue(packet.Length + command);
-                    currentWindow += packet.Length + command;
+                    int exchange = packet.Length + (commandBytes ?? command);
+                    recent.Enqueue(exchange);
+                    currentWindow += exchange;
+                    combined += exchange;
                     if (recent.Count > Window) currentWindow -= recent.Dequeue();
                     NewPeak = currentWindow > worstWindow;
                     if (NewPeak)
@@ -66,14 +70,15 @@ namespace Labyrinth.Checks
                         Require(RoomDelta.TryRead(packet, default, out _, true), "transfer depends on prior run");
                         afterTransfer = true;
                     }
-                    else if (afterTransfer)
+                    else if (afterTransfer || checkRecovery)
                     {
                         CheckRecovery(previous, frame);
                         afterTransfer = false;
                     }
-                    Require(RoomDelta.TryRead(packet, previous, out var recovered) &&
+                    Require(RoomDelta.TryRead(packet, decoded, out var recovered) &&
                         recovered.Tick == frame.Tick && recovered.Run == frame.Run && recovered.Ack == frame.Ack &&
                         recovered.Bytes.AsSpan().SequenceEqual(raw), "delta changed an authoritative view");
+                    decoded = recovered;
                     full += raw.Length;
                     sent += packet.Length;
                     peak = Math.Max(peak, raw.Length);
@@ -81,8 +86,10 @@ namespace Labyrinth.Checks
                     for (int j = 0; j < raw.Length; j++)
                         if (j >= previous.Bytes.Length || previous.Bytes[j] != raw[j]) changed++;
                 }
+                else decoded = frame;
                 older = previous;
                 previous = frame;
+                return decoded;
             }
 
             internal void Report(string title)
@@ -90,9 +97,9 @@ namespace Labyrinth.Checks
                 int n = count - 1;
                 Console.WriteLine($"{title}, {n} frames. Full mean/max {full / n}/{peak} B, " +
                     $"changed offsets {changed / n} B mean, room delta mean/max {sent / n}/{largest} B, " +
-                    $"{(sent + n * command) * Rules.Hz / (1024d * n):F2} KiB/s combined, " +
-                    $"peak {Math.Min(Window, n) / Rules.Hz} s {worstWindow * Rules.Hz / (1024d * Math.Min(Window, n)):F2} " +
-                    $"KiB/s per client ending at {peakRun}/{peakTick}, {Rules.Hz} Hz before WebSocket framing.");
+                    $"{combined * Rules.Hz / (double)n:F2} B/s combined per client, " +
+                    $"peak {worstWindow} B over {Math.Min(Window, n)} ticks ending at {peakRun}/{peakTick}, " +
+                    $"{Rules.Hz} Hz before WebSocket framing.");
             }
         }
 
