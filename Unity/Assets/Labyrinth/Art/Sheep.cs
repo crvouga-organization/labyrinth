@@ -19,35 +19,30 @@ namespace Labyrinth.Art
             int wool = Rules.Unit(identity, 1) < .42f ? 0xffedc3 : 0xfbe3ad;
             int patch = Rules.Unit(identity, 2) < .41f ? 0x8c4838 : 0xb66036;
             int collar = Rules.Unit(identity, 3) < .66f ? 0x19817a : 0x33567a;
-            Section Fleece(float z, float y, float w, float h, int c, int underside) =>
-                new Section(Body, new V(0, y, z), X * w, Y * h, c, underside);
-            form.Loft(14, Fibre, -Z * .471f, Z * .438f + Y * .051f,
-                Fleece(-.423f, .031f, .132f, .171f, patch, 0x914125),
-                Fleece(-.313f, .018f, .218f, .245f, patch, 0xaf6641),
-                Fleece(-.222f, .005f, .239f, .262f, wool, 0xe7b97b),
-                Fleece(-.094f, -.006f, .247f, .267f, wool, 0xeec589),
-                Fleece(.098f, .008f, .235f, .264f, wool, 0xf3d39a),
-                Fleece(.239f, .026f, .23f, .257f, wool, 0xe8c38c),
-                Fleece(.35f, .042f, .185f, .223f, wool, 0xdba86f),
-                Fleece(.413f, .037f, .098f, .136f, wool, 0xf4cf8c));
-
-            // Broken rows of locks follow the barrel and continue onto the haunches.
-            foreach (int s in Sides)
+            // A single surface carries both the fleece and the chestnut markings.
+            // The nap breaks into staggered crests and shorter locks under the belly.
+            float phase = Tau * Rules.Unit(identity, 14);
+            (V point, int color) Fleece(float along, float angle)
             {
-                for (int i = 0; i < 6; i++)
-                {
-                    ulong k = (ulong)(41 + i + 6 * s);
-                    float z = -.286f + i * .112f, y = .036f + .065f * Rules.Unit(identity, k);
-                    float width = .22f - .42f * z * z;
-                    bool spot = i < 2 || i == 2 && Rules.Unit(identity, k + 16) < .31f;
-                    form.Oval(Body, new V(s * width, y, z), new V(.06f, .105f, .094f),
-                              spot ? patch : wool, Fibre);
-                    float low = -.113f + .035f * Rules.Unit(identity, k + 27);
-                    form.Oval(Body, new V(s * (width - .021f), low, z + .02f), new V(.054f, .09f, .072f),
-                              i == 0 ? patch : 0xf6d399, Fibre, 6);
-                }
-                form.Oval(Body, new V(s * .137f, .174f, -.17f), new V(.078f, .073f, .11f), wool, Fibre);
+                float t = 2 * along - 1;
+                float q = t * (1.23f - .23f * t * t);
+                float z = -.015f + .465f * q;
+                float y = Sin(angle), x = Cos(angle);
+                float fullness = Sqrt(Max(0, 1 - q * q * (.52f + .48f * q * q)));
+                float part = Sin(3 * angle + 9 * z + phase);
+                float crown = .5f + .5f * Cos(33 * z + 1.08f * part + .711f * Sin(4 * angle));
+                float curl = .5f + .5f * Cos(8 * angle + Sin(24 * z + phase) + .38f * part);
+                float nap = .036f * (curl * .46f + crown * .69f) - .012f;
+                float w = (.245f + nap) * fullness;
+                float h = (.271f + nap + .009f * y) * fullness;
+                float spine = -.003f + .03f * q * q + .017f * q;
+                V p = new V(x * w, spine + y * h, z);
+                bool chestnut = z < -.305f + .075f * part + .044f * x - .09f * y;
+                float value = .94f + nap * 2.8f + .078f * y;
+                return (p, Workshop.Tint(chestnut ? patch : wool, value));
             }
+            form.Coat(Body, Fibre, 24, 32, new V(0, .01f, -.48f), new V(0, .044f, .45f),
+                      patch, wool, Fleece);
             form.Loft(8, Fibre, V.Zero, new V(0, .174f, -.22f),
                 new Section(Tail, -Z * .034f, X * .064f, Y * .057f, patch),
                 new Section(Tail, -Z * .137f + Y * .069f, X * .081f, Y * .074f, patch),

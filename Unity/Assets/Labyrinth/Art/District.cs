@@ -101,7 +101,7 @@ namespace Labyrinth.Art
         static V Rad(float angle) => new V(Sin(angle), 0, Cos(angle));
         V Ground(Point p) => At(p, island.Sample(p).Y);
         static int Byte(float x) => (int)Rules.Clamp(x + .5f, 0, 255);
-        static int Tint(int rgb, float value) =>
+        internal static int Tint(int rgb, float value) =>
             Byte((rgb >> 16) * value) << 16 | Byte((rgb >> 8 & 255) * value) << 8 | Byte((rgb & 255) * value);
         static int Mix(int a, int b, float t)
         {
