@@ -126,8 +126,8 @@ On Linux x64, use matching validation builds of the server and Web player
 from the same clean revision with the locked Node dependencies available.
 Run `node platform/cloudflare/web-local.mjs` and open
 `http://127.0.0.1:8787/`. Create a room or paste its invitation, then select
-**Play in browser**. Choose a separate port from 8788 through 8791 for another session
-with its own staged files. The launcher uses noninteractive sudo only to create a
+**Play in browser**. For another session with its own staged files, add
+`--port 8788` or choose 8789, 8790 or 8791. The launcher uses noninteractive sudo only to create a
 network namespace, enable loopback and drop all privileges. The Worker,
 local D1, private store and packaged Linux server run as the caller in the
 isolated namespace. An HTTP and WebSocket relay binds only 127.0.0.1 and
