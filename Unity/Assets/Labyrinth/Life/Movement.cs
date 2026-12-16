@@ -1,0 +1,177 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    public sealed partial class Village
+    {
+        const float Shoulder = 0.265f, Hip = 0.33f, Basket = 0.05f;
+
+        static float Face(ref Motion m, Point target, float rate)
+        {
+            Point d = target - m.Position;
+            m.Gaze = target;
+            if (d.Squared < 0.00001f) return 0;
+            float angle = d.Yaw - m.Yaw;
+            float turn = MathF.Atan2(MathF.Sin(angle), MathF.Cos(angle));
+            float yaw = m.Yaw + Rules.Clamp(turn, -rate * Dt, rate * Dt);
+            m.Yaw = MathF.Atan2(MathF.Sin(yaw), MathF.Cos(yaw));
+            return MathF.Abs(turn);
+        }
+
+        static float Wrap(float x) => x - MathF.Floor(x);
+
+        void Support(ref Motion m, Home home, int load)
+        {
+            Surface s = island.Sample(m.Position);
+            m.Y = ground.Floor(m.Position, s, home, out m.Surface);
+            m.Wetness = Weather.Wetness(s, m.Surface);
+            m.Pressure = (1 + load / 67f) * (1 + 0.16f * m.Speed + 0.12f * MathF.Abs(m.Slope));
+            m.Effort = Rules.Clamp(0.32f * m.Speed + load * 0.021f + m.Speed *
+                                   (MathF.Max(0, m.Slope) + m.Wetness * 0.10f), 0, 1);
+        }
+
+        void Rest(ref Motion m, Home home, int kg)
+        {
+            m.Velocity = default;
+            m.RiseSpeed = m.Slope = 0;
+            Support(ref m, home, kg);
+        }
+
+        ReadOnlySpan<Neighbour> Nearby(Source source, int id, Motion body, float radius)
+        {
+            int n = 0;
+            void Observe(Point p, float y, float width, bool moving)
+            {
+                float d = (body.Position - p).Squared;
+                if (d > 16 || MathF.Abs(body.Y - y) > 1.7f) return;
+                if (d > 1 && !ground.Visible(body.Position, body.Y + 0.85f, p, y + 0.85f)) return;
+                neighbours[n++] = new Neighbour(p, width + radius + 0.06f, moving);
+            }
+            foreach (var r in before)
+                if (source != Source.Resident || r.Id != id)
+                    Observe(r.Position, r.Y, Shoulder + (r.LoadKg > 0 ? Basket : 0), r.Moving);
+            foreach (var e in priorSheep)
+                if (source != Source.Sheep || e.Id != id)
+                    Observe(e.Position, e.Y, Hip, e.Motion.Moving);
+            foreach (var s in visitors)
+                if (s.Online && s.Life != Condition.Dead)
+                    Observe(s.Position, s.Y, 0.335f, s.Moving);
+            return neighbours.AsSpan(0, n);
+        }
+
+        // Intention and gait share the *resolved* step. Losing traction, turning
+        // into a doorway or lifting a sack changes both spacing and foot sounds.
+        void Move(Source source, int id, ref Motion m, Path path, Point next, float stride, int kg, Home home)
+        {
+            Point delta = next - m.Position;
+            m.Velocity = delta * Hz;
+            float y = m.Y;
+            m.Position = next;
+            Support(ref m, home, kg);
+            m.RiseSpeed = (m.Y - y) * Hz;
+            float distance = MathF.Sqrt(delta.Squared + (m.Y - y) * (m.Y - y));
+            float cycle = path.Gait + distance * (1 + 0.026f * kg + 0.06f * m.Wetness) / stride;
+            if ((int)(path.Gait * 2) != (int)(cycle * 2))
+                Cue(source, id, LifeCue.Step, m, m.Pressure * (0.46f + 0.10f * m.Wetness), kg);
+            m.Phase = path.Gait = Wrap(cycle);
+        }
+
+        bool Travel(Source source, int id, ref Motion m, Path path, Point goal, float reach,
+                    float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
+        {
+            bool privateWay = home.Outward.Squared > 0;
+            int owner = privateWay ? id : -1;
+            float radius = source == Source.Sheep ? Hip : Shoulder + (kg > 0 ? Basket : 0);
+            float remaining = m.Position.Distance(goal);
+            if (remaining <= reach && m.Speed < 0.115f)
+            {
+                Rest(ref m, home, kg);
+                path.Reset();
+                return true;
+            }
+            var crowd = Nearby(source, id, m, radius);
+            if (!goal.Equals(path.Goal)) { path.Reset(); path.Goal = goal; }
+            if (path.Replan > 0) path.Replan--;
+            if (path.Retry > 0) path.Retry--;
+            if (privateWay)
+            {
+                path.Index = 0; path.Count = 1; path.Points[0] = goal;
+            }
+            else
+            {
+                while (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < 0.065f)
+                    path.Index++;
+                bool obstructed = path.Waiting;
+                if (!obstructed)
+                {
+                    Point lead = path.Points[path.Index] - m.Position;
+                    Point ahead = m.Position + lead.Unit * MathF.Min(2.35f, lead.Length);
+                    obstructed = (path.Replan == 0 && !Neighbour.Clear(crowd, m.Position, ahead, 0.035f)) ||
+                                 path.Stalled > 9 || !ground.Clear(m.Position, ahead, radius);
+                }
+                if (obstructed && path.Retry == 0)
+                {
+                    if (!search.Plan(path, m.Position, goal, reach, radius, crowd))
+                    {
+                        path.Retry = 12 + id % 7;
+                        m.Gaze = goal;
+                    }
+                    path.Replan = 8;
+                }
+            }
+
+            if (path.Waiting)
+            {
+                Wait(source, id, ref m, path, home, kg);
+                return false;
+            }
+            Point toward = path.Points[path.Index] - m.Position;
+            float distance = toward.Length;
+            Point heading = toward.Unit;
+            float turn = Face(ref m, path.Points[path.Index], urgent ? 6 : 4.35f);
+            float burden = 1 / (1 + kg * 0.026f);
+            m.Slope = privateWay ? 0 : (ground.Height(m.Position + heading * 0.50f) - m.Y) * 2;
+            float grade = MathF.Sqrt(1 + m.Slope * m.Slope) + 0.45f * MathF.Max(0, m.Slope)
+                          + (1 - burden) * MathF.Max(0, -m.Slope);
+            float speed = pace * burden * (1 - 0.12f * m.Wetness) / grade;
+            foreach (var other in crowd)
+            {
+                Point d = other.At - m.Position;
+                if (d.Dot(heading) <= 0 || MathF.Abs(d.Dot(heading.Right)) > other.Space + 0.29f) continue;
+                float gap = MathF.Max(0, d.Length - other.Space);
+                speed *= MathF.Min(1, 0.52f + 0.69f * gap);
+                if (gap < 0.85f && !other.Moving) m.Gaze = other.At;
+            }
+            if (path.Index + 1 == path.Count) speed = MathF.Min(speed, distance * 4.5f);
+            float desired = speed * Rules.Clamp((1.45f - turn) * 1.15f, 0, 1);
+            float acceleration = source == Source.Sheep ? 5 : 2.35f;
+            float step = MathF.Min(distance, (m.Speed + Rules.Clamp(desired - m.Speed, -3.5f * Dt, acceleration * Dt)) * Dt);
+            // At a bend the previous body heading can still point into a wall.
+            // Follow the certified edge if it is ahead. Never cut a corner or
+            // use another resident's private opening.
+            Point direction = Point.Forward(m.Yaw);
+            Point next = m.Position + Neighbour.Room(crowd, m.Position, direction * step);
+            if (!ground.Clear(m.Position, next, radius, owner, home) || direction.Dot(heading) < 0.5f)
+            {
+                next = m.Position + Neighbour.Room(crowd, m.Position, heading * step);
+                if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home))
+                    next = m.Position;
+            }
+            if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)
+            {
+                Wait(source, id, ref m, path, home, kg);
+                return false;
+            }
+            Move(source, id, ref m, path, next, stride, kg, home);
+            path.Stalled = 0;
+            return false;
+        }
+
+        void Wait(Source source, int id, ref Motion m, Path path, Home home, int kg)
+        {
+            Rest(ref m, home, kg);
+            if (++path.Stalled == Hz) Cue(source, id, LifeCue.Blocked, m, 0.30f, kg);
+        }
+    }
+}
