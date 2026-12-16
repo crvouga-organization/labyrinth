@@ -36,6 +36,20 @@ namespace Labyrinth.Player
 
         public static PlayRequest Document(string value) => IsLink(value) ? Parse(value) : ReadTicket(value);
 
+        // The installed document pipe carries only a canonical invitation or a
+        // local filename. It never accepts the broader paste and file URI syntax.
+        internal static PlayRequest Forwarded(string value)
+        {
+            if (value.StartsWith(Scheme, StringComparison.Ordinal))
+            {
+                string room = value.Substring(Scheme.Length);
+                if (RoomName(room)) return PlayRequest.Join(room);
+                throw new InvalidDataException();
+            }
+            if (!StartOptions.LocalPath(value)) throw new InvalidDataException();
+            return ReadTicket(value);
+        }
+
         // Only an explicit file selection or an OS file activation reaches here.
         // Read the browser's two string fields, in either order, bounded even if
         // the file changes after it is selected. Never echo the path or contents.
@@ -50,13 +64,21 @@ namespace Labyrinth.Player
                         throw InvalidTicket();
                     value = uri.LocalPath;
                 }
-                if (!value.EndsWith(".labyrinth", StringComparison.Ordinal) ||
-                    !StartOptions.LocalPath(value) ||
-                    (File.GetAttributes(value) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                foreach (char c in value) if (char.IsControl(c)) throw InvalidTicket();
+                if (!value.EndsWith(".labyrinth", StringComparison.Ordinal) || !StartOptions.LocalPath(value) ||
+                    Path.GetFullPath(value) != value)
                     throw InvalidTicket();
 
+                var selected = new FileInfo(value);
+                for (var parent = selected.Directory; parent != null; parent = parent.Parent)
+                    if ((parent.Attributes & FileAttributes.ReparsePoint) != 0) throw InvalidTicket();
+                // Check length before opening as well. A FIFO has no regular
+                // file contents and opening one could wait for another process.
+                if ((selected.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint |
+                                            FileAttributes.Device)) != 0 ||
+                    selected.Length < 1 || selected.Length > 256) throw InvalidTicket();
                 using var file = new FileStream(value, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (file.Length < 1 || file.Length > 256) throw InvalidTicket();
+                if (!file.CanSeek || file.Length < 1 || file.Length > 256) throw InvalidTicket();
                 var bytes = new byte[257];
                 int length = 0, n;
                 while ((n = file.Read(bytes, length, bytes.Length - length)) > 0) length += n;

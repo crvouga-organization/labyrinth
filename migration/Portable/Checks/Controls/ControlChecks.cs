@@ -19,6 +19,7 @@ namespace Labyrinth.Checks
                 LaunchOptions(root);
                 LaunchJobs(root);
                 ActivationChecks(root);
+                DocumentChecks(root);
                 PhotoChecks(root);
                 ControlFrames();
                 DelayedReply();
@@ -26,7 +27,7 @@ namespace Labyrinth.Checks
                 OfferChecks();
                 new PrintChecks().Check(args);
                 Console.WriteLine("Controls passed: exact seeds, isolated profiles, invites, cancellation, " +
-                    "activation framing and digest, photo flush, input, moving supports, camera cuts, survivor, props and confirmed offers/contacts.");
+                    "activation framing and digest, deferred document opens, photo flush, input, moving supports, camera cuts, survivor, props and confirmed offers/contacts.");
             }
             finally { Directory.Delete(root, true); }
         }

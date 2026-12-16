@@ -57,38 +57,36 @@ namespace Labyrinth.Player
 
         readonly Build running;
         readonly AnonymousPipeClientStream input, output;
+        internal readonly DocumentInbox Documents;
         FileStream lease;
         Challenge trial;
         public string Data => trial.data;
         public bool Active { get; private set; }
 
-        public static InstalledPlayer Connect(bool customRoot)
+        public static InstalledPlayer Connect(InstalledLaunch launch, StartOptions options)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD || LABYRINTH_VALIDATION
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || LABYRINTH_VALIDATION || UNITY_INCLUDE_TESTS
             return null;
 #else
-            string source = Environment.GetEnvironmentVariable("LABYRINTH_BOOTSTRAP_IN");
-            string destination = Environment.GetEnvironmentVariable("LABYRINTH_BOOTSTRAP_OUT");
-            if (customRoot || Debug.isDebugBuild || (source == null && destination == null)) return null;
-            for (var directory = new DirectoryInfo(Application.dataPath); directory != null; directory = directory.Parent)
-            {
-                string git = Path.Combine(directory.FullName, ".git");
-                if (File.Exists(git) || Directory.Exists(git)) return null;
-            }
+            if (!launch.Installed(Application.dataPath, Debug.isDebugBuild || options.CustomRoot ||
+                options.Offscreen || options.ReviewOutput != null)) return null;
             var resource = Resources.Load<TextAsset>("Labyrinth/Build");
             Build own = resource == null ? null : JsonUtility.FromJson<Build>(resource.text);
-            if (own == null || !Activation.Matches(own.Identity, own.Identity) ||
-                string.IsNullOrEmpty(source) || string.IsNullOrEmpty(destination)) throw new InvalidDataException();
-            return new InstalledPlayer(own, source, destination);
+            if (own == null || !Activation.Matches(own.Identity, own.Identity)) throw new InvalidDataException();
+            return new InstalledPlayer(own, launch);
 #endif
         }
 
-        InstalledPlayer(Build own, string source, string destination)
+        InstalledPlayer(Build own, InstalledLaunch launch)
         {
             running = own;
-            input = new AnonymousPipeClientStream(PipeDirection.In, source);
-            try { output = new AnonymousPipeClientStream(PipeDirection.Out, destination); }
-            catch { input.Dispose(); throw; }
+            input = new AnonymousPipeClientStream(PipeDirection.In, launch.Input);
+            try
+            {
+                output = new AnonymousPipeClientStream(PipeDirection.Out, launch.Output);
+                Documents = launch.Listen(Console.OpenStandardInput);
+            }
+            catch { input.Dispose(); output?.Dispose(); throw; }
         }
 
         public Task<PlayRequest> Prepare(PlayRequest requested) => Task.Run(() =>
@@ -131,6 +129,7 @@ namespace Labyrinth.Player
 
         public void Dispose()
         {
+            Documents?.Dispose();
             input.Dispose();
             output.Dispose();
             lease?.Dispose();

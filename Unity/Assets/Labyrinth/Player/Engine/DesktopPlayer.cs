@@ -29,6 +29,7 @@ namespace Labyrinth.Player
         internal bool CanRecover => installed?.Active == true && previous == null;
 
         StartOptions options;
+        InstalledLaunch launch;
         InstalledPlayer installed;
         Task<PlayRequest> preparing;
         Task activating, publishing;
@@ -59,6 +60,7 @@ namespace Labyrinth.Player
 
         void Awake()
         {
+            launch = InstalledLaunch.Take(Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
             focus = Application.isFocused;
             string[] args = Environment.GetCommandLineArgs();
             try { options = StartOptions.Parse(args, Application.persistentDataPath); }
@@ -128,7 +130,8 @@ namespace Labyrinth.Player
                 var request = options.TakeRequest();
                 if (request == null && !string.IsNullOrEmpty(Application.absoluteURL))
                     request = Invitations.Document(Application.absoluteURL);
-                installed = InstalledPlayer.Connect(options.CustomRoot);
+                installed = InstalledPlayer.Connect(launch, options);
+                launch = null;
                 if (installed != null)
                 {
                     ui.Waiting("Checking installation");
@@ -147,17 +150,27 @@ namespace Labyrinth.Player
             else Begin(request);
         }
 
+        bool CanOpen => Flow != null && !Flow.Busy && voyage == null && previous == null && !closing &&
+            (installed == null || installed.Active);
+
         // Entry point for file associations and the desktop document-drop bridge.
         // An activation may never redirect an active crew or start a second job.
         public void OpenDocument(string pathOrUrl)
         {
             if (ui == null || string.IsNullOrEmpty(pathOrUrl)) return;
-            if (Flow == null || Flow.Busy || voyage != null || previous != null || closing)
+            if (!CanOpen)
             {
                 ui.Notice("Return to the title screen to open an invitation.");
                 return;
             }
             ui.Try(() => Invitations.Document(pathOrUrl));
+        }
+
+        // The optional reader has already checked the path and decoded the
+        // private seat. Never reopen a potentially changed file on the UI thread.
+        void OpenDocument(PlayRequest request)
+        {
+            if (CanOpen) Begin(request);
         }
 
         internal void Begin(PlayRequest request)
@@ -231,6 +244,8 @@ namespace Labyrinth.Player
                     return;
                 }
                 if (!Ready()) return;
+                var document = installed?.Documents?.Take(CanOpen);
+                if (document != null) OpenDocument(document);
                 if (Flow.Poll())
                 {
                     if (Flow.Session == null)
