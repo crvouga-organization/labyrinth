@@ -195,7 +195,11 @@ namespace Labyrinth.Player
                 if (installed == null || installed.Active) throw new InvalidOperationException();
                 return await PlaySession.TrialAsync(root, progress, token);
             }
-            Task<IPlaySession> OpenSession() => PlaySession.OpenAsync(root, request, progress, token);
+            Task<IPlaySession> OpenSession()
+            {
+                string storage = installed != null && request.Mode == PlayMode.Join ? installed.HostedRoot() : root;
+                return PlaySession.OpenAsync(storage, request, progress, token);
+            }
             return installed == null ? await OpenSession() :
                 await Updates.Admit(root, request, installed.Running, progress, token, OpenSession);
         }

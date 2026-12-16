@@ -51,6 +51,7 @@ namespace Labyrinth.Player
         bool closed;
         Challenge trial;
         public string Data => trial.data;
+        public string HostedRoot() => Activation.HostedRoot(trial.data, trial.lease);
         public PlayBuild Running => running.Identity;
         public bool Active => Launcher.Active;
 

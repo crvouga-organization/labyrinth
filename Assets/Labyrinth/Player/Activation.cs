@@ -64,6 +64,23 @@ namespace Labyrinth.Player
         internal static bool ProfileId(string id) =>
             Guid.TryParseExact(id, "D", out var profile) && profile != Guid.Empty && profile.ToString("D") == id;
 
+        // A rollback selects a different set of solo profiles. A remote seat
+        // belongs to its room, so each installed build must see the latest ticket.
+        internal static string HostedRoot(string data, string lease)
+        {
+            string root = Path.GetDirectoryName(lease);
+            string generation = Path.GetFileName(data);
+            if (string.IsNullOrEmpty(root) || Path.GetFileName(lease) != "player.lock" ||
+                Path.GetDirectoryName(data) != Path.Combine(root, "profiles") ||
+                !Guid.TryParseExact(generation, "N", out var id) || id == Guid.Empty || generation != id.ToString("N"))
+                throw new InvalidDataException();
+            Check(root, true);
+            string path = Path.Combine(root, "private");
+            Directory.CreateDirectory(path);
+            Check(path, true);
+            return path;
+        }
+
         static void Check(string path, bool directory)
         {
             const FileAttributes type = FileAttributes.Directory | FileAttributes.Device | FileAttributes.ReparsePoint;
