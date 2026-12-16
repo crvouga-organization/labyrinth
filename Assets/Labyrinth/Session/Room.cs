@@ -47,6 +47,7 @@ namespace Labyrinth.Session
         public const int StartSeconds = 12, SeededStartSeconds = 120;
         internal const int FirstInputSeconds = 60;
         public const int Message = 65536, Chunk = 32768, Window = 32;
+        public const int CommandsInFlight = 16;
         public const int MaxTransfer = Rules.ChartLimit + (1 << 20);
         public const int SaveEveryTicks = 150;
         public const ulong LastGeneration = (1UL << 53) - 1;

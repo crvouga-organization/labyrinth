@@ -31,9 +31,12 @@ namespace Labyrinth.Player
             contacts.Clear();
             var room = session as IPacedRoom;
             room?.PollFrame();
-            // Never issue a burst of seconds of stale intent after waking a laptop.
+            // A slow frame can still use half the input window, the same
+            // amount RoomWindow can drain per frame. After a pause longer
+            // than an entire window, resume with one current command.
             double due = Math.Max(elapsed, 0) * Rules.Hz;
-            ticks += room != null && due > 8 ? 1 : Math.Min(due, 8);
+            ticks += room == null ? Math.Min(due, 8) :
+                due > RoomLimits.CommandsInFlight ? 1 : Math.Min(due, RoomLimits.CommandsInFlight / 2);
             while (ticks >= 1 - 1e-9)
             {
                 // A guest reply or a durable solo checkpoint may have arrived

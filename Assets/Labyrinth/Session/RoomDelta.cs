@@ -13,7 +13,7 @@ namespace Labyrinth.Session
         const int FullStart = Header + 1 + 8;
         const int DeltaStart = FullStart + 8 + 2 + 2;
         internal const byte Recover = 0x52; // A request has one or two bytes, a command has 30.
-        internal const int InFlight = 16;
+        internal const int InFlight = RoomLimits.CommandsInFlight;
         readonly byte[] scratch = new byte[RoomLimits.Message];
         byte[] prior, current;
         int size;

@@ -228,6 +228,22 @@ namespace Labyrinth.Checks
                 Require(!room.Window.Pending && actions == calls + 2 && commands.Count == received && commands.Count > 3443 &&
                     peak == full && packets.Count == 0 && remote.Source.Game.Accepted == received,
                     "browser long run lost input, acknowledgement or bound");
+                // On a software renderer two busy harbors can take 300-400 ms
+                // per frame. Crossing the eight-tick budget must not turn a
+                // held walk into a single step, or repeat the Use edge.
+                int at = commands.Count;
+                Frame(.3, Buttons.W | Buttons.E, full);
+                Frame(.4, Buttons.W, full);
+                Require(commands.Count == at + 16, "slow Web frames collapsed held movement");
+                for (int i = at; i < commands.Count; ++i)
+                    Require(commands[i].Walk.Length > .99f &&
+                        commands[i].Action == (i == at ? Verb.Use : Verb.None), "replayed a slow frame edge");
+                Frame(7, Buttons.None, full);
+                Require(commands.Count == at + 17 && commands[at + 16].Walk.Length == 0,
+                    "browser resumed with a burst of stale movement");
+                Frame(0, Buttons.None, full);
+                Require(!room.Window.Pending && commands.Count == received, "late browser command missing");
+                ++actions;
                 Console.WriteLine($"Browser cadence passed {received} commands, {actions} actions, peak {peak} outstanding.");
             }
         }
