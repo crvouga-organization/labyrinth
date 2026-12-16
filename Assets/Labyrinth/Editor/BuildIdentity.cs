@@ -15,7 +15,6 @@ namespace Labyrinth.Editor
     [Serializable]
     sealed class BuildIdentity
     {
-        const string Input = "/run/labyrinth-build.json";
         const string Generated = "Assets/Generated";
         const string Resource = Generated + "/Resources/Labyrinth/Build.json";
         const string IndexDigest = Generated + "/Resources/Labyrinth/Ingredients.txt";
@@ -37,7 +36,7 @@ namespace Labyrinth.Editor
 
         public static void Bake(bool release)
         {
-            string input = File.ReadAllText(Input);
+            string input = File.ReadAllText(Build.Input);
             var value = JsonUtility.FromJson<BuildIdentity>(input);
             var indexes = JsonUtility.FromJson<ContentInput>(input);
             if (value == null || (value.id > 0) != release ||
@@ -64,7 +63,7 @@ namespace Labyrinth.Editor
             Write(Resource, json);
             Write(IndexDigest, indexes.ingredients);
             Write(IslandDigest, indexes.islands);
-            File.WriteAllText("/evidence/identity.json", json, new UTF8Encoding(false));
+            File.WriteAllText(Build.Evidence + "identity.json", json, new UTF8Encoding(false));
         }
 
         static void Write(string path, string value)

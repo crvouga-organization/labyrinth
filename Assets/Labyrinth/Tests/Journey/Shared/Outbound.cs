@@ -113,8 +113,12 @@ namespace Labyrinth.Tests.Journey
                 Route(stone - axis * 1.55f);
                 Face(stone, -0.28f);
                 Go(Works.Pan - axis * (Mechanics.SailorRadius + Mechanics.BallastHalf), face: axis);
+                var sled = game[BodyId.Ballast];
+                var sailor = game.Seat(0).Body;
                 Check(game[DoorId.Lock].Load == Mechanics.SailorKg + Mechanics.BallastKg &&
-                    game[BodyId.Ballast].On(Support.Pan), "unsupported ballast");
+                    sled.On(Support.Pan), $"unsupported ballast, {game[DoorId.Lock].Load:F1} kg at {Works.Pan}, " +
+                    $"stone {sled.Position} {sled.Support} y={sled.Y:F4} vy={sled.Vertical:F4}, " +
+                    $"sailor {sailor.Support} y={sailor.Y:F4} vy={sailor.Vertical:F4}, pan y={gate.Base + Mechanics.PanLip:F4}");
             }
             stage = "Lift";
             Until(() => game[DoorId.Lock].Lift > 0.18f, 3 * Rules.Hz, "lock did not move");

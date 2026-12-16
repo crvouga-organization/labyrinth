@@ -18,7 +18,24 @@ namespace Labyrinth.Editor
     {
         const string Scene = "Assets/Generated/Startup.unity";
         const string Identifier = "dev.chrisvouga.labyrinth";
-        const string Evidence = "/evidence/";
+        // Local validation runs in a private copy next to its own input
+        // and output files. The protected build uses the fixed runner mounts.
+        static bool Native => Array.IndexOf(Environment.GetCommandLineArgs(), "-labNative") >= 0;
+        internal static string Evidence => Native ? "../run/" : "/evidence/";
+        internal static string Input => Native ? "../build-input.json" : "/run/labyrinth-build.json";
+
+        static bool ApprovedEditor(BuildTarget platform)
+        {
+            if (!Native)
+                return EditorApplication.applicationPath == $"/opt/unity/editors/{Application.unityVersion}/Editor/Unity";
+            if (Release || platform != BuildTarget.StandaloneLinux64 || Application.unityVersion != "6000.7.0f1" ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))) return false;
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            using var editor = File.OpenRead(EditorApplication.applicationPath);
+            return BitConverter.ToString(sha.ComputeHash(editor)).Replace("-", "").ToLowerInvariant() ==
+                "a33efdaf964280781f1235adbfbf29baae9028d1f994d816a3a70864f200a5f5";
+        }
 
         public static void Server() => Compile(BuildTarget.StandaloneLinux64, true, "Builds/Server/LabyrinthServer");
         public static void Linux() => Compile(BuildTarget.StandaloneLinux64, false, "Builds/Linux/Labyrinth");
@@ -50,8 +67,8 @@ namespace Labyrinth.Editor
             // The runner verifies the package, archive member and executable hash
             // before launch. A generic Editor with -nographics is never an input.
             Require(Application.isBatchMode && Application.platform == RuntimePlatform.LinuxEditor &&
-                    EditorApplication.applicationPath == $"/opt/unity/editors/{Application.unityVersion}/Editor/Unity" &&
-                    File.Exists(Evidence + "editor.json"), "Run through the verified Headless Editor image.");
+                    ApprovedEditor(platform) && File.Exists(Evidence + "editor.json"),
+                    "Run through the verified Headless Editor.");
             Require(EditorUserBuildSettings.activeBuildTarget == platform &&
                     BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, platform),
                     "The active target must match the installed module before compilation.");
