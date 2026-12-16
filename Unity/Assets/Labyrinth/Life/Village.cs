@@ -11,6 +11,7 @@ namespace Labyrinth.Life
         const float Dt = Rules.Seconds;
         const int Ewes = 3, Martins = 7;
         readonly IIsland island;
+        readonly ISettlement settlement;
         readonly Ground ground;
         readonly PedestrianSearch search;
         readonly float relief;
@@ -42,10 +43,11 @@ namespace Labyrinth.Life
         public Village(IIsland island)
         {
             this.island = island ?? throw new ArgumentNullException(nameof(island));
+            settlement = island as ISettlement;
             int plots = island.Port.Abandoned ? 0 : island.Plots.Count;
             Farmer = plots > 0 && island.Farm.Outward.Squared > 0 ? island.Farm.Farmer : -1;
-            if (Farmer >= plots) throw new ArgumentException("Missing farmer's address");
-            int count = Math.Min(plots, Math.Max(Skills.Length, Farmer + 1));
+            int count = plots == 0 ? 0 : settlement?.Homes.Count ?? Math.Min(plots, Math.Max(Skills.Length, Farmer + 1));
+            if (Farmer >= count || count > plots) throw new ArgumentException("Missing household address");
             if (count > 64) throw new ArgumentException("Village census exceeds the checkpoint budget");
             ground = new Ground(island, Farmer >= 0);
             search = new PedestrianSearch(ground, island);
@@ -60,6 +62,11 @@ namespace Labyrinth.Life
             neighbours = new Neighbour[count + Ewes + Rules.Crew];
             events = new LifeEvent[count * 6 + 64];
             Stock = island.Port.Stock;
+            if (settlement != null)
+            {
+                WheelPhase = settlement.Drive.Start;
+                WheelRadiansPerSecond = settlement.Drive.RadiansPerSecond;
+            }
             Crop = Farmer >= 0 ? Rules.Day : 0;
             Attendant = Settle();
             if (Farmer >= 0) GrazeSites();

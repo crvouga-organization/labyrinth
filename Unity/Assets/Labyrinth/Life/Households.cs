@@ -105,17 +105,19 @@ namespace Labyrinth.Life
         int Settle()
         {
             Port p = island.Port;
-            int[] addresses = Addresses();
-            int seller = -1;
+            int[] addresses = settlement == null ? Addresses() : null;
+            int seller = people.Length == 0 ? -1 : settlement?.Attendant ?? -1;
+            if (seller < -1 || seller >= people.Length) throw new ArgumentException("Missing counter attendant");
             float nearest = float.PositiveInfinity;
             for (int i = 0; i < people.Length; i++)
             {
-                Plot plot = island.Plots[addresses[i]];
-                Home home = new Home(addresses[i], island);
+                Residence lease = settlement == null ? default : settlement.Homes[i];
+                Home home = settlement == null ? new Home(addresses[i], island) : new Home(lease, island);
                 var ability = Skills[i % Skills.Length];
                 ulong random = Rules.Stream(island.Seed, 117 + (ulong)i);
-                Trade trade = i == Farmer ? Trade.Grain : plot.Use;
-                float pace = trade == Trade.Grain ? MathF.Max(ability.pace, ability.stride * 70 / 60) : ability.pace;
+                Trade trade = settlement != null ? lease.Work : i == Farmer ? Trade.Grain : island.Plots[home.Plot].Use;
+                float pace = i == Farmer || trade == Trade.Grain ?
+                    MathF.Max(ability.pace, ability.stride * 70 / 60) : ability.pace;
                 ref Resident r = ref people[i];
                 r = new Resident
                 {
@@ -146,7 +148,7 @@ namespace Labyrinth.Life
                 // A trading boat brings its own crew. Prefer an occupied market
                 // address, then the shortest walk from the other households.
                 float walk = home.Approach.Distance(p.Seller) + (trade == Trade.Market ? 0 : 1000);
-                if (i != Farmer && p.Supplier != Supplier.TradingBoat && walk < nearest)
+                if (settlement == null && i != Farmer && p.Supplier != Supplier.TradingBoat && walk < nearest)
                 {
                     nearest = walk;
                     seller = i;
@@ -165,6 +167,7 @@ namespace Labyrinth.Life
                 ref Resident r = ref people[i];
                 var m = minds[i];
                 Point work = i == Farmer ? island.Farm.Crop : i == seller ? p.Seller :
+                             settlement != null ? settlement.Homes[i].Workplace :
                              sites[(int)Trades[(int)r.Occupation][0]];
                 m.Wake = (int)(Hz * MathF.Max(0.5f, 10 - r.Position.Distance(work) / (8 * m.Pace)
                                               - m.Hunger / (15f * Hz)));
@@ -176,6 +179,18 @@ namespace Labyrinth.Life
 
         Point Workplace(Trade trade, Point near, Point fallback)
         {
+            if (settlement != null)
+            {
+                int busiest = -1;
+                Point station = default;
+                foreach (var h in settlement.Homes)
+                {
+                    if (h.Work != trade || h.Trips <= busiest) continue;
+                    busiest = h.Trips;
+                    station = trade == Trade.Garden ? h.Workplace : h.Approach;
+                }
+                if (busiest >= 0) return Stance(station, fallback);
+            }
             Point best = fallback;
             float distance = float.PositiveInfinity;
             foreach (var r in people)

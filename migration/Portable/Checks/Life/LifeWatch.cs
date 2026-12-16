@@ -29,6 +29,25 @@ namespace Labyrinth.Checks
             var inwards = new bool[count];
             var sheltered = new bool[village.Sheep.Length];
             int trades = 0;
+            if (map is ISettlement town)
+            {
+                Require(count == (p.Abandoned ? 0 : town.Homes.Count) && village.Attendant == town.Attendant,
+                        "different household or merchant assignment");
+                foreach (var r in previous)
+                {
+                    var h = town.Homes[r.Id];
+                    Require(h.Plot == r.Home.Plot && h.Door.Equals(r.Home.Door) && h.Approach.Equals(r.Home.Approach) &&
+                            h.Outward.Equals(r.Home.Outward) && h.Bed.Equals(r.Home.Bed) &&
+                            h.Sill == r.Home.Sill && h.Floor == r.Home.Floor && r.Occupation == h.Work,
+                            "surveyed address or livelihood changed");
+                }
+                foreach (var ewe in village.Sheep)
+                {
+                    bool matched = false;
+                    foreach (Point tuft in town.Grazing) matched |= ewe.Position.Equals(tuft);
+                    Require(matched, "flock started outside the surveyed grazing sites");
+                }
+            }
             foreach (var r in previous)
             {
                 trades |= 1 << (int)r.Occupation;
@@ -56,6 +75,9 @@ namespace Labyrinth.Checks
                     SameLifeEvents(village, replay);
                 }
                 int tick = (int)village.Tick;
+                if (map is ISettlement villageSite)
+                    Require(village.WheelPhase == (float)villageSite.Drive.Phase(tick / (double)Rules.Hz) &&
+                            village.WheelRadiansPerSecond == villageSite.Drive.RadiansPerSecond, "wheel drift");
                 foreach (var e in village.Events)
                 {
                     if (e.Cue == LifeCue.Rack && fed == 0) fed = tick;

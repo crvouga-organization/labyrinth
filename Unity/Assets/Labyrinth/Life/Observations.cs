@@ -60,6 +60,18 @@ namespace Labyrinth.Life
         public readonly Block Walls;
         public const float HalfOpening = 0.566f;
 
+        internal Home(Residence residence, IIsland island)
+        {
+            Plot = residence.Plot;
+            Walls = island.Plots[Plot].Walls;
+            Approach = residence.Approach;
+            Door = residence.Door;
+            Bed = residence.Bed;
+            Outward = residence.Outward;
+            Sill = residence.Sill;
+            Floor = residence.Floor;
+        }
+
         internal Home(int address, IIsland island)
         {
             Plot = address;
@@ -82,7 +94,7 @@ namespace Labyrinth.Life
 
         public float Depth(Point at) => (Door - at).Dot(Outward);
         public bool Inside(Point at) => Depth(at) >= 0.13f && Walls.Contains(at);
-        internal bool Passage(Point p, float radius) => Depth(p) >= -0.86f &&
+        internal bool Passage(Point p, float radius) => Depth(p) >= Depth(Approach) - 0.08f &&
             Depth(p) <= Depth(Bed) + 0.08f && MathF.Abs((p - Door).Dot(Outward.Right)) + radius < HalfOpening;
     }
 

@@ -69,25 +69,37 @@ namespace Labyrinth.Life
 
         void TurnWheel()
         {
-            if (people.Length == 0) return;
             if (Clock < Rules.Dusk && Inventory(Errand.Garden, Goods.Water) >= 2)
                 ripening = Math.Min(190 * Hz, ripening + 1);
             Point wheel = island.Port.Wheel;
             Surface current = island.Sample(wheel);
-            // A 1.6 m, twelve-paddle wheel follows the surveyed flow.
-            // A stopped or dry race grinds nothing.
-            float drive = current.Flow.Length * Rules.Clamp(current.Depth / 0.22f, 0, 1);
-            WheelRadiansPerSecond = MathF.Min(drive / 1.6f, 2.4f) * (current.Flow.Z < 0 ? -1 : 1);
-            WheelPhase += MathF.Abs(WheelRadiansPerSecond) * (12 / (2 * MathF.PI)) * Dt;
-            if (WheelPhase < 1) return;
-            WheelPhase -= 1;
+            float drive;
+            int entries;
+            if (settlement != null)
+            {
+                MillDrive mill = settlement.Drive;
+                double before = mill.Phase((Tick - 1) / (double)Hz);
+                WheelPhase = (float)mill.Phase(Tick / (double)Hz);
+                entries = (int)Math.Floor(before + Math.Abs((double)mill.RadiansPerSecond) / (Hz * mill.Pitch));
+                drive = mill.Flow.Length;
+            }
+            else
+            {
+                // Estimate a 1.6 m, twelve-paddle wheel from the race.
+                drive = current.Flow.Length * Rules.Clamp(current.Depth / 0.22f, 0, 1);
+                WheelRadiansPerSecond = MathF.Min(drive / 1.6f, 2.4f) * (current.Flow.Z < 0 ? -1 : 1);
+                WheelPhase += MathF.Abs(WheelRadiansPerSecond) * (12 / (2 * MathF.PI)) * Dt;
+                entries = (int)WheelPhase;
+                WheelPhase -= entries;
+            }
+            if (entries <= 0) return;
             ref int grain = ref stores[(int)Errand.Mill, (int)Goods.Grain];
-            int kg = grain > 0 ? 1 : 0;
+            int kg = Math.Min(grain, entries);
             if (kg != 0)
             {
-                grain--;
-                stores[(int)Errand.Mill, (int)Goods.Meal]++;
-                GroundKg++;
+                grain -= kg;
+                stores[(int)Errand.Mill, (int)Goods.Meal] += kg;
+                GroundKg += kg;
             }
             Sound(Source.Wheel, 0, LifeCue.Grind, wheel, current.Water, MathF.Min(1, drive), kg);
         }

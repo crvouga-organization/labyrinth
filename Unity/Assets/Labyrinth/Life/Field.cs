@@ -17,6 +17,7 @@ namespace Labyrinth.Life
         // that road when the trailhead is on the way to or from the drills.
         Point Trail(Point town)
         {
+            if (settlement != null) return settlement.FarmTrailhead;
             Point exit = island.Port.Exit, gate = island.Farm.Gate;
             return town.Distance(exit) + exit.Distance(gate) < 1.25f * town.Distance(gate) + 4 ? exit : gate;
         }
