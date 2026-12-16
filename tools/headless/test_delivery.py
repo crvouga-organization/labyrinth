@@ -1,0 +1,93 @@
+"""Exercise the protected candidate path with generated server bytes only."""
+
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import delivery
+from policy import Blocked
+from player.build import receipt_path
+from player.package import file_digest
+sys.path.insert(0, str(delivery.ROOT / "platform/cloudflare"))
+import server_image
+import test_server_image
+
+
+class Delivery(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        fixture = test_server_image.ServerImage()
+        with patch.object(server_image, "HERE", Path(temp.name).resolve()):
+            fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.source = fixture.source
+        self.root = fixture.root
+        self.job = fixture.record
+        self.job["release"] = self.job["build"]["release"] = True
+        self.job["identity"]["id"] = 721002
+        self.recipe = dict(format=1, revision=self.source.revision, content=self.job["identity"]["content"],
+                           contentInputs=self.job["contentInputs"])
+        env = dict(GITHUB_WORKFLOW_REF=delivery.identity.DEPLOY, GITHUB_REF="refs/heads/main",
+                   GITHUB_WORKFLOW_SHA=self.source.revision, GITHUB_SHA=self.source.revision,
+                   GITHUB_REF_PROTECTED="true", GITHUB_EVENT_NAME="push", GITHUB_RUN_ID="721",
+                   GITHUB_RUN_ATTEMPT="2", LABYRINTH_PREVIOUS_RELEASE_ID="718002", RELEASE_GROUP="org/Private",
+                   BUILD="721002", EXPECTED_CONTENT=self.recipe["content"])
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+        self.enterContext(patch.object(delivery.Checkout, "inspect", return_value=self.source))
+        self.pointer = receipt_path(self.root, "server")
+        self.pointer.parent.mkdir(parents=True)
+        (self.root / "Builds").mkdir()
+        fixture.server.rename(self.root / "Builds/Server")
+
+    def test_preparation_stops_on_unsupported_platform_and_rejects_drift(self):
+        with self.assertRaisesRegex(Blocked, "Mac production"):
+            delivery.prepare(self.source, self.recipe)
+        with patch.object(delivery.policy, "module") as module:
+            seq = delivery.prepare(self.source, self.recipe)
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"]))
+            self.assertEqual({c.args[0] for c in module.call_args_list}, {"linux", "server", "mac"})
+            for key, value in (("RELEASE_GROUP", "Default"), ("RELEASE_GROUP", "org/Default"),
+                               ("RELEASE_GROUP", "Name\nkey=bad"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002"),
+                               ("GITHUB_WORKFLOW_SHA", "d" * 40), ("GITHUB_REF_PROTECTED", "false")):
+                with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises((ValueError, Blocked)):
+                    delivery.prepare(self.source, self.recipe)
+            with self.assertRaises(ValueError):
+                delivery.prepare(self.source, dict(self.recipe, content="1" * 64))
+
+    def package(self):
+        self.pointer.write_text(json.dumps(self.job))
+        return delivery.package(self.source, "server", self.root)
+
+    def test_independent_product_receipt_and_executable(self):
+        digests = self.package()
+        output = self.root / "candidate"
+        archive = output / "product.tar.gz"
+        self.assertEqual(digests, dict(archive_sha256=file_digest(archive), receipt_sha256=file_digest(self.pointer)))
+        self.assertEqual(self.pointer.read_bytes(), (output / "receipt.json").read_bytes())
+        with tarfile.open(archive) as bundle:
+            self.assertTrue(bundle.getmember("Server/LabyrinthServer").mode & 0o111)
+            self.assertTrue(all(Path(m.name).parts[0] == "Server" and not m.uname for m in bundle))
+        with self.assertRaises(ValueError):
+            self.package()
+
+    def test_product_requires_matching_build_bake_and_bytes(self):
+        for changed in ({"EXPECTED_CONTENT": "0" * 64}, {"BUILD": "721001"}):
+            with self.subTest(changed=changed), patch.dict(os.environ, changed), self.assertRaises(ValueError):
+                self.package()
+        with self.assertRaises(ValueError):
+            delivery.source(replace(self.source, dirty=True))
+        self.job["release"] = False
+        with self.assertRaises(ValueError):
+            self.package()
+        self.job["release"] = True
+        (self.root / "Builds/Server/LabyrinthServer").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.package()
+        self.assertFalse((self.root / "candidate").exists())

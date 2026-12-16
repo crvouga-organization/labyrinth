@@ -1,0 +1,109 @@
+"""Prepare the main build sequence and freeze verified, unsigned Unity products."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+
+import identity
+import policy
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from player.build import Checkout, PRODUCTS, content_digest, local, read_json, receipt_path, require
+from player.import_build import clean_member, verify_product
+from player.package import file_digest
+
+
+def source(checkout):
+    require(not checkout.dirty and checkout.revision == os.environ["GITHUB_SHA"] ==
+            os.environ["GITHUB_WORKFLOW_SHA"], "Expected the protected release checkout")
+
+
+def prepare(checkout, record):
+    source(checkout)
+    for target in PRODUCTS:
+        policy.module(target, release=True)
+    group = os.environ["RELEASE_GROUP"]
+    require(re.fullmatch(r"(?:org/|ent/)?[A-Za-z0-9][A-Za-z0-9_. -]*", group) and
+            group == group.strip() and group.split("/")[-1].lower() != "default",
+            "Missing protected release runner group")
+    require(record["revision"] == checkout.revision and record["format"] == 1 and
+            record["content"] == content_digest(record["contentInputs"], checkout.trees),
+            "Content bake and release checkout differ")
+    run, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
+    os.environ["BUILD"] = str(run * 1000 + attempt)
+    return dict(id=identity.release_id(checkout.revision), content=record["content"], group=group)
+
+
+def verify(checkout, target, job, product):
+    source(checkout)
+    policy.module(target, release=True)
+    build = identity.release_id(checkout.revision)
+    require(job["job"] == target and job["release"] is True and job["identity"]["id"] == build and
+            job["identity"]["content"] == os.environ["EXPECTED_CONTENT"],
+            "Product differs from the prepared release")
+    if target == "server":
+        sys.path.insert(0, str(ROOT / "platform/cloudflare"))
+        import server_image
+        server_image.check_receipt(job, checkout)
+        server_image.check_package(product, job)
+    else:
+        sys.path.insert(0, str(ROOT / "platform/desktop"))
+        import release
+        release.check_report(checkout, target, job, build)
+        verify_product(product, job)
+
+
+def package(checkout, target, temp):
+    require(target in PRODUCTS, "Unknown release target")
+    pointer = receipt_path(checkout.root, target)
+    folder = PRODUCTS[target][0]
+    product = local(checkout.root / "Builds" / folder)
+    with tempfile.TemporaryDirectory(dir=temp) as work:
+        stage = Path(work)
+        frozen = stage / folder
+        handoff = stage / "candidate"
+        handoff.mkdir(mode=0o700)
+        report = handoff / "receipt.json"
+        shutil.copyfile(pointer, report)
+        job = read_json(report)
+        shutil.copytree(product, frozen, symlinks=True)
+        verify(checkout, target, job, frozen)
+        archive = handoff / "product.tar.gz"
+        with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:
+            bundle.add(frozen, arcname=folder, filter=clean_member)
+        receipt = file_digest(report)
+        require(receipt == file_digest(pointer) and Checkout.inspect(checkout.root) == checkout,
+                "Release inputs changed")
+        result = dict(receipt_sha256=receipt, archive_sha256=file_digest(archive))
+        destination = temp / "candidate"
+        require(not destination.exists() and not destination.is_symlink(), "Candidate already present")
+        handoff.rename(destination)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("step", choices=("prepare", "package"))
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        base = Checkout.inspect(ROOT)
+        directory = local(Path(os.environ["RUNNER_TEMP"]))
+        if args.step == "prepare":
+            outputs = prepare(base, read_json(directory / "content/receipt.json"))
+        else:
+            outputs = package(base, os.environ["TARGET"], directory)
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
+            for key, value in outputs.items():
+                print(f"{key}={value}", file=stream)
+        if args.step == "package":
+            print("Verified receipt SHA-256", outputs["receipt_sha256"])
+            print("Verified product archive SHA-256", outputs["archive_sha256"])
+    except (OSError, KeyError, ValueError, TypeError, policy.Blocked, tarfile.TarError) as error:
+        raise SystemExit(f"Release candidate stopped. {error}") from None

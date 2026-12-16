@@ -6,246 +6,116 @@ on:
 
 permissions:
   contents: read
+concurrency:
+  group: desktop-channel
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_PROCESSOR_COUNT: '2'
+  CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
+  LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID }}
 
 jobs:
   prepare:
-    if: github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.event.repository.private && !github.event.repository.fork
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: desktop-channel-setup
-      queue: max
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
-      id: ${{ steps.build.outputs.id }}
+      id: ${{ steps.candidate.outputs.id }}
+      content: ${{ steps.candidate.outputs.content }}
+      group: ${{ steps.candidate.outputs.group }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Check compiled inputs and delivery contracts
-        run: |
-          python3 tools/content.py check
-          python3 tools/art.py
-          python3 -m unittest discover -s tools
-      - name: Prepare the single desktop channel
-        id: build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$GITHUB_RUN_ATTEMPT" -lt 1000
-          echo "id=$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"
-          state=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq \
-            '.[] | select(.tag_name == "desktop") | if .draft or .immutable then "blocked" else "ready" end')
-          if [[ -z "$state" ]]; then
-            gh release create desktop --target "$GITHUB_SHA" --title "Labyrinth for desktop" \
-              --notes "Get the starter for your platform at https://labyrinth.chrisvouga.dev/. Installed games update between sessions."
-          elif [[ "$state" != ready ]]; then
-            echo "::error::The desktop channel must be a published release that accepts new assets."
-            exit 1
-          fi
-
-  # Keep signing in deploy.yml. Installed launchers check this exact workflow identity.
-  primary:
-    name: Desktop · ${{ matrix.platform }}
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, platform: macos-arm64 }
-          - { os: ubuntu-24.04, platform: linux-x64 }
-    runs-on: ${{ matrix.os }}
-    environment: labyrinth-production
-    permissions: &signing
-      contents: write
-      id-token: write
-    concurrency: &delivery
-      group: desktop-${{ matrix.platform }}
-      queue: max
-    timeout-minutes: 100
-    env: &native
-      BUILD: ${{ needs.prepare.outputs.id }}
-      PLATFORM: ${{ matrix.platform }}
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
-      CARGO_BUILD_JOBS: ${{ matrix.platform == 'macos-arm64' && '2' || '4' }}
-    steps: &package
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-x11-0 libgl1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: native-${{ matrix.platform }}
-          workspaces: |
-            . -> target
-            desktop -> target
-      - name: Build optimized game, room and launcher
-        shell: bash
-        run: python tools/desktop.py build --platform "$PLATFORM" --id "$BUILD"
-      - name: Check saved world migrations
-        if: matrix.platform == 'linux-x64'
-        run: 'cargo test --locked --release -p sim --lib migration::'
-      - name: Package and launch a private loopback room
-        shell: bash
-        env:
-          APPLE_CERTIFICATE_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_BASE64 || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_NOTARY_KEY_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_BASE64 || '' }}
-          APPLE_NOTARY_KEY_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_ID || '' }}
-          APPLE_NOTARY_ISSUER_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_ISSUER_ID || '' }}
-        run: python tools/desktop.py package --platform "$PLATFORM" --id "$BUILD"
-      - uses: sigstore/cosign-installer@v4.1.0
-      - name: Sign and verify the package with its own launcher
-        shell: bash
-        run: python tools/desktop.py sign --platform "$PLATFORM" --id "$BUILD"
-      - name: Publish immutable build files and the latest starter
-        shell: bash
-        working-directory: .local/delivery
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload desktop "game-$BUILD-$PLATFORM.zip" "channel-$BUILD-$PLATFORM.json"
-          gh release upload desktop "Labyrinth-$PLATFORM.zip" "Labyrinth-$PLATFORM.zip.sigstore.json" --clobber
-      - name: Short native harbor timing on the runner (proxy only)
-        if: matrix.platform == 'macos-arm64'
-        timeout-minutes: 1
-        continue-on-error: true
-        run: python tools/desktop.py benchmark --seconds 15
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'macos-arm64'
-        continue-on-error: true
-        with:
-          name: macos-arm64-harbor-proxy
-          path: .local/review/harbor-*
-          retention-days: 5
-
-  additional:
-    name: Desktop · ${{ matrix.platform }}
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
-          - { os: windows-2025, platform: windows-x64 }
-          - { os: macos-15-intel, platform: macos-x64 }
-    runs-on: ${{ matrix.os }}
-    environment: labyrinth-production
-    permissions: *signing
-    concurrency: *delivery
-    timeout-minutes: 100
-    env: *native
-    steps: *package
-
-  # Apple silicon and the exact Linux authority can go live independently of
-  # other runner queues. The additional platforms publish their own channels.
-  deploy:
-    needs: [prepare, primary]
-    runs-on: ubuntu-24.04
-    environment: labyrinth-production
-    concurrency:
-      group: labyrinth-production
-      queue: max
-    timeout-minutes: 25
-    env:
-      BUILD: ${{ needs.prepare.outputs.id }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
+          dotnet-version: |
+            8.0.x
+            10.0.403
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: platform/cloudflare/package-lock.json
-      - uses: sigstore/cosign-installer@v4.1.0
-      - name: Authenticate published packages and stage this build's server and pointer
+          package-manager-cache: false
+      - name: Verify gameplay, the room service, and update recovery
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REF_PROTECTED" = true
+          ./lab verify --portable
+          ./lab ota-test
+          npm --prefix platform/cloudflare run test:offline
+          python3 -B tools/assemblies/check.py
+      - name: Bake the content twice with independent caches
+        run: |
+          ./lab content "$RUNNER_TEMP/content" --rebuild
+          git diff --exit-code HEAD
+      - name: Check all required production backends before requesting a licensed host
+        run: |
+          ./lab doctor --policy --release --target server
+          ./lab doctor --policy --release --target linux
+          ./lab doctor --policy --release --target mac
+      - name: Bind the protected sequence, revision and content
+        id: candidate
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download desktop -D .local/delivery \
-            -p "channel-$BUILD-macos-arm64.json" -p "channel-$BUILD-linux-x64.json" -p "game-$BUILD-linux-x64.zip"
-          python3 tools/lobby.py
-          python3 tools/desktop.py worker --id "$BUILD"
-      - name: Upgrade a four-player checkpoint written by the previous authority
-        run: node tools/desktop_migration.mjs platform/cloudflare/target/release/server
-      - name: Check persistence and reconnect against the shipping server
-        working-directory: platform/cloudflare
-        run: |
-          npm ci
-          npm run check
-          LABYRINTH_SERVER="$PWD/target/release/server" npm test
-      - name: Refuse to roll a newer live build back on a late retry
-        run: |
-          status=$(curl -sS --retry 3 --max-time 30 -o "$RUNNER_TEMP/current.json" -w '%{http_code}' \
-            https://labyrinth.chrisvouga.dev/desktop/current.json)
-          if [[ "$status" == 200 ]]; then
-            test "$(jq -er '.id' "$RUNNER_TEMP/current.json")" -le "$BUILD"
-          else
-            test "$status" == 404
-          fi
-      - name: Publish the lobby, channel pointer and authority on the existing Worker
-        working-directory: platform/cloudflare
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
-          LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: npm run deploy
-      - name: Check the public desktop channel and invitations
-        run: |
-          origin=https://labyrinth.chrisvouga.dev
-          # Some edges serve the previous version briefly after publication.
-          # Recheck the complete lobby, API and signed channel pointer together.
-          check_lobby() {
-            local file
-            curl -fsS --max-time 30 "$origin/" -o "$RUNNER_TEMP/index.html" || return 1
-            # Cloudflare may add a challenge script to HTML.
-            grep -Fq 'src="./lobby.js"' "$RUNNER_TEMP/index.html" || return 1
-            grep -Fq 'Labyrinth-macos-arm64.zip' "$RUNNER_TEMP/index.html" || return 1
-            grep -Fq 'id="create"' "$RUNNER_TEMP/index.html" || return 1
-            curl -fsS --max-time 30 "$origin/api/rooms" | jq -e '.rooms == []' >/dev/null || return 1
-            for file in lobby.js invites.js style.css desktop/current.json; do
-              curl -fsS --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/asset" || return 1
-              cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/asset" || return 1
-            done
-          }
-          for delay in 2 4 8 16; do
-            if check_lobby; then exit 0; fi
-            echo "Waiting ${delay}s for the new lobby at $origin"
-            sleep "$delay"
-          done
-          check_lobby
+          RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
+        run: python3 -B tools/headless/delivery.py prepare
 
-  cleanup:
-    needs: [prepare, deploy]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    concurrency:
-      group: desktop-retention
-      cancel-in-progress: false
+  native:
+    name: Unity / ${{ matrix.job }}
+    needs: prepare
+    if: >-
+      needs.prepare.result == 'success' && needs.prepare.outputs.group != '' &&
+      needs.prepare.outputs.id != '' && github.ref_protected
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [edit, play, server, linux, mac]
+    runs-on:
+      group: ${{ needs.prepare.outputs.group }}
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    env:
+      BUILD: ${{ needs.prepare.outputs.id }}
+      TARGET: ${{ matrix.job }}
+      EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Retain the live build, future uploads and 30 older builds per platform
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         env:
-          BUILD: ${{ needs.prepare.outputs.id }}
-          GH_TOKEN: ${{ github.token }}
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.403
+      - name: Verify the checkout and run the approved Headless Editor job
         run: |
-          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/desktop" --jq '.id')
-          gh api "repos/$GITHUB_REPOSITORY/releases/$release/assets?per_page=100" --paginate --slurp \
-            | python3 tools/desktop_retention.py "$BUILD" > "$RUNNER_TEMP/expired"
-          while read -r id; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
-          done < "$RUNNER_TEMP/expired"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./lab verify --contracts
+          case "$TARGET" in
+            edit|play) ./lab test "$TARGET" ;;
+            server|linux|mac) ./lab build "$TARGET" --release ;;
+            *) exit 2 ;;
+          esac
+      - name: Check release identity and freeze the complete private product
+        if: matrix.job != 'edit' && matrix.job != 'play'
+        run: python3 -B tools/headless/delivery.py package
+      - name: Keep only the receipted candidate
+        if: success() && matrix.job != 'edit' && matrix.job != 'play'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ matrix.job }}-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/candidate/product.tar.gz
+            ${{ runner.temp }}/candidate/receipt.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Record independent review requirements
+        if: always()
+        run: |
+          echo 'Check lease return independently, including after failure. This job cannot sign, activate or publish.' >> "$GITHUB_STEP_SUMMARY"
