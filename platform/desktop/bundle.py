@@ -59,7 +59,7 @@ def check_icon(path, mac):
                     "Expected a 1024 px PNG")
 
 
-def components(source, destination, receipt, mac):
+def components(source, destination, receipt, mac, *, release=False):
     helpers, resources = ("Helpers/", "Resources/") if mac else ("", "")
     bootstrap, verifier = helpers + "Labyrinth.Bootstrap", helpers + "cosign"
     trust = resources + "trusted_root.json"
@@ -69,13 +69,19 @@ def components(source, destination, receipt, mac):
         programs.add("MacOS/Launcher")
     inventory = files(source)
     required = programs | {trust, icon}
+    expected = receipt.get("files")
+    if not mac and (release or "notices.txt" in inventory or "noticesSha256" in receipt):
+        notices = "notices.txt"
+        require(isinstance(expected, dict) and notices in inventory and not inventory[notices].st_mode & 0o111 and
+                receipt.get("noticesSha256") == expected.get(notices),
+                "Missing or unapproved redistribution notices")
+        required.add(notices)
     require(required <= inventory.keys(), "Missing desktop component")
     for name in inventory.keys() - required:
         # Mac single-file publish may leave native runtime libraries beside the apphost.
         require(re.fullmatch(r"Helpers/[^/]+\.dylib" if mac else
                              r"[^/]+\.(so(\.\d+)*|dll|deps\.json|runtimeconfig\.json)", name),
                 "Unexpected bootstrap sidecar")
-    expected = receipt.get("files")
     require(isinstance(expected, dict) and inventory.keys() == expected.keys() and
             receipt.get("LabyrinthCosignSha256") == expected[verifier] and
             receipt.get("LabyrinthSigstoreRootSha256") == expected[trust],
@@ -152,7 +158,7 @@ def assemble(checkout, product, job, receipt_hash, parts, companion, output):
     require(package_digest(output, expected_files=expected) == job.get("packageSha256"),
             "Packaged player differs from the build receipt")
     destination = output / "Labyrinth.app/Contents" if mac else output
-    added = components(parts, destination, companion, mac)
+    added = components(parts, destination, companion, mac, release=job["release"])
     if mac:
         macos.register(output / product.name, minimum)
         # The pre-signing inventory cannot authorize a finished Mac ZIP.

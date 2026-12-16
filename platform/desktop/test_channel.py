@@ -44,6 +44,8 @@ class ChannelTests(ProductFixture):
     def setUp(self):
         super().setUp()
         self.fixture(False)
+        notice = write(self.args.parts / "notices.txt", b"redistribution notices")
+        self.companion["noticesSha256"] = self.companion["files"]["notices.txt"] = notice
         self.start = self.root / "unsigned"
         self.final = self.root / "verified"
         self.manifest = self.start / "manifest.json"
@@ -215,6 +217,20 @@ class ChannelTests(ProductFixture):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as fail:
             channel.main(self.arguments("finalize")[:-2])
         self.assertEqual(fail.exception.code, 2)
+        self.native.assert_not_called()
+
+    def test_release_requires_approved_non_executable_redistribution_notices(self):
+        notice = self.args.parts / "notices.txt"
+        self.issue(parts=dict(self.companion, noticesSha256="0" * 64))
+        self.refused()
+        self.issue()
+        notice.chmod(0o755)
+        self.refused()
+        notice.unlink()
+        missing = deepcopy(self.companion)
+        del missing["files"]["notices.txt"], missing["noticesSha256"]
+        self.issue(parts=missing)
+        self.refused()
         self.native.assert_not_called()
 
     def test_release_receipt_cannot_be_relabelled_or_mixed(self):
