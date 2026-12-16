@@ -32,8 +32,12 @@ Store the result of `Save()` with the full chart digest, tick, clock, crew and v
 
 The portable checks accept `life --survey SEED [--pairs COUNT]` for consecutive, sealed pairs and `life --index PATH [--seed SEED]` for a mounted collection. Supply the index or its directory. Each day runs from dawn through the following dawn. The check follows the loaded walk, the attendant, beds, feeding and shelter and restarts from the saved work in progress. It also replays the hay trip with a bystander on the route. The delay in ticks can be negative when the detour avoids a queue.
 
+Append `--profile` to either command to time the offscreen village update with four stationary crew members. This measures five minutes at 30 Hz after a 15-second warm-up. It excludes presentation, Unity Physics and the rest of the voyage.
+
 ## Methods and limits
 
 [Weighted grid search](https://www.redblobgames.com/pathfinding/a-star/introduction.html) plans connections at half-metre spacing in narrow lanes and up to 1.5 m on longer walks. Every segment uses the same quarter-metre clearance samples. Only the abutments connect to the bridge. A porter will wait briefly for a queue to clear before trying a much longer detour.
+
+On a crowded street a walker first looks for a way to rejoin the route five metres ahead. Near a counter, a free stance within reach lets them work from another side. The edge of a pier is checked at the plank lip, where a step higher than 28 cm needs a different crossing.
 
 [Local steering](https://www.red3d.com/cwr/steer/gdc99/) and [flocking](https://www.red3d.com/cwr/boids/) inform the short-range approach, separation and social response. Contact checks use analytic footprints and sampled height and water. Stem radii, cloud cover, household surplus and grass capacity are estimates from measured site facts. Without a measured drive, a twelve-paddle wheel follows the local flow. The village emits gameplay observations. Rigging, final physics arbitration, rendering and playback belong to their consumers.
