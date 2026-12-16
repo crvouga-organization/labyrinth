@@ -83,6 +83,7 @@ namespace Labyrinth.Editor
 #endif
                 Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Desktop identity changed.");
                 Require(PlayerSettings.colorSpace == ColorSpace.Linear, "The authored palette requires linear lighting.");
+                PlayerSettings.enableFrameTimingStats = true;
                 Presentation.Create();
             }
 

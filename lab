@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Worktree-local Labyrinth build, test and review commands."""
+"""Build, play and verify Labyrinth in this checkout."""
+import argparse
 from pathlib import Path
 import os
 import subprocess
@@ -8,34 +9,84 @@ import sys
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 os.environ.update(DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1',
-                  DOTNET_CLI_HOME=str(ROOT / '.local/dotnet'))
+                  DOTNET_CLI_HOME=str(ROOT / '.local/dotnet'), DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1')
+os.environ.setdefault('DOTNET_PROCESSOR_COUNT', '2')
+CHECKS = ROOT / 'migration/Portable'
+RUNNER = CHECKS / 'bin/Release/net10.0/Portable.dll'
 
 
 def run(*args):
-    result = subprocess.run(args)
+    try:
+        result = subprocess.run(args)
+    except FileNotFoundError:
+        raise SystemExit(f"Missing command {args[0]}")
     if result.returncode:
         raise SystemExit(result.returncode)
 
 
-def portable(*args):
-    run('dotnet', 'run', '--project', 'migration/Portable', '-c', 'Release', '--', *args)
+def build_checks():
+    run('dotnet', 'build', CHECKS, '-c', 'Release', '-m:1', '--nologo', '--verbosity', 'quiet')
+
+
+def verify(args):
+    parser = argparse.ArgumentParser(prog='./lab verify', allow_abbrev=False,
+                                     description='Run gameplay checks and both Unity test suites.')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--contracts', action='store_true', help='project layout and input contracts')
+    scope.add_argument('--baseline', action='store_true', help='frozen charts and command replay')
+    scope.add_argument('--portable', action='store_true', help='engine-independent C# and offline checks')
+    parser.add_argument('--sweep', action='store_true', help='extend the island and day-night surveys')
+    options = parser.parse_args(args)
+    if options.sweep and (options.contracts or options.baseline):
+        parser.error('--sweep requires the gameplay suite')
+    run(sys.executable, 'migration/project.py')
+    build_checks()
+    run('dotnet', RUNNER, 'contracts')
+    if options.contracts:
+        return
+    if options.baseline:
+        run(sys.executable, 'migration/baseline.py')
+        run('dotnet', RUNNER, 'legacy')
+        run('dotnet', RUNNER, 'landing')
+        return
+    run(sys.executable, 'migration/headless/doctor.py', '--policy')
+    for suite in ('migration/headless', 'tools/player'):
+        run(sys.executable, '-m', 'unittest', 'discover', '-s', suite)
+    run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
+    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'presentation', 'restore'):
+        extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey') else []
+        run('dotnet', RUNNER, suite, *extra)
+    if options.portable:
+        print('Portable checks passed. Unity import, physics and player tests were outside this run.')
+        return
+    for suite in ('edit', 'play'):
+        run(sys.executable, 'migration/headless/run.py', 'test', suite)
 
 
 def main(argv):
     command, *args = argv or ['help']
-    if command == 'verify' and args in (['--contracts'], ['--baseline']):
-        run(sys.executable, 'migration/project.py')
-        portable('contracts')
-        if args == ['--baseline']:
-            run(sys.executable, 'migration/baseline.py')
-            portable('legacy')
-            portable('landing')
+    if command == 'verify':
+        verify(args)
+    elif command == 'world':
+        build_checks()
+        run('dotnet', RUNNER, 'world', *args)
+    elif command == 'ota-test' and not args:
+        run(sys.executable, 'migration/ota/test.py')
+    elif command == 'audit-port':
+        run(sys.executable, 'migration/audit/check.py', *args)
     elif command == 'doctor':
         run(sys.executable, 'migration/headless/doctor.py', *args)
     elif command in ('build', 'test'):
         run(sys.executable, 'migration/headless/run.py', command, *args)
     else:
-        print('Usage: ./lab verify --contracts|--baseline | doctor | build server|mac|linux | test edit|play')
+        print('''Usage: ./lab <command>
+  world --seed N [--stage coast|water|reserve|chart] [--study]
+  verify [--contracts|--baseline|--portable] [--sweep]
+  doctor [--policy|--ci]
+  build server|mac|linux [--plan|--release]
+  test edit|play [--plan]
+  ota-test
+  audit-port [--report-only|--self-test]''')
         return 0 if command in ('help', '-h', '--help') else 2
     return 0
 

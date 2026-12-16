@@ -38,6 +38,7 @@ jobs:
           sparse-checkout: |
             Unity
             migration
+            tools/player
             content/islands
       - uses: actions/setup-dotnet@v5
         with:

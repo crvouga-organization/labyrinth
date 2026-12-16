@@ -20,6 +20,9 @@ import image
 import policy
 from policy import Blocked
 
+sys.path.insert(0, str(doctor.ROOT / "tools"))
+from player.package import package_digest
+
 
 TESTS = {
     "edit": ("EditMode", "Labyrinth.Tests", "Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput"),
@@ -154,7 +157,7 @@ def clean():
     project = doctor.PROJECT.relative_to(doctor.ROOT).as_posix()
     tools = Path(__file__).resolve().parent.relative_to(doctor.ROOT).as_posix()
     if doctor.probe(["git", "-C", str(doctor.ROOT), "status", "--porcelain=v1", "--untracked-files=all",
-                     "--", project, "lab", tools, identity.CATALOGUE, "content/islands"]):
+                     "--", project, "lab", tools, "tools/player", identity.CATALOGUE, "content/islands"]):
         raise Blocked("Unity project has uncommitted files or was modified during import")
 
 
@@ -214,15 +217,29 @@ def invoke(iid, evidence, args):
         policy.check_surface(line for line in stream if line.startswith(("Launching ", "Starting process", "Downloading ")))
 
 
-def install_build(stage, job):
+def install_build(stage, job, receipt):
     # Replace a local build output only after a fresh successful report and file checks.
     folder = Path(PRODUCTS[job]).parent
     destination = doctor.PROJECT / "Builds" / folder
+    fresh = stage / "Project/Builds" / folder
+    receipt["packageSha256"] = package_digest(fresh)
+    body = json.dumps(receipt, sort_keys=True) + "\n"
+    (stage / "job.json").write_text(body)
+    pending = stage / "receipt.tmp"
+    pending.write_text(body)
+    # The launcher compares the installed bytes to this pointer. If interrupted
+    # between renames the old pointer cannot authorize the new package.
+    pointer = stage.parent / (job + ".json")
     previous = stage / "previous"
     if destination.exists():
         destination.rename(previous)
     try:
-        (stage / "Project/Builds" / folder).rename(destination)
+        fresh.rename(destination)
+        try:
+            pending.replace(pointer)
+        except OSError:
+            destination.rename(fresh)
+            raise
     except OSError:
         if previous.exists():
             previous.rename(destination)
@@ -287,14 +304,14 @@ def perform(job, release=False, plan=False):
             receipt["identity"] = identity.verify(project, path, expected)
         if job in TESTS:
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
+            (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         else:
             receipt["build"] = verify_report(evidence / "build.json", job, release)
             receipt["executableSha256"] = verify_build(project / "Builds", job)
             check_catalogue(project / "Builds", job, catalogue)
             receipt["burstLibraries"] = sorted(
                 p.name for p in (project / "Builds").rglob("*burst_generated*") if p.is_file())
-            install_build(stage, job)
-        (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
+            install_build(stage, job, receipt)
         print(json.dumps(receipt, sort_keys=True))
 
 

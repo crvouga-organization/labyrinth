@@ -21,8 +21,8 @@ jobs:
           cargo fmt --all -- --check
           cargo fmt --manifest-path desktop/Cargo.toml -- --check
 
-  migration:
-    name: Portable migration checks
+  gameplay:
+    name: Gameplay and content checks
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -40,10 +40,12 @@ jobs:
           sparse-checkout: |
             Unity
             migration
+            Bootstrap
             content/current
             content/islands
             domain/packs
             tools/fixtures
+            tools/player
             wire/src
             client/web
             platform/cloudflare
@@ -66,10 +68,10 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - name: Reject graphical installers and invalid test evidence offline
+      - name: Check the world, simulation, four clients and signed update rehearsal offline
         run: |
-          ./lab doctor --policy
-          python3 -m unittest discover -s migration/headless
+          ./lab verify --portable
+          ./lab ota-test
       - name: Check project metadata, frozen inventory and C# fixtures
         run: |
           if [[ -d .local/frozen/.git/objects ]]; then

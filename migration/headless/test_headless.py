@@ -300,12 +300,24 @@ class RunnerTests(unittest.TestCase):
             old.write_text("previous")
             stage = Path(tmp) / "stage"
             stage.mkdir()
-            with self.assertRaises(OSError):
-                run.install_build(stage, "server")
+            with self.assertRaises((OSError, ValueError)):
+                run.install_build(stage, "server", {})
             self.assertEqual("previous", old.read_text())
             fresh = stage / "Project/Builds" / run.PRODUCTS["server"]
             fresh.parent.mkdir(parents=True)
             fresh.write_text("fresh")
-            run.install_build(stage, "server")
+            receipt = {"revision": "a" * 40, "job": "server"}
+            pointer = Path(tmp) / "server.json"
+            pointer.mkdir()
+            with self.assertRaises(OSError):
+                run.install_build(stage, "server", receipt)
+            self.assertEqual("previous", old.read_text())
+            self.assertEqual("fresh", fresh.read_text())
+            pointer.rmdir()
+            run.install_build(stage, "server", receipt)
             self.assertEqual("fresh", old.read_text())
             self.assertEqual("previous", (stage / "previous" / old.name).read_text())
+            self.assertEqual(pointer.read_bytes(), (stage / "job.json").read_bytes())
+            self.assertEqual(json.loads(pointer.read_bytes())["packageSha256"], run.package_digest(old.parent))
+            (old.parent / "catalogue").write_text("unexpected")
+            self.assertNotEqual(receipt["packageSha256"], run.package_digest(old.parent))
