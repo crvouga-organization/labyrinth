@@ -25,6 +25,7 @@ TESTS = {
     )),
     "play": ("StandaloneLinux64", "Labyrinth.PlayTests", (
         "Labyrinth.PlayTests.VoyageTests.BoardFromDeck",
+        "Labyrinth.PlayTests.VoyageTests.DeckTurnKeepsDistrictBounds",
         "Labyrinth.PlayTests.VoyageTests.DesktopResourcesSurvivePlayerBuild",
         "Labyrinth.PlayTests.VoyageTests.InstalledTrialStartsOnDeck",
     )),

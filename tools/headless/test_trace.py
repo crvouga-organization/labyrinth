@@ -217,14 +217,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(Blocked), trace.Capture("play", self.env) as audit:
             self.populate(audit)
             path = self.stage / "run/results.xml"
-            failed = nunit("play").replace('passed="4"', 'passed="3" skipped="1"')
+            required = len(run.TESTS["play"][2])
+            failed = nunit("play").replace(f'passed="{required + 1}"', f'passed="{required}" skipped="1"')
             failed = failed.replace('result="Passed" duration=', 'result="Skipped" duration=', 1)
             path.write_text(failed)
             run.verify_tests(path, "play")
         output, record = self.safe("play")
         root = ET.parse(output / "results.xml").getroot()
         self.assertEqual("failed", record["status"])
-        self.assertEqual(("Failed", "parsed", "3", "1"), tuple(root.get(k) for k in ("result", "source", "passed", "skipped")))
+        self.assertEqual(("Failed", "parsed", str(required), "1"),
+                         tuple(root.get(k) for k in ("result", "source", "passed", "skipped")))
 
     def test_policy_still_checks_late_lines_and_records_failures(self):
         with mock.patch.object(trace, "MAX_COUNT", 3), self.assertRaises(Blocked), trace.Capture("server", self.env) as audit:
@@ -406,7 +408,7 @@ class EvidenceTests(unittest.TestCase):
         original = xml.read_bytes()
         for changed in (original.replace(b'<test-case ', b'<test-case extra="private" '),
                         original.replace(b'</test-run>', b'<output>private</output></test-run>'),
-                        original.replace(b'AdditionalCase4', CANARY.encode()),
+                        original.replace(f"AdditionalCase{len(run.TESTS['play'][2]) + 1}".encode(), CANARY.encode()),
                         original.replace(b'runId="105"', b'runId="106"')):
             xml.write_bytes(changed)
             file.write_bytes(trace.encode(dict(record, resultsSha256=hashlib.sha256(changed).hexdigest())))

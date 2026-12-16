@@ -24,7 +24,7 @@ GRAPH = {
     'Editor': ['Contracts', 'Session', 'Unity.RenderPipelines.Core.Runtime',
                'Unity.RenderPipelines.Universal.Runtime', 'Unity.RenderPipelines.Universal.Editor'],
     'Tests': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence', 'Session', 'Unity.Entities'],
-    'PlayTests': ['Contracts', 'Player', 'Session', 'Simulation'],
+    'PlayTests': ['Contracts', 'Player', 'Session', 'Simulation', 'Art', 'Rendering'],
 }
 CLIENT = {'Rendering', 'Motion', 'Audio', 'Player', 'Art', 'PlayTests'}
 PLAIN = {'Contracts', 'Art'}
