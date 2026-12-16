@@ -11,11 +11,23 @@ function check(ok, message) {
   if (!ok) throw new Error(message);
 }
 
+// Keep the signed 64-bit build number intact when reading server_image.py output.
+export function stagedIdentity(json) {
+  const { identity } = JSON.parse(json, (key, value, context) => {
+    if (key !== "id") return value;
+    check(typeof value === "number" && /^(0|[1-9][0-9]{0,18})$/.test(context.source), "Invalid build number");
+    return BigInt(context.source);
+  });
+  hello(identity);
+  return identity;
+}
+
 export function hello(identity) {
   check(identity && Object.entries(contract).every(([k, v]) => identity[k] === v) &&
     (Number.isSafeInteger(identity.id) || typeof identity.id === "bigint") &&
     identity.id >= 0 && identity.id < 1n << 63n &&
-    /^[a-f0-9]{40}$/.test(identity.revision) && /^[a-f0-9]{64}$/.test(identity.content),
+    typeof identity.revision === "string" && /^[a-f0-9]{40}$/.test(identity.revision) &&
+    typeof identity.content === "string" && /^[a-f0-9]{64}$/.test(identity.content),
     "Incompatible server receipt");
   const packet = Buffer.alloc(42);
   packet.writeUInt32LE(identity.protocol);

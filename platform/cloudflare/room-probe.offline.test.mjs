@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { offline } from "./offline.mjs";
-import { hello, probeRoom } from "./room-probe.mjs";
+import { hello, probeRoom, stagedIdentity } from "./room-probe.mjs";
 
-const identity = { id: 671n, revision: "a2".repeat(20), content: "e3".repeat(32),
+const identity = { id: 9007199254740993n, revision: "a2".repeat(20), content: "e3".repeat(32),
   protocol: 14, generator: 2, schema: 1 };
 const seed = "18446744073709551615";
 const history = Buffer.alloc(16, 73);
@@ -13,6 +13,14 @@ const greeting = Buffer.from("0e000000010002000000" + identity.content, "hex");
 const sha = bytes => createHash("sha256").update(bytes).digest();
 const number = n => { const packet = Buffer.alloc(4); packet.writeInt32LE(n); return packet; };
 const wide = n => { const packet = Buffer.alloc(8); packet.writeBigUInt64LE(BigInt(n)); return packet; };
+
+test("the staged build ID survives JSON and the signed wire field without rounding", () => {
+  const record = n => JSON.stringify({ identity: { ...identity, id: 42 } }).replace('"id":42', '"id":' + n);
+  assert.deepEqual(stagedIdentity(record(identity.id)), identity);
+  assert.equal(stagedIdentity(record(9223372036854775807n)).id, 9223372036854775807n);
+  for (const bad of [-1, 9223372036854775808n, '"7"', "7e3", "7.1"]) assert.throws(() => stagedIdentity(record(bad)));
+  assert.throws(() => hello({ ...identity, id: Number(identity.id) }), /receipt/);
+});
 
 // Independent wire transcript, with arbitrary bytes in place of a game chart
 // and snapshots. It cannot generate, load or advance an island.
