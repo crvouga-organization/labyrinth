@@ -1,13 +1,12 @@
 // Unity requests its normal compressed URLs. Only the short manifests and
 // content-addressed parts are static assets, all within Workers' 25 MiB limit.
 const partSize = 8 * 1024 * 1024;
-const build = /^\/play\/[a-f0-9]{64}\/Build\/[A-Za-z0-9_-]{1,64}\.(wasm|data|framework\.js)(\.gz|\.br)?$/;
-const ingredients = /^\/play\/[a-f0-9]{64}\/StreamingAssets\/Ingredients\/[a-f0-9]{64}\.ingredient$/;
+const build = /^\/play\/[a-f0-9]{64}\/Build\/[A-Za-z0-9_-]{1,64}\.(wasm|data|framework\.js)\.gz$/;
 const missing = (status = 404) => new Response(null, { status });
 
 export async function player(request: Request, path: string, assets?: Fetcher) {
   const file = build.exec(path);
-  if (!assets || (!file && !ingredients.test(path))) return missing();
+  if (!assets || !file) return missing();
   if (request.method !== "GET" && request.method !== "HEAD") return missing(405);
 
   // Only fixed paths inside this Worker version's binding. No cookies, Range,
@@ -20,14 +19,14 @@ export async function player(request: Request, path: string, assets?: Fetcher) {
       plan.chunks.some(id => typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id))) return missing(502);
 
   const headers = new Headers({
-    "Content-Type": file?.[1] === "wasm" ? "application/wasm" :
-      file?.[1] === "framework.js" ? "application/javascript" : "application/octet-stream",
+    "Content-Type": file[1] === "wasm" ? "application/wasm" :
+      file[1] === "framework.js" ? "application/javascript" : "application/octet-stream",
     "Content-Length": String(plan.length),
+    "Content-Encoding": "gzip",
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "public, max-age=31536000, immutable, no-transform",
     "Cross-Origin-Resource-Policy": "same-origin",
   });
-  if (file?.[2]) headers.set("Content-Encoding", file[2] === ".gz" ? "gzip" : "br");
   if (request.method === "HEAD") return new Response(null, { headers, encodeBody: "manual" });
 
   let index = 0;

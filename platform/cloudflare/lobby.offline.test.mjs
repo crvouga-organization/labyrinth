@@ -74,3 +74,53 @@ test("the lobby creates once, shares only the room ID and confirms owner deletio
   assert.equal(field("library").hidden, true);
   assert.equal((await host.join(id)).status, 404);
 });
+
+test("the browser sends same-origin management requests and can recover a missing cookie without replaying a write", async t => {
+  const host = offline(t);
+  const html = readFileSync(new URL("../lobby/index.html", import.meta.url), "utf8");
+  const fields = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(([, key]) => [key, new Element()]));
+  fields.set("play", new Element());
+  const methods = [];
+  let stored = "";
+  const origin = "http://127.0.0.1:8787";
+  const globals = {
+    document: { getElementById: id => fields.get(id), createElement: () => new Element(), querySelector: () => new Element() },
+    window: { addEventListener() {} }, location: { origin, hash: "" },
+    localStorage: { getItem: () => null },
+    fetch: async (path, init) => {
+      assert.equal(init.mode, "same-origin");
+      assert.equal(init.credentials, "same-origin");
+      assert.equal(init.referrerPolicy, "strict-origin");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      methods.push(init.method ?? "GET");
+      const response = await host.request(path, { ...init, headers: {
+        ...init.headers, Origin: "https://local", Cookie: stored, "Sec-Fetch-Site": "same-origin",
+      } });
+      if (init.method === undefined) {
+        const header = response.headers.get("set-cookie");
+        assert.match(header, /^__Host-labyrinth=[a-f0-9]{64}; Path=\/; HttpOnly; Secure; SameSite=Lax;/);
+        assert.doesNotMatch(header, /Domain=/i);
+        // Simulate a browser rejecting the first cookie, then allowing it.
+        if (methods.length > 1) stored = header.split(";")[0];
+      }
+      return response;
+    },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => prior ? Object.defineProperty(globalThis, name, prior) : delete globalThis[name]);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  await import("../lobby/lobby.js?cookie-recovery");
+  const submit = () => fields.get("create").onsubmit({ preventDefault() {} });
+  await submit();
+  assert.deepEqual(methods, ["GET", "POST"]);
+  assert.equal(host.directory.prepare("SELECT count(*) AS n FROM rooms").get().n, 0);
+  assert.match(fields.get("status").textContent, /room cookie/);
+  await submit();
+  assert.deepEqual(methods, ["GET", "POST", "GET", "POST"]);
+  const rows = host.directory.prepare("SELECT id FROM rooms").all();
+  assert.equal(rows.length, 1);
+  assert.equal(fields.get("play").href, "/play/#" + rows[0].id);
+});

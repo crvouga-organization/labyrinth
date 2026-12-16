@@ -132,6 +132,34 @@ Miniflare with inert assets and a WebSocket echo. It needs neither
 elevated access nor an Editor. The real player still needs its own browser
 run before release.
 
+Keep the same host through a session. Chromium [trusts loopback IP addresses](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/base/url_util.cc#477)
+for [Secure and host-only cookies](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/cookies/cookie_util.cc#110).
+The lobby sends only the [origin](https://fetch.spec.whatwg.org/#origin-header)
+on same-origin room requests. HTTP 409 on creation means the owner cookie
+was missing. Allow site data and try again. The next attempt repeats the
+owner lookup before submission. HTTP 403 indicates an origin or site
+mismatch. Never remove Secure or HttpOnly or share a cookie between hosts.
+
+### Adding the player to the hosted site
+
+[Each static asset set belongs to a Worker version](https://developers.cloudflare.com/workers/static-assets/direct-upload/).
+Adding a player requires the complete reviewed manifest, including the
+current lobby and signed desktop channel. Reusing an asset set does not
+merge additional paths. Before an authorized publication, verify the live
+version, all asset paths, the named server image digest and the bindings
+against authenticated records. Confirm that the existing authority admits
+this exact browser identity and that the prior Worker version remains
+available for rollback.
+
+The [Durable Object scheduling policy](https://developers.cloudflare.com/containers/configuration/scheduling-policy/)
+binds named images to Worker versions. Running rooms can retain an earlier
+image while new rooms use the map in the active version. A rollout flag
+alone cannot prove compatibility. The current configuration builds the
+server from a verified package. It cannot be used as an assets-only patch
+to an unknown live version. The [production workflow](../../.github/workflows/deploy.yml)
+currently builds private candidates only and has no Web publication job.
+Follow the [production checks](../../docs/deployment.md) before any live change.
+
 ## Check the Worker offline
 
 From the repository root with Node 26 and Python 3, run

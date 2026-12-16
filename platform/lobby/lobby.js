@@ -127,9 +127,16 @@ const validRoom = entry => typeof entry?.id === "string" &&
   /^[0-9a-f]{32}$/.test(entry.id) && typeof entry.name === "string" &&
   (entry.seed === undefined || (typeof entry.seed === "string" && islandSeed(entry.seed) === entry.seed));
 
+// Send only the origin to the same-origin management API. Keep the page's
+// no-referrer policy for links and never follow a redirect with a write.
+function manage(path, options = {}) {
+  return fetch(path, { ...options, mode: "same-origin", credentials: "same-origin",
+    redirect: "error", referrerPolicy: "strict-origin", cache: "no-store" });
+}
+
 async function loadRooms() {
   try {
-    const response = await fetch("/api/rooms", { cache: "no-store" });
+    const response = await manage("/api/rooms");
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (!Array.isArray(result.rooms) || !result.rooms.every(validRoom)) throw new Error();
@@ -146,7 +153,7 @@ async function removeRoom(id) {
   lobby.disabled = true;
   message("Deleting room…");
   try {
-    const response = await fetch("/api/rooms/" + id, { method: "DELETE" });
+    const response = await manage("/api/rooms/" + id, { method: "DELETE" });
     if (response.status !== 204) throw new Error();
     rooms = rooms.filter(entry => entry.id !== id);
     renderRooms();
@@ -160,7 +167,7 @@ async function removeRoom(id) {
 }
 
 // The first GET establishes the owner's HttpOnly cookie before any creation.
-const session = loadRooms();
+let session = loadRooms();
 el("create").onsubmit = async event => {
   event.preventDefault();
   if (lobby.disabled) return;
@@ -172,11 +179,22 @@ el("create").onsubmit = async event => {
   lobby.disabled = true;
   message("Creating room…");
   try {
-    if (!await session && !await loadRooms()) return;
+    if (!await session) {
+      session = loadRooms();
+      if (!await session) return;
+    }
     const name = roomName.value.trim() || roomName.placeholder;
-    const response = await fetch("/api/rooms", {
+    const response = await manage("/api/rooms", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, seed }),
     });
+    if (response.status === 409) {
+      // The Worker never creates an ownerless room. Retry the cookie GET
+      // only on the next explicit attempt. Never replay a creation POST.
+      session = null;
+      return message("This browser didn’t keep the room cookie. Allow site data for this address and try again.");
+    }
+    if (response.status === 403) return message("Open the lobby at its original address to create a room.");
+    if (response.status === 400) return message("Check the room name and island seed, then try again.");
     if (response.status === 429) return message("Please wait a minute before creating another room.");
     if (!response.ok) throw new Error();
     const entry = await response.json();
@@ -187,7 +205,7 @@ el("create").onsubmit = async event => {
     renderRooms();
     choose(entry.id, roomName, entry.name);
   } catch {
-    message("Couldn’t create a room. Allow site cookies and try again.");
+    message("Couldn’t confirm room creation. Refresh your saved rooms before trying again.");
   } finally {
     lobby.disabled = false;
   }

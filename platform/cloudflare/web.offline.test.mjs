@@ -50,7 +50,7 @@ test("untrusted resource names and partial or oversized manifests fail closed", 
   const { request, accessed } = host(t, resources);
   const path = prefix + "data.gz";
   for (const invalid of ["/play/unknown", "/play/Build/Labyrinth.data.gz", path + "?id=1",
-    prefix + "data.gz/extra", prefix + "loader.js", path.replace("Labyrinth", "a%2Fb")])
+    prefix + "data.gz/extra", prefix + "loader.js", prefix + "data.br", prefix + "wasm", path.replace("Labyrinth", "a%2Fb")])
     assert.equal((await request(invalid)).status, 404);
   assert.equal((await request(path, { method: "POST" })).status, 405);
   assert.deepEqual(accessed, []);
@@ -70,4 +70,56 @@ test("untrusted resource names and partial or oversized manifests fail closed", 
   assert.equal(gunzipSync(await (await request(path)).arrayBuffer()).toString(), "test web build");
   resources.set("/play/parts/" + digest(body) + ".bin", Buffer.alloc(body.length));
   await assert.rejects((await request(path)).arrayBuffer());
+});
+
+test("only a validated room fragment can boot the authenticated loader with its own streaming path", async t => {
+  const version = "c".repeat(64);
+  const fields = {
+    game: { dataset: { package: version, build: "Harbor", integrity: "sha256-fixture", extension: ".gz" } },
+    "unity-canvas": { focus() { this.focused = true; } },
+    voyage: {}, rooms: {}, message: {}, progress: {}, fullscreen: {},
+  };
+  const scripts = [];
+  const starts = [];
+  const globals = {
+    location: new URL("http://localhost:8787/play/?ticket=123#west"),
+    document: {
+      getElementById: id => fields[id], createElement: tag => ({ tag }), fullscreenEnabled: true,
+      head: { append(element) { scripts.push(element); element.onload(); } },
+    },
+    window: {
+      async createUnityInstance(canvas, config, progress) {
+        starts.push({ canvas, config });
+        progress(1);
+        return { SetFullscreen(on) { fields.fullscreen.called = on; } };
+      },
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
+  }
+  await import("../lobby/play/play.js?invalid");
+  assert.deepEqual(scripts, []);
+  assert.deepEqual(starts, []);
+  assert.match(fields.message.textContent, /invalid/);
+  globals.location.search = "";
+  await import("../lobby/play/play.js?valid");
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].integrity, "sha256-fixture");
+  const base = "/play/" + version;
+  assert.equal(scripts[0].src, base + "/Build/Harbor.loader.js");
+  assert.equal(starts.length, 1);
+  const { canvas, config } = starts[0];
+  assert.equal(canvas, fields["unity-canvas"]);
+  assert.deepEqual(config.arguments, ["--join", "west"]);
+  assert.equal(config.streamingAssetsUrl, base + "/StreamingAssets");
+  assert.equal(config.codeUrl, base + "/Build/Harbor.wasm.gz");
+  assert.equal(config.frameworkUrl, base + "/Build/Harbor.framework.js.gz");
+  assert.equal(config.dataUrl, base + "/Build/Harbor.data.gz");
+  assert.equal(fields.voyage.hidden, true);
+  assert.ok(canvas.focused);
+  fields.fullscreen.onclick();
+  assert.equal(fields.fullscreen.called, 1);
 });
