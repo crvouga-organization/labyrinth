@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Rendering
+{
+    // Movable fittings only. Coordinates are local metres about the measured
+    // pivots. The authority supplies every travel, support height and grip.
+    internal sealed class Fittings
+    {
+        public const float ChestX = 0.63f, ChestZ = 0.49f, Rest = 0.16f, Rim = 0.46f;
+        const float Wall = 0.055f, Crown = Rest + 2 * Harbor.CargoHalfHeight + 0.10f;
+        public const float PanHalf = 1.70f, PlateHalf = 1.18f, PanTop = 0.012f;
+        public const float Shelf = 0.751f;
+        public const int Mounts = 4;
+        public static Point Mount(int index) => new Point(-2.46f, 3.35f + (index - 1.5f) * 0.925f);
+        public static float LidAngle(int ticks) => 1.73f * Rules.Ease(ticks / (float)Harbor.Open);
+        public static int FirstTrophy(int count, bool currentInCradle) =>
+            Math.Max(0, count - (currentInCradle ? 1 : 0) - Mounts);
+
+        internal readonly struct Vertex
+        {
+            public readonly Vector3 Position, Normal;
+            public readonly uint Color;
+            public readonly byte Material;
+
+            public Vertex(Vector3 position, Vector3 normal, uint color, byte material)
+            {
+                Position = position; Normal = normal; Color = color; Material = material;
+            }
+        }
+
+        const uint Iron = 0x244556, Copper = 0x9e522f, Brass = 0xd08842, Bright = 0xf4ac50;
+        const uint Cedar = 0x955332, Ash = 0xbb8051, Dark = 0x4a312c, Jade = 0x398c80;
+        const byte Matte = 0, Wood = 1, Metal = 2, Glass = 5;
+        static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
+        static readonly int[] Sides = { -1, 1 };
+        public readonly List<Vertex> Vertices = new List<Vertex>();
+        public readonly List<int> Indices = new List<int>();
+
+        void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            int start = Vertices.Count;
+            Vertices.Add(new Vertex(a, normal, color, kind));
+            Vertices.Add(new Vertex(b, normal, color, kind));
+            Vertices.Add(new Vertex(c, normal, color, kind));
+            Indices.Add(start); Indices.Add(start + 1); Indices.Add(start + 2);
+            if (!d.HasValue) return;
+            Vertices.Add(new Vertex(d.Value, normal, color, kind));
+            Indices.Add(start); Indices.Add(start + 2); Indices.Add(start + 3);
+        }
+
+        // Eight arrises, chamfered in plan. A nonzero cut is kept smaller
+        // than the narrowest half dimension to keep even a thin inlay valid.
+        void Block(Vector3 at, float width, float height, float depth, uint color, byte kind,
+                   float chamfer = 0.009f)
+        {
+            float w = width / 2, h = height / 2, d = depth / 2;
+            float r = Min(chamfer, Min(w, d) * 0.48f);
+            Vector3[] ring =
+            {
+                new Vector3(-w+r,0,d), new Vector3(w-r,0,d), new Vector3(w,0,d-r), new Vector3(w,0,-d+r),
+                new Vector3(w-r,0,-d), new Vector3(-w+r,0,-d), new Vector3(-w,0,-d+r), new Vector3(-w,0,d-r)
+            };
+            Vector3 high = at + Y * h, low = at - Y * h;
+            for (int i = 0; i < 8; ++i)
+            {
+                var a = ring[i]; var b = ring[(i + 1) % 8];
+                Face(low + a, low + b, high + b, color, kind, high + a);
+                Face(high, high + a, high + b, color, kind);
+                Face(low, low + b, low + a, color, kind);
+            }
+        }
+
+        void Rod(Vector3 bottom, Vector3 top, float start, float end, uint color, byte kind = Metal, int sides = 10)
+        {
+            Vector3 up = Vector3.Normalize(top - bottom);
+            var across = Vector3.Normalize(Vector3.Cross(up, Abs(up.Z) > 0.95f ? -Y : Z));
+            var towards = Vector3.Cross(across, up);
+            Vector3 Direction(int i) => towards * Cos(2 * PI * i / sides) + across * Sin(2 * PI * i / sides);
+            for (int i = 0; i < sides; ++i)
+            {
+                var a = Direction(i); var b = Direction((i + 1) % sides);
+                Face(bottom + a * start, bottom + b * start, top + b * end, color, kind, top + a * end);
+                Face(top, top + a * end, top + b * end, color, kind);
+                Face(bottom, bottom + b * start, bottom + a * start, color, kind);
+            }
+        }
+
+        void Band(float y, float radius, float cord, uint color, int count = 24)
+        {
+            const int sides = 6;
+            Vector3 At(int i, int j)
+            {
+                float a = 2 * PI * i / count, b = 2 * PI * j / sides;
+                return (Z * Cos(a) + X * Sin(a)) * (radius + cord * Cos(b)) + Y * (y + cord * Sin(b));
+            }
+            for (int i = 0; i < count; ++i)
+                for (int j = 0; j < sides; ++j)
+                    Face(At(i, j), At(i + 1, j), At(i + 1, j + 1), color, Metal, At(i, j + 1));
+        }
+
+        public static Fittings Tideglass()
+        {
+            var f = new Fittings();
+            float r = Harbor.CargoRadius, mid = Harbor.CargoHalfHeight;
+            foreach (int s in Sides)
+            {
+                float Edge(float v) => mid + s * (mid - v);
+                f.Rod(Y * Edge(0), Y * Edge(0.036f), r * 0.72f, r * 0.79f, Iron, Metal, 24);
+                f.Rod(Y * Edge(0.035f), Y * Edge(0.066f), r * 0.78f, r * 0.64f, Brass, Metal, 24);
+                f.Band(Edge(0.053f), 0.211f, 0.012f, Bright);
+                f.Rod(Y * Edge(0.063f), Y * Edge(0.127f), 0.159f, 0.151f, Jade, Metal, 16);
+                f.Rod(Y * Edge(0.126f), Y * mid, 0.151f, 0.036f, 0xf0b764, Glass, 16);
+                f.Band(Edge(0.12f), 0.156f, 0.009f, Copper);
+            }
+            for (int i = 0; i < 6; ++i)
+            {
+                float a = PI * i / 3;
+                var outwards = Z * Cos(a) + X * Sin(a);
+                var center = outwards * (r * 0.86f) + Y * mid;
+                foreach (int s in Sides)
+                {
+                    var end = outwards * 0.189f + Y * (mid + s * (mid - 0.05f));
+                    var elbow = outwards * 0.238f + Y * (mid + s * 0.192f);
+                    f.Rod(center, elbow, 0.018f, 0.013f, Brass, Metal, 7);
+                    f.Rod(elbow, end, 0.013f, 0.024f, Copper, Metal, 7);
+                }
+                f.Rod(center, center + outwards * 0.038f, 0.026f, 0.012f, Bright, Metal, 8);
+            }
+            // Grip rail radius 0.9r, the hypotenuse of the two motion offsets.
+            f.Band(mid, r * 0.9f, r * 0.094f, Brass, 36);
+            f.Band(mid, 0.047f, 0.014f, Copper);
+            return f;
+        }
+
+        public static Fittings Coffer(bool lid)
+        {
+            var f = new Fittings();
+            float h = lid ? Crown - Rim - Wall : Rim;
+            Vector3 pivot = lid ? -Z * ChestZ : default;
+            float thick = lid ? Wall : Rest;
+            Vector3 deck = pivot + Y * (lid ? h + thick / 2 : thick / 2);
+            f.Block(deck, 2 * ChestX, thick, 2 * ChestZ, Dark, Wood, 0.028f);
+            foreach (int s in Sides)
+            {
+                f.Block(pivot + Y * (h / 2) + X * (s * (ChestX - Wall / 2)),
+                    Wall, h, ChestZ * 2, Cedar, Wood);
+                for (int i = 0; i < 3; i++)
+                    f.Block(pivot + Y * ((i + 0.5f) * h / 3) + Z * (s * (ChestZ - Wall / 2)),
+                        2 * (ChestX - Wall), h / 3 - 0.002f, Wall, i == 1 ? Cedar : Dark, Wood);
+                float strap = s * 0.419f;
+                foreach (int face in Sides)
+                {
+                    var at = pivot + X * strap + Z * (face * ChestZ);
+                    f.Block(at + Y * (h / 2), 0.093f, h, 0.018f, Iron, Metal);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        var stud = at + Y * (h * (0.15f + 0.35f * i));
+                        f.Rod(stud, stud + Z * (face * 0.023f), 0.017f, 0.012f, Bright, Metal, 7);
+                    }
+                }
+                if (lid)
+                {
+                    f.Block(deck + X * strap + Y * (Wall / 2), 0.095f, 0.021f, 2 * ChestZ, Iron, Metal);
+                    f.Rod(X * (strap - 0.09f), X * (strap + 0.09f), 0.038f, 0.038f, Brass);
+                }
+            }
+            var edge = pivot + Y * (lid ? 0.022f : h - 0.022f);
+            foreach (int face in Sides)
+            {
+                f.Block(edge + Z * (face * ChestZ), 1.26f, 0.044f, 0.022f, Brass, Metal);
+                f.Block(edge + X * (face * ChestX), 0.022f, 0.044f, 0.98f, Copper, Metal);
+            }
+            var lockAt = edge - Z * (ChestZ + 0.015f) + Y * (lid ? 0.052f : -0.052f);
+            f.Block(lockAt, 0.164f, 0.13f, 0.025f, Jade, Metal);
+            f.Rod(lockAt, lockAt - Z * 0.033f, 0.053f, 0.045f, Bright, Metal, 8);
+            return f;
+        }
+
+        public static Fittings Leaf(float halfWidth, float height, bool stone)
+        {
+            if (halfWidth <= 0.06f || height < 1) throw new ArgumentException("No room for a shutter");
+            var f = new Fittings();
+            float half = halfWidth - 0.01f;
+            int bars = Math.Max(3, (int)Round(2 * half / (stone ? 0.52f : 0.275f)));
+            float pitch = 2 * half / bars;
+            for (int i = 0; i < bars; ++i)
+            {
+                float x = (i + 0.5f) * pitch - half;
+                if (stone)
+                {
+                    f.Block(X * x + Y * (height / 2), pitch * 0.985f, height - 0.012f, 0.29f,
+                            i % 3 == 1 ? 0x77766bu : 0x74786eu, Matte, 0.037f);
+                }
+                else
+                {
+                    f.Block(X * x + Y * (height / 2), pitch * 0.43f, height, 0.218f,
+                            i % 2 == 1 ? Iron : Dark, i % 2 == 1 ? Metal : Wood, 0.025f);
+                    f.Block(X * x + Y * 0.18f, pitch * 0.62f, 0.36f, 0.251f, Copper, Metal);
+                }
+            }
+            foreach (int s in Sides)
+            {
+                f.Block(X * (s * (half - 0.057f)) + Y * (height / 2),
+                        0.114f, height, 0.328f, Iron, Metal, 0.022f);
+                foreach (float y in new[] { 0.29f, height * 0.57f, height - 0.23f })
+                {
+                    var tie = Z * (s * 0.146f) + Y * y;
+                    f.Block(tie, half * 2, 0.143f, 0.06f, stone ? Iron : Cedar, stone ? Metal : Wood);
+                    for (int i = 0; i < bars; i += 2)
+                    {
+                        var p = tie + X * ((i + 0.5f) * pitch - half);
+                        f.Rod(p, p + Z * (s * 0.044f), 0.036f, 0.024f, Brass, Metal, 7);
+                    }
+                }
+            }
+            return f;
+        }
+
+        public static Fittings Pan(float half)
+        {
+            var f = new Fittings();
+            f.Block(-Y * 0.082f, half * 2, 0.151f, half * 2, Iron, Metal, 0.11f);
+            for (int i = -3; i <= 3; ++i)
+                f.Block(X * (i * half * 0.27f) - Y * 0.007f, half * 0.263f, 0.014f,
+                        half * 1.88f, i % 2 == 0 ? Cedar : Ash, Wood);
+            foreach (int s in Sides)
+            {
+                f.Block(Z * (s * (half - 0.035f)) - Y * 0.009f, half * 1.94f, 0.018f, 0.064f, Brass, Metal);
+                f.Block(X * (s * (half - 0.035f)) - Y * 0.009f, 0.064f, 0.018f, half * 1.94f, Brass, Metal);
+            }
+            return f;
+        }
+
+        public static Fittings Ballast()
+        {
+            var f = new Fittings();
+            f.Block(Y * 0.56f, 1.09f, 1.12f, 1.09f, 0x817f71, Matte, 0.054f);
+            foreach (float y in new[] { 0.16f, 0.91f })
+                f.Block(Y * y, 1.12f, 0.109f, 1.12f, Iron, Metal, 0.06f);
+            foreach (int s in Sides)
+            {
+                Vector3 c = Z * (0.539f * s) + Y * 0.54f;
+                f.Rod(c, c + Z * (0.021f * s), 0.236f, 0.204f, Copper, Metal, 8);
+            }
+            return f;
+        }
+
+        public static Fittings Barrel()
+        {
+            var f = new Fittings();
+            f.Rod(default, Y * 0.51f, 0.303f, 0.378f, Cedar, Wood, 16);
+            f.Rod(Y * 0.51f, Y * 1.02f, 0.378f, 0.303f, Cedar, Wood, 16);
+            foreach (float y in new[] { 0.062f, 0.286f, 0.734f, 0.958f })
+            {
+                float r = 0.38f - 0.137f * Abs(0.51f - y);
+                f.Rod(Y * (y - 0.029f), Y * (y + 0.029f), r, r, Iron, Metal, 16);
+            }
+            return f;
+        }
+    }
+}
