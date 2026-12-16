@@ -31,7 +31,7 @@ namespace Labyrinth.Art
             float chew = Pulse(seconds * (pose == 3 ? 9 : 12) + offset);
             float trot = Rules.Ease((speed / size - 1) * .91f);
             float bob = stride * (.009f + .015f * trot) * Cos(2 * beat);
-            float height = .564f + .005f * breath - .283f * resting - .025f * feeding - bob;
+            float height = .643f + .004f * breath - .343f * resting - .088f * feeding - .028f * stride - bob;
             float sway = stride * Sin(beat) * .01f;
             float tilt = -Atan(Rules.Clamp(slope, -.63f, .63f));
             M grade = M.CreateRotationX(tilt);
@@ -92,6 +92,11 @@ namespace Labyrinth.Art
             float height = .056f + lift * (.088f + .037f * trot);
             V hip = V.Transform(new V(.133f * side, -.029f, fore * .263f), body);
             V hoof = new V(hip.X, height, reach);
+            // The shoulder blade slides within the fleece as the foreleg reaches.
+            // Limit the shoulder height to the available length above the hoof.
+            float extension = 2 * LegLength - .003f;
+            float span = hoof.Z - hip.Z;
+            hip.Y = Min(hip.Y, hoof.Y + Sqrt(Max(0, extension * extension - span * span)));
             V chord = hoof - hip;
             V perpendicular = V.Normalize(new V(0, chord.Z, -chord.Y));
             float flex = Sqrt(Max(0, LegLength * LegLength - chord.LengthSquared() * .25f));

@@ -93,7 +93,6 @@ namespace Labyrinth.Art
             Section first = sections[0], last = sections[sections.Length - 1];
             bool reverse = V.Dot(end - start, V.Cross(first.Side, first.Up)) < 0;
             int root = Add(first, start, first.Belly, material);
-            int firstFace = faces.Count;
             foreach (Section s in sections)
             {
                 for (int i = 0; i < count; i++)
@@ -106,12 +105,18 @@ namespace Labyrinth.Art
                 }
             }
             int tip = Add(last, end, last.Back, material);
+            Join(root, tip, count, reverse);
+        }
+
+        void Join(int root, int tip, int count, bool reverse)
+        {
+            int firstFace = faces.Count;
             for (int j = 0; j < count; j++)
             {
                 int k = (j + 1) % count;
                 Face(root, root + 1 + k, root + 1 + j, reverse);
                 int row = root + 1;
-                for (int i = 1; i < sections.Length; i++)
+                while (row + count < tip)
                 {
                     int a = row + j, b = row + k;
                     Face(a, b, b + count, reverse);
@@ -127,6 +132,21 @@ namespace Labyrinth.Art
                 points[i] = v;
             }
             Crease(firstFace);
+        }
+
+        internal void Coat(int joint, int material, int rows, int sides, V rump, V chest,
+                           int patch, int wool, System.Func<float, float, (V point, int color)> surface)
+        {
+            Section binding = new Section(joint, V.Zero, V.UnitX, V.UnitY, wool);
+            int first = Add(binding, rump, patch, material);
+            for (int i = 1; i <= rows; i++)
+            for (int j = 0; j < sides; j++)
+            {
+                var tuft = surface((float)i / (rows + 1), 2 * PI * j / sides);
+                Add(binding, tuft.point, tuft.color, material);
+            }
+            int last = Add(binding, chest, wool, material);
+            Join(first, last, sides, false);
         }
 
         internal void Oval(int joint, V p, V radius, int color, int material = 0, int count = 7)
