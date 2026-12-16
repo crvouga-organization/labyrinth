@@ -9,8 +9,9 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
-import { locally } from "./emulator.mjs";
-import { bridge, frontend } from "./web-local.mjs";
+import { lobby, locally } from "./emulator.mjs";
+import { bridge, frontend, lockSession } from "./web-local.mjs";
+import contract from "./room-contract.json" with { type: "json" };
 
 function via(url, path, headers) {
   return new Promise((resolve, reject) => {
@@ -79,6 +80,51 @@ test("a truncated upstream download closes the HTTP response", { timeout: 5000 }
   assert.equal(received, "partial");
   assert.equal(res.complete, false);
 });
+
+test("named validation reopens the D1 owner, invitation, chart and DO checkpoint after disposal",
+  { timeout: 20_000, skip: process.platform !== "linux" }, async t => {
+    const tmp = mkdtempSync(join(tmpdir(), "validation-"));
+    t.after(() => rmSync(tmp, { recursive: true, force: true }));
+    const identity = { ...contract, id: 0n, content: "a".repeat(64), revision: "b".repeat(40) };
+    const server = { identity, packageSha256: "c".repeat(64) };
+    const web = { identity, packageSha256: "d".repeat(64) };
+    const chart = Buffer.from("test chart");
+    const save = Buffer.alloc(12);
+    save.writeBigUInt64LE(1n);
+    const seed = "18446744073709551615";
+    let cookie, saved;
+    for (const reopen of [false, true]) {
+      const lease = lockSession(join(tmp, "harbor"));
+      const cleanup = [];
+      try {
+        const session = lease.bind(8790, server, web);
+        assert.equal(session.reopen, reopen);
+        const host = await locally({ after: f => cleanup.push(f) }, "", "mill", undefined, undefined, undefined, session);
+        const management = lobby(host.mf);
+        if (!reopen) {
+          cookie = await management.owner();
+          saved = await management.create(cookie, "Harbor", seed);
+        }
+        assert.deepEqual(await management.list(cookie), [saved]);
+        assert.deepEqual(await management.list(await management.owner()), []);
+        const entry = await host.join(saved.id);
+        assert.equal(entry.status, 101);
+        entry.webSocket.accept();
+        const room = host.room(saved.id);
+        for (const [name, bytes] of [["chart", chart], ["checkpoint", save]]) {
+          const url = "http://local/" + name;
+          if (!reopen) assert.equal((await room.fetch(url, {
+            method: "PUT", body: bytes, headers: { "Content-Length": String(bytes.length) },
+          })).status, 204);
+          assert.deepEqual(Buffer.from(await (await room.fetch(url)).arrayBuffer()), bytes);
+        }
+        entry.webSocket.close();
+      } finally {
+        try { for (const close of cleanup) await close(); }
+        finally { lease.close(); }
+      }
+    }
+  });
 
 test("the private HTTP and WebSocket relay keeps the Worker, rooms and Web assets on one origin",
   { timeout: 20_000 }, async t => {

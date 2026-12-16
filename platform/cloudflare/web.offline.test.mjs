@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { offline } from "./offline.mjs";
-import { authority, sessionPort } from "./web-local.mjs";
+import { authority, lockSession, sessionOptions, sessionPort } from "./web-local.mjs";
+import contract from "./room-contract.json" with { type: "json" };
 
 test("private validation accepts only a single approved loopback port", () => {
   assert.equal(sessionPort([]), 8787);
@@ -15,12 +16,18 @@ test("private validation accepts only a single approved loopback port", () => {
   for (const args of [["--port"], ["--port", "0"], ["--port", "8791"], ["--port", "8786"],
     ["--port", "08789"], ["--port", "8789", "--port", "8787"], ["--host", "127.0.0.1"]])
     assert.throws(() => sessionPort(args), /--port/);
+  assert.equal(sessionOptions([]).name, undefined);
+  assert.deepEqual(sessionOptions(["--session", "west_7", "--port", "8790"]), { port: 8790, name: "west_7" });
+  assert.deepEqual(sessionOptions(["--port", "8788", "--session", "case-3"]), { port: 8788, name: "case-3" });
+  for (const name of ["", "A", ".", "..", "a/b", "/tmp", "--port", "a".repeat(33)])
+    assert.throws(() => sessionOptions(["--session", name]), /--session/);
+  assert.throws(() => sessionOptions(["--session", "a", "--session", "b"]), /--session/);
 });
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const prefix = "/play/" + "a".repeat(64) + "/Build/Labyrinth.";
 
-function privateRooms(t, ready = true) {
+function privateRooms(t, ready = true, session) {
   const home = mkdtempSync(join(tmpdir(), "web-rooms-"));
   const runs = [];
   const owner = authority({ executable: "fixture", args: [], identity: { id: 0n } }, home, (exe, args, options) => {
@@ -31,15 +38,71 @@ function privateRooms(t, ready = true) {
     const run = { endpoint: get("--listen"), root: get("--data-root"), seed: get("--seed"),
       ready: get("--ready-output"), stop: get("--stop-file"), child };
     runs.push(run);
+    if (session && !existsSync(run.root)) {
+      mkdirSync(run.root, { mode: 0o700 });
+      writeFileSync(join(run.root, "room.save"), "synthetic");
+      if (run.seed !== null) writeFileSync(join(run.root, "room.chart"), run.seed);
+    }
     if (ready) writeFileSync(run.ready, run.endpoint);
     const timer = setInterval(() => { if (existsSync(run.stop)) child.emit("exit", 0); }, 5);
     child.once("exit", () => { clearInterval(timer); run.stopped = true; });
     return child;
-  });
+  }, session);
   t.after(async () => { await owner.close(); rmSync(home, { recursive: true, force: true }); });
   const launch = (url, init) => owner.launch(new Request(url, init));
-  return { runs, launch };
+  return { runs, launch, close: owner.close };
 }
+
+test("only one exact validation build can reopen each named room store", { skip: process.platform !== "linux" }, async t => {
+  const root = mkdtempSync(join(tmpdir(), "sessions-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "crew");
+  const identity = { ...contract, id: 0n, content: digest("content"), revision: "a".repeat(40) };
+  const server = { identity, packageSha256: digest("server") };
+  const web = { identity, packageSha256: digest("web") };
+  const lease = lockSession(path);
+  t.after(lease.close);
+  assert.throws(() => lockSession(path), /already open/);
+  const initial = lease.bind(8790, server, web);
+  assert.equal(initial.reopen, false);
+  const first = privateRooms(t, true, initial);
+  const enter = (host, writer, seed = "7") => host.launch("http://authority/start", {
+    method: "POST", body: JSON.stringify({ id: digest("test"), seed, writer }),
+  });
+  assert.equal((await enter(first, 2)).status, 200);
+  const [{ root: store, stop }] = first.runs;
+  assert.ok(store.startsWith(path + "/rooms/") && !stop.startsWith(path));
+  const save = join(store, "room.save"), chart = join(store, "room.chart");
+  writeFileSync(save, "saved progress");
+  await first.close();
+  lease.close();
+
+  const lock = lockSession(path);
+  t.after(lock.close);
+  assert.throws(() => lock.bind(8787, server, web), /Different release/);
+  assert.throws(() => lock.bind(8790, { ...server, packageSha256: digest("other") }, web), /Different release/);
+  assert.throws(() => lock.bind(8790, server, { ...web, packageSha256: digest("other") }), /Different release/);
+  const resumed = lock.bind(8790, server, web);
+  assert.ok(resumed.reopen);
+  const second = privateRooms(t, true, resumed);
+  assert.equal((await enter(second, 1)).status, 409);
+  assert.equal((await enter(second, 3, "8")).status, 409);
+  assert.equal((await enter(second, 3)).status, 200);
+  assert.equal(second.runs[0].root, store);
+  assert.notEqual(second.runs[0].stop, stop);
+  assert.equal(readFileSync(save, "utf8"), "saved progress");
+  assert.equal(readFileSync(chart, "utf8"), "7");
+  await second.close();
+  const prior = readFileSync(resumed.index);
+  rmSync(chart);
+  const missing = privateRooms(t, true, resumed);
+  assert.equal((await enter(missing, 4)).status, 500);
+  assert.equal(missing.runs.length, 0);
+  assert.deepEqual(readFileSync(resumed.index), prior);
+  assert.equal(readFileSync(save, "utf8"), "saved progress");
+  symlinkSync(save, chart);
+  assert.throws(() => lock.bind(8790, server, web), /Unexpected validation state entry/);
+});
 
 test("local room joins select separate authorities and recover only their own store after idle", async t => {
   const { runs, launch } = privateRooms(t);

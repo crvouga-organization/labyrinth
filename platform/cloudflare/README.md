@@ -119,7 +119,7 @@ On Linux x64, use matching validation builds of the server and Web player
 from the same clean revision with the locked Node dependencies available.
 Run `node platform/cloudflare/web-local.mjs` and open
 `http://127.0.0.1:8787/`. Create a room or paste its invitation, then select
-**Play in browser**. Add `--port 8788` or `--port 8789` for a separate session
+**Play in browser**. Add `--port 8788`, `--port 8789` or `--port 8790` for a separate session
 with its own staged files. The launcher uses noninteractive sudo only to create a
 network namespace, enable loopback and drop all privileges. The Worker,
 local D1, private store and packaged Linux server run as the caller in the
@@ -128,7 +128,22 @@ connects over a socket in a private temporary directory. Up to four rooms can
 run concurrently. Each Durable Object gets its own loopback port and private
 file store. Rejoining after the idle timeout reopens the same save. The
 separate hosted recovery test exercises the outbound Worker store on port
-8080. Close the session with Ctrl+C to discard its rooms.
+8080. By default Ctrl+C discards these temporary rooms.
+
+To keep a private playtest across restarts, use
+`node platform/cloudflare/web-local.mjs --port 8790 --session harbor`.
+Use 1–32 lowercase letters, digits, underscores or hyphens, starting with
+a letter or digit. Stop with Ctrl+C and wait for the process to exit. Run the
+same command with the same verified Web and server packages. Use the same
+host and browser profile to recover the owner cookie and saved crew seat.
+The launcher locks the named directory and refuses a different build or port.
+Choose a new name for a new build.
+
+The D1 room directory, Durable Objects, charts and checkpoints stay under
+`$XDG_STATE_HOME/labyrinth/web-validation/harbor`, defaulting to
+`~/.local/state/labyrinth/web-validation/harbor`. Keep this directory private
+and outside the checkout. The launcher's temporary sockets and process
+homes are removed on exit.
 
 `npm --prefix platform/cloudflare run test:web` exercises the relay and
 Miniflare with inert assets and a WebSocket echo. It needs neither
