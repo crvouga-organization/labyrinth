@@ -72,6 +72,12 @@ namespace Labyrinth.Audio
                                         float moisture, ulong id) =>
             new SoundContact(Cue.Foot, at, y, pressure, id, surface, moisture);
 
+        internal float Distance(in AcousticScene scene)
+        {
+            float rise = Y - scene.Y;
+            return MathF.Sqrt((At - scene.Listener).Squared + rise * rise);
+        }
+
         internal float Gain(float distance)
         {
             float radius = Kind switch

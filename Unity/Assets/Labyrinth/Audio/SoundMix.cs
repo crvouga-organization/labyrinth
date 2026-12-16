@@ -45,20 +45,19 @@ namespace Labyrinth.Audio
         public bool Schedule(in SoundContact contact, long emissionFrame)
         {
             if (contact.Energy <= 0) return true;
-            float h = contact.Y - scene.Y;
-            double distance = Math.Sqrt((contact.At - scene.Listener).Squared + h * h);
-            long frame = emissionFrame + (long)Math.Round(distance * Rate / 343.0);
+            float distance = contact.Distance(scene);
+            long frame = emissionFrame + (long)Math.Round(distance * (double)Rate / 343.0);
             if (pending == arrivals.Length)
             {
                 // A queue of quiet distant contacts must not hide a close
                 // voice or the single strike of the cradle.
                 ++Discarded;
                 int quiet = -1;
-                float threshold = contact.Priority((float)distance);
+                float threshold = contact.Priority(distance);
                 for (int i = 0; i < pending; ++i)
                 {
                     var old = arrivals[i].Hit;
-                    float priority = old.Priority(scene.Listener.Distance(old.At));
+                    float priority = old.Priority(old.Distance(scene));
                     if (priority >= threshold) continue;
                     quiet = i; threshold = priority;
                 }
@@ -80,13 +79,14 @@ namespace Labyrinth.Audio
         void Start(in SoundContact hit)
         {
             int slot = active;
+            float distance = hit.Distance(scene);
             if (active == voices.Length)
             {
                 ++Discarded;
                 slot = 0;
                 for (int i = 1; i < active; ++i)
                     if (voices[i].Importance < voices[slot].Importance) slot = i;
-                if (hit.Priority(scene.Listener.Distance(hit.At)) <= voices[slot].Importance) return;
+                if (hit.Priority(distance) <= voices[slot].Importance) return;
             }
             else
             {
@@ -95,7 +95,6 @@ namespace Labyrinth.Audio
             }
             var voice = voices[slot];
             voice.Begin(hit, seed, scene);
-            float distance = scene.Listener.Distance(hit.At);
             float prominence = hit.Kind switch
             {
                 Cue.Bank => 0.72f, Cue.Discovery => 0.59f, Cue.Call => 0.64f,

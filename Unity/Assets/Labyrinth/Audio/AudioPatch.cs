@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Labyrinth.Contracts;
 
 namespace Labyrinth.Audio
 {
@@ -32,8 +33,18 @@ namespace Labyrinth.Audio
 
         public bool Emit(in SoundContact sound, long frame)
         {
+            if (sound.Energy <= 0) return true;
+            // Leave room for one crew action per seat and the single cradle
+            // strike even when many footsteps arrive in one snapshot.
+            int reserve = sound.Kind switch
+            {
+                Cue.Bank => 0,
+                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call => 1,
+                _ => Rules.Crew + 1
+            };
             int next = (head + 1) % events.Length;
-            if (next == Volatile.Read(ref tail))
+            int free = (Volatile.Read(ref tail) - next + events.Length) % events.Length;
+            if (free <= reserve)
             {
                 Interlocked.Increment(ref dropped);
                 return false;

@@ -177,8 +177,7 @@ namespace Labyrinth.Audio
         public void Aim(in AcousticScene scene)
         {
             Point offset = contact.At - scene.Listener;
-            float dy = contact.Y - scene.Y;
-            float distance = MathF.Sqrt(offset.Squared + dy * dy);
+            float distance = contact.Distance(scene);
             var forward = Point.Forward(scene.Yaw);
             float pan = Clamp(offset.Dot(forward.Right) / MathF.Max(0.7f, distance), -1, 1);
             float behind = Clamp(-offset.Dot(forward) / MathF.Max(1, distance), 0, 1);

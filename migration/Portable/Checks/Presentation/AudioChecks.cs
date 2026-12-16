@@ -182,6 +182,24 @@ namespace Labyrinth.Checks
             busy.Render(a, 2, 0);
             Require(a.AsSpan().SequenceEqual(b),
                     "busy mix dropped the bank strike");
+            var bridge = new AudioPatch(MixRate, 33);
+            bridge.Publish(default);
+            var above = new SoundMix(MixRate, 33);
+            for (int i = 0; i < 300; ++i)
+            {
+                var distant = new SoundContact(Cue.Foot, default, 80 + i);
+                bridge.Emit(distant, 0);
+                above.Schedule(distant, 0);
+            }
+            Require(above.Schedule(new SoundContact(Cue.Foot, default, 2), 0),
+                    "the queue ignored a source's elevation");
+            for (int i = 0; i < Rules.Crew; ++i)
+                Require(bridge.Emit(new SoundContact(Cue.Call, default, 50, id: (ulong)i), 0),
+                        "foot traffic filled the crew's places");
+            Require(bridge.Emit(bank, 117), "foot traffic hid the bank at the audio thread boundary");
+            bridge.Read(a, 2, 0);
+            Require(a.AsSpan().SequenceEqual(b) && bridge.Dropped == 300 + Rules.Crew + 1 - 128,
+                    "bank attack changed under queue pressure");
             foreach (int channels in new[] { 1, 2, 6 })
             {
                 var audio = new float[channels * 1024];
