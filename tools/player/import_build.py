@@ -39,6 +39,7 @@ def receipt(checkout, target, source):
     def select(obj, fields):
         return {key: obj[key] for key in fields.split()}
 
+    require("nativeEditor" not in source, "Native server checks cannot be packaged or imported")
     job = select(source, "revision job image release packagesSha256 executableSha256 packageSha256")
     job["contentInputs"] = select(source["contentInputs"], "format trees islands.index reusable")
     job["identity"] = select(source["identity"], "id revision protocol content generator schema")

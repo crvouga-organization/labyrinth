@@ -3,12 +3,15 @@
 import copy
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import promotion
 import server_image as image
+from player.build import NATIVE_EDITOR
 from player.test_catalogue import make_catalogue
 
 
@@ -63,6 +66,65 @@ class ServerImage(unittest.TestCase):
 
     def stage(self):
         return image.stage(self.source, self.server, self.receipt, self.target)[0]
+
+    def test_native_worker_requires_isolation_and_never_creates_an_image_context(self):
+        record = dict(self.record, nativeEditor=NATIVE_EDITOR)
+        del record["image"]
+        self.receipt.write_text(json.dumps(record))
+
+        def loopback():
+            return image.stage(self.source, self.server, self.receipt, self.target, loopback=True)[0]
+
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+                patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]) as interfaces:
+            with self.assertRaisesRegex(ValueError, "pinned local"):
+                self.stage()
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaisesRegex(ValueError, "pinned local"):
+                loopback()
+            for interface_list in ([], [(1, "lo"), (2, "eth0")]):
+                interfaces.return_value = interface_list
+                with self.assertRaisesRegex(ValueError, "isolated loopback"):
+                    loopback()
+            self.assertFalse(self.target.exists())
+            interfaces.return_value = [(1, "lo")]
+            frozen = loopback()
+            self.assertRegex(frozen.name, "^loopback-[a-f0-9]{64}$")
+            self.assertEqual([frozen / "Server"], list(frozen.iterdir()))
+            self.assertEqual(image.package_digest(frozen / "Server"), record["packageSha256"])
+            self.assertEqual(loopback(), frozen)
+            with self.assertRaisesRegex(ValueError, "context"):
+                promotion.room_configuration(frozen, record)
+            with self.assertRaisesRegex(ValueError, "pinned local"):
+                promotion.check_promotion(self.source, frozen, record, {})
+            (frozen / "Dockerfile").write_text("untrusted")
+            with self.assertRaisesRegex(ValueError, "loopback server directory"):
+                loopback()
+            (frozen / "Dockerfile").unlink()
+            self.library.write_bytes(b"wrong library")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                loopback()
+
+    def test_loopback_does_not_relax_receipt_or_image_rules(self):
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+                patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]):
+            native = dict(self.record, nativeEditor=NATIVE_EDITOR)
+            del native["image"]
+            release = dict(native, release=True, build=dict(native["build"], release=True),
+                           identity=dict(native["identity"], id=1))
+            for case in (dict(native, image=self.record["image"]), release,
+                         dict(native, nativeEditor=dict(NATIVE_EDITOR, revision="changed")),
+                         dict(native, build=dict(native["build"], assemblies=self.names + ["Labyrinth.Audio"])),
+                         dict(native, identity=dict(native["identity"], protocol=0))):
+                self.receipt.write_text(json.dumps(case))
+                with self.assertRaises(ValueError):
+                    image.stage(self.source, self.server, self.receipt, self.target, loopback=True)
+                self.assertFalse(self.target.exists())
+            self.receipt.write_text(json.dumps(self.record))
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                ordinary = self.stage()
+                self.assertEqual(image.stage(self.source, self.server, self.receipt, self.target, loopback=True)[0],
+                                 ordinary)
+                self.assertTrue((ordinary / "Dockerfile").is_file())
 
     def test_complete_private_context_and_immutable_retry(self):
         first = self.stage()

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from player.build import Checkout, content_digest, content_files, git, local, receipt_path
+from player.build import Checkout, check_builder, content_digest, content_files, git, local, receipt_path
 from player.package import file_digest, package_digest
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
@@ -49,13 +50,14 @@ def unique(pairs):
     return fields
 
 
-def check_receipt(receipt, source):
+def check_receipt(receipt, source, *, loopback=False):
     build, identity, inputs = (receipt[name] for name in ("build", "identity", "contentInputs"))
     release = receipt["release"]
     require(receipt["job"] == "server" and type(release) is bool and
             receipt["revision"] == source.revision == identity["revision"] and
-            receipt["packagesSha256"] == source.packages and inputs["trees"] == source.trees and
-            re.fullmatch("sha256:[0-9a-f]{64}", receipt["image"]), "Different server build or source")
+            receipt["packagesSha256"] == source.packages and inputs["trees"] == source.trees,
+            "Different server build or source")
+    check_builder(source, receipt, local_server=loopback)
     require(isinstance(receipt.get("burstLibraries"), list) and
             all(isinstance(name, str) and Path(name).name == name for name in receipt["burstLibraries"]),
             "Missing or invalid server Burst library inventory")
@@ -114,7 +116,7 @@ def read_receipt(path):
 
 def context_name(receipt):
     key = sha256(canonical([receipt, *RECIPE.values()])).hexdigest()
-    return "server-" + key
+    return ("loopback-" if "nativeEditor" in receipt else "server-") + key
 
 
 def check_recipe(directory):
@@ -124,20 +126,33 @@ def check_recipe(directory):
 
 
 def check_context(context, receipt):
-    require(context.name == context_name(receipt) and local(context).is_dir() and
+    require("nativeEditor" not in receipt and context.name == context_name(receipt) and local(context).is_dir() and
             {item.name for item in context.iterdir()} == {"Server", *RECIPE}, "Changed server build context")
     check_recipe(context)
     check_package(context / "Server", receipt)
 
 
-def stage(source, server, receipt_path, target):
-    """Publish a complete, content-addressed context without replacing a prior one."""
+def stage(source, server, receipt_path, target, *, loopback=False):
+    """Freeze a verified copy. A local test can never produce an image recipe."""
     receipt = read_receipt(receipt_path)
-    check_receipt(receipt, source)
+    check_receipt(receipt, source, loopback=loopback)
+    native = "nativeEditor" in receipt
+    if native:
+        require([name for _, name in socket.if_nameindex()] == ["lo"],
+                "Native Worker tests require an isolated loopback network")
     check_recipe(HERE)
     require(local(server).is_dir(), "Missing Builds/Server package")
     local(target).mkdir(mode=0o700, parents=True, exist_ok=True)
     context = target / context_name(receipt)
+
+    def verify(directory):
+        if native:
+            require(local(directory).is_dir() and {p.name for p in directory.iterdir()} == {"Server"},
+                    "Changed loopback server directory")
+            check_package(local(directory / "Server"), receipt)
+        else:
+            check_context(directory, receipt)
+
     if not context.exists():
         with tempfile.TemporaryDirectory(dir=target) as tmp:
             pending = Path(tmp) / context.name
@@ -145,23 +160,29 @@ def stage(source, server, receipt_path, target):
             # Preserve links as links. package_digest rejects any escape, and
             # checks the copied bytes before they become visible to a builder.
             shutil.copytree(server, pending / "Server", symlinks=True)
-            for name in RECIPE:
-                shutil.copyfile(HERE / name, pending / name)
-            check_context(pending, receipt)
+            if not native:
+                for name in RECIPE:
+                    shutil.copyfile(HERE / name, pending / name)
+            verify(pending)
             pending.rename(context)
     else:
         require(package_digest(server) == receipt["packageSha256"], "Server package digest mismatch")
-        check_context(context, receipt)
+        verify(context)
     require(read_receipt(receipt_path) == receipt, "Server receipt changed during staging")
     return context, receipt
 
 
 if __name__ == "__main__":
     try:
+        require(sys.argv[1:] in ([], ["--loopback"]), "Use server_image.py [--loopback]")
         checkout = Checkout.inspect(ROOT)
-        directory, record = stage(checkout, ROOT / "Builds/Server", receipt_path(ROOT, "server"), HERE / "target")
+        directory, record = stage(checkout, ROOT / "Builds/Server", receipt_path(ROOT, "server"), HERE / "target",
+                                  loopback=bool(sys.argv[1:]))
         require(git(ROOT, "rev-parse", "HEAD") == checkout.revision, "Checkout changed during staging")
-        print(json.dumps({"context": str(directory.relative_to(HERE)), "identity": record["identity"],
-                          "packageSha256": record["packageSha256"], "runOptions": RUN_OPTIONS}))
+        result = {"context": str(directory.relative_to(HERE)), "identity": record["identity"],
+                  "packageSha256": record["packageSha256"]}
+        if "nativeEditor" not in record:
+            result["runOptions"] = RUN_OPTIONS
+        print(json.dumps(result))
     except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Server staging failed: {error}")

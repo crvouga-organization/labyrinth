@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { networkInterfaces } from "node:os";
 import { join as pathJoin } from "node:path";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { config, lobby, locally } from "./emulator.mjs";
 import { privateStore } from "./private-store.mjs";
 import { checkDenial, probeCrew } from "./probe.mjs";
-import { stageServer } from "./server.mjs";
+import { stageLoopback } from "./server.mjs";
 
 async function until(ready, message) {
   const limit = performance.now() + 5000;
@@ -44,12 +43,7 @@ async function hosted(staged, store, seed, connect) {
 }
 
 async function restartRoom(t, seed) {
-  const staged = stageServer();
-  // The hosted C# listener owns 8080 on all interfaces. Never expose a test
-  // room on a workstation network, or fall back to the local file store.
-  const interfaces = Object.values(networkInterfaces()).flat();
-  assert.ok(interfaces.some(i => i.address === "127.0.0.1") && interfaces.every(i => i.internal),
-    "Run the hosted test in a Linux network namespace with only loopback up");
+  const staged = stageLoopback();
   const { mf, join, room } = await locally(t, "hosted");
   const { owner, create, send } = lobby(mf);
   const cookie = await owner();
@@ -62,7 +56,7 @@ async function restartRoom(t, seed) {
   };
   let guests, saved;
   for (let round = 0; round < 2; ++round) {
-    if (round) assert.equal(stageServer().context, staged.context, "Server changed before restart");
+    if (round) assert.equal(stageLoopback().context, staged.context, "Server changed before restart");
     const local = room(id);
     const call = (path, init) => local.fetch("http://local" + path + "?writer=0", init);
     const store = await privateStore(call);

@@ -154,6 +154,8 @@ def imported_sources(root):
     # Compare bytes after every invocation, excluding only manufactured assets.
     result = {}
     for folder in ("Assets", "Packages"):
+        if (root / folder).is_symlink() or not (root / folder).is_dir():
+            raise Blocked("Missing or linked Unity source root")
         for path in (root / folder).rglob("*"):
             relative = path.relative_to(root)
             if path.is_symlink():
@@ -163,7 +165,73 @@ def imported_sources(root):
                 continue
             if path.is_file():
                 result[relative] = hashlib.sha256(path.read_bytes()).digest()
+            elif path.is_dir():
+                result[relative] = None
+            else:
+                raise Blocked("Unexpected Unity build input")
     return result
+
+
+PROFILE = Path("Assets/DefaultVolumeProfile.asset")
+GLOBALS = Path("Assets/UniversalRenderPipelineGlobalSettings.asset")
+URP_FILES = {path for asset in (PROFILE, GLOBALS) for path in (asset, asset.with_suffix(".asset.meta"))}
+# Two Linux 6000.7.0f1 imports. These pin the entire YAML, including VolumeProfile
+# (d7fd9488000d3734a9e00ee676215985) and UniversalRenderPipelineGlobalSettings
+# (2ec995e51a6e251468d2a3fd8a686257) script references and class identifiers.
+PROFILE_SHA256 = "70e9ed4656132bf185009cb47db521fdeece0b1f4d464a73cb9d0bd04fe3bda5"
+GLOBALS_SHA256 = "1c7d3b2a145f2d786f5611f9c08077c084299a1e2f2a69ec22b8135c9819eb90"
+
+
+def urp_guid(asset):
+    meta = asset.with_suffix(".asset.meta").read_bytes()
+    match = re.fullmatch(
+        rb"fileFormatVersion: 2\nguid: ([0-9a-f]{32})\nNativeFormatImporter:\n"
+        rb"  externalObjects: {}\n  mainObjectFileID: 11400000\n"
+        rb"  userData: ?\n  assetBundleName: ?\n  assetBundleVariant: ?\n", meta)
+    if not match or match[1].startswith(b"0" * 16):
+        raise Blocked("Unexpected generated URP asset metadata")
+    return match[1]
+
+
+def check_urp(project, source):
+    profile = urp_guid(project / PROFILE)
+    settings = urp_guid(project / GLOBALS)
+    if profile == settings or any(
+            line in (b"guid: " + profile, b"guid: " + settings)
+            for path in source if path.suffix == ".meta" and path.parts[0] == "Assets"
+            for line in (doctor.PROJECT / path).read_bytes().splitlines()):
+        raise Blocked("Generated URP asset GUID collision")
+    yaml = (project / GLOBALS).read_bytes()
+    link = b"m_VolumeProfile: {fileID: 11400000, guid: " + profile + b", type: 2}"
+    if yaml.count(link) != 1:
+        raise Blocked("Generated URP settings must reference the generated volume profile")
+    yaml = yaml.replace(link, link.replace(profile, b"<profile>"))
+    # Both lists must still refer to the same 47 distinct objects in order.
+    ids = {}
+
+    def normalize(match):
+        value = int(match[1])
+        if value >= 1 << 63:
+            raise Blocked("Invalid managed URP reference ID")
+        return b"rid: " + str(ids.setdefault(value, len(ids))).encode()
+
+    yaml, count = re.subn(rb"rid: ([1-9][0-9]{0,18})$", normalize, yaml, flags=re.M)
+    if (count != 94 or len(ids) != 47 or hashlib.sha256(yaml).hexdigest() != GLOBALS_SHA256
+            or hashlib.sha256((project / PROFILE).read_bytes()).hexdigest() != PROFILE_SHA256):
+        raise Blocked("Unreviewed generated URP asset or class reference")
+
+
+def check_import(project):
+    source = imported_sources(doctor.PROJECT)
+    imported = imported_sources(project)
+    if source.keys() & URP_FILES:
+        raise Blocked("Generated URP assets must be absent from the source project")
+    if source == imported:
+        return
+    if (not source.items() <= imported.items() or imported.keys() - source.keys() != URP_FILES
+            or any(imported[path] is None for path in URP_FILES)):
+        raise Blocked("Import changed a source file or package lock. Review the private project copy.")
+    check_urp(project, source)
 
 
 def stage_project(project):
@@ -208,8 +276,7 @@ def invoke(iid, evidence, args, audit):
             attempt["endedUnixMs"] = time.time_ns() // 1_000_000
             attempt["containerSha256"] = trace.container_digest(cid)
     clean()
-    if imported_sources(doctor.PROJECT) != imported_sources(evidence.parent / "Project"):
-        raise Blocked("Import changed a source file or package lock. Review the private project copy.")
+    check_import(evidence.parent / "Project")
     if result.returncode:
         raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
     if not attempt["containerSha256"]:

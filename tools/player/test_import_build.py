@@ -248,6 +248,73 @@ class ImportBuild(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Burst"):
             build.Build.stage(self.checkout, self.target, self.base / "staged")
 
+    def test_local_server_pin_cannot_travel_with_a_validation_artifact(self):
+        self.make("server")
+        for mixed in (True, False):
+            record = dict(self.job, nativeEditor=build.NATIVE_EDITOR)
+            if not mixed:
+                del record["image"]
+            self.write(record)
+            with self.subTest(mixed=mixed), patch.object(importer, "extract") as extract:
+                with self.assertRaisesRegex(ValueError, "cannot be packaged"):
+                    self.install()
+                extract.assert_not_called()
+                self.assertFalse(self.pointer.exists())
+
+    def test_only_the_explicit_local_server_check_can_copy_native_output(self):
+        self.make("server")
+        self.install()
+        record = dict(self.job, nativeEditor=build.NATIVE_EDITOR)
+        del record["image"]
+        self.pointer.write_text(json.dumps(record))
+        staging = self.base / "staged"
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch.object(build, "desktop", return_value="linux"), \
+                patch.object(build, "git", return_value=self.checkout.revision):
+            with self.assertRaisesRegex(ValueError, "pinned local"):
+                build.Build.stage(self.checkout, "server", staging)
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaisesRegex(ValueError, "pinned local"):
+                build.Build.stage(self.checkout, "server", staging, local_server=True)
+            self.assertFalse(staging.exists())
+            package = build.Build.stage(self.checkout, "server", staging, local_server=True)
+            self.assertEqual(package.digest, self.job["packageSha256"])
+            self.pointer.write_text(json.dumps(dict(record, burstLibraries=[])))
+            with self.assertRaisesRegex(ValueError, "Burst"):
+                build.Build.stage(self.checkout, "server", self.base / "other", local_server=True)
+
+    def test_local_pin_checks_editor_archives_host_job_and_accounting(self):
+        self.make("server")
+        editor = build.NATIVE_EDITOR
+        native = dict(self.job, nativeEditor=editor)
+        del native["image"]
+        with patch.dict(os.environ, {}, clear=True), patch.object(build, "desktop", return_value="linux") as host:
+            for field in editor:
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    build.check_report(self.checkout, "server", dict(native, nativeEditor=dict(editor, **{field: ""})),
+                                       local_server=True)
+            for archive in (*editor["archives"], "extra"):
+                changed = dict(editor, archives=dict(editor["archives"], **{archive: "0" * 64}))
+                with self.subTest(archive=archive), self.assertRaises(ValueError):
+                    build.check_report(self.checkout, "server", dict(native, nativeEditor=changed), local_server=True)
+            for change in (dict(image=self.job["image"]), dict(image=None), dict(nativeEditor=None),
+                           dict(nativeEditor=dict(editor, extra=True)), dict(release=True),
+                           dict(identity=dict(native["identity"], id=False)),
+                           dict(identity=dict(native["identity"], id=1)),
+                           dict(build=dict(native["build"], release=True))):
+                with self.subTest(change=list(change)), self.assertRaises(ValueError):
+                    build.check_report(self.checkout, "server", dict(native, **change), local_server=True)
+            with self.assertRaises(ValueError):
+                build.check_builder(replace(self.checkout, editor="new"), native, local_server=True)
+            host.return_value = "mac"
+            with self.assertRaises(ValueError):
+                build.check_report(self.checkout, "server", native, local_server=True)
+            host.return_value = "linux"
+            for target in ("mac", "linux"):
+                self.make(target)
+                record = dict(self.job, nativeEditor=editor)
+                del record["image"]
+                with self.assertRaises(ValueError):
+                    build.check_report(self.checkout, target, record, local_server=True)
+
     def test_failure_before_pointer_commit_and_retry(self):
         self.make()
         self.install()

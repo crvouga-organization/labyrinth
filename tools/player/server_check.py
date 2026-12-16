@@ -105,7 +105,7 @@ def check(root=ROOT):
         require(checkout.revision == os.environ.get("GITHUB_SHA"), "Checkout differs from the workflow")
     with exclusive(root) as (work, lock), tempfile.TemporaryDirectory(dir=work) as temp:
         folder = Path(temp)
-        build = Build.stage(checkout, "server", folder)
+        build = Build.stage(checkout, "server", folder, local_server=True)
         node = shutil.which("node")
         require(node, "Node.js with built-in WebSocket support is required")
         # Load the guest from precisely the commit bound to this package.

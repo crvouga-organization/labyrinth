@@ -1,57 +1,59 @@
 # Unity package audit
 
-The target is [6000.7.0f1](https://unity.com/releases/editor/whats-new/6000.7.0f1)
-at changeset `ea2b73bb28cf`. The [manifest](../../Packages/manifest.json)
-and [candidate lock](../../Packages/packages-lock.json) are review inputs.
-The first clean import by this exact Headless Editor must still establish
-the complete dependency graph. Local .NET and Python checks do not run UPM.
+The Linux x64 Headless Editor [6000.7.0f1](https://unity.com/releases/editor/whats-new/6000.7.0f1)
+at changeset `ea2b73bb28cf` produced the [lock](../../Packages/packages-lock.json)
+during a Server import. Its 38 packages include 31 built-ins and seven packages
+from Unity's registry. The [manifest](../../Packages/manifest.json) follows the
+Editor’s ordering and requests the exact 18 direct versions. The one correction
+to the emitted manifest requests Test Framework 1.9.0, matching the built-in
+version Unity resolved when asked for 1.9.1.
 
-## How to reproduce
+The lock's SHA-256 is
+`b50228cd8bf36ea3d7340c759221aeb1e3b237e67c3232cfab09e70532f4c8af`.
+It identifies the resolved graph. A successful import alone says nothing
+about compilation, licensing on another host or the resulting player.
 
-`./lab doctor --policy` checks the version pins and the local dependency graph.
-`./lab doctor --packages` separately compares 11 public package changelogs
-and three registry metadata records. It downloads no package archives.
-The live documentation can advance within a series. Treat a change as a
-reason to review the version against the pinned Editor.
+## What the Editor resolved
 
-Unity's [6.7 core index](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/packages-all/pack-core)
-links to a specific documentation series for each core package. The changelog's
-`thisPackageMetaData` field gives its full version. The registry's latest
-release can differ from the version included in the Editor.
+- The [core packages](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/packages-all/pack-core)
+  include Animation Rigging, Collections, Entities, Input System, Physics
+  and Performance Testing at 6.7.0. The render pipeline packages and Shader
+  Graph resolve to 17.7.0.
+- The Editor supplies Burst 2.0.0, Mathematics 1.4.0, Graph Authoring 1.0.0,
+  Profiling Core 1.0.3 and NUnit 2.1.1. Test Framework requests a minimum
+  NUnit version of 2.1.0. Its public [1.9 changelog](https://docs.unity3d.com/Packages/com.unity.test-framework@1.9/changelog/CHANGELOG.html)
+  advertised Test Framework 1.9.1 at review time.
+- UI Toolkit depends on Accessibility. Entities pulls in Hierarchy and the
+  Unity Analytics module. The lock lists the exact 15 engine modules.
+  No separate Serialization package was resolved.
+- Entities requests Scriptable Build Pipeline 1.23.1. UPM resolved 4.0.3.
+  Both Linux SDKs and the x86_64 Linux toolchain are direct dependencies.
+  They share one transitive sysroot. Including both SDKs follows the Server
+  import and does not by itself enable another target.
 
-| Package | Version observed | Version source |
+| Unity registry package | Resolved version | Depth |
 | --- | --- | --- |
-| Animation Rigging | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.animation.rigging@6.7/changelog/CHANGELOG.html) |
-| Collections | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.collections@6.7/changelog/CHANGELOG.html) and [engine module forwarding](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/packages-all/pack-core/com-unity-collections) |
-| Entities | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.entities@6.7/changelog/CHANGELOG.html) |
-| Input System | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/changelog/CHANGELOG.html) |
-| Unity Physics | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.physics@6.7/changelog/CHANGELOG.html) |
-| Performance testing API | 6.7.0 | [Changelog](https://docs.unity3d.com/Packages/com.unity.test-framework.performance@6.7/changelog/CHANGELOG.html) |
-| Test Framework | 1.9.1 | [Changelog](https://docs.unity3d.com/Packages/com.unity.test-framework@1.9/changelog/CHANGELOG.html) |
-| Profiling Core | 1.0.3 | [Changelog](https://docs.unity3d.com/Packages/com.unity.profiling.core@1.0/changelog/CHANGELOG.html) |
-| SRP Core, URP, URP Config, Shader Graph | 17.7.0 | Unity's 6000.7 staging manifests for [Core](https://raw.githubusercontent.com/Unity-Technologies/Graphics/6000.7/staging/Packages/com.unity.render-pipelines.core/package.json), [Universal](https://raw.githubusercontent.com/Unity-Technologies/Graphics/6000.7/staging/Packages/com.unity.render-pipelines.universal/package.json), [Universal Config](https://raw.githubusercontent.com/Unity-Technologies/Graphics/6000.7/staging/Packages/com.unity.render-pipelines.universal-config/package.json) and [Shader Graph](https://raw.githubusercontent.com/Unity-Technologies/Graphics/6000.7/staging/Packages/com.unity.shadergraph/package.json) |
-| Mono Cecil, Scriptable Build Pipeline, Searcher | 1.11.6, 1.23.1, 4.9.5 | Unity [Mono Cecil](https://packages.unity.com/com.unity.nuget.mono-cecil), [build pipeline](https://packages.unity.com/com.unity.scriptablebuildpipeline) and [Searcher](https://packages.unity.com/com.unity.searcher) registry records |
+| [Linux ARM64 SDK](https://packages.unity.com/com.unity.sdk.linux-arm64) | 1.1.1 | 0 |
+| [Linux x86_64 SDK](https://packages.unity.com/com.unity.sdk.linux-x86_64) | 1.1.1 | 0 |
+| [Linux toolchain](https://packages.unity.com/com.unity.toolchain.linux-x86_64-linux) | 1.1.1 | 0 |
+| [Sysroot](https://packages.unity.com/com.unity.sysroot.base) | 1.1.1 | 1 |
+| [Mono Cecil](https://packages.unity.com/com.unity.nuget.mono-cecil) | 1.11.6 | 1 |
+| [Scriptable Build Pipeline](https://packages.unity.com/com.unity.scriptablebuildpipeline) | 4.0.3 | 1 |
+| [Searcher](https://packages.unity.com/com.unity.searcher) | 4.9.5 | 2 |
 
-## Inferences to check against the installed package manifests
+## Checks
 
-- The [6.7 built-in module list](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/packages-all/pack-build)
-  includes Hierarchy and Hierarchy Core. It omits the old Analytics module.
-  Check the exact module dependencies of UI Toolkit and Entities during import.
-- The [Mathematics move into the engine](https://docs.unity.com/en-us/engine/6000.7/manual/whats-new/unity65)
-  and [Burst documentation](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/script-compilation/burst/building-projects)
-  explain the forwarding packages. A [6.6 project lock](https://git.xfe.studio/XFEstudio/AshfallFrontier/Blob?branch=dev&path=Packages%2Fpackages-lock.json)
-  supplies provisional versions for Mathematics 1.4.0, Burst 2.0.0 and
-  NUnit 2.1.0, plus the UI Toolkit edges. Shader Graph requests Graph
-  Authoring 1.0.0. Confirm its bundled version and any dependencies.
-- The [Collections 6.7 record](https://versionalert.com/unity/package-releases/com.unity.collections/6.7.0)
-  and older [Entities](https://versionalert.com/unity/package-releases/com.unity.entities/6.5.0)
-  and [Physics](https://versionalert.com/unity/package-releases/com.unity.physics/6.5.0)
-  records inform the provisional minimum dependencies. The hidden
-  Serialization package is assumed to advance with Entities to 6.7.0.
-  Its version and edges, the Test Framework patch actually included on
-  December 8, and other built-in edges need verification on first import.
+Run `./lab doctor --policy` offline. It checks package membership, versions,
+sources, registry URL, dependency minima, reachability and depths. Run
+`python3 -B -m unittest discover -s tools/headless -p test_packages.py` for
+the isolated checks, including rejection of a changed SDK source or sysroot.
 
-The runner rejects any change to a tracked lock and any untracked Unity source.
-Review a mismatch in the private job directory, correct the pins in a separate
-source edit, then repeat in a clean checkout. Never bless a generated lock or
-a changed dependency automatically.
+The optional `./lab doctor --packages` additionally reads 11 public
+changelogs and seven registry metadata records. It downloads no package
+archives. Documentation can advance within a series. Review changes against
+the Editor and keep the documentation observations separate from UPM pins.
+
+For each target use an authorized, clean Headless Editor build. The runner
+rejects source and package changes. If Unity rewrites a package file, review
+the private diff, update the reviewed inputs together and repeat the clean
+import. Never update a lock automatically in a build job.

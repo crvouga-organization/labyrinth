@@ -95,6 +95,19 @@ PRODUCTS = {
     "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "Mono2x"),
 }
 
+# Only the isolated Linux authority tests may consume a native validation
+# receipt. The editor, its launcher and both source archives form one pin.
+NATIVE_EDITOR = {
+    "version": "6000.7.0f1",
+    "revision": "ea2b73bb28cf",
+    "editorSha256": "a33efdaf964280781f1235adbfbf29baae9028d1f994d816a3a70864f200a5f5",
+    "cliSha256": "6b2e2faf63b068d0b46316bf6a98c81fb1402b7b3587f55dd5d70e25f3c38fd0",
+    "archives": {
+        "headlessEditor": "665d23b3c7d1e01eb2c7064caddb37f0944b675d47a3951ed548b7d11eb5017a",
+        "linux-server": "26b8c13a9b8d99da3394c6694f7f6b73d678773c68b4e4007e9e1f3d2cf34cdc",
+    },
+}
+
 
 def receipt_path(root, target):
     return local(root / ".local/headless" / f"{target}.json")
@@ -160,13 +173,26 @@ def content_files(data, recipe):
     return expected
 
 
-def check_report(checkout, target, job):
+def check_builder(checkout, job, *, local_server=False):
+    """Accept a native pin only for the two local server checks."""
+    if "nativeEditor" not in job:
+        require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
+                "Missing headless build image identity")
+        return
+    identity = job.get("identity")
+    require(local_server and "GITHUB_ACTIONS" not in os.environ and "image" not in job and
+            job.get("job") == "server" and job.get("release") is False and
+            isinstance(identity, dict) and type(identity.get("id")) is int and identity["id"] == 0 and
+            checkout.editor == NATIVE_EDITOR["version"] and job["nativeEditor"] == NATIVE_EDITOR and
+            desktop() == "linux", "Expected a pinned local Linux server validation build")
+
+
+def check_report(checkout, target, job, *, local_server=False):
     folder, product, platform_name, backend = PRODUCTS[target]
     require(job.get("job") == target and job.get("release") is False and
             job.get("revision") == checkout.revision and job.get("packagesSha256") == checkout.packages,
             "Stale build, wrong target or changed package lock")
-    require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
-            "Missing headless build image identity")
+    check_builder(checkout, job, local_server=local_server)
     content = content_digest(job.get("contentInputs"), checkout.trees)
     identity = job.get("identity")
     report = job.get("build")
@@ -261,7 +287,7 @@ class Build:
         return {key: self.identity[key] for key in ("schema", "generator", "protocol")}
 
     @classmethod
-    def stage(cls, checkout, target, staging):
+    def stage(cls, checkout, target, staging, *, local_server=False):
         """Freeze a private copy before launch so a newer build can arrive safely."""
         root = checkout.root
         folder = PRODUCTS[target][0]
@@ -274,7 +300,7 @@ class Build:
         receipt_hash = file_digest(receipt)
         job = read_json(receipt)
         require(job.get("revision") == checkout.revision, f"Stale local {target} build. {hint}")
-        identity = check_report(checkout, target, job)
+        identity = check_report(checkout, target, job, local_server=local_server)
         digest = job.get("packageSha256")
         require(digest == package_digest(source), "Packaged files differ from the build receipt")
         frozen = staging / folder
