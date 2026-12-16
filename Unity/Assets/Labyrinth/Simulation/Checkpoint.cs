@@ -1,0 +1,237 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        const uint Magic = 0x31505956; // VYP1, little endian
+        const int DigestSize = 32;
+
+        // The production session supplies the verified chart SHA-256. The geometry
+        // fingerprint also binds stand-alone measured fixtures to the ordered sites.
+        static byte[] ChartIdentity(IIsland a, IIsland b, byte[] digest)
+        {
+            if (digest != null && digest.Length != DigestSize) throw new ArgumentException("Invalid chart digest");
+            using var sha = SHA256.Create();
+            using var hash = new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write);
+            using var w = new BinaryWriter(hash);
+            w.Write(Rules.Schema); w.Write(Rules.Generator);
+            w.Write(digest != null);
+            if (digest != null) w.Write(digest);
+            foreach (var island in new[] { a, b })
+            {
+                w.Write(island.Seed);
+                Write(w, island.Frame.Origin); Write(w, island.Frame.North);
+                var p = island.Port;
+                Write(w, p.Landing); Write(w, p.Center); Write(w, p.Beacon); Write(w, p.Wheel);
+                Write(w, p.Well); Write(w, p.Market); Write(w, p.Exit); Write(w, p.Bridge);
+                Write(w, p.Counter); Write(w, p.Seller); w.Write((byte)p.Supplier);
+                w.Write(p.Stock); w.Write(p.Price); w.Write(p.Abandoned);
+                var m = island.Works;
+                foreach (var portal in new[] { m.Entrance, m.Lock, m.Shortcut, m.Sluice })
+                {
+                    Write(w, portal.Center); Write(w, portal.Outward); w.Write(portal.Base); w.Write(portal.HalfWidth);
+                }
+                foreach (var q in new[] { m.Ballast, m.Pan, m.Barrel, m.Plate, m.Fruit, m.Pen, m.Den, m.Latch, m.Chest })
+                {
+                    Write(w, q); w.Write(island.Sample(q).Y);
+                }
+                var c = island.Climate;
+                w.Write(c.DaylightHours); w.Write(c.Latitude); w.Write(c.RainMm); w.Write(c.Humidity); w.Write(c.HeatC);
+                if (digest != null) continue;
+                w.Write(island.Walls.Count);
+                foreach (var wall in island.Walls) Write(w, wall);
+                w.Write(island.Trees.Count);
+                foreach (var tree in island.Trees) { Write(w, tree.At); w.Write(tree.Height); w.Write(tree.Identity); }
+                w.Write(island.Plots.Count);
+                foreach (var plot in island.Plots) { Write(w, plot.Walls); Write(w, plot.Door); w.Write((byte)plot.Use); }
+                w.Write(island.Road.Count);
+                foreach (var q in island.Road) { Write(w, q); w.Write(island.Sample(q).Y); }
+            }
+            w.Flush();
+            hash.FlushFinalBlock();
+            return sha.Hash;
+        }
+
+        public byte[] Checkpoint()
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(Expedition));
+            using var data = new MemoryStream();
+            using var w = new BinaryWriter(data);
+            w.Write(Magic); w.Write(chartIdentity);
+            w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
+            w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase);
+            w.Write(Lid); w.Write(Stock); w.Write(Holder); w.Write(Carrier); w.Write((byte)Grip);
+            w.Write(Found); w.Write(Wipe); w.Write(Latched); w.Write(Feeding); w.Write(fear);
+            w.Write(Fruit.HasValue);
+            if (Fruit.HasValue) Write(w, Fruit.Value);
+            w.Write(PaidMask); w.Write(hold.Count);
+            for (int i = 0; i < hold.Visible; i++) w.Write(hold[i]);
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                Sailor p = crew[i];
+                w.Write(p.Occupied); w.Write(p.Online); w.Write(p.Moving); w.Write((byte)p.Life);
+                w.Write(p.Ack); w.Write(p.Pitch); w.Write(p.Selected); w.Write(p.Voice);
+                w.Write(p.Items); w.Write(p.Purse); w.Write(p.Provisions); w.Write(p.WorkTicks);
+                w.Write(p.Trophies); w.Write(bleed[i]);
+            }
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var b = this[(BodyId)i];
+                Write(w, b.Position); w.Write(b.Y); w.Write(b.Yaw);
+                Write(w, b.Velocity); w.Write(b.Vertical); w.Write((ushort)b.Support); w.Write(b.Active);
+            }
+            foreach (var d in doors) { w.Write(d.Lift); w.Write(d.Speed); w.Write(d.Stop); w.Write(d.Load); }
+            byte[] village = life.Save();
+            Valid(village != null && village.Length <= Rules.SaveLimit - data.Length - sizeof(int) - DigestSize,
+                  "village size");
+            w.Write(village.Length); w.Write(village);
+            using var sha = SHA256.Create();
+            w.Write(sha.ComputeHash(data.GetBuffer(), 0, (int)data.Length));
+            return data.ToArray();
+        }
+
+        public static Expedition Restore(byte[] saved, IIsland first, IIsland second, IVoyageContacts contacts,
+                                         IVoyageLife life, VoyageTuning? tuning = null, byte[] chartDigest = null)
+        {
+            if (saved == null) throw new ArgumentNullException(nameof(saved));
+            return new Expedition(first, second, contacts, life, tuning, chartDigest, saved);
+        }
+
+        void ReadCheckpoint(byte[] bytes)
+        {
+            Valid(bytes.Length >= 2 * DigestSize + sizeof(uint) && bytes.Length <= Rules.SaveLimit, "size");
+            int size = bytes.Length - DigestSize;
+            using var sha = SHA256.Create();
+            Valid(bytes.AsSpan(size).SequenceEqual(sha.ComputeHash(bytes, 0, size)), "checksum");
+            using var data = new MemoryStream(bytes, 0, size, false);
+            using var r = new BinaryReader(data);
+            Valid(r.ReadUInt32() == Magic && r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
+                  "revision or chart");
+            Valid(r.ReadSingle() == tuning.GrazerKg && r.ReadSingle() == tuning.BarrelKg, "body masses");
+            Run = r.ReadUInt32();
+            Valid(r.ReadUInt64() == Island.Seed, "landfall");
+            crew = new Crew(new Harbor(Island.Port.Landing));
+            crew.Restore(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
+            Valid(Tick < ulong.MaxValue && (uint)Clock < Rules.Day && (uint)Phase < 2 * Harbor.Journey, "clock");
+            Lid = r.ReadInt32(); byte stock = r.ReadByte();
+            Holder = r.ReadInt32(); Carrier = r.ReadInt32(); Grip = (Grip)r.ReadByte();
+            Found = Flag(r); Wipe = Flag(r); Latched = Flag(r); Feeding = Flag(r); fear = r.ReadInt32();
+            Fruit = Flag(r) ? ReadPoint(r) : (Point?)null;
+            PaidMask = r.ReadByte();
+            uint count = r.ReadUInt32();
+            Valid(count <= (ulong)Run + (Won ? 1u : 0u), "hold count");
+            for (int i = 0; i < Math.Min(count, 5u); i++)
+            {
+                ulong seed = r.ReadUInt64();
+                Valid(seed == first.Seed || seed == second.Seed, "unknown trophy");
+                hold.Bank(seed);
+            }
+            hold.RestoreCount(count);
+            int apples = Fruit.HasValue ? 1 : 0;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                ref Sailor p = ref crew.Mutable(i);
+                p.Occupied = Flag(r); p.Online = Flag(r); p.Moving = Flag(r); p.Life = (Condition)r.ReadByte();
+                p.Ack = r.ReadUInt64(); p.Pitch = r.ReadSingle(); p.Selected = r.ReadByte(); p.Voice = r.ReadByte();
+                p.Items = r.ReadByte(); p.Purse = r.ReadByte(); p.Provisions = r.ReadByte(); p.WorkTicks = r.ReadByte();
+                p.Trophies = r.ReadUInt32(); bleed[i] = r.ReadInt32();
+                Valid((!p.Online || p.Occupied) && (!p.Moving || p.Online) && p.Life <= Condition.Asleep &&
+                    (p.Occupied || (p.Life == Condition.Awake && p.Items == 0)) &&
+                    MathF.Abs(p.Pitch) <= 1.55f && p.Selected < Rules.Slots && p.Voice <= 100 &&
+                    p.Purse <= 5 && p.Provisions <= 120 && p.WorkTicks < Rules.Hz &&
+                    (p.Provisions > 0 || p.WorkTicks == 0) && p.Trophies <= count &&
+                    p.Items < 1 << Rules.Slots && (p.Items & (p.Items - 1)) == 0 &&
+                    (p.Life == Condition.Down ? bleed[i] > 0 && bleed[i] <= 20 * Rules.Hz : bleed[i] == 0), "crew");
+                if (p.Items != 0) apples++;
+            }
+            Valid(apples == 1 && (!Fruit.HasValue || ValidPoint(Fruit.Value)), "fruit ownership");
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var b = new Body(ReadPoint(r), r.ReadSingle(), r.ReadSingle(), ReadPoint(r),
+                                 r.ReadSingle(), (Support)r.ReadUInt16(), Flag(r));
+                bool enabled = i < Rules.Crew ? crew[i].Online && crew[i].Life != Condition.Dead
+                                              : i != (int)BodyId.Grazer || tuning.GrazerKg > 0;
+                Valid(b.Active == enabled && b.Finite && ValidPoint(b.Position) && MathF.Abs(b.Y) < 4096 &&
+                      MathF.Abs(b.Yaw) <= 10000 && b.Velocity.Length <= 256 && MathF.Abs(b.Vertical) <= 256 &&
+                      (int)b.Support < 1024 && (b.Active || b.Support == Support.None), "body");
+                bodies[i] = b;
+                if (i >= Rules.Crew) continue;
+                ref Sailor p = ref crew.Mutable(i);
+                p.Position = b.Position; p.Y = b.Y; p.Yaw = b.Yaw;
+            }
+            for (int i = 0; i < doors.Length; i++)
+                doors[i] = new Shutter(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+
+            int remaining = r.ReadInt32();
+            Valid(remaining >= 0 && remaining == size - data.Position, "village length or trailing bytes");
+            ValidateManifest();
+            life.Bind(Island, r.ReadBytes(remaining));
+            Valid(life.Stock == stock, "village stock");
+            Weather = Conditions();
+            BindContacts();
+            if (Grip == Grip.Player || Grip == Grip.Stowing || Grip == Grip.Resident)
+                Valid(TryCarrier(out Body who) && Reach(who, this[BodyId.Tideglass], Harbor.Reach + 0.16f) &&
+                      (Grip != Grip.Stowing || Aboard(who)), "unreachable grip");
+        }
+
+        void ValidateManifest()
+        {
+            Valid((uint)Lid <= Harbor.Open && Grip <= Grip.Secured &&
+                (Lid == Harbor.Open || (!Found && Grip == Grip.Free)) &&
+                (uint)fear <= 5 * Rules.Hz && (!Feeding || (!Scared && tuning.GrazerKg > 0)), "district");
+            Valid(Holder == -1 || ((uint)Holder < Rules.Crew && crew[Holder].Active && !HeldBy(Holder)), "barrel");
+            switch (Grip)
+            {
+                case Grip.Resident:
+                    Valid((uint)Carrier <= ushort.MaxValue && !Island.Port.Abandoned, "resident");
+                    break;
+                case Grip.Player:
+                case Grip.Stowing:
+                    Valid(Found && (uint)Carrier < Rules.Crew && crew[Carrier].Active, "carrier");
+                    break;
+                default: Valid(Carrier == -1, "free grip"); break;
+            }
+            var item = this[BodyId.Tideglass];
+            Valid(!Won ? PaidMask == 0 : !Wipe && Found && PaidMask > 0 && PaidMask < 1 << Rules.Crew &&
+                hold.Count > 0 && hold[hold.Visible - 1] == Island.Seed && item.On(Support.Cradle) &&
+                item.Position.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
+                MathF.Abs(item.Y - Harbor.Deck - Harbor.Lip) < 0.025f && item.Velocity.Squared == 0 &&
+                item.Vertical == 0, "banked prize");
+            Valid(Lid == Harbor.Open || item.Position.Distance(Island.Works.Chest) < 0.8f, "coffer");
+
+            for (int i = 0; i < doors.Length; i++)
+            {
+                var id = (DoorId)i;
+                Shutter d = doors[i];
+                float top = Mechanics.Drive(id, Island.Works, d, Clock < Rules.Night, Caught, false).Maximum;
+                Valid(d.Lift >= 0 && d.Lift <= top && MathF.Abs(d.Speed) <= 60 && d.Stop >= 0 &&
+                    d.Stop <= d.Lift + Mechanics.Bevel + 0.0001f && d.Stop <= top &&
+                    (id == DoorId.Lock ? d.Stop == 0 || Caught :
+                     id == DoorId.Sluice && Latched ? d.Stop % Mechanics.Tooth == 0 : d.Stop == 0), "guide");
+                float load = 0;
+                var surface = id == DoorId.Lock ? Support.Pan : id == DoorId.Sluice ? Support.Plate : Support.None;
+                for (int j = 0; j < bodies.Length; j++)
+                    if (bodies[j].On(surface)) load += Mass((BodyId)j);
+                Valid(load == d.Load, "support reaction");
+            }
+        }
+
+        static void Write(BinaryWriter w, Point p) { w.Write(p.X); w.Write(p.Z); }
+        static void Write(BinaryWriter w, Block b) { Write(w, b.Center); Write(w, b.Half); w.Write(b.Top); }
+        static Point ReadPoint(BinaryReader r) => new Point(r.ReadSingle(), r.ReadSingle());
+        static bool ValidPoint(Point p) => p.Finite && MathF.Abs(p.X) < 1000000 && MathF.Abs(p.Z) < 1000000;
+        static bool Flag(BinaryReader r)
+        {
+            byte v = r.ReadByte(); Valid(v <= 1, "boolean"); return v != 0;
+        }
+
+        static void Valid(bool ok, string field)
+        {
+            if (!ok) throw new InvalidDataException("Invalid voyage " + field);
+        }
+    }
+}

@@ -34,6 +34,7 @@ namespace Labyrinth.Simulation
         public void Leave(int seat)
         {
             seats[seat].Online = false;
+            seats[seat].Moving = false;
             seats[seat].Voice = 0;
             admitted[seat] = default;
         }
@@ -111,7 +112,7 @@ namespace Labyrinth.Simulation
         public void Contact(int seat, Point at, float y, Point supportDrift)
         {
             ref var person = ref seats[seat];
-            if (!person.Online || !at.Finite || !Rules.Finite(y))
+            if (!person.Online || !at.Finite || !Rules.Finite(y) || !supportDrift.Finite)
                 throw new InvalidOperationException("Invalid resolved sailor contact");
             person.Moving = at.Distance(person.Position + supportDrift) * Rules.Hz > 0.16f;
             person.Position = at;
@@ -119,5 +120,14 @@ namespace Labyrinth.Simulation
         }
 
         internal ref Sailor Mutable(int seat) => ref seats[seat];
+        internal ReadOnlySpan<Command> Commands => admitted;
+        internal ReadOnlySpan<Sailor> Sailors => seats;
+        internal void Dawn() => Clock = 0;
+        internal void Restore(ulong tick, int clock, int phase)
+        {
+            Tick = tick;
+            Clock = clock;
+            Phase = phase;
+        }
     }
 }

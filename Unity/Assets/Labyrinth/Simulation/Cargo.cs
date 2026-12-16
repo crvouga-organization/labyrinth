@@ -1,0 +1,196 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        bool Reach(Body who, Body cargo, float limit = Harbor.Reach)
+        {
+            float dy = who.Y + 0.8f - cargo.Y - Harbor.CargoHalfHeight;
+            return who.Active && who.Finite && cargo.Active &&
+                (cargo.Position - who.Position).Squared + dy * dy < limit * limit &&
+                contacts.Clear(who.Position, who.Y + 0.8f, cargo.Position, cargo.Y + Harbor.CargoHalfHeight);
+        }
+
+        bool Aboard(Body b) => Phase == 0 && b.On(Support.Ship | Support.Cradle) &&
+            MathF.Abs(b.Y - Harbor.Deck) < 0.34f && Harbor.OnShip(b.Position);
+
+        Interaction Handling(int seat)
+        {
+            Body me = this[(BodyId)seat], item = this[BodyId.Tideglass];
+            Point facing = Point.Forward(me.Yaw);
+            if (HeldBy(seat))
+            {
+                if (Grip == Grip.Stowing) return default;
+                Point to = Harbor.Cradle - me.Position;
+                if (Aboard(me) && to.Length < 1.65f && item.Position.Distance(Harbor.Cradle) < 1.45f &&
+                    facing.Dot(to.Unit) > 0.15f && contacts.Clear(me.Position, me.Y + 0.8f,
+                    Harbor.Cradle, Harbor.Deck + Harbor.Lip + Harbor.CargoHalfHeight))
+                    return new Interaction(UseAction.Stow);
+                int target = -1;
+                float alignment = 0.72f;
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    if (i == seat || !crew[i].Active || Holder == i) continue;
+                    Body other = this[(BodyId)i];
+                    Point d = other.Position - me.Position;
+                    float score = facing.Dot(d.Unit);
+                    if (score <= alignment || d.Length >= Harbor.Reach || !Reach(other, item) ||
+                        !contacts.Clear(me.Position, me.Y + 0.8f, other.Position, other.Y + 0.8f)) continue;
+                    alignment = score;
+                    target = i;
+                }
+                return target < 0 ? default : new Interaction(UseAction.Pass, target);
+            }
+            if ((Grip != Grip.Free && Grip != Grip.Resident) ||
+                facing.Dot((item.Position - me.Position).Unit) < -0.12f || !Reach(me, item)) return default;
+            if (Lid < Harbor.Open)
+                return Lid == 0 && item.Position.Distance(Island.Works.Chest) < 1
+                    ? new Interaction(UseAction.Unseal) : default;
+            return new Interaction(Grip == Grip.Free ? UseAction.Lift : UseAction.Reclaim);
+        }
+
+        void HandleCargo(int seat, Interaction use)
+        {
+            Point at = this[BodyId.Tideglass].Position;
+            switch (use.Action)
+            {
+                case UseAction.Unseal:
+                    Lid = 1;
+                    Notify(VoyageEventKind.Unsealed, Island.Works.Chest, seat);
+                    break;
+                case UseAction.Lift:
+                case UseAction.Reclaim:
+                    Notify(VoyageEventKind.Lifted, at, seat, Carrier);
+                    Grip = Grip.Player; Carrier = seat; Found = true;
+                    break;
+                case UseAction.Pass:
+                    Carrier = use.Target;
+                    Notify(VoyageEventKind.Passed, at, seat, Carrier);
+                    break;
+                case UseAction.Stow:
+                    Grip = Grip.Stowing;
+                    Notify(VoyageEventKind.Stowing, at, seat);
+                    break;
+                default:
+                    throw new InvalidOperationException("Unknown handling action");
+            }
+        }
+
+        void DropCargo()
+        {
+            Notify(VoyageEventKind.Dropped, this[BodyId.Tideglass].Position,
+                   Grip == Grip.Resident ? -1 : Carrier, Carrier);
+            Grip = Grip.Free; Carrier = -1;
+        }
+
+        bool TryCarrier(out Body who)
+        {
+            who = default;
+            if (Grip == Grip.Resident)
+                return life is IVoyageResidents residents && residents.TryCarrier(Carrier, out who) &&
+                    who.Active && who.Finite;
+            if (Grip != Grip.Player && Grip != Grip.Stowing || !crew[Carrier].Active) return false;
+            who = this[(BodyId)Carrier];
+            return true;
+        }
+
+        bool HandTarget(Body item, out Point at, out float bottom)
+        {
+            at = default; bottom = 0;
+            if (!TryCarrier(out Body who) || !Reach(who, item, Harbor.Reach + 0.16f)) return false;
+            if (Grip == Grip.Stowing)
+            {
+                at = Harbor.Cradle;
+                bottom = Harbor.Deck + Harbor.Lip - 0.05f;
+                return Aboard(who) && who.Position.Distance(at) < 1.78f;
+            }
+            Point face = Point.Forward(who.Yaw);
+            Point hand = Grip == Grip.Resident ? face * 0.66f : face * 0.89f + face.Right * 0.19f;
+            Point from = item.Position - who.Position;
+            float turn = Angle(hand.Yaw - from.Yaw);
+            // A half turn is an arc around the carrier, never a cut through the capsule.
+            if (from.Length > Harbor.CargoRadius && MathF.Abs(turn) > 0.68f)
+                hand = Point.Forward(from.Yaw + MathF.Sign(turn) * 0.68f) * hand.Length;
+            at = who.Position + hand;
+            bottom = who.Y + Harbor.GripHeight;
+            return true;
+        }
+
+        BodyDrive CargoDrive(bool advance)
+        {
+            Body item = this[BodyId.Tideglass];
+            Point velocity = item.Velocity;
+            float vertical = item.Vertical;
+            if (advance && !Won)
+            {
+                if (HandTarget(item, out Point goal, out float y))
+                {
+                    velocity = Towards(goal - item.Position, 16, 7.6f);
+                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, 5.5f) + 0.19f;
+                }
+                else
+                {
+                    if (Grip != Grip.Free) DropCargo();
+                    Float(item, ref velocity, ref vertical, true);
+                }
+            }
+            return new BodyDrive(item, Harbor.CargoKg, Harbor.CargoRadius, Harbor.CargoHalfHeight * 2,
+                                 velocity, vertical, Won);
+        }
+
+        void ResidentClaim()
+        {
+            if (Won || Wipe || Grip != Grip.Free || Lid < Harbor.Open || Island.Port.Abandoned ||
+                !(life is IVoyageResidents residents) || !residents.TryClaim(Snapshot(), out int id) ||
+                (uint)id > ushort.MaxValue || !residents.TryCarrier(id, out Body who) ||
+                !Reach(who, this[BodyId.Tideglass])) return;
+            Grip = Grip.Resident; Carrier = id;
+            Notify(VoyageEventKind.Claimed, this[BodyId.Tideglass].Position, target: id);
+        }
+
+        void ResolveCargo()
+        {
+            if (Won || Wipe) return;
+            Body item = this[BodyId.Tideglass];
+            // A misplaced or floating vessel stays put. Only a numerical escape under
+            // the surveyed bed warrants recovering the same body at the coffer.
+            if (item.Y < Island.Sample(item.Position).Y - 1.5f)
+            {
+                Point q = Island.Works.Chest;
+                bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Mechanics.ChestRest + 0.05f);
+                Grip = Grip.Free; Carrier = -1;
+                Notify(VoyageEventKind.Recovered, q);
+                RefreshLoads();
+                return;
+            }
+            if (Grip == Grip.Free) return;
+            if (!TryCarrier(out Body who) || !Reach(who, item, Harbor.Reach + 0.16f) ||
+                (Grip == Grip.Stowing && (!Aboard(who) || who.Position.Distance(Harbor.Cradle) >= 1.78f)))
+            {
+                DropCargo();
+                return;
+            }
+            if (Grip != Grip.Stowing || !item.On(Support.Cradle) ||
+                item.Position.Distance(Harbor.Cradle) >= Mechanics.SeatTolerance ||
+                MathF.Abs(item.Y - Harbor.Deck - Harbor.Lip) >= 0.025f) return;
+
+            // The only payout edge. Commit the physical grip, display and claims in
+            // the same checkpoint. The session keys a claim by room, run and account.
+            int winner = Carrier;
+            Grip = Grip.Secured; Carrier = -1;
+            bodies[(int)BodyId.Tideglass] = new Body(item.Position, item.Y, support: Support.Cradle);
+            hold.Bank(Island.Seed);
+            Notify(VoyageEventKind.Banked, item.Position, winner);
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                ref Sailor p = ref crew.Mutable(i);
+                if (!p.Occupied) continue;
+                PaidMask |= (byte)(1 << i);
+                if (p.Trophies != uint.MaxValue) p.Trophies++;
+                Notify(VoyageEventKind.Paid, item.Position, i);
+            }
+        }
+    }
+}
