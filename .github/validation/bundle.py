@@ -1,0 +1,70 @@
+"""Package only the verified private player and a minimal validation receipt."""
+
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from player.build import Build, Checkout, PRODUCTS, check_report, read_json, receipt_path, require
+from player.package import file_digest, package_digest
+
+
+def clean_member(member):
+    name = Path(member.name)
+    require(not name.is_absolute() and not any(part.startswith(".") for part in name.parts)
+            and name.name.lower() not in {"services-config.json", "upmconfig.toml", "credentials"}
+            and name.suffix.lower() not in {".log", ".pem", ".key", ".pfx", ".p12", ".alf", ".ulf"}
+            and (member.isfile() or member.isdir() or member.issym()), "Unexpected file in player")
+    member.uid = member.gid = member.mtime = 0
+    member.uname = member.gname = ""
+    member.mode &= 0o777
+    return member
+
+
+def receipt(checkout, target, source):
+    def select(obj, fields):
+        return {key: obj[key] for key in fields.split()}
+
+    job = select(source, "revision job image release packagesSha256 executableSha256 packageSha256")
+    job["contentInputs"] = select(source["contentInputs"], "format trees islands.index reusable")
+    job["identity"] = select(source["identity"], "id revision protocol content generator schema")
+    job["build"] = select(source["build"], "editor platform subtarget backend output unityBuildId release "
+                           "size assemblies protocol generator schema hz")
+    check_report(checkout, target, job)
+    require(all(re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in job["build"]["assemblies"]),
+            "Unexpected assembly name")
+    job["leaseReturn"] = "unverified"
+    return job
+
+
+def package(checkout, target, revision, temp):
+    require(target in PRODUCTS and checkout.revision == revision, "Unexpected validation checkout")
+    pointer = receipt_path(checkout.root, target)
+    output = temp / "validation"
+    with tempfile.TemporaryDirectory(dir=temp) as staging:
+        frozen = Build.stage(checkout, target, Path(staging))
+        job = receipt(checkout, target, read_json(pointer))
+        require(file_digest(pointer) == frozen.receipt_sha256 and job["packageSha256"] == frozen.digest,
+                "Build receipt changed")
+        folder = Path(staging) / PRODUCTS[target][0]
+        output.mkdir(mode=0o700)
+        archive = output / "player.tar.gz"
+        with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:
+            bundle.add(folder, arcname=folder.name, filter=clean_member)
+        require(package_digest(folder) == frozen.digest, "Player changed during packaging")
+        job["archiveSha256"] = file_digest(archive)
+        (output / "receipt.json").write_text(json.dumps(job, sort_keys=True) + "\n")
+    print(f"Verified {target} archive SHA-256 {job['archiveSha256']}")
+
+
+if __name__ == "__main__":
+    try:
+        package(Checkout.inspect(ROOT), os.environ["TARGET"], os.environ["GITHUB_SHA"],
+                Path(os.environ["RUNNER_TEMP"]))
+    except Exception:
+        raise SystemExit("Validation package rejected. Inspect private build evidence.") from None

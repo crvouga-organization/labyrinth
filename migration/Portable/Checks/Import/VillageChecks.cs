@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
         {
             Require(village.Clock == saved.Clock && village.Tick == saved.Tick && village.Events.IsEmpty &&
                     village.Stock == saved.Crossing.Stores && village.Crop == saved.District.CropTicks, "clock " + name);
+            Require(village.MatchesGrowth(saved), "pasture capacity, quantity or harvest timer " + name);
             Point Shift(Xz at) => new Point(at.X, at.Z) +
                 new Point(saved.Reconstruction.TownShift.X, saved.Reconstruction.TownShift.Z);
             if (saved.Village != null)
@@ -59,6 +60,28 @@ namespace Labyrinth.Checks
                         now.Climb == before.Climb && now.Airborne == before.Airborne && now.Singing == before.Singing,
                         "bird " + i + " " + name);
             }
+        }
+    }
+}
+
+namespace Labyrinth.Life
+{
+    // Read-only assertions on the fields of the independently reopened
+    // instance. No extra inspection surface enters the player.
+    public sealed partial class Village
+    {
+        internal bool MatchesGrowth(CheckpointTransfer source)
+        {
+            if (source.Village?.Stores != null && source.Village.Stores.Ripening != ripening) return false;
+            if (source.Herd == null) return true;
+            if (source.Herd.Patches.Length != grass.Length) return false;
+            for (int i = 0; i < grass.Length; i++)
+            {
+                var old = source.Herd.Patches[i];
+                if (old.Capacity != grass[i].Capacity || old.Grams != grass[i].Grams ||
+                    old.Growth != grass[i].Growth) return false;
+            }
+            return true;
         }
     }
 }

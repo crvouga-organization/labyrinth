@@ -34,8 +34,17 @@ private directory printed by the first command as `CAPTURE`.
 
 ```sh
 python3 migration/reference/capture.py voyage
+dotnet run --project migration/Portable -c Release -- import --voyage "$CAPTURE"
 python3 migration/Portable/Checks/Import/replay.py "$CAPTURE"
 ```
+
+The optional voyage check reads 27 unmodified checkpoints, including
+the moving catch, loaded shortcut, opened coffer, stowing, banking,
+disconnect and transfer on the two original landfalls. Two separate
+captures gave the same input receipt. It hashes each ordinally sorted
+moment name in ASCII with a zero terminator, the four-byte little-endian
+length and the SHA-256 of that payload. The full concatenation must hash
+to `d7da107ef13eae1d4e9e7690b8f2262781321bee3c74dc65fb3275e950120265`.
 
 The witness reuses the pinned optimized simulation libraries from the
 capture. It restores the second paid checkpoint of the [recorded

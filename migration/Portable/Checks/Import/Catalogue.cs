@@ -1,7 +1,10 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Linq;
+using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
+using Labyrinth.Migration.Import;
 using Labyrinth.Persistence;
 using Labyrinth.Session;
 
@@ -37,6 +40,24 @@ namespace Labyrinth.Checks
             bytes[8 + length - 1] ^= 1;
             Reject(() => RoomCharts.Read(room.Seed, bytes), "damaged room index");
             Require(IslandCatalogue.Contains(first, second, 0), "mutable guest index");
+
+            // A two-page archive built from the same geography still has
+            // just two attested IDs. The broader installed set cannot leak in.
+            var builder = new IslandIndex.Builder(first.Seed);
+            var pages = new Dictionary<ulong, byte[]>();
+            foreach (ulong id in new[] { first.Seed, Rules.Successor(first.Seed) })
+            {
+                var site = (ISettlement)LegacyIsland.Study(id);
+                pages.Add(id, IslandArchive.Write(site));
+                Require(!(builder.Add(pages[id], id, site) is IIslandCatalogue), "unsealed builder membership");
+            }
+            var isolated = new RoomChart(first.Seed, ArchivePair.Write(builder.Write(), id => pages[id]));
+            var limited = RoomCharts.Read(isolated.Seed, isolated.Bytes.ToArray());
+            Require(IslandCatalogue.Contains(limited.First, limited.Second, 7) &&
+                    IslandCatalogue.Contains(limited.First, limited.Second, 8) &&
+                    !IslandCatalogue.Contains(limited.First, limited.Second, 12), "guest used a foreign catalogue");
+            Reject(() => new CheckpointImport(isolated, Convert.ToHexStringLower(isolated.Digest.Span),
+                    new string('0', 64), () => new SurveyContacts()), "mismatched two-page provenance");
         }
     }
 }

@@ -26,6 +26,8 @@ namespace Labyrinth.Migration.Import
         public CheckpointImport(RoomChart room, string expectedRoomSha256, string sourceChartSha256,
                                 Func<IVoyageContacts> contacts)
         {
+            ArgumentNullException.ThrowIfNull(room);
+            Require(CheckpointConverter.Hex(sourceChartSha256, 64), "invalid source chart digest");
             var bytes = room.Bytes.ToArray();
             digest = SHA256.HashData(bytes);
             Require(digest.AsSpan().SequenceEqual(room.Digest.Span) &&
@@ -43,8 +45,7 @@ namespace Labyrinth.Migration.Import
                                    Func<ulong, CheckpointChart> lookup, int byteLimit = Rules.SaveLimit,
                                    AwardLedger awards = null)
         {
-            var original = CheckpointConverter.Decode(source, lookup, byteLimit);
-            Require(original.SourceSha256 == originalSha256, "changed source checkpoint");
+            var original = CheckpointConverter.DecodeVerified(source, originalSha256, lookup, byteLimit);
             return Compile(original.Transfer, lookup, originalSha256, awards);
         }
 

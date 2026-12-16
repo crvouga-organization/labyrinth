@@ -17,6 +17,11 @@ namespace Labyrinth.Checks
     {
         public static void ImportChecks(string[] args)
         {
+            if (args.Length == 3 && args[1] == "--voyage")
+            {
+                CheckVoyageImports(args[2]);
+                return;
+            }
             Require(args.Length == 1 || args.Length == 2 && args[1] == "--v7-survey", "unexpected import options");
             using var doc = JsonDocument.Parse(File.ReadAllBytes(History));
             var index = doc.RootElement;
@@ -86,6 +91,8 @@ namespace Labyrinth.Checks
                     CheckImportedState(saved, game, name);
                     CheckImportedVillage(saved, life.Village, name);
                     if (name == "banked") CheckDurableState(target, bytes, expected, chart, converted, saved);
+                    if (name is "synthetic-13" or "passenger")
+                        CheckImportControls(cases, name, bytes, chart, target, game);
                     if (name is "stowing" or "banked" or "paid-12" or "passenger")
                         ContinueImport(target, game, converted, name);
                     passed++;
@@ -121,12 +128,15 @@ namespace Labyrinth.Checks
             return RoomCharts.Installed(root, seed);
         }
 
-        static void CheckImportedState(CheckpointTransfer old, Expedition game, string name)
+        static void CheckImportedState(CheckpointTransfer old, Expedition game, string name, AwardLedger awards = null)
         {
             Require(game.Island.Seed == old.Seed && game.Tick == old.Tick && game.Clock == old.Clock &&
                     game.Run == old.Run && game.Won == old.Cargo.Won && game.Grip == old.Cargo.Grip &&
                     game.Found == old.Cargo.Found && game.Hold.Count == old.Hold.Count &&
                     game.Wipe == old.District.Wipe && game.Lid == old.Crossing.Lid && game.Stock == old.Crossing.Stores &&
+                    game.Latched == old.District.Latched && game.Feeding == old.District.Feeding &&
+                    game.Scared == old.District.Scared && game.Carrier == (old.Cargo.Owner is byte c ? c : -1) &&
+                    game.Holder == (old.District.BarrelHolder is byte b ? b : -1) &&
                     (old.Reconstruction.RebindSites || game.Phase == old.Crossing.Phase) && game.Events.IsEmpty,
                     "expedition " + name);
             for (int i = 0; i < old.Hold.Recent.Length; i++)
@@ -134,12 +144,26 @@ namespace Labyrinth.Checks
             foreach (var seat in old.Crew)
             {
                 Sailor person = game[seat.Id];
+                int items = 0;
+                for (int j = 0; j < seat.Slots.Length; j++) if (seat.Slots[j]) items |= 1 << j;
                 Require(person.Occupied == seat.Participated && person.Online == seat.Online &&
-                    person.Ack == seat.Ack && person.Life == seat.Fate && person.Trophies == (seat.Trophy ? 1u : 0u) &&
+                    person.Ack == seat.Ack && person.Life == seat.Fate &&
+                    person.Trophies == (awards?.Trophies[seat.Id] ?? (seat.Trophy ? 1u : 0u)) &&
+                    person.Items == items && person.Selected == seat.Selected && person.Voice == seat.Voice &&
                     person.Position.X == seat.Actor.Position.X && person.Position.Z == seat.Actor.Position.Z &&
                     person.Y == seat.Actor.Y && person.Yaw == seat.Actor.Yaw && person.Pitch == seat.Pitch &&
                     person.Purse == seat.Purse && person.Provisions == seat.Provisions && person.WorkTicks == seat.Spent &&
                     game.Seat(seat.Id).BleedTicks == seat.Bleed, "seat " + seat.Id + " of " + name);
+            }
+            if (!old.Reconstruction.InitializePrize)
+            {
+                var body = old.Mechanisms.Bodies.Single(b => b.Role == "tideglass");
+                var item = game[BodyId.Tideglass];
+                var pose = body.Pose.Position;
+                var velocity = body.Velocity.Linear;
+                Require(item.Position.Equals(new Point(pose.X, pose.Z)) && item.Y == pose.Y - Harbor.CargoHalfHeight &&
+                        item.Velocity.Equals(new Point(velocity.X, velocity.Z)) && item.Vertical == velocity.Y &&
+                        (!game.Won || item.On(Simulation.Support.Cradle)), "moved cargo " + name);
             }
             if (name == "passenger") Require(!game[1].Online && game[1].Occupied && game[1].Ack == 169 &&
                 game[BodyId.Seat1].On(Simulation.Support.Boat), "disconnected passenger reservation");

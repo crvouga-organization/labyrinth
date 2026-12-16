@@ -128,6 +128,19 @@ namespace Labyrinth.Simulation
             Point at = actor == null ? At(pose.Position) : At(actor.Position);
             float feet = actor?.Y ?? pose.Position.Y -
                 (id == BodyId.Tideglass ? Harbor.CargoHalfHeight : Mechanics.BallastHalf);
+            var v = body.Velocity.Linear;
+            if (id == BodyId.Tideglass && Won)
+            {
+                // Securing makes the body fixed. Its transient contact can
+                // expire on later ticks. The attachment survives, and the
+                // original seated pose must still fit the actual socket.
+                Require(Phase == 0 && body.Kind == Saved.MotionKind.Fixed && body.Enabled &&
+                        place?.Origin == Saved.Origin.Cradle && v.X == 0 && v.Y == 0 && v.Z == 0 &&
+                        at.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
+                        MathF.Abs(feet - Harbor.Deck - Harbor.Lip) < 0.025f &&
+                        hold.Visible > 0 && hold[hold.Visible - 1] == Island.Seed, "invalid secured attachment");
+                support |= Support.Cradle;
+            }
             if (MathF.Abs(feet - Harbor.Deck) < 0.025f && (int)id < Rules.Crew)
             {
                 if (place?.Origin == Saved.Origin.Launch && Harbor.OnBoat(at, Phase)) support |= Support.Boat;
@@ -137,8 +150,7 @@ namespace Labyrinth.Simulation
             bool active = (int)id >= Rules.Crew || crew[(int)id].Online && crew[(int)id].Life != Condition.Dead;
             if (!active) support &= Support.Boat;
             var q = pose.Rotation;
-            float yaw = actor?.Yaw ?? MathF.Atan2(2 * (q.X*q.Z + q.W*q.Y), 1 - 2 * (q.X*q.X + q.Y*q.Y));
-            var v = body.Velocity.Linear;
+            float yaw = actor?.Yaw ?? MathF.Atan2(2 * (q.X * q.Z + q.W * q.Y), 1 - 2 * (q.X * q.X + q.Y * q.Y));
             bodies[(int)id] = new Body(at, feet, yaw, At(v), v.Y, support, active);
         }
     }

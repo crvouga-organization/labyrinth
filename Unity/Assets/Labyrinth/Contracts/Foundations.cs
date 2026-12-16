@@ -29,8 +29,9 @@ namespace Labyrinth.Contracts
         readonly struct Bed
         {
             // Include every vertex of every collision triangle under the footprint.
-            // The first two cells beyond the bearing blend into the adjacent slope.
-            const float Verge = 2 * Cell;
+            // The contact mesh needs a normal Y above 0.85, even when both axes
+            // climb away from a corner. 1 / sqrt(1 + 2 * 0.42²) exceeds 0.85.
+            const float Slope = 0.42f, Verge = 5f;
             readonly Point low, high;
             readonly float floor;
 
@@ -47,9 +48,18 @@ namespace Labyrinth.Contracts
             {
                 if (p.X <= low.X - Verge || p.X >= high.X + Verge ||
                     p.Z <= low.Z - Verge || p.Z >= high.Z + Verge) return false;
-                float gap = MathF.Max(MathF.Max(low.X - p.X, p.X - high.X),
-                                      MathF.Max(low.Z - p.Z, p.Z - high.Z));
-                height = gap <= 0 ? floor : floor + (height - floor) * Rules.Ease(gap / Verge);
+                float dx = MathF.Max(0, MathF.Max(low.X - p.X, p.X - high.X));
+                float dz = MathF.Max(0, MathF.Max(low.Z - p.Z, p.Z - high.Z));
+                float square = dx * dx + dz * dz;
+                if (square == 0) { height = floor; return true; }
+                if (square >= Verge * Verge) return false;
+                float gap = MathF.Sqrt(square), limit = Slope * gap;
+                float delta = height - floor;
+                if (MathF.Abs(delta) <= limit) return false;
+                float grade = floor + (delta < 0 ? -limit : limit);
+                // Keep the original hillside wherever it already meets the grade.
+                // Ease the outermost metre back to untouched ground.
+                height = gap <= Verge - 1 ? grade : grade + (height - grade) * Rules.Ease(gap - (Verge - 1));
                 return true;
             }
         }

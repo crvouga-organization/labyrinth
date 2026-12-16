@@ -3,15 +3,31 @@ on:
   schedule:
     - cron: '19 7 * * *'
   workflow_dispatch:
+    inputs:
+      validation:
+        description: Run the usual expedition or request one private Unity check
+        type: choice
+        required: true
+        default: expedition
+        options: [expedition, edit, play, server, linux, mac]
 
 permissions:
   contents: read
 concurrency:
-  group: expedition-${{ github.ref }}
-  cancel-in-progress: true
+  group: expedition-${{ (github.event_name == 'workflow_dispatch' && inputs.validation != 'expedition' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' || inputs.validation == 'expedition' }}
 
 jobs:
+  validation:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation != 'expedition'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/unity-validation.yml
+
   authority:
+    if: github.event_name == 'schedule' || inputs.validation == 'expedition'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -23,6 +39,7 @@ jobs:
         run: cargo test --locked --release -p domain --lib village -- --ignored --nocapture --test-threads=1
 
   hosted:
+    if: github.event_name == 'schedule' || inputs.validation == 'expedition'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,6 +73,7 @@ jobs:
           if-no-files-found: error
 
   native:
+    if: github.event_name == 'schedule' || inputs.validation == 'expedition'
     strategy:
       fail-fast: false
       matrix:
@@ -73,6 +91,7 @@ jobs:
         run: cargo test --locked -p client --features remote -- --ignored --test-threads=1
 
   launcher:
+    if: github.event_name == 'schedule' || inputs.validation == 'expedition'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6

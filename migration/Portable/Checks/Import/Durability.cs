@@ -17,7 +17,8 @@ namespace Labyrinth.Checks
             var ledger = new AwardLedger(sha, state.Run, 1, new uint[] { 1, 0, 0, 0 });
             var known = target.ConvertState(source, sha, charts.Bind, awards: ledger);
             Require(known.AsSpan().SequenceEqual(expected), "independent payout reconciliation");
-            Reject(() => target.ConvertState(source, wrong, charts.Bind), "unverified original");
+            Reject(() => target.ConvertState(source, wrong, _ =>
+                throw new InvalidOperationException("Resolved an unverified chart")), "unverified original");
             Reject(() => target.ConvertState(source, sha, charts.Bind, awards: ledger with { PaidMask = 3 }),
                    "claim for an empty seat");
             Reject(() => target.ConvertState(source, sha, charts.Bind, awards: ledger with { SourceSha256 = wrong }),

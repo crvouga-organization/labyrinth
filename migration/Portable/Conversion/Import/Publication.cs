@@ -51,6 +51,13 @@ namespace Labyrinth.Migration.Checkpoints
         public const string CurrentDirectory = "current";
         const string GameFile = "expedition.save";
 
+        internal static Conversion DecodeVerified(ReadOnlyMemory<byte> checkpoint, string expectedSha256,
+            Func<ulong, CheckpointChart> lookup, int byteLimit)
+        {
+            if (!Hex(expectedSha256, 64)) throw new InvalidDataException("Invalid source digest.");
+            return Decode(checkpoint, lookup, byteLimit, expectedSha256);
+        }
+
         internal static CurrentReceipt PublishCurrent(string privateRoot, Receipt source, string roomSha256,
                                                      byte[] checkpoint, Action<bool> atRename)
         {
