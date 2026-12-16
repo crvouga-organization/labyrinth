@@ -18,6 +18,8 @@ namespace Labyrinth.Contracts
             (forward.Right * (side * 0.6f) - forward * 0.8f) * RailRadius;
 
         public const float Lip = 0.115f, GripHeight = 0.71f;
+        // Ticks from starting a two-handed reach to taking the load.
+        public const int ReachDuration = 11;
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
         public readonly Point Landing;
         public Harbor(Point landing)
