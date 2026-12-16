@@ -77,7 +77,8 @@ namespace Labyrinth.Art
                     Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
                           Tar,Wood,boat ? Jade : Pine);
                     Beam(left,right,.16f,boat ? Teak : Red,Wood,.087f);
-                    Beam(left-X*(s*.075f),right-X*(s*.075f),.023f,Gold,Metal);
+                    V inlay = Y*.041f-X*(s*.064f);
+                    Beam(left+inlay,right+inlay,.023f,Gold,Metal);
                     float height = boat ? .69f : .894f;
                     if (!boat)
                     {

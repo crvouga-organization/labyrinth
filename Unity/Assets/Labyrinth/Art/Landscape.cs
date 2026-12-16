@@ -9,17 +9,18 @@ namespace Labyrinth.Art
     {
         // The fine town survey and the progressively coarser outskirts share every
         // edge. Extend the water alone beyond the last soundings to close the horizon.
-        static float[] Axis(float origin)
+        static float[] Axis(float origin, float apronExtent = 0)
         {
             var axis = new List<float>();
             float middle = Round(origin*.5f)*2;
+            float fine = Rules.Clamp(Ceiling(apronExtent*.5f)*2,32,58);
             axis.Add(middle);
             foreach (int sign in Sides)
             {
                 float d = 0;
                 while (d < 1290)
                 {
-                    d += d < 32 ? .5f : d < 58 ? 1 : d < 94 ? 2 : d < 158 ? 4 :
+                    d += d < fine ? .5f : d < 58 ? 1 : d < 94 ? 2 : d < 158 ? 4 :
                          d < 254 ? 8 : d < 446 ? 16 : d < 670 ? 32 : 64;
                     axis.Add(middle+d*sign);
                 }
@@ -71,7 +72,8 @@ namespace Labyrinth.Art
         internal IEnumerable<Chunk> Landscape()
         {
             Point center = island.Port.Center;
-            float[] x = Axis(center.X), z = Axis(center.Z);
+            float[] x = Axis(center.X,Abs(harbor.Landing.X-center.X)+Harbor.PierHalfWidth+.5f);
+            float[] z = Axis(center.Z);
             int stride = x.Length, size = x.Length*z.Length;
             var samples = new Surface[size];
             var traffic = Traffic(x,z);
@@ -97,12 +99,12 @@ namespace Labyrinth.Art
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
                 float grain = Rules.Unit(island.Seed,(ulong)id);
                 Surface s = samples[id];
-                Add(At(p,s.Y),up,Soil(s,p,up,traffic[id],grain),Matte);
-                if (k == 0 || j == 0 || j == z.Length-1 || k == stride-1) continue;
-                if (depth[id] > 3 && depth[id-stride] > 3 && depth[id-1] > 3 && depth[id-stride-1] > 3) continue;
-                Face(id-stride-1,id-1,id);
-                Face(id-stride-1,id,id-stride);
+                // Recess only the concealed soil under the pier boards. Leave the
+                // survey, contact heights and water unchanged on both sides.
+                float y = harbor.OnPier(p) ? Min(s.Y,Harbor.Deck-.052f) : s.Y;
+                Add(At(p,y),up,Soil(s,p,up,traffic[id],grain),Matte);
             }
+            FitGround(x,z,depth);
             if (HasMesh) yield return Take();
 
             // One connected water sheet for the sea and the mouth. Never stretch
@@ -157,7 +159,8 @@ namespace Labyrinth.Art
                 float cover = .12f*s.Fertility+.21f*s.Cover+.075f*s.Moisture;
                 if (Rules.Unit(key,1) > (reed ? .49f : cover*.48f)) continue;
                 Point p = new Point(x[k]+.4f*Rules.Unit(key,2)-.2f,z[j]+.4f*Rules.Unit(key,3)-.2f);
-                if (island.Port.Bridge.Contains(p,.25f) || p.Distance(island.Port.Beacon) < 2.2f) continue;
+                if (harbor.OnPier(p) || island.Port.Bridge.Contains(p,.25f) ||
+                    p.Distance(island.Port.Beacon) < 2.2f) continue;
                 bool occupied = false;
                 foreach (var plot in island.Plots)
                     if (plot.Walls.Contains(p,.11f) || plot.Door.Distance(p) < 1.03f) { occupied = true; break; }
