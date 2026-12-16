@@ -14,22 +14,10 @@ namespace Labyrinth.Player
             public readonly BodyView View;
             public bool Seen;
 
-            public Person(ulong identity, Material surface, ResidentAppearance? resident = null)
+            public Person(Outfit outfit, Material surface)
             {
-                BodyShape shape;
-                Wardrobe clothes;
-                if (resident is ResidentAppearance who)
-                {
-                    shape = BodyShape.Resident(who.Face, who.Height);
-                    clothes = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
-                }
-                else
-                {
-                    shape = BodyShape.For(identity);
-                    clothes = Wardrobe.For(identity);
-                }
-                Motion = new BodyMotion(shape);
-                View = new BodyView(shape, surface, clothes);
+                Motion = new BodyMotion(outfit.Shape);
+                View = new BodyView(outfit, surface);
             }
 
             public void Show(BodyInput input, bool firstPerson, bool carrying, in ViewFrame frame, float dt)
@@ -50,13 +38,17 @@ namespace Labyrinth.Player
 
         readonly Material surface;
         readonly Harbor harbor;
+        readonly Outfit[] crewOutfits;
+        readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
         readonly Person[] crew = new Person[Rules.Crew];
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(IIsland island, Material surface)
+        public People(SceneAssets assets, Material surface)
         {
-            harbor = new Harbor(island.Port.Landing);
+            harbor = new Harbor(assets.Island.Port.Landing);
+            crewOutfits = assets.Game.Crew;
+            residentOutfits = assets.Residents;
             this.surface = surface;
         }
 
@@ -73,7 +65,7 @@ namespace Labyrinth.Player
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
-                var person = crew[i] ??= new Person((ulong)i, surface);
+                var person = crew[i] ??= new Person(crewOutfits[i], surface);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
                 person.Show(input, i == frame.EyeSeat, current.Grip == Grip.Player && current.Holder == i, frame, dt);
@@ -91,7 +83,7 @@ namespace Labyrinth.Player
                     ? ViewFrame.Interpolate(before[prior].Body, actor.Body, frame.Alpha) : actor.Body;
                 if (!residents.TryGetValue(actor.Id, out var person))
                 {
-                    person = new Person(Rules.Stream(current.Island.Seed, (ulong)actor.Id), surface, actor.Appearance);
+                    person = new Person(residentOutfits[actor.Id], surface);
                     residents.Add(actor.Id, person);
                 }
                 Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);

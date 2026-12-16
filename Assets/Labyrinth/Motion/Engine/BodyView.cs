@@ -7,24 +7,23 @@ using Object = UnityEngine.Object;
 
 namespace Labyrinth.Motion
 {
-    // One skin per actor. The supplied material uses the district's sRGB/byte
-    // vertex convention. No scene rig, physics proxies or imported clips.
+    // One skeleton per actor. The local view draws a subset of its skin while
+    // the whole silhouette continues to cast the actor's shadow.
     public sealed class BodyView : IDisposable
     {
         readonly Transform[] joints = new Transform[(int)Bone.Count];
         readonly GameObject root;
-        readonly SkinnedMeshRenderer skin;
-        readonly Mesh mesh;
+        readonly SkinnedMeshRenderer skin, forearms;
+        readonly Mesh mesh, sleeves;
         readonly float height;
-        bool disposed;
+        bool disposed, firstPerson;
+        Condition life;
 
-        public BodyView(BodyShape shape, Material material) : this(shape, material, Wardrobe.For(shape.Identity)) { }
-
-        public BodyView(BodyShape shape, Material material, Wardrobe wardrobe)
+        public BodyView(Outfit cut, Material material)
         {
             if (!material) throw new ArgumentNullException(nameof(material));
-            if (shape.Height <= 0) throw new ArgumentException("Missing proportions");
-            var cut = new Tailor(shape, wardrobe);
+            if (cut == null) throw new ArgumentNullException(nameof(cut));
+            var shape = cut.Shape;
             height = shape.Height;
             root = new GameObject("Island traveller " + shape.Identity);
             root.SetActive(false);
@@ -37,35 +36,17 @@ namespace Labyrinth.Motion
                     joints[i].SetParent(root.transform, false);
                     bind[i] = Matrix4x4.identity; // Every panel is authored in its own joint space.
                 }
-                int count = cut.Vertices.Count;
-                var points = new Vector3[count];
-                var normals = new Vector3[count];
-                var colors = new Color32[count];
-                var weights = new BoneWeight[count];
-                for (int i = 0; i < count; ++i)
-                {
-                    var p = cut.Vertices[i];
-                    points[i] = V(p.At);
-                    normals[i] = V(p.Normal);
-                    colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Kind);
-                    weights[i] = new BoneWeight { boneIndex0 = (int)p.Joint, weight0 = 1 };
-                }
                 mesh = new Mesh { name = "Traveller panels" };
-                mesh.vertices = points;
-                mesh.normals = normals;
-                mesh.colors32 = colors;
-                mesh.triangles = cut.Indices.ToArray();
-                mesh.bindposes = bind;
-                mesh.boneWeights = weights;
-                skin = root.AddComponent<SkinnedMeshRenderer>();
-                skin.sharedMesh = mesh;
-                skin.sharedMaterial = material;
-                skin.bones = joints;
-                skin.rootBone = root.transform;
-                skin.quality = SkinQuality.Bone1;
-                skin.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
-                skin.shadowCastingMode = ShadowCastingMode.On;
-                skin.receiveShadows = true;
+                skin = Bind(root, mesh, cut, material, bind);
+                if (cut.IsCrew)
+                {
+                    var child = new GameObject("Forearms");
+                    child.transform.SetParent(root.transform, false);
+                    sleeves = new Mesh { name = "Cuffs and hands" };
+                    forearms = Bind(child, sleeves, cut, material, bind, new ForearmPanels(cut));
+                    forearms.shadowCastingMode = ShadowCastingMode.Off;
+                    forearms.enabled = false;
+                }
             }
             catch
             {
@@ -74,8 +55,48 @@ namespace Labyrinth.Motion
             }
         }
 
-        public void FirstPerson(bool value) =>
+        SkinnedMeshRenderer Bind(GameObject owner, Mesh target, Outfit cut, Material material,
+                                 Matrix4x4[] bind, ForearmPanels panels = null)
+        {
+            int count = panels?.Source.Length ?? cut.Count;
+            var points = new Vector3[count];
+            var normals = new Vector3[count];
+            var colors = new Color32[count];
+            var weights = new BoneWeight[count];
+            for (int i = 0; i < count; ++i)
+            {
+                var p = cut[panels == null ? i : panels.Source[i]];
+                points[i] = V(p.At);
+                normals[i] = V(p.Normal);
+                colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Kind);
+                weights[i] = new BoneWeight { boneIndex0 = (int)p.Joint, weight0 = 1 };
+            }
+            target.indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            target.vertices = points;
+            target.normals = normals;
+            target.colors32 = colors;
+            target.triangles = panels?.Indices ?? cut.Indices;
+            target.bindposes = bind;
+            target.boneWeights = weights;
+            var renderer = owner.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = target;
+            renderer.sharedMaterial = material;
+            renderer.bones = joints;
+            renderer.rootBone = root.transform;
+            renderer.quality = SkinQuality.Bone1;
+            renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
+            return renderer;
+        }
+
+        public void FirstPerson(bool value)
+        {
+            if (firstPerson == value) return;
+            firstPerson = value;
             skin.shadowCastingMode = value ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            if (forearms) forearms.enabled = ForearmPanels.Visible(firstPerson, life);
+        }
 
         static Vector3 V(N3 n) => new Vector3(n.X, n.Y, n.Z);
         static Vector3 Forward(float yaw) => new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
@@ -94,6 +115,11 @@ namespace Labyrinth.Motion
         public void Show(in BodyPose pose)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
+            if (life != pose.Life)
+            {
+                life = pose.Life;
+                if (forearms) forearms.enabled = ForearmPanels.Visible(firstPerson, life);
+            }
             root.transform.position = V(pose.Pelvis);
             Vector3 chestUp = V(pose.Chest - pose.Pelvis);
             Vector3 hipForward = pose.Life == Condition.Awake ? Forward(pose.HipYaw) : Vector3.up;
@@ -110,8 +136,8 @@ namespace Labyrinth.Motion
             Eye(Bone.EyeR, 1, head, pose);
             Leg(Bone.ThighL, pose.LeftFoot, hipForward);
             Leg(Bone.ThighR, pose.RightFoot, hipForward);
-            Arm(Bone.ArmL, pose.LeftArm, chestForward);
-            Arm(Bone.ArmR, pose.RightArm, chestForward);
+            Arm(Bone.ArmL, pose.LeftArm, chestForward, new Forearm(pose, false));
+            Arm(Bone.ArmR, pose.RightArm, chestForward, new Forearm(pose, true));
             if (!root.activeSelf) root.SetActive(true);
         }
 
@@ -135,10 +161,10 @@ namespace Labyrinth.Motion
             Place(thigh + 2, V(foot.Ankle), Align(V(foot.Normal), V(foot.Forward)));
         }
 
-        void Arm(Bone arm, in ArmPose pose, Vector3 forward)
+        void Arm(Bone arm, in ArmPose pose, Vector3 forward, in Forearm wrist)
         {
             Place(arm, V(pose.Shoulder), Align(V(pose.Shoulder - pose.Elbow), forward));
-            var sleeve = Align(V(pose.Elbow - pose.Hand), forward);
+            var sleeve = Quaternion.LookRotation(V(wrist.Forward), V(wrist.Up));
             Place(arm + 1, V(pose.Elbow), sleeve);
             Place(arm + 2, V(pose.Hand), sleeve);
         }
@@ -149,6 +175,7 @@ namespace Labyrinth.Motion
             disposed = true;
             if (root) { root.SetActive(false); Object.Destroy(root); }
             if (mesh) Object.Destroy(mesh);
+            if (sleeves) Object.Destroy(sleeves);
         }
     }
 }

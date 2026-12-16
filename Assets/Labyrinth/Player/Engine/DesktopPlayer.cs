@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using Labyrinth.Session;
@@ -47,6 +48,9 @@ namespace Labyrinth.Player
         RenderTexture canvas, target;
         Voyage voyage;
         IslandPresentation district;
+        PlayerAssets assets;
+        Task<SceneAssets> assembling;
+        CancellationTokenSource assemblyCancel;
         ViewFrame frame;
         string launchProblem, profile;
         bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
@@ -165,6 +169,25 @@ namespace Labyrinth.Player
         async Task<IPlaySession> OpenProfileAsync(string root, PlayRequest request,
             IProgress<PlayProgress> progress, CancellationToken token)
         {
+            // Check content before creating a save or presenting a private seat.
+            // Only the two Unity lookups and the completed session use the main thread.
+            if (assets == null)
+            {
+                progress?.Report(new PlayProgress("Checking game content", 0));
+                var pin = Resources.Load<TextAsset>("Labyrinth/Ingredients");
+                string digest = pin ? pin.text : null;
+                string folder = Application.streamingAssetsPath;
+                try
+                {
+                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, token), token);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception)
+                {
+                    throw new PlayException("Couldn’t read the game content. Check the installation and try again.");
+                }
+            }
+            token.ThrowIfCancellationRequested();
             if (request == null)
             {
                 if (installed == null || installed.Active) throw new InvalidOperationException();
@@ -313,8 +336,6 @@ namespace Labyrinth.Player
                     if (!hosted && Flow.Session is IProfileSession local) profile = local.ProfileId;
                     voyage = new Voyage(Flow.Session);
                     presented = false;
-                    if (installed == null || installed.Active) Resume();
-                    else ui.Waiting("Checking the saved voyage");
                 }
                 if (voyage != null) Play();
             }
@@ -375,6 +396,23 @@ namespace Labyrinth.Player
 
         void Play()
         {
+            // Hold the admitted eye, confirmed contacts and command sequence
+            // through loading. No catch-up inputs or extra ticks on the new run.
+            if (assembling != null)
+            {
+                if (!assembling.IsCompleted) return;
+                var job = assembling;
+                assembling = null;
+                assemblyCancel.Dispose();
+                assemblyCancel = null;
+                var scene = job.GetAwaiter().GetResult();
+                district = new IslandPresentation(scene, lens, options.Silent);
+                ApplySettings();
+                if (installed == null || installed.Active) Resume();
+                else ui.Waiting("Checking the saved voyage");
+                Draw(0);
+                return;
+            }
             var keys = Keyboard.current;
             if (focus && !options.Offscreen && ui.Playing)
             {
@@ -404,13 +442,26 @@ namespace Labyrinth.Player
             frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
             if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
             {
+                Release();
                 district?.Dispose();
-                district = new IslandPresentation(frame.Current, lens, options.Silent);
-                ApplySettings();
+                district = null;
+                ui.Waiting("Preparing the island");
+                var snapshot = frame.Current;
+                var content = assets;
+                assemblyCancel = new CancellationTokenSource();
+                var token = assemblyCancel.Token;
+                assembling = Task.Run(() => new SceneAssets(snapshot, content,
+                    District.Build(snapshot.Island, content.Library), token), token);
+                return;
             }
+            Draw((float)elapsed);
+        }
+
+        void Draw(float elapsed)
+        {
             lens.transform.SetPositionAndRotation(new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z),
                 Quaternion.Euler(-frame.Pitch * Mathf.Rad2Deg, frame.Yaw * Mathf.Rad2Deg, frame.Roll * Mathf.Rad2Deg));
-            district.Show(frame, voyage.Contacts, (float)elapsed);
+            district.Show(frame, voyage.Contacts, elapsed);
             ui.Show(frame.Current, voyage.Controls.Slot);
         }
 
@@ -463,6 +514,13 @@ namespace Labyrinth.Player
         void Leave(Exception error = null)
         {
             Release();
+            if (assemblyCancel != null)
+            {
+                assemblyCancel.Cancel();
+                assemblyCancel.Dispose();
+                assemblyCancel = null;
+                assembling = null;
+            }
             district?.Dispose();
             district = null;
             voyage = null;
@@ -492,6 +550,7 @@ namespace Labyrinth.Player
         {
             if (code != 0) exitCode = code;
             closing = true;
+            assemblyCancel?.Cancel();
             Flow?.Cancel();
             Release();
         }
@@ -510,6 +569,11 @@ namespace Labyrinth.Player
         void FinishExit()
         {
             if (shuttingDown) return;
+            if (assembling != null)
+            {
+                if (!assembling.IsCompleted) return;
+                if (assembling.Exception != null) exitCode = 1;
+            }
             if (Updates?.Active == true) Updates.Poll(Time.realtimeSinceStartupAsDouble, false);
             if (Flow?.Poll() == true && Flow.Problem != null) exitCode = 1;
             if (Flow?.Busy == true || photos?.Pending == true) return;

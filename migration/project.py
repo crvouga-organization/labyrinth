@@ -18,7 +18,7 @@ GRAPH = {
     'Session': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence', 'Unity.Entities'],
     'Art': ['Contracts'],
     'Rendering': ['Contracts', 'Art', 'Unity.RenderPipelines.Core.Runtime', 'Unity.RenderPipelines.Universal.Runtime'],
-    'Motion': ['Contracts', 'Unity.Animation.Rigging'],
+    'Motion': ['Contracts', 'Art', 'Unity.Animation.Rigging'],
     'Audio': ['Contracts'],
     'Player': ['Contracts', 'Session', 'Art', 'Rendering', 'Motion', 'Audio', 'Unity.InputSystem'],
     'Editor': ['Contracts', 'Session', 'Unity.RenderPipelines.Core.Runtime',

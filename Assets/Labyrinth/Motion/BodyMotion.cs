@@ -247,7 +247,7 @@ namespace Labyrinth.Motion
                 Neck = neck, Head = head, HeadYaw = headYaw,
                 HeadPitch = headPitch - ease * (inclination * 2 - 0.012f * breathing)
                           - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1),
-                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion,
+                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip,
                 Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1)
             };
             float support = 1 + exertion * 0.25f;

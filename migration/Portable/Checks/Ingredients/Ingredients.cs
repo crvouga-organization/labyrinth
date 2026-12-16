@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Player;
 
 namespace Labyrinth.Checks
 {
@@ -27,6 +29,22 @@ namespace Labyrinth.Checks
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
+            var root = Path.GetFullPath(args[1]);
+            var game = PlayerAssets.Load(root, args[2], CancellationToken.None);
+            Reject(() => PlayerAssets.Load(root, new string('0', 64), default), "wrong packaged art digest");
+            using (var cancellation = new CancellationTokenSource())
+            {
+                cancellation.Cancel();
+                try
+                {
+                    PlayerAssets.Load(root, null, cancellation.Token);
+                    throw new InvalidDataException("Cancelled loading still opened game content");
+                }
+                catch (OperationCanceledException) { }
+            }
+            foreach (var entry in game.Library.Entries)
+                Require(ReferenceEquals(game.Library.Load(entry.Family), game.Library.Load(entry.Family)),
+                        "repeat scene reuses " + entry.Family);
 
             var at = new Harbor(new Point(17, 50));
             var moved = new Harbor(new Point(-19, 107));
@@ -52,6 +70,10 @@ namespace Labyrinth.Checks
                 var profile = BodyShape.For((ulong)i);
                 var fitted = new Tailor(profile, Wardrobe.For(profile.Identity));
                 var model = people.Model("crew-" + i);
+                var suit = game.Crew[i];
+                Reject(() => new Outfit((i + 1) % Rules.Crew, model), "outfit for another crew member");
+                Require(suit.Shape.Identity == (ulong)i && suit.Count == fitted.Vertices.Count &&
+                        suit.Indices.SequenceEqual(fitted.Indices), "packaged skin topology");
                 Require(model.Identity == profile.Identity && model.Height == profile.Height &&
                         model.JointCount == (int)Bone.Count && model.Joints.Length == fitted.Vertices.Count &&
                         model.Geometry.Indices.SequenceEqual(fitted.Indices), "body and rig match the outfit");
@@ -59,6 +81,10 @@ namespace Labyrinth.Checks
                 {
                     var v = model.Geometry.Vertices[j];
                     var sample = fitted.Vertices[j];
+                    var worn = suit[j];
+                    Require(worn.At.Equals(sample.At) && worn.Normal.Equals(sample.Normal) &&
+                            worn.Dye == sample.Dye && worn.Kind == sample.Kind && worn.Joint == sample.Joint,
+                            "player rig, joint-local geometry and colours");
                     Require(sample.At.X == v.X && sample.At.Y == v.Y && sample.At.Z == v.Z &&
                             sample.Normal.X == v.NX && sample.Normal.Y == v.NY && sample.Normal.Z == v.NZ &&
                             (byte)sample.Joint == model.Joints[j] && sample.Kind == v.Material,

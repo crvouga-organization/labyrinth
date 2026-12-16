@@ -75,6 +75,7 @@ namespace Labyrinth.Checks
             while (IslandCatalogue.Contains(guest.First, guest.Second, missing)) missing++;
             BinaryPrimitives.WriteUInt64LittleEndian(frame.AsSpan(at), missing);
             Reject(() => Read(frame), "foreign guest trophy");
+            CheckImportedAuthorities(target, room, source, bytes, awards);
             Console.WriteLine($"Verified prior displays 7 and 12 on third landfall 0, host and guest, room SHA-256 {roomSha}.");
         }
     }

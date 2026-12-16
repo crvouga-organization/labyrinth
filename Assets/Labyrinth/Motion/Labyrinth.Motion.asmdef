@@ -3,6 +3,7 @@
   "rootNamespace": "Labyrinth.Motion",
   "references": [
     "Labyrinth.Contracts",
+    "Labyrinth.Art",
     "Unity.Animation.Rigging"
   ],
   "autoReferenced": false,

@@ -23,20 +23,20 @@ namespace Labyrinth.Player
         public readonly IIsland Island;
         public readonly uint Run;
 
-        public IslandPresentation(PlaySnapshot start, Camera camera, bool silent)
+        public IslandPresentation(SceneAssets start, Camera camera, bool silent)
         {
             Island = start.Island;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
             try
             {
-                district = new DistrictView(Island, camera);
-                people = new People(Island, district.SurfaceMaterial);
+                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks);
+                people = new People(start, district.SurfaceMaterial);
                 animals = new Animals(district.SurfaceMaterial);
                 if (!silent)
                 {
                     wheel = district.Wheel;
-                    sound = Soundscape.Attach(camera, Island.Seed);
+                    sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
                 }
             }
             catch { Dispose(); throw; }

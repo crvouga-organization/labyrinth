@@ -147,7 +147,7 @@ namespace Labyrinth.Motion
     public struct BodyPose
     {
         public Vector3 Pelvis, Chest, Neck, Head;
-        public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort;
+        public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
         public FootPose LeftFoot, RightFoot;
         public ArmPose LeftArm, RightArm;
         public Condition Life;

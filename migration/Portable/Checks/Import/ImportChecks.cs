@@ -17,6 +17,11 @@ namespace Labyrinth.Checks
     {
         public static void ImportChecks(string[] args)
         {
+            if (args.Length == 3 && args[1] == "--seeded")
+            {
+                CheckSeededProfile(Rules.ParseSeed(args[2]));
+                return;
+            }
             if (args.Length == 2 && args[1] == "--resident")
             {
                 CheckResidentPickup();
