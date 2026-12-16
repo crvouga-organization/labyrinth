@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+
+namespace Labyrinth.Contracts
+{
+    // A resolved body, in world metres. Yaw is in radians, positive toward +X.
+    public readonly struct PropPose
+    {
+        public readonly Point At;
+        public readonly float Bottom, Yaw;
+        public readonly bool Visible;
+        public PropPose(Point at, float bottom, float yaw = 0, bool visible = true)
+        {
+            At = at; Bottom = bottom; Yaw = yaw; Visible = visible;
+        }
+    }
+
+    // In priority order from the same query that admits the local command.
+    // Informational states such as Opening and SoldOut have no key binding.
+    public enum OfferKind : byte
+    {
+        Ashore, Home, CallBoat, OpenChest, Opening, Lift, Reclaim, Pass, Stow, Lowering,
+        DropCargo, Rescue, Buy, SoldOut, TooDear, Packed, Pump, Latch, TakeFruit, DropFruit,
+        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, Use
+    }
+
+    public readonly struct PlayOffer
+    {
+        public readonly OfferKind Kind;
+        public readonly int Target; // crew seat for Pass/Rescue, -1 when unspecified
+        public readonly int Price, Stock;
+        public readonly string Item; // short display name for food or a mechanism
+        public PlayOffer(OfferKind kind, int target = -1, int price = 0, int stock = 0, string item = null)
+        {
+            Kind = kind; Target = target; Price = price; Stock = stock; Item = item;
+        }
+    }
+
+    public enum ContactKind : byte
+    {
+        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue
+    }
+
+    public readonly struct PlayContact
+    {
+        // Sequence identifies the confirmed cause within Run. Order by (Tick, Sequence).
+        public readonly ulong Tick, Sequence;
+        public readonly ContactKind Kind;
+        public readonly int Source;
+        public readonly Point At;
+        public readonly float Y, Loudness; // metres and normalized 0..1 source level
+        public PlayContact(ulong tick, ulong sequence, ContactKind kind, int source, Point at, float y, float loudness)
+        {
+            Tick = tick; Sequence = sequence; Kind = kind; Source = source; At = at; Y = y; Loudness = loudness;
+        }
+    }
+
+    // Optional inhabitants in stable ID order. Intent never comes from the camera.
+    public enum ActorKind : byte { Resident, Sheep, Bird, Hunter }
+
+    public readonly struct ActorPose
+    {
+        public readonly int Id;
+        public readonly ActorKind Kind;
+        public readonly PropPose Body;
+        public readonly Point Velocity, Attention; // m/s and world point
+        public readonly float LoadKg;
+        public ActorPose(int id, ActorKind kind, PropPose body, Point velocity, Point attention, float loadKg = 0)
+        {
+            Id = id; Kind = kind; Body = body; Velocity = velocity; Attention = attention; LoadKg = loadKg;
+        }
+    }
+
+    // A published view is read-only, including its lists. Keep the most recent
+    // two distinct snapshots stable for interpolation. Use the same IIsland
+    // instance until the chart changes. Run changes on next island or retry.
+    public sealed class PlaySnapshot
+    {
+        public IIsland Island;
+        public ulong Tick;
+        public uint Run;
+        public int Seat, Phase, Clock, LidTicks; // local seat, launch phase, day and lid in ticks
+        public bool Won, Wipe;
+        public IReadOnlyList<Sailor> Crew = Array.Empty<Sailor>(); // Rules.Crew entries in seat order
+        public Point Wind; // m/s
+        public float Rain; // 0..1
+        public float Entrance, Gate, Shortcut, Sluice; // clear lifts in metres
+        public PropPose Cargo, Ballast;
+        public Grip Grip;
+        public int Holder = -1; // seat or resident ID, according to Grip
+        public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
+        public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
+        public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
+        public IReadOnlyList<ActorPose> Actors = Array.Empty<ActorPose>();
+    }
+}
