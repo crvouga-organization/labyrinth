@@ -280,6 +280,10 @@ For presentation start with [the art guide](docs/art.md). Match daylight
 and lantern frames. Pause to watch village life, improvise a physical
 interaction, then return through the same place. Review in motion with the live mix.
 
+Before merging any pull request, verify that the branch is up to date
+with its base and all checks have passed on its latest commit. Recheck
+after every push. See [required checks](docs/deployment.md#what-runs-in-actions).
+
 Report exact checks and owned paths. Follow [review practice](docs/review.md).
 Give every agent the same review brief. Share a visual only when something
 material has changed and the user can steer it. Label offline studies,
