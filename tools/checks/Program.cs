@@ -34,6 +34,7 @@ namespace Labyrinth.Checks
 
         static void CheckContracts()
         {
+            CheckJourneyShards();
             foreach (var seed in new ulong[] { 0UL, 1, 7, 32, 33, 16660471779588583038UL, ulong.MaxValue })
                 Require(Rules.ParseSeed(seed.ToString()) == seed, "seed identity");
             Require(Rules.Successor(ulong.MaxValue) == 0, "seed wrap");

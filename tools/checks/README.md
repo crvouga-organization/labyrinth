@@ -64,6 +64,11 @@ on one field layout. Use `life --survey ID --pairs N` for generated villages
 or `life --index PATH [--seed ID]` for shipped pages. Append `--profile` to
 measure five minutes of population updates with four observers.
 
+To split the full journey sweep across workers, run `journey --sweep --shard 1/4`
+through `journey --sweep --shard 4/4` on the same revision. Each part covers
+whole pairs, including reloads at transfer. The contract test verifies that
+concatenating every part covers exactly the same cases in order.
+
 ## Shipped pages and session diagnostics
 
 ```sh

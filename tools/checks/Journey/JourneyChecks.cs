@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -12,25 +13,59 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Each worker visits a disjoint slice of the same ordered regression list.
+        // A seed is a whole two-island crossing, including all transfer checks.
+        static ulong[] JourneySeeds(string shard)
+        {
+            ulong[] all = Enumerable.Range(0, 34).Select(i => (ulong)i)
+                .Concat(new[] { ulong.MaxValue, 6087570601000838329UL, 8147427626743219372UL }).ToArray();
+            if (shard == null) return all;
+            string[] fields = shard.Split('/');
+            if (fields.Length != 2 ||
+                !int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out int part) ||
+                !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count) ||
+                part < 1 || count < part || count > all.Length)
+                throw new ArgumentException($"Use --shard PART/COUNT with 1 <= PART <= COUNT <= {all.Length}");
+            int start = all.Length * (part - 1) / count;
+            int end = all.Length * part / count;
+            return all[start..end];
+        }
+
+        static void CheckJourneyShards()
+        {
+            ulong[] expected = JourneySeeds(null);
+            for (int count = 1; count <= expected.Length; count++)
+            {
+                var parts = Enumerable.Range(1, count).Select(i => JourneySeeds($"{i}/{count}")).ToArray();
+                Require(parts.All(batch => batch.Length > 0) && parts.SelectMany(batch => batch).SequenceEqual(expected),
+                    "empty or incomplete journey sweep");
+            }
+            foreach (string invalid in new[] { "", "0/1", "1", "1/0", "-1/2", "2/1", "1/2/3", "1/38" })
+                Reject(() => JourneySeeds(invalid), "journey shard " + invalid);
+        }
+
         static void JourneyChecks(string[] args)
         {
             ulong? selected = null;
+            string shard = null;
             bool sweep = false, actions = false, replay = false, overnight = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
                     selected = Rules.ParseSeed(args[++i]);
                 else if (args[i] == "--sweep") sweep = true;
+                else if (args[i] == "--shard" && shard == null && i + 1 < args.Length) shard = args[++i];
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
                 else if (args[i] == "--overnight") overnight = true;
-                else throw new ArgumentException("Use journey [--seed <unsigned decimal> [--actions] [--replay] [--overnight] | --sweep]");
+                else throw new ArgumentException("Use journey [--seed <unsigned decimal> [--actions] [--replay] [--overnight] | --sweep [--shard PART/COUNT]]");
             }
+            Require(shard == null || sweep, "Shards require --sweep");
             Require(!sweep || !selected.HasValue && !actions && !replay && !overnight,
                 "Choose a recorded journey or the sweep");
-            ulong[] seeds = sweep ? Enumerable.Range(0, 34).Select(i => (ulong)i)
-                .Concat(new[] { ulong.MaxValue, 6087570601000838329UL, 8147427626743219372UL }).ToArray()
-                : new[] { selected ?? 7UL };
+            ulong[] seeds = sweep ? JourneySeeds(shard) : new[] { selected ?? 7UL };
+            if (shard != null)
+                Console.WriteLine($"Journey shard {shard} covers {seeds.Length} starting islands, from {seeds[0]} to {seeds[^1]}");
             var failures = new List<ulong>();
             var options = new JsonSerializerOptions { IncludeFields = true };
             foreach (ulong seed in seeds)
