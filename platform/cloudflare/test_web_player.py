@@ -124,7 +124,7 @@ class BrowserPlayer(unittest.TestCase):
             self.assertTrue((self.output / "play/index.html").exists())
             baseline = (self.output / "_headers").read_bytes()
             self.assertIn(b"ws://127.0.0.1:8787 ws://localhost:8787", baseline)
-            for port in ("8788", "8789"):
+            for port in ("8788", "8789", "8790"):
                 staged = web.prepare(True, port=port)
                 self.assertEqual(staged["public"], f"target/web-validation-{port}/public")
                 headers = (self.root / staged["public"] / "_headers").read_text()
@@ -135,7 +135,7 @@ class BrowserPlayer(unittest.TestCase):
 
     def test_validation_port_rejected_outside_local_staging(self):
         with patch.object(web.Checkout, "inspect") as checkout:
-            for validation, port in ((False, "8789"), (True, "8790"), (True, "8789;"), (True, 8789)):
+            for validation, port in ((False, "8790"), (True, "8791"), (True, "8789;"), (True, 8789)):
                 with self.assertRaises(ValueError):
                     web.prepare(validation, port=port)
             checkout.assert_not_called()

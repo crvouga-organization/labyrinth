@@ -11,8 +11,8 @@ import { authority, sessionPort } from "./web-local.mjs";
 
 test("private validation accepts only a single approved loopback port", () => {
   assert.equal(sessionPort([]), 8787);
-  for (const port of ["8787", "8788", "8789"]) assert.equal(sessionPort(["--port", port]), Number(port));
-  for (const args of [["--port"], ["--port", "0"], ["--port", "8790"], ["--port", "8786"],
+  for (const port of ["8787", "8788", "8789", "8790"]) assert.equal(sessionPort(["--port", port]), Number(port));
+  for (const args of [["--port"], ["--port", "0"], ["--port", "8791"], ["--port", "8786"],
     ["--port", "08789"], ["--port", "8789", "--port", "8787"], ["--host", "127.0.0.1"]])
     assert.throws(() => sessionPort(args), /--port/);
 });

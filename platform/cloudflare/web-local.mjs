@@ -21,7 +21,7 @@ const socket = home => join(home, "web.sock");
 export function sessionPort(args) {
   if (!args.length) return defaultPort;
   assert.ok(args.length === 2 && args[0] === "--port" && validationPorts.includes(args[1]),
-    "Use web-local.mjs [--port 8787|8788|8789]");
+    "Use web-local.mjs [--port 8787|8788|8789|8790]");
   return Number(args[1]);
 }
 

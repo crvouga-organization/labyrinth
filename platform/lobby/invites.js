@@ -1,6 +1,6 @@
 const site = "https://labyrinth.chrisvouga.dev";
 const desktop = "labyrinth://join/";
-export const validationPorts = Object.freeze(["8787", "8788", "8789"]);
+export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790"]);
 const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
 
 // Omit a blank selection from the creation request. Never round a seed
