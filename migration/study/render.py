@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Offscreen mesh study. The C# export owns every triangle, camera and boat pose."""
+import argparse
+from dataclasses import dataclass
+import json
+from math import cos, isfinite, sin, tan
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import time
+
+import moderngl as gl
+import numpy as np
+from PIL import Image
+
+
+ROOT = Path(__file__).resolve().parent
+FOV, NEAR, FAR = 1.17, 0.035, 2400.0
+WATER = -6.18
+RATE = 30
+SHADOW_SIZE = 2560
+RADII = (34.0, 196.0)
+LIGHT_DEPTH = 1400.0
+VERSION = "#version 330 core\n"
+DEPTH_VERTEX = """
+uniform mat4 transform;
+uniform vec3 offset;
+in vec3 point;
+void main() { gl_Position = transform * vec4(point + offset, 1); }
+"""
+SURFACE_VERTEX = """
+uniform mat4 transform;
+uniform vec3 offset;
+in vec3 point, normal, tint;
+in float material;
+out vec3 world, local, facing, pigment;
+flat out int kind;
+void main() {
+    world = point + offset;
+    local = point;
+    pigment = tint;
+    facing = normal;
+    kind = int(material + 0.5);
+    gl_Position = transform * vec4(world, 1);
+}
+"""
+SCREEN_VERTEX = """
+out vec2 uv;
+void main() {
+    uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+
+def unit(v):
+    return v / np.linalg.norm(v)
+
+
+SUN = unit(np.array([-0.52, 0.395, 0.77]))
+LIGHT_X = unit(np.cross([0, 1, 0], SUN))
+LIGHT = np.array([LIGHT_X, np.cross(SUN, LIGHT_X), -SUN])
+
+
+def camera(pose, aspect):
+    yaw, pitch = pose["yaw"], pose["pitch"]
+    eye = np.array([pose[k] for k in ("x", "y", "z")], dtype=float)
+    right = np.array([cos(yaw), 0, -sin(yaw)])
+    forward = np.array([sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)])
+    # +Z points into the scene. Pass both the view and its ray basis to GLSL.
+    basis = np.array([right, np.cross(forward, right), forward])
+    view = np.eye(4)
+    view[:3, :3] = basis
+    view[:3, 3] = -basis @ eye
+    h = tan(FOV / 2)
+    projection = np.zeros((4, 4))
+    projection[0, 0] = 1 / (aspect * h)
+    projection[1, 1] = 1 / h
+    projection[2, 2] = (FAR + NEAR) / (FAR - NEAR)
+    projection[2, 3] = -2 * FAR * NEAR / (FAR - NEAR)
+    projection[3, 2] = 1
+    return eye, projection @ view, basis.T @ np.diag([aspect * h, h, 1.0])
+
+
+def light_camera(eye, radius):
+    # Cache the map over small camera motions. Anchor its texels in world space.
+    snap = np.array([radius / 8, radius / 8, LIGHT_DEPTH / 8])
+    center = np.rint((LIGHT @ eye) / snap) * snap
+    projection = np.eye(4)
+    projection[:3, :3] = LIGHT
+    projection[:3, 3] = -center
+    return np.diag([1 / radius, 1 / radius, 1 / LIGHT_DEPTH, 1]) @ projection
+
+
+def uniforms(program, **values):
+    for name, value in values.items():
+        if name not in program:
+            continue
+        if isinstance(value, np.ndarray):
+            if value.ndim == 2:
+                program[name].write(value.T.astype("f4").tobytes())
+            else:
+                program[name].value = tuple(value)
+        else:
+            program[name].value = value
+
+
+@dataclass
+class Chunk:
+    group: int
+    depth: gl.VertexArray
+    surface: gl.VertexArray | None
+    center: np.ndarray
+    extent: np.ndarray
+
+
+def exact(stream, size):
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated LABMESH1 export")
+    return data
+
+
+def load_mesh(ctx, path, depth_program, surface_program):
+    chunks = []
+    triangles = 0
+    water = np.zeros(3)
+    water_count = 0
+    if path.stat().st_size > 512 << 20:
+        raise ValueError("Study mesh exceeds the 512 MiB input budget")
+    with path.open("rb") as stream:
+        magic, count = struct.unpack("<8sI", exact(stream, 12))
+        if magic != b"LABMESH1" or not 1 <= count <= 16384:
+            raise ValueError("Expected a nonempty LABMESH1 export")
+        for _ in range(count):
+            group, nv, ni = struct.unpack("<BII", exact(stream, 9))
+            if group > 3 or not 1 <= nv <= 4_000_000 or not 3 <= ni <= 24_000_000 or ni % 3:
+                raise ValueError("Invalid chunk kind or triangle count")
+            vertices = np.frombuffer(exact(stream, nv * 40), "<f4").reshape(nv, 10)
+            indices = np.frombuffer(exact(stream, ni * 4), "<u4")
+            if not np.isfinite(vertices).all() or indices.max() >= nv:
+                raise ValueError("Nonfinite vertex or out-of-range index")
+            if group == 2:
+                water += vertices[:, 6:9].sum(axis=0, dtype=np.float64)
+                water_count += nv
+            lo, hi = vertices[:, :3].min(axis=0), vertices[:, :3].max(axis=0)
+            vbo, ibo = ctx.buffer(vertices), ctx.buffer(indices)
+            depth = ctx.vertex_array(depth_program, [(vbo, "3f 28x", "point")], ibo)
+            surface = None
+            if group != 2:
+                attrs = (vbo, "3f 3f 3f 1f", "point", "normal", "tint", "material")
+                surface = ctx.vertex_array(surface_program, [attrs], ibo)
+            chunks.append(Chunk(group, depth, surface, (lo + hi) * 0.5, (hi - lo) * 0.5))
+            triangles += ni // 3
+            del vertices, indices
+        if stream.read(1):
+            raise ValueError("Trailing data after the exported mesh")
+    print(f"{len(chunks)} chunks, {triangles:,} triangles", flush=True)
+    return chunks, water / max(water_count, 1)
+
+
+class Capture:
+    def __init__(self, ctx, mesh, resolution, scale):
+        self.ctx = ctx
+        self.resolution = resolution
+        self.size = tuple(n * scale for n in resolution)
+        common = (ROOT / "lighting.glsl").read_text()
+        self.depth = ctx.program(vertex_shader=VERSION + DEPTH_VERTEX, fragment_shader=VERSION + "void main(){}")
+        self.surface = ctx.program(vertex_shader=VERSION + SURFACE_VERTEX,
+                                   fragment_shader=VERSION + common + (ROOT / "surface.glsl").read_text())
+        self.resolve = ctx.program(vertex_shader=VERSION + SCREEN_VERTEX,
+                                   fragment_shader=VERSION + common + (ROOT / "resolve.glsl").read_text())
+        self.finish = ctx.program(vertex_shader=VERSION + SCREEN_VERTEX,
+                                  fragment_shader=VERSION + (ROOT / "finish.glsl").read_text())
+        self.compose = ctx.vertex_array(self.resolve, [])
+        self.grade = ctx.vertex_array(self.finish, [])
+        self.chunks, water = load_mesh(ctx, mesh, self.depth, self.surface)
+
+        def texture(size, components=4, dtype="f2"):
+            result = ctx.texture(size, components, dtype=dtype)
+            result.repeat_x = result.repeat_y = False
+            return result
+
+        def depth(size, compare=False):
+            result = ctx.depth_texture(size)
+            result.compare_func = "<=" if compare else ""
+            result.filter = (gl.LINEAR, gl.LINEAR) if compare else (gl.NEAREST, gl.NEAREST)
+            result.repeat_x = result.repeat_y = False
+            return result
+
+        self.shadow = [ctx.framebuffer(depth_attachment=depth((SHADOW_SIZE, SHADOW_SIZE), True)) for _ in RADII]
+        self.shadow_key = [None] * len(RADII)
+        self.scene = ctx.framebuffer([texture(self.size), texture(self.size, 4, "f1")], depth(self.size))
+        self.scene.color_attachments[1].filter = (gl.NEAREST, gl.NEAREST)
+        self.sea = ctx.framebuffer(depth_attachment=depth(self.size))
+        half = tuple(n // 2 for n in self.size)
+        self.mirror = ctx.framebuffer([texture(half)], ctx.depth_renderbuffer(half))
+        self.hdr = ctx.framebuffer([texture(self.size)])
+        self.final = ctx.framebuffer([texture(resolution, 4, "f1")])
+
+        # One repeatable, mip-filtered noise field for moving weather and surface grain.
+        data = np.random.default_rng(71235).integers(0, 256, (512, 512, 4), dtype=np.uint8)
+        self.noise = ctx.texture((512, 512), 4, data)
+        self.noise.build_mipmaps()
+        for program in (self.surface, self.resolve):
+            uniforms(program, sun=SUN, noiseMap=0, nearShadow=1, farShadow=2, waterLevel=WATER,
+                     texelMetres=tuple(2 * r / SHADOW_SIZE for r in RADII), shadowExtent=LIGHT_DEPTH)
+        uniforms(self.resolve, scene=3, normalMap=4, surfaceDepth=5, waterDepth=6, reflection=7,
+                 nearFar=(NEAR, FAR), waterTint=water, focalPixels=self.size[1] / (2 * tan(FOV / 2)))
+        uniforms(self.finish, hdr=0, pixel=(1 / resolution[0], 1 / resolution[1]), lod=float(scale - 1))
+        self.mirror_plane = np.diag([1.0, -1.0, 1.0, 1.0])
+        self.mirror_plane[1, 3] = 2 * WATER
+
+    def draw(self, program, matrix, boat, water=False):
+        uniforms(program, transform=matrix)
+        # Cull whole exported chunks. Never infer new surfaces from the camera.
+        planes = np.vstack((matrix[3] + matrix[:3], matrix[3] - matrix[:3]))
+        normals, constants = planes[:, :3], planes[:, 3]
+        absolute = np.abs(normals)
+        prior = -1
+        for chunk in self.chunks:
+            if (chunk.group == 2) != water:
+                continue
+            move = boat if chunk.group == 1 else (0.0, 0.0, 0.0)
+            if (normals @ (chunk.center + move) + constants + absolute @ chunk.extent < -0.01).any():
+                continue
+            if prior != chunk.group:
+                uniforms(program, offset=move)
+                prior = chunk.group
+            (chunk.depth if program is self.depth else chunk.surface).render()
+
+    def render(self, pose):
+        eye, vp, rays = camera(pose, self.size[0] / self.size[1])
+        boat = (pose["boat_x"], 0.0, pose["boat_z"])
+        matrices = [light_camera(eye, r) for r in RADII]
+        self.ctx.enable_only(gl.DEPTH_TEST)  # two-sided, including mirrored geometry
+        for i, (target, matrix) in enumerate(zip(self.shadow, matrices)):
+            key = (matrix.tobytes(), boat)
+            if self.shadow_key[i] != key:
+                target.use()
+                target.clear(depth=1.0)
+                self.draw(self.depth, matrix, boat)
+                self.shadow_key[i] = key
+        self.noise.use(0)
+        for i, shadow in enumerate(self.shadow):
+            shadow.depth_attachment.use(i + 1)
+        for program in (self.surface, self.resolve):
+            uniforms(program, eye=eye, seconds=pose["tick"] / RATE, nearLight=matrices[0], farLight=matrices[1])
+        self.sea.use()
+        self.sea.clear(depth=1.0)
+        self.draw(self.depth, vp, boat, water=True)
+        self.mirror.use()
+        self.mirror.clear()
+        uniforms(self.surface, mirrored=True, eye=(self.mirror_plane @ np.append(eye, 1))[:3])
+        self.draw(self.surface, vp @ self.mirror_plane, boat)
+        self.scene.use()
+        self.scene.clear()
+        uniforms(self.surface, mirrored=False, eye=eye)
+        self.draw(self.surface, vp, boat)
+        self.ctx.disable(gl.DEPTH_TEST)
+        self.hdr.use()
+        for i, texture in enumerate([*self.scene.color_attachments, self.scene.depth_attachment,
+                                     self.sea.depth_attachment, self.mirror.color_attachments[0]], 3):
+            texture.use(i)
+        uniforms(self.resolve, rays=rays)
+        self.compose.render(vertices=3)
+        colour = self.hdr.color_attachments[0]
+        colour.build_mipmaps(max_level=6)
+        self.final.use()
+        colour.use(0)
+        self.grade.render(vertices=3)
+        return self.final.read(components=3, alignment=1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mesh", type=Path)
+    parser.add_argument("cameras", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--frame", type=int)
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--count", type=int)
+    parser.add_argument("--scale", type=int, choices=(1, 2), help="internal linear resolution multiplier")
+    args = parser.parse_args()
+    suffix = args.out.suffix.lower()
+    if suffix not in (".png", ".mp4"):
+        parser.error("Choose .png or .mp4 for the output")
+    video = suffix == ".mp4"
+    if not 320 <= args.width <= 2560 or args.width % 32:
+        parser.error("Use a 16:9 width from 320 to 2560 divisible by 32")
+    if args.cameras.stat().st_size > 64 << 20:
+        parser.error("Camera file exceeds the 64 MiB study budget")
+    poses = json.loads(args.cameras.read_bytes())
+    if not isinstance(poses, list):
+        parser.error("Expected an array of camera samples")
+    start = args.frame if args.frame is not None else args.start
+    count = (len(poses) - start if args.count is None else args.count) if video else 1
+    if start < 0 or count < 1 or start + count > len(poses):
+        parser.error("Requested frames fall outside the exported camera path")
+    poses = poses[start:start + count]
+    keys = ("tick", "x", "y", "z", "yaw", "pitch", "boat_x", "boat_z")
+    for p in poses:
+        if not isinstance(p, dict) or not all(isinstance(p.get(k), (int, float)) and isfinite(p[k]) for k in keys):
+            parser.error("Every sample needs a finite camera, tick and boat pose")
+    if args.out.resolve() in (args.mesh.resolve(), args.cameras.resolve()):
+        parser.error("Output would replace the supplied scene")
+    width, height = args.width, args.width * 9 // 16
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    ctx = gl.create_standalone_context(require=330, backend="egl")
+    print(f"Offline EGL study on {ctx.info['GL_RENDERER']} at {width}x{height}", flush=True)
+    capture = Capture(ctx, args.mesh, (width, height), args.scale or (1 if video else 2))
+    began = time.perf_counter()
+    with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
+        target = Path(temp) / ("study" + suffix)
+        if not video:
+            image = Image.frombytes("RGB", (width, height), capture.render(poses[0]), "raw", "RGB", 0, -1)
+            image.save(target)
+        else:
+            command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "rawvideo",
+                       "-pix_fmt", "rgb24", "-video_size", f"{width}x{height}", "-framerate", str(RATE), "-i", "-",
+                       "-vf", "vflip", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2",
+                       "-crf", "15", "-preset", "veryfast", "-movflags", "+faststart", str(target)]
+            with subprocess.Popen(command, stdin=subprocess.PIPE) as ffmpeg:
+                for pose in poses:
+                    ffmpeg.stdin.write(capture.render(pose))
+                ffmpeg.stdin.close()
+                if ffmpeg.wait():
+                    raise RuntimeError("FFmpeg could not encode the offline study")
+        target.replace(args.out)
+    ctx.release()
+    print(f"{count} frame(s), ticks {poses[0]['tick']} to {poses[-1]['tick']}, "
+          f"{time.perf_counter() - began:.2f}s offline capture, {args.out}")
+
+
+if __name__ == "__main__":
+    main()
