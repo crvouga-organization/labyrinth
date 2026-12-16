@@ -1,0 +1,152 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Session
+{
+    public sealed class RoomClient : IDisposable
+    {
+        readonly RoomAuthority.Peer local;
+        readonly RoomSocket socket;
+        readonly RoomGuest guest;
+        int busy, closed;
+        public RoomChart Chart { get; }
+        public PlayBuild Authority { get; }
+        public int Seat { get; }
+        public RoomFrame Frame { get; private set; }
+
+        RoomClient(RoomGuest guest, RoomChart chart, int seat, RoomFrame initial,
+                   RoomGuest.Admission admission, RoomAuthority.Peer local, RoomSocket socket, PlayBuild authority)
+        {
+            this.guest = guest;
+            this.local = local;
+            this.socket = socket;
+            Seat = seat;
+            Chart = chart;
+            Authority = authority;
+            Frame = initial;
+            guest.Read(initial);
+            admission.Commit();
+        }
+
+        // Use a room code, the lobby fragment, the desktop scheme or the
+        // original hosted WebSocket invitation. Only loopback may use ws.
+        public static Uri Resolve(string invitation)
+        {
+            string value = invitation?.Trim() ?? "";
+            const string host = "wss://" + RoomLimits.Host + "/rooms/";
+            if (value.StartsWith("ws://", StringComparison.Ordinal))
+            {
+                if (Uri.TryCreate(value, UriKind.Absolute, out var local) &&
+                    (local.Host == "127.0.0.1" || local.Host == "[::1]") && local.Port > 0 &&
+                    value == "ws://" + local.Authority + "/room") return local;
+                throw new FormatException("Expected a loopback room.");
+            }
+            if (value.StartsWith(host, StringComparison.Ordinal) && value.EndsWith("/join", StringComparison.Ordinal) &&
+                value.Length > host.Length + 5)
+                value = value.Substring(host.Length, value.Length - host.Length - 5);
+            else
+                foreach (string prefix in new[] { "#", "labyrinth://join/", "https://" + RoomLimits.Host + "/#" })
+                    if (value.StartsWith(prefix, StringComparison.Ordinal)) { value = value.Substring(prefix.Length); break; }
+            if (value.Length < 1 || value.Length > 32) throw new FormatException("Invalid invitation.");
+            foreach (char c in value)
+                if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_'))
+                    throw new FormatException("Invalid invitation.");
+            return new Uri(host + value + "/join");
+        }
+
+        // Solo shares the exact same reservation, ticket, input, save, claim
+        // and snapshot rules. Advance on the simulation thread after queuing.
+        public static RoomClient ConnectLocal(RoomAuthority room, RoomGuest guest)
+        {
+            if (!guest.Content.AsSpan().SequenceEqual(room.Content)) throw new RoomDeniedException(RoomDenial.Update);
+            guest.VerifyAuthority?.Invoke(room.Authority);
+            using var admission = new RoomGuest.Admission(guest, null, room.History);
+            guest.Verify(room.Chart);
+            var peer = room.Reserve(admission.Ticket, admission.Pending);
+            try
+            {
+                admission.Stage(peer.Ticket);
+                var frame = room.JoinLocal(peer);
+                return new RoomClient(guest, room.Chart, peer.Seat, frame, admission, peer, null, room.Authority);
+            }
+            catch { peer.Dispose(); throw; }
+        }
+
+        public static async Task<RoomClient> ConnectAsync(string address, RoomGuest guest, CancellationToken token = default)
+        {
+            Uri uri = Resolve(address);
+            var socket = await RoomSocket.Connect(uri, token).ConfigureAwait(false);
+            try
+            {
+                await socket.Send(RoomWire.Hello(guest.Content), token).ConfigureAwait(false);
+                var offer = RoomWire.ReadOffer(await socket.Receive(token).ConfigureAwait(false), guest.Content);
+                guest.VerifyAuthority?.Invoke(offer.build);
+                using var admission = new RoomGuest.Admission(guest, RoomGuest.Scope(uri), offer.history);
+                RoomChart chart = await RoomTransfer.Receive(socket, guest, offer.seed, offer.digest, offer.length,
+                                                             token).ConfigureAwait(false);
+                await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(false);
+                using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                var expected = RoomWire.ReadSeat(proposal, RoomWire.Proposed);
+                proposal.End();
+                admission.Stage(expected.ticket);
+                await socket.Send(expected.ticket.ToByteArray(), token).ConfigureAwait(false);
+                using var welcome = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                if (RoomWire.ReadSeat(welcome, RoomWire.Welcome) != expected)
+                    throw new InvalidDataException("Room changed the confirmed seat.");
+                var initial = RoomWire.ReadFrame(welcome);
+                return new RoomClient(guest, chart, expected.seat, initial, admission, null, socket, offer.build);
+            }
+            catch { socket.Dispose(); throw; }
+        }
+
+        // One in-flight command. A repeated or late sequence gets a full
+        // authoritative snapshot, but must not perform another action.
+        public async Task<RoomFrame> ExchangeAsync(Command input, CancellationToken token = default)
+        {
+            if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(RoomClient));
+            if (!input.Valid) throw new ArgumentException("Invalid room input.");
+            token.ThrowIfCancellationRequested();
+            if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException("Input already pending.");
+            try
+            {
+                RoomFrame next;
+                if (local != null)
+                {
+                    using var cancel = token.Register(local.Dispose);
+                    next = await local.Request(input).ConfigureAwait(false);
+                }
+                else
+                {
+                    await socket.Send(RoomWire.Input(input), token).ConfigureAwait(false);
+                    using var reader = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                    next = RoomWire.ReadFrame(reader);
+                }
+                if (next.Run < Frame.Run || (next.Run == Frame.Run && next.Tick <= Frame.Tick) ||
+                    next.Ack < Frame.Ack || next.Ack > Math.Max(Frame.Ack, input.Sequence))
+                    throw new InvalidDataException("Invalid snapshot sequence.");
+                guest.Read(next);
+                Frame = next;
+                return next;
+            }
+            catch { Dispose(); throw; }
+            finally { Volatile.Write(ref busy, 0); }
+        }
+
+        public async Task CloseAsync(CancellationToken token = default)
+        {
+            if (Volatile.Read(ref closed) != 0) return;
+            try { if (socket != null) await socket.Close(token).ConfigureAwait(false); }
+            finally { Dispose(); }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref closed, 1) != 0) return;
+            local?.Dispose();
+            socket?.Dispose();
+        }
+    }
+}

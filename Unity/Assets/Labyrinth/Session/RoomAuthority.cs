@@ -1,0 +1,339 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Session
+{
+    // A socket owns a reservation and one request, never a simulation thread.
+    // All game callbacks run on the caller of Open, ConnectLocal, Advance or Dispose.
+    public sealed class RoomAuthority : IDisposable
+    {
+        readonly object gate = new object();
+        readonly Peer[] peers = new Peer[Rules.Crew];
+        readonly bool[] replaceable = new bool[Rules.Crew];
+        readonly Command[] commands = new Command[Rules.Crew];
+        readonly IRoomGame game;
+        readonly IRoomStore store;
+        readonly RoomSave save;
+        readonly Func<ulong> now;
+        bool stopped;
+        internal readonly byte[] Content;
+        public RoomChart Chart { get; }
+        public PlayBuild Authority { get; private set; }
+        public Guid History => save.History;
+        public ulong Generation => save.Generation;
+        public int PendingClaims => save.Pending.Count;
+
+        RoomAuthority(IRoomStore store, IRoomGame game, RoomChart chart, RoomSave save,
+                      Func<ulong> now, byte[] contentId)
+        {
+            this.game = game ?? throw new ArgumentNullException(nameof(game));
+            this.store = store;
+            this.save = save;
+            Chart = chart;
+            this.now = now ?? (() => (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            Content = RoomBytes.Content(contentId);
+        }
+
+        // A null requested seed selects the Worker's original unseeded path. It
+        // cannot PUT /chart. Resolve a shipped chart by its saved ID on return.
+        public static RoomAuthority Open(IRoomStore store, ulong? requestedSeed,
+            Func<ulong, byte[]> createChart, Action<ulong, byte[]> verifyChart,
+            Func<RoomChart, byte[], IRoomGame> mount, Func<ulong?, RoomChart> bundled = null,
+            byte[] contentId = null, Func<ulong> clock = null, PlayBuild build = default)
+        {
+            if (store == null || verifyChart == null || mount == null) throw new ArgumentNullException();
+            RoomWire.ValidateBuild(build, contentId);
+            byte[] bytes = store.ReadCheckpoint();
+            RoomSave saved = bytes == null ? null : RoomSave.Decode(bytes);
+            if (saved != null && (saved.Seeded != requestedSeed.HasValue ||
+                                  (saved.Seeded && saved.Seed != requestedSeed.Value)))
+                throw new InvalidDataException("The room seed differs from its checkpoint.");
+
+            RoomChart chart;
+            bool publish = false;
+            if (requestedSeed.HasValue)
+            {
+                byte[] original = store.ReadChart();
+                if (original == null && saved != null) throw new InvalidDataException("Missing saved room chart.");
+                publish = original == null;
+                chart = new RoomChart(requestedSeed.Value, original ?? createChart(requestedSeed.Value));
+            }
+            else
+            {
+                if (bundled == null) throw new ArgumentException("An unseeded room needs the installed catalogue.");
+                chart = bundled(saved?.Seed) ?? throw new InvalidDataException("Missing installed room chart.");
+            }
+            if (saved != null && (saved.Seed != chart.Seed || !chart.Digest.Span.SequenceEqual(saved.Digest)))
+                throw new InvalidDataException("The saved chart has changed.");
+            chart.Verify(verifyChart);
+            var state = saved ?? new RoomSave {
+                History = RoomBytes.RandomId(), Seeded = requestedSeed.HasValue,
+                Seed = chart.Seed, Digest = chart.Hash
+            };
+            var authority = new RoomAuthority(store, mount(chart, state.Payload), chart, state, clock, contentId)
+            {
+                Authority = build
+            };
+            state.Payload = null;
+            if (state.Pending.Count != 0 && !(store is IRoomClaims))
+                throw new InvalidDataException("This room requires its trophy ledger.");
+            foreach (var claim in state.Pending)
+                if (claim.Run > authority.game.Run) throw new InvalidDataException("Claim from a future voyage.");
+            bool dirty = saved == null;
+            for (int i = 0; i < Rules.Crew; ++i)
+            {
+                Sailor player = authority.game.Player(i);
+                if (state.Accounts[i].Ticket == Guid.Empty && (player.Occupied || player.Online))
+                    throw new InvalidDataException("Seat without a room account.");
+                if (player.Online || (state.Accounts[i].Ticket != Guid.Empty && state.Accounts[i].Left == 0))
+                {
+                    authority.Leave(i);
+                    dirty = true;
+                }
+            }
+            authority.RefreshEligibility();
+            // Never open the listener before BOTH durable publications. In
+            // particular a failed first PUT cannot leave a chartless checkpoint.
+            if (publish) store.PublishChart(chart.Bytes.ToArray());
+            if (dirty) authority.Save();
+            else authority.Deliver();
+            return authority;
+        }
+
+        void Save()
+        {
+            byte[] bytes = save.Encode(game.Checkpoint());
+            store.WriteCheckpoint(bytes);
+            ++save.Generation;
+            Deliver();
+        }
+
+        void Deliver()
+        {
+            if (!(store is IRoomClaims ledger)) return;
+            while (save.Pending.Count > 0)
+            {
+                int last = save.Pending.Count - 1;
+                var claim = save.Pending[last];
+                if (!ledger.Claim(claim.Run, claim.Ticket.ToByteArray())) break;
+                // The next ordinary checkpoint retires this claim. A crash
+                // before then repeats exactly the same idempotent ledger key.
+                save.Pending.RemoveAt(last);
+            }
+        }
+
+        void RefreshEligibility()
+        {
+            for (int i = 0; i < peers.Length; ++i)
+                replaceable[i] = game.Won || game.Wipe || !game.Participated(i);
+        }
+
+        bool Expired(int seat, ulong time)
+        {
+            ulong left = save.Accounts[seat].Left;
+            return replaceable[seat] && time > left && time - left > RoomLimits.RecoverySeconds;
+        }
+
+        internal Peer Reserve(Guid ticket, bool pending)
+        {
+            lock (gate)
+            {
+                if (stopped) throw new RoomDeniedException(RoomDenial.Unavailable);
+                int seat = -1;
+                if (ticket != Guid.Empty)
+                {
+                    seat = Array.FindIndex(save.Accounts, a => a.Ticket == ticket);
+                    if (seat < 0 && !pending) throw new RoomDeniedException(RoomDenial.UnknownTicket);
+                    if (seat >= 0 && peers[seat] != null) throw new RoomDeniedException(RoomDenial.AlreadyConnected);
+                }
+                if (seat < 0)
+                {
+                    // Never replace an absent participant just for being late.
+                    // Even a fallen sailor can still be owed this voyage's prize.
+                    for (int i = 0; i < peers.Length; ++i)
+                        if (peers[i] == null && save.Accounts[i].Ticket == Guid.Empty) { seat = i; break; }
+                    ulong time = now();
+                    if (seat < 0)
+                        for (int i = 0; i < peers.Length; ++i)
+                            if (peers[i] == null && Expired(i, time)) { seat = i; break; }
+                    if (seat < 0) throw new RoomDeniedException(RoomDenial.Full);
+                    ticket = RoomBytes.RandomId();
+                }
+                return peers[seat] = new Peer(this, seat, ticket);
+            }
+        }
+
+        internal sealed class Peer : IDisposable
+        {
+            readonly RoomAuthority room;
+            internal readonly int Seat;
+            internal readonly Guid Ticket;
+            internal bool Joined, Closed;
+            internal Command Input;
+            internal TaskCompletionSource<RoomFrame> Reply;
+
+            internal Peer(RoomAuthority room, int seat, Guid ticket)
+            {
+                this.room = room;
+                Seat = seat;
+                Ticket = ticket;
+            }
+
+            internal Task<RoomFrame> Request(Command command, bool confirm = false)
+            {
+                lock (room.gate)
+                {
+                    if (Closed || room.stopped) throw new ObjectDisposedException(nameof(Peer));
+                    if (Reply != null || Joined == confirm) throw new InvalidOperationException("Invalid room request order.");
+                    Input = command;
+                    Reply = new TaskCompletionSource<RoomFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    return Reply.Task;
+                }
+            }
+
+            public void Dispose()
+            {
+                lock (room.gate)
+                {
+                    if (Closed) return;
+                    Closed = true;
+                    Reply?.TrySetCanceled();
+                    if (!Joined) room.peers[Seat] = null;
+                }
+            }
+        }
+
+        void Join(Peer peer)
+        {
+            int i = peer.Seat;
+            ref var account = ref save.Accounts[i];
+            if (account.Ticket != peer.Ticket && account.Ticket != Guid.Empty)
+            {
+                if (!Expired(i, now())) throw new RoomDeniedException(RoomDenial.Full);
+                game.Forget(i);
+            }
+            account = new RoomSave.Account { Ticket = peer.Ticket };
+            game.Join(i);
+            peer.Joined = true;
+            if (!game.Player(i).Online) throw new InvalidDataException("Admission did not connect the sailor.");
+        }
+
+        void Leave(int i)
+        {
+            game.Leave(i);
+            save.Accounts[i].Left = now();
+            peers[i] = null;
+        }
+
+        internal RoomFrame JoinLocal(Peer peer)
+        {
+            lock (gate)
+            {
+                if (stopped || peer.Closed) throw new ObjectDisposedException(nameof(RoomAuthority));
+                try
+                {
+                    Join(peer);
+                    Save();
+                    RefreshEligibility();
+                    return new RoomFrame(game.Tick, game.Player(peer.Seat).Ack, game.Run, game.Snapshot());
+                }
+                catch { Stop(); throw; }
+            }
+        }
+
+        // Call once per fixed 30 Hz step. Empty rooms neither step nor autosave.
+        public void Advance()
+        {
+            lock (gate)
+            {
+                if (stopped) throw new ObjectDisposedException(nameof(RoomAuthority));
+                try { AdvanceLocked(); }
+                catch { Stop(); throw; }
+            }
+        }
+
+        void AdvanceLocked()
+        {
+            bool active = false, dirty = false, reply = false;
+            Array.Clear(commands, 0, commands.Length);
+            for (int i = 0; i < peers.Length; ++i)
+            {
+                var peer = peers[i];
+                if (peer == null) continue;
+                if (peer.Closed)
+                {
+                    Leave(i);
+                    dirty = true;
+                    continue;
+                }
+                if (!peer.Joined)
+                {
+                    if (peer.Reply == null) continue;
+                    try { Join(peer); }
+                    catch (RoomDeniedException e)
+                    {
+                        peer.Reply.TrySetException(e);
+                        peer.Dispose();
+                        continue;
+                    }
+                    dirty = true;
+                }
+                active = true;
+                if (peer.Reply == null) continue;
+                reply = true;
+                Command input = peer.Input;
+                if (input.Valid && input.Sequence > game.Player(i).Ack) commands[i] = input;
+            }
+
+            if (active)
+            {
+                bool won = game.Won;
+                uint run = game.Run;
+                ulong tick = game.Tick;
+                game.Step(commands);
+                if (!won && game.Won && store is IRoomClaims)
+                {
+                    // Freeze recipients before a disconnect, later run or seat
+                    // replacement. Never use the list of connected sockets.
+                    for (int i = 0; i < Rules.Crew; ++i)
+                        if (save.Accounts[i].Ticket != Guid.Empty && game.Participated(i))
+                            save.Pending.Add((game.Run, save.Accounts[i].Ticket));
+                }
+                dirty |= won != game.Won || run != game.Run ||
+                         (tick != game.Tick && game.Tick % RoomLimits.SaveEveryTicks == 0);
+                RefreshEligibility();
+            }
+            if (dirty) Save();
+            if (!reply) return;
+            byte[] snapshot = game.Snapshot();
+            for (int i = 0; i < peers.Length; ++i)
+            {
+                var peer = peers[i];
+                if (peer?.Reply == null) continue;
+                peer.Reply.SetResult(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, (byte[])snapshot.Clone()));
+                peer.Reply = null;
+            }
+        }
+
+        void Stop()
+        {
+            stopped = true;
+            foreach (var peer in peers) peer?.Dispose();
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                Stop();
+                bool dirty = false;
+                for (int i = 0; i < peers.Length; ++i)
+                    if (peers[i]?.Joined == true) { Leave(i); dirty = true; }
+                if (dirty) Save();
+            }
+        }
+    }
+}
