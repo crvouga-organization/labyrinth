@@ -1,0 +1,47 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Rendering
+{
+    // The authority has already stretched the night for local daylight hours.
+    // The sun crosses the skyline during the warning window, with dawn spanning
+    // the day wrap. The same direction lights the scene and casts cloud shade.
+    internal readonly struct Daylight
+    {
+        public readonly Vector3 Sun, Key;
+        public readonly float Day, Amber, Rain, Haze, Strength, Clouds;
+
+        public Daylight(float clock, Point north, Climate climate, float rain)
+        {
+            if (!Rules.Finite(clock) || !Rules.Finite(rain)) throw new ArgumentException("Invalid weather");
+            clock %= Rules.Day;
+            if (clock < 0) clock += Rules.Day;
+            const float offset = 0.19f;
+            const float sunset = (Rules.Dusk + Rules.Night) * 0.5f;
+            float angle = clock <= sunset
+                ? offset + (MathF.PI - offset) * clock / sunset
+                : MathF.PI + (MathF.PI + offset) * (clock - sunset) / (Rules.Day - sunset);
+            float latitude = climate.Latitude * 0.82f;
+            float high = MathF.Sin(angle);
+            Point along = north.Right * MathF.Cos(angle) - north * (MathF.Sin(latitude) * high);
+            Sun = new Vector3(along.X, MathF.Cos(latitude) * high, along.Z);
+            Day = Rules.Ease((Sun.Y + 0.095f) / 0.28f);
+            Amber = 1 - Rules.Ease(MathF.Abs(Sun.Y) / 0.44f);
+            Rain = Rules.Clamp(rain, 0, 1);
+            Key = Sun.Y >= 0 ? Sun : -Sun;
+            float direct = Sun.Y >= 0 ? 1.34f : 0.235f;
+            Strength = direct * (1 - 0.62f * Rain) * Rules.Ease(MathF.Abs(Sun.Y) / 0.22f);
+            Haze = 0.00175f + climate.Humidity * 0.00175f + Rain * 0.0055f;
+            Clouds = 0.23f + 0.32f * climate.Humidity + Rain * 0.4f;
+        }
+    }
+
+    internal static class MeshPolicy
+    {
+        // Index 0xffff can be a primitive restart sentinel on some targets.
+        public static bool Wide(int vertices) => vertices > 65535;
+
+        public static byte Channel(float value) => (byte)(Rules.Clamp(value, 0, 1) * 255 + 0.5f);
+    }
+}

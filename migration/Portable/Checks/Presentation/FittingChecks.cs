@@ -1,0 +1,126 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void CheckFittings()
+        {
+            int total = 0;
+            void Mesh(Fittings part)
+            {
+                Require(part.Indices.Count > 0 && part.Indices.Count % 3 == 0, "triangle list");
+                total += part.Indices.Count / 3;
+                for (int i = 0; i < part.Indices.Count; i += 3)
+                {
+                    var a = part.Vertices[part.Indices[i]];
+                    var b = part.Vertices[part.Indices[i + 1]];
+                    var c = part.Vertices[part.Indices[i + 2]];
+                    var normal = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+                    Require(normal.LengthSquared() > 1e-18f &&
+                            Vector3.Dot(Vector3.Normalize(normal), a.Normal) > 0.995f &&
+                            MathF.Abs(a.Normal.Length() - 1) < 0.0001f &&
+                            a.Material == b.Material && a.Material == c.Material &&
+                            a.Material <= 6 && a.Color <= 0xffffff, "fitting orientation or material");
+                }
+            }
+            var glass = Fittings.Tideglass();
+            Mesh(glass);
+            float radius = 0, lowest = float.MaxValue, highest = float.MinValue;
+            foreach (var v in glass.Vertices)
+            {
+                var p = v.Position;
+                radius = MathF.Max(radius, new Point(p.X, p.Z).Length);
+                lowest = MathF.Min(lowest, p.Y);
+                highest = MathF.Max(highest, p.Y);
+            }
+            Require(radius <= Harbor.CargoRadius && radius > Harbor.CargoRadius - 0.005f &&
+                    MathF.Abs(lowest) < 0.0001f && MathF.Abs(highest - 2 * Harbor.CargoHalfHeight) < 0.0001f,
+                    "Tideglass escaped its contact bounds");
+            for (int i = 0; i < 64; ++i)
+            {
+                var grip = Handholds.Tideglass(default, 0, i * MathF.PI / 32);
+                foreach (var hand in new[] { grip.Left, grip.Right })
+                {
+                    float radial = new Point(hand.X, hand.Z).Length;
+                    Require(MathF.Abs(hand.Y - Harbor.CargoHalfHeight) < 0.0001f &&
+                            MathF.Abs(radial - Harbor.CargoRadius * 0.9f) < 0.0001f,
+                            "hand missed the grip rail");
+                }
+            }
+            Mesh(Fittings.Coffer(false));
+            var lid = Fittings.Coffer(true);
+            Mesh(lid);
+            float minimum = float.MaxValue;
+            int open = 0;
+            for (int tick = 0; tick <= Harbor.Open; ++tick)
+            {
+                float angle = Fittings.LidAngle(tick);
+                Require(angle >= Fittings.LidAngle(tick - 1), "reversed lid");
+                var hinge = new Vector3(0, Fittings.Rim, Fittings.ChestZ);
+                var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
+                float minZ = float.MaxValue;
+                foreach (var v in lid.Vertices)
+                {
+                    var p = Vector3.Transform(v.Position, rotation) + hinge;
+                    minZ = MathF.Min(minZ, p.Z);
+                    // The near edge rises over the glass. Nothing inside the
+                    // radial footprint may dip through the enclosed prize.
+                    if (p.X * p.X + p.Z * p.Z <= radius * radius)
+                        minimum = MathF.Min(minimum, p.Y - highest - Fittings.Rest);
+                }
+                if (minZ > radius) ++open;
+            }
+            Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
+            Mesh(Fittings.Pan(Fittings.PanHalf)); Mesh(Fittings.Pan(Fittings.PlateHalf));
+            Mesh(Fittings.Ballast()); Mesh(Fittings.Barrel());
+            foreach (var leaf in new[] { Fittings.Leaf(2, 6, true), Fittings.Leaf(2, 4.4f, false),
+                                         Fittings.Leaf(1.8f, 3.6f, true) })
+            {
+                Mesh(leaf);
+                float floor = float.MaxValue;
+                foreach (var v in leaf.Vertices)
+                {
+                    floor = MathF.Min(floor, v.Position.Y);
+                    Require(MathF.Abs(v.Position.Z) < 0.191f, "projecting shutter fitting");
+                }
+                Require(MathF.Abs(floor) < 0.0001f, "shutter pivot differs from lifted threshold");
+            }
+            Require(total < 25000 && Fittings.FirstTrophy(6, true) == 1 &&
+                    Fittings.FirstTrophy(6, false) == 2 && Fittings.FirstTrophy(0, false) == 0, "gallery order");
+            for (int i = 0; i < Fittings.Mounts; ++i)
+            {
+                Point mount = Fittings.Mount(i);
+                Require(MathF.Abs(mount.X + 2.46f) + radius <= 0.37f &&
+                        MathF.Abs(mount.Z - 3.35f) + radius <= 1.94f &&
+                        highest + Fittings.Shelf < 1.45f, "trophy left mount");
+            }
+            Require(!MeshPolicy.Wide(65535) && MeshPolicy.Wide(65536) && MeshPolicy.Wide(200000) &&
+                    MeshPolicy.Channel(0.5f) == 128 && MeshPolicy.Channel(1) == 255, "mesh packing");
+            // Camera on -Z sees this screen-space clockwise face. No handedness conversion.
+            var cross = Vector3.Cross(new Vector3(1, 1, 0), new Vector3(2, 0, 0));
+            Require(cross.Z < 0, "clockwise front face");
+            var climate = new Climate(47, 0.47f, 12.5f, 0.69f, 21);
+            var north = new Point(0, 1);
+            var noon = new Daylight(Rules.Dusk / 2, north, climate, 0);
+            var night = new Daylight((Rules.Night + Rules.Day) / 2, north, climate, 0);
+            var squall = new Daylight(Rules.Dusk / 2, north, climate, 1);
+            Require(noon.Day == 1 && night.Day == 0 && noon.Strength > night.Strength &&
+                    noon.Strength > squall.Strength && noon.Haze < squall.Haze && noon.Sun == squall.Sun &&
+                    noon.Clouds < squall.Clouds, "weather changed astronomy or failed to change light");
+            for (int i = 0; i <= Rules.Day; i += 2)
+            {
+                var light = new Daylight(i, north, climate, 0);
+                var before = new Daylight(i - 1, north, climate, 0);
+                Require(MathF.Abs(light.Sun.Length() - 1) < 0.0001f && light.Key.Y >= 0 &&
+                        Vector3.Distance(light.Sun, before.Sun) < 0.001f, "solar wrap");
+            }
+            Console.WriteLine($"Fittings {total} triangles, cargo r={radius:F4} m height={highest:F3} m, " +
+                              $"lid vertex clearance {minimum * 1000:F1} mm, {open} clear ticks");
+        }
+    }
+}

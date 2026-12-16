@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Rendering
+{
+    // Mount once per admitted chart, then feed interpolated observations. All
+    // methods run on the main thread. Player retains camera position and look.
+    public sealed class DistrictView : IDisposable
+    {
+        public const float VerticalFov = 1.17f;
+        static readonly int SkySun = Shader.PropertyToID("_SkySun");
+        static readonly int Weather = Shader.PropertyToID("_Weather");
+        static readonly int Air = Shader.PropertyToID("_Air");
+        readonly GameObject root;
+        readonly Camera camera;
+        readonly float savedFov, savedNear, savedFar;
+        readonly CameraClearFlags savedClear;
+        readonly Material savedSky, sky;
+        readonly Light savedSun, key;
+        readonly DistrictMeshes meshes;
+        readonly Harbor harbor;
+        readonly Works works;
+        readonly Climate climate;
+        readonly Point north;
+        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate;
+        readonly Transform[] leaves = new Transform[4];
+        readonly Transform[] gallery = new Transform[Fittings.Mounts];
+        readonly Vector3 axis;
+        readonly float rate, plateY;
+        bool disposed;
+
+        public Material SurfaceMaterial { get; }
+        public int MeshCount => meshes.Count;
+        public long Triangles => meshes.Triangles;
+
+        public DistrictView(IIsland island, Camera camera)
+        {
+            if (island == null) throw new ArgumentNullException(nameof(island));
+            if (!camera) throw new ArgumentNullException(nameof(camera));
+            this.camera = camera;
+            savedFov = camera.fieldOfView; savedNear = camera.nearClipPlane;
+            savedFar = camera.farClipPlane; savedClear = camera.clearFlags;
+            savedSky = RenderSettings.skybox; savedSun = RenderSettings.sun;
+            harbor = new Harbor(island.Port.Landing);
+            works = island.Works;
+            climate = island.Climate;
+            north = island.Frame.North;
+            root = new GameObject("District " + island.Seed);
+            root.SetActive(false);
+            try
+            {
+                SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
+                sky = MakeMaterial("LabyrinthSky");
+                meshes = new DistrictMeshes(SurfaceMaterial);
+                key = Group("Sun and moon").gameObject.AddComponent<Light>();
+                key.type = LightType.Directional;
+                key.shadows = LightShadows.Soft;
+                key.shadowStrength = 0.91f;
+                key.shadowBias = 0.035f;
+                key.shadowNormalBias = 0.34f;
+
+                var mount = District.Wheel(island);
+                axis = At(mount.Axis);
+                rate = mount.RadiansPerSecond;
+                var axle = At(mount.Center, mount.Axle);
+                wheel = Group("Wheel");
+                wheel.localPosition = axle;
+                boat = Group("Landing boat");
+                foreach (var chunk in District.Build(island))
+                {
+                    if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
+                    Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
+                    // The launch vertices have global Y. The wheel arrives in
+                    // absolute coordinates, translated back under its own axle.
+                    meshes.Place(meshes.Upload(chunk), parent, chunk.Group == 3 ? -axle : Vector3.zero,
+                                 chunk.Group == 2);
+                }
+
+                leaves[0] = Leaf("Outer shutter", works.Entrance, 6, true);
+                leaves[1] = Leaf("Lock", works.Lock, 4.4f, false);
+                leaves[2] = Leaf("Return grille", works.Shortcut, 4.4f, false);
+                leaves[3] = Leaf("Waterworks", works.Sluice, 3.6f, true);
+                ballast = Part("Ballast", Fittings.Ballast(), default);
+                barrel = Part("Cask", Fittings.Barrel(), default);
+                pan = Part("Ballast pan", Fittings.Pan(Fittings.PanHalf), default);
+                plate = Part("Scale", Fittings.Pan(Fittings.PlateHalf), default);
+                plateY = island.Sample(works.Plate).Y;
+                ShowPlates(0, 0);
+                ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
+                ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
+
+                var basePoint = At(works.Chest, island.Sample(works.Chest).Y);
+                Part("Coffer", Fittings.Coffer(false), basePoint);
+                lid = Part("Hinged hood", Fittings.Coffer(true),
+                           basePoint + new Vector3(0, Fittings.Rim, Fittings.ChestZ));
+                var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
+                cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Fittings.Rest);
+                for (int i = 0; i < gallery.Length; ++i)
+                {
+                    gallery[i] = meshes.Place(glass, root.transform,
+                        At(harbor.Ship + Fittings.Mount(i), Harbor.Deck + Fittings.Shelf));
+                    gallery[i].gameObject.SetActive(false);
+                }
+                meshes.Finish();
+
+                camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
+                camera.nearClipPlane = 0.052f;
+                camera.farClipPlane = Mathf.Max(savedFar, 1650);
+                camera.clearFlags = CameraClearFlags.Skybox;
+                RenderSettings.skybox = sky;
+                RenderSettings.sun = key;
+                Show(0, 0, 0, default, 0);
+                root.SetActive(true);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        static Material MakeMaterial(string resource)
+        {
+            var shader = Resources.Load<Shader>(resource);
+            if (!shader || !shader.isSupported)
+                throw new InvalidOperationException("Missing or unsupported URP shader " + resource);
+            return new Material(shader) { name = resource, enableInstancing = true };
+        }
+
+        Transform Group(string name)
+        {
+            var group = new GameObject(name).transform;
+            group.SetParent(root.transform, false);
+            return group;
+        }
+
+        Transform Part(string name, Fittings part, Vector3 at) =>
+            meshes.Place(meshes.Upload(name, part), root.transform, at);
+
+        Transform Leaf(string name, Portal site, float height, bool stone)
+        {
+            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, height, stone), At(site.Center, site.Base));
+            leaf.localRotation = Yaw(site.Outward.Yaw);
+            return leaf;
+        }
+
+        static Vector3 At(Point at, float y = 0) => new Vector3(at.X, y, at.Z);
+        static Quaternion Yaw(float radians) => Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up);
+
+        public double WheelAngle(double seconds) => seconds * rate;
+
+        public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
+            Show(harbor.Boat(phase), clock, seconds, wind, rain);
+
+        public void Show(Point boat, float clock, double seconds, Point wind, float rain)
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
+            var light = new Daylight(clock, north, climate, rain);
+            this.boat.localPosition = At(boat);
+            wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
+                                                      Mathf.Rad2Deg, axis);
+            key.transform.rotation = Quaternion.LookRotation(
+                new Vector3(-light.Key.X, -light.Key.Y, -light.Key.Z),
+                light.Key.Y > 0.93f ? Vector3.forward : Vector3.up);
+            key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
+                Color.Lerp(new Color(1, 0.95f, 0.84f), new Color(1, 0.67f, 0.39f), light.Amber);
+            key.intensity = light.Strength;
+            var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
+            var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
+            var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
+            SurfaceMaterial.SetVector(SkySun, sun); sky.SetVector(SkySun, sun);
+            SurfaceMaterial.SetVector(Weather, weather); sky.SetVector(Weather, weather);
+            SurfaceMaterial.SetVector(Air, air); sky.SetVector(Air, air);
+        }
+
+        public void ShowMechanisms(float entrance, float gate, float shortcut, float sluice)
+        {
+            leaves[0].localPosition = At(works.Entrance.Center, works.Entrance.Base + entrance);
+            leaves[1].localPosition = At(works.Lock.Center, works.Lock.Base + gate);
+            leaves[2].localPosition = At(works.Shortcut.Center, works.Shortcut.Base + shortcut);
+            leaves[3].localPosition = At(works.Sluice.Center, works.Sluice.Base + sluice);
+        }
+
+        public void ShowPlates(float panDepression, float plateDepression)
+        {
+            pan.localPosition = At(works.Pan, works.Lock.Base + Fittings.PanTop - panDepression);
+            plate.localPosition = At(works.Plate, plateY + Fittings.PanTop - plateDepression);
+        }
+
+        public void ShowChest(int lidTicks) => lid.localRotation =
+            Quaternion.AngleAxis(Fittings.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
+
+        public void ShowBallast(Point at, float bottom, float yaw) =>
+            ballast.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+
+        public void ShowBarrel(Point at, float bottom, float yaw) =>
+            barrel.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+
+        public void ShowCargo(Point at, float bottom, float yaw, bool visible = true)
+        {
+            cargo.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+            if (cargo.gameObject.activeSelf != visible) cargo.gameObject.SetActive(visible);
+        }
+
+        public void ShowTrophies(IReadOnlyList<ulong> earlierVoyages) => ShowTrophies(earlierVoyages, false);
+
+        // For a full ordered hold, withhold its newest entry while that very
+        // same item still rests in the jaws of the cradle.
+        public void ShowTrophies(IReadOnlyList<ulong> ordered, bool currentInCradle)
+        {
+            int start = Fittings.FirstTrophy(ordered.Count, currentInCradle);
+            int end = ordered.Count - (currentInCradle ? 1 : 0);
+            for (int i = 0; i < gallery.Length; ++i)
+            {
+                bool visible = start + i < end;
+                if (gallery[i].gameObject.activeSelf != visible) gallery[i].gameObject.SetActive(visible);
+                if (visible) gallery[i].localRotation = Yaw(Rules.Unit(ordered[start + i], 94) * Mathf.PI / 3);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (camera)
+            {
+                camera.fieldOfView = savedFov; camera.nearClipPlane = savedNear;
+                camera.farClipPlane = savedFar; camera.clearFlags = savedClear;
+            }
+            if (sky && RenderSettings.skybox == sky) RenderSettings.skybox = savedSky;
+            if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
+            if (root) { root.SetActive(false); Object.Destroy(root); }
+            meshes?.Dispose();
+            if (sky) Object.Destroy(sky);
+            if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
+        }
+    }
+}
