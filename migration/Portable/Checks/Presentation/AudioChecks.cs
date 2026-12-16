@@ -21,6 +21,7 @@ namespace Labyrinth.Checks
         static void CheckAudio(string[] args)
         {
             CheckMechanicalContacts();
+            CheckAcousticRoute();
             var scene = new AcousticScene(default, 0, 0);
             var foot = SoundContact.Step(new Point(2, 0), 0, Footing.Timber, 1, 0, 17);
             float[] Strike(SoundContact sound, AcousticScene ears)
@@ -170,6 +171,17 @@ namespace Labyrinth.Checks
             overflow.Render(a, 2, 0);
             Require(overflow.Discarded > 0 && overflow.LimitedSamples > 0 &&
                     Array.TrueForAll(a, x => MathF.Abs(x) <= 0.951f), "overload protection");
+            var busy = new SoundMix(MixRate, 33);
+            for (int i = 0; i < 128; ++i)
+                busy.Schedule(new SoundContact(Cue.Foot, new Point(80, i), 0), 0);
+            var bank = new SoundContact(Cue.Bank, default, 0);
+            Require(busy.Schedule(bank, 117), "distant footsteps hid a local bank");
+            var quiet = new SoundMix(MixRate, 33);
+            quiet.Schedule(bank, 117);
+            quiet.Render(b, 2, 0);
+            busy.Render(a, 2, 0);
+            Require(a.AsSpan().SequenceEqual(b),
+                    "busy mix dropped the bank strike");
             foreach (int channels in new[] { 1, 2, 6 })
             {
                 var audio = new float[channels * 1024];

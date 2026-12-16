@@ -56,7 +56,8 @@ namespace Labyrinth.Audio
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
         float sparkle, amount, tail, attack;
         public bool Playing => age < frames;
-        public float Importance => (frames - age) * (left + right) * amount;
+        float prominence;
+        public float Importance => prominence * (frames - age) / frames;
 
         public ContactVoice(int rate)
         {
@@ -181,13 +182,8 @@ namespace Labyrinth.Audio
             var forward = Point.Forward(scene.Yaw);
             float pan = Clamp(offset.Dot(forward.Right) / MathF.Max(0.7f, distance), -1, 1);
             float behind = Clamp(-offset.Dot(forward) / MathF.Max(1, distance), 0, 1);
-            float radius = contact.Kind switch
-            {
-                Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
-                Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f, _ => 7
-            };
-            float d = distance / radius;
-            float level = (1 - 0.77f * contact.Obstruction) * (1 - 0.15f * behind) / (1 + d * d);
+            prominence = contact.Priority(distance);
+            float level = contact.Gain(distance) * (1 - 0.15f * behind);
             targetL = MathF.Sqrt(0.5f - pan * 0.41f) * level;
             targetR = MathF.Sqrt(0.5f + pan * 0.41f) * level;
             targetDelay = pan * maxDelay;

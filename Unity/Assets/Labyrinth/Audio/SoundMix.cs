@@ -48,7 +48,24 @@ namespace Labyrinth.Audio
             float h = contact.Y - scene.Y;
             double distance = Math.Sqrt((contact.At - scene.Listener).Squared + h * h);
             long frame = emissionFrame + (long)Math.Round(distance * Rate / 343.0);
-            if (pending == arrivals.Length) { ++Discarded; return false; }
+            if (pending == arrivals.Length)
+            {
+                // A queue of quiet distant contacts must not hide a close
+                // voice or the single strike of the cradle.
+                ++Discarded;
+                int quiet = -1;
+                float threshold = contact.Priority((float)distance);
+                for (int i = 0; i < pending; ++i)
+                {
+                    var old = arrivals[i].Hit;
+                    float priority = old.Priority(scene.Listener.Distance(old.At));
+                    if (priority >= threshold) continue;
+                    quiet = i; threshold = priority;
+                }
+                if (quiet < 0) return false;
+                --pending;
+                for (int i = quiet; i < pending; ++i) arrivals[i] = arrivals[i + 1];
+            }
             // Latest first. A later close strike can arrive before a distant bell.
             int p = pending++;
             while (p > 0 && arrivals[p - 1].Frame <= frame)
@@ -69,6 +86,7 @@ namespace Labyrinth.Audio
                 slot = 0;
                 for (int i = 1; i < active; ++i)
                     if (voices[i].Importance < voices[slot].Importance) slot = i;
+                if (hit.Priority(scene.Listener.Distance(hit.At)) <= voices[slot].Importance) return;
             }
             else
             {
