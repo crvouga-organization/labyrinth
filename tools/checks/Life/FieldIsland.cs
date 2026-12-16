@@ -24,13 +24,16 @@ namespace Labyrinth.Checks
             public Climate Climate { get; }
             public int Samples { get; private set; }
             readonly float flow;
+            readonly Func<Point, bool> channel;
 
             public static Point Read(JsonElement p) => new Point(p.GetProperty("x").GetSingle(), p.GetProperty("z").GetSingle());
 
             public FieldIsland(JsonElement reference, Supplier supplier = Supplier.Shop, bool deserted = false,
-                               float flow = 0.65f, float rain = 142, ulong? seed = null, Trade? firstTrade = null)
+                               float flow = 0.65f, float rain = 142, ulong? seed = null, Trade? firstTrade = null,
+                               Point[] road = null, Func<Point, bool> channel = null)
             {
                 this.flow = flow;
+                this.channel = channel;
                 Seed = seed ?? Rules.ParseSeed(reference.GetProperty("seed").GetString());
                 var rows = reference.GetProperty("rows_m");
                 Point pasture = Read(reference.GetProperty("pasture_m"));
@@ -72,7 +75,7 @@ namespace Labyrinth.Checks
                 Walls = walls.ToArray();
                 Trees = new[] { new Stem(new Point(68, -369), 11, 70), new Stem(new Point(74, -395), 7, 71),
                                 new Stem(new Point(36, -286), 8, 72) };
-                Road = new[] { landing, Port.Center, Port.Exit, Farm.Gate, Farm.Near };
+                Road = road ?? new[] { landing, Port.Center, Port.Exit, Farm.Gate, Farm.Near };
             }
 
             // Match the measured landing grade and the first inland opening
@@ -89,6 +92,7 @@ namespace Labyrinth.Checks
                 float water = stream || pool ? y - 0.08f : Harbor.Sea;
                 if (stream || pool) y -= stream ? 0.53f : 0.29f;
                 float wear = MathF.Abs(p.X - 70) < 1.6f || MathF.Abs(p.Z + 379) < 2 ? 0.83f : 0.12f;
+                if (channel != null && channel(p)) water = y + 0.45f;
                 return new Surface(y, water, 0.63f, 0.84f, 0, 0.34f, wear,
                                    stream ? new Point(0, -flow) : default);
             }

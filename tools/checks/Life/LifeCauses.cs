@@ -11,6 +11,48 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void RoadAcrossStream(JsonElement fixture)
+        {
+            // The only ford lies well upstream of both endpoints. Both shores
+            // are open, so an unassisted local grid runs out of frontier.
+            var start = new Point(170, -280);
+            var goal = new Point(226, -280);
+            var road = new[] { start, new Point(190, -170), new Point(206, -170), goal };
+            bool Stream(Point p) => MathF.Abs(p.X - 198) < 2;
+            bool StreamWithFord(Point p) => Stream(p) && MathF.Abs(p.Z + 170) > 2;
+            var site = new FieldIsland(fixture, road: road, channel: StreamWithFord);
+            var closed = new FieldIsland(fixture, road: road, channel: Stream);
+            const float load = 0.315f, reach = 0.39f;
+            var ground = new Ground(site, false);
+            var path = new Footpath();
+            bool Walk(FieldIsland island) => new PedestrianSearch(new Ground(island, false), island)
+                .Plan(path, start, goal, reach, load, default, 1.2f);
+            Require(!ground.Clear(start, goal, load) && ground.Clear(road[1], road[2], load),
+                    "stream fixture lost its dry crossing");
+            Require(Walk(site), "missed a reachable bank beside the surveyed road");
+            bool crossed = false;
+            Point at = start;
+            for (int i = 0; i < path.Count; i++)
+            {
+                Point next = path.Points[i];
+                Require(ground.Clear(at, next, load), "unsafe loaded step along the road");
+                if (at.X < 198 && next.X >= 198)
+                {
+                    float z = at.Z + (next.Z - at.Z) * ((198 - at.X) / (next.X - at.X));
+                    Require(MathF.Abs(z + 170) <= 2, "walk crossed the stream outside the ford");
+                    crossed = true;
+                }
+                at = next;
+            }
+            Require(crossed && at.Distance(goal) <= reach, "walk stopped short of the far bank");
+            // Keep both endpoints and the road fixed. Rising water closes only the ford.
+            var ford = new Point(198, -170);
+            Surface dry = site.Sample(ford), flooded = closed.Sample(ford);
+            Require(dry.Y == flooded.Y && dry.Depth == 0 && flooded.Depth > 0.4f, "ford geometry changed");
+            Require(site.Sample(start).Equals(closed.Sample(start)) && site.Sample(goal).Equals(closed.Sample(goal)) &&
+                    !Walk(closed) && path.Waiting && path.Count == 0, "flooded road retained a partial route");
+        }
+
         static void CrossingQueue(FieldIsland site)
         {
             // The only dry shortcut across the stream is occupied.
@@ -184,6 +226,7 @@ namespace Labyrinth.Checks
         {
             PierCrossing(site);
             CrossingQueue(site);
+            RoadAcrossStream(fixture);
             RepeatBlockedWalk(site);
             SampledWalks(site);
             GardenRipening(site);

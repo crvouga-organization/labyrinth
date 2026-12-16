@@ -257,6 +257,39 @@ namespace Labyrinth.Life
             return true;
         }
 
+        // Before crossing open country to a distant goal, try the road the
+        // walker is already standing on. Recheck every bend and the approach.
+        bool AlongRoad(Footpath path, Point from, Point goal, float reach, float radius)
+        {
+            var road = island.Road;
+            int join = -1;
+            float closest = 1;
+            for (int i = 0; i < road.Count; i++)
+            {
+                float gap = (road[i] - from).Squared;
+                if (gap < closest) { closest = gap; join = i; }
+            }
+            if (join < 0) return false;
+            int direction = join + 1 < road.Count && (join == 0 ||
+                (road[join + 1] - road[join - 1]).Dot(goal - from) >= 0) ? 1 : -1;
+            Point at = from;
+            for (int i = join + direction; (uint)i < road.Count; i += direction)
+            {
+                Point next = road[i];
+                if (path.Count + 1 >= path.Points.Length || !Open(at, next, radius, default)) break;
+                path.Points[path.Count++] = next;
+                Point end = Approach(next, goal, reach);
+                if (Open(next, end, radius, default))
+                {
+                    path.Points[path.Count++] = end;
+                    return true;
+                }
+                at = next;
+            }
+            path.Count = 0;
+            return false;
+        }
+
         public bool Plan(Footpath path, Point from, Point goal, float reach, float radius,
                          ReadOnlySpan<Neighbour> crowd, float pace)
         {
@@ -289,6 +322,7 @@ namespace Labyrinth.Life
             if (queue && reach > 0.5f && SideStep(path, from, goal, reach, radius, crowd)) return true;
             if (reach < 0.15f && !ground.Clear(goal, goal, radius)) return false;
 
+
             // Allow a short bypass immediately. For a longer diversion, compare
             // the extra walk with the distance lost waiting at this pace.
             float maxWalk = float.PositiveInfinity;
@@ -317,9 +351,11 @@ namespace Labyrinth.Life
             // A long detour around a creek must leave room in the frontier
             // for the other bank. Sweep the entire coarse edge at the same
             // quarter-metre resolution, then retry narrow lanes at 50 cm.
-            int coarse = distance > 48 ? budget : Math.Min(budget, 720 + (int)(36 * distance));
+            int localBudget = 720 + (int)(36 * distance);
+            int coarse = distance > 48 ? budget : Math.Min(budget, localBudget);
             float spacing = distance > 60 ? 1.5f : 1;
-            bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse, maxWalk)
+            bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse, maxWalk,
+                                                 roadAfter: crowd.IsEmpty && distance > 48 ? localBudget : Limit)
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
@@ -334,7 +370,7 @@ namespace Labyrinth.Life
         }
 
         bool Search(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd,
-                    float spacing, int budget, float maxWalk = float.PositiveInfinity)
+                    float spacing, int budget, float maxWalk = float.PositiveInfinity, int roadAfter = Limit)
         {
             byCell.Clear();
             size = count = 0;
@@ -343,6 +379,14 @@ namespace Labyrinth.Life
             Promote(size++, start);
             while (size != 0 && count < budget)
             {
+                // Let ordinary paths and short bypasses win. Once the local
+                // street budget is exhausted, try the surveyed road once.
+                // On failure keep searching from this same frontier.
+                if (count >= roadAfter)
+                {
+                    roadAfter = Limit;
+                    if (AlongRoad(path, from, goal, reach, radius)) return true;
+                }
                 int here = Pop();
                 ref Node at = ref nodes[here];
                 float remaining = at.At.Distance(goal);
