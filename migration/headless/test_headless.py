@@ -160,23 +160,22 @@ class RunnerTests(unittest.TestCase):
 
     def test_private_license_config_never_printed(self):
         secret = "private-value"
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "config"
-            path.write_text(json.dumps({"licensingServiceBaseUrl": f"http://x:{secret}@server", "toolset": secret}))
-            with mock.patch.object(doctor, "build_opener") as opener, self.assertRaises(Blocked) as reason:
+        path = mock.Mock(spec=Path)
+        path.read_text.return_value = json.dumps({"licensingServiceBaseUrl": f"http://x:{secret}@server", "toolset": secret})
+        with mock.patch.object(doctor, "build_opener") as opener, self.assertRaises(Blocked) as reason:
+            doctor.license_health(path)
+        self.assertNotIn(secret, str(reason.exception))
+        opener.assert_not_called()
+        path.read_text.return_value = json.dumps({"licensingServiceBaseUrl": "https://licensing.invalid", "toolset": secret})
+        with mock.patch.object(doctor, "build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"serverStatus": "Healthy"}'
+            doctor.license_health(path)
+            opener.return_value.open.assert_called_once_with("https://licensing.invalid/v1/status", timeout=8)
+            response.read.return_value = b'{"serverStatus": "Unhealthy"}'
+            with self.assertRaises(Blocked):
                 doctor.license_health(path)
-            self.assertNotIn(secret, str(reason.exception))
-            opener.assert_not_called()
-            path.write_text(json.dumps({"licensingServiceBaseUrl": "https://licensing.invalid", "toolset": secret}))
-            with mock.patch.object(doctor, "build_opener") as opener:
-                response = opener.return_value.open.return_value.__enter__.return_value
-                response.status = 200
-                response.read.return_value = b'{"serverStatus": "Healthy"}'
-                doctor.license_health(path)
-                opener.return_value.open.assert_called_once_with("https://licensing.invalid/v1/status", timeout=8)
-                response.read.return_value = b'{"serverStatus": "Unhealthy"}'
-                with self.assertRaises(Blocked):
-                    doctor.license_health(path)
 
     def test_server_and_packaged_player_are_distinct(self):
         _, server = run.arguments("server", release=True)
