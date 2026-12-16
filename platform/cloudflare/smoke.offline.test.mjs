@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { guestArgs, serverArgs, checkRuntime } from "./smoke.mjs";
+
+test("the diagnostic guest can load the Worker using only its mounted files", t => {
+  const dir = mkdtempSync(join(tmpdir(), "labyrinth-guest-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const args = guestArgs({ runOptions: [], json: "{}" }, "image", "check");
+  for (const arg of args) {
+    const mount = /^type=bind,readonly,src=(.+),dst=\/verify\/(.+)$/.exec(arg);
+    if (!mount || mount[2] === "node") continue;
+    const path = join(dir, mount[2]);
+    mkdirSync(dirname(path), { recursive: true });
+    copyFileSync(mount[1], path);
+  }
+  // A normal import in this checkout can find files missing from the container.
+  execFileSync(process.execPath, ["--input-type=module", "--eval", `
+    import { test } from "node:test";
+    import { offline } from "./offline.mjs";
+    import "./private-store.mjs";
+    import "./probe.mjs";
+    import "./room-probe.mjs";
+    test("open the room store", t => { offline(t).room("mill"); });
+  `], { cwd: dir, env: { HOME: dir }, timeout: 10_000 });
+});
 
 test("only the diagnostic process gets fixtures and both run on private loopback", () => {
   const scratch = "rw,nodev,nosuid,size=67108864,mode=1777";

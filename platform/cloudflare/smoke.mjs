@@ -17,7 +17,7 @@ const docker = (...args) => execFileSync("docker", [local, ...args],
 // its base and mount the runner's Node binary and explicit test inputs there.
 export function guestArgs(stage, image, name) {
   const files = ["smoke-guest.mjs", "probe.mjs", "room-probe.mjs", "room-contract.json", "private-store.mjs",
-    "offline.mjs", "fixture.mjs", "worker.ts", "rooms.ts", "chart.ts", "package.json",
+    "offline.mjs", "fixture.mjs", "worker.ts", "rooms.ts", "chart.ts", "web.ts", "package.json",
     "schema/0001_trophies.sql", "schema/0002_rooms.sql", "schema/0003_room_seed.sql"];
   const mount = (src, file) => ["--mount", "type=bind,readonly,src=" + src + ",dst=/verify/" + file];
   return ["run", ...stage.runOptions, "--network=none", "--name", name,
