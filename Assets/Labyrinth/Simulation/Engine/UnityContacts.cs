@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Unity.Burst;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
@@ -61,6 +62,33 @@ namespace Labyrinth.Simulation
         }
     }
 
+    // Compile the same immediate solver as one synchronous call. The context
+    // holds the contact streams read below, so keep it by reference throughout.
+    [BurstCompile]
+    internal static class VoyageStep
+    {
+        internal static unsafe int Run(ref SimulationStepInput input, ref SimulationContext context)
+        {
+            // The input contains bool fields that cannot be marshalled. Pin
+            // both values only for this call. Nothing is queued or retained.
+            fixed (SimulationStepInput* step = &input)
+            fixed (SimulationContext* events = &context)
+                return Solve(step, events);
+        }
+
+        [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
+        static unsafe int Solve(SimulationStepInput* input, SimulationContext* context)
+        {
+            PhysicsSimulation.StepImmediate(*input, ref *context);
+            int compiled = 1;
+            Managed(ref compiled);
+            return compiled;
+        }
+
+        [BurstDiscard]
+        static void Managed(ref int compiled) => compiled = 0;
+    }
+
     // A single immediate step on a private ECS world. The fixed schedule owns the
     // step, so no default fixed-step group or second physics pipeline is installed.
     [DisableAutoCreation]
@@ -117,7 +145,13 @@ namespace Labyrinth.Simulation
             };
             context.Reset(input);
             stepped = true;
-            PhysicsSimulation.StepImmediate(input, ref context);
+            int compiled = VoyageStep.Run(ref input, ref context);
+#if LABYRINTH_VALIDATION && UNITY_SERVER && !UNITY_EDITOR
+            if (compiled == 0) throw new InvalidOperationException("Dedicated solver ran without Burst.");
+#elif UNITY_EDITOR
+            if (compiled == 0 && BurstCompiler.IsEnabled)
+                throw new InvalidOperationException("Burst did not compile the voyage solver.");
+#endif
             ReadMotion(ref data.PhysicsWorld);
             ReadContacts(ref data.PhysicsWorld);
         }

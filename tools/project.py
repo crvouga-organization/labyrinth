@@ -51,6 +51,8 @@ def definition(name, refs):
                   autoReferenced=False, noEngineReferences=name in PLAIN)
     if name in ('Editor', 'Tests'):
         result['includePlatforms'] = ['Editor']
+    if name == 'Simulation':
+        result['allowUnsafeCode'] = True  # Pin the immediate Unity Physics inputs during the Burst call.
     if name in CLIENT:
         result['defineConstraints'] = ['!UNITY_SERVER']
     if name.endswith('Tests'):
