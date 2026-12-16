@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Labyrinth.Contracts;
@@ -10,11 +11,13 @@ namespace Labyrinth.Session
     internal sealed class SessionViews
     {
         readonly PlayOffer[][] offers = new PlayOffer[Rules.Crew][];
+        readonly ActorMotion motion = new ActorMotion();
+        readonly List<PlayContact> pending = new List<PlayContact>();
         PlaySnapshot decoded, latest, presented;
         ulong heard;
         internal RoomCharts Charts;
 
-        internal void Read(RoomFrame frame) => decoded = SnapshotCodec.Read(frame, Charts, offers);
+        internal void Read(RoomFrame frame) => decoded = SnapshotCodec.Read(frame, Charts, offers, motion);
 
         internal PlaySnapshot Take(RoomClient client)
         {
@@ -30,7 +33,30 @@ namespace Labyrinth.Session
             return view;
         }
 
-        internal void Publish(PlaySnapshot view) => Volatile.Write(ref latest, view);
+        internal void Publish(PlaySnapshot view)
+        {
+            // A line of replies can arrive between two display frames. Keep
+            // all new cues, including those outside the last reply's window.
+            lock (pending)
+            {
+                bool joining = latest == null;
+                if (joining || latest.Run != view.Run)
+                {
+                    heard = 0;
+                    pending.Clear();
+                }
+                for (int i = 0; i < view.Contacts.Count; i++)
+                {
+                    var cue = view.Contacts[i];
+                    if (cue.Sequence <= heard) continue;
+                    heard = cue.Sequence;
+                    if (joining && cue.Tick < view.Tick) continue;
+                    if (pending.Count == ContactHistory.Limit) pending.RemoveAt(0);
+                    pending.Add(cue);
+                }
+                Volatile.Write(ref latest, view);
+            }
+        }
 
         // Only the game thread presents. Suppress duplicate contacts from the
         // sliding window without mutating either previously displayed frame.
@@ -40,21 +66,13 @@ namespace Labyrinth.Session
             {
                 PlaySnapshot view = Volatile.Read(ref latest);
                 if (ReferenceEquals(view, presented)) return presented;
-                bool fresh = presented == null || presented.Run != view.Run;
-                if (fresh) heard = 0;
-                var contacts = view.Contacts;
-                int first = 0;
-                while (first < contacts.Count && (contacts[first].Sequence <= heard ||
-                       (presented == null && contacts[first].Tick < view.Tick))) first++;
-                if (contacts.Count != 0) heard = Math.Max(heard, contacts[contacts.Count - 1].Sequence);
-                if (first == contacts.Count) view.Contacts = Array.Empty<PlayContact>();
-                else if (first != 0)
+                lock (pending)
                 {
-                    var unseen = new PlayContact[contacts.Count - first];
-                    for (int i = 0; i < unseen.Length; i++) unseen[i] = contacts[i + first];
-                    view.Contacts = Array.AsReadOnly(unseen);
+                    view = latest;
+                    view.Contacts = pending.Count == 0 ? Array.Empty<PlayContact>() : Array.AsReadOnly(pending.ToArray());
+                    pending.Clear();
+                    return presented = view;
                 }
-                return presented = view;
             }
         }
     }

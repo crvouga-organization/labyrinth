@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.IO;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Simulation;
@@ -10,15 +10,20 @@ namespace Labyrinth.Session
     {
         readonly Expedition game;
         readonly VillageLife life = new VillageLife();
-        readonly List<PlayContact> contacts = new List<PlayContact>();
+        readonly ContactHistory contacts = new ContactHistory();
+        readonly MemoryStream buffer = new MemoryStream(4096);
+        readonly BinaryWriter writer;
+        readonly ActorSamples samples;
         ulong sequence;
-        internal const int ContactLimit = 512, ContactTicks = 6;
 
-        internal VoyageGame(RoomCharts charts, byte[] digest, byte[] saved, Func<VillageLife, IVoyageContacts> contacts)
+        internal VoyageGame(RoomCharts charts, byte[] digest, byte[] saved, Func<VillageLife, IVoyageContacts> contacts,
+                            bool shared = false)
         {
             game = saved == null
                 ? new Expedition(charts.First, charts.Second, contacts(life), life, chartDigest: digest)
                 : Expedition.Restore(saved, charts.First, charts.Second, contacts(life), life, chartDigest: digest);
+            writer = new BinaryWriter(buffer);
+            if (shared) samples = new ActorSamples();
         }
 
         public ulong Tick => game.Tick;
@@ -39,6 +44,7 @@ namespace Labyrinth.Session
             Capture();
             foreach (ref readonly var e in life.Village.Events)
             {
+                if (samples != null && e.Cue == LifeCue.Step && !AudibleFootfall(e.Position)) continue;
                 ContactKind? kind = e.Cue switch
                 {
                     LifeCue.Step => ContactKind.Foot,
@@ -54,13 +60,24 @@ namespace Labyrinth.Session
             }
         }
 
+        // Audio's unscreened foot gain falls below 0.005 at 48 metres
+        // (3.4 m reference distance). Preserve a step near any online sailor.
+        bool AudibleFootfall(Point at)
+        {
+            const float range = 48;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                var sailor = game[i];
+                if (sailor.Online && (sailor.Position - at).Squared <= range * range) return true;
+            }
+            return false;
+        }
+
         // Snapshot requests can be several ticks apart. Keep a short window
         // of confirmed sounds and impulses, including a release on disconnect.
         void Capture()
         {
-            int expired = 0;
-            while (expired < contacts.Count && Tick - contacts[expired].Tick >= ContactTicks) expired++;
-            if (expired > 0) contacts.RemoveRange(0, expired);
+            contacts.Expire(Tick);
             foreach (ref readonly var e in game.Events)
             {
                 ContactKind? kind = e.Kind switch
@@ -104,15 +121,27 @@ namespace Labyrinth.Session
 
         void Add(ulong tick, ContactKind kind, int source, Point at, float y, float strength)
         {
-            if (contacts.Count == ContactLimit) contacts.RemoveAt(0);
             // Merge both producers in the authority's fixed order. Reserve
             // enough sequence numbers for every simultaneous village and crew event.
             sequence = Math.Max(sequence + 1, tick << 10);
+            if ((sequence >> 10) != tick) throw new InvalidDataException("Contact sequence exhausted.");
             contacts.Add(new PlayContact(tick, sequence, kind, source, at, y, Rules.Clamp(strength, 0, 1)));
         }
 
-        public byte[] Snapshot() => SnapshotCodec.Write(game, life.Village, contacts);
+        public byte[] Snapshot()
+        {
+            // The room retains the previous frame for each delta baseline.
+            // Reuse the scratch buffer, then publish a separate immutable copy.
+            buffer.SetLength(0);
+            SnapshotCodec.Write(writer, game, life.Village, contacts, samples);
+            return buffer.ToArray();
+        }
+
         public byte[] Checkpoint() => game.Checkpoint();
-        public void Dispose() => game.Dispose();
+        public void Dispose()
+        {
+            try { game.Dispose(); }
+            finally { writer.Dispose(); }
+        }
     }
 }

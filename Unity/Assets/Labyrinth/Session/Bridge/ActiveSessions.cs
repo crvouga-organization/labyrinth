@@ -118,18 +118,19 @@ namespace Labyrinth.Session
             ready.Release();
         }
 
+        async Task<Command> Next(CancellationToken token)
+        {
+            await ready.WaitAsync(token).ConfigureAwait(false);
+            lock (commands) return commands.Dequeue();
+        }
+
         async Task ExchangeAsync(CancellationToken token)
         {
             try
             {
-                while (true)
-                {
-                    await ready.WaitAsync(token).ConfigureAwait(false);
-                    Command input;
-                    lock (commands) input = commands.Dequeue();
-                    await client.ExchangeAsync(input, token).ConfigureAwait(false);
-                    views.Publish(views.Take(client));
-                }
+                await client.StreamAsync(Next, _ => views.Publish(views.Take(client)), token)
+                    .ConfigureAwait(false);
+                failed = !token.IsCancellationRequested;
             }
             catch (Exception) { failed = !token.IsCancellationRequested; }
             finally { client.Dispose(); }
