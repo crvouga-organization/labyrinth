@@ -10,6 +10,12 @@ namespace Labyrinth.Contracts
         public const float Crown = Rest + 2 * Harbor.CargoHalfHeight + 0.10f;
 
         public static Point Hinge(Works works) => works.Chest + works.Sluice.Outward * Half.Z;
+        public static Point WorldHalf(Works works)
+        {
+            Point d = works.Sluice.Outward;
+            float x = System.MathF.Abs(d.X), z = System.MathF.Abs(d.Z);
+            return new Point(Half.X * z + Half.Z * x, Half.X * x + Half.Z * z);
+        }
         public static float LidAngle(int ticks) => Rules.Ease(ticks / (float)Harbor.Open) * 1.73f;
     }
 }

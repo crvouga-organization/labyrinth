@@ -50,7 +50,7 @@ namespace Labyrinth.Tests.Journey
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
                 Cover(tree.At, new Point(r, r), Stone);
             }
-            Cover(w.Chest, Mechanics.ChestHalf, Stone);
+            Cover(w.Chest, Chest.WorldHalf(w), Stone);
             floor = new float[count];
             Block deck = site.Port.Bridge;
             for (int i = 0; i < count; i++)

@@ -180,7 +180,7 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Lever);
             Check(game.Latched && game[DoorId.Sluice].Stop == Mechanics.SluiceTravel, "far pawl");
             stage = "Chest";
-            Point front = new Point(0, -1);
+            Point front = -Works.Sluice.Outward;
             Route(Works.Chest + front * 1.25f);
             Face(Works.Chest, -0.64f);
             Use(UseAction.Unseal);
@@ -190,7 +190,7 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Lift);
             Wait(Rules.Hz);
             Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
-                Mechanics.ChestRim, "cargo did not clear coffer");
+                Chest.Rim, "cargo did not clear coffer");
             Go(Works.Chest + front * 2.6f, face: -front);
             Reload();
         }

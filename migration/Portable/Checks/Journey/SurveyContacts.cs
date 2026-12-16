@@ -36,7 +36,7 @@ namespace Labyrinth.Checks.Journey
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
                 Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
             }
-            Add(new Block(works.Chest, Mechanics.ChestHalf, site.Sample(works.Chest).Y + Mechanics.ChestRim));
+            Add(new Block(works.Chest, Chest.WorldHalf(works), site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
                 guides[i] = start[(DoorId)i];
@@ -147,10 +147,11 @@ namespace Labyrinth.Checks.Journey
                 surface = Support.Plate;
                 return site.Sample(works.Plate).Y + Mechanics.PanLip;
             }
-            if (Inside(p - works.Chest, Mechanics.ChestHalf.X, Mechanics.ChestHalf.Z))
+            Point footprint = Chest.WorldHalf(works);
+            if (Inside(p - works.Chest, footprint.X, footprint.Z))
             {
                 surface = Support.Chest;
-                return site.Sample(works.Chest).Y + Mechanics.ChestRest;
+                return site.Sample(works.Chest).Y + Chest.Rest;
             }
             surface = Support.Ground;
             return site.Sample(p).Y;
@@ -197,10 +198,10 @@ namespace Labyrinth.Checks.Journey
                 if (id == BodyId.Tideglass)
                 {
                     Point delta = b.Position - works.Chest;
-                    Point half = Mechanics.ChestHalf;
-                    if (Inside(delta, half.X, half.Z) && y < site.Sample(works.Chest).Y + Mechanics.ChestRim)
+                    Point half = Chest.WorldHalf(works);
+                    if (Inside(delta, half.X, half.Z) && y < site.Sample(works.Chest).Y + Chest.Rim)
                     {
-                        const float allowance = Mechanics.ChestWall + Harbor.CargoRadius;
+                        const float allowance = Chest.Wall + Harbor.CargoRadius;
                         Point u = q - works.Chest;
                         q = works.Chest + new Point(Rules.Clamp(u.X, allowance - half.X, half.X - allowance),
                                                     Rules.Clamp(u.Z, allowance - half.Z, half.Z - allowance));
