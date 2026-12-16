@@ -40,6 +40,51 @@ unmatched records never authorize replacement. Externally rejected accounts
 produce no publication. An incompatible simulation may leave only the
 typed transfer as evidence. Neither directory activates a release.
 
+Before interpreting an older save, pin the complete source length and
+SHA-256 in the private inventory for this generation. Use
+`CheckpointConverter.Preserve(root, bytes, new OriginalReceipt(length, sha256))`
+on a **copy**. The complete opaque file goes to `original.save` in that
+private root, even when the expedition has no possible projection.
+`Recover(root, pin)` verifies those exact bytes independently of every
+chart, transfer or new game reader. Only a full authority file preserves
+its seat IDs, leave times and claim queue. Do not wrap a lone simulation
+in an invented authority. The 32 MiB local input ceiling also applies to
+this copy. Retain larger files untouched in their source backup and flag
+them for review. The hosted authority parser separately enforces 1 MiB.
+Keep the original source, its chart and the trusted inventory apart from
+this disposable stage. Never publish the private copy or its tickets.
+
+## Why the two v7 cases stay in recovery
+
+The original four-seat fixture records a generation 2 authority, tick 18,
+run 0, no seal, no victory, no honors and no outstanding claims. Its
+simulation carries no world signature. The last pre-voyage survey in Git
+is a good geometric match. The file cannot prove the writer used those
+exact banks. It has six perimeter drives and no ship, launch or cradle.
+Seed 7 in the current collection has a different district and landing.
+Safe continuation requires independent proof of the old survey, an
+equivalent representation of all the moving openings and measured support
+at the saved positions. Merely translating by 78 m east and 63 m south
+would move the crew and leave the old terrain and gates behind.
+
+The [synthetic v7 writer](../../../reference/capture/history.rs) starts from the
+merged simulator at tick 95 and explicitly sets `found`, `won` and the first
+seat's honor before serializing an old layout with draw 39. The original
+alias rule resolves to 7. This is an intentional compatibility test. It
+contains neither an authority nor evidence of an earned physical deposit.
+The transfer preserves all three old facts and an empty hold. The state
+of any external queue is unknown. A real pre-ship victory requires a distinct
+achievement type and an authenticated owner before activation. Even if
+ownership is established, it must not change the hold, credit a new
+voyage or enqueue a delivery.
+
+At `4dcf0758defbcfd04a8a9e0d5fb3ed42b56c4993`, `sim/src/lib.rs`
+lines 320–337 awarded the old escape to **online** players when an awake
+explorer crossed the boundary. Lines 359–368 copied the honor on restart.
+Those records cannot identify the number of wins or every original
+recipient from a later snapshot. Keep unresolved histories on the prior
+release with their original account ledger and a recovery record.
+
 ## Honors, seats and recovery
 
 A pre-ship seal, a victory, a persistent seat honor, a banked physical

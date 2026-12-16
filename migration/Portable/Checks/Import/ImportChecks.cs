@@ -71,6 +71,7 @@ namespace Labyrinth.Checks
                 {
                     byte[] converted = null;
                     WithPrivateRoot(stage => {
+                        var original = blocker == null ? null : PreserveV7(stage, name, bytes, expected);
                         try
                         {
                             CurrentReceipt receipt = target.Stage(bytes, expected, chart.Bind, stage,
@@ -87,6 +88,7 @@ namespace Labyrinth.Checks
                             var retained = CheckpointConverter.Reopen(stage, sourceReceipt);
                             Require(CheckpointConverter.Encode(retained).AsSpan().SequenceEqual(CheckpointConverter.Encode(saved)),
                                     "changed recovery record " + name);
+                            CheckV7Recovery(stage, original, sourceReceipt, retained, chart, target, bytes, name);
                             throw;
                         }
                     });
