@@ -1,5 +1,10 @@
+using System;
 using System.Collections;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
+using Labyrinth.Session;
 using Labyrinth.Simulation;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -8,6 +13,53 @@ namespace Labyrinth.PlayTests
 {
     public sealed class VoyageTests
     {
+        [UnityTest]
+        public IEnumerator InstalledTrialStartsOnDeck()
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var trial = ExerciseTrial(stop.Token);
+            try
+            {
+                // Admission and the contact solver resume on the Unity thread.
+                while (!trial.IsCompleted && !stop.IsCancellationRequested) yield return null;
+                Assert.That(trial.IsCompleted, Is.True, "The installed trial timed out.");
+                trial.GetAwaiter().GetResult();
+            }
+            finally { stop.Cancel(); }
+        }
+
+        // Keep ownership inside the task so a late admission is disposed even
+        // when the test coroutine has already stopped.
+        static async Task ExerciseTrial(CancellationToken token)
+        {
+            string scratch = Path.Combine(Path.GetTempPath(), "labyrinth-trial-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(scratch);
+            try
+            {
+                string profiles = Path.Combine(scratch, "profiles");
+                using (var trial = await PlaySession.TrialAsync(profiles, null, token))
+                {
+                    token.ThrowIfCancellationRequested();
+                    Assert.That(trial is IProfileSession, Is.False);
+                    var start = trial.Snapshot;
+                    Assert.That(start.Island is ISettlement, Is.True);
+                    Assert.That(start.Tick, Is.EqualTo(0UL));
+                    var sailor = start.Crew[start.Seat];
+                    Assert.That(sailor.Online, Is.True);
+                    Assert.That(new Harbor(start.Island.Port.Landing).OnShip(sailor.Position), Is.True);
+
+                    trial.Advance(new Command(1, default, 0.5f));
+                    var next = trial.Snapshot;
+                    Assert.That(next.Tick, Is.EqualTo(1UL));
+                    Assert.That(next.Crew[start.Seat].Ack, Is.EqualTo(1UL));
+                    Assert.That(next.Island, Is.SameAs(start.Island));
+                    Assert.That(Directory.GetFileSystemEntries(scratch), Is.Empty);
+                }
+                Assert.That(Directory.GetFileSystemEntries(scratch), Is.Empty);
+            }
+            finally { Directory.Delete(scratch, true); }
+        }
+
         [UnityTest]
         public IEnumerator BoardFromDeck()
         {
