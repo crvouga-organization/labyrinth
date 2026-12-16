@@ -46,7 +46,7 @@ jobs:
       - name: Check the source and exercise each compiler
         run: |
           ./lab verify --contracts
-          dotnet run --project tools/catalogue -c Release -- test
+          DOTNET_CLI_HOME="$PWD/.local/dotnet" dotnet run --project tools/catalogue -c Release -- test
           ./lab ingredients test
       - name: Stage verified assets in a new directory
         env:

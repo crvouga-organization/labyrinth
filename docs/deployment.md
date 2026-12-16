@@ -34,9 +34,11 @@ The [supervisor](../Bootstrap/README.md) independently refuses installation.
 
 ## What runs in Actions
 
-The [PR checks](../.github/workflows/pr.yml) run the domain, presentation,
-package, Worker and recovery checks on separate hosted machines. Run
-[Expedition](../.github/workflows/verify.yml) for longer surveys. The
+The required [PR job](../.github/workflows/pr.yml) runs the game, presentation,
+package, Worker and recovery checks in one checkout. Keep the branch up to
+date with main and wait for that job, both CodeQL language jobs and the
+combined CodeQL result to pass before merging. [Expedition](../.github/workflows/verify.yml)
+runs longer surveys nightly and on request. The
 [offline bake](../.github/workflows/content.yml) records exact source and
 content hashes. A [private validation request](../.github/validation/README.md)
 can use a reviewed PR commit without merging it. Build ID zero belongs to
