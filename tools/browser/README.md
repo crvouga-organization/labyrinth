@@ -60,10 +60,12 @@ next periodic checkpoint and kills the server process. It then evicts
 the room object in Miniflare. The visitor opens the invitation first,
 followed by the captain through the room list. A fresh server in an empty
 working directory must read the exact chart and committed checkpoint.
-Both profiles must regain their original seats and command progress.
-The captain must be within 5 cm of the saved position. The check covers
-reopening from the lobby. Actions after the last periodic save can be lost
-when a process dies.
+The checkpoint must advance to a newer generation with both original
+accounts still connected. The visitor's first restored tick must fall on
+the authority's periodic save interval. Both players must recover their
+original seats, voyage and command progress, each within 5 cm of their
+last observed position at the pier. Actions after the last periodic save
+can be lost when a process dies.
 
 [The observer](observe.mjs) removes the private envelope before sending
 public data to [the game's decoder](../checks/Bridge/BrowserChecks.cs).

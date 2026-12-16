@@ -29,6 +29,23 @@ export function savedCrew(save, guests, seed, departed = true) {
   return true;
 }
 
+// Compare only test-room accounts inside the host. No private seat bytes
+// cross the observer boundary. Replacing a buffer alone cannot prove a save.
+export function advancingCrew(before, after, chart, seed, seats) {
+  const history = before.subarray(18, 34);
+  const guests = seats.map(seat => {
+    const start = 75 + seat * 24;
+    const ticket = before.subarray(start, start + 16);
+    assert.ok(ticket.some(Boolean), "Missing seat before restart");
+    return { seat, ticket, history, seed, bytes: chart };
+  });
+  assert.ok(guests.every(({ ticket }, i) => guests.findIndex(g => g.ticket.equals(ticket)) === i),
+    "Duplicate restart ticket");
+  assert.ok(savedCrew(before, guests, seed, false), "A seat was already disconnected");
+  assert.ok(savedCrew(after, guests, seed, false), "A leave was saved before the crash");
+  return after.readBigUInt64LE() > before.readBigUInt64LE();
+}
+
 export async function privateStore(forward) {
   const calls = [];
   let failure, chart, checkpoint, loadedChart, restored, admission;

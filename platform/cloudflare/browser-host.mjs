@@ -12,7 +12,7 @@ import { pipeline } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { HOST } from "./domain.mjs";
 import { config, locally } from "./emulator.mjs";
-import { privateStore } from "./private-store.mjs";
+import { advancingCrew, privateStore } from "./private-store.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
 
@@ -249,7 +249,9 @@ export async function browserHost(t) {
       assert.ok(!previous && child?.pid && store.checkpoint);
       const saved = store.checkpoint;
       const deadline = performance.now() + 30_000;
-      while (store.checkpoint === saved) {
+      const advanced = () => store.checkpoint !== saved &&
+        advancingCrew(saved, store.checkpoint, store.chart, binding.seed, [0, 1]);
+      while (!advanced()) {
         assert.ok(performance.now() < deadline, "No periodic checkpoint while both browsers were on the pier");
         await delay(25);
       }
@@ -258,6 +260,7 @@ export async function browserHost(t) {
       child = undefined;
       assert.equal((await binding.call("/stop")).status, 200);
       await verifyStore(binding.call, store, binding.seed, staged.identity);
+      assert.ok(advanced(), "Landed crew checkpoint did not advance");
       previous = { chart: store.chart, checkpoint: store.checkpoint };
       await store.close();
       store = undefined;

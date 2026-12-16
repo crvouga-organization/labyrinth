@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { test } from "node:test";
 import { offline } from "./offline.mjs";
-import { privateStore, savedCrew } from "./private-store.mjs";
+import { advancingCrew, privateStore, savedCrew } from "./private-store.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest();
 const privateOrigin = "http://store.internal";
@@ -39,6 +39,39 @@ function checkpoint({ generation = 1n, chart, seed, history, accounts = [], clai
   sha(save.subarray(0, -32)).copy(save, bytes - 32);
   return save;
 }
+
+test("a browser restart requires a newer intact save with both original seats connected", () => {
+  const chart = Buffer.from("synthetic chart");
+  const room = { chart, seed: maxSeed, history: Buffer.alloc(16, 8) };
+  const accounts = [0, 1].map(seat => ({ seat, ticket: Buffer.alloc(16, seat + 9), left: 0n }));
+  const save = (generation, crew = accounts) => checkpoint({ ...room, generation, accounts: crew });
+  const advanced = (before, after) => advancingCrew(before, after, chart, maxSeed, [0, 1]);
+  const before = save(3n), after = save(4n);
+  assert.equal(advanced(before, after), true);
+  assert.equal(advanced(before, Buffer.from(before)), false);
+  assert.equal(advanced(before, save(2n)), false);
+
+  for (const seat of [0, 1]) {
+    const left = accounts.with(seat, { ...accounts[seat], left: 123n });
+    assert.throws(() => advanced(save(3n, left), after), /already disconnected/);
+    assert.throws(() => advanced(before, save(4n, left)), /leave was saved/);
+    const absent = [accounts[1 - seat]];
+    assert.throws(() => advanced(save(3n, absent), after), /Missing seat/);
+    assert.throws(() => advanced(before, save(4n, absent)), /ticket changed/);
+    const other = accounts.with(seat, { ...accounts[seat], ticket: Buffer.alloc(16, 42) });
+    assert.throws(() => advanced(before, save(4n, other)), /ticket changed/);
+  }
+  const duplicate = accounts.map(a => ({ ...a, ticket: accounts[0].ticket }));
+  assert.throws(() => advanced(save(3n, duplicate), save(4n, duplicate)), /Duplicate restart ticket/);
+  const swapped = accounts.map(({ seat }) => ({ ...accounts[1 - seat], seat }));
+  assert.throws(() => advanced(before, save(4n, swapped)), /ticket changed/);
+  for (const damaged of [before, after]) {
+    damaged[180] ^= 1;
+    assert.throws(() => advanced(before, after), assert.AssertionError);
+    damaged[180] ^= 1;
+  }
+  assert.equal(advanced(before, after), true);
+});
 
 test("the loopback callback forwards one writer and observes the final four-seat save", async t => {
   const host = offline(t);

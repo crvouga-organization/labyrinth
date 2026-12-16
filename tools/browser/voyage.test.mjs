@@ -221,6 +221,10 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     await visitorAgain.goto(invite.href);
     const d = await open(visitorAgain, host, peers);
     assert.equal(d.seat, b.seat);
+    assert.ok(d.first.periodic, "First restored tick must be a periodic save");
+    assert.equal(d.first.run, before[1].run);
+    assert.ok(Math.hypot(d.first.guestX - before[1].guestX, d.first.guestZ - before[1].guestZ) < 0.05,
+      "Lost the guest position on restart");
     assert.ok(d.first.landed && d.first.guest && !d.first.captain);
     assert.ok(d.first.ack >= before[1].ack && d.first.tick >= before[1].tick);
     const ownerAgain = await owner.newPage();
@@ -228,11 +232,12 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     await ownerAgain.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
     const e = await open(ownerAgain, host, peers);
     assert.equal(e.seat, c.seat);
+    assert.equal(e.first.run, before[0].run);
     assert.ok(e.first.landed && e.first.ack >= before[0].ack && e.first.tick >= before[0].tick);
     assert.ok(Math.hypot(e.first.x - before[0].x, e.first.z - before[0].z) < 0.05, "Lost the pier position on restart");
     await d.until("both seats restored at the pier", s => s.landed && s.captain && s.guest && s.tick >= e.first.tick);
     await host.checkPlaying();
-    console.log("After server loss both browsers recovered their seats, command progress and landing");
+    console.log("After server loss both browsers recovered their seats, command progress and positions from periodic tick %d", d.first.tick);
   } finally {
     await Promise.all(browsers.map(browser => browser.close()));
     await Promise.all(peers.map(p => p.stop()));

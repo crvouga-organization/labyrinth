@@ -38,9 +38,11 @@ namespace Labyrinth.Checks
                 var offset = harbor.Boat(view.Phase) - captain.Position;
                 Console.WriteLine(JsonSerializer.Serialize(new {
                     tick = frame.Tick, ack = frame.Ack, run = frame.Run,
+                    periodic = frame.Tick != 0 && frame.Tick % RoomLimits.SaveEveryTicks == 0,
                     digest = RoomBytes.Key(RoomBytes.Hash(frame.Bytes)),
                     captain = captain.Online, guest = guest.Online,
                     x = captain.Position.X, z = captain.Position.Z,
+                    guestX = guest.Position.X, guestZ = guest.Position.Z,
                     yaw = captain.Yaw, pitch = captain.Pitch, call = captain.Voice,
                     ahead = offset.Z, bearing = MathF.Atan2(offset.X, offset.Z),
                     aboard = harbor.OnBoat(captain.Position, view.Phase),
