@@ -23,15 +23,19 @@ def portable(*args):
 
 def main(argv):
     command, *args = argv or ['help']
-    if command == 'verify' and args == ['--contracts']:
+    if command == 'verify' and args in (['--contracts'], ['--baseline']):
         run(sys.executable, 'migration/project.py')
         portable('contracts')
+        if args == ['--baseline']:
+            run(sys.executable, 'migration/baseline.py')
+            portable('legacy')
+            portable('landing')
     elif command == 'doctor':
         run(sys.executable, 'migration/headless/doctor.py', *args)
     elif command in ('build', 'test'):
         run(sys.executable, 'migration/headless/run.py', command, *args)
     else:
-        print('Usage: ./lab verify --contracts | doctor | build server|mac|linux | test edit|play')
+        print('Usage: ./lab verify --contracts|--baseline | doctor | build server|mac|linux | test edit|play')
         return 0 if command in ('help', '-h', '--help') else 2
     return 0
 

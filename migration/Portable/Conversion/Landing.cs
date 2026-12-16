@@ -14,6 +14,22 @@ namespace Labyrinth.Checks
 
     public static class Landing
     {
+        // The release sets a 4 m/s horizontal target each tick. A zero-friction
+        // capsule on the standard 0.5-friction deck averages to 0.25. Resolve
+        // tangential drag at the four solver substeps in the platform frame.
+        static Point DeckStep(Point position, Point walk, Point drift)
+        {
+            const float dt = Rules.Seconds / 4;
+            Point direction = walk.Unit;
+            float speed = 4f * walk.Length;
+            for (int i = 0; i < 4; ++i)
+            {
+                speed = MathF.Max(0, speed - 0.25f * 9.81f * dt);
+                position += direction * (speed * dt) + drift * 0.25f;
+            }
+            return position;
+        }
+
         // Flat supports only, in metres. No dynamics or corrections from the reference poses.
         public static void Write(string path)
         {
@@ -60,7 +76,7 @@ namespace Labyrinth.Checks
                 bool cast = input[0].Action == Verb.Use && crew.CanCastOff(0);
                 var drift = crew.Sail(cast, island.Climate.DaylightHours);
                 if (!aboard) drift = default;
-                Point at = me.Position + drift + input[0].Walk * (4f * Rules.Seconds);
+                Point at = DeckStep(me.Position, input[0].Walk, drift);
                 if (cast) departure = crew.Tick;
                 if (crew.Phase == Harbor.Journey && arrival == 0) arrival = crew.Tick;
                 pier |= harbor.OnPier(at);
