@@ -109,7 +109,7 @@ namespace Labyrinth.Art
                 Add(At(p,s.Y),up,Soil(s,p,up,traffic[id],grain),Matte);
             }
             FitGround(x,z,depth);
-            if (HasMesh) yield return Take();
+            if (HasMesh) yield return TakeGround();
 
             // One connected water sheet for the sea and the mouth. Never stretch
             // a missing river sample up a dry bank. End the last patch under soil.
