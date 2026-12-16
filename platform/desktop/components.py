@@ -134,7 +134,21 @@ def collect(published, parts, icon):
     artifacts.copy(published, parts, inventory)
     bundle.check_icon(icon, False)
     artifacts.copy(icon.parent, parts, {icon.name: artifacts.regular(icon, 16 << 20)})
-    return {name: file_digest(parts / name) for name in files(parts)}
+
+
+def component_record(parts, revision, minimum_os, player_receipt):
+    """Derive public metadata from final files, independently of the build environment."""
+    expected = REQUIRED | TRUST.keys() | {"Labyrinth.png"}
+    names = files(parts).keys()
+    require(expected <= names <= expected | (OPTIONAL - {"createdump"}), "Unexpected component receipt files")
+    inventory = {name: file_digest(parts / name) for name in names}
+    require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid component revision")
+    return dict(format=1, revision=revision, runtime="linux-x64", platform="linux-x64",
+                minimumOs=minimum_os, selfContained=True, cosignVersion="v3.1.6",
+                LabyrinthCosignSha256=inventory["cosign"],
+                LabyrinthSigstoreRootSha256=inventory["trusted_root.json"],
+                noticesSha256=inventory["notices.txt"], playerReceiptSha256=file_digest(player_receipt),
+                iconSourceSha256=file_digest(bundle.HERE / "Icon.svg"), files=inventory)
 
 
 def produce(args):
@@ -150,21 +164,18 @@ def produce(args):
         parts.mkdir(parents=True, mode=0o700)
         pins = trust(args.trust, parts)
         published = publish(checkout, work, pins)
-        inventory = collect(published, parts, work / "icons/Labyrinth.png")
-        companion = dict(format=1, revision=checkout.revision, runtime="linux-x64", platform="linux-x64",
-                         minimumOs=args.minimum_os, selfContained=True, cosignVersion="v3.1.6",
-                         LabyrinthCosignSha256=inventory["cosign"],
-                         LabyrinthSigstoreRootSha256=inventory["trusted_root.json"],
-                         noticesSha256=inventory["notices.txt"], playerReceiptSha256=receipt_hash,
-                         iconSourceSha256=icon_hash, files=inventory)
+        collect(published, parts, work / "icons/Labyrinth.png")
+        companion = component_record(parts, checkout.revision, args.minimum_os, args.receipt)
+        require(companion["iconSourceSha256"] == icon_hash and companion["playerReceiptSha256"] == receipt_hash and
+                all(companion["files"][name] == digest for name, digest in pins.items()), "Component inputs changed")
+        record = json.dumps(companion, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n"
         paths.parts = parts
         release.Release(checkout, job, receipt_hash, companion).stage(paths, work)
-        record = json.dumps(companion, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n"
         (output / "desktop.json").write_bytes(record)
         require(bundle.Checkout.inspect(bundle.ROOT) == checkout
                 and bundle.record(args.receipt, expected=receipt_hash) == job
                 and channel.destination(paths) == parent and
-                {name: file_digest(parts / name) for name in files(parts)} == inventory and
+                component_record(parts, checkout.revision, args.minimum_os, args.receipt) == companion and
                 read(output / "desktop.json", 1 << 20) == record, "Component inputs or outputs changed")
         output.rename(args.output)
     return {"desktopReceiptSha256": sha256(record).hexdigest(), "playerReceiptSha256": receipt_hash,

@@ -102,6 +102,10 @@ class Components(ProductFixture):
         os.environ["LABYRINTH_DESKTOP_RECEIPT_SHA256"] = summary["desktopReceiptSha256"]
         expected = (self.publish - {"createdump"}) | components.TRUST.keys() | {"Labyrinth.png"}
         job = bundle.record(receipt)
+        self.assertEqual(set(job), {"format", "revision", "runtime", "platform", "minimumOs", "selfContained",
+                                    "cosignVersion", "LabyrinthCosignSha256", "LabyrinthSigstoreRootSha256",
+                                    "noticesSha256", "playerReceiptSha256", "iconSourceSha256", "files"})
+        self.assertNotIn(os.environ["PRIVATE_VALUE"].encode(), receipt.read_bytes())
         self.assertEqual(job["files"], {n: bundle.file_digest(parts / n) for n in expected})
         self.assertEqual(job["noticesSha256"], os.environ["LABYRINTH_NOTICES_SHA256"])
         self.assertEqual(job["cosignVersion"], "v3.1.6")
@@ -116,6 +120,9 @@ class Components(ProductFixture):
             self.assertEqual(archive.read("notices.txt"), (self.trust / "notices.txt").read_bytes())
         self.refused()
         self.assertEqual(self.tool.call_count, 2)
+        write(parts / "debug.log", b"unlisted build output")
+        with self.assertRaisesRegex(ValueError, "Unexpected component receipt files"):
+            components.component_record(parts, self.checkout.revision, "5.15", self.args.receipt)
 
     def test_each_protected_pin_and_release_approval_precede_tool_execution(self):
         for key in (*components.TRUST.values(), "LABYRINTH_PLAYER_RECEIPT_SHA256", "GITHUB_WORKFLOW_REF",
