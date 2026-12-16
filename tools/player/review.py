@@ -7,13 +7,13 @@ import tempfile
 import time
 import uuid
 
-import actions
-from build import Build, Checkout, PRODUCTS, local, require
-import evidence
-from launch import Child, player_args, player_ready, room_address, server_args
-import media
-from package import file_digest, package_digest
-from play import publish
+from . import actions
+from .build import Build, Checkout, PRODUCTS, local, require
+from . import evidence
+from .launch import Child, player_args, player_ready, room_address, server_args
+from . import media
+from .package import file_digest, package_digest
+from .play import publish
 
 
 @dataclass

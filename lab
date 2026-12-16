@@ -62,11 +62,11 @@ def verify(args):
         run('dotnet', RUNNER, 'landing')
         return
     run(sys.executable, 'migration/headless/doctor.py', '--policy')
-    for suite in ('migration/headless', 'tools/player'):
-        run(sys.executable, '-m', 'unittest', 'discover', '-s', suite)
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'migration/headless')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
     run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
-    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',
+    for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',
                   'restore', 'import'):
         extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
         run('dotnet', RUNNER, suite, *extra)
@@ -85,7 +85,7 @@ def main(argv):
         build_checks()
         run('dotnet', RUNNER, 'world', *args)
     elif command in ('play', 'review'):
-        run(sys.executable, 'tools/player/command.py', command, *args)
+        run(sys.executable, '-m', 'tools.player.command', command, *args)
     elif command == 'ingredients':
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
     elif command == 'ota-test' and not args:

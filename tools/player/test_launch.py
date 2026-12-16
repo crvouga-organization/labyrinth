@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from build import Build, desktop, read_json
-from command import parse
-from launch import (Child, check_display, exclusive, player_args, player_ready,
+from .build import Build, desktop, read_json
+from .command import parse
+from .launch import (Child, check_display, exclusive, player_args, player_ready,
                     room_address, server_args)
-from play import Expedition
+from .play import Expedition
 
 
 class LaunchTests(unittest.TestCase):

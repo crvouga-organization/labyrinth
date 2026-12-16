@@ -9,9 +9,9 @@ import math
 from pathlib import Path
 import struct
 
-from actions import COMMAND, VERBS, header, rows, valid_command
-from build import local, read_json, require
-from package import file_digest
+from .actions import COMMAND, VERBS, header, rows, valid_command
+from .build import local, read_json, require
+from .package import file_digest
 
 
 # Keep these layouts together with VoyageTrace. Unit suffixes are part of the

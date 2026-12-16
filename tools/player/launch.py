@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import time
 
-from build import local, read_json, require
+from .build import local, read_json, require
 
 
 STARTUP_LIMIT = 180

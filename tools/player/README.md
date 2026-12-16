@@ -149,7 +149,7 @@ release performance or artistic approval.
 ## Focused checks
 
 ```sh
-python3 -m unittest discover -s tools/player
+python3 -m unittest discover -s tools/player -t tools
 dotnet run --project tools/player/checks -c Release
 dotnet run --project tools/player/checks -c Release -- /path/to/commands.csv 7 2
 ```

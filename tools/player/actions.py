@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import struct
 
-from build import require
+from .build import require
 
 
 VERBS = ("None", "Use", "Drop", "Call", "ResetWeight", "Sleep", "New")

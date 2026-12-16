@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 
-from package import package_digest
+from .package import package_digest
 
 
 class PackageDigestTests(unittest.TestCase):

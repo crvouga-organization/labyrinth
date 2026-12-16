@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build import Checkout, content_digest, content_files, git
-from package import file_digest, package_digest
+from .build import Checkout, content_digest, content_files, git
+from .package import file_digest, package_digest
 
 
 class BuildInputTests(unittest.TestCase):
@@ -60,7 +60,7 @@ class BuildInputTests(unittest.TestCase):
     def test_validate_indexes_and_payloads_in_one_hash_pass(self):
         recipe, islands, ingredients, payload = self.make_streaming_assets()
         original = package_digest(self.root)
-        with patch("package.file_digest", wraps=file_digest) as digest:
+        with patch(f"{file_digest.__module__}.file_digest", wraps=file_digest) as digest:
             expected = content_files(self.root, recipe)
             self.assertEqual(original, package_digest(self.root, expected_files=expected))
             self.assertEqual(digest.call_count, 13)

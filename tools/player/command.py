@@ -9,10 +9,10 @@ import signal
 import subprocess
 import sys
 
-from build import desktop
-from launch import check_display, exclusive, valid_profile, valid_seed
-from play import play
-from review import review
+from .build import desktop
+from .launch import check_display, exclusive, valid_profile, valid_seed
+from .play import play
+from .review import review
 
 
 ROOT = Path(__file__).resolve().parents[2]

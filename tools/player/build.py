@@ -11,7 +11,7 @@ import re
 import shutil
 import subprocess
 
-from package import file_digest, package_digest
+from .package import file_digest, package_digest
 
 
 def require(condition, message):

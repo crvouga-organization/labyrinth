@@ -13,9 +13,9 @@ import tempfile
 import time
 import uuid
 
-from build import Build, Checkout, local, read_json, receipt_path, require
-from launch import Child, player_args, player_ready, valid_profile, valid_seed
-from package import file_digest, package_digest
+from .build import Build, Checkout, local, read_json, receipt_path, require
+from .launch import Child, player_args, player_ready, valid_profile, valid_seed
+from .package import file_digest, package_digest
 
 
 def publish(path, data):

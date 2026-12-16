@@ -4,11 +4,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from actions import COMMAND, header, read_actions, request, rows
-from command import parse
-from evidence import (FRAME, INPUT, distribution, pace, records, trace_frames,
+from .actions import COMMAND, header, read_actions, request, rows
+from .command import parse
+from .evidence import (FRAME, INPUT, distribution, pace, records, trace_frames,
                       trace_inputs, validate_observation, write_recording)
-from media import check_stereo
+from .media import check_stereo
 
 
 class EvidenceTests(unittest.TestCase):

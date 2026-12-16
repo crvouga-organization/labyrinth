@@ -6,8 +6,8 @@ import os
 import shutil
 import subprocess
 
-from build import local, require
-from package import file_digest
+from .build import local, require
+from .package import file_digest
 
 
 def tools():

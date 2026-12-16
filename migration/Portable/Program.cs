@@ -111,6 +111,7 @@ namespace Labyrinth.Checks
             ["controls"] = ControlChecks,
             ["room"] = RoomChecks,
             ["bridge"] = BridgeChecks,
+            ["foundations"] = FoundationChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
             ["watch-journey"] = args =>
