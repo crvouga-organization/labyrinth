@@ -98,6 +98,8 @@ namespace Labyrinth.Checks
             Require(trial.Closed == 1 && !File.Exists(save) && Activation.Fresh(data, SlotId),
                 "fresh trial created a history or left a seat open");
             File.Delete(marker);
+            File.WriteAllText(save, "");
+            Reject(() => Activation.Fresh(data, SlotId), "empty checkpoint");
             File.WriteAllText(save, "published");
             Require(!Activation.Fresh(data, SlotId), "a published slot was treated as fresh");
             var bound = new LaunchFlow(data, _ => new[] { new PlayProfile(SlotId, "Existing", null) },
@@ -214,7 +216,8 @@ namespace Labyrinth.Checks
                 valid.Replace(LaunchNonce, new string('d', 64)), valid.Replace("true", "\"true\""),
                 valid.Replace("true", "true,\"accepted\":true"), valid.Replace("true", "true,\"extra\":0"),
                 valid.Replace("\"id\":102,", ""), valid + "{}", StatusReply("unknown"), StatusReply("current", "21"),
-                StatusReply("offline", "-1"), StatusReply("failed", "01"), StatusReply("checking", "0", "18446744073709551616") })
+                StatusReply("offline", "-1"), StatusReply("failed", "01"), StatusReply("checking", "0", "9223372036854775808"),
+                StatusReply("checking", "0", "18446744073709551616") })
             {
                 var harness = new Supervisor();
                 harness.Control.Poll(0);

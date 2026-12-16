@@ -58,10 +58,12 @@ namespace Labyrinth.Checks
             Directory.CreateSymbolicLink(folderLink, folder);
             string control = Path.Combine(folder, "tab\t.labyrinth");
             File.WriteAllText(control, ticket);
+            string backslash = Path.Combine(folder, "seat\\copy.labyrinth");
+            File.WriteAllText(backslash, ticket);
             foreach (string invalid in new[] { "room", scheme, scheme + room + "x", scheme + "Upper", scheme + "a\n",
                 scheme + "a ", scheme + "a?ticket=123", scheme + "a/b", Invitations.Lobby + "#cove",
                 new Uri(path).AbsoluteUri, "//server/share/doc.labyrinth", "relative.labyrinth", path + ".txt",
-                fileLink, Path.Combine(folderLink, Path.GetFileName(path)), control,
+                fileLink, Path.Combine(folderLink, Path.GetFileName(path)), control, backslash,
                 Path.Combine(folder, ".", Path.GetFileName(path)), Path.Combine(folder, "..", "new seat", Path.GetFileName(path)) })
                 Reject(() => Invitations.Forwarded(invalid), "ambiguous forwarded document");
 
