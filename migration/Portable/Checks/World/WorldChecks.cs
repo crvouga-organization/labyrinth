@@ -61,6 +61,7 @@ namespace Labyrinth.Checks
             Require(stage == "chart", "Use --stage water, reserve, coast or chart");
             DrivenWheel();
             Crossings();
+            RetainingCourses();
             var masks = new List<(ulong Seed, bool[] Mask)>();
             var layouts = new HashSet<(Point Landing, Point Exit, Point Lock)>();
             var failures = new List<ulong>();

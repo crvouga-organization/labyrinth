@@ -9,6 +9,23 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        static void RetainingCourses()
+        {
+            // Raise one bank by three metres, keeping both returns and
+            // the same two bays of shelter. The exposed edge stays broken.
+            float level = Masonry.RetainedHeight(24, 2, 14, 14);
+            float bank = Masonry.RetainedHeight(24, 2, 14, 17);
+            Require(level == 12 && bank - level == 3 &&
+                    Masonry.RetainedHeight(24, 2, 17, 14) == bank &&
+                    Masonry.RetainedHeight(0, 2, 14, 14) == 0 &&
+                    Masonry.RetainedHeight(0, 2, 14, 17) == 0,
+                    "Bank step lost or carried into an exposed wall");
+            Require(Masonry.RetainedHeight(12, 2, 14, 17) < bank &&
+                    Masonry.RetainedHeight(24, 1, 14, 17) < bank &&
+                    Masonry.RetainedHeight(36, 2, 14, 17) == Masonry.RetainedHeight(60, 2, 14, 17),
+                    "Unbounded or unsupported stone");
+        }
+
         // Five square bands have a known seven-bay approach to the outer
         // crossing. Remove a belt except for two three-bay gaps. The outer
         // edge is identical in both measurements.
