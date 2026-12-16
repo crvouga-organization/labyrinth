@@ -179,6 +179,10 @@ namespace Labyrinth.Editor
             var assemblies = CheckAssemblies(server);
             var subtarget = server ? StandaloneBuildSubtarget.Server : StandaloneBuildSubtarget.Player;
             var compression = Release ? BuildOptions.CompressWithLz4HC : BuildOptions.CompressWithLz4;
+            var defines = Release ? Array.Empty<string>() : new[] { "LABYRINTH_VALIDATION" };
+            // Each authority creates and synchronously steps its own ECS world.
+            // The default PlayerLoop world would tick separately while empty.
+            if (server) defines = defines.Append("UNITY_DISABLE_AUTOMATIC_SYSTEM_BOOTSTRAP_RUNTIME_WORLD").ToArray();
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { Scene },
@@ -186,7 +190,7 @@ namespace Labyrinth.Editor
                 subtarget = (int)subtarget,
                 locationPathName = output,
                 options = BuildOptions.StrictMode | BuildOptions.DetailedBuildReport | compression,
-                extraScriptingDefines = Release ? Array.Empty<string>() : new[] { "LABYRINTH_VALIDATION" }
+                extraScriptingDefines = defines
             });
             var summary = report.summary;
             Require(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 &&
