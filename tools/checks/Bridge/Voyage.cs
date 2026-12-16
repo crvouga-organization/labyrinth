@@ -164,6 +164,7 @@ namespace Labyrinth.Checks
                     !ReferenceEquals(view.Island, pair.Island(game.Run)) || view.EarlierVoyages.Count != game.Run ||
                     view.Run == 1 && view.EarlierVoyages[0] != seed || view.Grip != game.Grip ||
                     view.Holder != state.Carrier || view.Cargo.Visible != (game.Lid > 0) ||
+                    view.ReachingSeat != state.ReachingSeat || view.ReachTicks != state.ReachTicks ||
                     view.Cargo.Visible && (!view.Cargo.At.Equals(state.Cargo.Position) || view.Cargo.Bottom != state.Cargo.Y) ||
                     view.Gate != state.Lock.Lift || view.Sluice != state.Sluice.Lift ||
                     view.Shortcut != state.Shortcut.Lift || view.Entrance != state.Entrance.Lift ||

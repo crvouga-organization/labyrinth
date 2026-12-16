@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3557564c; // LVW5
+        const uint Format = 0x3657564c; // LVW6
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
@@ -20,6 +20,7 @@ namespace Labyrinth.Session
             w.Write(state.Run); w.Write(state.Tick); w.Write(state.Seed);
             w.Write((ushort)state.Phase); w.Write((ushort)state.Clock); w.Write((byte)state.Lid);
             w.Write(state.Wipe); w.Write((byte)state.Grip); w.Write(state.Carrier);
+            w.Write((sbyte)state.ReachingSeat); w.Write((byte)state.ReachTicks);
             PointTo(w, village.Weather.WindVelocity); w.Write(state.Weather.Rain);
             w.Write(state.Entrance.Lift); w.Write(state.Lock.Lift);
             w.Write(state.Shortcut.Lift); w.Write(state.Sluice.Lift);
@@ -60,6 +61,7 @@ namespace Labyrinth.Session
                 Island = island, Run = frame.Run, Tick = frame.Tick, Seat = -1,
                 Phase = r.ReadUInt16(), Clock = r.ReadUInt16(), LidTicks = r.ReadByte(),
                 Wipe = Flag(r), Grip = (Grip)r.ReadByte(), Holder = r.ReadInt32(),
+                ReachingSeat = r.ReadSByte(), ReachTicks = r.ReadByte(),
                 Wind = ReadPoint(r), Rain = Scalar(r, 0, 1),
                 Entrance = Scalar(r, 0, Mechanics.EntranceTravel), Gate = Scalar(r, 0, Mechanics.LockTravel),
                 Shortcut = Scalar(r, 0, Mechanics.LockTravel), Sluice = Scalar(r, 0, Mechanics.SluiceTravel),
@@ -99,6 +101,12 @@ namespace Labyrinth.Session
                 crew[i] = p;
             }
             view.Crew = Array.AsReadOnly(crew);
+            Check(view.ReachingSeat == -1
+                ? view.ReachTicks == 0
+                : (uint)view.ReachingSeat < Rules.Crew && crew[view.ReachingSeat].Active &&
+                  view.ReachTicks > 0 && view.ReachTicks < Harbor.ReachDuration &&
+                  view.LidTicks == Harbor.Open && !view.Wipe && !view.Won &&
+                  view.Grip != Grip.Stowing && !(view.Grip == Grip.Player && view.Holder == view.ReachingSeat));
             view.Actors = ReadActors(r, view, motion);
             for (int i = 0; i < crew.Length; i++) offers[i] = ReadOffers(r, i, crew[i].Online);
             Check(view.Grip switch
