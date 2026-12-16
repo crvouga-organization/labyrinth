@@ -16,12 +16,12 @@ namespace Labyrinth.Checks
             party[3] = new Sailor { Online = true };
             var view = new PlaySnapshot { Seat = 0, Crew = party };
             int eye = ViewFrame.Watching(view);
-            Require(eye == 3 && ForearmPanels.Visible(eye == 3, party[3].Life) &&
-                    !ForearmPanels.Visible(false, Condition.Awake) &&
-                    !ForearmPanels.Visible(true, Condition.Down) &&
-                    !ForearmPanels.Visible(true, Condition.Asleep), "wrong first-person skin on crew change");
+            Require(eye == 3 && ArmPanels.Visible(eye == 3, party[3].Life) &&
+                    !ArmPanels.Visible(false, Condition.Awake) &&
+                    !ArmPanels.Visible(true, Condition.Down) &&
+                    !ArmPanels.Visible(true, Condition.Asleep), "wrong first-person skin on crew change");
             party[3].Online = false;
-            Require(!ForearmPanels.Visible(true, party[ViewFrame.Watching(view)].Life),
+            Require(!ArmPanels.Visible(true, party[ViewFrame.Watching(view)].Life),
                     "showed a grip with no surviving crew");
 
             int triangles = 0;
@@ -32,21 +32,22 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.For((ulong)seat);
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
-                var subset = new ForearmPanels(cut);
+                var subset = new ArmPanels(cut);
                 int index = 0, parts = 0;
                 foreach (int original in cut.Indices)
                 {
                     var joint = cut[original].Joint;
                     int part = joint switch
                     {
-                        Bone.HandL => 1, Bone.SleeveL => 2, Bone.HandR => 4, Bone.SleeveR => 8, _ => 0
+                        Bone.HandL => 1, Bone.SleeveL => 2, Bone.ArmL => 4,
+                        Bone.HandR => 8, Bone.SleeveR => 16, Bone.ArmR => 32, _ => 0
                     };
                     if (part == 0) continue;
                     parts |= part;
                     Require(index < subset.Indices.Length && subset.Source[subset.Indices[index++]] == original,
                             "first-person panel changed binding, dye or winding");
                 }
-                Require(index == subset.Indices.Length && index % 3 == 0 && parts == 15,
+                Require(index == subset.Indices.Length && index % 3 == 0 && parts == 63,
                         "missing wrist, palm or sleeve");
                 triangles = Math.Max(triangles, index / 3);
                 foreach (bool deck in new[] { false, true })

@@ -36,19 +36,21 @@ namespace Labyrinth.Motion
     }
 
     // Build once when a crew skin is bound. Keep the original vertex, material,
-    // winding and joint for each triangle entirely below the elbow.
-    internal sealed class ForearmPanels
+    // winding and joint. The upper sleeves join the elbows to the shoulders
+    // when the player looks down. Neck, head and torso stay out of the view.
+    internal sealed class ArmPanels
     {
         public readonly int[] Source, Indices;
 
-        public ForearmPanels(Outfit cut)
+        public ArmPanels(Outfit cut)
         {
             var map = new int[cut.Count];
             int count = 0;
             for (int i = 0; i < map.Length; ++i)
             {
                 var bone = cut[i].Joint;
-                if (bone == Bone.SleeveL || bone == Bone.SleeveR || bone == Bone.HandL || bone == Bone.HandR)
+                if (bone == Bone.ArmL || bone == Bone.SleeveL || bone == Bone.HandL ||
+                    bone == Bone.ArmR || bone == Bone.SleeveR || bone == Bone.HandR)
                     map[i] = ++count;
             }
             Source = new int[count];

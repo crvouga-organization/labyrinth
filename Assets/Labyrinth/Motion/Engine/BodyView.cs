@@ -13,7 +13,7 @@ namespace Labyrinth.Motion
     {
         readonly Transform[] joints = new Transform[(int)Bone.Count];
         readonly GameObject root;
-        readonly SkinnedMeshRenderer skin, forearms;
+        readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
         bool disposed, firstPerson;
@@ -40,12 +40,12 @@ namespace Labyrinth.Motion
                 skin = Bind(root, mesh, cut, material, bind);
                 if (cut.IsCrew)
                 {
-                    var child = new GameObject("Forearms");
+                    var child = new GameObject("Crew arms");
                     child.transform.SetParent(root.transform, false);
-                    sleeves = new Mesh { name = "Cuffs and hands" };
-                    forearms = Bind(child, sleeves, cut, material, bind, new ForearmPanels(cut));
-                    forearms.shadowCastingMode = ShadowCastingMode.Off;
-                    forearms.enabled = false;
+                    sleeves = new Mesh { name = "Sleeves and hands" };
+                    arms = Bind(child, sleeves, cut, material, bind, new ArmPanels(cut));
+                    arms.shadowCastingMode = ShadowCastingMode.Off;
+                    arms.enabled = false;
                 }
             }
             catch
@@ -56,7 +56,7 @@ namespace Labyrinth.Motion
         }
 
         SkinnedMeshRenderer Bind(GameObject owner, Mesh target, Outfit cut, Material material,
-                                 Matrix4x4[] bind, ForearmPanels panels = null)
+                                 Matrix4x4[] bind, ArmPanels panels = null)
         {
             int count = panels?.Source.Length ?? cut.Count;
             var points = new Vector3[count];
@@ -95,7 +95,7 @@ namespace Labyrinth.Motion
             if (firstPerson == value) return;
             firstPerson = value;
             skin.shadowCastingMode = value ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-            if (forearms) forearms.enabled = ForearmPanels.Visible(firstPerson, life);
+            if (arms) arms.enabled = ArmPanels.Visible(firstPerson, life);
         }
 
         static Vector3 V(N3 n) => new Vector3(n.X, n.Y, n.Z);
@@ -118,7 +118,7 @@ namespace Labyrinth.Motion
             if (life != pose.Life)
             {
                 life = pose.Life;
-                if (forearms) forearms.enabled = ForearmPanels.Visible(firstPerson, life);
+                if (arms) arms.enabled = ArmPanels.Visible(firstPerson, life);
             }
             root.transform.position = V(pose.Pelvis);
             Vector3 chestUp = V(pose.Chest - pose.Pelvis);
