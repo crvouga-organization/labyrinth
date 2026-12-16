@@ -47,7 +47,7 @@ jobs:
             tools/fixtures
             tools/player
             wire/src
-            client/web
+            platform/lobby
             platform/cloudflare
       - name: Fetch the frozen snapshot if main has moved
         if: github.event.pull_request.base.sha != '4df38544ff5f5e661dcd310b4c503804f9bf8c7c'

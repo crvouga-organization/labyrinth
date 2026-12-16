@@ -7,7 +7,7 @@ import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { hello, input } from "../../platform/cloudflare/probe.mjs";
-import "../../client/web/lobby.test.mjs";
+import "../../platform/lobby/lobby.test.mjs";
 
 const here = new URL(".", import.meta.url);
 const cloud = new URL("../../platform/cloudflare/", here);

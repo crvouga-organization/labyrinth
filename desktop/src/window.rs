@@ -60,7 +60,7 @@ pub fn show(
     previous: bool,
 ) -> Result<()> {
     let image =
-        image::load_from_memory(include_bytes!("../../client/web/village.webp"))?.into_rgba8();
+        image::load_from_memory(include_bytes!("../../platform/lobby/village.webp"))?.into_rgba8();
     let pixels = egui::ColorImage::from_rgba_unmultiplied(
         [image.width() as usize, image.height() as usize],
         &image,

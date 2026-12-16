@@ -5,7 +5,7 @@ import shutil
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = ROOT / "client/web"
+WEB = ROOT / "platform/lobby"
 PUBLIC = ROOT / "platform/cloudflare/public"
 FILES = ("index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js")
 
