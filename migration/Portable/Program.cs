@@ -112,6 +112,11 @@ namespace Labyrinth.Checks
             ["room"] = RoomChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
+            ["watch-journey"] = args =>
+            {
+                Require(args.Length == 4, "Expected watch-journey OUTPUT CHART TRACE");
+                VoyageStudy.Write(args[1], args[2], args[3]);
+            },
             ["restore"] = RestoreChecks,
             ["crossing"] = args => CrossingStudy.Write(args.Length > 1 ? args[1] : ".local/review/crossing"),
             ["dock"] = args => CrossingStudy.Watch(args.Length > 1 ? args[1] : ".local/review/dock",

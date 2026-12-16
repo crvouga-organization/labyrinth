@@ -268,6 +268,7 @@ class Capture:
         self.water = ctx.program(vertex_shader=VERSION + WATER_VERTEX, fragment_shader=VERSION + WATER_FRAGMENT)
         self.chunks = load_mesh(ctx, mesh, self.depth, self.surface, self.water)
         self.wheel = wheel_drive(mesh)
+        self.fittings = None
         self.residents = (Residents(ctx, mesh, self.depth, self.surface)
                           if mesh.with_suffix(".cast").is_file() else None)
         self.animals = None
@@ -323,6 +324,8 @@ class Capture:
             if (chunk.group == 2) != water:
                 continue
             model = models[chunk.group]
+            if model is None:
+                continue
             basis = model[:3, :3]
             center = basis @ chunk.center + model[:3, 3]
             extent = np.abs(basis) @ chunk.extent
@@ -342,6 +345,8 @@ class Capture:
         boat = (pose["boat_x"], 0.0, pose["boat_z"])
         seconds = pose["tick"] / RATE
         models = placements(boat, self.wheel, seconds)
+        if self.fittings is not None:
+            models += self.fittings.placements(pose["tick"])
         if self.residents is not None:
             self.residents.select(pose["tick"])
         if self.animals is not None:
@@ -350,7 +355,7 @@ class Capture:
         self.ctx.enable_only(gl.DEPTH_TEST)  # two-sided, including mirrored geometry
         for i, (target, matrix) in enumerate(zip(self.shadow, matrices)):
             key = (matrix.tobytes(), boat, models[3].tobytes(), self.residents and self.residents.tick,
-                   self.animals and pose["tick"])
+                   self.animals and pose["tick"], self.fittings and pose["tick"])
             if self.shadow_key[i] != key:
                 target.use()
                 target.clear(depth=1.0)
