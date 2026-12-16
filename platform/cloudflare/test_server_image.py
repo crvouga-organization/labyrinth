@@ -132,6 +132,7 @@ class ServerImage(unittest.TestCase):
     def test_no_staging_for_a_different_receipt(self):
         for group, field, value in [
                 (None, "job", "linux"), (None, "revision", "1" * 40), (None, "packagesSha256", "0" * 64),
+                (None, "burstLibraries", None), (None, "burstLibraries", ["plugins/other.so"]),
                 ("identity", "id", 1), ("identity", "content", "1" * 64), ("identity", "revision", "d" * 40),
                 ("identity", "protocol", 13), ("identity", "schema", True), ("identity", "generator", 3),
                 ("contentInputs", "trees", {}), ("contentInputs", "reusable", None),

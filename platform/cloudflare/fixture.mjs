@@ -36,11 +36,9 @@ export class LocalRoom extends Room {
           this.fail = false;
           return new Response(null, { status: 500 });
         }
-        if (this.env.SERVER) {
-          // Start the authority only after the private intercept exists.
-          return fetch(this.env.SERVER + "/start")
-            .then(r => r.text()).then(server => fetch(server + "/room", init));
-        }
+        // The hosted package listens only on its production port. The test
+        // runner starts it in an isolated loopback network after intercept.
+        if (this.env.SERVER) return fetch("http://127.0.0.1:8080/room", init);
         const [client, echo] = Object.values(new WebSocketPair());
         echo.binaryType = "arraybuffer";
         echo.accept();
