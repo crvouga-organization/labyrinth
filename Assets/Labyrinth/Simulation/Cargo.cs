@@ -129,9 +129,9 @@ namespace Labyrinth.Simulation
             return true;
         }
 
-        bool HandTarget(Body item, out Point at, out float bottom)
+        bool HandTarget(Body item, out Point at, out float bottom, out float liftSpeed)
         {
-            at = default; bottom = 0;
+            at = default; bottom = 0; liftSpeed = 5.5f;
             if (!TryCarrier(out Body who) || !Reach(who, item, Harbor.Reach + 0.16f)) return false;
             if (Grip == Grip.Stowing)
             {
@@ -148,14 +148,22 @@ namespace Labyrinth.Simulation
                 hand = Point.Forward(from.Yaw + MathF.Sign(turn) * 0.68f) * hand.Length;
             at = who.Position + hand;
             bottom = who.Y + Harbor.GripHeight;
-            return true;
-        }
 
-        bool AboveChest(Point at)
-        {
-            Point d = at - Island.Works.Chest, forward = Island.Works.Sluice.Outward;
-            return MathF.Abs(d.Dot(forward.Right)) < Chest.Half.X + Harbor.CargoRadius &&
-                   MathF.Abs(d.Dot(forward)) < Chest.Half.Z + Harbor.CargoRadius;
+            bool braced = item.Support != Support.None;
+            Point d = item.Position - Island.Works.Chest, forward = Island.Works.Sluice.Outward;
+            if (MathF.Abs(d.Dot(forward.Right)) < Chest.Half.X + Harbor.CargoRadius &&
+                MathF.Abs(d.Dot(forward)) < Chest.Half.Z + Harbor.CargoRadius)
+            {
+                float rim = Floor(Island.Works.Chest) + Chest.Rim;
+                // Lift vertically inside the coffer. Keep the base above the
+                // lip while withdrawing on a falling grade.
+                if (item.Y < rim) { at = item.Position; braced = true; }
+                bottom = MathF.Max(bottom, rim + 0.04f);
+                liftSpeed = 1.2f;
+            }
+            // A step or turn can put a handle out of reach between the offer
+            // and the first drive, or before the load has cleared its support.
+            return Grip != Grip.Player || !braced || CanGrip(Carrier, who, item);
         }
 
         BodyDrive CargoDrive(bool advance, bool acquired)
@@ -167,20 +175,10 @@ namespace Labyrinth.Simulation
             {
                 // The new owner first takes the existing load. On that step
                 // only its previous velocity, buoyancy and contacts can move it.
-                if (!acquired && HandTarget(item, out Point goal, out float y))
+                if (!acquired && HandTarget(item, out Point goal, out float y, out float liftSpeed))
                 {
-                    float speed = 5.5f;
-                    if (AboveChest(item.Position))
-                    {
-                        float rim = Floor(Island.Works.Chest) + Chest.Rim;
-                        // Lift straight up inside the coffer. Keep the base
-                        // above the lip while withdrawing on a falling grade.
-                        if (item.Y < rim) goal = item.Position;
-                        y = MathF.Max(y, rim + 0.04f);
-                        speed = 1.2f;
-                    }
                     velocity = Towards(goal - item.Position, 16, 7.6f);
-                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, speed) + 0.19f;
+                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, liftSpeed) + 0.19f;
                 }
                 else
                 {
