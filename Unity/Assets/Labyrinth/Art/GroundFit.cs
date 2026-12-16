@@ -7,13 +7,15 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        // In the outer survey a long triangle can miss a standing tree by metres.
-        // Revisit coarse cells under surviving stems and the old thresholds.
-        // Neighbouring fans share exactly the new edge samples. Nothing is moved.
+        // A two-metre lattice supports the trees. At a threshold or under a
+        // movable load, match the contact mesh down to its half-metre diagonal.
+        // Transition fans use exactly the same edge vertices as the finer grid.
         void FitGround(float[] x, float[] z, float[] depth)
         {
             int stride = x.Length;
             var fine = new bool[depth.Length];
+            var near = new bool[depth.Length];
+            var beds = new HashSet<(int, int)>();
             static int Cell(float[] coords, float at)
             {
                 int k = System.Array.BinarySearch(coords,at);
@@ -28,16 +30,39 @@ namespace Labyrinth.Art
                 if (Max(w,h) > 2) fine[a] = true;
             }
             foreach (var stem in island.Trees) Fit(stem.At);
+            void Bed(Point p, Point half)
+            {
+                int west = (int)Floor((p.X-half.X)*.5f), east = (int)Ceiling((p.X+half.X)*.5f);
+                int south = (int)Floor((p.Z-half.Z)*.5f), north = (int)Ceiling((p.Z+half.Z)*.5f);
+                for (int j = south; j < north; j++)
+                for (int i = west; i < east; i++) beds.Add((i,j));
+                // Include a ring of two-metre cells for the change in spacing.
+                int i0 = System.Math.Max(1,Cell(x,2*west-2)), i1 = System.Math.Min(stride-3,Cell(x,2*east+2));
+                int j0 = System.Math.Max(1,Cell(z,2*south-2)), j1 = System.Math.Min(z.Length-3,Cell(z,2*north+2));
+                for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++) near[j*stride+i] = fine[j*stride+i] = true;
+            }
             var works = island.Works;
             foreach (Portal gate in new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice })
             {
                 if (gate.HalfWidth <= 0) continue;
-                Fit(gate.Center);
-                foreach (int side in Sides)
-                {
-                    Fit(gate.Along(3*side));
-                    Fit(gate.Center+gate.Outward.Right*(side*gate.HalfWidth));
-                }
+                Point d = gate.Outward;
+                float width = gate.HalfWidth+1;
+                Bed(gate.Center,new Point(3*Abs(d.X)+width*Abs(d.Z),3*Abs(d.Z)+width*Abs(d.X)));
+            }
+            var reach = new Point(Harbor.Reach,Harbor.Reach);
+            if (works.Lock.HalfWidth > 0)
+            {
+                Bed(works.Pan,reach);
+                Bed(works.Ballast,reach);
+            }
+            if (works.Sluice.HalfWidth > 0)
+            {
+                Bed(works.Chest,Chest.WorldHalf(works)+reach);
+                Bed(works.Plate,reach);
+                Bed(works.Barrel,reach);
+                Bed(works.Fruit,reach);
+                Bed(works.Latch,reach);
             }
 
             var added = new Dictionary<Point,int>();
@@ -54,40 +79,51 @@ namespace Labyrinth.Art
                 return id;
             }
 
-            for (int j = 1; j+2 < z.Length; j++)
-            for (int i = 1; i+2 < stride; i++)
+            bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
+            void Patch(int a, int b, int c, int d, bool contact)
             {
-                int a = j*stride+i, b = a+stride, c = b+1, d = a+1;
-                float w = x[i+1]-x[i], h = z[j+1]-z[j];
-                int nx = System.Math.Clamp((int)(w*.5f),1,32), nz = System.Math.Clamp((int)(h*.5f),1,32);
-                bool left = fine[a-1] && nz > 1, right = fine[d] && nz > 1;
-                bool south = fine[a-stride] && nx > 1, north = fine[b] && nx > 1;
-                if (!fine[a] && !left && !right && !south && !north)
-                {
-                    if (depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) continue;
-                    GroundFace(a,b,c); GroundFace(a,c,d);
-                    continue;
-                }
+                float x0 = vertices[a].X, z0 = vertices[a].Z;
+                float w = vertices[c].X-x0, h = vertices[c].Z-z0;
+                float spacing = contact ? .5f : 2;
+                int nx = System.Math.Max((int)(w/spacing),1), nz = System.Math.Max((int)(h/spacing),1);
                 int AtGrid(int k, int l)
                 {
                     if (k == 0 && l == 0) return a;
                     if (k == 0 && l == nz) return b;
                     if (k == nx && l == nz) return c;
                     if (k == nx && l == 0) return d;
-                    return Extra(x[i]+k*w/nx,z[j]+l*h/nz);
+                    return Extra(x0+k*w/nx,z0+l*h/nz);
                 }
-                if (fine[a])
+                if (contact ? OnBed(x0,z0) : fine[a])
                 {
                     for (int row = 0; row < nz; row++)
                     for (int col = 0; col < nx; col++)
                     {
                         int lo = AtGrid(col,row), hi = AtGrid(col+1,row+1);
-                        GroundFace(lo,AtGrid(col,row+1),hi);
-                        GroundFace(lo,hi,AtGrid(col+1,row));
+                        int nw = AtGrid(col,row+1), se = AtGrid(col+1,row);
+                        if (contact)
+                        {
+                            GroundFace(lo,nw,se); GroundFace(se,nw,hi);
+                        }
+                        else if (near[a]) Patch(lo,nw,hi,se,true);
+                        else
+                        {
+                            GroundFace(lo,nw,hi); GroundFace(lo,hi,se);
+                        }
                     }
-                    continue;
+                    return;
                 }
-                int center = Extra(x[i]+w*.5f,z[j]+h*.5f);
+                bool left = nz > 1 && (contact ? OnBed(x0-.25f,z0) : fine[a-1]);
+                bool right = nz > 1 && (contact ? OnBed(vertices[c].X,z0) : fine[d]);
+                bool south = nx > 1 && (contact ? OnBed(x0,z0-.25f) : fine[a-stride]);
+                bool north = nx > 1 && (contact ? OnBed(x0,vertices[c].Z) : fine[b]);
+                if (!(left || right || south || north))
+                {
+                    if (!contact && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
+                    GroundFace(a,b,c); GroundFace(a,c,d);
+                    return;
+                }
+                int center = Extra(x0+w*.5f,z0+h*.5f);
                 int previous = a;
                 void Edge(int next)
                 {
@@ -102,6 +138,12 @@ namespace Labyrinth.Art
                 Edge(d);
                 if (south) for (int k = nx-1; k > 0; k--) Edge(AtGrid(k,0));
                 Edge(a);
+            }
+            for (int j = 1; j+2 < z.Length; j++)
+            for (int i = 1; i+2 < stride; i++)
+            {
+                int a = j*stride+i, b = a+stride;
+                Patch(a,b,b+1,a+1,false);
             }
             SeatTimber();
             KeepNormalsAboveRidges();
