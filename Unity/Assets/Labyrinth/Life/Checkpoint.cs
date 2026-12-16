@@ -10,7 +10,7 @@ namespace Labyrinth.Life
         // Explicit little-endian section. The outer checkpoint still binds
         // the island's full chart digest and the authority tick. Never retain
         // ECS handles, per-tick crew observations, events or search scratch.
-        const int Version = 1, DigestSize = 32;
+        const int Version = 2, DigestSize = 32;
         const uint Magic = 0x4546494c; // LIFE
 
         public byte[] Save()
@@ -243,8 +243,14 @@ namespace Labyrinth.Life
             }
             for (int k = 0; k < grass.Length; k++)
             {
-                a.Number(ref grass[k].Grams, grass[k].Capacity);
-                a.Value(ref grass[k].Growth);
+                // The standing crop and the yield of this particular tuft
+                // travel together. Soil samples only initialise a new pasture.
+                ref GrazingPatch patch = ref grass[k];
+                a.Number(ref patch.Capacity, Farmer < 0 ? 0 : DenseGrass, Farmer < 0 ? 0 : SparseGrass);
+                a.Number(ref patch.Grams, patch.Capacity);
+                a.Value(ref patch.Growth);
+                if (patch.Growth < 0 || patch.Growth >= 1 || (Farmer < 0 && patch.Growth != 0))
+                    throw new InvalidDataException("Invalid pasture regrowth");
             }
             for (int i = 0; i < sheep.Length; i++)
             {

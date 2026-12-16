@@ -26,6 +26,8 @@ Read `Residents`, `Sheep`, `Birds` and `Events` before the next step. Copy these
 
 Store the result of `Save()` with the full chart digest, tick, clock, crew and voyage state. Resume using `Village.Restore(island, bytes)` and attach to the authority's world. Saves include unfinished lifts, inventory, individual needs, path bends, alarm memories, forage and random streams. One-shot events expire on restore.
 
+`Grazing` exposes the six forage patches in survey order. Each patch keeps its capacity and available grass in grams, plus fractional regrowth. The little-endian `LIFE` section uses an Int32 revision of 2. Immediately after the households come six records of Int32 capacity, Int32 grams and Single growth, followed by the flock. A working pasture holds 90–270 g per patch. A settlement without a farm has six empty records. The section ends with the SHA-256 of the preceding bytes.
+
 ## Day checks
 
 The portable checks accept `life --survey SEED [--pairs COUNT]` for consecutive, sealed pairs and `life --index PATH [--seed SEED]` for a mounted collection. Supply the index or its directory. Each day runs from dawn through the following dawn. The check follows the loaded walk, the attendant, beds, feeding and shelter and restarts from the saved work in progress. It also replays the hay trip with a bystander on the route. The delay in ticks can be negative when the detour avoids a queue.

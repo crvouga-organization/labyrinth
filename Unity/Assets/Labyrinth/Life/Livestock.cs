@@ -3,6 +3,13 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Life
 {
+    public struct GrazingPatch
+    {
+        public Point At;
+        public int Capacity, Grams;
+        public float Growth;
+    }
+
     public sealed partial class Village
     {
         enum Goal : byte { Graze, Rack, Bank, Rejoin, Bed, Away }
@@ -15,14 +22,9 @@ namespace Labyrinth.Life
             public ulong Random;
         }
 
-        struct Patch
-        {
-            public Point At;
-            public int Grams, Capacity;
-            public float Growth;
-        }
-
-        readonly Patch[] grass = new Patch[6];
+        const int SparseGrass = 90, DenseGrass = 270;
+        readonly GrazingPatch[] grass = new GrazingPatch[6];
+        public ReadOnlySpan<GrazingPatch> Grazing => grass;
         readonly bool[] alarmed = new bool[Ewes];
 
         void GrazeSites()
@@ -35,8 +37,8 @@ namespace Labyrinth.Life
                 Point q = settlement == null ? ground.Stand(f.Pasture + direction * 2.3f, -direction, Hip, 2)
                                              : settlement.Grazing[k];
                 Surface s = island.Sample(q);
-                int grams = (int)(90 + 140 * Rules.Clamp(s.Moisture, 0, 1) + 40 * Rules.Clamp(s.Fertility, 0, 1));
-                grass[k] = new Patch { At = q, Grams = grams, Capacity = grams };
+                int grams = (int)(SparseGrass + 140 * Rules.Clamp(s.Moisture, 0, 1) + 40 * Rules.Clamp(s.Fertility, 0, 1));
+                grass[k] = new GrazingPatch { At = q, Grams = grams, Capacity = grams };
             }
             for (int i = 0; i < sheep.Length; i++)
             {
@@ -67,7 +69,7 @@ namespace Labyrinth.Life
             {
                 for (int i = 0; i < grass.Length; i++)
                 {
-                    ref Patch patch = ref grass[i];
+                    ref GrazingPatch patch = ref grass[i];
                     if (patch.Grams >= patch.Capacity) continue;
                     patch.Growth += patch.Capacity / 180f;
                     patch.Grams = Math.Min(patch.Capacity, patch.Grams + (int)patch.Growth);

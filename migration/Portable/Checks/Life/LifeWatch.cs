@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
         internal static bool WatchVillage(IIsland map)
         {
             var village = new Village(map);
+            CheckPasture(map, village);
             var ground = new Ground(map, village.Farmer >= 0);
             var p = map.Port;
             var crew = new[] { LifeWitness(map, new Harbor(p.Landing).Seat(0)) };
