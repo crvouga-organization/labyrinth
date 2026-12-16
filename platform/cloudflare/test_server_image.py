@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import promotion
 import server_image as image
 
 
@@ -49,6 +50,7 @@ class ServerImage(unittest.TestCase):
                      assemblies=self.names, size=100, unityBuildId="d" * 32)
         self.record = dict(job="server", release=False, build=build, identity=identity, contentInputs=inputs,
                            revision=self.source.revision, packagesSha256=self.source.packages, image="sha256:" + "e" * 64,
+                           burstLibraries=[self.library.name],
                            executableSha256=image.file_digest(self.product), packageSha256=image.package_digest(self.server))
         self.receipt.write_text(json.dumps(self.record))
 
@@ -66,6 +68,8 @@ class ServerImage(unittest.TestCase):
         self.assertEqual(json.loads(docker.split("ENTRYPOINT ")[1]), [
             "/opt/labyrinth/LabyrinthServer", "-batchmode", "-nographics", "-noaudio", "-logFile", "-"])
         self.assertNotIn("LABYRINTH_SEED", docker)
+        self.assertEqual(image.RUN_OPTIONS, ["--pull=never", "--platform=linux/amd64", "--read-only",
+                                             "--tmpfs=/tmp:rw,nodev,nosuid,size=67108864,mode=1777"])
         self.assertEqual(image.package_digest(first / "Server"), self.record["packageSha256"])
         self.assertEqual(self.stage(), first)
         self.library.write_bytes(b"changed native library")
@@ -102,6 +106,7 @@ class ServerImage(unittest.TestCase):
 
     def test_reject_incomplete_or_wrong_product_even_with_updated_package_digest(self):
         for path, change in [(self.product, None), (self.server / "UnityPlayer.so", b"wrong platform"),
+                             (self.library, None), (self.library, b"wrong architecture"),
                              (self.managed / "Labyrinth.Session.dll", None),
                              (self.managed / "Labyrinth.Player.dll", b"presentation"),
                              (self.collection / "islands.index", b"different catalogue"),
@@ -124,6 +129,9 @@ class ServerImage(unittest.TestCase):
                 self.product.chmod(0o755)
 
     def test_missing_receipt_and_outside_link_fail_before_publication(self):
+        self.receipt.write_text('{"job":"server","job":"server"}')
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.stage()
         self.receipt.unlink()
         with self.assertRaisesRegex(ValueError, "receipt"):
             self.stage()
@@ -132,3 +140,102 @@ class ServerImage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "link"):
             self.stage()
         self.assertEqual([], list(self.target.iterdir()))
+
+    def candidate(self):
+        self.record["release"] = self.record["build"]["release"] = True
+        self.record["contentInputs"]["reusable"] = "7" * 64
+        content = sha256(image.canonical(self.record["contentInputs"])).hexdigest()
+        self.record["identity"].update(id=9007199254740993, content=content)
+        self.receipt.write_text(json.dumps(self.record))
+        return self.stage()
+
+    def evidence(self):
+        identity = self.record["identity"]
+        prior = dict(identity, id=identity["id"] - 1, revision="9" * 40, content="3" * 64)
+        room = dict(key="b" * 64, owner="c" * 64, seed=None, chart="d" * 64, checkpoint="e" * 64,
+                    generation=78, epoch=4)
+        seeded = dict(room, key="a" * 64, seed="18446744073709551615", checkpoint="f" * 64)
+        profile = dict(key="8" * 64, platform="windows-x64", progress="1" * 64)
+        installed = dict(identity=prior, counts={"rooms": 2, "profiles": 1}, ledger="a" * 64,
+                         sessions=0, rooms=[room, seeded], profiles=[profile])
+        reopened = copy.deepcopy(installed)
+        reopened.update(identity=identity.copy(), packageSha256=self.record["packageSha256"])
+        reopened["runtime"] = dict(User="65534:65534", ReadonlyRootfs=True, platform="linux/amd64",
+                                   Tmpfs={"/tmp": image.SCRATCH}, image="sha256:" + "2" * 64)
+        for record in reopened["rooms"]:
+            record["epoch"] += 1
+        reopened["rooms"].reverse()
+        desktops = {target: dict(identity, format=2, platforms={target: {
+            "archive": {"bytes": 512, "sha256": "4" * 64},
+        }}) for target in ("macos-arm64", "linux-x64", "windows-x64")}
+        return dict(installed=installed, reopened=reopened, rechecked=copy.deepcopy(installed), desktops=desktops)
+
+    def test_local_configuration_changes_only_the_pinned_image_and_cannot_select_validation(self):
+        context = self.stage()
+        template = image.HERE / "wrangler.example.json"
+        expected = json.loads(template.read_bytes())
+        config = promotion.room_configuration(context, self.record)
+        self.assertEqual(config["containers"][0]["images"]["server"].pop("dockerfile"),
+                         f"./target/{context.name}/Dockerfile")
+        self.assertEqual(expected["containers"][0]["images"]["server"].pop("dockerfile"), "./Dockerfile")
+        self.assertEqual(config, expected)
+        with self.assertRaisesRegex(ValueError, "validation"):
+            promotion.check_promotion(self.source, context, self.record, {})
+
+    def test_rehearsal_compares_every_issued_room_and_profile_and_never_writes_the_pointer(self):
+        context = self.candidate()
+        evidence = self.evidence()
+        original = copy.deepcopy(evidence)
+        result = promotion.check_promotion(self.source, context, self.record, evidence)
+        self.assertEqual(result, dict(scope="isolated", worker="labyrinth", previous=9007199254740992,
+                                     candidate=9007199254740993, rooms=2, profiles=1,
+                                     desktops=["linux-x64", "macos-arm64", "windows-x64"]))
+        self.assertEqual(evidence, original)
+        self.assertEqual([context], list(self.target.iterdir()))
+        for path, change in [
+                (("installed", "identity", "id"), 9007199254740993),
+                (("installed", "identity", "protocol"), 13),
+                (("installed", "identity", "schema"), 2),
+                (("installed", "sessions"), 1),
+                (("rechecked", "identity", "id"), 9007199254740995),
+                (("rechecked", "rooms", 0, "epoch"), 6),
+                (("rechecked", "rooms", 0, "generation"), 79),
+                (("reopened", "rooms", 0, "epoch"), 4),
+                (("reopened", "rooms", 0, "owner"), "1" * 64),
+                (("reopened", "rooms", 1, "seed"), "32"),
+                (("reopened", "rooms", 1, "checkpoint"), "7" * 64),
+                (("reopened", "rooms", 1, "chart"), "9" * 64),
+                (("reopened", "rooms", 1, "key"), "a" * 64),
+                (("reopened", "profiles"), []),
+                (("reopened", "profiles", 0, "progress"), "2" * 64),
+                (("reopened", "ledger"), "8" * 64),
+                (("reopened", "packageSha256"), "6" * 64),
+                (("reopened", "runtime", "User"), "0:0"),
+                (("reopened", "runtime", "ReadonlyRootfs"), False),
+                (("reopened", "runtime", "Tmpfs"), {}),
+                (("desktops", "macos-arm64", "content"), "1" * 64),
+                (("desktops", "linux-x64", "generator"), 3),
+                (("desktops",), {k: evidence["desktops"][k] for k in promotion.PRIMARY})]:
+            with self.subTest(path=path):
+                changed = copy.deepcopy(original)
+                member = changed
+                for key in path[:-1]:
+                    member = member[key]
+                member[path[-1]] = change
+                with self.assertRaises(ValueError):
+                    promotion.check_promotion(self.source, context, self.record, changed)
+                self.assertEqual(evidence, original)
+
+    def test_unvisited_and_interrupted_rooms_keep_exactly_their_existing_records(self):
+        context = self.candidate()
+        evidence = self.evidence()
+        named = dict(key="0" * 64, owner=None, seed=None, generation=0, epoch=0, chart=None, checkpoint=None)
+        interrupted = dict(named, key="4" * 64, owner="a" * 64, epoch=1, seed="0", chart="1" * 64)
+        for name in ("installed", "rechecked", "reopened"):
+            snapshot = evidence[name]
+            snapshot["rooms"].extend([named.copy(), interrupted.copy()])
+            snapshot["counts"]["rooms"] += 2
+        self.assertEqual(promotion.check_promotion(self.source, context, self.record, evidence)["rooms"], 4)
+        evidence["reopened"]["rooms"][-1]["chart"] = None
+        with self.assertRaisesRegex(ValueError, "recovery"):
+            promotion.check_promotion(self.source, context, self.record, evidence)

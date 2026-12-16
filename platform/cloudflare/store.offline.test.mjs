@@ -184,11 +184,18 @@ test("room creation, publication, eviction and payment preserve the original his
   assert.equal((await next.call("/checkpoint", save)).status, 409);
   assert.equal((await host.api("DELETE", outsider, undefined, "/" + east.id)).status, 404);
   await read(next.call, "/checkpoint", settled);
+  const captain = claims[0].ticket;
+  const another = checkpoint({ ...room, generation: 3n, claims: [{ run: 1, ticket: captain }] });
+  assert.equal((await next.call("/checkpoint", another)).status, 204);
+  for (let attempt = 0; attempt < 2; attempt++)
+    assert.equal((await next.call("/claim/1", captain)).status, 204);
+  const both = [...earned, sha(captain).toString("hex")].sort();
+  assert.deepEqual(awards(east.id), both);
   assert.equal((await host.api("DELETE", cookie, undefined, "/" + east.id)).status, 204);
   assert.equal((await host.join(east.id)).status, 404);
   assert.equal((await next.call("/checkpoint", settled)).status, 409);
-  assert.equal((await next.call("/claim/1", claims[0].ticket)).status, 409);
-  assert.deepEqual(awards(east.id), earned);
+  assert.equal((await next.call("/claim/2", captain)).status, 409);
+  assert.deepEqual(awards(east.id), both);
   await read(other.call, "/checkpoint", neighbor);
   other.socket.close();
 });
