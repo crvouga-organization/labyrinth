@@ -86,5 +86,14 @@ namespace Labyrinth.Contracts
             height = y + Height * 0.49f;
             return at + forward * (Height * 0.22f) + forward.Right * (side * HalfShoulders);
         }
+
+        // Settled under load. The hips move back while the trunk and
+        // shoulder advance. Both hands must use the same posture.
+        public Point StandingShoulder(Point at, float y, Point forward, int side, out float height)
+        {
+            height = y + Height * (0.490f + 0.261f);
+            return at + forward * (Height * (-0.027f + 0.054f + 0.047f)) +
+                   forward.Right * (side * HalfShoulders);
+        }
     }
 }
