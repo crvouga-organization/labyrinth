@@ -22,7 +22,7 @@ class BuildInputTests(unittest.TestCase):
             git(self.root, "init", "--quiet", "--template=")
             git(self.root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                 "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Test")
-            for directory in ("Assets", "Packages", "ProjectSettings", "tools/ingredients", "migration/catalogue", "migration/headless"):
+            for directory in ("Assets", "Packages", "ProjectSettings", "tools/ingredients", "tools/catalogue", "tools/headless"):
                 changed = self.root / directory / "input.txt"
                 changed.parent.mkdir(parents=True)
                 changed.write_text("uncommitted")

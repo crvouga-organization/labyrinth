@@ -8,12 +8,12 @@ Run from the repository root with an absolute path to an empty
 `StreamingAssets` directory in an isolated build.
 
 ```sh
-dotnet run --project migration/catalogue -c Release -- verify
-dotnet run --project migration/catalogue -c Release -- test
-dotnet run --project migration/catalogue -c Release -- stage "$ASSETS/StreamingAssets"
+dotnet run --project tools/catalogue -c Release -- verify
+dotnet run --project tools/catalogue -c Release -- test
+dotnet run --project tools/catalogue -c Release -- stage "$ASSETS/StreamingAssets"
 ```
 
-The one-line lowercase SHA-256 in `migration/catalogue/islands.sha256` names
+The one-line lowercase SHA-256 in `tools/catalogue/islands.sha256` names
 `content/islands/<hash>/`. That folder contains a 43,140-byte `islands.index`
 and 38 separate Brotli streams named `<decimal seed>.island.br`. The hash
 covers the entire index, which binds every expanded page by ID, byte size and
@@ -50,7 +50,7 @@ Keep the current pin and collection intact until the candidate passes all
 content and compatibility checks.
 
 ```sh
-dotnet run --project migration/catalogue -c Release -- pack "$SOURCE/$INDEX_HASH" "$CANDIDATES"
+dotnet run --project tools/catalogue -c Release -- pack "$SOURCE/$INDEX_HASH" "$CANDIDATES"
 ```
 
 Packing checks canonical page re-encoding, encodes one page per stream with

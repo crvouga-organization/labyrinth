@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 
 def main():
     if len(sys.argv) != 1:
-        raise SystemExit("usage: python3 migration/ota/test.py")
+        raise SystemExit("usage: python3 tools/updates/test.py")
     if sys.platform not in ("linux", "darwin"):
         raise SystemExit("The rehearsal needs POSIX directory sync and file leases.")
     import resource

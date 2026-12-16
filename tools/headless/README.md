@@ -12,7 +12,7 @@ The optional metadata checks read the public Unity release record and
 verify the signature attached to the Docker Hub index without pulling layers.
 
 ```sh
-python3 -m unittest discover -s migration/headless
+python3 -m unittest discover -s tools/headless
 ./lab doctor --policy
 ./lab doctor --packages
 ./lab doctor --metadata --target server

@@ -8,7 +8,7 @@ the Editor or measuring Unity collision response.
 dotnet run --project migration/Portable -c Release -- foundations
 dotnet run --project migration/Portable -c Release -- foundations --seed 7
 dotnet run --project migration/Portable -c Release -- foundations \
-  --index "content/islands/$(cat migration/catalogue/islands.sha256)"
+  --index "content/islands/$(cat tools/catalogue/islands.sha256)"
 ```
 
 The default survey covers both islands of five pairs beginning at 7, 0,

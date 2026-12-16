@@ -130,7 +130,7 @@ namespace Labyrinth.Checks
 
         static RoomChart InstalledPair(string root, ulong seed)
         {
-            string pin = File.ReadAllText("migration/catalogue/islands.sha256").Trim();
+            string pin = File.ReadAllText("tools/catalogue/islands.sha256").Trim();
             byte[] bytes = File.ReadAllBytes(Path.Combine("content", "islands", pin, "islands.index"));
             Require(Sha(bytes) == pin, "unexpected island collection");
             var index = IslandIndex.Read(bytes);

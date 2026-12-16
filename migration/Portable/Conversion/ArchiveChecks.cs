@@ -239,7 +239,7 @@ namespace Labyrinth.Checks
                 if (proof != null) CheckReceipt(proof, index, total, catalog, room);
                 if (room == null)
                 {
-                    string pin = File.ReadAllText("migration/catalogue/islands.sha256").Trim();
+                    string pin = File.ReadAllText("tools/catalogue/islands.sha256").Trim();
                     Require(Convert.ToHexStringLower(SHA256.HashData(catalog)) == pin,
                         "The produced collection differs from the staged product.");
                     RejectArchive(() => ArchivePair.Write(catalog, _ => firstPage));

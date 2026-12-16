@@ -11,7 +11,7 @@ from policy import Blocked
 
 DEPLOY = "crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main"
 TREES = ("Assets", "Packages", "ProjectSettings")
-CATALOGUE = "migration/catalogue"
+CATALOGUE = "tools/catalogue"
 INGREDIENTS = "tools/ingredients"
 FAMILIES = ("ashlar", "bower", "cumulus", "flagship", "glazes", "houses", "leafage",
             "people", "pigments", "skerries", "timbres")

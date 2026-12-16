@@ -24,7 +24,7 @@ internal static class Integrity
         var production = new Production();
         Reject<NotSupportedException>(() => Channel.Verify(a.Proof, production), "production Sigstore");
         Reject<NotSupportedException>(() => production.VerifyApplication(root, "macos-arm64"), "notarization");
-        foreach (string option in new[] { "--legacy-handoff", "--install", "--session", "--open-stream", "--policy",
+        foreach (string option in new[] { "--unsupported-mode", "--install", "--session", "--open-stream", "--policy",
             "--join " + Client.Invite, "--verify-channel proof.json game.zip" })
         {
             var start = new ProcessStartInfo(PublisherFixture.Bootstrap, option)
@@ -34,7 +34,7 @@ internal static class Integrity
             string output = process.StandardOutput.ReadToEnd();
             bool expected = option switch
             {
-                "--legacy-handoff" => error.Contains(Labyrinth.Bootstrap.Program.Unsupported),
+                "--unsupported-mode" => error.Contains(Labyrinth.Bootstrap.Program.Unsupported),
                 "--verify-channel proof.json game.zip" => error.Contains("verification failed"),
                 _ => error.Contains(Production.Trust) && error.Contains(Production.Apple)
             };
@@ -141,7 +141,7 @@ internal static class Integrity
         Reject<InvalidDataException>(clean.Install.Initialize, "verified recovery");
         Check(File.ReadAllText(state) == "{", "Torn state never reset");
 
-        string old = Path.Combine(root, "legacy");
+        string old = Path.Combine(root, "unrecognized");
         Disk.Create(old);
         File.WriteAllText(Path.Combine(old, "state.json"), "{\"active\":{\"build\":1,\"profile\":2}}");
         string history = Disk.Fingerprint(old);
@@ -149,7 +149,7 @@ internal static class Integrity
         Reject<InvalidDataException>(unsupported.Initialize, "verified recovery");
         Reject<InvalidDataException>(() => unsupported.Read(), "record");
         Reject<FileNotFoundException>(() => unsupported.Recover());
-        Check(Disk.Fingerprint(old) == history, "Unsupported legacy handoff untouched");
+        Check(Disk.Fingerprint(old) == history, "Unrecognized history remains untouched");
         string worktree = Path.Combine(root, "checkout");
         Disk.Create(worktree);
         File.WriteAllText(Path.Combine(worktree, ".git"), "throwaway marker");

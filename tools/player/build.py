@@ -74,7 +74,7 @@ class Checkout:
         require(re.fullmatch("[0-9a-f]{40}", revision), "Invalid checkout revision")
         status = git(root, "status", "--porcelain=v1", "--untracked-files=all",
                      "--", "Assets", "Packages", "ProjectSettings", "content/islands", "tools/player", "tools/ingredients",
-                     "migration/catalogue", "migration/headless", "lab")
+                     "tools/catalogue", "tools/headless", "lab")
         require(not status, "Commit changed build inputs before using a packaged player")
         trees = {name: git(root, "rev-parse", f"{revision}:{name}")
                  for name in ("Assets", "Packages", "ProjectSettings")}

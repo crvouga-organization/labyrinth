@@ -167,14 +167,14 @@ def check_signatures(payload):
 
 
 def checksum(stream):
-    # Unity publishes a legacy checksum for transfer verification. Pin the actual
+    # Unity publishes an MD5 checksum for transfer verification. Pin the actual
     # bytes seen by the builder separately in the SHA-256 receipt.
-    legacy = hashlib.md5(usedforsecurity=False)
+    transfer_md5 = hashlib.md5(usedforsecurity=False)
     digest = hashlib.sha256()
     for block in iter(lambda: stream.read(1024 * 1024), b""):
-        legacy.update(block)
+        transfer_md5.update(block)
         digest.update(block)
-    return base64.b64encode(legacy.digest()).decode(), digest.hexdigest()
+    return base64.b64encode(transfer_md5.digest()).decode(), digest.hexdigest()
 
 
 def check_cache(root, expected):
@@ -188,8 +188,8 @@ def check_cache(root, expected):
         check_surface([str(path)])
         item = one(a for a in expected if a.size == path.stat().st_size)
         with path.open("rb") as stream:
-            legacy, digest = checksum(stream)
-        if legacy != item.checksum or item.name in receipts:
+            transfer_md5, digest = checksum(stream)
+        if transfer_md5 != item.checksum or item.name in receipts:
             raise Blocked("Unexpected or duplicate Unity installer bytes")
         receipts[item.name] = {"sha256": digest, "size": item.size, "url": DOWNLOAD + item.path}
     if set(receipts) != {a.name for a in expected}:

@@ -53,6 +53,10 @@ jobs:
             tools/fixtures
             tools/player
             tools/ingredients
+            tools/catalogue
+            tools/headless
+            tools/assemblies
+            tools/updates
             wire/src
             platform/lobby
             platform/cloudflare
@@ -71,7 +75,10 @@ jobs:
             /wire/src/chart.rs
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          # .NET 8 includes the .NET Standard 2.1 reference pack for Unity-compatible libraries.
+          dotnet-version: |
+            8.0.x
+            10.0.403
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -85,11 +92,13 @@ jobs:
       - name: Check admission, Headless Editor policy and packaged content offline
         run: |
           ./lab doctor --policy
-          python3 -B -m unittest discover -s migration/headless
+          python3 -B tools/assemblies/check.py
+          python3 -B -m unittest discover -s tools/assemblies
+          python3 -B -m unittest discover -s tools/headless
           python3 -B -m unittest discover -s tools/player -t tools
           python3 -B -m unittest discover -s platform/desktop
           python3 -B -m unittest discover -s .github/validation
-          dotnet run --project migration/catalogue --configuration Release -- test
+          dotnet run --project tools/catalogue --configuration Release -- test
           ./lab ingredients test
           streaming=$(mktemp -d "$RUNNER_TEMP/streaming.XXXXXXXX")
           dotnet run --no-build --project tools/ingredients --configuration Release -- stage "$streaming" > "$RUNNER_TEMP/ingredients.json"

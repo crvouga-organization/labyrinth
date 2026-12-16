@@ -56,12 +56,12 @@ async function choose(id, from, title = "Join an expedition") {
   el("destination").focus();
   el("launch").href = links(id).launch;
   el("share").onclick = () => copyInvite(id);
-  el("migration").hidden = true;
+  el("return-seat").hidden = true;
   transfer.onclick = null;
   try {
     const file = await returnFile(id);
     if (selection !== selected || !file) return;
-    el("migration").hidden = false;
+    el("return-seat").hidden = false;
     transfer.onclick = () => downloadTicket(file);
   } catch {
     if (selection === selected) {

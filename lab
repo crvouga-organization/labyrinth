@@ -30,7 +30,7 @@ def build_checks():
 
 
 def check_ingredients():
-    sys.path.insert(0, str(ROOT / 'migration/headless'))
+    sys.path.insert(0, str(ROOT / 'tools/headless'))
     import identity
     run('dotnet', 'run', '--project', identity.INGREDIENTS, '-c', 'Release', '--', 'test')
     with tempfile.TemporaryDirectory() as folder:
@@ -51,7 +51,7 @@ def verify(args):
     options = parser.parse_args(args)
     if options.sweep and (options.contracts or options.baseline):
         parser.error('--sweep requires the gameplay suite')
-    run(sys.executable, 'migration/project.py')
+    run(sys.executable, 'tools/project.py')
     build_checks()
     run('dotnet', RUNNER, 'contracts')
     if options.contracts:
@@ -61,11 +61,11 @@ def verify(args):
         run('dotnet', RUNNER, 'legacy')
         run('dotnet', RUNNER, 'landing')
         return
-    run(sys.executable, 'migration/headless/doctor.py', '--policy')
-    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'migration/headless')
+    run(sys.executable, 'tools/headless/doctor.py', '--policy')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/headless')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'platform/desktop')
-    run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
+    run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
     for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',
                   'restore', 'import'):
@@ -75,7 +75,7 @@ def verify(args):
         print('Portable checks passed. Unity import, physics and player tests were outside this run.')
         return
     for suite in ('edit', 'play'):
-        run(sys.executable, 'migration/headless/run.py', 'test', suite)
+        run(sys.executable, 'tools/headless/run.py', 'test', suite)
 
 
 def main(argv):
@@ -90,13 +90,13 @@ def main(argv):
     elif command == 'ingredients':
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
     elif command == 'ota-test' and not args:
-        run(sys.executable, 'migration/ota/test.py')
+        run(sys.executable, 'tools/updates/test.py')
     elif command == 'audit-port':
         run(sys.executable, 'migration/audit/check.py', *args)
     elif command == 'doctor':
-        run(sys.executable, 'migration/headless/doctor.py', *args)
+        run(sys.executable, 'tools/headless/doctor.py', *args)
     elif command in ('build', 'test'):
-        run(sys.executable, 'migration/headless/run.py', command, *args)
+        run(sys.executable, 'tools/headless/run.py', command, *args)
     else:
         print('''Usage: ./lab <command>
   play [--seed N | --profile ID] [--watch] [--offscreen] [--silent]

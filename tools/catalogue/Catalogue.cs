@@ -15,7 +15,7 @@ namespace Labyrinth.Catalogue
     internal static partial class Program
     {
         const string IndexName = "islands.index";
-        static readonly string Root = Path.GetFullPath("migration/catalogue");
+        static readonly string Root = Path.GetFullPath("tools/catalogue");
 
         static void Require(bool condition, string message)
         {

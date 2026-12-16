@@ -11,7 +11,7 @@ namespace Labyrinth.Checks
     {
         public static IIsland Study(ulong seed)
         {
-            const string pin = "migration/catalogue/islands.sha256";
+            const string pin = "tools/catalogue/islands.sha256";
             string digest = File.ReadAllText(pin).Trim();
             if (digest.Length != 64 || Convert.ToHexStringLower(Convert.FromHexString(digest)) != digest)
                 throw new InvalidDataException("Invalid study catalogue identity.");

@@ -1,6 +1,6 @@
 # Offline desktop update rehearsal
 
-From the repository root run `python3 migration/ota/test.py`. The integration
+From the repository root run `python3 tools/updates/test.py`. The integration
 command is `./lab ota-test`. The script takes no parameters. It uses an
 installed .NET 10 SDK, an empty package source list, one MSBuild worker,
 at most two logical .NET processors and no build servers. Build output,
