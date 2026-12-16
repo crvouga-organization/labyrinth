@@ -274,6 +274,7 @@ namespace Labyrinth.Checks
                 Require(w.Game.Hint(seat).Action == UseAction.Lift, "contestant cannot reach both grips");
             }
             race = Take(); w.Game.Step(race);
+            w.FinishReach(0);
             Require(w.Game.HeldBy(0) && !w.Game.HeldBy(1) && !w.Game.Won, "contested coffer priority");
             w.Wait(Rules.Hz);
             StandingPass(w);
@@ -294,8 +295,10 @@ namespace Labyrinth.Checks
                 w.Input(1, look: w.Game[0].Position - w.Game[1].Position, verb: Verb.Use) };
             using var drop = w.Fork();
             drop.Game.Step(new[] { exchange[0], drop.Input(1, verb: Verb.Drop) });
+            drop.FinishReach(1);
             Require(drop.Game.HeldBy(1), "drop of a future item");
             w.Game.Step(exchange);
+            w.FinishReach(1);
             Require(w.Game.HeldBy(1) && w.Game[BodyId.Tideglass].Position.Distance(before) < 0.28f,
                     "handoff moved the item without contact");
             w.Wait(10); w.Reload();

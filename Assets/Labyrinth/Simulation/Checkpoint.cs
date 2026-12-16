@@ -8,6 +8,9 @@ namespace Labyrinth.Simulation
     public sealed partial class Expedition
     {
         const uint Magic = 0x31505956; // VYP1, little endian
+        // VYP1 stays byte-identical when no hands are approaching. VYP2
+        // always includes one fixed reach record before the village length.
+        const uint ReachingMagic = 0x32505956;
         const int DigestSize = 32;
 
         // The production session supplies the verified chart SHA-256. The geometry
@@ -66,7 +69,7 @@ namespace Labyrinth.Simulation
             if (disposed) throw new ObjectDisposedException(nameof(Expedition));
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
-            w.Write(Magic); w.Write(chartIdentity);
+            w.Write(ReachingSeat < 0 ? Magic : ReachingMagic); w.Write(chartIdentity);
             w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
             w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase); w.Write(eventSequence);
             w.Write(Lid); w.Write(Stock); w.Write(Holder); w.Write(Carrier); w.Write((byte)Grip);
@@ -90,6 +93,11 @@ namespace Labyrinth.Simulation
                 Write(w, b.Velocity); w.Write(b.Vertical); w.Write((ushort)b.Support); w.Write(b.Active);
             }
             foreach (var d in doors) { w.Write(d.Lift); w.Write(d.Speed); w.Write(d.Stop); w.Write(d.Load); }
+            if (ReachingSeat >= 0)
+            {
+                w.Write((byte)reachAction); w.Write((byte)ReachingSeat); w.Write((byte)ReachTicks);
+                w.Write(reachSource); w.Write(reachCommand);
+            }
             byte[] village = life.Save();
             Valid(village != null && village.Length <= Rules.SaveLimit - data.Length - sizeof(int) - DigestSize,
                   "village size");
@@ -113,7 +121,9 @@ namespace Labyrinth.Simulation
             Valid(bytes.AsSpan(size).SequenceEqual(sha.ComputeHash(bytes, 0, size)), "checksum");
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
-            Valid(r.ReadUInt32() == Magic && r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
+            uint magic = r.ReadUInt32();
+            Valid((magic == Magic || magic == ReachingMagic) &&
+                  r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
                   "revision or chart");
             Valid(r.ReadSingle() == tuning.GrazerKg && r.ReadSingle() == tuning.BarrelKg, "body masses");
             Run = r.ReadUInt32();
@@ -176,6 +186,16 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < doors.Length; i++)
                 doors[i] = new Shutter(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
+            if (magic == ReachingMagic)
+            {
+                reachAction = (UseAction)r.ReadByte(); ReachingSeat = r.ReadByte(); ReachTicks = r.ReadByte();
+                reachSource = r.ReadInt32(); reachCommand = r.ReadUInt64();
+                int sender = reachAction == UseAction.Pass ? reachSource : ReachingSeat;
+                Valid((uint)sender < Rules.Crew && ReachingSeat < Rules.Crew &&
+                      ReachTicks > 0 && ReachTicks < Harbor.ReachDuration && (ulong)ReachTicks <= Tick &&
+                      reachCommand > 0 && reachCommand <= crew[sender].Ack, "pending command");
+            }
+
             int remaining = r.ReadInt32();
             Valid(remaining >= 0 && remaining == size - data.Position, "village length or trailing bytes");
             ValidateManifest();
@@ -183,6 +203,7 @@ namespace Labyrinth.Simulation
             Valid(life.Stock == stock, "village stock");
             Weather = Conditions();
             BindContacts();
+            if (magic == ReachingMagic) Valid(ReachValid(), "unreachable pending grip");
             if (Grip == Grip.Player || Grip == Grip.Stowing || Grip == Grip.Resident)
                 Valid(TryCarrier(out Body who) && Reach(who, this[BodyId.Tideglass], Harbor.Reach + 0.16f) &&
                       (Grip != Grip.Stowing || Aboard(who) && who.Position.Distance(Harbor.Cradle) < 1.78f),

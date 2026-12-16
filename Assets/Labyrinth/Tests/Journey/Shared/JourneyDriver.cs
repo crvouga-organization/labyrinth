@@ -210,8 +210,24 @@ namespace Labyrinth.Tests.Journey
         {
             Interaction hint = game.Hint(seat);
             Check(hint.Action == expected, $"seat {seat} expected {expected}, offered {hint.Action}");
+            int source = game.Carrier;
+            Grip grip = game.Grip;
             Command use = Input(seat, verb: Verb.Use);
             if (seat == 0) Step(use); else Step(default, use);
+            if (expected == UseAction.Lift || expected == UseAction.Reclaim || expected == UseAction.Pass)
+            {
+                int receiving = expected == UseAction.Pass ? hint.Target : seat;
+                for (int tick = 1; tick < Harbor.ReachDuration; tick++)
+                {
+                    Check(game.ReachingSeat == receiving && game.ReachTicks == tick &&
+                          game.Carrier == source && game.Grip == grip && !game.Won,
+                          $"lost reach or changed ownership at {expected} tick {tick}");
+                    if (tick == Harbor.ReachDuration / 2) Reload();
+                    Step();
+                }
+                Check(game.ReachingSeat == -1 && game.ReachTicks == 0 && game.HeldBy(receiving),
+                      $"missing contact after {expected}");
+            }
             return use;
         }
 

@@ -230,7 +230,8 @@ namespace Labyrinth.Tests.Journey
             Go(Works.Chest + front * stance, face: -front, pitch: -0.64f);
             Face(Works.Chest, -0.64f);
             Use(UseAction.Lift);
-            Wait(Rules.Hz);
+            // Keep the same second between pressing Use and stepping back.
+            Wait(Rules.Hz - (Harbor.ReachDuration - 1));
             Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
                 Chest.Rim, "cargo did not clear coffer");
             Go(Works.Chest + front * 2.6f, face: -front);

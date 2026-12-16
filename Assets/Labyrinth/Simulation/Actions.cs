@@ -35,6 +35,7 @@ namespace Labyrinth.Simulation
         {
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return false;
+            if (ReachTicks > 0 && ReachingSeat == seat) return true;
             if (HeldBy(seat) || Holder == seat) return true;
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
@@ -71,6 +72,7 @@ namespace Labyrinth.Simulation
             CheckSeat(seat);
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return default;
+            if (ReachingSeat == seat || ReachingSeat >= 0 && HeldBy(seat)) return default;
             if (Holder == seat) return new Interaction(UseAction.ReleaseBarrel);
             Interaction cargo = Handling(seat, out status);
             if (status != OfferStatus.None) return default;
@@ -102,7 +104,7 @@ namespace Labyrinth.Simulation
             return default;
         }
 
-        void Act(int seat, Interaction requested, bool carrying, ref bool castOff)
+        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff)
         {
             ref Sailor p = ref crew.Mutable(seat);
             switch (crew.Intent(seat).Action)
@@ -119,11 +121,17 @@ namespace Labyrinth.Simulation
                     Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
                     break;
                 case Verb.Sleep when CanSleep(seat):
+                    if (seat == ReachingSeat) CancelReach();
                     p.Life = Condition.Asleep;
                     Notify(VoyageEventKind.Asleep, p.Position, seat);
                     break;
                 case Verb.ResetWeight when CanResetWeight(seat):
                     ResetWeight(seat);
+                    break;
+                case Verb.Drop when receiving:
+                    // Cancel only the reach present when this input arrived.
+                    // A simultaneous source drop must not discard a slot too.
+                    if (seat == ReachingSeat) CancelReach();
                     break;
                 case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat):
                     if (HeldBy(seat) || Holder == seat) Release(seat);
@@ -207,6 +215,7 @@ namespace Labyrinth.Simulation
 
         void Release(int seat)
         {
+            if (ReachingSeat == seat) CancelReach();
             if (HeldBy(seat)) DropCargo();
             if (Holder == seat) ReleaseBarrel();
         }

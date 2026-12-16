@@ -115,6 +115,7 @@ namespace Labyrinth.Simulation
                 }
             }
             PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
+            CancelReach();
             Found = Wipe = Feeding = Latched = pump = false;
             Lid = fear = 0;
             var w = Island.Works;
@@ -221,7 +222,7 @@ namespace Labyrinth.Simulation
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
             DecideAnimals(out Body grazer, out Body hunter);
-            int previousCarrier = Grip == Grip.Player ? Carrier : -1;
+            int receiving = ReachingSeat;
             Span<Interaction> offers = stackalloc Interaction[Rules.Crew];
             int carrying = 0;
             for (int i = 0; i < Rules.Crew; i++)
@@ -234,7 +235,7 @@ namespace Labyrinth.Simulation
                 if (!crew[i].Active || crew.Intent(i).Sequence == 0) continue;
                 if (crew[i].Voice > 0 && (speaking & (1 << i)) == 0)
                     Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
-                Act(i, offers[i], (carrying & (1 << i)) != 0, ref castOff);
+                Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff);
             }
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
@@ -246,13 +247,13 @@ namespace Labyrinth.Simulation
             const int warning = Rules.Day - (Rules.Night - Rules.Dusk);
             if (oldClock < warning && Clock >= warning) Notify(VoyageEventKind.DawnWarning, Island.Works.Entrance.Center);
 
-            bool acquired = Grip == Grip.Player && Carrier != previousCarrier;
-            Prepare(oldPhase, oldLid, grazer, hunter, true, acquired);
+            Prepare(oldPhase, oldLid, grazer, hunter, true);
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
             Survive();
             ResolveCargo();
+            AdvanceReach();
             if (life is IVoyageCargoObserver observer)
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
             life.Step(Tick, Clock, crew.Sailors, crew.Commands);
