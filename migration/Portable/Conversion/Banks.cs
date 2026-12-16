@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
         {
             public readonly ulong[] Seeds;
             public readonly byte[] Inlet, Town, Commerce, Grove, Husbandry, Valley, Biome, Basin, Tracks, Haven;
+            public readonly byte[] Millrace, Lanes;
             public readonly string Digest;
             public readonly ulong First;
 
@@ -99,6 +100,8 @@ namespace Labyrinth.Checks
                 Basin = read("basin", "MILLb004");
                 Tracks = read("tracks", "MILLr010");
                 Haven = read("haven", "MILLn003");
+                Millrace = read("millrace", "MILLR001");
+                Lanes = read("lanes", "MILLd002");
                 if (digest == null)
                 {
                     using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

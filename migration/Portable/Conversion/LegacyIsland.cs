@@ -7,7 +7,7 @@ using static Labyrinth.Checks.Banks;
 
 namespace Labyrinth.Checks
 {
-    public sealed partial class LegacyIsland : IArchivedSurvey
+    public sealed partial class LegacyIsland : IArchivedSurvey, ISettlement
     {
         public ulong Seed { get; }
         public Geography Frame { get; }
@@ -20,6 +20,12 @@ namespace Labyrinth.Checks
         public Farm Farm { get; }
         public Climate Climate { get; }
         public SurveyField Field { get; }
+        public MillDrive Drive { get; }
+        public IReadOnlyList<Residence> Homes { get; }
+        public int Attendant { get; }
+        public IReadOnlyList<Point> ToCounter { get; }
+        public Point FarmTrailhead { get; }
+        public IReadOnlyList<Point> Grazing { get; }
         public uint SurveyRevision => 1;
         public string SourceSha256 => source.Digest;
         public Surface Sample(Point p) => Field.Sample(p);
@@ -66,10 +72,13 @@ namespace Labyrinth.Checks
             var paths = new List<Footway>();
             Road = ReadRoad(index, paths);
             Trees = ReadTrees(index);
-            Farm = ReadFarm(index, paths);
+            (Farm, FarmTrailhead, Grazing) = ReadFarm(index, paths);
             Climate = ReadClimate(index);
             Field = ReadField(index, paths.ToArray());
             (Walls, Works) = ReadWorks(index);
+            Drive = DriveAt(index);
+            Homes = ReadHomes(index);
+            (Attendant, ToCounter) = ReadDuty(index);
         }
     }
 }

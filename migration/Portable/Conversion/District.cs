@@ -23,7 +23,7 @@ namespace Labyrinth.Checks
             return new Climate(body.U16() / 10f, latitude, body.U16() / 60f, body.U16() / 10000f, startC);
         }
 
-        Farm ReadFarm(int index, List<Footway> paths)
+        (Farm, Point, Point[]) ReadFarm(int index, List<Footway> paths)
         {
             var page = new Cursor(source.Husbandry);
             for (int id = 0; id <= index; ++id)
@@ -31,10 +31,12 @@ namespace Labyrinth.Checks
                 if (page.U64() != source.Seeds[id]) throw new InvalidDataException("Wrong farm.");
                 int farmer = page.Byte();
                 page.Byte();
-                page.Point();
+                Point trailhead = page.Point();
                 var farm = new Farm(farmer, page.Point(), page.Point(), page.Point(), page.Point(),
                     page.Point(), page.Point(), page.Point(), page.Point(), page.Point());
-                page.Take(6 * 8 + 4);
+                var grazing = new Point[6];
+                for (int i = 0; i < grazing.Length; ++i) grazing[i] = page.Point();
+                page.F32();
                 int count = page.U16();
                 if (id != index)
                 {
@@ -57,7 +59,7 @@ namespace Labyrinth.Checks
                     float radius = page.Byte() * 0.01f, pressure = page.Byte() / 255f;
                     paths.Add(new Footway(cells[a], cells[b], pressure, pressure, radius, radius));
                 }
-                return farm;
+                return (farm, trailhead, grazing);
             }
             throw new InvalidDataException("Missing farm.");
         }

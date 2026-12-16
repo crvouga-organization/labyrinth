@@ -2,16 +2,16 @@
 
 This private review tool renders exported C# geometry with EGL and GLSL.
 Label its output **offline study**. It gives no evidence of Unity import,
-URP rendering, gameplay timing, Metal, sound or artistic approval. The MP4
-is intentionally silent. Keep exports and images in the local review area.
+URP rendering, gameplay timing, Metal, device playback or artistic approval.
+Keep exports and images in the local review area.
 
 Run from the checkout root with the existing local Python environment.
 Supply the actual mesh and camera export paths.
 
 For the seed 7 landing place the C# exports `harbor.mesh`,
 `harbor.wheel.json` and `landing.json` in `.local/review/`.
-Capture the five fixed views and inspect
-the frames at ticks 0, 139, 300, 409 and 551 before encoding the full route.
+Capture the fixed views and inspect the frames at ticks 0, 139, 300, 409,
+500 and 551 before encoding the full route.
 
 ```sh
 revision=$(git rev-parse HEAD)
@@ -26,6 +26,47 @@ the only stream is H.264, checks the rate and frame count, and preserves
 the inputs' SHA-256 digests, renderer, hardware, output hashes and capture
 times under `~/.local/share/labyrinth/review/unity/<revision>/`.
 Keep using the original tested commit for both stages.
+
+## Crossing audio and dock watch
+
+Use a separate directory per export. The `crossing` command adds a stereo
+mix to the 552 samples. The `dock` command also observes the village from
+tick zero and can continue for up to 300 seconds at the last walking-height
+camera. The following command runs the crossing and a 30-second watch.
+
+```sh
+revision=$(git rev-parse HEAD)
+review=.local/review/dock
+dotnet run --project migration/Portable -c Release -- dock "$review" 30
+.local/review/env/bin/python migration/study/landing.py stills --inputs "$review" --revision "$revision"
+# Inspect the crossing and the five-second watch samples.
+.local/review/env/bin/python migration/study/landing.py clip --inputs "$review" --revision "$revision" --sound
+```
+
+For the shorter mix use `crossing .local/review/crossing` in the C# command
+and set `review=.local/review/crossing` for both Python commands. Omitting
+`--sound` gives a silent clip. The general renderer below is always silent.
+
+[CrossingStudy](../Portable/Studies/CrossingStudy.cs) observes the resolved
+seat and launch drift after each admitted input. It passes the current
+eye, yaw, chart, surf and cover to the production SoundMix at 48 kHz.
+BodyMotion supplies the passenger's planted soles relative to the support.
+WheelSound observes the same rotating paddles as the renderer. The shorter
+study has no weather or population. The dock watch also uses the village's
+wind, rain, actual resident steps and bird calls. No device is opened.
+The runner verifies the stereo PCM16 file against the exact route and
+wheel hashes, encodes AAC without re-encoding the video and checks both
+stream timestamps. The local gallery retains the WAV and contact log.
+
+The dock watch holds the final eye and orientation with no new commands.
+[DockWatch](../Portable/Studies/DockWatch.cs) steps Life with the observed
+crew and clock. It records every resident, including those outside the view.
+`harbor.cast` contains the Tailor panels and indexed BodyMotion joints at
+each tick. The renderer applies the same matrices to shadows, reflections
+and the visible bodies. `landing.life.json` includes the census, events,
+displacements and digests. The clothing comes from the default wardrobe.
+An observed step cue is the authority's stride crossing, so its timing
+can differ from a cosmetic foot plant. The current study omits speech.
 
 For individual samples or a shorter excerpt use the general command.
 
