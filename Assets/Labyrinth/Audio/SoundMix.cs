@@ -25,12 +25,12 @@ namespace Labyrinth.Audio
         public int PeakVoices { get; private set; }
         public int LimitedSamples { get; private set; }
 
-        public SoundMix(int sampleRate, ulong seed)
+        public SoundMix(int sampleRate, ulong seed, ContactTimbres timbres = null)
         {
             if (sampleRate < 16000 || sampleRate > 192000)
                 throw new ArgumentOutOfRangeException(nameof(sampleRate));
             Rate = sampleRate; this.seed = seed;
-            for (int i = 0; i < voices.Length; ++i) voices[i] = new ContactVoice(sampleRate);
+            for (int i = 0; i < voices.Length; ++i) voices[i] = new ContactVoice(sampleRate, timbres);
             score = new Waterline(sampleRate, seed);
             field = new Atmosphere(sampleRate, seed);
         }

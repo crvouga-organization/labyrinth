@@ -46,8 +46,12 @@ namespace Labyrinth.Audio
     internal sealed class ContactVoice
     {
         readonly int rate;
-        readonly float glide, maxDelay;
+        readonly ContactTimbres timbres;
+        readonly float glide, maxDelay, wetPass;
         readonly float[] history;
+        ContactTimbres.Strike strike;
+        double stride;
+        float damping, low;
         Mode a, b, c, d, e;
         Noise noise;
         SoundContact contact;
@@ -59,11 +63,13 @@ namespace Labyrinth.Audio
         float prominence;
         public float Importance => prominence * (frames - age) / frames;
 
-        public ContactVoice(int rate)
+        public ContactVoice(int rate, ContactTimbres timbres = null)
         {
             this.rate = rate;
+            this.timbres = timbres;
             glide = 1 - MathF.Exp(-95f / rate);
             maxDelay = rate * 0.00061f;
+            wetPass = 1 - MathF.Exp(-2 * MathF.PI * 220 / rate);
             history = new float[(int)MathF.Ceiling(maxDelay) + 2];
         }
 
@@ -73,9 +79,43 @@ namespace Labyrinth.Audio
             age = cursor = 0;
             filtered = dry = pressure = rattle = sparkle = 0;
             Array.Clear(history, 0, history.Length);
-            ulong identity = Stream(seed, hit.Id ^ ((ulong)hit.Kind << 50));
+            ulong identity = Identity(seed, hit.Kind, hit.Id);
+            strike = timbres?.Select(hit);
+            if (strike != null) BeginStrike(hit, seed, identity);
+            else BeginSynthesis(hit, seed, identity);
+            Aim(scene);
+            left = targetL; right = targetR; delay = targetDelay; shade = targetShade;
+        }
+
+        static ulong Identity(ulong seed, Cue kind, ulong id) => Stream(seed, id ^ ((ulong)kind << 50));
+        static float Tuning(ulong identity) => 0.964f + 0.072f * Unit(identity, 0x8b);
+        static float Bronze(ulong seed) => 306.2f * (0.991f + 0.018f * Unit(seed, 0x9b));
+
+        void BeginStrike(in SoundContact hit, ulong seed, ulong identity)
+        {
+            // The workshop records seed 0, indexing only foot strikes by surface.
+            // Retune relative to that take. Keep the pitched reward chords fixed.
+            ulong key = ((ulong)hit.Kind << 8) | (hit.Kind == Cue.Foot ? (byte)hit.Surface : 0UL);
+            float speed = hit.Kind switch
+            {
+                Cue.Foot or Cue.Wheel or Cue.Mechanism => Tuning(identity) / Tuning(Identity(0, hit.Kind, key)),
+                Cue.Bell => Bronze(seed) / Bronze(0),
+                _ => 1
+            };
+            stride = ContactTimbres.Rate * (double)speed / rate;
+            frames = Math.Max(1, (int)Math.Round(strike.Length / stride));
+            amount = hit.Energy;
+            // A film of water softens the high modes more on timber and stone.
+            // Preserve the heel and the recorded onset, independent of air loss.
+            low = 0;
+            damping = hit.Kind == Cue.Foot ? hit.Moisture *
+                (hit.Surface == Footing.Timber || hit.Surface == Footing.Stone ? 0.56f : 0.28f) : 0;
+        }
+
+        void BeginSynthesis(in SoundContact hit, ulong seed, ulong identity)
+        {
             noise = new Noise(Stream(identity, 0x8a));
-            float tuning = 0.964f + 0.072f * Unit(identity, 0x8b);
+            float tuning = Tuning(identity);
             float damp = hit.Moisture, seconds, scrape;
             pitch = tuning;
             grit = 0;
@@ -113,7 +153,7 @@ namespace Labyrinth.Audio
                     friction = 0.18f;
                     break;
                 case Cue.Bell:
-                    float bronze = 306.2f * (0.991f + 0.018f * Unit(seed, 0x9b));
+                    float bronze = Bronze(seed);
                     a = new Mode(rate, bronze * 0.51f, 1.12f, 0.17f);
                     b = new Mode(rate, bronze, 0.93f, 0.33f);
                     c = new Mode(rate, bronze + 1.53f, 0.86f, 0.14f);
@@ -170,8 +210,6 @@ namespace Labyrinth.Audio
             tail = MathF.Exp(-1 / (scrape * rate));
             friction = 1 - MathF.Pow(1 - friction, 48000f / rate);
             envelope = 1;
-            Aim(scene);
-            left = targetL; right = targetR; delay = targetDelay; shade = targetShade;
         }
 
         public void Aim(in AcousticScene scene)
@@ -186,9 +224,14 @@ namespace Labyrinth.Audio
             targetL = MathF.Sqrt(0.5f - pan * 0.41f) * level;
             targetR = MathF.Sqrt(0.5f + pan * 0.41f) * level;
             targetDelay = pan * maxDelay;
-            float cutoff = 15800 * (1 - 0.66f * behind) * (1 - 0.96f * contact.Obstruction) /
+            targetShade = AirFilter(rate, distance, behind, contact.Obstruction);
+        }
+
+        internal static float AirFilter(int rate, float distance, float behind, float obstruction)
+        {
+            float cutoff = 15800 * (1 - 0.66f * behind) * (1 - 0.96f * obstruction) /
                            (1 + distance * 0.023f);
-            targetShade = 1 - MathF.Exp(-2 * MathF.PI * cutoff / rate);
+            return 1 - MathF.Exp(-2 * MathF.PI * cutoff / rate);
         }
 
         float Call()
@@ -207,10 +250,19 @@ namespace Labyrinth.Audio
             return Ease(u * 8) * Ease((1 - u) * 2.1f) * (s * 0.29f + formant + 0.033f * dry);
         }
 
-        public void Add(ref float l, ref float r)
+        float Sample()
         {
-            left += (targetL - left) * glide; right += (targetR - right) * glide;
-            shade += (targetShade - shade) * glide; delay += (targetDelay - delay) * glide;
+            float value = strike.At(age * stride);
+            if (damping > 0)
+            {
+                low += wetPass * (value - low);
+                value += damping * (low - value);
+            }
+            return amount * value;
+        }
+
+        float Synthesize()
+        {
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));
@@ -219,7 +271,15 @@ namespace Labyrinth.Audio
             value += contact.Kind == Cue.Call || contact.Kind == Cue.Bird
                 ? Call() : a.Next() + b.Next() + c.Next() + d.Next() + e.Next();
             float fade = MathF.Min(1, MathF.Min(age * attack, (frames - age) * 140f / rate));
-            filtered += shade * (amount * value * fade - filtered);
+            return amount * value * fade;
+        }
+
+        public void Add(ref float l, ref float r)
+        {
+            left += (targetL - left) * glide; right += (targetR - right) * glide;
+            shade += (targetShade - shade) * glide; delay += (targetDelay - delay) * glide;
+            float source = strike == null ? Synthesize() : Sample();
+            filtered += shade * (source - filtered);
             history[cursor] = filtered;
             float lag = MathF.Abs(delay);
             int index = cursor - (int)lag;

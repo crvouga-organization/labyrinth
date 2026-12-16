@@ -70,6 +70,10 @@ namespace Labyrinth.Audio
         long beats, frame;
         double next;
 
+        // Materialise the four score arrays when the game constructs the mix,
+        // before the DSP thread first reads them in Beat.
+        static Waterline() { }
+
         public Waterline(int rate, ulong seed)
         {
             this.rate = rate; this.seed = seed;
