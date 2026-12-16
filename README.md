@@ -7,6 +7,25 @@ aboard when you sail again.
 
 ## Play in a worktree
 
+### Browser
+
+On an approved Linux x64 host, [build the Web player and server together](tools/headless/README.md#private-server-and-web-validation).
+In the returned `source` directory, use Node 26 to start a
+[private lobby](platform/cloudflare/README.md#private-browser-session).
+
+```sh
+npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+node platform/cloudflare/web-local.mjs --session harbor
+```
+
+Open [the local lobby](http://127.0.0.1:8787/), create a room and select
+**Play in browser**. Click the game to look around. Walk with WASD and
+use **E** to interact. A second browser profile can join through the
+invitation on the same host. To return, use the same build, session name,
+address and browser profile. This lobby is private to the host.
+
+### Desktop
+
 Use a [validation player](tools/player/README.md) built for the selected
 commit. The game runs as a standalone desktop application. The
 [harbor lobby](platform/lobby/) handles invitations and rooms.
@@ -66,7 +85,7 @@ Use a fresh destination for each independent bake.
 ```
 
 Use the [dedicated Headless Editor](tools/headless/README.md) on an authorized
-Linux runner for `./lab verify`, `./lab build server`, `./lab build linux`
+Linux runner for `./lab verify`, `./lab build server`, `./lab build web`, `./lab build linux`
 and `./lab build mac`. The [private validation workflow](.github/validation/README.md)
 checks an exact reviewed revision. Player startup, Unity Physics, hardware
 frame timing and live audio require a native run.
