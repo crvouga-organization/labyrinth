@@ -73,4 +73,10 @@ namespace Labyrinth.Contracts
         PlaySnapshot Snapshot { get; }
         void Advance(Command input);
     }
+
+    // Local only. The profile key is never part of the shared snapshot.
+    public interface IProfileSession : IPlaySession
+    {
+        string ProfileId { get; }
+    }
 }

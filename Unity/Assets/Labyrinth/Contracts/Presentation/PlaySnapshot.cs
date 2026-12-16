@@ -65,9 +65,16 @@ namespace Labyrinth.Contracts
         public readonly PropPose Body;
         public readonly Point Velocity, Attention; // m/s and world point
         public readonly float LoadKg;
-        public ActorPose(int id, ActorKind kind, PropPose body, Point velocity, Point attention, float loadKg = 0)
+        public readonly float Phase, Slope, Climb; // cycles, rise/run, vertical m/s
+        public readonly byte Pose;
+        public readonly bool Airborne, Feeding, Singing;
+        public ActorPose(int id, ActorKind kind, PropPose body, Point velocity, Point attention, float loadKg = 0,
+            float phase = 0, float slope = 0, float climb = 0, byte pose = 0,
+            bool airborne = false, bool feeding = false, bool singing = false)
         {
             Id = id; Kind = kind; Body = body; Velocity = velocity; Attention = attention; LoadKg = loadKg;
+            Phase = phase; Slope = slope; Climb = climb; Pose = pose;
+            Airborne = airborne; Feeding = feeding; Singing = singing;
         }
     }
 
