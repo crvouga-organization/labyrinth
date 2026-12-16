@@ -164,7 +164,20 @@ export function frontend(path, listenPort = defaultPort) {
       pipeline(reply, res, () => {});
     });
     if (upgrade) {
+      // A seeded room may still be starting when its tab is reloaded.
+      // Own the raw socket from upgrade request until pair takes over.
+      const cancel = () => { upstream.destroy(); res.destroy(); };
+      res.once("end", cancel);
+      res.once("close", cancel);
+      res.once("error", cancel);
       upstream.on("upgrade", (reply, peer, buffered) => {
+        if (res.destroyed || res.readableEnded || res.writableEnded) {
+          peer.destroy();
+          return res.destroy();
+        }
+        res.off("end", cancel);
+        res.off("close", cancel);
+        res.off("error", cancel);
         res.write("HTTP/1.1 101 Switching Protocols\r\n");
         for (const [name, value] of Object.entries(reply.headers)) res.write(name + ": " + value + "\r\n");
         res.write("\r\n");

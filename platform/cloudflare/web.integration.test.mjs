@@ -50,6 +50,54 @@ test("the relay drains the final partial block to a paused reader", { timeout: 5
   assert.deepEqual(actual, data);
 });
 
+test("closing a tab during a slow WebSocket upgrade cancels only its pending request",
+  { timeout: 5000 }, async t => {
+    const tmp = mkdtempSync(join(tmpdir(), "joining-"));
+    const path = join(tmp, "pending.sock");
+    const origin = createServer().listen(path);
+    await once(origin, "listening");
+    const server = frontend(path, 0);
+    await once(server, "listening");
+    const port = server.address().port;
+    const sockets = [];
+    t.after(() => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+      origin.close();
+      rmSync(tmp, { recursive: true, force: true });
+    });
+
+    async function open() {
+      const tab = connect(port, "127.0.0.1");
+      sockets.push(tab);
+      await once(tab, "connect");
+      const pending = once(origin, "upgrade");
+      tab.write("GET /rooms/harbor/join HTTP/1.1\r\nHost: 127.0.0.1:" + port +
+        "\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+      const [, peer] = await pending;
+      sockets.push(peer);
+      peer.resume();
+      return { tab, peer };
+    }
+    const live = await open();
+    for (const reset of [false, true]) {
+      const { tab, peer } = await open();
+      const closed = once(peer, "end");
+      if (reset) tab.resetAndDestroy();
+      else tab.end();
+      await closed;
+      peer.destroy();
+    }
+    const switching = once(live.tab, "data");
+    live.peer.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
+    assert.match(String((await switching)[0]), /^HTTP\/1\.1 101 /);
+    for (const [from, to] of [[live.tab, live.peer], [live.peer, live.tab]]) {
+      const packet = once(to, "data");
+      from.write("aboard");
+      assert.equal(String((await packet)[0]), "aboard");
+    }
+  });
+
 test("a truncated upstream download closes the HTTP response", { timeout: 5000 }, async t => {
   const tmp = mkdtempSync(join(tmpdir(), "abort-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
