@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "hz": 30,
+  "moments": {
+    "0-banked": {
+      "ack": 13592,
+      "won": true,
+      "hold": 1,
+      "trophy": true,
+      "display": [
+        "7"
+      ],
+      "cargo": {
+        "grip": "Secured"
+      }
+    },
+    "0-cargo-through": {
+      "ack": 9280
+    },
+    "0-caught": {
+      "ack": 5263
+    },
+    "0-exit": {
+      "ack": 9986
+    },
+    "0-lifting": {
+      "ack": 4780
+    },
+    "0-loaded": {
+      "ack": 7301
+    },
+    "0-offline": {
+      "ack": 13593
+    },
+    "0-opening": {
+      "ack": 7255
+    },
+    "0-outbound": {
+      "ack": 169
+    },
+    "0-return": {
+      "ack": 13171
+    },
+    "0-shortcut": {
+      "ack": 9286
+    },
+    "0-start": {
+      "ack": 0,
+      "seed": "7",
+      "x": 73.31999969482422,
+      "z": -477.0,
+      "crossing": {
+        "stores": 11
+      }
+    },
+    "0-stowing": {
+      "ack": 13585
+    },
+    "1-banked": {
+      "ack": 27543,
+      "won": true,
+      "hold": 2,
+      "trophy": true,
+      "display": [
+        "7",
+        "12"
+      ],
+      "cargo": {
+        "grip": "Secured"
+      }
+    },
+    "1-cargo-through": {
+      "ack": 23748
+    },
+    "1-caught": {
+      "ack": 18372
+    },
+    "1-exit": {
+      "ack": 23998
+    },
+    "1-lifting": {
+      "ack": 17888
+    },
+    "1-loaded": {
+      "ack": 21178
+    },
+    "1-offline": {
+      "ack": 27544
+    },
+    "1-opening": {
+      "ack": 21132
+    },
+    "1-outbound": {
+      "ack": 13763
+    },
+    "1-return": {
+      "ack": 27122
+    },
+    "1-shortcut": {
+      "ack": 23754
+    },
+    "1-start": {
+      "ack": 13594,
+      "seed": "12",
+      "x": -186.67999267578125,
+      "z": -411.0,
+      "crossing": {
+        "stores": 17
+      }
+    },
+    "1-stowing": {
+      "ack": 27536
+    },
+    "1-transferred": {
+      "ack": 13594
+    }
+  }
+}

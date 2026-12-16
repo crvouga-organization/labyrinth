@@ -1,0 +1,142 @@
+using System;
+using System.Linq;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class WorldSuite
+    {
+        static void RetainingCourses()
+        {
+            // Raise one bank by three metres, keeping both returns and
+            // the same two bays of shelter. The exposed edge stays broken.
+            float level = Masonry.RetainedHeight(24, 2, 14, 14);
+            float bank = Masonry.RetainedHeight(24, 2, 14, 17);
+            Require(level == 12 && bank - level == 3 &&
+                    Masonry.RetainedHeight(24, 2, 17, 14) == bank &&
+                    Masonry.RetainedHeight(0, 2, 14, 14) == 0 &&
+                    Masonry.RetainedHeight(0, 2, 14, 17) == 0,
+                    "Bank step lost or carried into an exposed wall");
+            Require(Masonry.RetainedHeight(12, 2, 14, 17) < bank &&
+                    Masonry.RetainedHeight(24, 1, 14, 17) < bank &&
+                    Masonry.RetainedHeight(36, 2, 14, 17) == Masonry.RetainedHeight(60, 2, 14, 17),
+                    "Unbounded or unsupported stone");
+        }
+
+        // Five square bands have a known seven-bay approach to the outer
+        // crossing. Remove a belt except for two three-bay gaps. The outer
+        // edge is identical in both measurements.
+        static void Crossings()
+        {
+            var land = new Terrain(0, 0, new Climate(100, 0, 12, 0.6f, 18), new Point(1, 0));
+            int middle = Reservation.Side * (Reservation.Side / 2) + Reservation.Side / 2;
+            float Join(bool cut)
+            {
+                var bays = new System.Collections.Generic.List<Bay>();
+                for (int radius = 0; radius <= 12; radius++)
+                for (int z = -radius; z <= radius; z++)
+                for (int x = -radius; x <= radius; x++)
+                {
+                    if (Math.Max(Math.Abs(x), Math.Abs(z)) != radius) continue;
+                    if (cut && radius == 7 && Math.Abs(x) > 1) continue;
+                    byte band = (byte)Math.Max(1, 5 - Math.Max(0, radius - 1) / 2);
+                    bays.Add(new Bay(middle + z * Reservation.Side + x, band, 1, (ushort)(8 * radius)));
+                }
+                return new Reservation(land, Reservation.Center(middle), bays.ToArray()).Join;
+            }
+            float intact = Join(false), cut = Join(true);
+            Require(MathF.Abs(intact - 54.4f) < 0.001f && MathF.Abs(cut - 22.4f) < 0.001f,
+                    $"Allocation bottleneck ignored an interior cut ({intact} m, {cut} m)");
+        }
+
+        static void Cancel(Chart existing)
+        {
+            byte[] original = existing.Encode();
+            foreach (string stop in new[] { "", "Weathering", "2/2", "Sealing" })
+            {
+                using var cancel = new CancellationTokenSource();
+                if (stop.Length == 0) cancel.Cancel();
+                bool stopped = false;
+                try
+                {
+                    Surveyor.Create(existing.First.Seed, phase =>
+                    {
+                        Require(!cancel.IsCancellationRequested, "Progress reported after cancellation");
+                        if (phase.Contains(stop)) cancel.Cancel();
+                    }, cancel.Token);
+                }
+                catch (OperationCanceledException e) when (e.CancellationToken == cancel.Token)
+                {
+                    stopped = true;
+                }
+                Require(stopped && existing.Encode().SequenceEqual(original), "Uncancelled or partial chart at " + stop);
+            }
+            Console.WriteLine("Cancellation before, during each survey and before sealing preserved the prior chart.");
+        }
+
+        // One seasonal change, fixed alignment, catchment, fields, addresses
+        // and number of days. Reuse the actual yield and succession rules.
+        static void Rainfall(SurveyedIsland island)
+        {
+            var wet = island.Land;
+            var dry = Watershed.Build(island.Seed, wet.Scale, 0.5f, _ => { }, CancellationToken.None);
+            double sum = 0, changed = 0;
+            int drier = 0;
+            for (int k = 0; k < Terrain.Length; k++)
+            {
+                var a = wet.Cells[k];
+                var b = dry.Cells[k];
+                Require(a.Rock == b.Rock && a.Resistance == b.Resistance && a.Bed == b.Bed &&
+                        a.Stage == b.Stage && a.Catchment == b.Catchment && a.Exposure == b.Exposure,
+                        "Seasonal rain moved the watershed");
+                if (a.Moisture > b.Moisture) drier++;
+                sum += a.Current.Length;
+                changed += b.Current.Length;
+            }
+            Require(sum > changed && changed > 0 && drier > 100, "No response to reduced rain");
+            var s = island.Site;
+            var wheel = island.Natural(s.Wheel);
+            var low = dry.Sample(island.Frame, s.Wheel);
+            float reduced = s.Power * low.Flow.Length / wheel.Flow.Length;
+            var site = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, s.Shelter, reduced, s.Gap);
+            var plan = new Plan(dry, island.Region, site, island.Offers, new System.Collections.Generic.List<string>())
+            {
+                Farm = island.Farm
+            };
+            Settlement.History(plan);
+            int before = island.History.Sum(c => c.Grain), after = plan.History.Sum(c => c.Grain);
+            int families = island.History.Sum(c => c.Occupied), now = plan.History.Sum(c => c.Occupied);
+            Console.WriteLine($"Seasonal fork {island.Seed} rain={wet.Climate.RainMm}/{dry.Climate.RainMm}mm, " +
+                $"wheel={s.Power:F2}/{reduced:F2}kW, grain={before}/{after} sacks, occupied seasons={families}/{now}.");
+            Require(reduced < s.Power && after < before && families != now, "Missing supply or livelihood response");
+            var second = Surveyor.Survey(island.Seed, 1, null, CancellationToken.None, 0.5f);
+            var aTown = (ISettlement)island;
+            var bTown = (ISettlement)second;
+            Require(aTown.Farm.Farmer == bTown.Farm.Farmer, "Rain reassigned the farmer's identity");
+            int common = Math.Min(aTown.Homes.Count, bTown.Homes.Count);
+            int moved = 0;
+            for (int id = 0; id < common; id++)
+            {
+                var a = aTown.Homes[id];
+                var b = bTown.Homes[id];
+                Require(a.Plot == b.Plot && (id >= 6 || a.Work == b.Work), "Address or charter reordered");
+                if (aTown.Frame.ToGeographic(a.Door).Distance(bTown.Frame.ToGeographic(b.Door)) > 0.01f) moved++;
+            }
+            var roots = island.Trees.ToDictionary(t => t.Identity, t => island.Frame.ToGeographic(t.At));
+            int retained = 0;
+            foreach (var tree in second.Trees)
+            {
+                if (!roots.TryGetValue(tree.Identity, out var at)) continue;
+                Require(second.Frame.ToGeographic(tree.At).Distance(at) < 0.001f, "Reroll of a surviving stem");
+                retained++;
+            }
+            Console.WriteLine($"Occupied fork {island.Seed} keeps {retained} stem identities in place, " +
+                $"moves {moved}/{common} addresses, occupied homes {aTown.Homes.Count} to {bTown.Homes.Count}.");
+            Require(retained > 0 && common > 0 && (moved > 0 || aTown.Homes.Count != bTown.Homes.Count),
+                    "Reduced rain had no local effect or rerolled the population");
+        }
+    }
+}

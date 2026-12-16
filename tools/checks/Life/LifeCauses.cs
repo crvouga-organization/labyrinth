@@ -1,0 +1,220 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void PierCrossing(FieldIsland site)
+        {
+            var ground = new Ground(site, true);
+            var search = new PedestrianSearch(ground, site);
+            Point apron = site.Port.Landing + new Point(Harbor.PierHalfWidth, 0);
+            Point across = new Point(0.12f, 0);
+            bool crossed = false, detoured = false;
+            for (float d = 0.25f; d < Harbor.PierLength; d += 0.25f)
+            {
+                Point edge = apron - new Point(0, d);
+                Point inside = edge - across, outside = edge + across;
+                if (!ground.Dry(outside, 0.315f)) continue;
+                float drop = MathF.Abs(Harbor.Deck - site.Sample(edge).Y);
+                if (drop < 0.15f)
+                {
+                    Require(ground.Clear(inside, outside, 0.315f), "pier blocked the level bank");
+                    crossed = true;
+                }
+                if (drop < 0.31f || drop > 0.39f) continue;
+                Require(!ground.Clear(inside, outside, 0.315f) && !ground.Clear(outside, inside, 0.315f),
+                        "pier step height changed with planning distance");
+                float metres = search.Metres(inside, outside, 0.01f, 0.315f);
+                Require(Rules.Finite(metres) && metres > inside.Distance(outside), "no walk around the pier lip");
+                detoured = true;
+            }
+            Require(crossed && detoured, "missing level or steep bank sample");
+        }
+
+        static void GardenRipening(FieldIsland site)
+        {
+            // Give the garden two kg of water and delay the next visit.
+            // Ripeness changes when the sun is up, harvest needs a worker.
+            const int ageOffset = 81, waterOffset = 85 + 4 * ((int)Errand.Garden * 5 + (int)Goods.Water);
+            var water = new Village(site).Save();
+            BinaryPrimitives.WriteInt32LittleEndian(water.AsSpan(waterOffset), 2);
+            Village AtAge(byte[] snapshot, int age)
+            {
+                byte[] bytes = (byte[])snapshot.Clone();
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(ageOffset), age);
+                SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes, bytes.Length - 32);
+                return Village.Restore(site, bytes);
+            }
+            int Age(Village v) => BinaryPrimitives.ReadInt32LittleEndian(v.Save().AsSpan(ageOffset));
+            var crew = Array.Empty<Sailor>();
+            var ripe = AtAge(water, 6017);
+            Require(Age(ripe) == 6017 && ripe.Inventory(Errand.Garden, Goods.Water) == 2, "garden age and water");
+            for (int t = 0; t < 46; t++) LifeTick(site, ripe, crew);
+            ripe = Reload(site, ripe);
+            Require(Age(ripe) == 6063 && ripe.GardenHarvests == 0, "ripe garden changed before the visit");
+            var late = AtAge(water, ushort.MaxValue - 1);
+            LifeTick(site, late, crew);
+            LifeTick(site, late, crew);
+            Require(Age(Reload(site, late)) == ushort.MaxValue, "garden age overflow");
+            Reject(() => AtAge(water, ushort.MaxValue + 1), "unbounded garden age");
+
+            var before = Reload(site, ripe);
+            while (ripe.GardenHarvests == 0 && ripe.Tick < 180 * Rules.Hz)
+                LifeTick(site, ripe, crew);
+            Require(ripe.GardenHarvests == 1 && Age(ripe) == 0, "delayed harvest did not reset ripening");
+            while (before.Tick + 1 < ripe.Tick) LifeTick(site, before, crew);
+            var ready = AtAge(before.Save(), 190 * Rules.Hz - 1);
+            var green = AtAge(before.Save(), 190 * Rules.Hz - 2);
+            LifeTick(site, ready, crew);
+            LifeTick(site, green, crew);
+            Require(ready.GardenHarvests == 1 && green.GardenHarvests == 0 &&
+                    ready.Inventory(Errand.Garden, Goods.Water) + 2 == green.Inventory(Errand.Garden, Goods.Water),
+                    "garden maturity threshold or harvest cost");
+            Console.WriteLine($"Garden grew from 6017 to 6063 ticks, harvested on visit {ripe.Tick}, capped at {Age(late)}.");
+        }
+
+        static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
+        {
+            PierCrossing(site);
+            GardenRipening(site);
+            var wet = new Village(site);
+            var still = new Village(new FieldIsland(fixture, flow: 0));
+            var drySite = new FieldIsland(fixture, rain: site.Climate.RainMm / 2);
+            var dry = new Village(drySite);
+            var fishing = new Village(new FieldIsland(fixture, firstTrade: Trade.Fish));
+            Require(fishing.Residents[0].Occupation == Trade.Fish && wet.Residents[0].Occupation == Trade.Garden &&
+                    fishing.Inventory(Errand.Market, Goods.Fish) == wet.Inventory(Errand.Market, Goods.Fish) + 1 &&
+                    fishing.Inventory(Errand.Garden, Goods.Grain) + 1 == wet.Inventory(Errand.Garden, Goods.Grain),
+                    "a new trade must change opening stores");
+            for (int i = 0; i < wet.Residents.Length; i++)
+                Require(fishing.Residents[i].Identity.Equals(wet.Residents[i].Identity) &&
+                        fishing.Residents[i].CapacityKg == wet.Residents[i].CapacityKg, "appearance coupled to trade");
+            Require(drySite.Farm.Equals(site.Farm) && drySite.Port.Equals(site.Port) &&
+                    drySite.Sample(site.Farm.Crop).Equals(site.Sample(site.Farm.Crop)), "changed a second cause");
+            var crew = Array.Empty<Sailor>();
+            float maxRain = 0, maxDamp = 0;
+            for (int i = 0; i < 260 * Rules.Hz; i++)
+            {
+                LifeTick(site, wet, crew);
+                LifeTick(drySite, dry, crew);
+                if (i < 6 * Rules.Hz) LifeTick(site, still, crew);
+                if (i == 6 * Rules.Hz - 1)
+                    Require(wet.GroundKg > 0 && still.GroundKg == 0 && still.WheelRadiansPerSecond == 0 &&
+                            still.Inventory(Errand.Mill, Goods.Grain) == wet.Inventory(Errand.Mill, Goods.Grain) + wet.GroundKg &&
+                            still.Residents[0].Position.Equals(wet.Residents[0].Position), "stopped race changed unrelated work");
+                maxRain = MathF.Max(maxRain, wet.Weather.Rain - dry.Weather.Rain);
+                maxDamp = MathF.Max(maxDamp, wet.Residents[wet.Farmer].Wetness - dry.Residents[dry.Farmer].Wetness);
+                Require(wet.Weather.WindVelocity.Equals(dry.Weather.WindVelocity) &&
+                        wet.Weather.HeatC == dry.Weather.HeatC, "rainfall changed the independent wind stream");
+            }
+            Console.WriteLine($"half monthly rain, max rain change {maxRain:F3}, boot wetness change {maxDamp:F3}, " +
+                              $"grain {wet.ReapedKg}/{dry.ReapedKg} kg");
+            Require(maxRain > 0 && maxDamp > 0 && wet.ReapedKg > dry.ReapedKg && dry.Harvests == 1,
+                    "rain, grip and crop chain");
+            Reject(() => Village.Restore(drySite, fork), "changed survey under same seed");
+            Reject(() => Village.Restore(new FieldIsland(fixture, seed: 8), fork), "different island");
+            Reject(() => Village.Restore(site, fork.AsSpan(0, fork.Length - 1).ToArray()), "truncated life");
+            Reject(() => Village.Restore(site, new byte[Rules.SaveLimit + 1]), "overlarge life");
+            byte[] damaged = (byte[])fork.Clone();
+            damaged[damaged.Length / 2] ^= 1;
+            Reject(() => Village.Restore(site, damaged), "damaged life");
+            byte[] wrong = (byte[])fork.Clone();
+            wrong[4]++; // Unrecognised section revision, including a valid checksum.
+            using var sha = SHA256.Create();
+            sha.ComputeHash(wrong, 0, wrong.Length - 32).CopyTo(wrong, wrong.Length - 32);
+            Reject(() => Village.Restore(site, wrong), "unknown life version");
+            var resumed = Village.Restore(site, fork);
+            Reject(() => resumed.Step(resumed.Tick, resumed.Clock, crew), "duplicate tick");
+            Reject(() => resumed.Step(resumed.Tick + 1, Rules.Day, crew), "invalid clock");
+            Require(resumed.Save().AsSpan().SequenceEqual(fork), "rejected input changed the save");
+        }
+
+        static void FlockCause(JsonElement fixture)
+        {
+            var site = new FieldIsland(fixture, Supplier.TradingBoat, true);
+            var empty = new Village(site);
+            var fed = Reload(site, empty);
+            Point at = fed.Birds[0].Position;
+            Require(!fed.Spill(site.Farm.Water, 1) && !fed.Spill(site.Plots[0].Walls.Center, 1) &&
+                    fed.Spill(at, 1) && fed.LooseKernels == 25, "spill support or kernel conversion");
+            var crew = Array.Empty<Sailor>();
+            int first = 0, escaped = 0;
+            for (int i = 1; i <= 180 * Rules.Hz; i++)
+            {
+                LifeTick(site, empty, crew);
+                LifeTick(site, fed, crew);
+                int count = 0;
+                foreach (var b in fed.Birds)
+                {
+                    count += b.KernelsEaten;
+                    Require(empty.Birds[b.Id].KernelsEaten == 0, "empty site fed a bird");
+                    if (!b.Feeding || first != 0) continue;
+                    first = i;
+                    Require(!b.Airborne && b.Position.Distance(at) <= 0.42f, "peck out of reach");
+                    var alarm = Reload(site, fed);
+                    var calm = Reload(site, fed);
+                    var witness = new[] { LifeWitness(site, b.Position + new Point(0, 1.9f)) };
+                    var call = new[] { new Command(1, default, 0, action: Verb.Call) };
+                    LifeTick(site, alarm, witness, call);
+                    LifeTick(site, calm, witness);
+                    foreach (var bird in alarm.Birds)
+                        if (bird.Airborne && !calm.Birds[bird.Id].Airborne) escaped++;
+                    Require(alarm.Birds[b.Id].Airborne && !calm.Birds[b.Id].Airborne &&
+                            alarm.Birds[b.Id].Climb > 0 && alarm.LooseKernels == calm.LooseKernels,
+                            "a startled bird must launch from the actual feeding site");
+                    var saved = Reload(site, alarm);
+                    for (int j = 0; j < 5 * Rules.Hz; j++)
+                    {
+                        LifeTick(site, saved, witness);
+                        LifeTick(site, alarm, witness);
+                        SameLifeEvents(saved, alarm);
+                    }
+                    Require(saved.Save().AsSpan().SequenceEqual(alarm.Save()), "flight recovery");
+                }
+                Require(fed.LooseKernels + count == 25, "grain duplicated or disappeared");
+                if (fed.LooseKernels == 0) break;
+            }
+            Require(first > 0 && escaped > 0 && fed.LooseKernels == 0, "unconsumed visible spill");
+            Console.WriteLine($"market birds first peck {first}, 25 kernels exhausted {fed.Tick}, extra launches {escaped}");
+        }
+
+        static void OccupiedRack(FieldIsland site, byte[] fork)
+        {
+            var held = Village.Restore(site, fork);
+            var crew = new[] { LifeWitness(site, site.Farm.Shelter) };
+            int blocked = 0;
+            while (held.Tick < 170 * Rules.Hz)
+            {
+                LifeTick(site, held, crew);
+                foreach (var e in held.Events)
+                    if (e.Source == Source.Resident && e.Id == held.Farmer && e.Cue == LifeCue.Blocked) blocked++;
+            }
+            var r = held.Residents[held.Farmer];
+            Require(blocked > 0 && held.FodderGrams == 0 && r.Load == Goods.Hay && r.LoadKg == 1 &&
+                    r.Position.Distance(crew[0].Position) >= 0.70f, "delivered through occupied rack");
+            var release = Reload(site, held);
+            var replay = Reload(site, held);
+            var clear = Array.Empty<Sailor>();
+            ulong arrival = 0;
+            for (int i = 0; i < 15 * Rules.Hz; i++)
+            {
+                LifeTick(site, held, crew);
+                LifeTick(site, release, clear);
+                LifeTick(site, replay, clear);
+                SameLifeEvents(release, replay);
+                if (release.FodderGrams > 0 && arrival == 0) arrival = release.Tick;
+            }
+            Require(held.FodderGrams == 0 && held.Residents[held.Farmer].Load == Goods.Hay &&
+                    arrival > 0 && release.Save().AsSpan().SequenceEqual(replay.Save()), "occupied rack release");
+            Console.WriteLine($"occupied rack, {r.DelayedTicks} ticks waiting with hay, fed {arrival} after clearing");
+        }
+    }
+}

@@ -1,0 +1,106 @@
+# Labyrinth checks
+
+Build from the repository root with the .NET 10 SDK. Run one command per
+process. A failed assertion returns 1. Missing or unknown commands return 2.
+
+```sh
+export DOTNET_PROCESSOR_COUNT=2
+dotnet build tools/checks/Checks.csproj -c Release --disable-build-servers -m:1
+checks=tools/checks/bin/Release/net10.0/Checks.dll
+dotnet "$checks" contracts
+```
+
+The project compiles the engine-independent game sources under
+`Assets/Labyrinth` and the shared journey driver in `Tests/Journey/Shared`.
+It excludes Engine, Editor and the Unity test assemblies. Restore uses an
+empty package source list. The build checks the [measured fixtures](Fixtures/README.md)
+and embeds them in the executable. The game never reads these observations.
+
+## Commands
+
+Pass each command after `dotnet "$checks"`. Run the default checks separately
+from longer surveys. Some options select a different check.
+
+| Command | What it exercises |
+|---|---|
+| `contracts` | Unsigned seed identity and wrap, coordinate frame, command bounds, launch stations, input acknowledgments and empty-room pause |
+| `world` | Survey generation, chart damage and cancellation, repeat builds, rainfall, settlement, mill and crossing geometry, connected districts and shortcuts |
+| `foundations` | Contact height, seam and grade measurements on generated landfalls. Use `--seed ID`, `--extended` or `--index PATH`. |
+| `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events. |
+| `voyage` | Measured landing and command traces, two bankings and wrap, save damage, alternative mechanism solutions, night, recovery, handoff, supplies and swimming |
+| `journey` | Two generated islands with the shared driver, carried shortcut both ways, reloads, departure, two crew accounts and display |
+| `room` | Four concurrent loopback guests, refusal of a fifth, interruption, reconnect, ordered commands, deltas, save and chart bounds, local storage callbacks and payouts |
+| `bridge` | Independent profiles, cancellation and damage, local authority, public snapshots, four loopback seats, restart and guest cache repair |
+| `controls` | Launch, document and invitation handling, activation, photos, delayed replies, camera, deck motion and interaction feedback. `--print FILE` writes an SVG. |
+| `presentation` | Body and hand motion, fitted clothing, mechanisms, contact cues, acoustics and stereo mix. `--wav FILE` writes a new WAV. |
+| `ingredients ROOT SHA256` | Mounted art families, digest failures, cache reuse, fitted rigs, contact timbres and the weathering checks for tiles, pigment, vertices, foliage and wind |
+
+The voyage checks use a measured test yard. The journey and bridge use
+survey contacts. The room checks isolate transport with opaque payloads and
+the game's command admission. The bridge exercises the actual game session.
+All listeners bind to loopback. These checks cannot establish Unity Physics
+behavior, hosted connectivity, device performance or audiovisual quality.
+
+## Reproduce a walk and inspect the same island
+
+```sh
+dotnet "$checks" journey --seed 7 --actions --replay
+dotnet "$checks" world --seed 7 --study --sight --recorded
+dotnet "$checks" world --seed 7 --mount --sight
+```
+
+The journey writes the eye trace and optional action CSV under
+`.local/review`. Replay checks the full trace and, when requested, the sparse
+actions. Add `--overnight` to cross again after dawn. The recorded sight check
+requires the same chart digest, seed pair, clock and 1.60 m eye height.
+Survey exports go to `.local/survey`. Use `world --seed ID --stage water`,
+`reserve` or `coast` for the unoccupied survey, or `--count N` for consecutive
+starts. Use `foundations --freeze DIR --report FILE` and then
+`foundations --charts DIR --compare FILE` to compare identical chart bytes.
+
+For longer runs, pass `--sweep` separately to `world`, `life`, `journey` and
+`bridge`. World also accepts `--sight`. The life sweep changes the population
+on one field layout. Use `life --survey ID --pairs N` for generated villages
+or `life --index PATH [--seed ID]` for shipped pages. Append `--profile` to
+measure five minutes of population updates with four observers.
+
+## Shipped pages and session diagnostics
+
+```sh
+for pages in content/islands/*; do
+    dotnet "$checks" foundations --index "$pages"
+    dotnet "$checks" life --index "$pages" --seed 7
+    dotnet "$checks" bridge --archive "$pages" --seed 7
+done
+out=$(mktemp -d)
+dotnet "$checks" bridge --seed 7 --voyage --frames "$out/crew"
+dotnet "$checks" room --codec "$out/crew-transfer.frames" 4
+dotnet "$checks" room --frames "$out/crew-walk.frames" 4
+```
+
+For a directory, `bridge --archive` reads the requested ID and its unsigned
+successor from `islands.index`. It verifies both pages, builds a temporary
+two-page index and room envelope, then exercises both readers and the
+first-install trial. A missing page fails. The file form accepts a current
+room pair next to its matching two-page index and uncompressed pages.
+
+`bridge --voyage` checks two local clients across departure and room restarts.
+Use a new frame prefix for each recording. The files contain public snapshots
+with little-endian 32-bit lengths. Add `--window RUN TICK` to record a matched
+20-second window. `room --codec` measures encoding and decoding,
+`room --frames` adds loopback transport, and `room --measure` provides a
+synthetic workload.
+
+## Baked art and audio
+
+```sh
+dotnet build tools/ingredients/Ingredients.csproj -c Release --disable-build-servers -m:1
+out=$(mktemp -d)
+dotnet tools/ingredients/bin/Release/net10.0/Ingredients.dll stage "$out/StreamingAssets" --cache "$out/cache" > "$out/receipt.json"
+pin=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$out/receipt.json")
+dotnet "$checks" ingredients "$out/StreamingAssets" "$pin"
+dotnet "$checks" presentation --timbres "$out/StreamingAssets" "$pin"
+```
+
+The SDK builds both executables without a package feed. The example uses
+Python only to read the index digest from the workshop receipt.
