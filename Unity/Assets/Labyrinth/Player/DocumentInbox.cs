@@ -14,8 +14,10 @@ namespace Labyrinth.Player
         internal const int Capacity = 4;
         readonly Queue<PlayRequest> pending = new Queue<PlayRequest>();
         Stream input;
-        bool closed;
+        bool closed, invalid;
         internal Task Reading { get; }
+        internal bool Pending { get { lock (pending) return pending.Count > 0; } }
+        internal bool Invalid { get { lock (pending) return invalid; } }
 
         internal DocumentInbox(Func<Stream> open)
         {
@@ -48,10 +50,11 @@ namespace Labyrinth.Player
                     }
                 }
             }
+            catch (EndOfStreamException) { }
             catch (Exception)
             {
-                // EOF or a malformed document ends this optional channel only.
                 // Keep earlier valid opens. Never print the stream or the error.
+                lock (pending) invalid = !closed;
             }
             finally { lock (pending) input = null; }
         }
@@ -81,7 +84,8 @@ namespace Labyrinth.Player
                 Monitor.Pulse(pending);
                 stream = input;
             }
-            stream?.Dispose();
+            try { stream?.Dispose(); }
+            catch (IOException) { }
         }
     }
 }

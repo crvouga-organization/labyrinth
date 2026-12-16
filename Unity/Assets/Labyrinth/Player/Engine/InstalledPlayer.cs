@@ -39,29 +39,20 @@ namespace Labyrinth.Player
             public string nonce, profile, progress;
             public Build running, authority;
             public bool hosted;
-            public int frame = 1;
-        }
-
-        [Serializable]
-        sealed class PreviousRequest
-        {
-            public string command = "previous", nonce;
-        }
-
-        [Serializable]
-        sealed class PreviousReply
-        {
-            public string command = null, nonce = null;
-            public bool accepted = false;
+            public int frame;
         }
 
         readonly Build running;
         readonly AnonymousPipeClientStream input, output;
+        readonly object lifetime = new object();
         internal readonly DocumentInbox Documents;
+        internal readonly LauncherController Launcher;
         FileStream lease;
+        bool closed;
         Challenge trial;
         public string Data => trial.data;
-        public bool Active { get; private set; }
+        public PlayBuild Running => running.Identity;
+        public bool Active => Launcher.Active;
 
         public static InstalledPlayer Connect(InstalledLaunch launch, StartOptions options)
         {
@@ -80,6 +71,7 @@ namespace Labyrinth.Player
         InstalledPlayer(Build own, InstalledLaunch launch)
         {
             running = own;
+            Launcher = new LauncherController(Time.realtimeSinceStartupAsDouble, Exchange);
             input = new AnonymousPipeClientStream(PipeDirection.In, launch.Input);
             try
             {
@@ -89,50 +81,64 @@ namespace Labyrinth.Player
             catch { input.Dispose(); output?.Dispose(); throw; }
         }
 
-        public Task<PlayRequest> Prepare(PlayRequest requested) => Task.Run(() =>
+        Task<string> Exchange(string message) => Task.Run(() =>
         {
-            Challenge c = JsonUtility.FromJson<Challenge>(Activation.Read(input));
-            if (c?.build == null || !Activation.Matches(running.Identity, c.build.Identity) ||
-                !Activation.Hex(c.nonce, 64) || !Guid.TryParseExact(c.profile, "D", out var profile) ||
-                profile == Guid.Empty || !StartOptions.LocalPath(c.data) || !StartOptions.LocalPath(c.lease) ||
-                Path.GetFileName(c.lease) != "player.lock" ||
-                (File.GetAttributes(c.lease) & FileAttributes.ReparsePoint) != 0 ||
-                (c.hosted ? requested?.Mode != PlayMode.Join : requested != null))
-                throw new InvalidDataException();
-            lease = new FileStream(c.lease, FileMode.Open, FileAccess.Write, FileShare.None);
-            trial = c;
-            return c.hosted ? requested : PlayRequest.Continue(profile.ToString("D"));
+            Activation.Write(output, message);
+            return Activation.Read(input);
         });
+
+        public async Task<PlayRequest> Prepare(PlayRequest requested)
+        {
+            string message = await Task.Run(() => Activation.Read(input));
+            new LauncherRecord(message).CheckChallenge();
+            Challenge c = JsonUtility.FromJson<Challenge>(message);
+            if (c?.build == null || !Activation.Matches(running.Identity, c.build.Identity) ||
+                !Activation.Hex(c.nonce, 64) || !Activation.ProfileId(c.profile) ||
+                !StartOptions.LocalPath(c.data) || !StartOptions.LocalPath(c.lease) ||
+                Path.GetFullPath(c.data) != c.data || Path.GetFullPath(c.lease) != c.lease ||
+                Path.GetFileName(c.lease) != "player.lock" ||
+                (c.hosted ? requested?.Mode != PlayMode.Join || requested.Ticket != null : requested != null))
+                throw new InvalidDataException();
+            bool fresh = await Task.Run(() =>
+            {
+                if ((File.GetAttributes(c.lease) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+                var acquired = new FileStream(c.lease, FileMode.Open, FileAccess.Write, FileShare.None);
+                lock (lifetime)
+                {
+                    if (closed) { acquired.Dispose(); throw new ObjectDisposedException(nameof(InstalledPlayer)); }
+                    lease = acquired;
+                }
+                return Activation.Fresh(c.data, c.profile);
+            });
+            trial = c;
+            return c.hosted ? requested : fresh ? null : PlayRequest.Continue(c.profile);
+        }
 
         // Called after endCameraRendering with the first seated view. Do not
         // advance the candidate until the bootstrap has committed the trial.
-        public Task Activate(PlayBuild observed) => Task.Run(() =>
+        public async Task<string> Activate(PlayBuild observed, int frame)
         {
-            if (!Activation.Matches(observed, running.Identity)) throw new InvalidDataException();
+            if (frame < 1 || !Activation.Matches(observed, running.Identity)) throw new InvalidDataException();
             var ready = new Ready
             {
                 nonce = trial.nonce, profile = trial.profile, running = running, authority = Build.Observed(observed),
-                hosted = trial.hosted, progress = Activation.Progress(trial.data)
+                hosted = trial.hosted, frame = frame, progress = await Task.Run(() => Activation.Progress(trial.data))
             };
-            Activation.Write(output, JsonUtility.ToJson(ready));
-            if (Activation.Read(input) != "true") throw new InvalidDataException();
-            Active = true;
-        });
+            return await Exchange(JsonUtility.ToJson(ready));
+        }
 
-        public Task<bool> Previous() => Task.Run(() =>
-        {
-            if (!Active) return false;
-            Activation.Write(output, JsonUtility.ToJson(new PreviousRequest { nonce = trial.nonce }));
-            var reply = JsonUtility.FromJson<PreviousReply>(Activation.Read(input));
-            return reply?.command == "previous" && reply.nonce == trial.nonce && reply.accepted;
-        });
+        public void Confirm(string acknowledgement) => Launcher.Confirm(trial.nonce, acknowledgement);
 
         public void Dispose()
         {
+            lock (lifetime)
+            {
+                closed = true;
+                lease?.Dispose();
+            }
             Documents?.Dispose();
             input.Dispose();
             output.Dispose();
-            lease?.Dispose();
         }
     }
 }

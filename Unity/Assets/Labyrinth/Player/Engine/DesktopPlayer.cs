@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
@@ -26,14 +27,18 @@ namespace Labyrinth.Player
 
         internal LaunchFlow Flow { get; private set; }
         internal Preferences Settings { get; private set; } = new Preferences();
-        internal bool CanRecover => installed?.Active == true && previous == null;
+        internal LauncherController Updates => installed?.Launcher;
+        internal bool CanRecover => Updates?.Available == true && previous == null && retrying == null &&
+            Flow?.Busy == false && Flow.Session == null && !closing;
+        internal bool CanRestore => CanRecover && !photos.Pending;
 
         StartOptions options;
         InstalledLaunch launch;
         InstalledPlayer installed;
         Task<PlayRequest> preparing;
-        Task activating, publishing;
-        Task<bool> previous;
+        Task<string> activating;
+        Task publishing;
+        Task<bool> previous, retrying;
         PhotoRoll photos;
         DeckUI ui;
         Camera lens;
@@ -45,6 +50,7 @@ namespace Labyrinth.Player
         ViewFrame frame;
         string launchProblem, profile;
         bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
+        bool documentNotice, documentFailure;
         int lastFrame = -1, uiVersion = -1, exitCode;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -113,8 +119,9 @@ namespace Labyrinth.Player
             if (launchProblem != null) { ui.Fatal(launchProblem); return; }
             if (started)
             {
-                if (Flow?.Busy == true) ui.Busy(Flow.Pending);
-                else if (installed != null && !installed.Active || previous != null) ui.Waiting("Checking installation");
+                if (Flow?.Pending != null) ui.Busy(Flow.Pending);
+                else if (installed != null && !installed.Active || previous != null || retrying != null)
+                    ui.Waiting("Checking installation");
                 else if (voyage != null) Resume();
                 else if (Flow != null) ui.Title();
                 else ui.Waiting("Preparing…");
@@ -128,8 +135,6 @@ namespace Labyrinth.Player
                 catch (Exception) { ui.Notice("Couldn't read settings. Using defaults."); }
                 ApplySettings();
                 var request = options.TakeRequest();
-                if (request == null && !string.IsNullOrEmpty(Application.absoluteURL))
-                    request = Invitations.Document(Application.absoluteURL);
                 installed = InstalledPlayer.Connect(launch, options);
                 launch = null;
                 if (installed != null)
@@ -137,20 +142,41 @@ namespace Labyrinth.Player
                     ui.Waiting("Checking installation");
                     preparing = installed.Prepare(request);
                 }
-                else Open(options.Profiles, request);
+                else
+                {
+                    if (request == null && !string.IsNullOrEmpty(Application.absoluteURL))
+                        request = Invitations.Document(Application.absoluteURL);
+                    Open(options.Profiles, request);
+                }
             }
             catch (Exception) { Fatal("Couldn't open the installation. Reopen Labyrinth from its launcher."); }
         }
 
         void Open(string root, PlayRequest request)
         {
-            Flow = new LaunchFlow(root, PlaySession.Profiles, PlaySession.OpenAsync);
+            Flow = new LaunchFlow(root, PlaySession.Profiles, OpenProfileAsync);
             Flow.Refresh();
-            if (request == null) ui.Title();
-            else Begin(request);
+            if (request != null) Begin(request);
+            else if (installed == null) ui.Title();
+            else if (!Flow.Trial((folder, progress, token) => OpenProfileAsync(folder, null, progress, token)))
+                Fatal("Couldn’t verify the installation’s saved voyages.");
         }
 
-        bool CanOpen => Flow != null && !Flow.Busy && voyage == null && previous == null && !closing &&
+        async Task<IPlaySession> OpenProfileAsync(string root, PlayRequest request,
+            IProgress<PlayProgress> progress, CancellationToken token)
+        {
+            if (request == null)
+            {
+                if (installed == null || installed.Active) throw new InvalidOperationException();
+                return await PlaySession.TrialAsync(root, progress, token);
+            }
+            Task<IPlaySession> OpenSession() => PlaySession.OpenAsync(root, request, progress, token);
+            return installed == null ? await OpenSession() :
+                await Updates.Admit(root, request, installed.Running, progress, token, OpenSession);
+        }
+
+        bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
+            previous == null && retrying == null && !closing &&
             (installed == null || installed.Active);
 
         // Entry point for file associations and the desktop document-drop bridge.
@@ -173,9 +199,31 @@ namespace Labyrinth.Player
             if (CanOpen) Begin(request);
         }
 
+        void ReceiveDocument()
+        {
+            var inbox = installed?.Documents;
+            if (inbox == null || !installed.Active) return;
+            var document = inbox.Take(CanOpen && ui.AcceptsDocuments);
+            if (document != null)
+            {
+                documentNotice = false;
+                OpenDocument(document);
+            }
+            else if (!documentNotice && voyage != null && presented && inbox.Pending)
+            {
+                documentNotice = true;
+                ui.Notice("An invitation is waiting. Return to the title screen to open it.");
+            }
+            else if (!documentFailure && !inbox.Pending && inbox.Invalid)
+            {
+                documentFailure = true;
+                ui.Notice("Couldn’t read the invitation. Reopen Labyrinth to receive more documents.");
+            }
+        }
+
         internal void Begin(PlayRequest request)
         {
-            if (closing || Flow.Busy || voyage != null || previous != null) return;
+            if (closing || Flow.Busy || voyage != null || previous != null || retrying != null) return;
             if (!Flow.Begin(request)) { Failed(Flow.Problem); return; }
             hosted = request.Mode == PlayMode.Join;
             profile = request.ProfileId;
@@ -184,7 +232,7 @@ namespace Labyrinth.Player
 
         internal void Title()
         {
-            if (Flow.Busy || closing) return;
+            if (Flow.Busy || closing || previous != null || retrying != null) return;
             if (voyage != null)
             {
                 Leave();
@@ -196,7 +244,7 @@ namespace Labyrinth.Player
 
         internal void Resume()
         {
-            if (voyage == null || closing) return;
+            if (voyage == null || closing || installed != null && !installed.Active) return;
             ui.Enter();
             DesktopInput.Capture(focus && !options.Offscreen);
         }
@@ -224,9 +272,16 @@ namespace Labyrinth.Player
 
         internal void Previous()
         {
-            if (!CanRecover || Flow.Busy || voyage != null) return;
+            if (!CanRestore) return;
             ui.Waiting("Requesting recovery");
-            previous = installed.Previous();
+            previous = Updates.Previous();
+        }
+
+        internal void RetryUpdate()
+        {
+            if (!CanRecover) return;
+            ui.Waiting("Requesting an update");
+            retrying = Updates.Retry();
         }
 
         void Update()
@@ -235,6 +290,7 @@ namespace Labyrinth.Player
             if (ui == null) return;
             try
             {
+                Updates?.Poll(Time.realtimeSinceStartupAsDouble);
                 ui.Refresh();
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
@@ -244,8 +300,7 @@ namespace Labyrinth.Player
                     return;
                 }
                 if (!Ready()) return;
-                var document = installed?.Documents?.Take(CanOpen);
-                if (document != null) OpenDocument(document);
+                ReceiveDocument();
                 if (Flow.Poll())
                 {
                     if (Flow.Session == null)
@@ -286,8 +341,9 @@ namespace Labyrinth.Player
                 if (!activating.IsCompleted) return false;
                 var job = activating;
                 activating = null;
-                job.GetAwaiter().GetResult();
-                Resume();
+                installed.Confirm(job.GetAwaiter().GetResult());
+                if (hosted) Resume();
+                else Title();
             }
             if (previous != null)
             {
@@ -295,7 +351,17 @@ namespace Labyrinth.Player
                 var job = previous;
                 previous = null;
                 if (job.GetAwaiter().GetResult()) Exit();
-                else Failed("The launcher couldn't restore the previous build.");
+                else ui.Recovery("The launcher couldn’t restore the previous build.");
+                return false;
+            }
+            if (retrying != null)
+            {
+                if (!retrying.IsCompleted) return false;
+                var job = retrying;
+                retrying = null;
+                ui.Recovery(job.GetAwaiter().GetResult()
+                    ? "The launcher will prepare the update in the background."
+                    : "The launcher couldn’t start the update. Try again later.");
                 return false;
             }
             if (publishing != null && publishing.IsCompleted)
@@ -359,7 +425,7 @@ namespace Labyrinth.Player
             {
                 if (installed != null && !installed.Active)
                 {
-                    activating = installed.Activate(frame.Current.Authority);
+                    if (lastFrame > 0) activating = installed.Activate(frame.Current.Authority, lastFrame);
                     return;
                 }
                 presented = true;
@@ -374,7 +440,9 @@ namespace Labyrinth.Player
                         offscreen = options.Offscreen, silent = options.Silent, hosted = hosted
                     }.Publish(ReviewOutput);
                 }
-                if (!options.Offscreen) ui.Notice("F1   Controls and settings");
+                if (!hosted && Updates?.ProfileUnconfirmed == true)
+                    ui.Notice("The launcher couldn’t select this save for the next launch.");
+                else if (!options.Offscreen) ui.Notice("F1   Controls and settings");
             }
             RenderedSeat?.Invoke(frame, voyage.Contacts, lens);
         }
@@ -434,7 +502,7 @@ namespace Labyrinth.Player
             // A window-close or review stop uses the same checkpoint and photo
             // drain as Escape. FinishExit supplies the resulting process code.
             if (Flow?.Session != null || Flow?.Busy == true || photos?.Pending == true ||
-                publishing != null || previous != null) return false;
+                publishing != null || previous != null || retrying != null) return false;
             Shutdown();
             return true;
         }
@@ -442,6 +510,7 @@ namespace Labyrinth.Player
         void FinishExit()
         {
             if (shuttingDown) return;
+            if (Updates?.Active == true) Updates.Poll(Time.realtimeSinceStartupAsDouble, false);
             if (Flow?.Poll() == true && Flow.Problem != null) exitCode = 1;
             if (Flow?.Busy == true || photos?.Pending == true) return;
             if (publishing != null)
@@ -455,6 +524,11 @@ namespace Labyrinth.Player
                 if (!previous.IsCompleted) return;
                 if (previous.Status != TaskStatus.RanToCompletion || !previous.Result) exitCode = 1;
                 previous = null;
+            }
+            if (retrying != null)
+            {
+                if (!retrying.IsCompleted) return;
+                retrying = null;
             }
             Shutdown();
             Application.Quit(exitCode);
