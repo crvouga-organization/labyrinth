@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using Labyrinth.Art;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
 
@@ -19,6 +20,7 @@ namespace Labyrinth.Player
 
         public readonly IngredientLibrary Library;
         public readonly Outfit[] Crew = new Outfit[Rules.Crew];
+        public readonly ContactTimbres Timbres;
 
         PlayerAssets(IngredientLibrary library)
         {
@@ -26,6 +28,12 @@ namespace Labyrinth.Player
             var people = library.Load("people");
             for (int seat = 0; seat < Crew.Length; ++seat)
                 Crew[seat] = new Outfit(seat, people.Model("crew-" + seat));
+            var timbres = library.Load("timbres");
+            Timbres = new ContactTimbres(name =>
+            {
+                var sample = timbres.Sound(name);
+                return (sample.Rate, sample.Mono);
+            });
         }
 
         public static PlayerAssets Load(string root, string expected, CancellationToken token)

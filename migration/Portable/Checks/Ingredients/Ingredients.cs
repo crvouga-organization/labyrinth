@@ -29,8 +29,11 @@ namespace Labyrinth.Checks
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
+            WeatheringChecks.Run(library);
+            Require(reads == 1 + library.Entries.Count, "preloaded textures are served from memory");
             var root = Path.GetFullPath(args[1]);
             var game = PlayerAssets.Load(root, args[2], CancellationToken.None);
+            CheckHands(game.Crew);
             Reject(() => PlayerAssets.Load(root, new string('0', 64), default), "wrong packaged art digest");
             using (var cancellation = new CancellationTokenSource())
             {
@@ -95,6 +98,7 @@ namespace Labyrinth.Checks
                     library.Load("glazes").Tile("timber").Linear &&
                     !library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
+            CheckContactTimbres(library.Load("timbres"));
             Reject(() => IngredientLibrary.Open(Read, new string('0', 64)), "mismatched ingredient identity");
             byte[] Damaged(string name)
             {

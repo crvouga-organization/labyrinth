@@ -7,6 +7,7 @@ namespace Labyrinth.Checks
         static void PresentationChecks(string[] args)
         {
             CheckBodyMotion();
+            CheckHands();
             CheckFittings();
             CheckAudio(args);
             Console.WriteLine("Presentation checks passed (portable observations only)");

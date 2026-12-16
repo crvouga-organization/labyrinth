@@ -54,6 +54,7 @@ namespace Labyrinth.Player
         ViewFrame frame;
         string launchProblem, profile;
         bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
+        bool mountedThisFrame;
         bool documentNotice, documentFailure;
         int lastFrame = -1, uiVersion = -1, exitCode;
 
@@ -126,6 +127,7 @@ namespace Labyrinth.Player
                 if (Flow?.Pending != null) ui.Busy(Flow.Pending);
                 else if (installed != null && !installed.Active || previous != null || retrying != null)
                     ui.Waiting("Checking installation");
+                else if (assembling != null) ui.Waiting("Preparing the island");
                 else if (voyage != null) Resume();
                 else if (Flow != null) ui.Title();
                 else ui.Waiting("Preparing…");
@@ -407,6 +409,7 @@ namespace Labyrinth.Player
                 assemblyCancel = null;
                 var scene = job.GetAwaiter().GetResult();
                 district = new IslandPresentation(scene, lens, options.Silent);
+                mountedThisFrame = true;
                 ApplySettings();
                 if (installed == null || installed.Active) Resume();
                 else ui.Waiting("Checking the saved voyage");
@@ -438,7 +441,11 @@ namespace Labyrinth.Player
             }
             // The first camera frame is the exact admitted seat. In a trial no
             // commands or simulation time pass until activation is acknowledged.
-            double elapsed = presented && (installed == null || installed.Active) ? Time.unscaledDeltaTime : 0;
+            // The first delta after uploading the meshes includes that upload.
+            // Deliver no input for the time spent behind the loading screen.
+            double elapsed = !mountedThisFrame && presented && (installed == null || installed.Active)
+                ? Time.unscaledDeltaTime : 0;
+            mountedThisFrame = false;
             frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
             if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
             {
@@ -519,10 +526,15 @@ namespace Labyrinth.Player
                 assemblyCancel.Cancel();
                 assemblyCancel.Dispose();
                 assemblyCancel = null;
+                if (assembling != null)
+                    _ = assembling.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
                 assembling = null;
             }
             district?.Dispose();
             district = null;
+            mountedThisFrame = false;
             voyage = null;
             frame = default;
             Flow?.Leave(error);
