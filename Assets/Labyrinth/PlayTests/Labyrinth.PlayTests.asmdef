@@ -5,7 +5,9 @@
     "Labyrinth.Contracts",
     "Labyrinth.Player",
     "Labyrinth.Session",
-    "Labyrinth.Simulation"
+    "Labyrinth.Simulation",
+    "Labyrinth.Art",
+    "Labyrinth.Rendering"
   ],
   "autoReferenced": false,
   "noEngineReferences": false,

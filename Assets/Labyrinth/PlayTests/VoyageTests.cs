@@ -37,10 +37,13 @@ namespace Labyrinth.PlayTests
         [UnityTest]
         public IEnumerator BoardFromDeck() => RunTrial(board: true);
 
-        static IEnumerator RunTrial(bool board)
+        [UnityTest]
+        public IEnumerator DeckTurnKeepsDistrictBounds() => RunTrial(board: false, checkBounds: true);
+
+        static IEnumerator RunTrial(bool board, bool checkBounds = false)
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var trial = ExerciseTrial(board, stop.Token);
+            var trial = ExerciseTrial(board, checkBounds, stop.Token);
             try
             {
                 // Admission and the contact solver resume on the Unity thread.
@@ -53,7 +56,7 @@ namespace Labyrinth.PlayTests
 
         // Keep ownership inside the task so a late admission is disposed even
         // when the test coroutine has already stopped.
-        static async Task ExerciseTrial(bool board, CancellationToken token)
+        static async Task ExerciseTrial(bool board, bool checkBounds, CancellationToken token)
         {
             string scratch = Path.Combine(Path.GetTempPath(), "labyrinth-trial-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(scratch);
@@ -70,6 +73,7 @@ namespace Labyrinth.PlayTests
                     var sailor = start.Crew[start.Seat];
                     Assert.That(sailor.Online, Is.True);
                     Assert.That(new Harbor(start.Island.Port.Landing).OnShip(sailor.Position), Is.True);
+                    if (checkBounds) await DistrictFrustum.Check(start, token);
 
                     trial.Advance(new Command(1, default, 0.5f));
                     var next = trial.Snapshot;
