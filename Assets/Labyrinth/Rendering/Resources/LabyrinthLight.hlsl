@@ -6,7 +6,14 @@ CBUFFER_START(UnityPerMaterial)
     float4 _SkySun;  // world-space vector to sun, daylight
     float4 _Weather; // horizontal wind m/s, rain, seconds
     float4 _Air;     // extinction per metre, amber, cover, sea level
+    float4 _CloudDeck; // integrated travel in tiles, tiles per metre, deck height
+    #if defined(LABYRINTH_DISTRICT)
+        float4 _MillWater; // water level, immersion, wheel radius and axle height in metres
+    #endif
 CBUFFER_END
+
+TEXTURE2D(_Clouds);
+SAMPLER(sampler_Clouds);
 
 float CellSeed(float2 p)
 {
@@ -15,30 +22,35 @@ float CellSeed(float2 p)
     return frac((q.x + q.y) * q.z);
 }
 
-float SoftField(float2 p)
-{
-    float2 cell = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = lerp(CellSeed(cell), CellSeed(cell + float2(1, 0)), f.x);
-    float b = lerp(CellSeed(cell + float2(0, 1)), CellSeed(cell + 1), f.x);
-    return lerp(a, b, f.y);
-}
-
 float2 FoldField(float2 p)
 {
     return float2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
 }
 
-// An advected deck of clouds. Sunlight and the sky sample the same plane.
-float CloudCover(float3 origin, float3 ray)
+// Intersect the same moving deck for the sky, cast shade and water reflection.
+float2 CloudUV(float3 origin, float3 ray)
 {
-    float distanceToDeck = max(0, 164.0 - origin.y) / max(ray.y, 0.045);
-    float2 p = (origin.xz + ray.xz * distanceToDeck - _Weather.xy * _Weather.w * 0.71) * 0.0051;
-    float mass = 0.64 * SoftField(p) + 0.25 * SoftField(FoldField(p) * 2.46)
-               + 0.11 * SoftField(p * 6.13);
+    float distanceToDeck = max(0, _CloudDeck.w - origin.y) / max(ray.y, 0.045);
+    return (origin.xz + ray.xz * distanceToDeck) * _CloudDeck.z - _CloudDeck.xy;
+}
+
+half CloudCover(half mass)
+{
     float edge = 0.89 - 0.63 * _Air.z;
     return smoothstep(edge - 0.085, edge + 0.095, mass);
+}
+
+// Red holds the complete cloud mass. A darker coarse belly (green) gives
+// way to sunlit wisps (blue) at the broken edges.
+half3 CloudLight(half3 field, half cover, half facing)
+{
+    half day = _SkySun.w;
+    half3 shade = lerp(half3(0.026, 0.043, 0.073), half3(0.54, 0.639, 0.71), day);
+    shade *= 1.09 - 0.22 * field.g - 0.25 * _Weather.z;
+    half3 ivory = lerp(half3(1.0, 0.95, 0.82), half3(1.0, 0.67, 0.38), _Air.y);
+    half3 lit = lerp(shade, ivory, day * (1 - _Weather.z));
+    half fringe = saturate(1.08 - cover + 0.54 * facing + 0.25 * (field.b - 0.5));
+    return lerp(shade, lit, fringe);
 }
 
 half3 Horizon()

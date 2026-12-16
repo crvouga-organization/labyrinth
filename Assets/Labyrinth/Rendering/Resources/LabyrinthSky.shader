@@ -5,6 +5,8 @@ Shader "Labyrinth/High Water Sky"
         [HideInInspector] _SkySun ("Sun", Vector) = (0, 1, 0, 1)
         [HideInInspector] _Weather ("Wind", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Air ("Air", Vector) = (0.002, 0, 0.45, -6.18)
+        [HideInInspector] _CloudDeck ("Cloud deck", Vector) = (0, 0, 0.00051, 164)
+        [HideInInspector] [NoScaleOffset] _Clouds ("Cumulus", 2D) = "" {}
     }
     SubShader
     {
@@ -38,7 +40,8 @@ Shader "Labyrinth/High Water Sky"
                 float facing = dot(ray, _SkySun.xyz);
                 float day = _SkySun.w;
                 float sky = smoothstep(-0.02, 0.08, ray.y);
-                float cover = CloudCover(_WorldSpaceCameraPos, ray) * smoothstep(0.016, 0.22, ray.y);
+                half3 field = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, CloudUV(_WorldSpaceCameraPos, ray)).rgb;
+                half cover = CloudCover(field.r) * smoothstep(0.016, 0.22, ray.y);
                 float discDistance = length(ray - _SkySun.xyz);
                 float edge = max(0.00025, fwidth(discDistance));
                 float sun = 1 - smoothstep(0.013 - edge, 0.013 + edge, discDistance);
@@ -52,10 +55,7 @@ Shader "Labyrinth/High Water Sky"
                 float size = CellSeed(floor(star));
                 float spark = (1 - smoothstep(0.01, 0.23, length(frac(star) - 0.5))) * smoothstep(0.991, 1, size);
                 color += spark * (1 - day) * smoothstep(0.15, 0.46, ray.y) * 0.65;
-                half3 shade = lerp(half3(0.026, 0.043, 0.073), half3(0.54, 0.639, 0.71), day);
-                half3 lit = lerp(shade, half3(1.0, 0.95, 0.82), day * (1 - _Weather.z));
-                half3 cloud = lerp(shade, lit, saturate(1.17 - cover + 0.59 * facing));
-                color = lerp(color, cloud, cover * 0.92);
+                color = lerp(color, CloudLight(field, cover, facing), cover * 0.96);
                 return half4(color, 1);
             }
             ENDHLSL
