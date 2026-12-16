@@ -42,7 +42,11 @@ namespace Labyrinth.Tests.Journey
             stage = "Port";
             var map = Passages.Port(Site);
             Port port = Site.Port;
-            Check(life.Village.Residents.Length == (port.Abandoned ? 0 : Site.Plots.Count),
+            // A surveyed address can be vacant. Charts without a census carry
+            // the twelve working households and any additional farmer's address.
+            int expected = Site is ISettlement district ? district.Homes.Count :
+                System.Math.Min(Site.Plots.Count, System.Math.Max(12, life.Village.Farmer + 1));
+            Check(life.Village.Residents.Length == (port.Abandoned ? 0 : expected),
                 "wrong occupied addresses");
             Route(port.Counter, map: map);
             int price = port.Price, purse = game[0].Purse, spectator = game[1].Purse, stock = game.Stock;
