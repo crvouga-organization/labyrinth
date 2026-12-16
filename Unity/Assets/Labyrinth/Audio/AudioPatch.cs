@@ -1,0 +1,68 @@
+using System;
+using System.Threading;
+
+namespace Labyrinth.Audio
+{
+    // One publisher on the game thread, one consumer on the audio thread.
+    // Three interchangeable scene slots keep the listener current even when
+    // the device pauses. Contacts instead keep their order and emission times.
+    internal sealed class AudioPatch
+    {
+        struct Message
+        {
+            public long Frame;
+            public SoundContact Sound;
+        }
+        readonly Message[] events = new Message[256];
+        readonly AcousticScene[] scenes = new AcousticScene[3];
+        readonly SoundMix mix;
+        int front, middle = 1, back = 2;
+        int head, tail, dropped;
+        const int Dirty = 4;
+        public int Rate => mix.Rate;
+        public int Dropped => Volatile.Read(ref dropped);
+
+        public AudioPatch(int rate, ulong seed) { mix = new SoundMix(rate, seed); }
+
+        public void Publish(in AcousticScene scene)
+        {
+            scenes[back] = scene;
+            back = Interlocked.Exchange(ref middle, back | Dirty) & ~Dirty;
+        }
+
+        public bool Emit(in SoundContact sound, long frame)
+        {
+            int next = (head + 1) % events.Length;
+            if (next == Volatile.Read(ref tail))
+            {
+                Interlocked.Increment(ref dropped);
+                return false;
+            }
+            events[head] = new Message { Sound = sound, Frame = frame };
+            Volatile.Write(ref head, next);
+            return true;
+        }
+
+        public void Read(float[] output, int channels, long frame)
+        {
+            if ((Volatile.Read(ref middle) & Dirty) != 0)
+            {
+                front = Interlocked.Exchange(ref middle, front) & ~Dirty;
+                mix.SetScene(scenes[front]);
+            }
+            int before = mix.Discarded;
+            int stop = Volatile.Read(ref head);
+            while (tail != stop)
+            {
+                var item = events[tail];
+                if (frame - item.Frame <= Rate / 4)
+                    mix.Schedule(item.Sound, item.Frame);
+                else Interlocked.Increment(ref dropped);
+                Volatile.Write(ref tail, (tail + 1) % events.Length);
+            }
+            mix.Render(output, channels, frame);
+            int count = mix.Discarded - before;
+            if (count > 0) Interlocked.Add(ref dropped, count);
+        }
+    }
+}
