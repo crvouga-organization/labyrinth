@@ -32,6 +32,19 @@ class AssemblyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'(?s)^Port failed.*CS0122.*Chart'):
             check(self.root)
 
+    def test_player_cannot_call_offline_geometry_overload(self):
+        self.add('Art', '''
+public static class District {
+    public static void Build(int island, int ingredients) {}
+#if !UNITY_5_3_OR_NEWER
+    public static void Build(int island) {}
+#endif
+}
+''')
+        self.add('Player', 'class Port { void Load() => District.Build(7); }', 'Art')
+        with self.assertRaisesRegex(ValueError, r'(?s)^Player failed.*CS7036.*ingredients'):
+            check(self.root)
+
     def test_runtime_profile_and_declared_edge(self):
         self.add('Charts', 'public class Chart {}')
         self.add('Port', '''

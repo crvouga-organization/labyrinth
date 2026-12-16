@@ -13,9 +13,10 @@ import tempfile
 SOURCES = Path(__file__).resolve().parents[2] / 'Assets' / 'Labyrinth'
 
 # The ordinary Linux player path. Invoking csc directly avoids SDK-generated
-# framework, implicit using, Debug and host-specific symbols.
+# framework, implicit using, Debug and host-specific symbols. District uses
+# UNITY_5_3_OR_NEWER to exclude its offline geometry overload from players.
 SYMBOLS = ('NET_STANDARD_2_1,NET_STANDARD,NETSTANDARD2_1,NETSTANDARD,CSHARP_7_3_OR_NEWER,'
-           'UNITY_STANDALONE,UNITY_STANDALONE_LINUX,UNITY_64,ENABLE_IL2CPP,ENABLE_INPUT_SYSTEM')
+           'UNITY_5_3_OR_NEWER,UNITY_STANDALONE,UNITY_STANDALONE_LINUX,UNITY_64,ENABLE_IL2CPP,ENABLE_INPUT_SYSTEM')
 
 
 def compiler(env):
