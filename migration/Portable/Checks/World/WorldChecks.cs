@@ -60,6 +60,7 @@ namespace Labyrinth.Checks
             }
             Require(stage == "chart", "Use --stage water, reserve, coast or chart");
             DrivenWheel();
+            Crossings();
             var masks = new List<(ulong Seed, bool[] Mask)>();
             var layouts = new HashSet<(Point Landing, Point Exit, Point Lock)>();
             var failures = new List<ulong>();
@@ -229,7 +230,7 @@ namespace Labyrinth.Checks
                 var offers = reserve != null && stage == "coast" ? Coast.Rank(grid, reserve, CancellationToken.None) : null;
                 Console.WriteLine($"bare {seed} dry={mask.Count(x => x) * 16} m² " +
                     $"river={streams} pond={ponds} samples bays={reserve?.Bays.Length} offers={offers?.Count}");
-                if (study) Export(grid, reserve, null, Array.Empty<string>());
+                if (study) Export(grid, reserve, null, Array.Empty<string>(), offers);
             }
             Overlap(masks);
         }

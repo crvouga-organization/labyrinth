@@ -54,14 +54,65 @@ namespace Labyrinth.World
         {
             Origin = origin;
             Bays = bays;
-            Join = float.MaxValue;
             foreach (Bay bay in bays)
             {
                 mask[bay.Index] = bay.Band;
                 Depth = Math.Max(Depth, bay.Distance);
-                Join = MathF.Min(Join, (2 * bay.Clearance - 1) * Pitch - 1.6f);
             }
-            Bands = Measure(land);
+            Bands = Measure(land, out Join);
+        }
+
+        // Measure how much dry ground can follow two separate loaded
+        // crossings of every band. A narrow fringe only limits a journey
+        // that has to pass through it. Room outside the allocation is excluded.
+        byte[] Access()
+        {
+            var clear = new byte[Total];
+            var queue = new int[Bays.Length];
+            int tail = 0;
+            foreach (Bay bay in Bays)
+            {
+                int at = bay.Index;
+                bool edge = false;
+                for (int z = -1; z <= 1; z++)
+                for (int x = -1; x <= 1; x++)
+                    edge |= mask[at + z * Side + x] == 0;
+                if (edge) queue[tail++] = at;
+                clear[at] = edge ? (byte)1 : byte.MaxValue;
+            }
+            for (int j = 0; j < tail; j++)
+            {
+                int at = queue[j];
+                for (int z = -1; z <= 1; z++)
+                for (int x = -1; x <= 1; x++)
+                {
+                    int n = at + z * Side + x;
+                    if (clear[n] != byte.MaxValue) continue;
+                    clear[n] = (byte)(clear[at] + 1);
+                    queue[tail++] = n;
+                }
+            }
+
+            // Greatest minimum clearance from the heart, in eight-metre bays.
+            int heart = Bays[0].Index;
+            var reach = new byte[Total];
+            reach[heart] = clear[heart];
+            var fronts = new Queue<int>[reach[heart] + 1];
+            for (int k = 1; k < fronts.Length; k++) fronts[k] = new Queue<int>();
+            fronts[reach[heart]].Enqueue(heart);
+            for (int width = reach[heart]; width > 0; width--)
+            while (fronts[width].Count > 0)
+            {
+                int at = fronts[width].Dequeue();
+                foreach (int step in Around)
+                {
+                    int n = at + step;
+                    if (clear[n] == 0 || reach[n] != 0) continue;
+                    reach[n] = Math.Min(reach[at], clear[n]);
+                    fronts[reach[n]].Enqueue(n);
+                }
+            }
+            return reach;
         }
 
         internal static Reservation Find(Terrain land, CancellationToken token)
@@ -173,7 +224,7 @@ namespace Labyrinth.World
 
         // A court consumes a whole 3 x 3 footprint. Count only the largest
         // connected part of each band and cuts to its actual neighbour.
-        Capacity[] Measure(Terrain land)
+        Capacity[] Measure(Terrain land, out float join)
         {
             var largest = new int[5];
             var counts = new int[5];
@@ -202,12 +253,15 @@ namespace Labyrinth.World
             }
 
             var result = new Capacity[5];
+            var access = Access();
+            int narrowest = access[Bays[0].Index];
             var taken = new bool[Total];
             var walked = new int[Total];
             for (int b = 0; b < 5; b++)
             {
                 int courts = 0, branches = 0, high = int.MinValue, low = int.MaxValue;
-                var crossings = new List<Point>();
+                var crossings = new List<(Point At, int Room)>();
+                int pair = 0;
                 float separation = 0;
                 int start = -1;
                 for (int i = Side + 1; i < Total - Side - 1; i++)
@@ -223,9 +277,14 @@ namespace Labyrinth.World
                         if (part[i + d] == largest[b]) neighbors++;
                         if (part[i + d] != largest[b == 4 ? 3 : b + 1]) continue;
                         Point p = (Center(i) + Center(i + d)) * 0.5f;
-                        foreach (Point other in crossings)
-                            separation = MathF.Max(separation, (other - p).Squared);
-                        crossings.Add(p);
+                        int room = Math.Min(access[i], access[i + d]);
+                        foreach (var other in crossings)
+                        {
+                            float apart = (other.At - p).Squared;
+                            separation = MathF.Max(separation, apart);
+                            if (apart >= 24 * 24) pair = Math.Max(pair, Math.Min(room, other.Room));
+                        }
+                        crossings.Add((p, room));
                     }
                     if (neighbors >= 3) branches++;
                     if (neighbors < 4) continue;
@@ -259,9 +318,11 @@ namespace Labyrinth.World
                     start = queue[tail - 1];
                     depth = walked[start];
                 }
+                narrowest = Math.Min(narrowest, pair);
                 result[b] = new Capacity(counts[b], sizes[largest[b]], courts, branches, depth,
                                          (high - low) / 100f, MathF.Sqrt(separation));
             }
+            join = Math.Max(0, (2 * narrowest - 1) * Pitch - 1.6f);
             return result;
         }
     }
