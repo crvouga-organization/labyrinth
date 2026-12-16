@@ -10,15 +10,12 @@ namespace Labyrinth.Rendering
     // pivots. The authority supplies every travel, support height and grip.
     internal sealed class Fittings
     {
-        public const float ChestX = 0.63f, ChestZ = 0.49f, Rest = 0.16f, Rim = 0.46f;
-        const float Wall = 0.055f, Crown = Rest + 2 * Harbor.CargoHalfHeight + 0.10f;
         public const float PanHalf = 1.70f, PlateHalf = 1.18f, PanTop = 0.012f;
         public const float Shelf = 0.751f;
         public const int Mounts = 4;
         public const int Marks = 6;
         public static Point Mount(int index) => new Point(-2.46f, 3.35f + (index - 1.5f) * 0.925f);
         public static int Mark(ulong island) => (int)(Rules.Stream(island, 93) % Marks);
-        public static float LidAngle(int ticks) => 1.73f * Rules.Ease(ticks / (float)Harbor.Open);
         public static int FirstTrophy(int count, bool currentInCradle) =>
             Math.Max(0, count - (currentInCradle ? 1 : 0) - Mounts);
 
@@ -166,22 +163,23 @@ namespace Labyrinth.Rendering
         public static Fittings Coffer(bool lid)
         {
             var f = new Fittings();
-            float h = lid ? Crown - Rim - Wall : Rim;
-            Vector3 pivot = lid ? -Z * ChestZ : default;
-            float thick = lid ? Wall : Rest;
+            Point half = Chest.Half;
+            float h = lid ? Chest.Crown - Chest.Rim - Chest.Wall : Chest.Rim;
+            Vector3 pivot = lid ? -Z * half.Z : default;
+            float thick = lid ? Chest.Wall : Chest.Rest;
             Vector3 deck = pivot + Y * (lid ? h + thick / 2 : thick / 2);
-            f.Block(deck, 2 * ChestX, thick, 2 * ChestZ, Dark, Wood, 0.028f);
+            f.Block(deck, 2 * half.X, thick, 2 * half.Z, Dark, Wood, 0.028f);
             foreach (int s in Sides)
             {
-                f.Block(pivot + Y * (h / 2) + X * (s * (ChestX - Wall / 2)),
-                    Wall, h, ChestZ * 2, Cedar, Wood);
+                f.Block(pivot + Y * (h / 2) + X * (s * (half.X - Chest.Wall / 2)),
+                    Chest.Wall, h, half.Z * 2, Cedar, Wood);
                 for (int i = 0; i < 3; i++)
-                    f.Block(pivot + Y * ((i + 0.5f) * h / 3) + Z * (s * (ChestZ - Wall / 2)),
-                        2 * (ChestX - Wall), h / 3 - 0.002f, Wall, i == 1 ? Cedar : Dark, Wood);
+                    f.Block(pivot + Y * ((i + 0.5f) * h / 3) + Z * (s * (half.Z - Chest.Wall / 2)),
+                        2 * (half.X - Chest.Wall), h / 3 - 0.002f, Chest.Wall, i == 1 ? Cedar : Dark, Wood);
                 float strap = s * 0.419f;
                 foreach (int face in Sides)
                 {
-                    var at = pivot + X * strap + Z * (face * ChestZ);
+                    var at = pivot + X * strap + Z * (face * half.Z);
                     f.Block(at + Y * (h / 2), 0.093f, h, 0.018f, Iron, Metal);
                     for (int i = 0; i < 3; ++i)
                     {
@@ -191,17 +189,17 @@ namespace Labyrinth.Rendering
                 }
                 if (lid)
                 {
-                    f.Block(deck + X * strap + Y * (Wall / 2), 0.095f, 0.021f, 2 * ChestZ, Iron, Metal);
+                    f.Block(deck + X * strap + Y * (Chest.Wall / 2), 0.095f, 0.021f, 2 * half.Z, Iron, Metal);
                     f.Rod(X * (strap - 0.09f), X * (strap + 0.09f), 0.038f, 0.038f, Brass);
                 }
             }
             var edge = pivot + Y * (lid ? 0.022f : h - 0.022f);
             foreach (int face in Sides)
             {
-                f.Block(edge + Z * (face * ChestZ), 1.26f, 0.044f, 0.022f, Brass, Metal);
-                f.Block(edge + X * (face * ChestX), 0.022f, 0.044f, 0.98f, Copper, Metal);
+                f.Block(edge + Z * (face * half.Z), 2 * half.X, 0.044f, 0.022f, Brass, Metal);
+                f.Block(edge + X * (face * half.X), 0.022f, 0.044f, 2 * half.Z, Copper, Metal);
             }
-            var lockAt = edge - Z * (ChestZ + 0.015f) + Y * (lid ? 0.052f : -0.052f);
+            var lockAt = edge - Z * (half.Z + 0.015f) + Y * (lid ? 0.052f : -0.052f);
             f.Block(lockAt, 0.164f, 0.13f, 0.025f, Jade, Metal);
             f.Rod(lockAt, lockAt - Z * 0.033f, 0.053f, 0.045f, Bright, Metal, 8);
             return f;
