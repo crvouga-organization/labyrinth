@@ -221,17 +221,29 @@ class RunnerTests(unittest.TestCase):
     def test_xml_must_contain_real_successful_required_tests(self):
         with tempfile.TemporaryDirectory() as tmp:
             xml = Path(tmp) / "result.xml"
-            for job, (_, _, case) in run.TESTS.items():
-                valid = (f'<test-run result="Passed" total="1" passed="1" skipped="0">'
-                         f'<test-case fullname="{case}" result="Passed"/></test-run>')
+            for job, (_, _, cases) in run.TESTS.items():
+                count = len(cases)
+                rows = ''.join(f'<test-case fullname="{case}" result="Passed"/>' for case in cases)
+                valid = (f'<test-run result="Passed" total="{count}" passed="{count}" skipped="0">'
+                         f'{rows}</test-run>')
                 xml.write_text(valid)
-                self.assertEqual(1, run.verify_tests(xml, job))
+                self.assertEqual(count, run.verify_tests(xml, job))
                 for bad in ("", "<test-run/>", valid.replace("Passed", "Skipped"),
-                            valid.replace(case, "Different.Test"), valid.replace('skipped="0"', 'skipped="1"'),
-                            valid.replace('total="1"', 'total="0"')):
+                            *(valid.replace(case, "Different.Test") for case in cases),
+                            valid.replace('skipped="0"', 'skipped="1"'),
+                            valid.replace(f'total="{count}"', 'total="0"')):
                     xml.write_text(bad)
                     with self.assertRaises(Blocked):
                         run.verify_tests(xml, job)
+
+    def test_edit_mode_requires_the_full_journey_even_when_the_smoke_test_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            xml = Path(tmp) / "results.xml"
+            xml.write_text('<test-run result="Passed" total="1" passed="1">'
+                           '<test-case fullname="Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput" '
+                           'result="Passed"/></test-run>')
+            with self.assertRaises(Blocked):
+                run.verify_tests(xml, "edit")
 
     def test_missing_or_incomplete_server_is_never_a_build(self):
         with tempfile.TemporaryDirectory() as tmp:

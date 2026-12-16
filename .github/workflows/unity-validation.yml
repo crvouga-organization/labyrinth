@@ -97,7 +97,8 @@ jobs:
             Assets
             Packages
             ProjectSettings
-            migration
+            platform/cloudflare
+            tools/checks
             tools/player
             tools/ingredients
             tools/catalogue
@@ -109,6 +110,11 @@ jobs:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 10.0.403
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: env.TARGET == 'server'
+        with:
+          node-version: 26
+          package-manager-cache: false
       - name: Check project and reject graphical installers before any Unity download
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -125,6 +131,9 @@ jobs:
             mac) ./lab build mac ;;
             *) exit 2 ;;
           esac
+      - name: Exercise a local guest and a checkpoint on the packaged server
+        if: env.TARGET == 'server'
+        run: python3 -IB tools/player/server_check.py
       - name: Verify the complete player and prepare only its receipt and archive
         if: env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac'
         run: python3 -IB .github/validation/bundle.py

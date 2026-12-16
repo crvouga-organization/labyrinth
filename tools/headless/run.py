@@ -25,8 +25,13 @@ from player.package import package_digest
 
 
 TESTS = {
-    "edit": ("EditMode", "Labyrinth.Tests", "Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput"),
-    "play": ("StandaloneLinux64", "Labyrinth.PlayTests", "Labyrinth.PlayTests.VoyageTests.BoardFromDeck"),
+    "edit": ("EditMode", "Labyrinth.Tests", (
+        "Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput",
+        "Labyrinth.Tests.Journey.JourneyTests.BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce",
+    )),
+    "play": ("StandaloneLinux64", "Labyrinth.PlayTests", (
+        "Labyrinth.PlayTests.VoyageTests.BoardFromDeck",
+    )),
 }
 PRODUCTS = {
     "server": "Server/LabyrinthServer",
@@ -64,13 +69,14 @@ def verify_tests(path, job):
     try:
         root = ET.parse(path).getroot()
         cases = list(root.iter("test-case"))
-        expected = TESTS[job][2]
+        expected = set(TESTS[job][2])
+        completed = {t.get("fullname") for t in cases}
         if (root.tag != "test-run" or root.get("result") != "Passed" or not cases
                 or int(root.get("total", "-1")) != len(cases)
                 or int(root.get("passed", "-1")) != len(cases)
                 or any(int(root.get(field, "0")) for field in ("failed", "skipped", "inconclusive"))
                 or any(t.get("result") != "Passed" for t in cases)
-                or expected not in {t.get("fullname") for t in cases}):
+                or not expected.issubset(completed)):
             raise Blocked("Missing, skipped or unsuccessful Unity tests")
     except (ET.ParseError, OSError, ValueError) as exc:
         raise Blocked("Missing or unsuccessful required Unity test evidence") from exc

@@ -23,7 +23,7 @@ GRAPH = {
     'Player': ['Contracts', 'Session', 'Art', 'Rendering', 'Motion', 'Audio', 'Unity.InputSystem'],
     'Editor': ['Contracts', 'Session', 'Unity.RenderPipelines.Core.Runtime',
                'Unity.RenderPipelines.Universal.Runtime', 'Unity.RenderPipelines.Universal.Editor'],
-    'Tests': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence', 'Session', 'Art', 'Unity.Entities'],
+    'Tests': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence', 'Session', 'Unity.Entities'],
     'PlayTests': ['Contracts', 'Player', 'Session', 'Simulation'],
 }
 CLIENT = {'Rendering', 'Motion', 'Audio', 'Player', 'Art', 'PlayTests'}

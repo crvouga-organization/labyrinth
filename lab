@@ -12,8 +12,8 @@ os.chdir(ROOT)
 os.environ.update(DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1',
                   DOTNET_CLI_HOME=str(ROOT / '.local/dotnet'), DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1')
 os.environ.setdefault('DOTNET_PROCESSOR_COUNT', '2')
-CHECKS = ROOT / 'migration/Portable'
-RUNNER = CHECKS / 'bin/Release/net10.0/Portable.dll'
+CHECKS = ROOT / 'tools/checks'
+RUNNER = CHECKS / 'bin/Release/net10.0/Checks.dll'
 
 
 def run(*args):
@@ -45,21 +45,15 @@ def verify(args):
                                      description='Run gameplay checks and both Unity test suites.')
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument('--contracts', action='store_true', help='project layout and input contracts')
-    scope.add_argument('--baseline', action='store_true', help='frozen charts and command replay')
     scope.add_argument('--portable', action='store_true', help='engine-independent C# and offline checks')
     parser.add_argument('--sweep', action='store_true', help='extend the island and day-night surveys')
     options = parser.parse_args(args)
-    if options.sweep and (options.contracts or options.baseline):
+    if options.sweep and options.contracts:
         parser.error('--sweep requires the gameplay suite')
     run(sys.executable, 'tools/project.py')
     build_checks()
     run('dotnet', RUNNER, 'contracts')
     if options.contracts:
-        return
-    if options.baseline:
-        run(sys.executable, 'migration/baseline.py')
-        run('dotnet', RUNNER, 'legacy')
-        run('dotnet', RUNNER, 'landing')
         return
     run(sys.executable, 'tools/headless/doctor.py', '--policy')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/headless')
@@ -67,10 +61,18 @@ def verify(args):
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'platform/desktop')
     run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
-    for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',
-                  'restore', 'import'):
+    for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation'):
         extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
+        if options.sweep and suite == 'world':
+            extra.append('--sight')
         run('dotnet', RUNNER, suite, *extra)
+    if options.sweep:
+        index = ROOT / 'content/islands' / (ROOT / 'tools/catalogue/islands.sha256').read_text().strip() / 'islands.index'
+        run('dotnet', RUNNER, 'foundations', '--index', index)
+        run('dotnet', RUNNER, 'life', '--index', index)
+        run('dotnet', RUNNER, 'life', '--survey', '0', '--pairs', '17')
+        run('dotnet', RUNNER, 'journey', '--seed', '7', '--actions', '--replay', '--overnight')
+        run('dotnet', RUNNER, 'world', '--seed', '7', '--sight', '--recorded')
     if options.portable:
         print('Portable checks passed. Unity import, physics and player tests were outside this run.')
         return
@@ -82,17 +84,15 @@ def main(argv):
     command, *args = argv or ['help']
     if command == 'verify':
         verify(args)
-    elif command == 'world':
+    elif command in ('world', 'check'):
         build_checks()
-        run('dotnet', RUNNER, 'world', *args)
+        run('dotnet', RUNNER, *(['world'] if command == 'world' else []), *args)
     elif command in ('play', 'review'):
         run(sys.executable, '-m', 'tools.player.command', command, *args)
     elif command == 'ingredients':
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
     elif command == 'ota-test' and not args:
         run(sys.executable, 'tools/updates/test.py')
-    elif command == 'audit-port':
-        run(sys.executable, 'migration/audit/check.py', *args)
     elif command == 'doctor':
         run(sys.executable, 'tools/headless/doctor.py', *args)
     elif command in ('build', 'test'):
@@ -103,12 +103,12 @@ def main(argv):
   review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
-  verify [--contracts|--baseline|--portable] [--sweep]
+  check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
+  verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
   build server|mac|linux [--plan|--release]
   test edit|play [--plan]
-  ota-test
-  audit-port [--report-only|--self-test]''')
+  ota-test''')
         return 0 if command in ('help', '-h', '--help') else 2
     return 0
 

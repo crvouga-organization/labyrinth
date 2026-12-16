@@ -11,7 +11,7 @@ FILES = ("index.html", "style.css", "village.webp", "_headers", "lobby.js", "inv
 
 
 def package():
-    # Replace the generated directory so an old browser client cannot ship.
+    # Stage only the six files used by the room lobby.
     with tempfile.TemporaryDirectory(dir=PUBLIC.parent) as staging:
         fresh = Path(staging) / "public"
         fresh.mkdir()

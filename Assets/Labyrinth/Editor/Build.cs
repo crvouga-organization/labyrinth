@@ -26,7 +26,17 @@ namespace Labyrinth.Editor
 
         // The Test Framework owns its player build. Prepare the same graphics settings
         // before -runTests in a separate process, so startup never races test discovery.
-        public static void PreparePlay() => Prepare(BuildTarget.StandaloneLinux64, false);
+        public static void PreparePlay()
+        {
+            Require(!Release, "Test players must use the validation build identity.");
+            Prepare(BuildTarget.StandaloneLinux64, false);
+            // The Test Framework builds in a second process and supplies its
+            // own BuildPlayerOptions. Only this disposable project is changed.
+            var target = NamedBuildTarget.Standalone;
+            PlayerSettings.GetScriptingDefineSymbols(target, out string[] symbols);
+            PlayerSettings.SetScriptingDefineSymbols(target, symbols.Union(new[] { "LABYRINTH_VALIDATION" }).ToArray());
+            AssetDatabase.SaveAssets();
+        }
 
         static bool Release => Array.IndexOf(Environment.GetCommandLineArgs(), "-labRelease") >= 0;
 
@@ -50,6 +60,12 @@ namespace Labyrinth.Editor
             Require(Mathf.Abs(Time.fixedDeltaTime - Rules.Seconds) < 1e-7f, "Authority and project clock disagree.");
 
             var target = server ? NamedBuildTarget.Server : NamedBuildTarget.Standalone;
+            if (Release)
+            {
+                PlayerSettings.GetScriptingDefineSymbols(target, out string[] symbols);
+                Require(!symbols.Contains("LABYRINTH_VALIDATION") && !symbols.Contains("UNITY_INCLUDE_TESTS"),
+                        "Unexpected validation settings in a release build.");
+            }
             var backend = server ? ScriptingImplementation.Mono2x : ScriptingImplementation.IL2CPP;
             if (platform == BuildTarget.StandaloneOSX)
             {

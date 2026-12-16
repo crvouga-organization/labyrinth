@@ -147,7 +147,7 @@ def release_id(revision):
 
     run, attempt = number("GITHUB_RUN_ID"), number("GITHUB_RUN_ATTEMPT")
     build, previous = number("BUILD"), number("LABYRINTH_PREVIOUS_RELEASE_ID")
-    if (not 0 <= previous < build < 2**64 or run == 0 or build // 1000 != run
+    if (not 0 <= previous < build < 2**63 or run == 0 or build // 1000 != run
             or not 1 <= build % 1000 <= attempt < 1000):
         raise Blocked("Release ID is stale or does not belong to this run")
     return build

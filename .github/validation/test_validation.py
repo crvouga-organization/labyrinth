@@ -92,11 +92,29 @@ class Admission(unittest.TestCase):
         self.assertIn("deployment: false", WORKFLOW)
         self.assertIn("group: ${{ needs.authorize.outputs.group }}", WORKFLOW)
         self.assertIn("success() && github.event.repository.private", WORKFLOW)
+        self.assertIn("platform/cloudflare", WORKFLOW)
+        probe = WORKFLOW.index("run: python3 -IB tools/player/server_check.py")
+        self.assertLess(WORKFLOW.index("server) ./lab build server"), probe)
+        self.assertLess(probe, WORKFLOW.index("run: python3 -IB .github/validation/bundle.py"))
+        self.assertEqual("if: env.TARGET == 'server'", WORKFLOW[:probe].splitlines()[-2].strip())
         for text in ("secrets:", "secrets.", "pull_request_target", ": write", "--release", "workflow_dispatch:"):
             self.assertNotIn(text, WORKFLOW)
 
 
 class Package(unittest.TestCase):
+    def test_server_libraries_come_from_the_same_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            name = "lib_burst_generated.so"
+            source = {"burstLibraries": [name]}
+            with self.assertRaises(ValueError):
+                bundle.burst_libraries(folder, source)
+            (folder / name).write_bytes(b"fixture")
+            self.assertEqual([name], bundle.burst_libraries(folder, source))
+            for bad in ([], ["other.so"], ["../" + name], [name, name]):
+                with self.assertRaises(ValueError):
+                    bundle.burst_libraries(folder, {"burstLibraries": bad})
+
     def test_archive_has_no_runner_identity_or_logs(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

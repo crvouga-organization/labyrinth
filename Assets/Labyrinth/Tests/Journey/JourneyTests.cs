@@ -10,12 +10,20 @@ namespace Labyrinth.Tests.Journey
 {
     public sealed class JourneyTests
     {
+        static string ReviewDirectory()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 1; i < args.Length; i++)
+                if (string.Equals(args[i - 1], "-testResults", System.StringComparison.OrdinalIgnoreCase))
+                    return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[i])), "review");
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "../.local/review"));
+        }
+
         [Test]
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
             var chart = Surveyor.Create(7, null, CancellationToken.None);
-            string directory = Path.GetFullPath(Path.Combine(Application.dataPath, "../../.local/review"));
-            using var recording = new JourneyRecording(directory, chart, true, true, JsonUtility.ToJson);
+            using var recording = new JourneyRecording(ReviewDirectory(), chart, true, true, JsonUtility.ToJson);
             var reports = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)),
                 recording.Observe);
             Assert.That(reports.Length, Is.EqualTo(2));

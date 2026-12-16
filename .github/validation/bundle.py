@@ -42,16 +42,27 @@ def receipt(checkout, target, source):
     return job
 
 
+def burst_libraries(folder, source):
+    names = sorted(p.name for p in folder.rglob("*burst_generated*") if p.is_file())
+    require(names and source.get("burstLibraries") == names and
+            all(re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in names),
+            "Unexpected server Burst libraries")
+    return names
+
+
 def package(checkout, target, revision, temp):
     require(target in PRODUCTS and checkout.revision == revision, "Unexpected validation checkout")
     pointer = receipt_path(checkout.root, target)
     output = temp / "validation"
     with tempfile.TemporaryDirectory(dir=temp) as staging:
         frozen = Build.stage(checkout, target, Path(staging))
-        job = receipt(checkout, target, read_json(pointer))
+        source = read_json(pointer)
+        job = receipt(checkout, target, source)
         require(file_digest(pointer) == frozen.receipt_sha256 and job["packageSha256"] == frozen.digest,
                 "Build receipt changed")
         folder = Path(staging) / PRODUCTS[target][0]
+        if target == "server":
+            job["burstLibraries"] = burst_libraries(folder, source)
         output.mkdir(mode=0o700)
         archive = output / "player.tar.gz"
         with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:

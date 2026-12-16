@@ -25,6 +25,18 @@ PROTECTED = {
 
 
 class IdentityTests(unittest.TestCase):
+    def test_release_must_fit_the_player_and_server_signed_build_number(self):
+        for build in (2**63 - 1, 2**63):
+            run_id, attempt = divmod(build, 1000)
+            env = dict(PROTECTED, BUILD=str(build), GITHUB_RUN_ID=str(run_id),
+                       GITHUB_RUN_ATTEMPT=str(attempt), LABYRINTH_PREVIOUS_RELEASE_ID=str(build - 1))
+            with self.subTest(build=build), mock.patch.dict(os.environ, env, clear=True):
+                if build == 2**63 - 1:
+                    self.assertEqual(build, identity.release_id(REVISION))
+                else:
+                    with self.assertRaises(Blocked):
+                        identity.release_id(REVISION)
+
     def test_reordering_does_not_change_content_but_each_input_does(self):
         catalogue, reusable = "1" * 64, "2" * 64
         recipe, expected = identity.source_content(TREES, catalogue, reusable, True)
