@@ -119,13 +119,16 @@ On Linux x64, use matching validation builds of the server and Web player
 from the same clean revision with the locked Node dependencies available.
 Run `node platform/cloudflare/web-local.mjs` and open
 `http://127.0.0.1:8787/`. Create a room or paste its invitation, then select
-**Play in browser**. The launcher uses noninteractive sudo only to create a
+**Play in browser**. Add `--port 8788` or `--port 8789` for a separate session
+with its own staged files. The launcher uses noninteractive sudo only to create a
 network namespace, enable loopback and drop all privileges. The Worker,
 local D1, private store and packaged Linux server run as the caller in the
 isolated namespace. An HTTP and WebSocket relay binds only 127.0.0.1 and
-connects over a socket in a private temporary directory. The local session
-supports one active room at a time because the packaged server owns port
-8080. Close the session with Ctrl+C. Room state is disposable.
+connects over a socket in a private temporary directory. Up to four rooms can
+run concurrently. Each Durable Object gets its own loopback port and private
+file store. Rejoining after the idle timeout reopens the same save. The
+separate hosted recovery test exercises the outbound Worker store on port
+8080. Close the session with Ctrl+C to discard its rooms.
 
 `npm --prefix platform/cloudflare run test:web` exercises the relay and
 Miniflare with inert assets and a WebSocket echo. It needs neither

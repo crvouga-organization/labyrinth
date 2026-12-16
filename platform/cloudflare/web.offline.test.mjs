@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { offline } from "./offline.mjs";
-import { sessionPort } from "./web-local.mjs";
+import { authority, sessionPort } from "./web-local.mjs";
 
 test("private validation accepts only a single approved loopback port", () => {
   assert.equal(sessionPort([]), 8787);
@@ -15,6 +19,90 @@ test("private validation accepts only a single approved loopback port", () => {
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const prefix = "/play/" + "a".repeat(64) + "/Build/Labyrinth.";
+
+function privateRooms(t, ready = true) {
+  const home = mkdtempSync(join(tmpdir(), "web-rooms-"));
+  const runs = [];
+  const owner = authority({ executable: "fixture", args: [], identity: { id: 0n } }, home, (exe, args, options) => {
+    assert.equal(exe, "fixture");
+    assert.equal(options.env.LABYRINTH_STORE, undefined);
+    const get = key => args.includes(key) ? args[args.indexOf(key) + 1] : null;
+    const child = new EventEmitter();
+    const run = { endpoint: get("--listen"), root: get("--data-root"), seed: get("--seed"),
+      ready: get("--ready-output"), stop: get("--stop-file"), child };
+    runs.push(run);
+    if (ready) writeFileSync(run.ready, run.endpoint);
+    const timer = setInterval(() => { if (existsSync(run.stop)) child.emit("exit", 0); }, 5);
+    child.once("exit", () => { clearInterval(timer); run.stopped = true; });
+    return child;
+  });
+  t.after(async () => { await owner.close(); rmSync(home, { recursive: true, force: true }); });
+  const launch = (url, init) => owner.launch(new Request(url, init));
+  return { runs, launch };
+}
+
+test("local room joins select separate authorities and recover only their own store after idle", async t => {
+  const { runs, launch } = privateRooms(t);
+  const host = offline(t);
+  const cookie = (await host.api("GET")).headers.get("set-cookie").split(";")[0];
+  const routes = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    routes.push(url);
+    return new Response(null, { status: 101, webSocket: new WebSocketPair()[0] });
+  });
+  const enter = async seed => {
+    const { id } = await (await host.api("POST", cookie, { name: "Port", seed })).json();
+    const room = host.room(id);
+    room.ctx.id = digest(id);
+    room.env.AUTHORITY = { fetch: launch };
+    room.env.SERVER = "browser";
+    const { webSocket } = await host.join(id);
+    assert.ok(webSocket);
+    return { id, room, webSocket };
+  };
+  const first = await enter("18446744073709551615");
+  const second = await enter("0");
+  assert.equal(runs[0].seed, "18446744073709551615");
+  assert.equal(runs[1].seed, "0");
+  assert.notEqual(runs[0].root, runs[1].root);
+  assert.notEqual(runs[0].endpoint, runs[1].endpoint);
+  const guest = (await host.join(first.id)).webSocket;
+  assert.ok(guest);
+  assert.equal(runs.length, 2);
+  guest.close();
+  first.webSocket.close();
+  await first.room.alarm();
+  assert.ok(runs[0].stopped);
+  assert.ok(!runs[1].stopped);
+  assert.equal((await host.join(first.id)).status, 101);
+  assert.equal(runs[2].root, runs[0].root);
+  assert.notEqual(runs[2].ready, runs[0].ready);
+  assert.deepEqual(routes, [0, 1, 0, 2].map(i => "http://" + runs[i].endpoint + "/room"));
+  assert.equal((await host.api("DELETE", cookie, undefined, "/" + first.id)).status, 204);
+  assert.equal((await host.join(first.id)).status, 404);
+  assert.equal((await host.join(second.id)).status, 101);
+  assert.equal(routes.at(-1), "http://" + runs[1].endpoint + "/room");
+});
+
+test("private authorities bound capacity and refuse unready, incorrect or stale endpoints", async t => {
+  const { runs, launch } = privateRooms(t, false);
+  const start = (id, writer = 0, seed = null) => launch("http://authority/start", {
+    method: "POST", body: JSON.stringify({ id: digest(id), seed, writer }),
+  });
+  assert.equal((await start("a")).status, 503);
+  writeFileSync(runs[0].ready, "127.0.0.1:8080");
+  assert.equal((await start("a")).status, 500);
+  writeFileSync(runs[0].ready, runs[0].endpoint);
+  assert.equal(await (await start("a")).text(), runs[0].endpoint.split(":")[1]);
+  assert.equal((await start("a", 0, "1")).status, 409);
+  await Promise.all(["b", "c", "d"].map(id => start(id)));
+  assert.equal((await start("e")).status, 429);
+  assert.equal(runs.length, 4);
+  assert.equal((await start("a", 1)).status, 503);
+  assert.equal((await start("a", 0)).status, 409);
+  assert.equal(runs[4].root, runs[0].root);
+  assert.ok(runs[0].stopped);
+});
 
 function host(t, resources) {
   const accessed = [];

@@ -4,13 +4,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { connect, createServer as listen } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { locally } from "./emulator.mjs";
-import { privateStore } from "./private-store.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
 import { validationPorts } from "../lobby/invites.js";
@@ -89,47 +88,94 @@ export function bridge(path, url) {
   return listen(client => pair(client, connect(Number(url.port), "127.0.0.1"))).listen(path);
 }
 
-// A single packaged authority owns :8080. Fence a second room so a visitor
-// can never be silently admitted to the wrong expedition.
-function authority(staged, home) {
-  let active, busy = Promise.resolve();
-  async function stop() {
-    if (!active) return;
-    const { process: child, store, exited, folder } = active;
-    active = undefined;
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGTERM");
-      const timer = setTimeout(() => child.kill("SIGKILL"), 4000);
-      try { await exited; } finally { clearTimeout(timer); }
+// Validation servers can use an isolated file store and a loopback listener.
+// Keep one port and store per Durable Object for this session, including across
+// idle exits. A late upgrade must never reach another room on a recycled port.
+export function authority(staged, home, run = spawn) {
+  assert.equal(staged.identity.id, 0n);
+  const rooms = new Map();
+  const status = code => new Response(null, { status: code });
+  let busy = Promise.resolve(), closing = false;
+
+  async function stop(room) {
+    const task = room.task;
+    if (!task) return;
+    if (!task.done) {
+      writeFileSync(task.stop, "", { flag: "wx" });
+      const timer = setTimeout(() => task.child.kill("SIGKILL"), 5000);
+      try { await task.exited; } finally { clearTimeout(timer); }
     }
-    await store.close();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(task.folder, { recursive: true, force: true });
+    room.task = null;
   }
-  async function handle(req, mf) {
+
+  function start(room) {
+    const folder = mkdtempSync(join(room.root, "run-"));
+    const ready = join(folder, "endpoint"), stop = join(folder, "stop");
+    const args = [...staged.args, "--listen", "127.0.0.1:" + room.port,
+      "--data-root", join(room.root, "data"), "--ready-output", ready, "--stop-file", stop];
+    if (room.seed !== null) args.push("--seed", room.seed);
+    const env = {
+      HOME: folder, TMPDIR: folder, XDG_CONFIG_HOME: join(folder, "config"),
+      XDG_CACHE_HOME: join(folder, "cache"), XDG_DATA_HOME: join(folder, "data"),
+    };
+    const child = run(staged.executable, args, { cwd: folder, env, stdio: "ignore" });
+    const task = { folder, ready, stop, child };
+    task.exited = once(child, "exit").then(([code]) => { task.failed = code !== 0; },
+      () => { task.failed = true; }).finally(() => { task.done = true; });
+    room.task = task;
+  }
+
+  async function handle(req) {
     const { id, writer, seed } = await req.json();
-    if (active && (id !== active.id || writer !== active.writer)) return new Response(null, { status: 409 });
-    if (req.url === "http://authority/stop") await stop();
-    else if (!active) {
-      assert.equal(req.url, "http://authority/start");
-      const rooms = await mf.getDurableObjectNamespace("ROOMS");
-      const room = rooms.get(rooms.idFromString(id));
-      const store = await privateStore((path, init) => room.fetch("http://local" + path + "?writer=" + writer, init));
-      const folder = mkdtempSync(join(home, "room-"));
-      const env = {
-        HOME: folder, TMPDIR: folder, XDG_CONFIG_HOME: join(folder, "config"),
-        XDG_CACHE_HOME: join(folder, "cache"), XDG_DATA_HOME: join(folder, "data"),
-        LABYRINTH_STORE: store.origin,
-      };
-      if (seed !== null) env.LABYRINTH_SEED = seed;
-      const child = spawn(staged.executable, staged.args, { cwd: folder, env, stdio: "ignore" });
-      const exited = once(child, "exit").catch(() => {});
-      active = { id, writer, process: child, exited, folder, store };
+    if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(writer) || writer < 0 ||
+        !(seed === null || typeof seed === "string" && /^(0|[1-9][0-9]{0,19})$/.test(seed) &&
+          BigInt(seed) < (1n << 64n))) return status(400);
+    let room = rooms.get(id);
+    if (room && (writer < room.writer || seed !== room.seed)) return status(409);
+    if (req.url === "http://authority/stop") {
+      if (room) {
+        await stop(room);
+        room.writer = writer + 1;
+      }
+      return status(204);
     }
-    return new Response(null, { status: 204 });
+    if (req.url !== "http://authority/start") return status(400);
+    if (room?.task && (room.task.done || room.writer !== writer)) {
+      const failed = room.task.failed;
+      await stop(room);
+      if (failed) return status(500);
+    }
+    if (!room?.task) {
+      if ([...rooms.values()].filter(entry => entry.task && !entry.task.done).length >= 4) return status(429);
+      if (!room) {
+        if (rooms.size >= 1000) return status(429);
+        room = { seed, root: mkdtempSync(join(home, "room-")), port: 18000 + rooms.size };
+        rooms.set(id, room);
+      }
+      room.writer = writer;
+      start(room);
+    }
+    try {
+      if (readFileSync(room.task.ready, "utf8") !== "127.0.0.1:" + room.port) return status(500);
+    } catch (error) {
+      if (error.code === "ENOENT") return status(503);
+      throw error;
+    }
+    return new Response(String(room.port));
   }
   return {
-    launch(req, mf) { return busy = busy.then(() => handle(req, mf)); },
-    async close() { try { await busy; } finally { await stop(); } },
+    launch(req) {
+      if (closing) return Promise.resolve(status(503));
+      const result = busy.then(() => handle(req));
+      busy = result.catch(() => {});
+      return result;
+    },
+    async close() {
+      closing = true;
+      await busy;
+      await Promise.all([...rooms.values()].map(stop));
+    },
   };
 }
 
@@ -146,7 +192,7 @@ async function inside(home, port) {
   assert.equal(JSON.parse(json).public, publicPath);
   const owner = authority(server, home);
   const cleanup = [];
-  const { mf } = await locally({ after: f => cleanup.push(f) }, "hosted", "mill", undefined,
+  const { mf } = await locally({ after: f => cleanup.push(f) }, "browser", "mill", undefined,
     join(import.meta.dirname, publicPath), owner.launch);
   const tunnel = bridge(socket(home), await mf.ready);
   try {

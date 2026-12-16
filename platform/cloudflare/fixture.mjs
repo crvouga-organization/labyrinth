@@ -9,7 +9,7 @@ export class LocalRoom extends Room {
   localProcess(action) {
     return this.env.AUTHORITY.fetch("http://authority/" + action, {
       method: "POST",
-      body: JSON.stringify({ id: this.ctx.id.toString(), writer: this.stores.length - 1, seed: this.seed ?? null }),
+      body: JSON.stringify({ id: this.ctx.id.toString(), writer: this.writer, seed: this.seed ?? null }),
     });
   }
   container = {
@@ -31,6 +31,7 @@ export class LocalRoom extends Room {
       if (image !== "test-image" || instance !== "lite" || env.LABYRINTH_STORE !== "http://store.internal" ||
           enableInternet !== false || this.container.running) throw new Error("bad start");
       this.seed = env.LABYRINTH_SEED;
+      if (this.env.AUTHORITY) this.writer = this.ctx.storage.sql.exec("SELECT epoch FROM state").one().epoch - 1;
       this.container.running = true;
     },
     getTcpPort: port => ({
@@ -46,13 +47,17 @@ export class LocalRoom extends Room {
           this.fail = false;
           return new Response(null, { status: 500 });
         }
-        // The hosted package listens only on its production port. The test
-        // runner starts it in an isolated loopback network after intercept.
         if (this.env.AUTHORITY) {
           const ready = await this.localProcess("start");
           if (!ready.ok) return ready;
+          if (this.env.SERVER === "browser") {
+            const localPort = await ready.text();
+            if (!/^18[0-9]{3}$/.test(localPort)) return new Response(null, { status: 500 });
+            return fetch("http://127.0.0.1:" + localPort + "/room", init);
+          }
         }
-        if (this.env.SERVER) return fetch("http://127.0.0.1:8080/room", init);
+        if (this.env.SERVER === "hosted") return fetch("http://127.0.0.1:8080/room", init);
+        if (this.env.SERVER) throw new Error("Unknown private server");
         const [client, echo] = Object.values(new WebSocketPair());
         echo.binaryType = "arraybuffer";
         echo.accept();
