@@ -91,6 +91,8 @@ def main(argv):
         run(sys.executable, '-m', 'tools.player.command', command, *args)
     elif command == 'ingredients':
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
+    elif command == 'content':
+        run(sys.executable, 'tools/headless/streaming.py', *args)
     elif command == 'ota-test' and not args:
         run(sys.executable, 'tools/updates/test.py')
     elif command == 'doctor':
@@ -103,6 +105,7 @@ def main(argv):
   review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
+  content DIRECTORY [--version NAME] [--rebuild]
   check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]

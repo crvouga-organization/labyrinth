@@ -100,7 +100,7 @@ def ingredient_files(directory):
     return files
 
 
-def stage_ingredients(root, project):
+def stage_ingredients(root, project, cache=None):
     """Bake from the same checkout as the player and re-open all families."""
     streaming = project / "Assets/StreamingAssets"
     streaming.mkdir(exist_ok=True)
@@ -122,7 +122,8 @@ def stage_ingredients(root, project):
             raise Blocked("Malformed ingredient receipt") from error
         return manifest
 
-    staged = run(["--", "stage", str(streaming)])
+    cache_args = ["--cache", str(cache)] if cache is not None else []
+    staged = run(["--", "stage", str(streaming), *cache_args])
     if staged != ingredient_files(streaming / "Ingredients"):
         raise Blocked("Staged ingredients differ from receipt")
     verified = run(["--no-build", "--", "verify", str(streaming), staged["ingredients.index"]])
