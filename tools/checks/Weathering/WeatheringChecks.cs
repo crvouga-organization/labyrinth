@@ -20,6 +20,7 @@ namespace Labyrinth.Checks
                     ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
                     "district replaced a mounted tile");
             var dyes = new PigmentRows(tiles);
+            Roughness(tiles);
             byte[] palette = tiles.Wetness.Rgba;
             string digest = IngredientLibrary.Digest(palette);
             Swatches(dyes, palette);
@@ -31,6 +32,27 @@ namespace Labyrinth.Checks
             Drift();
             Console.WriteLine($"Weathering checked five mounted tiles, {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
+        }
+
+        static void Roughness(in DistrictTiles tiles)
+        {
+            static void Neutral(IngredientTile tile, float mean)
+            {
+                double bias = 0;
+                for (int i = 3; i < tile.Rgba.Length; i += 4) bias += mean - tile.Rgba[i] / 255d;
+                Require(Math.Abs(bias * 4 / tile.Rgba.Length) < 1e-7,
+                        "near and distant roughness disagree for " + tile.Name);
+            }
+            var means = tiles.MeanRoughness;
+            Neutral(tiles.Stone, means.X);
+            Neutral(tiles.Timber, means.Y);
+            Neutral(tiles.Linen, means.Z);
+            var changed = (byte[])tiles.Timber.Rgba.Clone();
+            for (int i = 0; i < changed.Length; i += 4) changed[i + 1] ^= 255;
+            Require(DistrictTiles.MeanAlpha(changed) == means.Y, "a normal changed distant roughness");
+            for (int i = 3; i < changed.Length; i += 4) changed[i] = 153;
+            Require(DistrictTiles.MeanAlpha(changed) == 0.6f &&
+                    DistrictTiles.MeanAlpha(tiles.Timber.Rgba) == means.Y, "tile edit lost or leaked");
         }
 
         static void Swatches(PigmentRows dyes, byte[] rgba)

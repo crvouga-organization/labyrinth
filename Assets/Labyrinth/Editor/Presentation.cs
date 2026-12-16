@@ -70,7 +70,8 @@ namespace Labyrinth.Editor
             var material = new Material(shader) { enableInstancing = instancing };
             AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
             if (!material.HasProperty("_Clouds") || !material.HasProperty("_Weather") ||
-                (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_Pigments"))))
+                (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_GlazeRoughness") ||
+                                !material.HasProperty("_Pigments"))))
                 throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }

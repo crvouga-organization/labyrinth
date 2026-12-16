@@ -9,6 +9,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _CloudDeck; // integrated travel in tiles, tiles per metre, deck height
     #if defined(LABYRINTH_DISTRICT)
         float4 _MillWater; // water level, immersion, wheel radius and axle height in metres
+        float4 _GlazeRoughness; // stone, timber, linen, unused
     #endif
 CBUFFER_END
 

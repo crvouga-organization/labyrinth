@@ -10,6 +10,7 @@ namespace Labyrinth.Rendering
     internal sealed class DistrictTextures : IDisposable
     {
         static readonly int Glazes = Shader.PropertyToID("_Glazes");
+        static readonly int Roughness = Shader.PropertyToID("_GlazeRoughness");
         static readonly int Pigments = Shader.PropertyToID("_Pigments");
         static readonly int Clouds = Shader.PropertyToID("_Clouds");
         readonly Texture2DArray glazes;
@@ -17,7 +18,7 @@ namespace Labyrinth.Rendering
 
         public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky)
         {
-            if (!surface.HasProperty(Glazes) || !surface.HasProperty(Pigments) ||
+            if (!surface.HasProperty(Glazes) || !surface.HasProperty(Roughness) || !surface.HasProperty(Pigments) ||
                 !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds))
                 throw new InvalidOperationException("Missing district texture bindings.");
             try
@@ -35,6 +36,8 @@ namespace Labyrinth.Rendering
 
                 pigments = Upload(tiles.Wetness, false);
                 clouds = Upload(tiles.Clouds, true);
+                var mean = tiles.MeanRoughness;
+                surface.SetVector(Roughness, new Vector4(mean.X, mean.Y, mean.Z, 0));
                 surface.SetTexture(Glazes, glazes);
                 surface.SetTexture(Pigments, pigments);
                 surface.SetTexture(Clouds, clouds);

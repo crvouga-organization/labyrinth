@@ -12,6 +12,7 @@ namespace Labyrinth.Rendering
     {
         public const int GlazeSize = 128, CloudSize = 256, Steps = 32, Rows = 15;
         public readonly IngredientTile Stone, Timber, Linen, Wetness, Clouds;
+        public readonly Vector3 MeanRoughness;
 
         public DistrictTiles(IngredientLibrary library)
         {
@@ -20,8 +21,20 @@ namespace Labyrinth.Rendering
             Stone = Check(glazes.Tile("stone"), GlazeSize, GlazeSize, true);
             Timber = Check(glazes.Tile("timber"), GlazeSize, GlazeSize, true);
             Linen = Check(glazes.Tile("linen"), GlazeSize, GlazeSize, true);
+            MeanRoughness = new Vector3(MeanAlpha(Stone.Rgba), MeanAlpha(Timber.Rgba), MeanAlpha(Linen.Rgba));
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
             Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
+        }
+
+        // The same mean centres close-up shading and replaces the tile once
+        // its relief falls below the pixel footprint. Alpha is linear UNorm.
+        internal static float MeanAlpha(ReadOnlySpan<byte> rgba)
+        {
+            if (rgba.Length != GlazeSize * GlazeSize * 4)
+                throw new InvalidDataException("Invalid relief tile.");
+            int total = 0;
+            for (int i = 3; i < rgba.Length; i += 4) total += rgba[i];
+            return total / (255f * GlazeSize * GlazeSize);
         }
 
         static IngredientTile Check(IngredientTile tile, int width, int height, bool linear)

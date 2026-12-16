@@ -9,6 +9,7 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] _MillWater ("Mill water", Vector) = (0, 0, 0, 0)
         [HideInInspector] [NoScaleOffset] _Clouds ("Cumulus", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _Glazes ("Stone, timber and linen", 2DArray) = "" {}
+        [HideInInspector] _GlazeRoughness ("Mean roughness by slice", Vector) = (1, 1, 1, 0)
         [HideInInspector] [NoScaleOffset] _Pigments ("Wet pigments", 2D) = "" {}
     }
     SubShader
@@ -117,14 +118,14 @@ Shader "Labyrinth/Tide and Timber"
         half Glaze(float3 local, float3 dx, float3 dy, float footprint, uint family, uint plane,
                    inout float3 normal, inout half3 color)
         {
-            half mean = family == 1u ? 0.53 : (family == 3u ? 0.84 : 0.75);
+            uint slice = family == 3u ? 2u : family;
+            half mean = _GlazeRoughness[slice];
             if (footprint >= 0.12) return mean;
             float3 u = plane == 0u ? float3(0, 0, 1) : float3(0, 1, 0);
             float3 v = plane == 1u ? float3(0, 0, 1) : float3(1, 0, 0);
             float2 uv = float2(dot(local, u), dot(local, v));
             float2 du = float2(dot(dx, u), dot(dx, v));
             float2 dv = float2(dot(dy, u), dot(dy, v));
-            uint slice = family == 3u ? 2u : family;
             half4 tile = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice, du, dv);
             float3 relief = tile.rgb * 2 - 1;
             float3 slope = TransformObjectToWorldDir(u * relief.x + v * relief.y, false);
