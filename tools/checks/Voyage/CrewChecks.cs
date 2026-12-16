@@ -122,6 +122,126 @@ namespace Labyrinth.Checks
             Console.WriteLine("Seller, facing, obstruction, depletion and price matched the use prompt");
         }
 
+        static void RailContacts()
+        {
+            using var w = new Walk();
+            w.Yard(); w.MoveBarrel(); w.Chest();
+            Body rest = w.Game[BodyId.Tideglass];
+            Point forward = w.Site.Works.Sluice.Outward;
+            w.Go(rest.Position - forward, look: forward);
+            var reach = new CrewReach(0);
+            Sailor sailor = w.Game[0];
+            float railY = rest.Y + Harbor.CargoHalfHeight;
+            float Span(Point facing, int side)
+            {
+                Point shoulder = reach.LowShoulder(sailor.Position, sailor.Y, facing, side, out float y);
+                Point handle = rest.Position + Harbor.RailOffset(facing, side);
+                return MathF.Sqrt((handle - shoulder).Squared + (railY - y) * (railY - y));
+            }
+            void Denied()
+            {
+                w.Status(OfferStatus.None);
+                w.Press(Verb.Use);
+                Require(w.Game.Grip == Grip.Free && !w.Game.Found && !HasEvent(w.Game, VoyageEventKind.Lifted) &&
+                        w.Game[BodyId.Tideglass].Equals(rest) && w.Game[0].Position.Equals(sailor.Position),
+                        "failed grasp moved the sailor or the load");
+            }
+
+            foreach (int side in new[] { -1, 1 })
+            {
+                Point angled = Point.Forward(forward.Yaw + side * 0.5f);
+                float left = Span(angled, -1), right = Span(angled, 1);
+                Require(MathF.Min(left, right) < reach.ArmReach && MathF.Max(left, right) > reach.ArmReach,
+                        $"one-arm fixture changed: spans {left:F4}/{right:F4} m");
+                w.Press(Verb.None, look: angled);
+                Denied();
+                w.Press(Verb.None, look: forward);
+                Require(w.Game.Hint(0).Action == UseAction.Lift, "no offer when both arms fit");
+                Point handle = rest.Position + Harbor.RailOffset(forward, side);
+                w.Contacts.Obstruction = new Block(handle, new Point(0.02f, 0.02f), 2);
+                Require(w.Contacts.Clear(sailor.Position, sailor.Y + 0.8f, rest.Position, railY),
+                        "palm obstruction also hid the centre");
+                Denied();
+                w.Contacts.Obstruction = null;
+            }
+
+            w.Use(UseAction.Lift);
+            Require(w.Game.HeldBy(0) && w.Game[BodyId.Tideglass].Equals(rest) &&
+                    HasEvent(w.Game, VoyageEventKind.Lifted), "lift drove the cargo before contact");
+            using var released = w.Fork();
+            released.Press(Verb.Drop);
+            Require(released.Game.Grip == Grip.Free && released.Game[BodyId.Tideglass].Equals(rest),
+                    "release on first grip did not cancel the drive");
+            using var turned = w.Fork();
+            turned.Press(Verb.None, look: -forward);
+            Require(turned.Game.Grip == Grip.Free && turned.Game[BodyId.Tideglass].Equals(rest),
+                    "first drive pulled the cargo with both handles behind the sailor");
+            using var blocked = w.Fork();
+            blocked.Contacts.Obstruction = new Block(rest.Position + Harbor.RailOffset(forward, 1),
+                                                     new Point(0.02f, 0.02f), 2);
+            blocked.Wait(1);
+            Require(blocked.Game.Grip == Grip.Free && blocked.Game[BodyId.Tideglass].Equals(rest),
+                    "obstructing a palm after pickup left a remote grip");
+
+            using var replay = w.Fork();
+            float rim = w.Site.Sample(rest.Position).Y + Chest.Rim;
+            int vertical = 0;
+            for (int i = 0; i < Rules.Hz; i++)
+            {
+                Body before = w.Game[BodyId.Tideglass];
+                w.Wait(1); replay.Wait(1);
+                Body after = w.Game[BodyId.Tideglass];
+                Require(w.Game.HeldBy(0) && !w.Game.Won && w.Game.Checkpoint().AsSpan().SequenceEqual(
+                        replay.Game.Checkpoint()), "grip restore changed the extraction");
+                if (before.Y >= rim) continue;
+                Require(after.Position.Equals(rest.Position) && after.Y > before.Y &&
+                        after.Y - before.Y < 0.05f, "lateral or unbounded drive below the rim");
+                vertical++;
+            }
+            Require(vertical > 0 && w.Game[BodyId.Tideglass].Y > rim &&
+                    w.Game[BodyId.Tideglass].Position.Distance(rest.Position) > 0.1f,
+                    "failed to withdraw the raised cargo");
+            Console.WriteLine($"Both grips required, first hand drive one tick later, {vertical} vertical steps before withdrawal");
+        }
+
+        static void StandingPass(Walk source)
+        {
+            // On the descent the recipient is about 24 cm below the carrier.
+            // The handles are above crouching reach but both fit when standing.
+            using var w = source.Fork();
+            Point uphill = new Point(0, 1);
+            w.Go(w.At(0, 30), look: -uphill);
+            w.Go(w.Game[0].Position - uphill * 1.79f, 1);
+            w.Wait(Rules.Hz);
+            w.Press(Verb.None, 1, -uphill);
+            Require(w.Game.Hint(0).Action != UseAction.Pass, "offered pass behind recipient");
+            w.Press(Verb.Use);
+            Require(w.Game.HeldBy(0), "passed without a recipient in reach");
+            w.Press(Verb.None, 1, uphill);
+            var reach = new CrewReach(1);
+            Sailor receiver = w.Game[1];
+            Body item = w.Game[BodyId.Tideglass];
+            float y = item.Y + Harbor.CargoHalfHeight;
+            foreach (int side in new[] { -1, 1 })
+            {
+                Point rail = item.Position + Harbor.RailOffset(uphill, side);
+                Point low = reach.LowShoulder(receiver.Position, receiver.Y, uphill, side, out float lowY);
+                Point high = reach.StandingShoulder(receiver.Position, receiver.Y, uphill, side, out float highY);
+                float crouched = MathF.Sqrt((rail - low).Squared + (y - lowY) * (y - lowY));
+                float upright = MathF.Sqrt((rail - high).Squared + (y - highY) * (y - highY));
+                Require(crouched > reach.ArmReach && upright < reach.ArmReach,
+                        $"high pass fixture changed: spans {crouched:F4}/{upright:F4} m");
+            }
+            w.Use(UseAction.Pass);
+            Body taken = w.Game[BodyId.Tideglass];
+            Require(w.Game.HeldBy(1) && HasEvent(w.Game, VoyageEventKind.Passed) &&
+                    taken.Position.Equals(item.Position) && taken.Y <= item.Y, "pass drove before receiving");
+            using var replay = w.Fork();
+            w.Wait(1); replay.Wait(1);
+            Require(w.Game.HeldBy(1) && w.Game[BodyId.Tideglass].Position.Distance(taken.Position) > 0.01f &&
+                    w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()), "lost drive on restored pass");
+        }
+
         static void Hands()
         {
             using var w = new Walk();
@@ -156,6 +276,7 @@ namespace Labyrinth.Checks
             race = Take(); w.Game.Step(race);
             Require(w.Game.HeldBy(0) && !w.Game.HeldBy(1) && !w.Game.Won, "contested coffer priority");
             w.Wait(Rules.Hz);
+            StandingPass(w);
             // Leave room between both bodies for the load, as on the pier.
             w.Go(w.At(-0.84f, 160), look: new Point(0, 1));
             w.Go(w.At(0.84f, 160), 1);

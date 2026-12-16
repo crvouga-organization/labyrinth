@@ -62,7 +62,23 @@ namespace Labyrinth.Checks.Journey
                                 inputs[i] = read(row);
                                 Require(inputs[i].Valid && inputs[i].Sequence > 0, "Invalid recorded command");
                             }
+                            int lid = game.Lid;
+                            bool found = game.Found;
+                            Body cargoBefore = game[BodyId.Tideglass];
                             Require(game.Step(inputs), "Replay stopped");
+                            if (lid < Harbor.Open && game.Lid == Harbor.Open)
+                            {
+                                // Replay the former attempt from the latch before
+                                // walking closer. Leave the recorded inputs intact.
+                                using var far = Open(mounted, hash, game.Checkpoint());
+                                Sailor s = far[0];
+                                var use = new Command(s.Ack + 1, default, s.Yaw, s.Pitch, Verb.Use, s.Selected);
+                                Require(far.Hint(0).Action != UseAction.Lift && far.Step(new[] { use }) &&
+                                        far[0].Ack == use.Sequence && !far.Found && far.Grip == Grip.Free &&
+                                        far[BodyId.Tideglass].Equals(game[BodyId.Tideglass]),
+                                        "distant use offered or moved the load at the open coffer");
+                            }
+                            if (!found && game.Found) CheckPickup(game, cargoBefore);
                             steps++;
                             break;
                         default: throw new InvalidDataException("Unknown journey operation");
@@ -100,6 +116,27 @@ namespace Labyrinth.Checks.Journey
             finally { game.Dispose(); }
             Console.WriteLine($"Replayed {steps} fixed steps with matching eyes, cargo, possession and checkpoint.");
             if (actions != null) CheckActions(mounted, hash, actions, steps);
+        }
+
+        static void CheckPickup(Expedition game, Body rest)
+        {
+            Require(game.HeldBy(0) && rest.On(Support.Chest) && game[BodyId.Tideglass].Equals(rest),
+                    "cargo moved on the grip transition");
+            var reach = new CrewReach(0);
+            Sailor who = game[0];
+            Point facing = Point.Forward(who.Yaw);
+            float Span(int side)
+            {
+                Point shoulder = reach.LowShoulder(who.Position, who.Y, facing, side, out float y);
+                Point handle = rest.Position + Harbor.RailOffset(facing, side);
+                float dy = rest.Y + Harbor.CargoHalfHeight - y;
+                return MathF.Sqrt((handle - shoulder).Squared + dy * dy);
+            }
+            float left = Span(-1), right = Span(1);
+            Require(MathF.Max(left, right) <= reach.ArmReach, "unreachable coffer grip");
+            Console.WriteLine($"Island {game.Island.Seed} tick {game.Tick} lift at {who.Position.Distance(rest.Position):F4} m, " +
+                $"feet {who.Y - game.Island.Sample(game.Island.Works.Chest).Y:F4} m above coffer floor, " +
+                $"arms {left * 1000:F2}/{right * 1000:F2} mm of {reach.ArmReach * 1000:F2} mm");
         }
 
         // The launcher has no leave, join, restore or sequence columns. Replay

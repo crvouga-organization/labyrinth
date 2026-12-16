@@ -43,6 +43,7 @@ namespace Labyrinth.Checks
             ContactCues();
             CrewChecks();
             Counter();
+            RailContacts();
             Hands();
             WaterContact();
             Console.WriteLine("Voyage checks passed on measured test contacts. No Unity solver or generated terrain in this run.");
