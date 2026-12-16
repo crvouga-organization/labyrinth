@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { connect, createServer as tcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import { locally } from "./emulator.mjs";
 import { bridge, frontend } from "./web-local.mjs";
@@ -20,6 +22,63 @@ function via(url, path, headers) {
     req.end();
   });
 }
+
+test("the relay drains the final partial block to a paused reader", { timeout: 5000 }, async t => {
+  const tmp = mkdtempSync(join(tmpdir(), "drain-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const data = Buffer.alloc(248 << 10);
+  for (let i = 0; i < data.length; ++i) data[i] = i % 251;
+  const origin = tcp(socket => socket.once("data", () => socket.end(data))).listen(0, "127.0.0.1");
+  await once(origin, "listening");
+  t.after(() => origin.close());
+  const path = join(tmp, "drain.sock");
+  const relay = bridge(path, new URL("http://127.0.0.1:" + origin.address().port));
+  await once(relay, "listening");
+  t.after(() => relay.close());
+  const reader = connect(path);
+  t.after(() => reader.destroy());
+  await once(reader, "connect");
+  reader.pause();
+  reader.write("start");
+  // Let TCP deliver EOF while the Unix socket is still under backpressure.
+  await delay(30);
+  const parts = [];
+  for await (const part of reader) parts.push(part);
+  const actual = Buffer.concat(parts);
+  assert.equal(actual.length, data.length);
+  assert.deepEqual(actual, data);
+});
+
+test("a truncated upstream download closes the HTTP response", { timeout: 5000 }, async t => {
+  const tmp = mkdtempSync(join(tmpdir(), "abort-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const path = join(tmp, "abort.sock");
+  let source;
+  const origin = createServer((req, res) => {
+    source = res;
+    res.writeHead(200, { "Content-Length": "4096" });
+    res.write("partial");
+  }).listen(path);
+  await once(origin, "listening");
+  t.after(() => { origin.closeAllConnections(); origin.close(); });
+  const server = frontend(path, 0);
+  await once(server, "listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const client = request("http://127.0.0.1:" + server.address().port + "/play/Build/Web.wasm.gz");
+  t.after(() => client.destroy());
+  const ready = once(client, "response");
+  client.end();
+  const [res] = await ready;
+  let received = "";
+  await assert.rejects(async () => {
+    for await (const chunk of res) {
+      received += chunk;
+      source.end();
+    }
+  }, { code: "ECONNRESET" });
+  assert.equal(received, "partial");
+  assert.equal(res.complete, false);
+});
 
 test("the private HTTP and WebSocket relay keeps the Worker, rooms and Web assets on one origin",
   { timeout: 20_000 }, async t => {

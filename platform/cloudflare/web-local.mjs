@@ -9,6 +9,7 @@ import { createServer, request } from "node:http";
 import { connect, createServer as listen } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { pipeline } from "node:stream";
 import { locally } from "./emulator.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
@@ -25,11 +26,19 @@ export function sessionPort(args) {
 }
 
 function pair(a, b) {
-  a.on("error", () => b.destroy());
-  b.on("error", () => a.destroy());
-  a.on("close", () => b.destroy());
-  b.on("close", () => a.destroy());
-  a.pipe(b).pipe(a);
+  function relay(from, to) {
+    from.on("error", () => to.destroy());
+    from.on("close", () => {
+      if (to.destroyed) return;
+      // EOF can arrive with the last bytes still in the other socket's
+      // write queue. Drain them before closing the duplex connection.
+      if (from.readableEnded) to.destroySoon();
+      else to.destroy();
+    });
+    from.pipe(to);
+  }
+  relay(a, b);
+  relay(b, a);
 }
 
 // Never let a Host, path or upgrade choose a destination. Only this private
@@ -62,8 +71,9 @@ export function frontend(path, listenPort = defaultPort) {
     upstream.on("response", reply => {
       if (upgrade) { reply.resume(); return res.destroy(); }
       res.writeHead(reply.statusCode, reply.headers);
-      reply.pipe(res);
-      res.on("close", () => reply.destroy());
+      // Abort the HTTP response on a short upstream body. A bare pipe
+      // leaves a browser waiting forever for the declared Content-Length.
+      pipeline(reply, res, () => {});
     });
     if (upgrade) {
       upstream.on("upgrade", (reply, peer, buffered) => {
@@ -75,7 +85,10 @@ export function frontend(path, listenPort = defaultPort) {
         pair(res, peer);
       });
       upstream.end();
-    } else req.pipe(upstream);
+    } else {
+      res.once("close", () => upstream.destroy());
+      req.pipe(upstream);
+    }
   }
   server.on("request", forward);
   server.on("upgrade", forward);
