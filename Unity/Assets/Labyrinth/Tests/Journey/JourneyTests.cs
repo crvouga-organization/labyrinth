@@ -28,7 +28,7 @@ namespace Labyrinth.Tests.Journey
                     $"loaded {leg.LongTicks}/{leg.ShortTicks} ticks, bank {leg.BankTick}, " +
                     $"last tick {leg.EndTick}, {leg.Reloads} reloads");
             }
-            recording.Complete();
+            recording.Complete(reports);
         }
     }
 }

@@ -51,13 +51,23 @@ namespace Labyrinth.Tests.Journey
             public string[] events, display;
         }
 
+        [Serializable]
+        sealed class Leg
+        {
+            public string seed, supplier;
+            public bool cooperative;
+            public ulong bankTick, endTick;
+            public int floorSquareMetres, reloads, lockTicks, shortcutTicks, reverseTicks, nextDayTicks;
+            public float walkedMetres, countryMetres, lockMetres, shortcutMetres;
+        }
+
         readonly Func<object, string> serialize;
         readonly StreamWriter json, csv;
         readonly Frame frame = new Frame();
         readonly ActionRow[][] rows = { Array.Empty<ActionRow>(), new ActionRow[1], new ActionRow[2] };
         int elapsed;
-        bool first = true, complete;
-        string checkpoint;
+        bool first = true;
+        string checkpoint, measurements;
 
         internal string PathToTrace { get; }
         internal string PathToActions { get; }
@@ -165,14 +175,26 @@ namespace Labyrinth.Tests.Journey
             if (operation == JourneyOperation.Reload) checkpoint = Digest(game.Checkpoint());
         }
 
-        internal void Complete() => complete = true;
+        internal void Complete(JourneyReport[] reports)
+        {
+            string Measure(JourneyReport r) => serialize(new Leg
+            {
+                seed = r.Seed.ToString(CultureInfo.InvariantCulture), supplier = r.Supplier.ToString(),
+                cooperative = r.Cooperative, bankTick = r.BankTick, endTick = r.EndTick,
+                floorSquareMetres = r.Floor, reloads = r.Reloads, lockTicks = r.LongTicks,
+                shortcutTicks = r.ShortTicks, reverseTicks = r.ReverseTicks, nextDayTicks = r.NextDayTicks,
+                walkedMetres = r.WalkedMetres, countryMetres = r.CountryMetres,
+                lockMetres = r.LongMetres, shortcutMetres = r.ShortMetres
+            });
+            measurements = string.Join(",", Array.ConvertAll(reports, Measure));
+        }
 
         public void Dispose()
         {
             using (json)
             using (csv)
                 json.WriteLine($"],\"steps\":{elapsed},\"lastCheckpointSha256\":\"{checkpoint}\"," +
-                    $"\"complete\":{(complete ? "true" : "false")}}}");
+                    $"\"legs\":[{measurements}],\"complete\":{(measurements != null ? "true" : "false")}}}");
         }
     }
 }

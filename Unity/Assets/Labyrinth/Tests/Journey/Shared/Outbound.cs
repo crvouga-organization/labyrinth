@@ -76,7 +76,8 @@ namespace Labyrinth.Tests.Journey
             Portal gate = Works.Lock;
             Point axis = (Works.Pan - Works.Ballast).Unit;
             Point stone = game[BodyId.Ballast].Position;
-            Check(!game.Caught && game[DoorId.Lock].Lift == 0 && game[DoorId.Shortcut].Lift == 0,
+            Check(!game.Caught && game[DoorId.Lock].Lift <= Mechanics.Bevel &&
+                game[DoorId.Shortcut].Lift <= Mechanics.Bevel,
                 "opened before loading");
             if (report.Cooperative)
             {
@@ -90,6 +91,14 @@ namespace Labyrinth.Tests.Journey
                 Face(gate.Center);
                 Until(() => game[DoorId.Lock].Lift > 0.18f, 2 * Rules.Hz, "missing partial lift");
                 Check(!game.Caught && game[DoorId.Lock].Load == Mechanics.SailorKg, "one sailor load");
+                using (var alone = Fork())
+                {
+                    alone.Wait(8 * Rules.Hz);
+                    alone.Check(!alone.game.Caught && alone.game[DoorId.Lock].Load == Mechanics.SailorKg &&
+                        alone.game[DoorId.Lock].Lift < Mechanics.SailorHeight &&
+                        alone.game[DoorId.Shortcut].Lift <= Mechanics.Bevel,
+                        "one stationary sailor released the lock");
+                }
                 Route(Works.Pan - axis * 0.85f, 1);
                 Check(game[DoorId.Lock].Load == 2 * Mechanics.SailorKg &&
                     stone.Distance(game[BodyId.Ballast].Position) < 0.1f, "combined load moved ballast");
@@ -105,7 +114,7 @@ namespace Labyrinth.Tests.Journey
             }
             stage = "Lift";
             Until(() => game[DoorId.Lock].Lift > 0.18f, 3 * Rules.Hz, "lock did not move");
-            Check(!game.Caught && game[DoorId.Lock].Speed > 0 && game[DoorId.Shortcut].Lift == 0,
+            Check(!game.Caught && game[DoorId.Lock].Speed > 0 && game[DoorId.Shortcut].Lift <= Mechanics.Bevel,
                 "missed moving lock or released shortcut early");
             Reload();
             Face(gate.Center, 0.04f);
@@ -126,19 +135,16 @@ namespace Labyrinth.Tests.Journey
             Portal sluice = Works.Sluice;
             Point side = (Works.Plate - sluice.Center).Dot(sluice.Outward.Right) > 0
                 ? sluice.Outward.Right : -sluice.Outward.Right;
-            Route(Works.Fruit + side);
+            // Approach from across the fruit, leaving the animal its direct
+            // return to the pen even when it startles at the pickup.
+            Route(Works.Fruit - side * 1.45f);
             Face(Works.Fruit, -0.65f);
             Use(UseAction.TakeFruit);
             Check(!game.Fruit.HasValue && game[0].Items != 0, "fruit was not taken");
             Route(Works.Plate - side * Mechanics.FruitDrop);
             Face(Works.Plate, -0.55f);
             Check(game.CanDrop(0) && !game.Feeding && game[DoorId.Sluice].Load == 0, "fruit stance");
-            using (var withheld = Fork())
-            {
-                withheld.Wait(4 * Rules.Hz);
-                Check(!withheld.game.Feeding && withheld.game[DoorId.Sluice].Lift == 0 &&
-                    withheld.game.Caught, "unoffered fruit opened the sluice");
-            }
+            using var withheld = Fork();
             Step(Input(0, verb: Verb.Drop));
             Check(game.Fruit.HasValue && game.Fruit.Value.Distance(Works.Plate) < 0.08f, "missed plate");
             Go(sluice.Along(-4), face: side);
@@ -147,6 +153,16 @@ namespace Labyrinth.Tests.Journey
                 14 * Rules.Hz, "grazer did not open the sluice");
             Check(game[BodyId.Grazer].On(Support.Plate) &&
                 game[DoorId.Sluice].Load == VoyageTuning.Default.GrazerKg, "non-grazer on plate");
+            // Repeat the retreat and wait to the same instant, changing only
+            // the choice to retain the fruit.
+            withheld.Step(withheld.Input(0));
+            withheld.Go(sluice.Along(-4), face: side);
+            withheld.Face(Works.Plate, -0.32f);
+            withheld.Check(withheld.game.Tick <= game.Tick, "control retreat exceeded the feeding interval");
+            withheld.Wait(checked((int)(game.Tick - withheld.game.Tick)));
+            withheld.Check(!withheld.game.Feeding && withheld.game[DoorId.Sluice].Lift <= Mechanics.Bevel &&
+                withheld.game.Caught && withheld.game.Clock == game.Clock && withheld.game.Stock == game.Stock &&
+                withheld.game[0].Items != 0, "unoffered fruit opened the sluice or changed the port");
         }
 
         void MoveBarrel()

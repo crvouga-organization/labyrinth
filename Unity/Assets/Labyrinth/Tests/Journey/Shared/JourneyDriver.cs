@@ -18,7 +18,7 @@ namespace Labyrinth.Tests.Journey
     internal sealed class JourneyReport
     {
         internal ulong Seed, BankTick, EndTick;
-        internal int Floor, Reloads, LongTicks, ShortTicks, ReverseTicks;
+        internal int Floor, Reloads, LongTicks, ShortTicks, ReverseTicks, NextDayTicks;
         internal float LongMetres, ShortMetres, CountryMetres, WalkedMetres;
         internal Supplier Supplier;
         internal bool Cooperative;
@@ -55,7 +55,7 @@ namespace Labyrinth.Tests.Journey
         }
 
         internal static JourneyReport[] Run(Chart chart, Func<VillageLife, IVoyageContacts> contacts,
-                                            JourneyObserver observe = null)
+                                            JourneyObserver observe = null, bool overnight = false)
         {
             byte[] bytes = chart.Encode();
             using var hash = SHA256.Create();
@@ -63,7 +63,7 @@ namespace Labyrinth.Tests.Journey
             using var walk = new JourneyDriver(mounted, hash.ComputeHash(bytes), contacts, observe);
             walk.Join(0);
             walk.Join(1);
-            JourneyReport first = walk.Sail(false);
+            JourneyReport first = walk.Sail(false, overnight);
             walk.stage = "Transfer";
             walk.Reload();
             Command next = walk.Input(0, verb: Verb.New);
@@ -73,7 +73,7 @@ namespace Labyrinth.Tests.Journey
             walk.Reload();
             walk.Step(next);
             walk.Check(walk.game.Run == 1 && walk.game.Tick == 1 && !walk.game.Won, "replayed departure");
-            JourneyReport second = walk.Sail(true);
+            JourneyReport second = walk.Sail(true, overnight);
             walk.Check(walk.game.Hold.Count == 2 && walk.game.Hold[0] == first.Seed &&
                 walk.game.Hold[1] == second.Seed, "lost trophy display");
             return new[] { first, second };
@@ -162,6 +162,10 @@ namespace Labyrinth.Tests.Journey
                 float drift = Harbor.Boat(phase).Distance(Harbor.Boat(game.Phase));
                 Check(distance <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
                     "unbounded displacement");
+                Body grazer = game[BodyId.Grazer];
+                if (grazer.Active && MathF.Abs(grazer.Y - game[0].Y) < 0.2f)
+                    Check(Here.Distance(grazer.Position) >= Mechanics.SailorRadius + Passages.GrazerRadius - 0.02f,
+                        "walk intersects a moving grazer");
                 if (drift == 0) walked += distance;
             }
 
