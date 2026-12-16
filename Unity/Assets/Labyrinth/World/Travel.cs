@@ -9,7 +9,7 @@ namespace Labyrinth.World
     internal static class Travel
     {
         internal const float Load = 1.30f;
-        internal const int RoadLimit = 1024;
+        internal const int RoadLimit = 1024, StreetLimit = 256;
 
         internal static void Connect(Plan plan, CancellationToken token)
         {
@@ -29,11 +29,13 @@ namespace Labyrinth.World
             SiteRejected.Unless(crossing, "No household journeys cross the bridge");
             foreach (Point to in new[] { port.Counter, port.Seller, port.Well, port.Landing, port.Exit })
                 Walk(plan, village.To(to, "Public stand"), 1.75f, 0.85f);
-            Walk(plan, village.To(farm.Gate, "Field gate"), 1.6f, 0.72f);
+            var gate = village.To(farm.Gate, "Field gate");
+            Walk(plan, gate, 1.6f, 0.72f);
             Walk(plan, village.To(farm.Pasture, "Pasture"), 1.48f, 0.61f);
             Walk(plan, village.To(farm.Shelter, "Fold"), 1.48f, 0.55f);
             Walk(plan, new[] { farm.Gate, farm.Near, farm.Crop, farm.Far }, 1.25f, 0.54f);
             Walk(plan, new[] { farm.Shelter, farm.Pasture, farm.Drink }, 1.35f, 0.65f);
+            Employment(plan, village, gate, token);
 
             // A separate freight search charges both shoulders and the turn.
             // The road ends at the entrance. No solution or treasure route
@@ -57,6 +59,69 @@ namespace Labyrinth.World
             plan.Road.Add(portal.Center);
             SiteRejected.Unless(plan.Road.Count <= RoadLimit, "Road exceeds chart budget");
             Walk(plan, plan.Road, 2.45f, 0.98f);
+        }
+
+        static void Employment(Plan plan, Field village, List<Point> gate, CancellationToken token)
+        {
+            Port p = plan.Port;
+            Farm f = plan.Farm;
+            var mill = plan.Plots[0];
+            Point loading = mill.Door + East * (2 * Math.Sign(p.Wheel.X - mill.Walls.Center.X));
+            var jobs = new[] { loading, p.Market, p.Landing, p.Seller, p.Well, f.Gate };
+            int count = plan.History[plan.History.Count - 1].Occupied;
+            var journeys = new List<Point>[count];
+            for (int trade = 0; trade < jobs.Length; trade++)
+            {
+                Field streets = null;
+                for (int id = 0; id < count; id++)
+                {
+                    Plot plot = plan.Plots[id];
+                    if ((int)plot.Use != trade) continue;
+                    Point face = Cardinal(plot.Door - plot.Walls.Center);
+                    Point approach = plot.Door - face * 0.22f;
+                    if (streets == null)
+                    {
+                        if (jobs[trade].Equals(p.Market)) streets = village;
+                        else
+                        {
+                            var room = new Point(18, 18);
+                            Point min = p.Landing - new Point(55, 8), max = p.Landing + new Point(55, 80);
+                            Point stop = jobs[trade];
+                            min = new Point(MathF.Min(min.X, stop.X), MathF.Min(min.Z, stop.Z));
+                            max = new Point(MathF.Max(max.X, stop.X), MathF.Max(max.Z, stop.Z));
+                            streets = new Field(plan, min - room, max + room, 1, 0.54f);
+                            streets.Search(stop, null, token);
+                        }
+                    }
+                    List<Point> walk = streets.To(approach, "Walk to work");
+                    walk.Reverse();
+                    if (plot.Use == Trade.Grain)
+                    {
+                        walk.Add(f.Near);
+                        walk.Add(f.Crop);
+                    }
+                    journeys[id] = walk;
+                }
+            }
+            Households.Settle(plan, journeys);
+            // The field path starts where the route leaves the final street
+            // frontage. A deserted holding keeps its track from the square.
+            var track = count == 0 ? gate : journeys[f.Farmer];
+            plan.FarmTrailhead = track[0];
+            foreach (var point in track)
+            {
+                if (point.Equals(f.Gate)) break;
+                foreach (var plot in plan.Plots)
+                    if (plot.Walls.Contains(point, 5)) { plan.FarmTrailhead = point; break; }
+            }
+        }
+
+        internal static Block Stall(Port p)
+        {
+            bool shop = p.Supplier == Supplier.Shop;
+            Point axis = (p.Counter - p.Seller).Unit;
+            return new Block(p.Seller + axis * (shop ? 0.74f : 0.65f),
+                             new Point(shop ? 0.228f : 0.332f, 0.487f), 0);
         }
 
         static void Walk(Plan plan, IReadOnlyList<Point> points, float width, float traffic)
@@ -96,7 +161,9 @@ namespace Labyrinth.World
                 delta = new[] { 1, width, -1, -width, width + 1, width - 1, -width - 1, 1 - width };
                 foreach (var p in plan.Plots) Obstacle(p.Walls);
                 foreach (var b in plan.Walls) Obstacle(b);
-                Obstacle(new Block(plan.Port.Wheel, new Point(1, 1), 0));
+                var wheel = plan.Drive;
+                Obstacle(new Block(wheel.Center, new Point(wheel.HalfSpan + 0.25f, wheel.Radius + 0.1f), 0));
+                if (plan.Port.Supplier != Supplier.TradingBoat) Obstacle(Stall(plan.Port));
                 Obstacle(new Block(plan.Port.Beacon, new Point(2, 2), 0));
                 if (Freight)
                 {

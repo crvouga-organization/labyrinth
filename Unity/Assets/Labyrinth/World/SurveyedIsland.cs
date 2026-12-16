@@ -18,7 +18,7 @@ namespace Labyrinth.World
         }
     }
 
-    public sealed class SurveyedIsland : IIsland
+    public class SurveyedIsland : IIsland
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
@@ -83,6 +83,28 @@ namespace Labyrinth.World
         }
     }
 
+    // Only charts containing the measured household and mill records expose
+    // them. A returning crew keeps the facts originally sealed with its voyage.
+    internal sealed class SettledIsland : SurveyedIsland, ISettlement
+    {
+        public MillDrive Drive { get; }
+        public IReadOnlyList<Residence> Homes { get; }
+        public int Attendant { get; }
+        public IReadOnlyList<Point> ToCounter { get; }
+        public Point FarmTrailhead { get; }
+        public IReadOnlyList<Point> Grazing { get; }
+
+        internal SettledIsland(Plan plan) : base(plan)
+        {
+            Drive = plan.Drive;
+            Homes = Array.AsReadOnly(plan.Homes.ToArray());
+            Attendant = plan.Attendant;
+            ToCounter = Array.AsReadOnly(plan.ToCounter.ToArray());
+            FarmTrailhead = plan.FarmTrailhead;
+            Grazing = Array.AsReadOnly(plan.Grazing.ToArray());
+        }
+    }
+
     // Only a measured failure of a candidate may advance the search.
     internal sealed class SiteRejected : Exception
     {
@@ -106,6 +128,12 @@ namespace Labyrinth.World
         internal Port Port;
         internal Works Works;
         internal Farm Farm;
+        internal MillDrive Drive;
+        internal readonly List<Residence> Homes = new List<Residence>();
+        internal int Attendant = -1;
+        internal readonly List<Point> ToCounter = new List<Point>();
+        internal Point FarmTrailhead;
+        internal readonly List<Point> Grazing = new List<Point>();
         internal readonly List<Plot> Plots = new List<Plot>();
         internal readonly List<Point> Road = new List<Point>();
         internal readonly List<Block> Walls = new List<Block>();

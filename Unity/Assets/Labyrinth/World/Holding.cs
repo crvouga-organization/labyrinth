@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static Labyrinth.World.Geometry;
 
@@ -61,6 +62,60 @@ namespace Labyrinth.World
             SiteRejected.Unless(score > int.MinValue, "No accessible fresh bank with pasture and a dry field");
             plan.Level(best.Shelter, new Point(2, 2), plan.Natural(best.Shelter).Y, 3);
             return best;
+        }
+
+        internal const int Flock = 6;
+        internal static void Graze(Plan plan)
+        {
+            var farm = plan.Farm;
+            var sites = new List<(Point At, int Yield)>();
+            for (int x = -6; x <= 6; x++)
+            for (int z = -6; z <= 6; z++)
+            {
+                Point p = farm.Pasture + (farm.Outward.Right * x + farm.Outward * z) * 0.75f;
+                if (p.Distance(farm.Pasture) > 4.6f || p.Distance(farm.Shelter) < 3.6f ||
+                    p.Distance(farm.Drink) < 2 || Segment(p, farm.Gate, farm.Far) < 4.5f ||
+                    !GrazingWalk(plan, p)) continue;
+                var s = plan.Sample(p);
+                float grass = s.Fertility * (0.35f + s.Moisture) * (1 - s.Flood) * (1 - s.Cover * 0.6f);
+                sites.Add((p, Round(1000 * grass)));
+            }
+            while (plan.Grazing.Count < Flock)
+            {
+                int best = -1;
+                Point chosen = default;
+                foreach (var site in sites)
+                {
+                    float space = 3;
+                    foreach (var other in plan.Grazing) space = MathF.Min(space, other.Distance(site.At));
+                    int rank = site.Yield + Round(70 * space);
+                    if (space < 1.6f || rank <= best) continue;
+                    best = rank;
+                    chosen = site.At;
+                }
+                SiteRejected.Unless(best >= 0, "Insufficient connected grazing by the fold");
+                plan.Grazing.Add(chosen);
+            }
+        }
+
+        static bool GrazingWalk(Plan plan, Point to)
+        {
+            Point from = plan.Farm.Pasture;
+            var last = plan.Sample(from);
+            int steps = Math.Max(1, (int)MathF.Ceiling(from.Distance(to) * 4));
+            for (int i = 1; i <= steps; i++)
+            {
+                var at = from + (to - from) * (i / (float)steps);
+                var ground = plan.Sample(at);
+                if (ground.Depth > 0 || MathF.Abs(ground.Y - last.Y) > 0.13f) return false;
+                foreach (var axis in Axes)
+                {
+                    var shoulder = plan.Sample(at + axis * 0.33f);
+                    if (shoulder.Depth > 0 || MathF.Abs(shoulder.Y - ground.Y) > 0.18f) return false;
+                }
+                last = ground;
+            }
+            return true;
         }
 
         static bool Bank(Plan plan, Point wet, Point outwards, out Point feet, out Point water)

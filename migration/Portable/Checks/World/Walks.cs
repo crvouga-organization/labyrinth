@@ -51,7 +51,19 @@ namespace Labyrinth.Checks
                 foreach (var b in land.Walls) Add(b.Center, b.Half, Blocked);
                 foreach (var home in land.Plots) Add(home.Walls.Center, home.Walls.Half, Blocked);
                 foreach (var stem in land.Trees) Add(stem.At, new Point(0.35f, 0.35f), Blocked);
-                Add(land.Port.Wheel, new Point(1, 1), Blocked);
+                if (land is ISettlement town)
+                {
+                    var d = town.Drive;
+                    Add(d.Center, new Point(d.HalfSpan, d.Radius), Blocked);
+                    var p = town.Port;
+                    if (p.Supplier != Supplier.TradingBoat)
+                    {
+                        bool shop = p.Supplier == Supplier.Shop;
+                        Add(p.Seller + (p.Counter - p.Seller).Unit * (shop ? 0.74f : 0.65f),
+                            new Point(shop ? 0.228f : 0.332f, 0.487f), Blocked);
+                    }
+                }
+                else Add(land.Port.Wheel, new Point(1, 1), Blocked);
                 Add(land.Port.Beacon, new Point(2, 2), Blocked);
                 Door(land.Works.Lock, Lock);
                 Door(land.Works.Shortcut, Shortcut);
@@ -139,6 +151,13 @@ namespace Labyrinth.Checks
                 var publicWay = island.Plots.Select(x => x.Door).ToList();
                 publicWay.AddRange(new[] { port.Landing, port.Well, port.Exit, port.Counter, port.Seller, port.Market,
                     farm.Gate, farm.Near, farm.Crop, farm.Far, farm.Pasture, farm.Shelter, farm.Drink });
+                if (island is ISettlement settled)
+                {
+                    publicWay.Add(settled.FarmTrailhead);
+                    publicWay.AddRange(settled.Grazing);
+                    publicWay.AddRange(settled.Homes.Select(r => r.Approach));
+                    publicWay.AddRange(settled.Homes.Select(r => r.Workplace));
+                }
                 var town = new Walks(island, publicWay, 0.48f);
                 town.Depart(port.Landing + new Point(0, 1), 0);
                 for (int j = 0; j < publicWay.Count; j++)

@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
                 .ToArray();
             float[] At(Point p) => new[] { p.X, p.Z };
             float[] Geo(Point p) => At(plan.Site.Frame.ToGeographic(p));
+            float[] Vector(Point p) => At(new Point(p.Dot(plan.Frame.North.Right), p.Dot(plan.Frame.North)));
             float[][] Corners(Block b) => new[] { Geo(b.Center - b.Half), Geo(b.Center + new Point(b.Half.X, -b.Half.Z)),
                 Geo(b.Center + b.Half), Geo(b.Center + new Point(-b.Half.X, b.Half.Z)) };
             var study = new
@@ -30,9 +31,34 @@ namespace Labyrinth.Checks
                 catchmentM2 = Values(e => e.Catchment * 16), flowXmmPerSec = Values(e => e.Vx * 25),
                 flowZmmPerSec = Values(e => e.Vz * 25), fertility255 = Values(e => e.Fertility),
                 cover255 = Values(e => e.Cover), moisture255 = Values(e => e.Moisture),
+                exposure255 = Values(e => e.Exposure), flood255 = Values(e => e.Flood),
                 bays = reserve?.Bays.Select(b => new { center = At(b.Geographic), band = b.Band }),
                 bayMetres = Reservation.Pitch, heart = reserve == null ? null : At(reserve.Origin),
                 rejected = failures,
+                settlement = plan is ISettlement town ? new
+                {
+                    abandoned = town.Port.Abandoned, supplier = town.Port.Supplier.ToString(),
+                    seller = Geo(town.Port.Seller), customer = Geo(town.Port.Counter), attendant = town.Attendant,
+                    toCounter = town.ToCounter.Select(Geo), trailhead = Geo(town.FarmTrailhead),
+                    grazing = town.Grazing.Select(Geo), farmer = town.Farm.Farmer,
+                    households = town.Homes.Select((h, id) => new
+                    {
+                        id, plot = h.Plot, trade = h.Work.ToString(), approach = Geo(h.Approach), door = Geo(h.Door),
+                        outward = Vector(h.Outward), bed = Geo(h.Bed), sill = h.Sill, floor = h.Floor,
+                        workplace = Geo(h.Workplace), founded = h.Founded, residents = h.Residents,
+                        workMetres = h.WorkMetres, income = h.Income, shortfall = h.Shortfall,
+                        stores = h.Stores, trips = h.Trips
+                    }),
+                    drive = new
+                    {
+                        center = Geo(town.Drive.Center), flowMetresPerSecond = Vector(town.Drive.Flow),
+                        axleMetres = town.Drive.Axle, radiusMetres = town.Drive.Radius,
+                        halfSpanMetres = town.Drive.HalfSpan, shaft = Vector(new Point(1, 0)),
+                        radiansPerSecond = town.Drive.RadiansPerSecond, paddles = town.Drive.Paddles,
+                        entryRadians = town.Drive.Entry, exitRadians = town.Drive.Exit,
+                        initialPitchFraction = town.Drive.Start
+                    }
+                } : null,
                 port = plan == null ? null : new
                 {
                     offers = plan.Offers, gapMetres = plan.Site.Gap, landing = Geo(plan.Port.Landing),

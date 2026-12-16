@@ -9,7 +9,7 @@ using Labyrinth.Contracts;
 namespace Labyrinth.World
 {
     // Little endian. Fixed order and explicit counts. Each landfall owns its
-    // natural, occupation and district banks. No runtime object graph, type
+    // terrain, wear, district and household banks. No runtime object graph, type
     // names, native struct layout, timestamps or installation paths are stored.
     internal static partial class ChartCodec
     {
@@ -17,20 +17,22 @@ namespace Labyrinth.World
         const uint Bare = 0x45524142, Use = 0x31455355, Town = 0x4E574F54;
         const int HashSize = 32, NaturalBytes = Terrain.Length * 16 + 29;
         const int MaxTiles = 1024, UseBytes = 4 + MaxTiles * (4 + Occupation.TileArea * 4);
-        const int DistrictBytes = 512 * 1024;
-        internal const int MaxBytes = 512 + 2 * (NaturalBytes + UseBytes + DistrictBytes);
+        const uint Homes = 0x454D4F48;
+        const int DistrictBytes = 512 * 1024, HouseholdBytes = 8192;
+        internal const int MaxBytes = 512 + 2 * (NaturalBytes + UseBytes + DistrictBytes + HouseholdBytes);
         static readonly Encoding Text = new UTF8Encoding(false, true);
 
         // Revision of the actual fitting rules and units. Bump together with
         // the generator when a new rule changes the compiled spatial facts.
         static readonly byte[] Recipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;fold-2;flood-d8-1;soil-1;reserve-8m-1;shore-32-1;" +
-            "history-8-1;holding-1;stone-12m-2;freight-1;wood-1;earth-cm-1;delta-cm-1");
+            "history-8-1;holding-1;stone-12m-2;freight-1;wood-1;earth-cm-1;delta-cm-1;homes-1;millrace-1");
 
-        // These issued rules use the same units and record layout. Mount
-        // their exact data, including surviving heights, without refitting it.
-        static readonly byte[] CompatibleRules = Convert.FromBase64String(
+        // Issued charts keep their precise banks and applicable checks.
+        static readonly byte[] StoneCourts = Convert.FromBase64String(
             "gPXQmy2hQkIo0uwjv8W9k+/752sQx6Y7AciAIBuhZog=");
+        static readonly byte[] UpperWorks = Convert.FromBase64String(
+            "Y666dxbRvUh7tJwckF2mpCNleOhZQ28Wq23tHNxz5UQ=");
 
         static void Check(bool ok, string reason)
         {
@@ -67,6 +69,7 @@ namespace Labyrinth.World
                 Bank(Bare, NaturalBytes, () => WriteNatural(w, island.Land));
                 Bank(Use, UseBytes, () => WriteOccupation(w, island.Ground));
                 Bank(Town, DistrictBytes, () => WriteDistrict(w, island));
+                Bank(Homes, HouseholdBytes, () => WriteHouseholds(w, (ISettlement)island));
             }
             w.Write(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Position));
             Check(stream.Length <= Math.Min(MaxBytes, Rules.ChartLimit), "Chart too large");
@@ -98,8 +101,9 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                bool active = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe));
-                Check(active || Equal(bytes, (int)stream.Position, CompatibleRules), "Different survey rules");
+                bool households = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe));
+                bool checkArea = households || Equal(bytes, (int)stream.Position, UpperWorks);
+                Check(checkArea || Equal(bytes, (int)stream.Position, StoneCourts), "Different survey rules");
                 stream.Position += HashSize;
 
                 T Bank<T>(uint kind, ulong id, int budget, Func<BinaryReader, T> decode)
@@ -120,8 +124,11 @@ namespace Labyrinth.World
                 {
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id));
                     Occupation use = Bank(Use, id, UseBytes, ReadOccupation);
-                    var island = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
-                    Proof.Verify(island, CancellationToken.None, active);
+                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
+                    SurveyedIsland island = households
+                        ? Bank(Homes, id, HouseholdBytes, r => ReadHouseholds(r, plan))
+                        : new SurveyedIsland(plan);
+                    Proof.Verify(island, CancellationToken.None, checkArea);
                     return island;
                 }
                 var a = Mount(first);
