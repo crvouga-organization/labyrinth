@@ -237,10 +237,14 @@ namespace Labyrinth.Simulation
                         BodyDrive carrier = frame[(BodyId)Carrier];
                         Point turn = CarryOffset(Point.Forward(carrier.Start.Yaw)) -
                                      CarryOffset(Point.Forward(bodies[Carrier].Yaw));
-                        speed = MathF.Min(speed, (carrier.Velocity + turn * Rules.Hz).Length + DrawSpeed);
+                        // A step can end while the load is still catching up.
+                        // Keep only existing speed towards the target.
+                        float coast = item.Velocity.Dot((goal - item.Position).Unit);
+                        float draw = (carrier.Velocity + turn * Rules.Hz).Length + DrawSpeed;
+                        speed = MathF.Min(speed, MathF.Max(coast, draw));
                         float rise = MathF.Abs(carrier.Vertical) + DrawSpeed;
-                        liftSpeed = MathF.Min(liftSpeed, rise);
-                        lowerSpeed = MathF.Min(lowerSpeed, rise);
+                        liftSpeed = MathF.Min(liftSpeed, MathF.Max(item.Vertical, rise));
+                        lowerSpeed = MathF.Min(lowerSpeed, MathF.Max(-item.Vertical, rise));
                     }
                     velocity = Towards(goal - item.Position, 16, speed);
                     vertical = Rules.Clamp((y - item.Y) * 15, -lowerSpeed, liftSpeed) + 0.19f;
