@@ -114,6 +114,7 @@ namespace Labyrinth.Contracts
         public PropPose Cargo, Ballast, Barrel;
         public Grip Grip;
         public int Holder = -1; // seat or resident ID, according to Grip
+        public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
         public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
         public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
