@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -126,8 +127,57 @@ namespace Labyrinth.Checks
                 return first;
             }
 
+            static void Pacing(string root)
+            {
+                using var store = new PausedStore(root);
+                using var room = store.Open();
+                long second = Stopwatch.Frequency, now = 0;
+                int steps = 0;
+                bool stall = false;
+                var clock = new DedicatedClock(() =>
+                {
+                    steps++;
+                    ulong before = store.Game.Tick;
+                    room.AdvanceDedicated();
+                    if (stall) { now += second; stall = false; }
+                    return before != store.Game.Tick;
+                }, () => now);
+
+                using var peer = room.Reserve(default, false, remote: true);
+                var welcome = peer.Request(default, true);
+                now += 5 * second;
+                clock.Pump();
+                Require(steps == 1 && welcome.IsCompletedSuccessfully && welcome.Result.Tick == 0 && room.Generation == 2,
+                        "time from an empty room passed to a new arrival");
+                var replies = Enumerable.Range(1, RoomDelta.InFlight).Select(i =>
+                    peer.Request(new Command((ulong)i, new Point(0, .25f), 0))).ToArray();
+                long start = now;
+                now += (2 * second + Rules.Hz - 1) / Rules.Hz;
+                stall = true;
+                clock.Pump();
+                Require(store.Game.Tick == 1 && replies[0].IsCompleted && !replies[1].IsCompleted,
+                        "long tick did not yield");
+                for (int i = 0; i <= Rules.Hz; i++)
+                {
+                    now = start + second + ((i + 2) * second + Rules.Hz - 1) / Rules.Hz;
+                    ulong before = store.Game.Tick;
+                    clock.Pump();
+                    Require(store.Game.Tick - before <= 2, "unbounded catch-up");
+                }
+                Require(store.Game.Tick == 2 * Rules.Hz + 2, "clock lost elapsed time");
+                for (int i = 0; i < replies.Length; i++)
+                    Require(replies[i].IsCompletedSuccessfully && replies[i].Result.Tick == (ulong)i + 1 &&
+                            replies[i].Result.Ack == (ulong)i + 1, "recovery reordered a command");
+
+                now += 60 * second;
+                int prior = steps;
+                for (int i = 0; i <= Rules.Hz; i++) clock.Pump();
+                Require(steps - prior == 2 * Rules.Hz, "unbounded suspended clock");
+            }
+
             internal static void Periodic(string root)
             {
+                Pacing(root);
                 using (var store = new PausedStore(root))
                 using (var room = store.Open())
                 using (var peer = ReadyForSave(room, store.Game))

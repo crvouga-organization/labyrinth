@@ -11,6 +11,7 @@ namespace Labyrinth.Session
         readonly CancellationTokenSource stop = new CancellationTokenSource();
         DedicatedOptions options;
         DedicatedRoom room;
+        DedicatedClock clock;
         bool finishing;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -53,24 +54,24 @@ namespace Labyrinth.Session
                 var opened = await DedicatedRoom.StartAsync(runtime, options, stop.Token);
                 if (finishing) { opened.Dispose(); return; }
                 room = opened;
+                clock = new DedicatedClock(room.Advance);
                 if (!hosted) Console.WriteLine("Labyrinth listening on " + room.Endpoint);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { Finish(0); }
             catch (Exception) { Finish(1); }
         }
 
-        void FixedUpdate()
-        {
-            if (finishing || room == null) return;
-            try { room.Advance(); }
-            catch (Exception) { Finish(1); }
-        }
-
         void Update()
         {
             if (finishing || options == null) return;
-            if (options.Stopping && room == null) stop.Cancel();
-            if (room != null && (options.Stopping || room.Idle)) Finish(0);
+            if (room == null)
+            {
+                if (options.Stopping) stop.Cancel();
+                return;
+            }
+            if (options.Stopping || room.Idle) { Finish(0); return; }
+            try { clock.Pump(); }
+            catch (Exception) { Finish(1); }
         }
 
         void Finish(int status, bool quit = true)

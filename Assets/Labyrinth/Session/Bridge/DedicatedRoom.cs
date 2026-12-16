@@ -1,5 +1,6 @@
 #if !UNITY_WEBGL || UNITY_EDITOR
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -66,6 +67,45 @@ namespace Labyrinth.Session
         }
     }
 
+    // Manual physics consumes one Rules.Seconds step per advance. Keep the
+    // fraction in stopwatch units scaled by Hz, independent of render frames.
+    internal sealed class DedicatedClock
+    {
+        readonly Func<long> time;
+        readonly Func<bool> advance;
+        long last, owed;
+
+        internal DedicatedClock(Func<bool> advance, Func<long> time = null)
+        {
+            this.advance = advance;
+            this.time = time ?? Stopwatch.GetTimestamp;
+            last = this.time();
+        }
+
+        internal void Pump()
+        {
+            long now = time();
+            long second = Stopwatch.Frequency;
+            // Bound retained time after suspension. Spend at most one extra
+            // tick per frame, yielding if the first consumed a full interval.
+            long elapsed = Math.Min(now - last, 2 * second);
+            last = now;
+            owed = Math.Min(owed + elapsed * Rules.Hz, 2 * second * Rules.Hz);
+            for (int i = 0; i < 2 && owed >= second; i++)
+            {
+                owed -= second;
+                if (!advance())
+                {
+                    // Empty, welcoming or paused rooms cannot bank game time.
+                    owed %= second;
+                    last = time();
+                    break;
+                }
+                if (i == 0 && owed >= second && time() - now >= second / Rules.Hz) break;
+            }
+        }
+    }
+
     internal sealed class DedicatedRoom : IDisposable
     {
         readonly IDisposable storage;
@@ -112,12 +152,14 @@ namespace Labyrinth.Session
             }
         }
 
-        internal void Advance()
+        internal bool Advance()
         {
             if (listener.Completion.IsCompleted) throw new IOException("Room listener stopped.");
             // The leased file store and the Worker callback both accept
             // serial writes off-thread. Storage outlives the room's drain.
+            ulong before = host.Tick;
             host.Room.AdvanceDedicated();
+            return host.Tick != before;
         }
 
         public void Dispose()

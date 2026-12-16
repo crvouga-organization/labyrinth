@@ -65,6 +65,7 @@ namespace Labyrinth.Session
     {
         readonly VoyageGame game;
         internal readonly RoomAuthority Room;
+        internal ulong Tick => game.Tick;
         internal readonly RoomCharts Charts;
 
         // Read one immutable starting point on the creation worker. Subsequent
