@@ -1,5 +1,6 @@
 const site = "https://labyrinth.chrisvouga.dev";
 const desktop = "labyrinth://join/";
+export const validationPorts = Object.freeze(["8787", "8788", "8789"]);
 const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
 
 // Omit a blank selection from the creation request. Never round a seed
@@ -39,7 +40,8 @@ export function browserRoom({ hash, search }) {
 
 export function links(id, origin = site) {
   if (!valid(id)) throw new Error("Invalid room");
-  const host = ["http://127.0.0.1:8787", "http://localhost:8787"].includes(origin) ? origin : site;
+  const local = validationPorts.some(port => origin === "http://127.0.0.1:" + port || origin === "http://localhost:" + port);
+  const host = local ? origin : site;
   return { invite: host + "/#" + id, launch: desktop + id, browser: "/play/#" + id };
 }
 

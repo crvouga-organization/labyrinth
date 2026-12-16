@@ -122,7 +122,23 @@ class BrowserPlayer(unittest.TestCase):
             result = web.prepare(True)
             self.assertEqual(result["identity"], job["identity"])
             self.assertTrue((self.output / "play/index.html").exists())
+            baseline = (self.output / "_headers").read_bytes()
+            self.assertIn(b"ws://127.0.0.1:8787 ws://localhost:8787", baseline)
+            for port in ("8788", "8789"):
+                staged = web.prepare(True, port=port)
+                self.assertEqual(staged["public"], f"target/web-validation-{port}/public")
+                headers = (self.root / staged["public"] / "_headers").read_text()
+                self.assertIn(f"ws://127.0.0.1:{port} ws://localhost:{port}", headers)
+                self.assertNotIn(":8787", headers)
+            self.assertEqual((self.output / "_headers").read_bytes(), baseline)
             self.assertFalse(web.PUBLIC.exists())
+
+    def test_validation_port_rejected_outside_local_staging(self):
+        with patch.object(web.Checkout, "inspect") as checkout:
+            for validation, port in ((False, "8789"), (True, "8790"), (True, "8789;"), (True, 8789)):
+                with self.assertRaises(ValueError):
+                    web.prepare(validation, port=port)
+            checkout.assert_not_called()
 
     def test_lobby_only_does_not_allow_unverified_browser_links_or_files(self):
         self.output.mkdir(parents=True)

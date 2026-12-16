@@ -22,6 +22,7 @@ from player.package import file_digest, package_digest
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 VALIDATION = HERE / "target/web-validation/public"
+PORTS = ("8787", "8788", "8789")
 CHUNK = 8 << 20
 MAX_PARTS = 48
 MARKER = "<!-- browser departure -->"
@@ -110,7 +111,8 @@ def split(source, destination, parts):
     return digest.hexdigest()
 
 
-def stage(web, job, output, validation):
+def stage(web, job, output, validation, *, port=None):
+    require(port is None or validation and port in PORTS, "Unexpected validation port")
     local(web)
     require(not any(p.is_symlink() for p in web.rglob("*")), "Linked Web package")
     build = local(web / "Build")
@@ -159,7 +161,8 @@ def stage(web, job, output, validation):
     text = lobby.read_text()
     require(text.count(MARKER) == 1, "Missing browser departure link")
     lobby.write_text(text.replace(MARKER, BUTTON))
-    sockets = "ws://127.0.0.1:8787 ws://localhost:8787" if validation else "wss://labyrinth.chrisvouga.dev"
+    port = port or PORTS[0]
+    sockets = f"ws://127.0.0.1:{port} ws://localhost:{port}" if validation else "wss://labyrinth.chrisvouga.dev"
     with (output / "_headers").open("a") as headers:
         headers.write(local(WEB / "play/headers").read_text().format(sockets=sockets))
 
@@ -201,7 +204,8 @@ def publish(fresh, destination):
         raise
 
 
-def prepare(validation=False, verify=False):
+def prepare(validation=False, verify=False, *, port=None):
+    require(port is None or validation and not verify and port in PORTS, "Unexpected validation port")
     if verify and not (PUBLIC / "play").exists():
         verify_public(PUBLIC)
         return None
@@ -210,12 +214,14 @@ def prepare(validation=False, verify=False):
     job = read_json(receipt)
     check_receipt(source, job, validation)
     output = VALIDATION if validation else PUBLIC
+    if port and port != PORTS[0]:
+        output = HERE / f"target/web-validation-{port}/public"
     local(output.parent).mkdir(parents=True, exist_ok=True, mode=0o700)
     scratch = local(HERE / "target")
     scratch.mkdir(exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(dir=scratch) as work:
         fresh = Path(work) / "public"
-        stage(ROOT / "Builds/Web", job, fresh, validation)
+        stage(ROOT / "Builds/Web", job, fresh, validation, port=port)
         require(read_json(receipt) == job and Checkout.inspect(ROOT) == source, "Web inputs changed during staging")
         if verify:
             verify_public(output, fresh)
@@ -226,12 +232,15 @@ def prepare(validation=False, verify=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--validation", action="store_true")
     mode.add_argument("--verify-public", action="store_true")
+    parser.add_argument("--port", choices=PORTS, help="private validation listener only")
     args = parser.parse_args()
+    if args.port and not args.validation:
+        parser.error("--port requires --validation")
     try:
-        print(json.dumps(prepare(args.validation, args.verify_public)))
+        print(json.dumps(prepare(args.validation, args.verify_public, port=args.port)))
     except (KeyError, TypeError, OSError, ValueError, EOFError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Web player staging failed: {error}")

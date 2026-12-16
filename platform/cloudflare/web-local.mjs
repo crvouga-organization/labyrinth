@@ -13,9 +13,17 @@ import { locally } from "./emulator.mjs";
 import { privateStore } from "./private-store.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
+import { validationPorts } from "../lobby/invites.js";
 
-const port = 8787;
+const defaultPort = Number(validationPorts[0]);
 const socket = home => join(home, "web.sock");
+
+export function sessionPort(args) {
+  if (!args.length) return defaultPort;
+  assert.ok(args.length === 2 && args[0] === "--port" && validationPorts.includes(args[1]),
+    "Use web-local.mjs [--port 8787|8788|8789]");
+  return Number(args[1]);
+}
 
 function pair(a, b) {
   a.on("error", () => b.destroy());
@@ -27,7 +35,7 @@ function pair(a, b) {
 
 // Never let a Host, path or upgrade choose a destination. Only this private
 // socket, created inside the session directory, reaches the Worker.
-export function frontend(path, listenPort = port) {
+export function frontend(path, listenPort = defaultPort) {
   const server = createServer();
   function forward(req, res, head) {
     const upgrade = head !== undefined;
@@ -125,16 +133,16 @@ function authority(staged, home) {
   };
 }
 
-async function inside(home) {
+async function inside(home, port) {
   assert.ok(process.getuid() !== 0 && !process.env.GITHUB_ACTIONS);
   const privateHome = statSync(home);
   assert.ok(privateHome.isDirectory() && privateHome.uid === process.getuid() && !(privateHome.mode & 0o077));
   const server = stageLoopback();
-  const json = execFileSync("python3", ["-IB", "web_player.py", "--validation"], {
+  const json = execFileSync("python3", ["-IB", "web_player.py", "--validation", "--port", String(port)], {
     cwd: import.meta.dirname, encoding: "utf8", env: { PATH: process.env.PATH }, timeout: 120_000,
   });
   assert.deepEqual(stagedIdentity(json), server.identity, "Different browser and authority builds");
-  const publicPath = "target/web-validation/public";
+  const publicPath = port === defaultPort ? "target/web-validation/public" : "target/web-validation-" + port + "/public";
   assert.equal(JSON.parse(json).public, publicPath);
   const owner = authority(server, home);
   const cleanup = [];
@@ -153,7 +161,7 @@ async function inside(home) {
   }
 }
 
-async function local() {
+async function local(port) {
   const uid = process.getuid(), gid = process.getgid();
   assert.ok(uid && gid && !process.env.GITHUB_ACTIONS && process.platform === "linux");
   const home = mkdtempSync("/tmp/labyrinth-web-");
@@ -161,8 +169,8 @@ async function local() {
     "/usr/sbin/ip link set dev lo up",
     'exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs ' +
       '--bounding-set=-all --inh-caps=-all --ambient-caps=-all /usr/bin/env -i HOME="$3" TMPDIR="$3" ' +
-      'PATH="$4" WRANGLER_SEND_METRICS=false "$5" "$6" --inside "$3"',
-  ].join("\n"), "sh", String(uid), String(gid), home, process.env.PATH, process.execPath, import.meta.filename],
+      'PATH="$4" WRANGLER_SEND_METRICS=false "$5" "$6" --inside "$3" --port "$7"',
+  ].join("\n"), "sh", String(uid), String(gid), home, process.env.PATH, process.execPath, import.meta.filename, String(port)],
   { stdio: ["pipe", "pipe", "inherit"] });
   const exit = once(inner, "exit");
   const lines = createInterface({ input: inner.stdout });
@@ -173,9 +181,9 @@ async function local() {
   try {
     for await (const line of lines) {
       if (line !== "READY") continue;
-      server = frontend(socket(home));
+      server = frontend(socket(home), port);
       await once(server, "listening");
-      console.log("Private Labyrinth session at http://127.0.0.1:8787/");
+      console.log("Private Labyrinth session at http://127.0.0.1:" + port + "/");
       break;
     }
     assert.ok(server, "Private Worker failed to start");
@@ -189,6 +197,6 @@ async function local() {
 }
 
 if (import.meta.main) {
-  if (process.argv[2] === "--inside") await inside(process.argv[3]);
-  else await local();
+  if (process.argv[2] === "--inside") await inside(process.argv[3], sessionPort(process.argv.slice(4)));
+  else await local(sessionPort(process.argv.slice(2)));
 }
