@@ -18,7 +18,7 @@ const docker = (...args) => execFileSync("docker", [local, ...args],
 export function guestArgs(stage, image, name) {
   const files = ["smoke-guest.mjs", "probe.mjs", "room-probe.mjs", "room-contract.json", "private-store.mjs",
     "offline.mjs", "fixture.mjs", "worker.ts", "rooms.ts", "chart.ts", "package.json",
-    "migrations/0001_trophies.sql", "migrations/0002_rooms.sql", "migrations/0003_room_seed.sql"];
+    "schema/0001_trophies.sql", "schema/0002_rooms.sql", "schema/0003_room_seed.sql"];
   const mount = (src, file) => ["--mount", "type=bind,readonly,src=" + src + ",dst=/verify/" + file];
   return ["run", ...stage.runOptions, "--network=none", "--name", name,
     ...mount(process.execPath, "node"), ...files.flatMap(file => mount(join(import.meta.dirname, file), file)),

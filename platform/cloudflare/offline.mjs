@@ -1,4 +1,4 @@
-// Node host for the actual Worker, private Store, room SQL and D1 migrations.
+// Node host for the actual Worker, private Store, room SQL and D1 tables.
 // Use fresh databases and the in-process Container fixture for every test.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -103,7 +103,7 @@ export function offline(t, { beforeSeeds, creations } = {}) {
   const directory = database();
   for (const file of ["0001_trophies", "0002_rooms", "0003_room_seed"]) {
     if (file === "0003_room_seed") beforeSeeds?.(directory);
-    directory.exec(readFileSync(new URL("./migrations/" + file + ".sql", import.meta.url), "utf8"));
+    directory.exec(readFileSync(new URL("./schema/" + file + ".sql", import.meta.url), "utf8"));
   }
   const databases = new Map(), instances = new Map();
   const env = {

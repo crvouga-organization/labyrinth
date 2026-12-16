@@ -62,10 +62,10 @@ async function locally(t, server = "", allowed = "mill", beforeSeeds) {
   t.after(() => mf.dispose());
   const rooms = await mf.getDurableObjectNamespace("ROOMS");
   const db = await mf.getD1Database("TROPHIES");
-  await db.prepare(read("migrations/0001_trophies.sql")).run();
-  await db.exec(read("migrations/0002_rooms.sql"));
+  await db.prepare(read("schema/0001_trophies.sql")).run();
+  await db.exec(read("schema/0002_rooms.sql"));
   if (beforeSeeds) await beforeSeeds(db);
-  await db.prepare(read("migrations/0003_room_seed.sql")).run();
+  await db.prepare(read("schema/0003_room_seed.sql")).run();
   const room = name => rooms.get(rooms.idFromName(name));
   const join = (name = "mill") => mf.dispatchFetch("http://local/rooms/" + name + "/join",
     { headers: { Upgrade: "websocket" } });
@@ -199,7 +199,7 @@ test("only saved room membership chooses a private exact island seed", async t =
   }
 });
 
-test("migration preserves existing invitations and leaves the default authority unchanged", async t => {
+test("schema update preserves existing invitations and leaves the default authority unchanged", async t => {
   const id = "af".repeat(16);
   const { db, room, join } = await locally(t, "", "mill", db =>
     db.prepare("INSERT INTO rooms VALUES (?, ?, ?, ?)").bind(id, Buffer.alloc(32), "Old harbor", 105).run());

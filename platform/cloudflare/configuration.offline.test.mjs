@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { configuration, verifyDatabase } from "./configure.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { readdirSync, readFileSync } from "node:fs";
+import { configuration, verifyDatabase, verifySchema } from "./configure.mjs";
 import template from "./wrangler.example.json" with { type: "json" };
 
 const staged = { context: "target/server-" + "b".repeat(64), identity: { id: 0n } };
@@ -51,7 +53,7 @@ test("generated configuration changes only the database ID and the verified serv
     assert.throws(() => configuration(env, { ...staged, context }), /context/);
 });
 
-test("migration is pinned to the named database and the ID saved in Vault", async () => {
+test("schema inspection is pinned to the named database and the ID saved in Vault", async () => {
   const env = { CLOUDFLARE_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_API_TOKEN: "fixture",
     LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
   const db = { uuid: env.LABYRINTH_D1_ID, name: "labyrinth-trophies" };
@@ -64,4 +66,29 @@ test("migration is pinned to the named database and the ID saved in Vault", asyn
   for (const bad of [null, { ...db, name: "elsewhere" }, { ...db, uuid: "unknown" }]) {
     await assert.rejects(check(bad), /database identity/);
   }
+});
+
+test("deployment checks room and trophy definitions without reading or writing player records", async t => {
+  const env = { CLOUDFLARE_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_API_TOKEN: "fixture",
+    LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const root = new URL("./schema/", import.meta.url);
+  const request = async (url, options) => {
+    if (!url.endsWith("/query"))
+      return Response.json({ success: true, result: { name: "labyrinth-trophies", uuid: env.LABYRINTH_D1_ID } });
+    assert.equal(options.redirect, "error");
+    const { sql } = JSON.parse(options.body);
+    assert.match(sql, /^SELECT name, sql FROM sqlite_master WHERE [^;]+$/);
+    return Response.json({ success: true, result: [{ success: true, results: db.prepare(sql).all() }] });
+  };
+  for (const file of readdirSync(root).sort()) {
+    await assert.rejects(verifySchema(env, request), /schema differs/);
+    db.exec(readFileSync(new URL(file, root), "utf8"));
+  }
+  await verifySchema(env, request);
+  db.exec("DROP INDEX rooms_by_owner");
+  await assert.rejects(verifySchema(env, request), /schema differs/);
+  db.exec("CREATE INDEX rooms_by_owner ON rooms (created_at, owner)");
+  await assert.rejects(verifySchema(env, request), /schema differs/);
 });

@@ -7,9 +7,14 @@ class, pinned Container application `labyrinth-rooms-room` and D1
 can separate a returning crew from its progress.
 
 Keep published changes in the [protected delivery workflow](../../docs/deployment.md).
-The [configuration step](configure.mjs) checks the database identity and
-[custom domain](domain.mjs) before applying migrations. Keep room names,
-owner cookies and return tickets out of configuration files and logs.
+The [configuration step](configure.mjs) compares the database identity,
+tables and owner index with a fresh SQLite instance before touching the
+[custom domain](domain.mjs). Its [D1 query](https://developers.cloudflare.com/api/d1/methods/query/)
+reads only schema definitions. Missing or changed definitions stop delivery.
+The three ordered [SQL files](schema/) also initialize private test databases.
+Manage any production schema change separately with an authorized backup
+and recovery procedure. Keep room names, owner cookies and return tickets
+out of configuration files and logs.
 
 ## Lobby and invitations
 
@@ -85,7 +90,7 @@ npm --prefix platform/cloudflare run test:offline
 
 These checks use built-in modules, in-memory SQLite, a loopback HTTP
 callback and disposable fixtures under `platform/cloudflare/target`.
-They exercise the Worker, owner cookie, D1 migrations, four pending
+They exercise the Worker, owner cookie, D1 tables, four pending
 reservations, chart publication, writer replacement, claims and deletion.
 The [diagnostic guest](room-probe.mjs) accepts an already-open socket.
 Fixed transcripts check v14 framing, cache agreement, seat confirmation

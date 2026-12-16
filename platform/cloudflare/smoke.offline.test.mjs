@@ -14,7 +14,7 @@ test("only the diagnostic process gets fixtures and both run on private loopback
   assert.ok(probe.includes("--network=none"));
   assert.deepEqual(probe.slice(-4), ["--entrypoint=/verify/node", image, "/verify/smoke-guest.mjs", stage.json]);
   for (const mount of probe.filter(value => value.startsWith("type=bind")))
-    assert.match(mount, /^type=bind,readonly,src=.+,dst=\/verify\/(node|[-\w.]+\.(mjs|json|ts)|migrations\/\w+\.sql)$/);
+    assert.match(mount, /^type=bind,readonly,src=.+,dst=\/verify\/(node|[-\w.]+\.(mjs|json|ts)|schema\/\w+\.sql)$/);
   const server = serverArgs(stage, image, "check", "http://127.0.0.1:31888");
   assert.deepEqual(server, ["run", "-d", ...stage.runOptions, "--network=container:check",
     "--env", "LABYRINTH_STORE=http://127.0.0.1:31888", image]);
