@@ -1,7 +1,8 @@
 """Regular files and deterministic ZIP entries for Bootstrap/Channel.cs format 2."""
 
+from dataclasses import dataclass
 from hashlib import sha256
-from io import BufferedWriter, FileIO
+from io import BufferedWriter, BytesIO, FileIO
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,7 @@ def regular(path, limit):
     return info
 
 
-def files(root):
+def files(root, directories=None):
     """Check before copying, hashing or opening any component of the tree."""
     require(root.resolve(strict=True) == root and root.is_dir(), "Expected a canonical directory")
     result, names = {}, set()
@@ -46,6 +47,8 @@ def files(root):
                 names.add(name.lower())
                 require(len(names) <= 2 * MAX_FILES, "Too many bundle entries")
                 if child.is_dir(follow_symlinks=False):
+                    if directories is not None:
+                        directories.append(name)
                     visit(path)
                 else:
                     require(len(result) < MAX_FILES, "Too many files in bundle")
@@ -60,10 +63,17 @@ def files(root):
 
 def transfer(path, info, output):
     # A replaced FIFO must never stall a build. Copy only the advertised bytes.
+    def unchanged(stream):
+        current = os.fstat(stream.fileno())
+        require(os.path.samestat(info, current) and current.st_mode == info.st_mode and
+                current.st_nlink == 1 and current.st_size == info.st_size and
+                current.st_ctime_ns == info.st_ctime_ns and current.st_mtime_ns == info.st_mtime_ns,
+                "File changed during transfer")
+
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     digest = sha256()
     with os.fdopen(os.open(path, flags), "rb") as source:
-        require(os.path.samestat(info, os.fstat(source.fileno())), "File changed before transfer")
+        unchanged(source)
         left = info.st_size
         while left:
             data = source.read(min(left, CHUNK))
@@ -72,18 +82,47 @@ def transfer(path, info, output):
             output.write(data)
             left -= len(data)
         require(not source.read(1), "Artifact grew during transfer")
+        unchanged(source)
     return digest.hexdigest()
 
 
-def copy(source, target, inventory):
-    hashes = {}
+def read(path, limit):
+    require(path.resolve(strict=True) == path, "Expected a canonical artifact path")
+    data = BytesIO()
+    transfer(path, regular(path, limit), data)
+    return data.getvalue()
+
+
+def document(data):
+    def unique(pairs):
+        result = dict(pairs)
+        require(len(result) == len(pairs), "Duplicate JSON field")
+        return result
+
+    def invalid(_):
+        raise ValueError("Non-finite JSON number")
+
+    value = json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid)
+    require(isinstance(value, dict), "Expected a JSON object")
+    return value
+
+
+def entry(info, digest):
+    return {"file": {"bytes": info.st_size, "sha256": digest}, "executable": bool(info.st_mode & 0o111)}
+
+
+def copy(source, target, inventory, *, directories=()):
+    # Build receipts also cover empty directories. ZIP entries are files only.
+    for name in directories:
+        (target / name).mkdir()
+    entries = {}
     for name, info in inventory.items():
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         with destination.open("xb") as stream:
-            hashes[name] = transfer(source / name, info, stream)
+            entries[name] = entry(info, transfer(source / name, info, stream))
         destination.chmod(0o755 if info.st_mode & 0o111 else 0o644)
-    return hashes
+    return entries
 
 
 class ArchiveWriter(BufferedWriter):
@@ -92,13 +131,25 @@ class ArchiveWriter(BufferedWriter):
         return super().write(block)
 
 
-def archive(root, path, identity, platform, minimum):
+@dataclass(frozen=True)
+class CheckedFiles:
+    # The copy fixes bytes and modes. Preflight fixes the local file identities.
+    entries: dict
+    stats: dict
+
+
+def archive(root, path, identity, platform, minimum, *, expected=None):
     require(type(identity.get("id")) is int and 0 <= identity["id"] < 2**63 and
             type(identity.get("generator")) is int and 0 < identity["generator"] < 2**31,
             "Build or generator outside the shared player range")
+    inventory = files(root)
+    if expected is not None:
+        require(inventory.keys() == expected.entries.keys() == expected.stats.keys(),
+                "Desktop inventory changed before archiving")
+        inventory = expected.stats
     entries = {}
     with ArchiveWriter(FileIO(path, "x")) as raw, ZipFile(raw, "w") as package:
-        for name, info in files(root).items():
+        for name, info in inventory.items():
             executable = bool(info.st_mode & 0o111)
             item = ZipInfo(name)  # Fixed epoch, no host timestamps or directories.
             item.create_system = 3
@@ -107,8 +158,9 @@ def archive(root, path, identity, platform, minimum):
             item.file_size = info.st_size
             with package.open(item, "w") as output:
                 digest = transfer(root / name, info, output)
-            entries[name] = {"file": {"bytes": info.st_size, "sha256": digest},
-                             "executable": executable}
+            entries[name] = entry(info, digest)
+            if expected is not None:
+                require(entries[name] == expected.entries[name], "Desktop file changed before archiving")
     size = regular(path, MAX_ARCHIVE).st_size
     chunks, digest = [], sha256()
     with path.open("rb") as stream:
@@ -119,6 +171,7 @@ def archive(root, path, identity, platform, minimum):
                "chunks": chunks, "files": entries}
     manifest = {"format": 2, **identity, "platforms": {platform: product}}
     message = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
-    require(len(json.dumps({"manifest": message, "bundle": {}})) < MAX_PROOF,
+    empty = {"manifest": message, "bundle": {}, "archiveBundle": {}}
+    require(len(json.dumps(empty, separators=(",", ":"))) < MAX_PROOF,
             "Manifest alone exceeds the channel proof limit")
     return message.encode("ascii")
