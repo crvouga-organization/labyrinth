@@ -6,7 +6,15 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
 {
-    internal sealed class SoloSession : IProfileSession
+    internal sealed class SoloSession : LocalSession, IProfileSession
+    {
+        public string ProfileId { get; }
+
+        internal SoloSession(SoloProfile profile, PlayAuthority authority, RoomClient client, SessionViews views)
+            : base(profile, authority, client, views) => ProfileId = profile.Id;
+    }
+
+    internal class LocalSession : IPlaySession
     {
         readonly SoloProfile profile;
         readonly PlayAuthority authority;
@@ -16,7 +24,7 @@ namespace Labyrinth.Session
         PlaySnapshot pending;
         bool closed, failed;
 
-        internal SoloSession(SoloProfile profile, PlayAuthority authority, RoomClient client, SessionViews views)
+        internal LocalSession(SoloProfile profile, PlayAuthority authority, RoomClient client, SessionViews views)
         {
             this.profile = profile;
             this.authority = authority;
@@ -24,7 +32,6 @@ namespace Labyrinth.Session
             this.views = views;
         }
 
-        public string ProfileId => profile.Id;
         public PlaySnapshot Snapshot
         {
             get { Pump(false); return views.Current; }
@@ -43,8 +50,8 @@ namespace Labyrinth.Session
         // result until it is durable, then catch up in short batches.
         void Pump(bool flush)
         {
-            if (closed) throw new ObjectDisposedException(nameof(SoloSession));
-            if (failed) throw new PlayException("The voyage stopped. Reopen the last saved game.");
+            if (closed) throw new ObjectDisposedException(nameof(LocalSession));
+            if (failed) throw Stopped();
             try
             {
                 int budget = flush ? commands.Count : 4;
@@ -52,8 +59,9 @@ namespace Labyrinth.Session
                 {
                     if (pending != null)
                     {
-                        if (!flush && !profile.Writing.IsCompleted) return;
-                        profile.Writing.GetAwaiter().GetResult();
+                        var writing = profile?.Writing ?? Task.CompletedTask;
+                        if (!flush && !writing.IsCompleted) return;
+                        writing.GetAwaiter().GetResult();
                         views.Publish(pending);
                         pending = null;
                     }
@@ -65,9 +73,12 @@ namespace Labyrinth.Session
             catch (Exception)
             {
                 failed = true;
-                throw new PlayException("The voyage stopped. Reopen the last saved game.");
+                throw Stopped();
             }
         }
+
+        PlayException Stopped() => new PlayException(profile == null ? "The trial stopped." :
+            "The voyage stopped. Reopen the last saved game.");
 
         public void Dispose()
         {
@@ -79,7 +90,11 @@ namespace Labyrinth.Session
                 using (client)
                     if (!failed) Pump(true);
             }
-            catch (Exception) { throw new PlayException("Could not finish saving the voyage."); }
+            catch (Exception)
+            {
+                throw new PlayException(profile == null ? "Could not close the trial." :
+                    "Could not finish saving the voyage.");
+            }
             finally { closed = true; }
         }
     }

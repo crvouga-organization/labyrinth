@@ -130,7 +130,7 @@ namespace Labyrinth.Checks
             File.WriteAllBytes(Path.Combine(root, "islands.index"), bytes);
             foreach (ulong id in new[] { seed, index.Next(seed, 0) })
                 File.WriteAllBytes(Path.Combine(root, id + ".island"), IslandArchive.Write(LegacyIsland.Study(id)));
-            return RoomCharts.Installed(root, seed);
+            return RoomCharts.Installed(root, seed, pin);
         }
 
         static void CheckImportedState(CheckpointTransfer old, Expedition game, string name, AwardLedger awards = null)

@@ -14,18 +14,19 @@ namespace Labyrinth.Session
     internal sealed class SessionRuntime
     {
         internal readonly Func<VillageLife, IVoyageContacts> Contacts;
-        internal readonly string Collection;
+        internal readonly string Collection, IndexSha256;
         internal readonly byte[] Content;
         internal readonly PlayBuild Build;
         internal readonly bool AllowLoopback;
 
-        internal SessionRuntime(PlayBuild identity, string collection, Func<VillageLife, IVoyageContacts> contacts,
-                                bool allowLoopback)
+        internal SessionRuntime(PlayBuild identity, string collection, string indexSha256,
+                                Func<VillageLife, IVoyageContacts> contacts, bool allowLoopback)
         {
             if (identity.Id < 0 || identity.Protocol != Rules.Protocol || identity.Generator != Rules.Generator ||
-                identity.Schema != Rules.Schema || identity.Content?.Length != 64 || identity.Revision?.Length != 40)
+                identity.Schema != Rules.Schema || identity.Content?.Length != 64 || identity.Revision?.Length != 40 ||
+                indexSha256?.Length != 64)
                 throw new InvalidDataException("Incompatible game build.");
-            foreach (char c in identity.Revision + identity.Content)
+            foreach (char c in identity.Revision + identity.Content + indexSha256)
                 if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f'))
                     throw new InvalidDataException("Invalid game identity.");
             Content = new byte[32];
@@ -34,15 +35,29 @@ namespace Labyrinth.Session
                                         CultureInfo.InvariantCulture);
             Build = identity.Id == 0 ? default : identity;
             Collection = collection;
+            IndexSha256 = indexSha256;
             Contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
             AllowLoopback = allowLoopback;
         }
 
         internal void VerifyAuthority(PlayBuild observed)
         {
-            if (Build.Id > 0 && observed.Id == 0) throw new RoomDeniedException(RoomDenial.Update);
+            if (Build.Id > 0 && (Build.Id != observed.Id ||
+                !string.Equals(Build.Revision, observed.Revision, StringComparison.Ordinal)))
+                throw new RoomDeniedException(RoomDenial.Update);
             RoomWire.ValidateBuild(observed, Content);
         }
+    }
+
+    // Each trial owns one in-memory checkpoint. A bundled room must never
+    // publish a new survey or share a save with the next launch.
+    internal sealed class TrialStore : IRoomStore
+    {
+        byte[] checkpoint;
+        public byte[] ReadCheckpoint() => checkpoint;
+        public void WriteCheckpoint(byte[] bytes) => checkpoint = bytes;
+        public byte[] ReadChart() => null;
+        public void PublishChart(byte[] bytes) => throw new InvalidOperationException("A trial uses installed islands.");
     }
 
     internal sealed class PlayAuthority : IDisposable
@@ -60,7 +75,7 @@ namespace Labyrinth.Session
             internal Admission(IRoomStore store) => this.store = store;
 
             internal (RoomCharts charts, RoomChart installed, byte[] bytes) Prepare(
-                ulong? seed, string directory, IProgress<PlayProgress> progress, CancellationToken token)
+                ulong? seed, SessionRuntime runtime, IProgress<PlayProgress> progress, CancellationToken token)
             {
                 token.ThrowIfCancellationRequested();
                 checkpoint = store.ReadCheckpoint();
@@ -78,7 +93,7 @@ namespace Labyrinth.Session
                 else
                 {
                     ulong? prior = checkpoint == null ? null : RoomSave.Decode(checkpoint).Seed;
-                    installed = RoomCharts.Installed(directory, prior);
+                    installed = RoomCharts.Installed(runtime.Collection, prior, runtime.IndexSha256);
                     bytes = installed.Data;
                 }
                 token.ThrowIfCancellationRequested();
@@ -103,13 +118,13 @@ namespace Labyrinth.Session
             IProgress<PlayProgress> progress, CancellationToken token)
         {
             Admission data = store is IRoomClaims ? new HostedAdmission(store) : new Admission(store);
-            var prepared = await Task.Run(() => data.Prepare(seed, runtime.Collection, progress, token), token);
+            var prepared = await Task.Run(() => data.Prepare(seed, runtime, progress, token), token);
             token.ThrowIfCancellationRequested();
             progress?.Report(new PlayProgress("Preparing the expedition", 0.86f));
             // Resume on the caller's Unity synchronization context. Every ECS
             // world operation, including recovery and disposal, stays here.
             return new PlayAuthority(runtime, data, seed, prepared.charts, prepared.installed, prepared.bytes,
-                                     !(store is SoloProfile));
+                                     !(store is SoloProfile || store is TrialStore));
         }
 
         PlayAuthority(SessionRuntime runtime, IRoomStore store, ulong? seed, RoomCharts charts,

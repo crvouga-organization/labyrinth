@@ -27,7 +27,8 @@ namespace Labyrinth.Session
             try
             {
                 var asset = Resources.Load<TextAsset>("Labyrinth/Build");
-                if (!asset) throw new InvalidDataException();
+                var islands = Resources.Load<TextAsset>("Labyrinth/Islands");
+                if (!asset || !islands) throw new InvalidDataException();
                 var build = JsonUtility.FromJson<Identity>(asset.text);
 #if UNITY_EDITOR || LABYRINTH_VALIDATION || UNITY_INCLUDE_TESTS
                 const bool loopback = true;
@@ -38,7 +39,7 @@ namespace Labyrinth.Session
                 var identity = new PlayBuild(build.id, build.revision, build.protocol, build.content,
                                              build.generator, build.schema);
                 PlaySession.Configure(new SessionRuntime(identity,
-                    Path.Combine(Application.streamingAssetsPath, "Labyrinth"),
+                    Path.Combine(Application.streamingAssetsPath, "Labyrinth"), islands.text,
                     life => new UnityContacts(world => life.Village.Attach(world)), loopback));
             }
             catch (Exception)
