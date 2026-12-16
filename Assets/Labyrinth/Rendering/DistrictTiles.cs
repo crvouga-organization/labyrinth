@@ -80,6 +80,20 @@ namespace Labyrinth.Rendering
         }
     }
 
+    internal struct DistrictExtent
+    {
+        public Vector3 Min { get; private set; }
+        public Vector3 Max { get; private set; }
+        bool started;
+
+        public void Include(in Vector3 point)
+        {
+            if (!started) { Min = Max = point; started = true; return; }
+            Min = Vector3.Min(Min, point);
+            Max = Vector3.Max(Max, point);
+        }
+    }
+
     // The mesh uploads this 32-byte layout directly. Tint and material stay
     // in COLOR. TEXCOORD0 holds four normalized bytes, including exact zero
     // at the roots of fronds and at their attachments to masonry.

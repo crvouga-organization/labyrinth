@@ -42,6 +42,7 @@ namespace Labyrinth.Rendering
             if (flex.Length != 0 && flex.Length != chunk.Vertices.Length)
                 throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
+            var extent = new DistrictExtent();
             Lantern lamp = default;
             for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
             {
@@ -52,6 +53,7 @@ namespace Labyrinth.Rendering
                     byte bend = flex.Length == 0 ? (byte)0 : flex[index];
                     page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3);
                     ref readonly var v = ref page[i];
+                    extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
                     {
                         PlaceLight(lamp, parent, origin);
@@ -62,8 +64,8 @@ namespace Labyrinth.Rendering
                 mesh.SetVertexBufferData(page, 0, start, count);
             }
             if (lamp.Lit) PlaceLight(lamp, parent, origin);
-            mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, true);
-            return Complete(mesh);
+            mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, false);
+            return Complete(mesh, extent);
         }
 
         void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
@@ -94,15 +96,19 @@ namespace Labyrinth.Rendering
         public Mesh Upload(string name, Fittings part)
         {
             var mesh = Begin(name, part.Vertices.Count, part.Indices.Count);
+            var extent = new DistrictExtent();
             for (int start = 0; start < part.Vertices.Count; start += page.Length)
             {
                 int count = Math.Min(page.Length, part.Vertices.Count - start);
                 for (int i = 0; i < count; ++i)
+                {
                     page[i] = new DistrictCorner(part.Vertices[start + i], pigments);
+                    extent.Include(page[i].Position);
+                }
                 mesh.SetVertexBufferData(page, 0, start, count);
             }
-            mesh.SetIndices(part.Indices, MeshTopology.Triangles, 0, true);
-            return Complete(mesh);
+            mesh.SetIndices(part.Indices, MeshTopology.Triangles, 0, false);
+            return Complete(mesh, extent);
         }
 
         Mesh Begin(string name, int vertices, int indices)
@@ -118,10 +124,20 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        static Mesh Complete(Mesh mesh)
+        static Mesh Complete(Mesh mesh, in DistrictExtent extent)
         {
-            var bounds = mesh.bounds;
-            bounds.Expand(0.54f); // includes both extremes of wind and water displacement
+            // World batches share an origin far from the ship. Preserve the
+            // entire local extent across all upload pages before dropping CPU data.
+            var lo = extent.Min;
+            var hi = extent.Max;
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(lo.X, lo.Y, lo.Z), new Vector3(hi.X, hi.Y, hi.Z));
+            bounds.Expand(0.54f);
+            var section = mesh.GetSubMesh(0);
+            section.bounds = bounds;
+            section.firstVertex = 0;
+            section.vertexCount = mesh.vertexCount;
+            mesh.SetSubMesh(0, section, MeshUpdateFlags.DontRecalculateBounds);
             mesh.bounds = bounds;
             mesh.UploadMeshData(true);
             return mesh;

@@ -69,6 +69,13 @@ namespace Labyrinth.Checks
 
         static void Upload(PigmentRows dyes, Chunk ship, Chunk frond)
         {
+            var extent = new DistrictExtent();
+            var offset = new System.Numerics.Vector3(230, 1, -450);
+            for (int i = 0; i <= 16384; i++)
+                extent.Include(offset + new System.Numerics.Vector3(i % 9, i == 16384 ? 14 : 3, i == 0 ? -7 : 2));
+            Require(extent.Min == offset + new System.Numerics.Vector3(0, 3, -7) &&
+                    extent.Max == offset + new System.Numerics.Vector3(8, 14, 2),
+                    "translated mesh lost a page or included the world origin");
             Require(Marshal.SizeOf<DistrictCorner>() == 32 &&
                     Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.Normal)).ToInt32() == 12 &&
                     Marshal.OffsetOf<DistrictCorner>(nameof(DistrictCorner.R)).ToInt32() == 24 &&
