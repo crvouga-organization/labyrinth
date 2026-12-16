@@ -33,6 +33,9 @@ namespace Labyrinth.Checks
                 sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB, 8147427626743219372UL }).ToArray() :
                 new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
             int range = Array.IndexOf(args, "--count");
+            bool recorded = args.Contains("--recorded");
+            Require(!recorded || (seedAt >= 0 && range < 0 && stage == "chart" && args.Contains("--sight")),
+                    "Use --recorded with --sight and one --seed");
             if (args.Contains("--mount"))
             {
                 Require(seedAt >= 0, "Use --mount with --seed and a local study chart");
@@ -43,6 +46,7 @@ namespace Labyrinth.Checks
                 Require(cached.SequenceEqual(chart.Encode()), "Mounted bytes changed");
                 Walks.District(chart.First);
                 Walks.District(chart.Second);
+                if (recorded) RecordedViews(chart, cached);
                 if (args.Contains("--sight"))
                 {
                     ReviewApproach(chart.First);
@@ -96,6 +100,7 @@ namespace Labyrinth.Checks
                     long mount = clock.ElapsedMilliseconds;
                     Require(guest.First.Seed == seed && guest.Second.Seed == Rules.Successor(seed) &&
                             bytes.SequenceEqual(guest.Encode()), "Wrong chart order or guest bytes");
+                    if (recorded) RecordedViews(guest, bytes);
                     Console.WriteLine($"chart {seed} + {guest.Second.Seed} bytes={bytes.Length}, " +
                         $"create={elapsed} ms, read={mount} ms, allocated={allocated:N0} B, " +
                         $"SHA256={Convert.ToHexString(SHA256.HashData(bytes))}");

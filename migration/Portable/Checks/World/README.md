@@ -10,6 +10,7 @@ Use the `world` check on a development machine. The survey has no file, scene or
 | `--seed 7 --study` | Both landfalls, a sealed chart and a north-up study of the requested island |
 | `--seed 7 --mount` | Verify the local chart, walk both landfalls and compare the bytes |
 | `--seed 7 --mount --sight` | Measure the approaches on that exact chart, including any missing views |
+| `--seed 7 --sight --recorded` | Check both outbound walks against the eyes in a matching journey recording |
 | `--seed 0 --count 12` | Twelve consecutive pairs, preserving unsigned wrap |
 | `--sweep --sight` | Wider voyage checks and the walking-height approach study |
 
@@ -52,6 +53,20 @@ The table compares `stone-12m-2` and `stone-12m-3` from identical positions and 
 The 54-island sweep had six earlier misses. Confirmation exposed three more on 18, 26 and 27. All 54 now pass both measurements. The closest house is 142.7 m from stone on 12031198. Of 8,200 wall blocks, 5,106 changed height. The 44 chart pairs kept their lengths and remounted with the original bytes. Fresh surveys changed 32,002 of 187,074,409 bytes across wall tops, the recipe digest, district digests and whole-chart digests. Site choices and rejections, terrain, occupation, households, tree inventory and routes matched.
 
 The two extra batches found earlier misses on 48 and 64. The finer pass also caught 61. Those 34 landfalls and four further pairs beginning at 4624918920710724541, 14339056135827801086, 17006951096688645352 and 10939870154853133065 all passed the new study. Across the 96 islands, 71 gained confirmed stations, 12 held steady and 13 lost some. Island 43 went from 32 to 22. On 4624918920710724542 the longest run narrowed from 30 to 9 rays with eight stations in both surveys.
+
+### Recorded walks
+
+Record and replay the two voyages, then use that exact chart for the sight check. Keep the same seed in both commands.
+
+```sh
+checks=migration/Portable/bin/Release/net10.0/Portable.dll
+dotnet "$checks" journey --seed 25 --actions --replay
+dotnet "$checks" world --seed 25 --sight --recorded
+```
+
+The second command checks the chart digest, both island IDs, clock and eye height. It uses each outbound country step's recorded position, yaw and pitch in radians. The confirmation also clips visible stone to the default vertical field of view. It reports the longest continuous glimpse at 30 Hz and the strongest tick for each island. These measurements use portable contacts and synthetic input.
+
+The six regression starts gave continuous glimpses of 131, 55, 34, 1,120, 22 and 172 ticks respectively, in table order. On 18446744073709551615 the player was turning at the only qualifying road station. The strongest recorded view was at tick 2724 with eye (17.151041, 27.879116, -91.15193), yaw -0.47461325 and pitch -0.08. Use that pose to review the short glimpse in motion.
 
 ## Method references
 
