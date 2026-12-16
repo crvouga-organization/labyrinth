@@ -19,7 +19,7 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from player.build import (SERVER_MODULES, content_digest, content_files, desktop, git, local, read_json,
                           require, server_assemblies)
-from player.launch import valid_seed
+from player.launch import environment, valid_seed
 from player.package import file_digest, package_digest
 from player.server_payload import check_server_runtime
 from summary import observations, assess
@@ -65,6 +65,9 @@ def verified(args):
             "Package content differs from selected commit")
     if args.seed is not None:
         require(not (assets / "Labyrinth" / (args.seed + ".island")).exists(), "Select a new, unbundled island")
+    if args.restore_bundled is not None:
+        require((assets / "Labyrinth" / (args.restore_bundled + ".island")).is_file(),
+                "Requested island is absent from this build")
     require(os.access(args.server / "LabyrinthServer", os.X_OK), "Server executable unavailable")
     return identity, report
 
@@ -74,7 +77,8 @@ def compile_guests(root, revision):
     # No packages, Unity installation, user profiles or application cache.
     source = root / "source"
     archive = subprocess.check_output(["git", "-C", ROOT, "archive", revision,
-                                       *("Assets/Labyrinth/" + name for name in SERVER_MODULES)],
+                                       *("Assets/Labyrinth/" + name for name in SERVER_MODULES),
+                                       "tools/checks/Journey/SurveyContacts.cs", "tools/catalogue/islands.sha256"],
                                       env={"PATH": os.defpath}, timeout=20)
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         require(all(member.isfile() or member.isdir() for member in files), "Unexpected source link")
@@ -92,7 +96,21 @@ def compile_guests(root, revision):
     return str(dotnet), str(root / "client/bin/Crew/release/Crew.dll")
 
 
-def attempt(root, args, identity, clients, tier):
+def prepare(root, clients, server, island):
+    start = root / "prepared"
+    start.mkdir(mode=0o700)
+    collection = server / "LabyrinthServer_Data/StreamingAssets/Labyrinth"
+    env = environment(start, offscreen=True, silent=True)
+    env.update(DOTNET_PROCESSOR_COUNT="2", DOTNET_EnableDiagnostics="0")
+    data = subprocess.check_output([*clients, "--prepare-bundled", island, collection], cwd=start,
+                                   env=env, stdin=subprocess.DEVNULL, timeout=30)
+    receipt = json.loads(data)
+    require(receipt["seed"] == island and receipt["indexSha256"] == file_digest(collection / "islands.index")
+            and receipt["saveSha256"] == file_digest(start / "room.save"), "Wrong initial checkpoint")
+    return receipt
+
+
+def attempt(root, args, identity, clients, tier, restored=None):
     directory = root / tier
     directory.mkdir()
     shutil.copytree(args.server, directory / "Server", symlinks=True)
@@ -109,6 +127,9 @@ def attempt(root, args, identity, clients, tier):
                "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "BENCH_UNIT=" + unit,
                "/usr/bin/python3", "-IB", HERE / "server.py"]
     origin = "the shipped collection" if args.seed is None else f"seed {args.seed}"
+    if restored is not None:
+        config["restored"] = restored
+        origin = f"restored bundled island {args.restore_bundled}"
     print(f"Measuring {tier} for {origin}", flush=True)
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as service:
         service.stdin.write(json.dumps(config))
@@ -146,12 +167,16 @@ def measure(args):
                    backend=report["backend"], processors=args.processors, jobWorkers=args.job_workers,
                    benchmarkSha256={file.name: file_digest(file) for file in HERE.iterdir()
                                     if file.suffix in (".py", ".cs", ".csproj")})
-    (args.output / "run.json").write_text(json.dumps(context, indent=2, sort_keys=True) + "\n")
     with tempfile.TemporaryDirectory(prefix="room-bench-", dir=scratch) as temp:
         root = Path(temp)
         clients = compile_guests(root, identity["revision"])
+        restored = None
+        if args.restore_bundled is not None:
+            restored = prepare(root, clients, args.server, args.restore_bundled)
+            context["restored"] = restored
+        (args.output / "run.json").write_text(json.dumps(context, indent=2, sort_keys=True) + "\n")
         for tier in (["control"] if args.control else tiers[first:last + 1]):
-            result = attempt(root, args, identity, clients, tier)
+            result = attempt(root, args, identity, clients, tier, restored)
             text = json.dumps(result, indent=2, sort_keys=True)
             (args.output / (tier + ".json")).write_text(text + "\n")
             print(text, flush=True)
@@ -166,8 +191,9 @@ def main():
         parser.add_argument("--" + name, type=lambda name: local(Path(name).absolute()), required=True)
     parser.add_argument("--package-sha256", required=True)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--seed", default=str(secrets.randbits(64)))
+    source.add_argument("--seed")
     source.add_argument("--bundled", action="store_true", help="Leave seed blank and let the authority draw a shipped island")
+    source.add_argument("--restore-bundled", metavar="ID", help="Restore an empty room on this shipped island")
     parser.add_argument("--seconds", type=int, default=20)
     placement = parser.add_mutually_exclusive_group()
     placement.add_argument("--control", action="store_true", help="Only use the two-CPU control without a quota")
@@ -178,10 +204,12 @@ def main():
     parser.add_argument("--first", choices=TIERS, default="lite")
     parser.add_argument("--last", choices=TIERS, default="standard-2")
     args = parser.parse_args()
-    if not valid_seed(args.seed) or not 10 <= args.seconds <= 300:
-        parser.error("Use a uint64 seed and a 10–300 second sample")
-    if args.bundled:
-        args.seed = None
+    if any(not valid_seed(x) for x in (args.seed, args.restore_bundled) if x is not None):
+        parser.error("Use a canonical unsigned 64-bit island ID")
+    if not 10 <= args.seconds <= 300:
+        parser.error("Use a 10–300 second sample")
+    if args.seed is None and not args.bundled and args.restore_bundled is None:
+        args.seed = str(secrets.randbits(64))
     os.umask(0o077)
     return measure(args)
 

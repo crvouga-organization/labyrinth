@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
 
@@ -168,9 +169,68 @@ static class Crew
         File.WriteAllText("done", JsonSerializer.Serialize(new { seat, repairs, returnMs, sawDeparture }));
     }
 
+    // Prepare once outside every measured interval. The authority chooses
+    // the requested page on creation and its own recorded page on reopening.
+    static void Prepare(string id, string collection)
+    {
+        ulong seed = Rules.ParseSeed(id);
+        Check(seed.ToString(System.Globalization.CultureInfo.InvariantCulture) == id);
+        using var pin = new StreamReader(typeof(Crew).Assembly.GetManifestResourceStream("islands.sha256"));
+        string index = pin.ReadToEnd().Trim();
+        var store = new TrialStore();
+        RoomCharts charts = null;
+        void Open(byte[] prior)
+        {
+            VoyageGame game = null;
+            try
+            {
+                using var room = RoomAuthority.Open(store, null, null,
+                    (key, bytes) => charts = RoomCharts.Read(key, bytes, true, index),
+                    (chart, saved) => game = new VoyageGame(charts, chart.Digest.ToArray(), saved,
+                                                           _ => new SurveyContacts(), shared: true),
+                    saved =>
+                    {
+                        Check(prior == null ? !saved.HasValue : saved == seed);
+                        return RoomCharts.Installed(collection, saved ?? seed, index);
+                    });
+                var bytes = store.ReadCheckpoint();
+                var state = RoomSave.Decode(bytes);
+                Check(!state.Seeded && state.Seed == seed && state.Generation == 1 && room.Generation == 1 &&
+                      state.Digest.AsSpan().SequenceEqual(room.Chart.Digest.Span) &&
+                      state.Pending.Count == 0 && state.Accounts.All(a => a.Ticket == Guid.Empty && a.Left == 0));
+                Check(game.Tick == 0 && game.Run == 0 && !game.Won && !game.Wipe &&
+                      state.Payload.AsSpan().SequenceEqual(game.Checkpoint()) &&
+                      Enumerable.Range(0, Rules.Crew).All(i => !game.Player(i).Occupied && !game.Player(i).Online &&
+                          game.Player(i).Ack == 0 && !game.Participated(i)));
+                if (prior == null) return;
+                Check(prior.AsSpan().SequenceEqual(bytes));
+                using (var file = new FileStream("room.save", FileMode.CreateNew, FileAccess.Write))
+                    file.Write(bytes);
+                Console.WriteLine(JsonSerializer.Serialize(new {
+                    seed = id, second = charts.Second.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    indexSha256 = index, chartSha256 = RoomBytes.Key(state.Digest), chartBytes = room.Chart.Bytes.Length,
+                    payloadSha256 = RoomBytes.Key(RoomBytes.Hash(state.Payload)),
+                    saveSha256 = RoomBytes.Key(RoomBytes.Hash(bytes))
+                }));
+            }
+            finally { game?.Dispose(); }
+        }
+        Open(null);
+        Open(store.ReadCheckpoint());
+    }
+
     static async Task<int> Main(string[] args)
     {
-        try { await Run(args); return 0; }
+        try
+        {
+            if (args.Length == 3 && args[0] == "--prepare-bundled")
+            {
+                phase = "prepare";
+                Prepare(args[1], args[2]);
+            }
+            else await Run(args);
+            return 0;
+        }
         catch (Exception e)
         {
             Console.Error.WriteLine(phase + " " + e.GetType().Name);

@@ -13,15 +13,27 @@ python3 -IB tools/benchmark/room.py \
   --seed 16387963718682120241 --seconds 30 --output "$NEW_PRIVATE_OUTPUT"
 ```
 
-With neither option the driver draws a fresh unsigned 64-bit ID. Generated
-runs reject bundled IDs. Every compared tier gets the same requested seed
-and empty room and client roots.
+Without an island option the driver draws a fresh unsigned 64-bit ID.
+Generated runs reject bundled IDs. Every compared tier gets the same
+requested seed and fresh room and client roots.
 
 Use `--bundled` in place of `--seed ID` to exercise the lobby's blank seed.
 The server picks from its shipped collection. Each run can draw a different
 island. All four guests verify the packaged index, mount both pages and
 agree on the selected seed, byte count and digest. Each tier records the
-actual draw. Use the generated path for matched comparisons.
+actual draw.
+
+Use `--restore-bundled 4` for a repeatable cold restore. Choose any ID in
+the verified package. Before timing, the matching Crew tool opens a new
+bundled room with the portable survey contacts and reopens its tick-zero
+save. Each tier gets a private copy with no guests, tickets or claims.
+All four guests must agree with the prepared ID, chart digest and size.
+The `restored` entry in `run.json` records both landfalls, the index,
+chart and simulation digests, and the save digest. A new invocation draws
+a fresh room history, so compare the chart and payload digests across runs.
+This measures restoration, excluding preparation. Use `--bundled` to time
+a fresh draw or `--seed ID` to include a new survey.
+
 Use `--first basic --last basic` to isolate a tier. The default sequence stops
 at the first functional pass. The driver never opens a hosted room or calls
 a provider API. It makes no changes to the supplied product.

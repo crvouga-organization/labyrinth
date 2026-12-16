@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from player.build import require
+from player.build import local, require
 from player.launch import environment, room_address, server_args
 from player.package import file_digest, package_digest
 from player.server_check import generation
@@ -64,6 +64,25 @@ def progress(**fields):
     print(json.dumps(fields, sort_keys=True), flush=True)
 
 
+def restore(room, prepared):
+    # Each tier starts with a private copy of exactly the same tick-zero save.
+    source = local(room.parents[1] / "prepared/room.save")
+    require(40 < source.stat().st_size <= 1024 * 1024, "Invalid starting room size")
+    target = room / "data/room.save"
+    with target.open("xb") as output:
+        output.write(source.read_bytes())
+    require(file_digest(target) == prepared["saveSha256"] and generation(room) == 1, "Wrong starting room")
+
+
+def joined_chart(joined, expected):
+    require(sorted(item["seat"] for item in joined) == list(range(4)), "Duplicated seats")
+    fields = ("seed", "chartSha256", "chartBytes")
+    chart = {field: joined[0][field] for field in fields}
+    require(all(item[k] == chart[k] for item in joined for k in fields)
+            and (expected is None or all(expected[k] == chart[k] for k in fields)), "Mismatched room chart")
+    return chart
+
+
 def guests(options, result, address, cgroup, server, room):
     clients = []
     folders = [Path.cwd() / ("seat-" + str(i)) for i in range(4)]
@@ -99,12 +118,7 @@ def guests(options, result, address, cgroup, server, room):
                 break
             if began is None and all((f / "ready").is_file() for f in folders):
                 joined = [json.loads((f / "ready").read_bytes()) for f in folders]
-                require(sorted(item["seat"] for item in joined) == list(range(4)), "Duplicated seats")
-                for field in ("seed", "chartSha256", "chartBytes"):
-                    value = joined[0][field]
-                    require(all(item[field] == value for item in joined)
-                            and (bundled or result[field] == value), "Mismatched room chart")
-                    result[field] = value
+                result.update(joined_chart(joined, options.get("restored") if bundled else result))
                 result["joinMs"] = [round(item["joinMs"], 2) for item in sorted(joined, key=lambda j: j["seat"])]
                 result["allJoinedMs"] = round(ticks() - started, 2)
                 result["status"] = "exchange-timeout"
@@ -168,10 +182,15 @@ def run(options):
         args = ["-job-worker-count", str(options["workers"]), *args]
     env = environment(room, offscreen=True, silent=True)
     require(package_digest(product) == options["package"], "Server staging digest mismatch")
+    if "restored" in options:
+        require(options["seed"] is None, "Cannot restore a bundled room in generated mode")
+        restore(room, options["restored"])
     cgroup, controls = limit(options["quota"], options["memory"])
     result = dict(tier=options["tier"], seed=options["seed"], controls=controls,
                   packageSha256=options["package"], packageDiskBytes=disk(product),
                   roomPeakBytes=0, status="starting")
+    if "restored" in options:
+        result["restoreBundled"] = options["restored"]["seed"]
     count = 2 if options["quota"] == "max" else options["processors"]
     affinity = sorted(os.sched_getaffinity(0))[:count] if count else []
     if affinity:
@@ -209,6 +228,8 @@ def run(options):
         else:
             address = room_address(endpoint)
             result["initialGeneration"] = generation(room)
+            if "restored" in options:
+                require(result["initialGeneration"] == 1, "Room advanced before admission")
             chart = room / "data/room.chart"
             if options["seed"] is None:
                 require(not chart.exists(), "A bundled room published a generated chart")

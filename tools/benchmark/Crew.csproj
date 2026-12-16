@@ -11,6 +11,8 @@
     <Game Condition="'$(Game)' == ''">../../Assets/Labyrinth</Game>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="$(Game)/../../tools/checks/Journey/SurveyContacts.cs" />
+    <EmbeddedResource Include="$(Game)/../../tools/catalogue/islands.sha256" LogicalName="islands.sha256" />
     <Compile Include="$(Game)/Contracts/**/*.cs;$(Game)/Session/**/*.cs;$(Game)/Life/**/*.cs;$(Game)/Persistence/**/*.cs;$(Game)/Simulation/**/*.cs;$(Game)/World/**/*.cs"
              Exclude="$(Game)/**/Engine/**/*.cs;$(Game)/**/Editor/**/*.cs" />
   </ItemGroup>
