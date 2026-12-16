@@ -238,8 +238,11 @@ namespace Labyrinth.Checks
                     taken.Position.Equals(item.Position) && taken.Y <= item.Y, "pass drove before receiving");
             using var replay = w.Fork();
             w.Wait(1); replay.Wait(1);
-            Require(w.Game.HeldBy(1) && w.Game[BodyId.Tideglass].Position.Distance(taken.Position) > 0.01f &&
+            Body drawn = w.Game[BodyId.Tideglass];
+            float lateral = drawn.Position.Distance(taken.Position) * Rules.Hz;
+            Require(w.Game.HeldBy(1) && lateral > 0.3f && lateral < 1.21f && MathF.Abs(drawn.Y - taken.Y) < 0.05f &&
                     w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()), "lost drive on restored pass");
+            Console.WriteLine($"Standing pass down {w.Game[0].Y - receiver.Y:F3} m, first lateral draw {lateral:F3} m/s");
         }
 
         static void Hands()
@@ -307,7 +310,12 @@ namespace Labyrinth.Checks
             Require(w.Game.Grip == Grip.Free && w.Game[BodyId.Tideglass].Position.Equals(dropped), "disconnect moved cargo");
             w.Reload(); w.Wait(Rules.Hz); w.Game.Join(1); w.Game.Step(race);
             Require(w.Game.Grip == Grip.Free && w.Game.Found && !w.Game.Won, "stale take");
-            w.Use(UseAction.Lift, 1, w.Game[BodyId.Tideglass].Position - w.Game[1].Position);
+            // The disconnect was during the draw. Follow the body's remaining
+            // momentum to its landing before trying to get a grip again.
+            Point landed = w.Game[BodyId.Tideglass].Position;
+            Point toward = (landed - w.Game[1].Position).Unit;
+            w.Go(landed - toward * 0.8f, 1, toward);
+            w.Use(UseAction.Lift, 1, landed - w.Game[1].Position);
             w.Wait(Rules.Hz);
             w.Village.WantsGlass = true;
             w.Village.Resident = new Body(w.Game[BodyId.Tideglass].Position + new Point(4, 0), 0);

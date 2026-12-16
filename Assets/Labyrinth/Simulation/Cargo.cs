@@ -10,6 +10,7 @@ namespace Labyrinth.Simulation
         UseAction reachAction;
         int reachSource = -1;
         ulong reachCommand;
+        const float DrawSpeed = 1.2f; // m/s for the 16 kg load in the hands
 
         void CancelReach()
         {
@@ -179,6 +180,8 @@ namespace Labyrinth.Simulation
             return true;
         }
 
+        static Point CarryOffset(Point facing) => facing * 0.89f + facing.Right * 0.19f;
+
         bool HandTarget(Body item, out Point at, out float bottom, out float liftSpeed)
         {
             at = default; bottom = 0; liftSpeed = 5.5f;
@@ -190,7 +193,7 @@ namespace Labyrinth.Simulation
                 return Aboard(who) && who.Position.Distance(at) < 1.78f;
             }
             Point face = Point.Forward(who.Yaw);
-            Point hand = Grip == Grip.Resident ? face * 0.66f : face * 0.89f + face.Right * 0.19f;
+            Point hand = Grip == Grip.Resident ? face * 0.66f : CarryOffset(face);
             Point from = item.Position - who.Position;
             float turn = Angle(hand.Yaw - from.Yaw);
             // A half turn is an arc around the carrier, never a cut through the capsule.
@@ -209,7 +212,7 @@ namespace Labyrinth.Simulation
                 // lip while withdrawing on a falling grade.
                 if (item.Y < rim) { at = item.Position; braced = true; }
                 bottom = MathF.Max(bottom, rim + 0.04f);
-                liftSpeed = 1.2f;
+                liftSpeed = DrawSpeed;
             }
             // A step or turn can put a handle out of reach between the offer
             // and the first drive, or before the load has cleared its support.
@@ -225,8 +228,22 @@ namespace Labyrinth.Simulation
             {
                 if (HandTarget(item, out Point goal, out float y, out float liftSpeed))
                 {
-                    velocity = Towards(goal - item.Position, 16, 7.6f);
-                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, liftSpeed) + 0.19f;
+                    float speed = 7.6f, lowerSpeed = 3.2f;
+                    if (Grip == Grip.Player)
+                    {
+                        // A transfer can put the rail on the other side of the
+                        // new carrier. Allow the motion of the hands from a step
+                        // or turn, but draw the weight across at the lift rate.
+                        BodyDrive carrier = frame[(BodyId)Carrier];
+                        Point turn = CarryOffset(Point.Forward(carrier.Start.Yaw)) -
+                                     CarryOffset(Point.Forward(bodies[Carrier].Yaw));
+                        speed = MathF.Min(speed, (carrier.Velocity + turn * Rules.Hz).Length + DrawSpeed);
+                        float rise = MathF.Abs(carrier.Vertical) + DrawSpeed;
+                        liftSpeed = MathF.Min(liftSpeed, rise);
+                        lowerSpeed = MathF.Min(lowerSpeed, rise);
+                    }
+                    velocity = Towards(goal - item.Position, 16, speed);
+                    vertical = Rules.Clamp((y - item.Y) * 15, -lowerSpeed, liftSpeed) + 0.19f;
                 }
                 else
                 {
