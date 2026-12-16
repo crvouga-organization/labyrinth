@@ -102,6 +102,11 @@ coordinates and heights. The tracked fixture keeps their SHA-256 values.
 
 See the [conversion checks](../Portable/Conversion/README.md) for the
 current-format reader, independent comparisons and unsupported data.
+`conversion-v1.json` binds the measured source commitments to the
+normalized index, page counts and lengths, and both complete room chart
+digests. Those are post-conversion receipts. Changing the observer never
+refreshes them. Verify the three independently reconstructed outputs
+before promoting a new pin.
 
 ## Save boundaries
 

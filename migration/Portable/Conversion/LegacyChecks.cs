@@ -137,7 +137,7 @@ namespace Labyrinth.Checks
                 rows.GetArrayLength() == LegacyIsland.Seeds.Count && LegacyIsland.Seeds.Count == 38,
                 "Wrong survey fixture.");
             var index = ConvertSurveys(LegacyIsland.Seeds, LegacyIsland.Seeds[0], LegacyIsland.Load,
-                (island, i) => CompareSurvey(island, rows[i]), export);
+                (island, i) => CompareSurvey(island, rows[i]), export, "survey");
             CompareDraws(index, rows);
             Require(index.Next(7, 0) == 12, "Archived voyage draw has changed.");
             RejectArchive(() => LegacyIsland.Load(34));

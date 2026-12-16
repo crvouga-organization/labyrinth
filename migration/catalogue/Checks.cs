@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using Labyrinth.Contracts;
 using Labyrinth.Persistence;
 
 namespace Labyrinth.Catalogue
@@ -36,7 +37,15 @@ namespace Labyrinth.Catalogue
                 Reject(() => Pin(id.ToUpperInvariant()));
                 string Name(ulong seed) => seed.ToString(CultureInfo.InvariantCulture) + ".island";
                 foreach (ulong seed in index.Seeds)
-                    index.Mount(Read(Path.Combine(installed, Name(seed)), index.PageSize(seed)), seed);
+                {
+                    var island = (ISettlement)index.Mount(Read(Path.Combine(installed, Name(seed)),
+                        index.PageSize(seed)), seed);
+                    Require(island.Homes.Count == 12 && island.Homes.Select(h => h.Plot).Distinct().Count() == 12 &&
+                        island.Grazing.Count == 6 && island.Drive.Center.Equals(island.Port.Wheel),
+                        $"Incomplete working settlement for island {seed}.");
+                    Require(island.Homes.All(h => island.Plots[h.Plot].Walls.Contains(h.Bed) &&
+                        h.Floor > h.Sill && h.Residents > 0), $"Unusable home at {seed}.");
+                }
                 Require(index.Next(7, 0) == 12, "Incorrect voyage order.");
 
                 string broken = Path.Combine(scratch, "broken");

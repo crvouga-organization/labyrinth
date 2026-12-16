@@ -74,7 +74,7 @@ namespace Labyrinth.Checks
                 {
                     Require(page.SourceSha256 == expected, "Lost room provenance.");
                     if (pinned) CompareSurvey(page, rows[row]);
-                }, export);
+                }, export, pinned ? proof : null);
             if (pinned)
             {
                 CompareDraws(index, rows);
@@ -167,8 +167,34 @@ namespace Labyrinth.Checks
             return chart;
         }
 
+        static void CheckReceipt(string proof, IslandIndex index, long total, byte[] catalog, byte[] chart)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/conversion-v1.json"));
+            JsonElement root = doc.RootElement;
+            var row = root.GetProperty("cases").GetProperty(proof);
+            Require(root.GetProperty("schema").GetInt32() == 1 && root.GetProperty("base").GetString() == Base &&
+                row.GetProperty("source_sha256").GetString() == index.SourceSha256 &&
+                row.GetProperty("source_revision").GetUInt32() == index.SurveyRevision &&
+                Rules.ParseSeed(row.GetProperty("first").GetString()) == index.First &&
+                row.GetProperty("pages").GetInt32() == index.Seeds.Count && row.GetProperty("page_bytes").GetInt64() == total &&
+                row.GetProperty("index_bytes").GetInt32() == catalog.Length &&
+                row.GetProperty("index_sha256").GetString() == Convert.ToHexStringLower(SHA256.HashData(catalog)),
+                "Changed conversion receipt for " + proof);
+            if (chart == null)
+            {
+                using var survey = JsonDocument.Parse(File.ReadAllBytes("migration/reference/survey-v1.json"));
+                Require(row.GetProperty("settlement_sources_sha256").GetString() ==
+                    survey.RootElement.GetProperty("settlement_sources_sha256").GetString(),
+                    "Changed settlement source receipt.");
+                return;
+            }
+            Require(row.GetProperty("chart_bytes").GetInt32() == chart.Length &&
+                row.GetProperty("chart_sha256").GetString() == Convert.ToHexStringLower(SHA256.HashData(chart)),
+                "Changed room chart receipt for " + proof);
+        }
+
         static IslandIndex ConvertSurveys(IReadOnlyList<ulong> ids, ulong first, Func<ulong, IIsland> load,
-                                         Action<IArchivedSurvey, int> check, bool export)
+                                         Action<IArchivedSurvey, int> check, bool export, string proof)
         {
             var builder = new IslandIndex.Builder(first);
             byte[] firstPage = null;
@@ -210,6 +236,7 @@ namespace Labyrinth.Checks
                 index.Mount(firstPage, ids[0]);
                 DamageChecks(firstPage, ids[0], index, catalog);
                 byte[] room = pair == null ? null : CheckPair(catalog, ids, first, pair, check);
+                if (proof != null) CheckReceipt(proof, index, total, catalog, room);
                 if (room == null)
                 {
                     string pin = File.ReadAllText("migration/catalogue/islands.sha256").Trim();

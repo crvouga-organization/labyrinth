@@ -16,13 +16,22 @@ namespace Labyrinth.Checks
             if (digest.Length != 64 || Convert.ToHexStringLower(Convert.FromHexString(digest)) != digest)
                 throw new InvalidDataException("Invalid study catalogue identity.");
             string path = Path.Combine("content", "islands", digest);
-            byte[] bytes = File.ReadAllBytes(Path.Combine(path, "islands.index"));
+            byte[] Read(string name, int limit)
+            {
+                using var file = File.OpenRead(Path.Combine(path, name));
+                if (file.Length < 1 || file.Length > limit) throw new InvalidDataException("Invalid study file size.");
+                byte[] content = new byte[(int)file.Length];
+                file.ReadExactly(content);
+                if (file.ReadByte() != -1) throw new InvalidDataException("Changing study input.");
+                return content;
+            }
+            byte[] bytes = Read("islands.index", Persistence.IslandIndex.Limit);
             if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != digest)
                 throw new InvalidDataException("Unexpected study index.");
             var index = Persistence.IslandIndex.Read(bytes);
             int n = index.PageSize(seed);
             byte[] raw = new byte[n];
-            var packed = File.ReadAllBytes(Path.Combine(path, $"{seed}.island.br"));
+            var packed = Read($"{seed}.island.br", System.IO.Compression.BrotliEncoder.GetMaxCompressedLength(n));
             using var decoder = new System.IO.Compression.BrotliDecoder();
             var result = decoder.Decompress(packed, raw, out int read, out int written);
             if (result != System.Buffers.OperationStatus.Done || read != packed.Length || written != n)

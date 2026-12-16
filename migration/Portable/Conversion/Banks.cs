@@ -13,6 +13,22 @@ namespace Labyrinth.Checks
     // already have passed the release's validator and be bound to its trusted hash.
     internal static class Banks
     {
+        internal static byte[] Read(string name, string tag)
+        {
+            string path = Path.Combine("content", "current", name);
+            using var receipt = JsonDocument.Parse(File.ReadAllBytes(path + ".json"));
+            var root = receipt.RootElement;
+            long size = new FileInfo(path + ".pack").Length;
+            if (size <= 40 || size > 128 << 20 || size != root.GetProperty("bytes").GetInt64()
+                || root.GetProperty("domain").GetString() != name || root.GetProperty("format").GetString() != tag)
+                throw new InvalidDataException($"Unexpected receipt for {name}.");
+            byte[] raw = File.ReadAllBytes(path + ".pack");
+            if (Convert.ToHexStringLower(SHA256.HashData(raw)) != root.GetProperty("sha256").GetString()
+                || raw.Length != size || !raw.AsSpan(0, 8).SequenceEqual(Encoding.ASCII.GetBytes(tag)))
+                throw new InvalidDataException($"Damaged {name} bank.");
+            return raw;
+        }
+
         internal sealed class Source
         {
             public readonly ulong[] Seeds;
@@ -20,22 +36,6 @@ namespace Labyrinth.Checks
             public readonly byte[] Millrace, Lanes;
             public readonly string Digest;
             public readonly ulong First;
-
-            static byte[] Read(string name, string tag)
-            {
-                string path = Path.Combine("content", "current", name);
-                using var receipt = JsonDocument.Parse(File.ReadAllBytes(path + ".json"));
-                var root = receipt.RootElement;
-                long size = new FileInfo(path + ".pack").Length;
-                if (size <= 40 || size > 128 << 20 || size != root.GetProperty("bytes").GetInt64()
-                    || root.GetProperty("domain").GetString() != name || root.GetProperty("format").GetString() != tag)
-                    throw new InvalidDataException($"Unexpected receipt for {name}.");
-                byte[] raw = File.ReadAllBytes(path + ".pack");
-                if (Convert.ToHexStringLower(SHA256.HashData(raw)) != root.GetProperty("sha256").GetString()
-                    || raw.Length != size || !raw.AsSpan(0, 8).SequenceEqual(Encoding.ASCII.GetBytes(tag)))
-                    throw new InvalidDataException($"Damaged {name} bank.");
-                return raw;
-            }
 
             public static Source Release()
             {
