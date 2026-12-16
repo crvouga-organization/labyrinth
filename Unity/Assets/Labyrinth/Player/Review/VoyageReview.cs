@@ -237,7 +237,9 @@ namespace Labyrinth.Player.Review
         {
             closing = true;
             UnityEngine.Debug.LogError("Voyage review failed (" + error.GetType().Name + ").");
-            Application.Quit(1);
+            var player = FindAnyObjectByType<DesktopPlayer>();
+            if (player) player.Exit(1);
+            else Application.Quit(1);
         }
 
         void OnDestroy()
