@@ -97,17 +97,14 @@ format enters a shipping assembly.
    before `room.save`. Verify the complete destination in private storage
    and retain the previous generation until a separately authorized switch.
 
-The receipt is an audit record, never a substitute for an independently
-authenticated inventory. There is no directory crawler, live room
-drain, profile activation, installer delegation or remote credential
-lookup here. The next integration is a fenced coordinator that records
-every old slot (`saves/<slot>` and `saves/<slot>/islands/<seed>`), room
-and callback identity. It must join the signed build and chart receipts,
-independent account ledger and destination IDs, stage all artifacts,
-verify a cold read and conditionally advance the old active pointer.
-Require the original writer generation and room liveness again at that
-boundary. A mismatch, missing item, ambiguous payment or rejected record
-must leave the old active generation intact.
+The [private rehearsal](Batch.md) inventories every old slot, binds the
+original owners, checks the temporary projection, and publishes a
+verified batch receipt in a separate private directory. It leaves the
+source untouched. A signed starter or authorized service coordinator
+must separately fence the live writer, recheck ownership, liveness and
+generation, and conditionally advance the active pointer. A mismatch,
+missing item, ambiguous payment or rejected record leaves the previous
+active generation intact.
 
 ## Why the two v7 cases stay in recovery
 
@@ -139,6 +136,17 @@ explorer crossed the boundary. Lines 359–368 copied the honor on restart.
 Those records cannot identify the number of wins or every original
 recipient from a later snapshot. Keep unresolved histories on the prior
 release with their original account ledger and a recovery record.
+
+The same historical server in `server/src/store.rs` lines 115–132 queued
+CLM1 for those online winners. The old Worker in `platform/cloudflare/worker.ts`
+lines 217–231 already keyed delivery by room, run and the SHA-256 of
+the 16 original ticket bytes. The merged `sim/src/migration.rs` lines
+110–119 later cleared the win without changing run. An old escape and
+a physical deposit can therefore compete for one storage key. Neither a
+CLM1 entry nor a D1 row alone distinguishes them. Two meanings for one
+key, an unknown cause or an old escape block a physical grant in the
+rehearsal. Preserve the old award independently and leave its status for
+an authorized, evidence-based reconciliation.
 
 ## Honors, seats and recovery
 

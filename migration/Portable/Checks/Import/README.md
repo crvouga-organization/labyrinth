@@ -147,6 +147,28 @@ installer slots and private accounts were created specifically for these
 tests. Signed starter delegation, physical contact, an installed rollout
 and a hosted generation switch remain separate work.
 
+## Private batch controls
+
+The [coordinator](../../Conversion/Import/Batch.md) runs in the ordinary
+import check and in both optional generated-profile checks above. Each
+desktop exercise supplies an active slot, previous slot, interrupted
+testing slot and a dormant numeric slot. The active and dormant copies
+start with identical authority bytes. Only the eligible copy appears
+in the active profile list. A synthetic 48-byte pending reservation
+reopens through the current private ticket reader. Repeating the
+starter callback returns exactly the same manifest digest. A cold
+verification succeeds with the old saves directory disconnected.
+
+The tests reject a changed ready marker during staging, an omitted
+dormant profile, partial files, a linked slot, an alias, a redirected
+remote return, a different account and a substituted current ticket.
+The hosted branch checks competing writers, owner replacement, a later
+generation, a deleted room, incomplete reviewed sets, conflicting grant
+causes, a changed ledger and an incorrect recipient. Interruption on
+each side of the final rename preserves the old authority. An altered
+current generation cannot be overwritten by retry. All storage and
+account observations are local fixtures.
+
 ## Room lifecycle
 
 A collection room's LBC1 bytes include its complete LABIDX02 index and

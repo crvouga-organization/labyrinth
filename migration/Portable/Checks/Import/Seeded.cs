@@ -64,6 +64,7 @@ namespace Labyrinth.Checks
                 var result = target.PrepareAuthority(root, source, chart, Bind, out var receipt);
                 Require(receipt.Run == 0 && receipt.Claims == 0, "unexpected first-voyage awards");
                 CheckSoloProfile(target, chart, result, receipt, raw, Convert.FromHexString(pin.Footer));
+                CheckDesktopBatch(target, chart, Bind, outer, source, raw, Convert.FromHexString(pin.Footer));
                 Require(CheckpointConverter.Recover(root, saved).AsSpan().SequenceEqual(outer) && Sha(raw) == pin.Pack,
                         "changed seeded source");
             });

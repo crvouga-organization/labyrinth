@@ -80,22 +80,28 @@ namespace Labyrinth.Motion
     {
         public readonly Vector3 Left, Right;
         public readonly bool Active;
-        public Handholds(Vector3 left, Vector3 right)
+        internal readonly Point RailForward;
+        public Handholds(Vector3 left, Vector3 right) : this(left, right, default) { }
+
+        Handholds(Vector3 left, Vector3 right, Point railForward)
         {
             if (!Rules.Finite(left.LengthSquared()) || !Rules.Finite(right.LengthSquared()))
                 throw new ArgumentException("Invalid handholds");
-            Left = left; Right = right; Active = true;
+            Left = left; Right = right; Active = true; RailForward = railForward;
         }
+
+        // Unit radii on the near arc. The palms turn with these radii, even
+        // while a carrier turns independently of the bronze cage.
+        internal static Point Radial(Point ahead, int side) => ahead.Right * (side * 0.6f) - ahead * 0.8f;
 
         // The continuous bronze rail permits a grip from any side. Facing is the
         // carrier's yaw, not an instruction to rotate or translate the relic.
         public static Handholds Tideglass(Point at, float bottom, float facing)
         {
             Point ahead = Point.Forward(facing);
-            Point center = at - ahead * (Harbor.CargoRadius * 0.72f);
-            Point span = ahead.Right * (Harbor.CargoRadius * 0.54f);
             float y = bottom + Harbor.CargoHalfHeight;
-            return new Handholds(BodyMotion.XYZ(center - span, y), BodyMotion.XYZ(center + span, y));
+            return new Handholds(BodyMotion.XYZ(at + Radial(ahead, -1) * Harbor.RailRadius, y),
+                                 BodyMotion.XYZ(at + Radial(ahead, 1) * Harbor.RailRadius, y), ahead);
         }
     }
 
@@ -147,6 +153,7 @@ namespace Labyrinth.Motion
     public struct BodyPose
     {
         public Vector3 Pelvis, Chest, Neck, Head;
+        internal Point RailForward;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
         public FootPose LeftFoot, RightFoot;
         public ArmPose LeftArm, RightArm;

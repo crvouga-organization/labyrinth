@@ -14,7 +14,8 @@ namespace Labyrinth.Motion
         readonly int leadingHand, habit;
         bool ready, favorRight;
         Stepper left, right;
-        Point lastPosition;
+        Point lastPosition, railForward, reachLean;
+        float reachDrop;
         Vector3 leftReach, rightReach;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
         float walking, speaking, ease, restShift, breathing;
@@ -40,6 +41,8 @@ namespace Labyrinth.Motion
             elapsed = Unit(shape.Identity, 0x47) * 17;
             balance = walking = speaking = 0;
             leftReach = rightReach = default;
+            railForward = reachLean = default;
+            reachDrop = 0;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -201,10 +204,13 @@ namespace Labyrinth.Motion
             eyePitch += (pitch - eyePitch) * Follow(26, dt);
             exertion += (load - exertion) * Follow(7, dt);
             grip += (holding - grip) * Follow(18, dt);
+            if (input.Handles.Active) railForward = input.Handles.RailForward;
 
             if (input.Life != Condition.Awake)
             {
                 ready = false;
+                reachLean = railForward = default;
+                reachDrop = 0;
                 return Rest(input);
             }
             Point ahead = Point.Forward(hipYaw), side = ahead.Right;
@@ -239,6 +245,7 @@ namespace Labyrinth.Motion
                        + ahead * (inclination * (1 - grip) + 0.017f * speaking +
                                   0.024f * Clamp(input.Fatigue, 0, 1));
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
+            SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
             var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
             var pose = new BodyPose
@@ -247,7 +254,7 @@ namespace Labyrinth.Motion
                 Neck = neck, Head = head, HeadYaw = headYaw,
                 HeadPitch = headPitch - ease * (inclination * 2 - 0.012f * breathing)
                           - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1),
-                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip,
+                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
                 Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1)
             };
             float support = 1 + exertion * 0.25f;
@@ -258,6 +265,56 @@ namespace Labyrinth.Motion
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             return pose;
+        }
+
+        // A low lift or a load lagging a retreating carrier can be beyond an
+        // upright reach. Hinge at the hips and soften the knees toward the
+        // confirmed handles. Preserve the spine length and foot anchors.
+        void SupportReach(in Handholds handles, float yaw, float dt, ref Vector3 pelvis,
+                          ref Vector3 chest, ref Point bend)
+        {
+            if (!handles.Active && reachLean.Squared == 0 && reachDrop == 0) return;
+            var spine = chest - pelvis;
+            float h = shape.Height;
+            Point shift = default;
+            float drop = 0;
+            if (handles.Active)
+            {
+                Point forward = Point.Forward(yaw);
+                var center = chest + XYZ(forward) * (0.047f * h * grip);
+                var half = XYZ(forward.Right) * (shape.Shoulders * 0.5f);
+                var a = handles.Left - (center - half);
+                var b = handles.Right - (center + half);
+                float excess = MathF.Max(a.Length(), b.Length()) - (shape.Arm + shape.Forearm - 0.003f);
+                if (excess > 0)
+                {
+                    var mean = (a + b) * 0.5f;
+                    var toward = new Point(mean.X, mean.Z).Unit;
+                    float limit = h * (0.055f + 0.15f * MathF.Max(0, toward.Dot(forward)));
+                    // The hands lead a new lift. Transfer the load gradually
+                    // rather than pitching the shoulders at its initial site.
+                    shift = toward * (MathF.Min(limit, excess * 1.08f) * grip * grip);
+                    drop = Clamp(-mean.Y - h * 0.20f, 0, MathF.Min(excess, h * 0.105f)) * grip;
+                }
+            }
+            // Once the grip is seated the load can pull the shoulders ahead
+            // of retreating feet. Ease the recovery so a slackening load
+            // does not snap the carrier upright.
+            float t = Follow(18, dt);
+            if (dt > 0 && shift.Squared > reachLean.Squared) t = MathF.Max(t, grip);
+            reachLean += (shift - reachLean) * t;
+            reachDrop += (drop - reachDrop) * t;
+            if (reachLean.Squared < 1e-10f && reachDrop < 0.00001f)
+            {
+                reachLean = default; reachDrop = 0;
+                return;
+            }
+            var plane = new Point(spine.X, spine.Z) + reachLean;
+            float max = spine.Length() * 0.77f;
+            if (plane.Squared > max * max) plane = plane.Unit * max;
+            pelvis.Y -= reachDrop;
+            chest = pelvis + XYZ(plane, MathF.Sqrt(spine.LengthSquared() - plane.Squared));
+            bend = plane * (1 / h);
         }
 
         float Blink(float rain)

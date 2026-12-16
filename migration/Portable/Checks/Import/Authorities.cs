@@ -87,8 +87,16 @@ namespace Labyrinth.Checks
                             !game.Won && game.PaidMask == 0 && game.Hold.Count == 2 &&
                             game.Hold[0] == 7 && game.Hold[1] == 12 &&
                             game[0].Trophies == (replaced ? 0u : 2u), "changed room or recipient");
-                    if (replaced) CheckClaimRecovery(chart, candidate, current);
-                    else CheckSoloProfile(target, chart, candidate, current);
+                    if (replaced)
+                    {
+                        CheckClaimRecovery(chart, candidate, current);
+                        CheckHostedBatch(target, chart, charts, outer, pin);
+                    }
+                    else
+                    {
+                        CheckSoloProfile(target, chart, candidate, current);
+                        CheckDesktopBatch(target, chart, charts.Bind, outer, pin);
+                    }
                     Require(CheckpointConverter.Recover(root, receipt).AsSpan().SequenceEqual(outer),
                             "modified authority input");
                 });

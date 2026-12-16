@@ -191,7 +191,7 @@ namespace Labyrinth.Motion
             if (rolled)
             {
                 Panel(arm + 1, cloth.Skin, Matte, 10,
-                    new Ring(-b * 0.92f, 0.019f, 0.021f), new Ring(-0.077f, 0.031f, 0.034f),
+                    new Ring(-b + 0.024f, 0.016f, 0.018f), new Ring(-0.077f, 0.031f, 0.034f),
                     new Ring(0.022f, 0.032f, 0.032f));
                 Panel(arm + 1, cloth.Linen, Cloth, 11, new Ring(-0.054f, 0.037f, 0.038f),
                     new Ring(-0.043f, 0.044f, 0.044f), new Ring(-0.018f, 0.046f, 0.047f),
@@ -199,19 +199,79 @@ namespace Labyrinth.Motion
             }
             else
             {
-                float width = smock ? 0.044f : 0.027f;
+                float width = smock ? 0.031f : 0.024f;
                 Panel(arm + 1, upper, Cloth, 11,
-                    new Ring(-b * 0.83f, width, width), new Ring(-0.083f, 0.041f, 0.041f),
+                    new Ring(-b + 0.068f, width, width), new Ring(-0.083f, 0.041f, 0.041f),
                     new Ring(0.023f, 0.036f, 0.038f));
+                Panel(arm + 1, cloth.Skin, Matte, 10,
+                    new Ring(-b + 0.024f, 0.016f, 0.018f), new Ring(-b + 0.07f, 0.021f, 0.023f));
                 Panel(arm + 1, smock ? cloth.Sash : Leather, smock ? Cloth : Hide, 10,
-                    new Ring(-b * 0.855f, width + 0.002f, width + 0.002f),
-                    new Ring(-b * (smock ? 0.77f : 0.59f), 0.04f, 0.04f));
+                    new Ring(-b + 0.052f, width, width), new Ring(-b + 0.075f, width + 0.004f, width + 0.004f),
+                    new Ring(-b + 0.091f, 0.039f, 0.039f));
+                Panel(arm + 1, cloth.Linen, Cloth, 10,
+                    new Ring(-b + 0.054f, width + 0.001f, width + 0.001f),
+                    new Ring(-b + 0.057f, width + 0.002f, width + 0.002f));
             }
-            Oval(arm + 2, cloth.Skin, Matte, 9, 0, 0.004f, 0, 0.019f, 0.039f, 0.027f);
-            Oval(arm + 2, cloth.Skin, Matte, 7, -side * 0.014f, 0.003f, 0.019f, 0.011f, 0.025f, 0.013f);
-            for (int i = -1; i <= 1; ++i)
-                Oval(arm + 2, cloth.Skin, Matte, 6, -side * 0.005f, -0.025f, i * 0.014f,
-                    0.013f, i == 0 ? 0.026f : 0.021f, 0.009f);
+            Palm(arm + 2, side, cloth.Skin);
+        }
+
+        // The grip origin is inside the bronze tube. Keep the heel of the
+        // hand on its near side and curl separate digits around the outside.
+        void Palm(Bone hand, int side, uint skin)
+        {
+            float rail = Harbor.RailThickness / h;
+            Panel(hand, skin, Matte, 10,
+                new Ring(rail, 0.011f, 0.024f, side * 0.011f),
+                new Ring(rail + 0.008f, 0.016f, 0.026f, side * 0.009f),
+                new Ring(rail + 0.020f, 0.015f, 0.020f, side * 0.004f),
+                new Ring(rail + 0.028f, 0.010f, 0.014f));
+            for (int i = 0; i < 4; ++i)
+                Digit(hand, side, skin, rail, (1.5f - i) * 0.0118f,
+                      i == 3 ? 0.0053f : 0.006f, i == 3 ? 3.25f : i == 1 ? 3.86f : 3.62f);
+            Digit(hand, side, skin, rail, 0.024f, 0.0075f, -1.92f);
+        }
+
+        void Digit(Bone hand, int side, uint skin, float rail, float z, float radius, float curl)
+        {
+            const int sides = 7, rows = 9;
+            int start = Vertices.Count;
+            bool thumb = curl < 0;
+            void Face(int a, int b, int c)
+            {
+                if ((side < 0) == thumb) Triangle(a, b, c);
+                else Triangle(a, c, b);
+            }
+            for (int i = 0; i < rows; ++i)
+            {
+                float t = i / (rows - 1f);
+                float angle = (thumb ? -0.18f : 0.25f) * (1 - t) + curl * t;
+                float width = radius * (i == rows - 1 ? 0.24f : i == rows - 2 ? 0.77f :
+                                           i == 2 || i == 5 ? 1.035f : 0.95f);
+                var radial = new Vector3(side * MathF.Sin(angle), MathF.Cos(angle), 0);
+                float offset = thumb ? z * (0.61f + 0.39f * MathF.Sin(t * 2.4f)) : z;
+                var center = radial * (rail + radius) + Vector3.UnitZ * offset;
+                for (int j = 0; j < sides; ++j)
+                {
+                    float phi = 2 * MathF.PI * j / sides;
+                    var normal = radial * MathF.Cos(phi) + Vector3.UnitZ * MathF.Sin(phi);
+                    // Follow the curvature along the rail too. A tangent
+                    // cylinder would bury the two outside fingertips.
+                    var at = (center + normal * width) * h;
+                    float radialDistance = Harbor.RailRadius + at.Y;
+                    at.Y = MathF.Sqrt(radialDistance * radialDistance - at.Z * at.Z) - Harbor.RailRadius;
+                    var surface = Vector3.Normalize(normal + Vector3.UnitZ * (normal.Y * at.Z / radialDistance));
+                    Vertices.Add(new Sample(at, surface, skin, Matte, hand));
+                    if (i == 0) continue;
+                    int a = start + (i - 1) * sides + j, b = start + (i - 1) * sides + (j + 1) % sides;
+                    Face(a, b, b + sides); Face(a, b + sides, a + sides);
+                }
+            }
+            int end = start + (rows - 1) * sides;
+            for (int j = 1; j < sides - 1; ++j)
+            {
+                Face(start, start + j + 1, start + j);
+                Face(end, end + j, end + j + 1);
+            }
         }
 
         void Trouser(Bone thigh, BodyShape shape, Wardrobe cloth, uint dye)

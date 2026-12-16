@@ -4,11 +4,11 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Motion
 {
-    // The sleeve and hand share a wrist axis. Rolling both about the solved
-    // forearm preserves the cuff overlap and the centres of the two grips.
+    // The sleeve follows the forearm. The wrist can turn about the solved
+    // grip centre so the knuckles follow the tangent of the bronze tube.
     internal readonly struct Forearm
     {
-        public readonly Vector3 Up, Forward;
+        public readonly Vector3 Up, Forward, PalmUp, PalmForward;
         public Vector3 Right => Vector3.Cross(Up, Forward);
 
         public Forearm(in BodyPose pose, bool right)
@@ -20,18 +20,32 @@ namespace Labyrinth.Motion
             var across = BodyMotion.XYZ(Point.Forward(pose.ChestYaw).Right);
             var free = Vector3.Cross(across, Up);
             if (free.LengthSquared() < 0.0001f) free = Vector3.Cross(Vector3.UnitY, Up);
-            Forward = Vector3.Normalize(free);
+            PalmUp = Up;
+            PalmForward = Forward = Vector3.Normalize(free);
             if (pose.Grip <= 0.0001f) return;
 
-            // Thumb tips are on local +Z on both baked hands. Turn them
-            // inwards along the actual span as the fingers close on the rail.
-            var other = right ? pose.LeftArm.Hand : pose.RightArm.Hand;
-            var span = other - arm.Hand;
+            // Local +Z points toward the thumb. The tube runs along that
+            // axis, with the palm facing inward and four fingers over it.
+            int side = right ? 1 : -1;
+            var outward = BodyMotion.XYZ(Handholds.Radial(pose.RailForward, side));
+            bool rail = outward.LengthSquared() > 0.5f;
+            var span = rail ? Vector3.Cross(Vector3.UnitY, outward) * side :
+                (right ? pose.LeftArm.Hand : pose.RightArm.Hand) - arm.Hand;
             float x = Vector3.Dot(span, Vector3.Cross(Up, Forward));
             float z = Vector3.Dot(span, Forward);
-            if (x * x + z * z < 0.000001f) return;
-            float twist = pose.Grip * MathF.Atan2(x, z);
-            Forward = Forward * MathF.Cos(twist) + Vector3.Cross(Up, Forward) * MathF.Sin(twist);
+            if (x * x + z * z >= 0.000001f)
+            {
+                float twist = pose.Grip * MathF.Atan2(x, z);
+                Forward = Forward * MathF.Cos(twist) + Vector3.Cross(Up, Forward) * MathF.Sin(twist);
+            }
+            PalmForward = Forward;
+            if (!rail) return;
+            var palm = Vector3.Lerp(Up, outward, pose.Grip);
+            var along = Vector3.Lerp(Forward, span, pose.Grip);
+            var knuckles = Vector3.Cross(palm, along);
+            if (knuckles.LengthSquared() < 0.00001f) return;
+            PalmUp = Vector3.Normalize(palm);
+            PalmForward = Vector3.Cross(Vector3.Normalize(knuckles), PalmUp);
         }
     }
 

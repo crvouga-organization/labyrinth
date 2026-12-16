@@ -166,7 +166,7 @@ namespace Labyrinth.Motion
             Place(arm, V(pose.Shoulder), Align(V(pose.Shoulder - pose.Elbow), forward));
             var sleeve = Quaternion.LookRotation(V(wrist.Forward), V(wrist.Up));
             Place(arm + 1, V(pose.Elbow), sleeve);
-            Place(arm + 2, V(pose.Hand), sleeve);
+            Place(arm + 2, V(pose.Hand), Quaternion.LookRotation(V(wrist.PalmForward), V(wrist.PalmUp)));
         }
 
         public void Dispose()

@@ -77,7 +77,10 @@ namespace Labyrinth.Migration.Import
             Require(review?.Room?.Original != null && review.Room.History != Guid.Empty &&
                     CheckpointConverter.Hex(review.ScopeSha256, 64) && CheckpointConverter.Hex(review.OwnerSha256, 64) &&
                     review.Writer > 0 && review.Seats?.Length == Rules.Crew && review.Awards != null &&
-                    review.Awards.Length <= Rules.SaveLimit / 20 &&
+                    review.Seats.All(s => s != null && (s.PlayerSha256 == null ||
+                        CheckpointConverter.Hex(s.PlayerSha256, 64))) &&
+                    review.Awards.Length <= Rules.SaveLimit / 20 && review.Awards.All(a =>
+                        a != null && CheckpointConverter.Hex(a.PlayerSha256, 64)) &&
                     (review.Profile == null || review.Profile.Authority == review.Room), "invalid account inventory");
             var proof = CheckpointConverter.ReviewDigest(review);
             return new SourceHead(review.ScopeSha256, review.OwnerSha256, review.Writer, review.Room.Generation,
