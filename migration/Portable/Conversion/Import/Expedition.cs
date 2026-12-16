@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
             Require(state.Parameters.GrazerKg == tuning.GrazerKg && state.Parameters.WeightKg == tuning.BarrelKg,
                     "different body masses");
             Run = state.Run;
-            if ((Run & 1) != 0) Begin(null);
+            if ((Run & 1) != 0) Begin(crew);
             var m = state.Mechanisms;
             var d = state.District;
             var c = state.Cargo;

@@ -29,7 +29,8 @@ namespace Labyrinth.Life
                 foreach (var person in v.Residents)
                 {
                     var site = r.Placements.Single(p => p.Role == "resident/" + person.Id);
-                    ImportResident(person, site.Origin == Saved.Origin.Field ? default : shift, shift);
+                    bool carrying = state.Cargo.Grip == Grip.Resident && state.Cargo.Owner == person.Id;
+                    ImportResident(person, site.Origin == Saved.Origin.Field ? default : shift, shift, carrying);
                 }
             }
             if (state.Flock != null) ImportBirds(state.Flock, shift);
@@ -61,7 +62,7 @@ namespace Labyrinth.Life
             Meals = checked((int)source.EatenKg);
         }
 
-        void ImportResident(Saved.Resident source, Point shift, Point townShift)
+        void ImportResident(Saved.Resident source, Point shift, Point townShift, bool carrying)
         {
             int i = source.Id;
             ref Resident person = ref people[i];
@@ -83,6 +84,14 @@ namespace Labyrinth.Life
             }
 
             var n = source.Needs;
+            if (carrying)
+            {
+                // The claim resolves after village movement. On the exact
+                // pickup tick the public burden has not changed yet.
+                Require(n?.Load == null && (source.LoadKg == 0 || source.LoadKg == Harbor.CargoKg),
+                        "resident carrying both goods and cargo");
+                if (source.LoadKg != 0) person.Load = Goods.Tideglass;
+            }
             if (n != null)
             {
                 mind.Hunger = n.Hunger;

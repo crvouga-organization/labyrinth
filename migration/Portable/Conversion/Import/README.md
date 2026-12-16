@@ -69,7 +69,11 @@ deposit in run zero. Ambiguities remain in recovery.
   rigid body can still be at the original berth.
 - Preserve cargo grip and owner, moving item pose and linear velocity, actual
   load-bearing contacts, hard catches, ratchet stops, gate speeds, hold
-  count and ordered display IDs. Historical revisions with no directed
+  count and ordered display IDs. A permanently attached prize may outlast
+  its original contact manifold. It must still be fixed, stationary and
+  physically seated in the measured home socket with a matching display.
+  A resident's cargo belongs to the grip owner, separate from ordinary
+  trade goods. Historical revisions with no directed
   phase can carry an actual stationary launch at the home dock. Prefer that
   verified station to a tick-derived estimate. Tiny solver penetration at
   a mechanical stop may be projected onto that stop within the production

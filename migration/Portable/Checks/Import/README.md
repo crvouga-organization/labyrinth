@@ -55,12 +55,25 @@ The third start has run 2, tick 0, seed 0, two prior displays in order
 same uninterrupted single-account exercise. Its lifetime tally is supplied
 independently. The test first rejects an attempt to infer it from one bit.
 
+The same observer independently restores the original first exit and
+replays the public return commands through sequence 12852. It saves once,
+then repeats from those identical bytes with just one input changed on
+12853. An idle crew member keeps the Tideglass. Dropping it at the market
+lets resident 8 claim it on tick 13184 and carry 16 kg on tick 13185.
+Neither crew receives a payment. Seed, run, clock and hold stay fixed
+across the comparison. The observer verifies the original save and reload,
+then pipes the 185523-byte fixture to the portable `import --resident`
+check. The production reader restores the same owner and load. Two
+independent portable continuations keep that owner through 30 further
+ticks. The observer removes its private temporary files after the check.
+
 | Evidence | Pinned identity |
 | --- | --- |
 | Original source | `4df38544ff5f5e661dcd310b4c503804f9bf8c7c` |
 | Second banked payload, 152263 bytes, SHA-256 | `b510cd638539f3eecae742025ef1db763ffa2829d53a15bc8458e247efacfc6f` |
 | Third start, 101328 bytes, SHA-256 | `7722da9ac7287ef1df6e6554d795b7be44761570aad78f09128ce24f05d92579` |
 | Third start, simulator BLAKE3 | `a183b559637d976d2b1aae032a0ab1115c7b3d4264d277fdf549665284cb6c37` |
+| Changed return, simulation SHA-256 | `baff9704298213d1a5dc4a9e4db27c1dfd3e1ee821b2f40136299e5de20846c6` |
 | Room with pages 0 and 32, SHA-256 | `205cceaadf8679be19758b3cf4b3103a88c9e69746d1a08f03a6afbe007e2b2f` |
 
 ## Room lifecycle
