@@ -113,7 +113,7 @@ function renderRooms() {
       el("deleting").textContent = description;
       confirmDelete.returnValue = "cancel";
       confirmDelete.onclose = () => {
-        if (confirmDelete.returnValue === "delete") removeRoom(entry.id);
+        if (confirmDelete.returnValue === "delete") return removeRoom(entry.id);
       };
       confirmDelete.showModal();
     });

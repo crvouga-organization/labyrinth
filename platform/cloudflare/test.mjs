@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter, on, once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
@@ -19,13 +19,18 @@ const config = JSON.parse(read("wrangler.example.json"));
 test("Worker assets contain only the desktop lobby and channel", {
   skip: !existsSync(new URL("./public", import.meta.url)),
 }, () => {
-  for (const file of ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"]) {
+  const files = ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"];
+  for (const file of files) {
     assert.deepEqual(readFileSync(new URL("./public/" + file, import.meta.url)),
       readFileSync(new URL("../lobby/" + file, import.meta.url)), file);
   }
-  for (const file of ["assets", "art.js", "play.js", "client.js", "client.wasm.gz", "client_bg.wasm"]) {
-    assert.equal(existsSync(new URL("./public/" + file, import.meta.url)), false, file);
+  const assets = new URL("./public/", import.meta.url);
+  const desktop = new URL("desktop/", assets);
+  if (existsSync(desktop)) {
+    files.push("desktop");
+    assert.deepEqual(readdirSync(desktop), ["current.json"]);
   }
+  assert.deepEqual(readdirSync(assets).sort(), files.sort());
   assert.doesNotMatch(read("public/_headers"), /unsafe-eval/);
   assert.doesNotMatch(read("public/lobby.js"), /navigator\.gpu|WebAssembly|new WebSocket/);
 });
@@ -518,7 +523,7 @@ async function restartRoom(t, seed) {
             once(proc.stdout, "data", { signal: AbortSignal.timeout(supplied === null ? 3000 : 120000) }),
             once(proc, "exit").then(() => []),
           ]);
-          if (!address) throw new Error("Rust exited before announcing its port");
+          if (!address) throw new Error("Authority exited before announcing its port");
           proc.address = "http://" + address.toString().trim();
         } catch (error) {
           // Mirror a stopped Container so the Worker ends its readiness loop.
@@ -531,7 +536,7 @@ async function restartRoom(t, seed) {
     }
     const body = req.method === "GET" ? undefined : await buffer(req);
     // A Durable Object stub does not infer Content-Length from a Node Buffer.
-    // Forward Rust's actual entity headers without synthesizing missing ones.
+    // Forward the server's entity headers without synthesizing missing ones.
     const headers = {};
     for (const key of ["content-length", "content-type"]) {
       if (req.headers[key] !== undefined) headers[key] = req.headers[key];
@@ -624,12 +629,12 @@ async function restartRoom(t, seed) {
     seed === undefined ? [] : [[0, "/chart", 204]]);
 }
 
-test("Rust loads and saves through the private store, then accepts a return ticket after restart", {
+test("The packaged authority loads and saves, then accepts a return ticket after restart", {
   skip: !existsSync(binary) && !process.env.LABYRINTH_SERVER,
   timeout: 15000,
 }, t => restartRoom(t));
 
-test("Rust loads a seeded room, transfers its chart and restores the guest after restart", {
+test("The packaged authority loads a seeded room, transfers its chart and restores the guest after restart", {
   skip: process.env.LABYRINTH_TEST_SEEDED !== "1",
   timeout: 160000,
 }, t => {
