@@ -32,7 +32,11 @@ namespace Labyrinth.Checks
         }
 
         // Flat supports only, in metres. No dynamics or corrections from the reference poses.
-        public static void Write(string path)
+        public static void Write(string path) => Write(path, null);
+
+        // A study may observe the resolved seat and drift after each accepted
+        // input. It receives no mutable crew or reference telemetry.
+        internal static void Write(string path, Action<IIsland, Sailor, ulong, int, Point> observe)
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/landing-v1.json"));
             JsonElement trace = doc.RootElement;
@@ -48,7 +52,7 @@ namespace Labyrinth.Checks
             float worst = 0, vertical = 0, boatError = 0;
             ulong departure = 0, arrival = 0;
             bool pier = false;
-            void Frame(JsonElement reference)
+            void Frame(JsonElement reference, Point drift = default)
             {
                 Sailor person = crew[0];
                 Point boat = harbor.Boat(crew.Phase);
@@ -65,6 +69,7 @@ namespace Labyrinth.Checks
                 boatError = MathF.Max(boatError, boat.Distance(new Point(Read("boat_x"), Read("boat_z"))));
                 frames.Add(new { tick = crew.Tick, x = p.X, y = person.Y + 1.6f, z = p.Z,
                     yaw = person.Yaw, pitch = person.Pitch, boat_x = boat.X, boat_z = boat.Z });
+                observe?.Invoke(island, person, crew.Tick, crew.Phase, drift);
             }
             Frame(trace.GetProperty("initial"));
             var input = new Command[1];
@@ -86,7 +91,7 @@ namespace Labyrinth.Checks
                 Program.Require(harbor.OnBoat(at, crew.Phase) || harbor.OnShip(at)
                     || harbor.OnPier(at) || dry, $"Unsupported crossing at {crew.Tick}");
                 crew.Contact(0, at, dry ? island.Sample(at).Y : Harbor.Deck, drift);
-                Frame(step.GetProperty("expected"));
+                Frame(step.GetProperty("expected"), drift);
             }
             Console.WriteLine($"C# level-deck replay, {frames.Count} poses, depart {departure}, berth {arrival}, " +
                 $"max planar {worst:F5} m, vertical {vertical:F5} m, boat {boatError:F5} m");

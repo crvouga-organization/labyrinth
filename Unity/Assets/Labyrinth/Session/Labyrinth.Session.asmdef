@@ -6,7 +6,8 @@
     "Labyrinth.World",
     "Labyrinth.Life",
     "Labyrinth.Simulation",
-    "Labyrinth.Persistence"
+    "Labyrinth.Persistence",
+    "Unity.Entities"
   ],
   "autoReferenced": false,
   "noEngineReferences": false

@@ -15,7 +15,7 @@ GRAPH = {
     'Simulation': ['Contracts', 'World', 'Life', 'Unity.Entities', 'Unity.Physics', 'Unity.Transforms',
                    'Unity.Collections', 'Unity.Mathematics', 'Unity.Burst'],
     'Persistence': ['Contracts', 'World', 'Life', 'Simulation'],
-    'Session': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence'],
+    'Session': ['Contracts', 'World', 'Life', 'Simulation', 'Persistence', 'Unity.Entities'],
     'Art': ['Contracts'],
     'Rendering': ['Contracts', 'Art', 'Unity.RenderPipelines.Core.Runtime', 'Unity.RenderPipelines.Universal.Runtime'],
     'Motion': ['Contracts', 'Unity.Animation.Rigging'],

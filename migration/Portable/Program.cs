@@ -104,6 +104,12 @@ namespace Labyrinth.Checks
         static readonly Dictionary<string, Action<string[]>> Commands = new Dictionary<string, Action<string[]>>
         {
             ["contracts"] = _ => { CheckContracts(); Golden(); },
+            ["world"] = WorldChecks,
+            ["life"] = LifeChecks,
+            ["presentation"] = PresentationChecks,
+            ["room"] = RoomChecks,
+            ["voyage"] = VoyageChecks,
+            ["crossing"] = args => CrossingStudy.Write(args.Length > 1 ? args[1] : ".local/review/crossing"),
             ["legacy"] = LegacyChecks,
             ["landing"] = _ => Landing.Write(".local/review/landing.json"),
             ["harbor"] = _ =>
