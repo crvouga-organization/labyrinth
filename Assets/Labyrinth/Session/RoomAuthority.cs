@@ -6,6 +6,13 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
 {
+    // Only a game that can identify a payout or transfer before stepping
+    // may advance behind a dedicated server's periodic checkpoint.
+    internal interface IDedicatedRoomGame : IRoomGame
+    {
+        bool RequiresDurability(ReadOnlySpan<Command> inputs);
+    }
+
     // A socket owns a reservation and a bounded input window.
     // All game callbacks run on the caller of Open, ConnectLocal, Advance or Dispose.
     public sealed class RoomAuthority : IDisposable
@@ -18,6 +25,7 @@ namespace Labyrinth.Session
         readonly IRoomStore store;
         readonly RoomSave save;
         readonly Func<ulong> now;
+        Task writing;
         bool stopped;
         internal readonly byte[] Content;
         public RoomChart Chart { get; }
@@ -106,12 +114,30 @@ namespace Labyrinth.Session
             return authority;
         }
 
-        void Save()
+        void Save(bool background = false)
         {
+            Drain();
+            // Only immutable bytes leave the simulation thread. No new
+            // generation, ledger call or store disposal may overtake them.
             byte[] bytes = save.Encode(game.Checkpoint());
+            if (background && save.Pending.Count == 0)
+            {
+                writing = Task.Run(() => store.WriteCheckpoint(bytes));
+                return;
+            }
             store.WriteCheckpoint(bytes);
             ++save.Generation;
             Deliver();
+        }
+
+        void Drain()
+        {
+            if (writing == null) return;
+            Task pending = writing;
+            writing = null;
+            pending.GetAwaiter().GetResult();
+            ++save.Generation;
+            foreach (var peer in peers) peer?.ReleaseReplies();
         }
 
         void Deliver()
@@ -179,6 +205,7 @@ namespace Labyrinth.Session
             internal Command Input;
             internal TaskCompletionSource<RoomFrame> Reply;
             readonly Queue<(Command input, TaskCompletionSource<RoomFrame> reply)> incoming;
+            Queue<(TaskCompletionSource<RoomFrame> reply, RoomFrame frame)> held;
 
             internal Peer(RoomAuthority room, int seat, Guid ticket, bool remote)
             {
@@ -198,7 +225,7 @@ namespace Labyrinth.Session
                     lock (incoming)
                     {
                         if (Closed) throw new ObjectDisposedException(nameof(Peer));
-                        if (!Joined || incoming.Count == RoomDelta.InFlight)
+                        if (!Joined || incoming.Count + (held?.Count ?? 0) >= RoomDelta.InFlight)
                             throw new InvalidOperationException("Invalid room input window.");
                         var reply = new TaskCompletionSource<RoomFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
                         incoming.Enqueue((command, reply));
@@ -225,9 +252,32 @@ namespace Labyrinth.Session
             internal void Publish(RoomFrame frame, bool welcome)
             {
                 if (Remote && !welcome)
-                    lock (incoming) incoming.Dequeue();
+                    lock (incoming)
+                    {
+                        incoming.Dequeue();
+                        if (room.writing != null)
+                        {
+                            // Keep the same input credit until the dependent
+                            // reply is released. Later ticks cannot pass it.
+                            held ??= new Queue<(TaskCompletionSource<RoomFrame>, RoomFrame)>(RoomDelta.InFlight);
+                            held.Enqueue((Reply, frame));
+                            Reply = null;
+                            return;
+                        }
+                    }
                 Reply.SetResult(frame);
                 Reply = null;
+            }
+
+            internal void ReleaseReplies()
+            {
+                if (held == null || held.Count == 0) return;
+                lock (incoming)
+                    while (held.Count != 0)
+                    {
+                        var (reply, frame) = held.Dequeue();
+                        reply.SetResult(frame);
+                    }
             }
 
             internal RoomFrame ExchangeLocal(Command input)
@@ -246,7 +296,10 @@ namespace Labyrinth.Session
                     Reply?.TrySetCanceled();
                     if (Remote)
                         lock (incoming)
+                        {
                             while (incoming.Count != 0) incoming.Dequeue().reply.TrySetCanceled();
+                            while (held?.Count > 0) held.Dequeue().reply.TrySetCanceled();
+                        }
                     if (!Joined) room.peers[Seat] = null;
                 }
             }
@@ -254,6 +307,7 @@ namespace Labyrinth.Session
 
         void Join(Peer peer)
         {
+            Drain();
             int i = peer.Seat;
             ref var account = ref save.Accounts[i];
             if (account.Ticket != peer.Ticket && account.Ticket != Guid.Empty)
@@ -269,6 +323,7 @@ namespace Labyrinth.Session
 
         void Leave(int i)
         {
+            Drain();
             game.Leave(i);
             save.Accounts[i].Left = now();
             peers[i] = null;
@@ -293,19 +348,25 @@ namespace Labyrinth.Session
         }
 
         // Call once per fixed 30 Hz step. Empty rooms neither step nor autosave.
-        public void Advance()
+        public void Advance() => Advance(null);
+
+        internal void AdvanceDedicated() =>
+            Advance(game as IDedicatedRoomGame ?? throw new InvalidOperationException("Missing checkpoint barriers."));
+
+        void Advance(IDedicatedRoomGame dedicated)
         {
             lock (gate)
             {
                 if (stopped) throw new ObjectDisposedException(nameof(RoomAuthority));
-                try { AdvanceLocked(); }
+                try { AdvanceLocked(dedicated); }
                 catch { Stop(); throw; }
             }
         }
 
-        void AdvanceLocked()
+        void AdvanceLocked(IDedicatedRoomGame dedicated)
         {
-            bool active = false, dirty = false;
+            if (writing != null && (writing.IsCompleted || dedicated == null)) Drain();
+            bool active = false, dirty = false, periodic = false;
             int joining = 0, replies = 0;
             Array.Clear(commands, 0, commands.Length);
             for (int i = 0; i < peers.Length; ++i)
@@ -332,6 +393,7 @@ namespace Labyrinth.Session
                     continue;
                 }
                 active = true;
+                if (!peer.Remote) dedicated = null;
                 peer.BeginStep();
                 if (peer.Reply == null) continue;
                 replies |= 1 << i;
@@ -353,7 +415,10 @@ namespace Labyrinth.Session
                 bool wiped = game.Wipe;
                 uint run = game.Run;
                 ulong tick = game.Tick;
+                if (writing != null && (dedicated == null || dedicated.RequiresDurability(commands))) Drain();
                 game.Step(commands);
+                dirty |= won != game.Won || wiped != game.Wipe || run != game.Run;
+                if (dirty) Drain();
                 if (!won && game.Won && store is IRoomClaims)
                 {
                     // Freeze recipients before a disconnect, later run or seat
@@ -362,11 +427,10 @@ namespace Labyrinth.Session
                         if (save.Accounts[i].Ticket != Guid.Empty && game.Participated(i))
                             save.Pending.Add((game.Run, save.Accounts[i].Ticket));
                 }
-                dirty |= won != game.Won || wiped != game.Wipe || run != game.Run ||
-                         (tick != game.Tick && game.Tick % RoomLimits.SaveEveryTicks == 0);
+                periodic = tick != game.Tick && game.Tick % RoomLimits.SaveEveryTicks == 0;
             }
             if (active || dirty) RefreshEligibility();
-            if (dirty) Save();
+            if (dirty || periodic) Save(background: !dirty && dedicated != null);
             if (replies != 0) Publish(replies);
         }
 
@@ -376,6 +440,7 @@ namespace Labyrinth.Session
             if (snapshot == null || snapshot.Length == 0 || snapshot.Length > RoomLimits.Snapshot)
                 throw new InvalidDataException("Invalid room snapshot.");
             if (saveAdmission) Save();
+            if (writing?.IsCompleted == true) Drain();
             byte[] shared = null;
             for (int i = 0; i < peers.Length; ++i)
             {
@@ -392,6 +457,7 @@ namespace Labyrinth.Session
         {
             stopped = true;
             foreach (var peer in peers) peer?.Dispose();
+            Drain();
         }
 
         public void Dispose()

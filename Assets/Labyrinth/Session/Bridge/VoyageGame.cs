@@ -6,7 +6,7 @@ using Labyrinth.Simulation;
 
 namespace Labyrinth.Session
 {
-    internal sealed class VoyageGame : IRoomGame, IDisposable
+    internal sealed class VoyageGame : IDedicatedRoomGame, IDisposable
     {
         readonly Expedition game;
         readonly VillageLife life = new VillageLife();
@@ -35,6 +35,12 @@ namespace Labyrinth.Session
         public void Join(int seat) => game.Join(seat);
         public void Leave(int seat) { game.Leave(seat); Capture(); }
         public void Forget(int seat) { game.Forget(seat); Capture(); }
+
+        // An already stowing load can settle with no input. The carrier's
+        // Use can also start and finish stowing in a single physics step.
+        bool IDedicatedRoomGame.RequiresDurability(ReadOnlySpan<Command> inputs) =>
+            Won || Wipe || game.Grip == Grip.Stowing ||
+            (game.Grip == Grip.Player && inputs[game.Carrier].Action == Verb.Use);
 
         public void Step(ReadOnlySpan<Command> inputs)
         {

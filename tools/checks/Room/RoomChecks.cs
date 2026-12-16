@@ -31,16 +31,22 @@ namespace Labyrinth.Checks
                         RoomEvidence.Measure(temp.FullName, null);
                     else if (args.Length == 2 && args[1] == "--latency")
                         RoomEvidence.Latency();
+                    else if (args.Length == 2 && args[1] == "--checkpoints")
+                    {
+                        RoomEvidence.Periodic(temp.FullName);
+                        RoomEvidence.Solo(temp.FullName);
+                    }
                     else if ((args.Length == 3 || args.Length == 4) && (args[1] == "--frames" || args[1] == "--codec"))
                         RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
                             int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew,
                             args[1] == "--codec");
-                    else throw new ArgumentException("Expected room, room --browser, room --latency, room --measure or room --frames|--codec FILE [clients].");
+                    else throw new ArgumentException("Expected room, room --browser, room --latency, room --checkpoints, room --measure or room --frames|--codec FILE [clients].");
                     return;
                 }
                 RoomEvidence.RoomContract();
                 RoomEvidence.Browser(temp.FullName);
                 RoomEvidence.CatchUp();
+                RoomEvidence.Periodic(temp.FullName);
                 RoomEvidence.BinaryBounds();
                 RoomEvidence.DeltaRoundTrips();
                 RoomEvidence.Damage(temp.FullName);
@@ -113,7 +119,7 @@ namespace Labyrinth.Checks
             // A disposable opaque checkpoint/snapshot probe. The real contract
             // Crew owns input admission and voice. Tests supply outcome changes,
             // never a parallel simulation, world compiler or rule for banking.
-            sealed class Probe : IRoomGame
+            class Probe : IRoomGame
             {
                 readonly Crew crew = new Crew(new Harbor(new Point(74, -420)));
                 readonly bool[] participated = new bool[Rules.Crew];

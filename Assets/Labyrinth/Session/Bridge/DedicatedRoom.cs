@@ -115,7 +115,9 @@ namespace Labyrinth.Session
         internal void Advance()
         {
             if (listener.Completion.IsCompleted) throw new IOException("Room listener stopped.");
-            host.Room.Advance();
+            // The leased file store and the Worker callback both accept
+            // serial writes off-thread. Storage outlives the room's drain.
+            host.Room.AdvanceDedicated();
         }
 
         public void Dispose()
