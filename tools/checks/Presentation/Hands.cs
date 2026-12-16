@@ -69,8 +69,9 @@ namespace Labyrinth.Checks
                                                          support.Y + Harbor.GripHeight, yaw)
                         };
                         pose = motion.Step(input, Rules.Seconds);
-                        foreach (bool right in new[] { false, true })
+                        for (int i = 0; i < 2; ++i)
                         {
+                            bool right = i == 1;
                             var wrist = new Forearm(pose, right);
                             var arm = right ? pose.RightArm : pose.LeftArm;
                             var contact = right ? input.Handles.Right : input.Handles.Left;
@@ -85,6 +86,10 @@ namespace Labyrinth.Checks
                         }
                     }
 
+                    var center = BodyMotion.XYZ(input.Position + forward * 0.89f + forward.Right * 0.19f,
+                                               input.Bottom + Harbor.GripHeight + Harbor.CargoHalfHeight);
+                    CheckPalm(cut, pose, center, false);
+                    CheckPalm(cut, pose, center, true);
                     var changed = input;
                     var rise = Vector3.UnitY * 0.025f;
                     changed.Handles = new Handholds(input.Handles.Left + rise, input.Handles.Right);
@@ -93,6 +98,15 @@ namespace Labyrinth.Checks
                     Require(Vector3.Distance(one.LeftArm.Hand, both.LeftArm.Hand + rise) < 0.0001f &&
                             one.RightArm.Hand == both.RightArm.Hand && one.Chest == both.Chest &&
                             one.LeftFoot.Sole == both.LeftFoot.Sole, "a single moved handle changed the support");
+                    var lag = input;
+                    lag.Handles = Handholds.Tideglass(new Point(center.X, center.Z) + forward * 0.20f,
+                                                      input.Bottom + Harbor.GripHeight, yaw);
+                    var lean = motion.Copy().Step(lag, Rules.Seconds);
+                    Require(Vector3.Dot(lean.Chest - both.Chest, BodyMotion.XYZ(forward)) > 0.05f &&
+                            MathF.Abs((lean.Chest - lean.Pelvis).Length() - (both.Chest - both.Pelvis).Length()) < 0.00001f &&
+                            Vector3.Distance(lean.RightFoot.Sole, both.RightFoot.Sole) < 0.00005f &&
+                            MathF.Abs(Vector3.Distance(lean.LeftArm.Hand, lean.LeftArm.Elbow) - shape.Forearm) < 0.00002f,
+                            "a retreating carrier broke reach or moved a planted foot");
                     var release = input;
                     release.Handles = default; release.LoadKg = 0;
                     var free = motion.Step(release, Rules.Seconds);
@@ -105,6 +119,32 @@ namespace Labyrinth.Checks
             Require(error < 0.001f, "settled wrist missed the rail");
             Console.WriteLine($"Four {(loaded == null ? "fitted" : "baked")} crew rigs, up to {triangles} " +
                               $"first-person triangles, ground and deck grip error {error * 1000:F3} mm");
+        }
+
+        static void CheckPalm(Outfit cut, in BodyPose pose, Vector3 center, bool right)
+        {
+            var arm = right ? pose.RightArm : pose.LeftArm;
+            var hand = right ? Bone.HandR : Bone.HandL;
+            var wrist = new Forearm(pose, right);
+            var outward = arm.Hand - center;
+            var knuckles = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
+            Require(MathF.Abs(outward.Length() - Harbor.RailRadius) < 0.00002f &&
+                    Vector3.Dot(wrist.PalmUp, Vector3.Normalize(outward)) > 0.9999f &&
+                    knuckles.Y * (right ? 1 : -1) > 0.9999f, "palm faced away from its rail");
+            float nearest = float.MaxValue, top = 0, underside = 0;
+            for (int i = 0; i < cut.Count; ++i)
+            {
+                var v = cut[i];
+                if (v.Joint != hand) continue;
+                Vector3 p = outward + knuckles * v.At.X + wrist.PalmUp * v.At.Y + wrist.PalmForward * v.At.Z;
+                float radius = MathF.Sqrt(p.X * p.X + p.Z * p.Z) - Harbor.RailRadius;
+                float gap = MathF.Sqrt(radius * radius + p.Y * p.Y) - Harbor.RailThickness;
+                nearest = MathF.Min(nearest, gap);
+                top = MathF.Max(top, p.Y);
+                underside = MathF.Min(underside, p.Y);
+            }
+            Require(MathF.Abs(nearest) < 0.002f && top > Harbor.RailThickness + 0.01f &&
+                    underside < -Harbor.RailThickness, "hand missed or penetrated the rail");
         }
     }
 }

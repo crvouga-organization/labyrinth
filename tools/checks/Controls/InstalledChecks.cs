@@ -56,12 +56,36 @@ namespace Labyrinth.Checks
             "{\"command\":\"status\",\"nonce\":\"" + LaunchNonce + "\",\"accepted\":true,\"state\":\"" + state +
             "\",\"id\":102,\"downloaded\":" + downloaded + ",\"total\":" + total + "}";
 
+        static void CheckRoomStorage(string root)
+        {
+            string install = Path.Combine(root, "room-storage");
+            string lease = Path.Combine(install, "player.lock");
+            string first = Path.Combine(install, "profiles", Guid.NewGuid().ToString("N"));
+            string second = Path.Combine(install, "profiles", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(first);
+            Directory.CreateDirectory(second);
+            File.WriteAllText(lease, "");
+            var before = Activation.Progress(first);
+            string separate = Activation.HostedRoot(first, lease);
+            string record = Path.Combine(separate, "rooms", "seat");
+            Directory.CreateDirectory(Path.GetDirectoryName(record));
+            File.WriteAllText(record, "first");
+            Require(Activation.HostedRoot(second, lease) == separate, "update changed guest storage");
+            File.WriteAllText(record, "second");
+            Require(File.ReadAllText(Path.Combine(Activation.HostedRoot(first, lease), "rooms", "seat")) == "second" &&
+                Activation.Progress(first) == before && Activation.Progress(second) == before,
+                "rollback changed a guest reservation or a profile digest");
+            Reject(() => Activation.HostedRoot(separate, lease), "room data in the profile slot");
+            Reject(() => Activation.HostedRoot(first, Path.Combine(root, "player.lock")), "unrelated player lease");
+            Reject(() => Activation.HostedRoot(first, Path.Combine(install, "writer.lock")), "wrong lease");
+        }
+
         static void InstalledChecks(string root)
         {
+            CheckRoomStorage(root);
             string data = Path.Combine(root, "generation");
             string slot = Path.Combine(data, SlotId);
             Directory.CreateDirectory(slot);
-            Directory.CreateDirectory(Path.Combine(data, "rooms"));
             string marker = Path.Combine(slot, "fresh");
             string save = Path.Combine(slot, "room.save");
             Reject(() => Activation.Fresh(data, SlotId), "missing history treated as fresh");
