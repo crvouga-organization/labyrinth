@@ -8,7 +8,9 @@ Construct one `Labyrinth.Life.Village(IIsland)` per island. At 30 Hz, after admi
 
 Pass a fifth argument, `new CargoObservation(position, y, grip, holder)`, for a physical item. Read `Claimant` after the step. A value of −1 means nobody proposed a claim. Resolve competing hands in the voyage authority and supply the actual grip on subsequent ticks. Omit the observation when no claim or carry is possible.
 
-Call `CanBuy(sailor)` to check a stocked offer facing `Port.Seller` from the customer's `Port.Counter`. After excluding occupied hands and terminal states, call `TryBuy(seat, ref buyer)` once per admitted use, in seat order. A successful purchase debits the buyer and one parcel from `Stock`, supplies 120 seconds of work and emits a sale. The expedition owns consumption. The box accepts payment during the attendant's meals and sleep.
+After excluding occupied hands, terminal states and obstructions in the physics scene, call `Offer(sailor)` for the counter in reach. It returns `SupplyOffer.None` outside the customer's stance, sight or facing. At the counter it returns `SoldOut`, `Packed`, `TooDear` or `Buy` in that order of priority. `CanBuy(sailor)` tests for `Buy`.
+
+Call `TryBuy(seat, ref buyer)` once per admitted use in seat order. A successful purchase debits the buyer and one parcel from `Stock`, supplies 120 seconds of work and emits a sale. The expedition owns consumption. The box accepts payment during the attendant's meals and sleep.
 
 In Unity, retain the disposable returned by `village.Attach(world)` on the simulation thread. This mounts `Inhabitant` plus `Villager`, `Livestock` or `Martin` per body in the authority's Entities world. The same step publishes component data without a second clock. Dispose the lease at island changes and on cancellation.
 

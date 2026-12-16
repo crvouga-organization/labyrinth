@@ -126,9 +126,10 @@ namespace Labyrinth.Checks
                 Sailor buyer = LifeWitness(site, p, yaw);
                 if (supplier == Supplier.TradingBoat) buyer.Y = Harbor.Deck;
                 Sailor other = buyer;
+                Require(v.Offer(buyer) == SupplyOffer.Buy, "no offer at the counter");
                 var invalid = buyer;
                 invalid.Yaw += MathF.PI;
-                Require(!v.CanBuy(invalid), "wrong-facing purchase");
+                Require(!v.CanBuy(invalid) && v.Offer(invalid) == SupplyOffer.None, "wrong-facing purchase");
                 invalid = buyer; invalid.Position -= new Point(2, 0);
                 Require(!v.CanBuy(invalid), "remote purchase");
                 invalid = buyer; invalid.Life = Condition.Down;
@@ -136,17 +137,22 @@ namespace Labyrinth.Checks
                 invalid = buyer; invalid.Y += 2;
                 Require(!v.CanBuy(invalid), "wrong-height purchase");
                 invalid = buyer; invalid.Purse = 0;
-                Require(!v.TryBuy(1, ref invalid) && v.Stock == site.Port.Stock, "unpaid provision");
+                Require(v.Offer(invalid) == SupplyOffer.TooDear && !v.TryBuy(1, ref invalid) &&
+                        v.Stock == site.Port.Stock, "unpaid provision");
                 Require(v.TryBuy(1, ref buyer) && buyer.Provisions == 120 && buyer.Purse == 5 - v.Price &&
                         other.Purse == 5 && other.Provisions == 0 && !v.TryBuy(1, ref buyer), "purchase accounting");
                 v = Reload(site, v);
-                Require(v.Stock == site.Port.Stock - 1 && !v.CanBuy(buyer), "purchase reset on load");
+                Require(v.Stock == site.Port.Stock - 1 && !v.CanBuy(buyer) && v.Offer(buyer) == SupplyOffer.Packed,
+                        "purchase reset on load");
                 for (int i = 0; i < site.Port.Stock - 1; i++)
                 {
                     var fresh = other;
                     Require(v.TryBuy(i, ref fresh), "lost remaining parcel");
                 }
-                Require(!v.TryBuy(0, ref other) && other.Purse == 5 && v.Stock == 0, "oversold stock");
+                Require(v.Offer(other) == SupplyOffer.SoldOut && v.Offer(buyer) == SupplyOffer.SoldOut &&
+                        !v.TryBuy(0, ref other) && other.Purse == 5 && v.Stock == 0, "oversold stock");
+                other.Position += new Point(0, 1.5f);
+                Require(v.Offer(other) == SupplyOffer.None, "remote stock report");
                 if (site.Port.Abandoned)
                 {
                     var crew = new[] { buyer };
