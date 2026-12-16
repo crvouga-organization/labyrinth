@@ -105,7 +105,12 @@ namespace Labyrinth.Checks
         {
             ["contracts"] = _ => { CheckContracts(); Golden(); },
             ["legacy"] = LegacyChecks,
-            ["landing"] = _ => Landing.Write(".local/review/landing.json")
+            ["landing"] = _ => Landing.Write(".local/review/landing.json"),
+            ["harbor"] = _ =>
+            {
+                Landing.Write(".local/review/landing.json");
+                MeshExport.Write(LegacyIsland.Load(7), ".local/review/harbor.mesh");
+            }
         };
 
         public static int Main(string[] args)

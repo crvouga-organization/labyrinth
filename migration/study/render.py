@@ -273,6 +273,49 @@ class Capture:
         return self.final.read(components=3, alignment=1)
 
 
+def camera_path(path):
+    if path.stat().st_size > 64 << 20:
+        raise ValueError("Camera file exceeds the 64 MiB study budget")
+    poses = json.loads(path.read_bytes())
+    if not isinstance(poses, list):
+        raise ValueError("Expected an array of camera samples")
+    keys = ("tick", "x", "y", "z", "yaw", "pitch", "boat_x", "boat_z")
+    for p in poses:
+        if not isinstance(p, dict) or not all(isinstance(p.get(k), (int, float)) and isfinite(p[k]) for k in keys):
+            raise ValueError("Every sample needs a finite camera, tick and boat pose")
+    return poses
+
+
+def save(capture, poses, output):
+    width, height = capture.resolution
+    suffix = output.suffix.lower()
+    began = time.perf_counter()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        target = Path(temp) / ("study" + suffix)
+        if suffix == ".png":
+            image = Image.frombytes("RGB", capture.resolution, capture.render(poses[0]), "raw", "RGB", 0, -1)
+            image.save(target)
+        else:
+            filters = ("vflip,scale=out_color_matrix=bt709:out_range=tv,"
+                       "setparams=range=limited:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709")
+            command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "rawvideo",
+                       "-pix_fmt", "rgb24", "-video_size", f"{width}x{height}", "-framerate", str(RATE), "-i", "-",
+                       "-vf", filters, "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2",
+                       "-crf", "15", "-preset", "veryfast", "-movflags", "+faststart", str(target)]
+            with subprocess.Popen(command, stdin=subprocess.PIPE) as ffmpeg:
+                for pose in poses:
+                    ffmpeg.stdin.write(capture.render(pose))
+                ffmpeg.stdin.close()
+                if ffmpeg.wait():
+                    raise RuntimeError("FFmpeg could not encode the offline study")
+        target.replace(output)
+    elapsed = time.perf_counter() - began
+    print(f"{len(poses)} frame(s), ticks {poses[0]['tick']} to {poses[-1]['tick']}, "
+          f"{elapsed:.2f}s offline capture, {output}", flush=True)
+    return elapsed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mesh", type=Path)
@@ -290,48 +333,20 @@ def main():
     video = suffix == ".mp4"
     if not 320 <= args.width <= 2560 or args.width % 32:
         parser.error("Use a 16:9 width from 320 to 2560 divisible by 32")
-    if args.cameras.stat().st_size > 64 << 20:
-        parser.error("Camera file exceeds the 64 MiB study budget")
-    poses = json.loads(args.cameras.read_bytes())
-    if not isinstance(poses, list):
-        parser.error("Expected an array of camera samples")
+    poses = camera_path(args.cameras)
     start = args.frame if args.frame is not None else args.start
     count = (len(poses) - start if args.count is None else args.count) if video else 1
     if start < 0 or count < 1 or start + count > len(poses):
         parser.error("Requested frames fall outside the exported camera path")
     poses = poses[start:start + count]
-    keys = ("tick", "x", "y", "z", "yaw", "pitch", "boat_x", "boat_z")
-    for p in poses:
-        if not isinstance(p, dict) or not all(isinstance(p.get(k), (int, float)) and isfinite(p[k]) for k in keys):
-            parser.error("Every sample needs a finite camera, tick and boat pose")
     if args.out.resolve() in (args.mesh.resolve(), args.cameras.resolve()):
         parser.error("Output would replace the supplied scene")
     width, height = args.width, args.width * 9 // 16
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     ctx = gl.create_standalone_context(require=330, backend="egl")
     print(f"Offline EGL study on {ctx.info['GL_RENDERER']} at {width}x{height}", flush=True)
     capture = Capture(ctx, args.mesh, (width, height), args.scale or (1 if video else 2))
-    began = time.perf_counter()
-    with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
-        target = Path(temp) / ("study" + suffix)
-        if not video:
-            image = Image.frombytes("RGB", (width, height), capture.render(poses[0]), "raw", "RGB", 0, -1)
-            image.save(target)
-        else:
-            command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "rawvideo",
-                       "-pix_fmt", "rgb24", "-video_size", f"{width}x{height}", "-framerate", str(RATE), "-i", "-",
-                       "-vf", "vflip", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2",
-                       "-crf", "15", "-preset", "veryfast", "-movflags", "+faststart", str(target)]
-            with subprocess.Popen(command, stdin=subprocess.PIPE) as ffmpeg:
-                for pose in poses:
-                    ffmpeg.stdin.write(capture.render(pose))
-                ffmpeg.stdin.close()
-                if ffmpeg.wait():
-                    raise RuntimeError("FFmpeg could not encode the offline study")
-        target.replace(args.out)
+    save(capture, poses, args.out)
     ctx.release()
-    print(f"{count} frame(s), ticks {poses[0]['tick']} to {poses[-1]['tick']}, "
-          f"{time.perf_counter() - began:.2f}s offline capture, {args.out}")
 
 
 if __name__ == "__main__":

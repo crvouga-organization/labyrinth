@@ -8,6 +8,26 @@ is intentionally silent. Keep exports and images in the local review area.
 Run from the checkout root with the existing local Python environment.
 Supply the actual mesh and camera export paths.
 
+For the seed 7 landing place the C# exports at `.local/review/harbor.mesh`
+and `.local/review/landing.json`. Capture the five fixed views and inspect
+the frames at ticks 0, 139, 300, 409 and 551 before encoding the full route.
+
+```sh
+revision=$(git rev-parse HEAD)
+.local/review/env/bin/python migration/study/landing.py stills --revision "$revision"
+# After reviewing the stills
+.local/review/env/bin/python migration/study/landing.py clip --revision "$revision"
+```
+
+Both stages default to 2560×1440 internal sampling and 1280×720 output.
+The clip preserves all 552 poses in 18.4 seconds. The runner verifies
+the only stream is H.264, checks the rate and frame count, and preserves
+the inputs' SHA-256 digests, renderer, hardware, output hashes and capture
+times under `~/.local/share/labyrinth/review/unity/<revision>/`.
+Keep using the original tested commit for both stages.
+
+For individual samples or a shorter excerpt use the general command.
+
 ```sh
 review=.local/review
 python="$review/env/bin/python"
