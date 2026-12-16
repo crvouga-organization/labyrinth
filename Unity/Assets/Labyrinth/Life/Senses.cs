@@ -145,7 +145,7 @@ namespace Labyrinth.Life
                 m.Pursuing = false;
                 return false;
             }
-            if (Walk(ref r, m, m.Treasure, 0.56f))
+            if (ApproachWork(ref r, m, m.Treasure, 0.56f, true))
             {
                 Pause(ref r, m, Job.Rest, m.Treasure);
                 float rise = cargo.Y - r.Y - Harbor.GripHeight;

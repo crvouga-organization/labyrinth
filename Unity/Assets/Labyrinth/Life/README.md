@@ -8,6 +8,8 @@ Construct one `Labyrinth.Life.Village(IIsland)` per island. At 30 Hz, after admi
 
 An `ISettlement` supplies the stable roster, individual tenancies and occupations, attendant, wheel drive, field trailhead and grazing patches. `Resident.Id` identifies the person. `Resident.Home.Plot` identifies the building. On an island with only plotted uses, the village assigns up to twelve active households, reserving specialists first and preferring nearby, accessible doors. An abandoned port keeps its buildings and loses its tenants.
 
+The attendant follows `ToCounter` from the occupied door to the seller's stance, then walks it in reverse. A saved destination identifies the next turn. A person collecting goods needs space for their shoulders and another 5 cm for a basket before anything leaves the shelf. The loaded walk uses that same clearance.
+
 Pass a fifth argument, `new CargoObservation(position, y, grip, holder)`, for a physical item. Read `Claimant` after the step. A value of −1 means nobody proposed a claim. Resolve competing hands in the voyage authority and supply the actual grip on subsequent ticks. Omit the observation when no claim or carry is possible.
 
 After excluding occupied hands, terminal states and obstructions in the physics scene, call `Offer(sailor)` for the counter in reach. It returns `SupplyOffer.None` outside the customer's stance, sight or facing. At the counter it returns `SoldOut`, `Packed`, `TooDear` or `Buy` in that order of priority. `CanBuy(sailor)` tests for `Buy`.
@@ -23,6 +25,10 @@ Read `Residents`, `Sheep`, `Birds` and `Events` before the next step. Copy these
 `Weather` exposes normalised rain, cloud, humidity and wind, temperature in °C, `WindAt(point)` in m/s and `GustAt(point)`. Wheel phase counts a fraction of a paddle pitch. Its speed is signed radians/s.
 
 Store the result of `Save()` with the full chart digest, tick, clock, crew and voyage state. Resume using `Village.Restore(island, bytes)` and attach to the authority's world. Saves include unfinished lifts, inventory, individual needs, path bends, alarm memories, forage and random streams. One-shot events expire on restore.
+
+## Day checks
+
+The portable checks accept `life --survey SEED [--pairs COUNT]` for consecutive, sealed pairs and `life --index PATH [--seed SEED]` for a mounted collection. Supply the index or its directory. Each day runs from dawn through the following dawn. The check follows the loaded walk, the attendant, beds, feeding and shelter and restarts from the saved work in progress. It also replays the hay trip with a bystander on the route. The delay in ticks can be negative when the detour avoids a queue.
 
 ## Methods and limits
 

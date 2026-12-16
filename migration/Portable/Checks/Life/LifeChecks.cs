@@ -11,6 +11,11 @@ namespace Labyrinth.Checks
     {
         static void LifeChecks(string[] args)
         {
+            if (args.Length > 1 && (args[1] == "--index" || args[1] == "--survey"))
+            {
+                SettlementDays(args[1..]);
+                return;
+            }
             using var document = JsonDocument.Parse(File.ReadAllBytes("migration/reference/life-v1.json"));
             var reference = document.RootElement;
             Require(reference.GetProperty("base").GetString() == Base && reference.GetProperty("hz").GetInt32() == Rules.Hz &&

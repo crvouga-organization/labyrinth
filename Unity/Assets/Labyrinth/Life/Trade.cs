@@ -151,7 +151,7 @@ namespace Labyrinth.Life
                 r.Load = Goods.None;
                 r.LoadKg = 0;
             }
-            else if (r.CapacityKg > 0 && Clock < Rules.Dusk)
+            else if (Collecting(r))
                 Collect(ref r, m);
 
             if (here == Errand.Inn && m.Hunger > 20 * Hz)
@@ -178,6 +178,11 @@ namespace Labyrinth.Life
             if (r.LoadKg == 0) Next(ref r, m);
         }
 
+        bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
+            (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
+             r.Errand == Errand.Quay && r.Occupation == Trade.Fish ||
+             r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market));
+
         void Collect(ref Resident r, Mind m)
         {
             Errand here = r.Errand;
@@ -191,7 +196,7 @@ namespace Labyrinth.Life
                     goods = Goods.Water; shelf = false;
                     destination = r.Occupation == Trade.Garden ? Errand.Garden : Errand.Inn;
                     break;
-                case Errand.Quay when r.Occupation == Trade.Fish:
+                case Errand.Quay:
                     goods = Goods.Fish; shelf = false;
                     destination = Errand.Market;
                     count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
@@ -208,7 +213,7 @@ namespace Labyrinth.Life
                     }
                     break;
                 case Errand.Mill: goods = Goods.Meal; destination = Errand.Market; break;
-                case Errand.Market when r.Occupation == Trade.Inn || r.Occupation == Trade.Market:
+                case Errand.Market:
                     goods = Inventory(here, Goods.Fish) > Inventory(here, Goods.Meal) ? Goods.Fish : Goods.Meal;
                     destination = Errand.Inn;
                     break;
