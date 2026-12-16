@@ -15,8 +15,7 @@ namespace Labyrinth.Art
         {
             Center = island.Port.Wheel;
             Surface s = island.Sample(Center);
-            // V1 carries no separate drive record. Fit the district's standard
-            // undershot wheel across the measured flow, allowing 45 mm of bed.
+            // Fit the undershot wheel across the current with 45 mm of bed clearance.
             Point downstream = s.Flow.Length > .0001f ? s.Flow.Unit : new Point(0,1);
             Axis = downstream.Right;
             Radius = 1.96f;
@@ -60,7 +59,7 @@ namespace Labyrinth.Art
                 Surface support = island.Sample(middle);
                 float dirt = Rules.Ease((support.Y-Harbor.Deck+.42f)/.42f);
                 color = Mix(color,0xbd9668,dirt*(.22f+.42f*support.Wear));
-                Plank(toe+Z*(step*i),Harbor.PierHalfWidth,Harbor.PierHalfWidth,step-.012f,color,(ulong)i+122);
+                Plank(toe+Z*(step*i),Harbor.PierHalfWidth,Harbor.PierHalfWidth,step,color,(ulong)i+122);
             }
             Apron(landing);
             foreach (int s in Sides)

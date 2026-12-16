@@ -13,6 +13,8 @@ namespace Labyrinth.Art
             Spar(foot,collar,.213f,.126f,Oak,Wood,12);
             Spar(collar,head,.127f,.061f,Teak,Wood,10);
             Turn(foot,Metal,12,(0,.25f,Pine),(.24f,.245f,Pine),(.3f,.239f,Brass));
+            for (int i = 0; i < 5; i++)
+                Hoop(foot+Y*(.73f+i*.049f),X,Z,.223f,.025f,Hemp,Cloth,16);
             for (int i = 0; i < 4; i++)
             {
                 float y = .53f+.83f*i;
@@ -135,11 +137,34 @@ namespace Labyrinth.Art
             {
                 V a = p+Z*((i-2)*.925f)+Y*.694f;
                 Spar(a+X*.304f,a+X*.304f+Y*.766f,.051f,.04f,Brass,Metal);
+                foreach (float h in new[] { .023f,.671f })
+                {
+                    V cap = a+X*.304f+Y*h;
+                    Spar(cap,cap+Y*.058f,.071f,.061f,Gold,Metal);
+                }
                 if (i == 4) continue;
                 V basePoint = a+Z*.4625f;
-                Spar(basePoint,basePoint+Y*.057f,.261f,.223f,Brass,Metal,12);
-                Hoop(basePoint-X*.292f+Y*.369f,Y,Z,.296f,.018f,Copper,Metal);
+                Turn(basePoint,Metal,16,(0,.269f,Iron),(.029f,.259f,Copper),(.052f,.237f,Gold),
+                     (.057f,.215f,Pine));
+                V escutcheon = basePoint-X*.292f+Y*.369f;
+                Hoop(escutcheon,Y,Z,.296f,.018f,Copper,Metal);
+                for (int k = -4; k <= 4; k++)
+                {
+                    float angle = k*PI/8;
+                    V r = Y*Cos(angle)+Z*Sin(angle), t = V.Cross(X,r);
+                    Panel(escutcheon+r*.301f,escutcheon+r*.328f+t*.021f,
+                          escutcheon+r*(k%2 == 0 ? .372f : .355f),
+                          escutcheon+r*.328f-t*.021f,X,Brass,Metal,Gold);
+                }
                 Box(basePoint+X*.356f-Y*.291f,.026f,.179f,.56f,Brass,Metal);
+                Box(basePoint+X*.373f-Y*.291f,.012f,.134f,.469f,Pine,Metal);
+                foreach (int s in Sides)
+                {
+                    V rivet = basePoint+X*.369f-Y*.291f+Z*(s*.251f);
+                    Spar(rivet,rivet+X*.012f,.019f,.016f,Gold,Metal,6);
+                    V end = basePoint+X*.358f+Z*(s*.341f)-Y*.29f;
+                    Panel(end-Y*.084f,end+Z*.035f,end+Y*.084f,end-Z*.035f,X,Copper,Metal,Gold);
+                }
             }
         }
 
@@ -170,9 +195,7 @@ namespace Labyrinth.Art
 
         void Coil(V floor, float r)
         {
-            for (int i = 0; i < 5; i++)
-                Hoop(floor+Y*(.031f+.006f*i),X,Z,r-i*.052f,.028f,i%2 == 0 ? Hemp : 0xb28857,Cloth,18);
-            Cord(floor+Z*r+Y*.035f,floor+X*(r*1.41f)+Y*.035f,0,.026f,Hemp,1);
+            Ring(floor+Y*.029f,X,Z,r-.252f,r,.0247f,Hemp,Cloth,112,5);
         }
 
         void Crate(V p, float size)
@@ -184,6 +207,12 @@ namespace Labyrinth.Art
                 Box(a+Y*.066f,.061f,.128f,size,Teak);
                 Box(a+Y*(size-.066f),.061f,.128f,size,Teak);
                 Beam(a-Z*(size*.41f)+Y*.12f,a+Z*(size*.41f)+Y*(size-.12f),.081f,Teak);
+                V end = p+Z*(s*size*.511f);
+                foreach (int j in Sides)
+                    Box(end+X*(j*size*.446f)+Y*(size*.5f),.087f,size,.061f,Teak);
+                for (int j = 1; j < 5; j++)
+                    Box(end+Y*(size*j*.2f),size*.836f,.012f,.024f,Umber);
+                Box(end+Y*(size*.81f),size*.372f,.073f,.038f,Pitch);
                 V rope = p+Z*(size*s*.289f);
                 Cord(rope-X*(size*.51f),rope-X*(size*.51f)+Y*(size+.015f),0,.021f,Hemp,1);
                 Cord(rope+X*(size*.51f),rope+X*(size*.51f)+Y*(size+.015f),0,.021f,Hemp,1);
@@ -218,14 +247,39 @@ namespace Labyrinth.Art
         {
             V post = p+outboard*.081f;
             Box(post+Y*.97f,.138f,1.94f,.145f,Pine);
+            Box(post+Y*.142f,.219f,.284f,.207f,Teak);
+            Box(post+Y*1.945f,.183f,.072f,.201f,Brass,Metal);
+            foreach (float y in new[] { .279f,1.43f,1.756f })
+            {
+                Box(post+Y*y,.166f,.044f,.173f,Brass,Metal);
+                V pin = post+Y*y-Z*.092f;
+                Spar(pin,pin-Z*.014f,.023f,.018f,Gold,Metal,6);
+            }
+            foreach (int s in Sides)
+                Box(post+Y*.873f-Z*.072f+X*(s*.046f),.013f,1.074f,.012f,Jade);
             Beam(post+Y*1.88f,post+Y*1.88f+Z*.52f,.105f,Teak);
             Beam(post+Y*1.58f,post+Y*1.879f+Z*.28f,.062f,Brass,Metal);
             V rim = post+Z*.359f+Y*1.315f;
             Turn(rim,Metal,20,(0,.242f,Gold),(.037f,.245f,Gold),(.109f,.174f,Brass),(.287f,.136f,Brass),
                  (.329f,.124f,Gold),(.38f,.063f,Brass),(.503f,.037f,Iron));
+            Hoop(rim+Y*.117f,X,Z,.172f,.013f,Copper,Metal,20);
+            Hoop(rim+Y*.129f,X,Z,.168f,.008f,Gold,Metal,20);
+            Hoop(rim+Y*.278f,X,Z,.139f,.011f,Gold,Metal,20);
+            for (int j = 0; j < 12; j++)
+            {
+                V n = Rad(j*Tau/12), v = V.Cross(Y,n);
+                V leaf = rim+Y*.203f+n*.159f;
+                V stalk = Y*.051f-n*.011f;
+                Panel(leaf-stalk,leaf-v*.023f,leaf+stalk,leaf+v*.023f,n,Copper,Metal,Gold);
+            }
             Spar(rim-Y*.078f,rim+Y*.05f,.051f,.027f,Tar,Metal);
             Cord(rim-Y*.057f,rim-Y*.356f+Z*.038f,.021f,.022f,Hemp,3);
             Hoop(rim-Y*.424f+Z*.038f,Y,Z,.069f,.019f,Hemp,Cloth,10);
+            for (int j = 0; j < 3; j++)
+            {
+                V a = rim+Z*.037f-Y*(.332f-j*.023f);
+                Spar(a,a+Y*.021f,.036f,.033f,j == 1 ? Red : Teak,Cloth,8,false);
+            }
         }
 
         void Lantern(V p, float size)

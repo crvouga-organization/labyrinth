@@ -43,7 +43,7 @@ namespace Labyrinth.Art
 
     public static partial class District
     {
-        // Run once at chart load. The engine and the portable study use the same batches.
+        // Build once when the crew mounts a chart.
         public static IEnumerable<Chunk> Build(IIsland island)
         {
             var art = new Workshop(island);
@@ -216,13 +216,40 @@ namespace Labyrinth.Art
 
         void Hoop(V p, V u, V v, float radius, float gauge, int color, int mat, int count = 16)
         {
-            V prev = p+u*radius;
-            for (int i = 1; i <= count; i++)
+            Ring(p,u,v,radius,radius,gauge,color,mat,count,1);
+        }
+
+        // Joined tube sections keep the same roll around a hoop or a flat coil.
+        void Ring(V p, V u, V v, float start, float finish, float gauge, int color,
+                  int mat, int count, float turns)
+        {
+            const int sides = 6;
+            int first = vertices.Count;
+            V axis = V.Cross(u,v);
+            bool closed = start == finish;
+            for (int i = 0; i <= count; i++)
             {
-                float a = i*Tau/count;
-                V next = p+(u*Cos(a)+v*Sin(a))*radius;
-                Spar(prev, next, gauge, gauge, color, mat, 5, false);
-                prev = next;
+                float t = i/(float)count;
+                float a = t*Tau*turns;
+                V radial = u*Cos(a)+v*Sin(a);
+                V center = p+radial*(start+(finish-start)*t);
+                for (int j = 0; j < sides; j++)
+                {
+                    if (closed && i == count) break;
+                    float angle = j*Tau/sides;
+                    V n = radial*Cos(angle)+axis*Sin(angle);
+                    int c = mat == Cloth ? Tint(color,(i+j)%3 == 0 ? .81f : 1.02f) : color;
+                    Add(center+n*gauge,n,c,mat);
+                }
+                if (i == 0) continue;
+                int previous = first+(i-1)*sides;
+                int next = closed && i == count ? first : first+i*sides;
+                for (int j = 0; j < sides; j++)
+                {
+                    int k = (j+1)%sides;
+                    Face(previous+j,next+j,next+k);
+                    Face(previous+j,next+k,previous+k);
+                }
             }
         }
     }
