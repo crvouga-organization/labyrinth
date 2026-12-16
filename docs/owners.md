@@ -1,90 +1,57 @@
-# Write boundaries
+# Who owns each decision
 
-| Path | Owner and public contract |
-|---|---|
-| wire | integrator, versioned value types and stable coordinates |
-| cartography, wire/src/chart.rs | creation owner, isolated survey workers, bounded plans and immutable versioned charts |
-| net/src/survey.rs, platform/cloudflare/chart.ts | room owner, pre-seat chart agreement, transfer and private persistence |
-| wire/generators/worlds, wire/src/worlds | release integrator, exact ordered world identities and admission |
-| wire/generators/inlet, wire/src/inlet | geology owner, prehuman relief, flow, soil and full-coast site search |
-| wire/generators/tracks, wire/src/tracks | travel owner, freight clearance, light paths and wear |
-| wire/generators/millrace, wire/src/port/current.rs | contact owner, wheel fit and paddle entries shared by sound and movement |
-| domain/packs/<namespace>/<name> | content author, pack.json and local fixture.rs |
-| domain/src | rules owner, typed definitions, layout, sensory choices and mechanical response |
-| physics | contact owner, Rapier insertion, mobility, supported mass and constrained gate |
-| wire/src/country.rs and region.rs | world owner, metre grid, ground interpolation and trunk survey |
-| wire/generators/basin, wire/src/basin.rs | watershed owner, precompiled heights, soil moisture and catchment area |
-| wire/generators/haven, wire/src/haven.rs | ecology owner, land-use scores, waterline and bank displacement in metres |
-| wire/generators/grove, wire/src/grove.rs | vegetation owner, millimetre trunk inventory consumed by collision and art |
-| wire/generators/reserve | geography owner, connected bay graph, five-ring capacity and loaded access before construction |
-| wire/generators/valley, wire/src/valley.rs | world owner, compiled passages and perimeter coordinates in metres |
-| wire/generators/town, wire/src/terrain | land planner, half-metre port grid, house plots, approach points and historical wear |
-| wire/src/port.rs, wire/generators/lanes, wire/src/lanes.rs | navigation owner, footprints and compiled pedestrian fields based on that survey |
-| domain/src/village | life owner, observation, needs, memory, local inventories, errands and resolved deliveries |
-| client/generators/people, client/src/locals | character owner, fitted skins, contacts, load and gaze from live residents |
-| client/generators/pigments, client/assets/pigments.wgsl | material owner, baked surface families and filtered sampling |
-| physics/src/perimeter.rs, client/src/rampart.rs, client/src/sound/doors.rs | contact, presentation and mix owners each consume the same threshold and measured lift |
-| client/generators/bower, skerries and regrowth | ecology and rock owners, licensed shape bounds and compiled placements shared with contact |
-| client/generators/cropland, meadow and estuary | landscape owner, grounded vegetation, water stage, flow and bank geometry |
-| client/generators/ashlar, bedding, climbers and winch | works owner, paired masonry, vault bearings, plant growth and mechanisms driven by live loads |
-| client/generators/houses | architecture author, fitted bay grammar and offline elevation studies |
-| tools/content.py, content/current | compiler owner for formats and validation, domain owners for their named pack and receipt |
-| domain/src/flock.rs, domain/src/flock | wildlife owner, saved motives, finite grain, local steering and bird observations |
-| sim | integrator, fixed schedule and checkpoint. Interactions and inhabitants submit commands here |
-| scenario | test owner, reads replicated views and emits only legal inputs |
-| net | network owner, binary codec and client transport |
-| server | session owner, membership, fixed deadline and durable storage |
-| client | presentation owner, Bevy schedules, lighting, generated art and mix |
-| desktop, tools/desktop*.py | delivery owner, native build identity, signed channels, installation, safe activation and rollback |
-| tools | verification owner, replay runner and dependency enforcement |
+The repository root is the Unity project. [ProjectVersion.txt](../ProjectSettings/ProjectVersion.txt)
+pins the Editor and [packages-lock.json](../Packages/packages-lock.json) pins
+package resolution.
 
-Cargo metadata enforces the direct edges in tools/boundaries.py. A negative
-control is available with `python3 tools/boundaries.py --forbidden`. Rust packages
-build into each checkout's target directory. The OS assigns a port. Save,
-trace and ticket files are under .local in the checkout.
+Start at the fact that changed and find the system that decides it. For example, a mill turns at the surveyed drive rate.
+The scene and the paddle sounds both need its phase. Neither owns a second clock.
 
-## Copy for one task
+## Game assemblies
 
-Name the source facts, shared primitives, offline outputs, live state and tests.
-The moment to protect is a crew securing one physical Tideglass in its
-boat. Merely lifting it earns nothing. Give a neutral observer and a crew
-one changed condition. Record the perception or contact, resulting decision
-and consequences. Explain how this can arise in an unseen world. Include
-the ordinary and the worst result and repair the generator or simulation.
-No individually approved layouts, seed exclusions or scripted encounters.
-Keep live state in the owning system. Compile static facts independently.
-Preserve 60 FPS sustained on the M5 MacBook Air. Report p50, p95, p99,
-missed frames, warm windows, display mode, quality and hardware for the
-native voyage and four players. Label proxy data. Include the short
-verification command and put the full sweep outside the delivery path.
-Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
-animation, sound design, music and overall fidelity. Keep all work original.
-Name the biggest break in immersion and keep the user’s approval pending.
-Start from COMMIT in a separate T3 worktree. Write only PATH. Use CONTRACT
-with INPUT to produce OUTPUT. Copy FIXTURE without dependencies on peer tasks.
-Derive as much as possible. Name the shared fact, its units, owner and consumers.
-Bake reusable work offline. Fit the chosen island at creation. Keep live interactions in the room. Cite TECHNIQUE.
-Demonstrate how one changed CAUSE changes the result. Do not change NON_GOALS.
-Run CHECK. Commit only these paths when CRITERIA pass.
-Report the commit, checks, integration order and any limitations.
+Paths below are relative to [Assets/Labyrinth](../Assets/Labyrinth/). Each
+directory has an assembly definition. Keep engine bindings in the owning
+assembly and the room authority independent of presentation.
 
-## Creative ownership
+| Path | Responsibility | First check from the project root |
+|---|---|---|
+| [Contracts](../Assets/Labyrinth/Contracts/) | Units, seed identity, chart queries, commands, presentation observations and shared dimensions | `./lab verify --contracts` |
+| [World](../Assets/Labyrinth/World/) | Unoccupied survey, reservation, coast, settlement, travel, district fit and sealed chart pair | `./lab check world` |
+| [Persistence](../Assets/Labyrinth/Persistence/Archive/) and [catalogue](../tools/catalogue/) | Bounded page and index readers, settlement records and packaged island identity | `dotnet run --project tools/catalogue -c Release -- test` |
+| [Life](../Assets/Labyrinth/Life/README.md) | Household and animal decisions, sensed events, routes, stock, weather and their checkpoint | `./lab check life` |
+| [Simulation](../Assets/Labyrinth/Simulation/) | Crew, equipment, supported movement, mechanisms, rescue, banking and expedition checkpoints | `./lab check voyage` |
+| [Session](../Assets/Labyrinth/Session/) | Admission, chart exchange, ordered commands, room storage and transport | `./lab check room` |
+| [Session/Bridge](../Assets/Labyrinth/Session/Bridge/) | Solo profiles and shared authority, crew accounts, guest views and reconnection | `./lab check bridge` |
+| [Art](../Assets/Labyrinth/Art/) and [workshop](../tools/ingredients/README.md) | Reusable models, material and sound sources, fitted district geometry | `./lab ingredients test` |
+| [Motion](../Assets/Labyrinth/Motion/), [Rendering](../Assets/Labyrinth/Rendering/) and [Audio](../Assets/Labyrinth/Audio/) | Pose and tailored shapes, light and materials, contact voices and stereo mix | `./lab check presentation` |
+| [Player](../Assets/Labyrinth/Player/README.md) | Desktop controls, panel, camera, prompts, photographs and capture | `./lab check controls` |
+| [Editor](../Assets/Labyrinth/Editor/) and [headless runner](../tools/headless/README.md) | Scene and build settings, package identity, dedicated Headless Editor builds and test execution | `./lab doctor --policy` |
+| [Tests](../Assets/Labyrinth/Tests/), [PlayTests](../Assets/Labyrinth/PlayTests/) and [portable checks](../tools/checks/README.md) | Legal input driver, recorded observations and independent assertions | `./lab check journey` |
 
-Immersion decides priority across disciplines. The presentation owner maintains
-shared camera, light, shader families, scale, master mix and technical budgets.
-The user decides artistic acceptance. Each brief names just one owned path and
-one moment the player should notice. Present competing treatments in isolated
-worktrees with matched inputs. Integrate only after checking in game.
+[Unity contacts](../Assets/Labyrinth/Simulation/Engine/UnityContacts.cs) resolve
+physical support. The portable journey uses a survey approximation. On the
+authorized runner use `./lab test edit` for the two-landfall physics test and
+`./lab test play` for the seated trial and boarding checks. Recheck the
+integrated result in the [packaged player](review.md).
 
-| Discipline | Working boundary |
-|---|---|
-| Art direction | docs/art.md and approved reference decisions separate from studies |
-| Technical art | client/src/light.rs, sky.rs, exhibit.rs and shared shaders |
-| Environment | One local pack in client/assets/packs or one landmark module |
-| Character | One model family in client/src/locals or client/src/figures |
-| Animation | Pose and gait in that family's motion module, consuming replicated state |
-| NPC behavior | domain/src/village.rs or one pack fixture, independent of appearance |
-| Composition | client/src/sound/music, including players and parts |
-| Sound design | client/src/sound/synth.rs and individual cue layers within agreed levels |
-| Independent review | A fresh reviewer uses local evidence and owns no production files |
-| Hosting | platform/cloudflare, coupled only to public network and persistence formats |
+## Shared changes
+
+- Name the starting commit, owned files, source facts and units, compiled
+  products, live state owner and consumers. Give each contributor the same
+  reproduction command, expected effect and one fact that must stay fixed.
+- Coordinate changes to public types, saves, protocol, tick order, package
+  locks, build identity and workflows before changing either end. Keep each
+  Unity asset with its `.meta` when moving it. Preserve the GUID.
+- Run `python3 -B tools/project.py` to check GUIDs, direct assembly references
+  and package locks. The [assembly compiler](../tools/assemblies/README.md)
+  checks the standalone API surface. Use the .NET 10 SDK and Python 3 for
+  `./lab verify --portable`, the broader offline suite. Neither replaces an engine import.
+- The [bootstrap](../Bootstrap/README.md) owns activation and recovery.
+  [Desktop packaging](../platform/desktop/README.md) owns bundles and channels.
+  The [lobby](../platform/lobby/) and [room service](../platform/cloudflare/README.md)
+  own invitations, hosted storage and the public service boundary. Keep
+  publication and installed updates outside development checks.
+
+Bring the ordinary case, worst failure and changed-cause replay to an independent
+reviewer. The user is creative director. Follow the [art direction](art.md)
+and [performance requirements](performance.md) before asking for acceptance.

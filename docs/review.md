@@ -1,166 +1,87 @@
-# Reviewing changes in motion
+# Review a voyage
 
-Keep media local until publication is authorized. Reuse matching evidence
-from a stable local directory outside disposable worktrees. Send the owner
-paths, seeds and limitations only for material new results. Bundle related
-changes. Skip duplicate comparisons and presentation-only work. Include
-the relevant evidence in the PR description when opening a PR.
+Start with the part of an ordinary walk that most breaks immersion. Record
+what the player saw, heard and tried. Choose one cause to change. Preserve
+the original save and replay the same inputs on both sides of the change.
+Include an unaffected observation, a failure and the worst ordinary result.
 
-Before accepting a port, inspect the five-ring reservation. Compare its
-area in connected, cargo-width bays to the unbuilt island. Report the
-narrowest usable join, the depth of the accessible branches and separate
-room for machinery and a second opening in every region. Show the worst
-case and failures alongside consecutive and new seeds. A reserve measures
-capacity only. Demonstrate the actual first ring with a player solving the
-lock, entering an inaccessible place and carrying cargo home through the
-second passage after reloading. Record the real walking gap from town.
+## Repeat a walk without a player
 
-Run `cargo run --release --locked -p tools --example approaches` to sample
-the road every four metres with its actual bearings. The `islands` example
-uses the same observer at the walking player's position after physics.
-Both follow the [terrain horizon method of Wang, Robinson and White](https://www.asprs.org/wp-content/uploads/pers/1996journal/oct/1996_oct_1157-1164.pdf#page=1).
-The observer subtracts the angular intervals covered by foreground trunks,
-crowns and boulders. It measures the inner 78 degrees at a 1.6 m eye. A
-glimpse requires three distinct courses at least 0.005 radians high along
-five rays, three adjacent. Keep missing views in the survey. Verify them in
-the native game because simplified leaves, light, haze and stride change
-the result. Never move a camera, cut trees or choose a seed to pass it.
+From the project root, use Python 3 and the .NET 10 SDK.
 
-Check natural coastlines before the port. Compare the same geographic
-frame and scale before and after choosing a landing, recording all rejected
-sites and the most similar pair of islands. Compare consecutive IDs,
-0 against 32, 1 against 33 and independent high IDs. Then hold the geology
-fixed and alter one input to settlement. Trace effects on migration, trade,
-vacancy, roads and the people encountered on an ordinary walk. Mark modeled
-history, physical interactions and purely visual details separately.
+```sh
+./lab verify --contracts
+./lab check journey --seed 7 --actions --replay
+./lab world --seed 7 --study --sight --recorded
+```
 
-| Change | Minimum useful comparison |
-|---|---|
-| Materials, camera, levels | Same gameplay position, heading, time of day, preset and seed before and after |
-| Interaction, motion | 15 to 30 seconds including approach, contact and consequence |
-| Sound | Stereo capture of the actual live mix and a note about the listening device |
-| Multiplayer | Shared cause and replicated result in independent clients |
-| Performance | Same route and hardware, frame and tick p50, p95, p99 with capture overhead labelled |
+The [journey](../tools/checks/Journey/JourneyChecks.cs) drives two sailors
+through two generated islands with legal inputs and portable survey contacts.
+It writes `.local/review/journey-7-v1.json` and a matching `.csv`.
+Copy both to the private review folder before another run with that seed.
+The recorded sight check binds the completed trace to the exact chart,
+generator, tick rate, pair and 1.60 m eye. Compare the walk with the
+[bare and occupied surveys](content.md).
 
-Record commit, dirty tree status, seed, input source, OS, GPU, preset and
-resolution. For a new milestone reserve two fresh seeds before editing. Mark human play, bots, generated stimuli, physical microphones,
-local loopback and hosted sessions separately. A still or frame comparison
-cannot sign off motion, sound or comfort.
+The [approach check](../tools/checks/World/Approach.cs) looks for three
+separate masonry courses along at least five rays, three adjacent. It uses
+a simplified horizon and vegetation. Keep misses. Check the same bearing
+in motion with the actual foliage, light and haze. The [terrain horizon
+method of Wang, Robinson and White](https://www.asprs.org/wp-content/uploads/pers/1996journal/oct/1996_oct_1157-1164.pdf#page=1)
+is a useful reference for line-of-sight analysis.
 
-## The voyage and the first ring
+Run `./lab verify --portable` for the offline suite. Keep
+`./lab verify --portable --sweep` separate from routine checks. Use
+`./lab verify` on the authorized dedicated Headless Editor runner for the
+additional Edit Mode and Play Mode suites. The [engine journey](../Assets/Labyrinth/Tests/Journey/JourneyTests.cs)
+uses Unity Physics. It still leaves native input, rendering and sound to the
+packaged player.
 
-Start aboard the cutter. Check that looking around feels responsive and
-the empty cradle makes sense after the return. Step off the road, encounter
-a working resident, then locate the distant works without an instruction
-marker. Watch, change one cause and revisit the same place. Notice any
-gaze that fails to follow a visitor or sound without a visible source.
+## Check a packaged validation build
 
-Check that the player can glimpse somewhere worth unlocking. Try two
-solutions, a partial load, obstruction, withdrawal and a later arrival.
-A solved puzzle gives access to a substantial new place and a second
-route that still works in both directions after saving. Follow the
-creature independently of the player. Carry the Tideglass past the same
-obstacle on the way back. Locate home by the bell or lighthouse and
-secure it aboard. Only the loaded cradle should award the voyage.
+Use the [desktop review runner](../tools/player/README.md) with a matching
+verified package, receipt and graphics device. On the M5 Air keep tests
+offscreen and silent until the user schedules onscreen review.
 
-- Run `cargo run --release --locked -p tools --example islands` for the
-  public-input voyage and control retrace. Compare ticks and distance.
-  These prove traversal. Creative acceptance still needs actual play.
-- Compare matched harbor, off-trail, ridge, first lock and return views.
-  A checkpoint excerpt needs the time, actual progress and cuts labelled.
-  Keep survey routes and possible solutions out of player-facing material.
-- Set `LAB_FRAME_COST=1` during a native run to record CPU and GPU spans.
-  They overlap. Do not add them or equate one pass with total frame time.
+```sh
+./lab play --seed 7 --offscreen --silent
+./lab review --seed 7 --crew 1 --offscreen --silent --clip 0:20
+```
 
-## Local capture on Linux
+Play closes after the first seated render. The clip is a fresh twenty-second
+excerpt. For a two-seat input trial use the matching recording from above.
 
-Use a private Weston compositor with GL and XWayland, plus FFmpeg with X11
-capture and libx264. Build the server and client separately with
-`cargo build --locked -p server` and `cargo build --locked -p client`.
-Use `python3 tools/studio.py film 7 ramble` for an off-road round trip.
-Use `crew` for four independent sockets. The full voyage records to six
-seconds past the actual payoff, with a 670 second timeout. The final check
-uses the room's cargo grip and moving deck instead of a world coordinate.
-Use `home` for a late departure. The review tool measures a rehearsal to
-the return crossing and starts a fresh room with that much daylight plus
-eight seconds. It never corrects the clock along the way.
+```sh
+./lab review --seed 7 --crew 2 --offscreen --silent --actions .local/review/journey-7-v1.csv
+```
 
-Repeat with `watch` and `interrupt`. Each starts a new
-loopback server and a Bevy player. The recorder only
-opens its own private display. It captures the player view and the generated
-stereo mix to .local/review, with a log and JSON metadata. Inspect the actual
-walk at speed. Confirm that the clip includes the moment claimed. Keep a
-separate run without recording for frame-time comparisons.
+Keep the recording's seed and seat count. The launcher starts a private
+authority for multiple seats. Contacts and network timing can change the
+outcome. A missing event or failed session is evidence. Inspect the submitted
+commands and confirmed contacts before attributing a difference to rendering.
+Video encoding needs local FFmpeg with libx264 and ffprobe.
 
-For short capture jobs run `LAB_SECONDS=270 python3 tools/studio.py film 7 watch`
-and `LAB_WATCH_FROM=250 python3 tools/studio.py film 7 watch`. The second
-command checks 306 seconds of stillness with normal inputs, then restores
-the checkpoint at 250 seconds. The new client has fresh camera settling,
-a new audio engine and a separate recording clock. Keep the overlap for
-comparison. Label any splice and report the two sets of timings separately.
+## Judge the complete trip
 
-Run a fresh player seed through [creation](content.md#world-by-seed).
-Report the ID before looking at the land, cold and cached times, any rejected
-sites, the guest’s restored state and the loaded return. Confirm an independent
-repeat, a different number and damage handling. Use consecutive installed
-IDs and the worst measured island. Review the market,
-bridge, open field, crest, first turn, scale and return. Compare lit
-and unlit scenes. Document the weakest moment, the underlying change and the
-new capture. Record gaps explicitly, especially Mac hardware and real voice.
+- Compare identical views, preset, light, weather, resolution and route.
+  Include two unfamiliar seeds and free play. Follow a resident for five
+  uninterrupted minutes, then repeat with one perceptible obstruction or call.
+- Cover deck, landing, mill, last garden, rise, lock, shortcut, chest and
+  return. Capture the approach, contact and consequence in one continuous
+  15–30 second segment. Show the full voyage separately, including at least
+  six seconds after securing the Tideglass. Check the display after departure.
+- On the scheduled sound pass capture the live stereo mix. Name the listening
+  device and check foot contacts, the wheel, the latch, voices and musical
+  transitions. For a synthetic study use
+  `./lab check presentation --wav "$(mktemp -d)/study.wav"`. Silent clips
+  cannot establish mix quality.
+- Archive the revision, dirty state, content digest, seed, checkpoint, input
+  source, run mode and [frame measurements](performance.md). Validation runs
+  write under `.local/player/review/`. Use `report.json` only after successful
+  exit. Retain raw failures. Keep profiles, tickets, recordings and evidence
+  private and outside Git.
 
-## Immersion review
-
-Judge integrated play against the single minimum of The Legend of Zelda:
-Twilight Princess. Inspect light and material detail at arm’s length and at
-the horizon, acting in the face and hands, audible work in the street, the
-musical phrase across thresholds and contact sounds against exact motion.
-Rate each as below, unverified or ready for the user's review. A standout
-image cannot compensate for a lifeless action. Preserve original designs.
-
-Use the same criteria for every treatment. At walking speed, pause and watch
-the street long enough for a task or greeting to finish. Change something the
-world can sense. Return through the same street. Look for a fixed face, missed
-footfall, recurring pose, unmotivated light, silent mechanism, musical seam or
-hitch. Rank the most distracting break irrespective of discipline. Fix it and
-repeat the capture before moving to a new area. Test free play separately from
-the repeatable input walk.
-
-On Linux run `python3 tools/studio.py entry 7`, `python3 tools/studio.py sheet`,
-and `python3 tools/studio.py film 7 day` or substitute dusk. The sheet pairs ten
-locations under both lights. Studio keeps the last files in .local/review/previous.
-Archive important studies separately before a third run.
-Check builds with the same preset and without competing captures. Share the
-shortest useful clip with synchronized sound early. Ask someone who did not
-author the change to review it. Separate what was seen, what was heard and on
-what device, what was measured and what could not be verified. Record dissent.
-No automated score or agent vote approves the work.
-
-The authority must finish the p99 tick inside its 30 Hz interval. The local
-four-client probe also rejects over 16 KiB/s of payload per player excluding
-handshake, framing and media. These are regression alarms. Inspect smaller
-changes against matched runs. Aim for 16.67 ms at 1280 × 720 on the native
-client. Record the adapter and p50, p95, p99. Report still capture latency
-separately from the uninterrupted walk. Keep the impact of recording visible.
-
-## Before extending the district
-
-1. Capture an ordinary player view before changing the weakest passage.
-   Match seed, light, camera, controls and preset after each iteration.
-   Record a discarded candidate and its visible defect. A sheet is diagnostic.
-   Select for composition and readability in motion after technical rejection.
-2. Run `python3 tools/studio.py film 7 home`. Follow the marks of traffic over
-   uneven land. Check the close pickup, the hoist, first
-   turn, reverse view and night return. A studio run is synthetic input at
-   player speed. Dusk is an initial clock choice. No later clock changes.
-3. Run `python3 tools/studio.py film 7 watch` for five stationary minutes
-   and repeat with `interrupt` for one minute with one call. The authoritative
-   flock can respond to approaching workers before anyone shouts. Compare
-   `quiet` and `call` for an exact fork. The photo client holds tick 81.
-   Use `cargo test --locked -p sim --test life -- --nocapture` for delayed
-   work. Note silence and repetition as carefully as surprising events.
-4. Run `python3 tools/studio.py sheet`. Inspect ordinary corridors with the
-   two unfamiliar seeds. Mark issues that repeat across seeds for a recipe fix.
-   Ask a fresh player, when available, to find a landmark, deduce the gate
-   and find shelter before the closing without coaching. Document confusion directly.
-   Measure on the intended Mac and test four actual voices before sign-off.
-   An automated walk cannot satisfy those human checks.
+Have an independent reviewer identify the most distracting defect. Share only
+a material change with the shortest useful comparison. Label offline studies,
+in-game captures, cuts and unverified claims. The user decides artistic
+acceptance against the [creative standard](art.md).
