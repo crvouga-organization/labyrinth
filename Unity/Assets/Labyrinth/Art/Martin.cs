@@ -1,7 +1,5 @@
-using System;
 using Labyrinth.Contracts;
 using V = System.Numerics.Vector3;
-using M = System.Numerics.Matrix4x4;
 using static System.MathF;
 
 namespace Labyrinth.Art
@@ -65,7 +63,7 @@ namespace Labyrinth.Art
                 MartinWing(form, Wing + side * 2, s, mantle);
             }
 
-            var skin = new AnimalSkin(form, Wing + 4, false, identity, 1);
+            var skin = new AnimalSkin(form, Wing + 4, Species.Martin, identity, 1);
             skin.PoseMartin(default, 0, 0, 0, 0, 0, false, false, false, 0);
             skin.lastPose = float.NaN;
             return skin;

@@ -15,7 +15,7 @@ namespace Labyrinth.Art
         public void PoseMartin(Point position, float y, float yaw, float phase, float speed, float climb,
                                bool airborne, bool feeding, bool singing, float seconds)
         {
-            if (sheep) throw new InvalidOperationException("Expected a martin skin.");
+            if (species != Species.Martin) throw new InvalidOperationException("Expected a martin skin.");
             float dt = seconds - lastPose;
             lastPose = seconds;
             float response = dt >= 0 && dt < .25f ? 1 - Exp(-21 * dt) : 1;
@@ -31,11 +31,15 @@ namespace Labyrinth.Art
             float work = flight * Rules.Clamp(.58f + .089f * climb + .046f * speed, .29f, 1);
             float pitch = (-.273f + .756f * peck - .083f * song) * perch;
             pitch -= flight * .62f * Atan2(climb, Max(speed, .86f)) + .052f * work * Sin(beat);
-            float height = (.0334f + .031f * Cos(pitch)) * perch + .092f * flight - .006f * work * Sin(beat);
+            // The toes take the load on the landing observation while the wings
+            // are still closing. A hop already carries its measured elevation.
+            float supported = .0334f + .031f * Cos(pitch);
+            float carry = airborne ? flight : 0;
+            float height = supported + (.092f - supported - .006f * Sin(beat)) * carry;
             M body = Place(Y * height, pitch);
             joints[Breast] = body;
             V hip = V.Transform(-Y * .031f, body);
-            joints[Feet] = Place(hip, 1.2f * flight + .71f * hop);
+            joints[Feet] = Place(hip, 1.2f * carry + .71f * hop);
             V poll = V.Transform(new V(0, .018f + .004f * song, .061f), body);
             float look = .53f * Sin(seconds * 2.7f + offset) * perch * (1 - peck) * (1 - calling);
             joints[Crown] = Place(poll, .829f * peck - .361f * song + pitch * .144f, look,
