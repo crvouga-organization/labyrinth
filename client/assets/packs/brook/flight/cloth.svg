@@ -6,10 +6,13 @@
   </linearGradient>
   <path id="seed" d="M0 -163 Q-29 -196 0 -226 Q23 -197 0 -163Z"/>
   <path id="leaf" d="M0 0 Q-7 -39 32 -63 Q40 -20 0 0Z"/>
-  <g id="tide" fill="none" stroke-linecap="round">
-   <path d="M-24 40 Q82 -32 159 17 T329 21 T558 12" stroke="#ffc567" stroke-width="8"/>
-   <path d="M-24 56 Q82 -16 159 33 T329 37 T558 28" stroke="#d47437" stroke-width="7"/>
-   <path d="M-24 72 Q82 0 159 49 T329 53 T558 44" stroke="#ffdd8d" stroke-width="3"/>
+  <g id="tide">
+   <path fill="#f4ac50" d="M54 53 C99 47 116 -27 174 -27 Q211 -27 225 7
+    Q193 -8 178 14 C159 47 222 60 269 28 S319 -27 367 -27 Q406 -27 419 7
+    Q386 -8 371 14 C352 46 410 55 458 30 Q420 79 358 61 Q317 50 326 12
+    C295 27 269 79 164 64 Q124 57 132 17 Q96 61 54 53Z"/>
+   <path fill="#ffe3a2" d="M118 -1 Q184 -60 225 7 Q182 -16 149 16Z
+    M312 -1 Q378 -60 419 7 Q376 -16 343 16Z"/>
   </g>
  </defs>
  <path fill="url(#dye)" d="M0 0H512V768H0Z"/>
