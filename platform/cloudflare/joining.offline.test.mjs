@@ -107,3 +107,39 @@ test("a late intercept cannot launch an empty room after the last guest expires"
   assert.equal(launches.mock.callCount(), 1);
   retry.webSocket.close();
 });
+
+test("a stalled private launcher releases a refreshed tab and respects the join deadline", async t => {
+  const host = offline(t);
+  const cookie = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
+  const { id } = await (await host.api("POST", cookie, { name: "Harbor", seed: "77" })).json();
+  const room = host.room(id);
+  const seats = () => host.sql(id).prepare("SELECT count(*) AS n FROM seats").get().n;
+  const launch = Promise.withResolvers();
+  const first = Promise.withResolvers(), retry = Promise.withResolvers();
+  let probes = 0;
+  room.env.AUTHORITY = { fetch() {
+    // The binding can still be busy stopping an earlier process.
+    (++probes === 1 ? first : retry).resolve();
+    return launch.promise;
+  } };
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  t.mock.method(console, "warn", () => {});
+  const cancel = new AbortController();
+  const old = host.request("/rooms/" + id + "/join", {
+    headers: { Upgrade: "websocket" }, signal: cancel.signal,
+  });
+  await first.promise;
+  cancel.abort();
+  assert.equal(seats(), 0);
+  const fresh = host.join(id);
+  await retry.promise;
+  t.mock.timers.tick(120_000);
+  const settled = task => Promise.race([task.then(r => r.status), new Promise(r => setImmediate(() => r("waiting")))]);
+  assert.deepEqual([await settled(old), await settled(fresh), seats()], [503, 503, 0]);
+  launch.resolve(new Response(null, { status: 204 }));
+  const joined = await host.join(id);
+  assert.equal(joined.status, 101);
+  assert.equal(room.stores.length, 1);
+  joined.webSocket.close();
+  assert.equal(seats(), 0);
+});

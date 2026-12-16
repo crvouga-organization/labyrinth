@@ -6,11 +6,23 @@ export { default, Store } from "./worker.js";
 export class LocalRoom extends Room {
   stores = [];
   // Only the local browser fixture has this private launcher binding.
-  localProcess(action) {
+  localProcess(action, signal) {
     return this.env.AUTHORITY.fetch("http://authority/" + action, {
-      method: "POST",
+      method: "POST", signal,
       body: JSON.stringify({ id: this.ctx.id.toString(), writer: this.writer, seed: this.seed ?? null }),
     });
+  }
+  // The private launcher runs before the port fetch. Its binding may
+  // still be busy after a tab closes or the readiness probe expires.
+  async probe(signal) {
+    if (signal.aborted) throw signal.reason;
+    let stop;
+    const cancelled = new Promise((_, reject) => {
+      stop = () => reject(signal.reason);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+    try { return await Promise.race([this.localProcess("start", signal), cancelled]); }
+    finally { signal.removeEventListener("abort", stop); }
   }
   container = {
     running: false,
@@ -48,7 +60,7 @@ export class LocalRoom extends Room {
           return new Response(null, { status: 500 });
         }
         if (this.env.AUTHORITY) {
-          const ready = await this.localProcess("start");
+          const ready = await this.probe(init.signal);
           if (!ready.ok) return ready;
           if (this.env.SERVER === "browser") {
             const localPort = await ready.text();
