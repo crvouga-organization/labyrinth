@@ -13,6 +13,7 @@
     <Compile Include="../../Assets/Labyrinth/**/*.cs"
              Exclude="../../Assets/Labyrinth/**/Engine/**/*.cs;../../Assets/Labyrinth/Editor/**/*.cs;../../Assets/Labyrinth/*Tests/**/*.cs" />
     <Compile Include="*.cs;Checks/**/*.cs;Conversion/**/*.cs;Studies/**/*.cs" />
+    <Compile Include="../delivery/LegacyAuthority.cs;../delivery/LegacyProfiles.cs" />
     <Compile Include="../../Assets/Labyrinth/Tests/Journey/Shared/*.cs" />
   </ItemGroup>
 </Project>
