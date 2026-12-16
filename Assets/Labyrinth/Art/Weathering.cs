@@ -46,14 +46,9 @@ namespace Labyrinth.Art
                        Min(Threshold(p,w.Lock),Threshold(p,w.Sluice)));
         }
 
-        // Debris gathers against the retaining walls. Handling and gate travel
-        // scour those deposits out of the working beds and expose the gravel.
-        int WeatheredGround(Point p, Surface ground, V up, int soil)
+        float WorkDistance(Point p)
         {
             var w = island.Works;
-            float distance = WallDistance(p);
-            if (distance >= 4 && p.Distance(w.Chest) > 3 && p.Distance(w.Pan) > 4 &&
-                p.Distance(w.Plate) > 3 && p.Distance(w.Barrel) > 2 && p.Distance(w.Ballast) > 2) return soil;
             float swept = GateDistance(p);
             if (w.Lock.HalfWidth > 0)
                 swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,p.Distance(w.Ballast)-1));
@@ -62,6 +57,18 @@ namespace Labyrinth.Art
                 swept = Min(swept,Min(p.Distance(w.Plate)-Foundations.PlateHalf-.35f,p.Distance(w.Barrel)-.96f));
                 swept = Min(swept,p.Distance(w.Chest)-Chest.Half.Length);
             }
+            return swept;
+        }
+
+        // Debris gathers against the retaining walls. Handling and gate travel
+        // scour those deposits out of the working beds and expose the gravel.
+        int WeatheredGround(Point p, Surface ground, V up, int soil)
+        {
+            var w = island.Works;
+            float distance = WallDistance(p);
+            if (distance >= 4 && p.Distance(w.Chest) > 3 && p.Distance(w.Pan) > 4 &&
+                p.Distance(w.Plate) > 3 && p.Distance(w.Barrel) > 2 && p.Distance(w.Ballast) > 2) return soil;
+            float swept = WorkDistance(p);
             ulong key = BlockKey(p);
             float grit = Rules.Unit(key,1);
             float damp = Rules.Clamp(.64f*ground.Moisture+.43f*ground.Flood,0,1);
@@ -102,6 +109,19 @@ namespace Labyrinth.Art
                 float radius = .126f+.36f*Rules.Unit(key,5);
                 int c = Mix(0x59513d,0x96876c,Rules.Unit(key,7));
                 V foot = item.Foot;
+                if (Rules.Unit(key,3) < .24f)
+                {
+                    var at = new Point(foot.X,foot.Z);
+                    Surface soil = island.Sample(at);
+                    if (soil.Moisture > .35f && soil.Wear < .32f)
+                    {
+                        // A plant occupies the patch instead of sprouting
+                        // through the middle of a fallen stone.
+                        if (parts == null) GroundFern(foot - n*.014f,along,across,key);
+                        else Frond(foot,n,along,key,soil);
+                        continue;
+                    }
+                }
                 int count = Rules.Unit(key,10) < .58f ? 1 : 3;
                 for (int j = 0; j < count; j++)
                 {
@@ -127,8 +147,6 @@ namespace Labyrinth.Art
                         a = b;
                     }
                 }
-                if (Rules.Unit(key,3) < .24f && island.Sample(new Point(foot.X,foot.Z)).Moisture > .35f)
-                    GroundFern(foot - n*.014f,along,across,key);
             }
             chips.Clear();
         }
@@ -171,15 +189,18 @@ namespace Labyrinth.Art
             }
             if (Rules.Unit(key,42) > .11f+.8f*damp) return;
             int leaf = Mix(0xa79b41,0x527445,damp);
-            V root = p + n*.026f;
+            // p is the actual course corner (or the top of a plinth).
+            // Extend the fold over the arris, keeping the petiole on p.
+            int first = vertices.Count;
+            V root = p;
             for (int i = 0; i < 6; i++)
             {
                 ulong id = Rules.Stream(key,(ulong)(50+i));
                 float a = i*2.39996f;
                 float reach = .13f + Rules.Unit(id,1)*.225f;
                 V ray = u*Cos(a)+n*(.37f+.39f*Rules.Unit(id,2));
-                V keel = root + (ray*.5f+Y*(.29f+.38f*Sin(a)))*reach;
-                V tip = root + (ray+Y*(.57f*Sin(a)-.42f))*reach;
+                V keel = root + n*Mortar + (ray*.5f+Y*(.29f+.38f*Sin(a)))*reach;
+                V tip = root + n*Mortar + (ray+Y*(.57f*Sin(a)-.42f))*reach;
                 V side = (u*ray.Length()-n*Cos(a))*(reach*.126f);
                 int rim = Mix(leaf,0xc6bb59,Rules.Unit(id,3)*.68f);
                 Tri(keel-side,root,keel,Y,leaf,Leaf,rim);
@@ -187,6 +208,7 @@ namespace Labyrinth.Art
                 Tri(keel-side,keel,tip,Y,leaf,Leaf,rim);
                 Tri(keel,keel+side,tip,Y,Tint(leaf,.77f),Leaf,rim);
             }
+            Bend(first,root+n*Mortar,n,.25f,.29f);
         }
     }
 }

@@ -45,7 +45,7 @@ namespace Labyrinth.Art
                         V p = heel + n*(front-.056f) + Y*h;
                         int c = Mix(baseStone,stone,.28f+.16f*row);
                         ulong id = Rules.Stream(key,(ulong)(row + 9 + side*7 + face));
-                        Ashlar(p-outwards*.52f,outwards,n,1.14f,joint,Tint(c,.83f+.29f*Rules.Unit(id,9)),id);
+                        Ashlar(p-outwards*.52f,outwards,n,1.14f,joint,Tint(c,.83f+.29f*Rules.Unit(id,9)),id,pier:true);
                         if (row == 1 || row == 4)
                         {
                             V staple = guide + Y*(h+joint*.48f);
@@ -66,7 +66,7 @@ namespace Labyrinth.Art
                     Slab(pier+Y*(fluted-.069f)+n*.045f,u*.59f,Y*.136f,n*.151f,pale,Matte);
                     V mark = pier + Y*(.79f*fluted) + n*.066f;
                     Relief(mark,u,n,.161f,stone,pale);
-                    JointGrowth(heel+outwards*.422f+n*(front+.132f)+Y*.51f,u,n,
+                    JointGrowth(heel+outwards*.422f+n*(front+.08f)+Y*(.441f+.124f*.5f),u,n,
                                 Rules.Stream(key,(ulong)(20+side*3+face)),site,baseStone);
                 }
             }

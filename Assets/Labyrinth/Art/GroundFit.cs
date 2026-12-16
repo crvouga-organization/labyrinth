@@ -10,7 +10,7 @@ namespace Labyrinth.Art
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
-        void FitGround(float[] x, float[] z, float[] depth)
+        void FitGround(float[] x, float[] z, float[] depth, int[] cells)
         {
             int stride = x.Length;
             var fine = new bool[depth.Length];
@@ -155,10 +155,35 @@ namespace Labyrinth.Art
             for (int i = 1; i+2 < stride; i++)
             {
                 int a = j*stride+i, b = a+stride;
+                if (cells != null) cells[a] = indices.Count;
                 Patch(a,b,b+1,a+1,false);
+                if (cells != null) cells[a+1] = indices.Count;
             }
             SeatTimber();
             FinishGround();
+        }
+
+        // Face ranges survive bank cuts and corner packing. Intersect the
+        // rendered triangle in this cell, including the finer contact fans.
+        static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
+        {
+            static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
+            for (int i = cells[cell]; i < cells[cell+1]; i += 3)
+            {
+                V a = Corner(ground.Vertices[ground.Indices[i]]);
+                V ab = Corner(ground.Vertices[ground.Indices[i+1]])-a;
+                V ac = Corner(ground.Vertices[ground.Indices[i+2]])-a;
+                V face = V.Cross(ab,ac);
+                if (face.Y <= 0) continue;
+                float x = p.X-a.X, z = p.Z-a.Z;
+                float s = z*ac.X-x*ac.Z, t = x*ab.Z-z*ab.X;
+                if (s < 0 || t < 0 || s+t > face.Y) continue;
+                foot = At(p,a.Y+(s*ab.Y+t*ac.Y)/face.Y);
+                up = V.Normalize(face);
+                return true;
+            }
+            foot = up = default;
+            return false;
         }
 
         // At a steep rim a centred slope can point into one of the adjacent

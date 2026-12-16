@@ -66,7 +66,19 @@ namespace Labyrinth.Art
 
     public static partial class District
     {
-        // Build once when the crew mounts a chart.
+        // Fit a mounted chart on the loading thread. Resolve all district parts
+        // before handing the first batch to the renderer.
+        public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients)
+        {
+            if (island == null) throw new System.ArgumentNullException(nameof(island));
+            if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
+            var art = new Workshop(island, new DistrictParts(ingredients));
+            foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
+            foreach (var chunk in Shore(island, art)) yield return chunk;
+        }
+
+#if !UNITY_5_3_OR_NEWER
+        // Standalone geometry studies can compare the unfitted recipes.
         public static IEnumerable<Chunk> Build(IIsland island)
         {
             var art = new Workshop(island);
@@ -74,6 +86,12 @@ namespace Labyrinth.Art
             yield return art.Take();
             art.Launch();
             yield return art.Take(1);
+            foreach (var chunk in Shore(island, art)) yield return chunk;
+        }
+#endif
+
+        static IEnumerable<Chunk> Shore(IIsland island, Workshop art)
+        {
             art.Quay();
             yield return art.Take();
             foreach (var chunk in art.Landscape()) yield return chunk;
@@ -102,10 +120,13 @@ namespace Labyrinth.Art
         readonly IIsland island;
         readonly Harbor harbor;
 
-        internal Workshop(IIsland island)
+        readonly DistrictParts parts;
+
+        internal Workshop(IIsland island, DistrictParts parts = null)
         {
             this.island = island;
             harbor = new Harbor(island.Port.Landing);
+            this.parts = parts;
         }
 
         internal bool HasMesh => indices.Count != 0;

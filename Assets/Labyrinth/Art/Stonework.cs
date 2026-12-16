@@ -150,11 +150,25 @@ namespace Labyrinth.Art
         // Four worn arrises leave the mortar bed in shadow. A spalled corner
         // exposes a triangular patch of lighter stone with its own normal.
         void Ashlar(V a, V u, V n, float width, float rise, int face, ulong key,
-                    float water = float.NegativeInfinity)
+                    float water = float.NegativeInfinity, bool pier = false)
         {
             V b = a + u*width, c = b + Y*rise, d = a + Y*rise;
             float edge = Min(Min(width,rise)*.20f,.061f);
             float depth = Mortar*(.55f + .43f*Rules.Unit(key,10));
+            // Dress the piers and small courses with stock cut stone. Keep
+            // the large quarry lifts individually fitted to their waterline.
+            if (parts != null && width >= .36f && width <= 1.65f && rise >= .18f && rise <= .66f)
+            {
+                var block = parts.Blocks[Rules.Stream(key,15) % (ulong)parts.Blocks.Length];
+                V size = block.Max-block.Min;
+                // The pier already has a solid core. A curtain wall needs
+                // mortar behind the exposed seams between chamfered blocks.
+                if (!pier) Panel(a,b,c,d,n,Tint(face,.45f),Matte);
+                V pivot = a+u*(width*.5f)+Y*.005f+n*(depth-.12f);
+                Place(block,pivot,V.Cross(Y,n)*((width-.012f)/size.X),Y*((rise-.01f)/size.Y),
+                      n*(.12f/block.Max.Z),face,.55f);
+                return;
+            }
             V front = n*depth;
             V p = a + front + u*(edge*(.31f+Rules.Unit(key,11))) + Y*(edge*.59f);
             V q = b + front - u*(edge*(.48f+Rules.Unit(key,12))) + Y*(edge*.73f);
