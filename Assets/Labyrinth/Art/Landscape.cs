@@ -258,6 +258,7 @@ namespace Labyrinth.Art
             int count = reed ? 8 : fern ? 7 : 5;
             float reach = .014f*(count-1)+scale*1.14f*(reed ? .328f : fern ? 1.103f : .786f);
             if (OnTimber(new Point(p.X,p.Z),reach)) return;
+            int first = vertices.Count;
             for (int i = 0; i < count; i++)
             {
                 V ray = Rad(angle+i*2.39996f);
@@ -289,15 +290,18 @@ namespace Labyrinth.Art
                     Spar(head+stem*.139f,head+stem*.19f,.008f,.003f,0xa47c46,Leaf,4,false);
                 }
             }
-            if (reed || Rules.Unit(key,24) > .164f) return;
-            V flower = p+Y*(scale*1.16f);
-            Spar(p,flower,.012f,.007f,0x58764a,Leaf,4,false);
-            int blossom = Rules.Unit(key,25) < .48f ? 0xffcc58 : 0xffebcf;
-            for (int k = 0; k < 5; k++)
+            if (!reed && Rules.Unit(key,24) <= .164f)
             {
-                V r = Rad(k*Tau/5), t = V.Cross(r,Y);
-                Tri(flower+t*.024f,flower-t*.024f,flower+r*.093f+Y*.039f,Y,Gold,Leaf,blossom);
+                V flower = p+Y*(scale*1.16f);
+                Spar(p,flower,.012f,.007f,0x58764a,Leaf,4,false);
+                int blossom = Rules.Unit(key,25) < .48f ? 0xffcc58 : 0xffebcf;
+                for (int k = 0; k < 5; k++)
+                {
+                    V r = Rad(k*Tau/5), t = V.Cross(r,Y);
+                    Tri(flower+t*.024f,flower-t*.024f,flower+r*.093f+Y*.039f,Y,Gold,Leaf,blossom);
+                }
             }
+            Bend(first,p+Y*.014f,Y,scale*1.14f,Min(1,scale));
         }
 
         void Boulder(V p, ulong key, float size)

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
@@ -46,6 +48,7 @@ namespace Labyrinth.Art
     {
         readonly MeshPages<Vertex> vertices = new MeshPages<Vertex>();
         readonly MeshPages<int> indices = new MeshPages<int>();
+        readonly MeshPages<byte> flex = new MeshPages<byte>();
         const int BucketBits = 17;
         readonly int[] corners = new int[1 << BucketBits];
 
@@ -67,6 +70,21 @@ namespace Labyrinth.Art
             Bits(a.R) == Bits(b.R) && Bits(a.G) == Bits(b.G) && Bits(a.B) == Bits(b.B) &&
             Bits(a.Material) == Bits(b.Material);
 
+        // Only batches with growth need a wind channel. Project from the
+        // attachment along the stem, leaving the foot and its seam fixed.
+        void Bend(int first, V root, V direction, float length, float response)
+        {
+            if (first == vertices.Count) return;
+            while (flex.Count < first) flex.Add(0);
+            V axis = direction/length;
+            for (int i = first; i < vertices.Count; i++)
+            {
+                ref readonly var v = ref vertices[i];
+                float t = V.Dot(new V(v.X,v.Y,v.Z)-root,axis);
+                flex.Add((byte)Byte(255*response*Rules.Ease(t)));
+            }
+        }
+
         internal Chunk Take(byte group = 0)
         {
             // The water lattice shares all corners at construction.
@@ -74,6 +92,8 @@ namespace Labyrinth.Art
             int[] faces = indices.Take();
             Array.Clear(corners, 0, corners.Length);
             int used = 0;
+            bool weighted = flex.Count != 0;
+            if (weighted) while (flex.Count < vertices.Count) flex.Add(0);
             // Reuse the scratch index pages as collision chains. A negative
             // entry refers to the first identical corner. The complete key
             // preserves hard edges, colour boundaries and material changes.
@@ -82,7 +102,8 @@ namespace Labyrinth.Art
                 ref Vertex vertex = ref vertices[i];
                 int slot = Bucket(vertex);
                 int link = corners[slot];
-                while (link != 0 && !Same(vertices[link-1],vertex)) link = indices[link-1];
+                while (link != 0 && (!Same(vertices[link-1],vertex) ||
+                       weighted && flex[link-1] != flex[i])) link = indices[link-1];
                 if (link != 0) indices.Add(-link);
                 else
                 {
@@ -115,9 +136,10 @@ namespace Labyrinth.Art
             if (used == vertices.Count)
             {
                 indices.Clear();
-                return new Chunk(group, vertices.Take(), faces);
+                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take());
             }
             var packed = new Vertex[used];
+            var weights = flex.Count == 0 ? null : new byte[used];
             int next = 0;
             for (int i = 0; i < vertices.Count; i++)
             {
@@ -127,13 +149,15 @@ namespace Labyrinth.Art
                 else
                 {
                     packed[next] = vertices[i];
+                    if (weights != null) weights[next] = flex[i];
                     indices[i] = next++;
                 }
             }
             for (int i = 0; i < faces.Length; i++) faces[i] = indices[faces[i]];
             vertices.Clear();
             indices.Clear();
-            return new Chunk(group, packed, faces);
+            flex.Clear();
+            return new Chunk(group, packed, faces, weights);
         }
     }
 }

@@ -51,10 +51,16 @@ namespace Labyrinth.Art
         public readonly byte Group;
         public readonly Vertex[] Vertices;
         public readonly int[] Indices;
+        // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
+        // array means the entire mesh is stationary under wind.
+        public readonly byte[] LeafFlex;
 
-        internal Chunk(byte group, Vertex[] vertices, int[] indices)
+        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null)
         {
             Group = group; Vertices = vertices; Indices = indices;
+            LeafFlex = leafFlex ?? System.Array.Empty<byte>();
+            if (LeafFlex.Length != 0 && LeafFlex.Length != vertices.Length)
+                throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
         }
     }
 
