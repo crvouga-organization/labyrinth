@@ -90,6 +90,8 @@ namespace Labyrinth.Life
                 path.Reset();
                 return true;
             }
+            float burden = 1 / (1 + kg * 0.026f);
+            float levelPace = pace * burden * (1 - 0.12f * m.Wetness);
             var crowd = Nearby(source, id, m, radius);
             if (!goal.Equals(path.Goal)) { path.Reset(); path.Goal = goal; }
             if (path.Replan > 0) path.Replan--;
@@ -112,7 +114,7 @@ namespace Labyrinth.Life
                 }
                 if (obstructed && path.Retry == 0)
                 {
-                    if (!search.Plan(path, m.Position, goal, reach, radius, crowd))
+                    if (!search.Plan(path, m.Position, goal, reach, radius, crowd, levelPace))
                     {
                         path.Retry = 12 + id % 7;
                         m.Gaze = goal;
@@ -130,11 +132,10 @@ namespace Labyrinth.Life
             float distance = toward.Length;
             Point heading = toward.Unit;
             float turn = Face(ref m, path.Points[path.Index], urgent ? 6 : 4.35f);
-            float burden = 1 / (1 + kg * 0.026f);
             m.Slope = privateWay ? 0 : (ground.Height(m.Position + heading * 0.50f) - m.Y) * 2;
             float grade = MathF.Sqrt(1 + m.Slope * m.Slope) + 0.45f * MathF.Max(0, m.Slope)
                           + (1 - burden) * MathF.Max(0, -m.Slope);
-            float speed = pace * burden * (1 - 0.12f * m.Wetness) / grade;
+            float speed = levelPace / grade;
             foreach (var other in crowd)
             {
                 Point d = other.At - m.Position;

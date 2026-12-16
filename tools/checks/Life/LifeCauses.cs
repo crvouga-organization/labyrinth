@@ -11,6 +11,37 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CrossingQueue(FieldIsland site)
+        {
+            // The only dry shortcut across the stream is occupied.
+            var ground = new Ground(site, true);
+            var search = new PedestrianSearch(ground, site);
+            Point middle = site.Port.Bridge.Center, step = new Point(3.5f, 0);
+            Point from = middle - step, to = middle + step;
+            var queue = new Neighbour[4];
+            for (int i = 0; i < queue.Length; i++)
+                queue[i] = new Neighbour(middle + new Point(0, (i - 1.5f) * 1.1f), 0.64f, false);
+            var path = new Footpath { Stalled = 4 * Rules.Hz };
+            bool Plan(Neighbour[] people, float pace = 1.2f) =>
+                search.Plan(path, from, to, 0.10f, 0.315f, people, pace);
+            Require(!Plan(queue) && path.Waiting, "a short queue sent a porter around the stream");
+            Require(Plan(Array.Empty<Neighbour>()) && path.Count == 1, "the cleared crossing stayed blocked");
+
+            // After the same delay, the way around is worth taking only at the faster pace.
+            path.Stalled = 60 * Rules.Hz;
+            Require(!Plan(queue, 0.85f) && path.Waiting, "the diversion ignored walking pace");
+            Require(Plan(queue) && path.Count > 1, "a blocked crossing stranded a porter");
+            Point here = from;
+            for (int i = 0; i < path.Count; i++)
+            {
+                Point next = path.Points[i];
+                Require(ground.Clear(here, next, 0.315f) && Neighbour.Clear(queue, here, next, 0),
+                        "the longer walk crossed water or occupied space");
+                here = next;
+            }
+            Require(here.Distance(to) <= 0.10f, "the longer walk missed its destination");
+        }
+
         static void PierCrossing(FieldIsland site)
         {
             var ground = new Ground(site, true);
@@ -84,6 +115,7 @@ namespace Labyrinth.Checks
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
             PierCrossing(site);
+            CrossingQueue(site);
             GardenRipening(site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));

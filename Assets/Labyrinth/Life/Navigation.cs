@@ -187,7 +187,7 @@ namespace Labyrinth.Life
 
         public float Metres(Point from, Point goal, float reach, float radius)
         {
-            if (!Plan(forecast, from, goal, reach, radius, default)) return float.PositiveInfinity;
+            if (!Plan(forecast, from, goal, reach, radius, default, 0)) return float.PositiveInfinity;
             return Length(forecast, from);
         }
 
@@ -235,13 +235,14 @@ namespace Labyrinth.Life
             return true;
         }
 
-        public bool Plan(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd)
+        public bool Plan(Footpath path, Point from, Point goal, float reach, float radius,
+                         ReadOnlySpan<Neighbour> crowd, float pace)
         {
             float distance = from.Distance(goal);
             if (crowd.Length > 0 && distance > 6 && path.Stalled < 3 * Rules.Hz)
             {
                 if ((path.Waiting || !path.Goal.Equals(goal) || !ground.Clear(from, path.Points[path.Index], radius)) &&
-                    !Plan(path, from, goal, reach, radius, default)) return false;
+                    !Plan(path, from, goal, reach, radius, default, 0)) return false;
                 return Pass(path, from, radius, crowd);
             }
             path.Index = path.Count = 0;
@@ -262,6 +263,15 @@ namespace Labyrinth.Life
             if (queue && reach > 0.5f && SideStep(path, from, goal, reach, radius, crowd)) return true;
             if (!ground.Clear(goal, goal, radius) && reach < 0.15f) return false;
 
+            // Allow a short bypass immediately. For a longer diversion, compare
+            // the extra walk with the distance lost waiting at this pace.
+            float maxWalk = float.PositiveInfinity;
+            if (crowd.Length > 0)
+            {
+                float clear = Metres(from, goal, reach, radius);
+                maxWalk = MathF.Max(clear, distance) + MathF.Max(7, path.Stalled * Rules.Seconds * pace);
+            }
+
             // A near neighbour can occupy the only opening for a few steps.
             // Exhaust the immediate approaches first and give traffic a
             // chance to clear before considering a much longer street detour.
@@ -271,20 +281,16 @@ namespace Labyrinth.Life
             // quarter-metre resolution, then retry narrow lanes at 50 cm.
             int coarse = distance > 48 ? budget : Math.Min(budget, 720 + (int)(36 * distance));
             float spacing = distance > 60 ? 1.5f : 1;
-            bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse)
-                          || Search(path, from, goal, reach, radius, crowd, 0.5f, budget)
-                          || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget);
-            if (!routed || crowd.Length == 0 || path.Stalled >= Rules.Hz * 3) return routed;
-            // Give passing traffic a chance to clear a bottleneck. A queue
-            // on the span should not send a porter all the way upriver.
-            float walk = Length(path, from);
-            if (walk <= distance + 7 || walk <= Metres(from, goal, reach, radius) + 7) return true;
+            bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse, maxWalk)
+                          || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
+                          || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
+            if (!routed || crowd.Length == 0 || Length(path, from) <= maxWalk) return routed;
             path.Index = path.Count = 0;
             return false;
         }
 
         bool Search(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd,
-                    float spacing, int budget)
+                    float spacing, int budget, float maxWalk = float.PositiveInfinity)
         {
             byCell.Clear();
             size = count = 0;
@@ -296,6 +302,9 @@ namespace Labyrinth.Life
                 int here = Pop();
                 ref Node at = ref nodes[here];
                 float remaining = at.At.Distance(goal);
+                // Even a straight walk via this point would exceed the detour budget.
+                if (maxWalk < float.PositiveInfinity && from.Distance(at.At) + remaining > maxWalk + reach)
+                    continue;
                 if (remaining < 1.3f + reach)
                 {
                     Point end = Approach(at.At, goal, reach);
