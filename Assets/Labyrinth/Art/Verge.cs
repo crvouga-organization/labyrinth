@@ -51,9 +51,10 @@ namespace Labyrinth.Art
 
         bool AtDoor(Point at, float reach)
         {
-            for (int i = 0; i < island.Plots.Count; i++)
+            var plots = island.Plots;
+            for (int i = 0; i < plots.Count; i++)
             {
-                var plot = island.Plots[i];
+                var plot = plots[i];
                 if (plot.Walls.Contains(at,reach) || plot.Door.Distance(at) < .92f+reach) return true;
             }
             return false;
