@@ -1,0 +1,302 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    public sealed partial class Village
+    {
+        // The survey owns trade and the farm assignment. Physical carrying
+        // abilities and temperament stay with the person when work changes.
+        static readonly (float pace, float stride, int kg, int interest, int appetite)[] Skills =
+        {
+            (0.96f,1.10f,6,3,0), (1.39f,1.30f,4,6,1), (0.78f,0.96f,4,4,0),
+            (1.08f,1.15f,10,3,0), (1.19f,1.23f,7,4,0), (1.42f,1.31f,0,12,10),
+            (0.86f,1.05f,0,8,2), (1.04f,1.16f,0,4,0), (1.11f,1.19f,6,8,5),
+            (1.19f,1.23f,7,4,0), (1.16f,1.21f,12,4,1), (1.07f,1.14f,5,5,0)
+        };
+
+        static readonly Errand[][] Trades =
+        {
+            new[] { Errand.Mill, Errand.Garden, Errand.Market },
+            new[] { Errand.Inn, Errand.Market, Errand.Well },
+            new[] { Errand.Quay, Errand.Market },
+            new[] { Errand.Market, Errand.Inn, Errand.Mill, Errand.Quay, Errand.Well },
+            new[] { Errand.Garden, Errand.Well, Errand.Mill, Errand.Market },
+            new[] { Errand.Mill, Errand.Garden, Errand.Market }
+        };
+
+        const int Places = (int)Errand.Serve + 1;
+        readonly Point[] sites = new Point[Places];
+
+        sealed class Mind
+        {
+            public readonly Path Path = new Path();
+            public readonly int[] Since = new int[Places], Seen = new int[Places];
+            public readonly float[] Interest = new float[Places];
+            public ulong Random, Cooldown, LastAlarm, LastSeen, Caution;
+            public float Pace, Stride, Tempo;
+            public int Hunger, Fatigue, Wake, Work, Trips, Glance, FieldDone, Unload, Familiar = -1;
+            public int Partner = -1;
+            public bool Up, Visit, Cut, Alarm, Interrupted, Pursuing, Missed;
+            public Point Attention, Spot, Treasure;
+        }
+
+        int Settle()
+        {
+            Port p = island.Port;
+            int seller = -1;
+            float nearest = float.PositiveInfinity;
+            for (int i = 0; i < people.Length; i++)
+            {
+                Plot plot = island.Plots[i];
+                Home home = new Home(plot, island);
+                var ability = Skills[i % Skills.Length];
+                ulong random = Rules.Stream(island.Seed, 117 + (ulong)i);
+                Trade trade = i == Farmer ? Trade.Grain : plot.Use;
+                float pace = trade == Trade.Grain ? MathF.Max(ability.pace, ability.stride * 70 / 60) : ability.pace;
+                ref Resident r = ref people[i];
+                r = new Resident
+                {
+                    Id = i, Identity = new Identity(island.Seed, i), Home = home, Occupation = trade,
+                    CapacityKg = i == Farmer ? Math.Max(ability.kg, 5) : ability.kg, Job = Job.Sleep,
+                    Destination = home.Bed, Curiosity = ability.interest,
+                    Patience = 0.65f + 0.7f * Rules.Unit(random, 79),
+                    Motion = new Motion
+                    {
+                        Position = home.Bed, Y = home.Floor, Yaw = home.Outward.Right.Yaw,
+                        Phase = (Rules.Stream(island.Seed, 72 + (ulong)i) % 500) / 500f,
+                        Gaze = home.Door, Surface = Footing.Indoors, Pressure = 1
+                    }
+                };
+                var m = minds[i] = new Mind
+                {
+                    Random = random, Pace = pace, Stride = ability.stride,
+                    Hunger = (int)(Rules.Stream(random, 41) % (64 * Hz)),
+                    Tempo = 0.9f + (Rules.Stream(random, 39) % 200) * 0.001f
+                };
+                r.Hunger = m.Hunger / (85f * Hz);
+                for (int j = 0; j < Places; j++)
+                {
+                    m.Interest[j] = 0.7f + (Rules.Stream(random, 90 + (ulong)j) % 660) * 0.001f;
+                    m.Since[j] = (int)(Rules.Stream(random, 150 + (ulong)j) % (42 * Hz));
+                    m.Seen[j] = -1;
+                }
+                // A trading boat brings its own crew. Prefer an occupied market
+                // address, then the shortest walk from the other households.
+                float walk = home.Approach.Distance(p.Seller) + (trade == Trade.Market ? 0 : 1000);
+                if (i != Farmer && p.Supplier != Supplier.TradingBoat && walk < nearest)
+                {
+                    nearest = walk;
+                    seller = i;
+                }
+                OpenStore(trade);
+            }
+            sites[(int)Errand.Mill] = Workplace(Trade.Mill, p.Wheel, p.Center);
+            sites[(int)Errand.Garden] = Workplace(Trade.Garden, p.Well, p.Center);
+            sites[(int)Errand.Inn] = Workplace(Trade.Inn, p.Market, p.Center);
+            sites[(int)Errand.Market] = Stance(p.Market, p.Center);
+            sites[(int)Errand.Well] = Stance(p.Well, p.Center);
+            sites[(int)Errand.Quay] = Stance(p.Landing, p.Center);
+            sites[(int)Errand.Serve] = p.Seller;
+            for (int i = 0; i < people.Length; i++)
+            {
+                ref Resident r = ref people[i];
+                var m = minds[i];
+                Point work = i == Farmer ? island.Farm.Crop : i == seller ? p.Seller :
+                             sites[(int)Trades[(int)r.Occupation][0]];
+                m.Wake = (int)(Hz * MathF.Max(0.5f, 10 - r.Position.Distance(work) / (8 * m.Pace)
+                                              - m.Hunger / (15f * Hz)));
+            }
+            return seller;
+        }
+
+        Point Stance(Point site, Point facing) => ground.Stand(site, facing - site, Shoulder + Basket, 2.6f);
+
+        Point Workplace(Trade trade, Point near, Point fallback)
+        {
+            Point best = fallback;
+            float distance = float.PositiveInfinity;
+            foreach (var r in people)
+            {
+                if (r.Occupation != trade || r.Home.Approach.Distance(near) >= distance) continue;
+                best = r.Home.Approach + r.Home.Outward * 0.64f;
+                distance = r.Home.Approach.Distance(near);
+            }
+            return Stance(best, fallback);
+        }
+
+        void Assign(ref Resident r, Mind m, Errand job, Point target)
+        {
+            r.Errand = job;
+            r.Destination = target;
+            m.Work = m.Unload = 0;
+            m.Path.Reset();
+            m.Missed = false;
+        }
+
+        void Assign(ref Resident r, Mind m, Errand job) => Assign(ref r, m, job,
+            job == Errand.Return ? r.Home.Approach : sites[(int)job]);
+
+        bool Fits(Resident r, Mind m, Errand next, int kilograms)
+        {
+            float time = (Rules.Dusk - Clock) * Dt;
+            Point site = sites[(int)next];
+            float metres = r.Position.Distance(site) * (1 + 0.026f * kilograms) +
+                           site.Distance(r.Home.Approach);
+            return metres * 1.28f / (m.Pace * m.Tempo) + 19 < time;
+        }
+
+        void Next(ref Resident r, Mind m)
+        {
+            if (r.Id == Farmer && !m.Visit && CanFarm(r, m))
+            {
+                m.Visit = true;
+                m.FieldDone = 0;
+                Assign(ref r, m, Errand.ToFarm, island.Port.Exit);
+                return;
+            }
+            if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && m.Hunger < 85 * Hz
+                && m.Since[(int)Errand.Serve] > (m.Trips == 0 ? -1 : 25 * Hz) && Fits(r, m, Errand.Serve, 0))
+            {
+                Assign(ref r, m, Errand.Serve);
+                return;
+            }
+            Errand choice = Errand.Return;
+            float best = float.NegativeInfinity;
+            if (m.Hunger > 85 * Hz && r.Errand != Errand.Inn && m.Since[(int)Errand.Inn] > 23 * Hz)
+                choice = Errand.Inn;
+            else
+            {
+                foreach (Errand candidate in Trades[(int)r.Occupation])
+                {
+                    if (candidate == r.Errand) continue;
+                    int k = (int)candidate;
+                    float score = m.Since[k] * Dt * m.Interest[k];
+                    if (candidate == Errand.Market || candidate == Errand.Garden || candidate == Errand.Mill)
+                        score += m.Seen[k] > 0 ? 8 : m.Seen[k] == 0 ? -12 : 0;
+                    if (candidate == Errand.Inn) score += m.Hunger * Dt / 5;
+                    if (candidate == Errand.Well && m.Seen[(int)Errand.Inn] == 0) score += 18;
+                    score -= r.Position.Distance(sites[k]) / m.Pace * (0.5f + m.Fatigue / 32000f);
+                    if (score > best) { best = score; choice = candidate; }
+                }
+            }
+            if (choice != Errand.Return && !Fits(r, m, choice, 0)) choice = Errand.Return;
+            Assign(ref r, m, choice);
+        }
+
+        void Pause(ref Resident r, Mind m, Job job, Point target)
+        {
+            if (r.Job != job) r.Motion.Phase = 0;
+            Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
+            Face(ref r.Motion, target, 3.6f);
+            r.Job = job;
+            float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f : 0.58f;
+            r.Motion.Phase = Wrap(r.Motion.Phase + cadence * m.Tempo * Dt);
+        }
+
+        bool Walk(ref Resident r, Mind m, Point target, float reach, bool threshold = false)
+        {
+            float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            if (Travel(Source.Resident, r.Id, ref r.Motion, m.Path, target, reach,
+                       threshold ? MathF.Min(pace, 1.02f) : MathF.Min(pace, 1.72f), m.Stride,
+                       r.LoadKg, threshold ? r.Home : default)) return true;
+            r.Job = m.Path.Stalled == 0 ? Job.Walk : Job.Rest;
+            if (m.Path.Stalled > 0)
+            {
+                r.DelayedTicks++;
+                if (m.Path.Stalled >= 5 * Hz && r.LoadKg == 0 && r.Errand >= Errand.Well && r.Errand <= Errand.Serve)
+                {
+                    Miss(ref r, m);
+                    Next(ref r, m);
+                }
+            }
+            return false;
+        }
+
+        void Miss(ref Resident r, Mind m)
+        {
+            if (m.Missed) return;
+            m.Missed = true;
+            r.Misses++;
+            Cue(Source.Resident, r.Id, LifeCue.Miss, r.Motion, 0, r.LoadKg, r.Load);
+        }
+
+        void Advance(ref Resident r, Mind m, CargoObservation cargo, bool dawn, ref bool cutting)
+        {
+            if (dawn)
+            {
+                m.Up = m.Visit = false;
+                m.Wake = Math.Max(Hz / 2, m.Wake - Math.Min(2 * Hz, m.Hunger / 30));
+            }
+            m.Hunger = Math.Min(65535, m.Hunger + 1);
+            m.Fatigue = r.Moving ? Math.Min(65535, m.Fatigue + 1 + r.LoadKg / 5) : Math.Max(0, m.Fatigue - 3);
+            r.Fatigue = Rules.Clamp(m.Fatigue / 18000f, 0, 1);
+            r.Hunger = Rules.Clamp(m.Hunger / (85f * Hz), 0, 1);
+            for (int i = 0; i < Places; i++) m.Since[i] = Math.Min(65535, m.Since[i] + 1);
+            AdvanceWork(ref r, m, cargo, ref cutting);
+            r.Metres += r.Position.Distance(before[r.Id].Position);
+        }
+
+        void AdvanceWork(ref Resident r, Mind m, CargoObservation cargo, ref bool cutting)
+        {
+            if (r.Errand == Errand.Bed)
+            {
+                if (!Walk(ref r, m, r.Home.Bed, 0.05f, true)) return;
+                if (!m.Up && Clock >= m.Wake && Clock < Rules.Dusk / 2)
+                {
+                    m.Up = true;
+                    Assign(ref r, m, Errand.Leave, r.Home.Approach);
+                    Cue(Source.Resident, r.Id, LifeCue.Wake, r.Motion);
+                }
+                else
+                {
+                    bool sleeping = Clock >= Rules.Dusk || !m.Up;
+                    if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
+                    Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + r.Home.Outward.Right);
+                    return;
+                }
+            }
+            if (r.Errand == Errand.Leave)
+            {
+                if (Walk(ref r, m, r.Home.Approach, 0.046f, true)) Next(ref r, m);
+                return;
+            }
+            if (React(ref r, m) || Pursue(ref r, m, cargo)) return;
+            if (r.Errand == Errand.Return)
+            {
+                if (Walk(ref r, m, r.Home.Approach, 0.045f)) Assign(ref r, m, Errand.Bed, r.Home.Bed);
+                return;
+            }
+            if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);
+            if (r.Errand >= Errand.ToFarm)
+            {
+                Field(ref r, m, ref cutting);
+                return;
+            }
+            // Preserve a committed parcel through a queue or late arrival.
+            if (r.LoadKg == 0 && (Clock >= Rules.Dusk ||
+                (Clock > Rules.Dusk - 270 * Hz && (Tick + (ulong)r.Id) % Hz == 0 && !Fits(r, m, r.Errand, 0))))
+            {
+                Assign(ref r, m, Errand.Return);
+                Walk(ref r, m, r.Home.Approach, 0.045f);
+                return;
+            }
+            float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;
+            if (!Walk(ref r, m, r.Destination, reach)) return;
+            if (!Contact(r, r.Destination, reach))
+            {
+                Pause(ref r, m, Job.Rest, r.Destination);
+                r.DelayedTicks++;
+                return;
+            }
+            Service(ref r, m);
+        }
+
+        bool Contact(Resident r, Point target, float reach)
+        {
+            float y = ground.Height(target);
+            return r.Position.Distance(target) <= reach && MathF.Abs(y - r.Y) < 0.80f &&
+                   ground.Visible(r.Position, r.Y + 0.70f, target, y + 0.70f);
+        }
+    }
+}

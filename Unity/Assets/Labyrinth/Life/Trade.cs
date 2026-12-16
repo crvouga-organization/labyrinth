@@ -1,0 +1,200 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    public sealed partial class Village
+    {
+        public const byte ProvisionSeconds = 120;
+        public byte Stock { get; private set; }
+        public byte Price => island.Port.Price;
+        public Supplier Supplier => island.Port.Supplier;
+        public int Meals { get; private set; }
+        public int GroundKg { get; private set; }
+        public int GardenHarvests { get; private set; }
+        public float WheelPhase { get; private set; }
+        public float WheelRadiansPerSecond { get; private set; }
+        readonly int[,] stores = new int[Places, (int)Goods.Fish + 1];
+        int ripening;
+        public int Inventory(Errand site, Goods goods) => stores[(int)site, (int)goods];
+
+        // Caller already owns action admission and exclusions (occupied hands,
+        // victory, wipe). The seller's stall has a box for unattended trade.
+        public bool CanBuy(Sailor buyer)
+        {
+            if (!buyer.Active || Stock == 0 || buyer.Provisions != 0 || buyer.Purse < Price) return false;
+            Port port = island.Port;
+            Point d = port.Seller - buyer.Position;
+            float y = ground.Height(port.Counter);
+            return buyer.Position.Distance(port.Counter) <= 1.12f && d.Length <= 2.25f &&
+                   d.Unit.Dot(Point.Forward(buyer.Yaw)) >= 0.22f && MathF.Abs(buyer.Y - y) <= 1 &&
+                   ground.Visible(buyer.Position, buyer.Y + 1.50f, port.Counter, y + 1.50f);
+        }
+
+        public bool TryBuy(int seat, ref Sailor buyer)
+        {
+            if ((uint)seat >= Rules.Crew || !CanBuy(buyer)) return false;
+            Stock--;
+            buyer.Purse -= Price;
+            buyer.Provisions = ProvisionSeconds;
+            buyer.WorkTicks = 0;
+            Sound(Source.Crew, seat, LifeCue.Sale, island.Port.Seller, ground.Height(island.Port.Seller),
+                  0.70f, Price);
+            return true;
+        }
+
+        // Release a kilogram of local surplus per occupied address. Fresh water
+        // still has to be brought to the kitchen or garden through the streets.
+        void OpenStore(Trade trade)
+        {
+            switch (trade)
+            {
+                case Trade.Mill: stores[(int)Errand.Mill, (int)Goods.Meal]++; break;
+                case Trade.Grain: stores[(int)Errand.Mill, (int)Goods.Grain]++; break;
+                case Trade.Garden: stores[(int)Errand.Garden, (int)Goods.Grain]++; break;
+                case Trade.Inn: stores[(int)Errand.Inn, (int)Goods.Meal]++; break;
+                case Trade.Market: stores[(int)Errand.Market, (int)Goods.Meal]++; break;
+                case Trade.Fish: stores[(int)Errand.Market, (int)Goods.Fish]++; break;
+            }
+        }
+
+        void TurnWheel()
+        {
+            if (people.Length == 0) return;
+            if (Clock < Rules.Dusk && Inventory(Errand.Garden, Goods.Water) >= 2)
+                ripening = Math.Min(190 * Hz, ripening + 1);
+            Point wheel = island.Port.Wheel;
+            Surface current = island.Sample(wheel);
+            // A 1.6 m, twelve-paddle wheel
+            // follows the surveyed flow. A stopped or dry race grinds nothing.
+            float drive = current.Flow.Length * Rules.Clamp(current.Depth / 0.22f, 0, 1);
+            WheelRadiansPerSecond = MathF.Min(drive / 1.6f, 2.4f) * (current.Flow.Z < 0 ? -1 : 1);
+            WheelPhase += MathF.Abs(WheelRadiansPerSecond) * (12 / (2 * MathF.PI)) * Dt;
+            if (WheelPhase < 1) return;
+            WheelPhase -= 1;
+            ref int grain = ref stores[(int)Errand.Mill, (int)Goods.Grain];
+            int kg = grain > 0 ? 1 : 0;
+            if (kg != 0)
+            {
+                grain--;
+                stores[(int)Errand.Mill, (int)Goods.Meal]++;
+                GroundKg++;
+            }
+            Sound(Source.Wheel, 0, LifeCue.Grind, wheel, current.Water, MathF.Min(1, drive), kg);
+        }
+
+        void Service(ref Resident r, Mind m)
+        {
+            Errand here = r.Errand;
+            int site = (int)here;
+            if (m.Work == 0)
+            {
+                int seconds = here == Errand.Quay ? 6 : 2;
+                m.Random = Rules.Stream(m.Random, 392);
+                m.Work = seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                if (here == Errand.Serve) m.Work = Math.Max(1, (int)Stock * 2 * Hz);
+                Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
+            }
+            Point face = here == Errand.Serve ? island.Port.Counter :
+                         here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
+            Pause(ref r, m, Job.Tend, face);
+            if (here == Errand.Serve)
+            {
+                if (m.Work > 1) m.Work--;
+                bool waiting = false;
+                foreach (Sailor s in visitors)
+                    if (s.Active && s.Position.Distance(island.Port.Counter) < 0.82f &&
+                        MathF.Abs(s.Y - r.Y) < 1 && ground.Visible(r.Position, r.Y + 1.4f, s.Position, s.Y + 1.4f))
+                        waiting = true;
+                if (Stock > 0 && (waiting || m.Work > 1 || m.Hunger < 85 * Hz)) return;
+            }
+            else if (--m.Work > 0) return;
+
+            m.Trips++;
+            m.Since[site] = 0;
+            if (r.LoadKg > 0)
+            {
+                stores[site, (int)r.Load] += r.LoadKg;
+                r.Deliveries++;
+                Cue(Source.Resident, r.Id, LifeCue.Deliver, r.Motion, 0.7f, r.LoadKg, r.Load);
+                if (r.Load == Goods.Meal || r.Load == Goods.Grain)
+                {
+                    Spill(r.Position, r.LoadKg * 3);
+                    Cue(Source.Resident, r.Id, LifeCue.Spill, r.Motion, 0.25f, r.LoadKg * 3, r.Load);
+                }
+                r.Load = Goods.None;
+                r.LoadKg = 0;
+            }
+            else if (r.CapacityKg > 0 && Clock < Rules.Dusk)
+                Collect(ref r, m);
+
+            if (here == Errand.Inn && m.Hunger > 20 * Hz)
+            {
+                Goods food = Inventory(here, Goods.Fish) > 0 ? Goods.Fish : Goods.Meal;
+                if (Inventory(here, food) > 0 && Inventory(here, Goods.Water) > 0)
+                {
+                    stores[site, (int)food]--;
+                    stores[site, (int)Goods.Water]--;
+                    Meals++;
+                    r.Meals++;
+                    r.Hunger = m.Hunger = 0;
+                    Cue(Source.Resident, r.Id, LifeCue.Eat, r.Motion, 0.28f, 1, food);
+                }
+            }
+            m.Seen[site] = here switch
+            {
+                Errand.Garden => Inventory(here, Goods.Grain),
+                Errand.Mill => Inventory(here, Goods.Grain) + Inventory(here, Goods.Meal),
+                Errand.Market => Inventory(here, Goods.Fish) + Inventory(here, Goods.Meal),
+                Errand.Inn => Inventory(here, Goods.Water),
+                _ => 0
+            };
+            if (r.LoadKg == 0) Next(ref r, m);
+        }
+
+        void Collect(ref Resident r, Mind m)
+        {
+            Errand here = r.Errand;
+            Goods goods;
+            Errand destination;
+            int count = r.CapacityKg;
+            bool shelf = true;
+            switch (here)
+            {
+                case Errand.Well:
+                    goods = Goods.Water; shelf = false;
+                    destination = r.Occupation == Trade.Garden ? Errand.Garden : Errand.Inn;
+                    break;
+                case Errand.Quay when r.Occupation == Trade.Fish:
+                    goods = Goods.Fish; shelf = false;
+                    destination = Errand.Market;
+                    count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
+                    break;
+                case Errand.Garden:
+                    goods = Goods.Grain;
+                    destination = Errand.Mill;
+                    if (ripening >= 190 * Hz && Inventory(here, Goods.Water) >= 2 && Inventory(here, goods) < 10)
+                    {
+                        ripening = 0;
+                        stores[(int)here, (int)Goods.Water] -= 2;
+                        stores[(int)here, (int)goods] += 15;
+                        GardenHarvests++;
+                    }
+                    break;
+                case Errand.Mill: goods = Goods.Meal; destination = Errand.Market; break;
+                case Errand.Market when r.Occupation == Trade.Inn || r.Occupation == Trade.Market:
+                    goods = Inventory(here, Goods.Fish) > Inventory(here, Goods.Meal) ? Goods.Fish : Goods.Meal;
+                    destination = Errand.Inn;
+                    break;
+                default: return;
+            }
+            if (shelf) count = Math.Min(count, Inventory(here, goods));
+            if (count == 0 || !Fits(r, m, destination, count)) return;
+            if (shelf) stores[(int)here, (int)goods] -= count;
+            r.Load = goods;
+            r.LoadKg = count;
+            Assign(ref r, m, destination);
+            Cue(Source.Resident, r.Id, LifeCue.Collect, r.Motion, 0.55f, count, goods);
+        }
+    }
+}

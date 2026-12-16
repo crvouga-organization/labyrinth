@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Life
+{
+    // A single set of survey queries for path edges, final swept steps, sight,
+    // reach, spill support and bird landings. Solids are indexed at mount time.
+    internal sealed class Ground
+    {
+        readonly IIsland map;
+        readonly Harbor harbor;
+        readonly Block bridge;
+        readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
+        const int Cell = 8;
+
+        readonly struct Solid
+        {
+            readonly Point centre, forward, half;
+            readonly float top;
+            readonly int house;
+
+            public Solid(Point at, Point size, float y, Point axis = default, int plot = -1)
+            {
+                centre = at; half = size; top = y; forward = axis; house = plot;
+            }
+
+            public bool Hit(Point a, Point b, float pad, float level, int owner)
+            {
+                if (top < level || (owner >= 0 && house == owner)) return false;
+                Point d = b - a;
+                if (forward.Squared == 0)
+                {
+                    float t = Rules.Clamp((centre - a).Dot(d) / MathF.Max(0.000001f, d.Squared), 0, 1);
+                    float r = half.X + pad;
+                    return (a + d * t - centre).Squared < r * r;
+                }
+                // Rectangle and swept segment separate on a table axis or on
+                // the segment normal. This catches narrow corners between steps.
+                Point mid = (a + b) * 0.5f - centre;
+                float x = mid.Dot(forward.Right), z = mid.Dot(forward);
+                float dx = d.Dot(forward.Right) * 0.5f, dz = d.Dot(forward) * 0.5f;
+                float w = half.X + pad, h = half.Z + pad;
+                return MathF.Abs(x) < w + MathF.Abs(dx) && MathF.Abs(z) < h + MathF.Abs(dz)
+                       && MathF.Abs(x * dz - z * dx) <= w * MathF.Abs(dz) + h * MathF.Abs(dx);
+            }
+        }
+
+        static int Index(float n) => (int)MathF.Floor(n / Cell);
+        static long Key(int x, int z) => ((long)x << 32) | (uint)z;
+
+        void Add(Solid item, Point p, Point radius)
+        {
+            for (int z = Index(p.Z - radius.Z); z <= Index(p.Z + radius.Z); z++)
+            for (int x = Index(p.X - radius.X); x <= Index(p.X + radius.X); x++)
+            {
+                long key = Key(x, z);
+                if (!cells.TryGetValue(key, out var list)) cells.Add(key, list = new List<Solid>());
+                list.Add(item);
+            }
+        }
+
+        void Post(Point p, float radius, float height)
+        {
+            var half = new Point(radius, radius);
+            Add(new Solid(p, half, map.Sample(p).Y + height), p, half);
+        }
+
+        public Ground(IIsland island, bool workingFarm)
+        {
+            map = island;
+            Port port = island.Port;
+            harbor = new Harbor(port.Landing);
+            bridge = port.Bridge;
+            var north = new Point(0, 1);
+            for (int i = 0; i < map.Plots.Count; i++)
+            {
+                Block plot = map.Plots[i].Walls;
+                Add(new Solid(plot.Center, plot.Half, plot.Top, north, i), plot.Center, plot.Half);
+            }
+            foreach (Block wall in map.Walls)
+            {
+                bool plot = false;
+                for (int i = 0; i < map.Plots.Count; i++)
+                {
+                    Block shell = map.Plots[i].Walls;
+                    if (wall.Center.Equals(shell.Center) && wall.Half.Equals(shell.Half)) { plot = true; break; }
+                }
+                if (!plot && !(wall.Center.Equals(bridge.Center) && wall.Half.Equals(bridge.Half)))
+                    Add(new Solid(wall.Center, wall.Half, wall.Top, north), wall.Center, wall.Half);
+            }
+            foreach (Stem tree in map.Trees)
+                Post(tree.At, Rules.Clamp(tree.Height * 0.024f, 0.085f, 0.46f), tree.Height);
+            if (workingFarm)
+            {
+                Farm f = map.Farm;
+                for (int i = 0; i < 4; i++)
+                    Post(f.Shelter + f.Outward.Right * ((i & 1) == 0 ? -1.4f : 1.4f)
+                         + f.Outward * (i < 2 ? -2 : 2), 0.11f, 2.32f);
+                Post(Manger(f), 0.38f, 0.43f);
+            }
+            if (port.Supplier != Supplier.TradingBoat && port.Seller.Distance(port.Counter) > 0.9f)
+            {
+                bool shop = port.Supplier == Supplier.Shop;
+                Point axis = (port.Counter - port.Seller).Unit;
+                Point p = port.Seller + axis * (shop ? 0.74f : 0.65f);
+                var half = new Point(0.487f, shop ? 0.228f : 0.332f);
+                Add(new Solid(p, half, Height(p) + (shop ? 0.84f : 0.70f), axis), p, new Point(0.6f, 0.6f));
+            }
+        }
+
+        public static Point Manger(Farm f) => f.Shelter + f.Outward.Right * 1.24f;
+        public static Point Bedding(Farm f, int id) =>
+            f.Shelter + f.Outward * ((id - 1) * 1.05f) - f.Outward.Right * 0.86f;
+
+        public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1)
+        {
+            int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
+            int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
+            for (int z = minZ; z <= maxZ; z++)
+            for (int x = minX; x <= maxX; x++)
+            {
+                if (!cells.TryGetValue(Key(x, z), out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i].Hit(a, b, pad, level, owner)) return true;
+            }
+            return false;
+        }
+
+        public float Height(Point p) => Support(p, map.Sample(p), out _);
+
+        public float Support(Point p, Surface s, out Footing footing)
+        {
+            if (bridge.Contains(p)) { footing = Footing.Planks; return bridge.Top; }
+            if (harbor.OnPier(p)) { footing = Footing.Planks; return Harbor.Deck; }
+            footing = s.Depth > 0.02f ? Footing.Mud : s.Wear > 0.4f ? Footing.Lane :
+                      s.Cover > 0.20f ? Footing.Grass : Footing.Soil;
+            return s.Y;
+        }
+
+        public float Floor(Point p, Surface s, Home home, out Footing footing)
+        {
+            if (home.Outward.Squared > 0 && home.Passage(p, 0))
+            {
+                float d = home.Depth(p);
+                if (d >= 0.20f) { footing = Footing.Indoors; return home.Floor; }
+                if (d >= -0.234f) { footing = Footing.Threshold; return home.Sill; }
+            }
+            return Support(p, s, out footing);
+        }
+
+        public float AirFloor(Point p)
+        {
+            Surface s = map.Sample(p);
+            return MathF.Max(Support(p, s, out _), s.Water);
+        }
+
+        public bool Dry(Point p, float pad)
+        {
+            Surface s = map.Sample(p);
+            return Support(p, s, out _) >= s.Water && !Blocked(p, p, pad);
+        }
+
+        bool Supported(Point p)
+        {
+            Surface s = map.Sample(p);
+            return Support(p, s, out _) >= s.Water - 0.055f;
+        }
+
+        public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
+        {
+            if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
+            if (Blocked(a, b, radius, owner: owner)) return false;
+            int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
+            float step = a.Distance(b) / count;
+            float prior = Floor(a, map.Sample(a), home, out _);
+            Point previous = a;
+            for (int i = 1; i <= count; i++)
+            {
+                Point p = i == count ? b : a + (b - a) * ((float)i / count);
+                Surface s = map.Sample(p);
+                float y = Floor(p, s, home, out _);
+                if (!Rules.Finite(y) || s.Water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
+                    return false;
+                // Require both cardinal connections at a diagonal. Without
+                // these a long chord past a river corner can look clear while
+                // the first short step along it would land in the water.
+                if (previous.X != p.X && previous.Z != p.Z &&
+                    (!Supported(new Point(previous.X, p.Z)) || !Supported(new Point(p.X, previous.Z))))
+                    return false;
+                previous = p;
+                prior = y;
+            }
+            return true;
+        }
+
+        public bool Visible(Point a, float eye, Point b, float target)
+        {
+            if (Blocked(a, b, 0, MathF.Min(eye, target))) return false;
+            int samples = (int)MathF.Ceiling(a.Distance(b) * 4);
+            for (int i = 1; i < samples; i++)
+            {
+                float t = (float)i / samples;
+                if (AirFloor(a + (b - a) * t) > eye + (target - eye) * t) return false;
+            }
+            return true;
+        }
+
+        // Work frontages may be solid. Find a dry stance on the same side of
+        // the measured site, without ever moving a carrier to the stance.
+        public Point Stand(Point goal, Point facing, float radius, float reach)
+        {
+            if (Dry(goal, radius)) return goal;
+            float yaw = facing.Yaw;
+            for (float d = 0.2f; d <= reach + 0.001f; d += 0.2f)
+            for (int i = 0; i < 16; i++)
+            {
+                float offset = (i % 2 == 0 ? -i : i + 1) * MathF.PI / 16;
+                Point p = goal + Point.Forward(yaw + offset) * d;
+                if (Dry(p, radius)) return p;
+            }
+            return goal;
+        }
+    }
+}
