@@ -79,7 +79,7 @@ namespace Labyrinth.Persistence
             }
         }
 
-        internal IArchivedSurvey Bind(IArchivedSurvey page)
+        internal IArchivedSurvey Bind(IArchivedSurvey page, IslandIndex catalogue = null)
         {
             if (!drive.Center.Equals(page.Port.Wheel) || page.Farm.Farmer >= homes.Length ||
                 (page.Port.Abandoned || page.Port.Supplier == Supplier.TradingBoat) != (attendant < 0))
@@ -93,10 +93,21 @@ namespace Labyrinth.Persistence
             if (attendant >= 0 && (!walk[0].Equals(homes[attendant].Approach) ||
                 !walk[walk.Length - 1].Equals(page.Port.Seller)))
                 throw new InvalidDataException("Seller path misses home or work.");
-            return new OccupiedIsland(page, this);
+            return catalogue == null ? new OccupiedIsland(page, this) : new IndexedIsland(page, this, catalogue);
         }
 
-        sealed class OccupiedIsland : IArchivedSurvey, ISettlement
+        // Only Mount has verified a complete directory and its selected
+        // geometry. The builder's isolated page has no catalogue membership.
+        sealed class IndexedIsland : OccupiedIsland, IIslandCatalogue
+        {
+            readonly IslandIndex catalogue;
+            public IndexedIsland(IArchivedSurvey page, SettlementRecord record, IslandIndex catalogue)
+                : base(page, record) => this.catalogue = catalogue;
+
+            public bool Contains(ulong seed) => catalogue.Contains(seed);
+        }
+
+        class OccupiedIsland : IArchivedSurvey, ISettlement
         {
             readonly IArchivedSurvey page;
             public MillDrive Drive { get; }

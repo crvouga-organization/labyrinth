@@ -78,7 +78,7 @@ namespace Labyrinth.Session
             for (int i = 0; i < count; i++)
             {
                 earlier[i] = r.ReadUInt64();
-                Check(earlier[i] == charts.First.Seed || earlier[i] == charts.Second.Seed);
+                Check(IslandCatalogue.Contains(charts.First, charts.Second, earlier[i]));
             }
             view.EarlierVoyages = Array.AsReadOnly(earlier);
 

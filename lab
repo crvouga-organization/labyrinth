@@ -66,8 +66,9 @@ def verify(args):
         run(sys.executable, '-m', 'unittest', 'discover', '-s', suite)
     run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
-    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'controls', 'presentation', 'restore', 'import'):
-        extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey') else []
+    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',
+                  'restore', 'import'):
+        extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
         run('dotnet', RUNNER, suite, *extra)
     if options.portable:
         print('Portable checks passed. Unity import, physics and player tests were outside this run.')

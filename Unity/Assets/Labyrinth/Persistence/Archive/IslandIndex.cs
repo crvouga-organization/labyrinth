@@ -56,6 +56,7 @@ namespace Labyrinth.Persistence
             return i;
         }
 
+        public bool Contains(ulong seed) => Array.BinarySearch(ids, seed) >= 0;
         public string PageSha256(ulong seed) => hashes[Find(seed)];
         public int PageSize(ulong seed) => sizes[Find(seed)];
 
@@ -67,7 +68,7 @@ namespace Labyrinth.Persistence
             var island = (IArchivedSurvey)IslandArchive.Read(bytes, seed);
             if (island.SurveyRevision != SurveyRevision || island.SourceSha256 != SourceSha256)
                 throw new InvalidDataException("Incompatible island provenance.");
-            return settlements[i].Bind(island);
+            return settlements[i].Bind(island, this);
         }
 
         // Uniform draw from every other installed page. Compute the upper half

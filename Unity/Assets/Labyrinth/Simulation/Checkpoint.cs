@@ -133,7 +133,7 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < Math.Min(count, 5u); i++)
             {
                 ulong seed = r.ReadUInt64();
-                Valid(seed == first.Seed || seed == second.Seed, "unknown trophy");
+                Valid(IslandCatalogue.Contains(first, second, seed), "unknown trophy");
                 hold.Bank(seed);
             }
             hold.RestoreCount(count);
