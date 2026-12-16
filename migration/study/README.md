@@ -38,6 +38,7 @@ camera. The following command runs the crossing and a 30-second watch.
 revision=$(git rev-parse HEAD)
 review=.local/review/dock
 dotnet run --project migration/Portable -c Release -- dock "$review" 30
+.local/review/env/bin/python migration/study/check.py "$review"
 .local/review/env/bin/python migration/study/landing.py stills --inputs "$review" --revision "$revision"
 # Inspect the crossing and the five-second watch samples.
 .local/review/env/bin/python migration/study/landing.py clip --inputs "$review" --revision "$revision" --sound
@@ -64,9 +65,35 @@ crew and clock. It records every resident, including those outside the view.
 `harbor.cast` contains the Tailor panels and indexed BodyMotion joints at
 each tick. The renderer applies the same matrices to shadows, reflections
 and the visible bodies. `landing.life.json` includes the census, events,
-displacements and digests. The clothing comes from the default wardrobe.
+displacements and digests. Tailor uses each person's face, age, height,
+people, complexion and occupation. A greeting drives a visible gesture.
 An observed step cue is the authority's stride crossing, so its timing
 can differ from a cosmetic foot plant. The current study omits speech.
+
+The check verifies audio emission times and paddle entry from the exported
+angle. It validates every joint, removes the human meshes for one frame and
+checks that the water depth stays fixed. Restoring those meshes at the same
+tick must reproduce the original RGB and depth buffers exactly.
+
+## A fresh survey
+
+To compare a newly chosen seed with the same crossing inputs, run the
+explicit survey command. It creates a paired chart, reads it back, verifies
+its exact bytes, then replays the admitted commands on the first island.
+The deck comparison uses displacement from the starting seat. The new
+island supplies the coordinates and the final bank height.
+
+```sh
+seed=7
+review=".local/review/shores/$seed"
+dotnet run --project migration/Portable -c Release -- shore "$review" "$seed"
+.local/review/env/bin/python migration/study/landing.py stills --inputs "$review"
+```
+
+`survey.json` records all rejected sites, the paired chart hash and the
+shallowest of nine samples across the launch at every tick of the crossing.
+This is a replay on level supports. It does not certify hull clearance
+between samples, a player build or the full trip home.
 
 For individual samples or a shorter excerpt use the general command.
 
@@ -97,7 +124,7 @@ is the mill wheel.
 The [C# exporter](../Portable/Studies/MeshExport.cs) writes a sibling
 `<stem>.wheel.json` with the seed, mesh SHA-256 and the measured
 [wheel mount](../../Unity/Assets/Labyrinth/Art/Waterfront.cs). The wheel turns
-about that pivot and unit axis by `radians_per_second × tick / 30` in all
+about that pivot and unit axis by `initial_radians + radians_per_second × tick / 30` in all
 views and shadow maps. This extrapolates a constant flow from the export.
 It cannot show a subsequent obstruction or change in river stage. A mismatched
 sidecar stops rendering. Older meshes without it keep the static wheel.

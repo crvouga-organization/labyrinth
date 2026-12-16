@@ -53,7 +53,7 @@ namespace Labyrinth.Checks
                 bodies[resident.Id].Record(writer, island, resident, Weather, village.Tick == 0 ? 0 : Rules.Seconds);
         }
 
-        public void Sounds(Action<SoundContact> emit)
+        public void Sounds(Action<SoundContact, string, int> emit)
         {
             foreach (var e in village.Events)
             {
@@ -68,10 +68,10 @@ namespace Labyrinth.Checks
                         SurfaceType.Grass => Floor.Grass,
                         _ => Floor.Earth
                     };
-                    emit(SoundContact.Step(e.Position, e.Y, floor, e.Strength, e.Wetness, id));
+                    emit(SoundContact.Step(e.Position, e.Y, floor, e.Strength, e.Wetness, id), "Resident", e.Id);
                 }
                 if (e.Cue == LifeCue.Sing && e.Source == Source.Bird)
-                    emit(new SoundContact(Cue.Bird, e.Position, e.Y, e.Strength, id));
+                    emit(new SoundContact(Cue.Bird, e.Position, e.Y, e.Strength, id), "Bird", e.Id);
             }
         }
 

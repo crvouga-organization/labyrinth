@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Motion;
@@ -19,9 +18,10 @@ namespace Labyrinth.Checks
 
         public Traveler(BinaryWriter writer, Resident resident)
         {
-            shape = new BodyShape(resident.Identity.Face, resident.Identity.Height);
+            var who = resident.Identity;
+            shape = BodyShape.Resident(who.Face, who.Height);
             motion = new BodyMotion(shape);
-            var cloth = Wardrobe.For(shape.Identity);
+            var cloth = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, resident.Occupation);
             var cut = new Tailor(shape, cloth);
             writer.Write(joints.Length);
             writer.Write(cut.Vertices.Count);
@@ -114,13 +114,15 @@ namespace Labyrinth.Checks
             {
                 Gaze = r.Gaze - r.Position, Wind = air.WindAt(r.Position), Rain = air.Rain,
                 LoadKg = r.LoadKg, Fatigue = r.Fatigue,
+                Speaking = r.Job == Job.Greet ? 1 : 0,
                 Life = r.Job == Job.Sleep ? Condition.Asleep : Condition.Awake
             };
             Show(motion.Step(input, dt));
             foreach (M m in joints)
             {
-                Program.Require(float.IsFinite(m.GetDeterminant()) && m.GetDeterminant() > 0,
-                    $"Invalid body joint on resident {r.Id}");
+                float determinant = m.GetDeterminant();
+                if (!float.IsFinite(determinant) || determinant <= 0)
+                    throw new InvalidDataException($"Invalid body joint on resident {r.Id}");
                 writer.Write(m.M11); writer.Write(m.M12); writer.Write(m.M13); writer.Write(m.M14);
                 writer.Write(m.M21); writer.Write(m.M22); writer.Write(m.M23); writer.Write(m.M24);
                 writer.Write(m.M31); writer.Write(m.M32); writer.Write(m.M33); writer.Write(m.M34);

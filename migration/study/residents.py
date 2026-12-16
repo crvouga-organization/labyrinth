@@ -29,6 +29,7 @@ class Residents:
         if source.stat().st_size > 1 << 30:
             raise ValueError("Motion export exceeds the 1 GiB review budget")
         record = json.loads((mesh.parent / "landing.life.json").read_bytes())
+        self.census = record
         if (record["schema"] != 1 or record["mesh_sha256"] != digest(mesh) or
                 record["cast_sha256"] != digest(source) or record["hz"] != 30):
             raise ValueError("Motion export does not match the island")
@@ -60,7 +61,8 @@ class Residents:
             offset = stream.tell()
         if source.stat().st_size != offset + ticks * cursor * 64:
             raise ValueError("Truncated or trailing motion data")
-        self.frames = np.memmap(source, "<f4", "r", offset=offset, shape=(ticks, cursor, 4, 4))
+        shape = (ticks, cursor, 4, 4)
+        self.frames = np.memmap(source, "<f4", "r", offset=offset, shape=shape) if cursor else np.empty(shape, "f4")
         self.palette = np.zeros((MAX_JOINTS, 4, 4), dtype="f4")
         self.tick = None
         print(f"{count} residents, {cursor} joints, {ticks} observations", flush=True)
@@ -74,12 +76,13 @@ class Residents:
 
     def draw(self, program, planes):
         program["animated"].value = True
+        radius = 2.5 * np.linalg.norm(planes[:, :3], axis=1)
         for actor in self.bodies:
             bones = self.frames[self.tick, actor.joints]
             # C# writes System.Numerics row vectors. GLSL reads the same bytes
             # as columns, including the translation in the final vec4.
             pelvis = bones[0, 3, :]
-            if (planes @ pelvis < -2.5 * np.linalg.norm(planes[:, :3], axis=1)).any():
+            if (planes @ pelvis < -radius).any():
                 continue
             self.palette[:len(bones)] = bones
             program["joints"].write(self.palette)

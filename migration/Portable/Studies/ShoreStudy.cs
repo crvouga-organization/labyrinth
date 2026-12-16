@@ -26,8 +26,8 @@ namespace Labyrinth.Checks
             for (int t = 0; t <= Harbor.Journey; ++t)
             {
                 Point center = harbor.Boat(t);
-                foreach (int side in new[] { -1, 0, 1 })
-                foreach (int end in new[] { -1, 0, 1 })
+                for (int side = -1; side <= 1; ++side)
+                for (int end = -1; end <= 1; ++end)
                 {
                     Point q = center + new Point(side * Harbor.BoatHalfWidth, end * Harbor.BoatHalfLength);
                     shallowest = MathF.Min(shallowest, land.Sample(q).Depth);

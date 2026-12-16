@@ -15,6 +15,7 @@ import moderngl as gl
 import numpy as np
 from PIL import Image
 
+from animals import Animals
 from residents import MAX_JOINTS, Residents
 
 
@@ -269,6 +270,9 @@ class Capture:
         self.wheel = wheel_drive(mesh)
         self.residents = (Residents(ctx, mesh, self.depth, self.surface)
                           if mesh.with_suffix(".cast").is_file() else None)
+        self.animals = None
+        if self.residents is not None and self.residents.census.get("wild_sha256"):
+            self.animals = Animals(ctx, mesh, self.depth, self.surface, self.residents.census)
 
         def texture(size, components=4, dtype="f2"):
             result = ctx.texture(size, components, dtype=dtype)
@@ -330,6 +334,8 @@ class Capture:
             (chunk.depth if program is self.depth else chunk.surface).render()
         if not water and self.residents is not None:
             self.residents.draw(program, planes)
+        if not water and self.animals is not None:
+            self.animals.draw(program)
 
     def render(self, pose):
         eye, vp, rays = camera(pose, self.size[0] / self.size[1])
@@ -338,10 +344,13 @@ class Capture:
         models = placements(boat, self.wheel, seconds)
         if self.residents is not None:
             self.residents.select(pose["tick"])
+        if self.animals is not None:
+            self.animals.select(pose["tick"])
         matrices = [light_camera(eye, r) for r in RADII]
         self.ctx.enable_only(gl.DEPTH_TEST)  # two-sided, including mirrored geometry
         for i, (target, matrix) in enumerate(zip(self.shadow, matrices)):
-            key = (matrix.tobytes(), boat, models[3].tobytes(), self.residents and self.residents.tick)
+            key = (matrix.tobytes(), boat, models[3].tobytes(), self.residents and self.residents.tick,
+                   self.animals and pose["tick"])
             if self.shadow_key[i] != key:
                 target.use()
                 target.clear(depth=1.0)

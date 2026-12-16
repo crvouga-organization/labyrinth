@@ -117,6 +117,8 @@ def main():
                *sorted(render.ROOT.glob("*.glsl"))]
     if populated:
         sources.extend([actors, life])
+        if census.get("wild_sha256"):
+            sources.extend([mesh.with_suffix(".wild"), render.ROOT / "animals.py"])
     if survey.exists():
         sources.extend([survey, directory / "survey.chart"])
     wheel = mesh.with_suffix(".wheel.json")
@@ -165,6 +167,7 @@ def main():
     if populated:
         receipt["village"] = {"residents": len(census["people"]), "ticks": census["ticks"],
                               "observed_events": census["counts"], "limits": census["limits"],
+                              "animal_skins": census["animals"] if census.get("wild_sha256") else {},
                               "idle_ticks": len(poses) - 552}
     if survey.exists():
         receipt["survey"] = chart

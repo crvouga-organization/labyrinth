@@ -48,9 +48,6 @@ namespace Labyrinth.Checks
                 new DockWatch(island, FileAt("harbor.cast"), frames.Count) : null;
             var harbor = new Harbor(island.Port.Landing);
             var mount = District.Wheel(island);
-            // On a sloping reach the first intersection with a paddle differs
-            // from the waterline directly below the axle.
-            float entryDip = island is ISettlement ? mount.Radius * (1 - MathF.Cos(mount.Entry)) : mount.Immersion;
             var paddle = new WheelSound();
             var body = new BodyMotion(BodyShape.For(0)); // Observer follows seat zero.
             var mix = new SoundMix(Rate, island.Seed);
@@ -58,7 +55,8 @@ namespace Labyrinth.Checks
             var output = new float[block.Length * frames.Count];
             var events = new List<object>();
             double left = 0, right = 0;
-            float peak = 0, minSurf = 1, maxSurf = 0;
+            float peak = 0, minSurf = 1, maxSurf = 0, minRain = 1, maxRain = 0;
+            float minWind = float.PositiveInfinity, maxWind = 0;
             int feet = 0, entries = 0;
 
             for (int index = 0; index < frames.Count; index++)
@@ -75,12 +73,16 @@ namespace Labyrinth.Checks
                 var listener = AcousticScene.Observe(island, at, seat.Y + 1.6f, seat.Yaw, wind, rain, false);
                 minSurf = MathF.Min(minSurf, listener.Surf);
                 maxSurf = MathF.Max(maxSurf, listener.Surf);
+                minRain = MathF.Min(minRain, rain);
+                maxRain = MathF.Max(maxRain, rain);
+                minWind = MathF.Min(minWind, wind.Length);
+                maxWind = MathF.Max(maxWind, wind.Length);
                 mix.SetScene(listener);
-                void Emit(SoundContact hit)
+                void Emit(SoundContact hit, string source, int id)
                 {
                     var sound = hit.Screened(island, listener);
                     Program.Require(mix.Schedule(sound, sample), "Dropped crossing contact");
-                    events.Add(new { tick, sample, cue = sound.Kind.ToString(), footing = sound.Surface.ToString(),
+                    events.Add(new { tick, sample, source, id, cue = sound.Kind.ToString(), footing = sound.Surface.ToString(),
                         x = sound.At.X, y = sound.Y, z = sound.At.Z, energy = sound.Energy,
                         obstruction = sound.Obstruction });
                 }
@@ -108,15 +110,15 @@ namespace Labyrinth.Checks
                     var floor = timber ? Labyrinth.Life.Footing.Planks : Labyrinth.Life.Footing.Soil;
                     float moisture = watch?.Weather.Wetness(soil, floor) ?? (timber ? 0 : soil.Moisture);
                     Emit(SoundContact.Step(p, y, timber ? Footing.Timber : Footing.Earth,
-                        foot.Pressure, moisture, 2 * tick + side));
+                        foot.Pressure, moisture, 2 * tick + side), "Crew", 0);
                     ++feet;
                 }
                 Foot(pose.LeftFoot, 0);
                 Foot(pose.RightFoot, 1);
                 if (paddle.Observe(tick, mount.Center, mount.Axle, mount.Axis, mount.Radius,
-                    entryDip, mount.Paddles, mount.Angle(index / (double)Rules.Hz), out var hit))
+                    mount.Immersion, mount.Paddles, mount.Angle(index / (double)Rules.Hz), mount.Entry, out var hit))
                 {
-                    Emit(hit);
+                    Emit(hit, "Wheel", 0);
                     ++entries;
                 }
                 mix.Render(block, 2, sample);
@@ -144,7 +146,8 @@ namespace Labyrinth.Checks
                     ? "Level deck replay. No weather, live villagers, speech, device playback or Unity audio callback."
                     : "Life weather, measured resident steps and bird calls. No speech, device playback or Unity audio callback.",
                 feet, entries, paddles = mount.Paddles, peak, rms = new[] { Math.Sqrt(left / samples), Math.Sqrt(right / samples) },
-                surf = new[] { minSurf, maxSurf }, voices = mix.PeakVoices, lost = mix.Discarded, limited = mix.LimitedSamples,
+                surf = new[] { minSurf, maxSurf }, rain = new[] { minRain, maxRain }, wind_mps = new[] { minWind, maxWind },
+                voices = mix.PeakVoices, lost = mix.Discarded, limited = mix.LimitedSamples,
                 events
             }));
             Console.WriteLine($"Crossing mix {samples} stereo frames at {Rate} Hz, {feet} footfalls, " +
