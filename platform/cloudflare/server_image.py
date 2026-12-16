@@ -1,6 +1,5 @@
 """Prepare a private Linux server build context. No image or service operations."""
 
-from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,15 +12,19 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from player.build import Checkout, content_digest, content_files, git, local, receipt_path
 from player.package import file_digest, package_digest
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
-RECIPE = {"Dockerfile": HERE / "Server.Dockerfile", ".dockerignore": HERE / "Server.Dockerfile.dockerignore"}
+# Pin the entire recipe, including COPY, launch arguments and the context allowlist.
+RECIPE = {
+    "Dockerfile": "e469c72fc468fe9d3dbe71f1098a56ed1f3717f834eeb1531bdce152701386ee",
+    ".dockerignore": "8439c11641123fa76a0640267f45151267a5d9c5ddf9c85d4ba2c7629c60022d",
+}
 # Apply these options to the isolated runtime after verifying the image ID.
 # A Dockerfile cannot make the root mount read-only or bound a tmpfs.
 SCRATCH = "rw,nodev,nosuid,size=67108864,mode=1777"
 RUN_OPTIONS = ["--pull=never", "--platform=linux/amd64", "--read-only", "--tmpfs=/tmp:" + SCRATCH]
-TREES = ("Assets", "Packages", "ProjectSettings")
 REQUIRED = {"Labyrinth.Session", "Labyrinth.Simulation"}
 EXCLUDED = {"Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests", "Labyrinth.Art",
             "Labyrinth.Audio", "Labyrinth.Rendering", "Labyrinth.Motion", "Labyrinth.Player"}
@@ -46,25 +49,6 @@ def unique(pairs):
     return fields
 
 
-@dataclass(frozen=True)
-class Source:
-    revision: str
-    trees: dict
-    packages: str
-    editor: str
-
-    @staticmethod
-    def checkout():
-        # The Editor baked these same Git trees into the content identity.
-        revision, *trees = subprocess.check_output(
-            ["git", "rev-parse", "HEAD", *("HEAD:" + name for name in TREES)],
-            cwd=ROOT, text=True).splitlines()
-        project = ROOT
-        editor = (project / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0]
-        return Source(revision, dict(zip(TREES, trees, strict=True)),
-                      file_digest(project / "Packages/packages-lock.json"), editor.removeprefix("m_EditorVersion: "))
-
-
 def check_receipt(receipt, source):
     build, identity, inputs = (receipt[name] for name in ("build", "identity", "contentInputs"))
     release = receipt["release"]
@@ -75,14 +59,13 @@ def check_receipt(receipt, source):
     require(set(identity) == {"id", "revision", "content", *CONTRACT} and
             type(identity["id"]) is int and 0 <= identity["id"] < 2**63 and
             release == (identity["id"] > 0), "Invalid server build number")
-    require(type(inputs["format"]) is int and inputs["format"] == 1 and digest(inputs["islands.index"]) and
-            (digest(inputs["reusable"]) or (not release and inputs["reusable"] == "validation-only:missing")) and
-            sha256(canonical(inputs)).hexdigest() == identity["content"], "Missing or changed server content")
+    require(content_digest(inputs, source.trees) == identity["content"], "Missing or changed server content")
     expected = dict(CONTRACT, platform="StandaloneLinux64", subtarget="Server", editor=source.editor,
                     release=release, output="Builds/Server/LabyrinthServer", backend="Mono2x", hz=30)
     require(all(type(build[k]) is type(v) and build[k] == v for k, v in expected.items()) and
             all(type(identity[k]) is int and identity[k] == v for k, v in CONTRACT.items()) and
-            re.fullmatch("[a-f0-9]{32}", build["unityBuildId"]) and
+            re.fullmatch("[a-fA-F0-9]{32}", build["unityBuildId"]) and
+            isinstance(build["assemblies"], list) and
             type(build["size"]) is int and build["size"] > 0,
             "Incompatible dedicated server receipt")
     check_assemblies(set(build["assemblies"]))
@@ -93,9 +76,13 @@ def check_assemblies(names):
 
 
 def check_package(server, receipt):
-    require(package_digest(server) == receipt["packageSha256"], "Server package digest mismatch")
     product = server / "LabyrinthServer"
     runtime = server / "UnityPlayer.so"
+    data = server / "LabyrinthServer_Data"
+    expected = content_files(data, receipt["contentInputs"])
+    expected[product] = receipt["executableSha256"]
+    require(package_digest(server, expected_files=expected) == receipt["packageSha256"],
+            "Server package digest mismatch")
     require(all(p.is_file() and not p.is_symlink() for p in (product, runtime)),
             "Missing server executable or runtime")
     for binary in (product, *server.rglob("*.so")):
@@ -105,36 +92,38 @@ def check_package(server, receipt):
         require(header[:6] == b"\x7fELF\x02\x01" and header[18:] == b"\x3e\x00", "Expected Linux x64 ELF")
     require(sorted(p.name for p in server.rglob("*burst_generated*") if p.is_file()) == receipt["burstLibraries"],
             "Server and build report have different Burst libraries")
-    require(product.stat().st_mode & 0o111 and file_digest(product) == receipt["executableSha256"],
-            "Invalid server executable")
-    data = server / "LabyrinthServer_Data"
+    require(product.stat().st_mode & 0o111, "Invalid server executable")
     assemblies = list((data / "Managed").glob("Labyrinth.*.dll"))
     require(all(p.is_file() and p.stat().st_size for p in assemblies), "Empty server assembly")
     check_assemblies({p.stem for p in assemblies})
     # C# owns the catalogue reader. Bind its staged index and the complete
     # package, including every installed page, native library and plug-in.
     collection = data / "StreamingAssets/Labyrinth"
-    require(file_digest(collection / "islands.index") == receipt["contentInputs"]["islands.index"] and
-            sum(p.is_file() and p.stat().st_size > 0 for p in collection.glob("*.island")) >= 2,
+    require(sum(p.is_file() and p.stat().st_size > 0 for p in collection.glob("*.island")) >= 2,
             "Incomplete installed island collection")
 
 
-def read_receipt(receipt_path):
-    require(not receipt_path.is_symlink() and receipt_path.is_file() and receipt_path.stat().st_size <= 1 << 20,
-            "Missing or oversized server receipt")
-    return json.loads(receipt_path.read_bytes(), object_pairs_hook=unique)
+def read_receipt(path):
+    require(local(path).is_file() and path.stat().st_size <= 1 << 20,
+            "Missing or oversized .local/headless/server.json receipt for Builds/Server")
+    return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
 def context_name(receipt):
-    key = sha256(canonical([receipt, *(file_digest(p) for p in RECIPE.values())])).hexdigest()
+    key = sha256(canonical([receipt, *RECIPE.values()])).hexdigest()
     return "server-" + key
 
 
+def check_recipe(directory):
+    for name, expected in RECIPE.items():
+        path = directory / name
+        require(local(path).is_file() and file_digest(path) == expected, f"Unexpected server recipe in {name}")
+
+
 def check_context(context, receipt):
-    require(context.name == context_name(receipt) and context.is_dir() and not context.is_symlink() and
-            {item.name for item in context.iterdir()} == {"Server", *RECIPE} and
-            all(not (context / k).is_symlink() and file_digest(context / k) == file_digest(v)
-                for k, v in RECIPE.items()), "Changed server build context")
+    require(context.name == context_name(receipt) and local(context).is_dir() and
+            {item.name for item in context.iterdir()} == {"Server", *RECIPE}, "Changed server build context")
+    check_recipe(context)
     check_package(context / "Server", receipt)
 
 
@@ -142,9 +131,9 @@ def stage(source, server, receipt_path, target):
     """Publish a complete, content-addressed context without replacing a prior one."""
     receipt = read_receipt(receipt_path)
     check_receipt(receipt, source)
-    require(not server.is_symlink() and server.is_dir(), "Missing server package")
-    require(not target.is_symlink(), "Linked server staging area")
-    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    check_recipe(HERE)
+    require(local(server).is_dir(), "Missing Builds/Server package")
+    local(target).mkdir(mode=0o700, parents=True, exist_ok=True)
     context = target / context_name(receipt)
     if not context.exists():
         with tempfile.TemporaryDirectory(dir=target) as tmp:
@@ -153,20 +142,22 @@ def stage(source, server, receipt_path, target):
             # Preserve links as links. package_digest rejects any escape, and
             # checks the copied bytes before they become visible to a builder.
             shutil.copytree(server, pending / "Server", symlinks=True)
-            for name, path in RECIPE.items():
-                shutil.copyfile(path, pending / name)
+            for name in RECIPE:
+                shutil.copyfile(HERE / name, pending / name)
             check_context(pending, receipt)
             pending.rename(context)
     else:
         require(package_digest(server) == receipt["packageSha256"], "Server package digest mismatch")
         check_context(context, receipt)
+    require(read_receipt(receipt_path) == receipt, "Server receipt changed during staging")
     return context, receipt
 
 
 if __name__ == "__main__":
     try:
-        directory, record = stage(Source.checkout(), ROOT / "Builds/Server",
-                                  ROOT / ".local/headless/server.json", HERE / "target")
+        checkout = Checkout.inspect(ROOT)
+        directory, record = stage(checkout, ROOT / "Builds/Server", receipt_path(ROOT, "server"), HERE / "target")
+        require(git(ROOT, "rev-parse", "HEAD") == checkout.revision, "Checkout changed during staging")
         print(json.dumps({"context": str(directory.relative_to(HERE)), "identity": record["identity"],
                           "packageSha256": record["packageSha256"], "runOptions": RUN_OPTIONS}))
     except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError) as error:

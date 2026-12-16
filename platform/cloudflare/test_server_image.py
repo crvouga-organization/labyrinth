@@ -21,13 +21,22 @@ class ServerImage(unittest.TestCase):
         self.target = self.root / "contexts"
         self.server = self.root / "Server"
         self.receipt = self.root / "server.json"
-        self.source = image.Source("a" * 40, dict.fromkeys(image.TREES, "b" * 40), "c" * 64, "6000.7.0f1")
+        trees = dict.fromkeys(("Assets", "Packages", "ProjectSettings"), "b" * 40)
+        self.source = image.Checkout(self.root, "a" * 40, "6000.7.0f1", trees, "c" * 64, False)
         self.data = self.server / "LabyrinthServer_Data"
         self.collection = self.data / "StreamingAssets/Labyrinth"
         self.collection.mkdir(parents=True)
         (self.collection / "islands.index").write_bytes(b"fixture index")
         for seed in ("0", "18446744073709551615"):
             (self.collection / (seed + ".island")).write_bytes(seed.encode())
+        ingredients = self.data / "StreamingAssets/Ingredients"
+        ingredients.mkdir()
+        self.index = ingredients / "ingredients.index"
+        self.index.write_bytes(b"fixture ingredients")
+        for i in range(11):
+            payload = f"ingredient {i}".encode()
+            self.ingredient = ingredients / (sha256(payload).hexdigest() + ".ingredient")
+            self.ingredient.write_bytes(payload)
         self.managed = self.data / "Managed"
         self.managed.mkdir()
         self.names = ["Labyrinth.Simulation", "Labyrinth.Session"]
@@ -41,7 +50,7 @@ class ServerImage(unittest.TestCase):
         self.library = self.data / "Plugins/x86_64/lib_burst_generated.so"
         self.library.parent.mkdir(parents=True)
         self.library.write_bytes(header)
-        inputs = {"format": 1, "trees": self.source.trees, "reusable": "validation-only:missing",
+        inputs = {"format": 1, "trees": self.source.trees, "reusable": image.file_digest(self.index),
                   "islands.index": image.file_digest(self.collection / "islands.index")}
         identity = {"id": 0, "revision": self.source.revision, "protocol": 14, "generator": 2, "schema": 1,
                     "content": sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
@@ -84,15 +93,49 @@ class ServerImage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             self.stage()
         (first / "Dockerfile").write_text("different recipe")
+        with self.assertRaisesRegex(ValueError, "recipe"):
+            self.stage()
+
+    def test_only_the_exact_repository_recipe_and_context_are_accepted(self):
+        first = self.stage()
+        for name in image.RECIPE:
+            with self.subTest(name=name):
+                path = first / name
+                original = (image.HERE / name).read_bytes()
+                self.assertEqual(path.read_bytes(), original)
+                path.write_bytes(original + b"\n")
+                with self.assertRaisesRegex(ValueError, "recipe"):
+                    self.stage()
+                path.unlink()
+                path.symlink_to(image.HERE / name)
+                with self.assertRaisesRegex(ValueError, "link"):
+                    self.stage()
+                path.unlink()
+                path.write_bytes(original)
+        (first / "extra").touch()
         with self.assertRaisesRegex(ValueError, "context"):
             self.stage()
+
+    def test_missing_source_is_never_replaced_by_a_previously_staged_copy(self):
+        self.stage()
+        self.server.rename(self.root / "elsewhere")
+        with self.assertRaisesRegex(ValueError, "Missing Builds/Server"):
+            self.stage()
+        self.server.symlink_to(self.root / "elsewhere", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "link"):
+            self.stage()
+        linked = self.target / "linked"
+        linked.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "link"):
+            image.read_receipt(linked / "server.json")
 
     def test_no_staging_for_a_different_receipt(self):
         for group, field, value in [
                 (None, "job", "linux"), (None, "revision", "1" * 40), (None, "packagesSha256", "0" * 64),
                 ("identity", "id", 1), ("identity", "content", "1" * 64), ("identity", "revision", "d" * 40),
                 ("identity", "protocol", 13), ("identity", "schema", True), ("identity", "generator", 3),
-                ("contentInputs", "trees", {}), ("build", "subtarget", "Player"), ("build", "backend", "IL2CPP"),
+                ("contentInputs", "trees", {}), ("contentInputs", "reusable", None),
+                ("build", "subtarget", "Player"), ("build", "backend", "IL2CPP"),
                 ("build", "release", True), ("build", "protocol", 15), ("build", "schema", 2),
                 ("build", "generator", 1), ("build", "hz", 60), ("build", "assemblies", ["Labyrinth.Session"]),
                 ("build", "assemblies", self.names + ["Labyrinth.Rendering"])]:
@@ -109,6 +152,7 @@ class ServerImage(unittest.TestCase):
                              (self.library, None), (self.library, b"wrong architecture"),
                              (self.managed / "Labyrinth.Session.dll", None),
                              (self.managed / "Labyrinth.Player.dll", b"presentation"),
+                             (self.index, b"changed"), (self.ingredient, None), (self.ingredient, b"wrong"),
                              (self.collection / "islands.index", b"different catalogue"),
                              (self.collection / "0.island", None)]:
             with self.subTest(name=path.name):
@@ -143,7 +187,6 @@ class ServerImage(unittest.TestCase):
 
     def candidate(self):
         self.record["release"] = self.record["build"]["release"] = True
-        self.record["contentInputs"]["reusable"] = "7" * 64
         content = sha256(image.canonical(self.record["contentInputs"])).hexdigest()
         self.record["identity"].update(id=9007199254740993, content=content)
         self.receipt.write_text(json.dumps(self.record))
