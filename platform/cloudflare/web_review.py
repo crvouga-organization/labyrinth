@@ -110,8 +110,12 @@ def compare(source, server, browser, installed, fresh, public, now):
         expected_files = inventory(expected)
     expected_files["desktop/current.json"] = previous["desktop/current.json"]
     files = inventory(public)
-    require(files == expected_files and files["village.webp"] == previous["village.webp"] and
-            previous["_headers"] == web.file_digest(web.WEB / "_headers"), "Existing public assets changed")
+    # Only the Play link and /play headers extend the lobby. Compare their
+    # original inputs and keep every other existing file byte-identical.
+    lobby = {name: expected_files[name] for name in previous}
+    for name in ("index.html", "_headers"):
+        lobby[name] = web.file_digest(web.local(web.WEB / name))
+    require(files == expected_files and lobby == previous, "Existing public assets changed")
     downloads = sorted(re.findall(r'href="([^"]+\.zip)"', (public / "index.html").read_text()))
     expected = sorted("https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-" +
                       platform + ".zip" for platform in ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "windows-x64"))

@@ -83,6 +83,14 @@ class AdditiveReview(unittest.TestCase):
             with self.subTest(binding=key), self.assertRaises(ValueError):
                 self.compare(fresh=fresh)
 
+    def test_stable_observations_must_match_the_lobby_before_the_browser_addition(self):
+        for name in web.FILES:
+            prior = deepcopy(self.before)
+            # The installed index must match the lobby before staging adds the Play link.
+            prior["assets"][name] = web.file_digest(self.public / name) if name == "index.html" else "a" * 64
+            with self.subTest(asset=name), self.assertRaisesRegex(ValueError, "Existing public assets changed"):
+                self.compare(prior)
+
     def test_changed_desktop_pointer_and_corrupt_browser_part_are_rejected(self):
         original = self.pointer.read_bytes()
         self.pointer.write_text('{"id":9007199254740992}')
