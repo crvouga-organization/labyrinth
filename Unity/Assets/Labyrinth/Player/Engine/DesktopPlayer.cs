@@ -11,6 +11,9 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
+// The generated scene contains no script reference to this assembly.
+[assembly: UnityEngine.Scripting.AlwaysLinkAssembly]
+
 namespace Labyrinth.Player
 {
     public sealed class DesktopPlayer : MonoBehaviour
@@ -215,8 +218,8 @@ namespace Labyrinth.Player
 
         void Update()
         {
-            if (ui == null) return;
             if (closing) { FinishExit(); return; }
+            if (ui == null) return;
             try
             {
                 ui.Refresh();
@@ -334,14 +337,17 @@ namespace Labyrinth.Player
         {
             if (camera != lens || closing || district == null || voyage == null || lastFrame == Time.frameCount) return;
             lastFrame = Time.frameCount;
+            // A trial needs an actual render before its exchange. Only the
+            // acknowledged seat may publish a review receipt or accept input.
+            if (activating != null) return;
             if (!presented)
             {
-                presented = true;
                 if (installed != null && !installed.Active)
                 {
                     activating = installed.Activate(frame.Current.Authority);
                     return;
                 }
+                presented = true;
                 if (ReviewOutput != null)
                 {
                     if (!hosted && string.IsNullOrEmpty(profile)) { Fatal("The opened profile has no identity."); return; }
@@ -355,7 +361,7 @@ namespace Labyrinth.Player
                 }
                 if (!options.Offscreen) ui.Notice("F1   Controls and settings");
             }
-            if (activating == null) RenderedSeat?.Invoke(frame, voyage.Contacts, lens);
+            RenderedSeat?.Invoke(frame, voyage.Contacts, lens);
         }
 
         void OnApplicationFocus(bool active)
@@ -395,8 +401,13 @@ namespace Labyrinth.Player
             if (options.Offscreen || installed != null) Exit();
         }
 
-        internal void Exit()
+        internal void Exit() => Exit(0);
+
+        // Carry the caller's failure through a deferred checkpoint/photo drain.
+        // Unity's wantsToQuit callback does not include the requested exit code.
+        internal void Exit(int code)
         {
+            if (code != 0) exitCode = code;
             closing = true;
             Flow?.Cancel();
             Release();
