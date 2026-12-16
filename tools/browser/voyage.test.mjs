@@ -1,0 +1,159 @@
+// A real WebGL build talking to the matching dedicated player in an isolated
+// network namespace. All interaction uses the public lobby and game controls.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+import { browserHost } from "../../platform/cloudflare/browser-host.mjs";
+import { HOST } from "../../platform/cloudflare/domain.mjs";
+import { observe } from "./observe.mjs";
+
+const origin = "https://" + HOST;
+const seed = "7";
+const roomName = "Lantern crossing";
+
+async function open(page, host, peers) {
+  const peer = observe(page, host, seed);
+  peers.push(peer);
+  const start = performance.now();
+  await page.locator("#play").click();
+  await page.waitForURL(url => url.origin === origin && url.pathname === "/play/" && /^#[a-f0-9]{32}$/.test(url.hash));
+  await peer.until("seat and advancing replies", frame => frame.ack > peer.first.ack, 120_000);
+  const ms = Math.round(performance.now() - start);
+  console.log("Seat %d received a command acknowledgement after %d ms", peer.seat, ms);
+  return peer;
+}
+
+async function look(page, peer) {
+  await page.bringToFront();
+  const old = peer.last;
+  await page.mouse.move(420, 260, { steps: 4 });
+  const hover = await peer.until("idle camera", s => s.ack > old.ack + 8);
+  assert.equal(hover.yaw, old.yaw);
+  assert.equal(hover.pitch, old.pitch);
+  assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);
+  await page.locator("#unity-canvas").click();
+  await page.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
+  await peer.until("mouse activation", s => s.ack > hover.ack + 10);
+  // A relative mouse delta is the browser's input when the cursor is locked.
+  // The trusted click above must succeed. Do not invoke a Unity method or
+  // change a player's position, camera, tick rate or room state directly.
+  const start = peer.last;
+  const dx = Math.round((start.bearing - start.yaw) / 0.0024);
+  await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
+    canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX, movementY: 65 }));
+  }, dx);
+  await peer.until("turn toward the launch",
+    s => Math.abs(s.yaw - start.bearing) < 0.04 && s.pitch < -0.05);
+}
+
+async function board(page, peer) {
+  // The two software renderers can run at very different frame rates.
+  // Use the same boarding prompt a player gets, not a timed input macro.
+  await page.keyboard.down("w");
+  try {
+    await peer.until("permission to cast off", s => s.aboard && s.canSail, 90_000);
+  } finally {
+    await page.keyboard.up("w");
+  }
+  const ack = peer.last.ack;
+  await peer.until("walk command acknowledgement", frame => frame.ack > ack + 8);
+  assert.ok(peer.last.aboard && peer.last.canSail, "The captain could not board the launch");
+  assert.ok(peer.last.z - peer.first.z > 6, "The captain did not walk off the ship");
+}
+
+function crossing(peer, departure) {
+  // A reply is produced for each input. Two displays need not request any
+  // particular tick together. Check the underlying motion on both timelines.
+  const moving = [...peer.samples.values()].filter(s => s.phase > 0 && !s.landed);
+  const start = moving[0]?.tick - moving[0]?.phase;
+  assert.ok(Number.isSafeInteger(start) && start >= departure.tick, "Missing departure");
+  const thirds = new Set();
+  for (const s of moving) {
+    assert.equal(s.tick - s.phase, start, "Launch departed twice or lost a step");
+    assert.ok(s.captain && s.guest && s.aboard, "Lost crew during the crossing");
+    assert.ok(Math.abs(s.ahead - departure.ahead) < 0.05, "Captain slipped on the moving launch");
+    thirds.add(Math.floor(3 * s.phase / peer.last.phase));
+  }
+  assert.equal(thirds.size, 3, "Did not observe the entire crossing");
+  assert.ok(Math.abs(peer.last.z - departure.z - 27) < 0.05, "Launch stopped away from the pier");
+  return start;
+}
+
+test("Two browser profiles share the launch crossing and recover a saved seat", { timeout: 390_000 }, async t => {
+  // browserHost verifies the network namespace and package pair first. Only
+  // this headless test browser maps the site to the disposable TLS listener.
+  const host = await browserHost(t);
+  const launch = () => chromium.launch({
+    headless: true,
+    args: [
+      "--host-resolver-rules=MAP " + HOST + " 127.0.0.1:" + host.port,
+      "--ignore-certificate-errors-spki-list=" + host.spki,
+      "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+      "--disable-renderer-backgrounding", "--disable-background-timer-throttling"
+    ]
+  });
+  // Each player gets a separate GPU process. A large scene upload in one
+  // WebGL context must not starve the other player's event loop.
+  const browsers = [], peers = [];
+  try {
+    const options = { viewport: { width: 480, height: 300 } };
+    browsers.push(await launch());
+    const owner = await browsers[0].newContext(options);
+    const captain = await owner.newPage();
+    await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    await captain.goto(origin + "/");
+    await captain.getByRole("textbox", { name: "Room name" }).fill(roomName);
+    await captain.getByRole("textbox", { name: /Island seed/ }).fill(seed);
+    await captain.getByRole("button", { name: "Create room" }).click();
+    await captain.locator("#share").click();
+    await captain.getByText("Invitation copied.", { exact: true }).waitFor();
+    const invite = new URL(await captain.evaluate(() => navigator.clipboard.readText()));
+    assert.ok(invite.origin === origin && invite.pathname === "/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
+    const a = await open(captain, host, peers);
+    assert.equal(a.seat, 0);
+    assert.equal(a.first.phase, 0);
+
+    browsers.push(await launch());
+    const visitor = await browsers[1].newContext(options);
+    const guest = await visitor.newPage();
+    await guest.goto(invite.href);
+    const b = await open(guest, host, peers);
+    assert.equal(b.seat, 1);
+    await a.until("second browser", s => s.guest);
+    await look(captain, a);
+    await board(captain, a);
+    const departure = a.last;
+    await captain.keyboard.down("e");
+    try {
+      await a.until("departure", s => s.phase > 0);
+    } finally {
+      await captain.keyboard.up("e");
+    }
+    await Promise.all([a, b].map(p => p.until("arrival at the pier", s => s.landed, 40_000)));
+    assert.equal(crossing(b, departure), crossing(a, departure), "Browsers disagree on departure");
+    let shared = 0;
+    for (const [tick, s] of a.samples) {
+      if (!s.guest || !b.samples.has(tick)) continue;
+      assert.equal(s.digest, b.samples.get(tick).digest, "Conflicting public views on a shared tick");
+      shared++;
+    }
+    assert.ok(shared > 0, "No simultaneous public snapshots");
+    console.log("%d shared public snapshot hashes matched. Both players saw the same departure and arrival.", shared);
+
+    const left = a.last;
+    await captain.close();
+    await b.until("captain leaving", s => !s.captain);
+    const returning = await owner.newPage();
+    await returning.goto(origin + "/");
+    await returning.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
+    const c = await open(returning, host, peers);
+    assert.equal(c.seat, a.seat);
+    assert.ok(c.first.landed && c.first.ack >= left.ack && c.first.tick > left.tick);
+    assert.ok(Math.hypot(c.first.x - left.x, c.first.z - left.z) < 0.05, "Lost the saved position");
+    await b.until("same captain returning", s => s.captain && s.guest && s.landed && s.tick >= c.first.tick);
+    console.log("Guest observed the captain return to the same position at the pier");
+  } finally {
+    await Promise.all(browsers.map(browser => browser.close()));
+    await Promise.all(peers.map(p => p.stop()));
+  }
+});

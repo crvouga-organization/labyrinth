@@ -169,6 +169,9 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
       - name: Restore this run's Linux authority
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -200,6 +203,16 @@ jobs:
           python3 -IB platform/cloudflare/web_player.py
           python3 -IB platform/cloudflare/web_player.py --verify-public
           npm --prefix platform/cloudflare run test:web
+      - name: Cross the harbor and rejoin through two independent WebGL players
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+        run: |
+          npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
+          dotnet build tools/checks -c Release --disable-build-servers -m:1
+          bash .github/validation/loopback.sh --browser
+      - name: Check the Worker package without publishing
+        run: |
           npm --prefix platform/cloudflare run dry-run
       - name: Record the candidate without changing traffic
         env:

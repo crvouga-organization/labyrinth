@@ -121,6 +121,7 @@ namespace Labyrinth.Checks
             ["controls"] = ControlChecks,
             ["room"] = RoomChecks,
             ["bridge"] = BridgeChecks,
+            ["browser-frames"] = BrowserFrames,
             ["foundations"] = FoundationChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,

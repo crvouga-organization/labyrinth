@@ -1,0 +1,54 @@
+# Two browsers, one harbor
+
+[The browser rehearsal](../../.github/workflows/deploy.yml) runs two independent
+Chromium processes against the built WebGL game and its matching Linux server.
+The production Worker handles the lobby, invitation, WebSockets and private
+storage in Miniflare. A disposable local launcher takes the place of the
+Cloudflare container scheduler. Chromium maps only the game host to a
+loopback HTTPS listener with a temporary certificate pinned for this test.
+The network namespace has no other interfaces. No public DNS, invitations,
+persistent profiles or production credentials are needed.
+
+Use an unprivileged Linux x64 account with Node 26, the .NET 10 SDK, Python 3,
+OpenSSL and the approved namespace runner. Start in a clean project with a
+[verified local build pair](../headless/README.md) in this checkout. For a
+release candidate the protected job must first restore and verify both
+artifacts and stage the public site. It rejects local validation packages.
+
+```sh
+npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
+PLAYWRIGHT_BROWSERS_PATH=0 tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
+python3 -IB tools/lobby.py
+DOTNET_PROCESSOR_COUNT=2 dotnet build tools/checks -c Release --disable-build-servers -m:1
+RUNNER_TEMP="$(mktemp -d)" bash .github/validation/loopback.sh --browser
+```
+
+The isolated job needs the actual Node and dotnet binaries on PATH. If a
+launcher needs files under your home, put the installed tool directories
+first. When a shared host advertises many CPUs under a small quota, use
+`taskset` to give the job the CPUs it can use. SwiftShader otherwise creates
+workers for every visible CPU and can stall a second browser. Frame rates
+here describe software rendering only.
+
+The captain creates a seeded room, copies the invitation using the lobby,
+and the guest opens that address in another browser. A real canvas click
+captures the mouse. The test supplies a relative mouse event, walks with W
+until the launch offers passage and presses E. Both guests must see the same
+departure tick, stay connected, observe all three thirds of the crossing and
+agree on the position after 27 metres of travel. The guest watches the
+captain disconnect and return through the saved room list.
+
+[The observer](observe.mjs) removes the private envelope before sending
+public data to [the game's decoder](../checks/Bridge/BrowserChecks.cs).
+It compares the SHA-256 digest of every overlapping public snapshot. The
+server replies to commands, so slow displays can observe different subsets
+of ticks. Checks of the launch phase, distance and start tick apply to both
+timelines independently. The host checks the chart and checkpoint bytes
+against the Worker after play. A release also needs a separate capacity
+test at the intended room size and verification on the public service.
+
+[Playwright Core 1.66.0](https://github.com/microsoft/playwright/tree/v1.66.0)
+is an Apache-2.0 test dependency. Its npm integrity pin is in
+[package-lock.json](package-lock.json). Its headless Chromium build and
+browser tools stay on the test host.

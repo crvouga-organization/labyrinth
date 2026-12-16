@@ -2,6 +2,10 @@
 # Only the namespace setup needs privilege. Run all project code as the runner
 # with a fresh home, no inherited groups, capabilities or Actions environment.
 set -euo pipefail
+if [[ $# -gt 1 || (${1-} != --browser && $# -ne 0) ]]; then
+  echo 'Usage: loopback.sh [--browser]' >&2
+  exit 2
+fi
 uid=$(id -u)
 gid=$(id -g)
 test "$uid" -ne 0
@@ -13,8 +17,14 @@ sudo -n /usr/bin/unshare --net -- /bin/sh -eu -c '
   /usr/sbin/ip link set dev lo up
   marker=
   if [ "$5" = 1 ]; then marker=GITHUB_ACTIONS=true; fi
-  exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+  uid=$1 gid=$2 home=$3 path=$4
+  if [ "$6" = --browser ]; then
+    set -- npm --prefix tools/browser test
+  else
+    set -- npm --prefix platform/cloudflare test
+  fi
+  exec /usr/bin/setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs \
     --bounding-set=-all --inh-caps=-all --ambient-caps=-all \
-    /usr/bin/env -i HOME="$3" PATH="$4" CI=true $marker npm_config_offline=true \
-    npm --prefix platform/cloudflare test
-' sh "$uid" "$gid" "$home" "$PATH" "${GITHUB_ACTIONS+1}"
+    /usr/bin/env -i HOME="$home" PATH="$path" CI=true $marker npm_config_offline=true \
+    PLAYWRIGHT_BROWSERS_PATH=0 DOTNET_PROCESSOR_COUNT=2 DOTNET_CLI_TELEMETRY_OPTOUT=1 "$@"
+' sh "$uid" "$gid" "$home" "$PATH" "${GITHUB_ACTIONS+1}" "${1-}"

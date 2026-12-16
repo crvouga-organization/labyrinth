@@ -68,8 +68,10 @@ Play Mode and checks the two required production modules. A clean Ubuntu
 job checks both archives and both receipts against the four digests returned
 by the builders. It requires the same revision, positive release ID and
 content on both sides. It then exercises the server with a bundled room
-and a new seed in an isolated Worker, verifies the lobby and Web assets,
-and runs a Wrangler dry run. This job has no production credentials.
+and a new seed in an isolated Worker. [Two WebGL players](../tools/browser/README.md)
+then create a room, share a crossing and check rejoin through the same Worker
+code. The job verifies the lobby and Web assets and runs a Wrangler dry run.
+It has no production credentials.
 
 The private [local playtest](../platform/cloudflare/README.md) uses build
 ID zero. Its room IDs and invitations work only on its own origin. Keep

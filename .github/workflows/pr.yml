@@ -46,6 +46,8 @@ jobs:
           python3 -B -m unittest discover -s tools -p 'test_github_env.py'
       - name: Check the room service, storage and invitations offline
         run: |
+          node --check tools/browser/observe.mjs
+          node --check tools/browser/voyage.test.mjs
           python3 -B -m unittest discover -s platform/cloudflare
           node --test --test-concurrency=2 platform/cloudflare/*.offline.test.mjs \
             platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs \
@@ -102,6 +104,7 @@ jobs:
         run: |
           printf '%s\n' journey world bridge room foundations life voyage controls presentation |
             xargs --max-args=1 --max-procs=2 --verbose timeout --kill-after=10s 180s dotnet "$CHECKS"
+          dotnet "$CHECKS" room --mount
 
   desktop:
     name: Update and recovery
