@@ -32,7 +32,8 @@ namespace Labyrinth.Life
             for (int k = 0; k < grass.Length; k++)
             {
                 Point direction = Point.Forward(f.Outward.Yaw + k * MathF.PI / 3);
-                Point q = ground.Stand(f.Pasture + direction * 2.3f, -direction, Hip, 2);
+                Point q = settlement == null ? ground.Stand(f.Pasture + direction * 2.3f, -direction, Hip, 2)
+                                             : settlement.Grazing[k];
                 Surface s = island.Sample(q);
                 int grams = (int)(90 + 140 * Rules.Clamp(s.Moisture, 0, 1) + 40 * Rules.Clamp(s.Fertility, 0, 1));
                 grass[k] = new Patch { At = q, Grams = grams, Capacity = grams };

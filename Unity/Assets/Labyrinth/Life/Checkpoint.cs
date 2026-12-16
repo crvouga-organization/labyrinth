@@ -110,6 +110,22 @@ namespace Labyrinth.Life
             }
             Sample(island.Plots.Count);
             foreach (Plot lot in island.Plots) { BlockId(lot.Walls); Station(lot.Door); Sample((int)lot.Use); }
+            if (settlement != null)
+            {
+                MillDrive d = settlement.Drive;
+                PointId(d.Center); PointId(d.Flow); Sample(d.Axle); Sample(d.Radius); Sample(d.HalfSpan);
+                Sample(d.RadiansPerSecond); Sample(d.Entry); Sample(d.Exit); Sample(d.Start); Sample(d.Paddles);
+                Sample(settlement.Attendant); PointId(settlement.FarmTrailhead);
+                foreach (var at in settlement.Grazing) PointId(at);
+                foreach (var at in settlement.ToCounter) PointId(at);
+                foreach (var h in settlement.Homes)
+                {
+                    Sample(h.Plot); PointId(h.Approach); PointId(h.Door); PointId(h.Outward);
+                    PointId(h.Bed); PointId(h.Workplace); Sample(h.Sill); Sample(h.Floor);
+                    Sample((int)h.Work); Sample(h.Founded); Sample(h.Residents); Sample(h.WorkMetres);
+                    Sample(h.Income); Sample(h.Shortfall); Sample(h.Stores); Sample(h.Trips);
+                }
+            }
             Sample(island.Walls.Count);
             foreach (Block wall in island.Walls) BlockId(wall);
             Sample(island.Trees.Count);
