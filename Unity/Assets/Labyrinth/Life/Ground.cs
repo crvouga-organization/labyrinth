@@ -179,20 +179,38 @@ namespace Labyrinth.Life
             return Support(p, s, out _) >= s.Water - 0.055f;
         }
 
+        // A walking slope may span several samples. A plank lip must be
+        // stepped in one go. Find the bank immediately beside the boards so
+        // a long planning edge and a centimetre of foot travel agree.
+        bool DeckLip(Point on, Point off, float deck, float bank)
+        {
+            for (int i = 0; i < 6 && (on - off).Squared > 0.000025f; i++)
+            {
+                Point middle = (on + off) * 0.5f;
+                float y = Support(middle, map.Sample(middle), out Footing surface);
+                if (surface == Footing.Planks) on = middle;
+                else { off = middle; bank = y; }
+            }
+            return MathF.Abs(deck - bank) <= 0.28f;
+        }
+
         public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
         {
             if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
             if (Blocked(a, b, radius, owner: owner)) return false;
             int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
             float step = a.Distance(b) / count;
-            float prior = Floor(a, map.Sample(a), home, out _);
+            float prior = Floor(a, map.Sample(a), home, out Footing previousSurface);
             Point previous = a;
             for (int i = 1; i <= count; i++)
             {
                 Point p = i == count ? b : a + (b - a) * ((float)i / count);
                 Surface s = map.Sample(p);
-                float y = Floor(p, s, home, out _);
+                float y = Floor(p, s, home, out Footing surface);
                 if (!Rules.Finite(y) || s.Water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
+                    return false;
+                if ((previousSurface == Footing.Planks) != (surface == Footing.Planks) &&
+                    !(surface == Footing.Planks ? DeckLip(p, previous, y, prior) : DeckLip(previous, p, prior, y)))
                     return false;
                 // Require both cardinal connections at a diagonal. Without
                 // these a long chord past a river corner can look clear while
@@ -201,6 +219,7 @@ namespace Labyrinth.Life
                     (!Supported(new Point(previous.X, p.Z)) || !Supported(new Point(p.X, previous.Z))))
                     return false;
                 previous = p;
+                previousSurface = surface;
                 prior = y;
             }
             return true;

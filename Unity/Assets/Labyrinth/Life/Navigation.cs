@@ -160,6 +160,24 @@ namespace Labyrinth.Life
             return d.Length <= reach ? from : to - d.Unit * (reach * ReachFraction);
         }
 
+        // A queue can occupy the approach but leave room to work from a
+        // different side of the table. Test the short walk before searching
+        // the street grid. The last step must still be within arm's reach.
+        bool SideStep(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd)
+        {
+            float yaw = (from - goal).Yaw;
+            for (int i = 0; i < 16; i++)
+            {
+                float turn = (i % 2 == 0 ? -i : i + 1) * MathF.PI / 16;
+                Point p = goal + Point.Forward(yaw + turn) * (reach * 0.94f);
+                if (!Open(from, p, radius, crowd) ||
+                    !ground.Visible(p, ground.Height(p) + 0.70f, goal, ground.Height(goal) + 0.70f)) continue;
+                path.Points[path.Count++] = p;
+                return true;
+            }
+            return false;
+        }
+
         public float Metres(Point from, Point goal, float reach, float radius)
         {
             if (!Plan(forecast, from, goal, reach, radius, default)) return float.PositiveInfinity;
@@ -178,8 +196,47 @@ namespace Labyrinth.Life
             return metres;
         }
 
+        // Rejoin the existing walk beyond the people in sight. A crowd at
+        // the bridge should affect the next few metres, not cause a search
+        // of both river banks every time somebody takes a step.
+        bool Pass(Footpath path, Point from, float radius, ReadOnlySpan<Neighbour> crowd)
+        {
+            if (Neighbour.Clear(crowd, from, path.Points[path.Index], Extra)) return true;
+            float length = 5;
+            Point at = from;
+            int tail = path.Index;
+            while (tail < path.Count)
+            {
+                Point step = path.Points[tail] - at;
+                float metres = step.Length;
+                if (metres > length)
+                {
+                    at += step * (length / metres);
+                    break;
+                }
+                at = path.Points[tail++];
+                length -= metres;
+            }
+            forecast.Reset();
+            if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256)) return false;
+            int keep = path.Count - tail;
+            if (forecast.Count + keep > path.Points.Length) return false;
+            Array.Copy(path.Points, tail, path.Points, forecast.Count, keep);
+            Array.Copy(forecast.Points, path.Points, forecast.Count);
+            path.Index = 0;
+            path.Count = forecast.Count + keep;
+            return true;
+        }
+
         public bool Plan(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd)
         {
+            float distance = from.Distance(goal);
+            if (crowd.Length > 0 && distance > 6 && path.Stalled < 3 * Rules.Hz)
+            {
+                if ((path.Waiting || !path.Goal.Equals(goal) || !ground.Clear(from, path.Points[path.Index], radius)) &&
+                    !Plan(path, from, goal, reach, radius, default)) return false;
+                return Pass(path, from, radius, crowd);
+            }
             path.Index = path.Count = 0;
             path.Goal = goal;
             Point end = Approach(from, goal, reach);
@@ -188,19 +245,28 @@ namespace Labyrinth.Life
                 path.Points[path.Count++] = end;
                 return true;
             }
-            // Use the same final stance as Approach. If a neighbour occupies
-            // its entire radius, wait here until there is space. Searching
-            // farther away cannot reveal a clear approach to that stance.
+            bool queue = false;
             foreach (var other in crowd)
-                if (goal.Distance(other.At) + reach * ReachFraction < other.Space + Extra) return false;
+            {
+                float gap = goal.Distance(other.At);
+                if (gap + reach < other.Space + Extra) return false;
+                if (gap < reach + other.Space + Extra) queue = true;
+            }
+            if (queue && reach > 0.5f && SideStep(path, from, goal, reach, radius, crowd)) return true;
             if (!ground.Clear(goal, goal, radius) && reach < 0.15f) return false;
 
+            // A near neighbour can occupy the only opening for a few steps.
+            // Exhaust the immediate approaches first and give traffic a
+            // chance to clear before considering a much longer street detour.
+            int budget = queue ? 192 : crowd.Length > 0 && path.Stalled < 2 * Rules.Hz ? 384 : Limit;
             // A long detour around a creek must leave room in the frontier
             // for the other bank. Sweep the entire coarse edge at the same
             // quarter-metre resolution, then retry narrow lanes at 50 cm.
-            float distance = from.Distance(goal);
-            bool routed = distance > 48 && Search(path, from, goal, reach, radius, crowd, distance > 60 ? 1.5f : 1)
-                          || Search(path, from, goal, reach, radius, crowd, 0.5f);
+            int coarse = distance > 48 ? budget : Math.Min(budget, 720 + (int)(36 * distance));
+            float spacing = distance > 60 ? 1.5f : 1;
+            bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse)
+                          || Search(path, from, goal, reach, radius, crowd, 0.5f, budget)
+                          || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget);
             if (!routed || crowd.Length == 0 || path.Stalled >= Rules.Hz * 3) return routed;
             // Give passing traffic a chance to clear a bottleneck. A queue
             // on the span should not send a porter all the way upriver.
@@ -211,14 +277,14 @@ namespace Labyrinth.Life
         }
 
         bool Search(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd,
-                    float spacing)
+                    float spacing, int budget)
         {
             byCell.Clear();
             size = count = 0;
             int start = Add(0, 0, from);
             nodes[start].Cost = 0;
             Promote(size++, start);
-            while (size != 0)
+            while (size != 0 && count < budget)
             {
                 int here = Pop();
                 ref Node at = ref nodes[here];

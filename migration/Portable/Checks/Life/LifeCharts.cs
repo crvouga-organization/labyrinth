@@ -54,13 +54,16 @@ namespace Labyrinth.Checks
 
         static void SettlementDays(string[] args)
         {
+            bool profile = args[^1] == "--profile";
+            if (profile) args = args[..^1];
             int visited = 0, failed = 0;
             void CheckDay(IIsland chart)
             {
                 visited++;
                 try
                 {
-                    if (!WatchVillage(chart)) failed++;
+                    if (profile) LifeProfile(chart);
+                    else if (!WatchVillage(chart)) failed++;
                 }
                 catch (InvalidDataException e)
                 {
@@ -72,7 +75,7 @@ namespace Labyrinth.Checks
             if (args[0] == "--survey")
             {
                 if ((args.Length != 2 && args.Length != 4) || args.Length == 4 && args[2] != "--pairs")
-                    throw new ArgumentException("Use life --survey SEED [--pairs COUNT]");
+                    throw new ArgumentException("Use life --survey SEED [--pairs COUNT] [--profile]");
                 ulong id = Rules.ParseSeed(args[1]);
                 int pairs = args.Length == 4 ? int.Parse(args[3]) : 1;
                 if (pairs <= 0) throw new ArgumentOutOfRangeException(nameof(pairs));
@@ -91,13 +94,13 @@ namespace Labyrinth.Checks
             else
             {
                 if (args.Length != 2 && args.Length != 4 || args.Length == 4 && args[2] != "--seed")
-                    throw new ArgumentException("Use life --index PATH [--seed SEED]");
+                    throw new ArgumentException("Use life --index PATH [--seed SEED] [--profile]");
                 string path = Path.GetFullPath(args[1]);
                 if (Directory.Exists(path)) path = Path.Combine(path, "islands.index");
                 ulong? filter = args.Length == 4 ? Rules.ParseSeed(args[3]) : null;
                 CheckIndex(path, filter, CheckDay);
             }
-            Console.WriteLine($"Watched {visited} island days. {failed} failed.");
+            Console.WriteLine($"{(profile ? "Profiled islands" : "Island days watched")} {visited}. {failed} failed.");
             Require(visited > 0 && failed == 0, "incomplete village days");
         }
     }

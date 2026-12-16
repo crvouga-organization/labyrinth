@@ -11,6 +11,34 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void PierCrossing(FieldIsland site)
+        {
+            var ground = new Ground(site, true);
+            var search = new PedestrianSearch(ground, site);
+            Point apron = site.Port.Landing + new Point(Harbor.PierHalfWidth, 0);
+            Point across = new Point(0.12f, 0);
+            bool crossed = false, detoured = false;
+            for (float d = 0.25f; d < Harbor.PierLength; d += 0.25f)
+            {
+                Point edge = apron - new Point(0, d);
+                Point inside = edge - across, outside = edge + across;
+                if (!ground.Dry(outside, 0.315f)) continue;
+                float drop = MathF.Abs(Harbor.Deck - site.Sample(edge).Y);
+                if (drop < 0.15f)
+                {
+                    Require(ground.Clear(inside, outside, 0.315f), "pier blocked the level bank");
+                    crossed = true;
+                }
+                if (drop < 0.31f || drop > 0.39f) continue;
+                Require(!ground.Clear(inside, outside, 0.315f) && !ground.Clear(outside, inside, 0.315f),
+                        "pier step height changed with planning distance");
+                float metres = search.Metres(inside, outside, 0.01f, 0.315f);
+                Require(Rules.Finite(metres) && metres > inside.Distance(outside), "no walk around the pier lip");
+                detoured = true;
+            }
+            Require(crossed && detoured, "missing level or steep bank sample");
+        }
+
         static void GardenRipening(FieldIsland site)
         {
             // Give the garden two kg of water and delay the next visit.
@@ -55,6 +83,7 @@ namespace Labyrinth.Checks
 
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
+            PierCrossing(site);
             GardenRipening(site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));

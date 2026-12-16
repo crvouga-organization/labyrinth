@@ -88,32 +88,42 @@ namespace Labyrinth.Checks
             Require(failures == 0, "synthetic population sweep failures");
         }
 
-        static void LifeProfile(FieldIsland map)
+        static void LifeProfile(IIsland map)
         {
             var v = new Village(map);
-            var crew = new[] { LifeWitness(map, map.Port.Market + new Point(0, 1.40f)),
-                               LifeWitness(map, map.Port.Well + new Point(1.4f, 0)),
-                               LifeWitness(map, map.Farm.Pasture + new Point(3, 1)),
-                               LifeWitness(map, map.Port.Exit + new Point(2.2f, 1.4f)) };
+            var ground = new Ground(map, v.Farmer >= 0);
+            Sailor Stand(Point at)
+            {
+                Point p = ground.Stand(at, map.Port.Center - at, 0.335f, 2);
+                var witness = LifeWitness(map, p);
+                witness.Y = ground.Height(p);
+                return witness;
+            }
+            var crew = new[] { Stand(map.Port.Market + new Point(0, 1.40f)),
+                               Stand(map.Port.Well + new Point(1.4f, 0)),
+                               Stand(v.Farmer >= 0 ? map.Farm.Pasture + new Point(3, 1) : map.Port.Landing),
+                               Stand(map.Port.Exit + new Point(2.2f, 1.4f)) };
             const int warmup = 15 * Rules.Hz;
             var samples = new long[5 * 60 * Rules.Hz];
             for (int i = 0; i < warmup; i++) LifeTick(map, v, crew);
-            int missed = 0, slow = 0;
+            int missed = 0, aboveFrame = 0, slow = 0;
             long alloc = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < samples.Length; i++)
             {
                 long start = Stopwatch.GetTimestamp();
                 LifeTick(map, v, crew);
                 samples[i] = Stopwatch.GetTimestamp() - start;
+                if (samples[i] > Stopwatch.Frequency / 60) aboveFrame++;
                 if (samples[i] > Stopwatch.Frequency / Rules.Hz) missed++;
                 if (samples[i] > samples[slow]) slow = i;
             }
             long bytes = GC.GetAllocatedBytesForCurrentThread() - alloc;
             Array.Sort(samples);
             double Ms(int percentile) => samples[(samples.Length - 1) * percentile / 100] * 1000d / Stopwatch.Frequency;
-            Console.WriteLine($"offscreen Life only, four simulated seats, {warmup} warm ticks, {samples.Length} ticks, " +
+            Console.WriteLine($"offscreen Life only, island {map.Seed}, four simulated seats, " +
+                $"{warmup} warm ticks, {samples.Length} ticks, " +
                 $"p50/p95/p99/max {Ms(50):F3}/{Ms(95):F3}/{Ms(99):F3}/{Ms(100):F3} ms, " +
-                $"slowest tick {slow + warmup + 1}, {missed} over 33.33 ms, {bytes} B managed");
+                $"slowest tick {slow + warmup + 1}, {aboveFrame} over 16.67 ms, {missed} over 33.33 ms, {bytes} B managed");
             Require(Ms(99) < 1000d / Rules.Hz, "headless population exceeded the entire server tick at p99");
         }
     }
