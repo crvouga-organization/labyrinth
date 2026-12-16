@@ -110,6 +110,8 @@ namespace Labyrinth.Checks
             ["room"] = RoomChecks,
             ["voyage"] = VoyageChecks,
             ["crossing"] = args => CrossingStudy.Write(args.Length > 1 ? args[1] : ".local/review/crossing"),
+            ["dock"] = args => CrossingStudy.Watch(args.Length > 1 ? args[1] : ".local/review/dock",
+                                                   args.Length > 2 ? int.Parse(args[2]) : 30),
             ["legacy"] = LegacyChecks,
             ["landing"] = _ => Landing.Write(".local/review/landing.json"),
             ["harbor"] = _ =>

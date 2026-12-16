@@ -16,26 +16,36 @@ namespace Labyrinth.Checks
         const int Rate = 48000;
         const int Samples = Rate / Rules.Hz;
 
-        static string Digest(string path)
+        internal static string Digest(string path)
         {
             using var source = File.OpenRead(path);
             return Convert.ToHexStringLower(SHA256.HashData(source));
         }
 
-        public static void Write(string directory)
+        public static void Write(string directory) => Export(directory, null);
+
+        public static void Watch(string directory, int seconds)
+        {
+            if (seconds < 0 || seconds > 300) throw new ArgumentOutOfRangeException(nameof(seconds));
+            Export(directory, seconds * Rules.Hz);
+        }
+
+        static void Export(string directory, int? watchTicks)
         {
             string FileAt(string name) => Path.Combine(directory, name);
-            var frames = new List<(Sailor Seat, int Phase, Point Drift)>();
+            var frames = new List<Landing.Observation>();
             IIsland island = null;
-            Landing.Write(FileAt("landing.json"), (chart, sailor, tick, phase, drift) =>
+            Landing.Write(FileAt("landing.json"), (chart, observation) =>
             {
                 island ??= chart;
-                Program.Require(ReferenceEquals(island, chart) && (ulong)frames.Count == tick,
+                Program.Require(ReferenceEquals(island, chart) && (ulong)frames.Count == observation.Tick,
                     "Study requires a single chart and consecutive ticks");
-                frames.Add((sailor, phase, drift));
-            });
+                frames.Add(observation);
+            }, watchTicks ?? 0);
             Program.Require(frames.Count > 0 && Rate % Rules.Hz == 0, "Invalid observation rate");
             MeshExport.Write(island, FileAt("harbor.mesh"));
+            using var watch = watchTicks.HasValue ?
+                new DockWatch(island, FileAt("harbor.cast"), frames.Count) : null;
             var harbor = new Harbor(island.Port.Landing);
             var mount = District.Wheel(island);
             var paddle = new WheelSound();
@@ -50,13 +60,16 @@ namespace Labyrinth.Checks
 
             for (int index = 0; index < frames.Count; index++)
             {
-                var (seat, phase, drift) = frames[index];
+                var frame = frames[index];
+                var seat = frame.Seat;
+                int phase = frame.Phase;
                 ulong tick = (ulong)index;
                 long sample = (long)index * Samples;
                 Point at = seat.Position;
-                // The crossing has no weather observer. Monthly rainfall cannot
-                // tell us whether it was raining at the time of a footfall.
-                var listener = AcousticScene.Observe(island, at, seat.Y + 1.6f, seat.Yaw, default, 0, false);
+                watch?.Record(frame);
+                Point wind = watch?.Weather.WindAt(at) ?? default;
+                float rain = watch?.Weather.Rain ?? 0;
+                var listener = AcousticScene.Observe(island, at, seat.Y + 1.6f, seat.Yaw, wind, rain, false);
                 minSurf = MathF.Min(minSurf, listener.Surf);
                 maxSurf = MathF.Max(maxSurf, listener.Surf);
                 mix.SetScene(listener);
@@ -69,13 +82,16 @@ namespace Labyrinth.Checks
                         obstruction = sound.Obstruction });
                 }
 
+                watch?.Sounds(Emit);
                 bool Timber(Point p) => harbor.OnShip(p) || harbor.OnPier(p) || harbor.OnBoat(p, phase);
                 var support = harbor.OnBoat(at, phase) ? FootSupport.Deck(harbor.Boat(phase), 2)
                     : Timber(at) ? FootSupport.Deck(default) : FootSupport.Ground(island, at);
                 // World travel while riding the launch is not a stride.
                 Point velocity = index == 0 || !seat.Moving ? default :
-                    (at - (frames[index - 1].Seat.Position + drift)) * Rules.Hz;
+                    (at - (frames[index - 1].Seat.Position + frame.Drift)) * Rules.Hz;
                 var input = BodyInput.Crew(seat, velocity, support, support);
+                input.Wind = wind;
+                input.Rain = rain;
                 BodyPose pose = body.Step(input, index == 0 ? 0 : Rules.Seconds);
                 void Foot(FootPose foot, ulong side)
                 {
@@ -86,8 +102,10 @@ namespace Labyrinth.Checks
                     float y = timber ? Harbor.Deck : soil.Y;
                     // Count only a planted sole on an observed, reachable support.
                     Program.Require(MathF.Abs(foot.Sole.Y - y) <= .04f, $"Unresolved footfall at {tick}");
+                    var floor = timber ? Labyrinth.Life.Footing.Planks : Labyrinth.Life.Footing.Soil;
+                    float moisture = watch?.Weather.Wetness(soil, floor) ?? (timber ? 0 : soil.Moisture);
                     Emit(SoundContact.Step(p, y, timber ? Footing.Timber : Footing.Earth,
-                        foot.Pressure, timber ? 0 : soil.Moisture, 2 * tick + side));
+                        foot.Pressure, moisture, 2 * tick + side));
                     ++feet;
                 }
                 Foot(pose.LeftFoot, 0);
@@ -110,6 +128,7 @@ namespace Labyrinth.Checks
             Program.Require(peak > 0 && peak < 1 && mix.LimitedSamples == 0 && mix.Discarded == 0 &&
                 left > 0 && right > 0 && minSurf < maxSurf && feet > 0, "Invalid crossing audio");
             int samples = output.Length / 2;
+            watch?.Finish(FileAt("landing.life.json"), FileAt("landing.json"), FileAt("harbor.mesh"));
             using (var stream = File.Create(FileAt("landing.wav"))) StereoWave.Write(stream, output, Rate);
             File.WriteAllBytes(FileAt("landing.mix.json"), JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -118,7 +137,9 @@ namespace Labyrinth.Checks
                 route_sha256 = Digest(FileAt("landing.json")), wheel_sha256 = Digest(FileAt("harbor.wheel.json")),
                 wav_sha256 = Digest(FileAt("landing.wav")),
                 model = "SoundMix, chart surf and cover, outbound score, BodyMotion foot plants and fitted wheel entries",
-                limits = "Level deck replay. No weather, live villagers, speech, device playback or Unity audio callback.",
+                limits = watch == null
+                    ? "Level deck replay. No weather, live villagers, speech, device playback or Unity audio callback."
+                    : "Life weather, measured resident steps and bird calls. No speech, device playback or Unity audio callback.",
                 feet, entries, paddles = mount.Paddles, peak, rms = new[] { Math.Sqrt(left / samples), Math.Sqrt(right / samples) },
                 surf = new[] { minSurf, maxSurf }, voices = mix.PeakVoices, lost = mix.Discarded, limited = mix.LimitedSamples,
                 events

@@ -15,6 +15,21 @@ namespace Labyrinth.Checks
 
     public static class Landing
     {
+        internal readonly struct Observation
+        {
+            public readonly Sailor Seat;
+            public readonly Command Intent;
+            public readonly int Phase, Clock;
+            public readonly ulong Tick;
+            public readonly Point Drift;
+
+            public Observation(Crew crew, Point drift)
+            {
+                Seat = crew[0]; Intent = crew.Intent(0); Phase = crew.Phase;
+                Clock = crew.Clock; Tick = crew.Tick; Drift = drift;
+            }
+        }
+
         // The release sets a 4 m/s horizontal target each tick. A zero-friction
         // capsule on the standard 0.5-friction deck averages to 0.25. Resolve
         // tangential drag at the four solver substeps in the platform frame.
@@ -36,7 +51,7 @@ namespace Labyrinth.Checks
 
         // A study may observe the resolved seat and drift after each accepted
         // input. It receives no mutable crew or reference telemetry.
-        internal static void Write(string path, Action<IIsland, Sailor, ulong, int, Point> observe)
+        internal static void Write(string path, Action<IIsland, Observation> observe, int watchTicks = 0)
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/landing-v1.json"));
             JsonElement trace = doc.RootElement;
@@ -52,6 +67,14 @@ namespace Labyrinth.Checks
             float worst = 0, vertical = 0, boatError = 0;
             ulong departure = 0, arrival = 0;
             bool pier = false;
+            void Record(Point drift)
+            {
+                Sailor person = crew[0];
+                Point boat = harbor.Boat(crew.Phase);
+                frames.Add(new { tick = crew.Tick, x = person.Position.X, y = person.Y + 1.6f, z = person.Position.Z,
+                    yaw = person.Yaw, pitch = person.Pitch, boat_x = boat.X, boat_z = boat.Z });
+                observe?.Invoke(island, new Observation(crew, drift));
+            }
             void Frame(JsonElement reference, Point drift = default)
             {
                 Sailor person = crew[0];
@@ -67,9 +90,7 @@ namespace Labyrinth.Checks
                 worst = MathF.Max(worst, p.Distance(new Point(Read("x"), Read("z"))));
                 vertical = MathF.Max(vertical, MathF.Abs(person.Y - Read("y")));
                 boatError = MathF.Max(boatError, boat.Distance(new Point(Read("boat_x"), Read("boat_z"))));
-                frames.Add(new { tick = crew.Tick, x = p.X, y = person.Y + 1.6f, z = p.Z,
-                    yaw = person.Yaw, pitch = person.Pitch, boat_x = boat.X, boat_z = boat.Z });
-                observe?.Invoke(island, person, crew.Tick, crew.Phase, drift);
+                Record(drift);
             }
             Frame(trace.GetProperty("initial"));
             var input = new Command[1];
@@ -97,6 +118,13 @@ namespace Labyrinth.Checks
                 $"max planar {worst:F5} m, vertical {vertical:F5} m, boat {boatError:F5} m");
             Program.Require(departure > 0 && arrival + 1 - departure == Harbor.Journey && pier &&
                 worst < 0.15f && vertical < 0.04f && boatError < 0.001f, "Landing mismatch");
+            for (int i = 0; i < watchTicks; ++i)
+            {
+                Program.Require(crew.Observe(Array.Empty<Command>()) && !crew.Sailing, "Missing dock observer");
+                crew.Sail(false, island.Climate.DaylightHours);
+                crew.Contact(0, crew[0].Position, crew[0].Y, default);
+                Record(default);
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(frames));
         }

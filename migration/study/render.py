@@ -15,6 +15,8 @@ import moderngl as gl
 import numpy as np
 from PIL import Image
 
+from residents import MAX_JOINTS, Residents
+
 
 ROOT = Path(__file__).resolve().parent
 FOV, NEAR, FAR = 1.17, 0.035, 2400.0
@@ -24,22 +26,27 @@ SHADOW_SIZE = 2560
 RADII = (34.0, 196.0)
 LIGHT_DEPTH = 1400.0
 VERSION = "#version 330 core\n"
-DEPTH_VERTEX = """
+RIG = f"uniform mat4 joints[{MAX_JOINTS}];\n" + """
 uniform mat4 transform, placement;
+uniform bool animated;
+in float joint;
 in vec3 point;
-void main() { gl_Position = transform * (placement * vec4(point, 1)); }
+mat4 model() { return animated ? joints[int(joint)] : placement; }
 """
-SURFACE_VERTEX = """
-uniform mat4 transform, placement;
-in vec3 point, normal, tint;
+DEPTH_VERTEX = RIG + """
+void main() { gl_Position = transform * (model() * vec4(point, 1)); }
+"""
+SURFACE_VERTEX = RIG + """
+in vec3 normal, tint;
 in float material;
 out vec3 world, local, facing, grainNormal, pigment;
 flat out int kind;
 void main() {
-    world = (placement * vec4(point, 1)).xyz;
+    mat4 body = model();
+    world = (body * vec4(point, 1)).xyz;
     local = point;
     pigment = tint;
-    facing = mat3(placement) * normal;
+    facing = (animated ? transpose(inverse(mat3(body))) : mat3(body)) * normal;
     grainNormal = normal;
     kind = int(material + 0.5);
     gl_Position = transform * vec4(world, 1);
@@ -258,6 +265,8 @@ class Capture:
         self.water = ctx.program(vertex_shader=VERSION + WATER_VERTEX, fragment_shader=VERSION + WATER_FRAGMENT)
         self.chunks = load_mesh(ctx, mesh, self.depth, self.surface, self.water)
         self.wheel = wheel_drive(mesh)
+        self.residents = (Residents(ctx, mesh, self.depth, self.surface)
+                          if mesh.with_suffix(".cast").is_file() else None)
 
         def texture(size, components=4, dtype="f2"):
             result = ctx.texture(size, components, dtype=dtype)
@@ -317,16 +326,20 @@ class Capture:
                 uniforms(program, placement=model)
                 prior = chunk.group
             (chunk.depth if program is self.depth else chunk.surface).render()
+        if not water and self.residents is not None:
+            self.residents.draw(program, planes)
 
     def render(self, pose):
         eye, vp, rays = camera(pose, self.size[0] / self.size[1])
         boat = (pose["boat_x"], 0.0, pose["boat_z"])
         seconds = pose["tick"] / RATE
         models = placements(boat, self.wheel, seconds)
+        if self.residents is not None:
+            self.residents.select(pose["tick"])
         matrices = [light_camera(eye, r) for r in RADII]
         self.ctx.enable_only(gl.DEPTH_TEST)  # two-sided, including mirrored geometry
         for i, (target, matrix) in enumerate(zip(self.shadow, matrices)):
-            key = (matrix.tobytes(), boat, models[3].tobytes())
+            key = (matrix.tobytes(), boat, models[3].tobytes(), self.residents and self.residents.tick)
             if self.shadow_key[i] != key:
                 target.use()
                 target.clear(depth=1.0)

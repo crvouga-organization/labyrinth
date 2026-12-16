@@ -88,13 +88,26 @@ def main():
     mesh = directory / "harbor.mesh"
     cameras = directory / "landing.json"
     poses = render.camera_path(cameras)
+    actors = mesh.with_suffix(".cast")
+    life = directory / "landing.life.json"
+    populated = actors.exists()
     if (trace["seed"] != "7" or trace["hz"] != render.RATE or len(trace["steps"]) != 551 or
-            [p["tick"] for p in poses] != list(range(552))):
+            len(poses) < 552 or [p["tick"] for p in poses] != list(range(len(poses)))):
         parser.error("Expected all 552 consecutive observations of the seed 7 landing")
-    label = "offline-landing-seed-" + trace["seed"]
+    if populated:
+        census = json.loads(life.read_bytes())
+        if (census["ticks"] != len(poses) or census["route_sha256"] != sha(cameras) or
+                any(dict(p, tick=551) != poses[551] for p in poses[552:])):
+            parser.error("The dock watch requires consecutive motion and the last legal camera")
+    elif len(poses) != 552:
+        parser.error("Extra camera ticks require a recorded village")
+    label = ("offline-dock-seed-" if populated else "offline-landing-seed-") + trace["seed"]
     destination = Path.home() / ".local/share/labyrinth/review/unity" / revision
     destination.mkdir(mode=0o700, parents=True, exist_ok=True)
-    sources = [REFERENCE, mesh, cameras, render.ROOT / "render.py", *sorted(render.ROOT.glob("*.glsl"))]
+    sources = [REFERENCE, mesh, cameras, render.ROOT / "render.py", render.ROOT / "residents.py",
+               *sorted(render.ROOT.glob("*.glsl"))]
+    if populated:
+        sources.extend([actors, life])
     wheel = mesh.with_suffix(".wheel.json")
     if wheel.exists():
         sources.append(wheel)
@@ -136,7 +149,12 @@ def main():
         receipt["ffmpeg"] = command("ffmpeg", "-version").splitlines()[0]
         jobs = [(label + ("-uncut-mix.mp4" if sound else "-uncut-silent.mp4"), poses)]
     else:
-        jobs = [(f"{label}-t{tick:03d}.png", [poses[tick]]) for tick in SHOTS]
+        ticks = sorted(set(SHOTS) | set(range(551, len(poses), render.RATE * 5)) | {len(poses) - 1})
+        jobs = [(f"{label}-t{tick:03d}.png", [poses[tick]]) for tick in ticks]
+    if populated:
+        receipt["village"] = {"residents": len(census["people"]), "ticks": census["ticks"],
+                              "observed_events": census["counts"], "limits": census["limits"],
+                              "idle_ticks": len(poses) - 552}
 
     # Publish only finished, verified captures to the private local gallery.
     with tempfile.TemporaryDirectory(dir=destination) as staging:
