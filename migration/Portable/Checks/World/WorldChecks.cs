@@ -43,6 +43,11 @@ namespace Labyrinth.Checks
                 Require(cached.SequenceEqual(chart.Encode()), "Mounted bytes changed");
                 Walks.District(chart.First);
                 Walks.District(chart.Second);
+                if (args.Contains("--sight"))
+                {
+                    ReviewApproach(chart.First);
+                    ReviewApproach(chart.Second);
+                }
                 Console.WriteLine($"Mounted {chart.First.Seed} and {chart.Second.Seed}. " +
                                   $"SHA256={Convert.ToHexString(SHA256.HashData(cached))}");
                 return;
@@ -107,13 +112,7 @@ namespace Labyrinth.Checks
                         var travel = Proof.Verify(island, CancellationToken.None);
                         int halfMetreArea = Walks.District(island);
                         Require(halfMetreArea >= 4096, $"Only {halfMetreArea} m² opened on {island.Seed}");
-                        if (args.Contains("--sight"))
-                        {
-                            float glimpse = Approach.FirstView(island);
-                            if (glimpse == 0) missed.Add(island.Seed);
-                            Console.WriteLine($"  {island.Seed} first three-course view " +
-                                (glimpse == 0 ? "missing" : $"{glimpse:F1} m from aperture"));
-                        }
+                        if (args.Contains("--sight") && !ReviewApproach(island)) missed.Add(island.Seed);
                         var road = island.Road.Zip(island.Road.Skip(1), (p, q) => p.Distance(q)).Sum();
                         longest = Math.Max(longest, road);
                         if (island.Rejections.Count > rejects) { worst = island.Seed; rejects = island.Rejections.Count; }
@@ -158,6 +157,7 @@ namespace Labyrinth.Checks
                 $"Longest road {longest:F1}m, largest chart {largest} bytes, " +
                 $"median creation {costs[costs.Count / 2]}ms, slowest {costs.Last()}ms.");
             Require(failures.Count == 0, "Rejected requested seeds " + string.Join(", ", failures));
+            Require(missed.Count == 0, "No confirmed three-course view on " + string.Join(", ", missed));
         }
 
         static void Repeat(Chart chart)

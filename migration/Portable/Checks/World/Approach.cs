@@ -1,16 +1,76 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Labyrinth.Contracts;
+using static Labyrinth.Checks.Program;
 
 namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        static bool ReviewApproach(IIsland land)
+        {
+            // The reservation measures a different gap. Check the occupied
+            // footprints as well, including vacant houses and the outer walls.
+            float gap = float.PositiveInfinity;
+            foreach (var plot in land.Plots)
+            foreach (var wall in land.Walls)
+            {
+                Point d = wall.Center - plot.Walls.Center;
+                Point half = wall.Half + plot.Walls.Half;
+                Point clear = new Point(MathF.Max(0, MathF.Abs(d.X) - half.X),
+                                        MathF.Max(0, MathF.Abs(d.Z) - half.Z));
+                gap = MathF.Min(gap, clear.Length);
+            }
+            Require(gap >= 90, $"Only {gap:F1} m between houses and stone on {land.Seed}");
+
+            var observer = new Approach(land);
+            var (first, best, confirmed) = observer.Walk();
+            Console.WriteLine($"  {land.Seed} first three-course view " +
+                (first == 0 ? "missing" : $"{first:F1} m from aperture") +
+                $", house clearance={gap:F1} m, confirmed stations={confirmed}");
+            if (!best.Open) return false;
+            observer.CheckObstruction(best);
+            float range = best.At.Distance(land.Works.Entrance.Center);
+            string eye = FormattableString.Invariant($"({best.At.X:R}, {best.Eye:R}, {best.At.Z:R})");
+            string forward = FormattableString.Invariant($"({best.Forward.X:R}, 0, {best.Forward.Z:R})");
+            Console.WriteLine($"  {land.Seed} eye={eye} forward={forward} " +
+                              $"rays={best.Rays} adjacent={best.Run} range={range:F1} m");
+            return true;
+        }
+
         // Diagnostic only. A coarse player-height horizon includes nearer
         // masonry and simplified trunk/crown silhouettes. No survey decisions
         // can see this observation or the bearing of this walk.
-        static class Approach
+        sealed class Approach
         {
+            readonly IIsland land;
+            readonly List<Hit> walls = new List<Hit>();
+            readonly List<Screen>[] trees = new List<Screen>[79];
+
+            internal Approach(IIsland land)
+            {
+                this.land = land;
+                for (int k = 0; k < trees.Length; k++) trees[k] = new List<Screen>();
+            }
+
+            internal readonly struct View
+            {
+                internal readonly Point At, Forward;
+                internal readonly float Eye;
+                internal readonly int Rays, Run;
+                internal bool Open => Rays >= 5 && Run >= 3;
+
+                internal View(Point at, Point forward, float eye, int rays, int run)
+                {
+                    At = at;
+                    Forward = forward;
+                    Eye = eye;
+                    Rays = rays;
+                    Run = run;
+                }
+            }
+
             readonly struct Hit : IComparable<Hit>
             {
                 public readonly float Distance, Top;
@@ -29,13 +89,13 @@ namespace Labyrinth.Checks
                 }
             }
 
-            internal static float FirstView(IIsland land)
+            internal (float First, View Best, int Confirmed) Walk()
             {
                 var road = land.Road;
                 var apron = land.Works.Entrance.Center;
-                var walls = new List<Hit>();
-                var trees = new List<Screen>[79];
-                for (int k = 0; k < trees.Length; k++) trees[k] = new List<Screen>();
+                float first = 0;
+                int confirmed = 0;
+                View best = default;
                 bool outside = false;
                 float remainder = 0;
                 for (int j = 1; j < road.Count; j++)
@@ -45,43 +105,68 @@ namespace Labyrinth.Checks
                     Point d = road[j] - road[j - 1];
                     for (; remainder < d.Length; remainder += 4)
                     {
-                        Point p = road[j-1] + d.Unit * remainder;
+                        Point p = road[j - 1] + d.Unit * remainder;
                         float range = p.Distance(apron);
                         if (range < 28 || (p.Length > 180 && d.Unit.Dot((-p).Unit) < 0.25f)) continue;
-                        if (Glimpse(land, p, d.Unit, walls, trees)) return range;
+                        float eye = land.Sample(p).Y + 1.60f;
+                        ProjectTrees(p, d.Unit, eye, land.Trees);
+                        if (!Look(p, d.Unit, eye, 2, 0).Open) continue;
+                        if (first == 0) first = range;
+
+                        // Confirm at the same station and heading. A corner
+                        // shared by two blocks cannot supply a second layer.
+                        View view = Look(p, d.Unit, eye, 0.5f, 4);
+                        if (!view.Open) continue;
+                        confirmed++;
+                        if (view.Run > best.Run || (view.Run == best.Run && view.Rays > best.Rays))
+                            best = view;
                     }
                     remainder -= d.Length;
                 }
-                return 0;
+                return (first, best, confirmed);
             }
 
-            static bool Glimpse(IIsland land, Point p, Point forward, List<Hit> walls, List<Screen>[] trees)
+            internal void CheckObstruction(View view)
             {
-                float eye = land.Sample(p).Y + 1.60f;
-                const float degree = MathF.PI / 180;
+                // The same eye just behind a trunk. Its 25 cm radius spans
+                // the entire field at 30 cm. Only the test inventory changes.
+                var trunk = new Stem(view.At + view.Forward * 0.30f, 8, 0);
+                ProjectTrees(view.At, view.Forward, view.Eye, land.Trees.Append(trunk));
+                Require(Look(view.At, view.Forward, view.Eye, 0.5f, 4).Rays == 0,
+                        $"Saw stone through a foreground trunk on {land.Seed}");
+            }
+
+            const float Degree = MathF.PI / 180;
+
+            void ProjectTrees(Point p, Point forward, float eye, IEnumerable<Stem> stems)
+            {
                 foreach (var ray in trees) ray.Clear();
-                foreach (var stem in land.Trees)
+                foreach (var stem in stems)
                 {
                     Point d = stem.At - p;
                     if (d.Dot(forward) < 0 || d.Length > p.Length + 110) continue;
-                    float bearing = 39 + MathF.Atan2(d.Dot(forward.Right), d.Dot(forward)) / degree;
+                    float bearing = 39 + MathF.Atan2(d.Dot(forward.Right), d.Dot(forward)) / Degree;
                     float radius = MathF.Min(4, stem.Height * 0.21f);
                     float range = MathF.Max(0.1f, d.Length);
-                    float half = MathF.Atan2(radius, range) / degree;
+                    float half = MathF.Atan2(radius, range) / Degree;
                     if (bearing + half < 0 || bearing - half > 78) continue;
                     float y = land.Sample(stem.At).Y - eye;
                     int a = Math.Max(0, (int)MathF.Ceiling(bearing - half));
                     int b = Math.Min(78, (int)MathF.Floor(bearing + half));
                     for (int j = a; j <= b; j++)
                     {
-                        float baseY = MathF.Abs(bearing - j) * degree * range <= 0.25f ? y : y + stem.Height * 0.45f;
+                        float baseY = MathF.Abs(bearing - j) * Degree * range <= 0.25f ? y : y + stem.Height * 0.45f;
                         trees[j].Add(new Screen(range, MathF.Atan2(baseY, range), MathF.Atan2(y + stem.Height, range)));
                     }
                 }
+            }
+
+            View Look(Point p, Point forward, float eye, float spacing, float separation)
+            {
                 int total = 0, adjacent = 0, longest = 0;
-                for (int j = 0; j < 79; j++)
+                for (int j = 0; j < trees.Length; j++)
                 {
-                    float angle = degree * (j - 39);
+                    float angle = Degree * (j - 39);
                     Point ray = forward * MathF.Cos(angle) + forward.Right * MathF.Sin(angle);
                     walls.Clear();
                     foreach (var wall in land.Walls)
@@ -96,11 +181,11 @@ namespace Labyrinth.Checks
                     }
                     if (walls.Count < 3) { adjacent = 0; continue; }
                     walls.Sort();
-                    float horizon = -100, t = 2;
+                    float horizon = -100, t = spacing, last = float.NegativeInfinity;
                     int courses = 0;
                     foreach (var wall in walls)
                     {
-                        for (; t < wall.Distance; t += 2)
+                        for (; t < wall.Distance; t += spacing)
                             horizon = MathF.Max(horizon, (land.Sample(p + ray * t).Y - eye) / t);
                         float top = (wall.Top - eye) / wall.Distance;
                         float a = MathF.Atan(horizon), b = MathF.Atan(top);
@@ -112,14 +197,17 @@ namespace Labyrinth.Checks
                                 if (b - tree.Top > tree.Base - a) a = tree.Top;
                                 else b = tree.Base;
                             }
-                        if (b - a >= 0.005f && ++courses >= 3) break;
+                        if (b - a >= 0.005f && wall.Distance - last >= separation)
+                        {
+                            last = wall.Distance;
+                            if (++courses >= 3) break;
+                        }
                     }
                     if (courses < 3) { adjacent = 0; continue; }
                     total++;
                     longest = Math.Max(longest, ++adjacent);
-                    if (total >= 5 && longest >= 3) return true;
                 }
-                return false;
+                return new View(p, forward, eye, total, longest);
             }
         }
     }
