@@ -77,7 +77,9 @@ namespace Labyrinth.Player
             if (!ProfileId(id)) throw new InvalidDataException();
             string slot = Path.Combine(root, id);
             Check(slot, true);
-            Check(Path.Combine(slot, "room.save"), false);
+            string checkpoint = Path.Combine(slot, "room.save");
+            Check(checkpoint, false);
+            if (new FileInfo(checkpoint).Length <= 0) throw new InvalidDataException();
         }
 
         // Only the bootstrap can declare an empty installation. A missing

@@ -46,7 +46,7 @@ namespace Labyrinth.Player
                 if (RoomName(room)) return PlayRequest.Join(room);
                 throw new InvalidDataException();
             }
-            if (!StartOptions.LocalPath(value)) throw new InvalidDataException();
+            if (!StartOptions.LocalPath(value) || value.IndexOf('\\') >= 0) throw new InvalidDataException();
             return ReadTicket(value);
         }
 

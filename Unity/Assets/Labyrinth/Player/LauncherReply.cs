@@ -97,7 +97,7 @@ namespace Labyrinth.Player
             ulong Count(string key) => ulong.TryParse(Field(key), NumberStyles.None, CultureInfo.InvariantCulture,
                 out var count) ? count : throw new InvalidDataException();
             ulong id = Count("id"), downloaded = Count("downloaded"), total = Count("total");
-            if (fields.Count != 7 || downloaded > total) throw new InvalidDataException();
+            if (fields.Count != 7 || total > long.MaxValue || downloaded > total) throw new InvalidDataException();
             string build = id == 0 ? "" : " " + id.ToString(CultureInfo.InvariantCulture);
             string status = Field("state") switch
             {
