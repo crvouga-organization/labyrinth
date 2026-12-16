@@ -86,6 +86,8 @@ not authorize a release.
    current channel just before cutover. Confirm install, join, save, restart
    and return on the public service. Retain the live build, rollback build,
    all pending builds and at least 30 earlier releases per supported platform.
+   Use the [offline retention review](../platform/desktop/retention.md)
+   to compare independently verified inventories before any cleanup.
    Do not remove files with unknown ownership or active references.
 
 ## Infrastructure as code
