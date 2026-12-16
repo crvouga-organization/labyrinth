@@ -1,11 +1,11 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
-using Labyrinth.Simulation;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -25,17 +25,22 @@ namespace Labyrinth.PlayTests
             Assert.That(surface.shader.name, Is.EqualTo("Labyrinth/Tide and Timber"));
             Assert.That(sky.shader.name, Is.EqualTo("Labyrinth/High Water Sky"));
             Assert.That(surface.enableInstancing, Is.True);
-            foreach (var property in new[] { "_Glazes", "_Pigments", "_Weather", "_Clouds" })
+            foreach (var property in new[] { "_Glazes", "_GlazeRoughness", "_Pigments", "_Weather", "_Clouds" })
                 Assert.That(surface.HasProperty(property), Is.True, property);
             Assert.That(sky.HasProperty("_Clouds"), Is.True);
             Assert.That(Resources.Load<ThemeStyleSheet>("Labyrinth/Tideglass"), Is.Not.Null);
         }
 
         [UnityTest]
-        public IEnumerator InstalledTrialStartsOnDeck()
+        public IEnumerator InstalledTrialStartsOnDeck() => RunTrial(board: false);
+
+        [UnityTest]
+        public IEnumerator BoardFromDeck() => RunTrial(board: true);
+
+        static IEnumerator RunTrial(bool board)
         {
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var trial = ExerciseTrial(stop.Token);
+            var trial = ExerciseTrial(board, stop.Token);
             try
             {
                 // Admission and the contact solver resume on the Unity thread.
@@ -48,7 +53,7 @@ namespace Labyrinth.PlayTests
 
         // Keep ownership inside the task so a late admission is disposed even
         // when the test coroutine has already stopped.
-        static async Task ExerciseTrial(CancellationToken token)
+        static async Task ExerciseTrial(bool board, CancellationToken token)
         {
             string scratch = Path.Combine(Path.GetTempPath(), "labyrinth-trial-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(scratch);
@@ -71,6 +76,7 @@ namespace Labyrinth.PlayTests
                     Assert.That(next.Tick, Is.EqualTo(1UL));
                     Assert.That(next.Crew[start.Seat].Ack, Is.EqualTo(1UL));
                     Assert.That(next.Island, Is.SameAs(start.Island));
+                    if (board) await CrossToPier(trial, token);
                     Assert.That(Directory.GetFileSystemEntries(scratch), Is.Empty);
                 }
                 Assert.That(Directory.GetFileSystemEntries(scratch), Is.Empty);
@@ -78,24 +84,53 @@ namespace Labyrinth.PlayTests
             finally { Directory.Delete(scratch, true); }
         }
 
-        [UnityTest]
-        public IEnumerator BoardFromDeck()
+        static async Task CrossToPier(IPlaySession trial, CancellationToken token)
         {
-            var harbor = new Harbor(new Point(74, -420));
-            var crew = new Crew(harbor);
-            crew.Join(0);
-            Assert.That(harbor.OnShip(crew[0].Position), Is.True);
-            Assert.That(crew.CanCastOff(0), Is.False);
-            // Simulate support reports at walking speed. The packaged input test also
-            // needs to exercise the native contact solver across this seam.
-            for (int i = 0; i < 83; i++)
+            var view = trial.Snapshot;
+            int seat = view.Seat;
+            var harbor = new Harbor(view.Island.Port.Landing);
+            bool Offered(OfferKind action) => view.Offers.Any(offer => offer.Kind == action);
+            void Step(Point walk, Verb action = Verb.None)
             {
-                var p = crew[0].Position + new Point(0, 4 * Rules.Seconds);
-                Assert.That(harbor.OnShip(p) || harbor.OnBoat(p, 0), Is.True);
-                crew.Contact(0, p, Harbor.Deck, default);
+                token.ThrowIfCancellationRequested();
+                var before = view.Crew[seat];
+                ulong tick = view.Tick + 1;
+                trial.Advance(new Command(before.Ack + 1, walk, 0, action: action));
+                view = trial.Snapshot;
+                var sailor = view.Crew[seat];
+                Assert.That(view.Tick, Is.EqualTo(tick));
+                Assert.That(sailor.Ack, Is.EqualTo(before.Ack + 1));
+                Assert.That(sailor.Active && MathF.Abs(sailor.Y - Harbor.Deck) < 0.08f &&
+                    (harbor.OnShip(sailor.Position) || harbor.OnBoat(sailor.Position, view.Phase)),
+                    Is.True, $"Left the deck at tick {tick}.");
             }
-            yield return null;
-            Assert.That(crew.CanCastOff(0), Is.True);
+
+            // Approach the centreline through the open bow, clear of the port mast.
+            Assert.That(view.Phase, Is.Zero);
+            Assert.That(Offered(OfferKind.Ashore), Is.False);
+            Point target = harbor.Boat(0) + new Point(0, 1);
+            for (int i = 0; i < 6 * Rules.Hz; i++)
+            {
+                Point remaining = target - view.Crew[seat].Position;
+                if (remaining.Length < 0.08f) break;
+                Step(remaining.Unit);
+                if ((i + 1) % Rules.Hz == 0) await Task.Yield();
+            }
+            Assert.That(view.Crew[seat].Position.Distance(target), Is.LessThan(0.08f));
+            Assert.That(Offered(OfferKind.Ashore), Is.True);
+
+            // Both offers require a live boat contact. Between them, leave
+            // movement neutral and check that the launch carries the sailor.
+            Point aboard = view.Crew[seat].Position - harbor.Boat(0);
+            for (int phase = 1; phase <= Harbor.Journey; phase++)
+            {
+                Step(default, phase == 1 ? Verb.Use : Verb.None);
+                Assert.That(view.Phase, Is.EqualTo(phase));
+                Point offset = view.Crew[seat].Position - harbor.Boat(phase);
+                Assert.That(offset.Distance(aboard), Is.LessThan(0.08f), $"Lost the launch at phase {phase}.");
+                if (phase % Rules.Hz == 0) await Task.Yield();
+            }
+            Assert.That(Offered(OfferKind.Home), Is.True);
         }
     }
 }
