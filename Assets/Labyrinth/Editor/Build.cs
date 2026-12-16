@@ -89,7 +89,6 @@ namespace Labyrinth.Editor
             var backend = server ? ScriptingImplementation.Mono2x : ScriptingImplementation.IL2CPP;
             if (web)
             {
-                Require(!Release && Native, "Use a verified local validation build for the Web client.");
                 PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
                 PlayerSettings.WebGL.decompressionFallback = false;
                 PlayerSettings.WebGL.dataCaching = false;

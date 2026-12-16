@@ -24,9 +24,13 @@ def source(checkout):
             os.environ["GITHUB_WORKFLOW_SHA"], "Expected the protected release checkout")
 
 
-def prepare(checkout, record):
+def targets(browser):
+    return ("server", "web") if browser else ("server", "linux", "mac")
+
+
+def prepare(checkout, record, *, browser=False):
     source(checkout)
-    for target in PRODUCTS:
+    for target in targets(browser):
         policy.module(target, release=True)
     group = os.environ["RELEASE_GROUP"]
     require(re.fullmatch(r"(?:org/|ent/)?[A-Za-z0-9][A-Za-z0-9_. -]*", group) and
@@ -52,6 +56,14 @@ def verify(checkout, target, job, product):
         import server_image
         server_image.check_receipt(job, checkout)
         server_image.check_package(product, job)
+    elif target == "web":
+        sys.path.insert(0, str(ROOT / "platform/cloudflare"))
+        import web_player
+        web_player.check_receipt(checkout, job, validation=False)
+        # Exercise the same complete package, index and gzip checks as the Worker
+        # stager without publishing any files to its public directory.
+        with tempfile.TemporaryDirectory(dir=product.parent) as work:
+            web_player.stage(product, job, Path(work) / "public", validation=False)
     else:
         sys.path.insert(0, str(ROOT / "platform/desktop"))
         import release
@@ -59,8 +71,8 @@ def verify(checkout, target, job, product):
         verify_product(product, job)
 
 
-def package(checkout, target, temp):
-    require(target in PRODUCTS, "Unknown release target")
+def package(checkout, target, temp, *, browser=False):
+    require(target in targets(browser), "Unexpected release target for this delivery")
     pointer = receipt_path(checkout.root, target)
     folder = PRODUCTS[target][0]
     product = local(checkout.root / "Builds" / folder)
@@ -90,15 +102,16 @@ def package(checkout, target, temp):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("step", choices=("prepare", "package"))
+    parser.add_argument("--browser", action="store_true", help="build the web player and server only")
     args = parser.parse_args()
     os.umask(0o077)
     try:
         base = Checkout.inspect(ROOT)
         directory = local(Path(os.environ["RUNNER_TEMP"]))
         if args.step == "prepare":
-            outputs = prepare(base, read_json(directory / "content/receipt.json"))
+            outputs = prepare(base, read_json(directory / "content/receipt.json"), browser=args.browser)
         else:
-            outputs = package(base, os.environ["TARGET"], directory)
+            outputs = package(base, os.environ["TARGET"], directory, browser=args.browser)
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
             for key, value in outputs.items():
                 print(f"{key}={value}", file=stream)

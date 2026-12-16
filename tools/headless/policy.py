@@ -46,6 +46,8 @@ TARGETS = {
                       178279580, 690677760, "dMdqiD6qUKlAsavHWlZ+Bg=="),
     "linux": Archive("linux-il2cpp", f"LinuxEditorTargetInstaller/UnitySetup-Linux-IL2CPP-Support-for-Editor-{VERSION}.tar.xz",
                      65532632, 247859200, "JyRVkW/4WUMviNVBjYdR8A=="),
+    "web": Archive("webgl", f"LinuxEditorTargetInstaller/UnitySetup-WebGL-Support-for-Editor-{VERSION}.tar.xz",
+                   1658659208, 7656120320, "irWhZMDN7pNiu1jktF7Eew=="),
     "mac": Archive("mac-coreclr", f"MacEditorTargetInstaller/UnitySetup-Mac-CoreCLR-Support-for-Editor-{VERSION}.pkg",
                    269035215, 538070430, "ZoASgPj/FM1UkEET43SCTA=="),
 }

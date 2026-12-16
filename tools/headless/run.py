@@ -1,6 +1,7 @@
 """Build or test in a verified Linux container on an authorized Actions runner."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import time
 from types import SimpleNamespace
+import zlib
 
 import doctor
 import identity
@@ -22,16 +24,13 @@ from policy import Blocked
 
 sys.path.insert(0, str(doctor.ROOT / "tools"))
 from headless import trace
-from player.package import package_digest
+from player.build import PRODUCTS as LAYOUT, WEB_MODULE, catalogue_files, local
+from player.package import file_digest, package_digest
 
 
 TESTS = trace.TESTS
-PRODUCTS = {
-    "server": "Server/LabyrinthServer",
-    "mac": "Mac/Labyrinth.app",
-    "linux": "Linux/Labyrinth",
-}
-BACKENDS = {"server": "Mono2x", "linux": "IL2CPP", "mac": "CoreCLR"}
+PRODUCTS = {job: (Path(folder) / player).as_posix() for job, (folder, player, _, _) in LAYOUT.items()}
+BACKENDS = {job: values[3] for job, values in LAYOUT.items()}
 
 
 def arguments(job, release=False, prepare=False):
@@ -39,8 +38,9 @@ def arguments(job, release=False, prepare=False):
     policy.module(target, release)
     argv = ["-batchmode", "-nographics", "-projectPath", "/workspace/project",
             "-logFile", "/evidence/editor.log",
-            "-buildTarget", "osxuniversal" if target == "mac" else "linux64",
-            "-standaloneBuildSubtarget", "Server" if target == "server" else "Player"]
+            "-buildTarget", {"mac": "osxuniversal", "web": "WebGL"}.get(target, "linux64")]
+    if target != "web":
+        argv += ["-standaloneBuildSubtarget", "Server" if target == "server" else "Player"]
     if prepare:
         if job != "play":
             raise Blocked("Only a Play Mode run requires separate graphics preparation")
@@ -62,8 +62,38 @@ def verify_tests(path, job):
     return trace.require_tests(path, job)
 
 
+def verify_web(product):
+    build = local(product / "Build")
+    loaders = list(build.glob("*.loader.js"))
+    if len(loaders) != 1:
+        raise Blocked("Expected one Unity Web loader")
+    loader = loaders[0]
+    name = loader.name.removesuffix(".loader.js")
+    blobs = [build / (name + ext) for ext in (".data.gz", ".framework.js.gz", ".wasm.gz")]
+    if (not re.fullmatch("[A-Za-z0-9_-]{1,64}", name) or set(build.iterdir()) != {loader, *blobs}
+            or any(path.is_symlink() or not path.is_file() for path in (loader, *blobs))
+            or not 0 < loader.stat().st_size <= 8 << 20):
+        raise Blocked("Unexpected Unity Web build files")
+    for blob in blobs:
+        if not 0 < blob.stat().st_size <= 48 * (8 << 20):
+            raise Blocked("Web resource outside the static chunk budget")
+        try:
+            with gzip.open(blob) as stream:
+                header = stream.read(8)
+                if len(header) != 8 or blob == blobs[-1] and header != b"\x00asm\x01\x00\x00\x00":
+                    raise Blocked("Unexpected compressed Web player header")
+                # Read through the gzip trailer to catch truncation and CRC errors.
+                while stream.read(1 << 20):
+                    pass
+        except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
+            raise Blocked("Damaged compressed Web player") from exc
+    return file_digest(blobs[-1])
+
+
 def verify_build(builds, target):
     product = builds / PRODUCTS[target]
+    if target == "web":
+        return verify_web(product)
     if target == "mac":
         contents = product / "Contents"
         info = plistlib.loads((contents / "Info.plist").read_bytes())
@@ -97,14 +127,16 @@ def verify_build(builds, target):
 def verify_report(path, target, release):
     report = json.loads(path.read_text())
     expected = {
-        "platform": "StandaloneOSX" if target == "mac" else "StandaloneLinux64",
+        "platform": LAYOUT[target][2],
         "subtarget": "Server" if target == "server" else "Player",
         "output": "Builds/" + PRODUCTS[target], "editor": policy.VERSION,
         "release": release, "backend": BACKENDS[target], "hz": 30,
         "protocol": 14, "generator": 2, "schema": 1,
     }
-    if (any(report.get(k) != v for k, v in expected.items()) or not report.get("unityBuildId")
-            or not report.get("assemblies") or report.get("size", 0) <= 0):
+    if (any(type(report.get(k)) is not type(v) or report[k] != v for k, v in expected.items())
+            or not re.fullmatch("[0-9a-fA-F]{32}", report.get("unityBuildId", ""))
+            or not isinstance(report.get("assemblies"), list) or not report["assemblies"]
+            or type(report.get("size")) is not int or report["size"] <= 0):
         raise Blocked("BuildReport disagrees with the requested product")
     return report
 
@@ -134,6 +166,8 @@ def build_image(target, evidence):
     with tempfile.TemporaryDirectory() as tmp:
         for file in ("image.py", "policy.py"):
             shutil.copyfile(Path(__file__).with_name(file), Path(tmp) / file)
+        if target == "web":
+            (Path(tmp) / "web-module.json").write_text(json.dumps(WEB_MODULE, sort_keys=True))
         with (evidence / "image.log").open("wb") as log:
             subprocess.run(["docker", "build", "--platform=linux/amd64", "--iidfile", str(iidfile),
                             "--file", "-", tmp], input=image.recipe(target), text=True, check=True,
@@ -278,12 +312,22 @@ def stage_project(project):
 
 def check_catalogue(builds, target, expected, ingredients=None):
     product = builds / PRODUCTS[target]
-    data = (product / "Contents/Resources/Data" if target == "mac" else
+    data = (product if target == "web" else product / "Contents/Resources/Data" if target == "mac" else
             product.with_name(product.name + "_Data"))
-    if identity.catalogue_files(data / "StreamingAssets/Labyrinth") != expected:
+    collection = local(data / "StreamingAssets/Labyrinth")
+    if identity.catalogue_files(collection) != expected:
         raise Blocked("Built player catalogue differs from the verified staging directory")
     if ingredients is not None and identity.ingredient_files(data / "StreamingAssets/Ingredients") != ingredients:
         raise Blocked("Built player ingredients differ from the verified staging directory")
+    if target == "web":
+        # Guests fetch their exact chart from the authority. Verify every page
+        # against the pinned index before omitting any from the Web package.
+        pages = catalogue_files(collection, expected["islands.index"])
+        if ingredients is None or {path.name: digest for path, digest in pages.items()} != expected:
+            raise Blocked("Web catalogue differs from its page table")
+        for path in pages:
+            if path.suffix == ".island":
+                path.unlink()
 
 
 def invoke(iid, evidence, args, audit):
@@ -317,9 +361,17 @@ def invoke(iid, evidence, args, audit):
 
 def install_build(stage, job, receipt):
     # Replace a local build output only after a fresh successful report and file checks.
-    folder = Path(PRODUCTS[job]).parent
-    destination = doctor.PROJECT / "Builds" / folder
-    fresh = stage / "Project/Builds" / folder
+    folder = LAYOUT[job][0]
+    destination = local(doctor.PROJECT / "Builds" / folder)
+    fresh = local(stage / "Project/Builds" / folder)
+    if job == "server":
+        backup = fresh / "LabyrinthServer_BackUpThisFolder_ButDontShipItWithYourGame"
+        if (backup.is_symlink() or (backup.exists() and not backup.is_dir())
+                or any(child != backup and "backupthisfolder" in child.name.lower() for child in fresh.iterdir())):
+            raise Blocked("Invalid server debug output")
+        if backup.exists():
+            backup.rename(stage / "server-debug")
+    receipt["burstLibraries"] = sorted(p.name for p in fresh.rglob("*burst_generated*") if p.is_file())
     receipt["packageSha256"] = package_digest(fresh)
     body = json.dumps(receipt, sort_keys=True) + "\n"
     (stage / "job.json").write_text(body)
@@ -419,8 +471,6 @@ def perform(job, release=False, plan=False, capture=None):
             receipt["build"] = verify_report(evidence / "build.json", job, release)
             receipt["executableSha256"] = verify_build(project / "Builds", job)
             check_catalogue(project / "Builds", job, catalogue, ingredients)
-            receipt["burstLibraries"] = sorted(
-                p.name for p in (project / "Builds").rglob("*burst_generated*") if p.is_file())
             install_build(stage, job, receipt)
 
 

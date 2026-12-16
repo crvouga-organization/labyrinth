@@ -17,6 +17,7 @@ from player.package import file_digest
 sys.path.insert(0, str(delivery.ROOT / "platform/cloudflare"))
 import server_image
 import test_server_image
+import test_web_player
 
 
 class Delivery(unittest.TestCase):
@@ -60,6 +61,43 @@ class Delivery(unittest.TestCase):
                     delivery.prepare(self.source, self.recipe)
             with self.assertRaises(ValueError):
                 delivery.prepare(self.source, dict(self.recipe, content="1" * 64))
+
+    def test_explicit_browser_scope_never_includes_desktop_or_falls_back(self):
+        with patch.object(delivery.policy, "module", wraps=delivery.policy.module) as module:
+            seq = delivery.prepare(self.source, self.recipe, browser=True)
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"]))
+            self.assertEqual([c.args[0] for c in module.call_args_list], ["server", "web"])
+            self.assertTrue(all(c.kwargs == {"release": True} for c in module.call_args_list))
+        with patch.dict(delivery.policy.TARGETS, {"server": delivery.policy.TARGETS["server"]}, clear=True), \
+                self.assertRaises(Blocked):
+            delivery.prepare(self.source, self.recipe, browser=True)
+        for target, browser in [("linux", True), ("mac", True), ("web", False)]:
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "delivery"):
+                delivery.package(self.source, target, self.root, browser=browser)
+
+    def test_browser_candidate_uses_the_release_stager_and_only_web_files(self):
+        web = test_web_player.BrowserPlayer()
+        web.setUp()
+        self.addCleanup(web.doCleanups)
+        web.job["identity"]["id"] = 721002
+        os.environ["EXPECTED_CONTENT"] = web.job["identity"]["content"]
+        product = self.root / "Builds/Web"
+        web.package.rename(product)
+        pointer = receipt_path(self.root, "web")
+        pointer.write_text(json.dumps(web.job))
+        archive = self.root / "candidate/product.tar.gz"
+        wasm = product / "Build" / web.wasm.name
+        original = wasm.read_bytes()
+        wasm.write_bytes(original + b"tampered")
+        with self.assertRaises(ValueError):
+            delivery.package(self.source, "web", self.root, browser=True)
+        self.assertFalse(archive.exists())
+        wasm.write_bytes(original)
+        output = delivery.package(self.source, "web", self.root, browser=True)
+        self.assertEqual(output, dict(archive_sha256=file_digest(archive), receipt_sha256=file_digest(pointer)))
+        with tarfile.open(archive) as bundle:
+            self.assertTrue(bundle.getmember("Web/Build/" + web.wasm.name).isfile())
+            self.assertTrue(all(Path(m.name).parts[0] == "Web" for m in bundle))
 
     def package(self):
         self.pointer.write_text(json.dumps(self.job))

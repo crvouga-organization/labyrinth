@@ -21,10 +21,11 @@ RECEIPT = Path("/opt/lab/editor.json")
 def recipe(target):
     policy.negative_control(target)
     # Keep the install command closed over one module. A Docker ARG could be
-    # overridden by callers. The build context contains only these two scripts.
+    # overridden by callers. The Web image adds only its pinned file digests.
+    files = "image.py policy.py" + (" web-module.json" if target == "web" else "")
     return f"""FROM {policy.BASE}
 ENV UNITY_NON_INTERACTIVE=1 PYTHONDONTWRITEBYTECODE=1
-COPY image.py policy.py /opt/lab/
+COPY {files} /opt/lab/
 RUN ["python3", "/opt/lab/image.py", "install", "{target}"]
 USER ubuntu
 WORKDIR /workspace
@@ -108,6 +109,19 @@ def check_receipt(record, target):
     policy.check_receipt(record, target)
     if record["editor_sha256"] != digest(policy.EDITOR):
         raise Blocked("Installed Editor has changed")
+    if target == "web":
+        # The same three pins guard the local and protected WebGL module.
+        root = policy.EDITOR.parent / "Data/PlaybackEngines/WebGLSupport"
+        pins = json.loads(RECEIPT.with_name("web-module.json").read_bytes())
+        if not isinstance(pins, dict) or len(pins) != 3:
+            raise Blocked("Missing WebGL module pins")
+        for name, expected in pins.items():
+            path = root / name
+            if not path.is_relative_to(root) or path.resolve() != path or not path.is_file():
+                raise Blocked("Invalid WebGL module input")
+            with path.open("rb") as stream:
+                if policy.checksum(stream)[1] != expected:
+                    raise Blocked("Installed WebGL module has changed")
 
 
 def start(target, args):
