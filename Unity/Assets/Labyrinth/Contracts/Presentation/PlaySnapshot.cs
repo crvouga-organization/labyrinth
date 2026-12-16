@@ -77,6 +77,7 @@ namespace Labyrinth.Contracts
     public sealed class PlaySnapshot
     {
         public IIsland Island;
+        public PlayBuild Authority;
         public ulong Tick;
         public uint Run;
         public int Seat, Phase, Clock, LidTicks; // local seat, launch phase, day and lid in ticks
@@ -85,7 +86,8 @@ namespace Labyrinth.Contracts
         public Point Wind; // m/s
         public float Rain; // 0..1
         public float Entrance, Gate, Shortcut, Sluice; // clear lifts in metres
-        public PropPose Cargo, Ballast;
+        public float PanDepression, PlateDepression; // metres down from rest
+        public PropPose Cargo, Ballast, Barrel;
         public Grip Grip;
         public int Holder = -1; // seat or resident ID, according to Grip
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
