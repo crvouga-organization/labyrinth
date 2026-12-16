@@ -7,7 +7,7 @@ import { buffer } from "node:stream/consumers";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import "../../client/web/lobby.test.mjs";
+import "../lobby/lobby.test.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { configuration, verifyDatabase } from "./configure.mjs";
@@ -16,12 +16,12 @@ import { hello, input, tick } from "./probe.mjs";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const config = JSON.parse(read("wrangler.example.json"));
 
-test("Worker assets contain the desktop lobby and no retired browser client", {
+test("Worker assets contain only the desktop lobby and channel", {
   skip: !existsSync(new URL("./public", import.meta.url)),
 }, () => {
   for (const file of ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"]) {
     assert.deepEqual(readFileSync(new URL("./public/" + file, import.meta.url)),
-      readFileSync(new URL("../../client/web/" + file, import.meta.url)), file);
+      readFileSync(new URL("../lobby/" + file, import.meta.url)), file);
   }
   for (const file of ["assets", "art.js", "play.js", "client.js", "client.wasm.gz", "client_bg.wasm"]) {
     assert.equal(existsSync(new URL("./public/" + file, import.meta.url)), false, file);
