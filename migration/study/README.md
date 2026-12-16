@@ -137,6 +137,46 @@ uses +Y up, +Z forward at zero yaw, +X right, angles in radians, the
 are matte surfaces (0), timber (1), metal (2), cloth and rope (3),
 foliage (4), warm glass (5) and water (6).
 
+## A recorded voyage
+
+Use the matching chart and the completed portable JSON trace from a single
+journey run. Preserve its input CSV alongside them in the private gallery.
+The same seed number can describe different chart bytes or contact rules.
+If a replay diverges, retain that failure and record a new matched pair.
+Never replace the inputs of an existing gallery.
+
+```sh
+dotnet run --project migration/Portable -c Release -- watch-journey \
+  .local/review/voyage "$chart" "$trace"
+.local/review/env/bin/python migration/study/journey.py \
+  .local/review/voyage "$gallery" --ticks 4185 5396 5397 9333
+.local/review/env/bin/python migration/study/journey.py \
+  .local/review/voyage "$gallery" --range 9195 9404
+```
+
+The example uses the measured seed 7 return, with inclusive first and last
+ticks. Choose ranges from the actual recording. Each step contributes one
+frame and 1,600 stereo sample frames. Join, leave and reload records
+introduce no extra time. Repeat `--range` for chronological excerpts.
+Set `--engine-revision` and `--revision` explicitly when observing an older
+engine with a separately pinned study tool.
+
+The observer reads the supplied chart through the room mount, replays the
+recorded commands and verifies the public view against seat zero, cargo,
+shutter travel, lid, clock, launch phase and award state. It exports
+the original district and eleven local `Fittings` meshes with the resolved
+transforms and visibility. A step stores one visibility byte and twelve
+little-endian float32 values per part, a 3 by 4 world transform in row
+order. Shadow and colour passes use the same transforms. The first voyage
+starts with an empty display and ends after securing. No second island is
+shown by this command.
+
+The listener follows the recorded eye. The room's confirmed contact window,
+gate movement and paddle crossings drive a continuous offline `SoundMix`
+before any excerpt is selected. No output device is opened. The fixture uses
+survey contacts, fixed sunrise and no body meshes in the voyage view.
+The dock study separately observes the animated people and wildlife.
+
 ## Scope and methods
 
 Directional light, drifting cloud density and height haze are study settings.
