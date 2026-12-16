@@ -19,6 +19,12 @@ namespace Labyrinth.Art
             B = (rgb & 255) / 255f;
             Material = material;
         }
+
+        internal Vertex(Vertex source, V normal)
+        {
+            this = source;
+            NX = normal.X; NY = normal.Y; NZ = normal.Z;
+        }
     }
 
     public sealed class Chunk

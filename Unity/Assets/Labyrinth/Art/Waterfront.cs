@@ -8,6 +8,7 @@ namespace Labyrinth.Art
     {
         public readonly Point Center, Axis;
         public readonly float Axle, Radius, Immersion, RadiansPerSecond;
+        public readonly int Paddles;
         internal const float HalfSpan = .6365f;
 
         internal WheelMount(IIsland island)
@@ -19,6 +20,7 @@ namespace Labyrinth.Art
             Point downstream = s.Flow.Length > .0001f ? s.Flow.Unit : new Point(0,1);
             Axis = downstream.Right;
             Radius = 1.96f;
+            Paddles = 16;
             float stage = Max(s.Water,Max(Harbor.Sea,s.Y));
             float dip = .18f*Radius;
             for (int j = -32; j <= 32; j++)
@@ -54,8 +56,13 @@ namespace Labyrinth.Art
             for (int i = 0; i < boards; i++)
             {
                 int color = Mix(0x865d48,0xc18d60,Rules.Unit(island.Seed,(ulong)i));
+                Point middle = harbor.Landing-new Point(0,Harbor.PierLength-step*(i+.5f));
+                Surface support = island.Sample(middle);
+                float dirt = Rules.Ease((support.Y-Harbor.Deck+.42f)/.42f);
+                color = Mix(color,0xbd9668,dirt*(.22f+.42f*support.Wear));
                 Plank(toe+Z*(step*i),Harbor.PierHalfWidth,Harbor.PierHalfWidth,step-.012f,color,(ulong)i+122);
             }
+            Apron(landing);
             foreach (int s in Sides)
             {
                 V start = toe+X*(s*1.57f)+Z*.24f;
@@ -87,6 +94,32 @@ namespace Labyrinth.Art
             Coil(toe+new V(1.12f,0,4.6f),.32f);
             Cask(toe+new V(-1.16f,0,11.94f),.79f);
             Lighthouse(Ground(island.Port.Beacon));
+        }
+
+        void Apron(V landing)
+        {
+            // Short individually fitted end boards span the transition from
+            // level deck to the bank. Their outboard ends share the deck datum.
+            const int count = 12;
+            const float step = 2*Harbor.PierHalfWidth/count;
+            V Shoulder(float x)
+            {
+                Point at = harbor.Landing+new Point(x,.38f);
+                return At(at,island.Sample(at).Y+.012f);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                float left = i*step-Harbor.PierHalfWidth, right = left+step;
+                V a = landing+X*left-Z*.012f, b = landing+X*right-Z*.012f;
+                V c = Shoulder(right), d = Shoulder(left);
+                float wear = island.Sample(harbor.Landing+new Point(left+step*.5f,.38f)).Wear;
+                int color = Mix(i%2 == 0 ? Oak : 0x98643e,0xc7a270,wear);
+                Panel(a,b,c,d,Y,color,Wood,Tint(color,.81f));
+                if (i == 0) Panel(a,d,d-Y*.178f,a-Y*.178f,-X,Umber,Wood);
+                if (i == count-1) Panel(b,c,c-Y*.178f,b-Y*.178f,X,Umber,Wood);
+                V peg = V.Lerp((a+b)*.5f,(c+d)*.5f,.227f)+Y*.004f;
+                Panel(peg-X*.022f,peg+Z*.019f,peg+X*.022f,peg-Z*.019f,Y,Iron,Metal);
+            }
         }
 
         void Net(V left, V right, float h)
@@ -192,12 +225,14 @@ namespace Labyrinth.Art
         {
             V axis = At(mount.Axis,0), flow = V.Cross(axis,Y), p = At(mount.Center,mount.Axle);
             Spar(p-axis*1.029f,p+axis*1.029f,.172f,.172f,Brass,Metal,12);
-            V Ray(int i) => Y*Cos(Tau*i/16)+flow*Sin(Tau*i/16);
+            // At angle zero paddle zero is at bottom dead centre. Negative
+            // rotation about Axis carries it downstream through the water.
+            V Ray(int i) => -Y*Cos(Tau*i/mount.Paddles)+flow*Sin(Tau*i/mount.Paddles);
             foreach (int s in Sides)
             {
                 V hub = p+axis*(s*.507f);
                 Spar(hub-axis*.13f,hub+axis*.13f,.311f,.311f,Teak,Wood,12);
-                for (int i = 0; i < 16; i++)
+                for (int i = 0; i < mount.Paddles; i++)
                 {
                     V a = Ray(i), b = Ray(i+1);
                     float r = mount.Radius-.194f;

@@ -104,29 +104,49 @@ namespace Labyrinth.Art
                 float span = 2*Max(block.Half.X,block.Half.Z);
                 float width = 2*Min(block.Half.X,block.Half.Z);
                 int stone = Mix(0x706d5c,0x94876c,Rules.Unit(key,1));
-                Slab(basePoint+Y*(h*.495f),u*span,Y*(h*.99f),v*width,stone,Matte);
-                int courses = (int)Rules.Clamp(Ceiling(h/1.23f),2,8);
-                int stones = (int)Rules.Clamp(Ceiling(span/2.49f),1,12);
+                // One weathered skin. The ends and the cap close the wall, so
+                // internal faces and a hidden copy behind every course are unnecessary.
+                float lip = Min(.274f,h*.23f);
+                V crown = basePoint+Y*(h-lip);
+                int courses = (int)Rules.Clamp(Ceiling(h/1.62f),2,6);
+                int stones = (int)Rules.Clamp(Ceiling(span/3.37f),1,10);
+                float rise = (h-lip)/courses;
+                foreach (int s in Sides)
+                {
+                    V p = basePoint+u*(s*span*.5f), end = p+Y*(h-lip), delta = v*(width*.5f);
+                    Panel(p-delta,p+delta,end+delta,end-delta,s*u,0x475150,Matte,stone);
+                    V inset = v*(width*.418f);
+                    Panel(end-delta,end+delta,end+inset+Y*lip,end-inset+Y*lip,s*u,stone,Matte,0xac966e);
+                }
                 for (int j = 0; j < courses; j++)
                 {
-                    int count = stones+j%2;
+                    int count = stones+(j%2 == 1 && span > 3 ? 1 : 0);
                     float step = span/count;
                     for (int k = 0; k < count; k++)
                     {
-                        V foot = basePoint+u*((k+.5f)*step-span*.5f)+Y*(j*h/courses);
+                        V foot = basePoint+u*((k+.5f)*step-span*.5f)+Y*(j*rise);
                         float wear = Rules.Unit(key,(ulong)(2+j*16+k));
-                        int c = Mix(0x455650,stone,.24f+.71f*(j+1)/courses);
-                        c = Tint(c,.892f+.24f*wear);
+                        int c = Mix(0x43585a,stone,.27f+.76f*(j+1)/courses);
+                        c = Tint(c,.851f+.31f*wear);
                         foreach (int s in Sides)
                         {
-                            V q = foot+v*(s*(width*.5f+.014f+wear*.022f));
-                            V x = u*(step*.491f), y = Y*(h/courses*.974f);
+                            V q = foot+v*(s*width*.5f);
+                            V x = u*(step*.5f), y = Y*rise;
                             Panel(q-x,q+x,q+x+y,q-x+y,s*v,Tint(c,.744f),Matte,c);
                         }
-                        if (j+1 == courses)
-                            Slab(foot+Y*(h/courses-.161f),u*(step*.987f),Y*.321f,
-                                 v*(width+.194f),Mix(0xa9916e,0x797a4d,wear),Matte);
                     }
+                }
+                for (int k = 0; k < stones; k++)
+                {
+                    V p = crown+u*(k*span/stones-span*.5f);
+                    V q = crown+u*((k+1)*span/stones-span*.5f);
+                    float wear = Rules.Unit(key,(ulong)(200+k));
+                    int c = Mix(0xbca17f,0x7e8058,wear);
+                    V outer = v*(width*.5f), inner = v*(width*.418f);
+                    foreach (int s in Sides)
+                        Panel(p+outer*s,q+outer*s,q+inner*s+Y*lip,p+inner*s+Y*lip,s*v,
+                              Tint(c,.74f),Matte,c);
+                    Panel(p-inner+Y*lip,q-inner+Y*lip,q+inner+Y*lip,p+inner+Y*lip,Y,c,Matte);
                 }
             }
             var works = island.Works;
