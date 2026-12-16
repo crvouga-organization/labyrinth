@@ -91,6 +91,7 @@ namespace Labyrinth.Simulation
     {
         readonly Body[] solved = new Body[(int)BodyId.Count];
         readonly Support[] support = new Support[(int)BodyId.Count];
+        readonly float[] impulse = new float[(int)BodyId.Count];
         readonly Shutter[] doors = new Shutter[(int)DoorId.Count];
         int bodiesSet, doorsSet, touched;
 
@@ -98,6 +99,7 @@ namespace Labyrinth.Simulation
         {
             bodiesSet = doorsSet = touched = 0;
             Array.Clear(support, 0, support.Length);
+            Array.Clear(impulse, 0, impulse.Length);
         }
 
         public void Resolve(BodyId id, Point position, float y, Point velocity, float vertical)
@@ -125,7 +127,10 @@ namespace Labyrinth.Simulation
                 (int)surface >= 1024 || ((int)surface & ((int)surface - 1)) != 0)
                 throw new InvalidOperationException("Invalid supporting contact");
             if (upwardNormal > 0.85f && impulseNs > 0)
+            {
                 support[(int)id] |= surface;
+                impulse[(int)id] = MathF.Max(impulse[(int)id], impulseNs);
+            }
         }
 
         public void HunterContact(int seat)
@@ -135,6 +140,7 @@ namespace Labyrinth.Simulation
         }
 
         internal bool Touched(int seat) => (touched & (1 << seat)) != 0;
+        internal float Impact(BodyId id) => impulse[(int)id];
 
         internal Body Read(BodyId id, BodyDrive drive)
         {
@@ -162,5 +168,10 @@ namespace Labyrinth.Simulation
         void Bind(IIsland island, MotionFrame start);
         bool Clear(Point a, float yA, Point b, float yB, float radius = 0);
         void Solve(MotionFrame motion, ContactReport report);
+    }
+
+    internal interface IVoyageWorldLifetime
+    {
+        void Unbind();
     }
 }

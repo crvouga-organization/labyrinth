@@ -142,6 +142,12 @@ namespace Labyrinth.Simulation
 
         void ResidentClaim()
         {
+            if (Grip == Grip.Resident)
+            {
+                if (!TryCarrier(out Body carrier) || !Reach(carrier, this[BodyId.Tideglass], Harbor.Reach + 0.16f))
+                    DropCargo();
+                return;
+            }
             if (Won || Wipe || Grip != Grip.Free || Lid < Harbor.Open || Island.Port.Abandoned ||
                 !(life is IVoyageResidents residents) || !residents.TryClaim(Snapshot(), out int id) ||
                 (uint)id > ushort.MaxValue || !residents.TryCarrier(id, out Body who) ||

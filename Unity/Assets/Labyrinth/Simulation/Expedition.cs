@@ -15,6 +15,7 @@ namespace Labyrinth.Simulation
         readonly Body[] bodies = new Body[(int)BodyId.Count];
         readonly Shutter[] doors = new Shutter[(int)DoorId.Count];
         readonly int[] bleed = new int[Rules.Crew];
+        readonly float[] stride = new float[Rules.Crew];
         readonly MotionFrame frame = new MotionFrame();
         readonly ContactReport report = new ContactReport();
         readonly VoyageEvent[] events = new VoyageEvent[64];
@@ -22,7 +23,7 @@ namespace Labyrinth.Simulation
         TrophyHold hold;
         int fear, eventCount;
         bool disposed, pump;
-        ulong eventTick;
+        ulong eventTick, eventSequence;
 
         public IIsland Island => (Run & 1u) == 0 ? first : second;
         public Harbor Harbor => crew.Harbor;
@@ -94,7 +95,10 @@ namespace Labyrinth.Simulation
 
         void Begin(Crew previous)
         {
+            if (previous != null && contacts is IVoyageWorldLifetime world) world.Unbind();
             crew = new Crew(new Harbor(Island.Port.Landing));
+            eventSequence = 0;
+            Array.Clear(stride, 0, stride.Length);
             Array.Clear(bleed, 0, bleed.Length);
             Array.Clear(bodies, 0, bodies.Length);
             Array.Clear(doors, 0, doors.Length);
@@ -160,7 +164,11 @@ namespace Labyrinth.Simulation
             eventCount = 0; eventTick = Tick;
             crew.Leave(seat);
             Release(seat);
-            bodies[seat] = default;
+            stride[seat] = 0;
+            // Clear pressure immediately, retaining a confirmed place on the launch.
+            bodies[seat] = bodies[seat].On(Support.Boat) && Harbor.OnBoat(crew[seat].Position, Phase) &&
+                           MathF.Abs(crew[seat].Y - Harbor.Deck) < 0.2f
+                ? new Body(default, 0, support: Support.Boat, active: false) : default;
             RefreshLoads();
         }
 
@@ -171,6 +179,8 @@ namespace Labyrinth.Simulation
             if (crew[seat].Items != 0) Fruit = Island.Works.Fruit;
             crew.Mutable(seat) = default;
             bleed[seat] = 0;
+            stride[seat] = 0;
+            bodies[seat] = default;
         }
 
         void CheckSeat(int seat)
@@ -183,6 +193,9 @@ namespace Labyrinth.Simulation
         {
             if (disposed) throw new ObjectDisposedException(nameof(Expedition));
             eventCount = 0;
+            int speaking = 0;
+            for (int i = 0; i < Rules.Crew; i++)
+                if (crew[i].Voice > 0) speaking |= 1 << i;
             if (!crew.Observe(inputs)) return false;
             if (Wipe || Won)
             {
@@ -206,7 +219,12 @@ namespace Labyrinth.Simulation
             // All fresh commands and all poses are visible before resolving a contested action.
             DecideAnimals(out Body grazer, out Body hunter);
             for (int i = 0; i < Rules.Crew; i++)
-                if (crew[i].Active && crew.Intent(i).Sequence != 0) Act(i, ref castOff);
+            {
+                if (!crew[i].Active || crew.Intent(i).Sequence == 0) continue;
+                if (crew[i].Voice > 0 && (speaking & (1 << i)) == 0)
+                    Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
+                Act(i, ref castOff);
+            }
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
                 Notify(VoyageEventKind.Opened, Island.Works.Chest);
@@ -223,16 +241,19 @@ namespace Labyrinth.Simulation
             CommitMotion();
             Survive();
             ResolveCargo();
+            if (life is IVoyageCargoObserver observer)
+                observer.ObserveCargo(this[BodyId.Tideglass], Grip, Carrier);
             life.Step(Tick, Clock, crew.Sailors, crew.Commands);
             Weather = Conditions();
             ResidentClaim();
             return true;
         }
 
-        void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1, float value = 0)
+        void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1,
+                    float value = 0, float? y = null)
         {
-            events[eventCount++] = new VoyageEvent(kind, Run, eventTick, Island.Seed,
-                seat < 0 ? 0 : crew[seat].Ack, seat, target, at, value);
+            events[eventCount++] = new VoyageEvent(kind, Run, eventTick, Island.Seed, checked(++eventSequence),
+                seat < 0 ? 0 : crew.Intent(seat).Sequence, seat, target, at, y ?? Floor(at), value);
         }
 
         public void Dispose()
