@@ -31,7 +31,7 @@ namespace Labyrinth.Player
             try
             {
                 district = new DistrictView(Island, camera, start.Game.Library, start.Chunks);
-                people = new People(start, district.SurfaceMaterial);
+                people = new People(start, district.SurfaceMaterial, camera);
                 animals = new Animals(district.SurfaceMaterial);
                 if (!silent)
                 {

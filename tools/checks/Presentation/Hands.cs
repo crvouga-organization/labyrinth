@@ -42,11 +42,11 @@ namespace Labyrinth.Checks
                 CheckLowGrip(shape, false);
                 CheckLowGrip(shape, true);
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
+                var subset = new ArmPanels(cut);
                 foreach (bool low in new[] { true, false })
                     foreach (int frames in new[] { 1, 2, 4 })
-                        peak = MathF.Max(peak, CheckApproach(cut, low, frames));
+                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
-                var subset = new ArmPanels(cut);
                 int index = 0, parts = 0;
                 foreach (int original in cut.Indices)
                 {
@@ -176,7 +176,7 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
         }
 
-        static float CheckApproach(Outfit cut, bool low, int frames)
+        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames)
         {
             var shape = cut.Shape;
             float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
@@ -200,6 +200,9 @@ namespace Labyrinth.Checks
                 var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
                 CheckClearance(cut, pose, center, false);
                 CheckClearance(cut, pose, center, true);
+                var eye = BodyMotion.XYZ(at, support.Y + 1.6f);
+                CheckSeam(pose.LeftArm, eye, yaw, capRadius);
+                CheckSeam(pose.RightArm, eye, yaw, capRadius);
                 float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
                                         Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
                 peak = MathF.Max(peak, speed);
@@ -230,6 +233,26 @@ namespace Labyrinth.Checks
                 previous = pose;
             }
             return peak;
+        }
+
+        static void CheckSeam(ArmPose arm, Vector3 eye, float yaw, float radius)
+        {
+            var forward = BodyMotion.XYZ(Point.Forward(yaw));
+            float length = Vector3.Distance(arm.Shoulder, arm.Elbow);
+            foreach (float pitch in new[] { -1.48f, -0.64f, -0.24f, 0, 1.48f })
+                foreach (float half in new[] { 25 * MathF.PI / 180, 0.585f, MathF.PI / 4 })
+                {
+                    float angle = pitch - half;
+                    var inward = Vector3.UnitY * MathF.Cos(angle) - forward * MathF.Sin(angle);
+                    var seam = ArmPanels.Seam(arm, eye, inward, radius);
+                    float toEdge = Vector3.Dot(arm.Elbow - eye, inward) + radius + 0.001f;
+                    float fitted = Vector3.Distance(arm.Elbow, seam);
+                    Require(radius > 0 && Vector3.Dot(seam - eye, inward) < -radius &&
+                            MathF.Abs(fitted - MathF.Max(length, toEdge)) < 0.00005f &&
+                            fitted < length * 4, "disconnected or overextended local seam");
+                    if (Vector3.Dot(arm.Shoulder - eye, inward) < -radius - 0.001f)
+                        Require(seam == arm.Shoulder, "a hidden shoulder moved");
+                }
         }
 
         // Sample the actual skin, including triangle interiors. A correctly

@@ -97,6 +97,7 @@ namespace Labyrinth.Motion
     internal sealed class ArmPanels
     {
         public readonly int[] Source, Indices;
+        public readonly float CapRadius;
 
         public ArmPanels(Outfit cut)
         {
@@ -104,7 +105,10 @@ namespace Labyrinth.Motion
             int count = 0;
             for (int i = 0; i < map.Length; ++i)
             {
-                var bone = cut[i].Joint;
+                var v = cut[i];
+                var bone = v.Joint;
+                if ((bone == Bone.ArmL || bone == Bone.ArmR) && v.At.Y >= 0)
+                    CapRadius = MathF.Max(CapRadius, v.At.Length());
                 if (bone == Bone.ArmL || bone == Bone.SleeveL || bone == Bone.HandL ||
                     bone == Bone.ArmR || bone == Bone.SleeveR || bone == Bone.HandR)
                     map[i] = ++count;
@@ -128,5 +132,26 @@ namespace Labyrinth.Motion
         }
 
         public static bool Visible(bool firstPerson, Condition life) => firstPerson && life == Condition.Awake;
+
+        // The eye stays on the player's support as the hips and head pitch
+        // forward. Swing only the local upper sleeve around the real elbow
+        // until its entire shoulder seam is below the bottom clipping plane.
+        public static Vector3 Seam(in ArmPose arm, Vector3 eye, Vector3 inward, float radius)
+        {
+            float excess = Vector3.Dot(arm.Shoulder - eye, inward) + radius + 0.001f;
+            if (excess <= 0) return arm.Shoulder;
+            var axis = arm.Shoulder - arm.Elbow;
+            float height = Vector3.Dot(axis, inward);
+            var tangent = axis - inward * height;
+            height -= excess;
+            float span2 = axis.LengthSquared() - height * height;
+            // A wide, steep downward look can put the elbow more than one
+            // sleeve length inside the view. Extend only to the nearest seam.
+            var edge = arm.Elbow + inward * height;
+            if (span2 <= 0) return edge;
+            if (tangent.LengthSquared() < 1e-8f)
+                tangent = Vector3.Cross(inward, MathF.Abs(inward.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
+            return edge + tangent * MathF.Sqrt(span2 / tangent.LengthSquared());
+        }
     }
 }

@@ -20,7 +20,7 @@ namespace Labyrinth.Player
                 View = new BodyView(outfit, surface);
             }
 
-            public void Show(BodyInput input, bool firstPerson, bool carrying, in ViewFrame frame, float dt)
+            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt)
             {
                 if (carrying && frame.Cargo.Visible)
                 {
@@ -29,14 +29,15 @@ namespace Labyrinth.Player
                 }
                 input.Wind = frame.Wind;
                 input.Rain = frame.Rain;
-                View.FirstPerson(firstPerson);
+                View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
-                View.Show(pose);
+                View.Show(pose, eye);
                 Seen = true;
             }
         }
 
         readonly Material surface;
+        readonly Camera camera;
         readonly Harbor harbor;
         readonly Outfit[] crewOutfits;
         readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
@@ -44,12 +45,13 @@ namespace Labyrinth.Player
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(SceneAssets assets, Material surface)
+        public People(SceneAssets assets, Material surface, Camera camera)
         {
             harbor = new Harbor(assets.Island.Port.Landing);
             crewOutfits = assets.Game.Crew;
             residentOutfits = assets.Residents;
             this.surface = surface;
+            this.camera = camera;
         }
 
         public void Show(in ViewFrame frame, float dt)
@@ -71,7 +73,8 @@ namespace Labyrinth.Player
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
-                person.Show(input, i == frame.EyeSeat, current.Grip == Grip.Player && current.Holder == i, frame, dt);
+                person.Show(input, i == frame.EyeSeat ? camera : null,
+                            current.Grip == Grip.Player && current.Holder == i, frame, dt);
             }
 
             // Merge two already ID-ordered lists without allocating a per-frame map.
@@ -94,7 +97,7 @@ namespace Labyrinth.Player
                 {
                     Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg
                 };
-                person.Show(input, false, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
+                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
             }
             foreach (var pair in residents)
             {

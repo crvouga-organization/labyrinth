@@ -16,6 +16,8 @@ namespace Labyrinth.Motion
         readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
+        readonly Transform leftSeam, rightSeam;
+        readonly float capRadius;
         float opening;
         bool disposed, firstPerson;
         Condition life;
@@ -33,8 +35,7 @@ namespace Labyrinth.Motion
                 var bind = new Matrix4x4[joints.Length];
                 for (int i = 0; i < joints.Length; ++i)
                 {
-                    joints[i] = new GameObject(((Bone)i).ToString()).transform;
-                    joints[i].SetParent(root.transform, false);
+                    joints[i] = Joint(((Bone)i).ToString());
                     bind[i] = Matrix4x4.identity; // Every panel is authored in its own joint space.
                 }
                 mesh = new Mesh { name = "Traveller panels" };
@@ -44,7 +45,11 @@ namespace Labyrinth.Motion
                     var child = new GameObject("Crew arms");
                     child.transform.SetParent(root.transform, false);
                     sleeves = new Mesh { name = "Sleeves and hands" };
-                    arms = Bind(child, sleeves, cut, material, bind, new ArmPanels(cut));
+                    var panels = new ArmPanels(cut);
+                    capRadius = panels.CapRadius;
+                    leftSeam = Joint("Left sleeve seam");
+                    rightSeam = Joint("Right sleeve seam");
+                    arms = Bind(child, sleeves, cut, material, bind, panels);
                     arms.shadowCastingMode = ShadowCastingMode.Off;
                     arms.enabled = false;
                 }
@@ -54,6 +59,13 @@ namespace Labyrinth.Motion
                 Dispose();
                 throw;
             }
+        }
+
+        Transform Joint(string name)
+        {
+            var joint = new GameObject(name).transform;
+            joint.SetParent(root.transform, false);
+            return joint;
         }
 
         SkinnedMeshRenderer Bind(GameObject owner, Mesh target, Outfit cut, Material material,
@@ -97,7 +109,14 @@ namespace Labyrinth.Motion
             var renderer = owner.AddComponent<SkinnedMeshRenderer>();
             renderer.sharedMesh = target;
             renderer.sharedMaterial = material;
-            renderer.bones = joints;
+            var bones = joints;
+            if (panels != null)
+            {
+                bones = (Transform[])joints.Clone();
+                bones[(int)Bone.ArmL] = leftSeam;
+                bones[(int)Bone.ArmR] = rightSeam;
+            }
+            renderer.bones = bones;
             renderer.rootBone = root.transform;
             renderer.quality = SkinQuality.Bone1;
             renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
@@ -128,7 +147,9 @@ namespace Labyrinth.Motion
         void Place(Bone bone, Vector3 world, Quaternion rotation)
             => joints[(int)bone].SetPositionAndRotation(world, rotation);
 
-        public void Show(in BodyPose pose)
+        public void Show(in BodyPose pose) => Show(pose, null);
+
+        public void Show(in BodyPose pose, Camera eye)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
             float spread = Fingers.Opening(pose);
@@ -161,7 +182,26 @@ namespace Labyrinth.Motion
             Leg(Bone.ThighR, pose.RightFoot, hipForward);
             Arm(Bone.ArmL, pose.LeftArm, chestForward, new Forearm(pose, false));
             Arm(Bone.ArmR, pose.RightArm, chestForward, new Forearm(pose, true));
+            if (arms && arms.enabled)
+            {
+                // Only the local, shadowless skin uses the camera projection.
+                var lens = eye ? eye.transform : null;
+                float half = eye ? eye.fieldOfView * (0.5f * Mathf.Deg2Rad) : 0;
+                var bottom = lens ? lens.up * Mathf.Cos(half) + lens.forward * Mathf.Sin(half) : default;
+                var at = lens ? lens.position : default;
+                Fit(leftSeam, pose.LeftArm, chestForward, at, bottom);
+                Fit(rightSeam, pose.RightArm, chestForward, at, bottom);
+            }
             if (!root.activeSelf) root.SetActive(true);
+        }
+
+        void Fit(Transform seam, in ArmPose arm, Vector3 forward, Vector3 eye, Vector3 inward)
+        {
+            var shoulder = inward == default ? arm.Shoulder : ArmPanels.Seam(arm,
+                new N3(eye.x, eye.y, eye.z), new N3(inward.x, inward.y, inward.z), capRadius);
+            var axis = shoulder - arm.Elbow;
+            seam.SetPositionAndRotation(V(shoulder), Align(V(axis), forward));
+            seam.localScale = new Vector3(1, axis.Length() / N3.Distance(arm.Shoulder, arm.Elbow), 1);
         }
 
         void Eye(Bone socket, int side, Quaternion head, in BodyPose pose)
