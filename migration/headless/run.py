@@ -1,6 +1,7 @@
 """Build or test in a verified Linux container on an authorized Actions runner."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,16 +29,21 @@ PRODUCTS = {
     "mac": "Mac/Labyrinth.app",
     "linux": "Linux/Labyrinth",
 }
+BACKENDS = {"server": "Mono2x", "linux": "IL2CPP", "mac": "CoreCLR"}
 
 
-def arguments(job, release=False):
+def arguments(job, release=False, prepare=False):
     target = "linux" if job in TESTS else job
     policy.module(target, release)
     argv = ["-batchmode", "-nographics", "-projectPath", "/workspace/project",
             "-logFile", "/evidence/editor.log",
             "-buildTarget", "osxuniversal" if target == "mac" else "linux64",
             "-standaloneBuildSubtarget", "Server" if target == "server" else "Player"]
-    if job in TESTS:
+    if prepare:
+        if job != "play":
+            raise Blocked("Only a Play Mode run requires separate graphics preparation")
+        argv += ["-executeMethod", "Labyrinth.Editor.Build.PreparePlay", "-quit"]
+    elif job in TESTS:
         platform, assembly, _ = TESTS[job]
         # Play Mode runs on a built Linux player. -quit can exit before XML is written.
         argv += ["-runTests", "-testPlatform", platform, "-assemblyNames", assembly,
@@ -80,6 +86,13 @@ def verify_build(builds, target):
             raise Blocked("No Mac CoreCLR runtime in validation player")
     elif not (product.parent / "UnityPlayer.so").is_file() or not product.with_name(product.name + "_Data").is_dir():
         raise Blocked("Missing Linux player data or runtime")
+    elif target == "server":
+        managed = product.with_name(product.name + "_Data") / "Managed"
+        names = {p.stem for p in managed.glob("Labyrinth.*.dll")}
+        if not {"Labyrinth.Session", "Labyrinth.Simulation"} <= names or names & {
+                "Labyrinth.Player", "Labyrinth.Art", "Labyrinth.Rendering", "Labyrinth.Audio", "Labyrinth.Motion",
+                "Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests"}:
+            raise Blocked("Dedicated server assemblies missing or contaminated")
     if product.is_symlink() or not os.access(product, os.X_OK):
         raise Blocked("Expected a fresh executable player")
     with product.open("rb") as stream:
@@ -92,13 +105,31 @@ def verify_build(builds, target):
     return image.digest(product)
 
 
+def verify_report(path, target, release):
+    report = json.loads(path.read_text())
+    expected = {
+        "platform": "StandaloneOSX" if target == "mac" else "StandaloneLinux64",
+        "subtarget": "Server" if target == "server" else "Player",
+        "output": "Builds/" + PRODUCTS[target], "editor": policy.VERSION,
+        "release": release, "backend": BACKENDS[target], "hz": 30,
+    }
+    if (any(report.get(k) != v for k, v in expected.items()) or not report.get("unityBuildId")
+            or not report.get("assemblies") or report.get("size", 0) <= 0):
+        raise Blocked("BuildReport disagrees with the requested product")
+    return report
+
+
 def docker_args(iid, evidence, args):
     if not re.fullmatch("sha256:[0-9a-f]{64}", iid):
         raise Blocked("Missing content-addressed build image")
+    stage = evidence.parent
     argv = ["docker", "run", "--rm", "--pull=never", "--shm-size=8g",
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-e", "XDG_DATA_HOME=/tmp/data",
             "--mount", f"type=bind,src={doctor.PROJECT},dst=/workspace/project",
+            "--mount", f"type=bind,src={stage}/ProjectSettings,dst=/workspace/project/ProjectSettings",
+            "--mount", f"type=bind,src={stage}/Generated,dst=/workspace/project/Assets/Generated",
+            "--mount", f"type=bind,src={stage}/Builds,dst=/workspace/project/Builds",
             "--mount", f"type=bind,src={evidence},dst=/evidence",
             "--mount", f"type=bind,src={doctor.CONFIG},dst=/usr/share/unity3d/config/services-config.json,readonly",
             "--mount", f"type=bind,src={doctor.TERMS},dst=/run/terms,readonly", iid, *args]
@@ -123,11 +154,42 @@ def clean():
         raise Blocked("Unity project has uncommitted files or was modified during import")
 
 
+def invoke(iid, evidence, args):
+    evidence.mkdir()
+    argv = docker_args(iid, evidence, args)
+    with (evidence / "container.log").open("wb") as log:
+        result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+    clean()
+    if result.returncode:
+        raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
+    if not (evidence / "editor.json").is_file() or not (evidence / "editor.log").stat().st_size:
+        raise Blocked("Missing Headless Editor receipt or log")
+    with (evidence / "editor.log").open(errors="replace") as stream:
+        policy.check_surface(line for line in stream if line.startswith(("Launching ", "Starting process", "Downloading ")))
+
+
+def install_build(stage, job):
+    # Replace a local build output only after a fresh successful report and file checks.
+    folder = Path(PRODUCTS[job]).parent
+    destination = doctor.PROJECT / "Builds" / folder
+    previous = stage / "previous"
+    if destination.exists():
+        destination.rename(previous)
+    try:
+        (stage / "Builds" / folder).rename(destination)
+    except OSError:
+        if previous.exists():
+            previous.rename(destination)
+        raise
+
+
 def perform(job, release=False, plan=False):
     target, args = arguments(job, release)
     doctor.preflight(target, release, ci=not plan, offline=plan)
     if plan:
         print(image.recipe(target))
+        if job == "play":
+            print(json.dumps({"prepare": [str(policy.EDITOR), *arguments(job, prepare=True)[1]]}))
         print(json.dumps({"installer": policy.install_command(target),
                           "editor": [str(policy.EDITOR), *args]}))
         return
@@ -139,31 +201,33 @@ def perform(job, release=False, plan=False):
     with (work / "project.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         clean()
-        evidence = Path(tempfile.mkdtemp(dir=work, prefix=f"{job}-"))
+        stage = Path(tempfile.mkdtemp(dir=work, prefix=f"{job}-"))
+        print(f"Private job evidence in {stage}")
         started = time.monotonic()
         revision = doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", "HEAD"])
-        iid = build_image(target, evidence)
-        argv = docker_args(iid, evidence, args)
-        builds = doctor.PROJECT / "Builds"
-        if job in PRODUCTS:
-            previous = (builds / PRODUCTS[job]).parent
-            if previous.exists():
-                previous.rename(evidence / "previous")
-        print(f"Private job logs in {evidence}")
-        with (evidence / "container.log").open("wb") as log:
-            result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
-        clean()
-        if result.returncode:
-            raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
-        if not (evidence / "editor.json").is_file() or not (evidence / "editor.log").stat().st_size:
-            raise Blocked("Missing Headless Editor receipt or log")
-        receipt = {"revision": revision, "job": job, "image": iid, "release": release,
+        tree = doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", "HEAD:Unity"])
+        packages = (doctor.PROJECT / "Packages/packages-lock.json").read_bytes()
+        shutil.copytree(doctor.PROJECT / "ProjectSettings", stage / "ProjectSettings")
+        for folder in ("Builds", "Assets/Generated"):
+            (doctor.PROJECT / folder).mkdir(exist_ok=True)
+            (stage / Path(folder).name).mkdir()
+        iid = build_image(target, stage)
+        if job == "play":
+            invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
+        evidence = stage / "run"
+        invoke(iid, evidence, args)
+        receipt = {"revision": revision, "unityTree": tree, "job": job, "image": iid, "release": release,
+                   "packagesSha256": hashlib.sha256(packages).hexdigest(),
                    "seconds": round(time.monotonic() - started, 3), "leaseReturn": "unverified"}
         if job in TESTS:
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
         else:
-            receipt["executableSha256"] = verify_build(builds, job)
-        (evidence / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
+            receipt["build"] = verify_report(evidence / "build.json", job, release)
+            receipt["executableSha256"] = verify_build(stage / "Builds", job)
+            receipt["burstLibraries"] = sorted(
+                p.name for p in (stage / "Builds").rglob("*burst_generated*") if p.is_file())
+            install_build(stage, job)
+        (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         print(json.dumps(receipt, sort_keys=True))
 
 
