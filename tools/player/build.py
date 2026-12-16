@@ -1,0 +1,215 @@
+"""Verify the selected checkout and its packaged desktop or server build."""
+
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+
+from package import file_digest, package_digest
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def local(path):
+    """Paths owned by the launcher or builder must not redirect to other roots."""
+    require(path.resolve() == path, "Unexpected link in a worktree path")
+    return path
+
+
+def read_json(path, limit=1024 * 1024):
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs), f"Duplicate key in {path.name}")
+        return obj
+
+    def invalid_constant(_):
+        raise ValueError(f"Non-finite value in {path.name}")
+
+    require(local(path).is_file() and path.stat().st_size <= limit, f"Missing or oversized {path.name}")
+    value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique,
+                       parse_constant=invalid_constant)
+    require(isinstance(value, dict), f"Expected an object in {path.name}")
+    return value
+
+
+def desktop():
+    system, machine = platform.system(), platform.machine().lower()
+    if system == "Linux" and machine == "x86_64":
+        return "linux"
+    if system == "Darwin" and machine == "arm64":
+        return "mac"
+    raise ValueError(f"No native validation player for {system} {machine}")
+
+
+def git(root, *args):
+    # Never let a caller's GIT_DIR, index or worktree override the launcher root.
+    env = {key: os.environ[key] for key in ("HOME", "PATH") if key in os.environ}
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", root, *args],
+                                   text=True, env=env, timeout=30).strip()
+
+
+@dataclass(frozen=True)
+class Checkout:
+    root: Path
+    revision: str
+    editor: str
+    trees: dict
+    packages: str
+    dirty: bool
+
+    @classmethod
+    def inspect(cls, root):
+        require(Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root,
+                "Expected the Labyrinth worktree root")
+        revision = git(root, "rev-parse", "HEAD")
+        require(re.fullmatch("[0-9a-f]{40}", revision), "Invalid checkout revision")
+        status = git(root, "status", "--porcelain=v1", "--untracked-files=all",
+                     "--", "Unity", "content/islands", "tools/player", "lab")
+        require(not status, "Commit changed build inputs before using a packaged player")
+        trees = {name: git(root, "rev-parse", f"{revision}:Unity/{name}")
+                 for name in ("Assets", "Packages", "ProjectSettings")}
+        version = local(root / "Unity/ProjectSettings/ProjectVersion.txt").read_text()
+        editor = re.search(r"^m_EditorVersion: (\S+)$", version, flags=re.MULTILINE)
+        require(editor, "Missing Unity project version")
+        lock = file_digest(local(root / "Unity/Packages/packages-lock.json"))
+        dirty = bool(git(root, "status", "--porcelain=v1", "--untracked-files=normal"))
+        return cls(root, revision, editor[1], trees, lock, dirty)
+
+
+# Only the worktree validation products have the review and graceful exit hooks.
+# Never resolve an executable from the receipt, a search path or an installed app.
+PRODUCTS = {
+    "linux": ("Linux", "Labyrinth", "StandaloneLinux64", "IL2CPP"),
+    "mac": ("Mac", "Labyrinth.app", "StandaloneOSX", "CoreCLR"),
+    "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "Mono2x"),
+}
+
+
+def receipt_path(root, target):
+    return local(root / ".local/headless" / f"{target}.json")
+
+
+def check_report(checkout, target, job):
+    folder, product, platform_name, backend = PRODUCTS[target]
+    require(job.get("job") == target and job.get("release") is False and
+            job.get("revision") == checkout.revision and job.get("packagesSha256") == checkout.packages,
+            "Stale build, wrong target or changed package lock")
+    require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
+            "Missing headless build image identity")
+    recipe = job.get("contentInputs")
+    require(isinstance(recipe, dict) and recipe.get("trees") == checkout.trees and
+            type(recipe.get("format")) is int and recipe["format"] == 1,
+            "Build content does not match the selected Unity sources")
+    for key in ("islands.index", "reusable"):
+        value = recipe.get(key)
+        require(isinstance(value, str) and (value == "validation-only:missing" or
+                re.fullmatch("[0-9a-f]{64}", value)), f"Invalid content input for {key}")
+    canonical = json.dumps(recipe, sort_keys=True, separators=(",", ":")).encode("ascii")
+    identity = job.get("identity")
+    report = job.get("build")
+    require(isinstance(identity, dict) and isinstance(report, dict) and
+            identity.get("revision") == checkout.revision and
+            identity.get("content") == hashlib.sha256(canonical).hexdigest() and
+            type(identity.get("id")) is int and identity["id"] == 0, "Invalid validation build identity")
+    for key in ("protocol", "generator", "schema"):
+        require(type(identity.get(key)) is int and identity[key] > 0 and
+                type(report.get(key)) is int and report[key] == identity[key],
+                f"Build identity and report disagree on {key}")
+    require(report.get("output") == f"Builds/{folder}/{product}" and
+            report.get("platform") == platform_name and report.get("backend") == backend and
+            report.get("subtarget") == ("Server" if target == "server" else "Player") and
+            report.get("release") is False and report.get("editor") == checkout.editor and
+            report.get("hz") == 30 and isinstance(report.get("unityBuildId"), str) and
+            re.fullmatch("[0-9a-fA-F]{32}", report["unityBuildId"]) and
+            type(report.get("size")) is int and report["size"] > 0,
+            "Unexpected Unity BuildReport")
+    assemblies = report.get("assemblies")
+    require(isinstance(assemblies, list) and "Labyrinth.Session" in assemblies and
+            "Labyrinth.Simulation" in assemblies and
+            ("Labyrinth.Player" in assemblies) == (target != "server") and
+            not {"Labyrinth.Editor", "Labyrinth.Tests", "Labyrinth.PlayTests"}.intersection(assemblies),
+            "Unexpected assemblies in local package")
+    return identity
+
+
+def executable_in(folder, target):
+    product = folder / PRODUCTS[target][1]
+    if target == "mac":
+        contents = local(product / "Contents")
+        info = plistlib.loads(local(contents / "Info.plist").read_bytes())
+        name = info.get("CFBundleExecutable")
+        require(info.get("CFBundleIdentifier") == "dev.chrisvouga.labyrinth" and
+                isinstance(name, str) and name not in ("", ".", "..") and Path(name).name == name and
+                any(p.is_file() for p in contents.rglob("libcoreclr.dylib")), "Invalid Apple Silicon package")
+        executable = contents / "MacOS" / name
+        data = contents / "Resources/Data"
+    else:
+        executable = product
+        data = product.with_name(product.name + "_Data")
+        require((folder / "UnityPlayer.so").is_file(), "Linux Unity runtime missing")
+    require(local(executable).is_file() and os.access(executable, os.X_OK) and local(data).is_dir(),
+            "Required player executable or data directory missing")
+    with executable.open("rb") as stream:
+        header = stream.read(32)
+    if target == "mac":
+        require(header[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected native arm64 Mach-O")
+    else:
+        require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
+                "Expected native x86-64 ELF")
+    return executable, data
+
+
+@dataclass(frozen=True)
+class Build:
+    target: str
+    executable: Path
+    identity: dict
+    digest: str
+    unity_build_id: str
+    editor: str
+    receipt_sha256: str
+
+    @property
+    def compatibility(self):
+        return {key: self.identity[key] for key in ("schema", "generator", "protocol")}
+
+    @classmethod
+    def stage(cls, checkout, target, staging):
+        """Freeze a private copy before launch so a newer build can arrive safely."""
+        root = checkout.root
+        folder = PRODUCTS[target][0]
+        receipt = receipt_path(root, target)
+        source = local(root / "Unity/Builds" / folder)
+        hint = (f"Run ./lab build {target} for this commit on an authorized Headless Editor "
+                f"runner with a floating license. Place Unity/Builds/{folder} and "
+                f".local/headless/{target}.json together in this checkout.")
+        require(receipt.is_file() and source.is_dir(), f"Missing local {target} build. {hint}")
+        receipt_hash = file_digest(receipt)
+        job = read_json(receipt)
+        require(job.get("revision") == checkout.revision, f"Stale local {target} build. {hint}")
+        identity = check_report(checkout, target, job)
+        digest = job.get("packageSha256")
+        require(digest == package_digest(source), "Packaged files differ from the build receipt")
+        frozen = staging / folder
+        shutil.copytree(source, frozen, symlinks=True)
+        require(package_digest(frozen) == digest and file_digest(receipt) == receipt_hash and
+                git(root, "rev-parse", "HEAD") == checkout.revision,
+                "Build or checkout changed while preparing launch")
+        executable, data = executable_in(frozen, target)
+        require(file_digest(executable) == job.get("executableSha256"), "Executable digest mismatch")
+        index = data / "StreamingAssets/Labyrinth/islands.index"
+        expected = job["contentInputs"].get("islands.index")
+        if expected != "validation-only:missing":
+            require(index.is_file() and file_digest(index) == expected, "Island index digest mismatch")
+        else:
+            require(not index.exists(), "Unrecorded island index")
+        return cls(target, executable, identity, digest, job["build"]["unityBuildId"], checkout.editor, receipt_hash)

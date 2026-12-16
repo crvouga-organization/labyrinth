@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>9</LangVersion>
+    <DefineConstants>LABYRINTH_VALIDATION</DefineConstants>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Unity/Assets/Labyrinth/Contracts/Navigation.cs" />
+    <Compile Include="../../../Unity/Assets/Labyrinth/Player/Review/ReviewInput.cs" />
+  </ItemGroup>
+</Project>
