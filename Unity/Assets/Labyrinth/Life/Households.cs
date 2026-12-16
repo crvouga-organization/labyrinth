@@ -377,7 +377,7 @@ namespace Labyrinth.Life
                 return;
             }
             float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;
-            if (!Walk(ref r, m, r.Destination, reach)) return;
+            if (!ApproachWork(ref r, m, r.Destination, reach, Collecting(r))) return;
             if (!Contact(r, r.Destination, reach))
             {
                 Pause(ref r, m, Job.Rest, r.Destination);
@@ -385,6 +385,20 @@ namespace Labyrinth.Life
                 return;
             }
             Service(ref r, m);
+        }
+
+        // Reaching a shelf with an empty hand doesn't guarantee there is
+        // room for the basket. Step clear before moving any inventory.
+        bool ApproachWork(ref Resident r, Mind m, Point target, float reach, bool collecting)
+        {
+            if (collecting && r.Position.Distance(target) <= reach &&
+                ground.Blocked(r.Position, r.Position, Shoulder + Basket))
+            {
+                Point spot = ground.Stand(target, r.Position - target, Shoulder + Basket, reach);
+                Walk(ref r, m, spot, 0.01f);
+                return false;
+            }
+            return Walk(ref r, m, target, reach);
         }
 
         bool Contact(Resident r, Point target, float reach)

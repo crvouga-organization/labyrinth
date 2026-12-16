@@ -92,7 +92,7 @@ namespace Labyrinth.Life
             bool crossing = task == Errand.ToFarm || task == Errand.Gate ||
                             task == Errand.Back || task == Errand.ToMill;
             float reach = crossing ? 0.175f : task == Errand.Fold ? 0.19f : 0.39f;
-            if (!Walk(ref r, m, r.Destination, reach))
+            if (!ApproachWork(ref r, m, r.Destination, reach, task == Errand.Pasture || task == Errand.Reap))
             {
                 m.Unload = 0;
                 if (m.Path.Stalled >= 10 * Hz && r.LoadKg == 0 && task != Errand.Back && task != Errand.ToMill)
