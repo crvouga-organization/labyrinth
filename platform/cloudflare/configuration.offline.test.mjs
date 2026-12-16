@@ -2,10 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
-import { configuration, verifyDatabase, verifySchema } from "./configure.mjs";
+import { configuration, verifyBrowser, verifyDatabase, verifySchema } from "./configure.mjs";
 import template from "./wrangler.example.json" with { type: "json" };
 
 const staged = { context: "target/server-" + "b".repeat(64), identity: { id: 0n } };
+
+test("the optional browser package must match the authority including every build ID digit", () => {
+  const identity = { protocol: 14, schema: 1, generator: 2, content: "a".repeat(64), revision: "b".repeat(40) };
+  const release = { ...identity, id: 9223372036854775806n };
+  const json = (id, changes = {}) => JSON.stringify({ identity: { ...identity, ...changes, id: JSON.rawJSON(id) } });
+  verifyBrowser(release, "null");
+  verifyBrowser(release, json("9223372036854775806"));
+  assert.throws(() => verifyBrowser(release, json("9223372036854775807")), /differ/);
+  assert.throws(() => verifyBrowser(release, json("9223372036854775806", { content: "c".repeat(64) })), /differ/);
+  assert.throws(() => verifyBrowser({ ...identity, id: 0n }, json("0")), /differ/);
+});
 
 test("deployment requires one exact room and an existing D1 identifier", () => {
   const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };

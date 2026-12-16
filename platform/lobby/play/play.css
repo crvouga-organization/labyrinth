@@ -1,0 +1,35 @@
+:root { color-scheme: dark; background: #081e27; color: #fff2cf; font: 1rem/1.45 system-ui, sans-serif }
+* { box-sizing: border-box }
+[hidden] { display: none }
+body { margin: 0 }
+main, canvas, section { width: 100%; height: 100dvh }
+canvas { display: block; outline: none; touch-action: none; background: #081e27 }
+section {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+  background: linear-gradient(#081e2766, #081e27f5 73%), url(../village.webp) center / cover;
+}
+h1 { margin: 0; font: normal clamp(3rem, 11vw, 8rem)/1.1 Georgia, serif; letter-spacing: -.045em }
+p { margin: .9rem 0; max-width: 32rem }
+progress { width: min(18rem, 75vw); accent-color: #ffbe62 }
+a { color: #ffbe62; padding: 1rem; text-underline-offset: .26em }
+button {
+  position: absolute;
+  right: max(.8rem, env(safe-area-inset-right));
+  bottom: max(.8rem, env(safe-area-inset-bottom));
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: .6rem;
+  border: 1px solid #ffe3a27d;
+  border-radius: .25rem;
+  background: #102e39b8;
+  color: #fff2cf;
+  cursor: pointer;
+}
+button:hover, button:focus-visible { color: #081e27; background: #ffbe62 }

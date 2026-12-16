@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#081e27">
+  <title>Labyrinth · Island expedition</title>
+  <link rel="stylesheet" href="./play.css">
+  <script type="module" src="./play.js"></script>
+</head>
+<body>
+  <main id="game" data-package="{package}" data-build="{build}" data-extension="{extension}" data-integrity="{integrity}">
+    <canvas id="unity-canvas" width="1280" height="720" tabindex="0" aria-label="Labyrinth game"></canvas>
+    <section id="voyage" aria-live="polite">
+      <h1>Labyrinth</h1>
+      <p id="message">Preparing your voyage…</p>
+      <progress id="progress" max="1" aria-label="Loading the game"></progress>
+      <a href="/" id="rooms">Back to rooms</a>
+    </section>
+    <button type="button" id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 10V3h7m4 0h7v7m0 4v7h-7m-4 0H3v-7"/>
+      </svg>
+    </button>
+  </main>
+</body>
+</html>

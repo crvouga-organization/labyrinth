@@ -5,8 +5,10 @@
   "scripts": {
     "check": "tsc --noEmit --strict --lib ES2023 --target ES2023 --module ESNext --moduleResolution bundler --types @cloudflare/workers-types worker.ts",
     "test": "npm run test:offline && npm run test:native",
-    "test:offline": "node --test --test-concurrency=1 *.offline.test.mjs domain.test.mjs ../lobby/lobby.test.mjs && python3 -B -m unittest test_server_image",
-    "test:worker": "node --test --test-concurrency=1 worker.integration.test.mjs",
+    "test:offline": "node --test --test-concurrency=1 *.offline.test.mjs domain.test.mjs ../lobby/lobby.test.mjs && python3 -B -m unittest test_server_image test_web_player",
+    "test:worker": "node --test --test-concurrency=1 worker.integration.test.mjs web.integration.test.mjs",
+    "test:web": "node --test --test-concurrency=1 web.integration.test.mjs",
+    "web:local": "node web-local.mjs",
     "test:native": "node --test --test-concurrency=1 worker.integration.test.mjs test.mjs",
     "stage": "python3 -B server_image.py",
     "config": "node configure.mjs",

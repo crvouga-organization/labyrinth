@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { config, lobby, locally, read } from "./emulator.mjs";
 
-test("Worker assets contain only the desktop lobby and channel", () => {
+test("Worker assets contain the checked lobby, optional browser package and desktop channel", () => {
+  if (existsSync(new URL("./public/play", import.meta.url))) {
+    const receipt = execFileSync("python3", ["-IB", "web_player.py", "--verify-public"], {
+      cwd: import.meta.dirname, encoding: "utf8", env: { PATH: process.env.PATH }, timeout: 120_000,
+    });
+    assert.ok(JSON.parse(receipt).identity.id > 0);
+    return;
+  }
   const files = ["index.html", "style.css", "village.webp", "_headers", "lobby.js", "invites.js"];
   for (const file of files) {
     assert.deepEqual(readFileSync(new URL("./public/" + file, import.meta.url)),

@@ -16,7 +16,7 @@ export function islandSeed(text) {
 // Accept named rooms and WebSocket invitations. Never navigate a pasted URL.
 export function invitation(text, origin = location.origin) {
   const value = text.trim();
-  const prefixes = ["#", desktop, site + "/#", origin + "/#"];
+  const prefixes = ["#", desktop, site + "/#", origin + "/#", site + "/play/#", origin + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
@@ -33,9 +33,14 @@ export function invitation(text, origin = location.origin) {
   return valid(value) ? value : "";
 }
 
-export function links(id) {
+export function browserRoom({ hash, search }) {
+  return !search && hash.startsWith("#") && valid(hash.slice(1)) ? hash.slice(1) : "";
+}
+
+export function links(id, origin = site) {
   if (!valid(id)) throw new Error("Invalid room");
-  return { invite: site + "/#" + id, launch: desktop + id };
+  const host = ["http://127.0.0.1:8787", "http://localhost:8787"].includes(origin) ? origin : site;
+  return { invite: host + "/#" + id, launch: desktop + id, browser: "/play/#" + id };
 }
 
 // Browser seats use the hash of the exact socket path. Export only this

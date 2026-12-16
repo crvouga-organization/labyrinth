@@ -18,9 +18,9 @@ out of configuration files and logs.
 
 ## Lobby and invitations
 
-Serve the [desktop lobby](../lobby/index.html) from the Worker's
+Serve the [room lobby](../lobby/index.html) from the Worker's
 [static assets](https://developers.cloudflare.com/workers/static-assets/).
-The public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
+The base public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
 `village.webp` and `_headers`. Delivery adds `/desktop/current.json`
 after its own verification. Opening the site reserves no seat. The page
 links to five standalone downloads. A missing asset falls through to
@@ -79,6 +79,58 @@ entire chart. Raw DEFLATE packets carry up to 32 KiB and an eight-byte
 length. Acknowledge every 32 packets. A cache hit still requires agreement
 on the digest before the seat proposal and confirmation. The inbound
 player limit is 256 bytes.
+
+## Browser player
+
+The existing lobby offers **Play in browser** after a room is selected
+when a verified Web player is staged. Its link is `/play/#<id>`. The room ID
+stays in the fragment until the player connects to the same origin at
+`/rooms/<id>/join`. A bare `/play/` offers the lobby. The page passes only
+`--join` and the validated ID to the Unity loader. Room management, the five
+desktop downloads and the ticket export remain available without a Web build.
+
+From the project root, run `python3 -IB platform/cloudflare/web_player.py --validation`
+for a private build. It verifies `Builds/Web` against `.local/headless/web.json`
+and the current checkout, including the local Editor and Web module pins.
+Build ID zero stages only under `platform/cloudflare/target/web-validation/public`.
+The approved release path uses the same command without `--validation`. It
+requires a positive build ID, a protected image receipt and the complete
+package digest. It replaces generated lobby files in `public/` and preserves
+`desktop/current.json`. Neither staging command deploys. The configuration
+step reconstructs the approved static files before deployment and compares
+the browser identity to the staged room authority, including the full
+64-bit build ID. A lobby-only release uses `python3 -IB tools/lobby.py` as before.
+
+The [Web stager](web_player.py) publishes the original loader with subresource
+integrity, verified indexes and the eleven reusable ingredient files. The
+authority provides the guest chart. No bundled island pages or private build
+records enter the public directory. The checksummed gzip data, framework and
+WebAssembly files become 8 MiB SHA-256-addressed parts. Each is smaller than
+Cloudflare’s [25 MiB limit per static file](https://developers.cloudflare.com/workers/platform/limits/).
+The [Worker](web.ts) serves the ordinary Unity file URLs through the
+[asset binding](https://developers.cloudflare.com/workers/static-assets/binding/),
+verifies each part before streaming it and preserves
+[Unity’s gzip and MIME requirements](https://docs.unity3d.com/6000.0/Documentation/Manual/webgl-deploying.html).
+Only the player gets [WebAssembly permission in its CSP](https://developers.cloudflare.com/workers/static-assets/headers/).
+
+### Private browser session
+
+On Linux x64, use matching validation builds of the server and Web player
+from the same clean revision with the locked Node dependencies available.
+Run `node platform/cloudflare/web-local.mjs` and open
+`http://127.0.0.1:8787/`. Create a room or paste its invitation, then select
+**Play in browser**. The launcher uses noninteractive sudo only to create a
+network namespace, enable loopback and drop all privileges. The Worker,
+local D1, private store and packaged Linux server run as the caller in the
+isolated namespace. An HTTP and WebSocket relay binds only 127.0.0.1 and
+connects over a socket in a private temporary directory. The local session
+supports one active room at a time because the packaged server owns port
+8080. Close the session with Ctrl+C. Room state is disposable.
+
+`npm --prefix platform/cloudflare run test:web` exercises the relay and
+Miniflare with inert assets and a WebSocket echo. It needs neither
+elevated access nor an Editor. The real player still needs its own browser
+run before release.
 
 ## Check the Worker offline
 

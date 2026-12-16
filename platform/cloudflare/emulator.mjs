@@ -5,10 +5,11 @@ import { stripTypeScriptTypes } from "node:module";
 export const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 export const config = JSON.parse(read("wrangler.example.json"));
 
-export async function locally(t, server = "", allowed = "mill", beforeSeeds) {
+export async function locally(t, server = "", allowed = "mill", beforeSeeds, assets, launch) {
   const { Miniflare } = await import("miniflare");
   const mf = new Miniflare({
     cf: false,
+    host: "127.0.0.1",
     telemetry: { enabled: false },
     enableDevRegistry: false,
     workers: [{ config: {
@@ -19,12 +20,16 @@ export async function locally(t, server = "", allowed = "mill", beforeSeeds) {
         modules: {
           "fixture.mjs": { type: "esm", contents: read("fixture.mjs") },
           "worker.js": { type: "esm", contents: stripTypeScriptTypes(read(config.main)) },
+          "web.js": { type: "esm", contents: stripTypeScriptTypes(read("web.ts")) },
           "rooms.js": { type: "esm", contents: stripTypeScriptTypes(read("rooms.ts")) },
           "chart.js": { type: "esm", contents: stripTypeScriptTypes(read("chart.ts")) },
         },
       },
       exports: { LocalRoom: config.exports.Room },
+      ...(assets && { assets: { directory: assets, hasUserWorker: true, notFoundHandling: "none" } }),
       env: {
+        ...(launch && { AUTHORITY: { type: "fetcher", handler: launch } }),
+        ...(assets && { ASSETS: { type: "assets" } }),
         ROOMS: { type: "durable-object", worker: config.name, exportName: "LocalRoom" },
         TROPHIES: { type: "d1", id: "local" },
         CREATIONS: { type: "rate-limit", namespace: "local", simple: config.ratelimits[0].simple },

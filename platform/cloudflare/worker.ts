@@ -1,8 +1,10 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { lookup, manage, validSeed } from "./rooms.js";
 import { Chart } from "./chart.js";
+import { player } from "./web.js";
 
 interface Env {
+  ASSETS?: Fetcher;
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
   LABYRINTH_ROOM: string;
@@ -52,6 +54,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.search) return status(404);
+    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);
     if (url.pathname === "/api/rooms" || url.pathname.startsWith("/api/rooms/")) {
       if (request.method === "POST") {
         const key = request.headers.get("CF-Connecting-IP");

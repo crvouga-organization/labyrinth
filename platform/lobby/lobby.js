@@ -18,7 +18,7 @@ function message(text = "") {
 }
 
 async function copyInvite(id) {
-  const link = links(id).invite;
+  const link = links(id, location.origin).invite;
   message();
   try {
     await navigator.clipboard.writeText(link);
@@ -55,6 +55,8 @@ async function choose(id, from, title = "Join an expedition") {
     "Island seed " + seed + ". The first visit can take up to two minutes while the island forms.";
   el("destination").focus();
   el("launch").href = links(id).launch;
+  const play = el("play");
+  if (play) play.href = links(id).browser;
   el("share").onclick = () => copyInvite(id);
   el("return-seat").hidden = true;
   transfer.onclick = null;

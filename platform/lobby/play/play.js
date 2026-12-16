@@ -1,0 +1,50 @@
+import { browserRoom } from "../invites.js";
+
+const byId = id => document.getElementById(id);
+const canvas = byId("unity-canvas");
+const progress = byId("progress");
+const fullscreen = byId("fullscreen");
+
+function message(text) {
+  byId("message").textContent = text;
+  progress.hidden = true;
+  byId("voyage").hidden = false;
+}
+
+async function play() {
+  const room = browserRoom(location);
+  if (!room) {
+    byId("rooms").textContent = "Create or join a room";
+    message(location.hash || location.search ? "This invitation is invalid." : "Choose a room to begin your voyage.");
+    return;
+  }
+
+  const { package: version, build, extension, integrity } = byId("game").dataset;
+  const base = "/play/" + version;
+  const prefix = base + "/Build/" + build;
+  const loader = document.createElement("script");
+  loader.src = prefix + ".loader.js";
+  loader.integrity = integrity;
+  await new Promise((resolve, reject) => {
+    loader.onload = resolve;
+    loader.onerror = reject;
+    document.head.append(loader);
+  });
+  const game = await window.createUnityInstance(canvas, {
+    dataUrl: prefix + ".data" + extension,
+    frameworkUrl: prefix + ".framework.js" + extension,
+    codeUrl: prefix + ".wasm" + extension,
+    streamingAssetsUrl: base + "/StreamingAssets",
+    companyName: "Labyrinth", productName: "Labyrinth", productVersion: version,
+    arguments: ["--join", room],
+    showBanner: (_, type) => {
+      if (type === "error") message("The game stopped. Return to rooms and try again.");
+    },
+  }, value => { progress.value = value; });
+  byId("voyage").hidden = true;
+  canvas.focus();
+  fullscreen.hidden = !document.fullscreenEnabled;
+  fullscreen.onclick = () => game.SetFullscreen(1);
+}
+
+play().catch(() => message("The game couldn’t load. Check your connection and try again."));

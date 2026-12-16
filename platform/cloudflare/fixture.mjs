@@ -5,9 +5,19 @@ export { default, Store } from "./worker.js";
 // delayed request from a dead process can be replayed after replacement.
 export class LocalRoom extends Room {
   stores = [];
+  // Only the local browser fixture has this private launcher binding.
+  localProcess(action) {
+    return this.env.AUTHORITY.fetch("http://authority/" + action, {
+      method: "POST",
+      body: JSON.stringify({ id: this.ctx.id.toString(), writer: this.stores.length - 1, seed: this.seed ?? null }),
+    });
+  }
   container = {
     running: false,
-    destroy: async () => { this.container.running = false; },
+    destroy: async () => {
+      this.container.running = false;
+      if (this.env.AUTHORITY) await this.localProcess("stop");
+    },
     images: { server: "test-image" },
     setInactivityTimeout: async ms => {
       if (!this.container.running || ms !== 60_000) throw new Error("bad idle limit");
@@ -24,7 +34,7 @@ export class LocalRoom extends Room {
       this.container.running = true;
     },
     getTcpPort: port => ({
-      fetch: (url, init) => {
+      fetch: async (url, init) => {
         if (port !== 8080 || url !== "http://server/room" || !init.signal || !this.timeout)
           throw new Error("bad readiness probe");
         if (this.warming > 0) {
@@ -38,6 +48,10 @@ export class LocalRoom extends Room {
         }
         // The hosted package listens only on its production port. The test
         // runner starts it in an isolated loopback network after intercept.
+        if (this.env.AUTHORITY) {
+          const ready = await this.localProcess("start");
+          if (!ready.ok) return ready;
+        }
         if (this.env.SERVER) return fetch("http://127.0.0.1:8080/room", init);
         const [client, echo] = Object.values(new WebSocketPair());
         echo.binaryType = "arraybuffer";

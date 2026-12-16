@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { invitation, islandSeed, links, returnFile } from "./invites.js";
+import { browserRoom, invitation, islandSeed, links, returnFile } from "./invites.js";
 
 const origin = "https://labyrinth.chrisvouga.dev";
 
@@ -52,6 +52,22 @@ test("only a matching browser seat yields a private file with the original decim
   for (const invalid of ["0", "-1", "01", "1.1", "1e5", " 1", (1n << 128n).toString()]) {
     await assert.rejects(returnFile(room, { getItem: () => invalid }), /Unreadable return ticket/);
   }
+});
+
+test("browser invites carry only the room fragment and stay local during validation", () => {
+  for (const id of ["west_1", "salt-bay", "ab".repeat(16)]) {
+    const { browser } = links(id);
+    assert.equal(browser, "/play/#" + id);
+    assert.equal(invitation(origin + browser, origin), id);
+    assert.equal(browserRoom(new URL(browser, origin)), id);
+    for (const local of ["http://127.0.0.1:8787", "http://localhost:8787"]) {
+      assert.equal(links(id, local).invite, local + "/#" + id);
+      assert.equal(invitation(local + browser, local), id);
+    }
+    assert.equal(links(id, "https://invalid.invalid").invite, origin + "/#" + id);
+  }
+  for (const invalid of ["#west?seed=1", "?ticket=42#west", "#", "#https://bad", "#west%2fjoin"])
+    assert.equal(browserRoom(new URL("/play/" + invalid, origin)), "");
 });
 
 test("the lobby offers five standalone downloads without requiring game support", () => {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attachDomain, ensureWorker } from "./domain.mjs";
 import { imagePath, stageServer } from "./server.mjs";
+import { stagedIdentity } from "./room-probe.mjs";
 import template from "./wrangler.example.json" with { type: "json" };
 
 function bindings(env) {
@@ -25,6 +26,15 @@ export function configuration(env, staged, mode = "config") {
   if (mode === "deploy" && !identity.id) throw new Error("Cannot publish a validation server");
   config.containers[0].images.server.dockerfile = imagePath(context);
   return config;
+}
+
+// A lobby-only release remains valid. A browser bundle must be exactly the
+// protected Web package for this server, including its full 64-bit build ID.
+export function verifyBrowser(server, json) {
+  if (json.trim() === "null") return;
+  const browser = stagedIdentity(json);
+  if (browser.id <= 0n || ["id", "content", "revision", "generator", "schema", "protocol"]
+    .some(key => browser[key] !== server[key])) throw new Error("Browser player and room authority differ");
 }
 
 export async function verifyDatabase(env, request) {
@@ -73,7 +83,13 @@ if (import.meta.main) {
   if (!["config", "dry-run", "deploy"].includes(mode)) throw new Error("Unknown configuration mode");
   const dry = mode === "dry-run";
   const env = dry ? { LABYRINTH_ROOM: "fixture", LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000" } : process.env;
-  const config = configuration(env, undefined, mode);
+  const staged = stageServer();
+  const config = configuration(env, staged, mode);
+  if (mode !== "config") {
+    verifyBrowser(staged.identity, execFileSync("python3", ["-IB", "web_player.py", "--verify-public"], {
+      cwd: import.meta.dirname, env: { PATH: process.env.PATH }, encoding: "utf8", timeout: 120_000,
+    }));
+  }
   const file = "wrangler.generated.json";
   writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
   if (mode === "config") process.exit(0);

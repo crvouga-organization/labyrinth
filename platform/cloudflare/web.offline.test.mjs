@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { offline } from "./offline.mjs";
+
+const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const prefix = "/play/" + "a".repeat(64) + "/Build/Labyrinth.";
+
+function host(t, resources) {
+  const accessed = [];
+  const assets = { fetch(url) {
+    assert.equal(new URL(url).origin, "https://assets.local");
+    const { pathname } = new URL(url);
+    accessed.push(pathname);
+    const bytes = resources.get(pathname);
+    return new Response(bytes, { status: bytes ? 200 : 404 });
+  } };
+  return { ...offline(t, { assets }), accessed };
+}
+
+test("the Worker reassembles verified gzip bytes and never allocates a room for player files", async t => {
+  const data = gzipSync(Buffer.alloc((8 << 20) + 200, 42), { level: 0 });
+  const parts = [data.subarray(0, 8 << 20), data.subarray(8 << 20)];
+  const chunks = parts.map(digest);
+  const resources = new Map(parts.map((part, i) => ["/play/parts/" + chunks[i] + ".bin", part]));
+  const { request, accessed, directory } = host(t, resources);
+  for (const [name, type] of [["wasm.gz", "application/wasm"], ["data.gz", "application/octet-stream"],
+    ["framework.js.gz", "application/javascript"]]) {
+    const path = prefix + name;
+    resources.set(path + ".parts.json", JSON.stringify({ length: data.length, chunks }));
+    const head = await request(path, { method: "HEAD" });
+    assert.equal(head.body, null);
+    assert.equal(head.headers.get("content-length"), String(data.length));
+    const response = await request(path, { headers: { Range: "bytes=0-1", Cookie: "private" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Content-Type"), type);
+    assert.equal(response.headers.get("Content-Encoding"), "gzip");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), data);
+  }
+  assert.equal(accessed.length, 12);
+  assert.equal(directory.prepare("SELECT count(*) AS n FROM rooms").get().n, 0);
+  resources.set("/play/parts/" + chunks[1] + ".bin", Buffer.from([1]));
+  const broken = await request(prefix + "wasm.gz");
+  await assert.rejects(broken.arrayBuffer());
+});
+
+test("untrusted resource names and partial or oversized manifests fail closed", async t => {
+  const resources = new Map();
+  const { request, accessed } = host(t, resources);
+  const path = prefix + "data.gz";
+  for (const invalid of ["/play/unknown", "/play/Build/Labyrinth.data.gz", path + "?id=1",
+    prefix + "data.gz/extra", prefix + "loader.js", path.replace("Labyrinth", "a%2Fb")])
+    assert.equal((await request(invalid)).status, 404);
+  assert.equal((await request(path, { method: "POST" })).status, 405);
+  assert.deepEqual(accessed, []);
+  assert.equal((await request(path)).status, 404);
+  for (const invalid of ["{", "null", "[]", ...[
+    { length: 20, chunks: ["https://invalid.invalid"] },
+    { length: 20, chunks: [] },
+    { length: 1, chunks: ["a".repeat(64), "b".repeat(64)] },
+    { length: 49 * (8 << 20), chunks: Array(49).fill("a".repeat(64)) },
+  ].map(value => JSON.stringify(value))]) {
+    resources.set(path + ".parts.json", invalid);
+    assert.equal((await request(path)).status, 502);
+  }
+  const body = gzipSync("test web build");
+  resources.set(path + ".parts.json", JSON.stringify({ length: body.length, chunks: [digest(body)] }));
+  resources.set("/play/parts/" + digest(body) + ".bin", body);
+  assert.equal(gunzipSync(await (await request(path)).arrayBuffer()).toString(), "test web build");
+  resources.set("/play/parts/" + digest(body) + ".bin", Buffer.alloc(body.length));
+  await assert.rejects((await request(path)).arrayBuffer());
+});

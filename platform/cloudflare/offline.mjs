@@ -12,7 +12,7 @@ const hooks = registerHooks({
   resolve(name, context, next) {
     if (name === "cloudflare:workers")
       return { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(classes) };
-    if (["./worker.js", "./rooms.js", "./chart.js"].includes(name))
+    if (["./worker.js", "./rooms.js", "./chart.js", "./web.js"].includes(name))
       return { shortCircuit: true, url: new URL(name.replace(".js", ".ts"), import.meta.url).href };
     return next(name, context);
   },
@@ -93,7 +93,7 @@ function storage(db) {
   };
 }
 
-export function offline(t, { beforeSeeds, creations } = {}) {
+export function offline(t, { beforeSeeds, creations, assets } = {}) {
   installHost(t);
   function database() {
     const db = new DatabaseSync(":memory:");
@@ -109,6 +109,7 @@ export function offline(t, { beforeSeeds, creations } = {}) {
   const env = {
     LABYRINTH_ROOM: "mill",
     CREATIONS: creations,
+    ASSETS: assets,
     TROPHIES: { prepare: query => ({ bind: (...args) => ({
       first: () => directory.prepare(query).get(...args),
       all: () => ({ results: directory.prepare(query).all(...args) }),
