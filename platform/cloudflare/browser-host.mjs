@@ -115,7 +115,7 @@ async function listen(url, validation, home) {
   server.on("request", relay).on("upgrade", relay).listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
-    port: server.address().port, spki,
+    port: server.address().port, spki, certificate: cert.toString("ascii"),
     async close() {
       const closed = once(server, "close");
       server.close();
@@ -212,7 +212,7 @@ export async function browserHost(t) {
   host = await locally({ after: f => { dispose = f; } }, "hosted", "mill", undefined, site, launch);
   listener = await listen(await host.mf.ready, staged.identity.id === 0n, home);
   return {
-    port: listener.port, spki: listener.spki,
+    port: listener.port, spki: listener.spki, certificate: listener.certificate,
     get identity() { return { ...staged.identity }; },
     chart() {
       assert.ok(store?.chart, "Authority has not published the room survey");

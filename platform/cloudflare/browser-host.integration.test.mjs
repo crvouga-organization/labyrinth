@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { once } from "node:events";
+import { createHash, X509Certificate } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { connect } from "node:tls";
 import { gzipSync } from "node:zlib";
 import { browserHost } from "./browser-host.mjs";
 import { HOST } from "./domain.mjs";
@@ -91,20 +89,16 @@ function fixture(root, local) {
   };
 }
 
-async function pinnedClient({ port, spki }) {
+function pinnedClient({ port, spki, certificate }) {
   assert.ok(port > 1023);
-  const endpoint = { hostname: "127.0.0.1", port, servername: HOST };
-  // Discover just the public certificate, verify its pin, then require this
-  // exact certificate and hostname for every request including upgrades.
-  const tls = connect({ host: endpoint.hostname, port, servername: HOST, rejectUnauthorized: false });
-  await once(tls, "secureConnect");
-  const cert = tls.getPeerX509Certificate();
-  tls.destroy();
+  // Trust only the public certificate supplied by this fixture, including on upgrades.
+  const cert = new X509Certificate(certificate);
   const der = cert.publicKey.export({ type: "spki", format: "der" });
-  assert.equal(createHash("sha256").update(der).digest("base64"), spki);
+  assert.equal(createHash("sha256").update(der).digest("base64"), spki, "Unexpected browser host SPKI");
   assert.ok(cert.verify(cert.publicKey) && cert.checkHost(HOST) === HOST);
+  const endpoint = { hostname: "127.0.0.1", port, servername: HOST, ca: cert.toString(), rejectUnauthorized: true };
   return (path, headers = {}, body) => new Promise((resolve, reject) => {
-    const req = request({ ...endpoint, path, method: body ? "POST" : "GET", ca: cert.toString(),
+    const req = request({ ...endpoint, path, method: body ? "POST" : "GET",
       agent: false, headers: { host: HOST, origin: "https://" + HOST, ...headers } });
     req.on("error", reject);
     req.on("response", res => res.toArray().then(chunks => resolve({
@@ -138,7 +132,8 @@ for (const local of [false, true]) test("pinned HTTPS/WSS room gates for a " +
     host.identity.id = -1n;
     assert.equal(host.identity.id, pair.id);
     assert.throws(() => host.chart(), /not published/);
-    const send = await pinnedClient(host);
+    assert.throws(() => pinnedClient({ ...host, spki: "" }), /Unexpected browser host SPKI/);
+    const send = pinnedClient(host);
     assert.equal((await send("/", { host: "other.invalid" })).status, 403);
     assert.equal((await send("/", { origin: "http://" + HOST })).status, 403);
     const page = await send("/play/");
