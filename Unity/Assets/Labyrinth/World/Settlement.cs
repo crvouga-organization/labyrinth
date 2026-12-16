@@ -185,7 +185,7 @@ namespace Labyrinth.World
             return chosen;
         }
 
-        static Census History(Plan plan)
+        internal static Census History(Plan plan)
         {
             ulong families = Rules.Stream(plan.Land.Seed, 501);
             var crop = plan.Natural(plan.Farm.Crop);

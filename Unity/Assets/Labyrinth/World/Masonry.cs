@@ -18,6 +18,7 @@ namespace Labyrinth.World
         readonly byte[] zone = new byte[Count];
         readonly int[] links = new int[Count];
         readonly float[] floor = new float[Count];
+        readonly int[] shelter = new int[Count];
 
         Masonry(Plan plan)
         {
@@ -50,26 +51,75 @@ namespace Labyrinth.World
             int cistern = 0;
             float bend = Signed(seed, 1) * 14;
             int sx = Signed(seed, 2) < 0 ? -1 : 1, sz = Signed(seed, 3) < 0 ? -1 : 1;
-            float contour = 69 + Signed(seed, 4) * 8;
+            var cost = new int[Count];
+            int available = 0;
+            float contour = 87 + Signed(seed, 4) * 8;
             for (int i = 0; i < Count; i++)
             {
                 Point p = At(i);
                 if (MathF.Abs(p.X) > 84 || MathF.Abs(p.Z) > 84 || !Foundation(p)) continue;
                 floor[i] = plan.Natural(p).Y;
                 Point q = new Point(p.X + bend * p.Z / 64, p.Z);
-                float cost = q.Length + MathF.Abs(floor[i] - plan.Natural(default).Y) * 0.7f;
-                if (cost > contour + 14 * Noise(seed + 1, p, 39)) continue;
+                float effort = q.Length + MathF.Abs(floor[i] - plan.Natural(default).Y) * 0.55f;
+                if (effort > contour + 14 * Noise(seed + 1, p, 39)) continue;
                 if ((p.X == 0 || p.X == sx * Pitch) && (p.Z == 0 || p.Z == sz * Pitch))
                 {
                     zone[i] = Cistern;
                     cistern++;
                 }
                 else
-                    zone[i] = cost < 35 + Noise(seed + 2, p, 43) * 8 ? Upper : Lower;
+                {
+                    available++;
+                    cost[i] = Round(100 * (effort - Noise(seed + 2, p, 43) * 10));
+                    zone[i] = Lower;
+                }
             }
             SiteRejected.Unless(cistern == 4, "No dry inner cistern court");
-            KeepConnected(Upper, 12);
+            // Grow a connected district by measured dry capacity. Allow for
+            // stone thickness and turning space on two sides of a bay, then
+            // retain a margin for branches, grades and tree trunks. The
+            // finished collision footprint is checked separately in Proof.
+            int usable = (Pitch - 3) * (Pitch - 3);
+            int minimum = (Proof.MinimumFloor + usable - 1) / usable;
+            int target = Math.Min(available - 26, minimum + 6 + (int)(Rules.Stream(seed, 12) % 7));
+            SiteRejected.Unless(target >= minimum, "Not enough dry bays for two independent courts");
+            var frontier = new Frontier(Count);
+            void GrowFrom(int cell)
+            {
+                foreach (int delta in Step)
+                {
+                    int n = cell + delta;
+                    if (zone[n] == Lower) frontier.Offer(n, cost[n]);
+                }
+            }
+            for (int i = 0; i < Count; i++) if (zone[i] == Cistern) GrowFrom(i);
+            for (int j = 0; j < target && frontier.Count != 0; j++)
+            {
+                int i = frontier.Take();
+                zone[i] = Upper;
+                GrowFrom(i);
+            }
+            KeepConnected(Upper, minimum);
             KeepConnected(Lower, 21);
+            MeasureExposure();
+        }
+
+        // Salt and wind work inward from every broken edge, including ravines
+        // in the middle of the masonry. Measure the protected depth in metres.
+        void MeasureExposure()
+        {
+            int tail = 0;
+            var wave = new int[Count];
+            for (int i = 0; i < Count; i++)
+                if (zone[i] == 0) wave[tail++] = i;
+            for (int k = 0; k < tail; k++)
+            foreach (int delta in Step)
+            {
+                int n = wave[k] + delta;
+                if ((uint)n >= Count || zone[n] == 0 || shelter[n] != 0) continue;
+                shelter[n] = shelter[wave[k]] + Pitch;
+                wave[tail++] = n;
+            }
         }
 
         bool Foundation(Point p)
@@ -274,11 +324,31 @@ namespace Labyrinth.World
             float half = (right - left) * 0.5f;
             float rise = MathF.Max(plan.Sample(middle).Y, MathF.Max(
                 plan.Sample(middle - across * half).Y, plan.Sample(middle + across * half).Y));
-            float shelter = zone[e.To] == 0 ? 0 : 2.7f;
-            float footing = plan.Land.Cells[Terrain.Index(plan.Site.Frame.ToGeographic(middle))].Resistance / 255f;
-            float height = 5.8f + shelter + footing * 3.2f + 1.4f * Signed(seed + 10, e.Id);
+            float height = SurvivingHeight(e, middle, left, right);
             var size = across.X == 0 ? new Point(0.65f, half) : new Point(half, 0.65f);
             plan.Walls.Add(new Block(middle, size, Quantize(rise + height, 100)));
+        }
+
+        float SurvivingHeight(Edge e, Point middle, float left, float right)
+        {
+            bool Return(int quarterTurn)
+            {
+                int adjacent = 1 << ((e.Dir + quarterTurn) % 4);
+                return (links[e.From] & adjacent) == 0 ||
+                       (zone[e.To] != 0 && (links[e.To] & adjacent) == 0);
+            }
+            // A return braces that end of a straight run. Jambs lose the
+            // cross-brace at their opening, but retain the lintel bearing.
+            int braces = (left < -6 && Return(1) ? 1 : 0) + (right > 6 && Return(3) ? 1 : 0);
+            float depth = Math.Min(shelter[e.From], shelter[e.To]);
+            var frame = plan.Site.Frame;
+            var earth = plan.Land.Cells[Terrain.Index(frame.ToGeographic(middle))];
+            Point wind = frame.North.Right * plan.Land.Wind.X + frame.North * plan.Land.Wind.Z;
+            float weather = (0.5f + 0.5f * MathF.Abs(e.Normal.Dot(wind))) * (earth.Exposure / 255f);
+            float foundation = 4.6f + 2.2f * (earth.Resistance / 255f) - weather;
+            float retained = MathF.Min(12, depth * 0.25f) * (0.66f + 0.17f * braces);
+            float minimum = right - left < Pitch ? 6 : 4.25f;
+            return MathF.Max(minimum, foundation + retained + 0.65f * Signed(seed + 10, e.Id));
         }
     }
 }
