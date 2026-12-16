@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using Labyrinth.Session;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -192,7 +193,9 @@ namespace Labyrinth.Player
 
         void ApplySettings()
         {
-            lens.fieldOfView = Settings.FieldOfView;
+            // Keep the undisturbed lens identical to the district studies.
+            float degrees = DistrictView.VerticalFov * Mathf.Rad2Deg;
+            lens.fieldOfView = Settings.FieldOfView == Mathf.RoundToInt(degrees) ? degrees : Settings.FieldOfView;
             AudioListener.volume = options.Silent ? 0 : Settings.Volume * 0.01f;
         }
 
@@ -402,7 +405,10 @@ namespace Labyrinth.Player
         bool WantsToQuit()
         {
             Exit();
-            if (Flow?.Busy == true || photos?.Pending == true || publishing != null || previous != null) return false;
+            // A window-close or review stop uses the same checkpoint and photo
+            // drain as Escape. FinishExit supplies the resulting process code.
+            if (Flow?.Session != null || Flow?.Busy == true || photos?.Pending == true ||
+                publishing != null || previous != null) return false;
             Shutdown();
             return true;
         }
@@ -410,7 +416,7 @@ namespace Labyrinth.Player
         void FinishExit()
         {
             if (shuttingDown) return;
-            Flow?.Poll();
+            if (Flow?.Poll() == true && Flow.Problem != null) exitCode = 1;
             if (Flow?.Busy == true || photos?.Pending == true) return;
             if (publishing != null)
             {

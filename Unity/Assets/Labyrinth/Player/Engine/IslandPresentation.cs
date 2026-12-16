@@ -55,7 +55,7 @@ namespace Labyrinth.Player
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
             district.ShowTrophies(b.EarlierVoyages);
-            if (sound) Listen(f, contacts);
+            if (sound != null) Listen(f, contacts);
             people.Show(f, dt);
             animals.Show(f);
         }
@@ -72,7 +72,6 @@ namespace Labyrinth.Player
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
                 view.Grip != Grip.Free || view.Won, shelter);
             sound.SetScene(scene);
-            bool mechanism = false;
             for (int i = 0; i < contacts.Count; ++i)
             {
                 var e = contacts[i];
@@ -82,7 +81,6 @@ namespace Labyrinth.Player
                     continue;
                 }
                 if (e.Kind == ContactKind.Secure && !view.Won) continue;
-                if (e.Kind == ContactKind.Mechanism) mechanism = true;
                 Cue cue = e.Kind switch
                 {
                     ContactKind.Voice => Voice(view.Actors, e.Source),
@@ -97,18 +95,24 @@ namespace Labyrinth.Player
             }
 
             var works = Island.Works;
-            Gate(0, view.Tick, works.Entrance, view.Entrance, mechanism);
-            Gate(1, view.Tick, works.Lock, view.Gate, mechanism);
-            Gate(2, view.Tick, works.Shortcut, view.Shortcut, mechanism);
-            Gate(3, view.Tick, works.Sluice, view.Sluice, mechanism);
+            Gate(0, view.Tick, works.Entrance, view.Entrance, contacts);
+            Gate(1, view.Tick, works.Lock, view.Gate, contacts);
+            Gate(2, view.Tick, works.Shortcut, view.Shortcut, contacts);
+            Gate(3, view.Tick, works.Sluice, view.Sluice, contacts);
             if (paddles.Observe(view.Tick, wheel.Center, wheel.Axle, wheel.Axis, wheel.Radius, wheel.Immersion,
                 wheel.Paddles, wheel.Angle(f.Seconds), wheel.Entry, out var contact)) Emit(contact);
         }
 
-        void Gate(int index, ulong tick, Portal portal, float lift, bool alreadyHeard)
+        void Gate(int index, ulong tick, Portal portal, float lift, IReadOnlyList<PlayContact> heard)
         {
             // No latch is inferred from the height of a leaf.
-            if (gates[index].Observe(tick, portal, lift, false, out var contact) && !alreadyHeard) Emit(contact);
+            if (!gates[index].Observe(tick, portal, lift, false, out var contact)) return;
+            // A strike on this leaf takes priority over its travel sound.
+            // A simultaneous grind in the port or a second leaf must not mute it.
+            for (int i = 0; i < heard.Count; ++i)
+                if (heard[i].Kind == ContactKind.Mechanism &&
+                    (heard[i].At - portal.Center).Squared <= portal.HalfWidth * portal.HalfWidth) return;
+            Emit(contact);
         }
 
         void Step(Point at, float y, int phase, float pressure, ulong id, bool splash)

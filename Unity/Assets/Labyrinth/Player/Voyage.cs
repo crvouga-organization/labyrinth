@@ -32,6 +32,10 @@ namespace Labyrinth.Player
             ticks += Math.Min(Math.Max(elapsed, 0) * Rules.Hz, 8);
             while (ticks >= 1 - 1e-9)
             {
+                // A guest reply or a durable solo checkpoint may have arrived
+                // since the previous command. Read it before sampling the seat.
+                var start = Current;
+                Accept(session.Snapshot);
                 var local = Current.Crew[Current.Seat];
                 var command = Controls.Next(local.Ack);
                 if (beforeAdvance != null)
@@ -44,6 +48,9 @@ namespace Labyrinth.Player
                 }
                 session.Advance(command);
                 Accept(session.Snapshot);
+                // Repeated snapshots hold the last pose. Resetting alpha on a
+                // stale packet must not replay the previous interpolation.
+                if (start.Run == Current.Run && start.Tick == Current.Tick) previous = Current;
                 ticks = Math.Max(0, ticks - 1);
             }
             return new ViewFrame(previous, Current, (float)ticks, Controls, preferences);
@@ -51,16 +58,18 @@ namespace Labyrinth.Player
 
         void Accept(PlaySnapshot next)
         {
+            if (Current != null && ReferenceEquals(Current, next)) return;
             if (next == null || next.Island == null || next.Crew.Count != Rules.Crew ||
                 next.Seat < 0 || next.Seat >= Rules.Crew || next.Phase < 0 || next.Phase >= Harbor.Journey * 2)
                 throw new PlayException("The expedition view is incomplete. Please reconnect.");
 
             if (Current != null && (unchecked((int)(next.Run - Current.Run)) < 0 ||
-                (next.Run == Current.Run && next.Tick <= Current.Tick)))
-            {
-                previous = Current;
-                return;
-            }
+                (next.Run == Current.Run && next.Tick < Current.Tick))) return;
+
+            // A disconnect, handoff or offer can change during a stopped tick.
+            bool sameTick = Current != null && next.Run == Current.Run && next.Tick == Current.Tick;
+            if (sameTick && next.Seat == Current.Seat &&
+                next.Crew[next.Seat].Ack < Current.Crew[Current.Seat].Ack) return;
 
             bool cut = Current == null || next.Run != Current.Run || next.Island != Current.Island ||
                        next.Seat != Current.Seat;
@@ -70,7 +79,7 @@ namespace Labyrinth.Player
                 Controls.Orient(next.Crew[next.Seat]);
                 hasContact = false;
             }
-            previous = cut ? next : Current;
+            if (cut || !sameTick) previous = cut ? next : Current;
             Current = next;
 
             // A remote packet may repeat the tail of the last packet. Don't echo

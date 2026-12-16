@@ -26,7 +26,7 @@ namespace Labyrinth.Player
         }
 
         static Color Ink(uint rgb, byte opacity = 255) =>
-            new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, opacity);
+            new Color32((byte)(rgb >> 16), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), opacity);
 
         protected override void Path(uint ink, float stroke, params float[] points)
         {

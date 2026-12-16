@@ -11,7 +11,7 @@ namespace Labyrinth.Player
         readonly VisualElement group;
         readonly Label status, prompt, slots;
         readonly StringBuilder line = new StringBuilder(160);
-        readonly PlayOffer[] shown = new PlayOffer[3];
+        readonly PlayOffer[] shown = new PlayOffer[4];
         int count;
         byte purse, provisions, items, selected;
         double showSlotsUntil;
