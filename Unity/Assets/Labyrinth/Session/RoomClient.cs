@@ -102,14 +102,37 @@ namespace Labyrinth.Session
             catch { socket.Dispose(); throw; }
         }
 
+        void Begin(Command input)
+        {
+            if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(RoomClient));
+            if (!input.Valid) throw new ArgumentException("Invalid room input.");
+            if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException("Input already pending.");
+        }
+
+        RoomFrame Accept(RoomFrame next, Command input)
+        {
+            CheckOrder(Frame, next, input);
+            guest.Read(next);
+            return Frame = next;
+        }
+
+        // Drives one whole solo tick on the simulation thread. Do not also
+        // call Advance for this tick. Snapshot decoding completes before return.
+        public RoomFrame ExchangeLocal(Command input)
+        {
+            if (local == null) throw new InvalidOperationException("A remote client cannot advance the room.");
+            Begin(input);
+            try { return Accept(local.ExchangeLocal(input), input); }
+            catch { Dispose(); throw; }
+            finally { Volatile.Write(ref busy, 0); }
+        }
+
         // One in-flight command. A repeated or late sequence gets a full
         // authoritative snapshot, but must not perform another action.
         public async Task<RoomFrame> ExchangeAsync(Command input, CancellationToken token = default)
         {
-            if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(RoomClient));
-            if (!input.Valid) throw new ArgumentException("Invalid room input.");
             token.ThrowIfCancellationRequested();
-            if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException("Input already pending.");
+            Begin(input);
             try
             {
                 RoomFrame next;
@@ -124,10 +147,7 @@ namespace Labyrinth.Session
                     using var reader = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
                     next = RoomWire.ReadFrame(reader);
                 }
-                CheckOrder(Frame, next, input);
-                guest.Read(next);
-                Frame = next;
-                return next;
+                return Accept(next, input);
             }
             catch { Dispose(); throw; }
             finally { Volatile.Write(ref busy, 0); }
