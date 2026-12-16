@@ -146,5 +146,19 @@ internal static class Integrity
         Disk.Create(worktree);
         File.WriteAllText(Path.Combine(worktree, ".git"), "throwaway marker");
         Reject<InvalidDataException>(() => new Install(worktree, verifier), "development checkout");
+        string here = Environment.CurrentDirectory;
+        try
+        {
+            var outside = new Client(Path.Combine(root, "outside"), verifier, 7);
+            var initial = outside.State;
+            Environment.CurrentDirectory = worktree;
+            Reject<InvalidDataException>(() => outside.Install.Stage(feed), "development checkout");
+            Reject<InvalidDataException>(() => outside.Install.Launch(Selection.Update), "development checkout");
+            Environment.CurrentDirectory = here;
+            File.WriteAllText(Path.Combine(outside.Root, ".git"), "later checkout");
+            Reject<InvalidDataException>(() => outside.Install.Recover(), "development checkout");
+            Check(outside.State == initial, "A later checkout cannot mutate an installation");
+        }
+        finally { Environment.CurrentDirectory = here; }
     }
 }

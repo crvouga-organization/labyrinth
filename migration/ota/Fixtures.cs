@@ -140,7 +140,7 @@ internal sealed class Feed(string directory) : IChannel
         Offline = false;
     }
 
-    public byte[] Pointer() => Offline ? throw new IOException("Test channel unavailable.") : File.ReadAllBytes(Current);
+    public byte[] Pointer() => Offline ? throw new ChannelUnavailable() : File.ReadAllBytes(Current);
 
     public byte[] Proof(ulong id, string platform)
     {

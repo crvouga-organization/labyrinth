@@ -40,6 +40,17 @@ internal sealed class Client
 
     internal void AddProgress(Save save, byte[] chart)
     {
+        if (Active.Fresh)
+        {
+            string marker = Path.Combine(Profile, "fresh");
+            Check(File.ReadAllText(marker) == Active.Profile.ToString("D"), "Durable empty profile receipt");
+            var id = Guid.NewGuid();
+            Store(Path.Combine(Data, id.ToString("D"), "room.save"), save.Schema);
+            // The first save reached disk, but the player stopped before it
+            // could ask the supervisor to remember the selected GUID.
+            var restored = Open().Recover().Active!;
+            Check(restored.Profile == id && !restored.Fresh && !File.Exists(marker), "Recovered first saved profile");
+        }
         string common = Path.Combine(Root, "charts", save.Seed.ToString());
         Disk.Create(common);
         File.WriteAllBytes(Path.Combine(common, "island.pack"), chart);

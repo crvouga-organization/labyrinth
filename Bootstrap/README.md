@@ -96,11 +96,13 @@ There are no approved binary or root pins in a source checkout.
    requires Developer ID, hardened runtime, the correct bundle identifier,
    [notarization and stapling](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
    and Gatekeeper acceptance of the complete app.
-3. A single writer stages a complete version beside the running one. Verify
+3. A single downloader stages a complete version beside the running one. Verify
    each chunk, the assembled archive and every installed file before launch.
    An interrupted range may resume from a private partial file. Only verified
    chunks become reusable. The application, helper and channel receipt are
-   separate from mutable profiles, charts, tickets and caches.
+   separate from mutable profiles, charts, tickets and caches. Keep the
+   profile writer available during transfer. Read the latest selected
+   profile again when recording the completed stage.
 4. `Install.PlayLocal()` handles offline play. A candidate gets an independent
    profile generation before launch. On failed startup the active pair stays
    available and automatic trials stop. Retry with `Stage(source, retry: true)`
@@ -142,8 +144,20 @@ off the main thread.
 Open `lease` with `FileMode.Open`, `FileAccess.Write`, `FileShare.None`
 before touching progress and hold it through process exit. Use `data` as
 the session root. The selected directory is `data/<profile>` with a
-hyphenated GUID in D format. The GUID stays fixed across private copies.
-Keep the lease and hosted return ticket outside this tree.
+hyphenated lowercase GUID in D format. The GUID stays fixed across private
+copies. Keep the lease and hosted return ticket outside this tree.
+
+For a new installation only, the bootstrap writes a private file
+`data/<profile>/fresh` containing exactly that 36-byte ASCII GUID. A fresh
+challenge can use the player's in-memory readiness world. The launcher
+never interprets missing progress as an invitation to create a new save.
+After a real local voyage publishes `room.save`, send the profile command
+below. The launcher binds the selected GUID to this generation atomically
+before removing the unused fresh marker. A single first publication can
+be recovered if the player stopped before sending its selection. Refuse
+ambiguous first publications. Existing selections require an actual
+checkpoint and successful player validation. Rollback retains the choice
+made in the corresponding generation.
 
 Use the nonce from the challenge, a fresh 64-character lowercase hex string.
 The three build records have the same shape. They contain `id` (unsigned
@@ -161,10 +175,43 @@ as lowercase hex. Keep the tree still until the commit reply. A missing
 response, invalid record or timeout aborts the trial. A review receipt
 cannot authorize activation.
 
-When the player requests the previous build, `Install.HandleRequest`
+## Session commands
+
+Wait for the commit reply before sending commands. Keep at most one request
+in flight. Every request carries `command` and `nonce`. Replies echo both
+fields and include `accepted`. On a timeout, EOF, framing error or mismatch
+stop using the command stream. Existing solo play can continue.
+
+| Command | Action | Player timeout |
+|---|---|---|
+| `join` | Require a fresh check before each later online admission, including one from a document. The active proof must match the signed high-water mark. A stale, busy or offline player cannot join. | 30 s |
+| `previous` | Request a verified local rollback from the title screen. | 30 s |
+| `retry` | Queue an explicit background retry. A positive reply promises only that the job was queued. | 5 s |
+| `profile` | Include `"profile":"<lowercase D GUID>"` for a published local save within this player's generation. | 5 s |
+| `status` | Poll no more than once every two seconds. | 5 s |
+
+Status replies add `state` (`checking`, `current`, `downloading`, `staged`,
+`blocked`, `offline`, `failed`), `id` (highest authenticated build),
+`downloaded` (verified range bytes including reuse) and `total` (ZIP bytes).
+Unknown byte counts are zero. No request carries a ticket or file contents.
+An initial hosted challenge is separately gated before the player starts.
+
+When the player requests the previous build, [session control](SessionControl.cs)
 checks the current session and verifies the previous app and profile.
 Only an exact positive acknowledgement permits a clean player exit.
 Stay open on refusal, timeout, EOF or mismatched nonce. The supervisor
 requires a clean exit, reacquires the leases and rechecks the previous
 pair before launching it locally. The request cannot select an arbitrary
 path or build.
+
+### Document opens
+
+With `--open-stream` the supervisor receives OS document events on standard
+input. The verified child gets `LABYRINTH_BOOTSTRAP_OPEN=1` and a separate
+standard input pipe only in this mode. Clear that variable along with the
+two pipe variables. Each notification is one four-byte little-endian length
+from 1 through 8192 followed by that many strict UTF-8 bytes. Accept only a
+public invitation or an absolute local `.labyrinth` path. This is raw text,
+without JSON. Forward only after commit. Unity owns the file import, the
+decision to open it and the online admission check. A damaged document
+stream cannot open a session, request a rollback or end play.
