@@ -100,3 +100,46 @@ mechanism or decoration records. Grove IDs retain the original growth and
 tile identity. They cannot be used to look up islands. The separate live
 authority state, account payouts and checkpoint conversion are outside this
 format. This evidence cannot establish complete migration or release parity.
+
+## Retiring the remaining source data
+
+These are Linux x64 byte counts for all 34 pinned input files. The size
+probe verified each published SHA-256, applied Brotli quality 5 with
+window 22 to each complete file in memory, recorded lengths and discarded
+the compressed bytes. This is a storage estimate for the source material.
+It does not estimate final meshes, textures, audio or player installation
+size. The staging tool accepts current-format pages only.
+
+| Inventory | Raw bytes | Probe bytes | Durable representation |
+|---|---:|---:|---|
+| Eleven projected spatial banks | 161,155,993 | 37,386,673 | Expand the island field and site records where facts remain missing |
+| Thirteen outstanding spatial banks | 97,757,278 | 44,807,171 | Add typed, versioned records by stable island and site identity |
+| Ten reusable banks | 45,997,425 | 22,532,301 | Bake reusable models and materials once per content release |
+| All inputs | 304,910,696 | 104,726,145 | Retain historical originals in immutable backup storage |
+
+The normalized projection itself is 29,765,827 compressed bytes and a
+1,760-byte index. It omits facts and cannot be compared as a lossless
+replacement for the first row. The largest present page is 4,726,666
+bytes expanded. A restored 1082 and 1083 pair fits in 9,440,681 bytes
+plus its index. That is one measured pair. Test actual maximum pair sizes
+against the 64 MiB room limit after each schema change.
+
+| Source responsibilities | Missing work before retirement |
+|---|---|
+| worlds, inlet, basin, haven, biome | Preserve the current ordered catalogue, geographic frame and both elevations. Add watershed channels, original habitat masks, pond saturation, full monthly seasons and census. |
+| town, commerce, husbandry, tracks | Carry household assignments, the seller's walk and boat, transaction history, field goals, headings, graze locations, labelled secondary paths and their link identities. |
+| valley, grove | Bind bay topology and individual wicket clearances. Validate every grown crown from the recorded stem identity and its reusable visual recipe. |
+| reserve, millrace, lanes, regrowth | Retain measured connected area, turning wheel phase and dimensions, resident navigation and resource sites. Check those against the corresponding simulation and presentation owners. |
+| daylight, bedding, climbers, cropland, estuary, harbor, meadow, mill, winch | Keep site-dependent lighting, plantings, water, construction and mechanism placement tied to the same occupied survey. Compare contact, motion and appearance in a running player. |
+| ashlar, bower, cumulus, flagship, glazes, houses, leafage, people, pigments, skerries | Preserve licensed originals and attribution separately. Bake reusable assets under a shared release identity and bind the references from each page. |
+
+Use the index and per-page digest for immutable geographic data. The signed
+release must also bind reusable content. A changed authority chart needs
+its own sealed pair, carrying the requested ID, schema and generation.
+Keep those bytes with the room and checkpoints. Transfer only the verified
+missing parts and mount the same bytes after restart. The current collection
+can remain in Git as separate compressed page blobs. If content later moves
+to an authenticated object store, the clean build must still receive a
+complete verified offline snapshot. A missing object must stop publication
+without changing the previous release. Never package an opaque old payload
+as a purportedly converted asset.
