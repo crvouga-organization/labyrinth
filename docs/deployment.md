@@ -1,4 +1,4 @@
-# Desktop and room delivery
+# Browser, desktop and room delivery
 
 [Labyrinth](https://labyrinth.chrisvouga.dev/) serves the room directory,
 invitations and standalone downloads. Each expedition has one authority.
@@ -23,6 +23,7 @@ The [supervisor](../Bootstrap/README.md) independently refuses installation.
 | Apple Silicon | Supported production backend, verified native libraries, signed and notarized bundle, installed activation and recovery, sustained M5 Air review |
 | Linux x64 | Verified IL2CPP package, signed channel, installed activation and recovery |
 | Dedicated Linux x64 | Server BuildReport, Burst libraries, four-client recovery with the real Worker in isolation, room state and payment checks |
+| WebGL | Matching server and browser receipts, verified static assets, two browser sessions sharing an interaction, recovery, capacity and rollback checks |
 | Intel Mac, Linux ARM64, Windows x64 | No approved production build path in this project. Preserve the current downloads. Require independent compatibility and continuity evidence before switching the channel. |
 
 ## What runs in Actions
@@ -39,7 +40,7 @@ local play and review.
 [Deploy Labyrinth](../.github/workflows/deploy.yml) runs on protected main.
 It verifies the complete portable game and the room and update fixtures,
 compares two bakes and checks every required backend before requesting any
-licensed host. The unsupported Mac policy deliberately fails this job.
+licensed host. The default desktop candidate stops at the unsupported Mac backend.
 The workflow has read access. It cannot issue signatures, upload a public
 release, change a room, move the pointer or delete a download.
 
@@ -58,6 +59,30 @@ builder hashes independently. Confirm the [floating lease](../tools/headless/REA
 has returned after each job, including interrupted jobs. An exit code
 cannot attest to lease return. A successful candidate job alone does
 not authorize a release.
+
+### Browser rehearsal on main
+
+Choose `browser` in the manual delivery workflow for a separate WebGL and
+Linux server candidate. This runs the same content checks, Edit Mode and
+Play Mode and checks the two required production modules. A clean Ubuntu
+job checks both archives and both receipts against the four digests returned
+by the builders. It requires the same revision, positive release ID and
+content on both sides. It then exercises the server with a bundled room
+and a new seed in an isolated Worker, verifies the lobby and Web assets,
+and runs a Wrangler dry run. This job has no production credentials.
+
+The private [local playtest](../platform/cloudflare/README.md) uses build
+ID zero. Its room IDs and invitations work only on its own origin. Keep
+the owner's Personal installation and all private validation artifacts
+out of the release jobs.
+
+Before directing friends to the public domain, check the running authority
+against the proposed client. Use the [Web review](../platform/cloudflare/web_review.py)
+with independent, authenticated deployment inventories. An incompatible
+service requires the full state transition below. Verify four active players
+at the approved room size, including a cold survey, a shared action and
+rejoin. Keep a verified rollback version and the existing desktop downloads.
+The browser candidate does not change the room size or route traffic.
 
 ## Publication requirements
 

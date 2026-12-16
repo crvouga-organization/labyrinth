@@ -4,6 +4,7 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -102,6 +103,46 @@ class Delivery(unittest.TestCase):
     def package(self):
         self.pointer.write_text(json.dumps(self.job))
         return delivery.package(self.source, "server", self.root)
+
+    def test_browser_pair_reopens_only_with_both_independent_digests(self):
+        web = test_web_player.BrowserPlayer()
+        web.setUp()
+        self.addCleanup(web.doCleanups)
+        builds = self.root / "Builds"
+        server = builds / "Server"
+        assets = server / "LabyrinthServer_Data/StreamingAssets"
+        shutil.copyfile(assets / "Labyrinth/islands.index", web.package / "StreamingAssets/Labyrinth/islands.index")
+        shutil.copyfile(web.index, assets / "Ingredients/ingredients.index")
+        recipe = self.job["contentInputs"]
+        recipe["reusable"] = file_digest(web.index)
+        self.job["identity"]["content"] = delivery.content_digest(recipe, self.source.trees)
+        os.environ["EXPECTED_CONTENT"] = self.job["identity"]["content"]
+        self.job["packageSha256"] = server_image.package_digest(server)
+        web.job.update(identity=self.job["identity"], contentInputs=recipe,
+                       packageSha256=server_image.package_digest(web.package))
+        web.package.rename(builds / "Web")
+        artifacts = self.root / "handoff"
+        artifacts.mkdir()
+        for target, job in (("server", self.job), ("web", web.job)):
+            receipt_path(self.root, target).write_text(json.dumps(job))
+            pins = delivery.package(self.source, target, self.root, browser=True)
+            (self.root / "candidate").rename(artifacts / target)
+            for name, value in pins.items():
+                os.environ[(target + "_" + name).upper()] = value
+        shutil.rmtree(builds)
+        shutil.rmtree(self.pointer.parent)
+        for name in ("SERVER_ARCHIVE_SHA256", "SERVER_RECEIPT_SHA256", "WEB_ARCHIVE_SHA256",
+                     "WEB_RECEIPT_SHA256", "EXPECTED_CONTENT"):
+            with self.subTest(name=name), patch.dict(os.environ, {name: "0" * 64}), self.assertRaises(ValueError):
+                delivery.restore_browser(self.source, artifacts)
+            self.assertFalse(builds.exists() or self.pointer.parent.exists())
+        checked = delivery.restore_browser(self.source, artifacts)
+        self.assertEqual(checked["web_package"], server_image.package_digest(builds / "Web"))
+        self.assertEqual(checked["server_package"], server_image.package_digest(server))
+        self.assertEqual(json.loads(self.pointer.read_bytes()), self.job)
+        self.assertTrue((server / "LabyrinthServer").stat().st_mode & 0o111)
+        with self.assertRaises(ValueError):
+            delivery.restore_browser(self.source, artifacts)
 
     def test_independent_product_receipt_and_executable(self):
         digests = self.package()

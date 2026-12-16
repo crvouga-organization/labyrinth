@@ -48,7 +48,8 @@ jobs:
         run: |
           python3 -B -m unittest discover -s platform/cloudflare
           node --test --test-concurrency=2 platform/cloudflare/*.offline.test.mjs \
-            platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs
+            platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs \
+            tools/checks/Room/browser.test.mjs tools/checks/Presentation/audio-web.test.mjs
 
   worker:
     name: Room storage and invitations

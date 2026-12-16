@@ -3,6 +3,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      delivery:
+        description: Build a private candidate for independent release review
+        required: true
+        type: choice
+        default: desktop
+        options: [desktop, browser]
 
 permissions:
   contents: read
@@ -16,6 +23,7 @@ env:
   DOTNET_PROCESSOR_COUNT: '2'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
   LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID }}
+  BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' }}
 
 jobs:
   prepare:
@@ -28,6 +36,7 @@ jobs:
       id: ${{ steps.candidate.outputs.id }}
       content: ${{ steps.candidate.outputs.content }}
       group: ${{ steps.candidate.outputs.group }}
+      jobs: ${{ steps.candidate.outputs.jobs }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -57,24 +66,36 @@ jobs:
       - name: Check all required production backends before requesting a licensed host
         run: |
           ./lab doctor --policy --release --target server
-          ./lab doctor --policy --release --target linux
-          ./lab doctor --policy --release --target mac
+          if [ "$BROWSER" = true ]; then
+            ./lab doctor --policy --release --target web
+          else
+            ./lab doctor --policy --release --target linux
+            ./lab doctor --policy --release --target mac
+          fi
       - name: Bind the protected sequence, revision and content
         id: candidate
         env:
           RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
-        run: python3 -B tools/headless/delivery.py prepare
+        run: |
+          args=()
+          if [ "$BROWSER" = true ]; then args+=(--browser); fi
+          python3 -B tools/headless/delivery.py prepare "${args[@]}"
 
   native:
     name: Unity / ${{ matrix.job }}
     needs: prepare
+    outputs:
+      server_archive: ${{ steps.freeze.outputs.server_archive_sha256 }}
+      server_receipt: ${{ steps.freeze.outputs.server_receipt_sha256 }}
+      web_archive: ${{ steps.freeze.outputs.web_archive_sha256 }}
+      web_receipt: ${{ steps.freeze.outputs.web_receipt_sha256 }}
     if: >-
       needs.prepare.result == 'success' && needs.prepare.outputs.group != '' &&
       needs.prepare.outputs.id != '' && github.ref_protected
     strategy:
       fail-fast: false
       matrix:
-        job: [edit, play, server, linux, mac]
+        job: ${{ fromJSON(needs.prepare.outputs.jobs) }}
     runs-on:
       group: ${{ needs.prepare.outputs.group }}
       labels: [self-hosted, linux, x64]
@@ -99,15 +120,19 @@ jobs:
           ./lab verify --contracts
           case "$TARGET" in
             edit|play) ./lab test "$TARGET" ;;
-            server|linux|mac) ./lab build "$TARGET" --release ;;
+            server|linux|mac|web) ./lab build "$TARGET" --release ;;
             *) exit 2 ;;
           esac
       - name: Keep the verified private job summary
         if: always() && github.event.repository.private && (steps.editor.outcome == 'success' || steps.editor.outcome == 'failure')
         uses: ./.github/validation/evidence
       - name: Check release identity and freeze the complete private product
+        id: freeze
         if: matrix.job != 'edit' && matrix.job != 'play'
-        run: python3 -B tools/headless/delivery.py package
+        run: |
+          args=()
+          if [ "$BROWSER" = true ]; then args+=(--browser); fi
+          python3 -B tools/headless/delivery.py package "${args[@]}"
       - name: Keep only the receipted candidate
         if: success() && matrix.job != 'edit' && matrix.job != 'play'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -123,3 +148,67 @@ jobs:
         if: always()
         run: |
           echo 'Check lease return independently, including after failure. This job cannot sign, activate or publish.' >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    name: Rehearse the Web player and room service together
+    needs: [prepare, native]
+    if: >-
+      success() && github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' &&
+      github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BUILD: ${{ needs.prepare.outputs.id }}
+      EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Restore this run's Linux authority
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-server-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: ${{ runner.temp }}/handoff/server
+          digest-mismatch: error
+      - name: Restore this run's Web player
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-web-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: ${{ runner.temp }}/handoff/web
+          digest-mismatch: error
+      - name: Verify the builder digests, both products and the common release
+        id: pair
+        env:
+          SERVER_ARCHIVE_SHA256: ${{ needs.native.outputs.server_archive }}
+          SERVER_RECEIPT_SHA256: ${{ needs.native.outputs.server_receipt }}
+          WEB_ARCHIVE_SHA256: ${{ needs.native.outputs.web_archive }}
+          WEB_RECEIPT_SHA256: ${{ needs.native.outputs.web_receipt }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tools/headless/delivery.py restore --browser
+      - name: Verify the single-domain site and recover two four-player rooms
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+          python3 -IB tools/lobby.py
+          bash .github/validation/loopback.sh
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --verify-public
+          npm --prefix platform/cloudflare run test:web
+          npm --prefix platform/cloudflare run dry-run
+      - name: Record the candidate without changing traffic
+        env:
+          WEB: ${{ steps.pair.outputs.web_package }}
+          SERVER: ${{ steps.pair.outputs.server_package }}
+        run: |
+          {
+            echo "Browser rehearsal for $GITHUB_SHA, build $BUILD"
+            echo "Web package $WEB"
+            echo "Server package $SERVER"
+            echo "Private review only. No room data, public traffic or desktop downloads changed."
+          } >> "$GITHUB_STEP_SUMMARY"

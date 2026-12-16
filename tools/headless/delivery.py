@@ -1,6 +1,7 @@
 """Prepare the main build sequence and freeze verified, unsigned Unity products."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ import policy
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from player.build import Checkout, PRODUCTS, content_digest, local, read_json, receipt_path, require
-from player.import_build import clean_member, verify_product
+from player.import_build import clean_member, extract, verify_product
 from player.package import file_digest
 
 
@@ -99,9 +100,53 @@ def package(checkout, target, temp, *, browser=False):
     return result
 
 
+def restore_browser(checkout, artifacts):
+    """Reopen both protected jobs on a clean consumer before staging any site."""
+    source(checkout)
+    builds = local(checkout.root / "Builds")
+    evidence = local(checkout.root / ".local/headless")
+    require(not builds.exists() and not evidence.exists(), "Expected a fresh browser review runner")
+    pair = targets(True)
+    require({p.name for p in local(artifacts).iterdir()} == set(pair), "Expected only server and Web handoffs")
+    with tempfile.TemporaryDirectory(dir=checkout.root / ".local") as directory:
+        temp = Path(directory)
+        products, receipts = temp / "Builds", temp / "headless"
+        products.mkdir()
+        receipts.mkdir()
+        jobs = {}
+        for target in pair:
+            folder = local(artifacts / target)
+            require({p.name for p in folder.iterdir()} == {"product.tar.gz", "receipt.json"},
+                    "Unexpected artifact contents")
+            archive, receipt = local(folder / "product.tar.gz"), local(folder / "receipt.json")
+            require(receipt.is_file() and 0 < receipt.stat().st_size <= 1 << 20 and archive.is_file(),
+                    "Missing product or invalid job size")
+            # The digests come from this run's builder outputs, never the downloaded bundle.
+            report = receipts / (target + ".json")
+            shutil.copyfile(receipt, report)
+            prefix = target.upper()
+            expected = os.environ[prefix + "_ARCHIVE_SHA256"]
+            require(file_digest(report) == os.environ[prefix + "_RECEIPT_SHA256"] and
+                    file_digest(archive) == expected, "Release handoff digest mismatch")
+            product = extract(archive, products, target)
+            jobs[target] = read_json(report)
+            verify(checkout, target, jobs[target], product)
+            require(file_digest(archive) == expected, "Release archive changed")
+        for name in ("identity", "contentInputs"):
+            require(jobs["web"][name] == jobs["server"][name], "The browser and authority do not match")
+        require(Checkout.inspect(checkout.root) == checkout, "Checkout changed during review")
+        products.rename(builds)
+        try:
+            receipts.rename(evidence)
+        except OSError:
+            builds.rename(products)
+            raise
+    return {key + "_package": jobs[key]["packageSha256"] for key in pair}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("step", choices=("prepare", "package"))
+    parser.add_argument("step", choices=("prepare", "package", "restore"))
     parser.add_argument("--browser", action="store_true", help="build the web player and server only")
     args = parser.parse_args()
     os.umask(0o077)
@@ -110,10 +155,17 @@ if __name__ == "__main__":
         directory = local(Path(os.environ["RUNNER_TEMP"]))
         if args.step == "prepare":
             outputs = prepare(base, read_json(directory / "content/receipt.json"), browser=args.browser)
+            outputs["jobs"] = json.dumps(["edit", "play", *targets(args.browser)], separators=(",", ":"))
+        elif args.step == "restore":
+            require(args.browser, "Only the browser pair can be restored here")
+            local(ROOT / ".local").mkdir(mode=0o700, exist_ok=True)
+            outputs = restore_browser(base, directory / "handoff")
         else:
             outputs = package(base, os.environ["TARGET"], directory, browser=args.browser)
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
             for key, value in outputs.items():
+                if args.step == "package":
+                    key = os.environ["TARGET"] + "_" + key
                 print(f"{key}={value}", file=stream)
         if args.step == "package":
             print("Verified receipt SHA-256", outputs["receipt_sha256"])
