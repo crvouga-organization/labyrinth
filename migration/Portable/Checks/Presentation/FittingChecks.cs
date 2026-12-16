@@ -56,24 +56,43 @@ namespace Labyrinth.Checks
             var lid = Fittings.Coffer(true);
             Mesh(lid);
             float minimum = float.MaxValue;
-            int open = 0;
-            for (int tick = 0; tick <= Harbor.Open; ++tick)
+            int open = -1;
+            foreach (var forward in new[] { new Point(0, 1), new Point(1, 0), new Point(0, -1),
+                                            new Point(-1, 0), new Point(0.6f, 0.8f) })
             {
-                float angle = Fittings.LidAngle(tick);
-                Require(angle >= Fittings.LidAngle(tick - 1), "reversed lid");
-                var hinge = new Vector3(0, Fittings.Rim, Fittings.ChestZ);
-                var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
-                float minZ = float.MaxValue;
-                foreach (var v in lid.Vertices)
+                Point at = new Point(-47, 19);
+                var chamber = new Portal(at - forward * 8, forward, 3);
+                var works = new Works(default, default, default, default, default, chamber, default,
+                                      default, default, default, default, default, at);
+                Point pin = Chest.Hinge(works);
+                const float floor = 3.2f;
+                var hinge = new Vector3(pin.X, floor + Chest.Rim, pin.Z);
+                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, forward.Yaw);
+                int clear = 0;
+                for (int tick = 0; tick <= Harbor.Open; ++tick)
                 {
-                    var p = Vector3.Transform(v.Position, rotation) + hinge;
-                    minZ = MathF.Min(minZ, p.Z);
-                    // The near edge rises over the glass. Nothing inside the
-                    // radial footprint may dip through the enclosed prize.
-                    if (p.X * p.X + p.Z * p.Z <= radius * radius)
-                        minimum = MathF.Min(minimum, p.Y - highest - Fittings.Rest);
+                    float angle = Chest.LidAngle(tick);
+                    Require(angle >= Chest.LidAngle(tick - 1), "reversed lid");
+                    var rotation = yaw * Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
+                    float minZ = float.MaxValue;
+                    foreach (var v in lid.Vertices)
+                    {
+                        var p = Vector3.Transform(v.Position, rotation) + hinge;
+                        Point relative = new Point(p.X, p.Z) - at;
+                        float z = relative.Dot(forward);
+                        float expected = Chest.Half.Z + v.Position.Y * MathF.Sin(angle) +
+                                         v.Position.Z * MathF.Cos(angle);
+                        Require(MathF.Abs(z - expected) < 0.00001f &&
+                                MathF.Abs(relative.Dot(forward.Right) - v.Position.X) < 0.00001f,
+                                "lid moved off its local hinge");
+                        minZ = MathF.Min(minZ, z);
+                        if (relative.Squared <= radius * radius)
+                            minimum = MathF.Min(minimum, p.Y - floor - highest - Chest.Rest);
+                    }
+                    if (minZ > radius) ++clear;
                 }
-                if (minZ > radius) ++open;
+                if (open < 0) open = clear;
+                Require(open == clear, "approach changed clearance time");
             }
             Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
             Mesh(Fittings.Pan(Fittings.PanHalf)); Mesh(Fittings.Pan(Fittings.PlateHalf));

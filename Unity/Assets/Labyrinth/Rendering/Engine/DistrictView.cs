@@ -33,6 +33,7 @@ namespace Labyrinth.Rendering
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
         readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
         readonly Vector3 axis;
+        readonly Quaternion cofferYaw;
         readonly float plateY;
         bool disposed;
 
@@ -97,11 +98,13 @@ namespace Labyrinth.Rendering
                 ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
 
                 var basePoint = At(works.Chest, island.Sample(works.Chest).Y);
-                Part("Coffer", Fittings.Coffer(false), basePoint);
-                lid = Part("Hinged hood", Fittings.Coffer(true),
-                           basePoint + new Vector3(0, Fittings.Rim, Fittings.ChestZ));
+                cofferYaw = Yaw(works.Sluice.Outward.Yaw);
+                Part("Coffer", Fittings.Coffer(false), basePoint).localRotation = cofferYaw;
+                Point hinge = Chest.Hinge(works);
+                lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
+                ShowChest(0);
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
-                cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Fittings.Rest);
+                cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
                     marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
                 for (int i = 0; i < gallery.Length; ++i)
@@ -200,8 +203,8 @@ namespace Labyrinth.Rendering
             plate.localPosition = At(works.Plate, plateY + Fittings.PanTop - plateDepression);
         }
 
-        public void ShowChest(int lidTicks) => lid.localRotation =
-            Quaternion.AngleAxis(Fittings.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
+        public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
+            Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
         public void ShowBallast(Point at, float bottom, float yaw) =>
             ballast.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
