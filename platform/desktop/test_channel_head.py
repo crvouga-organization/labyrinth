@@ -1,5 +1,6 @@
 """Channel selection, exact signed bytes and the trust boundary. No network or real signer."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -58,6 +59,50 @@ class ChannelHead(unittest.TestCase):
             self.assertEqual(self.verify(floor), BUILD)
             self.assertEqual(verified, {k: v.encode() for k, v in self.messages.items()})
         self.assertEqual(self.http.call_count, 6)
+
+    def test_browser_stages_the_exact_verified_pointer_without_replacing_one(self):
+        root = self.proofs.parent
+        public = root / "public"
+        public.mkdir()
+        self.enterContext(patch.object(head, "PUBLIC", public))
+        raw = b'{ "id" : 9007199254740993 }\r\n'
+        self.http.return_value = raw + b"200"
+        output = root / "outputs"
+        build = str(head.observe(self.proofs, self.binary, "", browser_output=output))
+        fields = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        encoded, digest = fields["pointer"], fields["pointer_sha256"]
+        self.assertEqual(base64.b64decode(encoded, validate=True), raw)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
+        path = public / "desktop/current.json"
+        for args in ((str(BUILD + 1), digest, encoded), (build, "0" * 64, encoded),
+                     (build, digest, encoded + "!"), (build, digest, "A" * 1369)):
+            with self.assertRaises(ValueError):
+                head.browser(*args)
+            self.assertFalse(path.parent.exists())
+        head.browser(build, digest, encoded)
+        self.assertEqual(path.read_bytes(), raw)
+        head.browser(build, digest)
+        with self.assertRaises(FileExistsError):
+            head.browser(build, digest, encoded)
+        path.write_bytes(raw.strip())
+        with self.assertRaises(ValueError):
+            head.browser(build, digest)
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            head.browser(build, digest)
+        self.assertEqual(self.http.call_count, 2)
+
+    def test_no_pointer_handoff_after_a_failed_proof_or_byte_drift(self):
+        output = self.proofs.parent / "outputs"
+        self.http.side_effect = [self.http.return_value, b'{"id":9007199254740993}\n200']
+        with self.assertRaisesRegex(ValueError, "moved"):
+            head.observe(self.proofs, self.binary, "", browser_output=output)
+        self.assertFalse(output.exists())
+        self.http.side_effect = None
+        self.run.side_effect = subprocess.CalledProcessError(1, ["cosign"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            head.observe(self.proofs, self.binary, "", browser_output=output)
+        self.assertFalse(output.exists())
 
     def test_rejects_unavailable_or_ambiguous_pointer(self):
         for result in (b'{"id":1}302', b'{"id":1,"id":2}200', b'{"id":true}200',

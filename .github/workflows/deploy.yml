@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 12
     outputs:
       previous: ${{ steps.channel.outputs.previous }}
+      pointer: ${{ steps.channel.outputs.pointer }}
+      pointer_sha256: ${{ steps.channel.outputs.pointer_sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         if: env.BROWSER == 'true'
@@ -62,7 +64,7 @@ jobs:
           curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 147143814 \
             https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$verifier"
           chmod 700 "$verifier"
-          previous=$(python3 -ISB platform/desktop/channel_head.py verify "$RUNNER_TEMP/channel" "$verifier")
+          previous=$(python3 -ISB platform/desktop/channel_head.py verify "$RUNNER_TEMP/channel" "$verifier" --browser-output "$GITHUB_OUTPUT")
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "Verified all five desktop manifests at build $previous." >> "$GITHUB_STEP_SUMMARY"
       - name: Check isolation before scheduling a licensed build
@@ -219,7 +221,7 @@ jobs:
 
   browser:
     name: Rehearse the Web player and room service together
-    needs: [prepare, native]
+    needs: [preflight, prepare, native]
     if: >-
       success() && github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' &&
       github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.private
@@ -264,13 +266,18 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B tools/headless/delivery.py restore --browser
       - name: Verify the single-domain site and recover two four-player rooms
+        env:
+          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
         run: |
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           npm --prefix platform/cloudflare run check
           python3 -IB tools/lobby.py
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
           bash .github/validation/loopback.sh
           python3 -IB platform/cloudflare/web_player.py
           python3 -IB platform/cloudflare/web_player.py --verify-public
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
           npm --prefix platform/cloudflare run test:web
       - name: Cross the harbor and rejoin through two independent WebGL players
         env:
@@ -281,8 +288,11 @@ jobs:
           dotnet build tools/checks -c Release --disable-build-servers -m:1
           bash .github/validation/loopback.sh --browser
       - name: Check the Worker package without publishing
+        env:
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
         run: |
           npm --prefix platform/cloudflare run dry-run
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
       - name: Record the candidate without changing traffic
         env:
           WEB: ${{ steps.pair.outputs.web_package }}

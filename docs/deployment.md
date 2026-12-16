@@ -77,7 +77,13 @@ The read token is confined to the download step. Each exact manifest must
 verify against the GitHub Actions issuer, the main deploy workflow and its
 signed commit. All five platforms must agree on the build, commit, content,
 protocol and format. The check reads the pointer again before returning a
-number. This authorizes neither a download replacement nor a service switch.
+number. Both reads must match byte for byte. Preflight also passes the exact
+pointer (up to 1 KiB, encoded as Base64) and its SHA-256 to the fresh browser
+job. It stages `desktop/current.json` after the lobby and checks the original
+ID and bytes again after Web staging and the Worker dry run. The pointer
+keeps the previous desktop ID throughout rehearsal. The separate Web review
+still requires the running authority, desktop channel and browser to agree.
+This authorizes neither a download replacement nor a service switch.
 The game archives and the live server require independent verification.
 
 The check uses the official [Cosign v3.1.6 release](https://github.com/sigstore/cosign/releases/tag/v3.1.6)
