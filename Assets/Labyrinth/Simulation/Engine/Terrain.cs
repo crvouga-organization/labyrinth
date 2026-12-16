@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -8,6 +9,19 @@ using Unity.Physics;
 
 namespace Labyrinth.Simulation
 {
+    // Cook the same collider from the surveyed corners. The call returns
+    // before the tile releases its temporary arrays or publishes the shape.
+    [BurstCompile]
+    internal static class GroundMesh
+    {
+        [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
+        internal static void Create(ref NativeArray<float3> vertices, ref NativeArray<int3> faces,
+            ref CollisionFilter filter, ref Material surface, out BlobAssetReference<Collider> shape)
+        {
+            shape = MeshCollider.Create(vertices, faces, filter, surface);
+        }
+    }
+
     internal sealed partial class VoyagePhysicsSystem
     {
         // Only collision meshes are resident here. Sample reads the mounted survey.
@@ -90,7 +104,9 @@ namespace Labyrinth.Simulation
                         faces[face++] = new int3(a, a + Stride, a + 1);
                         faces[face++] = new int3(a + 1, a + Stride, a + Stride + 1);
                     }
-                var mesh = MeshCollider.Create(vertices, faces, Filter(Ground), SurfaceMaterial(0.75f));
+                var filter = Filter(Ground);
+                var surface = SurfaceMaterial(0.75f);
+                GroundMesh.Create(ref vertices, ref faces, ref filter, ref surface, out var mesh);
                 AddPart(mesh, At(origin, 0), Support.Ground);
             }
             finally

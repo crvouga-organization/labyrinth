@@ -142,6 +142,7 @@ namespace Labyrinth.Persistence
             public Farm Farm => page.Farm;
             public Climate Climate => page.Climate;
             public Surface Sample(Point p) => page.Sample(p);
+            float IIslandLevels.Elevation(Point p, out float water) => page.Elevation(p, out water);
         }
     }
 }

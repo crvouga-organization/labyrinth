@@ -73,6 +73,13 @@ namespace Labyrinth.Contracts
         public float Depth => MathF.Max(0, Water - Y);
     }
 
+    // Optional narrow query for walking and sight. Both outputs must match
+    // Sample(at).Y and Sample(at).Water exactly, including graded ground.
+    public interface IIslandLevels
+    {
+        float Elevation(Point at, out float water);
+    }
+
     // Stable facts only. A guest mounts identical bytes before joining the crew.
     public interface IIsland
     {

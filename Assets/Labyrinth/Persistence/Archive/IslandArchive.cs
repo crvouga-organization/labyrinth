@@ -90,6 +90,13 @@ namespace Labyrinth.Persistence
             readonly Foundations foundations;
             public Surface Sample(Point at) => foundations.Apply(at, Field.Sample(at));
 
+            float IIslandLevels.Elevation(Point at, out float water)
+            {
+                var raw = Field.Sample(at, levelsOnly: true);
+                water = raw.Water;
+                return foundations.Apply(at, raw).Y;
+            }
+
             public Island(BinaryReader r, ulong expectedSeed)
             {
                 Point P() => Place(r);

@@ -9,6 +9,7 @@ namespace Labyrinth.Life
     internal sealed class Ground
     {
         readonly IIsland map;
+        readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
@@ -69,6 +70,7 @@ namespace Labyrinth.Life
         public Ground(IIsland island, bool workingFarm)
         {
             map = island;
+            levels = island as IIslandLevels;
             Port port = island.Port;
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
@@ -139,12 +141,36 @@ namespace Labyrinth.Life
             return false;
         }
 
-        public float Height(Point p) => Support(p, map.Sample(p), out _);
+        bool Deck(Point p, out float y)
+        {
+            if (bridge.Contains(p)) { y = bridge.Top; return true; }
+            if (harbor.OnPier(p)) { y = Harbor.Deck; return true; }
+            y = 0;
+            return false;
+        }
+
+        // Clearance only needs the two heights and the change of support at
+        // a deck lip. Preserve full floor queries inside private doorways.
+        float Level(Point p, Home home, out float water, out bool planks)
+        {
+            if (levels == null || home.Outward.Squared > 0)
+            {
+                var s = map.Sample(p);
+                water = s.Water;
+                float floor = Floor(p, s, home, out Footing surface);
+                planks = surface == Footing.Planks;
+                return floor;
+            }
+            float y = levels.Elevation(p, out water);
+            planks = Deck(p, out float deck);
+            return planks ? deck : y;
+        }
+
+        public float Height(Point p) => Level(p, default, out _, out _);
 
         public float Support(Point p, Surface s, out Footing footing)
         {
-            if (bridge.Contains(p)) { footing = Footing.Planks; return bridge.Top; }
-            if (harbor.OnPier(p)) { footing = Footing.Planks; return Harbor.Deck; }
+            if (Deck(p, out float deck)) { footing = Footing.Planks; return deck; }
             footing = s.Depth > 0.02f ? Footing.Mud : s.Wear > 0.4f ? Footing.Lane :
                       s.Cover > 0.20f ? Footing.Grass : Footing.Soil;
             return s.Y;
@@ -163,20 +189,18 @@ namespace Labyrinth.Life
 
         public float AirFloor(Point p)
         {
-            Surface s = map.Sample(p);
-            return MathF.Max(Support(p, s, out _), s.Water);
+            float y = Level(p, default, out float water, out _);
+            return MathF.Max(y, water);
         }
 
         public bool Dry(Point p, float pad)
         {
-            Surface s = map.Sample(p);
-            return Support(p, s, out _) >= s.Water && !Blocked(p, p, pad);
+            return Level(p, default, out float water, out _) >= water && !Blocked(p, p, pad);
         }
 
         bool Supported(Point p)
         {
-            Surface s = map.Sample(p);
-            return Support(p, s, out _) >= s.Water - 0.055f;
+            return Level(p, default, out float water, out _) >= water - 0.055f;
         }
 
         // A walking slope may span several samples. A plank lip must be
@@ -200,17 +224,16 @@ namespace Labyrinth.Life
             if (Blocked(a, b, radius, owner: owner)) return false;
             int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
             float step = a.Distance(b) / count;
-            float prior = Floor(a, map.Sample(a), home, out Footing previousSurface);
+            float prior = Level(a, home, out _, out bool previousDeck);
             Point previous = a;
             for (int i = 1; i <= count; i++)
             {
                 Point p = i == count ? b : a + (b - a) * ((float)i / count);
-                Surface s = map.Sample(p);
-                float y = Floor(p, s, home, out Footing surface);
-                if (!Rules.Finite(y) || s.Water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
+                float y = Level(p, home, out float water, out bool deck);
+                if (!Rules.Finite(y) || water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
                     return false;
-                if ((previousSurface == Footing.Planks) != (surface == Footing.Planks) &&
-                    !(surface == Footing.Planks ? DeckLip(p, previous, y, prior) : DeckLip(previous, p, prior, y)))
+                if (previousDeck != deck &&
+                    !(deck ? DeckLip(p, previous, y, prior) : DeckLip(previous, p, prior, y)))
                     return false;
                 // Require both cardinal connections at a diagonal. Without
                 // these a long chord past a river corner can look clear while
@@ -219,7 +242,7 @@ namespace Labyrinth.Life
                     (!Supported(new Point(previous.X, p.Z)) || !Supported(new Point(p.X, previous.Z))))
                     return false;
                 previous = p;
-                previousSurface = surface;
+                previousDeck = deck;
                 prior = y;
             }
             return true;

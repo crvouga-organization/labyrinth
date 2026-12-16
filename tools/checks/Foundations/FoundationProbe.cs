@@ -152,9 +152,19 @@ namespace Labyrinth.Checks
             }
         }
 
-        void CheckFields(BinaryWriter w, Point p, bool includeY)
+        Surface CheckLevels(Point p)
         {
             Surface s = island.Sample(p);
+            float y = ((IIslandLevels)island).Elevation(p, out float water);
+            Program.Require(BitConverter.SingleToInt32Bits(y) == BitConverter.SingleToInt32Bits(s.Y) &&
+                            BitConverter.SingleToInt32Bits(water) == BitConverter.SingleToInt32Bits(s.Water),
+                            "Walk and full survey levels disagree");
+            return s;
+        }
+
+        void CheckFields(BinaryWriter w, Point p, bool includeY)
+        {
+            Surface s = CheckLevels(p);
             w.Write(p.X); w.Write(p.Z);
             if (includeY) w.Write(s.Y);
             w.Write(s.Water); w.Write(s.Moisture); w.Write(s.Fertility); w.Write(s.Flood);
@@ -163,6 +173,18 @@ namespace Labyrinth.Checks
 
         public Section[] Inspect(out string fields)
         {
+            // Include both halves of the fine settlement triangles, seams
+            // with the coarse field and the seaward boundary.
+            for (int z = -50; z <= 50; z += 2)
+            for (int x = -58; x <= 58; x += 2)
+            {
+                Point p = island.Port.Center + new Point(x, z);
+                CheckLevels(p);
+                CheckLevels(p + new Point(.0625f, .3125f));
+                CheckLevels(p + new Point(.3125f, .0625f));
+            }
+            CheckLevels(new Point(-576, 576));
+            CheckLevels(new Point(576.5f, -576.5f));
             Works a = island.Works;
             float floor = island.Sample(a.Chest).Y;
             Point forward = a.Sluice.Outward;

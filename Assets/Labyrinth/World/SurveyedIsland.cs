@@ -18,7 +18,7 @@ namespace Labyrinth.World
         }
     }
 
-    public class SurveyedIsland : IIsland
+    public class SurveyedIsland : IIsland, IIslandLevels
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
@@ -73,6 +73,15 @@ namespace Labyrinth.World
         public Surface Natural(Point p) => p.Finite ? Land.Sample(Frame, p) :
             throw new ArgumentException("Invalid surface position", nameof(p));
         public Surface Sample(Point p) => foundations.Apply(p, Ground.Apply(Natural(p), p));
+
+        float IIslandLevels.Elevation(Point p, out float water)
+        {
+            if (!p.Finite) throw new ArgumentException("Invalid surface position", nameof(p));
+            var natural = Land.Sample(Frame.ToGeographic(p), levelsOnly: true);
+            water = natural.Water;
+            return foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true)).Y;
+        }
+
         public Habitat HabitatAt(Point p)
         {
             Surface s = Sample(p);

@@ -49,7 +49,7 @@ namespace Labyrinth.World
 
         static readonly Surface Offshore = new Surface(Harbor.Sea - 36, Harbor.Sea, 1, 0, 1, 0, 0, default);
 
-        internal Surface Sample(Point p)
+        internal Surface Sample(Point p, bool levelsOnly = false)
         {
             if (!Inside(p)) return Offshore;
             float x = p.X / Step, z = p.Z / Step;
@@ -59,9 +59,10 @@ namespace Labyrinth.World
             ref readonly Earth a = ref Cells[i];
             ref readonly Earth b = ref Cells[i + side];
             ref readonly Earth c = ref Cells[i + Size + 1];
-            return new Surface(
-                (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f,
-                (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f,
+            float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
+            float water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
+            if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
+            return new Surface(y, water,
                 (a.Moisture * u + b.Moisture * v + c.Moisture * w) / 255,
                 (a.Fertility * u + b.Fertility * v + c.Fertility * w) / 255,
                 (a.Flood * u + b.Flood * v + c.Flood * w) / 255,
@@ -113,7 +114,7 @@ namespace Labyrinth.World
 
         Change Get(int x, int z) => Tiles.TryGetValue(Key(x, z), out var t) ? t[Local(x, z)] : default;
 
-        internal Surface Apply(Surface s, Point p)
+        internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
         {
             if (MathF.Abs(p.X) > 1800 || MathF.Abs(p.Z) > 1800) return s;
             int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
@@ -133,6 +134,7 @@ namespace Labyrinth.World
                 c = Get(x + 1, z + 1);
             }
             float y = s.Y + (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
+            if (levelsOnly) return new Surface(y, s.Water, 0, 0, 0, 0, 0, default);
             float wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
             float clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
             return new Surface(y, s.Water, s.Moisture, s.Fertility, s.Flood,

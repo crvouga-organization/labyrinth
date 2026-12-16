@@ -156,7 +156,11 @@ namespace Labyrinth.Persistence
                 Blend((a >> shift) & 63, (b >> shift) & 63, (c >> shift) & 63) / 63;
         }
 
-        public Surface Sample(Point at)
+        public Surface Sample(Point at) => Sample(at, levelsOnly: false);
+
+        // Walking needs both levels, including the town grid and pond. It
+        // never consumes path wear, river velocity or soil fractions.
+        internal Surface Sample(Point at, bool levelsOnly)
         {
             if (!at.Finite) throw new ArgumentException("Nonfinite survey sample.");
             if (MathF.Abs(at.X) > 576 || MathF.Abs(at.Z) > 576)
@@ -172,7 +176,8 @@ namespace Labyrinth.Persistence
             {
                 var fine = new Triangle(at, center - new Point(56, 48), 0.5f, TownWidth, TownRows);
                 y = fine.At(town);
-                wear = fine.Blend(townWear[fine.A], townWear[fine.B], townWear[fine.C]) / 255;
+                if (!levelsOnly)
+                    wear = fine.Blend(townWear[fine.A], townWear[fine.B], townWear[fine.C]) / 255;
             }
             else if (MathF.Abs(at.X) <= 28 && at.Z >= -38 && at.Z <= 8)
                 y = new Triangle(at, new Point(-28, -38), 0.5f, CourtWidth, CourtRows).At(court);
@@ -188,11 +193,13 @@ namespace Labyrinth.Persistence
                 if (level > t.Blend(a.Natural, b.Natural, c.Natural))
                 {
                     water = MathF.Max(water, level);
-                    flow = new Point(t.Blend(a.FlowX, b.FlowX, c.FlowX), t.Blend(a.FlowZ, b.FlowZ, c.FlowZ)) * 0.001f;
+                    if (!levelsOnly)
+                        flow = new Point(t.Blend(a.FlowX, b.FlowX, c.FlowX), t.Blend(a.FlowZ, b.FlowZ, c.FlowZ)) * 0.001f;
                 }
             }
             Point corner = new Point(MathF.Floor(at.X / 2), MathF.Floor(at.Z / 2)) * 2;
             if (pondY > y && corner.Distance(pond) <= pondReach) water = MathF.Max(water, pondY);
+            if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
             if (index.TryGetValue(Tile(at.Z) * 256 + Tile(at.X), out var nearby))
                 for (int i = 0; i < nearby.Count; ++i) wear = MathF.Max(wear, paths[nearby[i]].Wear(at));
             return new Surface(y, water, t.Fraction(a.Soil, b.Soil, c.Soil, 0),
