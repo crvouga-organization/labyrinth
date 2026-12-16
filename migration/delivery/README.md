@@ -5,15 +5,24 @@ The [versioned fixture](baseline-v1.json) records observations from 15 December
 commit on the local first-parent history of main that includes a desktop
 starter. Its parent built the browser client. Treat the merged starter as
 the oldest candidate until the published and installed bytes are identified.
-Only the standard application directory on the Linux x64 runner was checked.
-It had no starter, registration marker, version directory or installer state.
-The M5 Air and other machines remain unverified.
+The standard Linux x64 application directory had no starter, registration
+marker, version directory or installer state. A read-only M5 Air inventory
+found no app in the system or user Applications, Desktop or Downloads, and
+no named support folder. Neither search rules out other installation paths.
+No game was launched or private profile opened.
 
 The anonymous pointer read returned HTTP 404. A no-cache request returned
 HTTP 403 for the pointer and lobby. Neither response identified a build.
-The outcome of [the main deploy](https://github.com/crvouga-organization/labyrinth/actions/runs/49675133784)
-must be checked separately. A successful local fixture cannot establish
-publication, an outage or the contents of an installed application.
+GitHub reported [the main deploy](https://github.com/crvouga-organization/labyrinth/actions/runs/49675133784)
+completed successfully for the pinned revision on the 16 December 2026
+status check. This is workflow evidence only. Verification of the public
+pointer, downloaded bytes and installed application remains separate.
+
+An earlier untracked build on the Mac17,3 M5 Air ran a four-player
+508.223-second offscreen voyage on Metal at 1280 × 720 with Retina disabled.
+It recorded p50/p95/p99 frame times of 2.827/4.355/5.475 ms and one stall
+of 1,035.227 ms. No GPU durations were recorded. The hardware, build and
+display requirements for a sustained 60 FPS result remain open.
 
 ## Repeat from the repository root
 

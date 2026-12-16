@@ -10,6 +10,14 @@
       "runOnWorktreeCreate": false
     },
     "desktopStateLinuxX64": "No state.json or versions directory in the standard local app data directory on this runner.",
+    "deployment": {
+      "id": "49675133784",
+      "workflow": "deploy.yml",
+      "status": "completed",
+      "conclusion": "success",
+      "checkedUtc": "2026-12-16"
+    },
+    "desktopStateMacArm64": "No application in the checked Applications, Desktop or Downloads locations. No named support folder found. No launch or profile inspection.",
     "otherMachines": "unverified",
     "anonymousPointerRead": "HTTP 404, then HTTP 403 with Cache-Control no-cache. No release ID observed.",
     "anonymousLobbyRead": "HTTP 403 with Cache-Control no-cache.",

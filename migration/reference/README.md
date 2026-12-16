@@ -65,6 +65,35 @@ residents were observed sleeping at home and all three sheep resting in
 shelter. The next dawn is tick 33,090 in each run. The load replay checks
 60 further ticks from the first 1 kg bundle. This is a single island.
 
+## Original survey observations
+
+`survey-v1.json` follows the ordered ID list of the installed collection.
+The combined source SHA-256 covers the consecutive binary SHA-256 values
+for worlds, inlet, town, commerce, grove, husbandry, valley, biome, basin,
+tracks and haven in that order. The observer calls the original public
+survey APIs. Its private intermediate files contain little-endian float32
+coordinates and heights. The tracked fixture keeps their SHA-256 values.
+
+- `natural` covers all 577 × 577 original elevations, scanning X within Z.
+  `land` counts the vertices strictly above sea level. `occupied` covers
+  the same grid after settlement, excluding the fine works where the
+  trigonometric model is compared by distance tolerance.
+- `geometry` binds the frame, addresses, farm and works positions, bridge,
+  plots with doors and trades, district masonry and connected inland walk.
+  `trees` binds every stem position, height and u64 growth identity in the
+  order of the tile survey. `next` records the draw after runs 0, 1 and
+  the maximum u64 from each of the original 38 IDs.
+- A sample stores X, Z, occupied elevation, water level, moisture,
+  fertility, flood risk, potential cover, historical wear and horizontal
+  flow X and Z. Water is the highest applicable natural river, pond or
+  sea level. A dry sample can have a water level below its surface.
+  `trade` stores channel, stock, price and the abandonment flag.
+  `climate` stores month-zero rain in millimetres, latitude in radians,
+  daylight hours, humidity and air temperature in Celsius.
+
+See the [conversion checks](../Portable/Conversion/README.md) for the
+current-format reader, independent comparisons and unsupported data.
+
 ## Save boundaries
 
 The history command temporarily registers one unit test in the private
