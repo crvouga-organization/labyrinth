@@ -133,7 +133,8 @@ namespace Labyrinth.Tests.Journey
             Reload();
             Step(stow);
             Step(Input(0, verb: Verb.Use));
-            Wait(6 * Rules.Hz);
+            Wait(6 * Rules.Hz - 1);
+            Step(Input(0)); // Preserve the full quiet tail in the sparse action stream.
             Join(1);
             Reload();
             Check(game.Won && game.Hold[game.Hold.Visible - 1] == Site.Seed &&

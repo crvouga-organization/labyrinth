@@ -1,8 +1,10 @@
+using System.IO;
 using System.Threading;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
 using Labyrinth.World;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Labyrinth.Tests.Journey
 {
@@ -12,7 +14,10 @@ namespace Labyrinth.Tests.Journey
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
             var chart = Surveyor.Create(7, null, CancellationToken.None);
-            var reports = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)));
+            string directory = Path.GetFullPath(Path.Combine(Application.dataPath, "../../.local/review"));
+            using var recording = new JourneyRecording(directory, chart, true, true, JsonUtility.ToJson);
+            var reports = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)),
+                recording.Observe);
             Assert.That(reports.Length, Is.EqualTo(2));
             foreach (var leg in reports)
             {
@@ -23,6 +28,7 @@ namespace Labyrinth.Tests.Journey
                     $"loaded {leg.LongTicks}/{leg.ShortTicks} ticks, bank {leg.BankTick}, " +
                     $"last tick {leg.EndTick}, {leg.Reloads} reloads");
             }
+            recording.Complete();
         }
     }
 }

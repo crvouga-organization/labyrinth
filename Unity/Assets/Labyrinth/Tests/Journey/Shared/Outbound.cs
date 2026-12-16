@@ -167,6 +167,26 @@ namespace Labyrinth.Tests.Journey
                 game[DoorId.Sluice].Load == VoyageTuning.Default.BarrelKg, "unsupported barrel");
         }
 
+        Point ChestApproach()
+        {
+            // Keep the rear hinge clear. Choose a side that leaves room to
+            // lift and withdraw on the local grade, even downhill of the box.
+            Point chest = Works.Chest;
+            float rim = Site.Sample(chest).Y + Chest.Rim;
+            Point best = default;
+            float clearance = float.NegativeInfinity;
+            Point forward = Works.Sluice.Outward;
+            foreach (Point d in new[] { -forward, forward.Right, -forward.Right })
+            {
+                float margin = float.PositiveInfinity;
+                for (float metres = 1.25f; metres <= 2.5f; metres += 0.125f)
+                    margin = MathF.Min(margin, Site.Sample(chest + d * metres).Y + Harbor.GripHeight - rim);
+                if (margin > clearance) { best = d; clearance = margin; }
+                if (clearance > 0.12f) break;
+            }
+            return best;
+        }
+
         void Retrieve()
         {
             if (report.Cooperative) MoveBarrel(); else FeedGrazer();
@@ -176,7 +196,7 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Lever);
             Check(game.Latched && game[DoorId.Sluice].Stop == Mechanics.SluiceTravel, "far pawl");
             stage = "Chest";
-            Point front = new Point(0, -1);
+            Point front = ChestApproach();
             Route(Works.Chest + front * 1.25f);
             Face(Works.Chest, -0.64f);
             Use(UseAction.Unseal);
@@ -186,8 +206,9 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Lift);
             Wait(Rules.Hz);
             Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
-                Mechanics.ChestRim, "cargo did not clear coffer");
+                Chest.Rim, "cargo did not clear coffer");
             Go(Works.Chest + front * 2.6f, face: -front);
+            Check(game.HeldBy(0) && Cargo.Position.Distance(Works.Chest) > 1, "cargo caught on rim");
             Reload();
         }
     }
