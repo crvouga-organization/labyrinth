@@ -53,7 +53,7 @@ def verify(args):
     for suite in ('migration/headless', 'tools/player'):
         run(sys.executable, '-m', 'unittest', 'discover', '-s', suite)
     run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
-    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'presentation', 'restore'):
+    for suite in ('world', 'life', 'voyage', 'journey', 'room', 'controls', 'presentation', 'restore'):
         extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey') else []
         run('dotnet', RUNNER, suite, *extra)
     if options.portable:

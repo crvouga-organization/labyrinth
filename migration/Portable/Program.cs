@@ -108,6 +108,7 @@ namespace Labyrinth.Checks
             ["shore"] = args => ShoreStudy.Write(args[1], Rules.ParseSeed(args[2])),
             ["life"] = LifeChecks,
             ["presentation"] = PresentationChecks,
+            ["controls"] = ControlChecks,
             ["room"] = RoomChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
