@@ -42,6 +42,32 @@ namespace Labyrinth.Checks
             Require(here.Distance(to) <= 0.10f, "the longer walk missed its destination");
         }
 
+        static void SampledWalks(FieldIsland site)
+        {
+            var ground = new Ground(site, true);
+            var bridge = site.Port.Bridge;
+            var apron = site.Port.Landing + new Point(Harbor.PierHalfWidth, 0);
+            int clear = 0, blocked = 0, reused = 0;
+            foreach (var origin in new[] { bridge.Center, apron, site.Farm.Drink })
+            for (int i = -8; i <= 8; i++)
+            foreach (var delta in new[] { new Point(0.5f, 0), new Point(0, 1), new Point(1.5f, 1.5f) })
+            {
+                Point a = origin + new Point(i * 0.5f, -0.5f), b = a + delta;
+                var first = new Ground.Stance(ground, a, site.Sample(a));
+                var last = new Ground.Stance(ground, b, site.Sample(b));
+                int before = site.Samples;
+                bool forward = ground.Clear(first, last, 0.315f);
+                bool reverse = ground.Clear(last, first, 0.315f);
+                int samples = site.Samples - before;
+                before = site.Samples;
+                Require(forward == ground.Clear(a, b, 0.315f) && reverse == ground.Clear(b, a, 0.315f),
+                        "sampled route changed a directed crossing");
+                reused += site.Samples - before - samples;
+                if (forward) clear++; else blocked++;
+            }
+            Require(clear > 0 && blocked > 0 && reused > 0, "no loaded endpoint reuse");
+        }
+
         static void RepeatBlockedWalk(FieldIsland site)
         {
             var search = new PedestrianSearch(new Ground(site, true), site);
@@ -65,6 +91,23 @@ namespace Labyrinth.Checks
             after = site.Samples;
             Require(!Walk(start, goal, 0.39f, 0.315f, new[] { new Neighbour(goal, 0.22f, false) })
                     && site.Samples > after && path.Waiting, "occupied approach reused an empty street");
+            var visitors = new[] { new Neighbour(goal + new Point(0, 2), 0.22f, false),
+                                   new Neighbour(start + new Point(0, 2), 0.6f, false) };
+            void Witness(bool reused)
+            {
+                int prior = site.Samples;
+                Require(!Walk(start, goal, 0.39f, 0.315f, visitors) && path.Waiting &&
+                        (prior == site.Samples) == reused, "a waiting crowd changed the search incorrectly");
+            }
+            Witness(false);
+            Witness(true);
+            visitors[1] = new Neighbour(start + new Point(0, 1.9f), 0.6f, false);
+            Witness(false);
+            visitors[1] = new Neighbour(visitors[1].At, 0.65f, false);
+            Witness(false);
+            Witness(true);
+            visitors[1] = new Neighbour(visitors[1].At, 0.65f, true);
+            Witness(false);
         }
 
         static void PierCrossing(FieldIsland site)
@@ -142,6 +185,7 @@ namespace Labyrinth.Checks
             PierCrossing(site);
             CrossingQueue(site);
             RepeatBlockedWalk(site);
+            SampledWalks(site);
             GardenRipening(site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));

@@ -82,12 +82,23 @@ namespace Labyrinth.Life
         readonly int[] heap = new int[Limit];
         int size, count;
         (Point From, Point Goal, float Reach, float Radius)? lastMiss;
+        readonly Neighbour[] bystanders = new Neighbour[Rules.Crew];
+        (Point From, Point Goal, float Reach, float Radius, float Walk, int Count)? blocked;
+
+        bool SameBystanders(ReadOnlySpan<Neighbour> crowd)
+        {
+            for (int i = 0; i < crowd.Length; i++)
+                if (!bystanders[i].At.Equals(crowd[i].At) || bystanders[i].Space != crowd[i].Space)
+                    return false;
+            return true;
+        }
 
         struct Node
         {
-            public Point At;
+            public Ground.Stance Stance;
+            public Point At => Stance.At;
             public int X, Z, Parent, Slot;
-            public float Cost, Priority, Y, Wear;
+            public float Cost, Priority, Wear;
         }
 
         public PedestrianSearch(Ground ground, IIsland map)
@@ -149,18 +160,26 @@ namespace Labyrinth.Life
             int index = count++;
             byCell.Add(key, index);
             Surface s = island.Sample(p);
-            nodes[index] = new Node { At = p, X = x, Z = z, Slot = -2, Parent = -1,
-                Y = ground.Support(p, s, out _), Wear = Rules.Clamp(s.Wear, 0, 1), Cost = float.PositiveInfinity };
+            nodes[index] = new Node { X = x, Z = z, Slot = -2, Parent = -1,
+                Stance = new Ground.Stance(ground, p, s), Wear = Rules.Clamp(s.Wear, 0, 1),
+                Cost = float.PositiveInfinity };
             return index;
         }
 
-        bool Open(Point from, Point to, float radius, ReadOnlySpan<Neighbour> crowd)
+        bool Open(in Ground.Stance from, in Ground.Stance to, float radius, ReadOnlySpan<Neighbour> crowd) =>
+            Neighbour.Clear(crowd, from.At, to.At, Extra) && ground.Clear(from, to, radius) &&
+            FirstStep(from.At, to.At, radius, from.Depth);
+
+        bool Open(Point from, Point to, float radius, ReadOnlySpan<Neighbour> crowd) =>
+            Neighbour.Clear(crowd, from, to, Extra) && ground.Clear(from, to, radius) &&
+            FirstStep(from, to, radius);
+
+        bool FirstStep(Point from, Point to, float radius, float? depth = null)
         {
-            if (!Neighbour.Clear(crowd, from, to, Extra) || !ground.Clear(from, to, radius)) return false;
             // At the waterline a wet sliver can fit inside the first grid
             // sample. Test the first loaded foot displacement as well.
             Point d = to - from;
-            return d.Squared < 0.06f || island.Sample(from).Depth < 0.02f ||
+            return d.Squared < 0.06f || (depth ?? island.Sample(from).Depth) < 0.02f ||
                    ground.Clear(from, from + d.Unit * 0.035f, radius);
         }
 
@@ -268,7 +287,7 @@ namespace Labyrinth.Life
                 if (gap < reach + other.Space + Extra) queue = true;
             }
             if (queue && reach > 0.5f && SideStep(path, from, goal, reach, radius, crowd)) return true;
-            if (!ground.Clear(goal, goal, radius) && reach < 0.15f) return false;
+            if (reach < 0.15f && !ground.Clear(goal, goal, radius)) return false;
 
             // Allow a short bypass immediately. For a longer diversion, compare
             // the extra walk with the distance lost waiting at this pace.
@@ -283,6 +302,18 @@ namespace Labyrinth.Life
             // Exhaust the immediate approaches first and give traffic a
             // chance to clear before considering a much longer street detour.
             int budget = queue ? 192 : crowd.Length > 0 && path.Stalled < 2 * Rules.Hz ? 384 : Limit;
+            // A visitor can stand beside this worker for several retries.
+            // Recheck quick approaches and the detour allowance first. Only
+            // remember a full search with the same stationary obstacles.
+            bool stationary = budget == Limit && !crowd.IsEmpty && crowd.Length <= bystanders.Length;
+            if (stationary)
+            {
+                foreach (var other in crowd)
+                    if (other.Moving) { stationary = false; break; }
+                if (stationary && blocked is { } prior && prior.Count == crowd.Length &&
+                    prior.From.Equals(from) && prior.Goal.Equals(goal) && prior.Reach == reach &&
+                    prior.Radius == radius && prior.Walk == maxWalk && SameBystanders(crowd)) return false;
+            }
             // A long detour around a creek must leave room in the frontier
             // for the other bank. Sweep the entire coarse edge at the same
             // quarter-metre resolution, then retry narrow lanes at 50 cm.
@@ -292,6 +323,11 @@ namespace Labyrinth.Life
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
+            if (!routed && stationary)
+            {
+                crowd.CopyTo(bystanders);
+                blocked = (from, goal, reach, radius, maxWalk, crowd.Length);
+            }
             if (!routed || crowd.Length == 0 || Length(path, from) <= maxWalk) return routed;
             path.Index = path.Count = 0;
             return false;
@@ -329,8 +365,9 @@ namespace Labyrinth.Life
                     ref Node next = ref nodes[id];
                     if (next.Slot == -1) continue;
                     float distance = dx * dz == 0 ? spacing : spacing * 1.414214f;
-                    float cost = at.Cost + distance * (1.09f - 0.09f * next.Wear) + 0.38f * MathF.Abs(next.Y - at.Y);
-                    if (cost >= next.Cost || !Open(at.At, next.At, radius, crowd)) continue;
+                    float cost = at.Cost + distance * (1.09f - 0.09f * next.Wear)
+                                 + 0.38f * MathF.Abs(next.Stance.Y - at.Stance.Y);
+                    if (cost >= next.Cost || !Open(at.Stance, next.Stance, radius, crowd)) continue;
                     next.Cost = cost;
                     next.Parent = here;
                     // Slightly weighted A* limits exploration along long rural

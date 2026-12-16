@@ -218,18 +218,53 @@ namespace Labyrinth.Life
             return MathF.Abs(deck - bank) <= 0.28f;
         }
 
+        // Search nodes already sampled the immutable public ground. Keep
+        // the depth over the terrain separate from the walking height on a deck.
+        public readonly struct Stance
+        {
+            public readonly Point At;
+            public readonly float Y, Water, Depth;
+            public readonly bool Planks;
+
+            public Stance(Ground ground, Point at, Surface sample)
+            {
+                At = at;
+                Y = ground.Support(at, sample, out Footing footing);
+                Water = sample.Water;
+                Depth = sample.Depth;
+                Planks = footing == Footing.Planks;
+            }
+        }
+
+        public bool Clear(in Stance a, in Stance b, float radius) =>
+            !Blocked(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b);
+
         public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
         {
             if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
             if (Blocked(a, b, radius, owner: owner)) return false;
-            int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 4));
-            float step = a.Distance(b) / count;
             float prior = Level(a, home, out _, out bool previousDeck);
+            return Sweep(a, b, home, prior, previousDeck, null);
+        }
+
+        bool Sweep(Point a, Point b, Home home, float prior, bool previousDeck, Stance? end)
+        {
+            float distance = a.Distance(b);
+            int count = Math.Max(1, (int)MathF.Ceiling(distance * 4));
+            float step = distance / count;
             Point previous = a;
             for (int i = 1; i <= count; i++)
             {
                 Point p = i == count ? b : a + (b - a) * ((float)i / count);
-                float y = Level(p, home, out float water, out bool deck);
+                float y, water;
+                bool deck;
+                if (i == count && end is Stance last)
+                {
+                    y = last.Y;
+                    water = last.Water;
+                    deck = last.Planks;
+                }
+                else y = Level(p, home, out water, out deck);
                 if (!Rules.Finite(y) || water - y > 0.055f || MathF.Abs(y - prior) > 0.28f + step * 0.85f)
                     return false;
                 if (previousDeck != deck &&
