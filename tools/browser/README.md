@@ -55,6 +55,16 @@ tick, stay connected, observe all three thirds of the crossing and
 agree on the position after 27 metres of travel. The guest watches the
 captain disconnect and return through the saved room list.
 
+With both players still connected at the pier, the host waits for the
+next periodic checkpoint and kills the server process. It then evicts
+the room object in Miniflare. The visitor opens the invitation first,
+followed by the captain through the room list. A fresh server in an empty
+working directory must read the exact chart and committed checkpoint.
+Both profiles must regain their original seats and command progress.
+The captain must be within 5 cm of the saved position. The check covers
+reopening from the lobby. Actions after the last periodic save can be lost
+when a process dies.
+
 [The observer](observe.mjs) removes the private envelope before sending
 public data to [the game's decoder](../checks/Bridge/BrowserChecks.cs).
 It compares the SHA-256 digest of every overlapping public snapshot. The

@@ -9,8 +9,9 @@ import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { HOST } from "./domain.mjs";
-import { locally } from "./emulator.mjs";
+import { config, locally } from "./emulator.mjs";
 import { privateStore } from "./private-store.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
@@ -125,12 +126,20 @@ async function listen(url, validation, home) {
   };
 }
 
-async function verifyStore(call, store, seed, identity) {
-  assert.deepEqual(store.calls.slice(0, 4), [
-    ["GET", "/checkpoint", 204], ["GET", "/chart", 204], ["PUT", "/chart", 204], ["PUT", "/checkpoint", 204],
-  ]);
-  assert.ok(store.calls.every(([, , status]) => status === 204), "Private storage request failed");
-  const { chart, checkpoint } = store;
+async function verifyStore(call, store, seed, identity, previous) {
+  const status = previous ? 200 : 204;
+  assert.deepEqual(store.calls.slice(0, 2), [["GET", "/checkpoint", status], ["GET", "/chart", status]]);
+  if (previous) {
+    assert.ok(store.loadedChart?.equals(previous.chart) && store.restored?.equals(previous.checkpoint),
+      "The replacement server did not read the last committed checkpoint and chart");
+    assert.ok(!store.chart && store.checkpoint.readBigUInt64LE() > previous.checkpoint.readBigUInt64LE(),
+      "Expected a new checkpoint on the original chart");
+  } else {
+    assert.deepEqual(store.calls.slice(2, 4), [["PUT", "/chart", 204], ["PUT", "/checkpoint", 204]]);
+  }
+  assert.ok(store.calls.slice(2).every(([, , code]) => code === 204), "Private storage request failed");
+  const chart = store.chart ?? store.loadedChart;
+  const { checkpoint } = store;
   assert.ok(checkpoint.readBigUInt64LE() > 0n && checkpoint.toString("ascii", 8, 12) === "LRM1" &&
     checkpoint.readUInt16LE(12) === identity.schema && checkpoint.readUInt32LE(14) === identity.generator &&
     checkpoint[34] === 1 && checkpoint.readBigUInt64LE(35).toString() === seed &&
@@ -140,7 +149,7 @@ async function verifyStore(call, store, seed, identity) {
   // intercept. Compare every committed byte even after object eviction.
   const saved = await call("/published");
   assert.ok(saved.status === 200 && saved.headers.get("X-Seed") === seed &&
-    saved.headers.get("X-Epoch") === "1" &&
+    saved.headers.get("X-Epoch") === (previous ? "2" : "1") &&
     Buffer.from(await saved.arrayBuffer()).equals(Buffer.concat([checkpoint, chart])),
     "Stored seed, writer, chart or final checkpoint differs from the authority");
 }
@@ -149,7 +158,7 @@ async function verifyStore(call, store, seed, identity) {
 // log or export seat data. A periodic save may arrive during a read.
 async function activeStore(call, store) {
   const chart = await call("/chart");
-  assert.ok(chart.status === 200 && Buffer.from(await chart.arrayBuffer()).equals(store.chart),
+  assert.ok(chart.status === 200 && Buffer.from(await chart.arrayBuffer()).equals(store.chart ?? store.loadedChart),
     "Worker chart disagrees with the authority");
   const before = store.checkpoint;
   const response = await call("/checkpoint");
@@ -165,7 +174,7 @@ export async function browserHost(t) {
   const staged = stageLoopback();
   const site = assets(staged.identity);
   const home = mkdtempSync(join(tmpdir(), "labyrinth-browser-"));
-  let host, binding, store, child, exited, started, failure, listener, dispose;
+  let host, binding, store, child, exited, started, failure, listener, dispose, previous;
   let closing = false;
   async function start(id, seed) {
     const { results } = await host.db.prepare("SELECT id, seed FROM rooms").all();
@@ -175,24 +184,27 @@ export async function browserHost(t) {
     assert.equal(rooms.idFromName(name).toString(), id);
     assert.equal(results[0].seed, seed);
     const local = host.room(name);
+    // Each fresh object has its own first intercept. The durable epoch,
+    // checked separately at launch and publication, survives eviction.
     const call = (path, init) => local.fetch("http://local" + path + "?writer=0", init);
     assert.equal(await (await call("/starts")).text(), "1");
     assert.equal(await (await call("/seed")).json(), seed);
-    binding = { id, seed, call };
+    binding = { id, name, seed, call };
     store = await privateStore(call);
+    const work = mkdtempSync(join(home, "authority-"));
     const env = {
-      HOME: home, TMPDIR: home, XDG_CONFIG_HOME: join(home, "config"),
-      XDG_CACHE_HOME: join(home, "cache"), XDG_DATA_HOME: join(home, "data"),
+      HOME: work, TMPDIR: work, XDG_CONFIG_HOME: join(work, "config"),
+      XDG_CACHE_HOME: join(work, "cache"), XDG_DATA_HOME: join(work, "data"),
       LABYRINTH_STORE: store.origin, LABYRINTH_SEED: seed,
     };
-    child = spawn(staged.hosted.executable, staged.hosted.args, { cwd: home, env, stdio: "ignore" });
+    child = spawn(staged.hosted.executable, staged.hosted.args, { cwd: work, env, stdio: "ignore" });
     exited = once(child, "exit").catch(error => { failure ??= error; });
   }
   async function launch(req) {
     try {
       const { id, writer, seed } = await req.json();
       if (closing) return new Response(null, { status: 503 });
-      assert.ok(req.url === "http://authority/start" && writer === 0 && typeof seed === "string");
+      assert.ok(req.url === "http://authority/start" && writer === (previous ? 1 : 0) && typeof seed === "string");
       await (started ??= start(id, seed));
       assert.ok(binding.id === id && binding.seed === seed && child.exitCode === null && child.signalCode === null);
       return new Response(null, { status: 204 });
@@ -214,7 +226,7 @@ export async function browserHost(t) {
         assert.ok(running, "Authority exited early");
       }
       if (failure) throw failure;
-      if (store) await verifyStore(binding.call, store, binding.seed, staged.identity);
+      if (store) await verifyStore(binding.call, store, binding.seed, staged.identity, previous);
     } finally {
       try { await store?.close(); }
       finally {
@@ -231,10 +243,32 @@ export async function browserHost(t) {
       assert.ok(binding && store, "No connected authority");
       await activeStore(binding.call, store);
     },
+    async evict() {
+      // Keep both browsers connected through the periodic save. Abruptly
+      // stop just this test's server, without giving it a leave or final save.
+      assert.ok(!previous && child?.pid && store.checkpoint);
+      const saved = store.checkpoint;
+      const deadline = performance.now() + 30_000;
+      while (store.checkpoint === saved) {
+        assert.ok(performance.now() < deadline, "No periodic checkpoint while both browsers were on the pier");
+        await delay(25);
+      }
+      assert.ok(child.kill("SIGKILL"));
+      assert.deepEqual(await exited, [null, "SIGKILL"]);
+      child = undefined;
+      assert.equal((await binding.call("/stop")).status, 200);
+      await verifyStore(binding.call, store, binding.seed, staged.identity);
+      previous = { chart: store.chart, checkpoint: store.checkpoint };
+      await store.close();
+      store = undefined;
+      started = undefined;
+      await host.mf.unsafeEvictDurableObject(config.name, "LocalRoom", { name: binding.name });
+    },
     get identity() { return { ...staged.identity }; },
     chart() {
-      assert.ok(store?.chart, "Authority has not published the room survey");
-      return Buffer.from(store.chart);
+      const chart = store?.chart ?? store?.loadedChart;
+      assert.ok(chart, "Authority has not published the room survey");
+      return Buffer.from(chart);
     },
   };
 }
