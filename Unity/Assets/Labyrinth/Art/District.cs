@@ -25,6 +25,23 @@ namespace Labyrinth.Art
             this = source;
             NX = normal.X; NY = normal.Y; NZ = normal.Z;
         }
+
+        internal Vertex(Vertex source, float y)
+        {
+            this = source;
+            Y = y;
+        }
+
+        internal Vertex(Vertex a, Vertex b, float t, V p)
+        {
+            X = p.X; Y = p.Y; Z = p.Z;
+            V n = V.Normalize(V.Lerp(new V(a.NX, a.NY, a.NZ), new V(b.NX, b.NY, b.NZ), t));
+            NX = n.X; NY = n.Y; NZ = n.Z;
+            R = a.R + t * (b.R - a.R);
+            G = a.G + t * (b.G - a.G);
+            B = a.B + t * (b.B - a.B);
+            Material = a.Material;
+        }
     }
 
     public sealed class Chunk

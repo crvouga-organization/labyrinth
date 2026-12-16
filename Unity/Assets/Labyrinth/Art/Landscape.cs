@@ -104,10 +104,7 @@ namespace Labyrinth.Art
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
                 float grain = Rules.Unit(island.Seed,(ulong)id);
                 Surface s = samples[id];
-                // Recess only the concealed soil under the pier boards. Leave the
-                // survey, contact heights and water unchanged on both sides.
-                float y = harbor.OnPier(p) ? Min(s.Y,Harbor.Deck-.052f) : s.Y;
-                Add(At(p,y),up,Soil(s,p,up,traffic[id],grain),Matte);
+                Add(At(p,s.Y),up,Soil(s,p,up,traffic[id],grain),Matte);
             }
             FitGround(x,z,depth);
             if (HasMesh) yield return Take();
