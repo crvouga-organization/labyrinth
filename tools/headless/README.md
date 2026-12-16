@@ -43,6 +43,33 @@ for Server, Linux, Mac and WebGL. A separate Notation 1.3.2 run verified the
 pinned base and inspected the signing leaf. These checks fetched public
 metadata only. No image layers or Unity installers were pulled.
 
+## Private offscreen Editor tests
+
+On the trusted Linux x64 installation described below, run either suite
+from a clean project root. Both commands require an existing signed-in
+session. They remove the display variables and request no graphics or audio.
+
+```sh
+python3 -IB tools/headless/native.py --test edit
+python3 -IB tools/headless/native.py --test play
+```
+
+Each command exports the current commit to a fresh private directory under
+`.local/tests/`, bakes all content and stages a separate Unity project.
+Edit Mode runs `Labyrinth.Tests` with ID-zero validation inputs. Play Mode
+first runs `Build.PreparePlay` for the Linux player and verifies its generated
+identity before and after `Labyrinth.PlayTests`. This local Play Mode run
+uses the Editor. The protected runner tests a standalone Linux player.
+
+Success prints a JSON summary and writes `tests.json` beside the private
+`Source` directory. It records the requested suite, passing count, source
+revision, content identity and SHA-256 of the NUnit report. The suite must
+contain every [required case](trace.py), and its passing count must cover
+the entire report. Skipped cases, failed tests and unexpected import
+changes block success. Keep the XML and logs under
+`Source/.local/headless/<edit-or-play>/` private. The tests produce no
+player package or visual performance measurements.
+
 ## Private Server and Web validation
 
 From a clean project root, as the signed-in owner of the approved Linux x64
@@ -82,8 +109,8 @@ Editor under `~/Unity/Hub/Editor/6000.7.0f1/Editor/`, Linux Server support
 and WebGL support. It verifies the binary hashes, the install receipt at
 `~/.local/share/labyrinth/unity-personal/headless-6000.7.0f1.json` and three
 WebGL module files before use. The user manages enrollment and sign-in.
-The wrapper invokes only the CLI's `run` command for Unity, with display
-variables removed. Unity handles its existing session and package restore.
+The wrapper uses the CLI's `run` and `test` commands with display variables
+removed. Unity handles its existing session and package restore.
 The offline content compilers require .NET 10.
 
 Each run exports the current commit locally under

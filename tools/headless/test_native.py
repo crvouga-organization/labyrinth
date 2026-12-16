@@ -22,6 +22,15 @@ import test_server_image
 import test_web_player
 
 
+def results(job):
+    _, assembly, required = run.TESTS[job]
+    rows = "".join(f'<test-case fullname="{name}" result="Passed"/>' for name in required)
+    counts = f'passed="{len(required)}" total="{len(required)}"'
+    return (f'<test-run {counts} result="Passed">'
+            f'<test-suite type="Assembly" name="{assembly}.dll" result="Passed" {counts}>'
+            f'{rows}<output>private test output</output></test-suite></test-run>')
+
+
 class NativePair(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -134,25 +143,46 @@ class NativePair(unittest.TestCase):
                 (directory / "receipt.json").write_text(json.dumps(record))
                 return
             job = stage.name
-            self.assertEqual(command[:5], ["cli", "run", stage / "Project", "--editor-path", "editor"])
             self.assertIn("-nographics", command)
-            self.assertIn("-labNative", command)
             self.assertNotIn("-labRelease", command)
-            self.assertIn("Labyrinth.Editor.Build." + job.title(), command)
-            self.assertEqual("-standaloneBuildSubtarget" in command, job == "server")
             project = stage / "Project"
-            self.assertFalse(list((project / "Library").iterdir()))
             evidence = stage / "run"
-            approved = server.server if job == "server" else web.package
-            output = project / "Builds" / job.title()
-            shutil.copytree(approved, output)
-            data = output / "LabyrinthServer_Data" if job == "server" else output
-            shutil.rmtree(data / "StreamingAssets")
-            shutil.copytree(project / "Assets/StreamingAssets", data / "StreamingAssets")
-            report = server.record["build"] if job == "server" else web.job["build"]
-            (evidence / "build.json").write_text(json.dumps(dict(report, release=False)))
             identity = json.dumps(dict(server.record["identity"], revision=source.revision, content=content))
             resources = project / "Assets/Generated/Resources/Labyrinth"
+            if job in ("edit", "play"):
+                self.assertNotIn("DISPLAY", env)
+                self.assertNotIn("WAYLAND_DISPLAY", env)
+                self.assertIn("-noaudio", command)
+                self.assertEqual(build.read_json(stage / "build-input.json")["id"], 0)
+                self.assertEqual(run.identity.catalogue_files(project / "Assets/StreamingAssets/Labyrinth"), islands)
+                self.assertEqual(run.identity.ingredient_files(project / "Assets/StreamingAssets/Ingredients"), ingredients)
+                if command[1] == "test":
+                    self.assertEqual(command[:3], ["cli", "test", project])
+                    self.assertEqual(command[command.index("--mode") + 1], "PlayMode" if job == "play" else "EditMode")
+                    self.assertEqual(command[command.index("-assemblyNames") + 1], run.TESTS[job][1])
+                    self.assertEqual(command[command.index("-logFile") + 1], stage / f"{job}.log")
+                    self.assertEqual(command[command.index("--editor-path") + 1], "editor")
+                    self.assertNotIn("-quit", command)
+                    self.assertEqual(resources.exists(), job == "play")
+                    command[command.index("--output") + 1].write_text(results(job))
+                    return
+                self.assertEqual(job, "play")
+                self.assertEqual(command[command.index("-standaloneBuildSubtarget") + 1], "Player")
+                self.assertIn("Labyrinth.Editor.Build.PreparePlay", command)
+            else:
+                self.assertIn("Labyrinth.Editor.Build." + job.title(), command)
+                self.assertEqual("-standaloneBuildSubtarget" in command, job == "server")
+                approved = server.server if job == "server" else web.package
+                output = project / "Builds" / job.title()
+                shutil.copytree(approved, output)
+                data = output / "LabyrinthServer_Data" if job == "server" else output
+                shutil.rmtree(data / "StreamingAssets")
+                shutil.copytree(project / "Assets/StreamingAssets", data / "StreamingAssets")
+                report = server.record["build"] if job == "server" else web.job["build"]
+                (evidence / "build.json").write_text(json.dumps(dict(report, release=False)))
+            self.assertEqual(command[:5], ["cli", "run", project, "--editor-path", "editor"])
+            self.assertIn("-labNative", command)
+            self.assertFalse(list((project / "Library").iterdir()))
             resources.mkdir(parents=True)
             (resources / "Build.json").write_text(identity)
             (evidence / "identity.json").write_text(identity)
@@ -160,6 +190,53 @@ class NativePair(unittest.TestCase):
             (resources / "Ingredients.txt").write_text(recipe["reusable"])
 
         return self.enterContext(patch.object(native, "invoke", side_effect=simulate))
+
+    def test_editor_modes_use_separate_private_projects_and_real_case_contracts(self):
+        invoke = self.isolated_build()
+        with patch.dict(os.environ, {"DISPLAY": ":0", "WAYLAND_DISPLAY": "display"}):
+            for job, count in (("edit", 2), ("play", 4)):
+                invoke.reset_mock()
+                report = native.command(["--test", job])
+                source = Path(report["source"])
+                self.assertEqual(source.parent.parent, native.ROOT / ".local/tests")
+                self.assertEqual(invoke.call_count, 3 if job == "play" else 2)
+                self.assertEqual(report["passed"], count)
+                self.assertEqual(report["assembly"], run.TESTS[job][1] + ".dll")
+                self.assertEqual(report["validation"]["id"], 0)
+                self.assertEqual("preparedIdentity" in report, job == "play")
+                self.assertEqual(report["resultsSha256"], file_digest(source / ".local/headless" / job / "results.xml"))
+                self.assertEqual(build.read_json(source.parent / "tests.json"), report)
+                self.assertNotIn("private test output", json.dumps(report))
+                self.assertFalse((source.parent / "verified.json").exists())
+                self.assertFalse(list((source / "Builds").iterdir()))
+
+    def test_invalid_or_incomplete_assembly_xml_is_rejected(self):
+        path = self.temp / "results.xml"
+        good = results("play")
+        for changed in (good.replace("Labyrinth.PlayTests.dll", "Other.dll"),
+                        good.replace("Assembly", "TestFixture"),
+                        good.replace('passed="4"', 'passed="3"'),
+                        good.replace('result="Passed" passed="4"', 'result="Passed" passed="2"'),
+                        good.replace("BoardFromDeck", "OtherCase"),
+                        good.replace("Passed", "Skipped"), "<invalid>"):
+            path.write_text(changed)
+            with self.assertRaises(ValueError):
+                native.test_result(path, "play")
+
+    def test_play_stops_before_testing_on_stale_xml_or_changed_preparation(self):
+        invoke = self.isolated_build()
+        normal = invoke.side_effect
+        for path in ("results.xml", "run/identity.json", "Project/Packages/packages-lock.json"):
+            def change(command, stage, env, log):
+                normal(command, stage, env, log)
+                if command[0] == "cli":
+                    (stage / path).write_text(results("play") if path == "results.xml" else "{}")
+            invoke.side_effect = change
+            invoke.reset_mock()
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                native.command(["--test", "play"])
+            self.assertEqual(invoke.call_count, 2)
+        self.assertFalse(list((native.ROOT / ".local/tests").glob("*/tests.json")))
 
     def test_matched_products_reopen_through_the_worker_and_fail_on_drift(self):
         invoke = self.isolated_build()

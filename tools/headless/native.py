@@ -1,4 +1,4 @@
-"""Build a private, matching Server and Web pair with an installed Linux Headless Editor."""
+"""Run private tests or build a matching Server and Web pair with the Linux Headless Editor."""
 
 from dataclasses import replace
 import hashlib
@@ -103,13 +103,42 @@ def check_bake(source, work, runner):
     return record
 
 
+MODES = {"edit": "EditMode", "play": "PlayMode"}
+
+
 def arguments(job, stage, cli, editor):
-    target = {"server": ["Linux64", "-standaloneBuildSubtarget", "Server"], "web": ["WebGL"]}[job]
+    quiet = ["-nographics", "-job-worker-count", "2"]
+    if job in MODES or job == "prepare":
+        quiet.insert(1, "-noaudio")
+    if job in MODES:
+        return [cli, "test", stage / "Project", "--mode", MODES[job], "--output", stage / "results.xml",
+                "--editor-path", editor, "--no-accelerator", "--no-log-proxy", "--json", "--", *quiet,
+                "-logFile", stage / f"{job}.log", "-assemblyNames", run.TESTS[job][1]]
+    prepare = job == "prepare"
+    target = {"server": ["Linux64", "-standaloneBuildSubtarget", "Server"], "web": ["WebGL"],
+              "prepare": ["Linux64", "-standaloneBuildSubtarget", "Player"]}[job]
+    method = "PreparePlay" if prepare else job.title()
     # 'unity run' supplies batch mode, the project path and the quit request.
     return [cli, "run", stage / "Project", "--editor-path", editor, "--no-tail",
-            "--log-file", stage / "editor.log", "--no-accelerator", "--no-log-proxy", "--json", "--",
-            "-nographics", "-job-worker-count", "2", "-buildTarget", *target,
-            "-executeMethod", "Labyrinth.Editor.Build." + job.title(), "-labNative"]
+            "--log-file", stage / ("prepare.log" if prepare else "editor.log"),
+            "--no-accelerator", "--no-log-proxy", "--json", "--", *quiet, "-buildTarget", *target,
+            "-executeMethod", "Labyrinth.Editor.Build." + method, "-labNative"]
+
+
+def test_result(path, job):
+    # Bind the same bounded NUnit input to the shared case checks and the
+    # exact Assembly suite requested from the local Editor.
+    raw = run.trace.read_bytes(path, run.trace.MAX_XML)
+    passed = run.verify_tests(path, job)
+    require(run.trace.read_bytes(path, run.trace.MAX_XML) == raw, "Test report changed")
+    root = run.trace.xml_root(raw)
+    assembly = run.TESTS[job][1] + ".dll"
+    suites = root.findall(".//test-suite[@type='Assembly']")
+    require(len(suites) == 1 and suites[0].get("name") == assembly and
+            suites[0].get("passed") == str(passed) and
+            suites[0].get("total", str(passed)) == str(passed) and
+            len(suites[0].findall(".//test-case")) == passed, "Unexpected Unity test assembly or case count")
+    return dict(mode=MODES[job], assembly=assembly, passed=passed, resultsSha256=hashlib.sha256(raw).hexdigest())
 
 
 def unchanged(source):
@@ -133,17 +162,30 @@ def compile_target(source, job, work, record, runner, check=unchanged):
     (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
     (evidence / "editor.json").write_text(json.dumps(NATIVE_EDITOR, sort_keys=True) + "\n")
     pins = installation(runner, Path.home())
-    invoke(arguments(job, stage, *pins), stage, dict(environment(), EMCC_CORES="3", BEE_MAX_JOBS="3"),
-           stage / "cli.log")
-    check(source)
-    require(installation(runner, Path.home()) == pins and
-            read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and
-            read_json(evidence / "editor.json") == NATIVE_EDITOR and
-            runner.identity.catalogue_files(stream / "Labyrinth") == record["Labyrinth"] and
-            runner.identity.ingredient_files(stream / "Ingredients") == record["Ingredients"],
-            "Editor or source changed while building")
-    runner.check_import(project)
-    identity = runner.identity.verify(project, evidence, expected, art, islands)
+    for step in (("prepare", "play") if job == "play" else (job,)):
+        if step in MODES:
+            require(not os.path.lexists(stage / "results.xml"), "Previous Unity test report")
+        log = "prepare-cli.log" if step == "prepare" else "cli.log"
+        invoke(arguments(step, stage, *pins), stage, dict(environment(), EMCC_CORES="3", BEE_MAX_JOBS="3"),
+               stage / log)
+        check(source)
+        require(installation(runner, Path.home()) == pins and
+                read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and
+                read_json(evidence / "editor.json") == NATIVE_EDITOR and
+                runner.identity.catalogue_files(stream / "Labyrinth") == record["Labyrinth"] and
+                runner.identity.ingredient_files(stream / "Ingredients") == record["Ingredients"],
+                "Editor or source changed while building")
+        runner.check_import(project)
+        if job != "edit":
+            identity = runner.identity.verify(project, evidence, expected, art, islands)
+    if job in MODES:
+        result = test_result(stage / "results.xml", job)
+        result.update(job=job, source=str(source.root), validation=expected, editor=source.editor,
+                      packagesSha256=source.packages)
+        if job == "play":
+            result["preparedIdentity"] = identity
+        shutil.rmtree(project / "Library")
+        return result
     receipt = dict(job=job, revision=source.revision, release=False, packagesSha256=source.packages,
                    contentInputs=recipe, identity=identity, nativeEditor=NATIVE_EDITOR,
                    build=runner.verify_report(evidence / "build.json", job, False),
@@ -263,13 +305,14 @@ def publish(path, result):
     return result
 
 
-def pair(*, server_only=False, finish_web=None):
+def pair(*, server_only=False, finish_web=None, test=None):
     host()
     initial = Checkout.inspect(ROOT)
     require(not initial.dirty and Path.cwd() == ROOT, "Run from a clean project root")
-    require(not (server_only and finish_web is not None), "Choose one phase")
+    require((test is None or test in MODES) and sum((server_only, finish_web is not None, test is not None)) <= 1,
+            "Choose one local validation job")
     if finish_web is None:
-        base = local(ROOT / ".local/pairs")
+        base = local(ROOT / (".local/tests" if test else ".local/pairs"))
         base.mkdir(mode=0o700, parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
         print(f"Preparing private build in {directory.relative_to(ROOT)}", file=sys.stderr, flush=True)
@@ -299,6 +342,10 @@ def pair(*, server_only=False, finish_web=None):
             work.mkdir(mode=0o700, parents=True)
             print("Baking shared content", file=sys.stderr, flush=True)
             record = bake(source, work, run)
+            if test:
+                print(f"Running {MODES[test]} tests offscreen", file=sys.stderr, flush=True)
+                result = compile_target(source, test, work, record, run, pristine)
+                return publish(directory / "tests.json", result)
             print("Building the Linux server", file=sys.stderr, flush=True)
             server = compile_target(source, "server", work, record, run)
             if server_only:
@@ -320,6 +367,8 @@ def command(args):
         return pair()
     if args == ["--server-only"]:
         return pair(server_only=True)
+    if len(args) == 2 and args[0] == "--test" and args[1] in MODES:
+        return pair(test=args[1])
     if len(args) == 2 and args[0] == "--finish-web":
         # No command lookup through the supplied copy, even if it was on PATH.
         previous = os.environ.get("PATH")
@@ -331,7 +380,7 @@ def command(args):
                 del os.environ["PATH"]
             else:
                 os.environ["PATH"] = previous
-    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--server-only | --finish-web SOURCE]")
+    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--server-only | --finish-web SOURCE | --test edit|play]")
 
 
 if __name__ == "__main__":
@@ -339,4 +388,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(command(sys.argv[1:]), sort_keys=True))
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
-        raise SystemExit("Local pair stopped. Check the trusted Linux installation, clean revision and private build files.") from None
+        raise SystemExit("Local validation stopped. Check the trusted Linux installation, clean revision and private build files.") from None
