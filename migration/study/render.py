@@ -45,6 +45,29 @@ void main() {
     gl_Position = transform * vec4(world, 1);
 }
 """
+WATER_VERTEX = """
+uniform mat4 transform;
+in vec3 point, normal, tint;
+out vec3 hue, tilted;
+out float stage;
+void main() {
+    hue = tint;
+    tilted = normal;
+    stage = point.y;
+    gl_Position = transform * vec4(point, 1);
+}
+"""
+WATER_FRAGMENT = """
+uniform float waterLevel;
+in vec3 hue, tilted;
+in float stage;
+layout(location=0) out vec4 pigment;
+layout(location=1) out vec2 slope;
+void main() {
+    pigment = vec4(hue, smoothstep(0.008, 0.18, stage - waterLevel));
+    slope = normalize(tilted).xz;
+}
+"""
 SCREEN_VERTEX = """
 out vec2 uv;
 void main() {
@@ -110,7 +133,7 @@ def uniforms(program, **values):
 class Chunk:
     group: int
     depth: gl.VertexArray
-    surface: gl.VertexArray | None
+    surface: gl.VertexArray
     center: np.ndarray
     extent: np.ndarray
 
@@ -122,11 +145,29 @@ def exact(stream, size):
     return data
 
 
-def load_mesh(ctx, path, depth_program, surface_program):
+def water_normals(vertices, indices):
+    # The first export uses +Y normals even on sloping streams. Average only
+    # triangles sharing a vertex, leaving the exact elevations and edges intact.
+    if not np.all(vertices[:, 4] == 1.0):
+        return vertices
+    points = vertices[:, :3]
+    normals = np.zeros_like(points)
+    for start in range(0, len(indices), 300_000):
+        faces = indices[start:start + 300_000].reshape(-1, 3)
+        a, b, c = (points[faces[:, i]] for i in range(3))
+        area = np.cross(b - a, c - a)
+        area *= np.sign(area[:, 1:2])
+        for i in range(3):
+            np.add.at(normals, faces[:, i], area)
+    lengths = np.linalg.norm(normals, axis=1)
+    result = vertices.copy()
+    np.divide(normals, lengths[:, None], out=result[:, 3:6], where=lengths[:, None] > 1e-8)
+    return result
+
+
+def load_mesh(ctx, path, depth_program, surface_program, water_program):
     chunks = []
     triangles = 0
-    water = np.zeros(3)
-    water_count = 0
     if path.stat().st_size > 512 << 20:
         raise ValueError("Study mesh exceeds the 512 MiB input budget")
     with path.open("rb") as stream:
@@ -142,13 +183,14 @@ def load_mesh(ctx, path, depth_program, surface_program):
             if not np.isfinite(vertices).all() or indices.max() >= nv:
                 raise ValueError("Nonfinite vertex or out-of-range index")
             if group == 2:
-                water += vertices[:, 6:9].sum(axis=0, dtype=np.float64)
-                water_count += nv
+                vertices = water_normals(vertices, indices)
             lo, hi = vertices[:, :3].min(axis=0), vertices[:, :3].max(axis=0)
             vbo, ibo = ctx.buffer(vertices), ctx.buffer(indices)
             depth = ctx.vertex_array(depth_program, [(vbo, "3f 28x", "point")], ibo)
-            surface = None
-            if group != 2:
+            if group == 2:
+                attrs = (vbo, "3f 3f 3f 4x", "point", "normal", "tint")
+                surface = ctx.vertex_array(water_program, [attrs], ibo)
+            else:
                 attrs = (vbo, "3f 3f 3f 1f", "point", "normal", "tint", "material")
                 surface = ctx.vertex_array(surface_program, [attrs], ibo)
             chunks.append(Chunk(group, depth, surface, (lo + hi) * 0.5, (hi - lo) * 0.5))
@@ -157,7 +199,7 @@ def load_mesh(ctx, path, depth_program, surface_program):
         if stream.read(1):
             raise ValueError("Trailing data after the exported mesh")
     print(f"{len(chunks)} chunks, {triangles:,} triangles", flush=True)
-    return chunks, water / max(water_count, 1)
+    return chunks
 
 
 class Capture:
@@ -175,7 +217,8 @@ class Capture:
                                   fragment_shader=VERSION + (ROOT / "finish.glsl").read_text())
         self.compose = ctx.vertex_array(self.resolve, [])
         self.grade = ctx.vertex_array(self.finish, [])
-        self.chunks, water = load_mesh(ctx, mesh, self.depth, self.surface)
+        self.water = ctx.program(vertex_shader=VERSION + WATER_VERTEX, fragment_shader=VERSION + WATER_FRAGMENT)
+        self.chunks = load_mesh(ctx, mesh, self.depth, self.surface, self.water)
 
         def texture(size, components=4, dtype="f2"):
             result = ctx.texture(size, components, dtype=dtype)
@@ -193,7 +236,9 @@ class Capture:
         self.shadow_key = [None] * len(RADII)
         self.scene = ctx.framebuffer([texture(self.size), texture(self.size, 4, "f1")], depth(self.size))
         self.scene.color_attachments[1].filter = (gl.NEAREST, gl.NEAREST)
-        self.sea = ctx.framebuffer(depth_attachment=depth(self.size))
+        self.sea = ctx.framebuffer([texture(self.size, 4, "f1"), texture(self.size, 2)], depth(self.size))
+        for attachment in self.sea.color_attachments:
+            attachment.filter = (gl.NEAREST, gl.NEAREST)
         half = tuple(n // 2 for n in self.size)
         self.mirror = ctx.framebuffer([texture(half)], ctx.depth_renderbuffer(half))
         self.hdr = ctx.framebuffer([texture(self.size)])
@@ -206,8 +251,9 @@ class Capture:
         for program in (self.surface, self.resolve):
             uniforms(program, sun=SUN, noiseMap=0, nearShadow=1, farShadow=2, waterLevel=WATER,
                      texelMetres=tuple(2 * r / SHADOW_SIZE for r in RADII))
+        uniforms(self.water, waterLevel=WATER)
         uniforms(self.resolve, scene=3, normalMap=4, surfaceDepth=5, waterDepth=6, reflection=7,
-                 nearFar=(NEAR, FAR), waterTint=water, focalPixels=self.size[1] / (2 * tan(FOV / 2)))
+                 waterPigment=8, waterSlope=9, nearFar=(NEAR, FAR), focalPixels=self.size[1] / (2 * tan(FOV / 2)))
         uniforms(self.finish, hdr=0, pixel=(1 / resolution[0], 1 / resolution[1]), lod=float(scale - 1))
         self.mirror_plane = np.diag([1.0, -1.0, 1.0, 1.0])
         self.mirror_plane[1, 3] = 2 * WATER
@@ -249,7 +295,7 @@ class Capture:
             uniforms(program, eye=eye, seconds=pose["tick"] / RATE, nearLight=matrices[0], farLight=matrices[1])
         self.sea.use()
         self.sea.clear(depth=1.0)
-        self.draw(self.depth, vp, boat, water=True)
+        self.draw(self.water, vp, boat, water=True)
         self.mirror.use()
         self.mirror.clear()
         uniforms(self.surface, mirrored=True, eye=(self.mirror_plane @ np.append(eye, 1))[:3])
@@ -261,7 +307,8 @@ class Capture:
         self.ctx.disable(gl.DEPTH_TEST)
         self.hdr.use()
         for i, texture in enumerate([*self.scene.color_attachments, self.scene.depth_attachment,
-                                     self.sea.depth_attachment, self.mirror.color_attachments[0]], 3):
+                                     self.sea.depth_attachment, self.mirror.color_attachments[0],
+                                     *self.sea.color_attachments], 3):
             texture.use(i)
         uniforms(self.resolve, rays=rays)
         self.compose.render(vertices=3)

@@ -1,7 +1,7 @@
 uniform sampler2D scene, normalMap, surfaceDepth, waterDepth, reflection;
+uniform sampler2D waterPigment, waterSlope;
 uniform mat3 rays;
 uniform vec2 nearFar;
-uniform vec3 waterTint;
 uniform float focalPixels;
 in vec2 uv;
 out vec4 colour;
@@ -44,12 +44,16 @@ vec2 ripples(vec2 p, float footprint) {
 }
 
 vec3 sea(vec3 ray, float waterZ, float groundZ) {
-    float t = (waterLevel - eye.y) / min(-0.00001, ray.y);
+    vec4 water = texture(waterPigment, uv);
+    vec2 slope = texture(waterSlope, uv).xy;
+    vec3 surface = vec3(slope.x, sqrt(max(0.0001, 1.0 - dot(slope,slope))), slope.y);
+    float t = water.a > 0.0 ? waterZ : (waterLevel - eye.y) / min(-0.00001, ray.y);
     if (t < 0.0 || t > nearFar.y) t = waterZ;
     vec3 p = eye + ray * t;
     vec3 v = -normalize(ray);
-    vec2 bump = ripples(p.xz, t / (focalPixels * max(0.07, -ray.y)));
-    vec3 n = normalize(vec3(bump.x, 1.0, bump.y));
+    float incidence = max(0.0, dot(-ray, surface));
+    vec2 bump = ripples(p.xz, t / (focalPixels * max(0.07, incidence)));
+    vec3 n = normalize(surface + vec3(bump.x, 0.0, bump.y));
     vec3 reflected = reflect(-v, n);
     vec2 bend = vec2(dot(n.xz, normalize(rays[0].xz)), dot(n.xz, normalize(rays[2].xz)));
     // Reject samples pulled over an above-water object at a refractive edge.
@@ -63,10 +67,10 @@ vec3 sea(vec3 ray, float waterZ, float groundZ) {
     }
     float path = max(0.0, behind - t) * length(ray);
     vec3 under = texture(scene, transmitted).rgb;
-    float pass = sunlight(p, vec3(0, 1, 0)) * cloudShade(p);
-    vec3 tint = pow(max(waterTint, vec3(0)), vec3(2.2));
-    vec3 deep = vec3(0.008, 0.077, 0.097) + tint * 0.22;
-    vec3 bank = vec3(0.035, 0.336, 0.260) + tint * 0.31;
+    float pass = sunlight(p, surface) * cloudShade(p);
+    vec3 tint = pow(water.rgb, vec3(2.2));
+    vec3 deep = vec3(0.006, 0.063, 0.081) + tint * 0.30;
+    vec3 bank = vec3(0.014, 0.187, 0.171) + tint * 0.41;
     vec3 fluid = mix(bank, deep, smoothstep(0.0, 6.0, path));
     fluid *= 0.36 + 0.76 * pass;
     vec3 transmittance = exp(-vec3(1.07, 0.46, 0.34) * path);
@@ -75,17 +79,19 @@ vec3 sea(vec3 ray, float waterZ, float groundZ) {
     // Reflect the actual above-water mesh. Uncovered pixels see the same sky.
     float drift = 0.45 / (1.0 + 0.029 * t);
     vec2 sampleAt = clamp(uv + vec2(0.54, 1.0) * bend * drift, 0.001, 0.999);
-    vec4 mirror = texture(reflection, sampleAt);
+    // A sea-level mirror is valid only on the horizontal ocean. The raised
+    // river uses its actual slope and reflects the sky with a rougher finish.
+    vec4 mirror = texture(reflection, sampleAt) * (1.0 - water.a);
     vec3 air = sky(reflected);
     vec3 reflectionLight = mirror.rgb + air * (1.0 - mirror.a);
     float facing = sat(dot(v, n));
-    float fresnel = 0.062 + 0.88 * pow(1.0 - facing, 4.15);
+    float fresnel = 0.062 + mix(0.88, 0.32, water.a) * pow(1.0 - facing, 4.15);
     vec3 result = mix(fluid, reflectionLight, fresnel);
     float aim = sat(dot(reflected, sun));
     vec3 sparkle = vec3(1.0, 0.70, 0.32) * (6.1 * pow(aim, 1310.0) + 0.95 * pow(aim, 105.0));
     result += pass * sparkle;
     // Contact foam follows the depth gradient against land and hulls.
-    float shallows = max(0.0, (groundZ - t) * -ray.y);
+    float shallows = max(0.0, groundZ - t) * incidence;
     float wash = field(turn * p.xz * 2.3 + 2.0 * bump + vec2(0.06, 0.15) * seconds);
     float line = 1.0 - smoothstep(0.012, 0.052 + 0.18 * sq(wash), shallows);
     result = mix(result, vec3(0.74, 0.84, 0.79) * (0.44 + 0.75 * pass), line * smoothstep(0.2, 0.62, wash));
