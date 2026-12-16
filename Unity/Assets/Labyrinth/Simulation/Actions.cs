@@ -43,25 +43,38 @@ namespace Labyrinth.Simulation
                 contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
         }
 
-        public bool CanBuy(int seat)
+        public bool CanBuy(int seat) => Sale(seat, out _);
+
+        bool Sale(int seat, out OfferStatus status)
         {
+            status = OfferStatus.None;
             Sailor p = crew[seat];
             Port port = Island.Port;
-            if (!p.Active || Won || Wipe || Holder == seat || HeldBy(seat) ||
-                p.Purse < port.Price || p.Provisions != 0 || Stock == 0 || !life.CanBuy(p)) return false;
-            return contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f);
+            if (!p.Active || Won || Wipe || Holder == seat || HeldBy(seat)) return false;
+            OfferStatus offer = OfferStatus.None;
+            if (life is IVoyageCounter counter)
+            {
+                if (!counter.AtCounter(p, out offer)) return false;
+            }
+            else if (!life.CanBuy(p)) return false;
+            if (!contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f)) return false;
+            status = offer;
+            return status == OfferStatus.None;
         }
 
         // Use and the contextual prompt follow exactly the same priority and reach tests.
-        public Interaction Hint(int seat)
+        public Interaction Hint(int seat) => Hint(seat, out _);
+
+        public Interaction Hint(int seat, out OfferStatus status)
         {
+            status = OfferStatus.None;
             CheckSeat(seat);
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return default;
             if (Holder == seat) return new Interaction(UseAction.ReleaseBarrel);
-            Interaction cargo = Handling(seat);
+            Interaction cargo = Handling(seat, out status);
+            if (status != OfferStatus.None) return default;
             if (cargo.Action != UseAction.None && cargo.Action != UseAction.Pass) return cargo;
-            if (Grip == Grip.Stowing && Carrier == seat) return default;
             Body b = this[(BodyId)seat];
             if (crew.CanCastOff(seat))
             {
@@ -76,7 +89,8 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
                     return new Interaction(UseAction.Rescue, i);
-            if (CanBuy(seat)) return new Interaction(UseAction.Buy);
+            if (Sale(seat, out status)) return new Interaction(UseAction.Buy);
+            if (status != OfferStatus.None) return default;
             Works w = Island.Works;
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))

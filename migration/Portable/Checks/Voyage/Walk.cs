@@ -109,10 +109,17 @@ namespace Labyrinth.Checks.Voyage
         public void Use(UseAction expected, int seat = 0, Point? look = null)
         {
             if (look.HasValue) Press(Verb.None, seat, look);
-            var action = Game.Hint(seat);
-            Require(action.Action == expected, $"expected {expected}, got {action.Action} at " +
+            var action = Game.Hint(seat, out var status);
+            Require(action.Action == expected && status == OfferStatus.None, $"expected {expected}, got {action.Action} at " +
                 $"{Site.Local(Game[seat].Position)}, tick {Game.Tick}, grip {Game.Grip} holder {Game.Holder}");
             Press(Verb.Use, seat);
+        }
+
+        public void Status(OfferStatus expected, int seat = 0)
+        {
+            var interaction = Game.Hint(seat, out var status);
+            Require(interaction.Action == UseAction.None && status == expected && !Game.CanBuy(seat),
+                $"expected {expected}, got {interaction.Action} {status} at {Site.Local(Game[seat].Position)}");
         }
 
         public void Board(int seat = 0)
@@ -135,6 +142,19 @@ namespace Labyrinth.Checks.Voyage
             Require(Game.Phase == Harbor.Journey && !Game[0].Moving, "arrival and drift");
             Go(Harbor.Landing);
             if (pair) Go(Harbor.Landing + Site.Side(0.85f), 1);
+        }
+
+        public void Late(int seat)
+        {
+            Game.Join(seat);
+            Go(Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f), seat);
+            Use(UseAction.Recall, seat);
+            Wait(Harbor.Journey - 1);
+            Go(Harbor.Boat(0), seat);
+            Use(UseAction.Ashore, seat);
+            Wait(Harbor.Journey - 1);
+            Go(Harbor.Landing, seat);
+            Approach(seat);
         }
 
         public void Supply(int seat = 0)
@@ -172,12 +192,20 @@ namespace Labyrinth.Checks.Voyage
             Until(() => Game[DoorId.Shortcut].Lift == Mechanics.LockTravel, 6 * Rules.Hz, "raised shortcut");
         }
 
-        public void Enter()
+        public void Enter(int seat = 0)
         {
-            Go(At(28, 81));
-            Go(At(28, 94));
-            Go(At(0, 94));
-            Go(At(0, 142));
+            Go(At(28, 81), seat);
+            Go(At(28, 94), seat);
+            Go(At(0, 94), seat);
+            Go(At(0, 142), seat);
+        }
+
+        public void Yard(bool pair = false)
+        {
+            Land(pair); Approach();
+            if (pair) Approach(1);
+            Push(); Catch(false); Enter();
+            if (pair) Enter(1);
         }
 
         public void TakeFruit()
@@ -219,6 +247,7 @@ namespace Labyrinth.Checks.Voyage
             Require(Game.Latched && Game[DoorId.Sluice].Stop == Mechanics.SluiceTravel, "far latch");
             Go(At(0, 161.9f));
             Use(UseAction.Unseal);
+            Status(OfferStatus.Opening);
             Require(Game.Lid == 2 && Game.Grip == Grip.Free && !Game.Found, "coffer priority");
             if (reload) Reload();
             Wait(Harbor.Open);
@@ -233,7 +262,7 @@ namespace Labyrinth.Checks.Voyage
             if (reload) Reload();
         }
 
-        public void Home(bool reload = false)
+        public void Home(bool reload = false, bool stow = true)
         {
             Go(Harbor.Landing);
             Go(Harbor.Berth);
@@ -249,8 +278,10 @@ namespace Labyrinth.Checks.Voyage
             Point target = Harbor.Cradle - Game[0].Position;
             Press(Verb.None, look: target);
             Wait(Rules.Hz);
+            if (!stow) return;
             Use(UseAction.Stow);
             Require(Game.Grip == Grip.Stowing && !Game.Won, "no instant bank");
+            Status(OfferStatus.Lowering);
         }
 
         public void Dispose() => Game.Dispose();

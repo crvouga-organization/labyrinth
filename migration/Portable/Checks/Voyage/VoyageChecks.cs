@@ -34,6 +34,13 @@ namespace Labyrinth.Checks
             using var wrap = new Walk(Supplier.Merchant, seed: ulong.MaxValue);
             RoundTrip(wrap, moments, true);
             SupportChecks();
+            Waterworks();
+            FarLever();
+            NightWatch();
+            CrewChecks();
+            Counter();
+            Hands();
+            WaterContact();
             Console.WriteLine("Voyage checks passed on measured test contacts. No Unity solver or generated terrain in this run.");
         }
 
@@ -43,15 +50,7 @@ namespace Labyrinth.Checks
             w.Land(true);
             w.Approach();
             w.Approach(1);
-            w.Game.Join(2);
-            w.Go(w.Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f), 2);
-            w.Use(UseAction.Recall, 2);
-            w.Wait(Harbor.Journey - 1);
-            w.Go(w.Harbor.Boat(0), 2);
-            w.Use(UseAction.Ashore, 2);
-            w.Wait(Harbor.Journey - 1);
-            w.Go(w.Harbor.Landing, 2);
-            w.Approach(2);
+            w.Late(2);
             w.Go(w.At(28, 72), 2);
             w.Go(w.At(28, 87.25f), 2);
             w.Go(w.At(19, 72));

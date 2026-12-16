@@ -28,6 +28,12 @@ namespace Labyrinth.Simulation
         void ObserveCargo(Body cargo, Grip grip, int carrier);
     }
 
+    // A local seller returns true. Only an actionable offer has status None.
+    public interface IVoyageCounter
+    {
+        bool AtCounter(Sailor buyer, out OfferStatus status);
+    }
+
     public interface IVoyageWeather
     {
         Air At(uint run, ulong tick, int clock);
@@ -62,6 +68,8 @@ namespace Labyrinth.Simulation
         None, Ashore, Home, Recall, Buy, Rescue, TakeFruit, TakeBarrel, ReleaseBarrel,
         Lever, Unseal, Lift, Reclaim, Pass, Stow
     }
+
+    public enum OfferStatus : byte { None, Opening, SoldOut, Packed, TooDear, Lowering }
 
     public readonly struct Interaction
     {
