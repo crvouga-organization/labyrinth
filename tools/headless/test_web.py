@@ -76,9 +76,10 @@ class WebBuild(unittest.TestCase):
         self.assertEqual(file_digest(self.web.wasm), run.verify_build(self.builds, "web"))
         for blob in self.web.build.glob("*.gz"):
             before = blob.read_bytes()
-            blob.write_bytes(before[:-1])
-            with self.subTest(file=blob.name), self.assertRaises(policy.Blocked):
-                run.verify_build(self.builds, "web")
+            for damaged in (before[:-1], before + before, before + b"\0"):
+                blob.write_bytes(damaged)
+                with self.subTest(file=blob.name, size=len(damaged)), self.assertRaises(policy.Blocked):
+                    run.verify_build(self.builds, "web")
             blob.write_bytes(before)
         (self.web.build / "extra.js").touch()
         with self.assertRaises(policy.Blocked):

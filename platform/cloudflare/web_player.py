@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import gzip
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -17,14 +16,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from lobby import FILES, PUBLIC, WEB
+from player.build import WEB_CHUNK as CHUNK, WEB_PARTS as MAX_PARTS, check_web_resource
 from player.build import Checkout, catalogue_files, check_builder, check_report, content_digest, local, read_json, receipt_path, require
 from player.package import file_digest, package_digest
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 VALIDATION = HERE / "target/web-validation/public"
 PORTS = ("8787", "8788", "8789", "8790", "8791")
-CHUNK = 8 << 20
-MAX_PARTS = 48
 MARKER = "<!-- browser departure -->"
 BUTTON = '<a id="play" href="/play/" class="button secondary">Play in browser</a>'
 
@@ -125,10 +123,7 @@ def stage(web, job, output, validation, *, port=None):
     files = [build / (name + ext) for ext in (".data.gz", ".framework.js.gz", ".wasm.gz")]
     require(set(build.iterdir()) == {loader, *files}, "Unexpected Unity Web build files")
     for item in files:
-        with gzip.open(item) as stream:
-            header = stream.read(8)
-        require(len(header) == 8, "Invalid compressed Unity resource")
-    require(header == b"\x00asm\x01\x00\x00\x00", "Invalid WebAssembly header")
+        check_web_resource(item)
     verified = streaming(web, job["contentInputs"])
     play = output / "play"
     version = job["packageSha256"]

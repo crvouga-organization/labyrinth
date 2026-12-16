@@ -80,6 +80,34 @@ class BrowserPlayer(unittest.TestCase):
         with self.assertRaises(ValueError):
             web.verify_public(destination, self.output)
 
+    def test_only_one_intact_member_per_resource_even_with_matching_digests(self):
+        for path in self.build.glob("*.gz"):
+            original = path.read_bytes()
+            crc = bytearray(original)
+            crc[-8] ^= 1
+            for damaged in (original[:-8], crc, original + original, original + b"\0"):
+                path.write_bytes(damaged)
+                job = dict(self.job, packageSha256=web.package_digest(self.package),
+                           executableSha256=web.file_digest(self.wasm))
+                with self.subTest(file=path.name, size=len(damaged)), self.assertRaises(ValueError):
+                    web.stage(self.package, job, self.output, False)
+                self.assertFalse(self.output.exists())
+            path.write_bytes(original)
+        web.stage(self.package, self.job, self.output, False)
+
+    def test_inflated_limit_counts_across_output_blocks(self):
+        limit = 2 << 20
+        with patch("player.build.WEB_INFLATED_LIMIT", limit):
+            for size in (limit + 1, limit):
+                self.data.write_bytes(gzip.compress(bytes(size)))
+                job = dict(self.job, packageSha256=web.package_digest(self.package))
+                if size == limit:
+                    web.stage(self.package, job, self.output, False)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Inflated"):
+                        web.stage(self.package, job, self.output, False)
+                    self.assertFalse(self.output.exists())
+
     def test_big_resources_are_verified_and_never_exceed_static_asset_limit(self):
         with gzip.open(self.data, "wb", compresslevel=0) as output:
             for i in range(26):

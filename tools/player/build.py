@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
+import zlib
 
 from .package import file_digest, package_digest
 
@@ -181,6 +182,37 @@ def content_files(data, recipe):
                 "Unexpected packaged ingredient name")
         expected[path] = path.stem
     return expected
+
+
+WEB_CHUNK = 8 << 20
+WEB_PARTS = 48
+WEB_INFLATED_LIMIT = WEB_PARTS * WEB_CHUNK
+
+
+def check_web_resource(path):
+    """Require one complete gzip member, including its checksum and size."""
+    require(path.is_file() and 0 < path.stat().st_size <= WEB_PARTS * WEB_CHUNK,
+            "Web resource outside the static chunk budget")
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    header = b""
+    size = 0
+    try:
+        with path.open("rb") as source:
+            while block := source.read(64 << 10):
+                require(not decoder.eof, "Trailing compressed Web player data")
+                while block:
+                    # One extra byte detects overflow. A zero zlib limit means unlimited.
+                    piece = decoder.decompress(block, min(1 << 20, WEB_INFLATED_LIMIT - size + 1))
+                    size += len(piece)
+                    require(size <= WEB_INFLATED_LIMIT, "Inflated Web resource exceeds budget")
+                    require(not decoder.unused_data, "Trailing compressed Web player data")
+                    header += piece[:8 - len(header)]
+                    block = decoder.unconsumed_tail
+    except zlib.error as exc:
+        raise ValueError("Damaged compressed Web player") from exc
+    require(decoder.eof, "Truncated compressed Web player")
+    require(len(header) == 8 and (not path.name.endswith(".wasm.gz") or header == b"\x00asm\x01\x00\x00\x00"),
+            "Unexpected compressed Web player header")
 
 
 WEB_MODULE = {

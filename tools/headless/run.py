@@ -1,7 +1,6 @@
 """Build or test in a verified Linux container on an authorized Actions runner."""
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -14,7 +13,6 @@ import sys
 import tempfile
 import time
 from types import SimpleNamespace
-import zlib
 
 import doctor
 import identity
@@ -24,7 +22,8 @@ from policy import Blocked
 
 sys.path.insert(0, str(doctor.ROOT / "tools"))
 from headless import trace
-from player.build import PRODUCTS as LAYOUT, WEB_MODULE, catalogue_files, local, read_json, server_assemblies
+from player.build import PRODUCTS as LAYOUT, WEB_CHUNK, WEB_MODULE, catalogue_files, check_web_resource
+from player.build import local, read_json, server_assemblies
 from player.package import file_digest, package_digest
 from player.server_payload import check_server_runtime
 
@@ -73,21 +72,13 @@ def verify_web(product):
     blobs = [build / (name + ext) for ext in (".data.gz", ".framework.js.gz", ".wasm.gz")]
     if (not re.fullmatch("[A-Za-z0-9_-]{1,64}", name) or set(build.iterdir()) != {loader, *blobs}
             or any(path.is_symlink() or not path.is_file() for path in (loader, *blobs))
-            or not 0 < loader.stat().st_size <= 8 << 20):
+            or not 0 < loader.stat().st_size <= WEB_CHUNK):
         raise Blocked("Unexpected Unity Web build files")
-    for blob in blobs:
-        if not 0 < blob.stat().st_size <= 48 * (8 << 20):
-            raise Blocked("Web resource outside the static chunk budget")
-        try:
-            with gzip.open(blob) as stream:
-                header = stream.read(8)
-                if len(header) != 8 or blob == blobs[-1] and header != b"\x00asm\x01\x00\x00\x00":
-                    raise Blocked("Unexpected compressed Web player header")
-                # Read through the gzip trailer to catch truncation and CRC errors.
-                while stream.read(1 << 20):
-                    pass
-        except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
-            raise Blocked("Damaged compressed Web player") from exc
+    try:
+        for blob in blobs:
+            check_web_resource(blob)
+    except ValueError as exc:
+        raise Blocked(str(exc)) from exc
     return file_digest(blobs[-1])
 
 
