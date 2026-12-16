@@ -26,13 +26,15 @@ namespace Labyrinth.World
         // the generator when a new rule changes the compiled spatial facts.
         static readonly byte[] Recipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;fold-2;flood-d8-1;soil-1;reserve-8m-1;shore-32-1;" +
-            "history-8-1;holding-1;stone-12m-2;freight-1;wood-1;earth-cm-1;delta-cm-1;homes-1;millrace-1");
+            "history-8-1;holding-1;stone-12m-3;freight-1;wood-1;earth-cm-1;delta-cm-1;homes-1;millrace-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
             "gPXQmy2hQkIo0uwjv8W9k+/752sQx6Y7AciAIBuhZog=");
         static readonly byte[] UpperWorks = Convert.FromBase64String(
             "Y666dxbRvUh7tJwckF2mpCNleOhZQ28Wq23tHNxz5UQ=");
+        static readonly byte[] MillSettlements = Convert.FromBase64String(
+            "3U/A7p+FoWWkGARvvhbQWMmULbn4XCu+oU0foC99F2Y=");
 
         static void Check(bool ok, string reason)
         {
@@ -101,7 +103,8 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                bool households = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe));
+                bool households = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)) ||
+                                  Equal(bytes, (int)stream.Position, MillSettlements);
                 bool checkArea = households || Equal(bytes, (int)stream.Position, UpperWorks);
                 Check(checkArea || Equal(bytes, (int)stream.Position, StoneCourts), "Different survey rules");
                 stream.Position += HashSize;

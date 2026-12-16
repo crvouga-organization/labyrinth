@@ -340,15 +340,27 @@ namespace Labyrinth.World
             // A return braces that end of a straight run. Jambs lose the
             // cross-brace at their opening, but retain the lintel bearing.
             int braces = (left < -6 && Return(1) ? 1 : 0) + (right > 6 && Return(3) ? 1 : 0);
-            float depth = Math.Min(shelter[e.From], shelter[e.To]);
+            int depth = Math.Min(shelter[e.From], shelter[e.To]);
             var frame = plan.Site.Frame;
             var earth = plan.Land.Cells[Terrain.Index(frame.ToGeographic(middle))];
             Point wind = frame.North.Right * plan.Land.Wind.X + frame.North * plan.Land.Wind.Z;
             float weather = (0.5f + 0.5f * MathF.Abs(e.Normal.Dot(wind))) * (earth.Exposure / 255f);
             float foundation = 4.6f + 2.2f * (earth.Resistance / 255f) - weather;
-            float retained = MathF.Min(12, depth * 0.25f) * (0.66f + 0.17f * braces);
+            float retained = RetainedHeight(depth, braces, floor[e.From], floor[e.To]);
             float minimum = right - left < Pitch ? 6 : 4.25f;
             return MathF.Max(minimum, foundation + retained + 0.65f * Signed(seed + 10, e.Id));
+        }
+
+        internal static float RetainedHeight(int depth, int braces, float firstFloor, float secondFloor)
+        {
+            // A broken outer edge has no second bank. Inside, the retaining
+            // course takes the full step between the two founded bays. Above
+            // it, allow half a bay of stone per sheltered bay, up to three
+            // lifts. Each missing return costs a tenth of the upper work.
+            if (depth == 0) return 0;
+            float step = MathF.Abs(firstFloor - secondFloor);
+            float upper = Math.Min(depth, 3 * Pitch) * 0.5f;
+            return step + upper * (0.8f + 0.1f * braces);
         }
     }
 }
