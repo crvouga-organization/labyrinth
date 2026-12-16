@@ -1,0 +1,273 @@
+using System;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Run on a mounted survey. The crew remains on deck. After dawn the
+        // changed-cause check reopens the actual lift, using the uninterrupted
+        // walk to select a point where a bystander could have stood.
+        internal static bool WatchVillage(IIsland map)
+        {
+            var village = new Village(map);
+            CheckPasture(map, village);
+            var ground = new Ground(map, village.Farmer >= 0);
+            var p = map.Port;
+            var crew = new[] { LifeWitness(map, new Harbor(p.Landing).Seat(0)) };
+            var customer = LifeWitness(map, p.Counter, (p.Seller - p.Counter).Yaw);
+            customer.Y = ground.Height(p.Counter);
+            Require(village.Offer(customer) == SupplyOffer.Buy, "no offer at the public counter");
+            var purchase = Reload(map, village);
+            Require(purchase.TryBuy(0, ref customer) && Reload(map, purchase).Stock == p.Stock - 1,
+                    "local sale did not survive reload");
+            int count = village.Residents.Length;
+            var previous = village.Residents.ToArray();
+            var bed = new int[count];
+            var worked = new bool[count];
+            var outwards = new bool[count];
+            var inwards = new bool[count];
+            var sheltered = new bool[village.Sheep.Length];
+            int trades = 0;
+            if (map is ISettlement town)
+            {
+                Require(count == (p.Abandoned ? 0 : town.Homes.Count) && village.Attendant == town.Attendant,
+                        "different household or merchant assignment");
+                foreach (var r in previous)
+                {
+                    var h = town.Homes[r.Id];
+                    Require(h.Plot == r.Home.Plot && h.Door.Equals(r.Home.Door) && h.Approach.Equals(r.Home.Approach) &&
+                            h.Outward.Equals(r.Home.Outward) && h.Bed.Equals(r.Home.Bed) &&
+                            h.Sill == r.Home.Sill && h.Floor == r.Home.Floor && r.Occupation == h.Work,
+                            "surveyed address or livelihood changed");
+                }
+                foreach (var ewe in village.Sheep)
+                {
+                    bool matched = false;
+                    foreach (Point tuft in town.Grazing) matched |= ewe.Position.Equals(tuft);
+                    Require(matched, "flock started outside the surveyed grazing sites");
+                }
+            }
+            foreach (var r in previous)
+            {
+                trades |= 1 << (int)r.Occupation;
+                Require(r.InBed && r.Home.Walls.Equals(map.Plots[r.Home.Plot].Walls), "unhoused resident");
+                foreach (var earlier in previous)
+                    if (earlier.Id < r.Id)
+                        Require(r.Home.Plot != earlier.Home.Plot && r.Identity.Face != earlier.Identity.Face &&
+                                r.Identity.People == earlier.Identity.People, "repeated address or mixed census");
+            }
+            Require(p.Abandoned == (count == 0), "settlement occupancy");
+            int fed = 0, load = 0, cut = 0, mill = 0, deliveries = 0, incidents = 0, meetings = 0;
+            int attended = 0, loaded = 0, visible = 0, witnessed = 0, restarts = 0, night = 0;
+            bool footway = map is ISettlement && village.Attendant >= 0;
+            int counterStep = 0, shopRestart = 0;
+            Village shopReplay = null;
+            float closest = float.PositiveInfinity;
+            var checkpoint = Array.Empty<byte>();
+            Point obstacle = default;
+            float centre = float.PositiveInfinity;
+            Village replay = null;
+            bool returning = false;
+            do
+            {
+                LifeTick(map, village, crew);
+                if (replay != null)
+                {
+                    LifeTick(map, replay, crew);
+                    SameLifeEvents(village, replay);
+                }
+                int tick = (int)village.Tick;
+                if (shopReplay != null)
+                {
+                    LifeTick(map, shopReplay, crew);
+                    SameLifeEvents(village, shopReplay);
+                    if (tick >= shopRestart + 3 * Rules.Hz)
+                    {
+                        Require(village.Save().AsSpan().SequenceEqual(shopReplay.Save()), "counter walk replay");
+                        shopReplay = null;
+                    }
+                }
+                if (map is ISettlement villageSite)
+                    Require(village.WheelPhase == (float)villageSite.Drive.Phase(tick / (double)Rules.Hz) &&
+                            village.WheelRadiansPerSecond == villageSite.Drive.RadiansPerSecond, "wheel drift");
+                foreach (var e in village.Events)
+                {
+                    if (e.Cue == LifeCue.Rack && fed == 0) fed = tick;
+                    if (e.Cue == LifeCue.Cut && cut == 0) cut = tick;
+                    if (e.Cue == LifeCue.Deliver)
+                    {
+                        deliveries++;
+                        if (e.Id == village.Farmer && e.Goods == Goods.Grain && mill == 0) mill = tick;
+                    }
+                    if (e.Cue == LifeCue.Blocked || e.Cue == LifeCue.Miss) incidents++;
+                    if (e.Cue == LifeCue.Greet) meetings++;
+                }
+                foreach (var r in village.Residents)
+                {
+                    Resident old = previous[r.Id];
+                    Require(r.Position.Distance(old.Position) <= 1.76f / Rules.Hz &&
+                            MathF.Abs(r.Y - old.Y) < 0.34f, "discontinuous resident step");
+                    if (old.Home.Inside(old.Position) && !r.Home.Inside(r.Position)) outwards[r.Id] = true;
+                    if (!old.Home.Inside(old.Position) && r.Home.Inside(r.Position)) inwards[r.Id] = true;
+                    if (village.Clock < Rules.Dusk && r.Job == Job.Tend) worked[r.Id] = true;
+                    if (r.Id == village.Attendant && r.Job == Job.Tend && r.Position.Distance(p.Seller) <= 0.2f)
+                        attended++;
+                    if (footway && r.Id == village.Attendant && attended == 0)
+                    {
+                        var trail = ((ISettlement)map).ToCounter;
+                        if (counterStep < trail.Count && r.Position.Distance(trail[counterStep]) < 0.25f)
+                            counterStep++;
+                        if (counterStep >= trail.Count / 2 && shopRestart == 0)
+                        {
+                            shopReplay = Reload(map, village);
+                            shopRestart = tick;
+                        }
+                    }
+                    if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0) bed[r.Id] = tick;
+                    if (r.LoadKg > 0 && old.LoadKg == 0)
+                        Require(!ground.Blocked(r.Position, r.Position, 0.3149f),
+                                $"basket overlapped a solid on pickup at tick {tick}, resident {r.Id}");
+                    if (r.LoadKg > 0 && r.Moving)
+                    {
+                        loaded++;
+                        Require(!ground.Blocked(old.Position, r.Position, 0.3149f) && r.Pressure > 1,
+                                $"parcel clipped a solid on tick {tick}, resident {r.Id}");
+                        if (r.Position.Distance(p.Counter) < 13 &&
+                            ground.Visible(p.Counter, customer.Y + 1.5f, r.Position, r.Y + 1.2f)) visible++;
+                    }
+                    foreach (var other in village.Residents)
+                        if (other.Id < r.Id) closest = MathF.Min(closest, r.Position.Distance(other.Position));
+                    if (r.Id == village.Farmer)
+                    {
+                        if (r.Load == Goods.Hay)
+                        {
+                            if (load == 0)
+                            {
+                                load = tick;
+                                checkpoint = village.Save();
+                                replay = Reload(map, village);
+                                restarts++;
+                            }
+                            float d = r.Position.Distance(map.Farm.Shelter);
+                            float diff = MathF.Abs(d - map.Farm.Pasture.Distance(map.Farm.Shelter) * 0.5f);
+                            if (diff < centre && d > 1.5f && ground.Dry(r.Position, 0.34f))
+                            {
+                                centre = diff;
+                                obstacle = r.Position;
+                            }
+                        }
+                        if (r.Load == Goods.Grain && !returning) returning = true;
+                    }
+                    previous[r.Id] = r;
+                }
+                if (fed == tick && replay != null)
+                {
+                    Require(village.Save().AsSpan().SequenceEqual(replay.Save()), "changed loaded replay");
+                    replay = null;
+                    witnessed++;
+                }
+                foreach (var ewe in village.Sheep)
+                    if (ewe.Pose == SheepPose.Rest && village.Clock >= Rules.Dusk && ewe.Position.Distance(ewe.Bed) < 0.15f)
+                        sheltered[ewe.Id] = true;
+                if (village.Clock == Rules.Night && night == 0)
+                {
+                    night = tick;
+                    village = Reload(map, village);
+                    restarts++;
+                }
+                if (returning && restarts == 1 && village.Farmer >= 0 && village.Residents[village.Farmer].Moving)
+                {
+                    village = Reload(map, village);
+                    restarts++;
+                }
+            } while (village.Clock != 0 && village.Tick < 3 * Rules.Day);
+            int misses = 0, meals = 0, latest = 0, wait = 0, hay = 0, drank = 0, rest = 0, atWork = 0;
+            bool safe = true;
+            foreach (var r in village.Residents)
+            {
+                latest = Math.Max(latest, bed[r.Id]);
+                wait = Math.Max(wait, r.DelayedTicks);
+                if (r.Meals > 0) meals++;
+                misses += r.Misses;
+                if (worked[r.Id]) atWork++;
+                if (bed[r.Id] > 0 && bed[r.Id] <= night && worked[r.Id] && outwards[r.Id] && inwards[r.Id]) continue;
+                safe = false;
+                Console.WriteLine($"  worker {r.Id} {r.Occupation} {r.Errand} at {r.Position} for {r.Destination}, " +
+                                  $"worked {worked[r.Id]} bed {bed[r.Id]} delayed {r.DelayedTicks} misses {r.Misses}");
+            }
+            foreach (var ewe in village.Sheep)
+            {
+                if (sheltered[ewe.Id]) rest++;
+                if (ewe.Drinks > 0) drank++;
+                hay += ewe.FedGrams;
+                if (sheltered[ewe.Id] && ewe.Drinks > 0) continue;
+                Console.WriteLine($"  ewe {ewe.Id} {ewe.Pose} at {ewe.Position}, drank {ewe.Drinks}, shelter {sheltered[ewe.Id]}");
+            }
+            int delay = 0, calls = 0;
+            float passing = 0;
+            bool active = count != 0;
+            bool shop = !footway || counterStep == ((ISettlement)map).ToCounter.Count && shopRestart > 0 &&
+                        shopReplay == null;
+            if (active && load > 0 && fed > load && Rules.Finite(centre))
+            {
+                (delay, passing) = PassWithHay(map, obstacle, checkpoint, fed);
+                calls = StartledEwes(map, ground);
+            }
+            bool ok = village.Clock == 0 && night > 0 && safe && shop &&
+                      (village.Attendant < 0 || attended >= Rules.Hz) &&
+                      (!active || count >= 6 && loaded > 0 && deliveries > 0 && village.Meals > 0 &&
+                       closest >= 0.585f && load > 0 && fed > load && fed < cut && cut < mill && mill < Rules.Dusk &&
+                       rest == sheltered.Length && drank == sheltered.Length && hay > 0 &&
+                       restarts == 3 && witnessed > 0 && calls > 0 && passing >= 0.65f);
+            Console.WriteLine($"day {map.Seed} {p.Supplier} n={count} trades={trades:X2} worked={atWork} staffed={attended} " +
+                $"load={load} fed={fed} cut={cut} mill={mill} bed={latest} drinks={drank} shelter={rest} hay={hay} " +
+                $"bleats={calls} visible={visible}/{loaded} meetings={meetings} deliveries={deliveries} ate={meals} " +
+                $"incidents={incidents} misses={misses} wait={wait} closest={closest:F3} gap={passing:F3} " +
+                $"delay={delay} restarts={restarts} merchantSteps={counterStep} shopRestart={shopRestart} ok={ok}");
+            return ok;
+        }
+
+        static (int, float) PassWithHay(IIsland island, Point at, byte[] lift, int fed)
+        {
+            var village = Village.Restore(island, lift);
+            var crew = new[] { LifeWitness(island, at) };
+            float closest = float.PositiveInfinity;
+            while (village.Tick < (ulong)(fed + 20 * Rules.Hz))
+            {
+                LifeTick(island, village, crew);
+                var farmer = village.Residents[village.Farmer];
+                closest = MathF.Min(closest, farmer.Position.Distance(at));
+                if (village.FodderGrams > 0) return ((int)village.Tick - fed, closest);
+                Require(farmer.Load == Goods.Hay, "lost the interrupted parcel");
+            }
+            return (-1, 0);
+        }
+
+        static int StartledEwes(IIsland island, Ground ground)
+        {
+            var quiet = new Village(island);
+            var loud = Reload(island, quiet);
+            var ewe = quiet.Sheep[0];
+            Point at = ground.Stand(ewe.Position + Point.Forward(ewe.Yaw) * 3, Point.Forward(ewe.Yaw), 0.35f, 1.1f);
+            var crew = new[] { LifeWitness(island, at) };
+            var call = new[] { new Command(1, default, 0, action: Verb.Call) };
+            LifeTick(island, quiet, crew);
+            LifeTick(island, loud, crew, call);
+            int voices = 0;
+            foreach (var e in loud.Events)
+                if (e.Cue == LifeCue.Bleat) voices++;
+            foreach (var e in quiet.Events)
+                if (e.Cue == LifeCue.Bleat) voices--;
+            for (int i = 1; i < Rules.Hz; i++)
+            {
+                LifeTick(island, quiet, crew);
+                LifeTick(island, loud, crew);
+            }
+            for (int i = 0; i < quiet.Sheep.Length; i++)
+                if (loud.Sheep[i].Position.Distance(quiet.Sheep[i].Position) > 0.20f) return voices;
+            return 0;
+        }
+    }
+}

@@ -1,0 +1,150 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Labyrinth.Contracts;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks.Journey
+{
+    // Reopen the original chart in a new authority. No route search, steering,
+    // position correction or clock changes are allowed during playback.
+    internal static class JourneyReplay
+    {
+        static Expedition Open(Chart chart, byte[] hash, byte[] saved = null) => saved == null
+            ? new Expedition(chart.First, chart.Second, new SurveyContacts(), new VillageLife(), chartDigest: hash)
+            : Expedition.Restore(saved, chart.First, chart.Second, new SurveyContacts(), new VillageLife(),
+                                 chartDigest: hash);
+
+        internal static void Check(Chart chart, string trace, string actions, Func<JsonElement, Command> read)
+        {
+            byte[] bytes = chart.Encode();
+            byte[] hash = SHA256.HashData(bytes);
+            var mounted = Surveyor.Read(bytes, chart.First.Seed);
+            using var file = File.OpenRead(trace);
+            using var document = JsonDocument.Parse(file);
+            var root = document.RootElement;
+            Require(root.GetProperty("schema").GetInt32() == 1 && root.GetProperty("complete").GetBoolean() &&
+                root.GetProperty("contacts").GetString() == "portable" &&
+                root.GetProperty("hz").GetInt32() == Rules.Hz &&
+                root.GetProperty("generator").GetUInt32() == Rules.Generator &&
+                Rules.ParseSeed(root.GetProperty("seed").GetString()) == chart.First.Seed &&
+                Rules.ParseSeed(root.GetProperty("successor").GetString()) == chart.Second.Seed &&
+                Convert.FromHexString(root.GetProperty("chartSha256").GetString()).AsSpan().SequenceEqual(hash),
+                "Wrong journey receipt");
+            int steps = 0;
+            var inputs = new Command[2];
+            var game = Open(mounted, hash);
+            try
+            {
+                foreach (JsonElement frame in root.GetProperty("frames").EnumerateArray())
+                {
+                    int seat = frame.GetProperty("seat").GetInt32();
+                    switch (frame.GetProperty("op").GetString())
+                    {
+                        case "join": game.Join(seat); break;
+                        case "leave": game.Leave(seat); break;
+                        case "reload":
+                            byte[] saved = game.Checkpoint();
+                            game.Dispose();
+                            game = Open(mounted, hash, saved);
+                            break;
+                        case "step":
+                            Array.Clear(inputs, 0, inputs.Length);
+                            foreach (JsonElement row in frame.GetProperty("commands").EnumerateArray())
+                            {
+                                int i = row.GetProperty("seat").GetInt32();
+                                Require(inputs[i].Sequence == 0, "Duplicate seat input");
+                                inputs[i] = read(row);
+                                Require(inputs[i].Valid && inputs[i].Sequence > 0, "Invalid recorded command");
+                            }
+                            Require(game.Step(inputs), "Replay stopped");
+                            steps++;
+                            break;
+                        default: throw new InvalidDataException("Unknown journey operation");
+                    }
+                    JsonElement eye = frame.GetProperty("eye");
+                    Sailor p = game[0];
+                    JsonElement cargo = frame.GetProperty("cargo");
+                    Body body = game[BodyId.Tideglass];
+                    if (body.Position.X != cargo.GetProperty("x").GetSingle() ||
+                        body.Position.Z != cargo.GetProperty("z").GetSingle() ||
+                        body.Y != cargo.GetProperty("y").GetSingle() || body.Yaw != cargo.GetProperty("yaw").GetSingle())
+                        throw new InvalidDataException($"Cargo diverged at step {steps}, island {game.Island.Seed}, " +
+                            $"tick {game.Tick}, observed {body.Position} at {body.Y:R} m");
+                    if (game.Run != frame.GetProperty("run").GetUInt32() ||
+                        game.Tick != frame.GetProperty("tick").GetUInt64() ||
+                        game.Island.Seed != Rules.ParseSeed(frame.GetProperty("seed").GetString()) ||
+                        game.Clock != frame.GetProperty("clock").GetInt32() ||
+                        game.Phase != frame.GetProperty("phase").GetInt32() ||
+                        game.Lid != frame.GetProperty("lid").GetInt32() ||
+                        game.Won != frame.GetProperty("won").GetBoolean() ||
+                        game.Found != frame.GetProperty("found").GetBoolean() ||
+                        game.PaidMask != frame.GetProperty("paidMask").GetByte() ||
+                        game.Carrier != frame.GetProperty("carrier").GetInt32() ||
+                        game.Grip.ToString() != frame.GetProperty("grip").GetString() ||
+                        p.Position.X != eye.GetProperty("x").GetSingle() || p.Position.Z != eye.GetProperty("z").GetSingle() ||
+                        p.Y + 1.6f != eye.GetProperty("y").GetSingle() || p.Yaw != eye.GetProperty("yaw").GetSingle() ||
+                        p.Pitch != eye.GetProperty("pitch").GetSingle())
+                        throw new InvalidDataException($"Replay diverged at step {steps}, island {game.Island.Seed}");
+                }
+                Require(steps == root.GetProperty("steps").GetInt32() &&
+                    SHA256.HashData(game.Checkpoint()).AsSpan().SequenceEqual(
+                        Convert.FromHexString(root.GetProperty("lastCheckpointSha256").GetString())),
+                    "Final journey checkpoint changed on replay");
+            }
+            finally { game.Dispose(); }
+            Console.WriteLine($"Replayed {steps} fixed steps with matching eyes, cargo, possession and checkpoint.");
+            if (actions != null) CheckActions(mounted, hash, actions, steps);
+        }
+
+        // The launcher has no leave, join, restore or sequence columns. Replay
+        // its sparse rows independently, with both seats continuously online.
+        static void CheckActions(Chart chart, byte[] hash, string path, int steps)
+        {
+            using var game = Open(chart, hash);
+            game.Join(0);
+            game.Join(1);
+            using var file = File.OpenText(path);
+            Require(file.ReadLine() == $"Labyrinth,1,{chart.First.Seed},2" &&
+                file.ReadLine() == "tick,seat,x,z,yaw,pitch,verb,slot,loud", "Invalid action header");
+            var inputs = new Command[2];
+            var culture = CultureInfo.InvariantCulture;
+            int at = -1, lastSeat = -1;
+            void Advance()
+            {
+                Require(game.Step(inputs), "Continuous crew stopped");
+                Array.Clear(inputs, 0, inputs.Length);
+            }
+            string line;
+            while ((line = file.ReadLine()) != null)
+            {
+                string[] fields = line.Split(',');
+                Require(fields.Length == 9, "Bad action row width");
+                int tick = int.Parse(fields[0], culture), seat = int.Parse(fields[1], culture);
+                Require(tick >= 0 && tick < steps && seat >= 0 && seat < inputs.Length &&
+                    (tick > at || tick == at && seat > lastSeat), "Duplicate or unordered action row");
+                while (at < tick)
+                {
+                    if (at >= 0) Advance();
+                    at++;
+                }
+                lastSeat = seat;
+                float Number(int index) => float.Parse(fields[index], NumberStyles.Float, culture);
+                inputs[seat] = new Command((ulong)tick + 1, new Point(Number(2), Number(3)), Number(4), Number(5),
+                    Enum.Parse<Verb>(fields[6]), byte.Parse(fields[7], culture), byte.Parse(fields[8], culture));
+                Require(inputs[seat].Valid, "Invalid action command");
+            }
+            Require(at == steps - 1, "Missing quiet tail");
+            Advance();
+            Require(game.Run == 1 && game.Won && game.PaidMask == 3 &&
+                game.Hold.Count == 2 && game.Hold[0] == chart.First.Seed && game.Hold[1] == chart.Second.Seed &&
+                game[0].Trophies == 2 && game[1].Trophies == 2, "Action stream lost a voyage");
+            Console.WriteLine("Sparse action replay paid both continuously connected sailors twice in two voyages.");
+        }
+    }
+}
