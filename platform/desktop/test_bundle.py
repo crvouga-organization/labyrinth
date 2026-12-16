@@ -31,7 +31,7 @@ def record(path, data):
     return write(path, json.dumps(data, sort_keys=True).encode())
 
 
-class Desktop(unittest.TestCase):
+class ProductFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -108,6 +108,8 @@ class Desktop(unittest.TestCase):
         a = self.args
         return bundle.stage(self.checkout, a.product, a.receipt, a.parts, a.parts_receipt, self.output)
 
+
+class Desktop(ProductFixture):
     def test_mac_registration_and_complete_format_2(self):
         self.fixture()
         identity, platform, minimum, _ = self.stage()

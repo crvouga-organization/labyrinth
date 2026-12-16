@@ -13,18 +13,25 @@ import tempfile
 from xml.parsers.expat import ExpatError
 
 import macos
-from artifacts import archive, copy, files, regular, require
+from artifacts import archive, copy, document, files, read, regular, require
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from player.build import Checkout, check_report, content_files, executable_in, local, read_json
+from player.build import Checkout, check_report, content_files, executable_in, local
 from player.package import file_digest, package_digest
 
 
-def record(path):
-    regular(local(path), 1 << 20)
-    return read_json(path)
+def record(path, *, expected=None):
+    raw = read(path, 1 << 20)
+    if expected is not None:
+        require(sha256(raw).hexdigest() == expected, "Receipt differs from the protected job output")
+    return document(raw)
+
+
+def target_of(product):
+    require(product.name in {"Labyrinth.app", "Labyrinth"}, "Expected an explicit desktop product")
+    return "mac" if product.name == "Labyrinth.app" else "linux"
 
 
 def native(path, mac):
@@ -73,7 +80,9 @@ def components(source, destination, receipt, mac):
             receipt.get("LabyrinthCosignSha256") == expected[verifier] and
             receipt.get("LabyrinthSigstoreRootSha256") == expected[trust],
             "Bootstrap pins or component inventory changed")
-    require(copy(source, destination, inventory) == expected, "Desktop component digest mismatch")
+    entries = copy(source, destination, inventory)
+    require({name: item["file"]["sha256"] for name, item in entries.items()} == expected,
+            "Desktop component digest mismatch")
     for name in (trust, icon):
         require(not inventory[name].st_mode & 0o111, "Unexpected executable resource")
     for name in inventory:
@@ -85,15 +94,26 @@ def components(source, destination, receipt, mac):
     require(all(isinstance(root.get(key), list) and root[key] for key in ("certificateAuthorities", "tlogs")),
             "Incomplete Sigstore trust root")
     check_icon(destination / icon, mac)
+    return entries
 
 
 def stage(checkout, product, receipt, parts, parts_receipt, output):
     """Build only a fresh private copy. Never run code from an incoming artifact."""
-    mac = product.name == "Labyrinth.app"
-    target, platform = ("mac", "macos-arm64") if mac else ("linux", "linux-x64")
-    require(product.name in {"Labyrinth.app", "Labyrinth"}, "Expected an explicit desktop product")
-    job, companion = record(receipt), record(parts_receipt)
-    identity = check_report(checkout, target, job)
+    player_bytes, parts_bytes = read(receipt, 1 << 20), read(parts_receipt, 1 << 20)
+    job, companion = document(player_bytes), document(parts_bytes)
+    check_report(checkout, target_of(product), job)
+    assemble(checkout, product, job, sha256(player_bytes).hexdigest(), parts, companion, output)
+    require(read(receipt, 1 << 20) == player_bytes and read(parts_receipt, 1 << 20) == parts_bytes,
+            "Receipt changed during packaging")
+    return job["identity"], companion["platform"], companion["minimumOs"], companion
+
+
+def assemble(checkout, product, job, receipt_hash, parts, companion, output):
+    """Copy a checked player and its matching components into a new directory."""
+    target = target_of(product)
+    mac = target == "mac"
+    platform = "macos-arm64" if mac else "linux-x64"
+    identity = job["identity"]
     require(set(identity) == {"id", "revision", "protocol", "content", "generator", "schema"} and
             max(identity["protocol"], identity["schema"]) < 2**16,
             "Invalid channel identity")
@@ -104,7 +124,7 @@ def stage(checkout, product, receipt, parts, parts_receipt, output):
             companion.get("runtime") == ("osx-arm64" if mac else "linux-x64") and
             companion.get("selfContained") is True and companion.get("cosignVersion") == "v3.1.6" and
             companion.get("iconSourceSha256") == file_digest(HERE / "Icon.svg") and
-            companion.get("playerReceiptSha256") == file_digest(receipt) and
+            companion.get("playerReceiptSha256") == receipt_hash and
             (not mac or isinstance(team, str) and re.fullmatch("[A-Z0-9]{10}", team)),
             "Missing or stale desktop component receipt")
     macos.version(minimum)
@@ -112,12 +132,13 @@ def stage(checkout, product, receipt, parts, parts_receipt, output):
     allowed = {"Labyrinth.app"} if mac else {"Labyrinth", "Labyrinth_Data", "UnityPlayer.so", "GameAssembly.so"}
     with os.scandir(source) as entries:
         require(all(entry.name in allowed for entry in entries), "Expected a dedicated build directory")
-    inventory = files(source)
+    directories = []
+    inventory = files(source, directories)
     require(not any(Path(name).suffix.lower() in {".labyrinth", ".ticket", ".save", ".wgsl", ".pem", ".p8", ".p12"}
                     or name.startswith("Labyrinth.app/Contents/Helpers/") for name in inventory),
             "Unexpected private or non-player artifact")
     output.mkdir(mode=0o700)
-    copy(source, output, inventory)
+    entries = copy(source, output, inventory, directories=directories)
     if mac:
         require(macos.info(output / product.name).get("CFBundleExecutable") == "Labyrinth",
                 "Unexpected Unity executable")
@@ -131,11 +152,12 @@ def stage(checkout, product, receipt, parts, parts_receipt, output):
     require(package_digest(output, expected_files=expected) == job.get("packageSha256"),
             "Packaged player differs from the build receipt")
     destination = output / "Labyrinth.app/Contents" if mac else output
-    components(parts, destination, companion, mac)
+    added = components(parts, destination, companion, mac)
     if mac:
         macos.register(output / product.name, minimum)
-    require(record(receipt) == job and record(parts_receipt) == companion, "Receipt changed during packaging")
-    return identity, platform, minimum, companion
+        # The pre-signing inventory cannot authorize a finished Mac ZIP.
+        return None
+    return {**entries, **added}
 
 
 def sealed_product(app, original, companion):

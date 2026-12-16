@@ -1,14 +1,17 @@
 # Labyrinth desktop packages
 
-**Release is blocked.** The [pinned Headless Editor](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
+**Mac production is blocked.** The [pinned Headless Editor](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
 offers [experimental CoreCLR](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr)
 for Mac. The validation player has build ID zero and skips installed activation.
-The development command has no signing, installation, activation or publication
-path. A local receipt checks consistency. It cannot prove who built a file.
+Use [bundle.py](bundle.py) for local validation. The separate
+[channel producer](channel.py) requires protected job outputs and independent
+signatures for a verified Linux x64 channel. Neither command signs, uploads,
+installs, activates or advances the service pointer. A local receipt checks
+consistency. It cannot prove who built a file.
 
 ## Offline checks
 
-From the repository root, with Python 3 and Swift 6 already available, run
+From the repository root, with Python 3.11+ and Swift 6 already available, run
 
 ```sh
 python3 -B -m unittest discover -s platform/desktop -v
@@ -21,7 +24,10 @@ platform/desktop/icon.sh "$work/icons"
 ```
 
 The tests use temporary files, inert headers, synthetic records, a pipe and
-simulated Apple tool output. They need neither an Editor nor a game install.
+simulated Bootstrap and Apple results. They cover deterministic signing
+inputs, swapped proofs, changed files, trust pins and verifier failure.
+They need neither an Editor nor a game install and cannot establish a
+publisher identity or Apple acceptance.
 The icon command uses local FFmpeg with librsvg. [Icon.svg](Icon.svg) adapts
 the original `HarborPrint.Cutter` geometry and inks to a square viewport.
 The 1024 px PNG also supplies Linux. On Mac, `iconutil` compiles the ten
@@ -103,13 +109,94 @@ The trusted builder supplies a separate `desktop.json` with these fields.
    comparison, [signature requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/),
    runtime, entitlement, stapler and Gatekeeper checks on Apple Silicon.
    Test a clean quarantined extraction and a second updated copy separately.
-5. Only a future approved release job with a supported player and a monotonic
-   positive signed 64-bit ID can use the sealed tree for delivery. Use
-   `artifacts.archive` on its parent to create `game-<id>-<platform>.zip`
-   and return the exact format-2 manifest bytes. Sign manifest and whole
-   archive independently through the protected main workflow. Require
-   `Labyrinth.Bootstrap --verify-channel <channel-file> <game-zip>` on
-   the final bytes before promotion. No development command enables this.
+5. A supported release player with a positive signed 64-bit ID uses the
+   protected steps below. Keep validation products, both receipts, builder
+   logs, signing material and player state out of the public channel.
+
+## Protected channel jobs
+
+Use a clean checkout of the exact deployment commit on a trusted, isolated
+native builder. Keep this path separate from PR artifacts and caches. Use
+the same Python and zlib versions, executable modes, file bytes and empty
+directories in both steps. Supply canonical absolute paths. Use a private
+single-writer staging parent outside any checkout, owned by the builder
+with mode 0700. Each output directory must be absent.
+
+Both steps use the [Headless Editor release sequence](../../tools/headless/identity.py).
+Keep GitHub's `GITHUB_WORKFLOW_REF` for the protected main
+`.github/workflows/deploy.yml`, `GITHUB_SHA`, `GITHUB_REF`,
+`GITHUB_REF_PROTECTED`, `GITHUB_EVENT_NAME`, `GITHUB_RUN_ID` and
+`GITHUB_RUN_ATTEMPT`. Pass the prepare job's shared `BUILD` and
+`LABYRINTH_PREVIOUS_RELEASE_ID` from the authenticated channel floor.
+Keep both as decimal integers throughout. Recheck that floor before
+promotion in the deployment workflow.
+
+Pass the following digests as **independent protected job outputs**. Use
+the SHA-256 of the exact receipt file including any trailing newline.
+Never compute the expected values from downloaded artifacts in the
+packaging job. An environment variable alone confers no authority.
+
+| Protected input | What the issuing job must authenticate |
+| --- | --- |
+| `LABYRINTH_PLAYER_RECEIPT_SHA256` | The genuine `linux.json` from [the build job](../../tools/headless/run.py) for `./lab build linux --release`, including the baked identity and verified full player tree |
+| `LABYRINTH_DESKTOP_RECEIPT_SHA256` | The trusted component builder's `desktop.json` above, including the exact player receipt hash, Bootstrap, all runtime sidecars, authenticated Cosign and trust root, and the finished signed app digest where applicable |
+
+The producer checks the checkout, editor, package lock, Unity report,
+[room contract](../cloudflare/room-contract.json), content recipe, full
+package digest, committed island set, ingredient files, Burst libraries,
+component inventory and executable modes. It rejects a validation receipt
+even when its digest is pinned. Linux requires an x86-64 IL2CPP player.
+Any new Unity file layout must pass review before extending the allowlist
+in [release.py](release.py).
+
+Run these commands in Bash with the approved paths and job outputs above.
+The first step creates only the two signing inputs.
+
+```bash
+stage=$(mktemp -d "$RUNNER_TEMP/desktop.XXXXXXXX")
+unsigned="$stage/unsigned"
+verified="$stage/verified"
+inputs=(--product "$builds/Linux/Labyrinth" --receipt "$receipts/linux.json"
+        --parts "$parts" --parts-receipt "$receipts/desktop.json")
+python3 -ISB platform/desktop/channel.py prepare "${inputs[@]}" --output "$unsigned"
+```
+
+In the protected signing job use two independent Cosign v3.1.6
+`sign-blob` operations under the [Bootstrap signing policy](../../Bootstrap/README.md#release-verification).
+Sign the **exact file bytes** of `$unsigned/manifest.json` and the complete
+`$unsigned/game-$BUILD-linux-x64.zip`. Return their respective Sigstore
+v0.3 JSON bundles at the two paths below. Require the GitHub OIDC workflow
+identity, the same commit, certificate and transparency inclusion proof
+with a signed checkpoint for each blob. Keep credentials in that job only.
+
+```bash
+python3 -ISB platform/desktop/channel.py finalize "${inputs[@]}" --output "$verified" \
+  --manifest-bundle "$proofs/manifest.sigstore.json" \
+  --archive-bundle "$proofs/game.sigstore.json"
+```
+
+`finalize` rebuilds both byte streams from the pinned inputs. The envelope
+embeds the exact manifest text in `manifest` and the supplied JSON objects
+in `bundle` and `archiveBundle`. Only a private copy of the verified
+Bootstrap distribution can run `Labyrinth.Bootstrap --verify-channel PROOF ZIP`.
+The [read-only verifier](../../Bootstrap/Program.cs) must accept both
+signatures, every chunk and every archive entry and return the exact
+six-field build identity. The producer then rechecks both outputs and
+renames the directory into place. Only `channel-$BUILD-linux-x64.json`
+and `game-$BUILD-linux-x64.zip` belong in the immutable release. The JSON
+summary reports `verified`, identity and hashes. Never promote on
+`prepare` success. The deployment owner still checks server compatibility,
+room joins, recovery and the monotonic channel pointer.
+
+The checkout supplies no authenticated release receipts, trusted binary
+or root pins, OIDC bundles, signing credentials or native release evidence.
+Provide these through the approved jobs before relying on either native
+target. Mac additionally needs a production-supported Headless Editor
+target, a clean Apple Silicon rehearsal, an independently approved
+`LABYRINTH_APPLE_TEAM` and the stapled product at
+`--signed-app "$sealed/Labyrinth.app"` alongside the matching Mac inputs.
+The [module policy](../../tools/headless/policy.py) blocks both channel
+steps for the current Mac toolchain. No flag changes that decision.
 
 The ZIP uses regular nonempty files, mode 100755 or 100644, no directory
 entries, SHA-256 per file and per 1 MiB archive chunk, at most 4096 files,
