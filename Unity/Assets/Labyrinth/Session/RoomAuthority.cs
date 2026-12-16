@@ -36,7 +36,9 @@ namespace Labyrinth.Session
             Content = RoomBytes.Content(contentId);
         }
 
-        // A null requested seed selects the Worker's original unseeded path. It
+        // The caller owns the mounted game and store, including on open failure.
+        // Close the transport, then this authority, then the game and store.
+        // A null requested seed selects the Worker's unseeded path. It
         // cannot PUT /chart. Resolve a shipped chart by its saved ID on return.
         public static RoomAuthority Open(IRoomStore store, ulong? requestedSeed,
             Func<ulong, byte[]> createChart, Action<ulong, byte[]> verifyChart,
@@ -290,6 +292,7 @@ namespace Labyrinth.Session
             if (active)
             {
                 bool won = game.Won;
+                bool wiped = game.Wipe;
                 uint run = game.Run;
                 ulong tick = game.Tick;
                 game.Step(commands);
@@ -301,7 +304,7 @@ namespace Labyrinth.Session
                         if (save.Accounts[i].Ticket != Guid.Empty && game.Participated(i))
                             save.Pending.Add((game.Run, save.Accounts[i].Ticket));
                 }
-                dirty |= won != game.Won || run != game.Run ||
+                dirty |= won != game.Won || wiped != game.Wipe || run != game.Run ||
                          (tick != game.Tick && game.Tick % RoomLimits.SaveEveryTicks == 0);
                 RefreshEligibility();
             }

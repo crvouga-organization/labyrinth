@@ -12,13 +12,19 @@ namespace Labyrinth.Session
         readonly FileStream lease;
         bool disposed;
 
-        public FileRoomStore(string directory)
+        // Pass a stable path outside the profile when the running installation
+        // verifies every profile file. All openers must use the same lease.
+        public FileRoomStore(string directory, string leasePath = null)
         {
             string path = Directory.CreateDirectory(directory).FullName;
             chart = Path.Combine(path, "room.chart");
             checkpoint = Path.Combine(path, "room.save");
-            lease = new FileStream(Path.Combine(path, "room.lease"), FileMode.OpenOrCreate,
-                                   FileAccess.ReadWrite, FileShare.None);
+            string lockFile = leasePath == null ? Path.Combine(path, "room.lease") : Path.GetFullPath(leasePath);
+            if (string.Equals(lockFile, chart, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(lockFile, checkpoint, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Choose a separate room lease.");
+            Directory.CreateDirectory(Path.GetDirectoryName(lockFile));
+            lease = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
 
         byte[] Read(string path, int limit)
