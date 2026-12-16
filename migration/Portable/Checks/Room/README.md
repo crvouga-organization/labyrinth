@@ -67,6 +67,16 @@ The [DEFLATE final block](https://www.rfc-editor.org/rfc/rfc1951#section-3.2.3)
 must consume the transfer exactly. Storage uses 512 KiB parts. The relay
 receives 32 KiB chunks with a 32-chunk window.
 
+Remote updates use a [delivered snapshot baseline](https://gafferongames.com/post/snapshot_compression/)
+and [byte masks](https://capnproto.org/encoding.html#packing). Each socket
+keeps its last successfully delivered bytes. Clients on the same pair share
+one patch. The encoder aligns an insertion or deletion and transmits every
+other changed byte. A new voyage or a patch larger than the full frame uses
+the full frame. A fingerprint mismatch requests one full copy of the exact
+reply without submitting the action again. The client always receives
+complete decoded bytes. The fingerprints detect loss of synchronization.
+Chart and checkpoint integrity use SHA-256 separately.
+
 The fixture changes delivered acknowledgements while holding the winning
 tickets and saved run fixed. It also holds chart bytes fixed across two
 rooms while changing only one history. A local HTTP listener substitutes

@@ -18,6 +18,7 @@ namespace Labyrinth.Session
         public RoomFrame Frame { get; private set; }
         // Actual bidirectional application bytes, excluding setup and framing.
         public long PayloadBytes { get; private set; }
+        public int Recoveries { get; private set; }
 
         RoomClient(RoomGuest guest, RoomChart chart, int seat, RoomFrame initial,
                    RoomGuest.Admission admission, RoomAuthority.Peer local, RoomSocket socket, PlayBuild authority)
@@ -154,8 +155,16 @@ namespace Labyrinth.Session
                     await socket.Send(request, token).ConfigureAwait(false);
                     byte[] response = await socket.Receive(token).ConfigureAwait(false);
                     PayloadBytes += request.Length + response.Length;
-                    using var reader = RoomWire.Reader(response);
-                    next = RoomWire.ReadFrame(reader);
+                    if (!RoomDelta.TryRead(response, Frame, out next))
+                    {
+                        await socket.Send(new byte[] { RoomDelta.Recover }, token).ConfigureAwait(false);
+                        byte[] full = await socket.Receive(token).ConfigureAwait(false);
+                        PayloadBytes += 1 + full.Length;
+                        if (!RoomDelta.TryRead(full, Frame, out next, true) ||
+                            !response.AsSpan(0, RoomDelta.Header).SequenceEqual(full.AsSpan(0, RoomDelta.Header)))
+                            throw new InvalidDataException("Snapshot recovery did not match the reply.");
+                        ++Recoveries;
+                    }
                 }
                 return Accept(next, input);
             }

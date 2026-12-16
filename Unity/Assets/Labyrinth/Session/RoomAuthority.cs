@@ -139,7 +139,7 @@ namespace Labyrinth.Session
             return replaceable[seat] && time > left && time - left > RoomLimits.RecoverySeconds;
         }
 
-        internal Peer Reserve(Guid ticket, bool pending)
+        internal Peer Reserve(Guid ticket, bool pending, bool remote = false)
         {
             lock (gate)
             {
@@ -164,7 +164,7 @@ namespace Labyrinth.Session
                     if (seat < 0) throw new RoomDeniedException(RoomDenial.Full);
                     ticket = RoomBytes.RandomId();
                 }
-                return peers[seat] = new Peer(this, seat, ticket);
+                return peers[seat] = new Peer(this, seat, ticket, remote);
             }
         }
 
@@ -173,15 +173,17 @@ namespace Labyrinth.Session
             readonly RoomAuthority room;
             internal readonly int Seat;
             internal readonly Guid Ticket;
+            internal readonly bool Remote;
             internal bool Joined, Closed;
             internal Command Input;
             internal TaskCompletionSource<RoomFrame> Reply;
 
-            internal Peer(RoomAuthority room, int seat, Guid ticket)
+            internal Peer(RoomAuthority room, int seat, Guid ticket, bool remote)
             {
                 this.room = room;
                 Seat = seat;
                 Ticket = ticket;
+                Remote = remote;
             }
 
             internal Task<RoomFrame> Request(Command command, bool confirm = false)
@@ -306,8 +308,7 @@ namespace Labyrinth.Session
                 // Welcome must show the exact restored tick. Persist admission
                 // before sending it, then resolve the existing crew's commands.
                 RefreshEligibility();
-                Save();
-                Publish(joining);
+                Publish(joining, true);
                 dirty = false;
             }
             if (active)
@@ -333,16 +334,21 @@ namespace Labyrinth.Session
             if (replies != 0) Publish(replies);
         }
 
-        void Publish(int recipients)
+        void Publish(int recipients, bool saveAdmission = false)
         {
             byte[] snapshot = game.Snapshot();
             if (snapshot == null || snapshot.Length == 0 || snapshot.Length > RoomLimits.Snapshot)
                 throw new InvalidDataException("Invalid room snapshot.");
+            if (saveAdmission) Save();
+            byte[] shared = null;
             for (int i = 0; i < peers.Length; ++i)
             {
                 if ((recipients & (1 << i)) == 0) continue;
                 var peer = peers[i];
-                peer.Reply.SetResult(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, (byte[])snapshot.Clone()));
+                // Remote sockets share a frozen baseline. A local decoder
+                // always gets its own bytes, even beside a hosted guest.
+                byte[] bytes = peer.Remote ? (shared ??= (byte[])snapshot.Clone()) : (byte[])snapshot.Clone();
+                peer.Reply.SetResult(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, bytes));
                 peer.Reply = null;
             }
         }

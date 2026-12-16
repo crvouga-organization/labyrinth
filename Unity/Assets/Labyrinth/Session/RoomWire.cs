@@ -133,7 +133,7 @@ namespace Labyrinth.Session
             r.End();
             if (pending > 1 || (pending == 1 && ticket == Guid.Empty))
                 throw new InvalidDataException("Invalid ticket state.");
-            return room.Reserve(ticket, pending != 0);
+            return room.Reserve(ticket, pending != 0, true);
         }
 
         internal static byte[] Seat(uint kind, RoomAuthority.Peer peer, RoomFrame frame = default) => Packet(w =>

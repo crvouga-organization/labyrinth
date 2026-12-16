@@ -23,6 +23,7 @@ namespace Labyrinth.Checks
             {
                 RoomEvidence.Baseline();
                 RoomEvidence.BinaryBounds();
+                RoomEvidence.DeltaRoundTrips();
                 RoomEvidence.Damage(temp.FullName);
                 RoomEvidence.Histories(temp.FullName);
                 RoomEvidence.Loopback(temp.FullName);
@@ -351,7 +352,7 @@ namespace Labyrinth.Checks
                         new Command((ulong)i + (i % 2 == 0 ? 7UL : 1UL), default, 0, action: Verb.New)));
                     Drive(room, Task.WhenAll(stale));
                     foreach (var client in sockets)
-                        Require(client.PayloadBytes == 2 * (30 + 20 + client.Frame.Bytes.Length) &&
+                        Require(client.PayloadBytes < 2 * (30 + 20 + client.Frame.Bytes.Length) &&
                             client.PayloadBytes * Rules.Hz <= 2 * 16 * 1024, "application payload above fixture budget");
                     Require(source.Game.Accepted == 4 && players.All(p => p.Latest.Online == 4 &&
                         p.Latest.Player(3).Voice == 100 && p.Latest.Player(3).Selected == 3 && p.Latest.Accepted == 4),
@@ -381,9 +382,15 @@ namespace Labyrinth.Checks
                             "restart lost the ticket or advanced before welcome");
                     Drive(room, returned.ExchangeAsync(new Command(9, default, 0, action: Verb.Use)));
                     Require(source.Game.Accepted == 4, "restart accepted a duplicate");
+                    returned.Frame.Bytes[0] ^= 1; // Lose the local baseline after delivery.
+                    var recovered = Drive(room, returned.ExchangeAsync(new Command(10, default, 0, action: Verb.Use)));
+                    Require(returned.Recoveries == 1 && recovered.Ack == 10 && source.Game.Accepted == 5 &&
+                            players[2].Latest.Accepted == 5, "missing baseline repeated or lost an action");
+                    Drive(room, returned.ExchangeAsync(new Command(11, default, 0, action: Verb.Call)));
+                    Require(returned.Recoveries == 1 && source.Game.Accepted == 6, "recovery did not reset the baseline");
                 }
                 Console.WriteLine($"Loopback {First} passed with four clients, fifth denied, disconnect, restart, " +
-                                  "full snapshots, voice and late command rejection.");
+                                  "delta recovery, voice and late command rejection.");
             }
         }
     }
