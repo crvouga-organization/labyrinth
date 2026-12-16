@@ -195,6 +195,13 @@ namespace Labyrinth.Session
                 }
             }
 
+            internal RoomFrame ExchangeLocal(Command input)
+            {
+                var result = Request(input);
+                room.Advance();
+                return result.GetAwaiter().GetResult();
+            }
+
             public void Dispose()
             {
                 lock (room.gate)

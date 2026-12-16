@@ -24,6 +24,7 @@ namespace Labyrinth.Checks
                 RoomEvidence.Baseline();
                 RoomEvidence.Loopback(temp.FullName);
                 RoomEvidence.FrozenAndLease(temp.FullName);
+                RoomEvidence.Solo(temp.FullName);
             }
             finally { temp.Delete(true); }
         }
@@ -239,6 +240,33 @@ namespace Labyrinth.Checks
             static RoomClient Join(RoomAuthority room, RoomServer server, Profile profile) =>
                 Drive(room, RoomClient.ConnectAsync(Address(server), profile.Guest));
 
+            internal static void Solo(string root)
+            {
+                var source = new Source(0);
+                var player = new Profile(source);
+                using var store = new FileRoomStore(Path.Combine(root, "solo"));
+                using var room = source.Open(store, Build);
+                using var client = RoomClient.ConnectLocal(room, player.Guest);
+                Require(client.Authority.Equals(Build) && player.Frames == 1, "local welcome");
+                for (ulong i = 1; i <= RoomLimits.SaveEveryTicks; ++i)
+                {
+                    var frame = client.ExchangeLocal(new Command(i, default, 0, action: Verb.Use));
+                    Require(frame.Tick == i && frame.Ack == i && player.Latest.Tick == i &&
+                        player.Frames == (int)i + 1, "local catch-up lost a frame");
+                }
+                Require(room.Generation == 3 && source.Game.Accepted == RoomLimits.SaveEveryTicks,
+                        "active 150-tick checkpoint cadence");
+                var duplicate = client.ExchangeLocal(new Command(150, default, 0, action: Verb.New));
+                Require(duplicate.Tick == 151 && duplicate.Ack == 150 && source.Game.Accepted == 150,
+                        "duplicate local action");
+                var queued = client.ExchangeAsync(new Command(151, default, 0));
+                Throws<InvalidOperationException>(() => client.ExchangeLocal(default), "concurrent local step");
+                room.Advance();
+                Require(queued.GetAwaiter().GetResult().Tick == 152 && player.Latest.Tick == 152,
+                        "synchronous and queued local paths diverged");
+                Console.WriteLine("Solo passed with synchronous catch-up, duplicate rejection and 150-tick save.");
+            }
+
             internal static void FrozenAndLease(string root)
             {
                 var source = new Source(Second);
@@ -249,6 +277,7 @@ namespace Labyrinth.Checks
                 using var room = source.Open(store);
                 using var server = Listen(room);
                 using var peer = Join(room, server, new Profile(source));
+                Throws<InvalidOperationException>(() => peer.ExchangeLocal(default), "remote synchronous step");
                 Require(peer.Authority.Id == 0, "development build reported a release");
                 foreach (string file in Directory.GetFiles(directory))
                     Require(File.ReadAllBytes(file).Length > 0, "unreadable profile file");
