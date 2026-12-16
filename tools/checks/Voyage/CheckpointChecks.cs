@@ -9,6 +9,52 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Compare a pending lift with the same inputs minus Use. Both clocks,
+        // command acks, cargo, witnesses and village must still agree.
+        static void PendingCheckpoint(Walk w, Walk idle)
+        {
+            byte[] saved = w.Game.Checkpoint(), original = idle.Game.Checkpoint();
+            const int extension = 15, digest = 32;
+            int at = original.Length - digest - idle.Village.Save().Length - sizeof(int);
+            Require(BinaryPrimitives.ReadUInt32LittleEndian(original) == 0x31505956 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(saved) == 0x32505956 &&
+                    saved.Length == original.Length + extension &&
+                    saved.AsSpan(4, at - 4).SequenceEqual(original.AsSpan(4, at - 4)) &&
+                    saved.AsSpan(at + extension, original.Length - at - digest)
+                         .SequenceEqual(original.AsSpan(at, original.Length - at - digest)),
+                    "pending grip changed the old voyage record");
+
+            int rejected = 0;
+            void Fail(string reason, Action<byte[]> edit, byte[] source = null, bool reseal = true)
+            {
+                var candidate = (byte[])(source ?? saved).Clone();
+                edit(candidate);
+                int length = candidate.Length - digest;
+                if (reseal) SHA256.HashData(candidate.AsSpan(0, length)).CopyTo(candidate, length);
+                Reject(() => { using var invalid = new Walk(w.First, w.Second, saved: candidate); }, reason);
+                rejected++;
+            }
+            Fail("changed phase without checksum", b => b[at + 2]++, reseal: false);
+            Fail("missing reach", b => b[3] = (byte)'2', original);
+            Fail("empty reach", b => b.AsSpan(at, extension).Clear());
+            Fail("reach in VYP1", b => b[3] = (byte)'1');
+            Fail("unknown reach", b => b[at] = 255);
+            Fail("reclaim without resident", b => b[at] = (byte)UseAction.Reclaim);
+            Fail("pass without sender", b => b[at] = (byte)UseAction.Pass);
+            Fail("absent recipient", b => b[at + 1] = 1);
+            Fail("fifth recipient", b => b[at + 1] = Rules.Crew);
+            Fail("inactive phase", b => b[at + 2] = 0);
+            Fail("completed phase", b => b[at + 2] = Harbor.ReachDuration);
+            Fail("different source", b => BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(at + 3), 0));
+            Fail("no command", b => b.AsSpan(at + 7, sizeof(ulong)).Clear());
+            Fail("future command", b => b.AsSpan(at + 7, sizeof(ulong)).Fill(255));
+            int body = at - 16 * (int)DoorId.Count - 31 * (int)BodyId.Count;
+            Fail("rail behind sailor", b => BinaryPrimitives.WriteSingleLittleEndian(
+                b.AsSpan(body + 12), w.Game[0].Yaw + MathF.PI));
+            Require(w.Game.Checkpoint().AsSpan().SequenceEqual(saved), "damaged pending source");
+            Console.WriteLine($"Pending reach adds {extension} bytes to VYP1, rejected {rejected} invalid saves");
+        }
+
         static void CheckpointChecks()
         {
             using var w = new Walk(seed: 32);

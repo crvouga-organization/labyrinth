@@ -165,6 +165,7 @@ namespace Labyrinth.Checks
                 w.Contacts.Obstruction = null;
             }
 
+            CheckReach(w, UseAction.Lift);
             w.Use(UseAction.Lift);
             Require(w.Game.HeldBy(0) && w.Game[BodyId.Tideglass].Equals(rest) &&
                     HasEvent(w.Game, VoyageEventKind.Lifted), "lift drove the cargo before contact");
@@ -292,6 +293,7 @@ namespace Labyrinth.Checks
             Require(w.Game.Hint(0).Action != UseAction.Pass, "pass through a screen");
             w.Contacts.Obstruction = null;
             Point before = w.Game[BodyId.Tideglass].Position;
+            CheckReach(w, UseAction.Pass);
             // The other sailor is already looking back and pressing Use. Only one
             // pass was available at the beginning of the tick.
             var exchange = new[] { w.Input(verb: Verb.Use),
@@ -330,7 +332,9 @@ namespace Labyrinth.Checks
             w.Wait(1);
             Require(w.Game.Grip == Grip.Resident && w.Game.Carrier == 2, "local claim denied");
             w.Reload();
-            w.Use(UseAction.Reclaim, 1, w.Game[BodyId.Tideglass].Position - w.Game[1].Position);
+            w.Press(Verb.None, 1, w.Game[BodyId.Tideglass].Position - w.Game[1].Position);
+            CheckReach(w, UseAction.Reclaim, 1);
+            w.Use(UseAction.Reclaim, 1);
             Require(w.Game.HeldBy(1), "reclaim with physical access");
             w.Press(Verb.Drop, 1);
             Require(w.Game.Grip == Grip.Resident, "claim after a real drop");
@@ -359,7 +363,9 @@ namespace Labyrinth.Checks
             Require(w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()) &&
                 after.Position.X > before.Position.X && MathF.Abs(after.Y - Harbor.Sea + Mechanics.CargoDraft) < 0.05f &&
                 w.Game.Grip == Grip.Free && !w.Game.Won, "free Tideglass did not follow surveyed current");
-            w.Use(UseAction.Lift, look: after.Position - w.Game[0].Position);
+            w.Press(Verb.None, look: after.Position - w.Game[0].Position);
+            CheckReach(w, UseAction.Lift);
+            w.Use(UseAction.Lift);
             Require(w.Game.HeldBy(0), "lost item in water");
             Console.WriteLine($"Loaded swim and floating recovery passed, one-second drift {after.Position.X - before.Position.X:F3} m");
         }
