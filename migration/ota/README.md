@@ -57,10 +57,15 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
   staging and activation. Try stale messages, a missing or conflicting
   first-run marker, ambiguous saves, an unavailable source and a stale
   join. Check the periodic monitor with a short test interval. A service
-  failure leaves the independent solo process and its lease intact.
+  failure leaves the independent solo process and its lease intact. A
+  successful retry command stages the blocked release while the original
+  session keeps playing.
 - [Restart tests](Restart.cs) cut the supervising process before publication,
   before player launch, after readiness and after activation. A separate
-  child uses a 64 KiB [file size limit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)
+  start passes an official public link and a local path through the
+  supervisor's stdin to the signed helper and the verified test player,
+  then checks an independent status request. A separate child uses a
+  64 KiB [file size limit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)
   to force a failed write. A second check refuses a space request larger
   than the available volume. These are storage pressure proxies. No disk
   is filled. File flush, rename, directory sync, child leases and restarts

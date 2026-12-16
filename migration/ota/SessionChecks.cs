@@ -51,6 +51,24 @@ internal static class SessionChecks
             DesktopLaunch.Forward(new MemoryStream([40, 0, 0, 0, 32]), Stream.Null, default));
     }
 
+    internal static void Retry(Client client, Feed feed, ulong expected)
+    {
+        var active = client.Active;
+        client.Mode("commands");
+        Store(client.Fixture("commands"), new Script([], [new("retry", ""), new("status", "")]));
+        using var player = client.Open().Launch(Selection.Current);
+        using var control = new SessionControl(client.Open(), player, feed);
+        Check(client.State.Blocked && control.Next() == Decision.Continue &&
+            SpinWait.SpinUntil(() => control.Snapshot.State == "staged", TimeSpan.FromSeconds(5)),
+            "Explicit player retry staged a blocked candidate");
+        Check(control.Next() == Decision.Continue && control.Next() == Decision.Closed && player.Wait() == 0,
+            "Retry kept the player running until normal exit");
+        Check(Load<Reply[]>(client.Fixture("replies")) is
+            [{ Command: "retry", Accepted: true }, { Command: "status", State: "staged", Accepted: true } status] &&
+            status.Id == expected && !client.State.Blocked && client.Active == active, "Retry left activation to the next launch");
+        client.Mode("exit");
+    }
+
     internal static void Run(string root, Payload a, Payload b, Verifier verifier, Feed feed)
     {
         BadDocuments();

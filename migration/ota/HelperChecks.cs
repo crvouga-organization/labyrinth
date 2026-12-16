@@ -82,6 +82,8 @@ internal static class HelperChecks
         var active = client.Active;
         string original = Disk.Fingerprint(client.Data);
         var prior = client.State;
+        Restart.Documents(client);
+        Check(client.State == prior && Disk.Fingerprint(client.Data) == original, "Document delivery preserved the active pair.");
         var proof = Decode<Envelope>(b.Proof);
         feed.Publish(b with { Proof = Encode(proof with { ArchiveBundle = proof.Bundle }) });
         Reject<InvalidDataException>(() => Start(hosted), "signature");
@@ -129,8 +131,7 @@ internal static class HelperChecks
         Check(Start(local) == 0 && client.Active == active && client.State.Blocked,
             "A verified helper recovers locally when B fails its trial.");
         client.CheckProgress(save);
-        client.Mode("exit");
-        client.Open().Stage(feed, retry: true);
+        SessionChecks.Retry(client, feed, b.Build.Id);
         Check(Start(local) == 0 && client.Active.App.Key.Id == b.Build.Id && client.State.Previous == active,
             "A complete helper and profile switch committed B.");
         client.CheckProgress(save with { Schema = b.Build.Schema });
