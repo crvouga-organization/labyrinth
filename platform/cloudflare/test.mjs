@@ -10,7 +10,7 @@ import { inflateRawSync } from "node:zlib";
 import "../lobby/lobby.test.mjs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare } from "miniflare";
-import { configuration, verifyDatabase } from "./configure.mjs";
+import "./configuration.offline.test.mjs";
 import { hello, input, tick } from "./probe.mjs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -33,44 +33,6 @@ test("Worker assets contain only the desktop lobby and channel", {
   assert.deepEqual(readdirSync(assets).sort(), files.sort());
   assert.doesNotMatch(read("public/_headers"), /unsafe-eval/);
   assert.doesNotMatch(read("public/lobby.js"), /navigator\.gpu|WebAssembly|new WebSocket/);
-});
-
-test("deployment requires one exact room and an existing D1 identifier", () => {
-  const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
-  const actual = configuration(env);
-  assert.equal(actual.vars, undefined);
-  assert.deepEqual(actual.secrets.required, ["LABYRINTH_ROOM"]);
-  assert.ok(!JSON.stringify(actual).includes(env.LABYRINTH_ROOM));
-  assert.equal(actual.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
-  assert.equal(actual.name, "labyrinth");
-  assert.equal(actual.containers.length, 1);
-  assert.equal(actual.containers[0].name, "labyrinth-rooms-room");
-  assert.equal(actual.containers[0].scheduling_policy, "durable_object");
-  assert.equal(actual.preview_urls, false);
-  assert.equal(actual.workers_dev, true);
-  assert.deepEqual(configuration({ ...env, LABYRINTH_CUSTOM_DOMAIN: "labyrinth.chrisvouga.dev" }), actual);
-  assert.equal(actual.routes, undefined);
-  assert.equal(actual.route, undefined);
-  for (const name of ["", "*", "brook/7", "brook,7", "Hill", "a".repeat(33), undefined]) {
-    assert.throws(() => configuration({ ...env, LABYRINTH_ROOM: name }), /LABYRINTH_ROOM/);
-  }
-  assert.throws(() => configuration({ LABYRINTH_ROOM: "brook" }), /LABYRINTH_D1_ID/);
-  assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
-});
-
-test("migration is pinned to the named database and the ID saved in Vault", async () => {
-  const env = { CLOUDFLARE_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_API_TOKEN: "fixture",
-    LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
-  const db = { uuid: env.LABYRINTH_D1_ID, name: "labyrinth-trophies" };
-  const check = result => verifyDatabase(env, async (url, options) => {
-    assert.ok(url.endsWith("/d1/database/" + db.uuid));
-    assert.equal(options.redirect, "error");
-    return Response.json({ success: true, result });
-  });
-  await check(db);
-  for (const bad of [null, { ...db, name: "elsewhere" }, { ...db, uuid: "unknown" }]) {
-    await assert.rejects(check(bad), /database identity/);
-  }
 });
 
 async function locally(t, server = "", allowed = "mill", beforeSeeds) {

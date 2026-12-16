@@ -55,6 +55,104 @@ async function read(call, path, expected) {
   assert.deepEqual(Buffer.from(await result.arrayBuffer()), expected);
 }
 
+test("the optional seed column preserves owners and exact unsigned decimal choices", async t => {
+  const id = "ab".repeat(16), owner = Buffer.alloc(32, 9);
+  const host = offline(t, { beforeSeeds(db) {
+    db.prepare("INSERT INTO rooms VALUES (?, ?, ?, ?)").run(id, owner, "Harbor", 12);
+  } });
+  const original = host.directory.prepare("SELECT owner, seed FROM rooms WHERE id = ?").get(id);
+  assert.equal(original.seed, null);
+  assert.ok(Buffer.from(original.owner).equals(owner));
+  const prior = await connect(host, id);
+  assert.equal(host.room(id).seed, undefined);
+  prior.socket.close();
+
+  const cookie = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
+  const seeds = ["0", "1", "32", "33", "9007199254740993", maxSeed];
+  for (const seed of seeds) {
+    const response = await host.api("POST", cookie, { name: "Island", seed });
+    assert.equal(response.status, 201);
+    const room = await response.json();
+    const row = host.directory.prepare("SELECT seed, typeof(seed) AS kind FROM rooms WHERE id = ?").get(room.id);
+    assert.equal(row.kind, "text");
+    assert.equal(row.seed, seed);
+    const guest = await connect(host, room.id);
+    assert.equal(host.room(room.id).seed, seed);
+    guest.socket.close();
+  }
+  const invalid = ["", "00", "+1", "-1", "1.0", "1e3", " 1", "18446744073709551616"];
+  const insert = host.directory.prepare("INSERT INTO rooms VALUES ('invalid', ?, 'Bay', 13, ?)");
+  for (const seed of invalid) assert.throws(() => insert.run(owner, seed), /CHECK constraint/);
+  for (const seed of [...invalid, null, 0, 1, 1e20, {}, []])
+    assert.equal((await host.api("POST", cookie, { name: "Island", seed })).status, 400);
+  const listed = (await (await host.api("GET", cookie)).json()).rooms;
+  assert.deepEqual(listed.map(room => room.seed), seeds.toReversed());
+});
+
+test("an edge creation limit denies only new rooms and never allocates a seat", async t => {
+  const attempts = [];
+  const host = offline(t, { creations: { limit({ key }) { attempts.push(key); return { success: false }; } } });
+  const cookie = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
+  const room = await (await host.api("POST", cookie, { name: "Bay" })).json();
+  const headers = { "CF-Connecting-IP": "192.0.2.1", Cookie: cookie, Origin: "https://local",
+    "Content-Type": "application/json" };
+  const denied = await host.request("/api/rooms", { method: "POST", headers, body: '{"name":"Hill"}' });
+  assert.equal(denied.status, 429);
+  assert.deepEqual((await (await host.request("/api/rooms", { headers })).json()).rooms, [room]);
+  assert.equal(host.sql(room.id), undefined);
+  assert.equal((await host.request("/api/rooms/" + room.id, { method: "DELETE", headers })).status, 204);
+  assert.deepEqual(attempts, ["192.0.2.1"]);
+});
+
+test("four pending upgrades share one start and a failed listener releases every reservation", async t => {
+  const host = offline(t);
+  const room = host.room("mill");
+  const warnings = t.mock.method(console, "warn", () => {});
+  const listener = t.mock.method(room.container, "getTcpPort", port => {
+    assert.equal(port, 8080);
+    return { fetch: () => new Response(null, { status: 500 }) };
+  });
+  const count = () => host.sql("mill").prepare("SELECT count(*) AS n FROM seats").get().n;
+  const attempts = Array.from({ length: 4 }, () => host.join("mill"));
+  assert.equal(count(), 4);
+  assert.equal((await host.join("mill")).status, 409);
+  for (const response of await Promise.all(attempts)) assert.equal(response.status, 503);
+  assert.equal(room.stores.length, 1);
+  assert.equal(count(), 0);
+  assert.equal(warnings.mock.callCount(), 4);
+  for (const warning of warnings.mock.calls)
+    assert.deepEqual(warning.arguments, ["Authority unavailable", true, "port HTTP 500"]);
+  listener.mock.restore();
+  const retry = await connect(host, "mill");
+  assert.equal(count(), 1);
+  retry.socket.close();
+  assert.equal(count(), 0);
+  await room.alarm();
+  assert.equal(room.container.running, false);
+});
+
+test("the last exact checkpoint generation survives restart and only identical retries", async t => {
+  const host = offline(t);
+  const first = await connect(host, "mill");
+  const room = { chart: Buffer.from("installed"), history: Buffer.alloc(16, 4), bytes: maxSave };
+  const last = 2n ** 53n - 1n;
+  const save = checkpoint({ ...room, generation: last });
+  assert.equal((await first.call("/checkpoint", save, save.length + 1)).status, 413);
+  assert.equal((await first.call("/checkpoint", save)).status, 204);
+  first.socket.close();
+  await host.room("mill").alarm();
+  const next = await connect(host, "mill");
+  assert.equal((await first.call("/checkpoint", save)).status, 409);
+  assert.equal((await next.call("/checkpoint", save)).status, 204);
+  const different = Buffer.from(save);
+  different[different.length - 1] ^= 1;
+  assert.equal((await next.call("/checkpoint", different)).status, 409);
+  for (const generation of [0n, last + 1n, BigInt(maxSeed)])
+    assert.equal((await next.call("/checkpoint", checkpoint({ ...room, generation }))).status, 400);
+  await read(next.call, "/checkpoint", save);
+  next.socket.close();
+});
+
 test("short checkpoint and claim bodies cannot change durable state, even without a declared length", async t => {
   const host = offline(t);
   const { call, socket } = await connect(host, "mill");
@@ -146,11 +244,15 @@ test("room creation, publication, eviction and payment preserve the original his
   assert.equal((await first.call("/chart", chart, 64 * 1024 * 1024 + 1)).status, 413);
   assert.equal((await first.call("/chart", chart, chart.length + 1)).status, 400);
   assert.equal((await first.call("/chart")).status, 204);
+  assert.equal(host.sql(east.id).prepare("SELECT count(*) AS n FROM chart_parts").get().n, 0);
   for (let attempt = 0; attempt < 2; ++attempt) {
     assert.equal((await first.call("/chart", chart)).status, 204);
     assert.equal((await first.call("/checkpoint", save)).status, 204);
   }
   const changed = Buffer.from(chart);
+  const parts = host.sql(east.id).prepare("SELECT body FROM chart_parts ORDER BY offset").all();
+  assert.deepEqual(parts.map(row => row.body.length), [512 * 1024, 9]);
+  assert.ok(Buffer.concat(parts.map(row => row.body)).equals(chart));
   changed[changed.length - 1] ^= 1;
   assert.equal((await first.call("/chart", changed)).status, 409);
   assert.equal((await first.call("/checkpoint", checkpoint(room))).status, 409);
@@ -193,6 +295,9 @@ test("room creation, publication, eviction and payment preserve the original his
   assert.deepEqual(awards(east.id), both);
   assert.equal((await host.api("DELETE", cookie, undefined, "/" + east.id)).status, 204);
   assert.equal((await host.join(east.id)).status, 404);
+  assert.equal(host.sql(east.id).prepare("SELECT count(*) AS n FROM chart_parts").get().n, 0);
+  assert.equal(host.sql(east.id).prepare("SELECT save FROM state").get().save, null);
+  assert.equal((await next.call("/chart", chart)).status, 409);
   assert.equal((await next.call("/checkpoint", settled)).status, 409);
   assert.equal((await next.call("/claim/2", captain)).status, 409);
   assert.deepEqual(awards(east.id), both);
