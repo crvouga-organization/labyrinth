@@ -28,7 +28,7 @@ namespace Labyrinth.Checks.Voyage
         public Point Local(Point q) => new Point(east * (q.X - origin.X), q.Z - origin.Z);
 
         public MeasuredIsland(ulong seed, Point landing, Supplier channel, bool mirror = false, byte stock = 1,
-                              byte price = 3)
+                              byte price = 3, bool eastCourt = false)
         {
             Seed = seed; east = mirror ? -1 : 1; origin = landing;
             Block bridge = new Block(At(-12, 6), new Point(1.8f, 3), Harbor.Deck);
@@ -41,9 +41,12 @@ namespace Labyrinth.Checks.Voyage
             Trees = new[] { new Stem(At(11, 37), 6.5f, 1) };
             var forward = new Point(0, 1);
             Portal Door(float x, float z) => new Portal(At(x, z), forward, 0);
+            var sluice = eastCourt ? new Portal(At(40, 132), Side(1), 0) : Door(0, 155);
+            Point across = eastCourt ? new Point(0, -1) : Side(1);
+            Point Court(float x, float z) => sluice.Along(z) + across * x;
             Works = new Works(Door(0, 60), Door(28, 88), Door(0, 88), At(21, 82), At(21, 76),
-                Door(0, 155), At(4, 149), At(4, 144), At(-5, 145), At(10, 149), At(-11, 149),
-                At(1.2f, 157), At(0, 163));
+                sluice, Court(4, -6), Court(4, -11), Court(-5, -10), Court(10, -6), Court(-11, -6),
+                Court(1.2f, 2), Court(0, 8));
             Road = new[] { origin, Port.Exit, Works.Entrance.Center };
             void Wall(float left, float right, float z) =>
                 walls.Add(new Block(At((left + right) / 2, z), new Point((right - left) / 2, 0.45f), 7));
@@ -51,7 +54,12 @@ namespace Labyrinth.Checks.Voyage
                 walls.Add(new Block(At(side * 58, 116), new Point(0.5f, 56.5f), 7));
             Wall(-58, -2, 60); Wall(2, 58, 60);
             Wall(-58, -2, 88); Wall(2, 26, 88); Wall(30, 58, 88);
-            Wall(-58, -2, 155); Wall(2, 58, 155);
+            if (eastCourt)
+            {
+                walls.Add(new Block(At(40, 109), new Point(0.45f, 21), 7));
+                walls.Add(new Block(At(40, 153), new Point(0.45f, 19), 7));
+            }
+            else { Wall(-58, -2, 155); Wall(2, 58, 155); }
             Wall(-58, 58, 172);
         }
 
@@ -67,7 +75,8 @@ namespace Labyrinth.Checks.Voyage
 
     // The fixture adapter is the sole stock owner. Only its public sale and time APIs
     // are invoked by the production simulation. No changes to cargo, clock or players.
-    internal sealed class BenchVillage : IVoyageLife, IVoyageResidents, IVoyageWeather, IVoyageCounter
+    internal sealed class BenchVillage : IVoyageLife, IVoyageResidents, IVoyageWeather, IVoyageCounter,
+                                         IVoyageCargoObserver
     {
         IIsland island;
         public byte Stock { get; private set; }
@@ -76,11 +85,18 @@ namespace Labyrinth.Checks.Voyage
         public float Daylight = 12;
         public bool WantsGlass;
         public Body Resident;
+        public Body Seen { get; private set; }
+        public Grip Grip { get; private set; }
+        public int Carrier { get; private set; }
+        bool observed;
 
         public void Bind(IIsland site, byte[] saved)
         {
             island = site;
             Stock = site.Port.Stock; Steps = 0;
+            Seen = Resident = default;
+            WantsGlass = observed = false;
+            Daylight = 12;
             if (saved == null) return;
             using var r = new BinaryReader(new MemoryStream(saved));
             Stock = r.ReadByte(); Steps = r.ReadUInt64(); Daylight = r.ReadSingle(); WantsGlass = r.ReadBoolean();
@@ -126,10 +142,18 @@ namespace Labyrinth.Checks.Voyage
             return true;
         }
 
+        public void ObserveCargo(Body cargo, Grip grip, int carrier)
+        {
+            Program.Require(!observed, "duplicate cargo observation");
+            Seen = cargo; Grip = grip; Carrier = carrier;
+            observed = true;
+        }
+
         public void Step(ulong tick, int clock, ReadOnlySpan<Sailor> crew, ReadOnlySpan<Command> intents)
         {
-            Program.Require(++Steps == tick && crew.Length == Rules.Crew && intents.Length == Rules.Crew,
+            Program.Require(observed && ++Steps == tick && crew.Length == Rules.Crew && intents.Length == Rules.Crew,
                             "village order or checkpoint");
+            observed = false;
         }
 
         public bool TryCarrier(int id, out Body resident)
@@ -139,6 +163,9 @@ namespace Labyrinth.Checks.Voyage
         }
         public bool TryClaim(in ExpeditionSnapshot observation, out int id)
         {
+            Program.Require(Seen.Active && Seen.Position.Equals(observation.Cargo.Position) &&
+                            Grip == observation.Grip && Carrier == observation.Carrier,
+                            "resident received a different item");
             id = 2;
             return WantsGlass;
         }

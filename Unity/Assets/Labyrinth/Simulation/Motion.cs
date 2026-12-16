@@ -11,8 +11,8 @@ namespace Labyrinth.Simulation
         {
             frame.Boat = Harbor.Boat(phase);
             frame.BoatTo = Harbor.Boat(Phase);
-            frame.Lid = Mechanics.LidAngle(lid);
-            frame.LidTo = Mechanics.LidAngle(Lid);
+            frame.Lid = Chest.LidAngle(lid);
+            frame.LidTo = Chest.LidAngle(Lid);
             for (int i = 0; i < doors.Length; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, Island.Works, doors[i],
                                                    Clock < Rules.Night, Caught, pump);

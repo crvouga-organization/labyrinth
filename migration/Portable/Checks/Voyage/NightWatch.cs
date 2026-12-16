@@ -13,6 +13,38 @@ namespace Labyrinth.Checks
             return false;
         }
 
+        static void Daylight()
+        {
+            using var w = new Walk();
+            w.Game.Join(0);
+            w.Wait(Rules.Night - 1);
+            using var summer = w.Fork();
+            summer.Village.Daylight = 18;
+            w.Wait(1); summer.Wait(1);
+            Require(HasEvent(w.Game, VoyageEventKind.Night) && HasEvent(summer.Game, VoyageEventKind.Night) &&
+                    summer.Game.Weather.DaylightHours == 18 && w.Game.Weather.DaylightHours == 12,
+                    "weather changed the dusk warning");
+            ulong DawnAt(Walk x)
+            {
+                x.Reload();
+                x.Until(() => HasEvent(x.Game, VoyageEventKind.DawnWarning), Rules.Day, "dawn warning");
+                Require(x.Game.Clock == Rules.Day - 30 * Rules.Hz && x.Game[DoorId.Entrance].Lift == 0,
+                        "missing dawn warning window");
+                x.Wait(30 * Rules.Hz - 1);
+                Require(x.Game.Clock == Rules.Day - 1 && x.Game[0].Life == Condition.Awake,
+                        "night ended early or sleeper forced");
+                x.Wait(1);
+                Require(HasEvent(x.Game, VoyageEventKind.Dawn) && x.Game.Clock == 0 && !x.Game.Wipe,
+                        "natural dawn");
+                return x.Game.Tick;
+            }
+            ulong standard = DawnAt(w), longDay = DawnAt(summer);
+            Require(standard == Rules.Day && longDay == 22950 && summer.Game[0].Position.Equals(w.Game[0].Position) &&
+                    w.Game[BodyId.Ballast].Position.Equals(summer.Game[BodyId.Ballast].Position),
+                    "daylight duration or independent resting bodies");
+            Console.WriteLine($"Natural dawn at {standard} and {longDay} ticks, both warning windows stayed 30 s");
+        }
+
         static void NightWatch()
         {
             using var w = new Walk();

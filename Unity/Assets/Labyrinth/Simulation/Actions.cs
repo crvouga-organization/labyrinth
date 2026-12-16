@@ -102,13 +102,18 @@ namespace Labyrinth.Simulation
             return default;
         }
 
-        void Act(int seat, ref bool castOff)
+        void Act(int seat, Interaction requested, bool carrying, ref bool castOff)
         {
             ref Sailor p = ref crew.Mutable(seat);
             switch (crew.Intent(seat).Action)
             {
                 case Verb.Use:
-                    Use(seat, Hint(seat), ref castOff);
+                    // Losing a race can invalidate an offer, never redirect the same
+                    // command to another object or pass a newly received item back.
+                    if (requested.Action == UseAction.None) break;
+                    Interaction available = Hint(seat);
+                    if (available.Action == requested.Action && available.Target == requested.Target)
+                        Use(seat, requested, ref castOff);
                     break;
                 case Verb.Call:
                     Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
@@ -120,7 +125,7 @@ namespace Labyrinth.Simulation
                 case Verb.ResetWeight when CanResetWeight(seat):
                     ResetWeight(seat);
                     break;
-                case Verb.Drop when CanDrop(seat):
+                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat):
                     if (HeldBy(seat) || Holder == seat) Release(seat);
                     else
                     {
