@@ -1,0 +1,85 @@
+@import url("unity-theme://default");
+
+.lab {
+    flex-grow: 1;
+    color: #fff0cb;
+    font-size: 18px;
+}
+.lab-page {
+    justify-content: center;
+    width: 440px;
+    margin-left: 7%;
+    height: 100%;
+}
+.lab-mark { flex-direction: row; align-items: center; margin-bottom: 6px; }
+.lab-sun { width: 32px; height: 32px; margin-right: 10px; }
+.lab-studio { color: #f4ac50; font-size: 14px; letter-spacing: 4px; -unity-font-style: bold; }
+.lab-heading { font-size: 43px; letter-spacing: -1px; color: #ffe3a2; margin-bottom: 8px; }
+.lab-name { font-size: 76px; letter-spacing: -2px; margin-left: -3px; margin-bottom: 0; }
+.lab-intro { color: #fbeac8; font-size: 20px; margin-bottom: 26px; white-space: normal; }
+.lab-note { color: #bad3c9; font-size: 16px; white-space: normal; margin-top: 10px; margin-bottom: 10px; }
+.lab-problem { color: #ffc591; font-size: 17px; white-space: normal; margin-top: 12px; }
+.lab-subtitle { font-size: 18px; color: #ffe3a2; margin-top: 9px; margin-bottom: 4px; }
+.lab-row { flex-direction: row; align-items: center; justify-content: space-between; }
+.lab-row > .lab-choice { flex-grow: 1; flex-basis: 0; }
+.lab-row > .lab-first { margin-right: 8px; }
+.lab-choice {
+    margin: 4px 0;
+    padding: 0 17px;
+    background-color: #244556;
+    background-image: none;
+    border-color: #406772;
+    border-width: 1px;
+    border-radius: 5px;
+    height: 48px;
+    font-size: 18px;
+    -unity-text-align: middle-left;
+    color: #ffefd0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.12s;
+}
+.lab-choice:hover { background-color: #2a6466; border-color: #79b6a1; }
+.lab-choice:focus { border-color: #ffe3a2; border-width: 2px; padding-left: 16px; }
+.lab-primary { background-color: #f4ac50; color: #102f3c; -unity-font-style: bold; border-color: #f4ac50; }
+.lab-primary:hover, .lab-primary:focus { background-color: #ffe3a2; border-color: #fff2ce; }
+.lab-choice:active { background-color: #398c80; color: #fff2ce; }
+.lab-choice:disabled { opacity: 0.55; }
+.lab-field { margin: 4px 0 10px 0; height: 48px; }
+.lab-field .unity-base-field__input {
+    border-color: #639b94;
+    border-width: 1px;
+    border-radius: 4px;
+    background-color: #0a2530;
+    color: #fff0cb;
+    font-size: 19px;
+    padding: 8px 12px;
+    --unity-cursor-color: #f4ac50;
+    --unity-selection-color: #398c80;
+}
+.lab-field .unity-base-field__input:focus { border-color: #f4ac50; }
+.lab-list { max-height: 316px; margin-bottom: 10px; }
+.lab-list .lab-choice { height: 62px; white-space: normal; }
+.lab-track { height: 6px; background-color: #244556; margin: 12px 0 22px 0; }
+.lab-level { height: 100%; background-color: #f4ac50; }
+.lab-slider { height: 25px; margin: 0 0 4px 0; }
+.lab-toggle { margin: 9px 0; font-size: 17px; color: #fff0cb; }
+.lab-toggle .unity-toggle__text { color: #fff0cb; }
+.lab-caption { font-size: 16px; -unity-text-align: middle-right; color: #ffe3a2; }
+.lab-key { min-width: 85px; -unity-font-style: bold; color: #f4ac50; font-size: 17px; }
+.lab-binding { flex-grow: 1; font-size: 17px; margin: 5px 0; }
+.lab-hud { position: absolute; bottom: 5%; left: 7%; right: 7%; align-items: center; }
+.lab-prompt {
+    background-color: rgba(10, 35, 46, 0.90);
+    border-bottom-color: #398c80;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 9px 18px;
+    margin: 2px;
+    max-width: 100%;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    color: #fff0cb;
+}
+.lab-status { color: #ffe3a2; font-size: 20px; }
+.lab-slots { color: #e1edda; font-size: 16px; }
+.lab-toast { position: absolute; top: 5%; right: 5%; max-width: 65%; }

@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+using Labyrinth.Session;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace Labyrinth.Player
+{
+    public sealed class DesktopPlayer : MonoBehaviour
+    {
+        // Review supplies legal inputs only. Neither cameras nor routes enter
+        // the session. Frame data is borrowed until the next Advance.
+        public static Func<PlaySnapshot, Command, Command> BeforeAdvance { get; set; }
+        public static event Action<ViewFrame, IReadOnlyList<PlayContact>, Camera> RenderedSeat;
+        public static string ReviewOutput { get; private set; }
+
+        internal LaunchFlow Flow { get; private set; }
+        internal Preferences Settings { get; private set; } = new Preferences();
+        internal bool CanRecover => installed?.Active == true && previous == null;
+
+        StartOptions options;
+        InstalledPlayer installed;
+        Task<PlayRequest> preparing;
+        Task activating, publishing;
+        Task<bool> previous;
+        PhotoRoll photos;
+        DeckUI ui;
+        Camera lens;
+        PanelSettings panel;
+        PanelRenderer rendererUI;
+        RenderTexture canvas, target;
+        Voyage voyage;
+        IslandPresentation district;
+        ViewFrame frame;
+        string launchProblem, profile;
+        bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
+        int lastFrame = -1, uiVersion = -1, exitCode;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+#if LABYRINTH_VALIDATION
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--serve") >= 0) return;
+#endif
+            // Play Mode test scenes have their own entry point.
+            if (SceneManager.GetActiveScene().name == "Startup")
+                new GameObject("Labyrinth").AddComponent<DesktopPlayer>();
+        }
+
+        void Awake()
+        {
+            focus = Application.isFocused;
+            string[] args = Environment.GetCommandLineArgs();
+            try { options = StartOptions.Parse(args, Application.persistentDataPath); }
+            catch (Exception error)
+            {
+                launchProblem = error is FormatException ? error.Message : "Check the launch options and data folder.";
+                if (Array.IndexOf(args, "--offscreen") >= 0) { Application.Quit(2); return; }
+            }
+            ReviewOutput = options?.ReviewOutput;
+            Application.wantsToQuit += WantsToQuit;
+            Application.deepLinkActivated += OpenDocument;
+            RenderPipelineManager.endCameraRendering += Rendered;
+
+            lens = new GameObject("Deck camera", typeof(Camera)).GetComponent<Camera>();
+            lens.transform.SetParent(transform, false);
+            lens.tag = "MainCamera";
+            lens.clearFlags = CameraClearFlags.SolidColor;
+            lens.backgroundColor = new Color32(16, 47, 60, 255);
+            lens.nearClipPlane = 0.035f;
+
+            panel = ScriptableObject.CreateInstance<PanelSettings>();
+            panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("Labyrinth/Tideglass");
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(1280, 720);
+            panel.screenMatchMode = PanelScreenMatchMode.Expand;
+            if (options?.Offscreen == true)
+            {
+                // Keep UI in its own surface. The review camera remains readable
+                // without drawing into a desktop window or sampling its own HUD.
+                target = new RenderTexture(Screen.width, Screen.height, 24, RenderTextureFormat.ARGB32);
+                canvas = new RenderTexture(Screen.width, Screen.height, 24, RenderTextureFormat.ARGB32);
+                lens.targetTexture = target;
+                panel.targetTexture = canvas;
+                panel.clearColor = true;
+            }
+            var visual = new GameObject("Voyage book");
+            visual.SetActive(false);
+            visual.transform.SetParent(transform, false);
+            rendererUI = visual.AddComponent<PanelRenderer>();
+            rendererUI.panelSettings = panel;
+            rendererUI.RegisterUIReloadCallback(Mount);
+            visual.SetActive(true);
+        }
+
+        void Mount(PanelRenderer component, VisualElement root, int version)
+        {
+            if (uiVersion == version) return;
+            uiVersion = version;
+            ui = new DeckUI(this, root);
+            if (launchProblem != null) { ui.Fatal(launchProblem); return; }
+            if (started)
+            {
+                if (Flow?.Busy == true) ui.Busy(Flow.Pending);
+                else if (installed != null && !installed.Active || previous != null) ui.Waiting("Checking installation");
+                else if (voyage != null) Resume();
+                else if (Flow != null) ui.Title();
+                else ui.Waiting("Preparing…");
+                return;
+            }
+            started = true;
+            try
+            {
+                photos = new PhotoRoll(options.DataRoot);
+                try { Settings = Preferences.Load(options.DataRoot); }
+                catch (Exception) { ui.Notice("Couldn't read settings. Using defaults."); }
+                ApplySettings();
+                var request = options.TakeRequest();
+                if (request == null && !string.IsNullOrEmpty(Application.absoluteURL))
+                    request = Invitations.Document(Application.absoluteURL);
+                installed = InstalledPlayer.Connect(options.CustomRoot);
+                if (installed != null)
+                {
+                    ui.Waiting("Checking installation");
+                    preparing = installed.Prepare(request);
+                }
+                else Open(options.Profiles, request);
+            }
+            catch (Exception) { Fatal("Couldn't open the installation. Reopen Labyrinth from its launcher."); }
+        }
+
+        void Open(string root, PlayRequest request)
+        {
+            Flow = new LaunchFlow(root, PlaySession.Profiles, PlaySession.OpenAsync);
+            Flow.Refresh();
+            if (request == null) ui.Title();
+            else Begin(request);
+        }
+
+        // Entry point for file associations and the desktop document-drop bridge.
+        // An activation may never redirect an active crew or start a second job.
+        public void OpenDocument(string pathOrUrl)
+        {
+            if (ui == null || string.IsNullOrEmpty(pathOrUrl)) return;
+            if (Flow == null || Flow.Busy || voyage != null || previous != null || closing)
+            {
+                ui.Notice("Return to the title screen to open an invitation.");
+                return;
+            }
+            ui.Try(() => Invitations.Document(pathOrUrl));
+        }
+
+        internal void Begin(PlayRequest request)
+        {
+            if (closing || Flow.Busy || voyage != null || previous != null) return;
+            if (!Flow.Begin(request)) { Failed(Flow.Problem); return; }
+            hosted = request.Mode == PlayMode.Join;
+            profile = request.ProfileId;
+            ui.Busy(request);
+        }
+
+        internal void Title()
+        {
+            if (Flow.Busy || closing) return;
+            if (voyage != null)
+            {
+                Leave();
+                if (Flow.Problem != null) { Failed(Flow.Problem); return; }
+            }
+            Flow.Refresh();
+            ui.Title();
+        }
+
+        internal void Resume()
+        {
+            if (voyage == null || closing) return;
+            ui.Enter();
+            DesktopInput.Capture(focus && !options.Offscreen);
+        }
+
+        internal void ChangeSettings()
+        {
+            settingsChanged = true;
+            ApplySettings();
+        }
+
+        void ApplySettings()
+        {
+            lens.fieldOfView = Settings.FieldOfView;
+            AudioListener.volume = options.Silent ? 0 : Settings.Volume * 0.01f;
+        }
+
+        internal void SaveSettings()
+        {
+            if (!settingsChanged) return;
+            try { Settings.Save(options.DataRoot); settingsChanged = false; }
+            catch (Exception) { ui.Notice("Couldn't save settings. Changes last for this session."); }
+        }
+
+        internal void Previous()
+        {
+            if (!CanRecover || Flow.Busy || voyage != null) return;
+            ui.Waiting("Requesting recovery");
+            previous = installed.Previous();
+        }
+
+        void Update()
+        {
+            if (ui == null) return;
+            if (closing) { FinishExit(); return; }
+            try
+            {
+                ui.Refresh();
+                if (photos != null)
+                    while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
+                if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                {
+                    ui.Back();
+                    return;
+                }
+                if (!Ready()) return;
+                if (Flow.Poll())
+                {
+                    if (Flow.Session == null)
+                    {
+                        if (Flow.Problem != null) Failed(Flow.Problem);
+                        else if (installed != null && !installed.Active) Exit();
+                        else Title();
+                        return;
+                    }
+                    if (!hosted && Flow.Session is IProfileSession local) profile = local.ProfileId;
+                    voyage = new Voyage(Flow.Session);
+                    presented = false;
+                    if (installed == null || installed.Active) Resume();
+                    else ui.Waiting("Checking the saved voyage");
+                }
+                if (voyage != null) Play();
+            }
+            catch (Exception error)
+            {
+                Leave(error);
+                if (Flow == null || installed != null && !installed.Active) Fatal("Couldn't confirm the saved voyage.");
+                else Failed(Flow.Problem);
+            }
+        }
+
+        bool Ready()
+        {
+            if (preparing != null)
+            {
+                if (!preparing.IsCompleted) return false;
+                var job = preparing;
+                preparing = null;
+                var request = job.GetAwaiter().GetResult();
+                Open(installed.Data, request);
+            }
+            if (activating != null)
+            {
+                if (!activating.IsCompleted) return false;
+                var job = activating;
+                activating = null;
+                job.GetAwaiter().GetResult();
+                Resume();
+            }
+            if (previous != null)
+            {
+                if (!previous.IsCompleted) return false;
+                var job = previous;
+                previous = null;
+                if (job.GetAwaiter().GetResult()) Exit();
+                else Failed("The launcher couldn't restore the previous build.");
+                return false;
+            }
+            if (publishing != null && publishing.IsCompleted)
+            {
+                var job = publishing;
+                publishing = null;
+                job.GetAwaiter().GetResult();
+            }
+            return Flow != null;
+        }
+
+        void Play()
+        {
+            var keys = Keyboard.current;
+            if (focus && !options.Offscreen && ui.Playing)
+            {
+                if (keys?.f1Key.wasPressedThisFrame == true)
+                {
+                    Release();
+                    ui.Controls();
+                }
+                else
+                {
+                    if (UnityEngine.Cursor.lockState != CursorLockMode.Locked)
+                    {
+                        voyage.Controls.Release();
+                        DesktopInput.Capture(true);
+                    }
+                    DesktopInput.Read(voyage.Controls, Settings);
+                    if (keys?.f12Key.wasPressedThisFrame == true)
+                    {
+                        if (photos.Reserve()) StartCoroutine(Photograph.Capture(photos, target));
+                        else ui.Notice("Finishing your photographs…");
+                    }
+                }
+            }
+            // The first camera frame is the exact admitted seat. In a trial no
+            // commands or simulation time pass until activation is acknowledged.
+            double elapsed = presented && (installed == null || installed.Active) ? Time.unscaledDeltaTime : 0;
+            frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
+            if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
+            {
+                district?.Dispose();
+                district = new IslandPresentation(frame.Current, lens, options.Silent);
+                ApplySettings();
+            }
+            lens.transform.SetPositionAndRotation(new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z),
+                Quaternion.Euler(-frame.Pitch * Mathf.Rad2Deg, frame.Yaw * Mathf.Rad2Deg, frame.Roll * Mathf.Rad2Deg));
+            district.Show(frame, voyage.Contacts, (float)elapsed);
+            ui.Show(frame.Current, voyage.Controls.Slot);
+        }
+
+        void Rendered(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != lens || closing || district == null || voyage == null || lastFrame == Time.frameCount) return;
+            lastFrame = Time.frameCount;
+            if (!presented)
+            {
+                presented = true;
+                if (installed != null && !installed.Active)
+                {
+                    activating = installed.Activate(frame.Current.Authority);
+                    return;
+                }
+                if (ReviewOutput != null)
+                {
+                    if (!hosted && string.IsNullOrEmpty(profile)) { Fatal("The opened profile has no identity."); return; }
+                    publishing = new ReadyReceipt
+                    {
+                        seed = StartOptions.Digits(frame.Current.Island.Seed), profile = hosted ? "" : profile,
+                        seat = frame.Current.Seat, run = frame.Current.Run, tick = frame.Current.Tick,
+                        frame = lastFrame, width = camera.pixelWidth, height = camera.pixelHeight,
+                        offscreen = options.Offscreen, silent = options.Silent, hosted = hosted
+                    }.Publish(ReviewOutput);
+                }
+                if (!options.Offscreen) ui.Notice("F1   Controls and settings");
+            }
+            if (activating == null) RenderedSeat?.Invoke(frame, voyage.Contacts, lens);
+        }
+
+        void OnApplicationFocus(bool active)
+        {
+            focus = active;
+            Release();
+            if (active && ui?.Playing == true && !options.Offscreen) DesktopInput.Capture(true);
+        }
+
+        void Release()
+        {
+            if (options?.Offscreen != true) DesktopInput.Capture(false);
+            voyage?.Controls.Release();
+        }
+
+        void Leave(Exception error = null)
+        {
+            Release();
+            district?.Dispose();
+            district = null;
+            voyage = null;
+            frame = default;
+            Flow?.Leave(error);
+        }
+
+        void Failed(string message)
+        {
+            if (options.Offscreen || installed != null && !installed.Active) Fatal(message);
+            else ui.Failed(message);
+        }
+
+        void Fatal(string message)
+        {
+            exitCode = 1;
+            launchProblem = message;
+            ui.Fatal(message);
+            if (options.Offscreen || installed != null) Exit();
+        }
+
+        internal void Exit()
+        {
+            closing = true;
+            Flow?.Cancel();
+            Release();
+        }
+
+        bool WantsToQuit()
+        {
+            Exit();
+            if (Flow?.Busy == true || photos?.Pending == true || publishing != null || previous != null) return false;
+            Shutdown();
+            return true;
+        }
+
+        void FinishExit()
+        {
+            if (shuttingDown) return;
+            Flow?.Poll();
+            if (Flow?.Busy == true || photos?.Pending == true) return;
+            if (publishing != null)
+            {
+                if (!publishing.IsCompleted) return;
+                if (publishing.Status != TaskStatus.RanToCompletion) exitCode = 1;
+                publishing = null;
+            }
+            if (previous != null)
+            {
+                if (!previous.IsCompleted) return;
+                if (previous.Status != TaskStatus.RanToCompletion || !previous.Result) exitCode = 1;
+                previous = null;
+            }
+            Shutdown();
+            Application.Quit(exitCode);
+        }
+
+        void Shutdown()
+        {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            SaveSettings();
+            Leave();
+            if (Flow?.Problem != null) exitCode = 1;
+        }
+
+        void OnDestroy()
+        {
+            Application.wantsToQuit -= WantsToQuit;
+            Application.deepLinkActivated -= OpenDocument;
+            RenderPipelineManager.endCameraRendering -= Rendered;
+            if (rendererUI) rendererUI.UnregisterUIReloadCallback(Mount);
+            Shutdown();
+            installed?.Dispose();
+            if (target) Destroy(target);
+            if (canvas) Destroy(canvas);
+            if (panel) Destroy(panel);
+            BeforeAdvance = null;
+            RenderedSeat = null;
+            ReviewOutput = null;
+        }
+    }
+}

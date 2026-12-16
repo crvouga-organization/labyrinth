@@ -1,0 +1,353 @@
+using System;
+using Labyrinth.Contracts;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Labyrinth.Player
+{
+    // All navigation is built here. No scene references, inspector fields or
+    // menu-only world are needed to reach an offline save.
+    internal sealed class DeckUI
+    {
+        readonly DesktopPlayer player;
+        readonly VisualElement cover, page;
+        readonly HeadsUp hud;
+        readonly Label toast;
+        Action back;
+        Label problem, phase, percent;
+        Button cancel;
+        VisualElement level;
+        double clearToast;
+
+        public DeckUI(DesktopPlayer player, VisualElement root)
+        {
+            this.player = player;
+            root.AddToClassList("lab");
+            cover = Add(root, new VisualElement());
+            cover.StretchToParentSize();
+            var painting = Add(cover, new VisualElement());
+            painting.StretchToParentSize();
+            painting.pickingMode = PickingMode.Ignore;
+            painting.generateVisualContent += TitlePainting.Paint;
+            page = Add(cover, new VisualElement(), "page");
+            hud = new HeadsUp(root);
+            toast = Text(root, "", "prompt");
+            toast.AddToClassList("lab-toast");
+            toast.style.display = DisplayStyle.None;
+            toast.pickingMode = PickingMode.Ignore;
+        }
+
+        public bool Playing { get; private set; }
+
+        internal static T Add<T>(VisualElement parent, T child, string style = null) where T : VisualElement
+        {
+            if (style != null) child.AddToClassList("lab-" + style);
+            parent.Add(child);
+            return child;
+        }
+
+        internal static Label Text(VisualElement parent, string copy, string style) =>
+            Add(parent, new Label(copy) { enableRichText = false }, style);
+
+        static Button Choice(VisualElement parent, string copy, Action action, bool primary = false)
+        {
+            var button = Add(parent, new Button(action) { text = copy, enableRichText = false }, "choice");
+            if (primary) button.AddToClassList("lab-primary");
+            return button;
+        }
+
+        void Pair(string first, Action choose, string second, Action other)
+        {
+            var row = Add(page, new VisualElement(), "row");
+            Choice(row, first, choose).AddToClassList("lab-first");
+            Choice(row, second, other);
+        }
+
+        void Page(string title, Action onBack, bool main = false)
+        {
+            back = onBack;
+            Playing = false;
+            hud.Hide();
+            cover.style.display = DisplayStyle.Flex;
+            page.Clear();
+            problem = null;
+            level = null;
+            var mark = Add(page, new VisualElement(), "mark");
+            Add(mark, new VisualElement(), "sun").generateVisualContent += TitlePainting.Sun;
+            Text(mark, "SAFFRON MILL", "studio");
+            var heading = Text(page, title, "heading");
+            if (main) heading.AddToClassList("lab-name");
+        }
+
+        void Focus(VisualElement element) => element.schedule.Execute(() => element.Focus());
+        public void Back() => back?.Invoke();
+
+        public void Notice(string message)
+        {
+            toast.text = message;
+            toast.style.display = DisplayStyle.Flex;
+            clearToast = Time.unscaledTimeAsDouble + 3;
+        }
+
+        public void Refresh()
+        {
+            if (clearToast > 0 && Time.unscaledTimeAsDouble >= clearToast)
+            {
+                clearToast = 0;
+                toast.style.display = DisplayStyle.None;
+            }
+            if (level == null) return;
+            var job = player.Flow;
+            var update = job.Progress;
+            int amount = Mathf.FloorToInt(update.Fraction * 100);
+            if (job.Cancelling) phase.text = "Cancelling…";
+            else if (!string.IsNullOrWhiteSpace(update.Phase)) phase.text = update.Phase;
+            if (amount != lastPercent)
+            {
+                lastPercent = amount;
+                level.style.width = Length.Percent(amount);
+                percent.text = amount + "%";
+            }
+            cancel.SetEnabled(!job.Cancelling);
+        }
+
+        int lastPercent;
+
+        public void Title()
+        {
+            Page("Labyrinth", player.Exit, true);
+            Text(page, "Find the Tideglass. Bring it home.", "intro");
+            var profiles = player.Flow.Profiles;
+            if (profiles.Count > 0)
+            {
+                Focus(Choice(page, "Continue solo", () => player.Begin(PlayRequest.Continue(profiles[0].Id)), true));
+                Pair("Saved voyages", Profiles, "Create world", Create);
+            }
+            else Focus(Choice(page, "Play solo", Create, true));
+            Choice(page, "Join a room", Join);
+            Pair("Settings", () => Settings(Title), "Quit", player.Exit);
+            if (player.CanRecover) Choice(page, "Recovery", Recovery);
+            if (player.Flow.Problem != null)
+            {
+                Problem(player.Flow.Problem);
+                Choice(page, "Refresh saved voyages", player.Title);
+            }
+        }
+
+        void Profiles()
+        {
+            Page("Saved voyages", Title);
+            Text(page, "Each crew keeps its own history, even on the same chart.", "note");
+            var list = Add(page, new ScrollView(ScrollViewMode.Vertical), "list");
+            var profiles = player.Flow.Profiles;
+            for (int i = 0; i < profiles.Count; ++i)
+            {
+                var p = profiles[i];
+                string seed = p.Seed.HasValue ? "Seed  " + StartOptions.Digits(p.Seed.Value) : "Original collection";
+                string name = string.IsNullOrWhiteSpace(p.Name) ? "Voyage " + (i + 1) : p.Name;
+                var button = Choice(list, name + "\n" + seed, () => player.Begin(PlayRequest.Continue(p.Id)));
+                button.RegisterCallback<FocusInEvent>(_ => list.ScrollTo(button));
+                if (i == 0) Focus(button);
+            }
+            Choice(page, "Back", Title);
+        }
+
+        TextField Field(string label, string value, Action submit)
+        {
+            Text(page, label, "subtitle");
+            var field = Add(page, new TextField { value = value }, "field");
+            // Never truncate an overlong paste into a different valid seed.
+            field.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter) return;
+                evt.StopPropagation();
+                submit();
+            }, TrickleDown.TrickleDown);
+            Focus(field);
+            return field;
+        }
+
+        void Create()
+        {
+            Page("Create world", Title);
+            Text(page, "Start a new solo voyage. Your earlier saves stay separate.", "intro");
+            TextField seed = null;
+            void Submit() => Try(() => StartOptions.Create(seed.value));
+            seed = Field("World seed", StartOptions.Digits(Rules.DrawSeed()), Submit);
+            Text(page, "Enter a whole number from 0 to 18446744073709551615.", "note");
+            Choice(page, "Create world", Submit, true);
+            Pair("Draw another seed", () =>
+            {
+                seed.value = StartOptions.Digits(Rules.DrawSeed());
+                seed.Focus();
+                seed.SelectAll();
+                Problem("");
+            }, "Back", Title);
+        }
+
+        void Join()
+        {
+            Page("Join a room", Title);
+            Text(page, "Bring an invitation for a crew of up to four.", "intro");
+            TextField invite = null;
+            void Submit() => Try(() => Invitations.Parse(invite.value));
+            invite = Field("Invitation or room code", "", Submit);
+            Choice(page, "Join room", Submit, true);
+            Choice(page, "Open a private return ticket", Ticket);
+            Choice(page, "Create or manage rooms in your browser", () => Application.OpenURL(Invitations.Lobby));
+            Choice(page, "Back", Title);
+        }
+
+        void Ticket()
+        {
+            Page("Return to a crew", Join);
+            Text(page, "Open your .labyrinth file with Labyrinth, or enter its full path here. Keep this ticket private.", "intro");
+            TextField file = null;
+            void Submit() => Try(() => Invitations.ReadTicket(file.value));
+            file = Field("Local ticket file", "", Submit);
+            Choice(page, "Rejoin", Submit, true);
+            Choice(page, "Back", Join);
+        }
+
+        public void Try(Func<PlayRequest> select)
+        {
+            try { player.Begin(select()); }
+            catch (FormatException error) { Problem(error.Message); }
+        }
+
+        void Problem(string message)
+        {
+            problem ??= Text(page, "", "problem");
+            problem.text = message;
+        }
+
+        public void Busy(PlayRequest request)
+        {
+            Page(request.Mode switch
+            {
+                PlayMode.Create => "Surveying the island",
+                PlayMode.Join => "Joining the crew",
+                _ => "Opening the chart"
+            }, player.Flow.Cancel);
+            Text(page, request.Mode switch
+            {
+                PlayMode.Create => "Seed  " + StartOptions.Digits(request.Seed),
+                PlayMode.Join => "Room  " + request.Room,
+                _ => "Restoring your saved expedition"
+            }, "intro");
+            var row = Add(page, new VisualElement(), "row");
+            phase = Text(row, "Preparing…", "note");
+            percent = Text(row, "", "caption");
+            level = Add(Add(page, new VisualElement(), "track"), new VisualElement(), "level");
+            lastPercent = -1;
+            cancel = Choice(page, "Cancel", player.Flow.Cancel);
+            Refresh();
+        }
+
+        public void Waiting(string title)
+        {
+            Page(title, player.Exit);
+        }
+
+        public void Fatal(string message)
+        {
+            Page("Unable to start", player.Exit);
+            Text(page, message, "intro");
+            Focus(Choice(page, "Quit", player.Exit, true));
+        }
+
+        public void Failed(string message)
+        {
+            Page("Voyage interrupted", player.Title);
+            Text(page, message, "intro");
+            if (player.Flow.Retry != null)
+                Focus(Choice(page, "Try again", () => player.Begin(player.Flow.Retry), true));
+            Choice(page, "Return to title", player.Title);
+            if (player.CanRecover) Choice(page, "Recovery", Recovery);
+            Choice(page, "Quit", player.Exit);
+        }
+
+        void Recovery()
+        {
+            Page("Recovery", Title);
+            Text(page, "Ask the launcher to reopen the previous verified build with its compatible local saves. Shared rooms stay as they are.", "intro");
+            Choice(page, "Reopen previous build", player.Previous);
+            Focus(Choice(page, "Back", Title, true));
+        }
+
+        public void Enter()
+        {
+            Playing = true;
+            cover.style.display = DisplayStyle.None;
+            page.Clear();
+            level = null;
+            hud.Reset();
+            back = player.Exit;
+        }
+
+        public void Show(PlaySnapshot view, byte selected)
+        {
+            if (Playing) hud.Show(view, selected, player.Settings.Prompts);
+        }
+
+        public void Controls()
+        {
+            Page("Controls", player.Resume);
+            Text(page, "The world keeps moving while you read.", "note");
+            void Binding(string key, string action)
+            {
+                var row = Add(page, new VisualElement(), "row");
+                Text(row, key, "key");
+                Text(row, action, "binding");
+            }
+            Binding("WASD", "Move   /   Mouse to look");
+            Binding("E", "Interact, pass, rescue or secure");
+            Binding("Q", "Set down");
+            Binding("1 – 4", "Select a slot");
+            Binding("F", "Call out");
+            Binding("R", "Recover the weight");
+            Binding("Z", "Sleep");
+            Binding("N", "Next voyage or retry");
+            Binding("F12", "Take a photograph");
+            Binding("Esc", "Exit while playing");
+            Focus(Choice(page, "Resume", player.Resume, true));
+            Pair("Settings", () => Settings(Controls), "Return to title", player.Title);
+        }
+
+        void Settings(Action done)
+        {
+            var settings = player.Settings;
+            void Save() { player.SaveSettings(); done(); }
+            Page("Settings", Save);
+            void Range(string label, int value, int low, int high, string unit, Action<int> apply)
+            {
+                var row = Add(page, new VisualElement(), "row");
+                Text(row, label, "subtitle");
+                var caption = Text(row, value + unit, "caption");
+                var slider = Add(page, new SliderInt(low, high) { value = value }, "slider");
+                slider.RegisterValueChangedCallback(evt =>
+                {
+                    apply(evt.newValue);
+                    caption.text = evt.newValue + unit;
+                    player.ChangeSettings();
+                });
+            }
+            void Switch(string label, bool value, Action<bool> apply)
+            {
+                var toggle = Add(page, new Toggle { text = label, value = value }, "toggle");
+                toggle.RegisterValueChangedCallback(evt =>
+                {
+                    apply(evt.newValue);
+                    player.ChangeSettings();
+                });
+            }
+            Range("Look sensitivity", settings.Sensitivity, 25, 300, "%", x => settings.Sensitivity = x);
+            Range("Vertical field of view", settings.FieldOfView, 50, 90, "°", x => settings.FieldOfView = x);
+            Range("Deck motion", settings.DeckMotion, 0, 100, "%", x => settings.DeckMotion = x);
+            Range("Volume", settings.Volume, 0, 100, "%", x => settings.Volume = x);
+            Switch("Invert vertical look", settings.InvertY, x => settings.InvertY = x);
+            Switch("Show interaction prompts", settings.Prompts, x => settings.Prompts = x);
+            Choice(page, "Done", Save, true);
+        }
+    }
+}
