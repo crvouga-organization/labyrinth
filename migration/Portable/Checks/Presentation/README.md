@@ -28,7 +28,9 @@ Dispose body views and the sound bus before the district on a chart change.
 
 The chamber ends of the lock leaves use fitted dimensions in metres.
 Their art has no rigid bodies. A tangent plane can only approximate a
-sharp stair edge. Skin panels have rigid weights and overlap at joints.
+sharp stair edge. The skin uses one weight per vertex. The waist stays
+on the torso while the two sides of a long hem follow their thighs.
+The cloth has no collision solver, so examine deep bends at handoffs.
 Lamp volumes come from runs of emissive facets. Local spill has no
 secondary shadows. The analytic water reflection samples the sky.
 The sound screen samples intervening roofs, wall footprints and at most
@@ -42,7 +44,8 @@ not reveal the prize.
 
 The tests check independent outcomes after a changed cause, replay from
 an in-memory pose, a 30/60/120 Hz turn, repeated load and release,
-resting weight transfer, joint lengths, fitted triangle and pivot budgets,
+resting weight transfer, joint lengths, waist seams through a walking
+turn, fitted triangle and pivot budgets,
 swept lid vertices, signed paddle crossings, channel reversal,
 propagation delay, occlusion, queue pressure, warmed managed allocations
 and sample identity across different audio block sizes. Maximum budgets

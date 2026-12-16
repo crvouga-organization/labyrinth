@@ -1,3 +1,5 @@
+using System;
+using System.Numerics;
 using Labyrinth.Contracts;
 using static Labyrinth.Motion.Wardrobe;
 
@@ -16,26 +18,20 @@ namespace Labyrinth.Motion
             uint shade = Mix(dye, Ink, 0.56f);
             uint breeches = Mix(0x313547, dye, 0.25f + 0.27f * Rules.Unit(shape.Identity, 0x63));
             uint linen = cloth.Linen;
-            float hem = cut switch
-            {
-                Garment.Smock => -0.344f, Garment.Jacket => -0.328f,
-                Garment.Vest => -0.263f, _ => -0.287f
-            };
-            float flare = cut == Garment.Smock || cut == Garment.Jacket ? 1.14f : 1;
             Panel(Bone.Pelvis, breeches, Cloth, 14,
-                new Ring(-0.057f, hip * 0.89f, 0.07f), new Ring(-0.014f, hip * 0.99f, 0.076f),
-                new Ring(0.068f, hip * 0.82f, 0.066f));
+                new Ring(-0.043f, hip * 0.83f, 0.06f), new Ring(-0.004f, hip * 0.99f, 0.069f),
+                new Ring(0.046f, hip * 0.91f, 0.068f), new Ring(0.093f, hip * 0.78f, 0.063f));
             Panel(Bone.Chest, dye, Cloth, 16,
-                new Ring(hem, hip * flare, 0.088f), new Ring(-0.203f, hip * 0.82f, 0.069f),
+                new Ring(-0.221f, hip * 0.83f, 0.069f), new Ring(-0.177f, hip * 0.84f, 0.069f),
                 new Ring(-0.105f, shoulder * 0.445f, 0.076f), new Ring(-0.042f, shoulder * 0.532f, 0.080f),
-                new Ring(0.009f, shoulder * 0.516f, 0.066f), new Ring(0.055f, 0.046f, 0.042f));
+                new Ring(0.013f, shoulder * 0.536f, 0.066f), new Ring(0.036f, shoulder * 0.376f, 0.055f),
+                new Ring(0.055f, 0.046f, 0.042f));
             Panel(Bone.Neck, cloth.Skin, Matte, 12,
                 new Ring(-0.047f, 0.033f, 0.033f), new Ring(0.038f, 0.033f, 0.03f));
 
             if (cut == Garment.Vest)
             {
-                // Open lapels and a gathered peasant shirt, with the sash
-                // knotted off to one side rather than a centre buckle.
+                // Open lapels and a gathered shirt with a side knot.
                 Panel(Bone.Chest, linen, Cloth, 10,
                     new Ring(-0.204f, 0.031f, 0.009f, 0, 0.067f),
                     new Ring(-0.056f, 0.026f, 0.012f, 0, 0.079f),
@@ -50,29 +46,27 @@ namespace Labyrinth.Motion
             }
             else if (cut == Garment.Smock)
             {
-                Panel(Bone.Chest, shade, Cloth, 16,
-                    new Ring(hem, hip * flare + 0.002f, 0.09f),
-                    new Ring(hem + 0.021f, hip * flare, 0.088f));
+                Skirt(hip, cut, dye, shade, 0.095f);
                 Panel(Bone.Neck, cloth.Sash, Cloth, 12, new Ring(-0.047f, 0.082f, 0.068f),
                     new Ring(-0.018f, 0.06f, 0.063f), new Ring(0.002f, 0.049f, 0.051f));
                 Tie(Bone.Chest, cloth.Sash, -0.028f, 0.018f, 0.068f);
                 Sash(hip, Leather, 0.018f);
-                Pocket(0.084f, -0.221f, 0.057f, Leather, 0.037f);
+                Pocket(hip * 0.67f, -0.202f, 0.066f, Leather, 0.032f);
             }
             else if (cut == Garment.Apron)
             {
                 uint canvas = Mix(linen, 0x855637, 0.32f);
-                Sash(hip, shade, 0.029f);
+                Skirt(hip, cut, canvas, Mix(canvas, shade, 0.41f), 0.174f);
                 Panel(Bone.Chest, canvas, Cloth, 12,
-                    new Ring(-0.319f, hip * 0.91f, 0.026f, 0, 0.074f),
-                    new Ring(-0.204f, hip * 0.73f, 0.023f, 0, 0.065f),
+                    new Ring(-0.213f, hip * 0.72f, 0.026f, 0, 0.056f),
                     new Ring(-0.054f, 0.061f, 0.016f, 0, 0.077f));
+                Sash(hip, shade, 0.029f);
                 foreach (int s in new[] { -1, 1 })
                     Panel(Bone.Chest, Leather, Hide, 7,
                         new Ring(-0.08f, 0.008f, 0.006f, s * 0.044f, 0.087f),
                         new Ring(0.005f, 0.009f, 0.008f, s * 0.068f, 0.057f),
                         new Ring(0.043f, 0.009f, 0.02f, s * 0.066f, 0.013f));
-                Pocket(-0.016f, -0.237f, 0.095f, shade, 0.046f);
+                Pocket(-0.017f, -0.206f, 0.087f, shade, 0.046f);
             }
             else if (cut == Garment.Mantle)
             {
@@ -88,10 +82,10 @@ namespace Labyrinth.Motion
             }
             else
             {
+                Skirt(hip, cut, dye, Mix(dye, Ink, 0.32f), 0.139f);
                 Panel(Bone.Neck, shade, Cloth, 12, new Ring(-0.039f, 0.071f, 0.055f),
                     new Ring(-0.003f, 0.053f, 0.057f), new Ring(0.015f, 0.057f, 0.059f));
                 Panel(Bone.Chest, Mix(dye, 0xecc588, 0.32f), Cloth, 8,
-                    new Ring(hem + 0.003f, 0.012f, 0.006f, -0.029f, 0.086f),
                     new Ring(-0.196f, 0.012f, 0.006f, -0.027f, 0.068f),
                     new Ring(-0.052f, 0.012f, 0.007f, -0.02f, 0.079f),
                     new Ring(0.041f, 0.014f, 0.011f, 0.045f, 0.046f));
@@ -99,7 +93,7 @@ namespace Labyrinth.Motion
                     Oval(Bone.Chest, Brass, Metal, 7, -0.022f, -0.161f + i * 0.053f,
                          0.077f + i * 0.004f, 0.007f, 0.007f, 0.005f);
                 Sash(hip, Leather, 0.027f);
-                Pocket(-hip * 0.68f, -0.217f, 0.058f, Leather, 0.031f);
+                Pocket(-hip * 0.68f, -0.202f, 0.066f, Leather, 0.031f);
             }
             for (int s = -1; s <= 1; s += 2)
             {
@@ -108,12 +102,61 @@ namespace Labyrinth.Motion
             }
         }
 
+        // Sew the waist to the torso and let each side travel with its thigh.
+        // The smock and apron bridge the front. A jacket opens as the legs part.
+        void Skirt(float hip, Garment cut, uint dye, uint border, float drop)
+        {
+            bool apron = cut == Garment.Apron;
+            bool open = cut == Garment.Jacket;
+            int columns = apron ? 5 : 13;
+            int first = Vertices.Count;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Bone leg = side < 0 ? Bone.ThighL : Bone.ThighR;
+                int start = Vertices.Count;
+                for (int row = 0; row < 4; ++row)
+                for (int i = 0; i < columns; ++i)
+                {
+                    bool waist = row == 3;
+                    float angle = i * MathF.PI / 12;
+                    float x = MathF.Sin(angle), z = MathF.Cos(angle);
+                    float along = x * (1 + 0.22f * z * z);
+                    float outwards = z * (1 + 0.37f * x * x);
+                    float ease = row < 2 ? 1.14f : 1.07f;
+                    if (i == 0)
+                    {
+                        along = open ? (row < 2 ? 0.125f : 0.02f) : 0.17f;
+                        if (!open) x = 0.17f;
+                    }
+                    float curve = open ? 0.039f * MathF.Max(0, z) * (1 - x) : 0.009f * x;
+                    float level = row < 2 ? -drop + curve + 0.012f * row : -0.012f;
+                    float depth = row < 2 ? 0.093f : 0.083f;
+                    var at = waist ? new Vector3(side * x * hip * 0.86f, -0.202f, z * 0.074f) :
+                        new Vector3(side * hip * (along * ease - 0.5f), level, outwards * depth);
+                    var normal = Vector3.Normalize(new Vector3(side * x * 0.82f, -0.116f, z));
+                    Vertices.Add(new Sample(at * h, normal, row == 0 ? border : dye, Cloth, waist ? Bone.Chest : leg));
+                    if (row == 0) continue;
+                    int a = start + (row - 1) * columns + i;
+                    if (i > 0)
+                    {
+                        int l = side > 0 ? a - 1 : a, r = side > 0 ? a : a - 1;
+                        Triangle(l, r, r + columns); Triangle(l, r + columns, l + columns);
+                    }
+                    else if (!open && side > 0)
+                    {
+                        int l = first + (row - 1) * columns;
+                        Triangle(l, a, a + columns); Triangle(l, a + columns, l + columns);
+                    }
+                }
+            }
+        }
+
         void Sash(float hip, uint dye, float width)
         {
             Panel(Bone.Chest, dye, Cloth, 16,
-                new Ring(-0.205f - width / 2, hip * 0.9f, 0.078f),
-                new Ring(-0.204f, hip * 0.875f, 0.077f),
-                new Ring(-0.205f + width / 2, hip * 0.89f, 0.077f));
+                new Ring(-0.205f - width / 2, hip * 0.914f, 0.086f),
+                new Ring(-0.204f, hip * 0.89f, 0.085f),
+                new Ring(-0.205f + width / 2, hip * 0.898f, 0.085f));
         }
 
         void Tie(Bone joint, uint color, float x, float y, float z)
@@ -180,13 +223,6 @@ namespace Labyrinth.Motion
             Panel(thigh, dye, Cloth, 11, new Ring(-a - 0.016f, knee, knee * 1.07f),
                 new Ring(-a * 0.67f, knee + 0.009f, knee + 0.014f),
                 new Ring(-0.055f, shape.Hips / h * 0.49f, 0.064f), new Ring(0.023f, shape.Hips / h * 0.48f, 0.061f));
-            if (cloth.Cut == Garment.Apron || cloth.Cut == Garment.Jacket)
-            {
-                uint outer = cloth.Cut == Garment.Apron ? Mix(cloth.Linen, 0x855637, 0.32f) : cloth.Coat;
-                Panel(thigh, outer, Cloth, 10,
-                    new Ring(-a * 0.58f, 0.059f, 0.021f, 0, 0.055f),
-                    new Ring(-0.019f, 0.061f, 0.021f, 0, 0.066f), new Ring(0.026f, 0.052f, 0.016f, 0, 0.059f));
-            }
             Panel(thigh + 1, dye, Cloth, 11, new Ring(-b * (cuff + 0.09f), 0.036f, 0.037f),
                 new Ring(-b * (cuff - 0.077f), knee, knee), new Ring(0.027f, knee, knee));
             uint boot = cloth.Cut == Garment.Jacket ? Sole : Leather;
