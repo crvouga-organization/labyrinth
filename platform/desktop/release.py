@@ -24,7 +24,7 @@ def pin(name):
 def check_report(checkout, target, job, build):
     """Release and worktree validation receipts are mutually exclusive."""
     folder, product, platform, backend = PRODUCTS[target]
-    require(job["job"] == target and job["release"] is True and
+    require(job["job"] == target and job["release"] is True and "nativeEditor" not in job and
             job["revision"] == checkout.revision and job["packagesSha256"] == checkout.packages and
             re.fullmatch("sha256:[0-9a-f]{64}", job["image"]) and checkout.editor == policy.VERSION,
             "Unexpected Headless Editor job or checkout")

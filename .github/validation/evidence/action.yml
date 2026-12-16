@@ -5,6 +5,7 @@ runs:
   steps:
     - name: Verify evidence against this run, target and commit
       id: verified
+      if: always()
       shell: bash
       run: python3 -IB tools/headless/trace.py verify "$TARGET"
     - name: Retain the job record and test counts

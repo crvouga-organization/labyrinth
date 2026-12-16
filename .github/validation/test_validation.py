@@ -117,8 +117,15 @@ class Admission(unittest.TestCase):
         self.assertLess(recovery.index("validation/receive.py"), recovery.index("validation/loopback.sh"))
         script = Path(__file__).with_name("loopback.sh").read_text()
         for text in ("unshare --net", "ip link set dev lo up", "setpriv --reuid", "--clear-groups",
-                     "--no-new-privs", "--bounding-set=-all", "env -i", "npm --prefix platform/cloudflare test"):
+                     "--no-new-privs", "--bounding-set=-all", "env -i", "npm --prefix platform/cloudflare test",
+                     "GITHUB_ACTIONS=true", "${GITHUB_ACTIONS+1}"):
             self.assertIn(text, script)
+
+    def test_failed_build_can_keep_only_verified_evidence(self):
+        action = (Path(__file__).parent / "evidence/action.yml").read_text()
+        verify, retain = action.split("- name: Retain the job record")
+        self.assertIn("if: always()", verify)
+        self.assertIn("steps.verified.outcome == 'success'", retain)
 
 
 class Package(unittest.TestCase):
