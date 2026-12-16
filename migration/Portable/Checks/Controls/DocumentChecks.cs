@@ -72,7 +72,8 @@ namespace Labyrinth.Checks
             int ui = Environment.CurrentManagedThreadId, reader = 0;
             using (var inbox = installed.Listen(() => { reader = Environment.CurrentManagedThreadId; return frames; }))
             {
-                Require(inbox.Reading.Wait(5000) && reader != ui && inbox.Take(false) == null, "cold document consumed too early");
+                Require(inbox.Reading.Wait(5000) && reader != ui && !inbox.Invalid && inbox.Pending &&
+                    inbox.Take(false) == null, "cold document consumed too early");
                 File.Delete(path);
                 var first = inbox.Take(true);
                 Require(first?.Mode == PlayMode.Join && first.Room == "cove" && first.Ticket == "456" &&
@@ -96,7 +97,8 @@ namespace Labyrinth.Checks
                 Activation.Write(broken, scheme + "later");
                 broken.Position = 0;
                 using var inbox = installed.Listen(() => broken);
-                Require(inbox.Reading.Wait(5000) && inbox.Take(true)?.Room == "first" && inbox.Take(true) == null,
+                Require(inbox.Reading.Wait(5000) && inbox.Invalid && inbox.Take(true)?.Room == "first" &&
+                        !inbox.Pending && inbox.Take(true) == null,
                     "stream continued after a malformed document");
             }
 

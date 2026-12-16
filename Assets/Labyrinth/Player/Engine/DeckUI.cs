@@ -14,8 +14,8 @@ namespace Labyrinth.Player
         readonly HeadsUp hud;
         readonly Label toast;
         Action back;
-        Label problem, phase, percent;
-        Button cancel;
+        Label problem, phase, percent, updates;
+        Button cancel, retryUpdate, previousBuild, join;
         VisualElement level;
         double clearToast;
 
@@ -38,6 +38,7 @@ namespace Labyrinth.Player
         }
 
         public bool Playing { get; private set; }
+        public bool AcceptsDocuments { get; private set; }
 
         internal static T Add<T>(VisualElement parent, T child, string style = null) where T : VisualElement
         {
@@ -63,14 +64,17 @@ namespace Labyrinth.Player
             Choice(row, second, other);
         }
 
-        void Page(string title, Action onBack, bool main = false)
+        void Page(string title, Action onBack, bool main = false, bool documents = false)
         {
             back = onBack;
             Playing = false;
+            AcceptsDocuments = documents;
             hud.Hide();
             cover.style.display = DisplayStyle.Flex;
             page.Clear();
             problem = null;
+            updates = null;
+            retryUpdate = previousBuild = join = null;
             level = null;
             var mark = Add(page, new VisualElement(), "mark");
             Add(mark, new VisualElement(), "sun").generateVisualContent += TitlePainting.Sun;
@@ -96,6 +100,13 @@ namespace Labyrinth.Player
                 clearToast = 0;
                 toast.style.display = DisplayStyle.None;
             }
+            if (updates != null)
+            {
+                if (updates.text != player.Updates.Status) updates.text = player.Updates.Status;
+                retryUpdate?.SetEnabled(player.CanRecover);
+                previousBuild?.SetEnabled(player.CanRestore);
+                join?.SetEnabled(player.Updates.Connected);
+            }
             if (level == null) return;
             var job = player.Flow;
             var update = job.Progress;
@@ -113,9 +124,16 @@ namespace Labyrinth.Player
 
         int lastPercent;
 
+        void UpdateStatus()
+        {
+            if (player.Updates?.Active != true) return;
+            updates = Text(page, player.Updates.Status, "note");
+            Refresh();
+        }
+
         public void Title()
         {
-            Page("Labyrinth", player.Exit, true);
+            Page("Labyrinth", player.Exit, main: true, documents: true);
             Text(page, "Find the Tideglass. Bring it home.", "intro");
             var profiles = player.Flow.Profiles;
             if (profiles.Count > 0)
@@ -126,7 +144,11 @@ namespace Labyrinth.Player
             else Focus(Choice(page, "Play solo", Create, true));
             Choice(page, "Join a room", Join);
             Pair("Settings", () => Settings(Title), "Quit", player.Exit);
-            if (player.CanRecover) Choice(page, "Recovery", Recovery);
+            if (player.Updates?.Active == true)
+            {
+                Choice(page, "Updates and recovery", () => Recovery());
+                UpdateStatus();
+            }
             if (player.Flow.Problem != null)
             {
                 Problem(player.Flow.Problem);
@@ -194,26 +216,28 @@ namespace Labyrinth.Player
 
         void Join()
         {
-            Page("Join a room", Title);
+            Page("Join a room", Title, documents: true);
             Text(page, "Bring an invitation for a crew of up to four.", "intro");
             TextField invite = null;
             void Submit() => Try(() => Invitations.Parse(invite.value));
             invite = Field("Invitation or room code", "", Submit);
-            Choice(page, "Join room", Submit, true);
+            join = Choice(page, "Join room", Submit, true);
             Choice(page, "Open a private return ticket", Ticket);
             Choice(page, "Create or manage rooms in your browser", () => Application.OpenURL(Invitations.Lobby));
             Choice(page, "Back", Title);
+            UpdateStatus();
         }
 
         void Ticket()
         {
-            Page("Return to a crew", Join);
+            Page("Return to a crew", Join, documents: true);
             Text(page, "Open your .labyrinth file with Labyrinth, or enter its full path here. Keep this ticket private.", "intro");
             TextField file = null;
             void Submit() => Try(() => Invitations.ReadTicket(file.value));
             file = Field("Local ticket file", "", Submit);
-            Choice(page, "Rejoin", Submit, true);
+            join = Choice(page, "Rejoin", Submit, true);
             Choice(page, "Back", Join);
+            UpdateStatus();
         }
 
         public void Try(Func<PlayRequest> select)
@@ -267,26 +291,33 @@ namespace Labyrinth.Player
         {
             Page("Voyage interrupted", player.Title);
             Text(page, message, "intro");
-            if (player.Flow.Retry != null)
-                Focus(Choice(page, "Try again", () => player.Begin(player.Flow.Retry), true));
+            var retry = player.Flow.Retry;
+            if (retry != null && (retry.Mode != PlayMode.Join || player.Updates?.Connected != false))
+                Focus(Choice(page, "Try again", () => player.Begin(retry), true));
             Choice(page, "Return to title", player.Title);
-            if (player.CanRecover) Choice(page, "Recovery", Recovery);
+            if (player.Updates?.Active == true) Choice(page, "Updates and recovery", () => Recovery());
             Choice(page, "Quit", player.Exit);
         }
 
-        void Recovery()
+        public void Recovery(string message = null)
         {
-            Page("Recovery", Title);
-            Text(page, "Ask the launcher to reopen the previous verified build with its compatible local saves. Shared rooms stay as they are.", "intro");
-            Choice(page, "Reopen previous build", player.Previous);
+            Page("Updates and recovery", Title);
+            Text(page, "Updates download while you play and take effect when you next open Labyrinth.", "intro");
+            retryUpdate = Choice(page, "Retry update", player.RetryUpdate);
+            Text(page, "Reopening the previous verified build restores its local saves. Shared rooms stay as they are.", "note");
+            previousBuild = Choice(page, "Reopen previous build", player.Previous);
             Focus(Choice(page, "Back", Title, true));
+            UpdateStatus();
+            if (message != null) Problem(message);
         }
 
         public void Enter()
         {
             Playing = true;
+            AcceptsDocuments = false;
             cover.style.display = DisplayStyle.None;
             page.Clear();
+            updates = null;
             level = null;
             hud.Reset();
             back = player.Exit;
@@ -319,6 +350,7 @@ namespace Labyrinth.Player
             Binding("Esc", "Exit while playing");
             Focus(Choice(page, "Resume", player.Resume, true));
             Pair("Settings", () => Settings(Controls), "Return to title", player.Title);
+            UpdateStatus();
         }
 
         void Settings(Action done)

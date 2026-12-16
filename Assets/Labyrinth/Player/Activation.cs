@@ -61,6 +61,57 @@ namespace Labyrinth.Player
             actual.Generator == expected.Generator && actual.Generator == Rules.Generator &&
             actual.Schema == expected.Schema && actual.Schema == Rules.Schema;
 
+        internal static bool ProfileId(string id) =>
+            Guid.TryParseExact(id, "D", out var profile) && profile != Guid.Empty && profile.ToString("D") == id;
+
+        static void Check(string path, bool directory)
+        {
+            const FileAttributes type = FileAttributes.Directory | FileAttributes.Device | FileAttributes.ReparsePoint;
+            if (!(directory ? Directory.Exists(path) : File.Exists(path)) ||
+                (File.GetAttributes(path) & type) != (directory ? FileAttributes.Directory : 0))
+                throw new InvalidDataException();
+        }
+
+        internal static void CheckSave(string root, string id)
+        {
+            if (!ProfileId(id)) throw new InvalidDataException();
+            string slot = Path.Combine(root, id);
+            Check(slot, true);
+            Check(Path.Combine(slot, "room.save"), false);
+        }
+
+        // Only the bootstrap can declare an empty installation. A missing
+        // checkpoint in an existing one must fail, never start a replacement.
+        internal static bool Fresh(string root, string id)
+        {
+            if (!ProfileId(id)) throw new InvalidDataException();
+            Check(root, true);
+            string slot = Path.Combine(root, id);
+            Check(slot, true);
+            string marker = Path.Combine(slot, "fresh");
+            bool fresh = false;
+            int entries = 0;
+            foreach (string path in Directory.EnumerateFileSystemEntries(slot))
+            {
+                ++entries;
+                if (path == marker) fresh = true;
+            }
+            if (!fresh)
+            {
+                CheckSave(root, id);
+                return false;
+            }
+            if (entries != 1) throw new InvalidDataException();
+            foreach (string path in Directory.EnumerateDirectories(root))
+                if (path != slot && Guid.TryParse(Path.GetFileName(path), out _)) throw new InvalidDataException();
+            Check(marker, false);
+            if (new FileInfo(marker).Length != id.Length) throw new InvalidDataException();
+            using var file = File.OpenRead(marker);
+            foreach (char c in id) if (file.ReadByte() != c) throw new InvalidDataException();
+            if (file.ReadByte() != -1) throw new InvalidDataException();
+            return true;
+        }
+
         // Hash the cloned profile while the original is still untouched. Directory
         // enumeration order is not stable, and the bootstrap sorts slash paths.
         public static string Progress(string root)

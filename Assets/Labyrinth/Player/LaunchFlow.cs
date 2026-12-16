@@ -70,10 +70,24 @@ namespace Labyrinth.Player
                 Problem = "This expedition isn't available. Check the profile list and try again.";
                 return false;
             }
+            return Start(request, open);
+        }
+
+        // A fresh installation renders a real seat from the bundled collection.
+        // This is neither a seed choice nor a persistent solo creation.
+        internal bool Trial(Func<string, IProgress<PlayProgress>, CancellationToken, Task<IPlaySession>> trial)
+        {
+            if (Busy || Session != null || Problem != null || Profiles.Count != 0) return false;
+            return Start(null, (folder, _, progress, token) => trial(folder, progress, token));
+        }
+
+        bool Start(PlayRequest request,
+            Func<string, PlayRequest, IProgress<PlayProgress>, CancellationToken, Task<IPlaySession>> begin)
+        {
             pending = request;
             survey = new Survey();
             cancellation = new CancellationTokenSource();
-            try { opening = open(root, request, survey, cancellation.Token) ?? throw new InvalidOperationException(); }
+            try { opening = begin(root, request, survey, cancellation.Token) ?? throw new InvalidOperationException(); }
             catch (Exception error) { opening = Task.FromException<IPlaySession>(error); }
             return true;
         }
@@ -104,17 +118,17 @@ namespace Labyrinth.Player
                     Session = result;
                     // Admission has persisted the private seat. A reconnect
                     // uses that seat or the published profile, never Create.
-                    if (pending.Mode == PlayMode.Join) resume = PlayRequest.Join(pending.Room);
+                    if (pending?.Mode == PlayMode.Join) resume = PlayRequest.Join(pending.Room);
                     else if (result is IProfileSession local && !string.IsNullOrEmpty(local.ProfileId))
                         resume = PlayRequest.Continue(local.ProfileId);
-                    else if (pending.Mode == PlayMode.Continue) resume = pending;
+                    else if (pending?.Mode == PlayMode.Continue) resume = pending;
                 }
             }
             catch (OperationCanceledException) when (Cancelling) { }
             catch (Exception error)
             {
                 Retry = pending;
-                Problem = Message(error, pending.Mode == PlayMode.Join
+                Problem = Message(error, pending?.Mode == PlayMode.Join
                     ? "Couldn't join the room. Check the invitation and connection, then try again."
                     : "Couldn't open this expedition. Check available space and the saved chart.");
             }
