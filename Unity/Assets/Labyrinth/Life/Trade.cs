@@ -133,6 +133,11 @@ namespace Labyrinth.Life
 
             m.Trips++;
             m.Since[site] = 0;
+            if (here == Errand.Serve && counter != null)
+            {
+                Assign(ref r, m, Errand.Close, island.Port.Seller);
+                return;
+            }
             if (r.LoadKg > 0)
             {
                 stores[site, (int)r.Load] += r.LoadKg;

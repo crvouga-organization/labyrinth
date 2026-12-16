@@ -69,6 +69,8 @@ namespace Labyrinth.Life
             }
             Crop = Farmer >= 0 ? Rules.Day : 0;
             Attendant = Settle();
+            if (Attendant >= 0 && settlement != null)
+                counter = new CounterWalk(settlement, people[Attendant].Home);
             if (Farmer >= 0) GrazeSites();
             Perch();
         }

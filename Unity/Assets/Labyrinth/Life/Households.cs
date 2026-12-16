@@ -220,6 +220,8 @@ namespace Labyrinth.Life
             Point site = sites[(int)next];
             float load = 1 + 0.026f * kilograms;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            if (next == Errand.Serve && counter != null)
+                return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
             float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
             if (lower * 1.28f + 19 >= time) return false;
             if (next == r.Errand || 2 * lower + 52 < time) return true;
@@ -245,7 +247,8 @@ namespace Labyrinth.Life
             if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && m.Hunger < 85 * Hz
                 && m.Since[(int)Errand.Serve] > (m.Trips == 0 ? -1 : 25 * Hz) && Fits(r, m, Errand.Serve, 0))
             {
-                Assign(ref r, m, Errand.Serve);
+                if (counter == null) Assign(ref r, m, Errand.Serve);
+                else Assign(ref r, m, Errand.Serve, counter.Steps[0]);
                 return;
             }
             Errand choice = Errand.Return;
@@ -355,6 +358,11 @@ namespace Labyrinth.Life
                 return;
             }
             if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);
+            if (counter != null && r.Id == Attendant && (r.Errand == Errand.Serve || r.Errand == Errand.Close))
+            {
+                FollowCounter(ref r, m);
+                return;
+            }
             if (r.Errand >= Errand.ToFarm)
             {
                 Field(ref r, m, ref cutting);

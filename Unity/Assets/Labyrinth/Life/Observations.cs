@@ -8,7 +8,7 @@ namespace Labyrinth.Life
     public enum Errand : byte
     {
         Bed, Leave, Return, Well, Garden, Mill, Market, Inn, Quay, Serve,
-        ToFarm, Gate, Drill, Pasture, Fold, Bank, Reap, Back, ToMill, Claim
+        ToFarm, Gate, Drill, Pasture, Fold, Bank, Reap, Back, ToMill, Claim, Close
     }
     public enum SheepPose : byte { Stand, Walk, Graze, Drink, Rest, Alert, Bleat }
     public enum Footing : byte { Soil, Grass, Lane, Planks, Threshold, Indoors, Mud }

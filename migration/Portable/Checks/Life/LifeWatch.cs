@@ -60,6 +60,9 @@ namespace Labyrinth.Checks
             Require(p.Abandoned == (count == 0), "settlement occupancy");
             int fed = 0, load = 0, cut = 0, mill = 0, deliveries = 0, incidents = 0, meetings = 0;
             int attended = 0, loaded = 0, visible = 0, witnessed = 0, restarts = 0, night = 0;
+            bool footway = map is ISettlement && village.Attendant >= 0;
+            int counterStep = 0, shopRestart = 0;
+            Village shopReplay = null;
             float closest = float.PositiveInfinity;
             var checkpoint = Array.Empty<byte>();
             Point obstacle = default;
@@ -75,6 +78,16 @@ namespace Labyrinth.Checks
                     SameLifeEvents(village, replay);
                 }
                 int tick = (int)village.Tick;
+                if (shopReplay != null)
+                {
+                    LifeTick(map, shopReplay, crew);
+                    SameLifeEvents(village, shopReplay);
+                    if (tick >= shopRestart + 3 * Rules.Hz)
+                    {
+                        Require(village.Save().AsSpan().SequenceEqual(shopReplay.Save()), "counter walk replay");
+                        shopReplay = null;
+                    }
+                }
                 if (map is ISettlement villageSite)
                     Require(village.WheelPhase == (float)villageSite.Drive.Phase(tick / (double)Rules.Hz) &&
                             village.WheelRadiansPerSecond == villageSite.Drive.RadiansPerSecond, "wheel drift");
@@ -100,6 +113,17 @@ namespace Labyrinth.Checks
                     if (village.Clock < Rules.Dusk && r.Job == Job.Tend) worked[r.Id] = true;
                     if (r.Id == village.Attendant && r.Job == Job.Tend && r.Position.Distance(p.Seller) <= 0.2f)
                         attended++;
+                    if (footway && r.Id == village.Attendant && attended == 0)
+                    {
+                        var trail = ((ISettlement)map).ToCounter;
+                        if (counterStep < trail.Count && r.Position.Distance(trail[counterStep]) < 0.25f)
+                            counterStep++;
+                        if (counterStep >= trail.Count / 2 && shopRestart == 0)
+                        {
+                            shopReplay = Reload(map, village);
+                            shopRestart = tick;
+                        }
+                    }
                     if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0) bed[r.Id] = tick;
                     if (r.LoadKg > 0 && r.Moving)
                     {
@@ -180,12 +204,14 @@ namespace Labyrinth.Checks
             int delay = 0, calls = 0;
             float passing = 0;
             bool active = count != 0;
+            bool shop = !footway || counterStep == ((ISettlement)map).ToCounter.Count && shopRestart > 0 &&
+                        shopReplay == null;
             if (active && load > 0 && fed > load && Rules.Finite(centre))
             {
                 (delay, passing) = PassWithHay(map, obstacle, checkpoint, fed);
                 calls = StartledEwes(map, ground);
             }
-            bool ok = village.Clock == 0 && night > 0 && safe &&
+            bool ok = village.Clock == 0 && night > 0 && safe && shop &&
                       (village.Attendant < 0 || attended >= Rules.Hz) &&
                       (!active || count >= 6 && loaded > 0 && deliveries > 0 && village.Meals > 0 &&
                        closest >= 0.585f && load > 0 && fed > load && fed < cut && cut < mill && mill < Rules.Dusk &&
@@ -195,7 +221,7 @@ namespace Labyrinth.Checks
                 $"load={load} fed={fed} cut={cut} mill={mill} bed={latest} drinks={drank} shelter={rest} hay={hay} " +
                 $"bleats={calls} visible={visible}/{loaded} meetings={meetings} deliveries={deliveries} ate={meals} " +
                 $"incidents={incidents} misses={misses} wait={wait} closest={closest:F3} gap={passing:F3} " +
-                $"delay={delay} restarts={restarts} ok={ok}");
+                $"delay={delay} restarts={restarts} merchantSteps={counterStep} shopRestart={shopRestart} ok={ok}");
             return ok;
         }
 
