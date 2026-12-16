@@ -24,15 +24,23 @@ internal static class Integrity
         var production = new Production();
         Reject<NotSupportedException>(() => Channel.Verify(a.Proof, production), "production Sigstore");
         Reject<NotSupportedException>(() => production.VerifyApplication(root, "macos-arm64"), "notarization");
-        foreach (string option in new[] { "--legacy-handoff", "--install" })
+        foreach (string option in new[] { "--legacy-handoff", "--install", "--session", "--open-stream", "--policy",
+            "--join " + Client.Invite, "--verify-channel proof.json game.zip" })
         {
             var start = new ProcessStartInfo(PublisherFixture.Bootstrap, option)
-                { RedirectStandardError = true, UseShellExecute = false };
+                { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
             using var process = Process.Start(start)!;
             string error = process.StandardError.ReadToEnd();
-            Check(process.WaitForExit(5000) && process.ExitCode == 1 &&
-                (option == "--install" ? error.Contains(Production.Trust) && error.Contains(Production.Apple)
-                                       : error.Contains(Labyrinth.Bootstrap.Program.Unsupported)), "Installed entry fails closed");
+            string output = process.StandardOutput.ReadToEnd();
+            bool expected = option switch
+            {
+                "--legacy-handoff" => error.Contains(Labyrinth.Bootstrap.Program.Unsupported),
+                "--verify-channel proof.json game.zip" => error.Contains("verification failed"),
+                _ => error.Contains(Production.Trust) && error.Contains(Production.Apple)
+            };
+            Check(process.WaitForExit(5000) && process.ExitCode == 1 && expected &&
+                (option == "--policy" ? output.Contains(Channel.Workflow) && output.Contains(Channel.Current) &&
+                    output.Contains(Production.CosignVersion) : output.Length == 0), "Installed entry fails closed");
         }
 
         Reject<InvalidDataException>(() => Channel.Verify(a.Proof, new Verifier(badKey)), "test signature");

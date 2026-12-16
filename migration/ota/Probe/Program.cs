@@ -109,13 +109,18 @@ internal static class Program
         string root = Client(request);
         string fixture = Path.Combine(root, "fixture");
         string mode = File.ReadAllText(Path.Combine(fixture, "mode"));
-        if (mode == "crash" || mode == "candidate-crash" && build.Schema == 2) return 12;
+        if (mode == "crash" || mode == "candidate-exit" && build.Schema == 2) return 12;
         using var lease = mode == "lease" ? null :
             new FileStream(request.Lease, FileMode.Open, FileAccess.Write, FileShare.None);
 
         string folder = Path.Combine(request.Data, request.Profile.ToString("D"));
         string marker = Path.Combine(folder, "fresh");
         string header = Path.Combine(folder, "room.save");
+        if (mode == "failed-restore")
+        {
+            File.WriteAllText(header, "interrupted write");
+            return 19;
+        }
         if (File.Exists(marker))
             Require(File.ReadAllText(marker) == request.Profile.ToString("D") && !File.Exists(header),
                 "Invalid empty profile.");
@@ -174,7 +179,7 @@ internal static class Program
         }
         if (!Receive<bool>(input)) return 16;
         if (mode == "commands") return Commands(fixture, request, input, output, documents);
-        if (mode == "exit") return 0;
+        if (mode is "exit" or "candidate-exit") return 0;
         if (mode.StartsWith("previous", StringComparison.Ordinal))
         {
             Send(output, new Request("previous", mode == "previous-stale" ? "stale" : request.Nonce));
@@ -184,7 +189,12 @@ internal static class Program
             Store(Path.Combine(fixture, "ack"), ack.Accepted);
             if (ack.Accepted)
             {
-                File.WriteAllText(Path.Combine(fixture, "mode"), "normal");
+                File.WriteAllText(Path.Combine(fixture, "mode"), mode switch
+                {
+                    "previous-close" => "exit",
+                    "previous-write" => "failed-restore",
+                    _ => "normal"
+                });
                 return mode == "previous-crash" ? 17 : 0;
             }
         }

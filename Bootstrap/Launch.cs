@@ -25,7 +25,7 @@ internal static class DesktopLaunch
         return start;
     }
 
-    internal static void CheckInvitation(string invitation)
+    internal static string CheckInvitation(string invitation)
     {
         const string deep = "labyrinth://join/";
         const string site = "https://labyrinth.chrisvouga.dev/#";
@@ -34,6 +34,7 @@ internal static class DesktopLaunch
             invitation.Length - prefix.Length is >= 1 and <= 32 &&
             invitation[prefix.Length..].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '_'),
             "Invalid room invitation.");
+        return deep + invitation[prefix.Length..];
     }
 
     // This pipe carries OS document notifications only. The player decides
@@ -49,7 +50,7 @@ internal static class DesktopLaunch
                     !value.Contains('\\') && !value.Any(char.IsControl) &&
                     Path.GetFullPath(value) == value && !value.StartsWith("//", StringComparison.Ordinal),
                     "Invalid local document.");
-            else CheckInvitation(value);
+            else frame = Utf8.GetBytes(CheckInvitation(value));
             WriteFrame(destination, frame);
         }
     }

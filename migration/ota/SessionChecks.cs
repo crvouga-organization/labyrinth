@@ -33,6 +33,8 @@ internal static class SessionChecks
     private static void BadDocuments()
     {
         foreach (string text in new[] { "labyrinth://join/harbor?ticket=bad", "https://other.invalid/#harbor",
+            "https://labyrinth.chrisvouga.dev/#harbor?seat=bad", "https://bad@labyrinth.chrisvouga.dev/#room",
+            "https://labyrinth.chrisvouga.dev/?ticket=bad#room", "labyrinth://join/a/b", "labyrinth://join/UPPER",
             "hello.labyrinth", "file:///tmp/a.labyrinth", "//tmp/name.labyrinth", "/tmp/../bad.labyrinth",
             "/bad\nname.labyrinth", "/tmp/other.file", "--join" })
         {
@@ -62,7 +64,8 @@ internal static class SessionChecks
             new("profile", "", "../escape"), new("profile", "", first), new("profile", "", first),
             new("join", ""), new("status", ""), new("join", ""), new("retry", ""),
             new("status", ""), new("profile", "", second), new("status", ""), new("unsupported", "")];
-        Store(client.Fixture("commands"), new Script(links, script));
+        Check(DesktopLaunch.CheckInvitation(links[1]) == Client.Invite, "Canonical public invitation");
+        Store(client.Fixture("commands"), new Script([Client.Invite, Client.Invite, links[2]], script));
         client.Mode("commands");
         using (var stream = Documents(links))
         using (var player = install.Launch(Selection.Update, documents: stream))
@@ -127,7 +130,7 @@ internal static class SessionChecks
         Reject<InvalidDataException>(() => interrupted.Open().Recover(), "ambiguous");
         Check(interrupted.Active == original, "No implicit selection from missing or ambiguous progress");
         File.Delete(Path.Combine(client.Profile, "room.save"));
-        Reject<FileNotFoundException>(() => client.Open().PlayLocal());
+        Reject<FileNotFoundException>(() => client.Open().Launch(Selection.Current));
         Check(!client.Active.Fresh, "Missing published history never becomes a new game");
     }
 }

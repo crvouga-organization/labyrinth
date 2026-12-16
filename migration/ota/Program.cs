@@ -29,6 +29,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--interrupt"]) return Restart.Worker();
+        if (args is ["--session"]) return HelperChecks.Worker();
         if (args.Length != 0) return 2;
         var timer = Stopwatch.StartNew();
         var scratch = Directory.CreateTempSubdirectory("lab-ota-case-");
@@ -56,6 +57,8 @@ internal static class Program
         Console.WriteLine("Authenticated metadata, package bounds, exact file sets and production refusals passed.");
         SessionChecks.Run(root, a, b, verifier, feed);
         Console.WriteLine("Bounded document delivery, profile ownership, fresh join checks and periodic background staging passed.");
+        HelperChecks.Run(root, a, b, verifier, feed, signer.PublicKey);
+        Console.WriteLine("Closed helper handoff, interrupted replacement, signed retry and supervised rollback passed.");
 
         var one = new Client(Path.Combine(root, "one"), verifier, 1);
         var two = new Client(Path.Combine(root, "two"), verifier, 2);
@@ -103,11 +106,11 @@ internal static class Program
         var previous = two.State.Previous;
         File.Delete(Path.Combine(two.App(two.Active.App), Channel.Helper));
         feed.Offline = true;
-        using (two.Open().PlayLocal())
-        {
-            Check(two.Active == previous && two.State.Blocked, "Automatic recovery from damaged active app");
-            two.CheckProgress(save);
-        }
+        two.Mode("exit");
+        Check(Installed.Run(two.Open(), feed, Startup.Parse([])) == 0 && two.Active.App == previous!.App &&
+            two.Active.Profile == previous.Profile && two.Active.Generation != previous.Generation && two.State.Blocked,
+            "Automatic recovery from damaged active app");
+        two.CheckProgress(save);
         Console.WriteLine($"Two synthetic seats, seed {seed}, crossing, chart, cargo and one trophy preserved. " +
             "Local previous-build request restored A without rewinding the room.");
     }

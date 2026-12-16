@@ -119,14 +119,11 @@ internal static class Recovery
             Reject<InvalidDataException>(() => client.Open().Stage(feed), "blocked");
             client.Open().Stage(feed, retry: true);
         }
-        client.Mode("candidate-crash");
-        var events = new List<Step>();
-        using (client.Open(events.Add).PlayLocal())
-        {
-            Check(client.Active == old && events.Contains(Step.Restoring) && client.State.Blocked,
-                "Automatic local recovery from a failed update");
-            client.CheckProgress(save);
-        }
+        File.WriteAllBytes(client.Fixture("public"), publicKey);
+        client.Mode("candidate-exit");
+        Check(Installed.Run(client.Open(), feed, Startup.Parse([])) == 0 && client.Active == old &&
+            client.State.Blocked, "Automatic local recovery from a failed update");
+        client.CheckProgress(save);
         client.Open().Stage(feed, retry: true);
         foreach (string mode in new[] { "conversion", "crash", "disconnect", "frame", "absent", "stale", "unreadable",
             "digest", "nonce", "profile", "build", "scope", "oversize", "lease" })
@@ -181,7 +178,7 @@ internal static class Recovery
         {
             using var control = new SessionControl(client.Open(), player, feed);
             return control.Next() == Decision.Previous
-                ? client.Open().Launch(Selection.Previous, expected: player.Data) : null;
+                ? client.Open().Launch(Selection.Previous) : null;
         }
         var updated = client.Active;
         var previous = client.State.Previous;
@@ -208,7 +205,8 @@ internal static class Recovery
             using (var fallback = Handle(player))
             {
                 Check((fallback != null) == (mode == "previous"), "Only an acknowledged clean exit can roll back");
-                Check(client.Active == (mode == "previous" ? previous : updated), "Rollback binding");
+                Check(mode == "previous" ? client.Active.App == previous.App && client.Active.Profile == previous.Profile &&
+                    client.Active.Generation != previous.Generation : client.Active == updated, "Rollback binding");
             }
             Check(Load<bool>(client.Fixture("ack")) == ack, "Matching IPC acknowledgement");
         }

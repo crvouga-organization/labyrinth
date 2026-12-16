@@ -48,6 +48,8 @@ internal static class Restart
             catch (ArgumentOutOfRangeException e) when (e.ParamName == "value") { return 93; }
         }
         else if (cut.Step == Step.PublishingVersion) install.Stage(feed);
+        else if (cut.Step is Step.ReplacingBootstrap or Step.BootstrapReady)
+            return Installed.Run(install, feed, Startup.Parse([]));
         else using (install.Launch(Selection.Update)) { }
         return 1;
     }
@@ -74,7 +76,12 @@ internal static class Restart
         // must wait for its actual lease release, even following a valid frame.
         Check(SpinWait.SpinUntil(() =>
         {
-            try { using var closed = Disk.Lease(Path.Combine(client.Root, "player.lock")); return true; }
+            try
+            {
+                using var closed = Disk.Lease(Path.Combine(client.Root, "player.lock"));
+                using var idle = Disk.Lease(Path.Combine(client.Root, "helper.lock"));
+                return true;
+            }
             catch (IOException) { return false; }
         }, TimeSpan.FromSeconds(5)), "Interrupted trial process closed");
         return client.Open().Recover();

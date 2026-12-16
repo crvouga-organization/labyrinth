@@ -50,7 +50,7 @@ artifact and transparency verification to
 [sigstore-go v1.4.1](https://github.com/sigstore/sigstore-go/tree/v1.4.1/pkg/verify).
 The [blob command](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/verify/verify_blob.go)
 accepts the SHA-256 digest of the entire object, allowing bounded memory
-without keeping a second ZIP in the profile. A private, empty working
+without keeping a second ZIP in the profile. A private working
 directory prevents that argument from resolving to a file. Both the
 bundle and pinned root are supplied locally. The verifier runs with a
 cleared environment and no inherited trust options.
@@ -82,12 +82,15 @@ There are no approved binary or root pins in a source checkout.
 
 ## Play and recovery
 
-1. The installed supervisor opens its private local directory. A fresh,
-   empty directory requires explicit initialization. A missing or damaged
-   state file in an existing directory requires recovery. Never start the
-   installed updater from a development checkout.
-2. Check the desktop channel at startup, periodically during play and before
-   a room join. `Install.Stage` runs off the UI thread. Report its steps
+1. The [installed supervisor](Installed.cs) owns the private directory
+   `~/.local/share/labyrinth` on Linux or
+   `~/Library/Application Support/dev.chrisvouga.labyrinth` on Mac. Only
+   the outer launcher initializes a new installation. A missing or damaged
+   state file in a nonempty directory requires recovery. The working
+   directory, executable, payload and mutable installation must be outside
+   development checkouts.
+2. Check the desktop channel on startup, every 15 minutes during play and
+   before a room join. `Install.Stage` runs off the UI thread. Report its steps
    and transferred bytes to Unity. The numeric pointer is only a hint. Pin
    the highest authenticated build and proof digest before fetching chunks.
    The verifier must authenticate the exact manifest with the protected
@@ -103,19 +106,41 @@ There are no approved binary or root pins in a source checkout.
    separate from mutable profiles, charts, tickets and caches. Keep the
    profile writer available during transfer. Read the latest selected
    profile again when recording the completed stage.
-4. `Install.PlayLocal()` handles offline play. A candidate gets an independent
-   profile generation before launch. On failed startup the active pair stays
-   available and automatic trials stop. Retry with `Stage(source, retry: true)`
-   only after an explicit player request. `Launch(selection, source, invitation)`
-   requires a fresh channel check for hosted play. Pass one nonsecret
-   `--join labyrinth://join/<room>` invitation. The local authority and room
-   service own their respective saves. A local rollback never restores a room.
+4. A new install needs the signed channel. Later local play can start from
+   a verified pair offline. An update or rollback gets an independent copy
+   of its matching profile before launch. On failed startup the active pair
+   stays available and automatic trials stop. Use the player's retry command.
+   If the very first install never committed, `--install` gives one explicit
+   retry. An initial `--join labyrinth://join/<room>` requires a fresh channel
+   check in both the outer launcher and the selected helper. A failed hosted
+   start cannot silently become a local session. A local rollback never
+   restores a room.
 5. `state.json` selects app and profile together. The system flushes the file,
    [renames it atomically](https://man7.org/linux/man-pages/man2/rename.2.html)
    and [syncs the containing directory](https://man7.org/linux/man-pages/man2/fsync.2.html).
    The player cannot enter play until this publication succeeds. On restart
    an uncommitted trial is blocked. The previous successful app retains its
    own compatible profile. No profile is pruned by the bootstrap.
+
+### Closed-process handoff
+
+The [handoff](Handoff.cs) replaces a helper by choosing a complete,
+verified version directory. Keep the signed launcher intact. It holds the
+supervisor lock for the session and records a single pending handoff. The
+selection, app directory ID, build ID, proof digest, active generation,
+parent process ID, scope and fresh 32-byte nonce are bound together.
+The private inherited pipes carry the child process ID and public invitation.
+The worker must match the recorded intent, actual parent, working directory,
+executable and verified payload. The launcher checks the worker's nonce,
+identity and process ID before granting launch permission.
+
+The worker holds a separate helper lock through exit. The verified player
+holds the profile lease. No next launch can recover a pending handoff until
+both have closed. Interruption while replacing the helper or running an
+update trial blocks that candidate. A clean previous-build request also
+requires a matching final reply and the actual closed worker process.
+A rollback gets a new generation containing the preserved profile bytes.
+The original stays on disk even if the rollback trial writes and fails.
 
 ## Unity player contract
 
@@ -130,7 +155,7 @@ logs. No pipes means no installed recovery controls.
 Every message has a four-byte little-endian length from 1 through 8192,
 followed by exactly that many UTF-8 JSON bytes. Flush each message.
 The [contract](Handshake.cs) uses case-sensitive camelCase properties, forbids
-unknown and repeated properties and requires all fields. Keep pipe I/O
+unknown and repeated properties and requires all non-optional fields. Keep pipe I/O
 off the main thread.
 
 | Direction | Record | Meaning |
@@ -211,7 +236,9 @@ input. The verified child gets `LABYRINTH_BOOTSTRAP_OPEN=1` and a separate
 standard input pipe only in this mode. Clear that variable along with the
 two pipe variables. Each notification is one four-byte little-endian length
 from 1 through 8192 followed by that many strict UTF-8 bytes. Accept only a
-public invitation or an absolute local `.labyrinth` path. This is raw text,
-without JSON. Forward only after commit. Unity owns the file import, the
+public invitation or an absolute local `.labyrinth` path. Normalize
+`https://labyrinth.chrisvouga.dev/#<room>` to `labyrinth://join/<room>`
+before forwarding. The child receives only the custom scheme or an absolute
+path, as raw text without JSON. Forward only after commit. Unity owns the file import, the
 decision to open it and the online admission check. A damaged document
 stream cannot open a session, request a rollback or end play.
