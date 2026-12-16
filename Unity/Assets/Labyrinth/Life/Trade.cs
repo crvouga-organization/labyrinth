@@ -70,7 +70,7 @@ namespace Labyrinth.Life
         void TurnWheel()
         {
             if (Clock < Rules.Dusk && Inventory(Errand.Garden, Goods.Water) >= 2)
-                ripening = Math.Min(190 * Hz, ripening + 1);
+                ripening = Math.Min(ushort.MaxValue, ripening + 1);
             Point wheel = island.Port.Wheel;
             Surface current = island.Sample(wheel);
             float drive;

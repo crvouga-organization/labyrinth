@@ -72,7 +72,7 @@ namespace Labyrinth.Life
             v.GardenHarvests = Bound(r.ReadInt32());
             v.WheelPhase = Finite(r.ReadSingle());
             v.WheelRadiansPerSecond = Finite(r.ReadSingle());
-            v.ripening = Bound(r.ReadInt32(), 190 * Hz);
+            v.ripening = Bound(r.ReadInt32(), ushort.MaxValue);
             v.Weather = new Conditions(island.Seed, island.Climate, v.relief, v.Tick);
             v.Transfer(new Record(r));
             if (bytes.Position != length) throw new InvalidDataException("Trailing village data");
