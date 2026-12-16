@@ -19,6 +19,9 @@ The [journey](../tools/checks/Journey/JourneyChecks.cs) drives two sailors
 through two generated islands with legal inputs and portable survey contacts.
 It writes `.local/review/journey-7-v1.json` and a matching `.csv`.
 Copy both to the private review folder before another run with that seed.
+The separate `journey-7-crew2-v1.csv` ends on the home ship after the first
+bank. Use that file for a single-island player review. The full pair includes
+a second departure and is for testing transfer and awards.
 The recorded sight check binds the completed trace to the exact chart,
 generator, tick rate, pair and 1.60 m eye. Compare the walk with the
 [bare and occupied surveys](content.md).
@@ -52,7 +55,9 @@ Play closes after the first seated render. The clip is a fresh twenty-second
 excerpt. For a two-seat input trial use the matching recording from above.
 
 ```sh
-./lab review --seed 7 --crew 2 --offscreen --silent --actions .local/review/journey-7-v1.csv
+./lab review --seed 7 --crew 2 --offscreen --silent --actions .local/review/journey-7-crew2-v1.csv
+./lab check journey --seed 7 --crew 4 --actions --replay
+./lab review --seed 7 --crew 4 --offscreen --silent --actions .local/review/journey-7-crew4-v1.csv
 ```
 
 Keep the recording's seed and seat count. The launcher starts a private

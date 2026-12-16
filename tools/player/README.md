@@ -85,10 +85,17 @@ Offscreen play exits after the first seated render. It is a launch check.
 
 ```sh
 ./lab review --seed 7 --crew 4
-./lab review --seed 7 --crew 4 --actions /path/to/commands.csv
-./lab review --seed 7 --crew 4 --actions /path/to/commands.csv --timings-only
+./lab check journey --seed 7 --crew 4 --actions --replay
+./lab review --seed 7 --crew 4 --actions .local/review/journey-7-crew4-v1.csv
+./lab review --seed 7 --crew 4 --actions .local/review/journey-7-crew4-v1.csv --timings-only
 ./lab review --seed 7 --crew 1 --offscreen --clip 0:20
 ```
+
+The generated four-seat commands put two crew on deck watch and send two
+ashore. For two seats, generate with `--actions --replay` and use
+`journey-7-crew2-v1.csv`. Player review is limited to one island. Use the
+full pair in the [portable checks](../checks/README.md) for both voyages.
+Expect contact differences between the survey fixtures and the native solver.
 
 Each run starts fresh under `.local/player/review/<session>/`. A solo player
 owns the local session. For two to four seats a separate authority binds

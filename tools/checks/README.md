@@ -47,6 +47,7 @@ behavior, hosted connectivity, device performance or audiovisual quality.
 dotnet "$checks" journey --seed 7 --actions --replay
 dotnet "$checks" world --seed 7 --study --sight --recorded
 dotnet "$checks" world --seed 7 --mount --sight
+dotnet "$checks" journey --seed 7 --crew 4 --actions --replay
 ```
 
 The journey writes the eye trace and optional action CSV under
@@ -57,6 +58,13 @@ Survey exports go to `.local/survey`. Use `world --seed ID --stage water`,
 `reserve` or `coast` for the unoccupied survey, or `--count N` for consecutive
 starts. Use `foundations --freeze DIR --report FILE` and then
 `foundations --charts DIR --compare FILE` to compare identical chart bytes.
+
+For player reviews, use `.local/review/journey-7-crew2-v1.csv` or
+`.local/review/journey-7-crew4-v1.csv`. Both end at least six seconds after
+the first bank. The four-seat recording keeps two sailors on deck watch
+while the others go ashore. Its `journey-7-crew4-pair-v1.csv` also exercises
+the second island and two payouts per sailor. Neither route changes the
+authority or supplies inputs to ordinary play.
 
 For longer runs, pass `--sweep` separately to `world`, `life`, `journey` and
 `bridge`. World also accepts `--sight`. The life sweep changes the population

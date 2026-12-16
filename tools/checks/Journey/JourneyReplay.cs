@@ -6,6 +6,7 @@ using System.Text.Json;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
 using Labyrinth.Simulation;
+using Labyrinth.Tests.Journey;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
 
@@ -15,7 +16,7 @@ namespace Labyrinth.Checks.Journey
     // position correction or clock changes are allowed during playback.
     internal static class JourneyReplay
     {
-        static Expedition Open(Chart chart, byte[] hash, byte[] saved = null) => saved == null
+        internal static Expedition Open(Chart chart, byte[] hash, byte[] saved = null) => saved == null
             ? new Expedition(chart.First, chart.Second, new SurveyContacts(), new VillageLife(), chartDigest: hash)
             : Expedition.Restore(saved, chart.First, chart.Second, new SurveyContacts(), new VillageLife(),
                                  chartDigest: hash);
@@ -165,15 +166,89 @@ namespace Labyrinth.Checks.Journey
             using var game = Open(chart, hash);
             game.Join(0);
             game.Join(1);
+            ReadActions(path, chart.First.Seed, 2, steps, inputs => Require(game.Step(inputs), "Continuous crew stopped"));
+            Require(game.Run == 1 && game.Won && game.PaidMask == 3 &&
+                game.Hold.Count == 2 && game.Hold[0] == chart.First.Seed && game.Hold[1] == chart.Second.Seed &&
+                game[0].Trophies == 2 && game[1].Trophies == 2, "Action stream lost a voyage");
+            Console.WriteLine("Sparse action replay paid both continuously connected sailors twice in two voyages.");
+        }
+
+        // The player observes one island and waits for the last input. Copy
+        // the exact sparse prefix, ending before the departure changes seeds.
+        internal static void ExportReview(Chart chart, string pair, JourneyReport first, bool replay)
+        {
+            int steps = checked((int)first.EndTick);
+            Require(first.EndTick >= first.BankTick + 6 * Rules.Hz && steps <= 3600 * Rules.Hz,
+                "First voyage lacks a review tail or exceeds the input limit");
+            string path = Path.Combine(Path.GetDirectoryName(pair), $"journey-{first.Seed}-crew2-v1.csv");
+            string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var source = File.OpenText(pair))
+                using (var output = File.CreateText(pending))
+                {
+                    output.WriteLine(source.ReadLine());
+                    output.WriteLine(source.ReadLine());
+                    while (true)
+                    {
+                        string line = source.ReadLine() ?? throw new InvalidDataException("Missing island transfer");
+                        int tick = int.Parse(line.AsSpan(0, line.IndexOf(',')), CultureInfo.InvariantCulture);
+                        if (tick >= steps)
+                        {
+                            string[] row = line.Split(',');
+                            Require(tick == steps && row.Length == 9 && row[1] == "0" && row[6] == "New",
+                                "Unexpected departure command");
+                            break;
+                        }
+                        output.WriteLine(line);
+                    }
+                }
+                if (replay) CheckReview(chart, pending, steps);
+                File.Move(pending, path, true);
+                Console.WriteLine($"Two-seat review input {path} ({steps} steps)");
+            }
+            finally { File.Delete(pending); }
+        }
+
+        static void CheckReview(Chart chart, string path, int steps)
+        {
+            byte[] bytes = chart.Encode(), hash = SHA256.HashData(bytes);
+            var mounted = Surveyor.Read(bytes, chart.First.Seed);
+            using var game = Open(mounted, hash);
+            game.Join(0);
+            game.Join(1);
+            ulong bank = 0;
+            ReadActions(path, chart.First.Seed, 2, steps, inputs =>
+            {
+                // Match ReviewInput.Next for gaps while both sailors stay online.
+                for (int i = 0; i < inputs.Length; ++i)
+                {
+                    Sailor p = game[i];
+                    if (inputs[i].Sequence == 0)
+                        inputs[i] = new Command(game.Tick + 1, default, p.Yaw, p.Pitch, Verb.None, p.Selected);
+                }
+                Require(game.Step(inputs) && game.Run == 0 && game[0].Ack == game.Tick && game[1].Ack == game.Tick,
+                    "Review lost a seat or changed islands");
+                if (game.Won && bank == 0) bank = game.Tick;
+            });
+            using var restored = Open(mounted, hash, game.Checkpoint());
+            Require(bank > 0 && restored.Tick >= bank + 6 * Rules.Hz && restored.Won && restored.PaidMask == 3 &&
+                restored.Hold.Count == 1 && restored.Hold[0] == chart.First.Seed &&
+                restored[0].Trophies == 1 && restored[1].Trophies == 1, "Review lost the return or its rewards");
+            Console.WriteLine($"Replayed two-seat review, banked at tick {bank}, {restored.Tick - bank} ticks after banking.");
+        }
+
+        internal static void ReadActions(string path, ulong seed, int crew, int steps, Action<Command[]> advance)
+        {
             using var file = File.OpenText(path);
-            Require(file.ReadLine() == $"Labyrinth,1,{chart.First.Seed},2" &&
+            Require(file.ReadLine() == $"Labyrinth,1,{seed},{crew}" &&
                 file.ReadLine() == "tick,seat,x,z,yaw,pitch,verb,slot,loud", "Invalid action header");
-            var inputs = new Command[2];
+            var inputs = new Command[crew];
             var culture = CultureInfo.InvariantCulture;
             int at = -1, lastSeat = -1;
             void Advance()
             {
-                Require(game.Step(inputs), "Continuous crew stopped");
+                advance(inputs);
                 Array.Clear(inputs, 0, inputs.Length);
             }
             string line;
@@ -197,10 +272,6 @@ namespace Labyrinth.Checks.Journey
             }
             Require(at == steps - 1, "Missing quiet tail");
             Advance();
-            Require(game.Run == 1 && game.Won && game.PaidMask == 3 &&
-                game.Hold.Count == 2 && game.Hold[0] == chart.First.Seed && game.Hold[1] == chart.Second.Seed &&
-                game[0].Trophies == 2 && game[1].Trophies == 2, "Action stream lost a voyage");
-            Console.WriteLine("Sparse action replay paid both continuously connected sailors twice in two voyages.");
         }
     }
 }

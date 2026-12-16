@@ -48,21 +48,29 @@ namespace Labyrinth.Checks
         {
             ulong? selected = null;
             string shard = null;
+            int? crew = null;
             bool sweep = false, actions = false, replay = false, overnight = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
                     selected = Rules.ParseSeed(args[++i]);
+                else if (args[i] == "--crew" && !crew.HasValue && i + 1 < args.Length)
+                    crew = args[++i] switch
+                    {
+                        "2" => 2, "4" => 4,
+                        _ => throw new ArgumentException("Use --crew 2 or --crew 4")
+                    };
                 else if (args[i] == "--sweep") sweep = true;
                 else if (args[i] == "--shard" && shard == null && i + 1 < args.Length) shard = args[++i];
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
                 else if (args[i] == "--overnight") overnight = true;
-                else throw new ArgumentException("Use journey [--seed <unsigned decimal> [--actions] [--replay] [--overnight] | --sweep [--shard PART/COUNT]]");
+                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--overnight] or journey --sweep [--shard PART/COUNT]");
             }
             Require(shard == null || sweep, "Shards require --sweep");
-            Require(!sweep || !selected.HasValue && !actions && !replay && !overnight,
+            Require(!sweep || !selected.HasValue && !crew.HasValue && !actions && !replay && !overnight,
                 "Choose a recorded journey or the sweep");
+            Require(crew != 4 || actions, "Use --crew 4 with --actions to record a four-seat review");
             ulong[] seeds = sweep ? JourneySeeds(shard) : new[] { selected ?? 7UL };
             if (shard != null)
                 Console.WriteLine($"Journey shard {shard} covers {seeds.Length} starting islands, from {seeds[0]} to {seeds[^1]}");
@@ -73,6 +81,11 @@ namespace Labyrinth.Checks
                 try
                 {
                     var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                    if (crew == 4)
+                    {
+                        FourSeatJourney.Run(chart, overnight, replay);
+                        continue;
+                    }
                     var recording = sweep ? null : new JourneyRecording(".local/review", chart, false,
                         actions, obj => JsonSerializer.Serialize(obj, options));
                     JourneyReport[] legs;
@@ -87,6 +100,7 @@ namespace Labyrinth.Checks
                         Console.WriteLine($"Player eye trace {recording.PathToTrace}");
                         if (actions) Console.WriteLine($"Player commands {recording.PathToActions}");
                         if (replay) JourneyReplay.Check(chart, recording.PathToTrace, recording.PathToActions, ReadCommand);
+                        if (actions) JourneyReplay.ExportReview(chart, recording.PathToActions, legs[0], replay);
                     }
                     foreach (var leg in legs)
                     {
