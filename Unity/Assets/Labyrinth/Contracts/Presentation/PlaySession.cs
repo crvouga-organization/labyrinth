@@ -4,6 +4,20 @@ namespace Labyrinth.Contracts
 {
     public enum PlayMode : byte { Create, Continue, Join }
 
+    // Identity observed in the authority exchange. Id zero is an unversioned
+    // development session and cannot acknowledge an installed trial.
+    public readonly struct PlayBuild
+    {
+        public readonly long Id;
+        public readonly string Revision, Content;
+        public readonly int Protocol, Generator, Schema;
+        public PlayBuild(long id, string revision, int protocol, string content, int generator, int schema)
+        {
+            Id = id; Revision = revision; Protocol = protocol; Content = content;
+            Generator = generator; Schema = schema;
+        }
+    }
+
     // The profile ID is an opaque key returned by the session, never a path or a seed.
     // A second Create with the same seed starts a separate history.
     public sealed class PlayRequest
