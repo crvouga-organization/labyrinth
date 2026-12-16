@@ -1,151 +1,132 @@
-# Labyrinth room adapter
+# Labyrinth rooms
 
-The `labyrinth` Worker serves the room lobby at `/` using
-[Static Assets](https://developers.cloudflare.com/workers/static-assets/).
-Wrangler uploads the lobby and current desktop build pointer with this
-Worker. Play uses the [native launcher](../../docs/deployment.md).
-A matching static file bypasses the room code. Missing
-files fall through to the handler and get 404. Opening the site uses no seat.
+One [Worker](wrangler.example.json) named `labyrinth` serves
+`labyrinth.chrisvouga.dev`. Keep the `ROOMS` namespace, SQLite `Room`
+class, pinned Container application `labyrinth-rooms-room` and D1
+`TROPHIES` binding to `labyrinth-trophies` together. Moving any of these
+can separate a returning crew from its progress.
 
-The lobby lists and creates rooms through `/api/rooms`. D1 stores a
-display name, timestamp, random 128-bit invitation ID and a hash of an
-independent owner cookie. Room creation optionally accepts `seed` as a
-decimal string from `"0"` through `"18446744073709551615"`. The text
-column in migration 0003 preserves every digit. Omitting the field leaves
-the original launch path and JSON shape intact for old and new rooms.
-The host-only cookie stays in the creating browser. The invite fragment
-contains only the room ID and gives play access only. There is no limit
-on saved room count. The [creation rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+Keep published changes in the [protected delivery workflow](../../docs/deployment.md).
+The [configuration step](configure.mjs) checks the database identity and
+[custom domain](domain.mjs) before applying migrations. Keep room names,
+owner cookies and return tickets out of configuration files and logs.
+
+## Lobby and invitations
+
+Serve the [desktop lobby](../lobby/index.html) from the Worker's
+[static assets](https://developers.cloudflare.com/workers/static-assets/).
+The public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
+`village.webp` and `_headers`. Delivery adds `/desktop/current.json`
+after its own verification. Opening the site reserves no seat. The page
+links to five standalone downloads. A missing asset falls through to
+the Worker and returns 404.
+
+`GET /api/rooms` establishes the host-only, HttpOnly owner cookie.
+`POST /api/rooms` takes a name and an optional canonical decimal string
+from `"0"` to `"18446744073709551615"`. D1 stores the exact text, the
+owner hash, creation time and a random invitation ID. The creation
+[rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 allows bursts of 20 per minute per connecting IP at an edge location.
-It does not cap total usage. Every active room can start a metered Container.
+It places no limit on saved rooms. Each active Container can incur charges.
 
-Only the legacy Vault invitation and registered IDs can upgrade
-`/rooms/<id>/join`. Each room owns one SQLite Durable Object and one
-on-demand Rust authority. Four reservations include pending upgrades.
-Saves occur on join, leave, every 150 active ticks and at progress changes.
-The owner can delete a room. This closes sockets, clears the save and chart, fences
-delayed writes with a persistent tombstone, stops the Container and removes
-the invite from D1. Players retain previously earned cross-room trophies.
+Share only `https://labyrinth.chrisvouga.dev/#<id>`. The desktop deep link
+is `labyrinth://join/<id>`. A private `.labyrinth` export carries the room
+and the full decimal return ticket as two strings. Keep it off shared links,
+logs and build inputs. Only the owner can call `DELETE /api/rooms/<id>`.
+The room tombstones its writer, clears its chart and checkpoint, releases
+connections and stops the Container before the directory entry is removed.
+Earned cross-room trophies survive.
 
-Rust handles Hello, tickets, player slots, idle sockets and every tick.
-Keep invitation URLs and room names private. Anyone who knows the name can
-try to join or keep the room active. Treat return tickets as credentials
-and keep message bodies out of logs. Changing the room name selects
-different persistent data.
+## One authority per active room
 
-The [Durable Object scheduling policy](https://developers.cloudflare.com/containers/guides/migrate-to-durable-object-scheduling-policy/)
-requires enforcing the instance limit in code. The only public lookup uses
-the configured name and simultaneous joins share one startup. Connections
-keep the Durable Object active. Sixty seconds after the last reservation
-closes, an alarm rechecks membership and stops the empty room. The configured
+`GET /rooms/<id>/join` accepts a binary WebSocket upgrade for the configured
+named expedition or an existing directory entry. Only the directory can
+select the seed. Four reservations include pending upgrades. Concurrent
+visitors share one startup. The Worker relays to `/room` on port 8080,
+waiting up to 120 seconds for a seeded room and 12 otherwise. The
 [Container timeout](https://developers.cloudflare.com/containers/api/durable-object-container/)
-also protects an inactive object. Reservations clear on object restart. Players reconnect with
-their own saved tickets.
+and an independent alarm stop an empty room after 60 seconds.
+The authority owns the actual ticket, admission, game state and 30 Hz clock.
 
-## Local checks
+An [outbound intercept](https://developers.cloudflare.com/containers/configuration/outbound-traffic/)
+sets up `LABYRINTH_STORE=http://store.internal` for exactly one room and
+writer epoch. Public egress stays disabled. Supply `LABYRINTH_SEED` only
+for an explicitly seeded room. A room without a chosen seed restores the
+installed collection using the page ID and digest in its checkpoint.
 
-From this directory with Node 26 and npm, install the locked dependencies.
-Use `npm ci --offline --ignore-scripts` on a primed cache.
-
-```sh
-npm ci --ignore-scripts
-cargo build --locked --release -p server --target-dir target
-npm run check
-npm test
-npm run smoke
-```
-
-Miniflare exercises the actual Worker, SQLite, private entrypoint and local
-D1. The fixture substitutes Container startup and networking. The native
-test uses an ephemeral loopback HTTP bridge to exercise the server's store
-callbacks. It exchanges input past the upgrade timeout, kills the process,
-and checks the ticket after a fresh process loads the checkpoint. It uses
-`LABYRINTH_SERVER`, then `target/release/server`, then `target/debug/server`
-and skips if neither default exists and no path was specified.
-
-Run the seeded round trip separately with a release server from this
-checkout. The following command includes the unseeded control.
-
-```sh
-LABYRINTH_SERVER="$PWD/target/release/server" LABYRINTH_TEST_SEEDED=1 \
-  node --test --test-name-pattern='Rust loads' test.mjs
-```
-
-The lobby creates a room with seed `18446744073709551615`. The bridge
-starts Rust with the exact seed the Worker supplied to the Container.
-The guest receives the chart through the WebSocket relay and compares it
-with the private upload. The local `server --chart-signature` command
-reads those bytes on stdin, verifies the chart and returns the 88-byte
-survey signature. After playing and disconnecting, the guest restarts
-the authority and reuses its cached chart and ticket. The check compares
-the restored chart and checkpoint byte for byte, requires progress to
-resume, and rejects a second upload. All of this stays on loopback.
-
-The separate Docker smoke test needs a Linux amd64 release binary at
-`target/release/server`. It builds the actual image, runs the non-root
-entrypoint with a read-only filesystem and a loopback port, then checks
-successive ticks. This catches dynamic loader and entrypoint failures
-before upload. The image runs in memory during this check. Verify the
-provider's actual scheduling and private intercept with a WSS join and a
-return after container shutdown when deploying.
-
-## Authorized deployment
-
-Use the [infrastructure bootstrap](../../docs/deployment.md#infrastructure-as-code)
-for D1 identity, Vault initialization and GitHub environments. The checked-in
-Wrangler template owns the Worker, static lobby, room namespace, Container,
-D1 binding and preview settings. To stage a dry run from this directory, use the local lobby files.
-
-```sh
-python3 ../../tools/lobby.py
-npm run dry-run
-```
-
-The dry run uses fixture values. The deploy workflow runs `npm run deploy`
-with four production environment secrets. It verifies the database and hostname,
-applies the SQL migrations, and publishes the assets and encrypted room binding
-with the Worker. The room travels through a private temporary file. A missing
-hostname is attached after publication with every override disabled. Conflicts
-stop the job. DNS and TLS are managed by the custom domain attachment.
-
-The public page and the private room share the `labyrinth` Worker. Check the
-existing [domain](https://developers.cloudflare.com/api/workers/domains/methods/list/)
-before deploying. Use the [Worker edit API](https://developers.cloudflare.com/api/workers/methods/edit/)
-to rename by immutable ID. Keep the existing Container application name
-`labyrinth-rooms-room` pinned. Wrangler derives it from the Worker name if
-omitted and rejects an application name that differs from the saved Room.
-Use `labyrinth.chrisvouga.dev` for invitations so that future Worker renames
-do not change the client’s ticket location.
-
-## Private storage
-
-The server starts as `/usr/local/bin/server 0.0.0.0:8080 7` with
-`LABYRINTH_STORE=http://store.internal`. Only rooms created with a seed
-also receive `LABYRINTH_SEED`, looked up by registered invitation ID.
-The first launch generates the island and later launches restore it.
-The listener deadline is 120 seconds for seeded rooms and 12 seconds
-otherwise. Public egress is disabled.
-A [host-specific HTTP intercept](https://developers.cloudflare.com/containers/configuration/outbound-traffic/)
-binds the caller to a room and writer epoch at startup. No public storage
-routes exist. Use binary bodies with Content-Length.
-
-| Request | Body and response |
+| Private request | Contract |
 | --- | --- |
-| `GET /chart` before restoring a seeded game | 200 with the complete chart and its length, or 204 when no chart is published. |
-| `PUT /chart` before the first seeded checkpoint | 1 byte through 64 MiB with explicit Content-Length. 204 on first publication or an identical retry. 409 on conflict or an unseeded room. |
-| `GET /checkpoint` before accepting players | 200 with the complete server save, or 204 for a new room. Fail closed on any other result or invalid save. |
-| `PUT /checkpoint` on save | Exact bincode file bytes, at most 1 MiB. Leading little-endian u64 generation must increase from 1 through 2^53 − 1. 204 also accepts an identical retry. |
-| `POST /claim/<run>` after a saved win | Decimal u32 run. Send each winner's nonzero u128 ticket as 16 little-endian bytes. 204 includes duplicates. D1 keys on room, run and SHA-256 of the ticket. |
+| `GET /chart` | Full chart with length or 204 before publication. |
+| `PUT /chart` | A seeded room publishes 1 byte through 64 MiB with an explicit length before saving. Identical retries return 204. A changed chart or unseeded upload returns 409. |
+| `GET /checkpoint` | Return the exact bytes with length, or 204 for generation zero with no save. A missing or inconsistent committed generation fails closed. |
+| `PUT /checkpoint` | At most 1 MiB. The leading little-endian u64 generation increases through 2^53 − 1. Only byte-identical retries can reuse a generation. |
+| `POST /claim/<run>` | Decimal u32 voyage and a nonzero 16-byte ticket. D1 deduplicates the room, voyage and SHA-256 of the original ticket. |
 
-A 409 fences a stale writer or save. Rust retries ambiguous writes with
-identical bytes and stores pending claims in the checkpoint because SQLite
-and D1 commit separately.
+The Worker streams charts as 512 KiB SQLite parts. One final length write
+publishes them. An interrupted upload cannot expose a partial chart.
+The authority saves pending recipients before claiming. After an ambiguous
+response it can resend the same bytes, including after a restart. A 409
+fences a stale writer or conflicting save.
 
-The room stores the chart in 512 KiB SQLite rows. The final length is the
-publication record, so interrupted uploads cannot expose a partial chart.
-A replacement process may discard unfinished rows. Reads stream in order
-and check the writer epoch at each part. For a guest with no verified
-copy, Rust sends a raw DEFLATE stream in chunks of up to 32 KiB plus
-an eight-byte length. The guest acknowledges every 32 chunks, then
-verifies the chart against the offered digest before claiming a seat.
-The 256-byte inbound player limit applies only in the opposite direction.
+The [room contract](room-contract.json) binds protocol 14, generator 2 and
+schema 1. A cold guest checks the offered history, build and SHA-256 of the
+entire chart. Raw DEFLATE packets carry up to 32 KiB and an eight-byte
+length. Acknowledge every 32 packets. A cache hit still requires agreement
+on the digest before the seat proposal and confirmation. The inbound
+player limit is 256 bytes.
+
+## Offline checks
+
+From the repository root with Node 26 and Python 3, run
+
+```sh
+node --test --test-concurrency=1 platform/cloudflare/*.offline.test.mjs platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs
+python3 -B -m unittest discover -s platform/cloudflare
+```
+
+These use built-in modules, in-memory SQLite and disposable files under
+`platform/cloudflare/target`. The Worker, private callbacks and SQL run
+against synthetic records. The [diagnostic guest](room-probe.mjs) accepts
+an already-open socket. Its offline test supplies a fixed transcript and
+opaque chart and frame bytes. This checks framing, cache agreement, ticket
+recovery and the four-seat relay. It cannot validate a game chart, run a
+simulation or prove native startup. The separate Miniflare suite uses
+the locked dependencies and local bindings.
+
+## Prepare a candidate without publishing
+
+`python3 -B platform/cloudflare/server_image.py` requires the existing
+`.local/headless/server.json` receipt and complete `Unity/Builds/Server`
+directory. It checks the Git trees, editor, package lock, build identity,
+server subtarget, executable, runtime, assemblies, catalogue and the
+[shared package digest](../../tools/player/package.py). Only a verified
+copy becomes visible under `platform/cloudflare/target/server-<digest>`.
+The context contains `Server/`, the [pinned recipe](Server.Dockerfile)
+and its allowlist. Keep the data directory, runtime and native libraries
+together. The process runs as 65534 with no positional seed.
+
+Use the emitted `runOptions` for an isolated smoke run with a verified
+local image and a private store. The root filesystem must be read-only
+with a 64 MiB tmpfs at `/tmp`. The image recipe alone cannot enforce those
+mounts. Check the runtime settings independently. The configuration check
+changes only the server image path in memory. No staging step changes
+the deployment template, installed data or channel pointer.
+
+`python3 -B platform/cloudflare/promotion.py` reads a sanitized JSON
+rehearsal report from standard input. The [fixture](test_server_image.py)
+shows the fields. Supply authenticated format-2 desktop manifest summaries
+and three independent inventories named `installed`, `reopened` and
+`rechecked`. Capture the drained source, open isolated copies with C#,
+then read the source again. Include counts, opaque key and ownership
+digests, the original seed choice, chart and checkpoint digests, generation,
+writer epoch, profile progress and ledger digest. Preserve never-visited
+rooms and interrupted first publications. Record the candidate package
+digest and observed runtime settings on the reopened copy.
+
+The check requires a newer release, matched Apple Silicon and Linux x64
+desktop identities plus every installed target, unchanged source data
+and a fresh writer for each restored save. Unknown or incompatible state
+blocks the check. This local comparison supplies no signing, conversion,
+native launch or rollout authorization. Keep the published service in
+place until installed transitions, authenticated artifacts, four-client
+joins and restart have been verified under the protected delivery workflow.

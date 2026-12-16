@@ -13,7 +13,7 @@ export function islandSeed(text) {
   return seed < (1n << 64n) ? seed.toString() : null;
 }
 
-// Accept old room codes and WebSocket invitations. Never navigate a pasted URL.
+// Accept named rooms and WebSocket invitations. Never navigate a pasted URL.
 export function invitation(text, origin = location.origin) {
   const value = text.trim();
   const prefixes = ["#", desktop, site + "/#", origin + "/#"];
@@ -38,8 +38,8 @@ export function links(id) {
   return { invite: site + "/#" + id, launch: desktop + id };
 }
 
-// The former client keyed a decimal u128 by the exact socket path. Only this
-// browser's own seat can be exported. Preserve every digit and leave it intact.
+// Browser seats use the hash of the exact socket path. Export only this
+// browser's own decimal u128 ticket, preserving every digit and the original.
 export async function returnFile(room, storage = localStorage) {
   if (!valid(room)) throw new Error("Invalid room");
   const path = new TextEncoder().encode("/rooms/" + room + "/join");
