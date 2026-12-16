@@ -1,0 +1,223 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    // Contract coordinates in metres. Cross(b-a,c-a) points out. Colours are sRGB.
+    public readonly struct Vertex
+    {
+        public readonly float X, Y, Z, NX, NY, NZ, R, G, B, Material;
+
+        internal Vertex(V p, V n, int rgb, int material)
+        {
+            X = p.X; Y = p.Y; Z = p.Z;
+            NX = n.X; NY = n.Y; NZ = n.Z;
+            R = (rgb >> 16 & 255) / 255f;
+            G = (rgb >> 8 & 255) / 255f;
+            B = (rgb & 255) / 255f;
+            Material = material;
+        }
+    }
+
+    public sealed class Chunk
+    {
+        // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
+        // 3 rotate in world space about District.Wheel(island).
+        public readonly byte Group;
+        public readonly Vertex[] Vertices;
+        public readonly int[] Indices;
+
+        internal Chunk(byte group, Vertex[] vertices, int[] indices)
+        {
+            Group = group; Vertices = vertices; Indices = indices;
+        }
+    }
+
+    public static partial class District
+    {
+        // Run once at chart load. The engine and the portable study use the same batches.
+        public static IEnumerable<Chunk> Build(IIsland island)
+        {
+            var art = new Workshop(island);
+            art.Schooner();
+            yield return art.Take();
+            art.Launch();
+            yield return art.Take(1);
+            art.Quay();
+            yield return art.Take();
+            foreach (var chunk in art.Landscape()) yield return chunk;
+            var mount = Wheel(island);
+            art.Village(mount);
+            yield return art.Take();
+            art.Mill(mount);
+            yield return art.Take(3);
+            art.Woodland();
+            if (art.HasMesh) yield return art.Take();
+            art.Masonry();
+            if (art.HasMesh) yield return art.Take();
+        }
+    }
+
+    internal sealed partial class Workshop
+    {
+        const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6;
+        const int Tar = 0x253843, Iron = 0x244556, Pine = 0x1b5255, Jade = 0x398c80,
+            Gold = 0xf4ac50, Brass = 0xc17a38, Copper = 0xa95835, Red = 0xb8422f,
+            Linen = 0xffe3a2, Hemp = 0xc79e6a, Teak = 0x955332, Oak = 0xb47a49,
+            Pitch = 0x442d2a, Umber = 0x674032, Glow = 0xffbc55;
+        const float Tau = 2 * PI;
+        static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
+        static readonly int[] Sides = { -1, 1 };
+        readonly IIsland island;
+        readonly Harbor harbor;
+        readonly List<Vertex> vertices = new List<Vertex>();
+        readonly List<int> indices = new List<int>();
+
+        internal Workshop(IIsland island)
+        {
+            this.island = island;
+            harbor = new Harbor(island.Port.Landing);
+        }
+
+        internal bool HasMesh => indices.Count != 0;
+
+        internal Chunk Take(byte group = 0)
+        {
+            var batch = new Chunk(group, vertices.ToArray(), indices.ToArray());
+            vertices.Clear();
+            indices.Clear();
+            return batch;
+        }
+
+        static V At(Point p, float h) => new V(p.X, h, p.Z);
+        static V Rad(float angle) => new V(Sin(angle), 0, Cos(angle));
+        V Ground(Point p) => At(p, island.Sample(p).Y);
+        static int Byte(float x) => (int)Rules.Clamp(x + .5f, 0, 255);
+        static int Tint(int rgb, float value) =>
+            Byte((rgb >> 16) * value) << 16 | Byte((rgb >> 8 & 255) * value) << 8 | Byte((rgb & 255) * value);
+        static int Mix(int a, int b, float t)
+        {
+            float w = 1 - Rules.Clamp(t, 0, 1);
+            return Byte((a >> 16) * w + (b >> 16) * (1 - w)) << 16 |
+                   Byte((a >> 8 & 255) * w + (b >> 8 & 255) * (1 - w)) << 8 |
+                   Byte((a & 255) * w + (b & 255) * (1 - w));
+        }
+
+        int Add(V p, V n, int color, int mat)
+        {
+            vertices.Add(new Vertex(p, n, color, mat));
+            return vertices.Count - 1;
+        }
+
+        void Face(int a, int b, int c)
+        {
+            indices.Add(a); indices.Add(b); indices.Add(c);
+        }
+
+        void Tri(V a, V b, V c, V outward, int color, int mat = Matte, int tip = -1)
+        {
+            V n = V.Cross(b - a, c - a);
+            if (n.LengthSquared() < 1e-14f) return;
+            if (V.Dot(n, outward) < 0) { (a, b) = (b, a); n = -n; }
+            n = V.Normalize(n);
+            Face(Add(a, n, color, mat), Add(b, n, color, mat), Add(c, n, tip < 0 ? color : tip, mat));
+        }
+
+        // First and last edges can carry different pigments (e.g. rain-darkened feet).
+        void Panel(V a, V b, V c, V d, V outward, int color, int mat = Matte, int end = -1)
+        {
+            V n = V.Cross(c - a, d - b);
+            if (n.LengthSquared() < 1e-14f) return;
+            if (V.Dot(n, outward) < 0) { (a, b) = (b, a); (d, c) = (c, d); n = -n; }
+            n = V.Normalize(n);
+            int i = Add(a, n, color, mat);
+            Add(b, n, color, mat);
+            Add(c, n, end < 0 ? color : end, mat);
+            Add(d, n, end < 0 ? color : end, mat);
+            Face(i, i + 1, i + 2); Face(i, i + 2, i + 3);
+        }
+
+        // Full edge vectors allow cross-grain joinery, tilted roofs and rotated façades.
+        void Slab(V p, V x, V y, V z, int color, int mat = Wood)
+        {
+            x *= .5f; y *= .5f; z *= .5f;
+            int baseColor = Tint(color, .87f);
+            foreach (int s in Sides)
+            {
+                V a = p + x * s, b = p + y * s, c = p + z * s;
+                Panel(a-y-z, a-y+z, a+y+z, a+y-z, x*s, baseColor, mat, color);
+                Panel(b-x-z, b-x+z, b+x+z, b+x-z, y*s, s > 0 ? color : baseColor, mat);
+                Panel(c-x-y, c+x-y, c+x+y, c-x+y, z*s, baseColor, mat, color);
+            }
+        }
+
+        void Box(V p, float w, float h, float d, int color, int mat = Wood) =>
+            Slab(p, X*w, Y*h, Z*d, color, mat);
+
+        static V Across(V axis) => V.Normalize(V.Cross(Abs(axis.Y) > .98f ? X : Y, axis));
+
+        void Beam(V a, V b, float width, int color, int mat = Wood, float height = 0)
+        {
+            V axis = V.Normalize(b-a), u = Across(axis);
+            Slab((a+b)*.5f, u*width, V.Cross(axis,u)*(height > 0 ? height : width), b-a, color, mat);
+        }
+
+        void Spar(V a, V b, float r, float t, int color, int mat = Wood, int count = 8, bool caps = true)
+        {
+            V axis = V.Normalize(b-a), u = Across(axis), v = V.Cross(axis, u);
+            V prev = u;
+            int foot = Tint(color, .84f);
+            for (int i = 1; i <= count; i++)
+            {
+                float angle = i * Tau / count;
+                V next = i == count ? u : u*Cos(angle) + v*Sin(angle);
+                Panel(a+prev*r, a+next*r, b+next*t, b+prev*t, prev+next, foot, mat, color);
+                if (caps)
+                {
+                    Tri(a+prev*r, a+next*r, a, -axis, foot, mat);
+                    Tri(b+prev*t, b+next*t, b, axis, color, mat);
+                }
+                prev = next;
+            }
+        }
+
+        void Turn(V p, int mat, int count, params (float h, float r, int color)[] rings)
+        {
+            for (int i = 1; i < rings.Length; i++)
+            {
+                var a = rings[i-1]; var b = rings[i];
+                Spar(p+Y*a.h, p+Y*b.h, a.r, b.r, b.color, mat, count, false);
+            }
+            var top = rings[rings.Length-1];
+            V center = p + Y*top.h;
+            for (int i = 0; i < count; i++)
+                Tri(center+Rad(i*Tau/count)*top.r, center+Rad((i+1)*Tau/count)*top.r, center, Y, top.color, mat);
+        }
+
+        void Cord(V a, V b, float sag, float radius, int color = Hemp, int steps = 7)
+        {
+            V prev = a;
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = (float)i / steps;
+                V next = V.Lerp(a,b,t) - Y*(4*sag*t*(1-t));
+                Spar(prev, next, radius, radius, color, Cloth, 5, false);
+                prev = next;
+            }
+        }
+
+        void Hoop(V p, V u, V v, float radius, float gauge, int color, int mat, int count = 16)
+        {
+            V prev = p+u*radius;
+            for (int i = 1; i <= count; i++)
+            {
+                float a = i*Tau/count;
+                V next = p+(u*Cos(a)+v*Sin(a))*radius;
+                Spar(prev, next, gauge, gauge, color, mat, 5, false);
+                prev = next;
+            }
+        }
+    }
+}

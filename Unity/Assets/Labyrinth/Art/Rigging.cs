@@ -1,0 +1,245 @@
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        void Rig(V foot, float height, int dye, float stay)
+        {
+            V mast(float h) => foot+Y*h-Z*Max(0,h-1.9f)*.052f;
+            V head = mast(height), collar = mast(.754f*height);
+            Spar(foot,collar,.213f,.126f,Oak,Wood,12);
+            Spar(collar,head,.127f,.061f,Teak,Wood,10);
+            Turn(foot,Metal,12,(0,.25f,Pine),(.24f,.245f,Pine),(.3f,.239f,Brass));
+            for (int i = 0; i < 4; i++)
+            {
+                float y = .53f+.83f*i;
+                Spar(mast(y),mast(y+.075f),.224f-.005f*i,.217f-.005f*i,Brass,Metal,12);
+            }
+            Spar(collar-Y*.18f,collar+Y*.18f,.195f,.173f,dye);
+            Beam(collar-X*1.28f,collar+X*1.28f,.127f,Pine);
+            V o = At(harbor.Ship,Harbor.Deck);
+            foreach (int s in Sides)
+            {
+                V tip = collar+X*(1.22f*s);
+                Beam(collar-Y*.63f,tip,.084f,Teak);
+                Cord(head-Y*.42f,tip,.045f,.02f);
+                Cord(head-Y*1.21f,o+new V((Harbor.Beam(stay)-.084f)*s,.89f,stay),.083f,.025f,Tar);
+                V Pin(int i)
+                {
+                    float z = foot.Z-o.Z-1.39f+i*1.15f;
+                    return o+new V((Harbor.Beam(z)-.08f)*s,.93f,z);
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    V a = Pin(i), b = V.Lerp(a,collar,.055f);
+                    Spar(a,collar,.028f,.018f,Tar,Cloth,6,false);
+                    V axis = V.Normalize(b-a);
+                    Spar(b-axis*.185f,b+axis*.054f,.076f,.091f,Teak);
+                    Spar(b-axis*.099f,b-axis*.031f,.088f,.095f,Brass,Metal);
+                }
+                for (int i = 2; i < 18; i++)
+                {
+                    float t = i*.042f;
+                    Cord(V.Lerp(Pin(0),collar,t),V.Lerp(Pin(2),collar,t),.023f,.013f,Hemp,3);
+                }
+            }
+            // Load the four boundary curves from the same spar positions as the lines.
+            V Sail(float u, float v)
+            {
+                V boom = mast(height*.246f)+new V(.64f,.37f,-4.35f)*u;
+                V gaff = mast(height*.529f)+new V(.52f,2.32f,-3.52f)*u;
+                float load = Sin(PI*u)*Sin(PI*v);
+                return V.Lerp(boom,gaff,v)+new V(.66f+.063f*Sin(5*Tau*u+v*2.5f),-.19f,0)*load;
+            }
+            for (int edge = 0; edge <= 1; edge++)
+            {
+                V a = Sail(0,edge), b = Sail(1,edge);
+                V run = V.Normalize(b-a);
+                Spar(a,b+run*.17f,.106f,.071f,Teak,Wood,9);
+                for (int k = 1; k <= 5; k++)
+                {
+                    V q = V.Lerp(a,b,k*.18f);
+                    Spar(q-run*.044f,q+run*.044f,.113f,.113f,Hemp,Cloth);
+                }
+            }
+            Cord(head-Y*.6f,Sail(1,1),.073f,.023f);
+            Cord(collar,Sail(.53f,1),.047f,.017f,Tar);
+            Cord(Sail(1,0),Sail(1,1),0,.026f,Hemp,1);
+            for (int j = 0; j < 24; j++)
+            for (int k = 0; k < 16; k++)
+            {
+                float u = j/24f, v = k/16f;
+                V a = Sail(u,v), b = Sail(u,v+1/16f), c = Sail(u+1/24f,v+1/16f), d = Sail(u+1/24f,v);
+                int bolt = j == 0 || j == 23 || k == 0 || k == 15 || k == 3 ? dye :
+                           k == 4 ? Gold : (j/3)%2 == 0 ? 0xffe6b7 : 0xf1d29b;
+                foreach (int s in Sides)
+                    Panel(a,b,c,d,X*s,Tint(bolt,j%3 == 0 ? .83f : .977f),Cloth,bolt);
+            }
+            Pennant(head,1,dye);
+        }
+
+        void Pennant(V top, float size, int color)
+        {
+            V Hem(int i, float h)
+            {
+                float t = (i/14f)*(1-.29f*(1-Abs(2*h-1)));
+                return top+new V(2.26f*t,-.56f*h-.28f*t+.073f*Sin(t*Tau),.18f*Sin(8*t)-.34f*t)*size;
+            }
+            for (int i = 0; i < 14; i++)
+            for (int j = 0; j < 2; j++)
+            foreach (int s in Sides)
+            {
+                float v = j*.5f;
+                int c = i == 2 || i == 3 ? Gold : color;
+                Panel(Hem(i,v),Hem(i+1,v),Hem(i+1,v+.5f),Hem(i,v+.5f),Z*s,c,Cloth,Tint(c,.84f));
+            }
+        }
+
+        void Cradle(V hub)
+        {
+            Turn(hub,Metal,28,(0,.462f,Iron),(.04f,.47f,Iron),(.059f,.458f,Gold),
+                 (.082f,.42f,Copper),(.096f,.398f,Brass),(Harbor.Lip,.357f,Pine));
+            V seat = hub+Y*(Harbor.Lip+.002f);
+            for (int i = 0; i < 36; i++)
+            {
+                V a = Rad(i*Tau/36), b = Rad((i+1)*Tau/36);
+                Panel(seat+a*.24f,seat+b*.24f,seat+b*.26f,seat+a*.26f,Y,Gold,Metal);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                V r = Rad(i*Tau/6), t = V.Cross(Y,r);
+                V pivot = hub+r*.414f+Y*.09f, claw = hub+r*(Harbor.CargoRadius+.092f)+Y*.29f;
+                Beam(pivot,claw,.087f,Copper,Metal);
+                Beam(pivot+r*.046f,claw+r*.046f,.025f,Gold,Metal);
+                Spar(pivot-t*.076f,pivot+t*.076f,.049f,.049f,Brass,Metal,10);
+                Spar(claw-t*.061f,claw+t*.061f,.047f,.047f,Gold,Metal,10);
+                Panel(seat+r*.025f,seat+r*.126f+t*.048f,seat+r*.216f,seat+r*.126f-t*.048f,Y,Brass,Metal,Gold);
+            }
+        }
+
+        void Gallery(V p)
+        {
+            Box(p+Y*.33f,.705f,.66f,3.82f,Pine);
+            Box(p+Y*.104f,.73f,.2f,3.88f,Teak);
+            Box(p-X*.334f+Y*1.06f,.06f,.82f,3.88f,Tar);
+            foreach (float y in new[] { .651f,1.5f })
+            {
+                Box(p+Y*y,.74f,.095f,3.88f,Teak);
+                Box(p+Y*y+X*.37f,.016f,.026f,3.88f,Gold,Metal);
+            }
+            // Empty mounts only. The crew snapshot owns the actual trophies.
+            for (int i = 0; i <= 4; i++)
+            {
+                V a = p+Z*((i-2)*.925f)+Y*.694f;
+                Spar(a+X*.304f,a+X*.304f+Y*.766f,.051f,.04f,Brass,Metal);
+                if (i == 4) continue;
+                V basePoint = a+Z*.4625f;
+                Spar(basePoint,basePoint+Y*.057f,.261f,.223f,Brass,Metal,12);
+                Hoop(basePoint-X*.292f+Y*.369f,Y,Z,.296f,.018f,Copper,Metal);
+                Box(basePoint+X*.356f-Y*.291f,.026f,.179f,.56f,Brass,Metal);
+            }
+        }
+
+        void Cabin(V p)
+        {
+            Box(p+Y*1.04f,3.55f,2.08f,2.88f,Pine);
+            V front = p+Z*1.455f;
+            for (int i = 0; i < 8; i++)
+                Box(front+X*((i-3.5f)*.139f)+Y*.97f,.133f,1.91f,.078f,Tint(Teak,.88f+.03f*i));
+            foreach (int s in Sides)
+            {
+                Box(front+X*(s*.62f)+Y*.99f,.127f,1.98f,.157f,Umber);
+                Spar(front+X*(s*.115f)+Y,front+X*(s*.115f)+Y+Z*.1f,.064f,.058f,Gold,Metal);
+                V window = front+X*(s*1.18f)+Y*1.22f;
+                Spar(window,window+Z*.035f,.328f,.328f,Iron,Metal,16);
+                Hoop(window+Z*.051f,X,Y,.314f,.046f,Brass,Metal);
+                foreach (V axis in new[] { X,Y })
+                    Beam(window-axis*.28f+Z*.044f,window+axis*.28f+Z*.044f,.027f,Gold,Metal);
+                for (int k = 0; k < 5; k++)
+                {
+                    V a = p+X*(s*k*.383f)+Y*(2.39f-.013f*k*k);
+                    V b = p+X*(s*(k+1)*.383f)+Y*(2.39f-.013f*(k+1)*(k+1));
+                    Slab((a+b)*.5f,b-a,Y*.131f,Z*3.125f,k == 4 ? Teak : Red);
+                    Beam(a+Z*1.57f,b+Z*1.57f,.062f,Brass,Metal);
+                }
+            }
+        }
+
+        void Coil(V floor, float r)
+        {
+            for (int i = 0; i < 5; i++)
+                Hoop(floor+Y*(.031f+.006f*i),X,Z,r-i*.052f,.028f,i%2 == 0 ? Hemp : 0xb28857,Cloth,18);
+            Cord(floor+Z*r+Y*.035f,floor+X*(r*1.41f)+Y*.035f,0,.026f,Hemp,1);
+        }
+
+        void Crate(V p, float size)
+        {
+            Box(p+Y*(size*.5f),size,size,size,Oak);
+            foreach (int s in Sides)
+            {
+                V a = p+X*(s*size*.513f);
+                Box(a+Y*.066f,.061f,.128f,size,Teak);
+                Box(a+Y*(size-.066f),.061f,.128f,size,Teak);
+                Beam(a-Z*(size*.41f)+Y*.12f,a+Z*(size*.41f)+Y*(size-.12f),.081f,Teak);
+                V rope = p+Z*(size*s*.289f);
+                Cord(rope-X*(size*.51f),rope-X*(size*.51f)+Y*(size+.015f),0,.021f,Hemp,1);
+                Cord(rope+X*(size*.51f),rope+X*(size*.51f)+Y*(size+.015f),0,.021f,Hemp,1);
+                Cord(rope-X*(size*.51f)+Y*(size+.015f),rope+X*(size*.51f)+Y*(size+.015f),0,.021f,Hemp,1);
+            }
+        }
+
+        void Cask(V p, float h)
+        {
+            for (int j = 0; j < 14; j++)
+            {
+                V a = Rad(j*Tau/14), b = Rad((j+1)*Tau/14);
+                int c = Tint(Oak,.77f+.3f*Rules.Unit(344,(ulong)j));
+                for (int i = 0; i < 4; i++)
+                {
+                    float r = h*(.355f+.097f*Sin(PI*i/4)), t = h*(.355f+.097f*Sin(PI*(i+1)/4));
+                    V u = p+Y*(i*h*.25f), v = u+Y*(h*.25f);
+                    Panel(u+a*r,u+b*r,v+b*t,v+a*t,a+b,Tint(c,.87f),Wood,c);
+                }
+            }
+            foreach (float y in new[] { .108f,.47f,.852f,.968f })
+            {
+                float r = h*(.371f+.097f*Sin(PI*y));
+                Spar(p+Y*(h*y-.024f),p+Y*(h*y+.024f),r,r,Iron,Metal,14,false);
+            }
+            Spar(p+Y*(h-.018f),p+Y*h,h*.357f,h*.354f,Teak,Wood,14);
+            V bung = p+Y*h+X*(.173f*h);
+            Spar(bung,bung+Y*.024f,.048f,.043f,Hemp);
+        }
+
+        void Bell(V p, V outboard)
+        {
+            V post = p+outboard*.081f;
+            Box(post+Y*.97f,.138f,1.94f,.145f,Pine);
+            Beam(post+Y*1.88f,post+Y*1.88f+Z*.52f,.105f,Teak);
+            Beam(post+Y*1.58f,post+Y*1.879f+Z*.28f,.062f,Brass,Metal);
+            V rim = post+Z*.359f+Y*1.315f;
+            Turn(rim,Metal,20,(0,.242f,Gold),(.037f,.245f,Gold),(.109f,.174f,Brass),(.287f,.136f,Brass),
+                 (.329f,.124f,Gold),(.38f,.063f,Brass),(.503f,.037f,Iron));
+            Spar(rim-Y*.078f,rim+Y*.05f,.051f,.027f,Tar,Metal);
+            Cord(rim-Y*.057f,rim-Y*.356f+Z*.038f,.021f,.022f,Hemp,3);
+            Hoop(rim-Y*.424f+Z*.038f,Y,Z,.069f,.019f,Hemp,Cloth,10);
+        }
+
+        void Lantern(V p, float size)
+        {
+            V axis = Y*size;
+            Spar(p,p+axis*.083f,.105f*size,.179f*size,Iron,Metal);
+            Spar(p+axis*.083f,p+axis*.423f,.152f*size,.181f*size,Glow,Glass);
+            Spar(p+axis*.423f,p+axis*.482f,.213f*size,.211f*size,Copper,Metal);
+            Spar(p+axis*.482f,p+axis*.602f,.21f*size,.048f*size,Pine,Metal);
+            for (int i = 0; i < 4; i++)
+            {
+                V r = Rad(i*PI*.5f)*size;
+                Beam(p+r*.151f+axis*.068f,p+r*.189f+axis*.441f,.025f*size,Tar,Metal);
+            }
+        }
+    }
+}
