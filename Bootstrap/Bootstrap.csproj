@@ -11,5 +11,10 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Labyrinth.Bootstrap.Tests" />
+    <!-- Immutable distribution inputs. The unconfigured build cannot verify
+         releases and no runtime option can supply or replace these values. -->
+    <AssemblyMetadata Include="LabyrinthCosignSha256" Value="$(LabyrinthCosignSha256)" />
+    <AssemblyMetadata Include="LabyrinthSigstoreRootSha256" Value="$(LabyrinthSigstoreRootSha256)" />
+    <AssemblyMetadata Include="LabyrinthAppleTeam" Value="$(LabyrinthAppleTeam)" />
   </ItemGroup>
 </Project>

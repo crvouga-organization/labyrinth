@@ -1,21 +1,38 @@
-using System.Text.Json;
+using static Labyrinth.Bootstrap.Wire;
 
 namespace Labyrinth.Bootstrap;
 
 // The installed entry point never accepts a key, channel or directory override.
-internal sealed class Production : IVerification
+internal static class Program
 {
-    internal const string Trust = "Unavailable: production Sigstore root, workflow identity and transparency verification.";
-    internal const string Apple = "Unavailable: Developer ID, hardened runtime, notarization, stapling and Gatekeeper verification.";
     internal const string Unsupported = "Unsupported installer request. Application and saves unchanged.";
 
-    public Publisher Authenticate(byte[] message, JsonElement bundle) => throw new NotSupportedException(Trust);
-    public void VerifyApplication(string directory, string platform) =>
-        throw new NotSupportedException(platform.StartsWith("macos-", StringComparison.Ordinal) ?
-            Apple : "Unavailable: verified native distribution.");
+    internal static Build VerifyFiles(string proof, string zip, IVerification verifier)
+    {
+        var release = Channel.Verify(Disk.Read(proof, Channel.MaxProof), verifier);
+        Disk.Check(zip);
+        using var archive = File.OpenRead(zip);
+        Packages.VerifyArchive(archive, release.Package);
+        return release.Build;
+    }
 
     private static int Main(string[] args)
     {
+        if (args is ["--verify-channel", var proof, var zip])
+        {
+            try
+            {
+                Production.CheckPins();
+                var build = VerifyFiles(proof, zip, new Production());
+                Console.OpenStandardOutput().Write(Encode(build));
+                return 0;
+            }
+            catch (Exception)
+            {
+                Console.Error.WriteLine("Desktop release verification failed.");
+                return 1;
+            }
+        }
         if (args is [] or ["--install"] or ["--policy"])
         {
             if (args is ["--policy"])
@@ -25,9 +42,10 @@ internal sealed class Production : IVerification
                 Console.WriteLine(Channel.Workflow);
                 Console.WriteLine(Channel.Issuer);
                 Console.WriteLine(Channel.BundleId);
+                Console.WriteLine("Cosign " + Production.CosignVersion);
             }
-            Console.Error.WriteLine(Trust);
-            Console.Error.WriteLine(Apple);
+            Console.Error.WriteLine(Production.Trust);
+            Console.Error.WriteLine(Production.Apple);
             Console.Error.WriteLine("Installed activation is disabled.");
         }
         else Console.Error.WriteLine(Unsupported);

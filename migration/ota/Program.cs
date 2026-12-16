@@ -51,6 +51,7 @@ internal static class Program
         var a = signer.Create(101, 1);
         var b = signer.Create(102, 2);
         var feed = new Feed(Path.Combine(root, "feed"));
+        ChannelChecks.Run(root, a, verifier, feed);
         Integrity.Run(root, a, signer, publicKey, feed);
         Console.WriteLine("Authenticated metadata, package bounds, exact file sets and production refusals passed.");
 

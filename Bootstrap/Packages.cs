@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using static Labyrinth.Bootstrap.Wire;
 
 namespace Labyrinth.Bootstrap;
@@ -7,7 +8,8 @@ internal sealed record Artifact(VersionKey Key, Guid Directory);
 internal readonly record struct Transfer(long Downloaded, long Reused);
 internal enum Step { Checking, Downloading, PublishingVersion, Staged, Copying, Starting, Committing, Active, Restoring }
 
-internal sealed class Packages(string root, IVerification verifier, Action<Step> report)
+internal sealed class Packages(string root, IVerification verifier, Action<Step> report,
+    Action<long, long>? progress = null)
 {
     private readonly string versions = Path.Combine(root, "versions");
     private readonly string cache = Path.Combine(root, "chunks");
@@ -67,7 +69,10 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
         report(Step.Downloading);
         long transferred = 0;
         for (int i = 0; i < parts.Length; ++i)
-            transferred += Fetch(channel, release.Key.Id, i, parts[i]);
+        {
+            transferred += Fetch(channel, release.Key.Id, i, parts[i], package.Archive.Bytes);
+            progress?.Invoke((long)i * Channel.Chunk + parts[i].Bytes, package.Archive.Bytes);
+        }
 
         var artifact = new Artifact(release.Key, Guid.NewGuid());
         string staging = Path.Combine(versions, $".stage-{artifact.Directory:N}");
@@ -83,12 +88,7 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
                 }
             string app = Path.Combine(staging, "app");
             Disk.Create(app);
-            using (var input = File.OpenRead(zip))
-            {
-                Require(package.Archive.Matches(input), "Archive digest mismatch.");
-                input.Position = 0;
-                Extract(input, app, package);
-            }
+            using (var input = File.OpenRead(zip)) VerifyArchive(input, package, app);
             File.Delete(zip);
             Validate(app, package);
             Disk.Publish(Path.Combine(staging, "channel.json"), proof);
@@ -112,7 +112,7 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
         return part.Matches(file);
     }
 
-    private long Fetch(IChannel channel, ulong id, int index, Blob part)
+    private long Fetch(IChannel channel, ulong id, int index, Blob part, long total)
     {
         if (Cached(part)) return 0;
         string path = Path.Combine(cache, part.Sha256);
@@ -126,7 +126,7 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
         if (offset < part.Bytes)
         {
             long start = (long)index * Channel.Chunk + offset;
-            using var input = channel.OpenRange(id, Channel.Native, start, part.Bytes - offset);
+            using var input = channel.OpenRange(id, Channel.Native, start, part.Bytes - offset, total);
             using var output = Disk.Write(pending, FileMode.Append);
             try { Copy(input, output, part.Bytes - offset); }
             finally { output.Flush(true); }
@@ -142,7 +142,7 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
         return part.Bytes - offset;
     }
 
-    private static void Copy(Stream source, Stream destination, long length)
+    private static void Copy(Stream source, Stream destination, long length, IncrementalHash? hash = null)
     {
         byte[] buffer = new byte[64 * 1024];
         while (length > 0)
@@ -150,26 +150,50 @@ internal sealed class Packages(string root, IVerification verifier, Action<Step>
             int read = source.Read(buffer, 0, (int)Math.Min(buffer.Length, length));
             if (read == 0) throw new EndOfStreamException("Interrupted transfer.");
             destination.Write(buffer, 0, read);
+            hash?.AppendData(buffer, 0, read);
             length -= read;
         }
         Require(source.ReadByte() == -1, "Extra data after the expected bytes.");
     }
 
-    private static void Extract(Stream input, string app, Package package)
+    // The read-only release check and the installer walk the same archive.
+    // Do not parse even the ZIP directory before authenticating all bytes.
+    internal static void VerifyArchive(Stream input, Package package, string? app = null)
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+        Require(input.Length == package.Archive.Bytes, "Archive size mismatch.");
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[Channel.Chunk];
+        foreach (string hash in package.Chunks)
+        {
+            var block = buffer.AsSpan(0, (int)Math.Min(buffer.Length, input.Length - input.Position));
+            input.ReadExactly(block);
+            Require(Blob.Hash(block) == hash, "Archive chunk changed.");
+            digest.AppendData(block);
+        }
+        Require(input.Position == input.Length &&
+            Convert.ToHexStringLower(digest.GetHashAndReset()) == package.Archive.Sha256, "Archive digest mismatch.");
+        input.Position = 0;
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
         var expected = new Dictionary<string, Entry>(package.Files, StringComparer.Ordinal);
         Require(zip.Entries.Count == expected.Count, "Archive file count mismatch.");
         foreach (var file in zip.Entries)
         {
+            int mode = file.ExternalAttributes >>> 16;
             Require(expected.Remove(file.FullName, out var entry) && file.Length == entry.File.Bytes &&
-                ((file.ExternalAttributes >> 16) & 0xf000) is 0 or 0x8000 &&
+                (entry.Executable ? mode is 0x81ed or 0x81c0 : mode is 0x81a4 or 0x8180) &&
                 (file.ExternalAttributes & (int)(FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0,
-                "Unexpected archive entry, size or link.");
+                "Unexpected archive entry, mode, size or link.");
+            using var contents = file.Open();
+            if (app == null)
+            {
+                Copy(contents, Stream.Null, entry.File.Bytes, digest);
+                Require(Convert.ToHexStringLower(digest.GetHashAndReset()) == entry.File.Sha256,
+                    "Application digest mismatch.");
+                continue;
+            }
             string path = Path.Combine(app, file.FullName);
             Disk.Create(Path.GetDirectoryName(path)!);
-            using var contents = file.Open();
             using var output = Disk.Write(path);
             Copy(contents, output, entry.File.Bytes);
             if (entry.Executable) File.SetUnixFileMode(path, Disk.Runnable);

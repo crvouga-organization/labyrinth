@@ -6,10 +6,79 @@ Keep it outside the Unity assembly graph. Publish it as a [self-contained
 .NET 10 executable](https://learn.microsoft.com/en-us/dotnet/core/deploying/)
 for the target runtime. It has no NuGet dependencies.
 
-**Installed activation is disabled.** The entry point refuses to open an
-installation until production verification is available. `--policy` prints
-the pinned channel and trust requirements and returns nonzero. No command
-accepts a replacement key, directory, download URL or unverified package.
+**Installed activation is disabled.** Independent of the build inputs below,
+the entry point refuses to open an installation. `--policy` prints the pinned
+channel and trust requirements and returns nonzero. No runtime option selects
+an installation directory, download URL, trust root, key or verifier.
+
+## Release verification
+
+The public hint stays at `https://labyrinth.chrisvouga.dev/desktop/current.json`.
+Its only field is a positive integer `id`. The [channel](Channel.cs) reads
+`channel-<id>-<platform>.json` and `game-<id>-<platform>.zip` from the fixed
+GitHub desktop release. The [reader](DesktopChannel.cs) allows a single
+HTTPS release asset redirect to GitHub's asset hosts. A byte range must
+return 206 with the requested endpoints and the signed archive length.
+No redirects for the service, cookies, credentials or URL overrides.
+
+An envelope has three fields. `manifest` is a string preserving the exact
+UTF-8 JSON text. `bundle` and `archiveBundle` are independent Sigstore v0.3
+JSON blob bundles for those bytes and the complete final ZIP respectively.
+Use `cosign sign-blob` for each after all platform signing and stapling.
+The [verifier](Verification.cs) binds both signatures to this repository,
+the protected main deployment workflow, GitHub OIDC issuer and the same
+40-digit source revision. It requires a signed checkpoint and inclusion
+proof for every transparency entry. A signature promise alone fails.
+The archive signature uses the signed SHA-256 digest, then the entire ZIP
+and every range are hashed again before any entry is opened.
+
+The camelCase format-2 [manifest](Channel.cs) names one platform. Build IDs
+and generator numbers must also fit the signed player fields. Sign a SHA-256
+per contiguous 1 MiB range, including a possibly shorter final range. ZIPs
+contain regular files only with Unix modes 0100755 or 0100700 for executable
+files and 0100644 or 0100600 otherwise. The installed copy is private.
+Limits are 2 MiB per proof, 768 MiB per archive, 2 GiB expanded and 4096
+files. Reusing an ID with a different proof fails. Keep the service pointer
+unchanged until all installed populations have an authorized path forward.
+
+The distributor must authenticate [Cosign v3.1.6](https://github.com/sigstore/cosign/releases/tag/v3.1.6)
+independently using the [upstream procedure](https://docs.sigstore.dev/cosign/system_config/installation/)
+and obtain an authenticated [public Sigstore trusted root](https://docs.sigstore.dev/cosign/system_config/custom_components/)
+before packaging. Include the [Apache 2.0 license](https://github.com/sigstore/cosign/blob/v3.1.6/LICENSE),
+required notices and dependency provenance. Cosign delegates certificate,
+artifact and transparency verification to
+[sigstore-go v1.4.1](https://github.com/sigstore/sigstore-go/tree/v1.4.1/pkg/verify).
+The [blob command](https://github.com/sigstore/cosign/blob/v3.1.6/cmd/cosign/cli/verify/verify_blob.go)
+accepts the SHA-256 digest of the entire object, allowing bounded memory
+without keeping a second ZIP in the profile. A private, empty working
+directory prevents that argument from resolving to a file. Both the
+bundle and pinned root are supplied locally. The verifier runs with a
+cleared environment and no inherited trust options.
+
+| Mandatory file | Linux package root | Mac relative to `Labyrinth.app/Contents` |
+|---|---|---|
+| Unity player | `Labyrinth` | `MacOS/Labyrinth` |
+| Supervisor | `Labyrinth.Bootstrap` | `Helpers/Labyrinth.Bootstrap` |
+| Cosign | `cosign` | `Helpers/cosign` |
+| Offline trust | `trusted_root.json` | `Resources/trusted_root.json` |
+| Launch Services | — | `MacOS/Launcher` |
+
+Build the supervisor with MSBuild properties `LabyrinthCosignSha256` and
+`LabyrinthSigstoreRootSha256` set to the lowercase SHA-256 values of the
+final files, after signing Cosign on Mac. The protected build must record
+the approved upstream artifacts and their digests before any re-signing.
+On Mac also compile in the ten-character `LabyrinthAppleTeam`. The
+[Developer ID requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+is checked with strict code verification, hardened executable checks
+and a Gatekeeper assessment of the notarized app. Packaging must separately
+validate stapling on the final app before signing the archive. A clean,
+quarantined offline Mac run remains required.
+
+`Labyrinth.Bootstrap --verify-channel PROOF ZIP` is read-only. It writes
+the authenticated build identity as JSON only on success. This check covers
+both signatures, archive bytes, chunks, modes, paths and file hashes. It
+does not launch the app, apply an update or certify Apple distribution.
+There are no approved binary or root pins in a source checkout.
 
 ## Play and recovery
 
