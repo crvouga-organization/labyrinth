@@ -215,6 +215,15 @@ class Desktop(ProductFixture):
                 bundle.run(self.args, self.checkout)
             path.write_bytes(data)
 
+    def test_no_loose_source_in_the_player(self):
+        self.fixture()
+        for suffix in ("shader", "HLSL", "glsl", "metal", "cginc", "cs", "asmdef", "compute"):
+            path = self.args.product / "Contents/Resources/Data" / ("colour." + suffix)
+            write(path, b"source")
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "non-player"):
+                self.stage()
+            path.unlink()
+
     def test_wrong_job_backend_and_content(self):
         self.fixture()
         for mutation in [{"release": True}, {"job": "linux"}, {"packagesSha256": "f" * 64},

@@ -140,7 +140,12 @@ def assemble(checkout, product, job, receipt_hash, parts, companion, output):
         require(all(entry.name in allowed for entry in entries), "Expected a dedicated build directory")
     directories = []
     inventory = files(source, directories)
-    require(not any(Path(name).suffix.lower() in {".labyrinth", ".ticket", ".save", ".wgsl", ".pem", ".p8", ".p12"}
+    # The standalone build contains compiled shaders. Reject loose source
+    # for every shading language, even in a validation-only package.
+    private = {".labyrinth", ".ticket", ".save", ".pem", ".p8", ".p12"}
+    source_files = {".cs", ".asmdef", ".shader", ".cginc", ".metal", ".compute", ".shadergraph"}
+    require(not any(Path(name).suffix.lower() in private | source_files
+                    or re.fullmatch(r"\.[a-z]*sl", Path(name).suffix.lower())
                     or name.startswith("Labyrinth.app/Contents/Helpers/") for name in inventory),
             "Unexpected private or non-player artifact")
     output.mkdir(mode=0o700)
