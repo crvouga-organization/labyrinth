@@ -154,12 +154,19 @@ namespace Labyrinth.Tests.Journey
             Face(Works.Fruit, -0.65f);
             Use(UseAction.TakeFruit);
             Check(!game.Fruit.HasValue && game[0].Items != 0, "fruit was not taken");
-            Route(Works.Plate - side * Mechanics.FruitDrop);
+            // Keep the whole standing capsule off the raised plate. A boot
+            // on the edge can load it before the fruit leaves the hand.
+            float setback = Mechanics.PlateHalf + Mechanics.SailorRadius + 0.06f;
+            Point serving = Works.Plate - side * (setback - Mechanics.FruitDrop);
+            Route(Works.Plate - side * setback);
             Face(Works.Plate, -0.55f);
-            Check(game.CanDrop(0) && !game.Feeding && game[DoorId.Sluice].Load == 0, "fruit stance");
+            Check(game.CanDrop(0) && !game.Feeding && game[DoorId.Sluice].Load == 0,
+                $"fruit stance, drop {game.CanDrop(0)}, feeding {game.Feeding}, " +
+                $"load {game[DoorId.Sluice].Load:F1} kg, feet {game.Seat(0).Body.Support}");
             using var withheld = Fork();
             Step(Input(0, verb: Verb.Drop));
-            Check(game.Fruit.HasValue && game.Fruit.Value.Distance(Works.Plate) < 0.08f, "missed plate");
+            Check(game.Fruit.HasValue && game.Fruit.Value.Distance(serving) < 0.08f &&
+                game.Fruit.Value.Distance(Works.Plate) < Mechanics.PlateHalf / 2, "missed plate");
             Go(sluice.Along(-4), face: side);
             Face(Works.Plate, -0.32f);
             Until(() => game.Feeding && game[DoorId.Sluice].Lift >= Mechanics.SluiceTravel - Mechanics.Bevel,
