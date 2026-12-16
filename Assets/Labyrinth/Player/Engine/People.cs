@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using UnityEngine;
+
+namespace Labyrinth.Player
+{
+    internal sealed class People : IDisposable
+    {
+        sealed class Person
+        {
+            public readonly BodyMotion Motion;
+            public readonly BodyView View;
+            public bool Seen;
+
+            public Person(Outfit outfit, Material surface)
+            {
+                Motion = new BodyMotion(outfit.Shape);
+                View = new BodyView(outfit, surface);
+            }
+
+            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt)
+            {
+                if (carrying && frame.Cargo.Visible)
+                {
+                    input.LoadKg = Harbor.CargoKg;
+                    input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw);
+                }
+                input.Wind = frame.Wind;
+                input.Rain = frame.Rain;
+                View.FirstPerson(eye != null);
+                BodyPose pose = Motion.Step(input, dt);
+                View.Show(pose, eye);
+                Seen = true;
+            }
+        }
+
+        readonly Material surface;
+        readonly Camera camera;
+        readonly Harbor harbor;
+        readonly Outfit[] crewOutfits;
+        readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
+        readonly Person[] crew = new Person[Rules.Crew];
+        readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
+        readonly List<int> absent = new List<int>();
+
+        public People(SceneAssets assets, Material surface, Camera camera)
+        {
+            harbor = new Harbor(assets.Island.Port.Landing);
+            crewOutfits = assets.Game.Crew;
+            residentOutfits = assets.Residents;
+            this.surface = surface;
+            this.camera = camera;
+        }
+
+        public void Show(in ViewFrame frame, float dt)
+        {
+            var current = frame.Current;
+            for (int i = 0; i < crew.Length; i++)
+            {
+                Sailor sailor = frame.SailorAt(i, out Point velocity);
+                if (!sailor.Online || sailor.Life == Condition.Dead)
+                {
+                    crew[i]?.View.Dispose();
+                    crew[i] = null;
+                    continue;
+                }
+                // Crew appearance stays with the same seat across landfalls.
+                var person = crew[i] ??= new Person(crewOutfits[i], surface);
+                Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
+                var input = BodyInput.Crew(sailor, velocity, left, right);
+                input.WalkCycle = frame.CrewCycle(i);
+                float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
+                if (reach > 0)
+                    input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
+                person.Show(input, i == frame.EyeSeat ? camera : null,
+                            current.Grip == Grip.Player && current.Holder == i, frame, dt);
+            }
+
+            // Merge two already ID-ordered lists without allocating a per-frame map.
+            var before = frame.Previous.Actors;
+            int prior = 0;
+            for (int i = 0; i < current.Actors.Count; i++)
+            {
+                ActorPose actor = current.Actors[i];
+                if (actor.Kind != ActorKind.Resident || !actor.Body.Visible) continue;
+                while (prior < before.Count && before[prior].Id < actor.Id) ++prior;
+                var pose = prior < before.Count && before[prior].Id == actor.Id
+                    ? ViewFrame.Interpolate(before[prior].Body, actor.Body, frame.Alpha) : actor.Body;
+                if (!residents.TryGetValue(actor.Id, out var person))
+                {
+                    person = new Person(residentOutfits[actor.Id], surface);
+                    residents.Add(actor.Id, person);
+                }
+                Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
+                var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
+                {
+                    Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg
+                };
+                if (actor.Velocity.Squared > 0)
+                    input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id
+                        ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
+                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
+            }
+            foreach (var pair in residents)
+            {
+                if (!pair.Value.Seen) { pair.Value.View.Dispose(); absent.Add(pair.Key); }
+                pair.Value.Seen = false;
+            }
+            foreach (int id in absent) residents.Remove(id);
+            absent.Clear();
+        }
+
+        void Supports(in ViewFrame frame, Point at, float bottom, float yaw,
+                      out FootSupport left, out FootSupport right)
+        {
+            var island = frame.Current.Island;
+            if (MathF.Abs(bottom - Harbor.Deck) < 0.32f)
+            {
+                int phase = frame.Current.Phase;
+                if (harbor.OnBoat(at - frame.Boat + harbor.Boat(phase), phase))
+                {
+                    left = right = FootSupport.Deck(frame.Boat);
+                    return;
+                }
+                if (harbor.OnShip(at) || harbor.OnPier(at))
+                {
+                    left = right = FootSupport.Deck(harbor.Ship, 2);
+                    return;
+                }
+            }
+            // A raised support (step or bridge) takes precedence over the
+            // unoccupied terrain under it. Only ground has a sampled gradient.
+            if (island.Port.Bridge.Contains(at) || MathF.Abs(island.Sample(at).Y - bottom) > 0.18f)
+            {
+                left = right = new FootSupport(at, bottom);
+                return;
+            }
+            Point across = Point.Forward(yaw).Right * 0.105f;
+            left = FootSupport.Ground(island, at - across);
+            right = FootSupport.Ground(island, at + across);
+        }
+
+        public void Dispose()
+        {
+            foreach (var person in crew) person?.View.Dispose();
+            foreach (var person in residents.Values) person.View.Dispose();
+        }
+    }
+}

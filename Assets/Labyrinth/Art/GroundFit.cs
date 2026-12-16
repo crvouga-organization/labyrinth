@@ -1,0 +1,217 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        static int Cell(float[] coords, float at)
+        {
+            int k = System.Array.BinarySearch(coords,at);
+            return k < 0 ? ~k-1 : k;
+        }
+
+        // A two-metre lattice supports the trees. At a threshold or under a
+        // movable load, match the contact mesh down to its half-metre diagonal.
+        // Transition fans use exactly the same edge vertices as the finer grid.
+        void FitGround(float[] x, float[] z, float[] depth, int[] cells)
+        {
+            int stride = x.Length;
+            var fine = new bool[depth.Length];
+            var near = new bool[depth.Length];
+            var beds = new HashSet<(int, int)>();
+            void Fit(Point p)
+            {
+                int i = Cell(x,p.X), j = Cell(z,p.Z);
+                if (i < 1 || j < 1 || i+2 >= stride || j+2 >= z.Length) return;
+                int a = j*stride+i;
+                float w = x[i+1]-x[i], h = z[j+1]-z[j];
+                if (Max(w,h) > 2) fine[a] = true;
+            }
+            foreach (var stem in island.Trees) Fit(stem.At);
+            foreach (Block wall in island.Walls)
+            {
+                Point pad = wall.Half + new Point(2,2);
+                int i0 = System.Math.Max(1,Cell(x,wall.Center.X-pad.X));
+                int i1 = System.Math.Min(stride-3,Cell(x,wall.Center.X+pad.X));
+                int j0 = System.Math.Max(1,Cell(z,wall.Center.Z-pad.Z));
+                int j1 = System.Math.Min(z.Length-3,Cell(z,wall.Center.Z+pad.Z));
+                for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++) fine[j*stride+i] = true;
+            }
+            void Bed(Point p, Point half)
+            {
+                int west = (int)Floor((p.X-half.X)*.5f), east = (int)Ceiling((p.X+half.X)*.5f);
+                int south = (int)Floor((p.Z-half.Z)*.5f), north = (int)Ceiling((p.Z+half.Z)*.5f);
+                for (int j = south; j < north; j++)
+                for (int i = west; i < east; i++) beds.Add((i,j));
+                // Include a ring of two-metre cells for the change in spacing.
+                int i0 = System.Math.Max(1,Cell(x,2*west-2)), i1 = System.Math.Min(stride-3,Cell(x,2*east+2));
+                int j0 = System.Math.Max(1,Cell(z,2*south-2)), j1 = System.Math.Min(z.Length-3,Cell(z,2*north+2));
+                for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++) near[j*stride+i] = fine[j*stride+i] = true;
+            }
+            var works = island.Works;
+            foreach (Portal gate in new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice })
+            {
+                if (gate.HalfWidth <= 0) continue;
+                Point d = gate.Outward;
+                float width = gate.HalfWidth+1;
+                Bed(gate.Center,new Point(3*Abs(d.X)+width*Abs(d.Z),3*Abs(d.Z)+width*Abs(d.X)));
+            }
+            var reach = new Point(Harbor.Reach,Harbor.Reach);
+            static Point Bearing(float half) => new Point(half,half) +
+                new Point(2*Foundations.Cell,2*Foundations.Cell);
+            if (works.Lock.HalfWidth > 0)
+            {
+                Bed(works.Pan,Bearing(Foundations.PanHalf));
+                Bed(works.Ballast,reach);
+            }
+            if (works.Sluice.HalfWidth > 0)
+            {
+                Bed(works.Chest,Chest.WorldHalf(works)+reach);
+                Bed(works.Plate,Bearing(Foundations.PlateHalf));
+                Bed(works.Barrel,reach);
+                Bed(works.Fruit,reach);
+                Bed(works.Latch,reach);
+            }
+
+            var added = new Dictionary<Point,int>();
+            int Extra(float px, float pz)
+            {
+                Point point = new Point(px,pz);
+                if (added.TryGetValue(point,out int id)) return id;
+                Point east = new Point(1,0), north = new Point(0,1);
+                V up = V.Normalize(new V(island.Sample(point-east).Y-island.Sample(point+east).Y,2,
+                                         island.Sample(point-north).Y-island.Sample(point+north).Y));
+                var s = island.Sample(point);
+                id = Add(At(point,s.Y),up,Soil(s,point,up,0,.5f),Matte);
+                added.Add(point,id);
+                return id;
+            }
+
+            bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
+            void Patch(int a, int b, int c, int d, bool contact)
+            {
+                float x0 = vertices[a].X, z0 = vertices[a].Z;
+                float w = vertices[c].X-x0, h = vertices[c].Z-z0;
+                float spacing = contact ? Foundations.Cell : 2;
+                int nx = System.Math.Max((int)(w/spacing),1), nz = System.Math.Max((int)(h/spacing),1);
+                int AtGrid(int k, int l)
+                {
+                    if (k == 0 && l == 0) return a;
+                    if (k == 0 && l == nz) return b;
+                    if (k == nx && l == nz) return c;
+                    if (k == nx && l == 0) return d;
+                    return Extra(x0+k*w/nx,z0+l*h/nz);
+                }
+                if (contact ? OnBed(x0,z0) : fine[a])
+                {
+                    for (int row = 0; row < nz; row++)
+                    for (int col = 0; col < nx; col++)
+                    {
+                        int lo = AtGrid(col,row), hi = AtGrid(col+1,row+1);
+                        int nw = AtGrid(col,row+1), se = AtGrid(col+1,row);
+                        if (contact)
+                        {
+                            GroundFace(lo,nw,se); GroundFace(se,nw,hi);
+                        }
+                        else if (near[a]) Patch(lo,nw,hi,se,true);
+                        else
+                        {
+                            GroundFace(lo,nw,hi); GroundFace(lo,hi,se);
+                        }
+                    }
+                    return;
+                }
+                bool left = nz > 1 && (contact ? OnBed(x0-.5f*Foundations.Cell,z0) : fine[a-1]);
+                bool right = nz > 1 && (contact ? OnBed(vertices[c].X,z0) : fine[d]);
+                bool south = nx > 1 && (contact ? OnBed(x0,z0-.5f*Foundations.Cell) : fine[a-stride]);
+                bool north = nx > 1 && (contact ? OnBed(x0,vertices[c].Z) : fine[b]);
+                if (!(left || right || south || north))
+                {
+                    if (!contact && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
+                    GroundFace(a,b,c); GroundFace(a,c,d);
+                    return;
+                }
+                int center = Extra(x0+w*.5f,z0+h*.5f);
+                int previous = a;
+                void Edge(int next)
+                {
+                    GroundFace(previous,next,center);
+                    previous = next;
+                }
+                if (left) for (int k = 1; k < nz; k++) Edge(AtGrid(0,k));
+                Edge(b);
+                if (north) for (int k = 1; k < nx; k++) Edge(AtGrid(k,nz));
+                Edge(c);
+                if (right) for (int k = nz-1; k > 0; k--) Edge(AtGrid(nx,k));
+                Edge(d);
+                if (south) for (int k = nx-1; k > 0; k--) Edge(AtGrid(k,0));
+                Edge(a);
+            }
+            for (int j = 1; j+2 < z.Length; j++)
+            for (int i = 1; i+2 < stride; i++)
+            {
+                int a = j*stride+i, b = a+stride;
+                if (cells != null) cells[a] = indices.Count;
+                Patch(a,b,b+1,a+1,false);
+                if (cells != null) cells[a+1] = indices.Count;
+            }
+            SeatTimber();
+            FinishGround();
+        }
+
+        // Face ranges survive bank cuts and corner packing. Intersect the
+        // rendered triangle in this cell, including the finer contact fans.
+        static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
+        {
+            static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
+            for (int i = cells[cell]; i < cells[cell+1]; i += 3)
+            {
+                V a = Corner(ground.Vertices[ground.Indices[i]]);
+                V ab = Corner(ground.Vertices[ground.Indices[i+1]])-a;
+                V ac = Corner(ground.Vertices[ground.Indices[i+2]])-a;
+                V face = V.Cross(ab,ac);
+                if (face.Y <= 0) continue;
+                float x = p.X-a.X, z = p.Z-a.Z;
+                float s = z*ac.X-x*ac.Z, t = x*ab.Z-z*ab.X;
+                if (s < 0 || t < 0 || s+t > face.Y) continue;
+                foot = At(p,a.Y+(s*ab.Y+t*ac.Y)/face.Y);
+                up = V.Normalize(face);
+                return true;
+            }
+            foot = up = default;
+            return false;
+        }
+
+        // At a steep rim a centred slope can point into one of the adjacent
+        // faces. Limit only the horizontal tilt until every face sees daylight.
+        void FinishGround()
+        {
+            static V Position(Vertex v) => new V(v.X,v.Y,v.Z);
+            void Limit(int index, V face)
+            {
+                var v = vertices[index];
+                float across = v.NX*face.X+v.NZ*face.Z;
+                float rise = v.NY*face.Y;
+                if (across+rise >= 0) return;
+                float ratio = -.97f*rise/across;
+                V n = V.Normalize(new V(v.NX*ratio,v.NY,v.NZ*ratio));
+                vertices[index] = new Vertex(v,n);
+            }
+            for (int k = 0; k < indices.Count; k += 3)
+            {
+                int i = indices[k], j = indices[k+1], l = indices[k+2];
+                V a = Position(vertices[i]), b = Position(vertices[j]), c = Position(vertices[l]);
+                V face = V.Cross(b-a,c-a);
+                Limit(i,face); Limit(j,face); Limit(l,face);
+                PlaceFragments(i,a,b,c,face);
+                PlaceFragments(j,b,c,a,face);
+                PlaceFragments(l,c,a,b,face);
+            }
+        }
+    }
+}

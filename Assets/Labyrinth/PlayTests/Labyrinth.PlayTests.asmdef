@@ -1,0 +1,20 @@
+{
+  "name": "Labyrinth.PlayTests",
+  "rootNamespace": "Labyrinth.PlayTests",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.Player",
+    "Labyrinth.Session",
+    "Labyrinth.Simulation",
+    "Labyrinth.Art",
+    "Labyrinth.Rendering"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

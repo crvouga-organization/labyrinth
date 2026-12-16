@@ -1,0 +1,152 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        // Saved phase uses metres of a reference stride. Each half-cycle
+        // is a footfall. Only resolved displacement relative to the support
+        // advances it, never raw input, boat travel or rendering time.
+        const float Cycle = 1.35f;
+
+        void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance)
+        {
+            frame.Boat = Harbor.Boat(phase);
+            frame.BoatTo = Harbor.Boat(Phase);
+            frame.Lid = Chest.LidAngle(lid);
+            frame.LidTo = Chest.LidAngle(Lid);
+            for (int i = 0; i < doors.Length; i++)
+                frame.Guides[i] = Mechanics.Drive((DoorId)i, Island.Works, doors[i],
+                                                   Clock < Rules.Night, Caught, pump);
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                var id = (BodyId)seat;
+                Body b = this[id];
+                Sailor me = crew[seat];
+                float speed = Holder == seat ? 2.35f : HeldBy(seat) ? me.Provisions > 0 ? 3.88f : 3.45f : 4;
+                Point walk = me.Active && advance ? crew.Intent(seat).Walk : default;
+                if (walk.Squared > 1) walk = walk.Unit;
+                Point v = walk * speed;
+                float rise = b.Vertical;
+                if (b.Active && advance)
+                {
+                    v += Drift(b) * Rules.Hz;
+                    if (!Float(b, ref v, ref rise, false)) rise = WalkingRise(b, v);
+                }
+                frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);
+            }
+            Body weight = this[BodyId.Barrel];
+            Point pull = weight.Velocity;
+            if (Holder >= 0 && advance)
+            {
+                Sailor me = crew[Holder];
+                Point goal = me.Position + Point.Forward(me.Yaw) * 1.25f;
+                if (!me.Active || me.Position.Distance(weight.Position) > 2.6f ||
+                    !contacts.Clear(me.Position, me.Y + 0.65f, weight.Position, weight.Y + 0.65f))
+                    ReleaseBarrel();
+                else pull = Towards(goal - weight.Position, 9, 5);
+            }
+            frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg, 0.38f, 1.02f,
+                pull, advance ? WalkingRise(weight, pull) : weight.Vertical);
+
+            Body sled = this[BodyId.Ballast];
+            frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,
+                Mechanics.BallastHalf, Mechanics.BallastHalf * 2, sled.Velocity, sled.Vertical);
+            if (!advance) { grazer = this[BodyId.Grazer]; hunter = this[BodyId.Hunter]; }
+            frame.Bodies[(int)BodyId.Grazer] = new BodyDrive(grazer, tuning.GrazerKg, 0.31f, 0.9f,
+                grazer.Velocity, advance && grazer.Active ? WalkingRise(grazer, grazer.Velocity) : grazer.Vertical);
+            frame.Bodies[(int)BodyId.Hunter] = new BodyDrive(hunter, Mass(BodyId.Hunter), 0.38f, 1.36f,
+                hunter.Velocity, advance ? WalkingRise(hunter, hunter.Velocity) : hunter.Vertical);
+            frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
+        }
+
+        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : default;
+
+        static Point Towards(Point d, float response, float max) =>
+            d.Unit * MathF.Min(d.Length * response, max);
+
+        // Match measured rising ground while planted. Unloading a foot at a ledge
+        // does not project the body onto a lower surface or through an obstruction.
+        float WalkingRise(Body b, Point v)
+        {
+            if (!b.On(Support.Ground) || v.Squared < 0.0001f) return b.Vertical;
+            float h = Island.Sample(b.Position).Y;
+            float dh = Island.Sample(b.Position + v * Rules.Seconds).Y - h;
+            if (MathF.Abs(h - b.Y) > 0.22f || MathF.Abs(dh) > 0.65f * v.Length * Rules.Seconds)
+                return b.Vertical;
+            return dh * Rules.Hz;
+        }
+
+        bool Float(Body body, ref Point velocity, ref float vertical, bool cargo)
+        {
+            if (body.On(Support.Boat | Support.Ship | Support.Pier | Support.Bridge)) return false;
+            Surface here = Island.Sample(body.Position);
+            float draft = cargo ? Mechanics.CargoDraft : Mechanics.SwimDraft;
+            if (here.Depth <= draft || here.Water - body.Y <= (cargo ? 0.14f : 0.55f)) return false;
+            vertical = Rules.Clamp((here.Water - draft - body.Y) * 5, cargo ? -1 : -1.7f, 3) + 0.2f;
+            velocity = here.Flow + (velocity - here.Flow) * (cargo ? 0.92f : 0.56f);
+            return true;
+        }
+
+        void CommitMotion()
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var id = (BodyId)i;
+                BodyDrive drive = frame[id];
+                Body result = report.Read(id, drive);
+                if (result.Active && !drive.Fixed)
+                {
+                    if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)
+                        Notify(VoyageEventKind.Impact, result.Position, i < Rules.Crew ? i : -1, i,
+                               report.Impact(id), result.Y);
+                    Surface water = Island.Sample(result.Position);
+                    if (water.Depth > 0 && result.Y < water.Water - 0.1f &&
+                        drive.Start.Y >= Island.Sample(drive.Start.Position).Water - 0.1f)
+                        Notify(VoyageEventKind.Splash, result.Position, i < Rules.Crew ? i : -1, i,
+                               drive.Start.Velocity.Length, water.Water);
+                }
+                if (i < Rules.Crew)
+                {
+                    if (!result.Active) continue;
+                    bool starting = !crew[i].Moving || drive.Start.Support == Support.None;
+                    crew.Contact(i, result.Position, result.Y, Drift(drive.Start));
+                    ref Sailor p = ref crew.Mutable(i);
+                    float distance = result.Position.Distance(drive.Start.Position + Drift(drive.Start));
+                    if (!p.Active || !p.Moving || distance > 1.4f) stride[i] = 0;
+                    else if (result.Support != Support.None)
+                    {
+                        float speed = distance * Rules.Hz;
+                        float grade = (result.Y - drive.Start.Y) / distance;
+                        float length = Walking.StepLength(new CrewReach((ulong)i).Height, speed,
+                            HeldBy(i) ? 1 : 0, Weather.Rain, grade);
+                        // Both boots start below the hips. The first transfer
+                        // needs only half the travel between successive plants.
+                        float start = starting ? Cycle * 0.25f : stride[i];
+                        float next = start + Cycle * MathF.Min(0.25f, distance / (2 * length));
+                        stride[i] = next >= Cycle ? next - Cycle : next;
+                        if (next >= Cycle || (start < Cycle * 0.5f && next >= Cycle * 0.5f))
+                        {
+                            Notify(VoyageEventKind.Foot, result.Position, i, (int)result.Support,
+                                   speed, result.Y);
+                        }
+                    }
+                    if (p.Moving && HeldBy(i) && p.Provisions > 0 && ++p.WorkTicks == Rules.Hz)
+                    {
+                        p.Provisions--;
+                        p.WorkTicks = 0;
+                    }
+                }
+                bodies[i] = result;
+            }
+            Body barrel = this[BodyId.Barrel];
+            if (barrel.Y < Island.Sample(barrel.Position).Y - 3)
+            {
+                ReleaseBarrel();
+                ResetWeight(-1);
+            }
+            CommitGuides();
+        }
+    }
+}

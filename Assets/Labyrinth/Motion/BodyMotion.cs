@@ -1,0 +1,600 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static Labyrinth.Contracts.Rules;
+
+namespace Labyrinth.Motion
+{
+    // Per-actor, cosmetic state only. Keep a copy of this solver for an exact
+    // presentation replay. No controller displacement is fed back to the room.
+    public sealed class BodyMotion
+    {
+        readonly BodyShape shape;
+        readonly float breathRate, stance, swingRange, inclination;
+        readonly int leadingHand, habit;
+        bool ready, favorRight;
+        float? cycle;
+        Stepper left, right;
+        Point lastPosition, railForward, reachLean;
+        float reachDrop, railTime, railTurn;
+        Vector3 railChest, railSpine;
+        Vector3 leftReach, rightReach;
+        float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
+        float walking, speaking, ease, restShift, breathing;
+        double elapsed;
+
+        public BodyMotion(BodyShape shape)
+        {
+            if (!(shape.Height > 0)) throw new ArgumentException("Missing proportions");
+            this.shape = shape;
+            breathRate = 1.22f + 0.51f * Unit(shape.Identity, 0x45);
+            leadingHand = Unit(shape.Identity, 0x81) < 0.5f ? -1 : 1;
+            habit = (int)(Stream(shape.Identity, 0x82) % 4);
+            stance = 2 * Unit(shape.Identity, 0x83) - 1;
+            swingRange = 0.49f + 0.22f * Unit(shape.Identity, 0x84);
+            inclination = 0.044f * (Unit(shape.Identity, 0x85) - 0.34f);
+            Reset();
+        }
+
+        public void Reset()
+        {
+            ready = false;
+            cycle = null;
+            favorRight = Unit(shape.Identity, 0x46) < 0.5f;
+            elapsed = Unit(shape.Identity, 0x47) * 17;
+            balance = walking = speaking = 0;
+            leftReach = rightReach = default;
+            railForward = reachLean = default;
+            reachDrop = railTime = 0;
+        }
+
+        public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
+        internal static Vector3 XYZ(Point p, float y = 0) => new Vector3(p.X, y, p.Z);
+        static float Delta(float angle) => MathF.Atan2(MathF.Sin(angle), MathF.Cos(angle));
+        static float Follow(float rate, float dt) => 1 - MathF.Exp(-rate * dt);
+        static float Turn(float current, float target, float rate, float dt) =>
+            Delta(current + Delta(target - current) * Follow(rate, dt));
+
+        struct Stepper
+        {
+            Point anchor;
+            float heading, duration, clock;
+            ulong id;
+            public Point At;
+            public float Yaw, Rise, Roll;
+            public bool Swing, Landed;
+
+            public void Set(Point at, float yaw, in FootSupport support)
+            {
+                At = at; Yaw = yaw; id = support.Id;
+                anchor = support.Local(at); heading = yaw - support.Yaw;
+                Swing = false; Rise = Roll = 0;
+            }
+
+            public void Lift(float time)
+            {
+                Swing = true; clock = 0; duration = time;
+            }
+
+            public void FollowSupport(in FootSupport support)
+            {
+                Landed = false;
+                if (id != support.Id)
+                {
+                    // A different platform must never transform the old platform's anchor.
+                    id = support.Id; anchor = support.Local(At); heading = Yaw - support.Yaw;
+                }
+                At = support.World(anchor);
+                Yaw = Delta(heading + support.Yaw);
+            }
+
+            public void SwingTo(Point goal, float yaw, float lift, float t)
+            {
+                At += (goal - At) * Ease(t);
+                Yaw += Delta(yaw - Yaw) * Ease(t);
+                Rise = lift * MathF.Sin(t * MathF.PI);
+                Roll = -0.24f * MathF.Sin(2 * MathF.PI * t);
+            }
+
+            public void Advance(in FootSupport support, Point goal, Point velocity, float yaw, float lift,
+                                float dt, float reachTime)
+            {
+                FollowSupport(support);
+                if (!Swing) return;
+                // Accelerating during a pivot can use up the other leg's reach
+                // long before the planned turn has finished. Bring the landing
+                // forward while that leg can still carry the pelvis.
+                if (dt > 0) duration = MathF.Min(duration, clock + MathF.Max(dt, reachTime));
+                clock += dt;
+                float t = Clamp(clock / duration, 0, 1);
+                goal += velocity * MathF.Max(0, duration - clock);
+                SwingTo(goal, yaw, lift, t);
+                if (t >= 1)
+                {
+                    Set(At, Yaw, support);
+                    Landed = true;
+                }
+            }
+
+            public Vector3 Target(in FootSupport support, float ankle) =>
+                XYZ(At, support.Height(At) + Rise) + support.Normal * ankle;
+        }
+
+        // Choose the transfer from foot lag, remaining stance reach and the
+        // measured direction. A stationary turn and a stop also take real steps.
+        void Transfer(in BodyInput input, float dt, float load, Point across, float speed, float slope)
+        {
+            float scale = shape.Height / 1.72f;
+            float width = shape.Hips * (0.5f + 0.095f * load);
+            Point stagger = Point.Forward(hipYaw) * (0.043f * shape.Height * stance * (1 - walking));
+            Point l = input.Position - across * width - stagger, r = input.Position + across * width + stagger;
+            if (!ready)
+            {
+                left.Set(l, hipYaw, input.Left);
+                right.Set(r, hipYaw, input.Right);
+            }
+            Point travel = speed > 0.055f ? input.Velocity.Unit : default;
+            float length = Walking.StepLength(shape.Height, speed, load, input.Rain, slope, input.Fatigue);
+            float stride = speed > 0.055f ? length * 0.51f : 0;
+            float height = scale * (0.046f + 0.034f * MathF.Min(2, speed)) +
+                           MathF.Min(0.11f, MathF.Abs(slope) * stride * 0.6f);
+            float reach = shape.Height * (0.255f - 0.11f * MathF.Max(0, slope));
+            if (input.WalkCycle is float phase)
+            {
+                // A repeated snapshot has no velocity estimate. Keep the
+                // displayed swing until the next sample. A real stop clears
+                // WalkCycle and takes the normal settling path below.
+                if (cycle == phase && speed == 0)
+                {
+                    left.Landed = right.Landed = false;
+                    return;
+                }
+                // Land the left boot at zero and the right at half a cycle.
+                // Support space holds one boot while the other reaches for a
+                // point half a step beyond the hips at the next contact.
+                bool moveRight = phase < 0.5f;
+                float t = phase * 2 - (moveRight ? 0 : 1);
+                ref Stepper planted = ref (moveRight ? ref left : ref right);
+                ref Stepper moving = ref (moveRight ? ref right : ref left);
+                var support = moveRight ? input.Left : input.Right;
+                planted.FollowSupport(support);
+                moving.FollowSupport(moveRight ? input.Right : input.Left);
+                bool change = cycle is float last && (last < 0.5f) != moveRight;
+                float lead = MathF.Min(length * 0.5f, reach);
+                if (change || planted.Swing)
+                {
+                    Point home = moveRight ? l : r;
+                    planted.Set(home + travel * (lead - length * t), hipYaw, support);
+                    planted.Landed = change;
+                }
+                if (!moving.Swing) moving.Lift(0.18f);
+                moving.SwingTo((moveRight ? r : l) + travel * (lead + length * (1 - t)),
+                               hipYaw, height, t);
+                cycle = phase;
+                balance += ((moveRight ? -1 : 1) - balance) * Follow(14, dt);
+                return;
+            }
+            if (cycle.HasValue)
+            {
+                // A stop interrupts the current swing. Start the settling
+                // step from the displayed boot, without replaying a strike.
+                if (left.Swing) { left.Set(left.At, left.Yaw, input.Left); left.Lift(0.16f); }
+                if (right.Swing) { right.Set(right.At, right.Yaw, input.Right); right.Lift(0.16f); }
+                cycle = null;
+            }
+            float leftTime = (reach - (l - left.At).Dot(travel)) / MathF.Max(0.05f, speed);
+            float rightTime = (reach - (r - right.At).Dot(travel)) / MathF.Max(0.05f, speed);
+            left.Advance(input.Left, l + travel * stride, input.Velocity, hipYaw, height, dt, rightTime);
+            right.Advance(input.Right, r + travel * stride, input.Velocity, hipYaw, height, dt, leftTime);
+
+            if (!left.Swing && !right.Swing && ready && dt > 0)
+            {
+                float Need(Stepper foot, Point home)
+                {
+                    Point error = home - foot.At;
+                    float turn = MathF.Abs(Delta(hipYaw - foot.Yaw)) / 0.56f;
+                    float lag = stride > 0 ? error.Dot(travel) / stride : error.Length / (0.095f * scale);
+                    float lateral = MathF.Abs(error.Dot(travel.Right)) / (0.17f * scale);
+                    return MathF.Max(turn, MathF.Max(lag, lateral));
+                }
+                float a = Need(left, l), b = Need(right, r);
+                // Both feet under the hips at launch. Start the first transfer
+                // before the supporting leg reaches its trailing limit.
+                bool launching = stride > 0 && MathF.Abs((right.At - left.At).Dot(travel) -
+                                                        (r - l).Dot(travel)) < 0.05f * scale;
+                if (MathF.Max(a, b) >= 1 || launching)
+                {
+                    bool moveRight = MathF.Abs(a - b) < 0.03f ? favorRight : b > a;
+                    float time = stride == 0 ? 0.22f :
+                        Clamp((launching ? 0.47f : 0.82f) * length / speed, 0.077f, 0.39f);
+                    if (moveRight && !right.Landed) right.Lift(time);
+                    else if (!moveRight && !left.Landed) left.Lift(time);
+                    favorRight = !moveRight;
+                }
+            }
+            float target = left.Swing ? 1 : right.Swing ? -1 : 0;
+            balance += (target - balance) * Follow(14, dt);
+        }
+
+        public BodyPose Step(in BodyInput input, float dt)
+        {
+            if (!Finite(dt) || dt < 0 || !input.Position.Finite || !input.Velocity.Finite ||
+                !input.Gaze.Finite || !input.Wind.Finite || !Finite(input.Bottom) || !Finite(input.Yaw) ||
+                !Finite(input.Pitch) || !Finite(input.LoadKg) || !Finite(input.Rain) ||
+                !Finite(input.Fatigue) || !Finite(input.Speaking) ||
+                input.WalkCycle is float phase && !(phase >= 0 && phase < 1))
+                throw new ArgumentException("Invalid body observation");
+            if (dt > 0.25f || (ready && lastPosition.Distance(input.Position) > shape.Height))
+                Reset(); // Do not replay steps across a cut or a restored checkpoint.
+            dt = MathF.Min(dt, 0.25f);
+            elapsed += dt;
+            lastPosition = input.Position;
+            float targetYaw = input.Gaze.Squared > 0.0001f ? input.Gaze.Yaw : input.Yaw;
+            float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
+            float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
+            float holding = input.Handles.Active ? 1 : 0;
+            float h = shape.Height, speed = input.Velocity.Length;
+            float moving = Ease(speed / 0.93f);
+            if (!ready)
+            {
+                hipYaw = shoulderYaw = headYaw = eyeYaw = Delta(input.Yaw);
+                exertion = load; grip = holding;
+                walking = moving;
+                headPitch = eyePitch = 0;
+            }
+            walking += (moving - walking) * Follow(moving > walking ? 14 : 6, dt);
+            speaking += (Clamp(input.Speaking, 0, 1) - speaking) * Follow(11, dt);
+            breathing = MathF.Sin((float)(elapsed * breathRate));
+            ease = (1 - walking) * (1 - grip) * (1 - Clamp(exertion, 0, 1));
+            // Slow lateral weight transfer around a preferred foot. The feet
+            // stay put. Knees soften and shoulders counterbalance the pelvis.
+            float shift = MathF.Sin((float)(elapsed * (0.46f + 0.17f * stance)));
+            restShift = ease * (0.44f * stance + 0.54f * shift);
+            eyeYaw = Turn(eyeYaw, input.Yaw + attention, 26, dt);
+            headYaw = Turn(headYaw, input.Yaw + 0.83f * attention, 10, dt);
+            shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
+            hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
+            float pitch = Clamp(input.Pitch, -0.94f, 0.94f);
+            headPitch += (pitch * 0.72f - headPitch) * Follow(9, dt);
+            eyePitch += (pitch - eyePitch) * Follow(26, dt);
+            exertion += (load - exertion) * Follow(7, dt);
+            // The room supplies the clock up to contact. On cancellation or
+            // release unwind from that position without following the object.
+            if (shape.Crew.Height > 0 && (input.Handles.OnRail || railTime > 0 && !input.Handles.Active))
+            {
+                railTime = input.Handles.OnRail ? input.Handles.Progress :
+                    MathF.Max(0, railTime - dt * Hz / Harbor.ReachDuration);
+                grip = Ease(railTime);
+            }
+            else
+            {
+                railTime = 0;
+                grip += (holding - grip) * Follow(18, dt);
+            }
+            if (input.Handles.Active || input.Handles.OnRail) railForward = input.Handles.RailForward;
+
+            if (input.Life != Condition.Awake)
+            {
+                ready = false;
+                cycle = null;
+                reachLean = railForward = default;
+                reachDrop = railTime = 0;
+                return Rest(input);
+            }
+            Point ahead = Point.Forward(hipYaw), side = ahead.Right;
+            float slope = (input.Left.Gradient + input.Right.Gradient).Dot(input.Velocity.Unit) * 0.5f;
+            Transfer(input, dt, exertion, side, speed, slope);
+            ready = true;
+            Point offset = side * (h * (0.018f * balance + 0.031f * restShift))
+                         - ahead * (0.027f * h * exertion);
+            Point center = input.Position + offset;
+            float rise = (left.Rise + right.Rise) / h;
+            // Straighten the supporting knee at rest. Let the waist take up
+            // the difference so that the eye and grip heights stay stable.
+            float extension = 0.020f * ease;
+            float hips = input.Bottom + h * (0.514f + extension + rise * 0.105f - 0.024f * exertion -
+                                               0.004f * MathF.Abs(restShift) -
+                                               0.018f * Clamp(input.Fatigue, 0, 1));
+            Point split = side * (shape.Hips * 0.5f);
+            // Lower the pelvis over a bank instead of lengthening a shin or
+            // sweeping a planted boot through the surface.
+            hips = MathF.Min(hips, ReachY(center - split, left.Target(input.Left, shape.Ankle)));
+            hips = MathF.Min(hips, ReachY(center + split, right.Target(input.Right, shape.Ankle)));
+            hips = MathF.Max(hips, input.Bottom + h * 0.32f);
+            var pelvis = XYZ(center, hips);
+            float legSwing = Clamp((right.At - left.At).Dot(ahead) / h, -0.48f, 0.48f);
+            float torsoYaw = shoulderYaw + legSwing * 0.57f * walking * (1 - 0.72f * grip)
+                           - 0.13f * restShift + 0.05f * ease * leadingHand;
+            float breath = breathing * 0.0025f;
+            Point bend = input.Velocity.Unit * (0.018f * MathF.Min(speed, 3) + 0.05f * Clamp(slope, -1, 1))
+                       + ahead * (0.054f * exertion + 0.013f * Clamp(input.Rain, 0, 1))
+                       - input.Wind.Unit * (0.021f * Clamp(input.Wind.Length / 12, 0, 1))
+                       - side * (0.024f * restShift + 0.006f * balance)
+                       + ahead * (inclination * (1 - grip) + 0.017f * speaking +
+                                  0.024f * Clamp(input.Fatigue, 0, 1));
+            var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
+            if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
+            else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
+            var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
+            var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
+            var pose = new BodyPose
+            {
+                Pelvis = pelvis, HipYaw = hipYaw, Chest = chest, ChestYaw = torsoYaw,
+                Neck = neck, Head = head, HeadYaw = headYaw,
+                HeadPitch = headPitch - ease * (inclination * 2 - 0.012f * breathing)
+                          - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1),
+                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
+                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1)
+            };
+            float support = 1 + exertion * 0.25f;
+            float rightShare = left.Swing ? 1 : right.Swing ? 0 :
+                Clamp(0.5f + balance * 0.48f + restShift * 0.26f, 0.02f, 0.98f);
+            pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
+            pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
+            pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
+            pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            return pose;
+        }
+
+        // Solve the complete contact before blending it. Leaving the last
+        // shoulder correction until the grip changes would snap a low lift.
+        // Retain only the local offsets for relaxing an interrupted reach.
+        void RailPosture(in BodyInput input, float dt, ref float yaw, ref Vector3 pelvis,
+                         ref Vector3 chest, ref Point bend)
+        {
+            var upright = chest;
+            var spine = chest - pelvis;
+            float facing = yaw;
+            if (input.Handles.OnRail)
+            {
+                SupportReach(input.Handles, yaw, dt, ref pelvis, ref chest, ref bend);
+                SeatGrip(input, ref yaw, ref pelvis, ref chest, ref bend);
+                railTurn = Delta(yaw - facing);
+                railChest = chest - upright;
+                railSpine = chest - pelvis - spine;
+                if (input.Handles.Active) return;
+            }
+            else
+            {
+                reachLean = default;
+                reachDrop = 0;
+            }
+            yaw = facing + railTurn * grip;
+            chest = upright + railChest * grip;
+            var axis = Vector3.Normalize(spine + railSpine * grip) * spine.Length();
+            pelvis = chest - axis;
+            bend = new Point(axis.X, axis.Z) * (1 / shape.Height);
+        }
+
+        // A low lift or a load lagging a retreating carrier can be beyond an
+        // upright reach. Hinge at the hips and soften the knees toward the
+        // confirmed handles. Preserve the spine length and foot anchors.
+        void SupportReach(in Handholds handles, float yaw, float dt, ref Vector3 pelvis,
+                          ref Vector3 chest, ref Point bend)
+        {
+            if (!handles.Active && !handles.OnRail && reachLean.Squared == 0 && reachDrop == 0) return;
+            var spine = chest - pelvis;
+            float h = shape.Height;
+            Point shift = default;
+            float drop = 0;
+            if (handles.Active || handles.OnRail)
+            {
+                Point forward = Point.Forward(yaw);
+                var center = chest + XYZ(forward) * (0.047f * h * grip);
+                var half = XYZ(forward.Right) * (shape.Shoulders * 0.5f);
+                var a = handles.Left - (center - half);
+                var b = handles.Right - (center + half);
+                float excess = MathF.Max(a.Length(), b.Length()) - (shape.Arm + shape.Forearm - 0.003f);
+                if (excess > 0)
+                {
+                    var mean = (a + b) * 0.5f;
+                    var toward = new Point(mean.X, mean.Z).Unit;
+                    float limit = h * (0.055f + 0.15f * MathF.Max(0, toward.Dot(forward)));
+                    // The hands lead a new lift. Transfer the load gradually
+                    // rather than pitching the shoulders at its initial site.
+                    shift = toward * (MathF.Min(limit, excess * 1.08f) * grip * grip);
+                    drop = Clamp(-mean.Y - h * 0.20f, 0, MathF.Min(excess, h * 0.105f)) * grip;
+                }
+            }
+            // Once the grip is seated the load can pull the shoulders ahead
+            // of retreating feet. Ease the recovery so a slackening load
+            // does not snap the carrier upright.
+            float t = Follow(18, dt);
+            if (dt > 0 && shift.Squared > reachLean.Squared) t = MathF.Max(t, grip);
+            reachLean += (shift - reachLean) * t;
+            reachDrop += (drop - reachDrop) * t;
+            if (reachLean.Squared < 1e-10f && reachDrop < 0.00001f)
+            {
+                reachLean = default; reachDrop = 0;
+                return;
+            }
+            var plane = new Point(spine.X, spine.Z) + reachLean;
+            float max = spine.Length() * 0.77f;
+            if (plane.Squared > max * max) plane = plane.Unit * max;
+            pelvis.Y -= reachDrop;
+            chest = pelvis + XYZ(plane, MathF.Sqrt(spine.LengthSquared() - plane.Squared));
+            bend = plane * (1 / h);
+        }
+
+        // If breathing, wind or the initial weight transfer left one hand
+        // short, move both shoulders towards one admitted posture. Intersect
+        // the two reach spheres along that motion, keeping the spine length.
+        void SeatGrip(in BodyInput input, ref float yaw, ref Vector3 pelvis, ref Vector3 chest, ref Point bend)
+        {
+            var crew = shape.Crew;
+            var hands = input.Handles;
+            var forward = Point.Forward(yaw);
+            float advance = 0.047f * shape.Height;
+            var center = chest + XYZ(forward) * advance;
+            var half = XYZ(forward.Right) * crew.HalfShoulders;
+            float reach2 = crew.ArmReach * crew.ArmReach;
+            bool Fits(Vector3 leftShoulder, Vector3 rightShoulder) =>
+                Vector3.DistanceSquared(leftShoulder, hands.Left) <= reach2 &&
+                Vector3.DistanceSquared(rightShoulder, hands.Right) <= reach2;
+            if (Fits(center - half, center + half)) return;
+
+            forward = hands.RailForward;
+            var a = crew.StandingShoulder(input.Position, input.Bottom, forward, -1, out float y);
+            var b = crew.StandingShoulder(input.Position, input.Bottom, forward, 1, out _);
+            if (!Fits(XYZ(a, y), XYZ(b, y)))
+            {
+                a = crew.LowShoulder(input.Position, input.Bottom, forward, -1, out y);
+                b = crew.LowShoulder(input.Position, input.Bottom, forward, 1, out _);
+                if (!Fits(XYZ(a, y), XYZ(b, y))) return;
+            }
+
+            yaw = forward.Yaw;
+            center = chest + XYZ(forward) * advance;
+            half = XYZ(forward.Right) * crew.HalfShoulders;
+            var shift = XYZ((a + b) * 0.5f, y) - center;
+            float length2 = shift.LengthSquared();
+            float Needed(Vector3 arm)
+            {
+                float extra = arm.LengthSquared() - reach2;
+                if (extra <= 0) return 0;
+                if (length2 < 1e-10f) return 1;
+                float dot = Vector3.Dot(arm, shift);
+                return Clamp((dot - MathF.Sqrt(MathF.Max(0, dot * dot - length2 * extra))) / length2, 0, 1);
+            }
+            float amount = MathF.Max(Needed(hands.Left - (center - half)), Needed(hands.Right - (center + half)));
+            float spine2 = (chest - pelvis).LengthSquared();
+            chest += shift * amount;
+            var plane = new Point(chest.X - pelvis.X, chest.Z - pelvis.Z);
+            float rise = MathF.Sqrt(MathF.Max(0, spine2 - plane.Squared));
+            float minHip = input.Bottom + 0.32f * shape.Height;
+            rise = MathF.Min(chest.Y - minHip, MathF.Max(rise, MathF.Sqrt(spine2) * 0.62f));
+            plane = plane.Unit * MathF.Sqrt(MathF.Max(0, spine2 - rise * rise));
+            pelvis = chest - XYZ(plane, rise);
+            bend = plane * (1 / shape.Height);
+        }
+
+        float Blink(float rain)
+        {
+            double period = 3.1 + 2.5 * Unit(shape.Identity, 0x48);
+            double phase = elapsed % period;
+            return MathF.Max(0.18f * Clamp(rain, 0, 1), 1 - Ease((float)Math.Abs(phase - 0.09) / 0.09f));
+        }
+
+        float ReachY(Point hip, Vector3 ankle)
+        {
+            float length = shape.Thigh + shape.Shin - 0.003f;
+            return ankle.Y + MathF.Sqrt(MathF.Max(0, length * length -
+                (hip - new Point(ankle.X, ankle.Z)).Squared));
+        }
+
+        FootPose Leg(Stepper foot, in FootSupport support, Vector3 hip, Point ahead, float pressure)
+        {
+            var ankle = foot.Target(support, shape.Ankle);
+            var knee = Solve(hip, ref ankle, XYZ(ahead), shape.Thigh, shape.Shin);
+            var forward = XYZ(Point.Forward(foot.Yaw));
+            var tangent = Vector3.Normalize(forward - support.Normal * Vector3.Dot(forward, support.Normal));
+            var normal = Vector3.Normalize(support.Normal - tangent * foot.Roll);
+            return new FootPose(hip, knee, ankle, ankle - normal * shape.Ankle, normal,
+                Vector3.Normalize(tangent + support.Normal * foot.Roll), pressure, !foot.Swing, foot.Landed);
+        }
+
+        ArmPose Arm(int side, in BodyPose pose, in Handholds handles, float swing, ref Vector3 reach)
+        {
+            float h = shape.Height;
+            Point ahead = Point.Forward(pose.ChestYaw);
+            var across = XYZ(ahead.Right) * side;
+            var forward = XYZ(ahead);
+            var up = Vector3.UnitY;
+            float roll = side * (0.012f * restShift + 0.006f * balance) * (1 - grip);
+            var shoulder = pose.Chest + across * (shape.Shoulders * 0.5f) +
+                           forward * (0.047f * h * grip) + up * (roll * h);
+            float reachSwing = -side * swing * swingRange * walking;
+            // Open the elbow on the backswing. A fixed lift proportional to
+            // travel would fold it out to the side twice on every stride.
+            float distance = 0.381f - 0.032f * Ease(reachSwing / 0.18f);
+            float arc = 0.028f + reachSwing;
+            float drop = MathF.Sqrt(MathF.Max(0, distance * distance - arc * arc - 0.029f * 0.029f));
+            var hand = shoulder + (across * 0.029f + forward * arc - up * drop) * h;
+            bool near = side == leadingHand;
+            if (ease > 0)
+            {
+                // A loose wrist, a thumb resting at the sash or a forearm
+                // across the middle. Never take a hand off a real handle.
+                Vector3 rest = near ? habit switch
+                {
+                    0 => across * 0.119f + forward * 0.072f - up * 0.205f,
+                    1 => across * 0.045f + forward * 0.109f - up * 0.21f,
+                    2 => -across * 0.066f + forward * 0.128f - up * 0.132f,
+                    _ => across * 0.15f + forward * 0.082f - up * 0.335f
+                } : habit == 2 ? across * 0.02f + forward * 0.121f - up * 0.184f
+                              : across * 0.14f + forward * 0.047f - up * 0.361f;
+                rest += forward * (0.013f * restShift) + up * (0.005f * breathing);
+                hand = Vector3.Lerp(hand, pose.Chest + rest * h, ease);
+            }
+            if (near && speaking > 0)
+            {
+                var gesture = pose.Chest + (across * 0.171f + forward * 0.247f -
+                              up * (0.071f + 0.026f * breathing)) * h;
+                hand = Vector3.Lerp(hand, gesture, speaking * (1 - grip));
+            }
+            if (exertion > 0 && !handles.Active)
+            {
+                var carried = pose.Chest + (across * 0.097f + forward * 0.202f - up * 0.169f) * h;
+                hand = Vector3.Lerp(hand, carried, Ease(exertion * 2));
+            }
+            // Interpolate from the unladen shoulder. Counting its advance
+            // again in the arm swing would rush the palm ahead of the elbow.
+            var target = side < 0 ? handles.Left : handles.Right;
+            var advance = railTime > 0 ? (railChest + forward * (0.047f * h)) * grip : default;
+            var origin = shoulder - advance;
+            if (handles.Active || handles.OnRail) reach = target - origin;
+            hand = Vector3.Lerp(hand - advance, origin + reach, grip);
+            var pole = -forward * 0.57f + across * (0.34f + 0.25f * ease) - up;
+            pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,
+                                walking * (1 - grip) * (1 - speaking));
+            var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            return new ArmPose(shoulder, elbow, hand, handles.Active ? Vector3.Distance(hand, target) : 0);
+        }
+
+        // Analytic two-link IK. Clamp extraordinary contacts at the arm's actual
+        // reach, retaining the grip discrepancy for review instead of stretching.
+        static Vector3 Solve(Vector3 root, ref Vector3 end, Vector3 pole, float a, float b)
+        {
+            Vector3 axis = end - root;
+            float d = axis.Length();
+            axis = d < 0.00001f ? -Vector3.UnitY : axis / d;
+            d = Clamp(d, MathF.Abs(a - b) + 0.001f, a + b - 0.001f);
+            end = root + axis * d;
+            float t = (a * a - b * b + d * d) / (2 * d);
+            var perp = pole - axis * Vector3.Dot(pole, axis);
+            if (perp.LengthSquared() < 0.00001f)
+                perp = Vector3.Cross(axis, MathF.Abs(axis.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ);
+            return root + axis * t + Vector3.Normalize(perp) * MathF.Sqrt(MathF.Max(0, a * a - t * t));
+        }
+
+        BodyPose Rest(in BodyInput input)
+        {
+            Point along = Point.Forward(hipYaw);
+            Vector3 axis = XYZ(along), across = XYZ(along.Right);
+            float h = shape.Height;
+            Vector3 pelvis = XYZ(input.Position, input.Bottom + h * 0.09f);
+            Vector3 chest = pelvis + axis * (h * 0.28f);
+            ArmPose RestArm(int side)
+            {
+                var shoulder = chest + across * (shape.Shoulders * 0.5f * side);
+                var elbow = shoulder - axis * shape.Arm + across * (h * side * 0.04f);
+                return new ArmPose(shoulder, elbow, elbow - axis * shape.Forearm, 0);
+            }
+            FootPose RestLeg(int side)
+            {
+                var hip = pelvis + across * (shape.Hips * 0.5f * side);
+                var knee = hip - axis * (shape.Thigh * 0.98f) + Vector3.UnitY * (0.048f * h);
+                var ankle = knee - axis * (shape.Shin * 0.96f) - Vector3.UnitY * (0.066f * h);
+                return new FootPose(hip, knee, ankle, ankle - axis * shape.Ankle, axis, Vector3.UnitY, 0, false, false);
+            }
+            return new BodyPose
+            {
+                Life = input.Life, HipYaw = hipYaw, ChestYaw = hipYaw, HeadYaw = hipYaw,
+                HeadPitch = MathF.PI * 0.5f, EyeYaw = hipYaw, EyePitch = MathF.PI * 0.5f,
+                Pelvis = pelvis, Chest = chest, Neck = chest + axis * (h * 0.065f),
+                Head = chest + axis * (h * 0.134f), Blink = input.Life == Condition.Down ? 0.15f : 1,
+                LeftArm = RestArm(-1), RightArm = RestArm(1), LeftFoot = RestLeg(-1), RightFoot = RestLeg(1)
+            };
+        }
+    }
+}

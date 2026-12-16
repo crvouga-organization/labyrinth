@@ -1,22 +1,123 @@
 name: Pull request
 on: pull_request
+
 permissions:
   contents: read
 concurrency:
   group: pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_PROCESSOR_COUNT: '2'
+  CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - run: |
-          python3 tools/content.py check
-          python3 tools/art.py
-          python3 -m unittest discover -s tools
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path desktop/Cargo.toml -- --check
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.403
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check project structure and the runtime assembly graph
+        run: |
+          ./lab doctor --policy
+          python3 -B tools/project.py
+          python3 -B tools/assemblies/check.py
+          python3 -B -m unittest discover -s tools/assemblies
+      - name: Check build admission, packaging and release receipts
+        run: |
+          python3 -B -m unittest discover -s tools/headless
+          python3 -B -m unittest discover -s tools/player -t tools
+          python3 -B -m unittest discover -s platform/desktop
+          python3 -B -m unittest discover -s .github/validation
+          python3 -B -m unittest discover -s tools -p 'test_infra.py'
+          python3 -B -m unittest discover -s tools -p 'test_github_env.py'
+      - name: Check the room service, storage and invitations offline
+        run: |
+          node --check tools/browser/observe.mjs
+          node --check tools/browser/voyage.test.mjs
+          python3 -B -m unittest discover -s platform/cloudflare
+          node --test --test-concurrency=2 platform/cloudflare/*.offline.test.mjs \
+            platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs \
+            tools/checks/Room/browser.test.mjs tools/checks/Presentation/audio-web.test.mjs
+
+  worker:
+    name: Room storage and invitations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            platform/cloudflare
+            platform/lobby
+            tools/lobby.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: python3 -IB tools/lobby.py
+      - name: Test Worker storage and WebSockets with local Miniflare
+        working-directory: platform/cloudflare
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm run test:worker
+
+  gameplay:
+    name: Gameplay and content checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
+      - name: Build the C# suites once and check admission
+        run: ./lab verify --contracts
+      - name: Verify the catalogue and all fitted parts
+        run: |
+          dotnet run --project tools/catalogue -c Release -- test
+          ./lab ingredients test
+          streaming=$(mktemp -d "$RUNNER_TEMP/streaming.XXXXXXXX")
+          dotnet run --no-build --project tools/ingredients -c Release -- stage "$streaming" > "$RUNNER_TEMP/ingredients.json"
+          digest=$(jq -er '.sha256' "$RUNNER_TEMP/ingredients.json")
+          dotnet run --no-build --project tools/ingredients -c Release -- verify "$streaming" "$digest"
+          dotnet "$CHECKS" ingredients "$streaming" "$digest"
+      - name: Exercise gameplay and four clients
+        run: |
+          printf '%s\n' journey world bridge room foundations life voyage controls presentation |
+            xargs --max-args=1 --max-procs=2 --verbose timeout --kill-after=10s 180s dotnet "$CHECKS"
+          dotnet "$CHECKS" room --mount
+
+  desktop:
+    name: Update and recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Bootstrap
+            tools/updates
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
+      - run: ./lab ota-test

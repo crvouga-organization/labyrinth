@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+
+namespace Labyrinth.Contracts
+{
+    // A resolved body, in world metres. Yaw is in radians, positive toward +X.
+    public readonly struct PropPose
+    {
+        public readonly Point At;
+        public readonly float Bottom, Yaw;
+        public readonly bool Visible;
+        public PropPose(Point at, float bottom, float yaw = 0, bool visible = true)
+        {
+            At = at; Bottom = bottom; Yaw = yaw; Visible = visible;
+        }
+    }
+
+    // In priority order from the same query that admits the local command.
+    // Informational states such as Opening and SoldOut have no key binding.
+    public enum OfferKind : byte
+    {
+        Ashore, Home, CallBoat, OpenChest, Opening, Lift, Reclaim, Pass, Stow, Lowering,
+        DropCargo, Rescue, Buy, SoldOut, TooDear, Packed, Pump, Latch, TakeFruit, DropFruit,
+        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use
+    }
+
+    public readonly struct PlayOffer
+    {
+        public readonly OfferKind Kind;
+        public readonly int Target; // crew seat for Pass/Rescue, -1 when unspecified
+        public readonly int Price, Stock;
+        public readonly string Item; // short display name for food or a mechanism
+        public PlayOffer(OfferKind kind, int target = -1, int price = 0, int stock = 0, string item = null)
+        {
+            Kind = kind; Target = target; Price = price; Stock = stock; Item = item;
+        }
+    }
+
+    public enum ContactKind : byte
+    {
+        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue
+    }
+
+    public readonly struct PlayContact
+    {
+        // Sequence identifies the confirmed cause within Run. Order by (Tick, Sequence).
+        public readonly ulong Tick, Sequence;
+        public readonly ContactKind Kind;
+        public readonly int Source;
+        public readonly Point At;
+        public readonly float Y, Loudness; // metres and normalized 0..1 source level
+        public PlayContact(ulong tick, ulong sequence, ContactKind kind, int source, Point at, float y, float loudness)
+        {
+            Tick = tick; Sequence = sequence; Kind = kind; Source = source; At = at; Y = y; Loudness = loudness;
+        }
+    }
+
+    // Optional inhabitants in stable ID order. Intent never comes from the camera.
+    public enum ActorKind : byte { Resident, Sheep, Bird, Hunter }
+
+    public readonly struct ResidentAppearance
+    {
+        public readonly ulong Face, People;
+        public readonly int Age;
+        public readonly float Height, Complexion;
+        public readonly Trade Occupation;
+        public ResidentAppearance(ulong face, ulong people, int age, float height, float complexion, Trade occupation)
+        {
+            Face = face; People = people; Age = age; Height = height;
+            Complexion = complexion; Occupation = occupation;
+        }
+    }
+
+    public readonly struct ActorPose
+    {
+        public readonly int Id;
+        public readonly ActorKind Kind;
+        public readonly PropPose Body;
+        public readonly Point Velocity, Attention; // m/s and world point
+        public readonly float LoadKg;
+        public readonly float Phase, Slope, Climb, Size; // cycles, rise/run, vertical m/s, scale
+        public readonly byte Pose;
+        public readonly bool Airborne, Feeding, Singing;
+        public readonly ResidentAppearance? Appearance;
+        public ActorPose(int id, ActorKind kind, PropPose body, Point velocity, Point attention, float loadKg = 0,
+            float phase = 0, float slope = 0, float climb = 0, byte pose = 0,
+            bool airborne = false, bool feeding = false, bool singing = false, float size = 1,
+            ResidentAppearance? appearance = null)
+        {
+            Id = id; Kind = kind; Body = body; Velocity = velocity; Attention = attention; LoadKg = loadKg;
+            Phase = phase; Slope = slope; Climb = climb; Pose = pose;
+            Airborne = airborne; Feeding = feeding; Singing = singing;
+            Size = size;
+            Appearance = appearance;
+        }
+    }
+
+    // A published view is read-only, including its lists. Keep the most recent
+    // two distinct snapshots stable for interpolation. Use the same IIsland
+    // instance until the chart changes. Run changes on next island or retry.
+    public sealed class PlaySnapshot
+    {
+        public IIsland Island;
+        public PlayBuild Authority;
+        public ulong Tick;
+        public uint Run;
+        public int Seat, Phase, Clock, LidTicks; // local seat, launch phase, day and lid in ticks
+        public bool Won, Wipe;
+        public IReadOnlyList<Sailor> Crew = Array.Empty<Sailor>(); // Rules.Crew entries in seat order
+        public Point Wind; // m/s
+        public float Rain; // 0..1
+        public float Entrance, Gate, Shortcut, Sluice; // clear lifts in metres
+        public float PanDepression, PlateDepression; // metres down from rest
+        public PropPose Cargo, Ballast, Barrel;
+        public Grip Grip;
+        public int Holder = -1; // seat or resident ID, according to Grip
+        public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes
+        public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();
+        public IReadOnlyList<PlayOffer> Offers = Array.Empty<PlayOffer>();
+        public IReadOnlyList<PlayContact> Contacts = Array.Empty<PlayContact>();
+        public IReadOnlyList<ActorPose> Actors = Array.Empty<ActorPose>();
+    }
+}

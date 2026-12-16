@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Tests.Journey
+{
+    // The walker only knows the published site. In particular no construction
+    // graph, generation verifier or preferred side of a door enters the test.
+    internal sealed class Passages
+    {
+        const byte Stone = 16, Temporary = 32, All = 63;
+        const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
+        internal const float GrazerRadius = 0.31f;
+        const float BarrelRadius = 0.38f;
+        readonly Point origin;
+        readonly int width;
+        readonly float spacing;
+        readonly byte[] barriers;
+        readonly float[] floor;
+        readonly int[] previous, queue, offsets;
+        readonly IIsland site;
+        readonly float clearance;
+
+        Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
+        {
+            site = island;
+            clearance = padding;
+            spacing = step;
+            origin = new Point(MathF.Floor(low.X), MathF.Floor(low.Z));
+            width = (int)MathF.Ceiling((high.X - origin.X) / step) + 1;
+            int rows = (int)MathF.Ceiling((high.Z - origin.Z) / step) + 1;
+            if (width < 3 || rows < 3 || (long)width * rows > 2000000)
+                throw new InvalidDataException("District exceeds the walking survey budget");
+            int count = width * rows;
+            previous = new int[count];
+            queue = new int[count];
+            barriers = new byte[count];
+            offsets = new[] { 1, width, -1, -width, width + 1, width - 1, -width - 1, 1 - width };
+            foreach (var wall in site.Walls)
+                if (terrain || StandsAboveGround(wall)) Cover(wall.Center, wall.Half, Stone);
+            var w = site.Works;
+            Door(w.Entrance, Entrance, DoorId.Entrance);
+            Door(w.Lock, Lock, DoorId.Lock);
+            Door(w.Shortcut, Shortcut, DoorId.Shortcut);
+            Door(w.Sluice, Sluice, DoorId.Sluice);
+            if (!terrain) return;
+
+            foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
+            foreach (var tree in site.Trees)
+            {
+                float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
+                Cover(tree.At, new Point(r, r), Stone);
+            }
+            Cover(w.Chest, Chest.WorldHalf(w), Stone);
+            floor = new float[count];
+            Block deck = site.Port.Bridge;
+            for (int i = 0; i < count; i++)
+            {
+                if ((barriers[i] & Stone) != 0) continue;
+                Point p = At(i);
+                if (deck.Contains(p))
+                {
+                    // Enter a bridge over its abutments, never up the side
+                    // from the bank or the riverbed below the planks.
+                    if (MathF.Abs(p.Z - deck.Center.Z) + padding + step / 2 > deck.Half.Z)
+                        barriers[i] |= Stone;
+                    floor[i] = deck.Top;
+                }
+                else
+                {
+                    Surface s = site.Sample(p);
+                    if (s.Depth > 0.01f) barriers[i] |= Stone;
+                    floor[i] = s.Y;
+                }
+            }
+        }
+
+        static Point Min(Point a, Point b) => new Point(MathF.Min(a.X, b.X), MathF.Min(a.Z, b.Z));
+        static Point Max(Point a, Point b) => new Point(MathF.Max(a.X, b.X), MathF.Max(a.Z, b.Z));
+
+        internal static Passages District(IIsland site, float step, float pad, bool terrain = true)
+        {
+            Point low = site.Works.Entrance.Center, high = low;
+            foreach (var wall in site.Walls)
+            {
+                low = Min(low, wall.Center - wall.Half);
+                high = Max(high, wall.Center + wall.Half);
+            }
+            var margin = new Point(8, 8);
+            return new Passages(site, low - margin, high + margin, step, pad, terrain);
+        }
+
+        internal static Passages Port(IIsland site)
+        {
+            Port p = site.Port;
+            var margin = new Point(30, 30);
+            Point low = Min(Min(p.Landing, p.Counter), Min(p.Exit, p.Bridge.Center));
+            Point high = Max(Max(p.Landing, p.Counter), Max(p.Exit, p.Bridge.Center));
+            // A half-cell cannot consume the clearance between a shoulder
+            // and the corner of a house when straightening a street route.
+            return new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
+        }
+
+        void Cover(Point center, Point half, byte mask)
+        {
+            Point d = (center - origin) * (1 / spacing);
+            Point r = (half + new Point(clearance, clearance)) * (1 / spacing);
+            int x0 = Math.Max(0, (int)MathF.Ceiling(d.X - r.X));
+            int z0 = Math.Max(0, (int)MathF.Ceiling(d.Z - r.Z));
+            int x1 = Math.Min(width - 1, (int)MathF.Floor(d.X + r.X));
+            int z1 = Math.Min(barriers.Length / width - 1, (int)MathF.Floor(d.Z + r.Z));
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                barriers[z * width + x] |= mask;
+        }
+
+        // For the permissive flood omit any run that might be low enough to
+        // climb. Include every vertex of the half-metre ground mesh within a
+        // capsule radius of the stone, rounded out to the surrounding cells.
+        bool StandsAboveGround(Block wall)
+        {
+            const float radius = Mechanics.SailorRadius;
+            Point extent = wall.Half + new Point(radius, radius);
+            Point low = (wall.Center - extent) * 2, high = (wall.Center + extent) * 2;
+            for (int z = (int)MathF.Floor(low.Z); z <= MathF.Ceiling(high.Z); z++)
+            for (int x = (int)MathF.Floor(low.X); x <= MathF.Ceiling(high.X); x++)
+                if (site.Sample(new Point(x * 0.5f, z * 0.5f)).Y + radius >= wall.Top) return false;
+            return true;
+        }
+
+        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? 0.8f : 0.19f;
+
+        void Door(Portal opening, byte mask, DoorId id)
+        {
+            var normal = new Point(MathF.Abs(opening.Outward.X), MathF.Abs(opening.Outward.Z));
+            Point half = normal * HalfDepth(id) + new Point(normal.Z, normal.X) * (opening.HalfWidth - Mechanics.Jamb);
+            Cover(opening.Center, half, mask);
+        }
+
+        Point At(int i) => origin + new Point(i % width, i / width) * spacing;
+        int Cell(Point p)
+        {
+            Point q = (p - origin) * (1 / spacing);
+            int x = (int)MathF.Round(q.X), z = (int)MathF.Round(q.Z);
+            if ((uint)x >= width || (uint)z >= barriers.Length / width)
+                throw new InvalidDataException($"Outside walking survey at {p}");
+            return z * width + x;
+        }
+
+        bool Reached(Point p) => previous[Cell(p)] >= 0;
+
+        // In the deliberately permissive bypass search even a diagonal touch
+        // connects cells. Walkable routes require dry shoulders on both sides.
+        int Flood(int start, byte open, int goal = -1, bool diagonal = true, bool enclosed = false)
+        {
+            int blocked = All & ~open;
+            Array.Fill(previous, -1);
+            if ((barriers[start] & blocked) != 0)
+                throw new InvalidDataException($"Blocked walking origin {At(start)} on {site.Seed}");
+            previous[start] = start;
+            queue[0] = start;
+            int tail = 1;
+            for (int head = 0; head < tail; head++)
+            {
+                int i = queue[head];
+                if (i == goal) break;
+                if (i < width || i >= previous.Length - width || i % width == 0 || i % width == width - 1)
+                {
+                    if (enclosed) throw new InvalidDataException($"Island {site.Seed} district leaks at {At(i)}");
+                    continue;
+                }
+                for (int d = 0; d < (diagonal ? offsets.Length : 4); d++)
+                {
+                    int n = i + offsets[d];
+                    if (previous[n] >= 0 || (barriers[n] & blocked) != 0) continue;
+                    if (floor != null)
+                    {
+                        if (d >= 4 && ((barriers[i + offsets[d - 4]] |
+                            barriers[i + offsets[(d - 3) % 4]]) & blocked) != 0) continue;
+                        float length = d < 4 ? spacing : 1.414214f * spacing;
+                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length) continue;
+                    }
+                    previous[n] = i;
+                    queue[tail++] = n;
+                }
+            }
+            return tail;
+        }
+
+        // A final short approach to an object can be closer than the margin
+        // used for a full turn. The last metres still require actual steps.
+        int Nearby(Point point)
+        {
+            int center = Cell(point), best = -1;
+            float distance = 2 * 2;
+            for (int z = -4; z <= 4; z++)
+            for (int x = -4; x <= 4; x++)
+            {
+                int i = center + x + z * width;
+                if ((uint)i >= barriers.Length || barriers[i] != 0) continue;
+                float d = (At(i) - point).Squared;
+                if (d < distance) { best = i; distance = d; }
+            }
+            if (best < 0) throw new InvalidDataException($"Island {site.Seed} no approach near {point}");
+            return best;
+        }
+
+        bool Straight(int from, int to)
+        {
+            Point a = At(from), delta = At(to) - a;
+            int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
+            int prior = from;
+            for (int j = 1; j <= span; j++)
+            {
+                int cell = Cell(a + delta * (j / (float)span));
+                if (cell == prior) continue;
+                if (barriers[cell] != 0 || MathF.Abs(floor[cell] - floor[prior]) >
+                    0.61f * At(cell).Distance(At(prior))) return false;
+                if (cell / width != prior / width && cell % width != prior % width &&
+                    (barriers[cell / width * width + prior % width] != 0 ||
+                     barriers[prior / width * width + cell % width] != 0)) return false;
+                prior = cell;
+            }
+            return true;
+        }
+
+        internal List<Point> Route(Expedition game, Point target, int seat)
+        {
+            for (int i = 0; i < barriers.Length; i++) barriers[i] &= All ^ Temporary;
+            void Avoid(Body body, float radius)
+            {
+                if (body.Active) Cover(body.Position, new Point(radius, radius), Temporary);
+            }
+            Avoid(game[BodyId.Ballast], Mechanics.BallastHalf);
+            Avoid(game[BodyId.Barrel], BarrelRadius);
+            Avoid(game[BodyId.Grazer], GrazerRadius);
+            Avoid(game[BodyId.Hunter], 0.38f);
+            for (int i = 0; i < Rules.Crew; i++)
+                if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
+
+            Point from = game[seat].Position;
+            int start = Nearby(from), end = Nearby(target);
+            Flood(start, 0, end);
+            if (previous[end] < 0)
+                throw new InvalidDataException($"Island {site.Seed} no walk from {from} to {target} " +
+                    $"with {clearance:F2} m clearance ({At(start)} to {At(end)})");
+
+            var path = new List<int> { end };
+            while (path[path.Count - 1] != start) path.Add(previous[path[path.Count - 1]]);
+            path.Reverse();
+            var points = new List<Point>();
+            if (from.Distance(At(start)) > 0.05f) points.Add(At(start));
+            for (int a = 0; a + 1 < path.Count;)
+            {
+                int b = a + 1;
+                while (b + 1 < path.Count && Straight(path[a], path[b + 1])) b++;
+                points.Add(At(path[b]));
+                a = b;
+            }
+            if (points.Count == 0 || target.Distance(points[points.Count - 1]) > 0.02f)
+                points.Add(target);
+            return points;
+        }
+
+        internal static int Survey(IIsland site)
+        {
+            Works w = site.Works;
+            void Check(bool ok, string reason)
+            {
+                if (!ok) throw new InvalidDataException($"Island {site.Seed} {reason}");
+            }
+            void Sill(Portal opening, DoorId id, float travel)
+            {
+                int intervals = (int)MathF.Ceiling(2 * opening.HalfWidth / 0.25f);
+                for (int i = 0; i <= intervals; i++)
+                for (int side = -1; side <= 1; side++)
+                {
+                    float along = opening.HalfWidth * (2f * i / intervals - 1);
+                    Point p = opening.Along(side * HalfDepth(id)) + opening.Outward.Right * along;
+                    float gap = opening.Base - site.Sample(p).Y;
+                    if (gap >= Mechanics.SailorHeight || gap + travel <= Mechanics.SailorHeight)
+                        throw new InvalidDataException($"Island {site.Seed} {id} gap {gap:F3} m at {p}");
+                }
+            }
+            Sill(w.Entrance, DoorId.Entrance, Mechanics.EntranceTravel);
+            Sill(w.Lock, DoorId.Lock, Mechanics.LockTravel);
+            Sill(w.Shortcut, DoorId.Shortcut, Mechanics.LockTravel);
+            Sill(w.Sluice, DoorId.Sluice, Mechanics.SluiceTravel);
+            // Cover a quarter-metre cell only when the square inscribed in the
+            // sailor capsule meets stone everywhere in it. Omit trees and slopes.
+            const float step = 0.25f;
+            float pad = Mechanics.SailorRadius / MathF.Sqrt(2) - step / 2 - 0.02f;
+            var rough = District(site, step, pad, false);
+            int outside = rough.Cell(w.Entrance.Along(-3));
+            rough.Flood(outside, 0);
+            Check(!rough.Reached(w.Pan) && !rough.Reached(w.Plate) && !rough.Reached(w.Chest),
+                "perimeter bypass");
+            rough.Flood(outside, Entrance);
+            Check(rough.Reached(w.Pan) && rough.Reached(w.Ballast) && !rough.Reached(w.Plate)
+                && !rough.Reached(w.Chest), "lock bypass or missing pressure court");
+            rough.Flood(outside, Entrance | Lock | Shortcut);
+            Check(rough.Reached(w.Plate) && !rough.Reached(w.Latch) && !rough.Reached(w.Chest),
+                "sluice bypass or missing inner court");
+            rough.Flood(rough.Cell(w.Lock.Along(4)), Entrance | Sluice, enclosed: true);
+            Check(rough.Reached(w.Shortcut.Along(4)) && rough.Reached(w.Plate)
+                && !rough.Reached(w.Pan) && !rough.Reached(w.Ballast) && !rough.Reached(w.Lock.Along(-4))
+                && !rough.Reached(w.Shortcut.Along(-4)) && !rough.Reached(w.Entrance.Center)
+                && rough.previous[outside] < 0, "leaking upper court");
+
+            // Count dry square metres behind the lock with a body margin.
+            // Intersect with the sealed interior so the approach never pays.
+            var walk = District(site, 1, Mechanics.SailorRadius + 0.5f);
+            walk.Cover(w.Barrel, new Point(BarrelRadius, BarrelRadius), Stone);
+            for (int i = 0; i < walk.floor.Length; i++)
+                if (walk.floor[i] < Harbor.Sea + 0.5f) walk.barriers[i] |= Stone;
+            int low = walk.Cell(w.Lock.Along(-4));
+            int count = walk.Flood(low, Lock, diagonal: false);
+            Check(walk.Reached(w.Lock.Along(4)) && walk.Reached(w.Plate) && !walk.Reached(w.Latch),
+                "unusable unlocked district");
+            int area = 0;
+            for (int j = 0; j < count; j++)
+                if (rough.Reached(walk.At(walk.queue[j]))) area++;
+            walk.Flood(low, Shortcut, diagonal: false);
+            Check(walk.Reached(w.Plate), "unusable shortcut");
+            return area;
+        }
+    }
+}

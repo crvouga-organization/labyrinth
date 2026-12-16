@@ -1,0 +1,18 @@
+{
+  "name": "Labyrinth.Simulation",
+  "rootNamespace": "Labyrinth.Simulation",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.World",
+    "Labyrinth.Life",
+    "Unity.Entities",
+    "Unity.Physics",
+    "Unity.Transforms",
+    "Unity.Collections",
+    "Unity.Mathematics",
+    "Unity.Burst"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "allowUnsafeCode": true
+}

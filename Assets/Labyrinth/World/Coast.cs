@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Labyrinth.Contracts;
+using static Labyrinth.World.Geometry;
+
+namespace Labyrinth.World
+{
+    internal readonly struct Offer
+    {
+        internal readonly Geography Frame;
+        internal readonly Point Landing, Wheel;
+        internal readonly Block Bridge;
+        internal readonly int Id, Score;
+        internal readonly float Fisheries, Shelter, Power, Gap;
+        internal Offer(Geography frame, Point landing, Point wheel, Block bridge,
+                       int id, int score, float fisheries, float shelter, float power, float gap)
+        {
+            Frame = frame; Landing = landing; Wheel = wheel; Bridge = bridge;
+            Id = id; Score = score; Fisheries = fisheries; Shelter = shelter; Power = power; Gap = gap;
+        }
+    }
+
+    // The planning window faces inland. No bay is excavated around a pier.
+    // Proposals come from every deck-height contour segment on the survey.
+    internal static class Coast
+    {
+        internal const int Half = 52, Inland = 80;
+        const int WheelHalf = 36, WheelFar = 62;
+        static readonly float WheelRange = MathF.Sqrt(WheelHalf * WheelHalf + WheelFar * WheelFar) + Terrain.Step;
+
+        internal static List<Offer> Rank(Terrain land, Reservation reserve, CancellationToken token)
+        {
+            var offers = new List<Offer>();
+            var rivers = new List<int>();
+            var nearby = new List<int>();
+            for (int i = 0; i < Terrain.Length; i++)
+                if (land.Cells[i].Running && land.Cells[i].Stage > Terrain.Tide + 72) rivers.Add(i);
+            for (int i = 0; i < Terrain.Length - Terrain.Size; i++)
+            {
+                if ((i & 1023) == 0) token.ThrowIfCancellationRequested();
+                if (land.Cells[i].Wet || land.Cells[i].Height < Harbor.Deck) continue;
+                for (int k = 0; k < 4; k++)
+                {
+                    int j = i + Terrain.Adjacent[k];
+                    var a = land.Cells[i];
+                    var b = land.Cells[j];
+                    if (b.Height >= Harbor.Deck) continue;
+                    float f = (a.Height - Harbor.Deck) / (a.Height - b.Height);
+                    Point p = Terrain.At(i) + (Terrain.At(j) - Terrain.At(i)) * f;
+                    Point heart = reserve.Origin - p;
+                    if (heart.Squared < 235 * 235) continue;
+                    Point rise = new Point(land.Sample(p + East * 6).Y - land.Sample(p - East * 6).Y,
+                                           land.Sample(p + North * 6).Y - land.Sample(p - North * 6).Y);
+                    if (rise.Squared < 0.4f) continue;
+                    // A wheel can be at most 36 m across and 62 m inland in
+                    // any heading. Keep the original river order and leave an
+                    // extra survey cell beyond even the far corner.
+                    nearby.Clear();
+                    foreach (int cell in rivers)
+                        if ((Terrain.At(cell) - p).Squared <= WheelRange * WheelRange)
+                            nearby.Add(cell);
+                    if (nearby.Count == 0) continue;
+                    Point inland = rise.Unit, toward = heart.Unit;
+                    float? shelter = null;
+                    for (int h = 0; h < Bearings.Length; h++)
+                    {
+                        var heading = Bearings[h];
+                        if (heading.Dot(inland) < 0.6f || heading.Dot(toward) < 0.23f) continue;
+                        var frame = new Geography(reserve.Origin, new Point(-heading.X, heading.Z));
+                        var landing = frame.ToWorld(p);
+                        if (!Mill(land, nearby, frame, landing, out Point wheel, out Block bridge,
+                                  out float power)) continue;
+                        if (!Sound(land, p, heading, 4)) continue;
+                        float banks = 0, soil = 0, fish = 0;
+                        for (int x = -40; x <= 40; x += 10)
+                        {
+                            for (int z = 12; z <= 76; z += 8)
+                            {
+                                Point q = p + heading.Right * x + heading * z;
+                                Surface s = land.Sample(q);
+                                if (s.Depth > 0 || s.Y < Harbor.Deck ||
+                                    MathF.Abs(land.Sample(q + heading * 6).Y - s.Y) > 2) continue;
+                                banks++;
+                                soil += s.Fertility * (1 - s.Flood);
+                            }
+                            for (int z = 6; z <= 54; z += 8)
+                            {
+                                Surface s = land.Sample(p + heading.Right * x - heading * z);
+                                if (s.Depth > 0.4f && s.Depth < 9) fish++;
+                            }
+                        }
+                        if (banks < 44) continue;
+                        // Measure the full reservation only for viable banks.
+                        float gap = Gap(reserve, frame, landing);
+                        if (gap < 90) continue;
+                        float protection = shelter ??= Fetch(land, p);
+                        float fisheries = fish / 63;
+                        float score = banks * 0.6f + soil * 0.68f + fisheries * 16 + protection * 25 +
+                                      MathF.Min(10, power * 0.6f) + inland.Dot(heading) * 9 +
+                                      heading.Dot(toward) * 5 - heart.Length * 0.033f;
+                        int id = (i * 4 + k) * 32 + h;
+                        offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
+                                             fisheries, protection, power, gap));
+                    }
+                }
+            }
+
+            offers.Sort((a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Id.CompareTo(b.Id));
+            // Rank the best distinct banks before near-identical bearings
+            // competing for the same stretch of coast. No disqualified site
+            // is repaired by changing its island's seed.
+            var keys = new HashSet<int>();
+            var ranked = new List<Offer>(offers.Count);
+            var close = new List<Offer>();
+            foreach (var proposal in offers)
+            {
+                Point p = proposal.Frame.ToGeographic(proposal.Landing);
+                int bank = Round(p.X / 16) * 256 + Round(p.Z / 16);
+                if (keys.Add(bank)) ranked.Add(proposal);
+                else close.Add(proposal);
+            }
+            ranked.AddRange(close);
+            return ranked;
+        }
+
+        static float Gap(Reservation region, Geography frame, Point landing)
+        {
+            float best = float.MaxValue;
+            foreach (var bay in region.Bays)
+            {
+                Point d = frame.ToWorld(bay.Geographic) - landing;
+                float x = MathF.Max(0, MathF.Abs(d.X) - Half);
+                float z = MathF.Max(0, MathF.Abs(d.Z - Inland / 2) - Inland / 2);
+                best = MathF.Min(best, x * x + z * z);
+                if (best < 95 * 95) return 0;
+            }
+            return MathF.Sqrt(best) - 5.657f; // diagonal radius of an 8 m bay
+        }
+
+        static float Fetch(Terrain land, Point p)
+        {
+            float sum = 0, possible = 0;
+            for (int i = 0; i < 32; i += 2)
+            {
+                var axis = Bearings[i];
+                float weight = 0.2f + MathF.Max(0, -land.Wind.Dot(axis));
+                int open = 0;
+                for (int m = 12; m <= 108; m += 12)
+                {
+                    if (land.Sample(p + axis * m).Y >= Harbor.Sea) break;
+                    open++;
+                }
+                sum += weight * open;
+                possible += 9 * weight;
+            }
+            return 1 - sum / possible;
+        }
+
+        internal static bool Sound(Terrain land, Point p, Point forward, float step)
+        {
+            var harbor = new Harbor(default);
+            float bow = -harbor.Ship.Z - Harbor.ShipHalfLength;
+            float stern = -harbor.Ship.Z + Harbor.ShipHalfLength;
+            for (float m = Harbor.PierLength; m <= stern + step; m += step)
+            {
+                float station = MathF.Min(m, stern);
+                bool ship = station >= bow;
+                float width = ship ? Harbor.Beam(-station - harbor.Ship.Z) : Harbor.BoatHalfWidth;
+                for (int side = -1; side <= 1; side++)
+                {
+                    var q = p - forward * station + forward.Right * (width * side);
+                    var s = land.Sample(q);
+                    if (s.Y > Harbor.Sea - (ship ? 1.6f : 0.57f) ||
+                        (Terrain.Inside(q, Terrain.Step) && land.Cells[Terrain.Index(q)].Catchment != 0))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        static bool Mill(Terrain land, List<int> rivers, Geography frame, Point landing,
+                         out Point wheel, out Block bridge, out float power)
+        {
+            wheel = default; bridge = default; power = 0;
+            float best = float.MinValue;
+            foreach (int i in rivers)
+            {
+                Point q = frame.ToWorld(Terrain.At(i)), d = q - landing;
+                if (MathF.Abs(d.X) > WheelHalf || d.Z < 16 || d.Z > WheelFar) continue;
+                Earth e = land.Cells[i];
+                Point flow = e.Current;
+                // The mill's shaft spans the banks along world X. Either
+                // direction through a bend can drive it, a cross-flow cannot.
+                float along = flow.Dot(new Point(-frame.North.X, frame.North.Z));
+                if (MathF.Abs(along) < 0.35f * flow.Length) continue;
+                // Follow the same downstream reach, so the span always serves
+                // the banks of the working stream. Power before wheel losses.
+                int n = i;
+                for (int steps = 0; steps < 5; steps++)
+                {
+                    var current = land.Cells[n];
+                    if (!current.Running) break;
+                    Point v = current.Current;
+                    n += Math.Sign(v.X) + Terrain.Size * Math.Sign(v.Z);
+                    if (steps < 2 || !land.Cells[n].Running) continue;
+                    Point at = frame.ToWorld(Terrain.At(n));
+                    var r = at - landing;
+                    if (MathF.Abs(r.X) > 34 || r.Z < 8 || r.Z > 64 || at.Distance(q) < 11) continue;
+                    float head = (e.Stage - land.Cells[n].Stage) * 0.01f;
+                    if (head < 0.24f) continue;
+                    float kw = 9.81f * head * flow.Length * (e.Stage - e.Bed) * 0.01f * 2;
+                    float score = MathF.Min(12, kw) - MathF.Abs(d.Z - 37) * 0.2f -
+                                  MathF.Abs(d.X) * 0.12f - MathF.Abs(r.X - d.X) * 0.6f;
+                    if (score <= best) continue;
+                    if (!Span(land, frame, at, out var deck)) continue;
+                    wheel = q; bridge = deck; power = kw; best = score;
+                }
+            }
+            return power > 0;
+        }
+
+        static bool Span(Terrain land, Geography frame, Point at, out Block bridge)
+        {
+            bridge = default;
+            var mid = land.Sample(frame, at);
+            for (int reach = 4; reach <= 8; reach++)
+            {
+                var a = land.Sample(frame, at - East * reach);
+                var b = land.Sample(frame, at + East * reach);
+                float level = MathF.Max(a.Y, b.Y) + 0.06f;
+                if (a.Depth > 0 || b.Depth > 0 || MathF.Abs(a.Y - b.Y) > 0.85f ||
+                    level < mid.Water + 0.19f || level > mid.Water + 2.2f) continue;
+                bridge = new Block(at, new Point(reach, 1.9f), Quantize(level, 100));
+                return true;
+            }
+            return false;
+        }
+    }
+}

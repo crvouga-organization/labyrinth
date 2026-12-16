@@ -1,6 +1,22 @@
-/target
 /.local
 node_modules/
 .wrangler
 *.tmp
 __pycache__/
+
+# Unity
+/Library/
+/Temp/
+/Obj/
+/obj/
+/Logs/
+/Builds/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+/Assets/Generated/
+/Assets/Generated.meta
+/*.csproj
+/*.sln*
+/.vs/
+/.idea/

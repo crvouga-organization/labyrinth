@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+    <NuGetAudit>false</NuGetAudit>
+    <Game>../../Assets/Labyrinth</Game>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(Game)/**/*.cs"
+             Exclude="$(Game)/**/Engine/**/*.cs;$(Game)/**/Editor/**/*.cs;$(Game)/*Tests/**/*.cs" />
+    <Compile Include="$(Game)/Tests/Journey/Shared/*.cs" />
+  </ItemGroup>
+
+  <!-- Keep the observations independent of the code being tested. -->
+  <ItemGroup>
+    <Fixture Include="Fixtures/admission-v1.json" Sha256="f0e26964368b9aa053f78b16a90ba4d350ec736101701443a4fb8725d50b4dec" />
+    <Fixture Include="Fixtures/inputs-v1.ndjson.gz" Sha256="bbac918eeb0e7134299f34e7309da380bd30ad16d7a15c42f630f406419d8e9c" />
+    <Fixture Include="Fixtures/landing-v1.json" Sha256="318f212bc1ea98dca2439c37ea922cb7fb60073ebc913f0ce8aa9b97a162b308" />
+    <Fixture Include="Fixtures/life-v1.json" Sha256="bcb7abcb713eb3f6245ae40ccb3efb62dbb006d58631c557191bdfa1cd9c4cd1" />
+    <Fixture Include="Fixtures/room-v1.json" Sha256="af17c86bf0979ef81340ad7a05e6ee2690f78b35a3a079bf602b1233351b888f" />
+    <Fixture Include="Fixtures/voyage-v1.json" Sha256="52b3f6569a17833971efacac06a27c2fae062769b53b4429f7e1ca17ecb36ef5" />
+    <EmbeddedResource Include="@(Fixture)" LogicalName="Fixtures/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CheckFixtures" BeforeTargets="BeforeBuild">
+    <GetFileHash Files="@(Fixture)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="Measured" />
+    </GetFileHash>
+    <Error Condition="'%(Measured.FileHash)' != '%(Measured.Sha256)'"
+           Text="Unexpected measurement digest for %(Measured.Identity)" />
+  </Target>
+</Project>

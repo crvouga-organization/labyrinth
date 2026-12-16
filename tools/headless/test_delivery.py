@@ -1,0 +1,233 @@
+"""Exercise the protected candidate path with generated server bytes only."""
+
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import delivery
+import browser_release
+from player.build import NATIVE_EDITOR, WEB_MODULE
+from policy import Blocked
+from player.build import receipt_path
+from player.package import file_digest
+sys.path.insert(0, str(delivery.ROOT / "platform/cloudflare"))
+import server_image
+import test_server_image
+import test_web_player
+
+
+class Delivery(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        fixture = test_server_image.ServerImage()
+        with patch.object(server_image, "HERE", Path(temp.name).resolve()):
+            fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.source = fixture.source
+        self.root = fixture.root
+        self.job = fixture.record
+        self.job["release"] = self.job["build"]["release"] = True
+        self.job["identity"]["id"] = 721002
+        self.recipe = dict(format=1, revision=self.source.revision, content=self.job["identity"]["content"],
+                           contentInputs=self.job["contentInputs"])
+        env = dict(GITHUB_WORKFLOW_REF=delivery.identity.DEPLOY, GITHUB_REF="refs/heads/main",
+                   GITHUB_WORKFLOW_SHA=self.source.revision, GITHUB_SHA=self.source.revision,
+                   GITHUB_REF_PROTECTED="true", GITHUB_EVENT_NAME="push", GITHUB_RUN_ID="721",
+                   GITHUB_RUN_ATTEMPT="2", LABYRINTH_PREVIOUS_RELEASE_ID="718002", RELEASE_GROUP="org/Private",
+                   BUILD="721002", EXPECTED_CONTENT=self.recipe["content"])
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+        self.enterContext(patch.object(delivery.Checkout, "inspect", return_value=self.source))
+        self.pointer = receipt_path(self.root, "server")
+        self.pointer.parent.mkdir(parents=True)
+        (self.root / "Builds").mkdir()
+        fixture.server.rename(self.root / "Builds/Server")
+
+    def test_preparation_stops_on_unsupported_platform_and_rejects_drift(self):
+        with self.assertRaisesRegex(Blocked, "Mac production"):
+            delivery.prepare(self.source, self.recipe)
+        with patch.object(delivery.policy, "module") as module:
+            seq = delivery.prepare(self.source, self.recipe)
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
+                                       previous="718002"))
+            self.assertEqual({c.args[0] for c in module.call_args_list}, {"linux", "server", "mac"})
+            for key, value in (("RELEASE_GROUP", "Default"), ("RELEASE_GROUP", "org/Default"),
+                               ("RELEASE_GROUP", "Name\nkey=bad"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002"),
+                               ("GITHUB_WORKFLOW_SHA", "d" * 40), ("GITHUB_REF_PROTECTED", "false")):
+                with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises((ValueError, Blocked)):
+                    delivery.prepare(self.source, self.recipe)
+            with self.assertRaises(ValueError):
+                delivery.prepare(self.source, dict(self.recipe, content="1" * 64))
+
+    def test_explicit_browser_scope_never_includes_desktop_or_falls_back(self):
+        with patch.object(delivery.policy, "module", wraps=delivery.policy.module) as module:
+            seq = delivery.prepare(self.source, self.recipe, browser=True)
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
+                                       previous="718002"))
+            self.assertEqual([c.args[0] for c in module.call_args_list], ["server", "web"])
+            self.assertTrue(all(c.kwargs == {"release": True} for c in module.call_args_list))
+        with patch.dict(delivery.policy.TARGETS, {"server": delivery.policy.TARGETS["server"]}, clear=True), \
+                self.assertRaises(Blocked):
+            delivery.prepare(self.source, self.recipe, browser=True)
+        for target, browser in [("linux", True), ("mac", True), ("web", False)]:
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "delivery"):
+                delivery.package(self.source, target, self.root, browser=browser)
+
+    def test_browser_pair_requires_success_on_current_protected_main(self):
+        repo = browser_release.REPO
+        branch = dict(protected=True, commit=dict(sha=self.source.revision))
+        run = dict(id=721, head_sha=self.source.revision, head_branch="main", event="push",
+                   path=".github/workflows/deploy.yml", repository=dict(full_name=repo),
+                   head_repository=dict(full_name=repo), status="completed", conclusion="success", run_attempt=2)
+        job = dict(head_sha=self.source.revision, conclusion="success",
+                   name="Browser reservation 721002 " + self.recipe["content"])
+        with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_REPOSITORY=repo):
+            expected = browser_release.reserve(self.source, self.recipe)
+        with patch.object(browser_release, "api", side_effect=[branch, run, dict(jobs=[job])]):
+            self.assertEqual(browser_release.reservation(self.source, "721"), expected)
+        for target, fields in [(branch, dict(protected=False)), (run, dict(event="pull_request")),
+                               (run, dict(head_sha="e" * 40)), (run, dict(conclusion="failure")),
+                               (run, dict(run_attempt=3)), (job, dict(conclusion="skipped"))]:
+            with patch.dict(target, fields), patch.object(browser_release, "api",
+                    side_effect=[branch, run, dict(jobs=[job])]), self.assertRaises(ValueError):
+                browser_release.reservation(self.source, "721")
+
+    def test_browser_host_handoff_binds_all_four_private_files(self):
+        self.browser_handoff(True)
+
+    def test_browser_candidate_uses_the_release_stager_and_only_web_files(self):
+        web = test_web_player.BrowserPlayer()
+        web.setUp()
+        self.addCleanup(web.doCleanups)
+        web.job["identity"]["id"] = 721002
+        os.environ["EXPECTED_CONTENT"] = web.job["identity"]["content"]
+        product = self.root / "Builds/Web"
+        web.package.rename(product)
+        pointer = receipt_path(self.root, "web")
+        pointer.write_text(json.dumps(web.job))
+        archive = self.root / "candidate/product.tar.gz"
+        wasm = product / "Build" / web.wasm.name
+        original = wasm.read_bytes()
+        wasm.write_bytes(original + b"tampered")
+        with self.assertRaises(ValueError):
+            delivery.package(self.source, "web", self.root, browser=True)
+        self.assertFalse(archive.exists())
+        wasm.write_bytes(original)
+        output = delivery.package(self.source, "web", self.root, browser=True)
+        self.assertEqual(output, dict(archive_sha256=file_digest(archive), receipt_sha256=file_digest(pointer)))
+        with tarfile.open(archive) as bundle:
+            self.assertTrue(bundle.getmember("Web/Build/" + web.wasm.name).isfile())
+            self.assertTrue(all(Path(m.name).parts[0] == "Web" for m in bundle))
+
+    def package(self):
+        self.pointer.write_text(json.dumps(self.job))
+        return delivery.package(self.source, "server", self.root)
+
+    def test_browser_pair_reopens_only_with_both_independent_digests(self):
+        self.browser_handoff(False)
+
+    def browser_handoff(self, personal):
+        web = test_web_player.BrowserPlayer()
+        web.setUp()
+        self.addCleanup(web.doCleanups)
+        builds = self.root / "Builds"
+        server = builds / "Server"
+        assets = server / "LabyrinthServer_Data/StreamingAssets"
+        shutil.copyfile(assets / "Labyrinth/islands.index", web.package / "StreamingAssets/Labyrinth/islands.index")
+        shutil.copyfile(web.index, assets / "Ingredients/ingredients.index")
+        recipe = self.job["contentInputs"]
+        recipe["reusable"] = file_digest(web.index)
+        self.job["identity"]["content"] = delivery.content_digest(recipe, self.source.trees)
+        os.environ["EXPECTED_CONTENT"] = self.job["identity"]["content"]
+        self.job["packageSha256"] = server_image.package_digest(server)
+        web.job.update(identity=self.job["identity"], contentInputs=recipe,
+                       packageSha256=server_image.package_digest(web.package))
+        web.package.rename(builds / "Web")
+        artifacts = self.root / "handoff"
+        artifacts.mkdir()
+        plan = {k: self.job["identity"][k] for k in ("id", "revision", "content")} if personal else None
+        for target, job in (("server", self.job), ("web", web.job)):
+            if personal:
+                del job["image"]
+                job.update(browserEditor=NATIVE_EDITOR, reservation=721)
+                if target == "web":
+                    job["webModule"] = WEB_MODULE
+                for change in (dict(reservation=722), dict(release=False), dict(nativeEditor=NATIVE_EDITOR),
+                               dict(browserEditor={}), dict(image="sha256:" + "a" * 64)):
+                    with self.assertRaises(ValueError):
+                        delivery.verify(self.source, target, dict(job, **change), builds / target.title(),
+                                        reservation=plan)
+            receipt_path(self.root, target).write_text(json.dumps(job))
+            pins = delivery.package(self.source, target, self.root, browser=True, reservation=plan)
+            (self.root / "candidate").rename(artifacts / target)
+            for name, value in pins.items():
+                os.environ[(target + "_" + name).upper()] = value
+        shutil.rmtree(builds)
+        shutil.rmtree(self.pointer.parent)
+        for name in ("SERVER_ARCHIVE_SHA256", "SERVER_RECEIPT_SHA256", "WEB_ARCHIVE_SHA256",
+                     "WEB_RECEIPT_SHA256", "EXPECTED_CONTENT"):
+            with self.subTest(name=name), patch.dict(os.environ, {name: "0" * 64}), self.assertRaises(ValueError):
+                delivery.restore_browser(self.source, artifacts)
+            self.assertFalse(builds.exists() or self.pointer.parent.exists())
+        if personal:
+            original, digest = browser_release.inventory(artifacts)
+            data = {(t + "-" + f): (artifacts / t / f).read_bytes()
+                    for t in ("server", "web") for f in browser_release.FILES}
+            assets = [dict(name=k, id=i, size=len(v), state="uploaded") for i, (k, v) in enumerate(data.items(), 1)]
+            draft = dict(draft=True, target_commitish=self.source.revision, tag_name="browser-intake-721002",
+                         author=dict(login="owner"), assets=assets)
+
+            def api(path, stream=None):
+                if stream is None:
+                    return draft
+                stream.write(data[assets[int(path.split("/")[-1]) - 1]["name"]])
+
+            with patch.dict(os.environ, GITHUB_ACTOR="owner"), patch.object(browser_release, "api", api):
+                with self.assertRaises(ValueError):
+                    browser_release.download(plan, "99", self.root / "wrong", "0" * 64)
+                target = self.root / "verified"
+                pins = browser_release.download(plan, "99", target, digest)
+                self.assertEqual(pins, original)
+                checked = delivery.restore_browser(self.source, target, reservation=plan, digests=pins)
+        else:
+            checked = delivery.restore_browser(self.source, artifacts)
+        self.assertEqual(checked["web_package"], server_image.package_digest(builds / "Web"))
+        self.assertEqual(checked["server_package"], server_image.package_digest(server))
+        self.assertEqual(json.loads(self.pointer.read_bytes()), self.job)
+        self.assertTrue((server / "LabyrinthServer").stat().st_mode & 0o111)
+        with self.assertRaises(ValueError):
+            delivery.restore_browser(self.source, artifacts)
+
+    def test_independent_product_receipt_and_executable(self):
+        digests = self.package()
+        output = self.root / "candidate"
+        archive = output / "product.tar.gz"
+        self.assertEqual(digests, dict(archive_sha256=file_digest(archive), receipt_sha256=file_digest(self.pointer)))
+        self.assertEqual(self.pointer.read_bytes(), (output / "receipt.json").read_bytes())
+        with tarfile.open(archive) as bundle:
+            self.assertTrue(bundle.getmember("Server/LabyrinthServer").mode & 0o111)
+            self.assertTrue(all(Path(m.name).parts[0] == "Server" and not m.uname for m in bundle))
+        with self.assertRaises(ValueError):
+            self.package()
+
+    def test_product_requires_matching_build_bake_and_bytes(self):
+        for changed in ({"EXPECTED_CONTENT": "0" * 64}, {"BUILD": "721001"}):
+            with self.subTest(changed=changed), patch.dict(os.environ, changed), self.assertRaises(ValueError):
+                self.package()
+        with self.assertRaises(ValueError):
+            delivery.source(replace(self.source, dirty=True))
+        self.job["release"] = False
+        with self.assertRaises(ValueError):
+            self.package()
+        self.job["release"] = True
+        (self.root / "Builds/Server/LabyrinthServer").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.package()
+        self.assertFalse((self.root / "candidate").exists())

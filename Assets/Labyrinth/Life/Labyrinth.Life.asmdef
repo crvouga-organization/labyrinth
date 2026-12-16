@@ -1,0 +1,13 @@
+{
+  "name": "Labyrinth.Life",
+  "rootNamespace": "Labyrinth.Life",
+  "references": [
+    "Labyrinth.Contracts",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.Burst",
+    "Unity.Collections"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false
+}

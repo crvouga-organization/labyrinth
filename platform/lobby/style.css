@@ -1,0 +1,135 @@
+:root {
+  color-scheme: dark;
+  --gold: #ffbe62;
+  --linen: #fff2cf;
+  --ink: #0d242a;
+  --edge: #ffe3a27d;
+  color: var(--linen);
+  background: #081e27;
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+[hidden] { display: none }
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: flex;
+  padding: clamp(1.5rem, 5vh, 5rem) 8vw;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #071c25f7, #071c25e3 max(34%, 34rem), #071c2533 73%, transparent),
+    linear-gradient(transparent 55%, #05172280), url(./village.webp) center / cover;
+}
+main { width: min(100%, 29.5rem); margin-block: auto }
+.place {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  text-transform: uppercase;
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .2em;
+  color: var(--gold);
+}
+.place span { border-left: 1px solid var(--edge); padding-left: 1em; color: var(--linen) }
+h1 {
+  font: normal clamp(3.2rem, min(11vw, 13.5vh), 7.6rem)/1.12 Georgia, serif;
+  margin: 0 0 .13em -.035em;
+  letter-spacing: -.045em;
+}
+.premise {
+  margin: 0 0 1.4rem;
+  font: clamp(1.1rem, 2.7vh, 1.35rem)/1.42 Georgia, serif;
+  color: var(--linen);
+}
+.premise em, svg, a { color: var(--gold) }
+h2 { margin: 0; font: normal 1.45rem Georgia, serif; overflow-wrap: anywhere }
+h3 { margin: 0; font-size: 1rem }
+p, noscript { margin: .8rem 0 0; font-size: .91rem; color: #d9e5df }
+#status { color: var(--gold) }
+#status:empty { margin: 0 }
+fieldset, ul { padding: 0; margin: 0; border: 0; min-width: 0 }
+.line { display: flex; gap: .55rem; margin-top: .35rem }
+#join, #library, #manual { margin-top: 1.1rem }
+#roomName { display: block; margin: .35rem 0 .7rem }
+#islandSeed, #selectedSeed, li small { font-variant-numeric: tabular-nums }
+label span, li small { font-weight: 400; color: #d9e5df }
+li small { display: block; font-size: .8rem }
+label { font-size: .94rem; font-weight: 550 }
+input, button, .button {
+  border-radius: .22rem;
+  border: 1px solid transparent;
+  padding: .78rem .95rem;
+  font: inherit;
+  color: inherit;
+}
+input { width: 100%; min-width: 0; background: #081d26c9; border-color: var(--edge) }
+input::placeholder { color: #c2cfc9; opacity: 1 }
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .8rem;
+  background: var(--gold);
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.line span { font-size: 1.35em; line-height: 1 }
+#lobby form button { min-width: 10.5rem }
+.secondary { background: #102e39e6; border-color: var(--edge); color: var(--linen) }
+.text { padding: .6rem; font-size: .9rem; background: transparent; color: var(--gold) }
+button:hover, .button:hover { background: var(--linen); color: var(--ink) }
+button:disabled { cursor: wait; opacity: .68 }
+:focus-visible { outline: 2px solid var(--linen); outline-offset: 4px }
+ul { max-height: clamp(9rem, 23dvh, 14rem); overflow: auto; margin-top: .45rem }
+li { display: flex; align-items: center; border-top: 1px solid #ffefbf38; padding-block: .29rem }
+li strong { flex: 1; overflow-wrap: anywhere; font-weight: 500; margin-right: .45rem }
+li button:last-child:not(:hover) { color: #ffc4a0 }
+li button:focus-visible { outline-offset: -2px }
+#back { margin: -.6rem 0 .5rem -.6rem }
+#destination { font-size: 1.8rem; outline: 0 }
+#departure .line { margin-top: 1.2rem }
+#launch { flex: 1 }
+#play { width: 100%; margin-top: .65rem }
+.line #play { width: auto; flex: 1; margin-top: 0 }
+#return-seat {
+  margin-top: 1rem;
+  padding: .25rem 0 .25rem 1rem;
+  border-left: 2px solid var(--gold);
+}
+#return-seat p { margin: .25rem 0 .65rem }
+#invite { margin-top: .35rem }
+.downloads { margin-top: 1.45rem; padding-top: 1.1rem; border-top: 1px solid #ffefbf52 }
+.downloads h2 { display: flex; gap: .65rem; align-items: center; font-size: 1.28rem }
+.platforms { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 1.4rem }
+.platforms a { padding-block: .55rem; font-size: .9rem; font-weight: 550; text-underline-offset: .26em }
+.platforms a:hover { color: var(--linen) }
+dialog { color: var(--linen); border: 1px solid var(--edge); background: var(--ink); padding: 1.7rem; max-width: min(90vw, 25rem) }
+dialog p { overflow-wrap: anywhere }
+dialog::backdrop { background: #041218c4 }
+dialog .line { justify-content: end; margin-top: 1.3rem }
+@media (max-width: 47rem) {
+  body { padding: max(9svh, 2rem) 6vw 2rem }
+  body::before {
+    background: linear-gradient(#081f2840, #081e27e8 34%, #081e27ed),
+      url(./village.webp) center / cover;
+  }
+  main { margin-inline: auto }
+  h1 { font-size: min(18vw, 6rem) }
+}
+@media (max-width: 33rem) {
+  .line { flex-direction: column }
+  .place { font-size: .65rem; gap: .65rem; letter-spacing: .12em }
+  .place svg { width: 2rem }
+  li { flex-wrap: wrap }
+  li strong { flex-basis: 100%; padding: .4rem .55rem 0 }
+  .platforms { grid-template-columns: auto auto; margin-top: .3rem; column-gap: .55rem }
+}

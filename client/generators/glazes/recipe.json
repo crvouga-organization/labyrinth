@@ -1,6 +1,0 @@
-{
-  "name": "glazes", "version": 1, "format": "MILLj001", "limit": 15728520,
-  "package": "lab-paint", "example": "glazes",
-  "inputs": ["client/geometry/examples/glazes.rs", "client/generators/glazes/compile.py",
-             "client/generators/glazes/sources.json", "client/generators/glazes/requirements.txt"]
-}

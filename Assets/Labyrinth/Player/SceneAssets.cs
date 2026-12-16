@@ -1,0 +1,49 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+
+namespace Labyrinth.Player
+{
+    // Built from an admitted view on a loading worker. All Unity object
+    // creation and uploads happen later, on the presentation thread.
+    internal sealed class SceneAssets
+    {
+        public readonly IIsland Island;
+        public readonly uint Run;
+        public readonly PlayerAssets Game;
+        public readonly IReadOnlyList<Chunk> Chunks;
+        public readonly IReadOnlyDictionary<int, Outfit> Residents;
+
+        public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Island = snapshot.Island;
+            Run = snapshot.Run;
+            Game = game;
+            var residents = new Dictionary<int, Outfit>();
+            foreach (var actor in snapshot.Actors)
+            {
+                if (actor.Kind != ActorKind.Resident) continue;
+                token.ThrowIfCancellationRequested();
+                if (!(actor.Appearance is ResidentAppearance who))
+                    throw new InvalidDataException("Missing resident appearance.");
+                var body = BodyShape.Resident(who.Face, who.Height);
+                var clothes = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
+                residents.Add(actor.Id, new Outfit(body, clothes));
+            }
+            var chunks = new List<Chunk>();
+            foreach (var chunk in district)
+            {
+                token.ThrowIfCancellationRequested();
+                chunks.Add(chunk);
+            }
+            if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
+            Chunks = chunks;
+            Residents = residents;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Labyrinth.Player",
+  "rootNamespace": "Labyrinth.Player",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.Session",
+    "Labyrinth.Art",
+    "Labyrinth.Rendering",
+    "Labyrinth.Motion",
+    "Labyrinth.Audio",
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ]
+}

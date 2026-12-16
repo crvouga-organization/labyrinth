@@ -1,0 +1,223 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        bool Near(Sailor p, Point q, float y)
+        {
+            float dy = y - p.Y;
+            return (q - p.Position).Squared + dy * dy < 2.05f * 2.05f &&
+                contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
+        }
+
+        bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
+
+        public bool CanSleep(int seat) => crew[seat].Active && !Wipe && !Won &&
+            Holder != seat && !HeldBy(seat) && Near(crew[seat], Harbor.Landing);
+
+        public bool CanResetWeight(int seat)
+        {
+            if (!crew[seat].Active || Won || Wipe || Holder != -1 || HeldBy(seat)) return false;
+            Point at = Island.Works.Barrel;
+            if (!Near(crew[seat], at)) return false;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                if (i == (int)BodyId.Barrel) continue;
+                Body body = this[(BodyId)i];
+                if (body.Active && body.Position.Distance(at) < 0.38f + frame.Bodies[i].Radius) return false;
+            }
+            return true;
+        }
+
+        public bool CanDrop(int seat)
+        {
+            Sailor p = crew[seat];
+            if (!p.Active || Won || Wipe) return false;
+            if (ReachTicks > 0 && ReachingSeat == seat) return true;
+            if (HeldBy(seat) || Holder == seat) return true;
+            if ((p.Items & (1 << p.Selected)) == 0) return false;
+            Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
+            float y = Floor(q);
+            return MathF.Abs(p.Y - y) < 1.25f &&
+                contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
+        }
+
+        public bool CanBuy(int seat) => Sale(seat, out _);
+
+        bool Sale(int seat, out OfferStatus status)
+        {
+            status = OfferStatus.None;
+            Sailor p = crew[seat];
+            Port port = Island.Port;
+            if (!p.Active || Won || Wipe || Holder == seat || HeldBy(seat)) return false;
+            OfferStatus offer = OfferStatus.None;
+            if (life is IVoyageCounter counter)
+            {
+                if (!counter.AtCounter(p, out offer)) return false;
+            }
+            else if (!life.CanBuy(p)) return false;
+            if (!contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f)) return false;
+            status = offer;
+            return status == OfferStatus.None;
+        }
+
+        // Use and the contextual prompt follow exactly the same priority and reach tests.
+        public Interaction Hint(int seat) => Hint(seat, out _);
+
+        public Interaction Hint(int seat, out OfferStatus status)
+        {
+            status = OfferStatus.None;
+            CheckSeat(seat);
+            Sailor p = crew[seat];
+            if (!p.Active || Won || Wipe) return default;
+            if (ReachingSeat == seat || ReachingSeat >= 0 && HeldBy(seat)) return default;
+            if (Holder == seat) return new Interaction(UseAction.ReleaseBarrel);
+            Interaction cargo = Handling(seat, out status);
+            if (status != OfferStatus.None) return default;
+            if (cargo.Action != UseAction.None && cargo.Action != UseAction.Pass) return cargo;
+            Body b = this[(BodyId)seat];
+            if (crew.CanCastOff(seat))
+            {
+                if (b.On(Support.Boat) && Harbor.OnBoat(p.Position, Phase, 0.42f, 0.95f))
+                    return new Interaction(Phase == 0 ? UseAction.Ashore : UseAction.Home);
+                Point bell = Phase == 0 ? Harbor.Berth + new Point(0, Harbor.BoatHalfLength + 0.64f)
+                                        : Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f);
+                if (b.On(Phase == 0 ? Support.Pier : Support.Ship) && Near(p, bell, Harbor.Deck))
+                    return new Interaction(UseAction.Recall);
+            }
+            if (HeldBy(seat)) return cargo;
+            for (int i = 0; i < Rules.Crew; i++)
+                if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
+                    return new Interaction(UseAction.Rescue, i);
+            if (Sale(seat, out status)) return new Interaction(UseAction.Buy);
+            if (status != OfferStatus.None) return default;
+            Works w = Island.Works;
+            float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
+            if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
+                return new Interaction(UseAction.Lever);
+            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && Near(p, fruit))
+                return new Interaction(UseAction.TakeFruit);
+            Body barrel = this[BodyId.Barrel];
+            if (Holder < 0 && Near(p, barrel.Position, barrel.Y)) return new Interaction(UseAction.TakeBarrel);
+            return default;
+        }
+
+        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff)
+        {
+            ref Sailor p = ref crew.Mutable(seat);
+            switch (crew.Intent(seat).Action)
+            {
+                case Verb.Use:
+                    // Losing a race can invalidate an offer, never redirect the same
+                    // command to another object or pass a newly received item back.
+                    if (requested.Action == UseAction.None) break;
+                    Interaction available = Hint(seat);
+                    if (available.Action == requested.Action && available.Target == requested.Target)
+                        Use(seat, requested, ref castOff);
+                    break;
+                case Verb.Call:
+                    Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
+                    break;
+                case Verb.Sleep when CanSleep(seat):
+                    if (seat == ReachingSeat) CancelReach();
+                    p.Life = Condition.Asleep;
+                    Notify(VoyageEventKind.Asleep, p.Position, seat);
+                    break;
+                case Verb.ResetWeight when CanResetWeight(seat):
+                    ResetWeight(seat);
+                    break;
+                case Verb.Drop when receiving:
+                    // Cancel only the reach present when this input arrived.
+                    // A simultaneous source drop must not discard a slot too.
+                    if (seat == ReachingSeat) CancelReach();
+                    break;
+                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat):
+                    if (HeldBy(seat) || Holder == seat) Release(seat);
+                    else
+                    {
+                        p.Items &= (byte)~(1 << p.Selected);
+                        Fruit = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
+                        Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat);
+                    }
+                    break;
+            }
+        }
+
+        void Use(int seat, Interaction use, ref bool castOff)
+        {
+            ref Sailor p = ref crew.Mutable(seat);
+            Works w = Island.Works;
+            switch (use.Action)
+            {
+                case UseAction.None: return;
+                case UseAction.Ashore:
+                case UseAction.Home:
+                case UseAction.Recall:
+                    if (!castOff) Notify(VoyageEventKind.CastOff, Harbor.Boat(Phase), seat, (int)use.Action);
+                    castOff = true;
+                    break;
+                case UseAction.Rescue:
+                    crew.Mutable(use.Target).Life = Condition.Awake;
+                    bleed[use.Target] = 0;
+                    Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target);
+                    break;
+                case UseAction.Buy:
+                    Sailor buyer = p;
+                    byte before = Stock;
+                    if (!life.TryBuy(seat, ref buyer)) return;
+                    if (before != Stock + 1 || buyer.Purse + Island.Port.Price != p.Purse ||
+                        buyer.Provisions == 0 || buyer.Provisions > 120)
+                        throw new InvalidOperationException("Inconsistent village sale");
+                    p.Purse = buyer.Purse;
+                    p.Provisions = buyer.Provisions;
+                    p.WorkTicks = 0;
+                    Notify(VoyageEventKind.Bought, Island.Port.Counter, seat,
+                           (int)Island.Port.Supplier, Island.Port.Price);
+                    break;
+                case UseAction.Lever:
+                    Latched = true;
+                    if (!pump) Notify(VoyageEventKind.Pump, w.Latch, seat);
+                    pump = true;
+                    break;
+                case UseAction.TakeFruit:
+                    p.Items |= (byte)(1 << p.Selected);
+                    Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat);
+                    Fruit = null;
+                    break;
+                case UseAction.TakeBarrel:
+                    Holder = seat;
+                    Notify(VoyageEventKind.BarrelHeld, this[BodyId.Barrel].Position, seat);
+                    break;
+                case UseAction.ReleaseBarrel:
+                    ReleaseBarrel();
+                    break;
+                default:
+                    HandleCargo(seat, use);
+                    break;
+            }
+        }
+
+        void ReleaseBarrel()
+        {
+            if (Holder < 0) return;
+            Notify(VoyageEventKind.BarrelReleased, this[BodyId.Barrel].Position, Holder);
+            Holder = -1;
+        }
+
+        void ResetWeight(int seat)
+        {
+            bodies[(int)BodyId.Barrel] = Rest(Island.Works.Barrel);
+            Notify(VoyageEventKind.WeightReset, Island.Works.Barrel, seat);
+            RefreshLoads();
+        }
+
+        void Release(int seat)
+        {
+            if (ReachingSeat == seat) CancelReach();
+            if (HeldBy(seat)) DropCargo();
+            if (Holder == seat) ReleaseBarrel();
+        }
+    }
+}

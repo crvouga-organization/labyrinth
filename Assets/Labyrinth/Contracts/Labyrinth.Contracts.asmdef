@@ -1,0 +1,7 @@
+{
+  "name": "Labyrinth.Contracts",
+  "rootNamespace": "Labyrinth.Contracts",
+  "references": [],
+  "autoReferenced": false,
+  "noEngineReferences": true
+}

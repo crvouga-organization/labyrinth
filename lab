@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Build, play and verify Labyrinth in this checkout."""
+import argparse
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+os.environ.update(DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1',
+                  DOTNET_CLI_HOME=str(ROOT / '.local/dotnet'), DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER='1')
+os.environ.setdefault('DOTNET_PROCESSOR_COUNT', '2')
+CHECKS = ROOT / 'tools/checks'
+RUNNER = CHECKS / 'bin/Release/net10.0/Checks.dll'
+
+
+def run(*args):
+    try:
+        result = subprocess.run(args)
+    except FileNotFoundError:
+        raise SystemExit(f"Missing command {args[0]}")
+    if result.returncode:
+        raise SystemExit(result.returncode)
+
+
+def build_checks():
+    run('dotnet', 'build', CHECKS, '-c', 'Release', '-m:1', '--nologo', '--verbosity', 'quiet')
+
+
+def check_ingredients():
+    sys.path.insert(0, str(ROOT / 'tools/headless'))
+    import identity
+    run('dotnet', 'run', '--project', identity.INGREDIENTS, '-c', 'Release', '--', 'test')
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder)
+        (project / 'Assets').mkdir()
+        staged = identity.stage_ingredients(ROOT, project)
+        run('dotnet', RUNNER, 'ingredients', project / 'Assets/StreamingAssets', staged['ingredients.index'])
+
+
+def verify(args):
+    parser = argparse.ArgumentParser(prog='./lab verify', allow_abbrev=False,
+                                     description='Run gameplay checks and both Unity test suites.')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--contracts', action='store_true', help='project layout and input contracts')
+    scope.add_argument('--portable', action='store_true', help='engine-independent C# and offline checks')
+    parser.add_argument('--sweep', action='store_true', help='extend the island and day-night surveys')
+    options = parser.parse_args(args)
+    if options.sweep and options.contracts:
+        parser.error('--sweep requires the gameplay suite')
+    run(sys.executable, 'tools/project.py')
+    build_checks()
+    run('dotnet', RUNNER, 'contracts')
+    if options.contracts:
+        return
+    run(sys.executable, 'tools/headless/doctor.py', '--policy')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/headless')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'platform/desktop')
+    run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
+    check_ingredients()
+    for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation'):
+        extra = ['--sweep'] if options.sweep and suite in ('world', 'life', 'journey', 'bridge') else []
+        if options.sweep and suite == 'world':
+            extra.append('--sight')
+        run('dotnet', RUNNER, suite, *extra)
+    if options.sweep:
+        index = ROOT / 'content/islands' / (ROOT / 'tools/catalogue/islands.sha256').read_text().strip() / 'islands.index'
+        run('dotnet', RUNNER, 'foundations', '--index', index)
+        run('dotnet', RUNNER, 'life', '--index', index)
+        run('dotnet', RUNNER, 'life', '--survey', '0', '--pairs', '17')
+        run('dotnet', RUNNER, 'journey', '--seed', '7', '--actions', '--replay', '--overnight')
+        run('dotnet', RUNNER, 'world', '--seed', '7', '--sight', '--recorded')
+    if options.portable:
+        print('Portable checks passed. Unity import, physics and player tests were outside this run.')
+        return
+    for suite in ('edit', 'play'):
+        run(sys.executable, 'tools/headless/run.py', 'test', suite)
+
+
+def main(argv):
+    command, *args = argv or ['help']
+    if command == 'verify':
+        verify(args)
+    elif command in ('world', 'check'):
+        build_checks()
+        run('dotnet', RUNNER, *(['world'] if command == 'world' else []), *args)
+    elif command in ('play', 'review'):
+        run(sys.executable, '-m', 'tools.player.command', command, *args)
+    elif command == 'import-build':
+        run(sys.executable, '-m', 'tools.player.import_build', *args)
+    elif command == 'ingredients':
+        run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
+    elif command == 'content':
+        run(sys.executable, 'tools/headless/streaming.py', *args)
+    elif command == 'ota-test' and not args:
+        run(sys.executable, 'tools/updates/test.py')
+    elif command == 'doctor':
+        run(sys.executable, 'tools/headless/doctor.py', *args)
+    elif command == 'build-pair' and not args:
+        run(sys.executable, '-IB', 'tools/headless/native.py')
+    elif command in ('build', 'test'):
+        run(sys.executable, 'tools/headless/run.py', command, *args)
+    else:
+        print('''Usage: ./lab <command>
+  play [--seed N | --profile ID] [--watch] [--offscreen] [--silent]
+  import-build DIRECTORY --archive-sha256 HASH --receipt-sha256 HASH
+  review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
+  world --seed N [--stage coast|water|reserve|chart] [--study]
+  ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
+  content DIRECTORY [--version NAME] [--rebuild]
+  check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
+  verify [--contracts|--portable] [--sweep]
+  doctor [--policy|--ci]
+  build server|mac|linux|web [--plan|--release]
+  build-pair  (private Linux server and Web player with the installed Headless Editor)
+  test edit|play [--plan]
+  ota-test''')
+        return 0 if command in ('help', '-h', '--help') else 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

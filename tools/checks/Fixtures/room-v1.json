@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "host": {
+    "origin": "https://labyrinth.chrisvouga.dev",
+    "store": "http://store.internal",
+    "maximumSeats": 4,
+    "idleSeconds": 60,
+    "containerPort": 8080,
+    "defaultStartSeconds": 12,
+    "seededStartSeconds": 120,
+    "checkpointBytes": 1048576,
+    "chartBytes": 67108864,
+    "storagePartBytes": 524288,
+    "inboundMessageBytes": 256,
+    "outboundMessageBytes": 65536,
+    "transferChunkBytes": 32768,
+    "acknowledgeEveryChunks": 32,
+    "maxGeneration": "9007199254740991"
+  },
+  "rejectedGreeting": {
+    "protocol": 13,
+    "bytes": 108
+  }
+}

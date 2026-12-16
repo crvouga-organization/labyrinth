@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Independent content release name
+        description: Content receipt name
         required: true
         type: string
       rebuild:
@@ -19,79 +19,50 @@ concurrency:
   group: world-${{ github.ref }}-${{ inputs.version || 'audit' }}
   cancel-in-progress: false
 
-jobs:
-  discover:
-    runs-on: ubuntu-latest
-    outputs:
-      domains: ${{ steps.discover.outputs.domains }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: discover
-        run: echo "domains=$(python3 tools/content.py list)" >> "$GITHUB_OUTPUT"
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_PROCESSOR_COUNT: '2'
+  CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
 
+jobs:
   bake:
-    needs: discover
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        domain: ${{ fromJSON(needs.discover.outputs.domains) }}
-    env:
-      DOMAIN: ${{ matrix.domain }}
+    name: Verify islands and bake player and server assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          key: generator-${{ matrix.domain }}
-      - id: fingerprint
-        run: echo "key=$(python3 tools/content.py key "$DOMAIN")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          path: .local/content-cache
-          key: offline-v1-${{ matrix.domain }}-${{ steps.fingerprint.outputs.key }}
-      - name: Bake and verify
+          dotnet-version: 10.0.403
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .local/ingredients
+          key: ingredients-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Assets/Labyrinth/**', 'tools/ingredients/**') }}
+          restore-keys: |
+            ingredients-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Check the source and exercise each compiler
+        run: |
+          ./lab verify --contracts
+          dotnet run --project tools/catalogue -c Release -- test
+          ./lab ingredients test
+      - name: Stage verified assets in a new directory
         env:
+          VERSION: ${{ inputs.version || format('weekly-{0}', github.run_id) }}
           REBUILD: ${{ inputs.rebuild || github.event_name == 'schedule' }}
         run: |
           flags=()
           if [[ "$REBUILD" == true ]]; then flags+=(--rebuild); fi
-          python3 tools/content.py bake "$DOMAIN" --out .local/stage "${flags[@]}"
-          python3 tools/content.py check "$DOMAIN" --out .local/stage
-          cmp ".local/stage/$DOMAIN.pack" "content/current/$DOMAIN.pack"
-      - if: matrix.domain == 'houses'
-        run: cargo test --locked -p houses && cargo run --locked -p houses
-      - name: Exercise this generator's fixtures
-        run: python3 tools/content.py test "$DOMAIN"
-      - uses: actions/upload-artifact@v4
+          ./lab content "$RUNNER_TEMP/content" --version "$VERSION" "${flags[@]}"
+          digest=$(jq -er '.contentInputs.reusable' "$RUNNER_TEMP/content/receipt.json")
+          dotnet "$CHECKS" ingredients "$RUNNER_TEMP/content/StreamingAssets" "$digest"
+          dotnet "$CHECKS" presentation --timbres "$RUNNER_TEMP/content/StreamingAssets" "$digest"
+          git diff --exit-code HEAD
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pack-${{ matrix.domain }}
-          # Each compiler stages its own input snapshots too. Only the
-          # producer of a pack may supply its bytes to the combined release.
-          path: |
-            .local/stage/${{ matrix.domain }}.pack
-            .local/stage/${{ matrix.domain }}.json
-          if-no-files-found: error
-          retention-days: 3
-
-  release:
-    needs: bake
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: pack-*
-          path: .local/assembled
-          merge-multiple: true
-      - env:
-          RELEASE: ${{ inputs.version || format('weekly-{0}', github.run_id) }}
-        run: |
-          python3 tools/content.py check --out .local/assembled
-          python3 tools/content.py release --version "$RELEASE" --out .local/assembled
-      - uses: actions/upload-artifact@v4
-        with:
-          name: world-release
-          path: .local/releases/*
+          name: content-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/content
           if-no-files-found: error
           retention-days: 14

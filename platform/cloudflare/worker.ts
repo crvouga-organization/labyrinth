@@ -1,11 +1,14 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { lookup, manage, validSeed } from "./rooms.js";
+import { directory, lookup, manage, validSeed } from "./rooms.js";
 import { Chart } from "./chart.js";
+import { player } from "./web.js";
 
 interface Env {
+  ASSETS?: Fetcher;
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
-  LABYRINTH_ROOM: string;
+  LABYRINTH_ROOM?: string;
+  BROWSER_ROOMS?: string;
   CREATIONS: RateLimit;
 }
 
@@ -18,36 +21,90 @@ declare global {
 const upgrade = { headers: { Upgrade: "websocket" } };
 const maxSaveBytes = 1024 * 1024;
 const idleMs = 60_000;
-const portWaitMs = 12_000;
+// A bundled room can accept its first connection after the separate
+// 12 s performance target. Keep that join alive through a cold launch.
+const bundledPortWaitMs = 30_000;
 const seededPortWaitMs = 120_000;
 const seedHeader = "X-Labyrinth-Seed";
 const status = (code: number) => new Response(null, { status: code });
+
+// Private HTTP can also be chunked. Reject a short declared body and stop at
+// the first byte beyond the limit, before buffering an entire request.
+async function bounded(request: Request, limit: number, overflow: number) {
+  const header = request.headers.get("Content-Length");
+  if (header !== null && !/^(0|[1-9][0-9]*)$/.test(header)) return status(400);
+  const length = header === null ? limit : Number(header);
+  if (length > limit) return status(overflow);
+  if (!request.body) return status(400);
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for await (const chunk of request.body) {
+    if (chunk.byteLength > length - at) return status(overflow);
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  if (header !== null && at !== length) return status(400);
+  return at === length ? bytes.buffer : bytes.buffer.slice(0, at);
+}
+
+function generationOf(save: ArrayBuffer) {
+  if (save.byteLength <= 8 || save.byteLength > maxSaveBytes) return 0;
+  const generation = Number(new DataView(save).getBigUint64(0, true));
+  return Number.isSafeInteger(generation) ? generation : 0;
+}
+
+// The browser Worker runs before its static binding. Keep cookies and
+// upgrade headers away from the asset store, including on a cache recheck.
+function browserAsset(request: Request, path: string, assets?: Fetcher) {
+  if (!assets || /^\/api(?:\/|$)/.test(path)) return status(404);
+  if (/^\/rooms(?:\/|$)/.test(path) &&
+      !/^\/rooms\/(?:index\.html|lobby\.js|invites\.js|style\.css|village\.webp)?$/.test(path)) return status(404);
+  if (request.method !== "GET" && request.method !== "HEAD") return status(405);
+  const headers = new Headers();
+  for (const name of ["If-None-Match", "If-Modified-Since", "Range", "If-Range"]) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return assets.fetch(request.url, { method: request.method, headers });
+}
+
+async function join(request: Request, env: Env, id: string, url: URL) {
+  const origin = request.headers.get("Origin");
+  const isolated = env.BROWSER_ROOMS === "isolated";
+  if (isolated && origin !== url.origin) return status(403);
+  // Only the ordinary Worker has a named expedition. All other joins must
+  // identify a room that already exists in this deployment's directory.
+  const entry = !isolated && id === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env, id);
+  if (!entry) return status(404);
+  if (request.method !== "GET") return status(405);
+  if (origin && origin !== url.origin) return status(403);
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
+  // Never forward incoming headers or allow an invitation to choose a world.
+  const headers = new Headers(upgrade.headers);
+  if (entry.seed !== null) headers.set(seedHeader, entry.seed);
+  return env.ROOMS.getByName(id).fetch("http://room/join", { headers, signal: request.signal });
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.search) return status(404);
-    if (url.pathname === "/api/rooms" || url.pathname.startsWith("/api/rooms/")) {
+    const isolated = env.BROWSER_ROOMS === "isolated";
+    if (env.BROWSER_ROOMS !== undefined && !isolated) return status(503);
+    if (isolated && !url.pathname.startsWith("/play/")) return status(404);
+    const path = isolated ? url.pathname.slice("/play".length) : url.pathname;
+    if (path === "/api/rooms" || path.startsWith("/api/rooms/")) {
       if (request.method === "POST") {
         const key = request.headers.get("CF-Connecting-IP");
         if (key && !(await env.CREATIONS.limit({ key })).success) return status(429);
       }
-      return manage(request, env);
+      return manage(request, env, path);
     }
-    // Invitations can select an existing room, never allocate arbitrary Containers.
-    // Preserve the original named expedition and its checkpoints.
-    const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room) return status(404);
-    const entry = room[1] === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env.TROPHIES, room[1]);
-    if (!entry) return status(404);
-    if (request.method !== "GET") return status(405);
-    const origin = request.headers.get("Origin");
-    if (origin && origin !== url.origin) return status(403);
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
-    // Never forward incoming headers or allow an invitation to choose a world.
-    const headers = new Headers(upgrade.headers);
-    if (entry.seed !== null) headers.set(seedHeader, entry.seed);
-    return env.ROOMS.getByName(room[1]).fetch("http://room/join", { headers });
+    const room = (isolated ? /^\/rooms\/([a-f0-9]{32})\/join$/ : /^\/rooms\/([a-z0-9_-]{1,32})\/join$/).exec(path);
+    if (room) return join(request, env, room[1], url);
+    if (isolated && !path.endsWith(".gz")) return browserAsset(request, path, env.ASSETS);
+    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);
+    return status(404);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -67,7 +124,7 @@ export class Room extends DurableObject<Env> {
   protected readonly container = this.ctx.container!;
   private readonly sql = this.ctx.storage.sql;
   private readonly chart = new Chart(this.sql);
-  private starting?: Promise<void>;
+  private starting?: Set<(ready: boolean) => void>;
   private readonly connections = new Map<string, () => void>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -90,10 +147,10 @@ export class Room extends DurableObject<Env> {
     ).one();
     const store = this.ctx.exports.Store({ props: { id: this.ctx.id.toString(), epoch } });
     await this.container.interceptOutboundHttp("store.internal", store);
-    if (this.deleted()) return;
+    if (this.deleted() || !this.starting?.size) return;
     this.container.start({
       image: this.container.images.server,
-      instance: "lite",
+      instance: this.env.BROWSER_ROOMS === "isolated" ? "basic" : "lite",
       enableInternet: false,
       env: {
         LABYRINTH_STORE: "http://store.internal",
@@ -103,23 +160,55 @@ export class Room extends DurableObject<Env> {
     await this.container.setInactivityTimeout(idleMs);
   }
 
-  private async openSocket(seed: string | null) {
-    if (!this.container.running) {
-      this.starting ??= this.start(seed).finally(() => { this.starting = undefined; });
+  // Share one launch, but retain only live waiters. A slow intercept cannot
+  // hold a guest's seat past its deadline or cancel another guest's startup.
+  private waitForStart(seed: string | null, pending: AbortSignal, deadline: number) {
+    if (!this.starting) {
+      const group = this.starting = new Set<(ready: boolean) => void>();
+      const finish = (ready: boolean) => {
+        this.starting = undefined;
+        for (const notify of group) notify(ready);
+      };
+      void this.start(seed).then(() => finish(true), () => finish(false));
     }
-    await this.starting;
-    // Let Rust restore before the first upgrade. Keep incoming store RPCs unblocked.
-    const port = this.container.getTcpPort(8080);
-    const deadline = Date.now() + (seed === null ? portWaitMs : seededPortWaitMs);
+    const group = this.starting;
+    return new Promise<boolean>(resolve => {
+      const notify = (ready: boolean) => {
+        clearTimeout(timer);
+        pending.removeEventListener("abort", cancel);
+        group.delete(notify);
+        resolve(ready);
+      };
+      const cancel = () => notify(false);
+      const timer = setTimeout(cancel, Math.max(0, deadline - Date.now()));
+      group.add(notify);
+      pending.addEventListener("abort", cancel, { once: true });
+    });
+  }
+
+  private async openSocket(seed: string | null, pending: AbortSignal) {
+    // The previous listener may still be reported as running at the instant
+    // its idle exit begins. A waiting group may start one new writer only.
+    const observed = this.starting ? null : this.epoch();
+    const deadline = Date.now() + (seed === null ? bundledPortWaitMs : seededPortWaitMs);
     let interval = 200;
     let last = "no listener";
-    while (this.container.running && Date.now() < deadline) {
+    while (!pending.aborted && Date.now() < deadline) {
+      if (this.starting || !this.container.running) {
+        if (!this.starting && observed !== this.epoch()) break;
+        if (!await this.waitForStart(seed, pending, deadline)) return null;
+      }
+      if (pending.aborted) return null;
+      const remaining = deadline - Date.now();
+      if (!this.container.running || remaining <= 0) break;
       // A fetch signal stays attached to the upgraded socket. Cancel the timer
       // once the HTTP handshake completes so it cannot disconnect a player.
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
+      const abort = () => controller.abort();
+      pending.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(abort, Math.min(2000, remaining));
       try {
-        const response = await port.fetch("http://server/room", {
+        const response = await this.container.getTcpPort(8080).fetch("http://server/room", {
           ...upgrade, signal: controller.signal,
         });
         if (response.webSocket) return response.webSocket;
@@ -130,9 +219,13 @@ export class Room extends DurableObject<Env> {
         last = String(error);
       } finally {
         clearTimeout(timer);
+        pending.removeEventListener("abort", abort);
       }
-      await scheduler.wait(interval);
-      if (seed !== null) interval = Math.min(2000, interval * 2);
+      if (pending.aborted) return null;
+      const pause = Math.min(interval, deadline - Date.now());
+      if (pause <= 0) break;
+      await scheduler.wait(pause, { signal: pending });
+      interval = Math.min(seed === null ? 1000 : 2000, interval * 2);
     }
     console.warn("Authority unavailable", this.container.running, last);
     return null;
@@ -150,8 +243,12 @@ export class Room extends DurableObject<Env> {
     });
   }
 
+  private epoch() {
+    return this.sql.exec<{ epoch: number }>("SELECT epoch FROM state").one().epoch;
+  }
+
   private deleted() {
-    return this.sql.exec("SELECT epoch FROM state").one().epoch === -1;
+    return this.epoch() === -1;
   }
 
   // Only the owner-checked API can reach this internal request. A tombstone
@@ -172,6 +269,7 @@ export class Room extends DurableObject<Env> {
     const path = new URL(request.url).pathname;
     if (request.method === "DELETE" && path === "/delete") return this.erase();
     if (path !== "/join" || this.deleted()) return status(404);
+    if (request.signal.aborted) return status(503);
     const seed = request.headers.get(seedHeader);
     if ((seed !== null && !validSeed(seed)) || !this.chart.admit(seed)) return status(409);
     const id = crypto.randomUUID();
@@ -181,22 +279,27 @@ export class Room extends DurableObject<Env> {
     if (!seat.rowsWritten) return status(409);
     const release = () => {
       this.connections.delete(id);
-      this.sql.exec("DELETE FROM seats WHERE id = ?", id);
+      if (!this.sql.exec("DELETE FROM seats WHERE id = ?", id).rowsWritten) return;
       if (!this.deleted() && this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
     };
+    // Only this pending guest owns the reservation. Startup is shared,
+    // and an established relay owns its own close and error handling.
+    request.signal.addEventListener("abort", release, { once: true });
     try {
-      const server = await this.openSocket(seed);
+      const server = await this.openSocket(seed, request.signal);
       if (server) {
         const { response, close } = relay(server, release);
-        if (this.deleted()) {
+        if (this.deleted() || request.signal.aborted) {
           close();
-          return status(404);
+          return status(request.signal.aborted ? 503 : 404);
         }
         this.connections.set(id, close);
         return response;
       }
     } catch (error) {
-      console.error("Authority launch failed", String(error));
+      if (!request.signal.aborted) console.error("Authority launch failed", String(error));
+    } finally {
+      request.signal.removeEventListener("abort", release);
     }
     release();
     return status(503);
@@ -204,25 +307,26 @@ export class Room extends DurableObject<Env> {
 
   async control(epoch: number, request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const current = () => epoch > 0 && this.container.running &&
-      this.sql.exec("SELECT epoch FROM state").one().epoch === epoch;
+    const current = () => epoch > 0 && this.container.running && this.epoch() === epoch;
     if (!current()) return status(409);
     if (path === "/chart" && request.method === "GET") return this.chart.read(current);
     if (path === "/chart" && request.method === "PUT") return this.chart.write(epoch, request, current);
     if (path === "/checkpoint" && request.method === "GET") {
-      const { save } = this.sql.exec<{ save: ArrayBuffer | null }>("SELECT save FROM state").one();
-      console.info("Checkpoint read", save?.byteLength ?? 0);
-      return save ? new Response(save) : status(204);
+      const { generation, save } = this.sql.exec<{ generation: number; save: ArrayBuffer | null }>(
+        "SELECT generation, save FROM state",
+      ).one();
+      if (save === null) return status(generation === 0 ? 204 : 500);
+      if (generation < 1 || generationOf(save) !== generation || this.chart.pending()) return status(500);
+      return new Response(save, {
+        headers: { "Content-Type": "application/octet-stream", "Content-Length": String(save.byteLength) },
+      });
     }
-    const size = Number(request.headers.get("Content-Length"));
     if (path === "/checkpoint" && request.method === "PUT") {
       if (this.chart.pending()) return status(409);
-      if (size > maxSaveBytes) return status(413);
-      const save = await request.arrayBuffer();
-      if (save.byteLength > maxSaveBytes) return status(413);
-      if (save.byteLength <= 8) return status(400);
-      const generation = Number(new DataView(save).getBigUint64(0, true));
-      if (!Number.isSafeInteger(generation) || generation < 1) return status(400);
+      const save = await bounded(request, maxSaveBytes, 413);
+      if (save instanceof Response) return save;
+      const generation = generationOf(save);
+      if (!generation) return status(400);
       // Check the writer again after awaiting the body. Equal generations may
       // acknowledge a lost response only when the full bytes match.
       if (!current()) return status(409);
@@ -239,13 +343,14 @@ export class Room extends DurableObject<Env> {
     const claim = /^\/claim\/(0|[1-9][0-9]{0,9})$/.exec(path);
     if (!claim || request.method !== "POST") return status(404);
     const run = Number(claim[1]);
-    if (run > 0xffffffff || size > 16) return status(400);
-    const ticket = await request.arrayBuffer();
+    if (run > 0xffffffff) return status(400);
+    const ticket = await bounded(request, 16, 400);
+    if (ticket instanceof Response) return ticket;
     if (ticket.byteLength !== 16 || !new Uint8Array(ticket).some(Boolean)) return status(400);
     const player = await crypto.subtle.digest("SHA-256", ticket);
     if (!current()) return status(409);
     await this.env.TROPHIES.prepare(
-      "INSERT INTO trophies (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+      `INSERT INTO ${directory(this.env).trophies} (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
     ).bind(this.ctx.id.toString(), run, player).run();
     return status(204);
   }

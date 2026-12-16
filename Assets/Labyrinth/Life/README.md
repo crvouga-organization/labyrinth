@@ -1,0 +1,43 @@
+# Village life
+
+Each active household has a distinct address. Residents wake in bed, walk through the measured opening and choose jobs according to work, household stock and local observations. A trading boat can still offer supplies at an abandoned port.
+
+## Authority
+
+Construct one `Labyrinth.Life.Village(IIsland)` per island. At 30 Hz, after admitting the crew's commands, call `Step(ulong tick, int clock, ReadOnlySpan<Sailor> crew, ReadOnlySpan<Command> intents = default)`. Both spans use seat order. Skip a paused tick. The authority owns the clock, presence, grip and rewarded state.
+
+An `ISettlement` supplies the stable roster, individual tenancies and occupations, attendant, wheel drive, field trailhead and grazing patches. `Resident.Id` identifies the person. `Resident.Home.Plot` identifies the building. On an island with only plotted uses, the village assigns up to twelve active households, reserving specialists first and preferring nearby, accessible doors. An abandoned port keeps its buildings and loses its tenants.
+
+The attendant follows `ToCounter` from the occupied door to the seller's stance, then walks it in reverse. A saved destination identifies the next turn. A person collecting goods needs space for their shoulders and another 5 cm for a basket before anything leaves the shelf. The loaded walk uses that same clearance.
+
+Pass a fifth argument, `new CargoObservation(position, y, grip, holder)`, for a physical item. Read `Claimant` after the step. A value of −1 means nobody proposed a claim. Resolve competing hands in the voyage authority and supply the actual grip on subsequent ticks. Omit the observation when no claim or carry is possible.
+
+After excluding occupied hands, terminal states and obstructions in the physics scene, call `Offer(sailor)` for the counter in reach. It returns `SupplyOffer.None` outside the customer's stance, sight or facing. At the counter it returns `SoldOut`, `Packed`, `TooDear` or `Buy` in that order of priority. `CanBuy(sailor)` tests for `Buy`.
+
+Call `TryBuy(seat, ref buyer)` once per admitted use in seat order. A successful purchase debits the buyer and one parcel from `Stock`, supplies 120 seconds of work and emits a sale. The expedition owns consumption. The box accepts payment during the attendant's meals and sleep.
+
+In Unity, retain the disposable returned by `village.Attach(world)` on the simulation thread. This mounts `Inhabitant` plus `Villager`, `Livestock` or `Martin` per body in the authority's Entities world. The same step publishes component data without a second clock. Dispose the lease at island changes and on cancellation.
+
+## Observations and replay
+
+Read `Residents`, `Sheep`, `Birds` and `Events` before the next step. Copy these borrowed spans before retaining a frame. Stable identities are island, species and integer id. Positions and gaze targets use metres in the island frame. Velocity is horizontal m/s, yaw radians toward +X from +Z, gait phase cycles, slope rise/run and pressure body weights. Footsteps carry the actual contact position, surface, wetness and pressure-dependent strength. Event amounts use kilograms for parcels, grams for rack, grazing and spills, single kernels for pecks and coins for sales.
+
+`Weather` exposes normalised rain, cloud, humidity and wind, temperature in °C, `WindAt(point)` in m/s and `GustAt(point)`. Wheel phase counts a fraction of a paddle pitch. Its speed is signed radians/s.
+
+Store the result of `Save()` with the full chart digest, tick, clock, crew and voyage state. Resume using `Village.Restore(island, bytes)` and attach to the authority's world. Saves include unfinished lifts, inventory, individual needs, path bends, alarm memories, forage and random streams. One-shot events expire on restore.
+
+`Grazing` exposes the six forage patches in survey order. Each patch keeps its capacity and available grass in grams, plus fractional regrowth. The little-endian `LIFE` section uses an Int32 revision of 2. Immediately after the households come six records of Int32 capacity, Int32 grams and Single growth, followed by the flock. A working pasture holds 90–270 g per patch. A settlement without a farm has six empty records. The section ends with the SHA-256 of the preceding bytes.
+
+## Day checks
+
+The portable checks accept `life --survey SEED [--pairs COUNT]` for consecutive, sealed pairs and `life --index PATH [--seed SEED]` for a mounted collection. Supply the index or its directory. Each day runs from dawn through the following dawn. The check follows the loaded walk, the attendant, beds, feeding and shelter and restarts from the saved work in progress. It also replays the hay trip with a bystander on the route. The delay in ticks can be negative when the detour avoids a queue.
+
+Append `--profile` to either command to time the offscreen village update with four stationary crew members. This measures five minutes at 30 Hz after a 15-second warm-up. It excludes presentation, Unity Physics and the rest of the voyage.
+
+## Methods and limits
+
+[Weighted grid search](https://www.redblobgames.com/pathfinding/a-star/introduction.html) plans connections at half-metre spacing in narrow lanes and up to 1.5 m on longer walks. Every segment uses the same quarter-metre clearance samples. Only the abutments connect to the bridge. A porter will wait briefly for a queue to clear before trying a much longer detour.
+
+On a crowded street a walker first looks for a way to rejoin the route five metres ahead. Near a counter, a free stance within reach lets them work from another side. The edge of a pier is checked at the plank lip, where a step higher than 28 cm needs a different crossing.
+
+[Local steering](https://www.red3d.com/cwr/steer/gdc99/) and [flocking](https://www.red3d.com/cwr/boids/) inform the short-range approach, separation and social response. Contact checks use analytic footprints and sampled height and water. Stem radii, cloud cover, household surplus and grass capacity are estimates from measured site facts. Without a measured drive, a twelve-paddle wheel follows the local flow. The village emits gameplay observations. Rigging, final physics arbitration, rendering and playback belong to their consumers.

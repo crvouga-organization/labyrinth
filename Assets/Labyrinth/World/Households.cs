@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static Labyrinth.World.Geometry;
+
+namespace Labyrinth.World
+{
+    internal static class Households
+    {
+        // Construction order assigns addresses. Vacancies start at the edge
+        // of town and repairs fill them before another lot can be built.
+        internal static void Settle(Plan plan, List<Point>[] walks)
+        {
+            int occupied = plan.History[plan.History.Count - 1].Occupied;
+            SiteRejected.Unless(occupied == 0 || occupied > plan.Farm.Farmer, "No resident to work the holding");
+            ulong families = Rules.Stream(plan.Land.Seed, 503);
+            for (int id = 0; id < occupied; id++)
+            {
+                Plot plot = plan.Plots[id];
+                var walk = walks[id];
+                byte founded = 0;
+                int residents = 0, stores = 0, income = 0, shortfall = 0, trips = 0;
+                for (int season = 0; season < plan.History.Count; season++)
+                {
+                    var census = plan.History[season];
+                    if (id >= census.Houses) continue;
+                    if (founded == 0) founded = (byte)(season + 1);
+                    if (id >= census.Occupied) { stores = 0; continue; }
+                    // Pairs of neighbouring households share four mouths.
+                    // This preserves two sacks of demand per occupied address.
+                    bool small = Rules.Unit(families, (ulong)(id / 2)) < 0.5f;
+                    residents = (id ^ 1) >= census.Occupied ? 2 : ((id % 2 == 0) == small ? 1 : 3);
+                    income = Provisions(plan, census, id);
+                    int available = income + stores;
+                    shortfall = Math.Max(0, residents - available);
+                    stores = Math.Min(2 * residents, Math.Max(0, available - residents));
+                    trips = Math.Min(2, residents) * (2 + income) + shortfall;
+                }
+
+                Point outward = Cardinal(plot.Door - plot.Walls.Center);
+                Point door = plot.Door - outward, across = outward.Right * 0.5f;
+                Point bed = door - outward * 2;
+                float sill = 0.065f + MathF.Max(plan.Sample(door).Y,
+                    MathF.Max(plan.Sample(door + across).Y, plan.Sample(door - across).Y));
+                float length = 0;
+                for (int j = 1; j < walk.Count; j++)
+                {
+                    length += walk[j - 1].Distance(walk[j]);
+                    plan.Tread(walk[j - 1], walk[j], 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
+                }
+                plan.Homes.Add(new Residence(id, walk[0], door, outward, bed, sill, sill + 0.028f, plot.Use,
+                    walk[walk.Count - 1], founded, (byte)residents, checked((ushort)Round(length)),
+                    (ushort)income, (byte)shortfall, (ushort)stores, (ushort)trips));
+                if (plot.Use == Trade.Market && plan.Port.Supplier != Supplier.TradingBoat)
+                {
+                    plan.Attendant = id;
+                    plan.ToCounter.AddRange(walk);
+                }
+            }
+        }
+
+        // Half the catch, grain and imports pay their producers. The rest
+        // passes through the common market. Consecutive integer shares assign
+        // every sack once, without tying income to appearance or map order.
+        static int Provisions(Plan plan, Census c, int id)
+        {
+            static int Goods(Trade t) => t == Trade.Fish ? 0 :
+                t == Trade.Grain || t == Trade.Garden || t == Trade.Mill ? 1 : 2;
+            static int Share(int sacks, int n, int slot) => sacks * (slot + 1) / n - sacks * slot / n;
+            int category = Goods(plan.Plots[id].Use);
+            int producers = 0, rank = 0;
+            for (int j = 0; j < c.Occupied; j++)
+            {
+                if (Goods(plan.Plots[j].Use) != category) continue;
+                if (j < id) rank++;
+                producers++;
+            }
+            int local = category == 0 ? c.Fish : category == 1 ? c.Grain : c.Imports;
+            int common = c.Fish + c.Grain + c.Imports - c.Fish / 2 - c.Grain / 2 - c.Imports / 2;
+            return Share(local / 2, producers, rank) + Share(common, c.Occupied, id);
+        }
+    }
+}

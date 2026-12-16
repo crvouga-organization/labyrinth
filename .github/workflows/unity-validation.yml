@@ -1,0 +1,211 @@
+name: Private Unity validation
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  authorize:
+    # No checkout, project code or licensed machine before the trust checks.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      group: ${{ steps.check.outputs.group }}
+      target: ${{ steps.check.outputs.target }}
+    steps:
+      - name: Confirm exact draft, authorized group and existing review policy
+        id: check
+        env:
+          APPROVED_SHA: ${{ vars.LABYRINTH_UNITY_APPROVED_SHA }}
+          APPROVED_REF: ${{ vars.LABYRINTH_UNITY_APPROVED_REF }}
+          APPROVED_GROUP: ${{ vars.LABYRINTH_UNITY_RUNNER_GROUP }}
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, re
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+          env = os.environ
+          repo = 'crvouga-organization/labyrinth'
+          def require(ok):
+              if not ok:
+                  raise SystemExit('Private validation is not authorized for this request.')
+          def read(path):
+              request = Request(f'https://api.github.com/repos/{repo}/{path}',
+                                headers={'Authorization': 'Bearer ' + env['READ_TOKEN']})
+              with urlopen(request, timeout=15) as result:
+                  return json.load(result)
+          with open(env['GITHUB_EVENT_PATH']) as stream:
+              event = json.load(stream)
+          ref, sha = env['GITHUB_REF'], env['GITHUB_SHA']
+          require(env['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and env['GITHUB_RUN_ATTEMPT'] == '1')
+          require(env['GITHUB_REPOSITORY'] == repo and event['repository']['private'] is True and
+                  event['repository']['fork'] is False and event['repository']['full_name'] == repo)
+          require(ref == env['APPROVED_REF'] and ref.startswith('refs/heads/') and ref != 'refs/heads/main')
+          require(sha == env['APPROVED_SHA'] == env['GITHUB_WORKFLOW_SHA'] and re.fullmatch('[a-f0-9]{40}', sha))
+          require(env['GITHUB_WORKFLOW_REF'] == f'{repo}/.github/workflows/verify.yml@{ref}')
+          group, target = env['APPROVED_GROUP'], event['inputs']['validation']
+          require(re.fullmatch(r'(?:org/|ent/)?[A-Za-z0-9][A-Za-z0-9_. -]*', group)
+                  and group.strip() == group and group.split('/')[-1].lower() != 'default')
+          require(target in ('edit', 'play', 'server', 'linux', 'mac'))
+          branch = ref.removeprefix('refs/heads/')
+          query = urlencode(dict(state='open', base='main', head=repo.split('/')[0] + ':' + branch))
+          pulls = read('pulls?' + query)
+          require(len(pulls) == 1 and pulls[0]['state'] == 'open' and pulls[0]['base']['ref'] == 'main'
+                  and pulls[0]['draft'] is True and pulls[0]['head']['sha'] == sha
+                  and pulls[0]['head']['repo']['full_name'] == repo and pulls[0]['head']['ref'] == branch)
+          rules = read('environments/unity-validation')['protection_rules']
+          require(any(r['type'] == 'required_reviewers' and r.get('reviewers') for r in rules))
+          with open(env['GITHUB_OUTPUT'], 'a') as output:
+              print('group=' + group, 'target=' + target, sep='\n', file=output)
+          PY
+
+  validate:
+    needs: authorize
+    outputs:
+      archive_sha256: ${{ steps.bundle.outputs.archive_sha256 }}
+      receipt_sha256: ${{ steps.bundle.outputs.receipt_sha256 }}
+    name: Review ${{ needs.authorize.outputs.target }} at ${{ github.sha }}
+    if: >-
+      github.event.repository.private && github.sha == vars.LABYRINTH_UNITY_APPROVED_SHA &&
+      needs.authorize.outputs.group != '' && needs.authorize.outputs.target != ''
+    environment:
+      name: unity-validation
+      deployment: false
+    concurrency:
+      group: labyrinth-unity-validation
+      cancel-in-progress: false
+    runs-on:
+      group: ${{ needs.authorize.outputs.group }}
+      labels: [self-hosted, linux, x64]
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ needs.authorize.outputs.target }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/validation
+            .github/workflows
+            Assets
+            Packages
+            ProjectSettings
+            platform/cloudflare
+            tools/checks
+            tools/player
+            tools/ingredients
+            tools/catalogue
+            tools/headless
+            tools/assemblies
+            content/islands
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.403
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: env.TARGET == 'server'
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check project and reject graphical installers before any Unity download
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./lab doctor --policy
+          ./lab verify --contracts
+          python3 -B -m unittest discover -s .github/validation
+      - name: Run one approved test or validation build
+        id: editor
+        run: |
+          case "$TARGET" in
+            edit) ./lab test edit ;;
+            play) ./lab test play ;;
+            server) ./lab build server ;;
+            linux) ./lab build linux ;;
+            mac) ./lab build mac ;;
+            *) exit 2 ;;
+          esac
+      - name: Keep the verified private job summary
+        if: always() && github.event.repository.private && (steps.editor.outcome == 'success' || steps.editor.outcome == 'failure')
+        uses: ./.github/validation/evidence
+      - name: Exercise a local guest and a checkpoint on the packaged server
+        if: env.TARGET == 'server'
+        run: python3 -IB tools/player/server_check.py
+      - name: Verify the complete player and prepare only its receipt and archive
+        id: bundle
+        if: env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac'
+        run: python3 -IB .github/validation/bundle.py
+      - name: Retain the verified private build for one day
+        if: >-
+          success() && github.event.repository.private &&
+          (env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-${{ env.TARGET }}-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/validation/player.tar.gz
+            ${{ runner.temp }}/validation/receipt.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Record the scope of this validation
+        if: always()
+        run: |
+          echo 'Validation only. Verify lease return separately in the floating server records, including after failure.' >> "$GITHUB_STEP_SUMMARY"
+
+  recovery:
+    name: Recover a private room on a fresh Ubuntu runner
+    needs: [authorize, validate]
+    if: >-
+      success() && github.event.repository.private && needs.authorize.outputs.target == 'server' &&
+      github.sha == vars.LABYRINTH_UNITY_APPROVED_SHA
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/validation
+            Assets
+            Packages
+            ProjectSettings
+            platform/cloudflare
+            platform/lobby
+            tools/player
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check the reviewed commit and stage the lobby
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB tools/lobby.py
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+      - name: Download only this run's private validation server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: validation-server-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/validation
+          digest-mismatch: error
+      - name: Verify both builder digests, the checkout and the complete server
+        env:
+          ARCHIVE_SHA256: ${{ needs.validate.outputs.archive_sha256 }}
+          RECEIPT_SHA256: ${{ needs.validate.outputs.receipt_sha256 }}
+        run: python3 -IB .github/validation/receive.py
+      - name: Exercise recovery without external networking
+        run: bash .github/validation/loopback.sh

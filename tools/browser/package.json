@@ -1,0 +1,11 @@
+{
+  "name": "labyrinth-browser-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 ../../platform/cloudflare/browser-host.integration.test.mjs voyage.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

@@ -102,7 +102,8 @@ Guests use the authority's exact bytes. Never replace a damaged or incompatible
 saved island, silently roll another seed, or alias absent IDs to existing ones.
 A different site or scale must follow a measured failure on the same geology.
 A failed build must leave the previous save untouched. Storage slots are private.
-`wire::worlds::installed()` lists the active chart or the shipped collection.
+The room owns its chart. The shipped collection is pinned by
+[`tools/catalogue/islands.sha256`](tools/catalogue/islands.sha256).
 Keep the original bundled worlds available to returning crews. Prove creation
 with an unseen seed, a second independent build, a guest, a restart and a
 real voyage. Include 0/32, 1/33 and the wrap from u64::MAX in wider checks.
@@ -134,7 +135,8 @@ what a person actually sees, hears and can do during this first voyage.
 Compare successive seeds in order, at the same scale and on foot, before
 promoting a generator. Report the number of distinct compiled layouts,
 repetition, travel metres, sightline failures and where fixed anchors remain.
-Keep the validation walk in `scenario`. Never use it to choose production
+Keep the validation walk in [the journey tests](Assets/Labyrinth/Tests/Journey/Shared).
+Never use it to choose production
 seeds, position scenery, steer inhabitants or trigger events.
 
 - Trace each feature from a shared fact, in real units, to every consumer.
@@ -210,7 +212,7 @@ time, then try obstruction, late arrival, removal of one cause and save
 recovery in actual play. Keep independent random streams. Give inhabitants
 continuous lives, senses, needs and memories. A hunter must travel from its
 den. Nobody may teleport into an encounter or react to an unseen player.
-Use the [domain audit](docs/systemic-audit.md) to retire legacy exceptions.
+Use the [domain audit](docs/systemic-audit.md) to find exceptions and test the rules.
 
 **Player immersion is the highest priority.**
 Use The Legend of Zelda: Twilight Princess as the sole minimum for graphics,
@@ -230,8 +232,8 @@ Stylize for beauty and clarity. Discard variation that weakens the experience.
 **Keep generation out of frames.** Run [offline compilation](docs/content.md)
 for reusable art and bundled worlds. The dedicated creation worker fits a new
 seed between selection and first play. Neither ordinary builds, continuing a
-save nor joining a friend should run world generation. No Cargo build scripts
-or development dependencies in the player path. Reserve the simulation for
+save nor joining a friend should run world generation. Keep the workshop,
+test drivers and Editor code out of the player. Reserve the simulation for
 interactions, decisions, physical motion, weather and consequences.
 
 **Let local conditions decide outcomes.** Start with the
@@ -254,25 +256,29 @@ and resolved facts. Keep the authority usable without graphics or a network acco
 
 Read [owners](docs/owners.md) and [art guide](docs/art.md) before changing
 contracts or presentation. Start each task from the named green commit in a
-separate T3 worktree. Leave Cargo.lock, workspace policy, protocol, saves,
-schedule, CI and global style to their owners. No generated source in Git.
+separate T3 worktree. Leave package pins, project settings, protocol, saves,
+schedule, CI and global style to their owners. Track each source asset's
+`.meta` file. Keep generated assets and build outputs out of Git.
 
-- Run `cargo test --locked -p domain <pack_name>` for content.
-- Run `cargo test --locked -p sim` for the production physics route.
-- Run `cargo xtask sim 7` and `cargo xtask replay 7` to compare full state.
-- Run `python3 tools/boundaries.py` for dependency checks.
-- Run `python3 tools/content.py check` to verify precompiled content.
-- Run `python3 tools/verify.py` for the headless suite, replay and four clients.
-- Run `python3 tools/verify.py --release --sweep` explicitly to cross every
-  installed island, save during the moving catch, test the loaded shortcut
-  both ways after reload and compare the crew's two-person solution.
-  Keep this separate from quick delivery checks and ordinary builds.
-- Run `cargo xtask play 7` or `cargo xtask capture 7` for native review.
+- Run `./lab verify --contracts` for the project graph, seed and input rules.
+- Run `python3 -B tools/assemblies/check.py` for independent player libraries.
+- Run `./lab ingredients test` for the workshop. Use `./lab content NEW_DIRECTORY --rebuild`
+  to verify the entire packaged collection and a second cold bake.
+- Run `./lab verify --portable` for the C# checks including four local clients.
+  Run `./lab check journey --seed 7 --actions --replay --overnight` for both
+  landfalls, checkpoints, loaded crossings, rewards and a real second dawn.
+- Run `./lab verify --portable --sweep` separately for extended surveys, every
+  shipped village day and night, fresh worlds and voyages. Record failures.
+- On an authorized [Headless Editor runner](tools/headless/README.md), run
+  `./lab verify` for Unity Physics and packaged Play Mode tests. Only use
+  the dedicated distribution. Never install the graphical Editor or Hub.
+- Use `./lab play --seed 7` and `./lab review --seed 7 --crew 4` with the
+  [matching worktree player](tools/player/README.md). Never update an
+  installation from a development checkout.
 
-For presentation start with [the working example](client/AGENTS.md).
-Use `python3 tools/studio.py market 7` on Linux for matched daylight and lantern
-frames. Pause to watch village life, improvise a physical interaction, then
-return through the same place. Review in motion with the live mix.
+For presentation start with [the art guide](docs/art.md). Match daylight
+and lantern frames. Pause to watch village life, improvise a physical
+interaction, then return through the same place. Review in motion with the live mix.
 
 Report exact checks and owned paths. Follow [review practice](docs/review.md).
 Give every agent the same review brief. Share a visual only when something

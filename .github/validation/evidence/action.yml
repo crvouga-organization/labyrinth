@@ -1,0 +1,20 @@
+name: Retain the checked Unity job summary
+description: Preserve a bounded private summary even when a test fails
+runs:
+  using: composite
+  steps:
+    - name: Verify evidence against this run, target and commit
+      id: verified
+      if: always()
+      shell: bash
+      run: python3 -IB tools/headless/trace.py verify "$TARGET"
+    - name: Retain the job record and test counts
+      if: always() && github.event.repository.private && steps.verified.outcome == 'success'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: evidence-${{ env.TARGET }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/labyrinth-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TARGET }}/outcome.json
+          ${{ runner.temp }}/labyrinth-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TARGET }}/results.xml
+        if-no-files-found: error
+        retention-days: 1

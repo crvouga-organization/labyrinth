@@ -3,249 +3,473 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      delivery:
+        description: Select a private build, native browser reservation or verified publication
+        required: true
+        type: choice
+        default: desktop
+        options: [desktop, browser, reserve-web, publish-web]
+      reservation:
+        type: string
+        description: Successful main run ID for publish-web
+      draft:
+        type: string
+        description: Private intake draft ID for publish-web
+      handoff:
+        type: string
+        description: Independent SHA-256 over both packages and receipts for publish-web
 
 permissions:
   contents: read
+concurrency:
+  group: desktop-channel
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_PROCESSOR_COUNT: '2'
+  CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
+  LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID }}
+  BROWSER: ${{ github.event_name == 'push' || inputs.delivery != 'desktop' }}
+  PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web' }}
 
 jobs:
-  prepare:
-    if: github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main'
+  preflight:
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      !github.event.repository.fork
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: desktop-channel-setup
-      queue: max
-    timeout-minutes: 5
+    timeout-minutes: 12
     outputs:
-      id: ${{ steps.build.outputs.id }}
+      previous: ${{ steps.channel.outputs.previous }}
+      pointer: ${{ steps.channel.outputs.pointer }}
+      pointer_sha256: ${{ steps.channel.outputs.pointer_sha256 }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: env.BROWSER == 'true'
         with:
           persist-credentials: false
-      - name: Check compiled inputs and delivery contracts
+          sparse-checkout: platform/desktop
+      - name: Identify the published desktop manifests
+        id: pointer
+        if: env.BROWSER == 'true'
         run: |
-          python3 tools/content.py check
-          python3 tools/art.py
-          python3 -m unittest discover -s tools
-      - name: Prepare the single desktop channel
-        id: build
+          current=$(python3 -ISB platform/desktop/channel_head.py pointer)
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+      - name: Read only the current manifest proofs
+        if: env.BROWSER == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ steps.pointer.outputs.current }}
         run: |
-          test "$GITHUB_RUN_ATTEMPT" -lt 1000
-          echo "id=$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"
-          state=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq \
-            '.[] | select(.tag_name == "desktop") | if .draft or .immutable then "blocked" else "ready" end')
-          if [[ -z "$state" ]]; then
-            gh release create desktop --target "$GITHUB_SHA" --title "Labyrinth for desktop" \
-              --notes "Get the starter for your platform at https://labyrinth.chrisvouga.dev/. Installed games update between sessions."
-          elif [[ "$state" != ready ]]; then
-            echo "::error::The desktop channel must be a published release that accepts new assets."
-            exit 1
+          gh release download desktop --repo "$GITHUB_REPOSITORY" \
+            --pattern "channel-$CURRENT-*.json" --dir "$RUNNER_TEMP/channel"
+      - name: Verify the signing workflow, commit and shared channel identity
+        id: channel
+        if: env.BROWSER == 'true'
+        run: |
+          verifier="$RUNNER_TEMP/cosign-linux-amd64"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 147143814 \
+            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$verifier"
+          chmod 700 "$verifier"
+          previous=$(python3 -ISB platform/desktop/channel_head.py verify "$RUNNER_TEMP/channel" "$verifier" --browser-output "$GITHUB_OUTPUT")
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "Verified all five desktop manifests at build $previous." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check isolation before scheduling a licensed build
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          HAS_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP != '' }}
+        run: |
+          blocked=0
+          if [ "$GITHUB_REF_PROTECTED" != true ]; then
+            echo "::error::The release requires a protected main branch."
+            blocked=1
           fi
+          # The signed-in host never joins Actions or uses its public artifacts.
+          if [ "$PERSONAL_PAIR" = true ]; then exit "$blocked"; fi
+          if [ "$PRIVATE" != true ]; then
+            echo "::error::The licensed jobs require isolated private artifact storage. Public Actions artifacts are not eligible."
+            blocked=1
+          fi
+          if [ "$HAS_GROUP" != true ]; then
+            echo "::error::No approved release runner group is configured."
+            blocked=1
+          fi
+          exit "$blocked"
 
-  # Keep signing in deploy.yml. Installed launchers check this exact workflow identity.
-  primary:
-    name: Desktop · ${{ matrix.platform }}
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, platform: macos-arm64 }
-          - { os: ubuntu-24.04, platform: linux-x64 }
-    runs-on: ${{ matrix.os }}
-    environment: labyrinth-production
-    permissions: &signing
-      contents: write
-      id-token: write
-    concurrency: &delivery
-      group: desktop-${{ matrix.platform }}
-      queue: max
-    timeout-minutes: 100
-    env: &native
-      BUILD: ${{ needs.prepare.outputs.id }}
-      PLATFORM: ${{ matrix.platform }}
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
-      CARGO_BUILD_JOBS: ${{ matrix.platform == 'macos-arm64' && '2' || '4' }}
-    steps: &package
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v6
+  prepare:
+    needs: preflight
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && !github.event.repository.fork && inputs.delivery != 'publish-web' &&
+      (github.event.repository.private || github.event_name == 'push' || inputs.delivery == 'reserve-web')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      id: ${{ steps.candidate.outputs.id }}
+      previous: ${{ steps.candidate.outputs.previous }}
+      content: ${{ steps.candidate.outputs.content }}
+      group: ${{ steps.candidate.outputs.group }}
+      jobs: ${{ steps.candidate.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          python-version: '3.13'
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-x11-0 libgl1
-      - uses: Swatinem/rust-cache@v2
+          dotnet-version: |
+            8.0.x
+            10.0.403
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          key: native-${{ matrix.platform }}
-          workspaces: |
-            . -> target
-            desktop -> target
-      - name: Build optimized game, room and launcher
-        shell: bash
-        run: python tools/desktop.py build --platform "$PLATFORM" --id "$BUILD"
-      - name: Check saved world migrations
-        if: matrix.platform == 'linux-x64'
-        run: 'cargo test --locked --release -p sim --lib migration::'
-      - name: Package and launch a private loopback room
-        shell: bash
-        env:
-          APPLE_CERTIFICATE_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_BASE64 || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_NOTARY_KEY_BASE64: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_BASE64 || '' }}
-          APPLE_NOTARY_KEY_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_KEY_ID || '' }}
-          APPLE_NOTARY_ISSUER_ID: ${{ runner.os == 'macOS' && secrets.APPLE_NOTARY_ISSUER_ID || '' }}
-        run: python tools/desktop.py package --platform "$PLATFORM" --id "$BUILD"
-      - uses: sigstore/cosign-installer@v4.1.0
-      - name: Sign and verify the package with its own launcher
-        shell: bash
-        run: python tools/desktop.py sign --platform "$PLATFORM" --id "$BUILD"
-      - name: Publish immutable build files and the latest starter
-        shell: bash
-        working-directory: .local/delivery
-        env:
-          GH_TOKEN: ${{ github.token }}
+          node-version: 26
+          package-manager-cache: false
+      - name: Verify gameplay, the room service, and update recovery
         run: |
-          gh release upload desktop "game-$BUILD-$PLATFORM.zip" "channel-$BUILD-$PLATFORM.json"
-          gh release upload desktop "Labyrinth-$PLATFORM.zip" "Labyrinth-$PLATFORM.zip.sigstore.json" --clobber
-      - name: Short native harbor timing on the runner (proxy only)
-        if: matrix.platform == 'macos-arm64'
-        timeout-minutes: 1
-        continue-on-error: true
-        run: python tools/desktop.py benchmark --seconds 15
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'macos-arm64'
-        continue-on-error: true
-        with:
-          name: macos-arm64-harbor-proxy
-          path: .local/review/harbor-*
-          retention-days: 5
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REF_PROTECTED" = true
+          ./lab verify --portable
+          ./lab ota-test
+          npm --prefix platform/cloudflare run test:offline
+          python3 -B tools/assemblies/check.py
+      - name: Bake the content twice with independent caches
+        run: |
+          ./lab content "$RUNNER_TEMP/content" --rebuild
+          git diff --exit-code HEAD
+      - name: Check all required production backends before requesting a licensed host
+        run: |
+          ./lab doctor --policy --release --target server
+          if [ "$BROWSER" = true ]; then
+            ./lab doctor --policy --release --target web
+          else
+            ./lab doctor --policy --release --target linux
+            ./lab doctor --policy --release --target mac
+          fi
+      - name: Bind the protected sequence, revision and content
+        id: candidate
+        env:
+          RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
+          OBSERVED: ${{ needs.preflight.outputs.previous }}
+        run: |
+          args=()
+          if [ "$BROWSER" = true ]; then
+            export LABYRINTH_PREVIOUS_RELEASE_ID="${OBSERVED:?Missing verified channel}"
+            args+=(--browser)
+          fi
+          if [ "$PERSONAL_PAIR" = true ]; then
+            exec python3 -IB tools/headless/browser_release.py reserve
+          fi
+          python3 -B tools/headless/delivery.py prepare "${args[@]}"
 
-  additional:
-    name: Desktop · ${{ matrix.platform }}
+  native:
+    name: Unity / ${{ matrix.job }}
     needs: prepare
+    outputs:
+      server_archive: ${{ steps.freeze.outputs.server_archive_sha256 }}
+      server_receipt: ${{ steps.freeze.outputs.server_receipt_sha256 }}
+      web_archive: ${{ steps.freeze.outputs.web_archive_sha256 }}
+      web_receipt: ${{ steps.freeze.outputs.web_receipt_sha256 }}
+    if: >-
+      needs.prepare.result == 'success' && needs.prepare.outputs.group != '' &&
+      needs.prepare.outputs.id != '' && github.ref_protected
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
-          - { os: windows-2025, platform: windows-x64 }
-          - { os: macos-15-intel, platform: macos-x64 }
-    runs-on: ${{ matrix.os }}
-    environment: labyrinth-production
-    permissions: *signing
-    concurrency: *delivery
-    timeout-minutes: 100
-    env: *native
-    steps: *package
+        job: ${{ fromJSON(needs.prepare.outputs.jobs) }}
+    runs-on:
+      group: ${{ needs.prepare.outputs.group }}
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    env:
+      BUILD: ${{ needs.prepare.outputs.id }}
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.prepare.outputs.previous }}
+      TARGET: ${{ matrix.job }}
+      EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.403
+      - name: Verify the checkout and run the approved Headless Editor job
+        id: editor
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./lab verify --contracts
+          case "$TARGET" in
+            edit|play) ./lab test "$TARGET" ;;
+            server|linux|mac|web) ./lab build "$TARGET" --release ;;
+            *) exit 2 ;;
+          esac
+      - name: Keep the verified private job summary
+        if: always() && github.event.repository.private && (steps.editor.outcome == 'success' || steps.editor.outcome == 'failure')
+        uses: ./.github/validation/evidence
+      - name: Check release identity and freeze the complete private product
+        id: freeze
+        if: matrix.job != 'edit' && matrix.job != 'play'
+        run: |
+          args=()
+          if [ "$BROWSER" = true ]; then args+=(--browser); fi
+          python3 -B tools/headless/delivery.py package "${args[@]}"
+      - name: Keep only the receipted candidate
+        if: >-
+          success() && matrix.job != 'edit' && matrix.job != 'play' &&
+          github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ matrix.job }}-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/candidate/product.tar.gz
+            ${{ runner.temp }}/candidate/receipt.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Record independent review requirements
+        if: always()
+        run: |
+          echo 'Check lease return independently, including after failure. This job cannot sign, activate or publish.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Apple silicon and the exact Linux authority can go live independently of
-  # other runner queues. The additional platforms publish their own channels.
-  deploy:
-    needs: [prepare, primary]
+  browser:
+    name: Rehearse the Web player and room service together
+    needs: [preflight, prepare, native]
+    if: >-
+      success() && github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' &&
+      github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.private
     runs-on: ubuntu-24.04
-    environment: labyrinth-production
-    concurrency:
-      group: labyrinth-production
-      queue: max
     timeout-minutes: 25
     env:
       BUILD: ${{ needs.prepare.outputs.id }}
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.prepare.outputs.previous }}
+      EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: platform/cloudflare/package-lock.json
-      - uses: sigstore/cosign-installer@v4.1.0
-      - name: Authenticate published packages and stage this build's server and pointer
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
+      - name: Restore this run's Linux authority
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-server-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: ${{ runner.temp }}/handoff/server
+          digest-mismatch: error
+      - name: Restore this run's Web player
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-web-${{ needs.prepare.outputs.id }}-${{ github.sha }}
+          path: ${{ runner.temp }}/handoff/web
+          digest-mismatch: error
+      - name: Verify the builder digests, both products and the common release
+        id: pair
         env:
-          GH_TOKEN: ${{ github.token }}
+          SERVER_ARCHIVE_SHA256: ${{ needs.native.outputs.server_archive }}
+          SERVER_RECEIPT_SHA256: ${{ needs.native.outputs.server_receipt }}
+          WEB_ARCHIVE_SHA256: ${{ needs.native.outputs.web_archive }}
+          WEB_RECEIPT_SHA256: ${{ needs.native.outputs.web_receipt }}
         run: |
-          gh release download desktop -D .local/delivery \
-            -p "channel-$BUILD-macos-arm64.json" -p "channel-$BUILD-linux-x64.json" -p "game-$BUILD-linux-x64.zip"
-          python3 tools/lobby.py
-          python3 tools/desktop.py worker --id "$BUILD"
-      - name: Upgrade a four-player checkpoint written by the previous authority
-        run: node tools/desktop_migration.mjs platform/cloudflare/target/release/server
-      - name: Check persistence and reconnect against the shipping server
-        working-directory: platform/cloudflare
-        run: |
-          npm ci
-          npm run check
-          LABYRINTH_SERVER="$PWD/target/release/server" npm test
-      - name: Refuse to roll a newer live build back on a late retry
-        run: |
-          status=$(curl -sS --retry 3 --max-time 30 -o "$RUNNER_TEMP/current.json" -w '%{http_code}' \
-            https://labyrinth.chrisvouga.dev/desktop/current.json)
-          if [[ "$status" == 200 ]]; then
-            test "$(jq -er '.id' "$RUNNER_TEMP/current.json")" -le "$BUILD"
-          else
-            test "$status" == 404
-          fi
-      - name: Publish the lobby, channel pointer and authority on the existing Worker
-        working-directory: platform/cloudflare
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tools/headless/delivery.py restore --browser
+      - name: Verify the single-domain site and recover two four-player rooms
         env:
+          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+          python3 -IB tools/lobby.py
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
+          bash .github/validation/loopback.sh
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --verify-public
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
+          npm --prefix platform/cloudflare run test:web
+      - name: Cross the harbor and rejoin through two independent WebGL players
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+        run: |
+          npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
+          dotnet build tools/checks -c Release --disable-build-servers -m:1
+          bash .github/validation/loopback.sh --browser
+      - name: Check the Worker package without publishing
+        env:
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
+        run: |
+          npm --prefix platform/cloudflare run dry-run
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
+      - name: Record the candidate without changing traffic
+        env:
+          WEB: ${{ steps.pair.outputs.web_package }}
+          SERVER: ${{ steps.pair.outputs.server_package }}
+        run: |
+          {
+            echo "Browser rehearsal for $GITHUB_SHA, build $BUILD"
+            echo "Web package $WEB"
+            echo "Server package $SERVER"
+            echo "Private review only. No room data, public traffic or desktop downloads changed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  access:
+    name: Check the existing domain and room store without changing them
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && !github.event.repository.fork &&
+      (github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web')
+    environment: labyrinth-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check production routing and storage
+        env:
+          LABYRINTH_ENVIRONMENT: labyrinth-production
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
-          LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: npm run deploy
-      - name: Check the public desktop channel and invitations
-        run: |
-          origin=https://labyrinth.chrisvouga.dev
-          # Some edges serve the previous version briefly after publication.
-          # Recheck the complete lobby, API and signed channel pointer together.
-          check_lobby() {
-            local file
-            curl -fsS --max-time 30 "$origin/" -o "$RUNNER_TEMP/index.html" || return 1
-            # Cloudflare may add a challenge script to HTML.
-            grep -Fq 'src="./lobby.js"' "$RUNNER_TEMP/index.html" || return 1
-            grep -Fq 'Labyrinth-macos-arm64.zip' "$RUNNER_TEMP/index.html" || return 1
-            grep -Fq 'id="create"' "$RUNNER_TEMP/index.html" || return 1
-            curl -fsS --max-time 30 "$origin/api/rooms" | jq -e '.rooms == []' >/dev/null || return 1
-            for file in lobby.js invites.js style.css desktop/current.json; do
-              curl -fsS --max-time 60 "$origin/$file" -o "$RUNNER_TEMP/asset" || return 1
-              cmp "platform/cloudflare/public/$file" "$RUNNER_TEMP/asset" || return 1
-            done
-          }
-          for delay in 2 4 8 16; do
-            if check_lobby; then exit 0; fi
-            echo "Waiting ${delay}s for the new lobby at $origin"
-            sleep "$delay"
-          done
-          check_lobby
+        run: node platform/cloudflare/browser-deploy.mjs preflight
 
-  cleanup:
-    needs: [prepare, deploy]
+  reserved:
+    needs: [preflight, prepare]
+    if: >-
+      github.ref_protected && (github.event_name == 'push' || inputs.delivery == 'reserve-web')
+    # This public receipt contains no game binaries, logs or licensing inputs.
+    name: Browser reservation ${{ needs.prepare.outputs.id }} ${{ needs.prepare.outputs.content }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    concurrency:
-      group: desktop-retention
-      cancel-in-progress: false
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Retain the live build, future uploads and 30 older builds per platform
+      - name: Confirm build authorization for this revision
         env:
           BUILD: ${{ needs.prepare.outputs.id }}
-          GH_TOKEN: ${{ github.token }}
+          CONTENT: ${{ needs.prepare.outputs.content }}
         run: |
-          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/desktop" --jq '.id')
-          gh api "repos/$GITHUB_REPOSITORY/releases/$release/assets?per_page=100" --paginate --slurp \
-            | python3 tools/desktop_retention.py "$BUILD" > "$RUNNER_TEMP/expired"
-          while read -r id; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
-          done < "$RUNNER_TEMP/expired"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$BUILD" = "$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))"
+          [[ "$CONTENT" =~ ^[0-9a-f]{64}$ ]]
+
+  verify-web:
+    needs: [preflight, access]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Reading a private draft on the public repository requires push access.
+    # No Git token is persisted and neither player inherits an Actions environment.
+    permissions:
+      actions: read
+      contents: write
+    env:
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
+      - name: Reopen the draft against the independent dispatch digest and reservation
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESERVATION: ${{ inputs.reservation }}
+          DRAFT: ${{ inputs.draft }}
+          HANDOFF: ${{ inputs.handoff }}
+          LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+        run: python3 -IB tools/headless/browser_release.py restore
+      - name: Verify the single-domain site and recover two four-player rooms
+        env:
+          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+          python3 -IB tools/lobby.py
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
+          bash .github/validation/loopback.sh
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --verify-public
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
+          npm --prefix platform/cloudflare run test:web
+      - name: Cross the harbor and rejoin through two independent WebGL players
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+        run: |
+          npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
+          dotnet build tools/checks -c Release --disable-build-servers -m:1
+          bash .github/validation/loopback.sh --browser
+      - name: Rehearse the isolated browser Worker and image configuration
+        run: |
+          python3 -IB platform/cloudflare/web_player.py --isolate
+          node platform/cloudflare/browser-deploy.mjs dry-run
+
+  publish-web:
+    needs: [preflight, verify-web]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    environment: labyrinth-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Reopen the draft against the independent dispatch digest and reservation
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESERVATION: ${{ inputs.reservation }}
+          DRAFT: ${{ inputs.draft }}
+          HANDOFF: ${{ inputs.handoff }}
+          LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+        run: python3 -IB tools/headless/browser_release.py restore
+      - name: Stage verified assets on a fresh runner without executing the products
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          python3 -IB tools/lobby.py
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --isolate
+          git diff --exit-code HEAD
+      - name: Deploy browser rooms under the existing domain
+        env:
+          LABYRINTH_ENVIRONMENT: labyrinth-production
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+          BUILD: ${{ steps.pair.outputs.id }}
+          EXPECTED_CONTENT: ${{ steps.pair.outputs.content }}
+        run: node platform/cloudflare/browser-deploy.mjs deploy

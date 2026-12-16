@@ -1,0 +1,21 @@
+{
+  "name": "Labyrinth.Tests",
+  "rootNamespace": "Labyrinth.Tests",
+  "references": [
+    "Labyrinth.Contracts",
+    "Labyrinth.World",
+    "Labyrinth.Life",
+    "Labyrinth.Simulation",
+    "Labyrinth.Persistence",
+    "Labyrinth.Session",
+    "Unity.Entities"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false,
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}
