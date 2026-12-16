@@ -11,14 +11,36 @@ namespace Labyrinth.Session
     {
         // Village IDs are species-local. Reserve disjoint ranges so a carried
         // Tideglass can refer to a resident by that resident's original ID.
-        const int SheepStart = 64, BirdStart = 128, Grazer = 192, Hunter = 193;
+        const int SheepStart = 64, BirdStart = 128, Hunter = 193;
+        internal const int Grazer = 192;
+
+        // The distant sample stays a fixed-width record like a close pose.
+        // Powers of two bound position error to 1/1024 m per axis. Fold signs
+        // so a small velocity crossing zero changes only the low bytes.
+        static uint Encode(float value, bool exact, int scale = 512)
+        {
+            if (exact) return unchecked((uint)BitConverter.SingleToInt32Bits(value));
+            int n = checked((int)MathF.Round(value * scale));
+            return unchecked((uint)((n << 1) ^ (n >> 31)));
+        }
+
+        static float Decode(uint n, bool exact, float bound, int scale = 512)
+        {
+            float value = exact ? BitConverter.Int32BitsToSingle(unchecked((int)n))
+                : ((int)(n >> 1) ^ -(int)(n & 1)) / (float)scale;
+            Check(MathF.Abs(value) <= bound);
+            return value;
+        }
+
+        static bool HasGaze(ActorKind kind) => kind == ActorKind.Resident || kind == ActorKind.Sheep;
+
         internal static int SourceId(Source source, int id) => source switch
         {
             Source.Sheep => SheepStart + id, Source.Bird => BirdStart + id,
             Source.Wheel => -1, _ => id
         };
 
-        static void WriteActors(BinaryWriter w, Village village, in ExpeditionSnapshot state)
+        static void WriteActors(BinaryWriter w, Village village, ExpeditionSnapshot state, ActorSamples samples)
         {
             var people = village.Residents;
             var sheep = village.Sheep;
@@ -33,10 +55,34 @@ namespace Labyrinth.Session
                        float load = 0, float phase = 0, float slope = 0, float climb = 0, byte pose = 0,
                        bool airborne = false, bool feeding = false, bool singing = false, float size = 1)
             {
-                w.Write(checked((byte)id)); PointTo(w, position); w.Write(y); w.Write(yaw);
-                PointTo(w, velocity); PointTo(w, gaze);
-                w.Write(load); w.Write(phase); w.Write(slope); w.Write(climb); w.Write(pose);
-                w.Write(airborne); w.Write(feeding); w.Write(singing); w.Write(size);
+                var actor = new ActorPose(id, Species(id), new PropPose(position, y, yaw), velocity, gaze,
+                    load, phase, slope, climb, pose, airborne, feeding, singing, size);
+                byte sample = samples == null ? ActorSamples.Present : samples.Select(state, ref actor);
+                bool exact = sample == ActorSamples.Present;
+                w.Write(checked((byte)id)); w.Write(sample);
+                Span<uint> motion = stackalloc uint[11];
+                motion[0] = Encode(actor.Body.At.X, exact);
+                motion[1] = Encode(actor.Body.At.Z, exact);
+                motion[2] = Encode(actor.Body.Bottom, exact);
+                motion[3] = Encode(actor.Body.Yaw, exact, 4096);
+                motion[4] = Encode(actor.Velocity.X, exact);
+                motion[5] = Encode(actor.Velocity.Z, exact);
+                int n = 6;
+                if (HasGaze(actor.Kind))
+                {
+                    motion[n++] = Encode(actor.Attention.X, exact);
+                    motion[n++] = Encode(actor.Attention.Z, exact);
+                }
+                // Martin wingbeats exceed the Nyquist limit of a 10 Hz stream.
+                motion[n++] = Encode(actor.Kind == ActorKind.Bird ? phase : actor.Phase, exact, 4096);
+                motion[n++] = Encode(actor.Slope, exact);
+                motion[n++] = Encode(actor.Climb, exact);
+                // Group the low words that change together for the room delta.
+                for (int i = 0; i < n; i++) w.Write(unchecked((ushort)motion[i]));
+                for (int i = 0; i < n; i++) w.Write((ushort)(motion[i] >> 16));
+                w.Write(actor.LoadKg); w.Write(actor.Pose);
+                w.Write((byte)((airborne ? 1 : 0) | (feeding ? 2 : 0) | (singing ? 4 : 0)));
+                w.Write(actor.Size);
             }
 
             foreach (ref readonly var p in people)
@@ -51,7 +97,7 @@ namespace Labyrinth.Session
                 Actor(SheepStart + s.Id, s.Position, s.Y, s.Yaw, s.Velocity, s.Motion.Gaze, phase: s.Phase,
                       slope: s.Motion.Slope, climb: s.Motion.RiseSpeed, pose: (byte)s.Pose, size: s.Size);
             foreach (ref readonly var b in birds)
-                Actor(BirdStart + b.Id, b.Position, b.Y, b.Yaw, b.Velocity, b.Position + Point.Forward(b.Yaw),
+                Actor(BirdStart + b.Id, b.Position, b.Y, b.Yaw, b.Velocity, default,
                       phase: b.Phase, climb: b.Climb, airborne: b.Airborne, feeding: b.Feeding, singing: b.Singing);
 
             var g = state.Grazer;
@@ -62,29 +108,45 @@ namespace Labyrinth.Session
                           g.Moving ? SheepPose.Walk : SheepPose.Stand), feeding: state.Feeding);
             var h = state.Hunter;
             if (h.Active)
-                Actor(Hunter, h.Position, h.Y, h.Yaw, h.Velocity, h.Position + Point.Forward(h.Yaw), climb: h.Vertical);
+                Actor(Hunter, h.Position, h.Y, h.Yaw, h.Velocity, default, climb: h.Vertical);
         }
 
-        static IReadOnlyList<ActorPose> ReadActors(BinaryReader r)
+        static ActorKind Species(int id) => id < SheepStart ? ActorKind.Resident :
+            id < BirdStart || id == Grazer ? ActorKind.Sheep : id < Grazer ? ActorKind.Bird : ActorKind.Hunter;
+
+        static IReadOnlyList<ActorPose> ReadActors(BinaryReader r, PlaySnapshot view, ActorMotion motion)
         {
             int count = r.ReadByte();
             Check(count <= Hunter + 1);
             var actors = new ActorPose[count];
+            Span<uint> words = stackalloc uint[11];
             int previous = -1;
             for (int i = 0; i < actors.Length; i++)
             {
                 int id = r.ReadByte();
                 Check(id > previous && id <= Hunter);
                 previous = id;
-                var kind = id < SheepStart ? ActorKind.Resident : id < BirdStart || id == Grazer ? ActorKind.Sheep :
-                    id < Grazer ? ActorKind.Bird : ActorKind.Hunter;
-                var body = new PropPose(ReadPoint(r), Height(r), Angle(r));
-                var velocity = ReadPoint(r);
-                var attention = ReadPoint(r);
-                float load = Scalar(r, 0, 1024), phase = Scalar(r, 0, 1);
-                float slope = Scalar(r, -256, 256), climb = Scalar(r, -256, 256);
+                var kind = Species(id);
+                int stamp = r.ReadByte();
+                bool exact = stamp == ActorSamples.Present;
+                int n = HasGaze(kind) ? 11 : 9;
+                for (int j = 0; j < n; j++) words[j] = r.ReadUInt16();
+                for (int j = 0; j < n; j++) words[j] |= (uint)r.ReadUInt16() << 16;
+                var body = new PropPose(new Point(Decode(words[0], exact, 1e6f), Decode(words[1], exact, 1e6f)),
+                                        Decode(words[2], exact, 4096), Decode(words[3], exact, 10000, 4096));
+                var velocity = new Point(Decode(words[4], exact, 256), Decode(words[5], exact, 256));
+                var attention = HasGaze(kind)
+                    ? new Point(Decode(words[6], exact, 1e6f), Decode(words[7], exact, 1e6f))
+                    : body.At + Point.Forward(body.Yaw);
+                float load = Scalar(r, 0, 1024), phase = Decode(words[n - 3], exact, 1, 4096);
+                float slope = Decode(words[n - 2], exact, 256), climb = Decode(words[n - 1], exact, 256);
                 byte pose = r.ReadByte();
-                bool airborne = Flag(r), feeding = Flag(r), singing = Flag(r);
+                int flags = r.ReadByte();
+                bool airborne = (flags & 1) != 0, feeding = (flags & 2) != 0, singing = (flags & 4) != 0;
+                int elapsed = exact ? 0 : ((int)(view.Tick % ActorSamples.Present) + ActorSamples.Present - stamp)
+                    % ActorSamples.Present;
+                Check(flags < 8 && phase >= 0 && elapsed < ActorSamples.Period && (ulong)elapsed <= view.Tick &&
+                      (exact || id < Grazer && !(view.Grip == Grip.Resident && view.Holder == id)));
                 Check(velocity.Length < 256 && (kind == ActorKind.Bird || (!airborne && !singing)));
                 Check(kind switch
                 {
@@ -103,8 +165,9 @@ namespace Labyrinth.Session
                     Check((uint)age <= 130 && occupation <= Trade.Grain);
                     appearance = new ResidentAppearance(face, people, age, height, complexion, occupation);
                 }
-                actors[i] = new ActorPose(id, kind, body, velocity, attention, load, phase, slope, climb, pose,
+                var actor = new ActorPose(id, kind, body, velocity, attention, load, phase, slope, climb, pose,
                                           airborne, feeding, singing, size, appearance);
+                actors[i] = motion == null ? actor : motion.Show(actor, view.Run, view.Tick, elapsed, exact);
             }
             return Array.AsReadOnly(actors);
         }

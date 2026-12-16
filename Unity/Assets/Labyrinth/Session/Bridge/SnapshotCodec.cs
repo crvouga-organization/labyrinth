@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
@@ -11,13 +10,12 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3157564c; // LVW1
+        const uint Format = 0x3557564c; // LVW5
 
-        internal static byte[] Write(Expedition game, Village village, List<PlayContact> contacts)
+        internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
+                                   ActorSamples samples)
         {
             var state = game.Snapshot();
-            using var data = new MemoryStream(2048);
-            using var w = new BinaryWriter(data);
             w.Write(Format);
             w.Write(state.Run); w.Write(state.Tick); w.Write(state.Seed);
             w.Write((ushort)state.Phase); w.Write((ushort)state.Clock); w.Write((byte)state.Lid);
@@ -41,20 +39,17 @@ namespace Labyrinth.Session
                 PointTo(w, p.Position); w.Write(p.Y); w.Write(p.Yaw); w.Write(p.Pitch);
                 w.Write(p.Selected); w.Write(p.Voice); w.Write(p.Items); w.Write(p.Purse);
                 w.Write(p.Provisions); w.Write(p.WorkTicks);
-                WriteOffers(w, game, i);
             }
-            WriteActors(w, village, state);
-            w.Write((ushort)contacts.Count);
-            foreach (var e in contacts)
-            {
-                w.Write(e.Tick); w.Write(e.Sequence); w.Write((byte)e.Kind); w.Write(e.Source);
-                PointTo(w, e.At); w.Write(e.Y); w.Write(e.Loudness);
-            }
-            Check(data.Length <= RoomLimits.Snapshot);
-            return data.ToArray();
+            WriteActors(w, village, state, samples);
+            // Variable-length interaction lists follow the stable actor records
+            // so walking past a new offer leaves persistent identities in place.
+            for (int i = 0; i < Rules.Crew; i++) WriteOffers(w, game, i);
+            contacts.Write(w);
+            Check(w.BaseStream.Length <= RoomLimits.Snapshot);
         }
 
-        internal static PlaySnapshot Read(RoomFrame frame, RoomCharts charts, PlayOffer[][] offers)
+        internal static PlaySnapshot Read(RoomFrame frame, RoomCharts charts, PlayOffer[][] offers,
+                                          ActorMotion motion = null)
         {
             using var r = RoomWire.Reader(frame.Bytes);
             var island = charts.Island(frame.Run);
@@ -102,10 +97,10 @@ namespace Labyrinth.Session
                       p.Selected < Rules.Slots && p.Items < 1 << Rules.Slots && p.Voice <= 100 &&
                       p.Purse <= 5 && p.Provisions <= Village.ProvisionSeconds && p.WorkTicks < Rules.Hz);
                 crew[i] = p;
-                offers[i] = ReadOffers(r, i, p.Online);
             }
             view.Crew = Array.AsReadOnly(crew);
-            view.Actors = ReadActors(r);
+            view.Actors = ReadActors(r, view, motion);
+            for (int i = 0; i < crew.Length; i++) offers[i] = ReadOffers(r, i, crew[i].Online);
             Check(view.Grip switch
             {
                 Grip.Player or Grip.Stowing => (uint)view.Holder < Rules.Crew && crew[view.Holder].Active,
@@ -114,21 +109,7 @@ namespace Labyrinth.Session
                 _ => view.Holder == -1
             });
 
-            int n = r.ReadUInt16();
-            Check(n <= VoyageGame.ContactLimit);
-            var contacts = n == 0 ? Array.Empty<PlayContact>() : new PlayContact[n];
-            for (int i = 0; i < n; i++)
-            {
-                ulong tick = r.ReadUInt64(), sequence = r.ReadUInt64();
-                var kind = (ContactKind)r.ReadByte();
-                int source = r.ReadInt32();
-                Check(tick <= view.Tick && view.Tick - tick < VoyageGame.ContactTicks && sequence > 0 &&
-                      (i == 0 || (contacts[i-1].Tick <= tick && contacts[i-1].Sequence < sequence)) &&
-                      kind <= ContactKind.Rescue && source >= -1 && source <= byte.MaxValue);
-                contacts[i] = new PlayContact(tick, sequence, kind, source, ReadPoint(r), Height(r), Scalar(r, 0, 1));
-            }
-            view.Contacts = Array.AsReadOnly(contacts);
-            r.End();
+            view.Contacts = ContactHistory.Read(r, view.Tick);
             return view;
         }
 

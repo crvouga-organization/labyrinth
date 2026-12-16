@@ -22,7 +22,6 @@ namespace Labyrinth.Session
         internal Task Writing { get; private set; } = Task.CompletedTask;
         internal ulong? Seed { get; private set; }
         internal string Id => id;
-        internal string DirectoryPath => directory;
 
         static bool ProfileId(string id) => Guid.TryParseExact(id, "D", out var key) &&
             key != Guid.Empty && key.ToString("D") == id;
@@ -44,11 +43,13 @@ namespace Labyrinth.Session
                 string path = Path.Combine(directory, "room.save");
                 if (!File.Exists(path)) continue;
                 ulong? seed = null;
+                DateTime modified = DateTime.MinValue;
                 string label;
                 try
                 {
                     CheckPath(directory);
                     CheckPath(path);
+                    modified = File.GetLastWriteTimeUtc(path);
                     var saved = RoomSave.Decode(RoomFiles.Read(path, Rules.SaveLimit));
                     if (saved.Seeded) seed = saved.Seed;
                     label = seed.HasValue ? "Island " + seed.Value.ToString(CultureInfo.InvariantCulture) : "Fleet voyage";
@@ -58,7 +59,7 @@ namespace Labyrinth.Session
                     // A damaged history must remain identifiable and must never become a new game.
                     label = "Unreadable voyage";
                 }
-                profiles.Add((File.GetLastWriteTimeUtc(path), new PlayProfile(id, label + " · " + id.Substring(0, 8), seed)));
+                profiles.Add((modified, new PlayProfile(id, label + " · " + id.Substring(0, 8), seed)));
             }
 
             profiles.Sort((a, b) => a.time == b.time ? string.CompareOrdinal(a.profile.Id, b.profile.Id)
@@ -73,8 +74,11 @@ namespace Labyrinth.Session
             if (!ProfileId(id)) throw new PlayException("Select a saved voyage.");
             var parent = new DirectoryInfo(root);
             directory = Path.Combine(parent.FullName, id);
-            if (creating == Directory.Exists(directory)) throw new IOException("Unavailable voyage directory.");
-            if (!creating)
+            if (creating)
+            {
+                if (Directory.Exists(directory)) throw new IOException("The voyage directory is in use.");
+            }
+            else
             {
                 CheckPath(directory);
                 CheckPath(Path.Combine(directory, "room.save"));

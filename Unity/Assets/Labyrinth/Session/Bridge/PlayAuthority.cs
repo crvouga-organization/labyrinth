@@ -108,11 +108,12 @@ namespace Labyrinth.Session
             progress?.Report(new PlayProgress("Preparing the expedition", 0.86f));
             // Resume on the caller's Unity synchronization context. Every ECS
             // world operation, including recovery and disposal, stays here.
-            return new PlayAuthority(runtime, data, seed, prepared.charts, prepared.installed, prepared.bytes);
+            return new PlayAuthority(runtime, data, seed, prepared.charts, prepared.installed, prepared.bytes,
+                                     !(store is SoloProfile));
         }
 
         PlayAuthority(SessionRuntime runtime, IRoomStore store, ulong? seed, RoomCharts charts,
-                      RoomChart installed, byte[] bytes)
+                      RoomChart installed, byte[] bytes, bool shared)
         {
             Charts = charts;
             VoyageGame mounted = null;
@@ -125,7 +126,7 @@ namespace Labyrinth.Session
             try
             {
                 Room = RoomAuthority.Open(store, seed, _ => bytes, Verify,
-                    (chart, saved) => mounted = new VoyageGame(charts, chart.Digest.ToArray(), saved, runtime.Contacts),
+                    (chart, saved) => mounted = new VoyageGame(charts, chart.Digest.ToArray(), saved, runtime.Contacts, shared),
                     _ => installed, runtime.Content, build: runtime.Build);
                 game = mounted;
             }

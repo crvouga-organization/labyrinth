@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+using Labyrinth.Session;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class BridgeSuite
+    {
+        static void Network(string root, SessionRuntime runtime, string chart, ulong seed)
+        {
+            string data = Path.Combine(root, "host"), ready = Path.Combine(root, "listening"), stop = Path.Combine(root, "stop");
+            string[] options = { "--listen", "127.0.0.1:0", "--data-root", data, "--seed",
+                                 seed.ToString(CultureInfo.InvariantCulture), "--ready-output", ready, "--stop-file", stop };
+            var config = new DedicatedOptions(options, false, true);
+            Reject(() => new DedicatedOptions(options, true, true), "hosted local override");
+            Reject(() => new DedicatedOptions(options, false, false), "loopback in release");
+            Reject(() => new DedicatedOptions(options.Concat(new[] { "--seed", "0" }).ToArray(), false, true),
+                   "duplicate seed");
+            Reject(() => new DedicatedOptions(new[] { "--listen", "0.0.0.0:0", "--data-root", data }, false, true),
+                   "public file-backed server");
+            using (var store = new FileRoomStore(data)) store.PublishChart(RoomFiles.Read(chart, Rules.ChartLimit));
+            var serverBuild = Build(52);
+            var serverRuntime = new SessionRuntime(serverBuild, runtime.Collection, runtime.Contacts, true);
+            var homes = Enumerable.Range(0, Rules.Crew).Select(i => Path.Combine(root, "client" + i)).ToArray();
+            var crew = new List<IPlaySession>();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+
+            void Pump(DedicatedRoom room, Func<bool> done)
+            {
+                while (!done())
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    room.Advance();
+                    Thread.Sleep(3);
+                }
+            }
+
+            IPlaySession Seat(DedicatedRoom room, int i)
+            {
+                string endpoint = File.ReadAllText(ready);
+                Require(endpoint == room.Endpoint.ToString() && IPAddress.IsLoopback(room.Endpoint.Address),
+                    "ready file did not publish the bound loopback endpoint");
+                var join = PlayRequest.Join("ws://" + endpoint + "/room");
+                Task<IPlaySession> pending = PlaySession.OpenAsync(homes[i], join, null, timeout.Token);
+                Pump(room, () => pending.IsCompleted);
+                var session = pending.GetAwaiter().GetResult();
+                var frame = session.Snapshot;
+                Require(frame.Authority.Equals(serverBuild) && frame.Crew[frame.Seat].Online &&
+                        frame.Island.Seed == seed && !(session is IProfileSession), "wrong hosted identity");
+                return session;
+            }
+
+            int expectedSeat;
+            using (var server = DedicatedRoom.StartAsync(serverRuntime, config, timeout.Token).GetAwaiter().GetResult())
+            {
+                try
+                {
+                    for (int i = 0; i < Rules.Crew; i++) crew.Add(Seat(server, i));
+                    Require(crew.Select(c => c.Snapshot.Seat).Distinct().Count() == Rules.Crew, "shared seat");
+                    expectedSeat = crew[0].Snapshot.Seat;
+                    Denied(() => Open(homes[0], PlayRequest.Join("ws://" + server.Endpoint + "/room", "123")).Dispose(),
+                           "document import into loopback");
+                    var before = crew[0].Snapshot;
+                    for (ulong n = 1; n <= 12; n++)
+                        foreach (var sailor in crew)
+                            sailor.Advance(new Command(n, default, n / 10f, action: n == 12 && sailor == crew[0]
+                                ? Verb.Call : Verb.None));
+                    Require(ReferenceEquals(before, crew[0].Snapshot), "blocked for a round trip or predicted input");
+                    Pump(server, () => crew.All(c => c.Snapshot.Crew[c.Snapshot.Seat].Ack == 12));
+                    var current = crew[0].Snapshot;
+                    Require(current.Crew.All(p => p.Online) && current.Crew[expectedSeat].Yaw == 1.2f &&
+                        ReferenceEquals(current.Island, before.Island) && before.Crew[expectedSeat].Ack == 0 &&
+                        current.Contacts.Any(e => e.Kind == ContactKind.Voice && e.Source == expectedSeat),
+                        "ordered exchange or shared call");
+                    foreach (var session in crew)
+                    {
+                        string cache = Directory.GetFiles(Path.Combine(homes[crew.IndexOf(session)], "charts")).Single();
+                        Require(Hash(cache) == Hash(chart), "guest substituted a chart");
+                    }
+                    File.WriteAllText(stop, "");
+                    Require(config.Stopping, "missing stop signal");
+                }
+                finally { foreach (var session in crew) session.Dispose(); }
+            }
+
+            File.Delete(ready);
+            File.Delete(stop);
+            string island = Directory.GetFiles(Path.Combine(homes[0], "charts")).Single();
+            File.WriteAllBytes(island, new byte[] { 1, 2, 3 });
+            using (var restarted = DedicatedRoom.StartAsync(serverRuntime, config, timeout.Token).GetAwaiter().GetResult())
+            using (var guest = Seat(restarted, 0))
+            {
+                var frame = guest.Snapshot;
+                Require(frame.Seat == expectedSeat && frame.Crew[expectedSeat].Ack == 12 &&
+                    frame.Crew.Count(s => s.Online) == 1 && Hash(island) == Hash(chart),
+                    "lost seat or wrong chart after restart");
+                guest.Advance(new Command(13, default, -0.5f));
+                Pump(restarted, () => guest.Snapshot.Crew[expectedSeat].Ack == 13);
+            }
+            Console.WriteLine("Four loopback sessions, ordered input, ready and stop signals, restart and cache repair passed.");
+        }
+    }
+}
