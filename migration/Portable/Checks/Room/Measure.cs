@@ -1,10 +1,12 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
@@ -64,6 +66,13 @@ namespace Labyrinth.Checks
             }
 
             static double Milliseconds(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+
+            // Public LVW traces carry the voyage at offset four. Attribute
+            // the full update on a voyage change to the correct 30-tick window.
+            // The production transport treats the entire payload as opaque.
+            static uint TraceRun(byte[] data) => data.Length >= 8 &&
+                data[0] == 'L' && data[1] == 'V' && data[2] == 'W'
+                ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4)) : 0;
             static string Percentiles(double[] samples)
             {
                 Array.Sort(samples);
@@ -78,6 +87,7 @@ namespace Labyrinth.Checks
                 var codec = new RoomDelta();
                 int count = frames.Length - 1;
                 var samples = new double[count * 8];
+                var costs = new int[count];
                 long allocated = 0, peak = 0;
                 int full = 0;
                 for (int k = -64; k < samples.Length; ++k)
@@ -87,12 +97,17 @@ namespace Labyrinth.Checks
                     long start = Stopwatch.GetTimestamp();
                     for (int seat = 0; seat < connections; ++seat)
                     {
-                        var from = new RoomFrame((ulong)i - 1, (uint)(i + seat - 1), 0, frames[i - 1]);
-                        var to = new RoomFrame((ulong)i, (uint)(i + seat), 0, frames[i]);
+                        var from = new RoomFrame((ulong)i - 1, (uint)(i + seat - 1), TraceRun(frames[i - 1]), frames[i - 1]);
+                        var to = new RoomFrame((ulong)i, (uint)(i + seat), TraceRun(frames[i]), frames[i]);
                         byte[] message = codec.Encode(from, to);
-                        if (seat == 0 && k >= 0 && k < count && message[RoomDelta.Header] == 0) ++full;
+                        if (seat == 0 && k >= 0 && k < count)
+                        {
+                            costs[k] = message.Length + 30;
+                            if (message[RoomDelta.Header] == 0) ++full;
+                        }
                         Require(RoomDelta.TryRead(message, from, out var copy) &&
-                            copy.Bytes.AsSpan().SequenceEqual(to.Bytes) && copy.Ack == to.Ack && copy.Tick == to.Tick,
+                            copy.Bytes.AsSpan().SequenceEqual(to.Bytes) && copy.Ack == to.Ack &&
+                            copy.Tick == to.Tick && copy.Run == to.Run,
                             "lossy public frame");
                     }
                     if (k < 0) continue;
@@ -104,23 +119,75 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Codec only, {connections} encodes and decodes, 64 warm-up ticks, {samples.Length} samples, " +
                     $"p50/p95/p99 {Percentiles(samples)}, {allocated / samples.Length} B/tick allocated, peak {peak} B, " +
                     $"{full}/{count} full replies per client.");
+                int window = 0, highest = 0, end = 0;
+                for (int k = 0; k < costs.Length; ++k)
+                {
+                    window += costs[k];
+                    if (k >= Rules.Hz) window -= costs[k - Rules.Hz];
+                    if (window > highest) { highest = window; end = k + 1; }
+                }
+                Console.WriteLine($"Including a 30 B command per reply, {costs.Average() * Rules.Hz:F1} B/s, " +
+                    $"peak {highest} B ending at update {end}, largest exchange {costs.Max()} B.");
             }
 
-            internal static void Measure(string directory, string path, int connections = Rules.Crew)
+            // Drive the same remote stream used during play. These two
+            // single-item channels are part of the measured test overhead.
+            sealed class Playback : IDisposable
+            {
+                readonly Channel<Command> outgoing = Channel.CreateBounded<Command>(1);
+                readonly Channel<RoomFrame> incoming = Channel.CreateBounded<RoomFrame>(1);
+                readonly CancellationTokenSource stop = new CancellationTokenSource();
+                readonly Task stream;
+                internal readonly RoomClient Client;
+
+                internal Playback(RoomClient client)
+                {
+                    Client = client;
+                    stream = Run();
+                }
+
+                async Task Run()
+                {
+                    try
+                    {
+                        await Client.StreamAsync(token => outgoing.Reader.ReadAsync(token).AsTask(),
+                            frame => Require(incoming.Writer.TryWrite(frame), "out-of-order measurement"), stop.Token);
+                    }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+                    catch (Exception error) { incoming.Writer.TryComplete(error); throw; }
+                }
+
+                internal Task<RoomFrame> Exchange(Command input)
+                {
+                    Require(outgoing.Writer.TryWrite(input), "measurement input already pending");
+                    return incoming.Reader.ReadAsync(stop.Token).AsTask();
+                }
+
+                public void Dispose()
+                {
+                    stop.Cancel();
+                    try { stream.GetAwaiter().GetResult(); }
+                    finally { Client.Dispose(); stop.Dispose(); }
+                }
+            }
+
+            internal static void Measure(string directory, string path, int connections = Rules.Crew, bool codecOnly = false)
             {
                 Require(connections > 0 && connections <= Rules.Crew, "invalid client count");
                 var frames = path == null ? SyntheticFrames() : LoadFrames(path);
                 Codec(frames, connections);
+                if (codecOnly) return;
                 var source = new Source(First);
                 using var store = new FileRoomStore(directory);
                 using var room = source.Open(store);
                 using var server = Listen(room);
                 source.Game.Published = frames[0];
-                var clients = new RoomClient[connections];
+                var clients = new Playback[connections];
                 try
                 {
                     for (int i = 0; i < clients.Length; ++i)
-                        clients[i] = Drive(room, RoomClient.ConnectAsync(Address(server), new RoomGuest(source.Verify, _ => { })));
+                        clients[i] = new Playback(Drive(room,
+                            RoomClient.ConnectAsync(Address(server), new RoomGuest(source.Verify, _ => { }))));
                     int count = frames.Length - 1;
                     const int warmup = 15;
                     var samples = new double[count];
@@ -140,11 +207,12 @@ namespace Labyrinth.Checks
                             started = epoch = Stopwatch.GetTimestamp();
                         }
                         byte[] target = frames[k < 0 ? -k - 1 : k + 1];
+                        source.Game.SailNext = k >= 0 && TraceRun(target) != TraceRun(frames[k]);
                         source.Game.Published = target;
                         for (int i = 0; i < clients.Length; ++i)
                         {
-                            previous[i] = clients[i].PayloadBytes;
-                            replies[i] = clients[i].ExchangeAsync(new Command((ulong)(k + warmup + 1), default, 0,
+                            previous[i] = clients[i].Client.PayloadBytes;
+                            replies[i] = clients[i].Exchange(new Command((ulong)(k + warmup + 1), default, 0,
                                 action: k == Rules.Hz ? Verb.Call : default, slot: (byte)i, loud: (byte)(40 + i)));
                         }
                         var complete = Task.WhenAll(replies);
@@ -159,8 +227,8 @@ namespace Labyrinth.Checks
                         {
                             var reply = replies[i].GetAwaiter().GetResult();
                             Require(reply.Bytes.AsSpan().SequenceEqual(target) && reply.Ack == (ulong)(k + warmup + 1) &&
-                                clients[i].Recoveries == 0, "replayed frame or ack differs");
-                            if (k >= 0) packets[i, k] = checked((int)(clients[i].PayloadBytes - previous[i]));
+                                clients[i].Client.Recoveries == 0, "replayed frame or ack differs");
+                            if (k >= 0) packets[i, k] = checked((int)(clients[i].Client.PayloadBytes - previous[i]));
                         }
                     }
                     double wall = Milliseconds(Stopwatch.GetTimestamp() - started);
