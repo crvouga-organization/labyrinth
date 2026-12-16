@@ -13,6 +13,28 @@ namespace Labyrinth.Simulation
                 contacts.Clear(who.Position, who.Y + 0.8f, cargo.Position, cargo.Y + Harbor.CargoHalfHeight);
         }
 
+        // Test the two contacts in one stance. The carrier's bearing picks
+        // the near arc of the continuous rail, independent of eye pitch.
+        bool CanGrip(int seat, Body who, Body item)
+        {
+            Point forward = Point.Forward(who.Yaw);
+            var reach = new CrewReach((ulong)seat);
+            float railY = item.Y + Harbor.CargoHalfHeight;
+            bool Arm(int side, bool standing)
+            {
+                Point rail = item.Position + Harbor.RailOffset(forward, side);
+                float y;
+                Point shoulder = standing
+                    ? reach.StandingShoulder(who.Position, who.Y, forward, side, out y)
+                    : reach.LowShoulder(who.Position, who.Y, forward, side, out y);
+                float dy = railY - y;
+                return (rail - who.Position).Dot(forward) > 0 &&
+                    (rail - shoulder).Squared + dy * dy <= reach.ArmReach * reach.ArmReach &&
+                    contacts.Clear(shoulder, y, rail, railY);
+            }
+            return Arm(-1, false) && Arm(1, false) || Arm(-1, true) && Arm(1, true);
+        }
+
         bool Aboard(Body b) => Phase == 0 && b.On(Support.Ship | Support.Cradle) &&
             MathF.Abs(b.Y - Harbor.Deck) < 0.34f && Harbor.OnShip(b.Position);
 
@@ -41,7 +63,8 @@ namespace Labyrinth.Simulation
                     Body other = this[(BodyId)i];
                     Point d = other.Position - me.Position;
                     float score = facing.Dot(d.Unit);
-                    if (score <= alignment || d.Length >= Harbor.Reach || !Reach(other, item) ||
+                    if (score <= alignment || d.Length >= Harbor.Reach ||
+                        !Reach(other, item) || !CanGrip(i, other, item) ||
                         !contacts.Clear(me.Position, me.Y + 0.8f, other.Position, other.Y + 0.8f)) continue;
                     alignment = score;
                     target = i;
@@ -57,6 +80,7 @@ namespace Labyrinth.Simulation
                 status = OfferStatus.Opening;
                 return default;
             }
+            if (!CanGrip(seat, me, item)) return default;
             return new Interaction(Grip == Grip.Free ? UseAction.Lift : UseAction.Reclaim);
         }
 
@@ -127,21 +151,40 @@ namespace Labyrinth.Simulation
             return true;
         }
 
-        BodyDrive CargoDrive(bool advance)
+        bool AboveChest(Point at)
+        {
+            Point d = at - Island.Works.Chest, forward = Island.Works.Sluice.Outward;
+            return MathF.Abs(d.Dot(forward.Right)) < Chest.Half.X + Harbor.CargoRadius &&
+                   MathF.Abs(d.Dot(forward)) < Chest.Half.Z + Harbor.CargoRadius;
+        }
+
+        BodyDrive CargoDrive(bool advance, bool acquired)
         {
             Body item = this[BodyId.Tideglass];
             Point velocity = item.Velocity;
             float vertical = item.Vertical;
             if (advance && !Won)
             {
-                if (HandTarget(item, out Point goal, out float y))
+                // The new owner first takes the existing load. On that step
+                // only its previous velocity, buoyancy and contacts can move it.
+                if (!acquired && HandTarget(item, out Point goal, out float y))
                 {
+                    float speed = 5.5f;
+                    if (AboveChest(item.Position))
+                    {
+                        float rim = Floor(Island.Works.Chest) + Chest.Rim;
+                        // Lift straight up inside the coffer. Keep the base
+                        // above the lip while withdrawing on a falling grade.
+                        if (item.Y < rim) goal = item.Position;
+                        y = MathF.Max(y, rim + 0.04f);
+                        speed = 1.2f;
+                    }
                     velocity = Towards(goal - item.Position, 16, 7.6f);
-                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, 5.5f) + 0.19f;
+                    vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, speed) + 0.19f;
                 }
                 else
                 {
-                    if (Grip != Grip.Free) DropCargo();
+                    if (!acquired && Grip != Grip.Free) DropCargo();
                     Float(item, ref velocity, ref vertical, true);
                 }
             }

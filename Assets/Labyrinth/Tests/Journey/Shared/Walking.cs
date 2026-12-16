@@ -50,7 +50,7 @@ namespace Labyrinth.Tests.Journey
             return default;
         }
 
-        void Go(Point target, int seat = 0, Point? face = null, Action witness = null)
+        void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
         {
             float distance = game[seat].Position.Distance(target);
             int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
@@ -59,7 +59,7 @@ namespace Labyrinth.Tests.Journey
                 Point d = target - game[seat].Position;
                 if (d.Length < 0.045f) return;
                 float pace = MathF.Min(1, d.Length * 7.45f);
-                Command c = Approach(seat, d.Unit * pace, face ?? d);
+                Command c = Approach(seat, d.Unit * pace, face ?? d, pitch);
                 if (seat == 0) Step(c, Follow()); else Step(default, c);
                 witness?.Invoke();
             }
