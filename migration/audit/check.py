@@ -22,7 +22,8 @@ import baseline
 # Sorted name -> SHA-256 maps for the reviewed 38 Brotli sources and the
 # corresponding 38 verified pages plus index. A new catalogue needs review.
 COMPRESSED = "adc3361068178912537b7c18812d095697adb689347963d17791834595bf9c6b"
-CATALOGUE = "3aa641f77ace5c15d0ad55f42baf0b4f72cd40f97e391e6ac6e22029ccd367f8"
+INDEX = "0e718465d4706fe63a151ae0ffd7630f656a9bea9acb0c56cef2435bc2e37e3e"
+CATALOGUE = "28f98cf93616843f15d442e4aefc860f1eef1c39fad3b34542c1b65aaab2bdb4"
 
 
 # The first ID per discipline is the test bound by the frozen path inventory.
@@ -136,12 +137,12 @@ def inspect(name, block, *, attribution=False):
     else:
         text = block.decode("utf-8", errors="replace") if block else path
     text = unquote(text).replace("\\", "/")
-    if attribution:
+    if attribution and block:
         require(not re.search(r"(?i)\bcargo\s+(build|run|install|test)\b", text), "build command in attribution")
     else:
         require(not DEPENDENCY.search(text), "obsolete dependency")
         require(not HISTORY.search(text), "obsolete terminology")
-    if name == "command" or "/workflows/" in path or path.endswith(("Dockerfile", ".json", ".sh")):
+    if not block or name == "command" or "/workflows/" in path or path.endswith(("Dockerfile", ".json", ".sh")):
         require(not GUI.search(text), "forbidden Editor or desktop automation")
     if name == "command":
         require(not re.search(r"(?i)(?:^|[/ ])cargo(?:\.exe)?(?: |$)", text), "obsolete process")
@@ -216,23 +217,26 @@ def audit(root, evidence):
               "removed": len(original.keys() - tracked.keys()), "problems": problems}
     if git(root, "status", "--porcelain=v1", "--untracked-files=all"):
         problems["dirty candidate"].append("HEAD")
-    for name in ("Library", "Builds", "Temp", "target", "obj", "node_modules"):
-        if (root / name).exists():
-            problems["nonempty build environment"].append(name)
+    ignored = git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory",
+                  "--no-empty-directory", "-z")
+    if ignored:
+        problems["ignored local inputs"].extend(ignored.decode().split("\0")[:-1])
     for name in ("Assets", "Packages/manifest.json", "Packages/packages-lock.json",
                  "ProjectSettings/ProjectVersion.txt", "README.md", "AGENTS.md", ".github/pull_request_template.md",
                  *(f".github/workflows/{name}.yml" for name in ("pr", "verify", "content", "deploy"))):
         if not any(p == name or p.startswith(name + "/") for p in tracked):
             problems["missing production input"].append(name)
     stale = {oid for p, oid in original.items() if FILES.search(p)}
-    compressed = {}
+    compressed, indices = {}, []
     for name, oid in tracked.items():
         if name.startswith("migration/"):
             problems["temporary review source"].append(name)
             continue
         if name.startswith("Unity/"):
             problems["nested project path"].append(name)
-        if ROOTS.search(name) or FILES.search(name) or oid in stale:
+        if name.startswith("client/web/"):
+            problems["retained lobby still in retired client directory"].append(name)
+        elif ROOTS.search(name) or FILES.search(name) or oid in stale:
             problems["obsolete path or blob"].append(name)
             continue
         try:
@@ -248,13 +252,15 @@ def audit(root, evidence):
             if name.endswith(".br"):
                 require(name.endswith(".island.br") and path.name not in compressed, "unknown Brotli source")
                 compressed[path.name] = visitor.files[name]
+            if path.name == "islands.index":
+                indices.append(visitor.files[name])
             if legal:
                 report.setdefault("attributions", {})[name] = visitor.files[name]
         except Exception as exc:
             problems[str(exc) if isinstance(exc, ValueError) else "uninspectable file"].append(name)
 
-    if quality.inventory_digest(compressed) != COMPRESSED:
-        problems["missing or changed compressed catalogue"].append("38 verified source pages")
+    if quality.inventory_digest(compressed) != COMPRESSED or indices != [INDEX]:
+        problems["missing or changed compressed catalogue"].append("38 verified source pages and index")
 
     records, tests, resolutions, rows = {}, set(), {}, {}
     try:
@@ -281,6 +287,8 @@ def audit(root, evidence):
         resolutions = mapped(ledger["resolutions"], frozen["files"], tracked, records)
     except Exception as exc:
         reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        if isinstance(exc, KeyError):
+            reason = f"missing field or invalid reference {exc}"
         problems["unverified review"].append(reason)
     report["artifacts"] = records
     report["inventory"] = {p: dict(v, **resolutions.get(p, {})) for p, v in frozen["files"].items()}
@@ -293,7 +301,11 @@ def audit(root, evidence):
             row = rows[key]
             try:
                 verify_case(row, owner, records, tests)
-                item.update(row)
+                if key.startswith("bank."):
+                    bank = frozen["banks"][key[5:]]
+                    require(row["sourceSha256"] == bank["sha256"]
+                            and records[row["artifact"]]["sha256"] != bank["sha256"], "unreconciled bank")
+                item.update(row, assertion=assertion)
             except (KeyError, TypeError, ValueError, AttributeError):
                 item["result"] = "skipped" if row.get("result") == "skipped" else "unverified"
     report["behaviors"] = Counter(item["result"] for item in checks.values())
@@ -303,6 +315,8 @@ def audit(root, evidence):
 
 
 def main():
+    # Include the archived inventory helper in the local-only Git policy.
+    os.environ.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1")
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report-only", action="store_true")

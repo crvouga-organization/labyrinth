@@ -78,11 +78,16 @@ def passed_tests(stream):
 
 def executable(header):
     if header.startswith(b"\x7fELF"):
+        require(len(header) >= 52 and header[6] == 1 and header[16:18] in (b"\2\0", b"\3\0"),
+                "invalid ELF image")
         return "elf-x64" if header[4:6] == b"\2\1" and header[18:20] == b"\x3e\0" else "elf"
     if header[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf",
                       b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+        require(len(header) >= 32, "truncated Mach-O")
         return "mach-arm64" if header[4:8] == b"\x0c\0\0\1" else "mach"
     if header.startswith(b"MZ"):
+        offset = int.from_bytes(header[60:64], "little")
+        require(offset >= 64 and header[offset:offset + 4] == b"PE\0\0", "invalid PE image")
         return "pe"
     if header.startswith(b"\0asm"):
         return "wasm"
@@ -114,7 +119,7 @@ class Contents:
                 "duplicate or excessive archive nesting")
         self.entries.add(name)
         source = io.BufferedReader(stream, 65536)
-        head = source.peek(512)[:512]
+        head = source.peek(65536)
         self.inspect(name, b"")
         codecs = {b"\x1f\x8b": lambda f: gzip.GzipFile(fileobj=f), b"\xfd7zXZ\0": lzma.LZMAFile,
                   b"BZh": bz2.BZ2File}
@@ -192,10 +197,13 @@ class Contents:
         require(any(name.replace("!", "/").endswith("/" + product) and fmt == platform
                     for name, (fmt, _) in self.binaries.items()), "required player or server missing")
         runtime = "UnityPlayer.dylib" if kind == "mac" else "UnityPlayer.so"
-        require(any(name.replace("!", "/").endswith("/" + runtime) for name in self.binaries),
+        require(any(name.replace("!", "/").endswith("/" + runtime)
+                    and (fmt == platform or kind == "mac" and fmt == "mach")
+                    for name, (fmt, _) in self.binaries.items()),
                 "missing native runtime")
         if kind == "server":
-            names = {name.replace("!", "/").rsplit("/", 1)[-1] for name in self.files}
+            names = {name.replace("!", "/").rsplit("/", 1)[-1] for name, (fmt, _) in self.binaries.items()
+                     if fmt == "pe"}
             require({"Labyrinth.Session.dll", "Labyrinth.Simulation.dll"} <= names
                     and not names.intersection({"Labyrinth.Rendering.dll", "Labyrinth.Player.dll",
                                                 "Labyrinth.Editor.dll", "Labyrinth.Tests.dll"}),
@@ -264,19 +272,25 @@ def release(root, rows, revision, inspect, catalogue):
     require(tests and set(kinds) == {"manifest", "dependencies", "processes", "metrics"},
             "missing tests or build records")
     manifest = kinds["manifest"]
-    require(manifest["packages"] == packages and manifest["id"] > 0
+    require(manifest["packages"] == packages and all(type(manifest[k]) is int and manifest[k] > 0
+            for k in ("id", "protocol", "generator", "schema"))
             and re.fullmatch("[0-9a-f]{64}", manifest["content"]), "wrong release identity or package digests")
     graph = kinds["dependencies"]
     binaries = unique(graph["binaries"], "path")
     require({name: entry["sha256"] for name, entry in binaries.items()} == programs
-            and all(isinstance(entry["dependencies"], list) for entry in binaries.values())
-            and graph["assemblies"] and graph["packages"], "incomplete dependency graph")
+            and all(isinstance(entry["dependencies"], list) and all(isinstance(dep, str) and dep
+                    for dep in entry["dependencies"]) for entry in binaries.values())
+            and {"Labyrinth.Player", "Labyrinth.Session", "Labyrinth.Simulation"} <= set(graph["assemblies"])
+            and isinstance(graph["packages"], dict) and "com.unity.render-pipelines.universal" in graph["packages"],
+            "incomplete dependency graph")
     commands = kinds["processes"]["commands"]
     require(isinstance(commands, list) and commands, "missing process trace")
     for argv in commands:
         require(isinstance(argv, list) and argv and all(isinstance(s, str) and s for s in argv),
                 "malformed process trace")
         inspect("command", " ".join(argv).encode())
+    launched = {PurePosixPath(argv[0]).name for argv in commands}
+    require({"Unity", "LabyrinthServer", "Labyrinth"} <= launched, "incomplete build and player trace")
     measure(kinds["metrics"])
     return records, tests
 

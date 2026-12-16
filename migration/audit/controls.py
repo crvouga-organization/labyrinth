@@ -2,7 +2,6 @@
 
 import gzip
 import io
-import json
 import tarfile
 import unittest
 import zipfile
@@ -53,10 +52,12 @@ class Controls(unittest.TestCase):
                 check.inspect(name, command)
 
     def test_forbidden_installer_and_virtual_display(self):
-        for command in (b"unity install 6000.7.0f1", b"xvfb-run Unity -batchmode",
+        for command in (b"unity install 6000.7.0f1", b"xvfb-run Unity -batchmode", b"Unity -batchmode -nographics",
                         b"/tmp/Unity%20Hub.AppImage", b"download https://x/LinuxEditorInstaller/Unity.tar.xz"):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 check.inspect("command", command)
+        with self.assertRaisesRegex(ValueError, "forbidden"):
+            scan(packed({"LinuxEditorInstaller/Unity.tar.xz": b"not headless"}))
 
     def test_nested_archive_and_renamed_payloads(self):
         for bad in (b"\x7fELF" + bytes(64) + b"rust_eh_personality", b"salt\0MILLi002\0", b"cargo build",
@@ -69,14 +70,15 @@ class Controls(unittest.TestCase):
             scan(packed({"textures/sand.wgsl": b"hello"}))
 
     def test_required_server_and_authority_assemblies(self):
-        elf = b"\x7fELF\2\1" + bytes(12) + b"\x3e\0" + bytes(44)
-        entries = {"UnityPlayer.so": elf, "Managed/Labyrinth.Simulation.dll": b"MZ",
-                   "Managed/Labyrinth.Session.dll": b"MZ"}
+        elf = b"\x7fELF\2\1\1" + bytes(9) + b"\2\0\x3e\0" + bytes(44)
+        pe = b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0" + bytes(64)
+        entries = {"UnityPlayer.so": elf, "Managed/Labyrinth.Simulation.dll": pe,
+                   "Managed/Labyrinth.Session.dll": pe}
         with self.assertRaisesRegex(ValueError, "missing"):
             scan(packed(entries)).require_product("server")
         entries["LabyrinthServer"] = elf
         scan(packed(entries)).require_product("server")
-        entries["Managed/Labyrinth.Player.dll"] = b"MZ"
+        entries["Managed/Labyrinth.Player.dll"] = pe
         with self.assertRaisesRegex(ValueError, "contaminated"):
             scan(packed(entries)).require_product("server")
 
