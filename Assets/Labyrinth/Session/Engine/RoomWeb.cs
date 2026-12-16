@@ -45,14 +45,18 @@ namespace Labyrinth.Session
                 long since = Stopwatch.GetTimestamp();
                 socket.id = LabyrinthRoomOpen(address.AbsolutePath, RoomLimits.Host,
                     PlaySession.Runtime.AllowLoopback ? 1 : 0, RoomLimits.Message, RoomLimits.Window + 2);
-                if (socket.id <= 0) throw new IOException("Browser room unavailable.");
-                while (Check(LabyrinthRoomStatus(socket.id)) == 0)
+                if (socket.id <= 0) throw new PlayException("Open this game from the room lobby in your browser.");
+                while (true)
                 {
                     token.ThrowIfCancellationRequested();
-                    CheckTime(since, RoomLimits.SeededStartSeconds + 5);
+                    int state = LabyrinthRoomStatus(socket.id);
+                    if (state > 0) return socket;
+                    if (state < 0)
+                        throw new PlayException("The room closed the connection before you joined. Retry or open the room from the lobby.");
+                    if (Stopwatch.GetTimestamp() - since > (RoomLimits.SeededStartSeconds + 5) * Stopwatch.Frequency)
+                        throw new PlayException("The room took too long to start. Retry to reconnect to the same island.");
                     await Task.Yield();
                 }
-                return socket;
             }
             catch { socket.Dispose(); throw; }
         }

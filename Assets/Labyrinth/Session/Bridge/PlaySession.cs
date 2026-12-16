@@ -177,7 +177,7 @@ namespace Labyrinth.Session
             }
 #endif
             progress?.Report(new PlayProgress("Connecting to the room", 0.12f));
-            var client = await RoomClient.ConnectAsync(request.Room, guest, token);
+            var client = await RoomClient.ConnectAsync(request.Room, guest, token, progress);
             try
             {
                 token.ThrowIfCancellationRequested();

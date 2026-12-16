@@ -104,15 +104,19 @@ namespace Labyrinth.Checks
                 }
             }
 
-            IPlaySession Seat(DedicatedRoom room, int i)
+            IPlaySession Seat(DedicatedRoom room, int i, bool cached = false)
             {
                 string endpoint = File.ReadAllText(ready);
                 Require(endpoint == room.Endpoint.ToString() && IPAddress.IsLoopback(room.Endpoint.Address),
                     "ready file did not publish the bound loopback endpoint");
                 var join = PlayRequest.Join("ws://" + endpoint + "/room");
-                Task<IPlaySession> pending = PlaySession.OpenAsync(homes[i], join, null, timeout.Token);
+                var progress = new Reporter();
+                Task<IPlaySession> pending = PlaySession.OpenAsync(homes[i], join, progress, timeout.Token);
                 Pump(room, () => pending.IsCompleted);
                 var session = pending.GetAwaiter().GetResult();
+                Require(progress.Steps.Any(s => s.Phase == "Opening the room chart") &&
+                        progress.Steps.Any(s => s.Phase == "Receiving the room chart" && Math.Abs(s.Fraction - .65f) < .001f) == !cached &&
+                        progress.Steps.Last().Fraction == 1, "room chart progress disagrees with transfer");
                 var frame = session.Snapshot;
                 Require(frame.Authority.Equals(serverBuild) && frame.Crew[frame.Seat].Online &&
                         frame.Island.Seed == seed && !(session is IProfileSession), "wrong hosted identity");
@@ -189,6 +193,8 @@ namespace Labyrinth.Checks
                     "lost seat or wrong chart after restart");
                 guest.Advance(new Command(13, default, -0.5f));
                 Pump(restarted, () => guest.Snapshot.Crew[expectedSeat].Ack == 13);
+                using var returning = Seat(restarted, 1, cached: true);
+                Require(returning.Snapshot.Crew[returning.Snapshot.Seat].Ack == 12, "lost second seat on a cache hit");
             }
             Console.WriteLine("Exact build and revision admission, four loopback seats, ordered input, signals, restart and cache repair passed.");
         }

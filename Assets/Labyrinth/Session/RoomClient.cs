@@ -82,7 +82,8 @@ namespace Labyrinth.Session
             catch { peer.Dispose(); throw; }
         }
 
-        public static async Task<RoomClient> ConnectAsync(string address, RoomGuest guest, CancellationToken token = default)
+        public static async Task<RoomClient> ConnectAsync(string address, RoomGuest guest, CancellationToken token = default,
+                                                          IProgress<PlayProgress> progress = null)
         {
             if (guest == null) throw new ArgumentNullException(nameof(guest));
             token.ThrowIfCancellationRequested();
@@ -93,9 +94,10 @@ namespace Labyrinth.Session
                 await socket.Send(RoomWire.Hello(guest.Content), token).ConfigureAwait(RoomSocket.CaptureContext);
                 var offer = RoomWire.ReadOffer(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext), guest.Content);
                 guest.VerifyAuthority?.Invoke(offer.build);
+                progress?.Report(new PlayProgress("Opening the room chart", 0.20f));
                 using var admission = new RoomGuest.Admission(guest, RoomGuest.Scope(uri), offer.history);
                 RoomChart chart = await RoomTransfer.Receive(socket, guest, offer.seed, offer.digest, offer.length,
-                                                             token).ConfigureAwait(RoomSocket.CaptureContext);
+                                                             token, progress).ConfigureAwait(RoomSocket.CaptureContext);
                 token.ThrowIfCancellationRequested();
                 await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(RoomSocket.CaptureContext);
                 using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext));

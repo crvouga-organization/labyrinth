@@ -112,7 +112,7 @@ def main(argv):
   check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
-  build server|mac|linux [--plan|--release]
+  build server|mac|linux|web [--plan|--release]
   test edit|play [--plan]
   ota-test''')
         return 0 if command in ('help', '-h', '--help') else 2

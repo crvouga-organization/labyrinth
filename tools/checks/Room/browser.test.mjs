@@ -11,6 +11,24 @@ const source = readFileSync(new URL('../../../Assets/Labyrinth/Session/Engine/Ro
 const host = 'labyrinth.chrisvouga.dev';
 const path = '/rooms/crew-7/join';
 
+test('pointer capture belongs to the game canvas and returning to rooms stays in this tab', () => {
+  const api = {}, destinations = [];
+  const document = { pointerLockElement: null };
+  const canvas = {};
+  const window = { location: { assign: value => destinations.push(value) } };
+  const controls = new URL('../../../Assets/Labyrinth/Player/Engine/WebControls.jslib', import.meta.url);
+  runInNewContext(readFileSync(controls, 'utf8'), {
+    document, Module: { canvas }, window, LibraryManager: { library: api }, mergeInto: Object.assign
+  });
+  assert.equal(api.LabyrinthPointerCaptured(), 0);
+  document.pointerLockElement = {};
+  assert.equal(api.LabyrinthPointerCaptured(), 0);
+  document.pointerLockElement = canvas;
+  assert.equal(api.LabyrinthPointerCaptured(), 1);
+  api.LabyrinthBackToLobby();
+  assert.deepEqual(destinations, ['/']);
+});
+
 function fixture(origin = 'https://' + host) {
   const sockets = [], storage = new Map();
   class Socket {

@@ -5,8 +5,17 @@ namespace Labyrinth.Player
 {
     internal static class DesktopInput
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthPointerCaptured();
+        [System.Runtime.InteropServices.DllImport("__Internal")] internal static extern void LabyrinthBackToLobby();
+        static int pointerMode;
+        internal static bool Pointing => pointerMode != 0;
+#endif
         public static void Capture(bool enabled)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!enabled) pointerMode = 0;
+#endif
             CursorLockMode mode = enabled ? CursorLockMode.Locked : CursorLockMode.None;
             if (Cursor.lockState != mode) Cursor.lockState = mode;
             if (Cursor.visible == enabled) Cursor.visible = !enabled;
@@ -34,7 +43,16 @@ namespace Labyrinth.Player
                 if (k.digit4Key.wasPressedThisFrame) keys |= Buttons.Four;
             }
             Vector2 delta = Mouse.current?.delta.ReadValue() ?? Vector2.zero;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The browser can defer or deny a lock until a trusted click. Don't
+            // turn from hovering, or from the warp on entry to either mode.
+            int mode = LabyrinthPointerCaptured() == 1 ? 2 : Mouse.current?.leftButton.isPressed == true ? 1 : 0;
+            if (mode == 0 || mode != pointerMode) delta = Vector2.zero;
+            pointerMode = mode;
+            controls.Sample(true, keys, delta.x, delta.y, preferences);
+#else
             controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences);
+#endif
         }
     }
 }

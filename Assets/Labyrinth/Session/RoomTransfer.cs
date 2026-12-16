@@ -45,7 +45,8 @@ namespace Labyrinth.Session
 
 #endif
         internal static async Task<RoomChart> Receive(RoomSocket socket, RoomGuest guest, ulong seed,
-                                                      byte[] digest, int length, CancellationToken token)
+                                                      byte[] digest, int length, CancellationToken token,
+                                                      IProgress<PlayProgress> progress)
         {
             RoomChart chart = guest.Cached(seed, digest, length);
             bool miss = chart == null;
@@ -68,6 +69,8 @@ namespace Labyrinth.Session
                     Buffer.BlockCopy(part, 8, data, at, take);
                     if (++chunks % RoomLimits.Window == 0)
                         await socket.Send(Number(chunks), token).ConfigureAwait(RoomSocket.CaptureContext);
+                    if (chunks % RoomLimits.Window == 0 || at + take == size)
+                        progress?.Report(new PlayProgress("Receiving the room chart", 0.20f + 0.45f * (at + take) / size));
                 }
 #if UNITY_WEBGL && !UNITY_EDITOR
                 byte[] expanded = await socket.Expand(data, length, token);

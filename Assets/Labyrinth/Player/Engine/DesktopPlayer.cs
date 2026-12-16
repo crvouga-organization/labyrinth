@@ -501,7 +501,9 @@ namespace Labyrinth.Player
                 {
                     if (UnityEngine.Cursor.lockState != CursorLockMode.Locked)
                     {
+#if !UNITY_WEBGL || UNITY_EDITOR
                         voyage.Controls.Release();
+#endif
                         DesktopInput.Capture(true);
                     }
                     DesktopInput.Read(voyage.Controls, Settings);
@@ -636,7 +638,7 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
             Release();
             Leave();
-            Application.OpenURL(new Uri(new Uri(Application.absoluteURL), "/").AbsoluteUri);
+            DesktopInput.LabyrinthBackToLobby();
 #else
             Exit(0);
 #endif

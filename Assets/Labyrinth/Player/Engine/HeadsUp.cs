@@ -47,7 +47,12 @@ namespace Labyrinth.Player
         public void Show(PlaySnapshot view, byte slot, bool prompts)
         {
             var sailor = view.Crew[view.Seat];
-            Set(status, Prompts.Status(view));
+            string message = Prompts.Status(view);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (prompts && !DesktopInput.Pointing && message.Length == 0)
+                message = "Click to look around     WASD to move";
+#endif
+            Set(status, message);
             int n = prompts ? Mathf.Min(view.Offers.Count, shown.Length) : 0;
             bool dirty = count != n || purse != sailor.Purse || provisions != sailor.Provisions;
             for (int i = 0; i < n; ++i)

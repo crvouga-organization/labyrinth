@@ -19,6 +19,13 @@ namespace Labyrinth.Player
         Button cancel, retryUpdate, previousBuild, join;
         VisualElement level;
         double clearToast;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        double joinStart;
+        int lastSecond;
+        const string ExitLabel = "Back to rooms";
+#else
+        const string ExitLabel = "Quit";
+#endif
 
         public DeckUI(DesktopPlayer player, VisualElement root)
         {
@@ -113,6 +120,17 @@ namespace Labyrinth.Player
             var update = job.Progress;
             int amount = Mathf.FloorToInt(update.Fraction * 100);
             if (job.Cancelling) phase.text = "Cancelling…";
+#if UNITY_WEBGL && !UNITY_EDITOR
+            else if (job.Pending?.Mode == PlayMode.Join && !string.IsNullOrEmpty(update.Phase))
+            {
+                int elapsed = (int)(Time.realtimeSinceStartupAsDouble - joinStart);
+                if (lastSecond != elapsed || amount != lastPercent)
+                {
+                    lastSecond = elapsed;
+                    phase.text = elapsed < 3 ? update.Phase : update.Phase + " · " + elapsed + " s";
+                }
+            }
+#endif
             else if (!string.IsNullOrWhiteSpace(update.Phase)) phase.text = update.Phase;
             if (amount != lastPercent)
             {
@@ -264,6 +282,10 @@ namespace Labyrinth.Player
 
         public void Busy(PlayRequest request)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            joinStart = Time.realtimeSinceStartupAsDouble;
+            lastSecond = -1;
+#endif
             Page(request.Mode switch
             {
                 PlayMode.Create => "Surveying the island",
@@ -273,7 +295,11 @@ namespace Labyrinth.Player
             Text(page, request.Mode switch
             {
                 PlayMode.Create => "Seed  " + StartOptions.Digits(request.Seed),
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PlayMode.Join => "A new island can take up to two minutes to prepare.",
+#else
                 PlayMode.Join => "Room  " + request.Room,
+#endif
                 _ => "Restoring your saved expedition"
             }, "intro");
             var row = Add(page, new VisualElement(), "row");
@@ -294,7 +320,7 @@ namespace Labyrinth.Player
         {
             Page("Unable to start", player.Exit);
             Text(page, message, "intro");
-            Focus(Choice(page, "Quit", player.Exit, true));
+            Focus(Choice(page, ExitLabel, player.Exit, true));
         }
 
         public void Failed(string message)
@@ -306,7 +332,7 @@ namespace Labyrinth.Player
                 Focus(Choice(page, "Try again", () => player.Begin(retry), true));
             Choice(page, "Return to title", player.Title);
             if (player.Updates?.Active == true) Choice(page, "Updates and recovery", () => Recovery());
-            Choice(page, "Quit", player.Exit);
+            Choice(page, ExitLabel, player.Exit);
         }
 
         public void Recovery(string message = null)
