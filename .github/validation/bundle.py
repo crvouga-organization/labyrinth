@@ -25,8 +25,7 @@ def package(checkout, target, revision, temp):
         require(file_digest(pointer) == frozen.receipt_sha256 and job["packageSha256"] == frozen.digest,
                 "Build receipt changed")
         folder = Path(staging) / PRODUCTS[target][0]
-        if target == "server":
-            job["burstLibraries"] = burst_libraries(folder, source)
+        burst_libraries(folder, job)
         output.mkdir(mode=0o700)
         archive = output / "player.tar.gz"
         with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:

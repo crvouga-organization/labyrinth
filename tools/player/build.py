@@ -9,6 +9,7 @@ import platform
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 
 from .package import file_digest, package_digest
@@ -111,12 +112,44 @@ def content_digest(recipe, trees):
     return hashlib.sha256(canonical).hexdigest()
 
 
+def catalogue_files(collection, digest):
+    """Read IslandIndex's page table. The receipt also binds the settlement records."""
+    index = local(collection / "islands.index")
+    require(index.is_file(), "Missing island index")
+    index_limit = 2 << 20
+    with index.open("rb") as stream:
+        data = stream.read(index_limit + 1)
+    require(len(data) <= index_limit and hashlib.sha256(data).hexdigest() == digest,
+            "Island index digest mismatch")
+    header = struct.Struct("<8sQI32si")
+    page = struct.Struct("<Qi32s")
+    require(len(data) >= header.size + 32 and hashlib.sha256(data[:-32]).digest() == data[-32:],
+            "Damaged island index")
+    tag, first, revision, _, count = header.unpack_from(data)
+    # Match the 38-page shipping collection enforced by tools/catalogue/Catalogue.cs.
+    require(tag == b"LABIDX02" and revision and count == 38 and
+            header.size + count * page.size < len(data) - 32, "Unexpected island catalogue")
+    expected = {index: digest}
+    previous = -1
+    for i in range(count):
+        seed, size, sha = page.unpack_from(data, header.size + i * page.size)
+        require(seed > previous and 0 < size <= (12 << 20), "Invalid island page record")
+        previous = seed
+        path = collection / f"{seed}.island"
+        require(not path.is_symlink() and path.is_file() and path.stat().st_size == size,
+                f"Missing or wrong-sized island page {path.name}")
+        expected[path] = sha.hex()
+    require((collection / f"{first}.island") in expected and set(collection.iterdir()) == expected.keys(),
+            "Unexpected island collection contents")
+    return expected
+
+
 def content_files(data, recipe):
     streaming = data / "StreamingAssets"
     ingredients = local(streaming / "Ingredients")
     index = ingredients / "ingredients.index"
-    expected = {streaming / "Labyrinth/islands.index": recipe["islands.index"],
-                index: recipe["reusable"]}
+    expected = catalogue_files(streaming / "Labyrinth", recipe["islands.index"])
+    expected[index] = recipe["reusable"]
     require(ingredients.is_dir(), "Missing packaged ingredients")
     payloads = [path for path in ingredients.iterdir() if path != index]
     require(len(payloads) == 11, "Expected eleven packaged ingredients")
@@ -162,6 +195,36 @@ def check_report(checkout, target, job):
     return identity
 
 
+def reported_burst(source):
+    """The builder reports sorted native leaf names, including an explicit empty list."""
+    names = source.get("burstLibraries")
+    suffix = r"(?:\.dylib|\.bundle)?" if source["job"] == "mac" else r"\.so(?:\.[0-9]+)*"
+    require(isinstance(names, list) and
+            all(isinstance(n, str) and re.fullmatch(r"[A-Za-z0-9_-]*burst_generated[A-Za-z0-9_-]*" + suffix, n)
+                for n in names) and names == sorted(names), "Invalid Burst library inventory")
+    return names
+
+
+def burst_libraries(folder, source):
+    names = reported_burst(source)
+    paths = [p for p in folder.rglob("*burst_generated*") if p.is_file()]
+    require(sorted(p.name for p in paths) == names, "Packaged Burst libraries differ from the receipt")
+    for path in paths:
+        require(not path.is_symlink(), "Expected a regular Burst library")
+        native_header(path, source["job"])
+    return names
+
+
+def native_header(path, target):
+    with path.open("rb") as stream:
+        header = stream.read(32)
+    if target == "mac":
+        require(header[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected native arm64 Mach-O")
+    else:
+        require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
+                "Expected native x86-64 ELF")
+
+
 def executable_in(folder, target):
     product = folder / PRODUCTS[target][1]
     if target == "mac":
@@ -179,13 +242,7 @@ def executable_in(folder, target):
         require((folder / "UnityPlayer.so").is_file(), "Linux Unity runtime missing")
     require(local(executable).is_file() and os.access(executable, os.X_OK) and local(data).is_dir(),
             "Required player executable or data directory missing")
-    with executable.open("rb") as stream:
-        header = stream.read(32)
-    if target == "mac":
-        require(header[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected native arm64 Mach-O")
-    else:
-        require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
-                "Expected native x86-64 ELF")
+    native_header(executable, target)
     return executable, data
 
 
@@ -222,6 +279,7 @@ class Build:
         require(digest == package_digest(source), "Packaged files differ from the build receipt")
         frozen = staging / folder
         shutil.copytree(source, frozen, symlinks=True)
+        burst_libraries(frozen, job)
         executable, data = executable_in(frozen, target)
         expected = content_files(data, job["contentInputs"])
         expected[executable] = job.get("executableSha256")

@@ -126,14 +126,36 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             name = "lib_burst_generated.so"
-            source = {"burstLibraries": [name]}
+            source = {"job": "server", "burstLibraries": [name]}
             with self.assertRaises(ValueError):
                 bundle.burst_libraries(folder, source)
-            (folder / name).write_bytes(b"fixture")
+            (folder / name).write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0")
             self.assertEqual([name], bundle.burst_libraries(folder, source))
-            for bad in ([], ["other.so"], ["../" + name], [name, name]):
+            for bad in ([], ["other.so"], ["../" + name], [name, name], [None], name,
+                        ["lib_burst_generated.dylib"], ["lib_burst_generated.log"]):
                 with self.assertRaises(ValueError):
-                    bundle.burst_libraries(folder, {"burstLibraries": bad})
+                    bundle.burst_libraries(folder, dict(source, burstLibraries=bad))
+
+    def test_native_burst_must_be_regular_and_match_the_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
+            arm = bytes.fromhex("cffaedfe0c000001")
+            for job, suffix, correct, wrong in (("mac", ".bundle", arm, elf), ("mac", ".dylib", arm, elf),
+                                                 ("linux", ".so", elf, arm), ("server", ".so", elf, arm)):
+                with self.subTest(job=job, suffix=suffix):
+                    leaf = folder / ("lib_burst_generated" + suffix)
+                    source = {"job": job, "burstLibraries": [leaf.name]}
+                    leaf.write_bytes(wrong)
+                    with self.assertRaisesRegex(ValueError, "native"):
+                        bundle.burst_libraries(folder, source)
+                    leaf.write_bytes(correct)
+                    self.assertEqual(bundle.burst_libraries(folder, source), [leaf.name])
+                    leaf.replace(folder / "runtime")
+                    leaf.symlink_to("runtime")
+                    with self.assertRaisesRegex(ValueError, "regular"):
+                        bundle.burst_libraries(folder, source)
+                    leaf.unlink()
 
     def test_archive_has_no_runner_identity_or_logs(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -156,7 +178,7 @@ class Package(unittest.TestCase):
         checkout = SimpleNamespace(revision=SHA, packages="e" * 64, trees={}, editor="6000.7.0f1")
         recipe = {"format": 1, "trees": {}, "islands.index": "1" * 64, "reusable": "2" * 64}
         identity = dict(id=0, revision=SHA, content=content_digest(recipe, {}), protocol=14, generator=2, schema=1)
-        source = dict(job="linux", release=False, revision=SHA, image="sha256:" + "b" * 64,
+        source = dict(job="linux", burstLibraries=[], release=False, revision=SHA, image="sha256:" + "b" * 64,
                       packagesSha256=checkout.packages, executableSha256="3" * 64, packageSha256="4" * 64,
                       identity=identity, contentInputs=recipe, diagnostic="private",
                       build=dict(editor=checkout.editor, output="Builds/Linux/Labyrinth", platform="StandaloneLinux64",
@@ -188,6 +210,9 @@ class Package(unittest.TestCase):
                 data = player / "data"
                 data.write_bytes(b"offline package fixture")
                 (player / "link").symlink_to(data.name)
+                native = player / "lib_burst_generated.so"
+                native.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0")
+                source["burstLibraries"] = [native.name]
                 source["packageSha256"] = bundle.package_digest(player)
                 pointer.write_text(json.dumps(source))
                 return SimpleNamespace(digest=source["packageSha256"], receipt_sha256=bundle.file_digest(pointer))
@@ -198,6 +223,7 @@ class Package(unittest.TestCase):
             self.assertEqual({p.name for p in artifact.iterdir()}, {"receipt.json", "player.tar.gz"})
             receipt = json.loads((artifact / "receipt.json").read_text())
             archive = artifact / "player.tar.gz"
+            self.assertEqual(receipt["burstLibraries"], ["lib_burst_generated.so"])
             self.assertEqual(receipt["archiveSha256"], bundle.file_digest(archive))
             with tarfile.open(archive) as packed:
                 packed.extractall(root / "reopened", filter="data")

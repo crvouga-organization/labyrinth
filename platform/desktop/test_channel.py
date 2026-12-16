@@ -57,9 +57,8 @@ class ChannelTests(ProductFixture):
         record(self.root / "platform/cloudflare/room-contract.json", CONTRACT)
         digest = self.job["contentInputs"]["islands.index"]
         write(self.root / "tools/catalogue/islands.sha256", (digest + "\n").encode())
-        for seed in (0, 2**64 - 1):
-            write(self.root / f"content/islands/{digest}/{seed}.island.br", b"inert")
-            write(self.data / f"StreamingAssets/Labyrinth/{seed}.island", b"island")
+        for page in (self.data / "StreamingAssets/Labyrinth").glob("*.island"):
+            write(self.root / f"content/islands/{digest}/{page.name}.br", b"inert")
         (self.data / "Unused").mkdir()
         self.job["build"]["release"] = True
         self.job["identity"]["id"] = BUILD
@@ -279,7 +278,7 @@ class ChannelTests(ProductFixture):
     def test_private_state_and_unlisted_files_fail_even_with_a_matching_tree_digest(self):
         for name in ("state.json", "profiles/room.save", "seats/return.ticket", "profile.labyrinth",
                      "review.json", "credential.key", "Player.log", "unexpected.bin", "Plugins/tool",
-                     "StreamingAssets/Ingredients/debug.meta", "StreamingAssets/Labyrinth/7.island",
+                     "StreamingAssets/Ingredients/debug.meta", "StreamingAssets/Labyrinth/700.island",
                      "StreamingAssets/Logs/shipping.json", "StreamingAssets/Secrets/ticket.json"):
             with self.subTest(name=name):
                 path = self.data / name

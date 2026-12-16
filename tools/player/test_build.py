@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from .build import Checkout, content_digest, content_files, git
 from .package import file_digest, package_digest
+from .test_catalogue import make_catalogue
 
 
 class BuildInputTests(unittest.TestCase):
@@ -43,13 +44,12 @@ class BuildInputTests(unittest.TestCase):
                 content_digest({key: value for key, value in recipe.items() if key != field}, trees)
 
     def make_streaming_assets(self):
-        # Exercise hashing on arbitrary bytes, without building a catalogue or a player.
         streaming = self.root / "StreamingAssets"
         islands = streaming / "Labyrinth/islands.index"
         ingredients = streaming / "Ingredients/ingredients.index"
-        for index in (islands, ingredients):
-            index.parent.mkdir(parents=True)
-            index.write_bytes(index.name.encode("ascii"))
+        make_catalogue(islands.parent)
+        ingredients.parent.mkdir(parents=True)
+        ingredients.write_bytes(b"ingredients")
         for number in range(11):
             data = bytes([number])
             name = hashlib.sha256(data).hexdigest() + ".ingredient"
@@ -63,7 +63,7 @@ class BuildInputTests(unittest.TestCase):
         with patch(f"{file_digest.__module__}.file_digest", wraps=file_digest) as digest:
             expected = content_files(self.root, recipe)
             self.assertEqual(original, package_digest(self.root, expected_files=expected))
-            self.assertEqual(digest.call_count, 13)
+            self.assertEqual(digest.call_count, 13 + 38)
         for path in (islands, ingredients, payload):
             with self.subTest(file=path.name):
                 data = path.read_bytes()

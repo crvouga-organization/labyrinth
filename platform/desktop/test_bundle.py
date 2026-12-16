@@ -18,6 +18,7 @@ from zipfile import ZipFile
 import artifacts
 import bundle
 import macos
+from player.test_catalogue import make_catalogue
 
 
 def write(path, data, executable=False):
@@ -59,7 +60,7 @@ class ProductFixture(unittest.TestCase):
         streaming = data / "StreamingAssets"
         ingredients = streaming / "Ingredients"
         recipe = {"format": 1, "trees": self.checkout.trees,
-                  "islands.index": write(streaming / "Labyrinth/islands.index", b"catalogue"),
+                  "islands.index": make_catalogue(streaming / "Labyrinth"),
                   "reusable": write(ingredients / "ingredients.index", b"ingredients")}
         for i in range(11):
             payload = bytes([i])

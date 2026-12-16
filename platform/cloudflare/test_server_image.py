@@ -9,6 +9,7 @@ import unittest
 
 import promotion
 import server_image as image
+from player.test_catalogue import make_catalogue
 
 
 class ServerImage(unittest.TestCase):
@@ -25,10 +26,7 @@ class ServerImage(unittest.TestCase):
         self.source = image.Checkout(self.root, "a" * 40, "6000.7.0f1", trees, "c" * 64, False)
         self.data = self.server / "LabyrinthServer_Data"
         self.collection = self.data / "StreamingAssets/Labyrinth"
-        self.collection.mkdir(parents=True)
-        (self.collection / "islands.index").write_bytes(b"fixture index")
-        for seed in ("0", "18446744073709551615"):
-            (self.collection / (seed + ".island")).write_bytes(seed.encode())
+        make_catalogue(self.collection)
         ingredients = self.data / "StreamingAssets/Ingredients"
         ingredients.mkdir()
         self.index = ingredients / "ingredients.index"

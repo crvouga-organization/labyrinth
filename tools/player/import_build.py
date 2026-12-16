@@ -12,8 +12,8 @@ import sys
 import tarfile
 import tempfile
 
-from .build import (Checkout, PRODUCTS, check_report, content_files, desktop, executable_in,
-                    local, read_json, receipt_path, require)
+from .build import (Checkout, PRODUCTS, burst_libraries, check_report, content_files, desktop,
+                    executable_in, local, read_json, receipt_path, reported_burst, require)
 from .package import file_digest, package_digest
 
 
@@ -47,16 +47,9 @@ def receipt(checkout, target, source):
     check_report(checkout, target, job)
     require(all(re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in job["build"]["assemblies"]),
             "Unexpected assembly name")
+    job["burstLibraries"] = reported_burst(source)
     job["leaseReturn"] = "unverified"
     return job
-
-
-def burst_libraries(folder, source):
-    names = sorted(p.name for p in folder.rglob("*burst_generated*") if p.is_file())
-    require(names and source.get("burstLibraries") == names and
-            all(re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in names),
-            "Unexpected server Burst libraries")
-    return names
 
 
 def handoff(checkout, artifact, archive_hash, receipt_hash):
@@ -77,8 +70,6 @@ def handoff(checkout, artifact, archive_hash, receipt_hash):
     target = job.get("job")
     require(target in PRODUCTS, "Unknown validation target")
     expected = receipt(checkout, target, job)
-    if target == "server":
-        expected["burstLibraries"] = job["burstLibraries"]
     require(job == dict(expected, archiveSha256=archive_hash) and record.read_bytes() == raw,
             "Unexpected validation receipt")
     return archive, job, raw
@@ -125,8 +116,7 @@ def extract(archive, destination, target="server"):
 
 def verify_product(folder, job):
     target = job["job"]
-    if target == "server":
-        burst_libraries(folder, job)
+    burst_libraries(folder, job)
     executable, data = executable_in(folder, target)
     expected = content_files(data, job["contentInputs"])
     expected[executable] = job["executableSha256"]

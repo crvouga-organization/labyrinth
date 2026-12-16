@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import plistlib
 import stat
@@ -15,6 +16,7 @@ from unittest.mock import patch
 
 from . import build, import_build as importer
 from .package import file_digest, package_digest
+from .test_catalogue import make_catalogue
 
 
 class ImportBuild(unittest.TestCase):
@@ -63,9 +65,7 @@ class ImportBuild(unittest.TestCase):
         self.executable.chmod(0o751)
         self.streaming = data / "StreamingAssets"
         index = self.streaming / "Labyrinth/islands.index"
-        index.parent.mkdir(parents=True)
-        index.write_bytes(b"fixture island collection")
-        (index.parent / "7.island").write_bytes(marker)
+        make_catalogue(index.parent)
         parts = self.streaming / "Ingredients/ingredients.index"
         parts.parent.mkdir()
         parts.write_bytes(b"fixture ingredients")
@@ -80,9 +80,10 @@ class ImportBuild(unittest.TestCase):
         assemblies = ["Labyrinth.Session", "Labyrinth.Simulation"]
         if target != "server":
             assemblies.append("Labyrinth.Player")
-        else:
-            (data / "lib_burst_generated.so").write_bytes(b"library")
-        self.job = dict(job=target, revision=self.checkout.revision, release=False, image="sha256:" + "d" * 64,
+        self.burst = data / ("lib_burst_generated.bundle" if target == "mac" else "lib_burst_generated.so")
+        self.burst.write_bytes(self.executable.read_bytes())
+        self.job = dict(job=target, burstLibraries=[self.burst.name], revision=self.checkout.revision,
+                        release=False, image="sha256:" + "d" * 64,
                         contentInputs=recipe, packagesSha256=self.checkout.packages,
                         executableSha256=file_digest(self.executable),
                         identity=dict(rules, revision=self.checkout.revision, id=0,
@@ -98,8 +99,6 @@ class ImportBuild(unittest.TestCase):
             stream.add(self.source, arcname=self.source.name, filter=importer.clean_member)
         self.job["packageSha256"] = package_digest(self.source)
         self.job = importer.receipt(self.checkout, self.target, self.job)
-        if self.target == "server":
-            self.job["burstLibraries"] = ["lib_burst_generated.so"]
         self.job["archiveSha256"] = file_digest(self.archive)
         self.write(self.job)
 
@@ -116,6 +115,7 @@ class ImportBuild(unittest.TestCase):
                 self.make(target)
                 self.assertEqual(self.install(), target)
                 self.assertEqual(file_digest(self.pointer), self.receipt_hash)
+                self.assertEqual(build.read_json(self.pointer)["burstLibraries"], [self.burst.name])
                 self.assertEqual(stat.S_IMODE(self.destination.stat().st_mode), 0o750)
                 self.assertEqual((self.destination / "support/current").readlink(),
                                  (self.source / "support/current").readlink())
@@ -183,6 +183,70 @@ class ImportBuild(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.install()
                 self.assertEqual((package_digest(self.destination), file_digest(self.pointer)), previous)
+
+    def test_fresh_package_hashes_cannot_replace_or_omit_catalogue_pages(self):
+        self.make()
+        self.install()
+        previous = package_digest(self.destination), file_digest(self.pointer)
+        for case in ("single page", "missing", "extra", "length", "same size", "link"):
+            with self.subTest(case=case):
+                self.make(marker=b"replacement")
+                collection = self.streaming / "Labyrinth"
+                page = collection / "7.island"
+                if case == "single page":
+                    for other in collection.glob("*.island"):
+                        if other != page:
+                            other.unlink()
+                elif case == "missing":
+                    page.unlink()
+                elif case == "extra":
+                    (collection / "07.island").write_bytes(page.read_bytes())
+                elif case == "length":
+                    page.write_bytes(page.read_bytes()[:-1])
+                elif case == "same size":
+                    page.write_bytes((collection / "8.island").read_bytes())
+                else:
+                    page.rename(self.source / "outside")
+                    page.symlink_to(os.path.relpath(self.source / "outside", page.parent))
+                self.pack()
+                with self.assertRaisesRegex(ValueError, "island"):
+                    self.install()
+                self.assertEqual((package_digest(self.destination), file_digest(self.pointer)), previous)
+
+    def test_every_target_checks_burst_inventory_before_activation(self):
+        for target in ("linux", "mac", "server"):
+            self.make(target)
+            with self.subTest(target=target):
+                absent = dict(self.job)
+                del absent["burstLibraries"]
+                self.write(absent)
+                with patch.object(importer, "extract") as extraction, self.assertRaisesRegex(ValueError, "Burst"):
+                    self.install()
+                extraction.assert_not_called()
+                self.write(dict(self.job, burstLibraries=[]))
+                with self.assertRaisesRegex(ValueError, "Burst"):
+                    self.install()
+                self.burst.write_bytes(b"wrong platform")
+                self.pack()
+                with self.assertRaisesRegex(ValueError, "native"):
+                    self.install()
+                self.burst.unlink()
+                self.pack()
+                with self.assertRaisesRegex(ValueError, "Burst"):
+                    self.install()
+                self.assertFalse(self.destination.exists())
+                self.assertFalse(self.pointer.exists())
+                self.job["burstLibraries"] = []
+                self.pack()
+                self.assertEqual(self.install(), target)
+                self.assertEqual(build.read_json(self.pointer)["burstLibraries"], [])
+
+    def test_restaging_checks_the_frozen_native_inventory(self):
+        self.make()
+        self.install()
+        self.pointer.write_text(json.dumps(dict(self.job, burstLibraries=[])))
+        with self.assertRaisesRegex(ValueError, "Burst"):
+            build.Build.stage(self.checkout, self.target, self.base / "staged")
 
     def test_failure_before_pointer_commit_and_retry(self):
         self.make()

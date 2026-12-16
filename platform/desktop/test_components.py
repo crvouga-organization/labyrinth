@@ -47,9 +47,8 @@ class Components(ProductFixture):
         index = self.job["contentInputs"]["islands.index"]
         write(self.root / "tools/catalogue/islands.sha256", (index + "\n").encode())
         data = self.args.product.parent / "Labyrinth_Data"
-        for seed in (0, 1):
-            write(self.root / f"content/islands/{index}/{seed}.island.br", b"compressed")
-            write(data / f"StreamingAssets/Labyrinth/{seed}.island", b"island")
+        for page in (data / "StreamingAssets/Labyrinth").glob("*.island"):
+            write(self.root / f"content/islands/{index}/{page.name}.br", b"compressed")
         self.elf = self.args.product.read_bytes()
         write(data / "Plugins/lib_burst_generated.so", self.elf)
         self.job["build"]["release"] = True
