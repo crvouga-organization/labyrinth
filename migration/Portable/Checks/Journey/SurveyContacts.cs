@@ -20,12 +20,13 @@ namespace Labyrinth.Checks.Journey
         IIsland site;
         Harbor harbor;
         Works works;
-        Point boat;
+        Point boat, chestHalf;
 
         public void Bind(IIsland island, MotionFrame start)
         {
             site = island;
             works = island.Works;
+            chestHalf = Chest.WorldHalf(works);
             harbor = new Harbor(island.Port.Landing);
             boat = start.Boat;
             solids.Clear();
@@ -36,7 +37,7 @@ namespace Labyrinth.Checks.Journey
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
                 Add(new Block(tree.At, new Point(r, r), site.Sample(tree.At).Y + tree.Height));
             }
-            Add(new Block(works.Chest, Chest.WorldHalf(works), site.Sample(works.Chest).Y + Chest.Rim));
+            Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
                 guides[i] = start[(DoorId)i];
@@ -75,7 +76,8 @@ namespace Labyrinth.Checks.Journey
             return Hit(Local(a), Local(b), half);
         }
 
-        bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false)
+        bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
+                     float? sightFrom = null, float? sightTo = null)
         {
             for (int i = 0; i < guides.Length; i++)
             {
@@ -90,7 +92,16 @@ namespace Labyrinth.Checks.Journey
                 foreach (var s in list)
                 {
                     if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
-                    if (Hit(a - s.Center, b - s.Center, s.Half + extra)) return true;
+                    Point start = a, end = b;
+                    // For an inclined sight line, intersect only the part of
+                    // the ray below the top. A rim is lower than the handle.
+                    if (sightFrom.HasValue && MathF.Max(sightFrom.Value, sightTo.Value) > s.Top)
+                    {
+                        float t = (s.Top - sightFrom.Value) / (sightTo.Value - sightFrom.Value);
+                        Point cut = a + (b - a) * t;
+                        if (sightFrom.Value > s.Top) start = cut; else end = cut;
+                    }
+                    if (Hit(start - s.Center, end - s.Center, s.Half + extra)) return true;
                 }
             }
             return false;
@@ -98,7 +109,8 @@ namespace Labyrinth.Checks.Journey
 
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
-            if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius)) return false;
+            if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius,
+                sightFrom: yA - radius, sightTo: yB - radius)) return false;
             int n = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 2));
             if (n > 128) throw new InvalidDataException("Sight request exceeds local contact fixture");
             for (int j = 0; j <= n; j++)
@@ -147,8 +159,7 @@ namespace Labyrinth.Checks.Journey
                 surface = Support.Plate;
                 return site.Sample(works.Plate).Y + Mechanics.PanLip;
             }
-            Point footprint = Chest.WorldHalf(works);
-            if (Inside(p - works.Chest, footprint.X, footprint.Z))
+            if (Inside(p - works.Chest, chestHalf.X, chestHalf.Z))
             {
                 surface = Support.Chest;
                 return site.Sample(works.Chest).Y + Chest.Rest;
@@ -195,19 +206,30 @@ namespace Labyrinth.Checks.Journey
                 if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass))
                     q = b.Position;
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
+                bool rim = false;
                 if (id == BodyId.Tideglass)
                 {
                     Point delta = b.Position - works.Chest;
-                    Point half = Chest.WorldHalf(works);
-                    if (Inside(delta, half.X, half.Z) && y < site.Sample(works.Chest).Y + Chest.Rim)
+                    Point half = chestHalf;
+                    float top = site.Sample(works.Chest).Y + Chest.Rim;
+                    const float allowance = Chest.Wall + Harbor.CargoRadius;
+                    Point u = q - works.Chest;
+                    if (Inside(delta, half.X - allowance, half.Z - allowance) && b.Y < top && y < top)
                     {
-                        const float allowance = Chest.Wall + Harbor.CargoRadius;
-                        Point u = q - works.Chest;
                         q = works.Chest + new Point(Rules.Clamp(u.X, allowance - half.X, half.X - allowance),
                                                     Rules.Clamp(u.Z, allowance - half.Z, half.Z - allowance));
                     }
+                    // A load lowering onto the rim must bear there, never
+                    // snap back inside the box after clearing its edge.
+                    else rim = b.Y >= top && Inside(u, half.X + d.Radius, half.Z + d.Radius)
+                                         && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
                 float floor = Floor(id, q, out Support surface);
+                if (rim)
+                {
+                    surface = Support.Chest;
+                    floor = site.Sample(works.Chest).Y + Chest.Rim;
+                }
                 Point velocity = (q - b.Position) * Rules.Hz;
                 if (y <= floor + 0.001f)
                 {

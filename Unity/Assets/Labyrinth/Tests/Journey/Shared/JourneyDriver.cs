@@ -144,6 +144,7 @@ namespace Labyrinth.Tests.Journey
             ulong tick = game.Tick;
             Point from = Here;
             Body before = Cargo;
+            bool carrying = game.Grip == Grip.Player;
             bool banked = game.Won;
             int phase = game.Phase;
             Check(game.Step(inputs), "authority stopped");
@@ -153,6 +154,9 @@ namespace Labyrinth.Tests.Journey
             Check(game[0].Ack >= first.Sequence && game[1].Ack >= second.Sequence, "input not admitted");
             if (game.Run == prior)
             {
+                if (carrying && game.Grip == Grip.Free)
+                    Check(false, $"dropped cargo moving from {from}, item {before.Position} at {before.Y:F3} m, " +
+                        $"feet {game[0].Y:F3} m, coffer rim {Site.Sample(Works.Chest).Y + Chest.Rim:F3} m");
                 Check(game.Tick == tick + 1, "skipped fixed step");
                 float distance = from.Distance(Here);
                 float drift = Harbor.Boat(phase).Distance(Harbor.Boat(game.Phase));

@@ -95,7 +95,9 @@ namespace Labyrinth.Tests.Journey
             var margin = new Point(30, 30);
             Point low = Min(Min(p.Landing, p.Counter), Min(p.Exit, p.Bridge.Center));
             Point high = Max(Max(p.Landing, p.Counter), Max(p.Exit, p.Bridge.Center));
-            return new Passages(site, low - margin, high + margin, 0.5f, Mechanics.SailorRadius + 0.2f, true);
+            // A half-cell cannot consume the clearance between a shoulder
+            // and the corner of a house when straightening a street route.
+            return new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
         }
 
         void Cover(Point center, Point half, byte mask)
@@ -227,7 +229,7 @@ namespace Labyrinth.Tests.Journey
             while (path[path.Count - 1] != start) path.Add(previous[path[path.Count - 1]]);
             path.Reverse();
             var points = new List<Point>();
-            if (from.Distance(At(start)) > spacing) points.Add(At(start));
+            if (from.Distance(At(start)) > 0.05f) points.Add(At(start));
             for (int a = 0; a + 1 < path.Count;)
             {
                 int b = a + 1;
