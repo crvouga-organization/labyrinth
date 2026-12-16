@@ -41,9 +41,17 @@ and longer suspensions all break that continuity.
 
 The captain creates a seeded room, copies the invitation using the lobby,
 and the guest opens that address in another browser. A real canvas click
-captures the mouse. The test supplies a relative mouse event, walks with W
-until the launch offers passage and presses E. Both guests must see the same
-departure tick, stay connected, observe all three thirds of the crossing and
+captures the mouse. Four relative mouse events turn the captain on the spot.
+After each confirmed quarter turn, the test checks the actual browser picture.
+In a 160 × 100 image it compares adjacent pixels in a 144 × 28 strip below the
+horizon and above the controls. More than 3% must differ by 15 or more in
+at least one color channel. The original missing scenery left less than 1%
+in six views. Fixed deck views exceeded 10%. This catches empty views and
+does not grade the art or prove that each individual object rendered.
+
+The captain then turns toward the launch, walks with W until the launch
+offers passage and presses E. Both players must see the same departure
+tick, stay connected, observe all three thirds of the crossing and
 agree on the position after 27 metres of travel. The guest watches the
 captain disconnect and return through the saved room list.
 

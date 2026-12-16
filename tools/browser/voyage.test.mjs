@@ -23,6 +23,57 @@ async function open(page, host, peers) {
   return peer;
 }
 
+// Acknowledged turns can still leave the player staring at an empty sky.
+// Sample the composited browser image below the horizon, above the controls.
+// A rail, horizon reflection or deck has many edges even as daylight changes.
+async function deckDetail(page, png) {
+  return page.evaluate(async encoded => {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const context = new OffscreenCanvas(160, 100).getContext("2d");
+    context.drawImage(image, 0, 0, 160, 100);
+    image.close();
+    const width = 144, height = 28;
+    const pixels = context.getImageData(8, 60, width, height).data;
+    let edges = 0;
+    for (let y = 0; y < height; ++y) {
+      for (let x = 1; x < width; ++x) {
+        const i = (y * width + x) * 4;
+        for (let c = i; c < i + 3; ++c) {
+          if (Math.abs(pixels[c] - pixels[c - 4]) >= 15) {
+            ++edges;
+            break;
+          }
+        }
+      }
+    }
+    return edges / ((width - 1) * height);
+  }, png.toString("base64"));
+}
+
+async function turnOnDeck(page, peer) {
+  const start = peer.last;
+  const coverage = [];
+  for (let quarter = 1; quarter <= 4; quarter++) {
+    const yaw = start.yaw + quarter * Math.PI / 2;
+    const delta = yaw - peer.last.yaw;
+    const dx = Math.round(Math.atan2(Math.sin(delta), Math.cos(delta)) / 0.0024);
+    await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
+      canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX }));
+    }, dx);
+    const seen = await peer.until("quarter turn " + quarter,
+      s => Math.cos(s.yaw - yaw) > 0.9999 && s.pitch === start.pitch);
+    assert.equal(seen.x, start.x);
+    assert.equal(seen.z, start.z);
+    // The socket can acknowledge a turn before Unity presents that view.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const detail = await deckDetail(page, await page.screenshot());
+    assert.ok(detail > 0.03, "Deck disappeared after " + quarter * 90 + " degrees");
+    coverage.push(Math.round(100 * detail));
+  }
+  console.log("Deck detail after four quarter turns (percent): %s", coverage.join(", "));
+}
+
 async function look(page, peer) {
   await page.bringToFront();
   const old = peer.last;
@@ -42,6 +93,7 @@ async function look(page, peer) {
   // A relative mouse delta is the browser's input when the cursor is locked.
   // The trusted click above must succeed. Do not invoke a Unity method or
   // change a player's position, camera, tick rate or room state directly.
+  await turnOnDeck(page, peer);
   const start = peer.last;
   const dx = Math.round((start.bearing - start.yaw) / 0.0024);
   await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
@@ -117,6 +169,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const a = await open(captain, host, peers);
     assert.equal(a.seat, 0);
     assert.equal(a.first.phase, 0);
+    await look(captain, a);
 
     browsers.push(await launch());
     const visitor = await browsers[1].newContext(options);
@@ -125,7 +178,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const b = await open(guest, host, peers);
     assert.equal(b.seat, 1);
     await a.until("second browser", s => s.guest);
-    await look(captain, a);
+    await captain.bringToFront();
     await board(captain, a);
     const departure = a.last;
     await captain.keyboard.down("e");
