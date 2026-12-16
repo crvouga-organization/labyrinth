@@ -41,6 +41,8 @@ namespace Labyrinth.Checks
                 RoomEvidence.Solo(temp.FullName);
                 RoomEvidence.InterruptedAdmission(temp.FullName);
                 RoomEvidence.ConcurrentClients(temp.FullName);
+                RoomEvidence.Streaming(temp.FullName);
+                RoomEvidence.Delayed(temp.FullName);
                 RoomEvidence.Claims();
                 RoomEvidence.Unseeded();
             }

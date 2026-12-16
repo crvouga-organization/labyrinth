@@ -44,10 +44,15 @@ Worker code with local storage bindings.
   port 8080 after `Open`, then calls `room.Advance()` at 30 Hz.
   Empty rooms pause. The Worker owns idle shutdown. `IdleExpired` reports
   60 seconds without a connection, including pending handshakes.
-- Remote play calls `RoomClient.ConnectAsync(invitation, guest, token)`
-  and keeps one `ExchangeAsync` outstanding. Transfer results to the main
-  thread before presenting them. `PayloadBytes` counts command and update
-  bytes, excluding admission, WebSocket framing and media. Voice is a level.
+- Remote play calls `RoomClient.ConnectAsync(invitation, guest, token)` and
+  `await client.StreamAsync(next, accepted, token)`. The asynchronous
+  `next(CancellationToken)` dequeues one command and must respect its token.
+  The synchronous `accepted(RoomFrame)` callback sees the new `client.Frame`
+  after the guest decoder and before the next decoder call. Hand off each
+  result to the main thread for presentation. Cancellation, disposal or an
+  error ends the session. Use `ExchangeAsync` for a single request and reply
+  outside the stream. `PayloadBytes` counts command and update bytes,
+  excluding admission, WebSocket framing and media. Voice is a level.
 - Dispose clients and server, then the authority for the final checkpoint,
   then the mounted game and store. The caller owns both game and store,
   including on open failure. Storage calls are synchronous on the authority.
@@ -73,8 +78,11 @@ keeps its last successfully delivered bytes. Clients on the same pair share
 one patch. The encoder aligns an insertion or deletion and transmits every
 other changed byte. A new voyage or a patch larger than the full frame uses
 the full frame. A fingerprint mismatch requests one full copy of the exact
-reply without submitting the action again. The client always receives
-complete decoded bytes. The fingerprints detect loss of synchronization.
+reply without submitting the action again. At most 16 commands may be
+in flight. During repair the client pauses sends and buffers later replies
+in place. The server retains this many immutable snapshots, so even a
+repeated tick and acknowledgement can be recovered by its delivery order.
+The client always receives complete decoded bytes. The fingerprints detect loss of synchronization.
 Chart and checkpoint integrity use SHA-256 separately.
 
 The fixture changes delivered acknowledgements while holding the winning

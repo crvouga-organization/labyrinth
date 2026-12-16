@@ -100,23 +100,30 @@ namespace Labyrinth.Session
                     RoomFrame initial = await peer.Request(default, true).ConfigureAwait(false);
                     await socket.Send(RoomWire.Seat(RoomWire.Welcome, peer, initial), token).ConfigureAwait(false);
                     RoomFrame delivered = initial;
-                    bool canRecover = false;
+                    // Retain only a client's outstanding window. A later input
+                    // can already be on the wire when a delta needs repair.
+                    var history = new RoomFrame[RoomDelta.InFlight];
+                    int cursor = 0, available = 0;
                     while (!token.IsCancellationRequested)
                     {
                         byte[] request = await socket.Receive(token).ConfigureAwait(false);
-                        if (canRecover && request.Length == 1 && request[0] == RoomDelta.Recover)
+                        if ((request.Length == 1 || request.Length == 2) && request[0] == RoomDelta.Recover)
                         {
-                            // Repeat only the last reply. Never resubmit an
-                            // action or resample a later simulation state.
-                            canRecover = false;
-                            await socket.Send(RoomDelta.Full(delivered), token).ConfigureAwait(false);
+                            int age = request.Length == 1 ? 0 : request[1];
+                            if (age >= available) throw new InvalidDataException("Unknown snapshot.");
+                            int index = (cursor + history.Length - 1 - age) % history.Length;
+                            // Each reply can be repaired once in delivery order.
+                            // Do not change the current baseline or repeat input.
+                            available = age;
+                            await socket.Send(RoomDelta.Full(history[index]), token).ConfigureAwait(false);
                             continue;
                         }
                         Command command = RoomWire.ReadInput(request);
                         RoomFrame frame = await peer.Request(command).ConfigureAwait(false);
                         await socket.Send(updates.Encode(delivered, frame), token).ConfigureAwait(false);
-                        delivered = frame;
-                        canRecover = true;
+                        history[cursor] = delivered = frame;
+                        cursor = (cursor + 1) % history.Length;
+                        available = Math.Min(available + 1, history.Length);
                     }
                 }
                 catch (RoomDeniedException denied)
