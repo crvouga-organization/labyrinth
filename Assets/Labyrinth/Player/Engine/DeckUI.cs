@@ -245,7 +245,16 @@ namespace Labyrinth.Player
             Page("Join a room", Title, documents: true);
             Text(page, "Bring an invitation for a crew of up to four.", "intro");
             TextField invite = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            void Submit() => Try(() =>
+            {
+                string code = DesktopInput.BrowserRoom(invite.value);
+                if (code.Length == 0) throw new FormatException("Paste a room code or an invitation from this lobby.");
+                return Invitations.Parse(code);
+            });
+#else
             void Submit() => Try(() => Invitations.Parse(invite.value));
+#endif
             invite = Field("Invitation or room code", "", Submit);
             join = Choice(page, "Join room", Submit, true);
 #if UNITY_WEBGL && !UNITY_EDITOR

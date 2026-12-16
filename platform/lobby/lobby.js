@@ -215,7 +215,7 @@ function accept(value) {
   const id = invitation(value);
   if (!id) {
     room.focus();
-    return message("Paste a room code or a Labyrinth invitation.");
+    return message("Paste a room code or an invitation from this lobby.");
   }
   room.value = "";
   choose(id, room);

@@ -24,6 +24,15 @@ mergeInto(LibraryManager.library, {
   LabyrinthPointerCaptured: function () {
     return document.pointerLockElement && document.pointerLockElement === Module['canvas'] ? 1 : 0;
   },
+  LabyrinthInvitation: function (text, output, capacity) {
+    try {
+      var code = Module['canvas']['labyrinthInvitation'](UTF8ToString(text));
+      if (typeof code !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(code) ||
+          code.length > capacity || output <= 0 || output > HEAPU8.length - code.length) return 0;
+      for (var i = 0; i < code.length; i++) HEAPU8[output + i] = code.charCodeAt(i);
+      return code.length;
+    } catch (_) { return 0; }
+  },
   LabyrinthBackToLobby: function () {
     window.location.assign('/');
   }

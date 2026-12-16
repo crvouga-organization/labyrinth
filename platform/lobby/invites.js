@@ -1,6 +1,6 @@
 const site = "https://labyrinth.chrisvouga.dev";
 const desktop = "labyrinth://join/";
-export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790"]);
+export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790", "8791"]);
 const validationOrigins = validationPorts.flatMap(port => ["http://127.0.0.1:" + port, "http://localhost:" + port]);
 const lobbyOrigin = value => validationOrigins.find(origin => origin === value) ?? site;
 const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
@@ -20,6 +20,7 @@ export function islandSeed(text) {
 export function invitation(text, origin = location.origin) {
   const value = text.trim();
   const here = lobbyOrigin(origin);
+  if (here !== origin) return "";
   // Never interpret a hosted room URL as a room in a private session.
   const prefixes = ["#", desktop, here + "/#", here + "/play/#"];
   for (const prefix of prefixes) {

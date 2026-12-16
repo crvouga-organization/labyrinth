@@ -20,7 +20,7 @@ const defaultPort = Number(validationPorts[0]);
 const socket = home => join(home, "web.sock");
 
 const sessionName = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const usage = "Use web-local.mjs [--port 8787|8788|8789|8790] [--session NAME]";
+const usage = "Use web-local.mjs [--port " + validationPorts.join("|") + "] [--session NAME]";
 export function sessionOptions(args) {
   let port, name;
   for (let i = 0; i < args.length; i += 2) {

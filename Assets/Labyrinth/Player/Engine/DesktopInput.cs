@@ -9,6 +9,18 @@ namespace Labyrinth.Player
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LabyrinthEnableLook(int enabled);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthPointerCaptured();
         [System.Runtime.InteropServices.DllImport("__Internal")] internal static extern void LabyrinthBackToLobby();
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int LabyrinthInvitation(string text, [System.Runtime.InteropServices.Out] byte[] code, int capacity);
+
+        internal static string BrowserRoom(string text)
+        {
+            // A NUL would truncate the pasted invitation at the WebGL string boundary.
+            if (string.IsNullOrEmpty(text) || text.IndexOf('\0') >= 0) return "";
+            var code = new byte[32];
+            int size = LabyrinthInvitation(text, code, code.Length);
+            return size > 0 && size <= code.Length ? System.Text.Encoding.ASCII.GetString(code, 0, size) : "";
+        }
+
         static int pointerMode;
         internal static bool Pointing => pointerMode != 0;
 #endif

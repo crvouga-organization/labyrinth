@@ -55,7 +55,7 @@ test("only a matching browser seat yields a private file with the original decim
 });
 
 test("a pasted URL cannot change a room’s host or port", () => {
-  const origins = [origin, "http://localhost:8789", "http://localhost:8790", "http://127.0.0.1:8790"];
+  const origins = [origin, "http://localhost:8789", "http://localhost:8790", "http://127.0.0.1:8790", "http://127.0.0.1:8791"];
   for (const here of origins) {
     for (const source of origins) {
       const expected = source === here ? "west" : "";
@@ -73,15 +73,17 @@ test("browser invites carry only the room fragment and stay local during validat
     assert.equal(browser, "/play/#" + id);
     assert.equal(invitation(origin + browser, origin), id);
     assert.equal(browserRoom(new URL(browser, origin)), id);
-    for (const port of [8787, 8788, 8789, 8790]) {
+    for (const port of [8787, 8788, 8789, 8790, 8791]) {
       for (const local of ["http://127.0.0.1:" + port, "http://localhost:" + port]) {
         assert.equal(links(id, local).invite, local + "/#" + id);
         assert.equal(invitation(local + browser, local), id);
       }
     }
-    for (const refused of ["https://invalid.invalid", "http://localhost:8791", "http://127.0.0.2:8789",
+    for (const refused of ["https://invalid.invalid", "http://localhost:8792", "http://127.0.0.2:8789",
       "http://localhost:8789.example", "https://localhost:8789", "http://localhost:8789/"]) {
       assert.equal(links(id, refused).invite, origin + "/#" + id);
+      assert.equal(invitation(origin + "/#" + id, refused), "");
+      assert.equal(invitation(origin + browser, refused), "");
       assert.equal(invitation(refused + "/#" + id, refused), "");
       assert.equal(invitation(refused + "/play/#" + id, refused), "");
     }

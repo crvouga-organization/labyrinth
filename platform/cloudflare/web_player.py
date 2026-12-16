@@ -22,7 +22,7 @@ from player.package import file_digest, package_digest
 
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 VALIDATION = HERE / "target/web-validation/public"
-PORTS = ("8787", "8788", "8789", "8790")
+PORTS = ("8787", "8788", "8789", "8790", "8791")
 CHUNK = 8 << 20
 MAX_PARTS = 48
 MARKER = "<!-- browser departure -->"

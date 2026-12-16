@@ -1,4 +1,4 @@
-import { browserRoom } from "../invites.js";
+import { browserRoom, invitation } from "../invites.js";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("unity-canvas");
@@ -30,6 +30,7 @@ async function play() {
     loader.onerror = reject;
     document.head.append(loader);
   });
+  canvas.labyrinthInvitation = text => invitation(text, location.origin);
   const game = await window.createUnityInstance(canvas, {
     dataUrl: prefix + ".data" + extension,
     frameworkUrl: prefix + ".framework.js" + extension,

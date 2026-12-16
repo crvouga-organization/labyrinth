@@ -26,7 +26,7 @@ test("the lobby creates once, shares only the room ID and confirms owner deletio
   let cookie, invite;
   const globals = {
     document: { getElementById: field, createElement: () => new Element(), querySelector: () => dialog },
-    window: { addEventListener() {} }, location: { origin: "https://local", hash: "" },
+    window: { addEventListener() {} }, location: { origin: "https://labyrinth.chrisvouga.dev", hash: "" },
     navigator: { clipboard: { writeText: text => { invite = text; } } },
     localStorage: { getItem: () => null },
     fetch: async (path, init = {}) => {

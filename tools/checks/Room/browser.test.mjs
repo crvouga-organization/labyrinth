@@ -10,6 +10,7 @@ import { deflateRawSync } from 'node:zlib';
 const source = readFileSync(new URL('../../../Assets/Labyrinth/Session/Engine/RoomWeb.jslib', import.meta.url), 'utf8');
 const host = 'labyrinth.chrisvouga.dev';
 const path = '/rooms/crew-7/join';
+const controls = new URL('../../../Assets/Labyrinth/Player/Engine/WebControls.jslib', import.meta.url);
 
 test('pointer capture belongs to the game canvas and returning to rooms stays in this tab', () => {
   const api = {}, destinations = [];
@@ -22,7 +23,6 @@ test('pointer capture belongs to the game canvas and returning to rooms stays in
     requestPointerLock() { requests++; }
   };
   const window = { location: { assign: value => destinations.push(value) } };
-  const controls = new URL('../../../Assets/Labyrinth/Player/Engine/WebControls.jslib', import.meta.url);
   const context = {
     document, Module: { canvas }, window, LibraryManager: { library: api }, mergeInto: Object.assign
   };
@@ -72,6 +72,66 @@ function fixture(origin = 'https://' + host) {
   const open = (room = path, local = 0) => api.LabyrinthRoomOpen(room, host, local, 65536, 34);
   return { vm, api, open, storage, sockets };
 }
+
+test('the title screen resolves pasted invitations through the lobby before opening a socket', async t => {
+  const site = 'https://' + host;
+  const location = { origin: site, hash: '#mill', search: '' };
+  const canvas = { focus() {} };
+  const fields = { 'unity-canvas': canvas, game: { dataset: {} }, voyage: {}, fullscreen: {} };
+  const document = { getElementById: id => fields[id], createElement: () => ({}),
+    head: { append: script => script.onload() } };
+  let startup;
+  const window = { createUnityInstance(element, config) {
+    startup = { element, args: config.arguments, parse: element.labyrinthInvitation };
+    return {};
+  } };
+  for (const [key, value] of Object.entries({ location, document, window })) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+  }
+  await import('../../../platform/lobby/play/play.js');
+  assert.equal(startup.element, canvas);
+  assert.deepEqual(startup.args, ['--join', 'mill']);
+  assert.equal(typeof startup.parse, 'function');
+  const api = {}, heap = new Uint8Array(40);
+  runInNewContext(readFileSync(controls, 'utf8'), { Module: { canvas }, HEAPU8: heap, UTF8ToString: s => s,
+    LibraryManager: { library: api }, mergeInto: Object.assign });
+  function paste(text, expected = '', capacity = 32) {
+    heap.fill(255);
+    const size = api.LabyrinthInvitation(text, 4, capacity);
+    assert.equal(size, expected.length);
+    const bytes = new Uint8Array(40).fill(255);
+    bytes.set(Buffer.from(expected), 4);
+    assert.deepEqual(heap, bytes);
+    return Buffer.from(heap.subarray(4, 4 + size)).toString();
+  }
+  const origins = [site, 'http://localhost:8787', 'http://127.0.0.1:8787', 'http://127.0.0.1:8790'];
+  for (const origin of origins) {
+    location.origin = origin;
+    for (const source of origins) {
+      const expected = source === origin ? 'crew-7' : '';
+      for (const link of ['/#crew-7', '/play/#crew-7']) paste(source + link, expected);
+      paste(source.replace(/^http/, 'ws') + path, expected);
+    }
+    for (const code of ['crew-7', '#crew-7', 'labyrinth://join/crew-7']) paste(code, 'crew-7');
+    const id = paste('  ' + origin + '/play/#crew-7  ', 'crew-7');
+    const { open, sockets } = fixture(origin);
+    assert.ok(open('/rooms/' + id + '/join', origin === site ? 0 : 1));
+    assert.equal(sockets[0].url, origin.replace(/^http/, 'ws') + path);
+  }
+  paste('_', '_');
+  paste('a'.repeat(32), 'a'.repeat(32));
+  paste('crew-7', '', 5);
+  for (const text of ['', 'x'.repeat(33), 'bay\0east', 'B', 'café', 'https://other.invalid/#west',
+    location.origin + '/play/?x=1#west', '#west%2fjoin', '#west?ticket=2']) paste(text);
+  delete canvas.labyrinthInvitation;
+  paste('west');
+  for (const bad of ['a'.repeat(33), 'A', 'a\0b', 'café', site + '/#west', null, 12]) {
+    canvas.labyrinthInvitation = () => bad;
+    paste('west');
+  }
+});
 
 test('only same-origin Worker paths and explicitly permitted validation hosts', () => {
   const { open, sockets } = fixture();
