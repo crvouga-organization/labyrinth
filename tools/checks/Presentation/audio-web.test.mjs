@@ -1,0 +1,183 @@
+// Evaluate the actual Unity imports against a simulated Web Audio clock.
+// No browser, media, audio device or network is involved.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const source = readFileSync(new URL('../../../Assets/Labyrinth/Audio/Engine/SoundWeb.jslib', import.meta.url), 'utf8');
+
+class Events {
+  listeners = new Map();
+  addEventListener(name, fn) {
+    if (!this.listeners.has(name)) this.listeners.set(name, new Set());
+    this.listeners.get(name).add(fn);
+  }
+  removeEventListener(name, fn) { this.listeners.get(name).delete(fn); }
+  dispatch(type, isTrusted = true) {
+    for (const fn of this.listeners.get(type) ?? []) fn({ type, isTrusted });
+  }
+  get count() { return [...this.listeners.values()].reduce((sum, set) => sum + set.size, 0); }
+}
+
+function fixture(active = false) {
+  const window = new Events(), document = new Events(), contexts = [], api = {};
+  document.focused = true;
+  document.hasFocus = () => document.focused;
+  document.hidden = false;
+  window.AudioContext = class {
+    destination = {};
+    currentTime = 3;
+    state = 'suspended';
+    plays = [];
+    constructor() { contexts.push(this); }
+    async resume() { if (!this.denied) this.state = 'running'; }
+    async suspend() { this.state = 'suspended'; }
+    async close() { this.state = 'closed'; }
+    createGain() {
+      this.output = { gain: {}, connect(to) { this.to = to; }, disconnect() { this.to = null; } };
+      return this.output;
+    }
+    createBuffer(channels, length, rate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { rate, length, data, getChannelData(i) { return data[i]; } };
+    }
+    createBufferSource() {
+      const plays = this.plays;
+      return {
+        connect(gain) { this.gain = gain; },
+        disconnect() { this.gain = null; },
+        start(at) { this.at = at; plays.push(this); },
+        stop() { this.stopped = true; }
+      };
+    }
+  };
+  const vm = { window, document, navigator: { userActivation: { hasBeenActive: active } },
+    HEAPF32: new Float32Array(32768), LibraryManager: { library: api }, mergeInto: Object.assign };
+  runInNewContext(source, vm);
+  vm.LabyrinthSound = api.$LabyrinthSound;
+  const id = api.LabyrinthSoundOpen(48000, 11520);
+  const lead = (volume = .6, paused = 0) => api.LabyrinthSoundLead(id, volume, paused);
+  const submit = (frames = 960, ptr = 16) => api.LabyrinthSoundWrite(id, ptr, frames);
+  return { window, document, vm, contexts, lead, submit, close: () => api.LabyrinthSoundClose(id) };
+}
+
+test('activation, muted start, failed resume, next gesture and disposal', () => {
+  const { window, document, contexts, lead, submit, close } = fixture();
+  assert.equal(lead(), -1);
+  window.dispatch('click', false);
+  assert.equal(contexts.length, 0);
+  assert.equal(lead(0), -1);
+  window.dispatch('pointerdown');
+  assert.equal(contexts.length, 0);
+  assert.equal(submit(), 0);
+  assert.equal(lead(), -2);
+  const [context] = contexts;
+  assert.equal(context.output.to, context.destination);
+  assert.equal(context.output.gain.value, .6);
+  assert.equal(lead(.2), 0);
+  assert.equal(context.output.gain.value, .2);
+  context.state = 'suspended';
+  context.denied = true;
+  window.dispatch('keydown');
+  assert.equal(lead(), -1);
+  context.denied = false;
+  window.dispatch('touchend');
+  assert.equal(lead(), 0);
+  assert.equal(contexts.length, 1);
+  close();
+  close();
+  assert.equal(context.state, 'closed');
+  assert.equal(context.output.to, null);
+  assert.equal(window.count + document.count, 0);
+  assert.equal(lead(), -1);
+  assert.equal(submit(), 0);
+});
+
+test('no audio device or unavailable context leaves playback disabled', () => {
+  for (const unavailable of [undefined, class { constructor() { throw Error('unavailable'); } }]) {
+    const { window, lead, submit, close } = fixture();
+    window.AudioContext = unavailable;
+    assert.equal(lead(), -1);
+    window.dispatch('click');
+    assert.equal(lead(), -1);
+    assert.equal(submit(), 0);
+    close();
+    assert.equal(window.count, 0);
+  }
+});
+
+test('each stereo packet is copied once and scheduled against the audio clock', () => {
+  const { vm, contexts, lead, submit, close } = fixture(true);
+  assert.equal(lead(), 0);
+  const [ctx] = contexts;
+  vm.HEAPF32.set([.25, -.25, .125, -.125], 4);
+  assert.equal(submit(), 1);
+  const [first] = ctx.plays;
+  assert.equal(first.buffer.rate, 48000);
+  assert.equal(first.buffer.length, 960);
+  assert.equal(first.gain, ctx.output);
+  assert.ok(Math.abs(first.at - 3.005) < 1e-8);
+  vm.HEAPF32.fill(1);
+  vm.HEAPF32 = new Float32Array(32768);
+  assert.deepEqual([...first.buffer.data[0].slice(0, 3)], [.25, .125, 0]);
+  assert.deepEqual([...first.buffer.data[1].slice(0, 3)], [-.25, -.125, 0]);
+  assert.equal(submit(), 1);
+  assert.equal(ctx.plays[1].at, first.at + .02);
+  assert.ok(Math.abs(lead() - .045) < 1e-8);
+  for (const node of ctx.plays) {
+    node.onended();
+    assert.equal(node.gain, null);
+  }
+  ctx.currentTime += 7;
+  assert.equal(lead(), 0);
+  assert.equal(submit(), 1);
+  assert.ok(Math.abs(ctx.plays[2].at - ctx.currentTime - .005) < 1e-8);
+  close();
+  assert.equal(ctx.plays[2].stopped, true);
+});
+
+test('volume, listener pause and page visibility stop queued work before resuming', () => {
+  const { window, document, contexts, lead, submit, close } = fixture(true);
+  lead();
+  const [ctx] = contexts;
+  for (const pause of ['mute', 'listener', 'hidden', 'blur', 'pagehide']) {
+    assert.equal(submit(), 1);
+    const node = ctx.plays.at(-1);
+    if (pause === 'mute') assert.equal(lead(0), -1);
+    if (pause === 'listener') assert.equal(lead(.5, 1), -1);
+    if (pause === 'hidden') { document.hidden = true; document.dispatch('visibilitychange'); }
+    if (pause === 'blur' || pause === 'pagehide') window.dispatch(pause);
+    assert.equal(submit(), 0);
+    assert.equal(node.stopped, true);
+    assert.equal(node.gain, null);
+    assert.equal(ctx.output.gain.value, 0);
+    assert.equal(ctx.state, 'suspended');
+    if (pause === 'hidden') { document.hidden = false; document.dispatch('visibilitychange'); }
+    if (pause === 'blur') window.dispatch('focus');
+    if (pause === 'pagehide') window.dispatch('pageshow');
+    assert.equal(lead(), -2);
+    assert.equal(lead(), 0);
+    assert.equal(ctx.state, 'running');
+  }
+  close();
+});
+
+test('mixed duration and outstanding nodes stay bounded even when callbacks stall', () => {
+  const { contexts, lead, submit, close } = fixture(true);
+  lead();
+  const [ctx] = contexts;
+  for (const args of [[0], [11521], [960, 0], [960, 3], [960, 131068]]) assert.equal(submit(...args), 0);
+  assert.equal(submit(11520), 1);
+  assert.equal(submit(), 0);
+  for (let i = 1; i < 16; ++i) {
+    ctx.currentTime += .3;
+    assert.equal(submit(), 1);
+  }
+  ctx.currentTime += .3;
+  assert.equal(submit(), 0);
+  ctx.plays[0].onended();
+  assert.equal(submit(), 1);
+  close();
+  assert.ok(ctx.plays.every(node => !node.gain));
+});

@@ -41,6 +41,7 @@ namespace Labyrinth.Checks
                 sounds.Add(new IngredientSound(name, MixRate, pcm));
             }
             var timbres = CheckContactTimbres(new IngredientFamily(sounds: sounds.ToArray()));
+            CheckBrowserMix(timbres);
             Reject(() => new ContactTimbres(null), "missing sample provider");
             Reject(() => new ContactTimbres(_ => (44100, sounds[0].Mono)), "wrong source rate");
             Reject(() => new ContactTimbres(_ => (MixRate, Array.Empty<short>())), "empty strike");
