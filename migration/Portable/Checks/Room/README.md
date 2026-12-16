@@ -83,3 +83,22 @@ rooms while changing only one history. A local HTTP listener substitutes
 for the private callback and records idempotent ledger keys. The accelerated
 test clock cannot establish real tick timing, game bandwidth, stripped
 player support, hosted service behavior or a gameplay outcome.
+
+## Network measurements
+
+Use `room --frames FILE [clients]` with a public snapshot trace and one
+to four connections (default four). Each snapshot is prefixed by its
+positive little-endian 32-bit length. Begin with the welcome and include
+at least 30 consecutive updates. Keep the raw trace outside source control.
+The command prints its SHA-256. `room --measure` supplies a repeatable
+synthetic stream with 170 changed offsets per tick and occasional insertions.
+
+The codec pass times a shared encoder, separate seat envelopes and full
+decoding with a byte comparison. The loopback pass replays those same
+public bytes through the real WebSocket transport and a synthetic authority.
+It checks every acknowledgement and every decoded byte. The 16 KiB budget
+applies to the busiest 30 consecutive exchanges per client after admission.
+It includes binary commands and replies. It excludes WebSocket framing,
+TLS, media and chart transfer. Process CPU and allocation include the test
+driver, server and all clients. Gameplay, snapshot creation, rendering and
+the hosted network are outside this measurement.

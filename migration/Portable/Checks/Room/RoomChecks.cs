@@ -21,6 +21,16 @@ namespace Labyrinth.Checks
             var temp = Directory.CreateTempSubdirectory("labyrinth-room-");
             try
             {
+                if (args.Length > 1)
+                {
+                    if (args.Length == 2 && args[1] == "--measure")
+                        RoomEvidence.Measure(temp.FullName, null);
+                    else if ((args.Length == 3 || args.Length == 4) && args[1] == "--frames")
+                        RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
+                            int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew);
+                    else throw new ArgumentException("Expected room, room --measure or room --frames FILE [clients].");
+                    return;
+                }
                 RoomEvidence.Baseline();
                 RoomEvidence.BinaryBounds();
                 RoomEvidence.DeltaRoundTrips();
@@ -134,7 +144,8 @@ namespace Labyrinth.Checks
                     }
                 }
 
-                public byte[] Snapshot() => Checkpoint();
+                internal byte[] Published { get; set; }
+                public byte[] Snapshot() => Published ?? Checkpoint();
                 public byte[] Checkpoint()
                 {
                     using var stream = new MemoryStream();
