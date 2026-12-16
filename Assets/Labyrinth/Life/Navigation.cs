@@ -31,6 +31,12 @@ namespace Labyrinth.Life
 
         public static Point Room(ReadOnlySpan<Neighbour> crowd, Point at, Point step)
         {
+            if (crowd.IsEmpty) return step;
+            // Each walker may spend half the gap. Reserve two single-precision
+            // rounding units at this coordinate scale before either adds its
+            // step to the world position. Both results can round inward.
+            float magnitude = MathF.Max(MathF.Abs(at.X), MathF.Abs(at.Z));
+            float rounding = (1 + magnitude) * (2f / 8388608f);
             float scale = 1;
             foreach (var other in crowd)
             {
@@ -38,7 +44,8 @@ namespace Labyrinth.Life
                 float closing = step.Dot(delta);
                 if (closing <= 0) continue;
                 float distance = delta.Length;
-                scale = MathF.Min(scale, 0.5f * distance * MathF.Max(0, distance - other.Space) / closing);
+                float available = MathF.Max(0, distance - other.Space - rounding);
+                scale = MathF.Min(scale, 0.5f * distance * available / closing);
             }
             return step * scale;
         }

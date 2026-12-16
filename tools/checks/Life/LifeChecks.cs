@@ -8,8 +8,30 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void ReciprocalSteps()
+        {
+            // Both residents see the same pre-step positions. At the scale
+            // of a town the coordinates can round inward on both sides.
+            const float space = 0.59f;
+            foreach (float offset in new[] { 0, 294.75f, -294.75f, 755.25f, -755.25f })
+            {
+                Point a = new Point(offset, 0), b = new Point(offset + 0.5906f, 0);
+                var forward = new Point(0.04f, 0);
+                var towardA = new[] { new Neighbour(a, space, true) };
+                var towardB = new[] { new Neighbour(b, space, true) };
+                var nextA = a + Neighbour.Room(towardB, a, forward);
+                var nextB = b + Neighbour.Room(towardA, b, forward * -1);
+                float distance = nextA.Distance(nextB);
+                Require(distance >= space && distance < a.Distance(b),
+                        $"reciprocal spacing at {offset:R} m was {distance:R} m");
+                Require(Neighbour.Room(towardB, a, forward * -1).Equals(forward * -1),
+                        "spacing prevented separation");
+            }
+        }
+
         static void LifeChecks(string[] args)
         {
+            ReciprocalSteps();
             if (args.Length > 1 && (args[1] == "--index" || args[1] == "--survey"))
             {
                 SettlementDays(args[1..]);
@@ -163,7 +185,8 @@ namespace Labyrinth.Checks
             Require(MathF.Abs(v.Residents[v.Farmer].Metres / expected.GetProperty("walk_m").GetSingle() - 1) < 0.12f,
                     "day walk outside synthetic district tolerance");
             Require(MathF.Abs(nearest - expected.GetProperty("passing_m").GetSingle()) < 0.20f, "clearance mismatch");
-            Require(minSeparation >= 0.59f && v.Meals > 0 && deliveries > 0 && songs > 0, "unoccupied village");
+            Require(minSeparation >= 0.59f, $"residents approached to {minSeparation:R} m, below 0.59 m");
+            Require(v.Meals > 0 && deliveries > 0 && songs > 0, "unoccupied village");
             Require(site.Farm.Equals(farm) && site.Farm.Near.Equals(FieldIsland.Read(fixture.GetProperty("rows_m")[0])) &&
                     site.Farm.Shelter.Equals(FieldIsland.Read(fixture.GetProperty("shelter_m"))) &&
                     site.Farm.Pasture.Equals(FieldIsland.Read(fixture.GetProperty("pasture_m"))) &&
