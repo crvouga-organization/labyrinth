@@ -91,7 +91,7 @@ function storage(db) {
   };
 }
 
-export function offline(t) {
+export function offline(t, { beforeSeeds, creations } = {}) {
   installHost(t);
   function database() {
     const db = new DatabaseSync(":memory:");
@@ -99,11 +99,14 @@ export function offline(t) {
     return db;
   }
   const directory = database();
-  for (const file of ["0001_trophies", "0002_rooms", "0003_room_seed"])
+  for (const file of ["0001_trophies", "0002_rooms", "0003_room_seed"]) {
+    if (file === "0003_room_seed") beforeSeeds?.(directory);
     directory.exec(readFileSync(new URL("./migrations/" + file + ".sql", import.meta.url), "utf8"));
+  }
   const databases = new Map(), instances = new Map();
   const env = {
     LABYRINTH_ROOM: "mill",
+    CREATIONS: creations,
     TROPHIES: { prepare: query => ({ bind: (...args) => ({
       first: () => directory.prepare(query).get(...args),
       all: () => ({ results: directory.prepare(query).all(...args) }),
