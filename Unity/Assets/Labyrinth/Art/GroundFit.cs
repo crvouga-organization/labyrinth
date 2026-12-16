@@ -30,6 +30,16 @@ namespace Labyrinth.Art
                 if (Max(w,h) > 2) fine[a] = true;
             }
             foreach (var stem in island.Trees) Fit(stem.At);
+            foreach (Block wall in island.Walls)
+            {
+                Point pad = wall.Half + new Point(2,2);
+                int i0 = System.Math.Max(1,Cell(x,wall.Center.X-pad.X));
+                int i1 = System.Math.Min(stride-3,Cell(x,wall.Center.X+pad.X));
+                int j0 = System.Math.Max(1,Cell(z,wall.Center.Z-pad.Z));
+                int j1 = System.Math.Min(z.Length-3,Cell(z,wall.Center.Z+pad.Z));
+                for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++) fine[j*stride+i] = true;
+            }
             void Bed(Point p, Point half)
             {
                 int west = (int)Floor((p.X-half.X)*.5f), east = (int)Ceiling((p.X+half.X)*.5f);
@@ -51,15 +61,17 @@ namespace Labyrinth.Art
                 Bed(gate.Center,new Point(3*Abs(d.X)+width*Abs(d.Z),3*Abs(d.Z)+width*Abs(d.X)));
             }
             var reach = new Point(Harbor.Reach,Harbor.Reach);
+            static Point Bearing(float half) => new Point(half,half) +
+                new Point(2*Foundations.Cell,2*Foundations.Cell);
             if (works.Lock.HalfWidth > 0)
             {
-                Bed(works.Pan,reach);
+                Bed(works.Pan,Bearing(Foundations.PanHalf));
                 Bed(works.Ballast,reach);
             }
             if (works.Sluice.HalfWidth > 0)
             {
                 Bed(works.Chest,Chest.WorldHalf(works)+reach);
-                Bed(works.Plate,reach);
+                Bed(works.Plate,Bearing(Foundations.PlateHalf));
                 Bed(works.Barrel,reach);
                 Bed(works.Fruit,reach);
                 Bed(works.Latch,reach);
@@ -84,7 +96,7 @@ namespace Labyrinth.Art
             {
                 float x0 = vertices[a].X, z0 = vertices[a].Z;
                 float w = vertices[c].X-x0, h = vertices[c].Z-z0;
-                float spacing = contact ? .5f : 2;
+                float spacing = contact ? Foundations.Cell : 2;
                 int nx = System.Math.Max((int)(w/spacing),1), nz = System.Math.Max((int)(h/spacing),1);
                 int AtGrid(int k, int l)
                 {
@@ -113,9 +125,9 @@ namespace Labyrinth.Art
                     }
                     return;
                 }
-                bool left = nz > 1 && (contact ? OnBed(x0-.25f,z0) : fine[a-1]);
+                bool left = nz > 1 && (contact ? OnBed(x0-.5f*Foundations.Cell,z0) : fine[a-1]);
                 bool right = nz > 1 && (contact ? OnBed(vertices[c].X,z0) : fine[d]);
-                bool south = nx > 1 && (contact ? OnBed(x0,z0-.25f) : fine[a-stride]);
+                bool south = nx > 1 && (contact ? OnBed(x0,z0-.5f*Foundations.Cell) : fine[a-stride]);
                 bool north = nx > 1 && (contact ? OnBed(x0,vertices[c].Z) : fine[b]);
                 if (!(left || right || south || north))
                 {
@@ -146,12 +158,12 @@ namespace Labyrinth.Art
                 Patch(a,b,b+1,a+1,false);
             }
             SeatTimber();
-            KeepNormalsAboveRidges();
+            FinishGround();
         }
 
         // At a steep rim a centred slope can point into one of the adjacent
         // faces. Limit only the horizontal tilt until every face sees daylight.
-        void KeepNormalsAboveRidges()
+        void FinishGround()
         {
             static V Position(Vertex v) => new V(v.X,v.Y,v.Z);
             void Limit(int index, V face)
@@ -170,6 +182,9 @@ namespace Labyrinth.Art
                 V a = Position(vertices[i]), b = Position(vertices[j]), c = Position(vertices[l]);
                 V face = V.Cross(b-a,c-a);
                 Limit(i,face); Limit(j,face); Limit(l,face);
+                PlaceFragments(i,a,b,c,face);
+                PlaceFragments(j,b,c,a,face);
+                PlaceFragments(l,c,a,b,face);
             }
         }
     }

@@ -55,7 +55,7 @@ namespace Labyrinth.Art
             return traffic;
         }
 
-        static int Soil(Surface s, Point p, V normal, float traffic, float grain)
+        int Soil(Surface s, Point p, V normal, float traffic, float grain)
         {
             float meadow = .43f*s.Fertility+.36f*s.Moisture+.26f*s.Cover;
             float patch = Sin(.23f*p.X+Cos(.18f*p.Z))*.069f+Sin(.17f*p.Z+.11f*p.X)*.073f;
@@ -71,11 +71,13 @@ namespace Labyrinth.Art
             int clay = Mix(0xb27848,0x755843,s.Flood*.74f+s.Moisture*.42f);
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
+            c = WeatheredGround(p,s,normal,c);
             return Tint(c,.901f+.182f*grain+patch*.49f);
         }
 
         internal IEnumerable<Chunk> Landscape()
         {
+            SurveyWalls();
             Point center = island.Port.Center;
             float[] x = Axis(center.X,Abs(harbor.Landing.X-center.X)+Harbor.PierHalfWidth+.5f);
             float[] z = Axis(center.Z);

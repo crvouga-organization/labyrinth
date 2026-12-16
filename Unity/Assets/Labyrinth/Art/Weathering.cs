@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        readonly List<(V Foot,V Up,ulong Key)> chips = new List<(V,V,ulong)>();
+        readonly Dictionary<int,ulong> loose = new Dictionary<int,ulong>();
+
+        ulong BlockKey(Point p)
+        {
+            unchecked
+            {
+                ulong x = (uint)(int)Round(p.X*100), z = (uint)(int)Round(p.Z*100);
+                return Rules.Stream(island.Seed ^ 0x524f434bUL, x << 32 | z);
+            }
+        }
+
+        float WallDistance(Point p)
+        {
+            if (!courses.TryGetValue((Bay(p.X),Bay(p.Z)),out var list)) return 10;
+            float nearest = 100;
+            foreach (int index in list)
+            {
+                Block b = island.Walls[index];
+                Point delta = p - b.Center;
+                float x = Max(0,Abs(delta.X)-b.Half.X), z = Max(0,Abs(delta.Z)-b.Half.Z);
+                nearest = Min(nearest,x*x+z*z);
+            }
+            return Sqrt(nearest);
+        }
+
+        float GateDistance(Point p)
+        {
+            static float Threshold(Point at, Portal gate)
+            {
+                if (gate.HalfWidth <= 0) return 10;
+                Point q = at-gate.Center;
+                return Max(Abs(q.Dot(gate.Outward))-1.15f, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
+            }
+            var w = island.Works;
+            return Min(Min(Threshold(p,w.Entrance),Threshold(p,w.Shortcut)),
+                       Min(Threshold(p,w.Lock),Threshold(p,w.Sluice)));
+        }
+
+        // Debris gathers against the retaining walls. Handling and gate travel
+        // scour those deposits out of the working beds and expose the gravel.
+        int WeatheredGround(Point p, Surface ground, V up, int soil)
+        {
+            var w = island.Works;
+            float distance = WallDistance(p);
+            if (distance >= 4 && p.Distance(w.Chest) > 3 && p.Distance(w.Pan) > 4 &&
+                p.Distance(w.Plate) > 3 && p.Distance(w.Barrel) > 2 && p.Distance(w.Ballast) > 2) return soil;
+            float swept = GateDistance(p);
+            if (w.Lock.HalfWidth > 0)
+                swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,p.Distance(w.Ballast)-1));
+            if (w.Sluice.HalfWidth > 0)
+            {
+                swept = Min(swept,Min(p.Distance(w.Plate)-Foundations.PlateHalf-.35f,p.Distance(w.Barrel)-.96f));
+                swept = Min(swept,p.Distance(w.Chest)-Chest.Half.Length);
+            }
+            ulong key = BlockKey(p);
+            float grit = Rules.Unit(key,1);
+            float damp = Rules.Clamp(.64f*ground.Moisture+.43f*ground.Flood,0,1);
+            float bed = Rules.Ease((1.7f-swept)*.56f);
+            float talus = Rules.Ease((3.25f+.78f*grit-distance)*.32f);
+            int gritstone = Mix(0xad9063,0x6b6854,damp);
+            int baseTint = Mix(0x79694c,0x384a3b,damp);
+            int dust = Tint(Mix(baseTint,gritstone,bed),.82f+.31f*grit);
+            if (distance > .1f && distance < 1.9f && swept > 1.6f && ground.Depth < .035f &&
+                up.Y > .855f && Rules.Unit(key,2)*bond*bond < .46f)
+                loose.Add(vertices.Count,key);
+            return Mix(soil,dust,Max(talus,bed)*.94f);
+        }
+
+        void PlaceFragments(int index, V a, V b, V c, V face)
+        {
+            if (loose.Count == 0 || !loose.TryGetValue(index,out ulong key)) return;
+            loose.Remove(index);
+            if (face.Y <= 0) return;
+            V up = V.Normalize(face);
+            if (up.Y < .846f) return;
+            // Move into this particular triangle, keeping every patch on
+            // the rendered plane even where a coarse edge meets a fine one.
+            V foot = a + (b-a)*(.38f*Rules.Unit(key,74)) + (c-a)*(.36f*Rules.Unit(key,75));
+            Point at = new Point(foot.X,foot.Z);
+            if (WallDistance(at) < .085f || (foot-a).LengthSquared() > 1.4f || GateDistance(at) < 1) return;
+            chips.Add((foot,up,key));
+        }
+
+        void FallenStone()
+        {
+            foreach (var item in chips)
+            {
+                V n = item.Up;
+                ulong key = item.Key;
+                V along = V.Normalize(V.Cross(n,Rad(Tau*Rules.Unit(key,4))));
+                V across = V.Cross(n,along);
+                float radius = .126f+.36f*Rules.Unit(key,5);
+                int c = Mix(0x59513d,0x96876c,Rules.Unit(key,7));
+                V foot = item.Foot;
+                int count = Rules.Unit(key,10) < .58f ? 1 : 3;
+                for (int j = 0; j < count; j++)
+                {
+                    ulong id = Rules.Stream(key,(ulong)(j+12));
+                    float r = radius*(j == 0 ? 1 : .18f+.3f*Rules.Unit(id,1));
+                    V p = j == 0 ? foot : foot + (along*(.84f-j) + across*(.69f*Rules.Unit(id,2)))*radius;
+                    V top = p + n*(r*.16f);
+                    V Rim(int i)
+                    {
+                        int k = i%5;
+                        float angle = k*Tau/5;
+                        float t = r*(.75f+.29f*Rules.Unit(id,(ulong)(k+4)));
+                        float rim = j == 0 ? r*(.071f+.052f*Rules.Unit(id,(ulong)(k+25))) : -.006f;
+                        return p + (along*Cos(angle)+across*(Sin(angle)*.68f))*t + n*rim;
+                    }
+                    V a = Rim(0);
+                    for (int k = 1; k <= 5; k++)
+                    {
+                        V b = Rim(k);
+                        Tri(a,b,top,n,c,Matte,Tint(c,1.12f));
+                        if (j == 0)
+                            Panel(p+(a-p)*1.22f-Y*.1f,p+(b-p)*1.22f-Y*.1f,b,a,a+b-2*p,Tint(c,.56f),Matte,c);
+                        a = b;
+                    }
+                }
+                if (Rules.Unit(key,3) < .24f && island.Sample(new Point(foot.X,foot.Z)).Moisture > .35f)
+                    GroundFern(foot - n*.014f,along,across,key);
+            }
+            chips.Clear();
+        }
+
+        void GroundFern(V p, V u, V across, ulong key)
+        {
+            int blade = Mix(0x6c842b,0x42714a,Rules.Unit(key,34));
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i*2.4f;
+                V ray = u*Cos(a) + across*Sin(a);
+                V side = V.Cross(Y,ray);
+                float height = .21f+.36f*Rules.Unit(key,(ulong)(54+i));
+                V center = p + (Y*.76f+ray*.47f)*height;
+                V tip = p + (Y*(.38f+.31f*Cos(a))+ray)*height;
+                V fold = side*(height*.116f);
+                V ridge = center+Y*(height*.064f);
+                int light = Mix(blade,0xc8bf52,.49f);
+                Tri(p,center-fold,ridge,Y,Tint(blade,.71f),Leaf,light);
+                Tri(center+fold,p,ridge,Y,blade,Leaf,light);
+                Tri(center-fold,ridge,tip,Y,blade,Leaf,light);
+                Tri(ridge,center+fold,tip,Y,Tint(blade,.73f),Leaf,light);
+            }
+        }
+
+        void JointGrowth(V p, V u, V n, ulong key, Surface site, int rock)
+        {
+            // A rising shutter and its guides scour the ends of the damp joints.
+            if (GateDistance(new Point(p.X,p.Z)) < .5f) return;
+            // Lime and iron wash out of a crack in rain. Shorter mineral
+            // streaks persist where the joint dries between tides.
+            float damp = Rules.Clamp(site.Moisture*.71f + site.Flood*.49f + site.Cover*.18f,0,1);
+            float length = (.14f+.54f*Rules.Unit(key,31))*(.62f+damp);
+            int patina = Mix(0x987847,0x4a6243,damp);
+            for (int i = 0; i < 3; i++)
+            {
+                V head = p + n*.055f + u*((i-1)*.053f) - Y*.047f;
+                V tail = head - Y*(length*(.48f+.51f*Rules.Unit(key,(ulong)(i+37))));
+                Tri(head-u*.034f,head+u*.031f,tail,n,Mix(rock,patina,.72f),Matte,Tint(rock,.86f));
+            }
+            if (Rules.Unit(key,42) > .11f+.8f*damp) return;
+            int leaf = Mix(0xa79b41,0x527445,damp);
+            V root = p + n*.026f;
+            for (int i = 0; i < 6; i++)
+            {
+                ulong id = Rules.Stream(key,(ulong)(50+i));
+                float a = i*2.39996f;
+                float reach = .13f + Rules.Unit(id,1)*.225f;
+                V ray = u*Cos(a)+n*(.37f+.39f*Rules.Unit(id,2));
+                V keel = root + (ray*.5f+Y*(.29f+.38f*Sin(a)))*reach;
+                V tip = root + (ray+Y*(.57f*Sin(a)-.42f))*reach;
+                V side = (u*ray.Length()-n*Cos(a))*(reach*.126f);
+                int rim = Mix(leaf,0xc6bb59,Rules.Unit(id,3)*.68f);
+                Tri(keel-side,root,keel,Y,leaf,Leaf,rim);
+                Tri(root,keel+side,keel,Y,Tint(leaf,.69f),Leaf,rim);
+                Tri(keel-side,keel,tip,Y,leaf,Leaf,rim);
+                Tri(keel,keel+side,tip,Y,Tint(leaf,.77f),Leaf,rim);
+            }
+        }
+    }
+}
