@@ -1,0 +1,152 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Motion
+{
+    // The game owns every root, support and handle. All dimensions here are metres.
+    public readonly struct BodyShape
+    {
+        public readonly ulong Identity;
+        public readonly float Height, Shoulders, Hips, Thigh, Shin, Arm, Forearm;
+        public float Ankle => Height * 0.048f;
+
+        public BodyShape(ulong identity, float height, float breadth = 1f)
+        {
+            if (!(height >= 1.25f && height <= 2.25f && breadth >= 0.75f && breadth <= 1.35f))
+                throw new ArgumentOutOfRangeException(nameof(height));
+            Identity = identity;
+            Height = height;
+            Shoulders = height * breadth * 0.224f;
+            Hips = height * breadth * 0.115f;
+            Thigh = height * (0.24f + 0.019f * Rules.Unit(identity, 0x41));
+            Shin = height * 0.491f - Thigh;
+            Arm = height * (0.179f + 0.011f * Rules.Unit(identity, 0x42));
+            Forearm = height * 0.396f - Arm; // Includes the palm to the centre of a grip.
+        }
+
+        public static BodyShape For(ulong identity) => new BodyShape(identity,
+            1.55f + 0.35f * Rules.Unit(identity, 0x43), 0.89f + 0.26f * Rules.Unit(identity, 0x44));
+    }
+
+    // A measured tangent plane at At. Origin and Yaw describe the *support's* frame,
+    // independent of the sample point. A boat's changing world XZ is its Origin.
+    public readonly struct FootSupport
+    {
+        public readonly Point At, Gradient, Origin;
+        public readonly float Y, Yaw;
+        public readonly ulong Id;
+
+        public FootSupport(Point at, float y, Point gradient = default, ulong id = 0,
+                           Point origin = default, float yaw = 0)
+        {
+            if (!at.Finite || !origin.Finite || !gradient.Finite || !Rules.Finite(y) || !Rules.Finite(yaw))
+                throw new ArgumentException("Invalid foot support");
+            At = at; Y = y; Gradient = gradient; Id = id; Origin = origin; Yaw = yaw;
+        }
+
+        public static FootSupport Deck(Point origin, ulong id = 1) =>
+            new FootSupport(origin, Harbor.Deck, default, id, origin);
+
+        // For unbuilt terrain only. A resolved support overrides this on stairs, decks and bridges.
+        public static FootSupport Ground(IIsland island, Point at)
+        {
+            const float d = 0.11f;
+            var dx = new Point(d, 0);
+            var dz = new Point(0, d);
+            var gradient = new Point(island.Sample(at + dx).Y - island.Sample(at - dx).Y,
+                                     island.Sample(at + dz).Y - island.Sample(at - dz).Y) * (0.5f / d);
+            return new FootSupport(at, island.Sample(at).Y, gradient);
+        }
+
+        public float Height(Point at) => Y + Gradient.Dot(at - At);
+        internal Vector3 Normal => Vector3.Normalize(new Vector3(-Gradient.X, 1, -Gradient.Z));
+        internal Point Local(Point world)
+        {
+            Point along = Point.Forward(Yaw);
+            return new Point((world - Origin).Dot(along.Right), (world - Origin).Dot(along));
+        }
+        internal Point World(Point local)
+        {
+            Point along = Point.Forward(Yaw);
+            return Origin + along.Right * local.X + along * local.Z;
+        }
+    }
+
+    public readonly struct Handholds
+    {
+        public readonly Vector3 Left, Right;
+        public readonly bool Active;
+        public Handholds(Vector3 left, Vector3 right)
+        {
+            if (!Rules.Finite(left.LengthSquared()) || !Rules.Finite(right.LengthSquared()))
+                throw new ArgumentException("Invalid handholds");
+            Left = left; Right = right; Active = true;
+        }
+
+        // The continuous bronze rail permits a grip from any side. Facing is the
+        // carrier's yaw, not an instruction to rotate or translate the relic.
+        public static Handholds Tideglass(Point at, float bottom, float facing)
+        {
+            Point ahead = Point.Forward(facing);
+            Point center = at - ahead * (Harbor.CargoRadius * 0.72f);
+            Point span = ahead.Right * (Harbor.CargoRadius * 0.54f);
+            float y = bottom + Harbor.CargoHalfHeight;
+            return new Handholds(BodyMotion.XYZ(center - span, y), BodyMotion.XYZ(center + span, y));
+        }
+    }
+
+    public struct BodyInput
+    {
+        public Point Position, Velocity, Gaze, Wind; // m/s relative to support, gaze direction, m/s
+        public float Bottom, Yaw, Pitch, LoadKg, Rain, Fatigue, Speaking;
+        public FootSupport Left, Right;
+        public Handholds Handles;
+        public Condition Life;
+
+        public BodyInput(Point at, float bottom, float yaw, Point velocity, FootSupport left, FootSupport right)
+        {
+            this = default;
+            Position = at; Bottom = bottom; Yaw = yaw; Velocity = velocity;
+            Left = left; Right = right;
+        }
+
+        public static BodyInput Crew(in Sailor sailor, Point relativeVelocity, FootSupport left, FootSupport right)
+            => new BodyInput(sailor.Position, sailor.Y, sailor.Yaw, relativeVelocity, left, right)
+            {
+                Life = sailor.Life, Pitch = sailor.Pitch, Speaking = sailor.Voice * 0.01f
+            };
+    }
+
+    public readonly struct FootPose
+    {
+        public readonly Vector3 Hip, Knee, Ankle, Sole, Normal, Forward;
+        public readonly float Pressure;
+        public readonly bool Planted, Landed;
+        internal FootPose(Vector3 hip, Vector3 knee, Vector3 ankle, Vector3 sole,
+                          Vector3 normal, Vector3 forward, float pressure, bool planted, bool landed)
+        {
+            Hip = hip; Knee = knee; Ankle = ankle; Sole = sole;
+            Normal = normal; Forward = forward; Pressure = pressure; Planted = planted; Landed = landed;
+        }
+    }
+
+    public readonly struct ArmPose
+    {
+        public readonly Vector3 Shoulder, Elbow, Hand;
+        public readonly float GripError;
+        internal ArmPose(Vector3 shoulder, Vector3 elbow, Vector3 hand, float error)
+        {
+            Shoulder = shoulder; Elbow = elbow; Hand = hand; GripError = error;
+        }
+    }
+
+    public struct BodyPose
+    {
+        public Vector3 Pelvis, Chest, Neck, Head;
+        public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort;
+        public FootPose LeftFoot, RightFoot;
+        public ArmPose LeftArm, RightArm;
+        public Condition Life;
+    }
+}
