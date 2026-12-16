@@ -125,14 +125,18 @@ class ServerImage(unittest.TestCase):
 
     def test_complete_private_context_and_immutable_retry(self):
         first = self.stage()
-        self.assertEqual({"Server", "Dockerfile", ".dockerignore"}, {p.name for p in first.iterdir()})
-        self.assertEqual((first / ".dockerignore").read_text().splitlines(), ["*", "!Server/", "!Server/**"])
+        self.assertEqual({"Server", "room.sh", "Dockerfile", ".dockerignore"}, {p.name for p in first.iterdir()})
+        self.assertEqual((first / ".dockerignore").read_text().splitlines(),
+                         ["*", "!room.sh", "!Server/", "!Server/**"])
         docker = (first / "Dockerfile").read_text()
         self.assertRegex(docker, r"^FROM --platform=linux/amd64 ubuntu:\d+\.\d+@sha256:[0-9a-f]{64}\n")
         self.assertIn("COPY Server/ ./", docker)
+        self.assertIn("COPY room.sh /opt/room.sh", docker)
+        self.assertIn("test -x /usr/bin/taskset", docker)
         self.assertIn("USER 65534:65534\nEXPOSE 8080", docker)
         self.assertEqual(json.loads(docker.split("ENTRYPOINT ")[1]), [
-            "/opt/labyrinth/LabyrinthServer", "-batchmode", "-nographics", "-noaudio", "-logFile", "-"])
+            "/bin/sh", "/opt/room.sh", "/opt/labyrinth/LabyrinthServer",
+            "-batchmode", "-nographics", "-noaudio", "-job-worker-count", "1", "-logFile", "-"])
         self.assertNotIn("LABYRINTH_SEED", docker)
         self.assertEqual(image.RUN_OPTIONS, ["--pull=never", "--platform=linux/amd64", "--read-only",
                                              "--tmpfs=/tmp:rw,nodev,nosuid,size=67108864,mode=1777"])

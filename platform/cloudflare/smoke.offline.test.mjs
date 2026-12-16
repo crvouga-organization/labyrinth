@@ -5,7 +5,8 @@ import { guestArgs, serverArgs, checkRuntime } from "./smoke.mjs";
 test("only the diagnostic process gets fixtures and both run on private loopback", () => {
   const scratch = "rw,nodev,nosuid,size=67108864,mode=1777";
   const stage = {
-    args: ["-batchmode", "-nographics", "-noaudio", "-logFile", "-"],
+    entrypoint: ["/bin/sh", "/opt/room.sh", "/opt/labyrinth/LabyrinthServer",
+      "-batchmode", "-nographics", "-noaudio", "-job-worker-count", "1", "-logFile", "-"],
     runOptions: ["--pull=never", "--platform=linux/amd64", "--read-only", "--tmpfs=/tmp:" + scratch],
     json: '{"identity":{}}',
   };
@@ -21,7 +22,7 @@ test("only the diagnostic process gets fixtures and both run on private loopback
   for (const store of ["http://127.0.0.1:65536", "http://127.0.0.1:0", "http://remote", "http://127.0.0.1:4/room"])
     assert.throws(() => serverArgs(stage, image, "check", store));
   const runtime = {
-    Image: image, Mounts: [], Config: { User: "65534:65534", Entrypoint: ["/opt/labyrinth/LabyrinthServer", ...stage.args] },
+    Image: image, Mounts: [], Config: { User: "65534:65534", Entrypoint: [...stage.entrypoint] },
     HostConfig: { ReadonlyRootfs: true, Tmpfs: { "/tmp": scratch }, NetworkMode: "container:check", PortBindings: {} },
   };
   checkRuntime(runtime, stage, image, "check");

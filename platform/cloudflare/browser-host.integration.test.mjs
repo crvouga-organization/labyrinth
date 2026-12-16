@@ -54,7 +54,7 @@ async function fixtureServer({ generator, schema }) {
 
 function fixture(root, local) {
   for (const file of ["browser-host.mjs", "domain.mjs", "emulator.mjs", "private-store.mjs", "room-probe.mjs",
-    "server.mjs", "Dockerfile", "room-contract.json", "wrangler.example.json", "schema", "fixture.mjs",
+    "server.mjs", "Dockerfile", "room.sh", "room-contract.json", "wrangler.example.json", "schema", "fixture.mjs",
     "worker.ts", "web.ts", "rooms.ts", "chart.ts"])
     cpSync(join(import.meta.dirname, file), join(root, file), { recursive: true });
   symlinkSync(join(import.meta.dirname, "node_modules"), join(root, "node_modules"));
@@ -62,6 +62,7 @@ function fixture(root, local) {
   const directory = join(root, context, "Server");
   mkdirSync(directory, { recursive: true });
   cpSync(join(root, "Dockerfile"), join(root, context, "Dockerfile"));
+  cpSync(join(root, "room.sh"), join(root, context, "room.sh"));
   writeFileSync(join(directory, "LabyrinthServer"),
     "#!" + process.execPath + "\n(" + fixtureServer + ")(" + JSON.stringify(contract) + ");",
     { mode: 0o700 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { stagedIdentity } from "./room-probe.mjs";
 
 export function imagePath(context) {
@@ -40,12 +40,18 @@ function stage(loopback) {
     assert.ok(loopback && !env.GITHUB_ACTIONS && identity.id === 0n && runOptions === undefined,
       "Only local Worker tests accept a native validation server");
   }
-  const recipe = readFileSync(join(import.meta.dirname, local ? "Dockerfile" : imagePath(context)), "utf8");
-  const [product, ...args] = JSON.parse(recipe.split("ENTRYPOINT ")[1]);
+  const folder = local ? import.meta.dirname : join(import.meta.dirname, dirname(imagePath(context)));
+  const recipe = readFileSync(join(folder, "Dockerfile"), "utf8");
+  const entrypoint = JSON.parse(recipe.split("ENTRYPOINT ")[1]);
+  const [shell, placement, product, ...args] = entrypoint;
+  assert.deepEqual([shell, placement], ["/bin/sh", "/opt/room.sh"]);
   assert.equal(product, "/opt/labyrinth/LabyrinthServer");
   const executable = join(import.meta.dirname, context, "Server/LabyrinthServer");
   assert.equal(realpathSync(executable), executable);
-  if (local) return { context, executable, args, identity, packageSha256 };
+  // Exercise the container's scheduling policy in both hosted recovery
+  // tests. A private workstation lobby can run several uncapped rooms.
+  const hosted = { executable: shell, args: [join(folder, "room.sh"), executable, ...args] };
+  if (local) return { context, executable, args, hosted, identity, packageSha256 };
   const base = recipe.split("\n", 1)[0].split(" ").at(-1);
-  return { context, executable, args, identity, packageSha256, runOptions, base, json };
+  return { context, executable, args, hosted, identity, packageSha256, entrypoint, runOptions, base, json };
 }

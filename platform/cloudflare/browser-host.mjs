@@ -171,7 +171,7 @@ export async function browserHost(t) {
       XDG_CACHE_HOME: join(home, "cache"), XDG_DATA_HOME: join(home, "data"),
       LABYRINTH_STORE: store.origin, LABYRINTH_SEED: seed,
     };
-    child = spawn(staged.executable, staged.args, { cwd: home, env, stdio: "ignore" });
+    child = spawn(staged.hosted.executable, staged.hosted.args, { cwd: home, env, stdio: "ignore" });
     exited = once(child, "exit").catch(error => { failure ??= error; });
   }
   async function launch(req) {

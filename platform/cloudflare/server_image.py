@@ -21,8 +21,9 @@ from player.server_payload import check_server_runtime
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 # Pin the entire recipe, including COPY, launch arguments and the context allowlist.
 RECIPE = {
-    "Dockerfile": "e469c72fc468fe9d3dbe71f1098a56ed1f3717f834eeb1531bdce152701386ee",
-    ".dockerignore": "8439c11641123fa76a0640267f45151267a5d9c5ddf9c85d4ba2c7629c60022d",
+    "Dockerfile": "b682b4d083b987d99e77e86be96b2c222250d21592cb42134cf40500f329a261",
+    ".dockerignore": "66b22981b60eacb23f7c8a00296c7a7fe7b045cf017dc03803af87a5c4a1bfe4",
+    "room.sh": "ac345121f82c69f61cf84a2a0ecf72f2b154cdb7c5200e6950a66881cb9428a7",
 }
 # Apply these options to the isolated runtime after verifying the image ID.
 # A Dockerfile cannot make the root mount read-only or bound a tmpfs.

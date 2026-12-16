@@ -276,13 +276,23 @@ npm --prefix platform/cloudflare run stage
 The [stager](server_image.py) checks the Git revision and input trees,
 editor, package lock, build identity, server subtarget, executable, runtime,
 assemblies, island catalogue, ingredients and [complete package digest](../../tools/player/package.py).
-It verifies the exact [Dockerfile](Dockerfile) and [allowlist](.dockerignore)
+It verifies the exact [Dockerfile](Dockerfile), [launcher](room.sh) and [allowlist](.dockerignore)
 before publishing a private `platform/cloudflare/target/server-<digest>`
-context containing those two files and `Server/`. A prior staged copy
+context containing those three files and `Server/`. A prior staged copy
 cannot substitute for a missing or changed source. The [configuration step](configure.mjs)
 selects that context's Dockerfile for the existing Room image. It keeps
 the service bindings and the checked-in template intact. A validation
 build cannot be published.
+
+The hosted launcher chooses the first processor from the process's
+[allowed list](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html).
+On a wider mask it runs [taskset](https://man7.org/linux/man-pages/man1/taskset.1.html)
+before Unity creates its threads. The player runs with one job worker.
+This keeps the threads from consuming a small CPU quota in parallel and
+delaying socket replies until the next period. The CPU and memory limits
+stay unchanged. The browser and recovery fixtures run the same launcher.
+Use the [four-client benchmark](../../tools/benchmark/README.md) for
+matched comparisons. Hosted timing requires separate measurement.
 
 ## Exercise hosted recovery
 

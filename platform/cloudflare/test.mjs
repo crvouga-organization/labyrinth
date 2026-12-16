@@ -27,7 +27,7 @@ async function hosted(staged, store, seed, connect) {
     LABYRINTH_STORE: store.origin,
   };
   if (seed !== null) env.LABYRINTH_SEED = seed;
-  const proc = spawn(staged.executable, staged.args, { cwd: home, env, stdio: "ignore" });
+  const proc = spawn(staged.hosted.executable, staged.hosted.args, { cwd: home, env, stdio: "ignore" });
   const exit = once(proc, "exit");
   try {
     await Promise.race([connect(), exit.then(([code, signal]) => {

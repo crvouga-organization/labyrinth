@@ -35,7 +35,7 @@ export function serverArgs(stage, image, guest, store) {
 export function checkRuntime(actual, stage, image, guestId) {
   assert.equal(actual.Image, image);
   assert.equal(actual.Config.User, "65534:65534");
-  assert.deepEqual(actual.Config.Entrypoint, ["/opt/labyrinth/LabyrinthServer", ...stage.args]);
+  assert.deepEqual(actual.Config.Entrypoint, stage.entrypoint);
   assert.deepEqual(actual.Config.Cmd ?? [], []);
   assert.equal(actual.HostConfig.ReadonlyRootfs, true);
   assert.deepEqual(actual.HostConfig.Tmpfs, { "/tmp": "rw,nodev,nosuid,size=67108864,mode=1777" });
