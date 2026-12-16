@@ -19,11 +19,13 @@ namespace Labyrinth.Editor
         const string Generated = "Assets/Generated";
         const string Resource = Generated + "/Resources/Labyrinth/Build.json";
         const string IndexDigest = Generated + "/Resources/Labyrinth/Ingredients.txt";
+        const string IslandDigest = Generated + "/Resources/Labyrinth/Islands.txt";
 
         [Serializable]
         sealed class ContentInput
         {
             public string ingredients = "";
+            public string islands = "";
         }
 
         public ulong id = 0;
@@ -37,9 +39,10 @@ namespace Labyrinth.Editor
         {
             string input = File.ReadAllText(Input);
             var value = JsonUtility.FromJson<BuildIdentity>(input);
-            string digest = JsonUtility.FromJson<ContentInput>(input)?.ingredients;
+            var indexes = JsonUtility.FromJson<ContentInput>(input);
             if (value == null || (value.id > 0) != release ||
-                !Regex.IsMatch(digest ?? "", @"\A[0-9a-f]{64}\z") ||
+                !Regex.IsMatch(indexes?.ingredients ?? "", @"\A[0-9a-f]{64}\z") ||
+                !Regex.IsMatch(indexes?.islands ?? "", @"\A[0-9a-f]{64}\z") ||
                 !Regex.IsMatch(value.revision ?? "", @"\A[0-9a-f]{40}\z") ||
                 !Regex.IsMatch(value.content ?? "", @"\A[0-9a-f]{64}\z"))
                 throw new BuildFailedException("Missing or incorrect validated build identity.");
@@ -52,13 +55,15 @@ namespace Labyrinth.Editor
                 AssetDatabase.GetAllAssetPaths().Any(path => {
                     string resource = Path.ChangeExtension(path, null);
                     return resource.EndsWith("/Resources/Labyrinth/Build", StringComparison.OrdinalIgnoreCase) ||
+                        resource.EndsWith("/Resources/Labyrinth/Islands", StringComparison.OrdinalIgnoreCase) ||
                         resource.EndsWith("/Resources/Labyrinth/Ingredients", StringComparison.OrdinalIgnoreCase);
                 }))
                 throw new BuildFailedException("Expected a fresh generated directory and unique build resource.");
             AssetDatabase.CreateFolder(Generated, "Resources");
             AssetDatabase.CreateFolder(Generated + "/Resources", "Labyrinth");
             Write(Resource, json);
-            Write(IndexDigest, digest);
+            Write(IndexDigest, indexes.ingredients);
+            Write(IslandDigest, indexes.islands);
             File.WriteAllText("/evidence/identity.json", json, new UTF8Encoding(false));
         }
 

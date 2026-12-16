@@ -288,14 +288,15 @@ def perform(job, release=False, plan=False):
             raise Blocked("A complete island catalogue is required for this job")
         ingredients = identity.stage_ingredients(doctor.ROOT, project)
         digest = ingredients["ingredients.index"]
-        recipe, content = identity.source_content(trees, catalogue["islands.index"], digest, release)
+        islands = catalogue["islands.index"]
+        recipe, content = identity.source_content(trees, islands, digest, release)
         expected = identity.inputs(revision, content, release)
-        (stage / "build-input.json").write_text(json.dumps({**expected, "ingredients": digest}) + "\n")
+        (stage / "build-input.json").write_text(json.dumps({**expected, "ingredients": digest, "islands": islands}) + "\n")
         (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
         iid = build_image(target, stage)
         if job == "play":
             invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
-            identity.verify(project, stage / "prepare", expected, digest)
+            identity.verify(project, stage / "prepare", expected, digest, islands)
         evidence = stage / "run"
         invoke(iid, evidence, args)
         if revision_of("HEAD") != revision:
@@ -306,7 +307,7 @@ def perform(job, release=False, plan=False):
                    "seconds": round(time.monotonic() - started, 3), "leaseReturn": "unverified"}
         if job != "edit":
             path = stage / "prepare" if job == "play" else evidence
-            receipt["identity"] = identity.verify(project, path, expected, digest)
+            receipt["identity"] = identity.verify(project, path, expected, digest, islands)
         if job in TESTS:
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
             (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")

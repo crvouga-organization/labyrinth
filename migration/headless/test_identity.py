@@ -69,17 +69,26 @@ class IdentityTests(unittest.TestCase):
             asset.write_text(json.dumps(actual))
             receipt = root / "identity.json"
             receipt.write_bytes(asset.read_bytes())
-            self.assertEqual(actual, identity.verify(root, root, expected))
+            pins = ("a" * 64, "b" * 64)
+            for name, value in zip(("Ingredients", "Islands"), pins):
+                path = asset.with_name(name + ".txt")
+                for invalid in (None, "c" * 64, value + "\n"):
+                    if invalid is not None:
+                        path.write_text(invalid)
+                    with self.subTest(name=name, invalid=invalid), self.assertRaisesRegex(Blocked, name):
+                        identity.verify(root, root, expected, *pins)
+                path.write_text(value)
+            self.assertEqual(actual, identity.verify(root, root, expected, *pins))
             for key, value in (("revision", "f" * 40), ("content", "1" * 64), ("id", 1), ("id", False),
                                ("protocol", 13), ("generator", 1), ("schema", 2), ("other", 3)):
                 blob = json.dumps(dict(actual, **{key: value}))
                 receipt.write_text(blob)
                 asset.write_text(blob)
                 with self.subTest(key=key), self.assertRaises(Blocked):
-                    identity.verify(root, root, expected)
+                    identity.verify(root, root, expected, *pins)
             receipt.write_text(json.dumps(actual))
             with self.assertRaisesRegex(Blocked, "differ"):
-                identity.verify(root, root, expected)
+                identity.verify(root, root, expected, *pins)
 
     def test_staging_verifies_index_and_product_preserves_pages(self):
         with tempfile.TemporaryDirectory() as tmp:

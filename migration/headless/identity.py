@@ -159,16 +159,17 @@ def inputs(revision, content, release):
     return {"id": release_id(revision) if release else 0, "revision": revision, "content": content}
 
 
-def verify(project, evidence, expected, ingredients=None):
+def verify(project, evidence, expected, ingredients, islands):
     # Read the staged asset and the independent Editor receipt. Neither a
     # CLI argument nor a user profile can supply the packaged identity.
     asset = project / "Assets/Generated/Resources/Labyrinth/Build.json"
     raw = asset.read_bytes()
     if (evidence / "identity.json").read_bytes() != raw:
         raise Blocked("Build resource and Editor receipt differ")
-    if ingredients is not None:
-        if asset.with_name("Ingredients.txt").read_bytes() != ingredients.encode("ascii"):
-            raise Blocked("The packaged ingredient digest differs from the staged index")
+    for name, digest in (("Ingredients", ingredients), ("Islands", islands)):
+        pin = asset.with_name(name + ".txt")
+        if not pin.is_file() or pin.is_symlink() or pin.read_bytes() != digest.encode("ascii"):
+            raise Blocked(f"The packaged {name} digest differs from the staged index")
     value = json.loads(raw)
     if (value != {**expected, "protocol": 14, "generator": 2, "schema": 1}
             or any(type(value[key]) is not int for key in ("id", "protocol", "generator", "schema"))):
