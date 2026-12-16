@@ -1,0 +1,76 @@
+# Offline desktop update rehearsal
+
+From the repository root run `python3 migration/ota/test.py`. The integration
+command is `./lab ota-test`. The script takes no parameters. It uses an
+installed .NET 10 SDK, an empty package source list, one MSBuild worker,
+at most two logical .NET processors and no build servers. Build output,
+CLI home, caches, synthetic channel, keys in memory, room, players and
+profiles stay isolated. The temporary tree is deleted on exit. No Unity
+installation, personal account, network connection or desktop session is
+needed. Run on Linux or macOS. Windows file publication remains unverified.
+
+## What runs
+
+- [Fixtures](Fixtures.cs) build two ZIPs from the test player, bootstrap and
+  deterministic content. Both carry the same common bank. B changes content
+  and advances the synthetic profile schema. The rehearsal uses the existing
+  numeric pointer and file names `channel-<id>-<platform>.json` and
+  `game-<id>-<platform>.zip`. Chunks are authenticated ranges into that
+  immutable ZIP. They need no additional release asset per chunk. Production
+  range handling and [release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+  still need live delivery evidence.
+- A disposable P-256 key signs the exact UTF-8 manifest in the harness only.
+  [.NET ECDsa.VerifyData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ecdsa.verifydata?view=net-10.0)
+  verifies it using the ephemeral public key. Issuer, protected workflow
+  and log verification are simulated verifier outputs. The negative cases
+  change one at a time. The installed entry refuses the fixture. This proves
+  no GitHub OIDC identity, Sigstore inclusion, Apple signature or notarization.
+- The unpublished format-2 fixture adds generator, schema, minimum OS,
+  executable modes and SHA-256 per 1 MiB range to the manifest. Authentication
+  precedes interpretation. The original complete proof, archive, expanded
+  size and file-count ceilings still apply. The pin covers the full envelope.
+  Cache reuse requires matching length and digest, including a resumed prefix.
+  Verify the whole reconstructed ZIP, exact regular files, paths, modes and
+  installed signature policy before selecting an app.
+- [The probe](Probe/Program.cs) is a framework-dependent .NET child. It
+  receives the [Unity pipe contract](../../Bootstrap/README.md), opens
+  the copied profile, runs a second process for the authority exchange and
+  writes a small software frame. Two independent clients use distinct
+  synthetic seats. The shared room file remains unchanged across a release
+  and one local rollback. Two seed directories retain chart bytes, positions
+  in millimetres, cargo, private solo tickets and a banked trophy. The test
+  records and schema change are synthetic. No real save or account is read.
+- [Restart tests](Restart.cs) cut the supervising process before publication,
+  before player launch, after readiness and after activation. A separate
+  child uses a 64 KiB [file size limit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)
+  to force a failed write. A second check refuses a space request larger
+  than the available volume. These are storage pressure proxies. No disk
+  is filled. File flush, rename, directory sync, child leases and restarts
+  are real. Hardware power loss remains untested.
+- [Integrity](Integrity.cs) and [recovery](Recovery.cs) reject bad signatures,
+  untrusted identity, missing transparency, malformed metadata, mismatched
+  platform, oversized archives, paths, links, changed files and chunks,
+  stale releases and conflicting IDs. They try a failed conversion, blocked
+  retry, missing or stale authority, wrong session, frame, profile and digest,
+  lost commit pipe, damaged previous app and abnormal exit after acknowledging
+  a rollback. A failed candidate keeps A runnable offline. A stale client
+  cannot join the simulated room. Transfer counters exclude manifest and
+  pointer bytes. The reported timings include local fixture I/O only.
+
+## Starter and release gates
+
+The [observed starter contract](../delivery/README.md) at
+`4df38544ff5f5e661dcd310b4c503804f9bf8c7c` requires three executable roles
+and a nonempty material file. It can invoke the server for seed creation
+before trial and delegates only after activation. Neither new payload is
+a starter package. The fixture refuses direct replacement and leaves
+unsupported state untouched. Nothing publishes or modifies the pointer.
+
+Installed delegation, dormant versions, authorized one-time conversion
+receipts, actual seeded saves and private ticket bindings remain blocked
+pending a signed compatible handoff and tests of the installed bytes.
+The rehearsal does not authenticate a public release or exercise a Unity
+player, real room, Mac quarantine, self-contained signed package, Gatekeeper,
+Metal, or bootstrap self-replacement. The verified helper is staged as a
+separate file in each complete payload. An interrupted stage cannot replace
+the executing supervisor. Production activation remains disabled.
