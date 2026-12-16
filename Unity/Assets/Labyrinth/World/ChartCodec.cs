@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.World
+{
+    // Little endian. Fixed order and explicit counts. Each landfall owns its
+    // natural, occupation and district banks. No runtime object graph, type
+    // names, native struct layout, timestamps or installation paths are stored.
+    internal static partial class ChartCodec
+    {
+        const ulong Magic = 0x313054524843424CUL; // LBCHRT01
+        const uint Bare = 0x45524142, Use = 0x31455355, Town = 0x4E574F54;
+        const int HashSize = 32, NaturalBytes = Terrain.Length * 16 + 29;
+        const int MaxTiles = 1024, UseBytes = 4 + MaxTiles * (4 + Occupation.TileArea * 4);
+        const int DistrictBytes = 512 * 1024;
+        internal const int MaxBytes = 512 + 2 * (NaturalBytes + UseBytes + DistrictBytes);
+        static readonly Encoding Text = new UTF8Encoding(false, true);
+
+        // Revision of the actual fitting rules and units. Bump together with
+        // the generator when a new rule changes the compiled spatial facts.
+        static readonly byte[] Recipe = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;fold-2;flood-d8-1;soil-1;reserve-8m-1;shore-32-1;" +
+            "history-8-1;holding-1;stone-12m-1;freight-1;wood-1;earth-cm-1;delta-cm-1");
+
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidDataException("Invalid chart. " + reason);
+        }
+
+        internal static byte[] Encode(SurveyedIsland first, SurveyedIsland second)
+        {
+            using var stream = new MemoryStream(2 * NaturalBytes + 1024 * 1024);
+            using var w = new BinaryWriter(stream, Text, true);
+            using var sha = SHA256.Create();
+            w.Write(Magic);
+            w.Write(Rules.Schema);
+            w.Write(Rules.Generator);
+            w.Write(first.Seed);
+            w.Write(second.Seed);
+            w.Write(sha.ComputeHash(Recipe));
+            foreach (var island in new[] { first, second })
+            {
+                void Bank(uint kind, int budget, Action write)
+                {
+                    w.Write(kind);
+                    w.Write(island.Seed);
+                    w.Write(0);
+                    long start = stream.Position;
+                    write();
+                    int length = checked((int)(stream.Position - start));
+                    Check(length <= budget, "Bank too large");
+                    stream.Position = start - 4;
+                    w.Write(length);
+                    stream.Position = start + length;
+                    w.Write(sha.ComputeHash(stream.GetBuffer(), (int)start, length));
+                }
+                Bank(Bare, NaturalBytes, () => WriteNatural(w, island.Land));
+                Bank(Use, UseBytes, () => WriteOccupation(w, island.Ground));
+                Bank(Town, DistrictBytes, () => WriteDistrict(w, island));
+            }
+            w.Write(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Position));
+            Check(stream.Length <= Math.Min(MaxBytes, Rules.ChartLimit), "Chart too large");
+            return stream.ToArray();
+        }
+
+        static bool Equal(byte[] source, int offset, byte[] expected)
+        {
+            for (int i = 0; i < expected.Length; i++)
+                if (source[offset + i] != expected[i]) return false;
+            return true;
+        }
+
+        internal static Chart Read(byte[] input, ulong? expectedSeed)
+        {
+            if (input == null) throw new ArgumentNullException(nameof(input));
+            Check(input.Length >= 2 * NaturalBytes && input.Length <= Math.Min(MaxBytes, Rules.ChartLimit),
+                  "Size outside the two-landfall budget");
+            byte[] bytes = (byte[])input.Clone();
+            try
+            {
+                int end = bytes.Length - HashSize;
+                using var sha = SHA256.Create();
+                Check(Equal(bytes, end, sha.ComputeHash(bytes, 0, end)), "Whole-chart digest mismatch");
+                using var stream = new MemoryStream(bytes, 0, end, false);
+                using var reader = new BinaryReader(stream, Text);
+                Check(reader.ReadUInt64() == Magic && reader.ReadUInt16() == Rules.Schema &&
+                      reader.ReadUInt32() == Rules.Generator, "Incompatible schema or revision");
+                ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
+                Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
+                      "Unexpected landfall order");
+                Check(Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)), "Different survey rules");
+                stream.Position += HashSize;
+
+                T Bank<T>(uint kind, ulong id, int budget, Func<BinaryReader, T> decode)
+                {
+                    Check(reader.ReadUInt32() == kind && reader.ReadUInt64() == id, "Wrong bank or island");
+                    int count = reader.ReadInt32(), at = (int)stream.Position;
+                    Check(count > 0 && count <= budget && count <= end - at - HashSize, "Invalid bank length");
+                    Check(Equal(bytes, at + count, sha.ComputeHash(bytes, at, count)), "Bank digest mismatch");
+                    using var slice = new MemoryStream(bytes, at, count, false);
+                    using var part = new BinaryReader(slice, Text);
+                    T result = decode(part);
+                    Check(slice.Position == slice.Length, "Trailing bank data");
+                    stream.Position = at + count + HashSize;
+                    return result;
+                }
+
+                SurveyedIsland Mount(ulong id)
+                {
+                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id));
+                    Occupation use = Bank(Use, id, UseBytes, ReadOccupation);
+                    var island = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
+                    Proof.Verify(island, CancellationToken.None);
+                    return island;
+                }
+                var a = Mount(first);
+                var b = Mount(second);
+                Check(stream.Position == end, "Unexpected banks");
+                return new Chart(a, b, bytes);
+            }
+            catch (Exception e) when (e is EndOfStreamException || e is ArgumentException ||
+                                      e is OverflowException || e is SiteRejected)
+            {
+                throw new InvalidDataException("Malformed chart. " + e.Message, e);
+            }
+        }
+
+        static void WriteNatural(BinaryWriter w, Terrain land)
+        {
+            w.Write((byte)land.Scale);
+            var c = land.Climate;
+            w.Write(c.RainMm); w.Write(c.Latitude); w.Write(c.DaylightHours); w.Write(c.Humidity); w.Write(c.HeatC);
+            Write(w, land.Wind);
+            foreach (var e in land.Cells)
+            {
+                w.Write(e.Rock); w.Write(e.Bed); w.Write(e.Stage); w.Write(e.Catchment);
+                w.Write(e.Resistance); w.Write(e.Exposure); w.Write(e.Moisture); w.Write(e.Fertility);
+                w.Write(e.Flood); w.Write(e.Cover); w.Write(e.Vx); w.Write(e.Vz);
+            }
+        }
+
+        static Terrain ReadNatural(BinaryReader r, ulong seed)
+        {
+            int scale = r.ReadByte();
+            Climate climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Point wind = PointAt(r);
+            Check(scale <= 2 && MathF.Abs(wind.Length - 1) <= 0.0001f, "Bad climate or scale");
+            var land = new Terrain(seed, scale, climate, wind);
+            for (int i = 0; i < Terrain.Length; i++)
+            {
+                ref Earth e = ref land.Cells[i];
+                e.Rock = r.ReadInt16(); e.Bed = r.ReadInt16(); e.Stage = r.ReadInt16();
+                e.Catchment = r.ReadUInt16();
+                e.Resistance = r.ReadByte(); e.Exposure = r.ReadByte(); e.Moisture = r.ReadByte();
+                e.Fertility = r.ReadByte(); e.Flood = r.ReadByte(); e.Cover = r.ReadByte();
+                e.Vx = r.ReadSByte(); e.Vz = r.ReadSByte();
+                Check(e.Bed >= -8000 && e.Bed <= 16000 && e.Rock >= -8000 && e.Rock <= 16000 &&
+                      e.Stage >= Terrain.Tide && e.Stage <= 16000 &&
+                      (!e.Running || (e.Wet && e.Catchment >= 360)) &&
+                      (e.Catchment != 0 || (e.Bed <= Terrain.Tide && e.Stage == Terrain.Tide)),
+                      "Inconsistent drainage");
+            }
+            return land;
+        }
+
+        static void WriteOccupation(BinaryWriter w, Occupation ground)
+        {
+            var keys = new List<int>(ground.Tiles.Keys);
+            keys.Sort();
+            Check(keys.Count <= MaxTiles, "Too many occupied tiles");
+            w.Write(keys.Count);
+            foreach (int key in keys)
+            {
+                w.Write(key);
+                foreach (var change in ground.Tiles[key])
+                {
+                    w.Write(change.Rise); w.Write(change.Wear); w.Write(change.Clear);
+                }
+            }
+        }
+
+        static Occupation ReadOccupation(BinaryReader r)
+        {
+            var ground = new Occupation();
+            int tiles = Count(r, 1, MaxTiles), previous = -1;
+            for (int i = 0; i < tiles; i++)
+            {
+                int key = r.ReadInt32();
+                Check(key > previous && key < 65536, "Repeated or invalid occupied tile");
+                previous = key;
+                var tile = new Change[Occupation.TileArea];
+                for (int j = 0; j < tile.Length; j++)
+                {
+                    tile[j].Rise = r.ReadInt16();
+                    Check(tile[j].Rise >= -1400 && tile[j].Rise <= 1400, "Earthwork beyond budget");
+                    tile[j].Wear = r.ReadByte();
+                    tile[j].Clear = r.ReadByte();
+                }
+                ground.Tiles.Add(key, tile);
+            }
+            return ground;
+        }
+    }
+}
