@@ -23,7 +23,7 @@ namespace Labyrinth.Checks
             throw new InvalidDataException("Accepted " + what);
         }
 
-        static Command ReadCommand(JsonElement c)
+        internal static Command ReadCommand(JsonElement c)
         {
             var p = c.GetProperty("walk");
             return new Command(c.GetProperty("seq").GetUInt64(),
