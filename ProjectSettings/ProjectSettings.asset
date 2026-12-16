@@ -3,6 +3,8 @@
 --- !u!129 &1
 PlayerSettings:
   m_ObjectHideFlags: 0
+  serializedVersion: 32
+  productGUID: b211ceb5270a3561a9c3b5f9393811f6
   companyName: Chris Vouga
   productName: Labyrinth
   applicationIdentifier:
