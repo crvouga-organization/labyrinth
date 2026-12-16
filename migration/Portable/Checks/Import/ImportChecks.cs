@@ -17,17 +17,17 @@ namespace Labyrinth.Checks
     {
         public static void ImportChecks(string[] args)
         {
-            Require(args.Length == 1, "unexpected import options");
+            Require(args.Length == 1 || args.Length == 2 && args[1] == "--v7-survey", "unexpected import options");
             using var doc = JsonDocument.Parse(File.ReadAllBytes(History));
             var index = doc.RootElement;
             Require(index.GetProperty("schema").GetInt32() == 1 && index.GetProperty("base").GetString() == Base,
                     "checkpoint provenance");
             string directory = ExtractHistory();
-            try { WithPrivateRoot(root => CheckImportedHistory(index.GetProperty("cases"), directory, root)); }
+            try { WithPrivateRoot(root => CheckImportedHistory(index.GetProperty("cases"), directory, root, args.Length == 2)); }
             finally { Directory.Delete(directory, recursive: true); }
         }
 
-        static void CheckImportedHistory(JsonElement cases, string source, string root)
+        static void CheckImportedHistory(JsonElement cases, string source, string root, bool survey)
         {
             var chart = new FixtureCharts();
             var targets = new Dictionary<ulong, CheckpointImport>();
@@ -42,16 +42,18 @@ namespace Labyrinth.Checks
                 Require(Sha(bytes) == expected && bytes.Length == test.Value.GetProperty("bytes").GetInt32(),
                         "damaged fixture " + name);
                 var saved = CheckpointConverter.Decode(bytes, chart.Bind).Transfer;
+                if (name == "historical" && survey) CheckV7Survey(saved);
                 if (!targets.TryGetValue(saved.Seed, out var target))
                 {
                     var room = InstalledPair(root, saved.Seed);
                     string digest = Convert.ToHexStringLower(room.Digest.Span);
+                    if (saved.Seed == 7) CheckCatalogueMembership(room);
                     target = new CheckpointImport(room, digest, chart.Bind(saved.Seed).Sha256, () => new SurveyContacts());
                     targets.Add(saved.Seed, target);
                 }
                 string blocker = name switch
                 {
-                    "historical" => "different landfall requires the original survey",
+                    "historical" => "incompatible landfall or perimeter drives",
                     "synthetic-07" => "prior seal has no physical display ledger",
                     _ => null
                 };
@@ -103,6 +105,7 @@ namespace Labyrinth.Checks
             }
             if (failures.Count != 0) throw new AggregateException("Unexpected checkpoint failures", failures);
             Require(passed == 18 && refused == 2, "unexpected import coverage");
+            CheckThirdLandfall(chart, root);
             Console.WriteLine($"{passed} production restores, {refused} explicit recovery holds. Portable survey contacts only.");
         }
 

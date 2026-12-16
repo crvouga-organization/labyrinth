@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using Labyrinth.Contracts;
 using Labyrinth.Migration.Checkpoints;
+using Labyrinth.Persistence;
 using Labyrinth.Session;
 using Labyrinth.Simulation;
 
@@ -29,7 +30,11 @@ namespace Labyrinth.Migration.Import
             digest = SHA256.HashData(bytes);
             Require(digest.AsSpan().SequenceEqual(room.Digest.Span) &&
                     Convert.ToHexStringLower(digest) == expectedRoomSha256, "changed destination chart");
-            pair = RoomCharts.Read(room.Seed, bytes);
+            bool roomPair = ArchivePair.Matches(bytes);
+            pair = RoomCharts.Read(room.Seed, bytes, installed: !roomPair);
+            Require(pair.First is IArchivedSurvey a && pair.Second is IArchivedSurvey b &&
+                    a.SourceSha256 == b.SourceSha256 && (!roomPair || a.SourceSha256 == sourceChartSha256),
+                    "unverified historical survey");
             chart = sourceChartSha256;
             createContacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
         }

@@ -15,7 +15,9 @@ namespace Labyrinth.Simulation
         internal void ImportState(Saved.CheckpointTransfer state, VillageLife village, AwardLedger awards)
         {
             var r = state.Reconstruction;
-            Require(At(r.LandingShift).Squared == 0, "different landfall requires the original survey");
+            Require(At(r.LandingShift).Squared == 0 &&
+                    state.Mechanisms.Constraints.Count(g => g.Role.StartsWith("perimeter/", StringComparison.Ordinal)) == 1,
+                    "incompatible landfall or perimeter drives");
             Require(state.Parameters.GrazerKg == tuning.GrazerKg && state.Parameters.WeightKg == tuning.BarrelKg,
                     "different body masses");
             Run = state.Run;
