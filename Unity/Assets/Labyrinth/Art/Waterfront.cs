@@ -7,18 +7,41 @@ namespace Labyrinth.Art
     public readonly struct WheelMount
     {
         public readonly Point Center, Axis;
-        public readonly float Axle, Radius, Immersion, RadiansPerSecond;
+        public readonly float Axle, Radius, Immersion, RadiansPerSecond, Entry;
         public readonly int Paddles;
-        internal const float HalfSpan = .6365f;
+        internal readonly float HalfSpan;
+        readonly MillDrive? drive;
+
+        // Unwrapped radians about Axis, measured from a blade pointing straight down.
+        public double Angle(double seconds) => drive?.Angle(seconds) ?? RadiansPerSecond*seconds;
 
         internal WheelMount(IIsland island)
         {
+            if (island is ISettlement settlement)
+            {
+                MillDrive mill = settlement.Drive;
+                drive = mill;
+                Center = mill.Center;
+                // The surveyed shaft runs east-west. A positive turn about -X
+                // carries the submerged blade toward +Z. Cross-flow passes through.
+                Axis = new Point(-1,0);
+                Axle = mill.Axle;
+                Radius = mill.Radius;
+                HalfSpan = mill.HalfSpan;
+                Paddles = mill.Paddles;
+                Entry = mill.Entry;
+                RadiansPerSecond = mill.RadiansPerSecond;
+                Immersion = Max(0,island.Sample(Center).Water+Radius-Axle);
+                return;
+            }
+            drive = null;
             Center = island.Port.Wheel;
             Surface s = island.Sample(Center);
             // Fit the undershot wheel across the current with 45 mm of bed clearance.
             Point downstream = s.Flow.Length > .0001f ? s.Flow.Unit : new Point(0,1);
             Axis = downstream.Right;
             Radius = 1.96f;
+            HalfSpan = .6365f;
             Paddles = 16;
             float stage = Max(s.Water,Max(Harbor.Sea,s.Y));
             float dip = .18f*Radius;
@@ -34,6 +57,7 @@ namespace Labyrinth.Art
             }
             Immersion = Max(0,dip);
             Axle = stage+Radius-Immersion;
+            Entry = Acos(Rules.Clamp(1-Immersion/Radius,-1,1));
             RadiansPerSecond = -.64f*s.Flow.Length/Radius*Sqrt(Immersion/(.18f*Radius));
         }
     }
@@ -205,7 +229,7 @@ namespace Labyrinth.Art
             V axis = At(mount.Axis,0), p = At(mount.Center,mount.Axle);
             foreach (int s in Sides)
             {
-                V pin = p+axis*(s*.816f);
+                V pin = p+axis*(s*(mount.HalfSpan+.18f));
                 Box(pin-Y*1.93f,.246f,3.86f,.318f,Umber);
                 Spar(pin-axis*.093f,pin+axis*.093f,.236f,.236f,Iron,Metal,12);
             }
@@ -214,8 +238,9 @@ namespace Labyrinth.Art
                 if (plot.Use != Trade.Mill) continue;
                 V delta = At(plot.Walls.Center,mount.Axle)-p;
                 float run = V.Dot(delta,axis);
-                if (Abs(run) > .95f)
-                    Spar(p+axis*(run < 0 ? -.9f : .9f),p+axis*run,.143f,.143f,Teak);
+                float projection = mount.HalfSpan+.265f;
+                if (Abs(run) > projection+.052f)
+                    Spar(p+axis*(System.MathF.Sign(run)*projection),p+axis*run,.143f,.143f,Teak);
                 break;
             }
         }
@@ -223,13 +248,13 @@ namespace Labyrinth.Art
         internal void Mill(WheelMount mount)
         {
             V axis = At(mount.Axis,0), flow = V.Cross(axis,Y), p = At(mount.Center,mount.Axle);
-            Spar(p-axis*1.029f,p+axis*1.029f,.172f,.172f,Brass,Metal,12);
-            // At angle zero paddle zero is at bottom dead centre. Negative
-            // rotation about Axis carries it downstream through the water.
+            float end = mount.HalfSpan+.392f;
+            Spar(p-axis*end,p+axis*end,.172f,.172f,Brass,Metal,12);
+            // The drive sets the absolute phase. Build the first blade at zero.
             V Ray(int i) => -Y*Cos(Tau*i/mount.Paddles)+flow*Sin(Tau*i/mount.Paddles);
             foreach (int s in Sides)
             {
-                V hub = p+axis*(s*.507f);
+                V hub = p+axis*(s*(mount.HalfSpan-.13f));
                 Spar(hub-axis*.13f,hub+axis*.13f,.311f,.311f,Teak,Wood,12);
                 for (int i = 0; i < mount.Paddles; i++)
                 {
@@ -239,7 +264,7 @@ namespace Labyrinth.Art
                     Beam(hub+a*r+axis*(s*.083f),hub+b*r+axis*(s*.083f),.048f,Brass,Metal);
                     if (i%2 == 0) Beam(hub,hub+a*r,.144f,Oak);
                     if (s == 1)
-                        Slab(p+a*(mount.Radius-.16f),axis*(WheelMount.HalfSpan*2),a*.318f,
+                        Slab(p+a*(mount.Radius-.16f),axis*(mount.HalfSpan*2),a*.318f,
                              V.Cross(a,axis)*.07f,i%2 == 0 ? Oak : Teak);
                 }
             }

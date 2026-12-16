@@ -15,12 +15,12 @@ namespace Labyrinth.Art
             Slab(p+Y*1.434f+n*.018f,u*2,Y*.074f,n*.128f,Teak);
         }
 
-        void Entry(V door, V u, V n, float depth, int trim, ulong key)
+        void Entry(V door, V u, V n, V bed, float depth, int trim, ulong key)
         {
             V lintel = door+Y*2.263f;
             Slab(lintel,u*1.546f,Y*.166f,n*.303f,Umber);
             Slab(lintel+Y*.087f+n*.078f,u*1.617f,Y*.063f,n*.32f,Teak);
-            Slab(door+n*.226f-Y*.089f,u*1.414f,Y*.178f,n*.524f,0xb79c7e,Matte);
+            Slab(door+n*.117f-Y*.089f,u*1.414f,Y*.178f,n*.234f,0xb79c7e,Matte);
             foreach (int s in Sides)
             {
                 V post = door+u*(.641f*s);
@@ -45,11 +45,10 @@ namespace Labyrinth.Art
             Spar(latch,latch+face*.134f,.046f,.058f,Brass,Metal);
 
             // A low woven sleeping mat at the household's bed position.
-            V bed = door-n*Min(2,2*depth-.45f)+Y*.028f;
-            float length = Min(1.91f,2*depth-.67f);
-            Slab(bed+Y*.024f,u*.869f,Y*.047f,n*length,0xab7957,Cloth);
-            Slab(bed+Y*.055f+n*(length*.124f),u*.799f,Y*.044f,n*(length*.723f),trim,Cloth);
-            Slab(bed+Y*.101f-n*(length*.361f),u*.572f,Y*.128f,n*.32f,Linen,Cloth);
+            float length = Min(1.9f,2*depth-.67f);
+            Slab(bed+Y*.014f,u*.84f,Y*.028f,n*length,0xab7957,Cloth);
+            Slab(bed+Y*.0435f+n*(length*.124f),u*.799f,Y*.031f,n*(length*.723f),trim,Cloth);
+            Slab(bed+Y*.084f-n*(length*.5f-.2f),u*.572f,Y*.112f,n*.32f,Linen,Cloth);
         }
 
         void Roof(V heel, float rise, V across, V run, float w, float d, Trade trade,
