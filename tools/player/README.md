@@ -40,10 +40,13 @@ validation packages and receipts in this checkout.
 | Apple Silicon validation player | `Unity/Builds/Mac` | `.local/headless/mac.json` |
 | Linux x86-64 authority | `Unity/Builds/Server` | `.local/headless/server.json` |
 
-Keep the project, content, player tools and launch script committed. The
-launcher checks Git revision and input trees, package lock, Unity build report,
-content identity, native executable, runtime, every packaged file and the
-staged copy. The receipt and package must come from the trusted runner.
+Commit the project, content, catalogue and ingredient recipes, build and
+player tools, and launch script before building. The launcher checks the Git
+revision and input trees, package lock, Unity build report, native executable,
+runtime, every packaged file and the staged copy. Both the island catalogue
+and ingredient index must match their SHA-256 digests in the receipt. Each of
+the eleven ingredient files must match the digest in its name. The receipt
+and package must come from the trusted runner.
 A local SHA-256 digest detects changes and does not establish publisher identity.
 The executable starts from a frozen private copy. Publish a new verified
 package and then its receipt atomically. With `--watch`, a compatible package

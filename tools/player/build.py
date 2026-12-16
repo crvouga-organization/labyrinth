@@ -73,7 +73,8 @@ class Checkout:
         revision = git(root, "rev-parse", "HEAD")
         require(re.fullmatch("[0-9a-f]{40}", revision), "Invalid checkout revision")
         status = git(root, "status", "--porcelain=v1", "--untracked-files=all",
-                     "--", "Unity", "content/islands", "tools/player", "lab")
+                     "--", "Unity", "content/islands", "tools/player", "tools/ingredients",
+                     "migration/catalogue", "migration/headless", "lab")
         require(not status, "Commit changed build inputs before using a packaged player")
         trees = {name: git(root, "rev-parse", f"{revision}:Unity/{name}")
                  for name in ("Assets", "Packages", "ProjectSettings")}
@@ -98,6 +99,34 @@ def receipt_path(root, target):
     return local(root / ".local/headless" / f"{target}.json")
 
 
+def content_digest(recipe, trees):
+    require(isinstance(recipe, dict) and recipe.get("trees") == trees and
+            type(recipe.get("format")) is int and recipe["format"] == 1,
+            "Build content does not match the selected Unity sources")
+    for key in ("islands.index", "reusable"):
+        value = recipe.get(key)
+        require(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value),
+                f"Invalid content input for {key}")
+    canonical = json.dumps(recipe, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def content_files(data, recipe):
+    streaming = data / "StreamingAssets"
+    ingredients = local(streaming / "Ingredients")
+    index = ingredients / "ingredients.index"
+    expected = {streaming / "Labyrinth/islands.index": recipe["islands.index"],
+                index: recipe["reusable"]}
+    require(ingredients.is_dir(), "Missing packaged ingredients")
+    payloads = [path for path in ingredients.iterdir() if path != index]
+    require(len(payloads) == 11, "Expected eleven packaged ingredients")
+    for path in payloads:
+        require(re.fullmatch(r"[0-9a-f]{64}\.ingredient", path.name),
+                "Unexpected packaged ingredient name")
+        expected[path] = path.stem
+    return expected
+
+
 def check_report(checkout, target, job):
     folder, product, platform_name, backend = PRODUCTS[target]
     require(job.get("job") == target and job.get("release") is False and
@@ -105,20 +134,12 @@ def check_report(checkout, target, job):
             "Stale build, wrong target or changed package lock")
     require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
             "Missing headless build image identity")
-    recipe = job.get("contentInputs")
-    require(isinstance(recipe, dict) and recipe.get("trees") == checkout.trees and
-            type(recipe.get("format")) is int and recipe["format"] == 1,
-            "Build content does not match the selected Unity sources")
-    for key in ("islands.index", "reusable"):
-        value = recipe.get(key)
-        require(isinstance(value, str) and (value == "validation-only:missing" or
-                re.fullmatch("[0-9a-f]{64}", value)), f"Invalid content input for {key}")
-    canonical = json.dumps(recipe, sort_keys=True, separators=(",", ":")).encode("ascii")
+    content = content_digest(job.get("contentInputs"), checkout.trees)
     identity = job.get("identity")
     report = job.get("build")
     require(isinstance(identity, dict) and isinstance(report, dict) and
             identity.get("revision") == checkout.revision and
-            identity.get("content") == hashlib.sha256(canonical).hexdigest() and
+            identity.get("content") == content and
             type(identity.get("id")) is int and identity["id"] == 0, "Invalid validation build identity")
     for key in ("protocol", "generator", "schema"):
         require(type(identity.get(key)) is int and identity[key] > 0 and
@@ -201,15 +222,11 @@ class Build:
         require(digest == package_digest(source), "Packaged files differ from the build receipt")
         frozen = staging / folder
         shutil.copytree(source, frozen, symlinks=True)
-        require(package_digest(frozen) == digest and file_digest(receipt) == receipt_hash and
+        executable, data = executable_in(frozen, target)
+        expected = content_files(data, job["contentInputs"])
+        expected[executable] = job.get("executableSha256")
+        require(package_digest(frozen, expected_files=expected) == digest and
+                file_digest(receipt) == receipt_hash and
                 git(root, "rev-parse", "HEAD") == checkout.revision,
                 "Build or checkout changed while preparing launch")
-        executable, data = executable_in(frozen, target)
-        require(file_digest(executable) == job.get("executableSha256"), "Executable digest mismatch")
-        index = data / "StreamingAssets/Labyrinth/islands.index"
-        expected = job["contentInputs"].get("islands.index")
-        if expected != "validation-only:missing":
-            require(index.is_file() and file_digest(index) == expected, "Island index digest mismatch")
-        else:
-            require(not index.exists(), "Unrecorded island index")
         return cls(target, executable, identity, digest, job["build"]["unityBuildId"], checkout.editor, receipt_hash)
