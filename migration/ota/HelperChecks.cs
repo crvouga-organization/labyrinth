@@ -53,6 +53,10 @@ internal static class HelperChecks
         File.Delete(path);
         Reject<FileNotFoundException>(() => Installed.Open(empty, verifier, initialize: true));
         Check(!Path.Exists(path), "A missing active pointer never reinitializes the installation.");
+        string ambiguous = Path.Combine(root, "empty");
+        Disk.Create(ambiguous);
+        Reject<FileNotFoundException>(() => Installed.Open(ambiguous, verifier, initialize: true));
+        Check(!Directory.EnumerateFileSystemEntries(ambiguous).Any(), "An existing empty directory stays untouched.");
         string untrusted = Path.Combine(root, "work", "path");
         Directory.CreateDirectory(untrusted);
         File.WriteAllText(Path.Combine(root, "work", ".git"), "checkout");
