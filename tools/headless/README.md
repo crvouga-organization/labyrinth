@@ -1,7 +1,8 @@
 # Unity Headless Editor
 
-The build host is a trusted Ubuntu x86-64 GitHub Actions runner. The game,
-local C# checks and Mac signing machine need no Editor installation.
+Protected builds use a trusted Ubuntu x86-64 GitHub Actions runner. Private
+Server and Web validation can also run on an approved Linux x86-64 machine.
+The game, local C# checks and Mac signing machine need no Editor installation.
 No command here publishes an image or a build, enrolls a user, accepts terms,
 or activates a personal license.
 
@@ -18,6 +19,7 @@ python3 -m unittest discover -s tools/headless
 ./lab doctor --metadata --target server
 ./lab doctor --signature
 ./lab build server --plan
+./lab build web --plan
 ./lab build mac --plan
 ./lab test play --plan
 ```
@@ -36,10 +38,46 @@ the trusted CLI and an isolated build cache. A SHA-256 computed after transfer
 does not authenticate the publisher.
 
 The [package audit](packages.md) records the 38 packages resolved during
-a Linux Server import. The December 2026 preflight also matched Unity's release metadata
-for each of the three modules. A separate Notation 1.3.2 run verified the
+a Linux Server import. The December 2026 preflight matched Unity's release metadata
+for Server, Linux, Mac and WebGL. A separate Notation 1.3.2 run verified the
 pinned base and inspected the signing leaf. These checks fetched public
 metadata only. No image layers or Unity installers were pulled.
+
+## Private Server and Web validation
+
+From a clean project root, as the signed-in owner of the approved Linux x64
+Personal installation, run
+
+```sh
+python3 -IB tools/headless/native.py
+```
+
+This command has no release mode or CI entry point. It expects the existing
+standalone CLI at `~/.local/bin/unity`, the dedicated 6000.7.0f1 Headless
+Editor under `~/Unity/Hub/Editor/6000.7.0f1/Editor/`, Linux Server support
+and WebGL support. It verifies the binary hashes, the install receipt at
+`~/.local/share/labyrinth/unity-personal/headless-6000.7.0f1.json` and three
+WebGL module files before use. The user manages enrollment and sign-in.
+The wrapper invokes only the CLI's `run` command for Unity, with display
+variables removed. Unity handles its existing session and package restore.
+The offline content compilers require .NET 10.
+
+Each run exports the current commit locally under
+`.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. One
+content bake feeds two sequential, separate Unity project imports. The
+packaged server keeps the complete catalogue. After checking all 38 pages
+against the index, the Web player keeps the index and obtains its chart
+from the authority. Both players share one content identity and build ID
+zero. No prior Library, build or receipt is imported.
+
+Success writes `verified.json` beside `Source` and prints the same JSON,
+including the absolute `source` directory and both package hashes. In that
+directory, `Builds/Server` and `Builds/Web` match the private receipts under
+`.local/headless/`. Keep this directory private, including the CLI and
+Editor logs. A failed run leaves no verified pair. The command never starts
+a room or replaces a running session. See the
+[private browser session instructions](../../platform/cloudflare/README.md#private-browser-session)
+for using the matching pair with the locked Node dependencies.
 
 ## Authorized runner
 
@@ -59,7 +97,8 @@ requires both chain verification and inspection of every signing certificate’s
 organization, serial number and issuer. The base is pinned by the
 [1.0.0 index digest](https://hub.docker.com/v2/repositories/unity/editor-base/tags/1.0.0).
 The [image recipe](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/build-image)
-is generated per target. It copies two scripts, installs one supported module,
+is generated per target. It copies two scripts and, for Web, the module
+digests. It installs one supported module,
 matches the executable against the verified archive’s `Editor/Unity` member
 and rechecks its SHA-256 before use.
 
@@ -77,6 +116,7 @@ The workflow has no signing or deployment permissions.
 ./lab test edit
 ./lab test play
 ./lab build server
+./lab build web
 ./lab build linux
 ./lab build mac
 ```
@@ -104,7 +144,7 @@ remain reserved for generated and staged products.
 
 On an eligible Actions runner the existing test and build commands create
 a separate host directory in `RUNNER_TEMP`. The Editor cannot mount it.
-Set `TARGET` to the actual job name, one of `edit`, `play`, `server`, `linux`
+Set `TARGET` to the actual job name, one of `edit`, `play`, `server`, `web`, `linux`
 or `mac`. Check the exact file set before retaining any evidence, including
 on a failed job.
 
