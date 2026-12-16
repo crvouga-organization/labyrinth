@@ -36,7 +36,8 @@ namespace Labyrinth.Checks.Journey
                 Rules.ParseSeed(root.GetProperty("successor").GetString()) == chart.Second.Seed &&
                 Convert.FromHexString(root.GetProperty("chartSha256").GetString()).AsSpan().SequenceEqual(hash),
                 "Wrong journey receipt");
-            int steps = 0;
+            int steps = 0, draws = 0;
+            bool passed = false;
             var inputs = new Command[2];
             var game = Open(mounted, hash);
             try
@@ -62,10 +63,26 @@ namespace Labyrinth.Checks.Journey
                                 inputs[i] = read(row);
                                 Require(inputs[i].Valid && inputs[i].Sequence > 0, "Invalid recorded command");
                             }
-                            int lid = game.Lid;
+                            int lid = game.Lid, from = game.Carrier;
+                            int receiving = game.ReachingSeat, reachTicks = game.ReachTicks;
+                            bool carried = game.Grip == Grip.Player;
                             bool found = game.Found;
                             Body cargoBefore = game[BodyId.Tideglass];
                             Require(game.Step(inputs), "Replay stopped");
+                            if (passed)
+                            {
+                                // The recipient is stationary during each pier transfer.
+                                float speed = game[BodyId.Tideglass].Position.Distance(cargoBefore.Position) * Rules.Hz;
+                                Require(game.HeldBy(from) && speed > 0 && speed < 1.21f, "unbounded or late handoff draw");
+                                Console.WriteLine($"Island {game.Island.Seed} tick {game.Tick} first handoff draw {speed:F3} m/s");
+                                draws++;
+                            }
+                            passed = carried && game.Grip == Grip.Player && game.Carrier != from;
+                            if (passed || !found && game.Found)
+                                Require(receiving == game.Carrier && reachTicks == Harbor.ReachDuration - 1 &&
+                                        game.ReachingSeat == -1 && game.ReachTicks == 0 &&
+                                        game[BodyId.Tideglass].Equals(cargoBefore),
+                                        "missing approach or premature drive on contact");
                             if (lid < Harbor.Open && game.Lid == Harbor.Open)
                             {
                                 // Replay the former attempt from the latch before
@@ -74,7 +91,8 @@ namespace Labyrinth.Checks.Journey
                                 Sailor s = far[0];
                                 var use = new Command(s.Ack + 1, default, s.Yaw, s.Pitch, Verb.Use, s.Selected);
                                 Require(far.Hint(0).Action != UseAction.Lift && far.Step(new[] { use }) &&
-                                        far[0].Ack == use.Sequence && !far.Found && far.Grip == Grip.Free &&
+                                        far[0].Ack == use.Sequence && !far.Found && far.ReachingSeat == -1 &&
+                                        far.Grip == Grip.Free &&
                                         far[BodyId.Tideglass].Equals(game[BodyId.Tideglass]),
                                         "distant use offered or moved the load at the open coffer");
                             }
@@ -108,6 +126,7 @@ namespace Labyrinth.Checks.Journey
                         p.Pitch != eye.GetProperty("pitch").GetSingle())
                         throw new InvalidDataException($"Replay diverged at step {steps}, island {game.Island.Seed}");
                 }
+                Require(draws == 2 && !passed, "missing pier handoff");
                 Require(steps == root.GetProperty("steps").GetInt32() &&
                     SHA256.HashData(game.Checkpoint()).AsSpan().SequenceEqual(
                         Convert.FromHexString(root.GetProperty("lastCheckpointSha256").GetString())),
