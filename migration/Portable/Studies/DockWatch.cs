@@ -18,11 +18,12 @@ namespace Labyrinth.Checks
         readonly IIsland island;
         readonly Village village;
         readonly Traveler[] bodies;
+        readonly AnimalFrames animals;
         readonly BinaryWriter writer;
         readonly Sailor[] crew = new Sailor[1];
         readonly Command[] commands = new Command[1];
         readonly Dictionary<string, int> counts = new Dictionary<string, int>();
-        readonly string path;
+        readonly string path, wildlife;
         public Conditions Weather => village.Weather;
         public int Residents => bodies.Length;
 
@@ -31,7 +32,12 @@ namespace Labyrinth.Checks
             this.island = island;
             this.path = path;
             village = new Village(island);
+            if (island is ISettlement settlement)
+                Program.Require(village.Residents.Length == settlement.Homes.Count,
+                    "Observed village does not match the chart's occupied homes");
             bodies = new Traveler[village.Residents.Length];
+            wildlife = Path.ChangeExtension(path, ".wild");
+            animals = new AnimalFrames(island.Seed, village, wildlife, ticks);
             writer = new BinaryWriter(File.Create(path));
             writer.Write(Encoding.ASCII.GetBytes("LABCAST1"));
             writer.Write(ticks);
@@ -39,7 +45,11 @@ namespace Labyrinth.Checks
             foreach (var resident in village.Residents) bodies[resident.Id] = new Traveler(writer, resident);
         }
 
-        public void Dispose() => writer.Dispose();
+        public void Dispose()
+        {
+            writer.Dispose();
+            animals.Dispose();
+        }
 
         public void Record(Landing.Observation observation)
         {
@@ -51,6 +61,7 @@ namespace Labyrinth.Checks
             }
             foreach (var resident in village.Residents)
                 bodies[resident.Id].Record(writer, island, resident, Weather, village.Tick == 0 ? 0 : Rules.Seconds);
+            animals.Record(village);
         }
 
         public void Sounds(Action<SoundContact, string, int> emit)
@@ -77,7 +88,7 @@ namespace Labyrinth.Checks
 
         public void Finish(string file, string route, string mesh)
         {
-            writer.Dispose();
+            Dispose();
             var people = new List<object>();
             float travel = 0;
             foreach (var r in village.Residents)
@@ -92,9 +103,9 @@ namespace Labyrinth.Checks
             {
                 schema = 1, ticks = village.Tick + 1, hz = Rules.Hz,
                 cast_sha256 = CrossingStudy.Digest(path), route_sha256 = CrossingStudy.Digest(route),
-                mesh_sha256 = CrossingStudy.Digest(mesh), people, counts,
+                mesh_sha256 = CrossingStudy.Digest(mesh), wild_sha256 = CrossingStudy.Digest(wildlife), people, counts,
                 animals = new { sheep = village.Sheep.Length, birds = village.Birds.Length },
-                limits = "BodyMotion and Tailor resident skins. Livestock and birds simulated but not drawn."
+                limits = "Portable BodyMotion, Tailor and animal skins. No Unity, device playback or NPC speech."
             }));
         }
     }
