@@ -17,9 +17,9 @@ from artifacts import archive, copy, files, regular, require
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "tools/player"))
-from build import Checkout, check_report, content_files, executable_in, local, read_json
-from package import file_digest, package_digest
+sys.path.insert(0, str(ROOT / "tools"))
+from player.build import Checkout, check_report, content_files, executable_in, local, read_json
+from player.package import file_digest, package_digest
 
 
 def record(path):

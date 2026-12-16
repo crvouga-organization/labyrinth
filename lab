@@ -64,6 +64,7 @@ def verify(args):
     run(sys.executable, 'migration/headless/doctor.py', '--policy')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'migration/headless')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
+    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'platform/desktop')
     run('dotnet', 'run', '--project', 'migration/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
     for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation',

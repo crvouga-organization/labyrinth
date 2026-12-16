@@ -56,6 +56,7 @@ jobs:
             wire/src
             platform/lobby
             platform/cloudflare
+            platform/desktop
       - name: Fetch the frozen snapshot if main has moved
         if: github.event.pull_request.base.sha != '4df38544ff5f5e661dcd310b4c503804f9bf8c7c'
         uses: actions/checkout@v6
@@ -86,6 +87,7 @@ jobs:
           ./lab doctor --policy
           python3 -B -m unittest discover -s migration/headless
           python3 -B -m unittest discover -s tools/player -t tools
+          python3 -B -m unittest discover -s platform/desktop
           python3 -B -m unittest discover -s .github/validation
           dotnet run --project migration/catalogue --configuration Release -- test
           ./lab ingredients test
