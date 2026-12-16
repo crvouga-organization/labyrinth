@@ -28,6 +28,15 @@ GRAPH = {
 }
 CLIENT = {'Rendering', 'Motion', 'Audio', 'Player', 'Art', 'PlayTests'}
 PLAIN = {'Contracts', 'Art'}
+IMPORTERS = {
+    '.cs': 'MonoImporter', '.asmdef': 'AssemblyDefinitionImporter',
+    '.shader': 'ShaderImporter', '.hlsl': 'ShaderIncludeImporter',
+    '.md': 'TextScriptImporter', '.tss': 'ScriptedImporter',
+    '.asset': 'NativeFormatImporter', '.mat': 'NativeFormatImporter',
+    '.prefab': 'PrefabImporter', '.unity': 'DefaultImporter',
+}
+# Unity's built-in ThemeStyleSheetImporter has a separate identity from the theme asset.
+THEME_SCRIPT = '  script: {fileID: 12388, guid: 0000000000000000e000000000000000, type: 0}'
 
 
 def check(ok, detail):
@@ -63,6 +72,13 @@ def assets():
             and p.relative_to(ASSETS).parts[0] not in ('Generated', 'Generated.meta')]
 
 
+def importer(path):
+    if path.is_dir():
+        return 'DefaultImporter'
+    check(path.suffix in IMPORTERS, f'unknown Unity importer for {path}')
+    return IMPORTERS[path.suffix]
+
+
 def metadata():
     # Create once. A rename must move the original .meta alongside the asset.
     for path in assets():
@@ -70,10 +86,44 @@ def metadata():
         if path.suffix == '.meta' or meta.exists():
             continue
         guid = hashlib.sha256(('labyrinth/' + path.relative_to(ASSETS).as_posix()).encode()).hexdigest()[:32]
-        kind = {'.cs': 'MonoImporter', '.asmdef': 'AssemblyDefinitionImporter',
-                '.shader': 'ShaderImporter', '.hlsl': 'ShaderIncludeImporter'}.get(path.suffix, 'DefaultImporter')
-        folder = 'folderAsset: yes\n' if path.is_dir() else ''
-        meta.write_text(f'fileFormatVersion: 2\nguid: {guid}\n{folder}{kind}:\n  externalObjects: {{}}\n')
+        kind = importer(path)
+        lines = ['fileFormatVersion: 2', f'guid: {guid}']
+        if path.is_dir():
+            lines.append('folderAsset: yes')
+        lines.append(kind + ':')
+        if kind == 'ScriptedImporter':
+            lines.extend(['  internalIDToNameTable: []', '  externalObjects: {}', '  serializedVersion: 2',
+                          '  userData:', '  assetBundleName:', '  assetBundleVariant:', THEME_SCRIPT,
+                          '  disableValidation: 0', '  unsupportedSelectorAction: 0'])
+        else:
+            lines.append('  externalObjects: {}')
+        with meta.open('x') as output:
+            output.write('\n'.join(lines) + '\n')
+
+
+def metadata_guid(meta):
+    asset = meta.with_suffix('')
+    check(asset.exists(), f'orphan {meta}')
+    kind = importer(asset)
+    lines = meta.read_text().splitlines()
+
+    # Match the whole field, including its indentation. A malformed second key
+    # must not disappear when looking for the one valid declaration.
+    def fields(name):
+        return [line for line in lines if re.match(rf'\s*{name}\b', line)]
+
+    check(fields('fileFormatVersion') == ['fileFormatVersion: 2'], f'invalid metadata version in {meta}')
+    guids = fields('guid')
+    check(len(guids) == 1 and re.fullmatch(r'guid: [a-f0-9]{32}', guids[0]), f'invalid GUID in {meta}')
+    check(fields('folderAsset') == (['folderAsset: yes'] if asset.is_dir() else []),
+          f'invalid folder flag in {meta}')
+    roots = [line for line in lines if line and not line[0].isspace()]
+    check(fields(r'\w*Importer') == [kind + ':'] and roots[-1] == kind + ':',
+          f'expected one {kind} root in {meta}')
+    if kind == 'ScriptedImporter':
+        check(fields('script') == [THEME_SCRIPT] and lines.index(THEME_SCRIPT) > lines.index(kind + ':'),
+              f'invalid theme importer script in {meta}')
+    return guids[0].removeprefix('guid: ')
 
 
 def check_assets():
@@ -83,10 +133,9 @@ def check_assets():
         check(key not in paths and not path.is_symlink(), f'collision or symlink at {path}')
         paths.add(key)
         if path.suffix == '.meta':
-            check(path.with_suffix('').exists(), f'orphan {path}')
-            values = re.findall(r'^guid: ([a-f0-9]{32})$', path.read_text(), re.M)
-            check(len(values) == 1 and values[0] not in guids, f'missing or duplicate GUID {path}')
-            guids.add(values[0])
+            guid = metadata_guid(path)
+            check(guid not in guids, f'duplicate GUID {path}')
+            guids.add(guid)
         else:
             check(Path(str(path) + '.meta').is_file(), f'no metadata for {path}')
         if path.suffix == '.asmdef':
