@@ -110,3 +110,4 @@ jobs:
           npm ci --ignore-scripts
           npm run check
           npm run test:offline
+          npm run test:worker

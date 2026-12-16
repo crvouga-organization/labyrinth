@@ -97,6 +97,19 @@ Fixed transcripts check v14 framing, cache agreement, seat confirmation
 and snapshot repair with opaque chart and frame bytes. This suite does
 not launch the game or Miniflare.
 
+Pull requests also run the [Worker integration suite](worker.integration.test.mjs)
+on Linux with the locked Node dependencies. It uses local Miniflare, D1,
+Durable Objects and WebSockets to exercise room ownership, invitations,
+storage, revocation and recovery after eviction. It needs no service account
+or native game. Run from the repository root with Node 26.
+
+```sh
+python3 -IB tools/lobby.py
+npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+npm --prefix platform/cloudflare run check
+npm --prefix platform/cloudflare run test:worker
+```
+
 ## Stage a dedicated server
 
 Use the complete Unity Linux x64 Dedicated Server from the exact checkout
