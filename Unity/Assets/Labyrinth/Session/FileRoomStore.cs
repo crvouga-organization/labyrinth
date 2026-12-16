@@ -77,8 +77,9 @@ namespace Labyrinth.Session
         internal static byte[] Read(string path, int limit)
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            if (file.Length <= 0 || file.Length > limit) throw new InvalidDataException("Invalid room file length.");
-            byte[] bytes = new byte[(int)file.Length];
+            long length = file.Length;
+            if (length <= 0 || length > limit) throw new InvalidDataException("Invalid room file length.");
+            byte[] bytes = new byte[(int)length];
             int offset = 0;
             while (offset < bytes.Length)
             {

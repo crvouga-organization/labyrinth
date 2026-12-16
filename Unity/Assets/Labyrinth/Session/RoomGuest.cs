@@ -48,7 +48,7 @@ namespace Labyrinth.Session
             uri.Scheme == "wss" ? "wss://" + uri.Host + ":443" + uri.AbsolutePath : null;
 
         // The desktop importer supplies the two separate fields of a private
-        // .labyrinth file. Keep the original unsigned 128-bit decimal value.
+        // .labyrinth file. Preserve the unsigned 128-bit decimal value.
         public void UseReturnTicket(string invitation, string decimalTicket)
         {
             string scope = Scope(RoomClient.Resolve(invitation));
@@ -67,9 +67,9 @@ namespace Labyrinth.Session
                 }
                 if (carry != 0) throw new FormatException("Invalid return ticket length.");
             }
-            if (Volatile.Read(ref joining) != 0) throw new InvalidOperationException("A join is in progress.");
-            importScope = scope;
-            imported = new Guid(bytes);
+            if (Interlocked.Exchange(ref joining, 1) != 0) throw new InvalidOperationException("A join is in progress.");
+            try { importScope = scope; imported = new Guid(bytes); }
+            finally { Volatile.Write(ref joining, 0); }
         }
 
         string PathFor(byte[] digest) => Path.Combine(cache, RoomBytes.Key(digest) + ".chart");
@@ -80,8 +80,7 @@ namespace Labyrinth.Session
             try
             {
                 byte[] bytes = RoomFiles.Read(PathFor(digest), length);
-                if (bytes.Length != length || !digest.AsSpan().SequenceEqual(RoomBytes.Hash(bytes))) return null;
-                return new RoomChart(seed, bytes);
+                return bytes.Length == length ? RoomChart.Received(seed, bytes, digest) : null;
             }
             catch (Exception e) when (CacheError(e)) { return null; }
         }

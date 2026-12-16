@@ -22,9 +22,16 @@ namespace Labyrinth.Checks
             try
             {
                 RoomEvidence.Baseline();
+                RoomEvidence.BinaryBounds();
+                RoomEvidence.Damage(temp.FullName);
+                RoomEvidence.Histories(temp.FullName);
                 RoomEvidence.Loopback(temp.FullName);
                 RoomEvidence.FrozenAndLease(temp.FullName);
                 RoomEvidence.Solo(temp.FullName);
+                RoomEvidence.InterruptedAdmission(temp.FullName);
+                RoomEvidence.ConcurrentClients(temp.FullName);
+                RoomEvidence.Claims();
+                RoomEvidence.Unseeded();
             }
             finally { temp.Delete(true); }
         }
@@ -117,7 +124,13 @@ namespace Labyrinth.Checks
                     }
                     if (!Wipe) ++Tick;
                     if (BankNext) { Won = true; BankNext = false; }
-                    if (SailNext) { ++Run; Tick = 0; Won = Wipe = SailNext = false; }
+                    if (SailNext)
+                    {
+                        ++Run;
+                        Tick = 0;
+                        Won = Wipe = SailNext = false;
+                        for (int i = 0; i < Rules.Crew; ++i) participated[i] = crew[i].Online;
+                    }
                 }
 
                 public byte[] Snapshot() => Checkpoint();
@@ -207,6 +220,7 @@ namespace Labyrinth.Checks
                 internal readonly RoomGuest Guest;
                 internal Probe Latest;
                 internal Action<byte[]> BeforeWrite { get; set; }
+                internal Action<byte[]> AfterWrite { get; set; }
                 internal int Frames;
                 internal Profile(Source source, string cache = null, Action<PlayBuild> check = null)
                 {
@@ -216,7 +230,8 @@ namespace Labyrinth.Checks
                         Require(Latest.Tick == frame.Tick && Latest.Run == frame.Run, "unrelated snapshot payload");
                         ++Frames;
                     }, cache, loadTicket: k => Files.GetValueOrDefault(k),
-                       saveTicket: (k, bytes) => { BeforeWrite?.Invoke(bytes); Files[k] = bytes; }, verifyAuthority: check);
+                       saveTicket: (k, bytes) => { BeforeWrite?.Invoke(bytes); Files[k] = bytes; AfterWrite?.Invoke(bytes); },
+                       verifyAuthority: check);
                 }
             }
 
@@ -311,16 +326,19 @@ namespace Labyrinth.Checks
                     b => Require(b.Equals(Build), "wrong build passed to bootstrap"))).ToArray();
                 var sockets = new RoomClient[Rules.Crew];
                 Guid history;
+                ulong stoppedAt;
                 using (var store = new FileRoomStore(directory))
                 using (var room = source.Open(store, Build))
                 using (var server = Listen(room))
                 {
                     history = room.History;
+                    InterruptedWindow(room, server);
                     for (int i = 0; i < Rules.Crew; ++i)
                     {
                         var client = sockets[i] = Join(room, server, players[i]);
                         Require(client.Seat == i && client.Authority.Equals(Build) &&
                                 client.Chart.Bytes.Span.SequenceEqual(source.Bytes), "wrong admitted seat or chart");
+                        if (i == 0) Require(client.Frame.Tick == 0, "welcome skipped the initial room state");
                     }
                     Require(source.Game.Online == Rules.Crew && server.Connections == Rules.Crew, "incomplete crew");
                     Denied(() => Join(room, server, new Profile(source)), RoomDenial.Full);
@@ -332,6 +350,9 @@ namespace Labyrinth.Checks
                     var stale = sockets.Select((p, i) => p.ExchangeAsync(
                         new Command((ulong)i + (i % 2 == 0 ? 7UL : 1UL), default, 0, action: Verb.New)));
                     Drive(room, Task.WhenAll(stale));
+                    foreach (var client in sockets)
+                        Require(client.PayloadBytes == 2 * (30 + 20 + client.Frame.Bytes.Length) &&
+                            client.PayloadBytes * Rules.Hz <= 2 * 16 * 1024, "application payload above fixture budget");
                     Require(source.Game.Accepted == 4 && players.All(p => p.Latest.Online == 4 &&
                         p.Latest.Player(3).Voice == 100 && p.Latest.Player(3).Selected == 3 && p.Latest.Accepted == 4),
                         "late input replayed or independent views disagree");
@@ -344,6 +365,7 @@ namespace Labyrinth.Checks
                     foreach (var client in sockets) client.Dispose();
                     Until(room, () => server.Connections == 0 && source.Game.Online == 0);
                     ulong tick = source.Game.Tick;
+                    stoppedAt = tick;
                     room.Advance();
                     Require(tick == source.Game.Tick && RoomSave.Decode(store.ReadCheckpoint()).Payload.AsSpan()
                         .SequenceEqual(source.Game.Checkpoint()), "empty step or checkpoint changed");
@@ -355,7 +377,8 @@ namespace Labyrinth.Checks
                     Require(room.History == history && source.Creates == 1 && source.Game.Online == 0,
                             "restart regenerated or moved the crew");
                     using var returned = Join(room, server, players[2]);
-                    Require(returned.Seat == 2 && returned.Frame.Ack == 9, "restart lost the ticket");
+                    Require(returned.Seat == 2 && returned.Frame.Ack == 9 && returned.Frame.Tick == stoppedAt,
+                            "restart lost the ticket or advanced before welcome");
                     Drive(room, returned.ExchangeAsync(new Command(9, default, 0, action: Verb.Use)));
                     Require(source.Game.Accepted == 4, "restart accepted a duplicate");
                 }

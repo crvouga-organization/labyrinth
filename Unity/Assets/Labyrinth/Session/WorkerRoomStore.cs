@@ -70,6 +70,14 @@ namespace Labyrinth.Session
         static CancellationTokenSource Deadline(string path) =>
             new CancellationTokenSource(TimeSpan.FromSeconds(path == "/chart" ? 30 : 2));
 
+        static bool NoContent(HttpResponseMessage response)
+        {
+            if ((int)response.StatusCode != 204) return false;
+            if (response.Content?.Headers.ContentLength > 0 || response.Headers.TransferEncodingChunked == true)
+                throw new InvalidDataException("Body on an empty private response.");
+            return true;
+        }
+
         async Task<byte[]> ReadAsync(string path, int limit)
         {
             using var timeout = Deadline(path);
@@ -77,13 +85,25 @@ namespace Labyrinth.Session
             // stream on GET. Only PUT and POST have content.
             using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead,
                                                        timeout.Token).ConfigureAwait(false);
-            if ((int)response.StatusCode == 204) return null;
+            if (NoContent(response)) return null;
             if ((int)response.StatusCode != 200) throw Failure(response);
             long? length = response.Content.Headers.ContentLength;
-            if (length <= 0 || length > limit || (!length.HasValue && response.Headers.TransferEncodingChunked != true))
+            if (length <= 0 || length > limit || length.HasValue == (response.Headers.TransferEncodingChunked == true))
                 throw new InvalidDataException("Invalid private response length.");
             using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            using var result = new MemoryStream((int)(length ?? 0));
+            if (length.HasValue)
+            {
+                byte[] exact = new byte[(int)length.Value];
+                int offset = 0;
+                while (offset < exact.Length)
+                {
+                    int n = await stream.ReadAsync(exact, offset, exact.Length - offset, timeout.Token).ConfigureAwait(false);
+                    if (n == 0) throw new InvalidDataException("Incomplete private response.");
+                    offset += n;
+                }
+                return exact;
+            }
+            using var result = new MemoryStream();
             var part = new byte[RoomLimits.Chunk];
             while (true)
             {
@@ -92,8 +112,7 @@ namespace Labyrinth.Session
                 if (n > limit - result.Length) throw new InvalidDataException("Oversize private response.");
                 result.Write(part, 0, n);
             }
-            if (result.Length == 0 || (length.HasValue && result.Length != length))
-                throw new InvalidDataException("Incomplete private response.");
+            if (result.Length == 0) throw new InvalidDataException("Incomplete private response.");
             return result.ToArray();
         }
 
@@ -125,7 +144,7 @@ namespace Labyrinth.Session
                 using (response)
                 {
                     int code = (int)response.StatusCode;
-                    if (code == 204) return true;
+                    if (NoContent(response)) return true;
                     if (code != 408 && code != 429 && (code < 500 || code > 599)) throw Failure(response);
                 }
             }

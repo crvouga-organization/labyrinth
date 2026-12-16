@@ -59,6 +59,7 @@ namespace Labyrinth.Session
             {
                 byte[] original = store.ReadChart();
                 if (original == null && saved != null) throw new InvalidDataException("Missing saved room chart.");
+                if (original == null && createChart == null) throw new InvalidDataException("No chart to open.");
                 publish = original == null;
                 chart = new RoomChart(requestedSeed.Value, original ?? createChart(requestedSeed.Value));
             }
@@ -96,7 +97,7 @@ namespace Labyrinth.Session
                 }
             }
             authority.RefreshEligibility();
-            // Never open the listener before BOTH durable publications. In
+            // Never open the listener before both durable publications. In
             // particular a failed first PUT cannot leave a chartless checkpoint.
             if (publish) store.PublishChart(chart.Bytes.ToArray());
             if (dirty) authority.Save();
@@ -244,10 +245,12 @@ namespace Labyrinth.Session
                 try
                 {
                     Join(peer);
+                    var frame = new RoomFrame(game.Tick, game.Player(peer.Seat).Ack, game.Run, game.Snapshot());
                     Save();
                     RefreshEligibility();
-                    return new RoomFrame(game.Tick, game.Player(peer.Seat).Ack, game.Run, game.Snapshot());
+                    return frame;
                 }
+                catch (RoomDeniedException) { peer.Dispose(); throw; }
                 catch { Stop(); throw; }
             }
         }
@@ -265,7 +268,8 @@ namespace Labyrinth.Session
 
         void AdvanceLocked()
         {
-            bool active = false, dirty = false, reply = false;
+            bool active = false, dirty = false;
+            int joining = 0, replies = 0;
             Array.Clear(commands, 0, commands.Length);
             for (int i = 0; i < peers.Length; ++i)
             {
@@ -287,15 +291,25 @@ namespace Labyrinth.Session
                         peer.Dispose();
                         continue;
                     }
-                    dirty = true;
+                    joining |= 1 << i;
+                    continue;
                 }
                 active = true;
                 if (peer.Reply == null) continue;
-                reply = true;
+                replies |= 1 << i;
                 Command input = peer.Input;
                 if (input.Valid && input.Sequence > game.Player(i).Ack) commands[i] = input;
             }
 
+            if (joining != 0)
+            {
+                // Welcome must show the exact restored tick. Persist admission
+                // before sending it, then resolve the existing crew's commands.
+                RefreshEligibility();
+                Save();
+                Publish(joining);
+                dirty = false;
+            }
             if (active)
             {
                 bool won = game.Won;
@@ -313,15 +327,21 @@ namespace Labyrinth.Session
                 }
                 dirty |= won != game.Won || wiped != game.Wipe || run != game.Run ||
                          (tick != game.Tick && game.Tick % RoomLimits.SaveEveryTicks == 0);
-                RefreshEligibility();
             }
+            if (active || dirty) RefreshEligibility();
             if (dirty) Save();
-            if (!reply) return;
+            if (replies != 0) Publish(replies);
+        }
+
+        void Publish(int recipients)
+        {
             byte[] snapshot = game.Snapshot();
+            if (snapshot == null || snapshot.Length == 0 || snapshot.Length > RoomLimits.Snapshot)
+                throw new InvalidDataException("Invalid room snapshot.");
             for (int i = 0; i < peers.Length; ++i)
             {
+                if ((recipients & (1 << i)) == 0) continue;
                 var peer = peers[i];
-                if (peer?.Reply == null) continue;
                 peer.Reply.SetResult(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, (byte[])snapshot.Clone()));
                 peer.Reply = null;
             }
