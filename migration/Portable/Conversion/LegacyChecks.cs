@@ -47,6 +47,15 @@ namespace Labyrinth.Checks
             var farm = island.Farm;
             var works = island.Works;
             var climate = island.Climate;
+            var details = (ISettlement)island;
+            Compare("settlement", w => w.Write(SettlementRecord.Encode(details)));
+            foreach (var wheel in expected.GetProperty("wheel").EnumerateArray())
+            {
+                double t = wheel[0].GetDouble();
+                var drive = details.Drive;
+                Floats("wheel", wheel, new[] { (float)drive.Angle(t), (float)drive.Phase(t),
+                    (float)drive.LiftPhase(t) }, 1);
+            }
             Require(seed == Rules.ParseSeed(expected.GetProperty("seed").GetString()), "Wrong survey identity.");
             Require(island.Trees.Count == Count("stems") && island.Plots.Count == Count("plots") &&
                 island.Walls.Count == Count("walls") && island.Road.Count == Count("road") &&

@@ -72,7 +72,9 @@ shelter. The next dawn is tick 33,090 in each run. The load replay checks
 `survey-v1.json` follows the ordered ID list of the installed collection.
 The combined source SHA-256 covers the consecutive binary SHA-256 values
 for worlds, inlet, town, commerce, grove, husbandry, valley, biome, basin,
-tracks and haven in that order. The observer calls the original public
+tracks and haven in that order. A second digest covers the millrace and
+lanes sources. Room fixtures use the digest of their complete chart.
+The observer calls the original public
 survey APIs. Its private intermediate files contain little-endian float32
 coordinates and heights. The tracked fixture keeps their SHA-256 values.
 
@@ -85,6 +87,11 @@ coordinates and heights. The tracked fixture keeps their SHA-256 values.
   `trees` binds every stem position, height and u64 growth identity in the
   order of the tile survey. `next` records the draw after runs 0, 1 and
   the maximum u64 from each of the original 38 IDs.
+- `settlement` binds wheel drive dimensions, phase and flow, six grazing
+  sites and farm trailhead, all twelve assigned dwellings and household
+  records, the seller assignment and each point of the counter walk.
+  `wheel` compares the absolute rotation, entry phase and lift phase at
+  0, 3.25 and 180 seconds.
 - A sample stores X, Z, occupied elevation, water level, moisture,
   fertility, flood risk, potential cover, historical wear and horizontal
   flow X and Z. Water is the highest applicable natural river, pond or

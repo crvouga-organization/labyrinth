@@ -24,7 +24,7 @@ namespace Labyrinth.Catalogue
                 string root = Path.Combine(scratch, "StreamingAssets");
                 Stage(data, id, root);
                 string installed = Path.Combine(root, "Labyrinth");
-                byte[] header = Read(Path.Combine(installed, IndexName), 8192);
+                byte[] header = Read(Path.Combine(installed, IndexName), IslandIndex.Limit);
                 Require(Digest(header) == id, "Unexpected staged index.");
                 var index = IslandIndex.Read(header);
                 Require(Directory.GetFileSystemEntries(root).Length == 1 &&
@@ -73,7 +73,7 @@ namespace Labyrinth.Catalogue
                 SHA256.HashData(alternate.AsSpan(0, alternate.Length - 32)).CopyTo(alternate.AsSpan(alternate.Length - 32));
                 Require(IslandArchive.Read(alternate, a).Seed == a, "Same-ID control is malformed.");
                 Reject(() => index.Mount(alternate, a));
-                Require(Digest(Read(Path.Combine(installed, IndexName), 8192)) == id,
+                Require(Digest(Read(Path.Combine(installed, IndexName), IslandIndex.Limit)) == id,
                     "A failed attempt changed the existing catalogue.");
                 Console.WriteLine("Verified exact staged file set, occupied destination protection, interrupted staging, " +
                     "compressed bounds, trusted identity and same-ID substitution rejection.");

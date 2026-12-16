@@ -42,9 +42,14 @@ namespace Labyrinth.Checks
                 var release = new Source(Read, 38, null, 0);
                 using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/survey-v1.json"));
                 var receipt = doc.RootElement;
+                using var sites = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                sites.AppendData(SHA256.HashData(release.Millrace));
+                sites.AppendData(SHA256.HashData(release.Lanes));
                 if (receipt.GetProperty("schema").GetInt32() != 1 ||
                     receipt.GetProperty("base").GetString() != Program.Base ||
-                    receipt.GetProperty("source_sha256").GetString() != release.Digest)
+                    receipt.GetProperty("source_sha256").GetString() != release.Digest ||
+                    receipt.GetProperty("settlement_sources_sha256").GetString() !=
+                        Convert.ToHexStringLower(sites.GetHashAndReset()))
                     throw new InvalidDataException("Survey sources differ from the pinned release.");
                 return release;
             }

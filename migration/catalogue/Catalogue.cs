@@ -106,7 +106,7 @@ namespace Labyrinth.Catalogue
         {
             bool packing = job == Job.Pack;
             Require((File.GetAttributes(source) & FileAttributes.ReparsePoint) == 0, "Unexpected dataset link.");
-            byte[] header = Read(Path.Combine(source, IndexName), 8192);
+            byte[] header = Read(Path.Combine(source, IndexName), IslandIndex.Limit);
             Require(Digest(header) == id, "Index differs from the trusted identity.");
             IslandIndex index = IslandIndex.Read(header);
             Require(index.Seeds.Count == 38, "This build requires the complete 38-island collection.");
@@ -145,7 +145,7 @@ namespace Labyrinth.Catalogue
             {
                 string name = Path.Combine(target, IndexName);
                 WriteNew(name, header);
-                Require(Digest(Read(name, 8192)) == id, "Failed index write.");
+                Require(Digest(Read(name, IslandIndex.Limit)) == id, "Failed index write.");
             }
             Console.WriteLine($"{id} verified {index.Seeds.Count} islands, {total} expanded bytes, " +
                               $"{compressed} Brotli bytes, {header.Length} index bytes.");

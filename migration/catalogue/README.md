@@ -14,12 +14,18 @@ dotnet run --project migration/catalogue -c Release -- stage "$ASSETS/StreamingA
 ```
 
 The one-line lowercase SHA-256 in `migration/catalogue/islands.sha256` names
-`content/islands/<hash>/`. That folder contains a 1,760-byte `islands.index`
+`content/islands/<hash>/`. That folder contains a 43,140-byte `islands.index`
 and 38 separate Brotli streams named `<decimal seed>.island.br`. The hash
 covers the entire index, which binds every expanded page by ID, byte size and
 SHA-256. The authenticated build identity must include this index hash. Each
 page is independently replaceable in a new collection. A change of compression
 alone leaves its expanded identity intact.
+
+The index also binds the operating wheel, surveyed dwellings, counter staff
+and rural approaches. A mounted page exposes these through `ISettlement`.
+Read at most `IslandIndex.Limit` bytes for the index and use its
+`PageSize(seed)` for each expanded page. `IslandIndex.Mount` binds them
+together. Opening a geometry page alone omits the settlement records.
 
 Staging checks the pin, decodes each stream with its exact output limit,
 rejects trailing bytes, verifies membership and opens each page through the

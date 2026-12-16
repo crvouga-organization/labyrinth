@@ -10,11 +10,13 @@ namespace Labyrinth.Persistence
     // identifies the requested voyage even when the next island wraps to zero.
     public sealed class IslandIndex
     {
-        const string Tag = "LABIDX01";
-        const int Limit = 8192, MaxPages = 128;
+        const string Tag = "LABIDX02";
+        const int MaxPages = 128;
+        public const int Limit = 2 * 1024 * 1024;
         readonly ulong[] ids;
         readonly string[] hashes;
         readonly int[] sizes;
+        readonly SettlementRecord[] settlements;
         public IReadOnlyList<ulong> Seeds { get; }
         public ulong First { get; }
         public uint SurveyRevision { get; }
@@ -41,6 +43,9 @@ namespace Labyrinth.Persistence
             }
             Find(First);
             if (count == 2) Find(Rules.Successor(First));
+            settlements = new SettlementRecord[count];
+            for (int i = 0; i < count; ++i)
+                settlements[i] = new SettlementRecord(reader);
             Seeds = Array.AsReadOnly(ids);
         }
 
@@ -62,7 +67,7 @@ namespace Labyrinth.Persistence
             var island = (IArchivedSurvey)IslandArchive.Read(bytes, seed);
             if (island.SurveyRevision != SurveyRevision || island.SourceSha256 != SourceSha256)
                 throw new InvalidDataException("Incompatible island provenance.");
-            return island;
+            return settlements[i].Bind(island);
         }
 
         // Uniform draw from every other installed page. Compute the upper half
@@ -83,16 +88,22 @@ namespace Labyrinth.Persistence
             readonly List<ulong> ids = new List<ulong>();
             readonly List<string> hashes = new List<string>();
             readonly List<int> sizes = new List<int>();
+            readonly List<byte[]> settlements = new List<byte[]>();
             uint revision;
             string source;
 
             public Builder(ulong first) => this.first = first;
 
-            public IArchivedSurvey Add(byte[] bytes, ulong seed)
+            public IArchivedSurvey Add(byte[] bytes, ulong seed, ISettlement settlement)
             {
                 if (ids.Count == MaxPages || (ids.Count > 0 && ids[ids.Count - 1] >= seed))
                     throw new InvalidDataException("Invalid catalogue order or size.");
                 var island = (IArchivedSurvey)IslandArchive.Read(bytes, seed);
+                if (settlement == null || settlement.Seed != seed)
+                    throw new InvalidDataException("Wrong settlement identity.");
+                byte[] record = SettlementRecord.Encode(settlement);
+                using var reader = new BinaryReader(new MemoryStream(record, false));
+                var occupied = new SettlementRecord(reader).Bind(island);
                 if (ids.Count == 0)
                 {
                     revision = island.SurveyRevision;
@@ -103,7 +114,8 @@ namespace Labyrinth.Persistence
                 ids.Add(seed);
                 hashes.Add(Digest(bytes));
                 sizes.Add(bytes.Length);
-                return island;
+                settlements.Add(record);
+                return occupied;
             }
 
             public byte[] Write()
@@ -121,6 +133,7 @@ namespace Labyrinth.Persistence
                     {
                         w.Write(ids[i]); w.Write(sizes[i]); PutHash(w, hashes[i]);
                     }
+                    foreach (byte[] record in settlements) w.Write(record);
                 });
             }
         }

@@ -313,8 +313,13 @@ def observe(args, out):
                 with (source / "content" / "current" / f"{bank}.pack").open("rb") as payload:
                     digest.update(hashlib.file_digest(payload, "sha256").digest())
             inventory["source_sha256"] = digest.hexdigest()
+            extra = hashlib.sha256()
+            for bank in ("millrace", "lanes"):
+                with (source / "content" / "current" / f"{bank}.pack").open("rb") as payload:
+                    extra.update(hashlib.file_digest(payload, "sha256").digest())
+            inventory["settlement_sources_sha256"] = extra.hexdigest()
         for row in inventory["islands"]:
-            for group in ("natural", "occupied", "geometry", "trees"):
+            for group in ("natural", "occupied", "geometry", "trees", "settlement"):
                 part = out / f"{row['seed']}-{group}.bin"
                 row[group] = hashlib.sha256(part.read_bytes()).hexdigest()
         data = (json.dumps(inventory, separators=(",", ":")) + "\n").encode()

@@ -128,6 +128,43 @@ namespace Labyrinth.Checks
             Array.Copy(duplicate, 56, duplicate, 100, 8);
             Seal(duplicate);
             RejectArchive(() => IslandIndex.Read(duplicate));
+            // The fixed directory is followed by wheel, farm and 12 occupied addresses.
+            Array.Copy(catalog, duplicate, catalog.Length);
+            int firstHome = 56 + index.Seeds.Count * 44 + 48 + 56;
+            duplicate[firstHome + 61] = duplicate[firstHome];
+            Seal(duplicate);
+            RejectArchive(() => IslandIndex.Read(duplicate));
+        }
+
+        static byte[] CheckPair(byte[] catalog, IReadOnlyList<ulong> ids, ulong first, byte[][] pages,
+                                Action<IArchivedSurvey, int> check)
+        {
+            byte[] Page(ulong seed) => pages[ids[0] == seed ? 0 : 1];
+            byte[] chart = ArchivePair.Write(catalog, Page);
+            Require(ArchivePair.Matches(chart) && !ArchivePair.Matches(catalog) && chart.Length <= Rules.ChartLimit,
+                "Unexpected pair envelope.");
+            var mounted = ArchivePair.Read(chart, first);
+            Require(mounted.First.Seed == first && mounted.Second.Seed == Rules.Successor(first),
+                "Incorrect requested voyage order.");
+            foreach (var page in new[] { mounted.First, mounted.Second })
+            {
+                int row = page.Seed == ids[0] ? 0 : 1;
+                check((IArchivedSurvey)page, row);
+                Require(IslandArchive.Write(page).AsSpan().SequenceEqual(pages[row]), "Changed room geometry.");
+            }
+            RejectArchive(() => ArchivePair.Write(catalog, _ => pages[0]));
+            RejectArchive(() => ArchivePair.Read(chart, Rules.Successor(first)));
+            RejectArchive(() => ArchivePair.Read(chart[..^1], first));
+            byte[] expected = mounted.Encode();
+            chart[^1] ^= 1;
+            RejectArchive(() => ArchivePair.Read(chart, first));
+            Require(mounted.Encode().AsSpan().SequenceEqual(expected), "Mutable caller alias to room chart.");
+            expected[0] ^= 1;
+            chart[^1] ^= 1;
+            Require(mounted.Encode().AsSpan().SequenceEqual(chart), "Mutable response alias to room chart.");
+            Console.WriteLine($"Canonical two-page room chart {chart.Length} bytes, " +
+                $"SHA-256 {Convert.ToHexStringLower(SHA256.HashData(chart))}.");
+            return chart;
         }
 
         static IslandIndex ConvertSurveys(IReadOnlyList<ulong> ids, ulong first, Func<ulong, IIsland> load,
@@ -135,6 +172,7 @@ namespace Labyrinth.Checks
         {
             var builder = new IslandIndex.Builder(first);
             byte[] firstPage = null;
+            byte[][] pair = ids.Count == 2 ? new byte[2][] : null;
             long total = 0;
             int largest = 0;
             string stage = null;
@@ -149,14 +187,16 @@ namespace Labyrinth.Checks
                 for (int i = 0; i < ids.Count; ++i)
                 {
                     ulong seed = ids[i];
-                    byte[] bytes = IslandArchive.Write(load(seed));
-                    var page = builder.Add(bytes, seed);
+                    var settlement = (ISettlement)load(seed);
+                    byte[] bytes = IslandArchive.Write(settlement);
+                    var page = builder.Add(bytes, seed, settlement);
+                    if (pair != null) pair[i] = bytes;
                     Require(IslandArchive.Write(page).AsSpan().SequenceEqual(bytes), $"Noncanonical page {seed}.");
                     check(page, i);
                     if (i == 0)
                     {
                         firstPage = bytes;
-                        RejectArchive(() => builder.Add(bytes, seed));
+                        RejectArchive(() => builder.Add(bytes, seed, settlement));
                         RejectArchive(() => builder.Write());
                     }
                     total += bytes.Length;
@@ -169,15 +209,30 @@ namespace Labyrinth.Checks
                 Require(ids.SequenceEqual(index.Seeds) && first == index.First, "Changed archive identity.");
                 index.Mount(firstPage, ids[0]);
                 DamageChecks(firstPage, ids[0], index, catalog);
+                byte[] room = pair == null ? null : CheckPair(catalog, ids, first, pair, check);
+                if (room == null)
+                {
+                    string pin = File.ReadAllText("migration/catalogue/islands.sha256").Trim();
+                    Require(Convert.ToHexStringLower(SHA256.HashData(catalog)) == pin,
+                        "The produced collection differs from the staged product.");
+                    RejectArchive(() => ArchivePair.Write(catalog, _ => firstPage));
+                }
                 if (export)
                 {
                     File.WriteAllBytes(Path.Combine(stage, "islands.index"), catalog);
+                    if (room != null) File.WriteAllBytes(Path.Combine(stage, "room.chart"), room);
                     string target = Path.Combine(root, Convert.ToHexStringLower(SHA256.HashData(catalog)));
                     if (!Directory.Exists(target)) Directory.Move(stage, target);
                     Require(File.ReadAllBytes(Path.Combine(target, "islands.index")).AsSpan().SequenceEqual(catalog),
                         "Existing index differs.");
                     foreach (ulong id in ids)
                         index.Mount(File.ReadAllBytes(Path.Combine(target, $"{id}.island")), id);
+                    if (room != null)
+                    {
+                        var saved = File.ReadAllBytes(Path.Combine(target, "room.chart"));
+                        Require(ArchivePair.Read(saved, first).Encode().AsSpan().SequenceEqual(room),
+                            "Existing room chart differs.");
+                    }
                     Console.WriteLine($"Verified exported survey at {target}");
                 }
                 Console.WriteLine($"Canonical archive of {ids.Count} islands, {total} bytes, largest page {largest} bytes. " +

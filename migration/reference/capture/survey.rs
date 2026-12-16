@@ -55,6 +55,54 @@ pub(super) fn record(root: &Path) {
         let site = inlet::site(seed);
         let ledger = commerce::site(seed);
         let farm = husbandry::site(seed);
+        let drive = wire::port::current::drive(seed);
+        let mut settlement = Vec::new();
+        point(&mut settlement, drive.center);
+        for f in [
+            drive.axle,
+            drive.radius,
+            drive.half_span,
+            drive.flow.x,
+            drive.flow.z,
+            drive.radians_per_second,
+            drive.entry,
+            drive.exit,
+            drive.start,
+        ] {
+            settlement.extend(f.to_le_bytes());
+        }
+        settlement.extend((drive.paddles as u32).to_le_bytes());
+        point(&mut settlement, farm.town);
+        for q in farm.graze {
+            point(&mut settlement, q);
+        }
+        let streets = wire::lanes::streets(seed);
+        for id in 0..wire::RESIDENTS {
+            let h = wire::lanes::dwelling(seed, id);
+            let family = streets.household(id).unwrap();
+            settlement.push(h.plot as u8);
+            for p in [h.approach, h.door, h.outward, h.bed] {
+                point(&mut settlement, p);
+            }
+            settlement.extend(h.sill.to_le_bytes());
+            settlement.extend(h.floor.to_le_bytes());
+            settlement.push(family.work as u8);
+            point(&mut settlement, family.workplace);
+            settlement.extend([family.founded, family.residents]);
+            settlement.extend(family.work_m.to_le_bytes());
+            settlement.extend(family.income.to_le_bytes());
+            settlement.push(family.shortfall);
+            settlement.extend(family.stores.to_le_bytes());
+            settlement.extend(family.trips.to_le_bytes());
+        }
+        let local = commerce::attendant(seed).map_or(-1, |id| id as i32);
+        settlement.extend(local.to_le_bytes());
+        let walk = commerce::to_counter(seed);
+        settlement.extend((walk.len() as u16).to_le_bytes());
+        for &q in walk {
+            point(&mut settlement, q);
+        }
+        save("settlement", settlement);
         let road = tracks::road(seed);
         let route = town::route(seed);
         assert_eq!(route.last(), road.first());
@@ -164,6 +212,7 @@ pub(super) fn record(root: &Path) {
             "plots": town::plots(seed).len(), "walls": valley::walls(seed).len() + 17,
             "road": route.len() + road.len() - 1, "farmer": farm.farmer,
             "trade": [ledger.channel as u16, ledger.provisions, ledger.price as u16, ledger.abandoned as u16],
+            "wheel": ([0_f32, 3.25, 180.].map(|t| [t, drive.angle(t), drive.phase(t), drive.lift_phase(t)])),
             "climate": [season.rain_mm, climate.latitude_deg.to_radians(), season.daylight_h,
                         season.humidity, season.celsius],
             "samples": samples,
