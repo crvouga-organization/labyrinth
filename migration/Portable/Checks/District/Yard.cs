@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class DistrictChecks
+    {
+        // One sloping bank, an offset front door, both crown tiers and a
+        // working opening. Controls change one fact without a new survey.
+        sealed class Yard : IIsland
+        {
+            public ulong Seed => 18410066248515093445UL;
+            public Geography Frame => new Geography(default,new Point(.6f,.8f));
+            public Port Port { get; }
+            public IReadOnlyList<Plot> Plots { get; }
+            public IReadOnlyList<Block> Walls { get; }
+            public IReadOnlyList<Stem> Trees { get; }
+            public IReadOnlyList<Point> Road { get; }
+            public Works Works { get; }
+            public Farm Farm => default;
+            public Climate Climate { get; }
+
+            public Yard(float rain = 215, bool vacant = false)
+            {
+                Climate = new Climate(rain,.55f,13,.82f,24);
+                Port = new Port(default,new Point(1.25f,-24),new Point(18,-20),new Point(-16,6),
+                    new Point(-5,8),new Point(6,-8),new Point(0,16),
+                    new Block(new Point(-10,6),new Point(3,1.7f),-.25f),
+                    new Point(6,-9),new Point(7,-8),Supplier.Merchant,2,3,vacant);
+                Plots = new[]
+                {
+                    new Plot(new Block(new Point(-8,-6),new Point(3,2),5),new Point(-7.18f,-8),Trade.Inn),
+                    new Plot(new Block(new Point(10,6),new Point(2.5f,3),4),new Point(7.5f,6),Trade.Fish)
+                };
+                Trees = new[] { new Stem(new Point(21,8),8,13), new Stem(new Point(-125,43),6,37) };
+                Road = new[] { Port.Landing,default,Port.Exit };
+                Walls = new[]
+                {
+                    new Block(new Point(-8,52),new Point(6,.65f),6),
+                    new Block(new Point(8,52),new Point(6,.65f),6)
+                };
+                var gate = new Portal(new Point(0,52),new Point(0,1),0);
+                Works = new Works(gate,default,default,default,default,default,default,
+                                  default,default,default,default,default,default);
+            }
+
+            public Surface Sample(Point p)
+            {
+                float y = p.Z < -24 ? Harbor.Deck+(p.Z+24)*.76f :
+                    Min(0,Harbor.Deck+(p.Z+24)*.43f);
+                // Curvature between vertices makes a direct height sample
+                // observably different from the rendered triangle.
+                bool garden = p.X > 14 && p.X < 34 && p.Z > -12 && p.Z < 25;
+                if (garden) y += .15f*Sin(1.57f*p.X)*Cos(1.47f*p.Z);
+                if (p.Z > 36) y += .31f*Sin(.47f*p.X)*Cos(.63f*p.Z);
+                if (p.X < -7 && p.X > -20 && p.Z > 4 && p.Z < 8) y = Harbor.Sea-1.7f;
+                float moisture = garden || p.Z > 36 ? .86f : .16f;
+                return new Surface(y,Harbor.Sea,moisture,garden ? .94f : .32f,.17f,
+                    garden ? .89f : 0,Abs(p.X) < 1 && p.Z < 17 ? .9f : 0,new Point(0,.34f));
+            }
+        }
+    }
+}
