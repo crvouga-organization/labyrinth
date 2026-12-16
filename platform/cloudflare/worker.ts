@@ -23,6 +23,31 @@ const seededPortWaitMs = 120_000;
 const seedHeader = "X-Labyrinth-Seed";
 const status = (code: number) => new Response(null, { status: code });
 
+// Private HTTP can also be chunked. Reject a short declared body and stop at
+// the first byte beyond the limit, before buffering an entire request.
+async function bounded(request: Request, limit: number, overflow: number) {
+  const header = request.headers.get("Content-Length");
+  if (header !== null && !/^(0|[1-9][0-9]*)$/.test(header)) return status(400);
+  const length = header === null ? limit : Number(header);
+  if (length > limit) return status(overflow);
+  if (!request.body) return status(400);
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for await (const chunk of request.body) {
+    if (chunk.byteLength > length - at) return status(overflow);
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  if (header !== null && at !== length) return status(400);
+  return at === length ? bytes.buffer : bytes.buffer.slice(0, at);
+}
+
+function generationOf(save: ArrayBuffer) {
+  if (save.byteLength <= 8 || save.byteLength > maxSaveBytes) return 0;
+  const generation = Number(new DataView(save).getBigUint64(0, true));
+  return Number.isSafeInteger(generation) ? generation : 0;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -108,7 +133,7 @@ export class Room extends DurableObject<Env> {
       this.starting ??= this.start(seed).finally(() => { this.starting = undefined; });
     }
     await this.starting;
-    // Let Rust restore before the first upgrade. Keep incoming store RPCs unblocked.
+    // Restore before the first upgrade. Keep incoming store RPCs unblocked.
     const port = this.container.getTcpPort(8080);
     const deadline = Date.now() + (seed === null ? portWaitMs : seededPortWaitMs);
     let interval = 200;
@@ -210,19 +235,21 @@ export class Room extends DurableObject<Env> {
     if (path === "/chart" && request.method === "GET") return this.chart.read(current);
     if (path === "/chart" && request.method === "PUT") return this.chart.write(epoch, request, current);
     if (path === "/checkpoint" && request.method === "GET") {
-      const { save } = this.sql.exec<{ save: ArrayBuffer | null }>("SELECT save FROM state").one();
-      console.info("Checkpoint read", save?.byteLength ?? 0);
-      return save ? new Response(save) : status(204);
+      const { generation, save } = this.sql.exec<{ generation: number; save: ArrayBuffer | null }>(
+        "SELECT generation, save FROM state",
+      ).one();
+      if (save === null) return status(generation === 0 ? 204 : 500);
+      if (generation < 1 || generationOf(save) !== generation || this.chart.pending()) return status(500);
+      return new Response(save, {
+        headers: { "Content-Type": "application/octet-stream", "Content-Length": String(save.byteLength) },
+      });
     }
-    const size = Number(request.headers.get("Content-Length"));
     if (path === "/checkpoint" && request.method === "PUT") {
       if (this.chart.pending()) return status(409);
-      if (size > maxSaveBytes) return status(413);
-      const save = await request.arrayBuffer();
-      if (save.byteLength > maxSaveBytes) return status(413);
-      if (save.byteLength <= 8) return status(400);
-      const generation = Number(new DataView(save).getBigUint64(0, true));
-      if (!Number.isSafeInteger(generation) || generation < 1) return status(400);
+      const save = await bounded(request, maxSaveBytes, 413);
+      if (save instanceof Response) return save;
+      const generation = generationOf(save);
+      if (!generation) return status(400);
       // Check the writer again after awaiting the body. Equal generations may
       // acknowledge a lost response only when the full bytes match.
       if (!current()) return status(409);
@@ -239,8 +266,9 @@ export class Room extends DurableObject<Env> {
     const claim = /^\/claim\/(0|[1-9][0-9]{0,9})$/.exec(path);
     if (!claim || request.method !== "POST") return status(404);
     const run = Number(claim[1]);
-    if (run > 0xffffffff || size > 16) return status(400);
-    const ticket = await request.arrayBuffer();
+    if (run > 0xffffffff) return status(400);
+    const ticket = await bounded(request, 16, 400);
+    if (ticket instanceof Response) return ticket;
     if (ticket.byteLength !== 16 || !new Uint8Array(ticket).some(Boolean)) return status(400);
     const player = await crypto.subtle.digest("SHA-256", ticket);
     if (!current()) return status(409);

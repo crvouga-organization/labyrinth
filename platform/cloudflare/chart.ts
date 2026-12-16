@@ -19,8 +19,8 @@ export class Chart {
     return this.sql.exec<Metadata>("SELECT seed, bytes FROM chart WHERE id = 1").toArray()[0];
   }
 
-  // Only a directory lookup can supply the seed. Pin it before starting Rust,
-  // including the explicit choice to keep the old unseeded room.
+  // Only a directory lookup supplies the seed. Pin the choice before starting
+  // the authority. A null seed selects the installed collection.
   admit(seed: string | null) {
     const chart = this.metadata();
     if (chart) return chart.seed === seed;
@@ -69,6 +69,7 @@ export class Chart {
     if (chart?.seed == null || this.uploading === epoch) return status(409);
     const length = request.headers.get("Content-Length");
     if (length === null) return status(411);
+    if (!/^(0|[1-9][0-9]*)$/.test(length)) return status(400);
     const size = Number(length);
     if (size > maxBytes) return status(413);
     if (!Number.isInteger(size) || size <= 0 || !request.body) return status(400);
