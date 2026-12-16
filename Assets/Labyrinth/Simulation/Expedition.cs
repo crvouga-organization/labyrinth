@@ -38,6 +38,8 @@ namespace Labyrinth.Simulation
         public int Holder { get; private set; }
         public Grip Grip { get; private set; }
         public int Carrier { get; private set; }
+        public int ReachingSeat { get; private set; } = -1;
+        public int ReachTicks { get; private set; }
         public bool Found { get; private set; }
         public bool Won => Grip == Grip.Secured;
         public bool Wipe { get; private set; }
