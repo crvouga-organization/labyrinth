@@ -120,10 +120,26 @@ namespace Labyrinth.Session
             }
         }
 
+        async Task Stream(RoomSocket socket, RoomAuthority.Peer peer, RoomFrame initial, CancellationToken token)
+        {
+            try
+            {
+                await Exchange(peer, initial, updates, cancel => socket.Receive(cancel, deferClose: true),
+                    socket.Send, token).ConfigureAwait(false);
+            }
+            catch (EndOfStreamException)
+            {
+                // No concurrent data writer can race the WebSocket close frame.
+                await socket.Close(token).ConfigureAwait(false);
+            }
+        }
+
         // One reader and one writer per connection. A checkpoint, a sequence
         // of adjacent fixed steps or a slow send must not leave the next
         // command sitting unread while the authority advances.
-        async Task Stream(RoomSocket socket, RoomAuthority.Peer peer, RoomFrame initial, CancellationToken token)
+        internal static async Task Exchange(RoomAuthority.Peer peer, RoomFrame initial, RoomDelta updates,
+            Func<CancellationToken, Task<byte[]>> receive, Func<byte[], CancellationToken, Task> send,
+            CancellationToken token)
         {
             const int window = RoomDelta.InFlight;
             var pending = new (Task<RoomFrame> reply, int age)[window];
@@ -136,7 +152,7 @@ namespace Labyrinth.Session
                 int tail = 0, available = 0;
                 while (true)
                 {
-                    byte[] request = await socket.Receive(stop.Token, deferClose: true).ConfigureAwait(false);
+                    byte[] request = await receive(stop.Token).ConfigureAwait(false);
                     if (!free.Wait(0)) throw new InvalidDataException("Too many pending room inputs.");
                     if ((request.Length == 1 || request.Length == 2) && request[0] == RoomDelta.Recover)
                     {
@@ -167,22 +183,27 @@ namespace Labyrinth.Session
                 {
                     await ready.WaitAsync(stop.Token).ConfigureAwait(false);
                     var (reply, age) = pending[head];
+                    byte[] packet;
                     if (reply == null)
                     {
                         // Repair in wire order without replacing the latest baseline.
                         int index = (cursor + window - 1 - age) % window;
-                        await socket.Send(RoomDelta.Full(history[index]), stop.Token).ConfigureAwait(false);
+                        packet = RoomDelta.Full(history[index]);
                     }
                     else
                     {
                         RoomFrame frame = await reply.ConfigureAwait(false);
-                        await socket.Send(updates.Encode(delivered, frame), stop.Token).ConfigureAwait(false);
+                        packet = updates.Encode(delivered, frame);
                         history[cursor] = delivered = frame;
                         cursor = (cursor + 1) % window;
                     }
+                    // The immutable reply now belongs to the sole writer. A
+                    // client may receive it and submit a replacement before
+                    // the send continuation runs. Return its slot first.
                     pending[head] = default;
                     head = (head + 1) % window;
                     free.Release();
+                    await send(packet, stop.Token).ConfigureAwait(false);
                 }
             }
 
@@ -190,12 +211,7 @@ namespace Labyrinth.Session
             await Task.WhenAny(reader, writer).ConfigureAwait(false);
             stop.Cancel();
             peer.Dispose(); // Release a writer still waiting for the next game tick.
-            try { await Task.WhenAll(reader, writer).ConfigureAwait(false); }
-            catch (EndOfStreamException)
-            {
-                // No concurrent data writer can race the WebSocket close frame.
-                await socket.Close(token).ConfigureAwait(false);
-            }
+            await Task.WhenAll(reader, writer).ConfigureAwait(false);
         }
 
         // Stop transport before closing the authority on its simulation thread.

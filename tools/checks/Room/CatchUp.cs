@@ -83,7 +83,78 @@ namespace Labyrinth.Checks
                 Require(interrupted.IsCanceled, "shutdown left a pending command");
                 CheckSocketLimit(badRepair: false);
                 CheckSocketLimit(badRepair: true);
+                ReplacementDuringSend(repair: false);
+                ReplacementDuringSend(repair: true);
                 Console.WriteLine("Checkpoint catch-up, ordered retry, bounded socket and reconnect passed.");
+            }
+
+            // Sending a frame can wake its receiver before the sender resumes.
+            // Fill the entire window, then hold the first send's continuation
+            // until a replacement command or repair has reached the reader.
+            static void ReplacementDuringSend(bool repair)
+            {
+                var store = new CheckpointStore();
+                using var room = store.Source.Open(store);
+                using var peer = room.Reserve(Guid.Empty, false, remote: true);
+                var welcome = peer.Request(default, true);
+                room.Advance();
+                var previous = welcome.GetAwaiter().GetResult();
+                const int window = RoomDelta.InFlight;
+                int reads = 0, writes = 0;
+                byte[] first = null;
+                const TaskCreationOptions defer = TaskCreationOptions.RunContinuationsAsynchronously;
+                var replacement = new TaskCompletionSource<byte[]>(defer);
+                var admitted = new TaskCompletionSource<bool>(defer);
+                var resume = new TaskCompletionSource<bool>(defer);
+                var delivered = new TaskCompletionSource<bool>(defer);
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+
+                byte[] Input(int i) => RoomWire.Input(new Command((ulong)i, default, 0, action: Verb.Call));
+                async Task<byte[]> Receive(CancellationToken token)
+                {
+                    if (++reads <= window) return Input(reads);
+                    if (reads == window + 1) return await replacement.Task.WaitAsync(token);
+                    admitted.SetResult(true);
+                    await Task.Delay(Timeout.Infinite, token);
+                    throw new InvalidOperationException();
+                }
+
+                async Task Send(byte[] packet, CancellationToken token)
+                {
+                    if (++writes == window + 1 && repair)
+                        Require(packet.AsSpan().SequenceEqual(first), "repair changed across a full window");
+                    else
+                    {
+                        Require(RoomDelta.TryRead(packet, previous, out var next) && next.Ack == (ulong)writes,
+                                "reply reordered while sending");
+                        previous = next;
+                    }
+                    if (writes == 1)
+                    {
+                        first = RoomDelta.Full(previous);
+                        replacement.SetResult(repair ? new byte[] { RoomDelta.Recover, window - 1 } : Input(window + 1));
+                        await resume.Task.WaitAsync(token);
+                    }
+                    if (writes == window + 1) delivered.SetResult(true);
+                }
+
+                var stream = RoomServer.Exchange(peer, previous, new RoomDelta(), Receive, Send, stop.Token);
+                void WaitFor(Task expected)
+                {
+                    int which = Task.WaitAny(new[] { expected, stream }, 3000);
+                    if (which == 1) stream.GetAwaiter().GetResult();
+                    Require(which == 0, "a full reply window blocked the next request");
+                }
+                Require(reads == window + 1 && writes == 0, "incomplete initial window");
+                room.Advance();
+                WaitFor(admitted.Task);
+                int commands = repair ? window : window + 1;
+                for (int i = 1; i < commands; ++i) room.Advance();
+                Require(writes == 1 && store.Source.Game.Accepted == commands, "lost a command behind the writer");
+                resume.SetResult(true);
+                WaitFor(delivered.Task);
+                stop.Cancel();
+                Throws<OperationCanceledException>(() => stream.GetAwaiter().GetResult(), "stream survived cancellation");
             }
 
             static void CheckSocketLimit(bool badRepair)
