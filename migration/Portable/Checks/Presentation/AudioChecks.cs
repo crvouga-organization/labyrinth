@@ -113,6 +113,29 @@ namespace Labyrinth.Checks
                 return hits;
             }
             Require(Splashes(0.4f) == 16 && Splashes(0) == 0, "wet versus dry wheel");
+            foreach (int sign in new[] { 1, -1 })
+            {
+                var wheel = new WheelSound();
+                const int paddles = 13;
+                const float entry = 0.36f;
+                float pitch = 2 * MathF.PI / paddles;
+                int hits = 0;
+                for (int tick = 0; tick <= 240; tick++)
+                {
+                    double phase = 0.49 + tick * 0.075;
+                    double radians = sign * (phase * pitch - entry);
+                    bool heard = wheel.Observe((ulong)tick, default, 4, new Point(-1, 0), 2, 0.38f,
+                                               paddles, radians, entry, out var splash);
+                    Require(heard == (tick != 0 && Math.Floor(phase) > Math.Floor(phase - 0.075)),
+                            "mill phase lost a measured crossing");
+                    if (!heard) continue;
+                    ++hits;
+                    Require(MathF.Abs(splash.At.Z + sign * 2 * MathF.Sin(entry)) < 0.0001f &&
+                            MathF.Abs(splash.Y - 4 + 2 * MathF.Cos(entry)) < 0.0001f,
+                            "splash missed the blade's entry arc");
+                }
+                Require(hits == 18, "reversed mill lost entries");
+            }
         }
 
         static void CheckAudioBridge()

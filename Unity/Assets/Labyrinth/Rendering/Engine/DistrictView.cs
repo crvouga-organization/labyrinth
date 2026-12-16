@@ -33,10 +33,11 @@ namespace Labyrinth.Rendering
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
         readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
         readonly Vector3 axis;
-        readonly float rate, plateY;
+        readonly float plateY;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
+        public WheelMount Wheel { get; }
         public int MeshCount => meshes.Count;
         public long Triangles => meshes.Triangles;
 
@@ -66,10 +67,9 @@ namespace Labyrinth.Rendering
                 key.shadowBias = 0.035f;
                 key.shadowNormalBias = 0.34f;
 
-                var mount = District.Wheel(island);
-                axis = At(mount.Axis);
-                rate = mount.RadiansPerSecond;
-                var axle = At(mount.Center, mount.Axle);
+                Wheel = District.Wheel(island);
+                axis = At(Wheel.Axis);
+                var axle = At(Wheel.Center, Wheel.Axle);
                 wheel = Group("Wheel");
                 wheel.localPosition = axle;
                 boat = Group("Landing boat");
@@ -159,7 +159,7 @@ namespace Labyrinth.Rendering
         static Vector3 At(Point at, float y = 0) => new Vector3(at.X, y, at.Z);
         static Quaternion Yaw(float radians) => Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up);
 
-        public double WheelAngle(double seconds) => seconds * rate;
+        public double WheelAngle(double seconds) => Wheel.Angle(seconds);
 
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
             Show(harbor.Boat(phase), clock, seconds, wind, rain);
