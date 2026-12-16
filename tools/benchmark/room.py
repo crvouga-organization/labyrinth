@@ -61,7 +61,8 @@ def verified(args):
     require(content_digest(recipe, trees) == identity["content"]
             and package_digest(args.server, expected_files=content_files(data, recipe)) == args.package_sha256,
             "Package content differs from selected commit")
-    require(not (assets / "Labyrinth" / (args.seed + ".island")).exists(), "Select a new, unbundled island")
+    if args.seed is not None:
+        require(not (assets / "Labyrinth" / (args.seed + ".island")).exists(), "Select a new, unbundled island")
     require(os.access(args.server / "LabyrinthServer", os.X_OK), "Server executable unavailable")
     return identity, report
 
@@ -104,7 +105,8 @@ def attempt(root, args, identity, clients, tier):
                "-p", f"RuntimeMaxSec={235 + args.seconds}", "-p", "WorkingDirectory=" + str(directory),
                "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "BENCH_UNIT=" + unit,
                "/usr/bin/python3", "-IB", HERE / "server.py"]
-    print(f"Measuring {tier} for seed {args.seed}", flush=True)
+    origin = "the shipped collection" if args.seed is None else f"seed {args.seed}"
+    print(f"Measuring {tier} for {origin}", flush=True)
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as service:
         service.stdin.write(json.dumps(config))
         service.stdin.close()
@@ -159,7 +161,9 @@ def main():
     for name in ("server", "identity", "report", "output"):
         parser.add_argument("--" + name, type=lambda name: local(Path(name).absolute()), required=True)
     parser.add_argument("--package-sha256", required=True)
-    parser.add_argument("--seed", default=str(secrets.randbits(64)))
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--seed", default=str(secrets.randbits(64)))
+    source.add_argument("--bundled", action="store_true", help="Leave seed blank and let the authority draw a shipped island")
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--control", action="store_true", help="Only use the two-CPU control without a quota")
     parser.add_argument("--first", choices=TIERS, default="lite")
@@ -167,6 +171,8 @@ def main():
     args = parser.parse_args()
     if not valid_seed(args.seed) or not 10 <= args.seconds <= 300:
         parser.error("Use a uint64 seed and a 10–300 second sample")
+    if args.bundled:
+        args.seed = None
     os.umask(0o077)
     return measure(args)
 

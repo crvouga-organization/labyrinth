@@ -27,10 +27,12 @@ static class Crew
 
     static async Task Run(string[] args)
     {
-        string endpoint = args[0], digest = args[3];
+        string endpoint = args[0];
         Check(endpoint.StartsWith("ws://127.0.0.1:", StringComparison.Ordinal) &&
               RoomClient.Resolve(endpoint).Host == "127.0.0.1");
-        ulong seed = Rules.ParseSeed(args[1]);
+        bool bundled = args[1] == "bundled";
+        ulong? seed = bundled ? null : Rules.ParseSeed(args[1]);
+        string digest = bundled ? null : args[3];
         byte[] content = Convert.FromHexString(args[2]);
         int count = int.Parse(args[4]), warmup = int.Parse(args[5]);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(65 + count / Rules.Hz));
@@ -42,11 +44,14 @@ static class Crew
             screen = new SessionViews();
             var guest = new RoomGuest((id, bytes) =>
             {
-                Check(id == seed);
-                screen.Charts = RoomCharts.Read(id, bytes, false);
+                Check(!seed.HasValue || id == seed);
+                screen.Charts = RoomCharts.Read(id, bytes, bundled, bundled ? args[3] : null);
             }, screen.Read, cacheDirectory: "charts", loadTicket: _ => ticket, saveTicket: (_, bytes) => ticket = bytes,
                contentId: content, verifyAuthority: build => Check(build.Equals(default(PlayBuild))));
             var connected = await RoomClient.ConnectAsync(endpoint, guest, token);
+            seed ??= connected.Chart.Seed;
+            digest ??= Convert.ToHexString(connected.Chart.Digest.Span).ToLowerInvariant();
+            Check(connected.Chart.Seed == seed);
             Check(Convert.ToHexString(connected.Chart.Digest.Span).ToLowerInvariant() == digest);
             return connected;
         }
@@ -58,7 +63,9 @@ static class Crew
         int seat = initial.Seat;
         Check(client.Frame.Ack == 0 && initial.Run == 0 && ticket != null);
         double joinMs = Millis - connecting;
-        File.WriteAllText("pending", JsonSerializer.Serialize(new { seat, joinMs, initial.Tick }));
+        File.WriteAllText("pending", JsonSerializer.Serialize(new { seat, joinMs, initial.Tick,
+            seed = seed.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            chartSha256 = digest, chartBytes = client.Chart.Bytes.Length }));
         File.Move("pending", "ready");
         phase = "barrier";
         await Await(() => File.Exists(Signal("begin")), token);

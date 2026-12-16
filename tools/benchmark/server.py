@@ -74,6 +74,8 @@ def guests(options, result, address, cgroup, server, room):
     previous = None
     partial = None
     result["checkpointChanges"] = []
+    bundled = options["seed"] is None
+    expected = result["indexSha256"] if bundled else result["chartSha256"]
     try:
         for folder in folders:
             folder.mkdir()
@@ -81,8 +83,8 @@ def guests(options, result, address, cgroup, server, room):
             env.update(DOTNET_PROCESSOR_COUNT="2", DOTNET_EnableDiagnostics="0")
             with (folder / "client.log").open("xb") as log:
                 clients.append(subprocess.Popen([
-                    options["dotnet"], options["crew"], address, options["seed"], options["content"],
-                    result["chartSha256"], str(options["frames"]), str(options["warmup"])],
+                    options["dotnet"], options["crew"], address, "bundled" if bundled else options["seed"],
+                    options["content"], expected, str(options["frames"]), str(options["warmup"])],
                     cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT))
         began = None
         deadline = started + 35000
@@ -98,6 +100,11 @@ def guests(options, result, address, cgroup, server, room):
             if began is None and all((f / "ready").is_file() for f in folders):
                 joined = [json.loads((f / "ready").read_bytes()) for f in folders]
                 require(sorted(item["seat"] for item in joined) == list(range(4)), "Duplicated seats")
+                for field in ("seed", "chartSha256", "chartBytes"):
+                    value = joined[0][field]
+                    require(all(item[field] == value for item in joined)
+                            and (bundled or result[field] == value), "Mismatched room chart")
+                    result[field] = value
                 result["joinMs"] = [round(item["joinMs"], 2) for item in sorted(joined, key=lambda j: j["seat"])]
                 result["allJoinedMs"] = round(ticks() - started, 2)
                 result["status"] = "exchange-timeout"
@@ -198,8 +205,13 @@ def run(options):
         else:
             address = room_address(endpoint)
             result["initialGeneration"] = generation(room)
-            result["chartSha256"] = file_digest(room / "data/room.chart")
-            result["chartBytes"] = (room / "data/room.chart").stat().st_size
+            chart = room / "data/room.chart"
+            if options["seed"] is None:
+                require(not chart.exists(), "A bundled room published a generated chart")
+                result["indexSha256"] = file_digest(product / "LabyrinthServer_Data/StreamingAssets/Labyrinth/islands.index")
+            else:
+                result["chartSha256"] = file_digest(chart)
+                result["chartBytes"] = chart.stat().st_size
             progress(phase="ready", **result)
             guests(options, result, address, cgroup, server, room)
     finally:

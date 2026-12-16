@@ -115,7 +115,8 @@ def assess(result, options):
     checks = {}
     result["diskBudgetBytes"] = options["disk"]
     checks["disk"] = result["packageDiskBytes"] + result["roomPeakBytes"] <= options["disk"]
-    checks["startup"] = result["launchMs"] <= 120000 and "initialGeneration" in result
+    result["startupBudgetMs"] = 12000 if options["seed"] is None else 120000
+    checks["startup"] = result["launchMs"] <= result["startupBudgetMs"] and "initialGeneration" in result
     checks["health"] = result["exitCode"] == 0 and result["oomKills"] == 0
     if "playFrom" in result and "playTo" in result:
         start, end = result["playFrom"], result["playTo"]

@@ -123,6 +123,10 @@ while not pathlib.Path('output/stop').exists(): time.sleep(.02)
             for flag in ("-batchmode", "-nographics", "-noaudio", "--ready-output", "--stop-file"):
                 self.assertIn(flag, argv)
             self.assertEqual(argv[argv.index("--listen") + 1], "127.0.0.1:0")
+            self.assertEqual(argv[argv.index("--seed") + 1], "0")
+            self.assertNotIn("--seed", server_args(self.root, None, desktop=backend))
+            with self.assertRaises(ValueError):
+                server_args(self.root, "", desktop=backend)
         for address in ("127.0.0.1:5123", "127.0.0.1:65535"):
             endpoint.write_text(address)
             args = player_args(self.root, join=room_address(endpoint))

@@ -13,8 +13,15 @@ python3 -IB tools/benchmark/room.py \
   --seed 16387963718682120241 --seconds 30 --output "$NEW_PRIVATE_OUTPUT"
 ```
 
-Omit `--seed` to draw a fresh unsigned 64-bit ID. The driver rejects bundled
-IDs. Every compared tier gets the same seed and empty room and client roots.
+With neither option the driver draws a fresh unsigned 64-bit ID. Generated
+runs reject bundled IDs. Every compared tier gets the same requested seed
+and empty room and client roots.
+
+Use `--bundled` in place of `--seed ID` to exercise the lobby's blank seed.
+The server picks from its shipped collection. Each run can draw a different
+island. All four guests verify the packaged index, mount both pages and
+agree on the selected seed, byte count and digest. Each tier records the
+actual draw. Use the generated path for matched comparisons.
 Use `--first basic --last basic` to isolate a tier. The default sequence stops
 at the first functional pass. The driver never opens a hosted room or calls
 a provider API. It makes no changes to the supplied product.
@@ -44,7 +51,11 @@ and four independent client processes stay outside those limits.
 The server runs through the developer launch arguments with `--serve`,
 `127.0.0.1:0`, private roots, no display and no audio. Startup measures process
 launch through the atomic ready file, after world creation and checkpoint
-publication. The seeded deadline is 120 seconds. Package verification warms
+publication. The startup screen uses the Worker’s existing budgets of 120
+seconds for a generated room and 12 seconds for the blank seed. The local
+observer keeps waiting up to 120 seconds in either case so a slow bundled
+start still yields a gameplay measurement. A late startup fails the
+screen even if every later interaction succeeds. Package verification warms
 the host's filesystem cache. No prior generated room or guest cache is reused.
 Disk is a comparison of allocated package blocks and sampled room usage to
 the tier budget. The benchmark does not impose a filesystem quota.
