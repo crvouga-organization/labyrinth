@@ -32,7 +32,7 @@ namespace Labyrinth.Session
         }
 
         // Use a room code, the lobby fragment, the desktop scheme or the
-        // original hosted WebSocket invitation. Only loopback may use ws.
+        // hosted WebSocket invitation. Only loopback may use ws.
         public static Uri Resolve(string invitation)
         {
             string value = invitation?.Trim() ?? "";
@@ -124,15 +124,22 @@ namespace Labyrinth.Session
                     using var reader = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
                     next = RoomWire.ReadFrame(reader);
                 }
-                if (next.Run < Frame.Run || (next.Run == Frame.Run && next.Tick <= Frame.Tick) ||
-                    next.Ack < Frame.Ack || next.Ack > Math.Max(Frame.Ack, input.Sequence))
-                    throw new InvalidDataException("Invalid snapshot sequence.");
+                CheckOrder(Frame, next, input);
                 guest.Read(next);
                 Frame = next;
                 return next;
             }
             catch { Dispose(); throw; }
             finally { Volatile.Write(ref busy, 0); }
+        }
+
+        internal static void CheckOrder(RoomFrame previous, RoomFrame next, Command input)
+        {
+            // A wiped expedition stays on one tick until Retry. Even while
+            // time is stopped, a delayed frame cannot roll back a seat's ack.
+            if (next.Run < previous.Run || (next.Run == previous.Run && next.Tick < previous.Tick) ||
+                next.Ack < previous.Ack || next.Ack > Math.Max(previous.Ack, input.Sequence))
+                throw new InvalidDataException("Invalid snapshot sequence.");
         }
 
         public async Task CloseAsync(CancellationToken token = default)
