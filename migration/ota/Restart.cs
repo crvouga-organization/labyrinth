@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using Labyrinth.Bootstrap;
 using static Labyrinth.Bootstrap.Wire;
+using static Rehearsal.Example;
 using static Rehearsal.Program;
 
 namespace Rehearsal;
@@ -22,21 +24,29 @@ internal static class Restart
     [DllImport("libc")]
     private static extern nint signal(int signum, nint handler);
 
-    internal static int Worker()
+    internal static int Worker(bool documents)
     {
         string root = Environment.CurrentDirectory;
         var sandbox = Directory.GetParent(root)!;
         Require(sandbox.Parent?.FullName == Path.TrimEndingDirectorySeparator(Path.GetTempPath()) &&
             sandbox.Name.StartsWith("lab-ota-case-", StringComparison.Ordinal) &&
             File.Exists(Path.Combine(root, "fixture", "mode")), "Missing test root.");
-        var cut = Receive<Cut>(Console.OpenStandardInput());
+        var feed = new Feed(Path.Combine(sandbox.FullName, "feed"));
         using var key = ECDsa.Create();
+        if (documents)
+        {
+            // Leave stdin untouched for the signed helper. The outer launcher
+            // passes that pipe through, then the helper creates the player's.
+            key.ImportSubjectPublicKeyInfo(Disk.Read(Path.Combine(root, "fixture", "public"), 256), out _);
+            var current = Installed.Open(root, new Verifier(key), initialize: false);
+            return Installed.Run(current, feed, Startup.Parse(["--open-stream"]));
+        }
+        var cut = Receive<Cut>(Console.OpenStandardInput());
         key.ImportSubjectPublicKeyInfo(cut.PublicKey, out _);
         var install = new Install(root, new Verifier(key), step =>
         {
             if (!cut.DiskPressure && step == cut.Step) Environment.Exit(92);
         });
-        var feed = new Feed(Path.Combine(sandbox.FullName, "feed"));
         if (cut.DiskPressure)
         {
             // POSIX SIGXFSZ = 25, SIG_IGN = 1, RLIMIT_FSIZE = 1 on these
@@ -54,24 +64,45 @@ internal static class Restart
         return 1;
     }
 
-    internal static State At(Client client, byte[] publicKey, Step step, bool diskPressure = false)
+    private static int Run(Client client, string mode, Action<Stream> send)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         {
             WorkingDirectory = client.Root, RedirectStandardInput = true, UseShellExecute = false
         };
         start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
-        start.ArgumentList.Add("--interrupt");
+        start.ArgumentList.Add(mode);
         using var child = Process.Start(start)!;
-        Send(child.StandardInput.BaseStream, new Cut(publicKey, step, diskPressure));
+        send(child.StandardInput.BaseStream);
         child.StandardInput.Close();
         if (!child.WaitForExit(20000))
         {
             child.Kill(entireProcessTree: true);
             child.WaitForExit();
-            throw new TimeoutException("Interrupted bootstrap did not exit.");
+            throw new TimeoutException("Rehearsal supervisor did not exit.");
         }
-        Check(child.ExitCode == (diskPressure ? 93 : 92), "Fault boundary reached");
+        return child.ExitCode;
+    }
+
+    internal static void Documents(Client client)
+    {
+        string path = Path.Combine(client.Root, "Blue cove.labyrinth");
+        client.Mode("commands");
+        Store(client.Fixture("commands"), new Script([Client.Invite, path], [new("status", "")]));
+        int result = Run(client, "--documents", stream =>
+        {
+            WriteFrame(stream, "https://labyrinth.chrisvouga.dev/#harbor"u8);
+            WriteFrame(stream, Encoding.UTF8.GetBytes(path));
+        });
+        Check(result == 0 && Load<Reply[]>(client.Fixture("replies")) is
+            [{ Command: "status", Accepted: true }], "Supervisor and helper delivered document frames independently of commands");
+        client.Mode("exit");
+    }
+
+    internal static State At(Client client, byte[] publicKey, Step step, bool diskPressure = false)
+    {
+        int result = Run(client, "--interrupt", input => Send(input, new Cut(publicKey, step, diskPressure)));
+        Check(result == (diskPressure ? 93 : 92), "Fault boundary reached");
         // The trial child sees EOF when the supervisor terminates. A restart
         // must wait for its actual lease release, even following a valid frame.
         Check(SpinWait.SpinUntil(() =>

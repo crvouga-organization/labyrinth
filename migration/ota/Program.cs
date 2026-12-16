@@ -28,7 +28,7 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        if (args is ["--interrupt"]) return Restart.Worker();
+        if (args is ["--interrupt"] or ["--documents"]) return Restart.Worker(args[0] == "--documents");
         if (args is ["--session"]) return HelperChecks.Worker();
         if (args.Length != 0) return 2;
         var timer = Stopwatch.StartNew();
