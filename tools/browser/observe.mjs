@@ -37,7 +37,7 @@ export function observe(page, host, seed) {
     child.stdin.write(body);
   }
   page.on("websocket", socket => {
-    if (!/^\/rooms\/[0-9a-f]{32}\/join$/.test(new URL(socket.url()).pathname)) return;
+    if (!/^\/play\/rooms\/[0-9a-f]{32}\/join$/.test(new URL(socket.url()).pathname)) return;
     let ready = false, confirmed = false;
     socket.on("close", () => { closed = true; });
     socket.on("framesent", ({ payload }) => {

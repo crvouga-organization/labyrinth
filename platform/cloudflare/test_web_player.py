@@ -64,6 +64,7 @@ class BrowserPlayer(unittest.TestCase):
         self.assertIn('id="unity-canvas"', page)
         self.assertIn(self.job["packageSha256"], page)
         self.assertIn('data-integrity="sha256-', page)
+        self.assertIn('href="/play/rooms/" id="rooms"', page)
         self.assertNotIn("127.0.0.1", (self.output / "_headers").read_text())
         self.assertIn('id="play"', (self.output / "index.html").read_text())
         self.assertFalse(any(self.output.rglob("*.island")))
@@ -79,6 +80,57 @@ class BrowserPlayer(unittest.TestCase):
         part.write_bytes(b"modified")
         with self.assertRaises(ValueError):
             web.verify_public(destination, self.output)
+
+    def test_isolate_only_exports_verified_browser_assets_and_preserves_the_live_tree(self):
+        receipt = self.root / ".local/headless/web.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text(json.dumps(self.job))
+        public, target = self.root / "public", self.root / "target/browser-public"
+        with patch.object(web, "ROOT", self.root), patch.object(web, "PUBLIC", public), \
+                patch.object(web, "HERE", self.root), patch.object(web.Checkout, "inspect", return_value=self.source):
+            public.mkdir()
+            for name in web.FILES:
+                shutil.copyfile(web.WEB / name, public / name)
+            self.assertIsNone(web.prepare(verify=True))
+            with self.assertRaises(ValueError):
+                web.prepare(isolate=True)
+            self.assertFalse(target.exists())
+            web.prepare()
+            (public / "desktop").mkdir()
+            (public / "desktop/current.json").write_text("existing channel")
+            staged = web.package_digest(public)
+            result = web.prepare(isolate=True)
+            self.assertEqual(result["public"], "target/browser-public")
+            self.assertEqual(result["identity"], self.job["identity"])
+            self.assertEqual({p.name for p in target.iterdir()}, {"_headers", "play"})
+            self.assertEqual(web.package_digest(target / "play"), web.package_digest(public / "play"))
+            self.assertEqual((target / "_headers").read_bytes(), (public / "_headers").read_bytes())
+            rooms = target / "play/rooms"
+            self.assertEqual({p.name for p in rooms.iterdir()}, set(web.FILES) - {"_headers"})
+            self.assertIn(web.BUTTON, (rooms / "index.html").read_text())
+            self.assertEqual((rooms / "invites.js").read_bytes(), (web.WEB / "invites.js").read_bytes())
+            self.assertEqual(staged, web.package_digest(public))
+            good = web.package_digest(target)
+            for item in ("_headers", "play/rooms/invites.js", "play/index.html", "lobby.js"):
+                path = public / item
+                original = path.read_bytes()
+                path.write_bytes(original + b"unexpected")
+                with self.subTest(path=item), self.assertRaises(ValueError):
+                    web.prepare(isolate=True)
+                self.assertEqual(web.package_digest(target), good)
+                path.write_bytes(original)
+            (target / "desktop").mkdir()
+            (target / "desktop/current.json").write_text("stale export")
+            web.prepare(isolate=True)
+            self.assertEqual(web.package_digest(target), good)
+            self.assertEqual(web.package_digest(public), staged)
+            for options in (dict(validation=True), dict(verify=True), dict(port="8787")):
+                with self.assertRaises(ValueError):
+                    web.prepare(isolate=True, **options)
+            receipt.write_text(json.dumps(dict(self.job, release=False)))
+            with self.assertRaises(ValueError):
+                web.prepare(isolate=True)
+            self.assertEqual(web.package_digest(target), good)
 
     def test_only_one_intact_member_per_resource_even_with_matching_digests(self):
         for path in self.build.glob("*.gz"):
@@ -150,6 +202,9 @@ class BrowserPlayer(unittest.TestCase):
             result = web.prepare(True)
             self.assertEqual(result["identity"], job["identity"])
             self.assertTrue((self.output / "play/index.html").exists())
+            self.assertIn('href="/" id="rooms"', (self.output / "play/index.html").read_text())
+            self.assertEqual({p.name for p in (self.output / "play/rooms").iterdir()}, set(web.FILES) - {"_headers"})
+            self.assertIn(web.BUTTON, (self.output / "play/rooms/index.html").read_text())
             baseline = (self.output / "_headers").read_bytes()
             self.assertIn(b"ws://127.0.0.1:8787 ws://localhost:8787", baseline)
             for port in ("8788", "8789", "8790", "8791"):

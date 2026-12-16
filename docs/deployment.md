@@ -11,7 +11,13 @@ tickets private. Joining a friend must never require sharing one.
 
 ## Current release status
 
-**Production delivery is closed.** The [Unity module list](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
+**Browser rooms have a separate release path.** The [browser lobby](https://labyrinth.chrisvouga.dev/play/rooms/)
+creates expeditions under `/play/`. Each invitation opens `/play/#<id>`.
+These rooms run on Basic. The [browser Worker](../platform/cloudflare/browser-deploy.md)
+owns a separate directory, room namespace and award ledger on the same domain.
+Removing just its route rolls back first activation while retaining the data.
+
+**Desktop publication remains closed.** The [Unity module list](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
 offers only `mac-coreclr` for this editor. Unity classifies
 [CoreCLR](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr)
 as experimental. A Mac validation build can inform testing. It cannot
@@ -37,18 +43,37 @@ can use a reviewed PR commit without merging it. Build ID zero belongs to
 isolated validation. Use [worktree import](../tools/player/README.md) for
 local play and review.
 
-[Deploy Labyrinth](../.github/workflows/deploy.yml) checks eligibility on
-main using a GitHub-hosted machine. It reports missing branch protection,
-a missing runner group and public artifact exposure together. A public
-checkout can run this read-only check. The licensed jobs require protected
-main and private storage for both products and evidence. Never publish a
-candidate as a public workflow artifact or expose a personal login to CI.
+[Deploy Labyrinth](../.github/workflows/deploy.yml) reserves a browser build
+on protected main. A push or `reserve-web` checks the signed desktop head,
+reads deployment access, verifies gameplay and repeats the content bake.
+The reservation records the build number and digest in the successful run.
+Keep Personal on the trusted Linux host. Never expose the login to Actions
+or publish private build products as workflow artifacts.
+
+1. From a clean checkout of this exact main commit run
+   `python3 -IB tools/headless/browser_release.py build --run RUN_ID`.
+   The pinned native Headless Editor compiles fresh IL2CPP server and Web
+   products using the positive reserved build number. Preserve the printed
+   handoff digest independently of the packages.
+2. Use a GitHub draft release named `browser-intake-BUILD` targeting the full
+   commit ID. From `.local/browser-release/BUILD/handoff/` upload only
+   `server/product.tar.gz`, `server/receipt.json` and their Web counterparts.
+   Replace the slash in each asset name with a hyphen. Keep this draft private.
+3. As the same operator, dispatch `publish-web` on main with the reservation
+   run ID, numeric draft ID and independent handoff digest. An isolated job
+   verifies all four files and exercises both players. A fresh job checks the
+   same inputs before sending only the isolated Worker and room image to
+   Cloudflare. Only production steps receive the existing credentials.
+   Confirm real invitation, movement and rejoin before retiring the intake
+   draft. Never delete the desktop release or reuse its tag.
+
+### Private runner candidates
 
 After admission, the workflow verifies the portable game and the room and update fixtures,
 compares two bakes and checks every required backend before requesting any
 licensed host. The default desktop candidate stops at the unsupported Mac backend.
-The workflow has read access. It cannot issue signatures, upload a public
-release, change a room, move the pointer or delete a download.
+The private candidate jobs have read access. They cannot issue signatures,
+change a room, move the pointer or delete a download.
 
 When all required backends qualify, the candidate jobs need an independently
 authorized, isolated Linux x64 group named by `LABYRINTH_UNITY_RELEASE_GROUP`.
@@ -109,7 +134,7 @@ ID zero. Its room IDs and invitations work only on its own origin. Keep
 the owner's Personal installation and all private validation artifacts
 out of the release jobs.
 
-Before directing friends to the public domain, check the running authority
+Before switching the existing desktop authority, check the running authority
 against the proposed client. Use the [Web review](../platform/cloudflare/web_review.py)
 with independent, authenticated deployment inventories. An incompatible
 service requires the full state transition below. Verify four active players

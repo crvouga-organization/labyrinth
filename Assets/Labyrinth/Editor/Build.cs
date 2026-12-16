@@ -24,11 +24,15 @@ namespace Labyrinth.Editor
         internal static string Evidence => Native ? "../run/" : "/evidence/";
         internal static string Input => Native ? "../build-input.json" : "/run/labyrinth-build.json";
 
-        static bool ApprovedEditor(BuildTarget platform)
+        static bool ApprovedEditor(BuildTarget platform, bool server)
         {
             if (!Native)
                 return EditorApplication.applicationPath == $"/opt/unity/editors/{Application.unityVersion}/Editor/Unity";
-            if (Release || (platform != BuildTarget.StandaloneLinux64 && platform != BuildTarget.WebGL) ||
+            // The native release producer can build only the two halves of a
+            // browser deployment. The local test entry point never requests this.
+            bool browser = Array.IndexOf(Environment.GetCommandLineArgs(), "-labBrowserRelease") >= 0;
+            if (Release != browser || (Release && !server && platform != BuildTarget.WebGL) ||
+                (platform != BuildTarget.StandaloneLinux64 && platform != BuildTarget.WebGL) ||
                 Application.unityVersion != "6000.7.0f1" ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")) ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))) return false;
@@ -69,7 +73,7 @@ namespace Labyrinth.Editor
             // The runner verifies the package, archive member and executable hash
             // before launch. A generic Editor with -nographics is never an input.
             Require(Application.isBatchMode && Application.platform == RuntimePlatform.LinuxEditor &&
-                    ApprovedEditor(platform) && File.Exists(Evidence + "editor.json"),
+                    ApprovedEditor(platform, server) && File.Exists(Evidence + "editor.json"),
                     "Run through the verified Headless Editor.");
             bool web = platform == BuildTarget.WebGL;
             Require(EditorUserBuildSettings.activeBuildTarget == platform &&

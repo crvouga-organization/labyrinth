@@ -12,6 +12,8 @@ import unittest
 from unittest.mock import patch
 
 import delivery
+import browser_release
+from player.build import NATIVE_EDITOR, WEB_MODULE
 from policy import Blocked
 from player.build import receipt_path
 from player.package import file_digest
@@ -78,6 +80,28 @@ class Delivery(unittest.TestCase):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, "delivery"):
                 delivery.package(self.source, target, self.root, browser=browser)
 
+    def test_browser_pair_requires_success_on_current_protected_main(self):
+        repo = browser_release.REPO
+        branch = dict(protected=True, commit=dict(sha=self.source.revision))
+        run = dict(id=721, head_sha=self.source.revision, head_branch="main", event="push",
+                   path=".github/workflows/deploy.yml", repository=dict(full_name=repo),
+                   head_repository=dict(full_name=repo), status="completed", conclusion="success", run_attempt=2)
+        job = dict(head_sha=self.source.revision, conclusion="success",
+                   name="Browser reservation 721002 " + self.recipe["content"])
+        with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_REPOSITORY=repo):
+            expected = browser_release.reserve(self.source, self.recipe)
+        with patch.object(browser_release, "api", side_effect=[branch, run, dict(jobs=[job])]):
+            self.assertEqual(browser_release.reservation(self.source, "721"), expected)
+        for target, fields in [(branch, dict(protected=False)), (run, dict(event="pull_request")),
+                               (run, dict(head_sha="e" * 40)), (run, dict(conclusion="failure")),
+                               (run, dict(run_attempt=3)), (job, dict(conclusion="skipped"))]:
+            with patch.dict(target, fields), patch.object(browser_release, "api",
+                    side_effect=[branch, run, dict(jobs=[job])]), self.assertRaises(ValueError):
+                browser_release.reservation(self.source, "721")
+
+    def test_browser_host_handoff_binds_all_four_private_files(self):
+        self.browser_handoff(True)
+
     def test_browser_candidate_uses_the_release_stager_and_only_web_files(self):
         web = test_web_player.BrowserPlayer()
         web.setUp()
@@ -107,6 +131,9 @@ class Delivery(unittest.TestCase):
         return delivery.package(self.source, "server", self.root)
 
     def test_browser_pair_reopens_only_with_both_independent_digests(self):
+        self.browser_handoff(False)
+
+    def browser_handoff(self, personal):
         web = test_web_player.BrowserPlayer()
         web.setUp()
         self.addCleanup(web.doCleanups)
@@ -125,9 +152,20 @@ class Delivery(unittest.TestCase):
         web.package.rename(builds / "Web")
         artifacts = self.root / "handoff"
         artifacts.mkdir()
+        plan = {k: self.job["identity"][k] for k in ("id", "revision", "content")} if personal else None
         for target, job in (("server", self.job), ("web", web.job)):
+            if personal:
+                del job["image"]
+                job.update(browserEditor=NATIVE_EDITOR, reservation=721)
+                if target == "web":
+                    job["webModule"] = WEB_MODULE
+                for change in (dict(reservation=722), dict(release=False), dict(nativeEditor=NATIVE_EDITOR),
+                               dict(browserEditor={}), dict(image="sha256:" + "a" * 64)):
+                    with self.assertRaises(ValueError):
+                        delivery.verify(self.source, target, dict(job, **change), builds / target.title(),
+                                        reservation=plan)
             receipt_path(self.root, target).write_text(json.dumps(job))
-            pins = delivery.package(self.source, target, self.root, browser=True)
+            pins = delivery.package(self.source, target, self.root, browser=True, reservation=plan)
             (self.root / "candidate").rename(artifacts / target)
             for name, value in pins.items():
                 os.environ[(target + "_" + name).upper()] = value
@@ -138,7 +176,28 @@ class Delivery(unittest.TestCase):
             with self.subTest(name=name), patch.dict(os.environ, {name: "0" * 64}), self.assertRaises(ValueError):
                 delivery.restore_browser(self.source, artifacts)
             self.assertFalse(builds.exists() or self.pointer.parent.exists())
-        checked = delivery.restore_browser(self.source, artifacts)
+        if personal:
+            original, digest = browser_release.inventory(artifacts)
+            data = {(t + "-" + f): (artifacts / t / f).read_bytes()
+                    for t in ("server", "web") for f in browser_release.FILES}
+            assets = [dict(name=k, id=i, size=len(v), state="uploaded") for i, (k, v) in enumerate(data.items(), 1)]
+            draft = dict(draft=True, target_commitish=self.source.revision, tag_name="browser-intake-721002",
+                         author=dict(login="owner"), assets=assets)
+
+            def api(path, stream=None):
+                if stream is None:
+                    return draft
+                stream.write(data[assets[int(path.split("/")[-1]) - 1]["name"]])
+
+            with patch.dict(os.environ, GITHUB_ACTOR="owner"), patch.object(browser_release, "api", api):
+                with self.assertRaises(ValueError):
+                    browser_release.download(plan, "99", self.root / "wrong", "0" * 64)
+                target = self.root / "verified"
+                pins = browser_release.download(plan, "99", target, digest)
+                self.assertEqual(pins, original)
+                checked = delivery.restore_browser(self.source, target, reservation=plan, digests=pins)
+        else:
+            checked = delivery.restore_browser(self.source, artifacts)
         self.assertEqual(checked["web_package"], server_image.package_digest(builds / "Web"))
         self.assertEqual(checked["server_package"], server_image.package_digest(server))
         self.assertEqual(json.loads(self.pointer.read_bytes()), self.job)

@@ -55,7 +55,7 @@ async function fixtureServer({ generator, schema }) {
 function fixture(root, local) {
   for (const file of ["browser-host.mjs", "domain.mjs", "emulator.mjs", "private-store.mjs", "room-probe.mjs",
     "server.mjs", "Dockerfile", "room.sh", "room-contract.json", "wrangler.example.json", "schema", "fixture.mjs",
-    "worker.ts", "web.ts", "rooms.ts", "chart.ts"])
+    "worker.ts", "web.ts", "rooms.ts", "chart.ts", "web-schema.sql"])
     cpSync(join(import.meta.dirname, file), join(root, file), { recursive: true });
   symlinkSync(join(import.meta.dirname, "node_modules"), join(root, "node_modules"));
   const context = "target/" + (local ? "loopback-" : "server-") + "a".repeat(64);
@@ -79,6 +79,9 @@ function fixture(root, local) {
   writeFileSync(join(root, site, "play/parts", digest + ".bin"), wasm);
   writeFileSync(join(root, site, build + ".parts.json"), JSON.stringify({ length: wasm.length, chunks: [digest] }));
   writeFileSync(join(root, site, "play/index.html"), "Private fixture");
+  mkdirSync(join(root, site, "play/rooms"));
+  writeFileSync(join(root, site, "play/rooms/index.html"), "Browser lobby");
+  writeFileSync(join(root, site, "play/rooms/invites.js"), "Browser link");
   writeFileSync(join(root, site, "_headers"), "/play/*\n  Content-Security-Policy: connect-src 'self' " + sockets + "\n");
   return {
     id, build, wasm, web(number) {
@@ -140,12 +143,17 @@ for (const local of [false, true]) test("pinned HTTPS/WSS room gates for a " +
     const page = await send("/play/");
     assert.equal(page.data.toString(), "Private fixture");
     assert.equal(page.headers["content-security-policy"], "connect-src 'self' wss://" + HOST);
+    assert.equal((await send("/play/rooms/")).data.toString(), "Browser lobby");
+    assert.equal((await send("/play/rooms/invites.js")).data.toString(), "Browser link");
+    assert.equal((await send("/api/rooms")).status, 403);
+    assert.equal((await send("/play/api/unknown")).status, 404);
     const compressed = await send(pair.build, { "accept-encoding": "gzip" });
     assert.equal(compressed.headers["content-encoding"], "gzip");
     assert.equal(compressed.headers["content-length"], String(pair.wasm.length));
     assert.deepEqual(compressed.data, pair.wasm);
-    const path = "/api/rooms";
+    const path = "/play/api/rooms";
     const cookie = (await send(path)).headers["set-cookie"][0].split(";")[0];
+    assert.match(cookie, /^__Host-labyrinth-web=[a-f0-9]{64}$/);
     const seed = "18446744073709551615";
     const created = await send(path, { cookie, "content-type": "application/json", "MF-Original-URL": "http://invalid.invalid/" },
       JSON.stringify({ name: "Test port", seed }));
@@ -154,7 +162,8 @@ for (const local of [false, true]) test("pinned HTTPS/WSS room gates for a " +
     assert.equal(room.seed, seed);
     const upgrade = { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13",
       "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" };
-    const joinPath = "/rooms/" + room.id + "/join";
+    const joinPath = "/play/rooms/" + room.id + "/join";
+    await assert.rejects(send("/rooms/" + room.id + "/join", upgrade));
     await assert.rejects(send(joinPath, { ...upgrade, origin: "https://other.invalid" }));
     for (let i = 0; i < 2; ++i) {
       const reply = await send(joinPath, upgrade);

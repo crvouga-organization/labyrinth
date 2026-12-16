@@ -4,6 +4,15 @@ mergeInto(LibraryManager.library, {
   $LabyrinthRooms: {
     next: 1,
     slots: {},
+    // This host also serves independent desktop rooms at the root. Keep
+    // both the socket and the browser's seat under the play namespace.
+    play: function () {
+      return location.origin === 'https://labyrinth.chrisvouga.dev' &&
+        location.pathname.indexOf('/play/') === 0;
+    },
+    seat: function (key) {
+      return LabyrinthRooms.play() ? 'play:' + key : key;
+    },
     stop: function (state) {
       state.closed = true;
       if (state.reader) state.reader.cancel().catch(function () {});
@@ -19,7 +28,8 @@ mergeInto(LibraryManager.library, {
         ['127.0.0.1', '[::1]', 'localhost'].indexOf(location.hostname) !== -1;
       if ((!local && location.origin !== 'https://' + UTF8ToString(hostPtr)) ||
           !/^\/rooms\/[a-z0-9_-]{1,32}\/join$/.test(path)) return 0;
-      var socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + path);
+      var prefix = LabyrinthRooms.play() ? '/play' : '';
+      var socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + prefix + path);
       socket.binaryType = 'arraybuffer';
       var id = LabyrinthRooms.next++;
       var state = { socket: socket, queue: [], closed: false };
@@ -119,9 +129,10 @@ mergeInto(LibraryManager.library, {
     LabyrinthRooms.stop(state);
   },
 
+  LabyrinthRoomLoad__deps: ['$LabyrinthRooms'],
   LabyrinthRoomLoad: function (key, ptr, capacity) {
     try {
-      var value = localStorage.getItem(UTF8ToString(key));
+      var value = localStorage.getItem(LabyrinthRooms.seat(UTF8ToString(key)));
       if (value === null) return 0;
       if (!value.length || value.length > capacity) return -1;
       for (var i = 0; i < value.length; ++i) {
@@ -133,9 +144,10 @@ mergeInto(LibraryManager.library, {
     } catch (_) { return -1; }
   },
 
+  LabyrinthRoomStore__deps: ['$LabyrinthRooms'],
   LabyrinthRoomStore: function (keyPtr, previousPtr, nextPtr) {
     try {
-      var key = UTF8ToString(keyPtr);
+      var key = LabyrinthRooms.seat(UTF8ToString(keyPtr));
       var next = UTF8ToString(nextPtr);
       var previous = previousPtr ? UTF8ToString(previousPtr) : null;
       if (localStorage.getItem(key) !== previous) return 0;

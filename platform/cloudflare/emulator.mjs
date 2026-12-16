@@ -7,6 +7,11 @@ export const config = JSON.parse(read("wrangler.example.json"));
 
 export async function locally(t, server = "", allowed = "mill", beforeSeeds, assets, launch, session) {
   const { Miniflare } = await import("miniflare");
+  // An explicit null means this Worker has no named expedition. The browser
+  // deployment gets its own namespace and only the additive directory schema.
+  const isolated = allowed === null;
+  assert.ok(!isolated || (!session && !beforeSeeds));
+  const name = isolated ? config.name + "-browser" : config.name;
   const mf = new Miniflare({
     cf: false,
     host: "127.0.0.1",
@@ -14,7 +19,7 @@ export async function locally(t, server = "", allowed = "mill", beforeSeeds, ass
     enableDevRegistry: false,
     ...(session && { resourcePersistencePath: session.worker }),
     workers: [{ config: {
-      name: config.name,
+      name,
       compatibilityDate: config.compatibility_date,
       manifest: {
         mainModule: "fixture.mjs",
@@ -27,22 +32,26 @@ export async function locally(t, server = "", allowed = "mill", beforeSeeds, ass
         },
       },
       exports: { LocalRoom: config.exports.Room },
-      ...(assets && { assets: { directory: assets, hasUserWorker: true, notFoundHandling: "none" } }),
+      ...(assets && { assets: { directory: assets, hasUserWorker: true, notFoundHandling: "none", runWorkerFirst: isolated } }),
       env: {
         ...(launch && { AUTHORITY: { type: "fetcher", handler: launch } }),
         ...(assets && { ASSETS: { type: "assets" } }),
-        ROOMS: { type: "durable-object", worker: config.name, exportName: "LocalRoom" },
+        ROOMS: { type: "durable-object", worker: name, exportName: "LocalRoom" },
         TROPHIES: { type: "d1", id: "local" },
         CREATIONS: { type: "rate-limit", namespace: "local", simple: config.ratelimits[0].simple },
         SERVER: { type: "text", value: server },
-        LABYRINTH_ROOM: { type: "text", value: allowed },
+        ...(isolated ? { BROWSER_ROOMS: { type: "text", value: "isolated" } } :
+          { LABYRINTH_ROOM: { type: "text", value: allowed } }),
       },
     } }],
   });
   t.after(() => mf.dispose());
   const rooms = await mf.getDurableObjectNamespace("ROOMS");
   const db = await mf.getD1Database("TROPHIES");
-  if (session?.reopen) {
+  if (isolated) {
+    const statements = read("web-schema.sql").split(";").map(sql => sql.trim()).filter(Boolean);
+    await db.batch(statements.map(sql => db.prepare(sql)));
+  } else if (session?.reopen) {
     // Never initialize a replacement directory for an existing saved session.
     await db.prepare("SELECT id, owner, name, created_at, seed FROM rooms LIMIT 0").all();
     await db.prepare("SELECT room, run, player FROM trophies LIMIT 0").all();
@@ -53,9 +62,10 @@ export async function locally(t, server = "", allowed = "mill", beforeSeeds, ass
     await db.prepare(read("schema/0003_room_seed.sql")).run();
   }
   const room = name => rooms.get(rooms.idFromName(name));
-  const join = (name = "mill") => mf.dispatchFetch("http://local/rooms/" + name + "/join",
-    { headers: { Upgrade: "websocket" } });
-  return { mf, db, room, join };
+  const join = (id = "mill") => isolated
+    ? mf.dispatchFetch("https://local/play/rooms/" + id + "/join", { headers: { Upgrade: "websocket", Origin: "https://local" } })
+    : mf.dispatchFetch("http://local/rooms/" + id + "/join", { headers: { Upgrade: "websocket" } });
+  return { mf, db, room, join, name };
 }
 
 export function lobby(mf) {

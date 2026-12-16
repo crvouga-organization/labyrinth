@@ -34,6 +34,8 @@ mergeInto(LibraryManager.library, {
     } catch (_) { return 0; }
   },
   LabyrinthBackToLobby: function () {
-    window.location.assign('/');
+    var page = window.location;
+    var play = page.origin === 'https://labyrinth.chrisvouga.dev' && page.pathname.indexOf('/play/') === 0;
+    page.assign(play ? '/play/rooms/' : '/');
   }
 });

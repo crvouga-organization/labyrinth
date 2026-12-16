@@ -46,12 +46,22 @@ def prepare(checkout, record, *, browser=False):
                 previous=os.environ["LABYRINTH_PREVIOUS_RELEASE_ID"])
 
 
-def verify(checkout, target, job, product):
-    source(checkout)
+def verify(checkout, target, job, product, *, reservation=None):
     policy.module(target, release=True)
-    build = identity.release_id(checkout.revision)
+    if reservation is None:
+        source(checkout)
+        build = identity.release_id(checkout.revision)
+        content = os.environ["EXPECTED_CONTENT"]
+        require("browserEditor" not in job, "Use the protected browser handoff")
+    else:
+        # The signed-in host and the consuming workflow independently read
+        # the same protected reservation from GitHub. Neither borrows the
+        # other process's Actions environment or accepts a test receipt.
+        require(target in targets(True) and "browserEditor" in job and not checkout.dirty and
+                reservation["revision"] == checkout.revision, "Different browser producer or source")
+        build, content = reservation["id"], reservation["content"]
     require(job["job"] == target and job["release"] is True and job["identity"]["id"] == build and
-            job["identity"]["content"] == os.environ["EXPECTED_CONTENT"],
+            job["identity"]["content"] == content,
             "Product differs from the prepared release")
     if target == "server":
         sys.path.insert(0, str(ROOT / "platform/cloudflare"))
@@ -73,7 +83,7 @@ def verify(checkout, target, job, product):
         verify_product(product, job)
 
 
-def package(checkout, target, temp, *, browser=False):
+def package(checkout, target, temp, *, browser=False, reservation=None):
     require(target in targets(browser), "Unexpected release target for this delivery")
     pointer = receipt_path(checkout.root, target)
     folder = PRODUCTS[target][0]
@@ -87,7 +97,7 @@ def package(checkout, target, temp, *, browser=False):
         shutil.copyfile(pointer, report)
         job = read_json(report)
         shutil.copytree(product, frozen, symlinks=True)
-        verify(checkout, target, job, frozen)
+        verify(checkout, target, job, frozen, reservation=reservation)
         archive = handoff / "product.tar.gz"
         with tarfile.open(archive, "x:gz", compresslevel=1) as bundle:
             bundle.add(frozen, arcname=folder, filter=clean_member)
@@ -101,9 +111,10 @@ def package(checkout, target, temp, *, browser=False):
     return result
 
 
-def restore_browser(checkout, artifacts):
+def restore_browser(checkout, artifacts, *, reservation=None, digests=None):
     """Reopen both protected jobs on a clean consumer before staging any site."""
     source(checkout)
+    require((reservation is None) == (digests is None), "Incomplete browser authorization")
     builds = local(checkout.root / "Builds")
     evidence = local(checkout.root / ".local/headless")
     require(not builds.exists() and not evidence.exists(), "Expected a fresh browser review runner")
@@ -126,12 +137,13 @@ def restore_browser(checkout, artifacts):
             report = receipts / (target + ".json")
             shutil.copyfile(receipt, report)
             prefix = target.upper()
-            expected = os.environ[prefix + "_ARCHIVE_SHA256"]
-            require(file_digest(report) == os.environ[prefix + "_RECEIPT_SHA256"] and
+            pins = os.environ if digests is None else digests
+            expected = pins[prefix + "_ARCHIVE_SHA256"]
+            require(file_digest(report) == pins[prefix + "_RECEIPT_SHA256"] and
                     file_digest(archive) == expected, "Release handoff digest mismatch")
             product = extract(archive, products, target)
             jobs[target] = read_json(report)
-            verify(checkout, target, jobs[target], product)
+            verify(checkout, target, jobs[target], product, reservation=reservation)
             require(file_digest(archive) == expected, "Release archive changed")
         for name in ("identity", "contentInputs"):
             require(jobs["web"][name] == jobs["server"][name], "The browser and authority do not match")

@@ -1,5 +1,5 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { lookup, manage, validSeed } from "./rooms.js";
+import { directory, lookup, manage, validSeed } from "./rooms.js";
 import { Chart } from "./chart.js";
 import { player } from "./web.js";
 
@@ -7,7 +7,8 @@ interface Env {
   ASSETS?: Fetcher;
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
-  LABYRINTH_ROOM: string;
+  LABYRINTH_ROOM?: string;
+  BROWSER_ROOMS?: string;
   CREATIONS: RateLimit;
 }
 
@@ -20,7 +21,7 @@ declare global {
 const upgrade = { headers: { Upgrade: "websocket" } };
 const maxSaveBytes = 1024 * 1024;
 const idleMs = 60_000;
-// A bundled Lite room can accept its first connection after the separate
+// A bundled room can accept its first connection after the separate
 // 12 s performance target. Keep that join alive through a cold launch.
 const bundledPortWaitMs = 30_000;
 const seededPortWaitMs = 120_000;
@@ -52,32 +53,58 @@ function generationOf(save: ArrayBuffer) {
   return Number.isSafeInteger(generation) ? generation : 0;
 }
 
+// The browser Worker runs before its static binding. Keep cookies and
+// upgrade headers away from the asset store, including on a cache recheck.
+function browserAsset(request: Request, path: string, assets?: Fetcher) {
+  if (!assets || /^\/api(?:\/|$)/.test(path)) return status(404);
+  if (/^\/rooms(?:\/|$)/.test(path) &&
+      !/^\/rooms\/(?:index\.html|lobby\.js|invites\.js|style\.css|village\.webp)?$/.test(path)) return status(404);
+  if (request.method !== "GET" && request.method !== "HEAD") return status(405);
+  const headers = new Headers();
+  for (const name of ["If-None-Match", "If-Modified-Since", "Range", "If-Range"]) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return assets.fetch(request.url, { method: request.method, headers });
+}
+
+async function join(request: Request, env: Env, id: string, url: URL) {
+  const origin = request.headers.get("Origin");
+  const isolated = env.BROWSER_ROOMS === "isolated";
+  if (isolated && origin !== url.origin) return status(403);
+  // Only the ordinary Worker has a named expedition. All other joins must
+  // identify a room that already exists in this deployment's directory.
+  const entry = !isolated && id === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env, id);
+  if (!entry) return status(404);
+  if (request.method !== "GET") return status(405);
+  if (origin && origin !== url.origin) return status(403);
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
+  // Never forward incoming headers or allow an invitation to choose a world.
+  const headers = new Headers(upgrade.headers);
+  if (entry.seed !== null) headers.set(seedHeader, entry.seed);
+  return env.ROOMS.getByName(id).fetch("http://room/join", { headers, signal: request.signal });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.search) return status(404);
-    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);
-    if (url.pathname === "/api/rooms" || url.pathname.startsWith("/api/rooms/")) {
+    const isolated = env.BROWSER_ROOMS === "isolated";
+    if (env.BROWSER_ROOMS !== undefined && !isolated) return status(503);
+    if (isolated && !url.pathname.startsWith("/play/")) return status(404);
+    const path = isolated ? url.pathname.slice("/play".length) : url.pathname;
+    if (path === "/api/rooms" || path.startsWith("/api/rooms/")) {
       if (request.method === "POST") {
         const key = request.headers.get("CF-Connecting-IP");
         if (key && !(await env.CREATIONS.limit({ key })).success) return status(429);
       }
-      return manage(request, env);
+      return manage(request, env, path);
     }
-    // Invitations can select an existing room, never allocate arbitrary Containers.
-    // Preserve the original named expedition and its checkpoints.
-    const room = /^\/rooms\/([a-z0-9_-]{1,32})\/join$/.exec(url.pathname);
-    if (!room) return status(404);
-    const entry = room[1] === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env.TROPHIES, room[1]);
-    if (!entry) return status(404);
-    if (request.method !== "GET") return status(405);
-    const origin = request.headers.get("Origin");
-    if (origin && origin !== url.origin) return status(403);
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return status(426);
-    // Never forward incoming headers or allow an invitation to choose a world.
-    const headers = new Headers(upgrade.headers);
-    if (entry.seed !== null) headers.set(seedHeader, entry.seed);
-    return env.ROOMS.getByName(room[1]).fetch("http://room/join", { headers, signal: request.signal });
+    const room = (isolated ? /^\/rooms\/([a-f0-9]{32})\/join$/ : /^\/rooms\/([a-z0-9_-]{1,32})\/join$/).exec(path);
+    if (room) return join(request, env, room[1], url);
+    if (isolated && !path.endsWith(".gz")) return browserAsset(request, path, env.ASSETS);
+    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);
+    return status(404);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -123,7 +150,7 @@ export class Room extends DurableObject<Env> {
     if (this.deleted() || !this.starting?.size) return;
     this.container.start({
       image: this.container.images.server,
-      instance: "lite",
+      instance: this.env.BROWSER_ROOMS === "isolated" ? "basic" : "lite",
       enableInternet: false,
       env: {
         LABYRINTH_STORE: "http://store.internal",
@@ -323,7 +350,7 @@ export class Room extends DurableObject<Env> {
     const player = await crypto.subtle.digest("SHA-256", ticket);
     if (!current()) return status(409);
     await this.env.TROPHIES.prepare(
-      "INSERT INTO trophies (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+      `INSERT INTO ${directory(this.env).trophies} (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
     ).bind(this.ctx.id.toString(), run, player).run();
     return status(204);
   }
