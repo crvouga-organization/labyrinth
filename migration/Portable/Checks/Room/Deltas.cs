@@ -48,7 +48,19 @@ namespace Labyrinth.Checks
                 var target = new RoomFrame(4, 4, 0, new byte[1024]);
                 target.Bytes[520] = 1;
                 var patch = encoder.Encode(basis, target);
+                // A repeated view can be identical even with a different
+                // acknowledgement. The wire must not invent either counter.
+                var sameBytes = new RoomFrame(2, 2, 0, basis.Bytes);
+                Require(!RoomDelta.TryRead(patch, sameBytes, out var redecoded) ||
+                        (redecoded.Tick == target.Tick && redecoded.Ack == target.Ack),
+                        "unchanged baseline bytes silently shifted the reply counters");
                 Require(patch.Length < 64, "sparse patch became full");
+                var otherSeat = new RoomFrame(4, ulong.MaxValue, 0, target.Bytes);
+                var otherPacket = encoder.Encode(basis, otherSeat);
+                Require(otherPacket.AsSpan(RoomDelta.Header).SequenceEqual(patch.AsSpan(RoomDelta.Header)) &&
+                        RoomDelta.TryRead(otherPacket, basis, out var separate) && separate.Ack == otherSeat.Ack &&
+                        RoomDelta.TryRead(patch, basis, out var originalSeat) && originalSeat.Ack == target.Ack,
+                        "a shared pair overwrote the seat acknowledgement");
                 var wrong = new RoomFrame(3, 3, 0, new byte[1024]);
                 wrong.Bytes[40] = 1;
                 Require(!RoomDelta.TryRead(patch, wrong, out _), "wrong baseline silently accepted");

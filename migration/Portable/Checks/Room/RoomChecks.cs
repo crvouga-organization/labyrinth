@@ -25,10 +25,11 @@ namespace Labyrinth.Checks
                 {
                     if (args.Length == 2 && args[1] == "--measure")
                         RoomEvidence.Measure(temp.FullName, null);
-                    else if ((args.Length == 3 || args.Length == 4) && args[1] == "--frames")
+                    else if ((args.Length == 3 || args.Length == 4) && (args[1] == "--frames" || args[1] == "--codec"))
                         RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
-                            int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew);
-                    else throw new ArgumentException("Expected room, room --measure or room --frames FILE [clients].");
+                            int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew,
+                            args[1] == "--codec");
+                    else throw new ArgumentException("Expected room, room --measure or room --frames|--codec FILE [clients].");
                     return;
                 }
                 RoomEvidence.Baseline();

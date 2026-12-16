@@ -82,7 +82,9 @@ reply without submitting the action again. At most 16 commands may be
 in flight. During repair the client pauses sends and buffers later replies
 in place. The server retains this many immutable snapshots, so even a
 repeated tick and acknowledgement can be recovered by its delivery order.
-The client always receives complete decoded bytes. The fingerprints detect loss of synchronization.
+Each reply carries its own tick, acknowledgement and run. Byte-identical
+snapshots may correspond to different acknowledgements. The client always
+receives complete decoded bytes. The fingerprints detect loss of synchronization.
 Chart and checkpoint integrity use SHA-256 separately.
 
 The fixture changes delivered acknowledgements while holding the winning
@@ -98,15 +100,49 @@ Use `room --frames FILE [clients]` with a public snapshot trace and one
 to four connections (default four). Each snapshot is prefixed by its
 positive little-endian 32-bit length. Begin with the welcome and include
 at least 30 consecutive updates. Keep the raw trace outside source control.
-The command prints its SHA-256. `room --measure` supplies a repeatable
-synthetic stream with 170 changed offsets per tick and occasional insertions.
+The command prints its SHA-256. For public LVW traces the test reads the
+run at byte offset four to force a full frame on an island change. Use
+`room --codec FILE [clients]` for a fast encoding comparison without sockets.
+`room --measure` supplies a repeatable synthetic stream with 170 changed
+offsets per tick and occasional insertions.
 
 The codec pass times a shared encoder, separate seat envelopes and full
 decoding with a byte comparison. The loopback pass replays those same
-public bytes through the real WebSocket transport and a synthetic authority.
+public bytes through `StreamAsync`, loopback WebSockets and a synthetic
+authority.
 It checks every acknowledgement and every decoded byte. The 16 KiB budget
 applies to the busiest 30 consecutive exchanges per client after admission.
 It includes binary commands and replies. It excludes WebSocket framing,
 TLS, media and chart transfer. Process CPU and allocation include the test
 driver, server and all clients. Gameplay, snapshot creation, rendering and
 the hosted network are outside this measurement.
+
+### Measured public snapshots
+
+Four local WebSockets replayed 600 consecutive LVW5 snapshots per route
+using the same transport and delta decoder. Each run used 15 warm-up ticks
+followed by 599 updates at 30 Hz. All four seats received identical public
+bytes and their own acknowledgements. Every exchange completed within the
+test's 50 ms wait after `Advance`. No baseline needed repair.
+The two island seeds were 17895034512780741867 (run 0) and
+17895034512780741868 (run 1). The first listed tick supplies the baseline.
+
+| Route | Run and ticks | Mean B/s | Peak 30 ticks B | Max exchange B | CPU ms/tick | Allocated B/tick | Advance p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sample ending at peak | 0, 344–943 | 9,430.0 | 15,898 | 610 | 1.393 | 33,843 | 0.0897 |
+| Transfer | 0, 11833 to 1, 299 | 8,121.6 | 10,694 | 3,581 | 1.263 | 34,749 | 0.0602 |
+| Market | 1, 836–1435 | 11,687.8 | 15,438 | 576 | 1.384 | 37,061 | 0.0703 |
+| Walk | 1, 2644–3243 | 9,968.9 | 10,612 | 435 | 1.752 | 36,555 | 0.1052 |
+| Town approach | 1, 10855–11454 | 11,432.6 | 13,608 | 546 | 1.531 | 36,915 | 0.0785 |
+
+The per-player peak leaves 486 B of the 16 KiB allowance. The transfer
+includes a full frame on changing islands. At the same town ticks, a
+trace with more changing actor bytes (LVW3) exceeded the budget at 23,345.4 B/s
+mean and 27,768 B peak. The transport kept all supplied bytes in both
+cases. These are replay measurements on Linux x86-64, Ryzen 9 9955HX,
+.NET 10.0.14 Release with two reported processors. CPU and allocations
+cover the entire test process. The largest rolling window came from
+the sample ending at run 0 tick 943. On this sample the shared codec
+and four decoders together took 0.0656/0.0762/0.0882 ms p50/p95/p99 over
+4,792 iterations after 64 warm-ups, with 13,375 B allocated per tick
+and 14,560 B at peak.
