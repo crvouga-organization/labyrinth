@@ -8,11 +8,10 @@ namespace Labyrinth.Tests.Journey
     {
         JourneyReport Sail(bool cooperative, bool overnight)
         {
-            report = new JourneyReport
-            {
-                Seed = Site.Seed, Cooperative = cooperative, Supplier = Site.Port.Supplier,
-                Floor = Passages.Survey(Site)
-            };
+            report.Seed = Site.Seed;
+            report.Cooperative = cooperative;
+            report.Supplier = Site.Port.Supplier;
+            report.Floor = Passages.Survey(Site);
             Check(report.Floor >= 64 * 8 * 8, $"only {report.Floor} m² of new floor");
             banks = paid = 0;
             walked = 0;

@@ -34,7 +34,7 @@ namespace Labyrinth.Tests.Journey
         Expedition game;
         VillageLife life;
         string stage = "Deck";
-        JourneyReport report;
+        JourneyReport report = new JourneyReport();
         Passages foot, loaded;
         float walked;
         int banks, paid;
@@ -70,6 +70,8 @@ namespace Labyrinth.Tests.Journey
             walk.Step(next);
             walk.Check(walk.game.Run == 1 && walk.game.Tick == 0 &&
                 walk.Site.Seed == Rules.Successor(first.Seed), "wrong next island");
+            // The first checkpoint after transfer belongs to the new landfall.
+            walk.report = new JourneyReport();
             walk.Reload();
             walk.Step(next);
             walk.Check(walk.game.Run == 1 && walk.game.Tick == 1 && !walk.game.Won, "replayed departure");
@@ -125,7 +127,7 @@ namespace Labyrinth.Tests.Journey
 
         JourneyDriver Fork() => new JourneyDriver(chart, digest, contacts, null, game.Checkpoint())
         {
-            loaded = loaded, foot = foot, report = new JourneyReport(), stage = stage
+            loaded = loaded, foot = foot, stage = stage
         };
 
         Command Input(int seat, Point move = default, Point? look = null, Verb verb = Verb.None, float? tilt = null)
