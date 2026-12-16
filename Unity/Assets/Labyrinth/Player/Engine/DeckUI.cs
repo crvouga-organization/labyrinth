@@ -143,9 +143,16 @@ namespace Labyrinth.Player
             for (int i = 0; i < profiles.Count; ++i)
             {
                 var p = profiles[i];
-                string seed = p.Seed.HasValue ? "Seed  " + StartOptions.Digits(p.Seed.Value) : "Original collection";
                 string name = string.IsNullOrWhiteSpace(p.Name) ? "Voyage " + (i + 1) : p.Name;
-                var button = Choice(list, name + "\n" + seed, () => player.Begin(PlayRequest.Continue(p.Id)));
+                // A missing seed can mean an unreadable history. Keep the
+                // session's label without making a guess about the chart.
+                if (p.Seed.HasValue)
+                {
+                    string digits = StartOptions.Digits(p.Seed.Value);
+                    if (Array.IndexOf(name.Split(' '), digits) < 0)
+                        name += "\nSeed  " + digits;
+                }
+                var button = Choice(list, name, () => player.Begin(PlayRequest.Continue(p.Id)));
                 button.RegisterCallback<FocusInEvent>(_ => list.ScrollTo(button));
                 if (i == 0) Focus(button);
             }

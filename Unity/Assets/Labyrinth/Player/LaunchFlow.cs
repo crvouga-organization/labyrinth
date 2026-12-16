@@ -20,6 +20,7 @@ namespace Labyrinth.Player
                 if (!Rules.Finite(value.Fraction)) return;
                 lock (sync)
                 {
+                    if (value.Fraction < current.Fraction) return;
                     current = new PlayProgress(value.Phase,
                         Rules.Clamp(value.Fraction, current.Fraction, 1));
                 }
@@ -32,7 +33,7 @@ namespace Labyrinth.Player
         Task<IPlaySession> opening;
         CancellationTokenSource cancellation;
         Survey survey;
-        PlayRequest pending;
+        PlayRequest pending, resume;
 
         public LaunchFlow(string root, Func<string, IReadOnlyList<PlayProfile>> profiles,
             Func<string, PlayRequest, IProgress<PlayProgress>, CancellationToken, Task<IPlaySession>> open)
@@ -98,7 +99,16 @@ namespace Labyrinth.Player
             {
                 var result = opening.GetAwaiter().GetResult() ?? throw new InvalidOperationException();
                 if (Cancelling) result.Dispose();
-                else Session = result;
+                else
+                {
+                    Session = result;
+                    // Admission has persisted the private seat. A reconnect
+                    // uses that seat or the published profile, never Create.
+                    if (pending.Mode == PlayMode.Join) resume = PlayRequest.Join(pending.Room);
+                    else if (result is IProfileSession local && !string.IsNullOrEmpty(local.ProfileId))
+                        resume = PlayRequest.Continue(local.ProfileId);
+                    else if (pending.Mode == PlayMode.Continue) resume = pending;
+                }
             }
             catch (OperationCanceledException) when (Cancelling) { }
             catch (Exception error)
@@ -123,9 +133,21 @@ namespace Labyrinth.Player
         {
             var current = Session;
             Session = null;
-            Problem = failure == null ? null : Message(failure, "The expedition was interrupted. Reopen it from your profiles.");
+            Problem = failure == null ? null : Message(failure, "The expedition was interrupted.");
             try { current?.Dispose(); }
             catch (Exception error) { Problem = Message(error, "Couldn't finish closing the expedition. Check the last save."); }
+            if (Problem != null && resume != null)
+            {
+                if (resume.Mode == PlayMode.Continue && !KnownProfile(resume.ProfileId))
+                {
+                    // Creation can have published a new, independent history
+                    // since the last visit to the title screen.
+                    try { Profiles = profiles(root) ?? Array.Empty<PlayProfile>(); }
+                    catch (Exception) { Profiles = Array.Empty<PlayProfile>(); }
+                }
+                if (resume.Mode == PlayMode.Join || KnownProfile(resume.ProfileId)) Retry = resume;
+            }
+            resume = null;
         }
 
         static string Message(Exception error, string fallback) =>

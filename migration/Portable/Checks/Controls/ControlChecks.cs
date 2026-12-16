@@ -21,6 +21,7 @@ namespace Labyrinth.Checks
                 ActivationChecks(root);
                 PhotoChecks(root);
                 ControlFrames();
+                DelayedReply();
                 CameraChecks();
                 OfferChecks();
                 new PrintChecks().Check(args);
@@ -51,6 +52,14 @@ namespace Labyrinth.Checks
             Require(!roll.Pending && roll.Result(out saved) && !saved, "failed encoder blocked shutdown");
         }
 
+        // A pipe can split either the little-endian prefix or the payload
+        // across reads, including in the middle of a UTF-8 code point.
+        sealed class PartialMessage : MemoryStream
+        {
+            public override int Read(byte[] bytes, int offset, int count) =>
+                base.Read(bytes, offset, Math.Min(3, count));
+        }
+
         static void ActivationChecks(string root)
         {
             var build = new PlayBuild(101, new string('a', 40), 14, new string('b', 64), 2, 1);
@@ -59,13 +68,16 @@ namespace Labyrinth.Checks
                 !Activation.Matches(build, new PlayBuild(102, build.Revision, 14, build.Content, 2, 1)) &&
                 !Activation.Matches(build, new PlayBuild(101, build.Revision, 13, build.Content, 2, 1)),
                 "unobserved or mismatched build");
-            using var wire = new MemoryStream();
+            using var wire = new PartialMessage();
             const string message = "harbor · 夜";
             Activation.Write(wire, message);
             Activation.Write(wire, "true");
+            string full = new string('a', 8192);
+            Activation.Write(wire, full);
             wire.Position = 0;
             Require(wire.GetBuffer()[0] == 13 && Activation.Read(wire) == message && Activation.Read(wire) == "true",
                 "activation framing does not count UTF8 bytes");
+            Require(Activation.Read(wire) == full && wire.Position == wire.Length, "fragmented full-length frame");
             Reject(() => Activation.Write(wire, ""), "empty outgoing frame");
             Reject(() => Activation.Write(wire, new string('a', 8193)), "oversize outgoing frame");
             foreach (var frame in new[] { new byte[4], new byte[] { 0, 0 }, new byte[] { 1, 32, 0, 0 },
@@ -109,6 +121,8 @@ namespace Labyrinth.Checks
             Require(StartOptions.Loopback(local), "review endpoint");
             Reject(() => Invitations.Parse(local), "public review endpoint");
             Reject(() => Parse("player", "--join", local), "unisolated validation authority");
+            Reject(() => Parse("player", "--join", local, "--data-root", root), "loopback without review output");
+            Reject(() => Parse("player", "--join", local, "--review-output", root), "loopback without isolated data");
             foreach (var invalid in new[] { "ws://127.0.0.1:0/room", "ws://127.0.0.1:65536/room",
                 "ws://127.0.0.1:04/room", "ws://localhost:8000/room", "ws://127.0.0.1:443/room/",
                 "ws://127.0.0.1:80/room?a", "ws://127.0.0.1:80@site/room" })
@@ -136,8 +150,11 @@ namespace Labyrinth.Checks
             File.WriteAllText(path, "{\n \"ticket\": \"" + maximum + "\", \"room\": \"crew\" }");
             foreach (var open in new[] { Parse("player", "--ticket-file", path), Parse("player", path),
                                         Parse("player", new Uri(path).AbsoluteUri) })
-                Require(open.Request.Room == "crew" && open.Request.Ticket == maximum &&
-                        !open.Request.ToString().Contains(maximum), "private seat import");
+            {
+                var request = open.TakeRequest();
+                Require(request.Room == "crew" && request.Ticket == maximum && open.TakeRequest() == null &&
+                        !request.ToString().Contains(maximum), "private seat import");
+            }
             Reject(() => Parse("player", "--join", path), "public field importing a file");
             Reject(() => Parse("player", "--ticket-file", "file://elsewhere/home/seat.labyrinth"), "remote file");
             Reject(() => Parse("player", "--ticket-file", new Uri(path).AbsoluteUri + "?q=1"), "file URI query");
@@ -165,7 +182,7 @@ namespace Labyrinth.Checks
             Reject(() => Preferences.Load(root), "invalid volume");
         }
 
-        sealed class RecordedPlay : IPlaySession
+        class RecordedPlay : IPlaySession
         {
             public PlaySnapshot Snapshot { get; set; }
             public readonly Queue<PlaySnapshot> Frames = new Queue<PlaySnapshot>();
@@ -178,6 +195,48 @@ namespace Labyrinth.Checks
                 if (Frames.Count > 0) Snapshot = Frames.Dequeue();
             }
             public void Dispose() => ++Closed;
+        }
+
+        sealed class PublishedPlay : RecordedPlay, IProfileSession
+        {
+            public string ProfileId => "published";
+        }
+
+        static void DelayedReply()
+        {
+            var island = new ControlIsland();
+            var initial = OnDeck(island, 10);
+            var receipt = OnDeck(island, 11);
+            ((Sailor[])receipt.Crew)[0].Ack = 75;
+            receipt.Offers = new[] { new PlayOffer(OfferKind.Pass, 2) };
+            var session = new RecordedPlay { Snapshot = initial };
+            var voyage = new Player.Voyage(session);
+            var preferences = new Preferences { DeckMotion = 0 };
+            // A room reply arrives between input ticks, before the next send.
+            session.Snapshot = receipt;
+            var frame = voyage.Update(1.5 / Rules.Hz, preferences, (seen, input) =>
+            {
+                Require(seen == receipt && seen.Offers[0].Target == 2 && input.Sequence == 76,
+                    "guest command used an outdated seat");
+                return new Command(input.Sequence, default, 1.2f, -0.35f, Verb.Use);
+            });
+            Require(frame.Yaw == 1.2f && frame.Pitch == -0.35f && frame.Previous == initial &&
+                frame.Current == receipt && MathF.Abs(frame.Alpha - 0.5f) < 0.0001f,
+                "the returned command lost its camera angles or interpolator");
+            frame = voyage.Update(1.0 / Rules.Hz, preferences);
+            Require(frame.Current == frame.Previous && frame.Current == receipt && session.Inputs[1].Action == Verb.None,
+                "delayed receipt replayed the command or rolled back the pose");
+            var leave = OnDeck(island, 11);
+            ((Sailor[])leave.Crew)[0].Ack = 77;
+            leave.Contacts = new[] { new PlayContact(11, 1, ContactKind.Release, 2, default, 0, 0.5f) };
+            session.Snapshot = leave;
+            session.Frames.Enqueue(receipt);
+            frame = voyage.Update(1.0 / Rules.Hz, preferences);
+            Require(frame.Current == leave && frame.Current.Offers.Count == 0 && voyage.Contacts.Count == 1,
+                "disconnect at a stationary tick was lost to a stale reply");
+            session.Snapshot = leave;
+            voyage.Update(1.0 / Rules.Hz, preferences);
+            Require(voyage.Contacts.Count == 0, "stationary release echoed");
         }
 
         static void LaunchJobs(string root)
@@ -201,6 +260,7 @@ namespace Labyrinth.Checks
             Require(flow.Begin(seed) && flow.Busy && !flow.Poll() && !flow.Begin(seed) && starts == 1, "double dispatch");
             progress.Report(new PlayProgress("Coast", 0.4f));
             progress.Report(new PlayProgress("Coast", float.NaN));
+            progress.Report(new PlayProgress("Opening", 0.1f));
             Require(flow.Progress.Fraction == 0.4f && flow.Progress.Phase == "Coast", "phase progress");
             flow.Cancel();
             Require(token.IsCancellationRequested && flow.Cancelling && !flow.Begin(seed), "cancelled before cleanup");
@@ -234,6 +294,25 @@ namespace Labyrinth.Checks
             job.SetResult(raced);
             flow.Cancel();
             Require(flow.Poll() && raced.Closed == 1 && flow.Session == null, "cancel lost to completion before UI poll");
+            job = new TaskCompletionSource<IPlaySession>();
+            Require(flow.Begin(PlayRequest.Join("crew", "1234")), "couldn't import ticket");
+            var guest = new RecordedPlay();
+            job.SetResult(guest);
+            Require(flow.Poll(), "waiting for completed join");
+            flow.Leave(new IOException("private details"));
+            Require(guest.Closed == 1 && flow.Retry?.Mode == PlayMode.Join &&
+                flow.Retry.Room == "crew" && flow.Retry.Ticket == null && !flow.Problem.Contains("private details"),
+                "reconnect kept the imported credential or lost the room");
+            job = new TaskCompletionSource<IPlaySession>();
+            Require(flow.Begin(seed), "new voyage after leaving a room");
+            var created = new PublishedPlay();
+            profiles = new[] { new PlayProfile(created.ProfileId, "Cove", 42), profiles[0], profiles[1], profiles[2] };
+            job.SetResult(created);
+            Require(flow.Poll(), "new profile didn't open");
+            flow.Leave(new PlayException("Saved voyage interrupted."));
+            Require(flow.Retry?.Mode == PlayMode.Continue && flow.Retry.ProfileId == created.ProfileId &&
+                created.Closed == 1 && flow.Problem == "Saved voyage interrupted.",
+                "retry would create another history");
             var failed = new LaunchFlow(root, _ => profiles, (_, _, _, _) => throw new PlayException("Chart is damaged."));
             failed.Refresh();
             Require(failed.Begin(PlayRequest.Continue("archive")) && failed.Poll() && !failed.Busy &&

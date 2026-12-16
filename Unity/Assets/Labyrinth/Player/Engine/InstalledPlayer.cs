@@ -93,7 +93,7 @@ namespace Labyrinth.Player
 
         public Task<PlayRequest> Prepare(PlayRequest requested) => Task.Run(() =>
         {
-            var c = JsonUtility.FromJson<Challenge>(Activation.Read(input));
+            Challenge c = JsonUtility.FromJson<Challenge>(Activation.Read(input));
             if (c?.build == null || !Activation.Matches(running.Identity, c.build.Identity) ||
                 !Activation.Hex(c.nonce, 64) || !Guid.TryParseExact(c.profile, "D", out var profile) ||
                 profile == Guid.Empty || !StartOptions.LocalPath(c.data) || !StartOptions.LocalPath(c.lease) ||
