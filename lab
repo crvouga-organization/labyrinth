@@ -70,6 +70,8 @@ def main(argv):
     elif command == 'world':
         build_checks()
         run('dotnet', RUNNER, 'world', *args)
+    elif command in ('play', 'review'):
+        run(sys.executable, 'tools/player/command.py', command, *args)
     elif command == 'ota-test' and not args:
         run(sys.executable, 'migration/ota/test.py')
     elif command == 'audit-port':
@@ -80,6 +82,8 @@ def main(argv):
         run(sys.executable, 'migration/headless/run.py', command, *args)
     else:
         print('''Usage: ./lab <command>
+  play [--seed N | --profile ID] [--watch] [--offscreen] [--silent]
+  review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
   world --seed N [--stage coast|water|reserve|chart] [--study]
   verify [--contracts|--baseline|--portable] [--sweep]
   doctor [--policy|--ci]
