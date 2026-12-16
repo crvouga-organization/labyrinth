@@ -219,6 +219,7 @@ namespace Labyrinth.Simulation
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
             DecideAnimals(out Body grazer, out Body hunter);
+            int previousCarrier = Grip == Grip.Player ? Carrier : -1;
             Span<Interaction> offers = stackalloc Interaction[Rules.Crew];
             int carrying = 0;
             for (int i = 0; i < Rules.Crew; i++)
@@ -243,7 +244,8 @@ namespace Labyrinth.Simulation
             const int warning = Rules.Day - (Rules.Night - Rules.Dusk);
             if (oldClock < warning && Clock >= warning) Notify(VoyageEventKind.DawnWarning, Island.Works.Entrance.Center);
 
-            Prepare(oldPhase, oldLid, grazer, hunter, true);
+            bool acquired = Grip == Grip.Player && Carrier != previousCarrier;
+            Prepare(oldPhase, oldLid, grazer, hunter, true, acquired);
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();

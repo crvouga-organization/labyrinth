@@ -223,6 +223,12 @@ namespace Labyrinth.Tests.Journey
             Check(!game.Found && game.Lid > 0 && game.Lid < Harbor.Open, "missed moving lid");
             Reload();
             Until(() => game.Lid == Harbor.Open, Harbor.Open, "lid jam");
+            // The latch is accessible before both palms can reach the rail.
+            // Step up to the actual face, leaving the capsule clear of the boards.
+            float half = front.Dot(Works.Sluice.Outward) < -0.5f ? Chest.Half.Z : Chest.Half.X;
+            float stance = half + Mechanics.SailorRadius + 0.04f;
+            Go(Works.Chest + front * stance, face: -front, pitch: -0.64f);
+            Face(Works.Chest, -0.64f);
             Use(UseAction.Lift);
             Wait(Rules.Hz);
             Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
