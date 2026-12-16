@@ -114,6 +114,7 @@ def docker_args(iid, evidence, args):
         raise Blocked("Missing content-addressed build image")
     stage = evidence.parent
     argv = ["docker", "run", "--rm", "--pull=never", "--shm-size=8g",
+            "--cidfile", str(evidence.with_suffix(".cid")),
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-e", "XDG_DATA_HOME=/tmp/data",
             "--mount", f"type=bind,src={stage / 'Project'},dst=/workspace/project",
@@ -190,20 +191,34 @@ def check_catalogue(builds, target, expected, ingredients=None):
         raise Blocked("Built player ingredients differ from the verified staging directory")
 
 
-def invoke(iid, evidence, args):
+def invoke(iid, evidence, args, audit):
     evidence.mkdir()
     argv = docker_args(iid, evidence, args)
+    # Only the Docker client writes the ID. Its path is outside every mount.
+    cid = evidence.with_suffix(".cid")
+    if os.path.lexists(cid):
+        raise Blocked("Expected a fresh Docker invocation")
     with (evidence / "container.log").open("wb") as log:
-        result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        attempt = dict(startedUnixMs=time.time_ns() // 1_000_000, exitCode=None, containerSha256=None)
+        audit.invocations[evidence.name] = attempt
+        try:
+            result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            attempt["exitCode"] = result.returncode
+        finally:
+            attempt["endedUnixMs"] = time.time_ns() // 1_000_000
+            attempt["containerSha256"] = trace.container_digest(cid)
     clean()
     if imported_sources(doctor.PROJECT) != imported_sources(evidence.parent / "Project"):
         raise Blocked("Import changed a source file or package lock. Review the private project copy.")
     if result.returncode:
         raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
-    if not (evidence / "editor.json").is_file() or not (evidence / "editor.log").stat().st_size:
-        raise Blocked("Missing Headless Editor receipt or log")
+    if not attempt["containerSha256"]:
+        raise Blocked("Missing Docker invocation identity")
+    chain = trace.toolchain(evidence.parent, "linux" if audit.job in TESTS else audit.job, audit.invocations)
+    if iid != "sha256:" + chain["imageSha256"]:
+        raise Blocked("Docker image identity changed")
     if trace.observe(evidence / "editor.log")["policy"] != "checked":
-        raise Blocked("Headless Editor process evidence was rejected or unreadable")
+        raise Blocked("Missing, rejected or unreadable Headless Editor process evidence")
 
 
 def install_build(stage, job, receipt):
@@ -250,7 +265,7 @@ def perform(job, release=False, plan=False, capture=None):
 
     # Acquire one project at a time. No writable Library or output is shared.
     import fcntl
-    audit = capture or SimpleNamespace()
+    audit = capture or SimpleNamespace(job=job, invocations={})
     audit.phase = "checkout"
     work = doctor.ROOT / ".local/headless"
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -286,11 +301,11 @@ def perform(job, release=False, plan=False, capture=None):
         iid = build_image(target, stage)
         if job == "play":
             audit.phase = "prepare"
-            invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
+            invoke(iid, stage / "prepare", arguments(job, prepare=True)[1], audit)
             identity.verify(project, stage / "prepare", expected, digest, islands)
         audit.phase = "run"
         evidence = stage / "run"
-        invoke(iid, evidence, args)
+        invoke(iid, evidence, args, audit)
         audit.phase = "identity"
         if revision_of("HEAD") != revision:
             raise Blocked("Checkout moved while building")

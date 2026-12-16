@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 if __name__ == "__main__":  # Standalone verification under python -I.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packages
 import policy
 from policy import Blocked
 
@@ -29,7 +30,12 @@ TESTS = {
     )),
 }
 PHASES = ("preflight", "checkout", "staging", "image", "prepare", "run", "identity", "tests", "build", "complete")
-PREFIXES = {"launches": "Launching ", "processes": "Starting process", "downloads": "Downloading "}
+EVENT = re.compile(r"(?:(?P<launches>Launching)|(?P<processes>Starting\s+process)|"
+                   r"(?P<downloads>Downloading))(?=[\s:]|$)", re.IGNORECASE)
+REGISTRY = {entry for name, version in packages.REGISTRY.items() for entry in (
+    f"com.unity.{name}@{version}",
+    f"https://packages.unity.com/com.unity.{name}/-/com.unity.{name}-{version}.tgz",
+)}
 RESULTS = ("Passed", "Failed", "Skipped", "Inconclusive")
 MAX_INPUT = 512 * 1024 * 1024
 MAX_XML = 2 * 1024 * 1024
@@ -72,25 +78,34 @@ def digest(path):
 
 
 def observe(path):
-    counts = dict.fromkeys(PREFIXES, 0)
+    counts = dict.fromkeys(EVENT.groupindex, 0)
     state = "missing"
     if path is not None:
         try:
             with open_regular(path, MAX_INPUT) as source, io.TextIOWrapper(
-                    source, encoding="utf-8", errors="replace") as lines:
+                    source, encoding="utf-8-sig", errors="replace") as lines:
                 state = "unreadable"
                 for line in iter(lambda: lines.readline(MAX_LINE + 1), ""):
                     require(source.tell() <= MAX_INPUT)
                     if state == "unreadable":
-                        state = "checked"
-                    for category, prefix in PREFIXES.items():
-                        if line.startswith(prefix):
-                            require(len(line) <= MAX_LINE)
-                            counts[category] = min(MAX_COUNT, counts[category] + 1)
-                            try:
-                                policy.check_surface((line,))
-                            except Blocked:
-                                state = "rejected"
+                        state = "unobserved"
+                    event = EVENT.match(line.lstrip())
+                    if event:
+                        require(len(line) <= MAX_LINE)
+                        category = event.lastgroup
+                        counts[category] = min(MAX_COUNT, counts[category] + 1)
+                        command = event.string[event.end():].strip().removeprefix(":").strip()
+                        try:
+                            if category == "downloads":
+                                policy.check_surface((command,))
+                                require(command in REGISTRY)
+                            else:
+                                command = re.sub(r"^(?:external\s+)?process\s*:\s*", "", command, flags=re.I)
+                                policy.check_observed_process(command)
+                                if state != "rejected":
+                                    state = "checked"
+                        except Blocked:
+                            state = "rejected"
                     # Skip an unrelated long line in chunks. Never interpret
                     # text in the middle of a line as a new process entry.
                     while len(line) > MAX_LINE and not line.endswith("\n"):
@@ -203,7 +218,7 @@ def invocations(job):
 
 
 def files(job):
-    names = {"job.json", "image.log"}
+    names = {"job.json", "image.log", "image-id"}
     for step in invocations(job):
         names.update(f"{step}/{name}" for name in ("container.log", "editor.json", "editor.log"))
     if job in TESTS:
@@ -213,6 +228,39 @@ def files(job):
     else:
         names.update(("run/identity.json", "run/build.json"))
     return names
+
+
+def toolchain(stage, target, steps):
+    """Check the host's image ID and every available in-container receipt."""
+    raw = read_bytes(stage / "image-id", 80)
+    match = re.fullmatch(rb"sha256:([a-f0-9]{64})\n?", raw)
+    require(match and steps)
+    first = None
+    for step in steps:
+        data = read_bytes(stage / step / "editor.json", 8192)
+        receipt = json.loads(data)
+        hashes = policy.check_receipt(receipt, target)
+        require(data == policy.receipt_bytes(receipt) and (first is None or first == data))
+        first = data
+    return dict(imageSha256=match[1].decode(), editorSha256=receipt["editor_sha256"], archives=hashes)
+
+
+def container_digest(path):
+    """Use only the temporary ID written by this Docker invocation."""
+    try:
+        raw = read_bytes(path, 65)
+        require(re.fullmatch(rb"[a-f0-9]{64}\n?", raw))
+        return hashlib.sha256(raw.rstrip(b"\n")).hexdigest()
+    except (OSError, ValueError):
+        return None
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def completed(attempts, job):
+    return (set(attempts) == set(invocations(job))
+            and all(a["exitCode"] == 0 and a["containerSha256"] for a in attempts.values())
+            and len({a["containerSha256"] for a in attempts.values()}) == len(attempts))
 
 
 def encode(record):
@@ -228,6 +276,7 @@ class Capture:
         self.started = int(time.time())
         self.stage = None
         self.phase = "preflight"
+        self.invocations = {}
 
     def __enter__(self):
         self.output.mkdir(mode=0o700)
@@ -244,11 +293,20 @@ class Capture:
                     pass  # Unavailable or unsafe originals cannot support success.
         observations = {step: observe(self.stage / step / "editor.log" if self.stage else None)
                         for step in invocations(self.job)}
+        chain = None
+        steps = [step for step in invocations(self.job) if f"{step}/editor.json" in originals]
+        if steps:
+            try:
+                chain = toolchain(self.stage, self.binding["target"], steps)
+            except (OSError, ValueError, RecursionError):
+                pass  # A bad receipt may still have a private digest for diagnosis.
         ok = (error is None and set(originals) == files(self.job)
+              and chain is not None and completed(self.invocations, self.job)
               and all(item["policy"] == "checked" for item in observations.values()))
         record = dict(self.binding, schema=1, coverage="partial", leaseReturn="unverified",
                       startedUnix=self.started, endedUnix=int(time.time()),
-                      originals=originals, observations=observations)
+                      originals=originals, observations=observations,
+                      invocations=self.invocations, toolchain=chain)
         if self.job in TESTS:
             original = originals.get("run/results.xml", "")
             source, report = "missing", None
@@ -268,6 +326,37 @@ class Capture:
             require(ok)
 
 
+def verify_native(record, passed):
+    """Rebuild receipt digests, including the distinct Play preparation."""
+    job, chain, originals = record["job"], record["toolchain"], record["originals"]
+    if chain is not None:
+        require(isinstance(chain, dict) and set(chain) == {"imageSha256", "editorSha256", "archives"})
+        require(isinstance(chain["imageSha256"], str) and re.fullmatch("[a-f0-9]{64}", chain["imageSha256"]))
+        iid = ("sha256:" + chain["imageSha256"]).encode()
+        require(originals.get("image-id") in (hashlib.sha256(iid + end).hexdigest() for end in (b"", b"\n")))
+        expected = policy.editor_receipt(record["target"], chain["editorSha256"], chain["archives"])
+        digest = hashlib.sha256(policy.receipt_bytes(expected)).hexdigest()
+        receipts = {value for key, value in originals.items() if key.endswith("/editor.json")}
+        require(receipts == {digest})
+    require(not passed or chain is not None)
+    attempts = record["invocations"]
+    require(isinstance(attempts, dict) and set(attempts) == set(invocations(job)[:len(attempts)]))
+    previous = record["startedUnix"] * 1000
+    for step in invocations(job):
+        if step not in attempts:
+            require(not any(key.startswith(step + "/") for key in originals))
+            continue
+        item = attempts[step]
+        require(isinstance(item, dict) and set(item) == {"startedUnixMs", "endedUnixMs", "exitCode", "containerSha256"})
+        begin, end = item["startedUnixMs"], item["endedUnixMs"]
+        require(type(begin) is int and type(end) is int and previous <= begin <= end < (record["endedUnix"] + 1) * 1000)
+        previous = end
+        code, marker = item["exitCode"], item["containerSha256"]
+        require(code is None or (type(code) is int and -64 <= code <= 255))
+        require(marker is None or (isinstance(marker, str) and re.fullmatch("[a-f0-9]{64}", marker)))
+    require(not passed or completed(attempts, job))
+
+
 def verify(job, env):
     """Allowlist and reconstruct every retained byte before workflow upload."""
     binding, output = job_info(job, env)
@@ -279,7 +368,7 @@ def verify(job, env):
     record = json.loads(raw)
     require(isinstance(record, dict) and raw == encode(record))
     fixed = dict(binding, schema=1, coverage="partial", leaseReturn="unverified")
-    allowed = {"startedUnix", "endedUnix", "phase", "status", "originals", "observations"}
+    allowed = {"startedUnix", "endedUnix", "phase", "status", "originals", "observations", "invocations", "toolchain"}
     require(set(record) == fixed.keys() | allowed | ({"resultsSha256"} if job in TESTS else set()))
     require(all(type(record[key]) is type(value) and record[key] == value for key, value in fixed.items()))
     require(all(type(record[key]) is int for key in ("startedUnix", "endedUnix")))
@@ -291,14 +380,17 @@ def verify(job, env):
     require(isinstance(originals, dict) and set(originals) <= files(job))
     require(all(isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in originals.values()))
     require(not passed or set(originals) == files(job))
+    verify_native(record, passed)
     observations = record["observations"]
     require(isinstance(observations, dict) and set(observations) == set(invocations(job)))
     for step, summary in observations.items():
-        require(isinstance(summary, dict) and set(summary) == PREFIXES.keys() | {"policy"})
-        require(all(type(summary[k]) is int and 0 <= summary[k] <= MAX_COUNT for k in PREFIXES))
-        require(summary["policy"] in ("checked", "rejected", "missing", "unreadable"))
+        require(isinstance(summary, dict) and set(summary) == EVENT.groupindex.keys() | {"policy"})
+        require(all(type(summary[k]) is int and 0 <= summary[k] <= MAX_COUNT for k in EVENT.groupindex))
+        require(summary["policy"] in ("checked", "rejected", "missing", "unreadable", "unobserved"))
         require(not passed or summary["policy"] == "checked")
-        require(summary["policy"] != "checked" or f"{step}/editor.log" in originals)
+        if summary["policy"] in ("checked", "unobserved"):
+            require(f"{step}/editor.log" in originals)
+            require(bool(summary["launches"] or summary["processes"]) == (summary["policy"] == "checked"))
     if job in TESTS:
         xml = read_bytes(output / "results.xml", MAX_SUMMARY)
         require(hashlib.sha256(xml).hexdigest() == record["resultsSha256"])

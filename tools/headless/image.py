@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -96,25 +95,17 @@ def install(target):
     subprocess.run(["chown", "-R", "root:root", "/opt/unity/editors"], check=True)
     subprocess.run(["chmod", "-R", "a+rX,go-w", "/opt/unity/editors"], check=True)
     check_image()
-    RECEIPT.write_text(json.dumps({
+    receipt = {
         "base": policy.BASE, "version": policy.VERSION, "revision": policy.REVISION,
         "target": target, "install": command, "archives": archives,
         "editor_sha256": installed,
-    }, sort_keys=True) + "\n")
+    }
+    policy.check_receipt(receipt, target)
+    RECEIPT.write_bytes(policy.receipt_bytes(receipt))
 
 
 def check_receipt(record, target):
-    if ((record["base"], record["version"], record["revision"], record["target"])
-            != (policy.BASE, policy.VERSION, policy.REVISION, target)):
-        raise Blocked("Mismatched Headless Editor receipt")
-    archives = record["archives"]
-    expected = (policy.HEADLESS, policy.module(target))
-    policy.check_installer(record["install"], [a["url"] for a in archives.values()], target)
-    for archive in expected:
-        observed = archives[archive.name]
-        if (observed["size"] != archive.size or observed["url"] != policy.DOWNLOAD + archive.path
-                or not re.fullmatch("[0-9a-f]{64}", observed["sha256"])):
-            raise Blocked("Invalid installer receipt")
+    policy.check_receipt(record, target)
     if record["editor_sha256"] != digest(policy.EDITOR):
         raise Blocked("Installed Editor has changed")
 

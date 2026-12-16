@@ -121,7 +121,8 @@ class InstallerTests(unittest.TestCase):
         items = (policy.HEADLESS, policy.module("server"))
         record = {"base": policy.BASE, "version": policy.VERSION, "revision": policy.REVISION,
                   "target": "server", "install": policy.install_command("server"),
-                  "archives": {a.name: dict(metadata(a), size=a.size, sha256="a"*64) for a in items},
+                  "archives": {a.name: dict(url=policy.DOWNLOAD + a.path, size=a.size, sha256="a"*64)
+                               for a in items},
                   "editor_sha256": "1" * 64}
         with mock.patch.object(image, "digest", return_value="1"*64):
             image.check_receipt(record, "server")

@@ -116,12 +116,25 @@ to create a fresh evidence directory may leave no verifiable report.
   where applicable. Test jobs bind the retained XML with `resultsSha256`.
   No tool arguments, paths from logs, failure messages or credentials are
   copied into the report.
-- Each invocation has separate `observations` counts for lines beginning
-  with `Launching `, `Starting process` and `Downloading `. The same GUI
-  and activation policy checks these lines even after a counter reaches
-  65,535. Play Mode includes its preparation invocation. Coverage is always
-  partial. Verify subprocesses, transfers and lease return independently.
+- The host validates the complete Editor receipt against the image pins.
+  Play Mode preparation and execution must agree byte for byte. The
+  `toolchain` field holds the Docker image, Editor executable and both
+  archive digests. The verifier reconstructs the expected receipt digest.
+  Missing or invalid receipts cannot support a passing job.
+- Each Docker attempt in `invocations` gives start and end in Unix
+  milliseconds, the client's exit code and a SHA-256 of the lowercase
+  container ID without a newline. The temporary ID file stays outside the
+  container mounts and is removed after hashing. An unavailable code or
+  ID is null. Correlate each attempt, including Play Mode preparation,
+  against independent host and floating-server records. These times cover
+  the Docker client. They cannot establish when a lease was held.
   The record always says `leaseReturn: unverified`.
+- The `observations` counters cover `Launching`, `Starting process` and
+  `Downloading` lines in each Editor log, including indented entries.
+  Only reviewed tools under the pinned Editor and locked registry downloads
+  are recognized. Unknown events fail even after a counter reaches 65,535.
+  A readable log without a process event is `unobserved` and cannot pass.
+  Even `checked` means only the observed lines passed. Coverage is partial.
 - The XML repeats the job identity, required full case names, counts,
   results and available durations in seconds. Additional case names
   become numbered labels. Missing or malformed XML produces a failed

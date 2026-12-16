@@ -2,7 +2,9 @@
 
 import base64
 import hashlib
+import json
 import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
@@ -95,6 +97,37 @@ def check_installer(argv, urls, target):
         raise Blocked("Expected only the pinned Headless Editor and one supported target")
 
 
+def editor_receipt(target, editor_sha256, archive_hashes):
+    """Reconstruct the exact image receipt from pins and measured digests."""
+    archives = (HEADLESS, module(target))
+    if (not isinstance(archive_hashes, dict) or set(archive_hashes) != {item.name for item in archives}
+            or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+                       for value in (editor_sha256, *archive_hashes.values()))):
+        raise Blocked("Invalid Editor or archive digest")
+    return {
+        "base": BASE, "version": VERSION, "revision": REVISION,
+        "target": target, "install": install_command(target), "editor_sha256": editor_sha256,
+        "archives": {item.name: dict(size=item.size, url=DOWNLOAD + item.path,
+                                      sha256=archive_hashes[item.name]) for item in archives},
+    }
+
+
+def receipt_bytes(receipt):
+    return (json.dumps(receipt, sort_keys=True) + "\n").encode()
+
+
+def check_receipt(record, target):
+    try:
+        hashes = {name: item["sha256"] for name, item in record["archives"].items()}
+        expected = editor_receipt(target, record["editor_sha256"], hashes)
+    except (KeyError, TypeError, AttributeError):
+        raise Blocked("Malformed Headless Editor receipt") from None
+    if receipt_bytes(record) != receipt_bytes(expected):
+        raise Blocked("Mismatched Headless Editor receipt")
+    check_installer(record["install"], [a["url"] for a in record["archives"].values()], target)
+    return hashes
+
+
 def negative_control(target):
     """Fail closed if the ordinary Linux installer or a hidden GUI would be allowed."""
     argv = install_command(target)
@@ -118,6 +151,13 @@ def negative_control(target):
         except Blocked:
             continue
         raise Blocked("Forbidden Editor invocation negative control failed")
+    for command in ("/usr/bin/unreviewed build", "/tmp/UnityShaderCompiler",
+                    f"{EDITOR.parent}/Data/Tools/unreviewed", "Unity Hub"):
+        try:
+            check_observed_process(command)
+        except Blocked:
+            continue
+        raise Blocked("Unreviewed process negative control failed")
 
 
 # Also apply this rule to inventory paths, process traces and build logs. Test and
@@ -145,6 +185,42 @@ def check_editor_process(argv):
         raise Blocked("Only the verified Headless Editor batch invocation is allowed")
     check_surface(argv)
     check_surface([" ".join(argv)])
+
+
+# Only direct native tools or explicitly identified managed tools in the
+# pinned distribution. A basename in a writable project directory is unsafe.
+NATIVE_TOOLS = frozenset(("UnityPackageManager", "UnityShaderCompiler", "Unity.Licensing.Client",
+                          "UnityCrashHandler64", "UnityLinker", "bee_backend", "il2cpp",
+                          "clang", "clang++", "ld.lld", "llvm-ar", "llvm-objcopy", "llvm-ranlib"))
+MANAGED_TOOLS = frozenset(("csc.dll", "UnityLinker.dll", "il2cpp.dll", "Unity.ILPP.Runner.dll"))
+
+
+def check_observed_process(command):
+    """Recognize a logged executable, without executing it or retaining arguments."""
+    check_surface((command,))
+    # The Editor names this helper before the absolute executable path.
+    if command == f"Unity Data Store - {EDITOR.parent}/Data/Tools/Unity.DataStore":
+        return
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        raise Blocked("Malformed process event") from None
+    if not argv or re.search(r"[;&|<>$%\x60\x00-\x08\x0b-\x1f]", command):
+        raise Blocked("Unsupported process event")
+    if argv[0] == str(EDITOR):
+        check_editor_process(argv)
+        return
+
+    def packaged(token, names):
+        path = Path(token)
+        return (path.name in names and ".." not in path.parts
+                and path.is_relative_to(EDITOR.parent / "Data"))
+
+    if packaged(argv[0], NATIVE_TOOLS):
+        return
+    if len(argv) > 1 and packaged(argv[0], ("dotnet", "mono")) and packaged(argv[1], MANAGED_TOOLS):
+        return
+    raise Blocked("Unreviewed build process")
 
 
 def check_signatures(payload):

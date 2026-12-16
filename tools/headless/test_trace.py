@@ -13,14 +13,21 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 import doctor
+import policy
 from policy import Blocked
 import run
 from headless import trace
 
 
 CANARY = "canary-private-9325"
-LOG = (f"Launching /{CANARY}/worker\nStarting process helper --value {CANARY}\r"
-       f"Downloading https://example.invalid/{CANARY}\nprivate {CANARY}\n")
+TOOL = str(policy.EDITOR.parent / "Data/Tools/UnityShaderCompiler")
+LOG = (f'Launching "{TOOL}" --value {CANARY}\n Starting process: {TOOL} --value {CANARY}\r'
+       f"Downloading com.unity.searcher@4.9.5\nprivate {CANARY}\n")
+
+
+def receipt(target, editor="2"):
+    return policy.editor_receipt(target, editor * 64, {
+        policy.HEADLESS.name: "3" * 64, policy.module(target).name: "4" * 64})
 
 
 def nunit(job):
@@ -45,11 +52,19 @@ class EvidenceTests(unittest.TestCase):
     def populate(self, audit):
         audit.stage = self.stage
         audit.phase = "tests" if audit.job in run.TESTS else "build"
+        for step in trace.invocations(audit.job):
+            audit.invocations[step] = dict(startedUnixMs=audit.started * 1000, endedUnixMs=audit.started * 1000,
+                                           exitCode=0, containerSha256=hashlib.sha256(step.encode()).hexdigest())
         for name in trace.files(audit.job):
             path = self.stage / name
             path.parent.mkdir(exist_ok=True)
             data = LOG if name.endswith("editor.log") else CANARY
-            path.write_text(nunit(audit.job) if name.endswith(".xml") else data)
+            if name == "image-id":
+                path.write_text("sha256:" + "1" * 64)
+            elif name.endswith("editor.json"):
+                path.write_bytes(policy.receipt_bytes(receipt(audit.binding["target"])))
+            else:
+                path.write_text(nunit(audit.job) if name.endswith(".xml") else data)
 
     def safe(self, job):
         directory = Path(self.env["RUNNER_TEMP"]) / f"labyrinth-evidence-105-2-{job}"
@@ -71,6 +86,10 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual("unverified", record["leaseReturn"])
             self.assertEqual(job, record["job"])
             self.assertEqual("linux" if job in run.TESTS else job, record["target"])
+            self.assertEqual({"imageSha256": "1" * 64, "editorSha256": "2" * 64, "archives": {
+                policy.HEADLESS.name: "3" * 64, policy.module(record["target"]).name: "4" * 64}},
+                record["toolchain"])
+            self.assertEqual(set(record["observations"]), set(record["invocations"]))
             self.assertEqual({"prepare", "run"} if job == "play" else {"run"}, set(record["observations"]))
             for summary in record["observations"].values():
                 self.assertEqual(dict(launches=1, processes=1, downloads=1, policy="checked"), summary)
@@ -104,6 +123,8 @@ class EvidenceTests(unittest.TestCase):
         root = ET.parse(output / "results.xml").getroot()
         self.assertEqual(("Failed", "missing", "0"), (root.get("result"), root.get("source"), root.get("total")))
         self.assertEqual("missing", record["observations"]["run"]["policy"])
+        self.assertIsNone(record["toolchain"])
+        self.assertEqual({}, record["invocations"])
 
     def test_edit_job_uses_only_private_outputs_for_tool_logs(self):
         for folder in run.identity.TREES:
@@ -120,8 +141,11 @@ class EvidenceTests(unittest.TestCase):
             else:
                 self.assertEqual("run", argv[1])
                 private = Path(stream.name).parent
+                cid = Path(argv[argv.index("--cidfile") + 1])
+                self.assertEqual(private.parent, cid.parent)
+                cid.write_text("5" * 64 + "\n")
                 (private / "editor.log").write_text(LOG)
-                (private / "editor.json").write_text(CANARY)
+                (private / "editor.json").write_bytes(policy.receipt_bytes(receipt("linux")))
                 (private / "results.xml").write_text(nunit("edit"))
             return subprocess.CompletedProcess(argv, 0)
 
@@ -137,8 +161,12 @@ class EvidenceTests(unittest.TestCase):
             run.execute("edit")
             self.assertEqual(2, invoke.call_count)
         self.assertNotIn(CANARY, output.getvalue())
-        _, record = self.safe("edit")
+        retained, record = self.safe("edit")
         self.assertEqual("passed", record["status"])
+        self.assertNotIn(b"5" * 64, (retained / "outcome.json").read_bytes())
+        self.assertEqual(0, record["invocations"]["run"]["exitCode"])
+        self.assertEqual(hashlib.sha256(b"5" * 64).hexdigest(), record["invocations"]["run"]["containerSha256"])
+        self.assertFalse(any(self.stage.rglob("*.cid")))
         for filename in ("image.log", "run/container.log"):
             self.assertEqual(hashlib.sha256(CANARY.encode()).hexdigest(), record["originals"][filename])
 
@@ -199,18 +227,125 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(("Failed", "parsed", "3", "1"), tuple(root.get(k) for k in ("result", "source", "passed", "skipped")))
 
     def test_policy_still_checks_late_lines_and_records_failures(self):
-        with self.assertRaises(Blocked), trace.Capture("server", self.env) as audit:
+        with mock.patch.object(trace, "MAX_COUNT", 3), self.assertRaises(Blocked), trace.Capture("server", self.env) as audit:
             self.populate(audit)
             path = self.stage / "run/editor.log"
-            path.write_text("Launching allowed\n" * trace.MAX_COUNT + "Launching Unity%20Hub " + CANARY)
+            path.write_text(f"Launching {TOOL}\n" * trace.MAX_COUNT + "Launching Unity%20Hub " + CANARY)
         _, record = self.safe("server")
         self.assertEqual("failed", record["status"])
         self.assertEqual("rejected", record["observations"]["run"]["policy"])
-        self.assertEqual(trace.MAX_COUNT, record["observations"]["run"]["launches"])
+        self.assertEqual(3, record["observations"]["run"]["launches"])
         path.write_text("Starting process " + "x" * trace.MAX_LINE)
         self.assertEqual("unreadable", trace.observe(path)["policy"])
-        path.write_text("x" * (trace.MAX_LINE + 1) + "Launching Unity Hub\nDownloading cache\n")
-        self.assertEqual(dict(launches=0, processes=0, downloads=1, policy="checked"), trace.observe(path))
+        path.write_text("x" * (trace.MAX_LINE + 1) + "Launching Unity Hub\nDownloading com.unity.searcher@4.9.5\n")
+        self.assertEqual(dict(launches=0, processes=0, downloads=1, policy="unobserved"), trace.observe(path))
+
+    def test_only_reviewed_invocations_in_the_pinned_distribution(self):
+        path = self.stage / "editor.log"
+        data = policy.EDITOR.parent / "Data"
+        for event in (f"Launching {policy.EDITOR} -batchmode -nographics",
+                      f'\tStarting process: "{data}/Tools/dotnet" "{data}/Tools/csc.dll"',
+                      f"Launching external process: {TOOL} --input example",
+                      f"   STARTING   PROCESS {TOOL}"):
+            path.write_text(event)
+            self.assertEqual("checked", trace.observe(path)["policy"])
+        for event in ("  Launching Unity Hub", "\ufeff\tLaunching Unity%20Hub",
+                      "Launching /usr/bin/unapproved-compiler build", "Starting process /usr/bin/unknown",
+                      "Launching /tmp/UnityShaderCompiler", "Starting process: ./unreviewed",
+                      f"Launching {data}/Tools/dotnet /tmp/unknown.dll", f"Launching {data}/bin/../bin/clang",
+                      f"Launching {TOOL} && /usr/bin/unreviewed", f"Launching {policy.EDITOR} -batchmode",
+                      "Launching process: ", "Starting process: \"open quote", "Downloading https://example.invalid/tool"):
+            with self.subTest(event=event):
+                path.write_text(event + "\n" + LOG)
+                self.assertEqual("rejected", trace.observe(path)["policy"])
+
+    def test_named_data_store_launch_is_bound_to_the_reviewed_editor(self):
+        # Observed on 6000.7.0f1, with only the root replaced by the container pin.
+        event = "Launching Unity Data Store - /opt/unity/editors/6000.7.0f1/Editor/Data/Tools/Unity.DataStore "
+        path = self.stage / "editor.log"
+        path.write_text(event + "\n")
+        self.assertEqual(dict(launches=1, processes=0, downloads=0, policy="checked"), trace.observe(path))
+        for other in (event.replace("6000.7.0f1", "6000.7.0f2"), event.replace("/Data/Tools/", "/Data/bin/"),
+                      event.replace("/opt/", "/tmp/"), event + "--unexpected", event.replace("Data Store", "Helper")):
+            path.write_text(other + "\n")
+            self.assertEqual("rejected", trace.observe(path)["policy"])
+
+    def test_no_process_events_are_distinct_from_verified_events(self):
+        for job, line in (("edit", "Compilation completed."), ("server", "Downloading com.unity.searcher@4.9.5")):
+            with self.assertRaises(Blocked), trace.Capture(job, self.env) as audit:
+                self.populate(audit)
+                (self.stage / "run/editor.log").write_text(line)
+            _, record = self.safe(job)
+            self.assertEqual(("failed", "unobserved"), (record["status"], record["observations"]["run"]["policy"]))
+
+    def test_host_requires_canonical_editor_and_archive_receipts(self):
+        (self.stage / "image-id").write_text("sha256:" + "1" * 64 + "\n")
+        (self.stage / "run").mkdir()
+        path = self.stage / "run/editor.json"
+        record = receipt("server")
+        valid = policy.receipt_bytes(record)
+        path.write_bytes(valid)
+        self.assertEqual("2" * 64, trace.toolchain(self.stage, "server", ["run"])["editorSha256"])
+        for bad in (CANARY.encode(), b"{}", valid + b"\n", valid.replace(b"--headless", b"--different"),
+                    valid.replace(b"2" * 64, b"x" * 64), valid.replace(b"3" * 64, b"e" * 63),
+                    valid.replace(b"linux-server", b"linux-other"), policy.receipt_bytes(receipt("mac")),
+                    policy.receipt_bytes(dict(record, extra=CANARY)),
+                    valid.replace(b'{"archives"', b'{"base":"unreviewed","archives"')):
+            path.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                trace.toolchain(self.stage, "server", ["run"])
+
+    def test_play_rejects_different_valid_images_between_processes(self):
+        with self.assertRaises(Blocked), trace.Capture("play", self.env) as audit:
+            self.populate(audit)
+            (self.stage / "prepare/editor.json").write_bytes(policy.receipt_bytes(receipt("linux", "6")))
+        _, record = self.safe("play")
+        self.assertIsNone(record["toolchain"])
+        self.assertEqual("failed", record["status"])
+        self.assertNotEqual(record["originals"]["prepare/editor.json"], record["originals"]["run/editor.json"])
+
+    def test_docker_failure_and_client_exception_have_distinct_attempts(self):
+        def fail(argv, **options):
+            if job == "linux":
+                raise OSError(CANARY)
+            Path(argv[argv.index("--cidfile") + 1]).write_text("6" * 64)
+            return subprocess.CompletedProcess(argv, 19)
+
+        for job in ("linux", "server"):
+            stage = self.stage / job
+            stage.mkdir()
+            with (mock.patch.object(run, "clean"), mock.patch.object(run, "imported_sources", return_value={}),
+                  mock.patch.object(run.subprocess, "run", side_effect=fail),
+                  self.assertRaises((Blocked, OSError)), trace.Capture(job, self.env) as audit):
+                audit.stage, audit.phase = stage, "run"
+                run.invoke("sha256:" + "1" * 64, stage / "run", run.arguments(job)[1], audit)
+            _, record = self.safe(job)
+            self.assertEqual("failed", record["status"])
+            self.assertEqual("unverified", record["leaseReturn"])
+            attempt = record["invocations"]["run"]
+            self.assertEqual(None if job == "linux" else 19, attempt["exitCode"])
+            expected = None if job == "linux" else hashlib.sha256(b"6" * 64).hexdigest()
+            self.assertEqual(expected, attempt["containerSha256"])
+            self.assertFalse((stage / "run.cid").exists())
+
+    def test_verifier_binds_toolchain_and_docker_attempts_to_originals(self):
+        with trace.Capture("play", self.env) as audit:
+            self.populate(audit)
+        output, record = self.safe("play")
+        chain, attempts = record["toolchain"], record["invocations"]
+        run_attempt = attempts["run"]
+        for changed in (dict(toolchain=None), dict(toolchain=dict(chain, editorSha256="6" * 64)),
+                        dict(toolchain=dict(chain, imageSha256="7" * 64)), dict(toolchain=dict(chain, extra=CANARY)),
+                        dict(invocations={}), dict(invocations={"run": run_attempt}),
+                        *(dict(invocations=dict(attempts, run=dict(run_attempt, **fields))) for fields in (
+                            dict(startedUnixMs=0), dict(endedUnixMs="1"), dict(exitCode=1), dict(exitCode=False),
+                            dict(containerSha256=CANARY), dict(containerSha256=attempts["prepare"]["containerSha256"]),
+                            dict(extra=CANARY))),
+                        dict(observations=dict(record["observations"], run=dict(
+                            record["observations"]["run"], launches=0, processes=0)))):
+            (output / "outcome.json").write_bytes(trace.encode(dict(record, **changed)))
+            with self.assertRaises(Blocked):
+                trace.verify("play", self.env)
 
     def test_fail_even_with_valid_xml_if_another_gate_failed(self):
         with self.assertRaises(RuntimeError), trace.Capture("play", self.env) as audit:
