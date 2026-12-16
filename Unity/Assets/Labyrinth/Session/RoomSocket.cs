@@ -168,11 +168,13 @@ namespace Labyrinth.Session
                                    deadline.Token).ConfigureAwait(false);
         }
 
-        internal async Task Close(CancellationToken token)
+        internal async Task Close(CancellationToken token, bool waitForPeer = false)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            if (socket.State == WebSocketState.Open || socket.State == WebSocketState.CloseReceived)
+            if (waitForPeer && socket.State == WebSocketState.Open)
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "", deadline.Token).ConfigureAwait(false);
+            else if (socket.State == WebSocketState.Open || socket.State == WebSocketState.CloseReceived)
                 await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", deadline.Token).ConfigureAwait(false);
         }
 

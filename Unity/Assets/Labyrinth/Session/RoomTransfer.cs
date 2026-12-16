@@ -74,10 +74,28 @@ namespace Labyrinth.Session
             return chart;
         }
 
+        // DeflateStream may read past the final DEFLATE block. Supply the
+        // last byte separately so a trailer, even one byte, leaves unread
+        // input. Asking for another byte beyond the limit means truncation.
+        sealed class DeflateInput : MemoryStream
+        {
+            internal DeflateInput(byte[] data) : base(data, false) { }
+
+            int Limit(int count)
+            {
+                long remaining = Length - Position;
+                if (remaining == 0 && count != 0) throw new InvalidDataException("Unfinished DEFLATE block.");
+                return (int)Math.Min(count, Math.Max(1, remaining - 1));
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Limit(count));
+            public override int Read(Span<byte> buffer) => base.Read(buffer.Slice(0, Limit(buffer.Length)));
+        }
+
         internal static RoomChart Expand(byte[] data, ulong seed, byte[] digest, int length)
         {
             if (length < 1 || length > Rules.ChartLimit) throw new InvalidDataException("Invalid expanded chart size.");
-            using var source = new MemoryStream(data, false);
+            using var source = new DeflateInput(data);
             using var inflater = new DeflateStream(source, CompressionMode.Decompress);
             byte[] bytes = new byte[length];
             int at = 0;
@@ -89,9 +107,7 @@ namespace Labyrinth.Session
             }
             if (inflater.ReadByte() != -1 || source.Position != source.Length)
                 throw new InvalidDataException("Excess chart data.");
-            var chart = new RoomChart(seed, bytes);
-            if (!chart.Digest.Span.SequenceEqual(digest)) throw new InvalidDataException("Room chart digest mismatch.");
-            return chart;
+            return RoomChart.Received(seed, bytes, digest);
         }
     }
 }

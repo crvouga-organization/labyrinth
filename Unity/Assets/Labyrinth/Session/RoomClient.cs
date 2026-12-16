@@ -16,6 +16,8 @@ namespace Labyrinth.Session
         public PlayBuild Authority { get; }
         public int Seat { get; }
         public RoomFrame Frame { get; private set; }
+        // Actual bidirectional application bytes, excluding setup and framing.
+        public long PayloadBytes { get; private set; }
 
         RoomClient(RoomGuest guest, RoomChart chart, int seat, RoomFrame initial,
                    RoomGuest.Admission admission, RoomAuthority.Peer local, RoomSocket socket, PlayBuild authority)
@@ -77,6 +79,8 @@ namespace Labyrinth.Session
 
         public static async Task<RoomClient> ConnectAsync(string address, RoomGuest guest, CancellationToken token = default)
         {
+            if (guest == null) throw new ArgumentNullException(nameof(guest));
+            token.ThrowIfCancellationRequested();
             Uri uri = Resolve(address);
             var socket = await RoomSocket.Connect(uri, token).ConfigureAwait(false);
             try
@@ -87,11 +91,14 @@ namespace Labyrinth.Session
                 using var admission = new RoomGuest.Admission(guest, RoomGuest.Scope(uri), offer.history);
                 RoomChart chart = await RoomTransfer.Receive(socket, guest, offer.seed, offer.digest, offer.length,
                                                              token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
                 await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(false);
                 using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
                 var expected = RoomWire.ReadSeat(proposal, RoomWire.Proposed);
                 proposal.End();
+                token.ThrowIfCancellationRequested();
                 admission.Stage(expected.ticket);
+                token.ThrowIfCancellationRequested();
                 await socket.Send(expected.ticket.ToByteArray(), token).ConfigureAwait(false);
                 using var welcome = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
                 if (RoomWire.ReadSeat(welcome, RoomWire.Welcome) != expected)
@@ -143,8 +150,11 @@ namespace Labyrinth.Session
                 }
                 else
                 {
-                    await socket.Send(RoomWire.Input(input), token).ConfigureAwait(false);
-                    using var reader = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                    byte[] request = RoomWire.Input(input);
+                    await socket.Send(request, token).ConfigureAwait(false);
+                    byte[] response = await socket.Receive(token).ConfigureAwait(false);
+                    PayloadBytes += request.Length + response.Length;
+                    using var reader = RoomWire.Reader(response);
                     next = RoomWire.ReadFrame(reader);
                 }
                 return Accept(next, input);
@@ -165,7 +175,11 @@ namespace Labyrinth.Session
         public async Task CloseAsync(CancellationToken token = default)
         {
             if (Volatile.Read(ref closed) != 0) return;
-            try { if (socket != null) await socket.Close(token).ConfigureAwait(false); }
+            try
+            {
+                if (socket != null && Interlocked.Exchange(ref busy, 1) == 0)
+                    await socket.Close(token, true).ConfigureAwait(false);
+            }
             finally { Dispose(); }
         }
 

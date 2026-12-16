@@ -60,13 +60,24 @@ namespace Labyrinth.Session
         public ReadOnlyMemory<byte> Bytes => Data;
         public ReadOnlyMemory<byte> Digest => Hash;
 
-        public RoomChart(ulong seed, byte[] bytes)
+        public RoomChart(ulong seed, byte[] bytes) : this(seed, bytes, false) { }
+
+        RoomChart(ulong seed, byte[] bytes, bool owned)
         {
             if (bytes == null || bytes.Length == 0 || bytes.Length > Rules.ChartLimit)
                 throw new InvalidDataException("Invalid chart length.");
             Seed = seed;
-            Data = (byte[])bytes.Clone();
+            Data = owned ? bytes : (byte[])bytes.Clone();
             Hash = RoomBytes.Hash(Data);
+        }
+
+        // The transfer and cache readers own freshly allocated buffers. Verify
+        // those once without keeping a second full chart alive at admission.
+        internal static RoomChart Received(ulong seed, byte[] bytes, byte[] digest)
+        {
+            var chart = new RoomChart(seed, bytes, true);
+            if (!chart.Digest.Span.SequenceEqual(digest)) throw new InvalidDataException("Room chart digest mismatch.");
+            return chart;
         }
 
         internal void Verify(Action<ulong, byte[]> verify)
