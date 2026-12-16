@@ -10,13 +10,14 @@ namespace Labyrinth.Art
     {
         float lastPose = float.NaN;
         float feeding, resting, listening, calling, stride;
+        bool hasObservedStride;
 
         // Pose follows the sheep's observation in order: stand, walk, graze,
         // drink, rest, alert, bleat. Phase is a full stride. Gaze is a world point.
         public void PoseSheep(Point position, float y, float yaw, float phase, float speed,
                               float slope, Point gaze, byte pose, float seconds)
         {
-            if (!sheep) throw new InvalidOperationException("Expected a sheep skin.");
+            if (species != Species.Sheep) throw new InvalidOperationException("Expected a sheep skin.");
             float dt = seconds - lastPose;
             lastPose = seconds;
             float blend = dt >= 0 && dt < .25f ? 1 - Exp(-10 * dt) : 1;
@@ -26,6 +27,14 @@ namespace Labyrinth.Art
             calling += ((pose == 6 ? 1 : 0) - calling) * blend;
             stride += (Rules.Clamp(speed / (.38f * size), 0, 1) - stride) * blend;
 
+            // The free-ranging grazer has a resolved body but no stride clock.
+            // Preserve measured phase whenever the observer supplies one.
+            hasObservedStride |= phase != 0;
+            if (hasObservedStride || !(dt >= 0 && dt < .25f)) travelPhase = phase;
+            else if (dt > 0 && speed > .01f)
+                travelPhase = Cycle(travelPhase + position.Distance(previousPosition) / (.92f * size));
+            previousPosition = position;
+            phase = travelPhase;
             float beat = phase * Tau;
             float breath = Sin(seconds * 2.69f + offset);
             float chew = Pulse(seconds * (pose == 3 ? 9 : 12) + offset);

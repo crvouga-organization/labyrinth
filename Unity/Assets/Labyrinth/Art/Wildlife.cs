@@ -6,7 +6,7 @@ using static System.MathF;
 
 namespace Labyrinth.Art
 {
-    public static class Wildlife
+    public static partial class Wildlife
     {
         public static AnimalSkin Sheep(ulong identity, float size = 1f) => AnimalSkin.Sheep(identity, size);
         public static AnimalSkin Martin(ulong identity) => AnimalSkin.Martin(identity);
@@ -26,12 +26,15 @@ namespace Labyrinth.Art
         readonly int[] bends;
         readonly M[] joints;
         readonly float size, offset;
-        readonly bool sheep;
+        enum Species { Sheep, Martin, Hunter }
+        readonly Species species;
+        Point previousPosition;
+        float previousHeight, previousYaw, travelPhase;
 
-        internal AnimalSkin(AnimalForm form, int count, bool sheep, ulong identity, float size)
+        AnimalSkin(AnimalForm form, int count, Species species, ulong identity, float size)
         {
             if (!(size > 0) || !Rules.Finite(size)) throw new ArgumentOutOfRangeException(nameof(size));
-            this.sheep = sheep;
+            this.species = species;
             this.size = size;
             offset = Tau * Rules.Unit(identity, 501);
             bind = form.Bindings();

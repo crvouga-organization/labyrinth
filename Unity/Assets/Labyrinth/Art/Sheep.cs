@@ -1,6 +1,4 @@
-using System;
 using Labyrinth.Contracts;
-using M = System.Numerics.Matrix4x4;
 using V = System.Numerics.Vector3;
 using static System.MathF;
 
@@ -52,7 +50,7 @@ namespace Labyrinth.Art
             for (int i = 0; i < 4; i++)
                 SheepLeg(form, Leg + i * 3, i < 2 ? patch : wool);
 
-            var skin = new AnimalSkin(form, Leg + 12, true, identity, size);
+            var skin = new AnimalSkin(form, Leg + 12, Species.Sheep, identity, size);
             skin.PoseSheep(default, 0, 0, 0, 0, 0, default, 0, 0);
             skin.lastPose = float.NaN;
             return skin;
