@@ -26,14 +26,75 @@ env:
   BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' }}
 
 jobs:
-  prepare:
+  preflight:
     if: >-
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
-      github.event.repository.private && !github.event.repository.fork
+      !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      previous: ${{ steps.channel.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: env.BROWSER == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: platform/desktop
+      - name: Identify the published desktop manifests
+        id: pointer
+        if: env.BROWSER == 'true'
+        run: |
+          current=$(python3 -ISB platform/desktop/channel_head.py pointer)
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+      - name: Read only the current manifest proofs
+        if: env.BROWSER == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ steps.pointer.outputs.current }}
+        run: |
+          gh release download desktop --repo "$GITHUB_REPOSITORY" \
+            --pattern "channel-$CURRENT-*.json" --dir "$RUNNER_TEMP/channel"
+      - name: Verify the signing workflow, commit and shared channel identity
+        id: channel
+        if: env.BROWSER == 'true'
+        run: |
+          verifier="$RUNNER_TEMP/cosign-linux-amd64"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 147143814 \
+            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$verifier"
+          chmod 700 "$verifier"
+          previous=$(python3 -ISB platform/desktop/channel_head.py verify "$RUNNER_TEMP/channel" "$verifier")
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "Verified all five desktop manifests at build $previous." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check isolation before scheduling a licensed build
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          HAS_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP != '' }}
+        run: |
+          blocked=0
+          if [ "$GITHUB_REF_PROTECTED" != true ]; then
+            echo "::error::The release requires a protected main branch."
+            blocked=1
+          fi
+          if [ "$PRIVATE" != true ]; then
+            echo "::error::The licensed jobs require isolated private artifact storage. Public Actions artifacts are not eligible."
+            blocked=1
+          fi
+          if [ "$HAS_GROUP" != true ]; then
+            echo "::error::No approved release runner group is configured."
+            blocked=1
+          fi
+          exit "$blocked"
+
+  prepare:
+    needs: preflight
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.event.repository.private && github.ref_protected && !github.event.repository.fork
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       id: ${{ steps.candidate.outputs.id }}
+      previous: ${{ steps.candidate.outputs.previous }}
       content: ${{ steps.candidate.outputs.content }}
       group: ${{ steps.candidate.outputs.group }}
       jobs: ${{ steps.candidate.outputs.jobs }}
@@ -76,9 +137,13 @@ jobs:
         id: candidate
         env:
           RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
+          OBSERVED: ${{ needs.preflight.outputs.previous }}
         run: |
           args=()
-          if [ "$BROWSER" = true ]; then args+=(--browser); fi
+          if [ "$BROWSER" = true ]; then
+            export LABYRINTH_PREVIOUS_RELEASE_ID="${OBSERVED:?Missing verified channel}"
+            args+=(--browser)
+          fi
           python3 -B tools/headless/delivery.py prepare "${args[@]}"
 
   native:
@@ -102,6 +167,7 @@ jobs:
     timeout-minutes: 60
     env:
       BUILD: ${{ needs.prepare.outputs.id }}
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.prepare.outputs.previous }}
       TARGET: ${{ matrix.job }}
       EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
     steps:
@@ -159,6 +225,7 @@ jobs:
     timeout-minutes: 25
     env:
       BUILD: ${{ needs.prepare.outputs.id }}
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.prepare.outputs.previous }}
       EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

@@ -42,7 +42,8 @@ def prepare(checkout, record, *, browser=False):
             "Content bake and release checkout differ")
     run, attempt = int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
     os.environ["BUILD"] = str(run * 1000 + attempt)
-    return dict(id=identity.release_id(checkout.revision), content=record["content"], group=group)
+    return dict(id=identity.release_id(checkout.revision), content=record["content"], group=group,
+                previous=os.environ["LABYRINTH_PREVIOUS_RELEASE_ID"])
 
 
 def verify(checkout, target, job, product):

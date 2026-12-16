@@ -281,8 +281,11 @@ Only the existing protected main deploy workflow may provide a nonzero ID.
 The runner checks the checkout against `GITHUB_SHA`, validates the prepare
 job's shared `BUILD` against the Actions run number encoded as
 `GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT`, and requires it to exceed
-`LABYRINTH_PREVIOUS_RELEASE_ID`. That floor must come from the last verified
-signed channel pointer, with zero reserved for a confirmed empty channel.
+`LABYRINTH_PREVIOUS_RELEASE_ID`. Browser preparation [checks all five
+published manifests](../../docs/deployment.md#browser-rehearsal-on-main)
+and passes the observed ID to every builder and the independent consumer.
+Desktop preparation requires a separately authenticated observation.
+Zero is reserved for a confirmed empty channel.
 The validation workflow supplies neither input. Promotion must independently
 recheck the floor to reject a delayed run.
 

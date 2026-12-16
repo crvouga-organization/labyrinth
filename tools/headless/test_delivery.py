@@ -53,7 +53,8 @@ class Delivery(unittest.TestCase):
             delivery.prepare(self.source, self.recipe)
         with patch.object(delivery.policy, "module") as module:
             seq = delivery.prepare(self.source, self.recipe)
-            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"]))
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
+                                       previous="718002"))
             self.assertEqual({c.args[0] for c in module.call_args_list}, {"linux", "server", "mac"})
             for key, value in (("RELEASE_GROUP", "Default"), ("RELEASE_GROUP", "org/Default"),
                                ("RELEASE_GROUP", "Name\nkey=bad"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002"),
@@ -66,7 +67,8 @@ class Delivery(unittest.TestCase):
     def test_explicit_browser_scope_never_includes_desktop_or_falls_back(self):
         with patch.object(delivery.policy, "module", wraps=delivery.policy.module) as module:
             seq = delivery.prepare(self.source, self.recipe, browser=True)
-            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"]))
+            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
+                                       previous="718002"))
             self.assertEqual([c.args[0] for c in module.call_args_list], ["server", "web"])
             self.assertTrue(all(c.kwargs == {"release": True} for c in module.call_args_list))
         with patch.dict(delivery.policy.TARGETS, {"server": delivery.policy.TARGETS["server"]}, clear=True), \

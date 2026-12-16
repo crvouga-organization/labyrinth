@@ -37,8 +37,14 @@ can use a reviewed PR commit without merging it. Build ID zero belongs to
 isolated validation. Use [worktree import](../tools/player/README.md) for
 local play and review.
 
-[Deploy Labyrinth](../.github/workflows/deploy.yml) runs on protected main.
-It verifies the complete portable game and the room and update fixtures,
+[Deploy Labyrinth](../.github/workflows/deploy.yml) checks eligibility on
+main using a GitHub-hosted machine. It reports missing branch protection,
+a missing runner group and public artifact exposure together. A public
+checkout can run this read-only check. The licensed jobs require protected
+main and private storage for both products and evidence. Never publish a
+candidate as a public workflow artifact or expose a personal login to CI.
+
+After admission, the workflow verifies the portable game and the room and update fixtures,
 compares two bakes and checks every required backend before requesting any
 licensed host. The default desktop candidate stops at the unsupported Mac backend.
 The workflow has read access. It cannot issue signatures, upload a public
@@ -46,9 +52,11 @@ release, change a room, move the pointer or delete a download.
 
 When all required backends qualify, the candidate jobs need an independently
 authorized, isolated Linux x64 group named by `LABYRINTH_UNITY_RELEASE_GROUP`.
-Restrict access to this workflow at the protected main ref. The operator
-must supply `LABYRINTH_PREVIOUS_RELEASE_ID` from an authenticated channel
-observation. Never copy this value from a PR artifact. An increasing signed
+Restrict access to this workflow at the protected main ref. Desktop delivery
+requires `LABYRINTH_PREVIOUS_RELEASE_ID` from an authenticated channel
+observation. Browser rehearsal reads the signed sequence directly and
+rejects any observation below a configured floor. Never copy this value
+from a PR artifact. An increasing signed
 64-bit ID comes from the Actions run ID (`GITHUB_RUN_ID`) times 1,000
 plus the attempt. All jobs share the prepared ID, exact commit, catalogue
 and ingredient digests. A retry cannot downgrade the channel.
@@ -61,6 +69,23 @@ cannot attest to lease return. A successful candidate job alone does
 not authorize a release.
 
 ### Browser rehearsal on main
+
+The [sequence check](../platform/desktop/channel_head.py) reads
+[the current ID](https://labyrinth.chrisvouga.dev/desktop/current.json)
+to locate five manifest proofs on the [desktop release](https://github.com/crvouga-organization/labyrinth/releases/tag/desktop).
+The read token is confined to the download step. Each exact manifest must
+verify against the GitHub Actions issuer, the main deploy workflow and its
+signed commit. All five platforms must agree on the build, commit, content,
+protocol and format. The check reads the pointer again before returning a
+number. This authorizes neither a download replacement nor a service switch.
+The game archives and the live server require independent verification.
+
+The check uses the official [Cosign v3.1.6 release](https://github.com/sigstore/cosign/releases/tag/v3.1.6)
+for Linux amd64 ([Apache 2.0](https://github.com/sigstore/cosign/blob/v3.1.6/LICENSE)).
+The script checks its pinned SHA-256 before execution. For a pin change,
+check the release digest, published checksum and [Sigstore installation proof](https://docs.sigstore.dev/cosign/system_config/installation/).
+Only the hosted preparation job uses this download. It never enters a
+game archive or supplies an installed trust pin.
 
 Choose `browser` in the manual delivery workflow for a separate WebGL and
 Linux server candidate. This runs the same content checks, Edit Mode and
