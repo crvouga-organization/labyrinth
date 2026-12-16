@@ -40,6 +40,21 @@ validation packages and receipts in this checkout.
 | Apple Silicon validation player | `Builds/Mac` | `.local/headless/mac.json` |
 | Linux x86-64 authority | `Builds/Server` | `.local/headless/server.json` |
 
+Download the private validation artifact for the matching machine and commit.
+Extract the outer Actions ZIP to a new directory containing only
+`player.tar.gz` and `receipt.json`. Leave the inner archive intact. Copy
+the two SHA-256 values from the authenticated builder log for that job.
+
+```sh
+./lab import-build "$ARTIFACT" --archive-sha256 "$ARCHIVE_SHA" --receipt-sha256 "$RECEIPT_SHA"
+```
+
+Repeat with the separate server artifact and its own digests for a Linux
+crew review. The import checks the current inputs, content, platform,
+executable and complete package before replacing the worktree build. It
+never launches a process from the archive. After an interruption, rerun
+the same verified command to resolve the pending change.
+
 Commit the project, content, catalogue and ingredient recipes, build and
 player tools, and launch script before building. The launcher checks the Git
 revision and input trees, package lock, Unity build report, native executable,

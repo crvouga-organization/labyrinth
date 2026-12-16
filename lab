@@ -89,6 +89,8 @@ def main(argv):
         run('dotnet', RUNNER, *(['world'] if command == 'world' else []), *args)
     elif command in ('play', 'review'):
         run(sys.executable, '-m', 'tools.player.command', command, *args)
+    elif command == 'import-build':
+        run(sys.executable, '-m', 'tools.player.import_build', *args)
     elif command == 'ingredients':
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
     elif command == 'content':
@@ -102,6 +104,7 @@ def main(argv):
     else:
         print('''Usage: ./lab <command>
   play [--seed N | --profile ID] [--watch] [--offscreen] [--silent]
+  import-build DIRECTORY --archive-sha256 HASH --receipt-sha256 HASH
   review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]

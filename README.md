@@ -11,7 +11,11 @@ Use a [validation player](tools/player/README.md) built for the selected
 commit. The game runs as a standalone desktop application. The
 [harbor lobby](platform/lobby/) handles invitations and rooms.
 
+Unpack the private validation artifact into a separate directory. Use both
+SHA-256 values printed by the trusted build job for this commit.
+
 ```sh
+./lab import-build "$ARTIFACT" --archive-sha256 "$ARCHIVE_SHA" --receipt-sha256 "$RECEIPT_SHA"
 ./lab play --seed 7
 ./lab play --seed 7 --watch
 ```
