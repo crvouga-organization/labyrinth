@@ -91,7 +91,11 @@ Shader "Labyrinth/Tide and Timber"
             UNITY_TRANSFER_INSTANCE_ID(v, o);
             uint family = MaterialId(v);
             uint row = (uint)round(255.0 * v.surface.y);
-            o.coating = family | (row << 3u) | (v.surface.z > 0 ? 128u : 0u);
+            // Choose the plane from the authored normal. Near a 45-degree
+            // bevel the choice must not change as the eye moves past it.
+            float3 face = abs(v.normal);
+            uint plane = face.y >= max(face.x, face.z) ? 0u : (face.x > face.z ? 1u : 2u);
+            o.coating = family | (row << 3u) | (v.surface.z > 0 ? 128u : 0u) | (plane << 8u);
             o.world = Displaced(v, family);
             o.clip = TransformWorldToHClip(o.world);
             o.local = v.position.xyz;
@@ -110,13 +114,13 @@ Shader "Labyrinth/Tide and Timber"
 
         // One metre per tile. Pick the dominant plane of the triangle in its
         // own frame, even on a turning wheel. Deck grain runs across the hull.
-        half Glaze(float3 local, float3 dx, float3 dy, float footprint, uint family,
+        half Glaze(float3 local, float3 dx, float3 dy, float footprint, uint family, uint plane,
                    inout float3 normal, inout half3 color)
         {
-            float3 face = abs(cross(dx, dy));
-            bool horizontal = face.y >= max(face.x, face.z);
-            float3 u = horizontal ? float3(0, 0, 1) : float3(0, 1, 0);
-            float3 v = !horizontal && face.x > face.z ? float3(0, 0, 1) : float3(1, 0, 0);
+            half mean = family == 1u ? 0.53 : (family == 3u ? 0.84 : 0.75);
+            if (footprint >= 0.12) return mean;
+            float3 u = plane == 0u ? float3(0, 0, 1) : float3(0, 1, 0);
+            float3 v = plane == 1u ? float3(0, 0, 1) : float3(1, 0, 0);
             float2 uv = float2(dot(local, u), dot(local, v));
             float2 du = float2(dot(dx, u), dot(dx, v));
             float2 dv = float2(dot(dy, u), dot(dy, v));
@@ -127,9 +131,8 @@ Shader "Labyrinth/Tide and Timber"
             slope -= normal * dot(normal, slope);
             half detail = 1 - smoothstep(0.016, 0.12, footprint);
             normal = normalize(normal * max(0.2, relief.z) + slope * (0.81 * detail));
-            half mean = family == 1u ? 0.53 : (family == 3u ? 0.84 : 0.75);
             color *= 1 + (mean - tile.a) * detail;
-            return tile.a;
+            return lerp(mean, tile.a, detail);
         }
 
         half Wetness(float3 p, float3 normal, bool wheel)
@@ -234,7 +237,7 @@ Shader "Labyrinth/Tide and Timber"
             half wet = 0;
             if (family != 6u) wet = Wetness(p, n, (i.coating & 128u) != 0u);
             if (row != 0u && (family == 0u || family == 1u || family == 3u))
-                roughness = Glaze(i.local, dx, dy, footprint, family, n, baseColor);
+                roughness = Glaze(i.local, dx, dy, footprint, family, i.coating >> 8u, n, baseColor);
             half3 lamps = LanternLight(p, i.clip, n, eye);
             if (family == 6u)
                 return half4(Haze(Water(p, n, eye, i.albedo, sun, direct, footprint) + 0.13 * lamps, p, eye), 1);
