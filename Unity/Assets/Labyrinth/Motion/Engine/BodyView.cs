@@ -1,0 +1,154 @@
+using System;
+using Labyrinth.Contracts;
+using UnityEngine;
+using UnityEngine.Rendering;
+using N3 = System.Numerics.Vector3;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Motion
+{
+    // One skin per actor. The supplied material uses the district's sRGB/byte
+    // vertex convention. No scene rig, physics proxies or imported clips.
+    public sealed class BodyView : IDisposable
+    {
+        readonly Transform[] joints = new Transform[(int)Bone.Count];
+        readonly GameObject root;
+        readonly SkinnedMeshRenderer skin;
+        readonly Mesh mesh;
+        readonly float height;
+        bool disposed;
+
+        public BodyView(BodyShape shape, Material material) : this(shape, material, Wardrobe.For(shape.Identity)) { }
+
+        public BodyView(BodyShape shape, Material material, Wardrobe wardrobe)
+        {
+            if (!material) throw new ArgumentNullException(nameof(material));
+            if (shape.Height <= 0) throw new ArgumentException("Missing proportions");
+            var cut = new Tailor(shape, wardrobe);
+            height = shape.Height;
+            root = new GameObject("Island traveller " + shape.Identity);
+            root.SetActive(false);
+            try
+            {
+                var bind = new Matrix4x4[joints.Length];
+                for (int i = 0; i < joints.Length; ++i)
+                {
+                    joints[i] = new GameObject(((Bone)i).ToString()).transform;
+                    joints[i].SetParent(root.transform, false);
+                    bind[i] = Matrix4x4.identity; // Every panel is authored in its own joint space.
+                }
+                int count = cut.Vertices.Count;
+                var points = new Vector3[count];
+                var normals = new Vector3[count];
+                var colors = new Color32[count];
+                var weights = new BoneWeight[count];
+                for (int i = 0; i < count; ++i)
+                {
+                    var p = cut.Vertices[i];
+                    points[i] = V(p.At);
+                    normals[i] = V(p.Normal);
+                    colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Kind);
+                    weights[i] = new BoneWeight { boneIndex0 = (int)p.Joint, weight0 = 1 };
+                }
+                mesh = new Mesh { name = "Traveller panels" };
+                mesh.vertices = points;
+                mesh.normals = normals;
+                mesh.colors32 = colors;
+                mesh.triangles = cut.Indices.ToArray();
+                mesh.bindposes = bind;
+                mesh.boneWeights = weights;
+                skin = root.AddComponent<SkinnedMeshRenderer>();
+                skin.sharedMesh = mesh;
+                skin.sharedMaterial = material;
+                skin.bones = joints;
+                skin.rootBone = root.transform;
+                skin.quality = SkinQuality.Bone1;
+                skin.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
+                skin.shadowCastingMode = ShadowCastingMode.On;
+                skin.receiveShadows = true;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public void FirstPerson(bool value) =>
+            skin.shadowCastingMode = value ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+
+        static Vector3 V(N3 n) => new Vector3(n.X, n.Y, n.Z);
+        static Vector3 Forward(float yaw) => new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+
+        static Quaternion Align(Vector3 up, Vector3 facing)
+        {
+            var f = Vector3.ProjectOnPlane(facing, up);
+            if (f.sqrMagnitude < 0.0001f)
+                f = Vector3.ProjectOnPlane(Mathf.Abs(up.normalized.y) < 0.9f ? Vector3.up : Vector3.right, up);
+            return Quaternion.LookRotation(f, up);
+        }
+
+        void Place(Bone bone, Vector3 world, Quaternion rotation)
+            => joints[(int)bone].SetPositionAndRotation(world, rotation);
+
+        public void Show(in BodyPose pose)
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(BodyView));
+            root.transform.position = V(pose.Pelvis);
+            Vector3 chestUp = V(pose.Chest - pose.Pelvis);
+            Vector3 hipForward = pose.Life == Condition.Awake ? Forward(pose.HipYaw) : Vector3.up;
+            Vector3 chestForward = pose.Life == Condition.Awake ? Forward(pose.ChestYaw) : Vector3.up;
+            var torso = Align(chestUp, chestForward);
+            Place(Bone.Pelvis, V(pose.Pelvis), Align(chestUp, hipForward));
+            Place(Bone.Chest, V(pose.Chest), torso);
+            Place(Bone.Neck, V(pose.Neck), torso);
+            Quaternion head = Quaternion.Euler(-pose.HeadPitch * Mathf.Rad2Deg, pose.HeadYaw * Mathf.Rad2Deg, 0);
+            Place(Bone.Head, V(pose.Head), head);
+            Place(Bone.Mouth, V(pose.Head) + head * new Vector3(0, -0.034f, 0.055f) * height, head);
+            joints[(int)Bone.Mouth].localScale = new Vector3(1, 0.49f + pose.Mouth * 1.6f, 1);
+            Eye(Bone.EyeL, -1, head, pose);
+            Eye(Bone.EyeR, 1, head, pose);
+            Leg(Bone.ThighL, pose.LeftFoot, hipForward);
+            Leg(Bone.ThighR, pose.RightFoot, hipForward);
+            Arm(Bone.ArmL, pose.LeftArm, chestForward);
+            Arm(Bone.ArmR, pose.RightArm, chestForward);
+            if (!root.activeSelf) root.SetActive(true);
+        }
+
+        void Eye(Bone socket, int side, Quaternion head, in BodyPose pose)
+        {
+            var at = new Vector3(0.022f * side, 0.005f, 0.052f);
+            float horizontal = Mathf.Sin(pose.EyeYaw - pose.HeadYaw);
+            float vertical = Mathf.Sin(pose.EyePitch - pose.HeadPitch);
+            var offset = new Vector3(0.008f * horizontal, vertical * 0.0045f, 0.0044f);
+            Place(socket, V(pose.Head) + head * at * height, head);
+            Place(socket + 1, V(pose.Head) + head * (at + offset) * height, head);
+            var scale = new Vector3(1, Mathf.Max(0.025f, 1 - pose.Blink), 1);
+            joints[(int)socket].localScale = scale;
+            joints[(int)socket + 1].localScale = scale;
+        }
+
+        void Leg(Bone thigh, in FootPose foot, Vector3 forward)
+        {
+            Place(thigh, V(foot.Hip), Align(V(foot.Hip - foot.Knee), forward));
+            Place(thigh + 1, V(foot.Knee), Align(V(foot.Knee - foot.Ankle), forward));
+            Place(thigh + 2, V(foot.Ankle), Align(V(foot.Normal), V(foot.Forward)));
+        }
+
+        void Arm(Bone arm, in ArmPose pose, Vector3 forward)
+        {
+            Place(arm, V(pose.Shoulder), Align(V(pose.Shoulder - pose.Elbow), forward));
+            var sleeve = Align(V(pose.Elbow - pose.Hand), forward);
+            Place(arm + 1, V(pose.Elbow), sleeve);
+            Place(arm + 2, V(pose.Hand), sleeve);
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (root) { root.SetActive(false); Object.Destroy(root); }
+            if (mesh) Object.Destroy(mesh);
+        }
+    }
+}

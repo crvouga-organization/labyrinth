@@ -1,0 +1,311 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using static Labyrinth.Contracts.Rules;
+
+namespace Labyrinth.Motion
+{
+    // Per-actor, cosmetic state only. Keep a copy of this solver for an exact
+    // presentation replay. No controller displacement is fed back to the room.
+    public sealed class BodyMotion
+    {
+        readonly BodyShape shape;
+        readonly float breathRate;
+        bool ready, favorRight;
+        Stepper left, right;
+        Point lastPosition;
+        float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
+        double elapsed;
+
+        public BodyMotion(BodyShape shape)
+        {
+            if (!(shape.Height > 0)) throw new ArgumentException("Missing proportions");
+            this.shape = shape;
+            breathRate = 1.22f + 0.51f * Unit(shape.Identity, 0x45);
+            Reset();
+        }
+
+        public void Reset()
+        {
+            ready = false;
+            favorRight = Unit(shape.Identity, 0x46) < 0.5f;
+            elapsed = Unit(shape.Identity, 0x47) * 17;
+            balance = 0;
+        }
+
+        public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
+        internal static Vector3 XYZ(Point p, float y = 0) => new Vector3(p.X, y, p.Z);
+        static float Delta(float angle) => MathF.Atan2(MathF.Sin(angle), MathF.Cos(angle));
+        static float Follow(float rate, float dt) => 1 - MathF.Exp(-rate * dt);
+        static float Turn(float current, float target, float rate, float dt) =>
+            Delta(current + Delta(target - current) * Follow(rate, dt));
+
+        struct Stepper
+        {
+            Point anchor;
+            float heading, duration, clock;
+            ulong id;
+            public Point At;
+            public float Yaw, Rise, Roll;
+            public bool Swing, Landed;
+
+            public void Set(Point at, float yaw, in FootSupport support)
+            {
+                At = at; Yaw = yaw; id = support.Id;
+                anchor = support.Local(at); heading = yaw - support.Yaw;
+                Swing = false; Rise = Roll = 0;
+            }
+
+            public void Lift(float time)
+            {
+                Swing = true; clock = 0; duration = time;
+            }
+
+            public void Advance(in FootSupport support, Point goal, float yaw, float lift, float dt)
+            {
+                Landed = false;
+                if (id != support.Id)
+                {
+                    // A different platform must never transform the old platform's anchor.
+                    id = support.Id; anchor = support.Local(At); heading = Yaw - support.Yaw;
+                }
+                At = support.World(anchor);
+                Yaw = Delta(heading + support.Yaw);
+                if (!Swing) return;
+                clock += dt;
+                float t = Clamp(clock / duration, 0, 1);
+                At += (goal - At) * Ease(t);
+                Yaw += Delta(yaw - Yaw) * Ease(t);
+                Rise = lift * MathF.Sin(t * MathF.PI);
+                Roll = -0.24f * MathF.Sin(2 * MathF.PI * t);
+                if (t >= 1)
+                {
+                    Set(At, Yaw, support);
+                    Landed = true;
+                }
+            }
+
+            public Vector3 Target(in FootSupport support, float ankle) =>
+                XYZ(At, support.Height(At) + Rise) + support.Normal * ankle;
+        }
+
+        // Choose the transfer from foot lag, remaining stance reach and the
+        // measured direction. A stationary turn and a stop also take real steps.
+        void Transfer(in BodyInput input, float dt, float load, Point across, float speed, float slope)
+        {
+            float scale = shape.Height / 1.72f;
+            float width = shape.Hips * (0.5f + 0.095f * load);
+            Point l = input.Position - across * width, r = input.Position + across * width;
+            if (!ready)
+            {
+                left.Set(l, hipYaw, input.Left);
+                right.Set(r, hipYaw, input.Right);
+            }
+            Point travel = speed > 0.055f ? input.Velocity.Unit : default;
+            float cautious = 1 - 0.17f * load - 0.085f * Clamp(input.Rain, 0, 1) -
+                             0.16f * MathF.Min(MathF.Abs(slope), 1) - 0.10f * Clamp(input.Fatigue, 0, 1);
+            float length = Clamp(0.17f * scale + speed * 0.27f, 0.18f * scale, 0.76f * scale) * cautious;
+            float stride = speed > 0.055f ? length * 0.51f : 0;
+            float height = scale * (0.046f + 0.034f * MathF.Min(2, speed)) +
+                           MathF.Min(0.11f, MathF.Abs(slope) * stride * 0.6f);
+            left.Advance(input.Left, l + travel * stride, hipYaw, height, dt);
+            right.Advance(input.Right, r + travel * stride, hipYaw, height, dt);
+
+            if (!left.Swing && !right.Swing && !left.Landed && !right.Landed && ready && dt > 0)
+            {
+                float Need(Stepper foot, Point home)
+                {
+                    Point error = home - foot.At;
+                    float turn = MathF.Abs(Delta(hipYaw - foot.Yaw)) / 0.56f;
+                    float lag = stride > 0 ? error.Dot(travel) / stride : error.Length / (0.095f * scale);
+                    float lateral = MathF.Abs(error.Dot(travel.Right)) / (0.17f * scale);
+                    return MathF.Max(turn, MathF.Max(lag, lateral));
+                }
+                float a = Need(left, l), b = Need(right, r);
+                // Both feet under the hips at launch. Start the first transfer
+                // before the supporting leg reaches its trailing limit.
+                bool launching = stride > 0 && MathF.Abs((right.At - left.At).Dot(travel) -
+                                                        (r - l).Dot(travel)) < 0.05f * scale;
+                if (MathF.Max(a, b) >= 1 || launching)
+                {
+                    bool moveRight = MathF.Abs(a - b) < 0.03f ? favorRight : b > a;
+                    float time = stride == 0 ? 0.22f :
+                        Clamp((launching ? 0.47f : 0.82f) * length / speed, 0.077f, 0.39f);
+                    if (moveRight) right.Lift(time);
+                    else left.Lift(time);
+                    favorRight = !moveRight;
+                }
+            }
+            float target = left.Swing ? 1 : right.Swing ? -1 : 0;
+            balance += (target - balance) * Follow(14, dt);
+        }
+
+        public BodyPose Step(in BodyInput input, float dt)
+        {
+            if (!Finite(dt) || dt < 0 || !input.Position.Finite || !input.Velocity.Finite ||
+                !input.Gaze.Finite || !input.Wind.Finite || !Finite(input.Bottom) || !Finite(input.Yaw) ||
+                !Finite(input.Pitch) || !Finite(input.LoadKg) || !Finite(input.Rain) ||
+                !Finite(input.Fatigue) || !Finite(input.Speaking))
+                throw new ArgumentException("Invalid body observation");
+            if (dt > 0.25f || (ready && lastPosition.Distance(input.Position) > shape.Height))
+                Reset(); // Do not replay steps across a cut or a restored checkpoint.
+            dt = MathF.Min(dt, 0.25f);
+            elapsed += dt;
+            lastPosition = input.Position;
+            float targetYaw = input.Gaze.Squared > 0.0001f ? input.Gaze.Yaw : input.Yaw;
+            float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
+            float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
+            float holding = input.Handles.Active ? 1 : 0;
+            if (!ready)
+            {
+                hipYaw = shoulderYaw = headYaw = eyeYaw = Delta(input.Yaw);
+                exertion = load; grip = holding;
+                headPitch = eyePitch = 0;
+            }
+            eyeYaw = Turn(eyeYaw, input.Yaw + attention, 26, dt);
+            headYaw = Turn(headYaw, input.Yaw + 0.83f * attention, 10, dt);
+            shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
+            hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
+            float pitch = Clamp(input.Pitch, -0.94f, 0.94f);
+            headPitch += (pitch * 0.72f - headPitch) * Follow(9, dt);
+            eyePitch += (pitch - eyePitch) * Follow(26, dt);
+            exertion += (load - exertion) * Follow(7, dt);
+            grip += (holding - grip) * Follow(18, dt);
+
+            if (input.Life != Condition.Awake)
+            {
+                ready = false;
+                return Rest(input);
+            }
+            float h = shape.Height, speed = input.Velocity.Length;
+            Point ahead = Point.Forward(hipYaw), side = ahead.Right;
+            float slope = (input.Left.Gradient + input.Right.Gradient).Dot(input.Velocity.Unit) * 0.5f;
+            Transfer(input, dt, exertion, side, speed, slope);
+            ready = true;
+            Point offset = side * (0.018f * h * balance) - ahead * (0.027f * h * exertion);
+            Point center = input.Position + offset;
+            float rise = (left.Rise + right.Rise) / h;
+            float hips = input.Bottom + h * (0.514f + rise * 0.16f - 0.024f * exertion -
+                                               0.018f * Clamp(input.Fatigue, 0, 1));
+            Point split = side * (shape.Hips * 0.5f);
+            // Lower the pelvis over a bank instead of lengthening a shin or
+            // sweeping a planted boot through the surface.
+            hips = MathF.Min(hips, ReachY(center - split, left.Target(input.Left, shape.Ankle)));
+            hips = MathF.Min(hips, ReachY(center + split, right.Target(input.Right, shape.Ankle)));
+            hips = MathF.Max(hips, input.Bottom + h * 0.32f);
+            var pelvis = XYZ(center, hips);
+            float legSwing = Clamp((right.At - left.At).Dot(ahead) / h, -0.48f, 0.48f);
+            float torsoYaw = shoulderYaw + legSwing * 0.38f * (1 - 0.72f * grip);
+            float breath = MathF.Sin((float)(elapsed * breathRate)) * 0.0032f;
+            Point bend = input.Velocity.Unit * (0.018f * MathF.Min(speed, 3) + 0.05f * Clamp(slope, -1, 1))
+                       + ahead * (0.054f * exertion + 0.013f * Clamp(input.Rain, 0, 1))
+                       - input.Wind.Unit * (0.021f * Clamp(input.Wind.Length / 12, 0, 1));
+            var chest = pelvis + XYZ(bend, 0.278f + breath - 0.017f * exertion) * h;
+            var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
+            var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
+            var pose = new BodyPose
+            {
+                Pelvis = pelvis, HipYaw = hipYaw, Chest = chest, ChestYaw = torsoYaw,
+                Neck = neck, Head = head, HeadYaw = headYaw, HeadPitch = headPitch,
+                EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion,
+                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1)
+            };
+            float support = 1 + exertion * 0.25f;
+            float rightShare = left.Swing ? 1 : right.Swing ? 0 : 0.5f + balance * 0.48f;
+            pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
+            pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
+            pose.LeftArm = Arm(-1, pose, input.Handles, legSwing);
+            pose.RightArm = Arm(1, pose, input.Handles, legSwing);
+            return pose;
+        }
+
+        float Blink(float rain)
+        {
+            double period = 3.1 + 2.5 * Unit(shape.Identity, 0x48);
+            double phase = elapsed % period;
+            return MathF.Max(0.18f * Clamp(rain, 0, 1), 1 - Ease((float)Math.Abs(phase - 0.09) / 0.09f));
+        }
+
+        float ReachY(Point hip, Vector3 ankle)
+        {
+            float length = shape.Thigh + shape.Shin - 0.003f;
+            return ankle.Y + MathF.Sqrt(MathF.Max(0, length * length -
+                (hip - new Point(ankle.X, ankle.Z)).Squared));
+        }
+
+        FootPose Leg(Stepper foot, in FootSupport support, Vector3 hip, Point ahead, float pressure)
+        {
+            var ankle = foot.Target(support, shape.Ankle);
+            var knee = Solve(hip, ref ankle, XYZ(ahead), shape.Thigh, shape.Shin);
+            var forward = XYZ(Point.Forward(foot.Yaw));
+            var tangent = Vector3.Normalize(forward - support.Normal * Vector3.Dot(forward, support.Normal));
+            var normal = Vector3.Normalize(support.Normal - tangent * foot.Roll);
+            return new FootPose(hip, knee, ankle, ankle - normal * shape.Ankle, normal,
+                Vector3.Normalize(tangent + support.Normal * foot.Roll), pressure, !foot.Swing, foot.Landed);
+        }
+
+        ArmPose Arm(int side, in BodyPose pose, in Handholds handles, float swing)
+        {
+            float h = shape.Height;
+            Point ahead = Point.Forward(pose.ChestYaw);
+            var across = XYZ(ahead.Right) * side;
+            var forward = XYZ(ahead);
+            var shoulder = pose.Chest + across * (shape.Shoulders * 0.5f) +
+                           forward * (0.047f * h * grip);
+            var hand = shoulder + (across * 0.039f + forward * (0.051f - side * swing * 0.45f) -
+                                  Vector3.UnitY * 0.367f) * h;
+            if (handles.Active)
+                hand = Vector3.Lerp(hand, side < 0 ? handles.Left : handles.Right, grip);
+            var target = hand;
+            var pole = -forward * 0.47f + across * 0.52f - Vector3.UnitY;
+            var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            return new ArmPose(shoulder, elbow, hand, Vector3.Distance(hand, target));
+        }
+
+        // Analytic two-link IK. Clamp extraordinary contacts at the arm's actual
+        // reach, retaining the grip discrepancy for review instead of stretching.
+        static Vector3 Solve(Vector3 root, ref Vector3 end, Vector3 pole, float a, float b)
+        {
+            Vector3 axis = end - root;
+            float d = axis.Length();
+            axis = d < 0.00001f ? -Vector3.UnitY : axis / d;
+            d = Clamp(d, MathF.Abs(a - b) + 0.001f, a + b - 0.001f);
+            end = root + axis * d;
+            float t = (a * a - b * b + d * d) / (2 * d);
+            var perp = pole - axis * Vector3.Dot(pole, axis);
+            if (perp.LengthSquared() < 0.00001f)
+                perp = Vector3.Cross(axis, MathF.Abs(axis.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ);
+            return root + axis * t + Vector3.Normalize(perp) * MathF.Sqrt(MathF.Max(0, a * a - t * t));
+        }
+
+        BodyPose Rest(in BodyInput input)
+        {
+            Point along = Point.Forward(hipYaw);
+            Vector3 axis = XYZ(along), across = XYZ(along.Right);
+            float h = shape.Height;
+            Vector3 pelvis = XYZ(input.Position, input.Bottom + h * 0.09f);
+            Vector3 chest = pelvis + axis * (h * 0.28f);
+            ArmPose RestArm(int side)
+            {
+                var shoulder = chest + across * (shape.Shoulders * 0.5f * side);
+                var elbow = shoulder - axis * shape.Arm + across * (h * side * 0.04f);
+                return new ArmPose(shoulder, elbow, elbow - axis * shape.Forearm, 0);
+            }
+            FootPose RestLeg(int side)
+            {
+                var hip = pelvis + across * (shape.Hips * 0.5f * side);
+                var knee = hip - axis * (shape.Thigh * 0.98f) + Vector3.UnitY * (0.048f * h);
+                var ankle = knee - axis * (shape.Shin * 0.96f) - Vector3.UnitY * (0.066f * h);
+                return new FootPose(hip, knee, ankle, ankle - axis * shape.Ankle, axis, Vector3.UnitY, 0, false, false);
+            }
+            return new BodyPose
+            {
+                Life = input.Life, HipYaw = hipYaw, ChestYaw = hipYaw, HeadYaw = hipYaw,
+                HeadPitch = MathF.PI * 0.5f, EyeYaw = hipYaw, EyePitch = MathF.PI * 0.5f,
+                Pelvis = pelvis, Chest = chest, Neck = chest + axis * (h * 0.065f),
+                Head = chest + axis * (h * 0.134f), Blink = input.Life == Condition.Down ? 0.15f : 1,
+                LeftArm = RestArm(-1), RightArm = RestArm(1), LeftFoot = RestLeg(-1), RightFoot = RestLeg(1)
+            };
+        }
+    }
+}
