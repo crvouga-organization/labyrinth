@@ -169,8 +169,8 @@ class Capture:
         self.depth = ctx.program(vertex_shader=VERSION + DEPTH_VERTEX, fragment_shader=VERSION + "void main(){}")
         self.surface = ctx.program(vertex_shader=VERSION + SURFACE_VERTEX,
                                    fragment_shader=VERSION + common + (ROOT / "surface.glsl").read_text())
-        self.resolve = ctx.program(vertex_shader=VERSION + SCREEN_VERTEX,
-                                   fragment_shader=VERSION + common + (ROOT / "resolve.glsl").read_text())
+        self.resolve = ctx.program(vertex_shader=VERSION + SCREEN_VERTEX, fragment_shader=(
+            VERSION + "#define SCREEN_PASS\n" + common + (ROOT / "resolve.glsl").read_text()))
         self.finish = ctx.program(vertex_shader=VERSION + SCREEN_VERTEX,
                                   fragment_shader=VERSION + (ROOT / "finish.glsl").read_text())
         self.compose = ctx.vertex_array(self.resolve, [])
@@ -205,7 +205,7 @@ class Capture:
         self.noise.build_mipmaps()
         for program in (self.surface, self.resolve):
             uniforms(program, sun=SUN, noiseMap=0, nearShadow=1, farShadow=2, waterLevel=WATER,
-                     texelMetres=tuple(2 * r / SHADOW_SIZE for r in RADII), shadowExtent=LIGHT_DEPTH)
+                     texelMetres=tuple(2 * r / SHADOW_SIZE for r in RADII))
         uniforms(self.resolve, scene=3, normalMap=4, surfaceDepth=5, waterDepth=6, reflection=7,
                  nearFar=(NEAR, FAR), waterTint=water, focalPixels=self.size[1] / (2 * tan(FOV / 2)))
         uniforms(self.finish, hdr=0, pixel=(1 / resolution[0], 1 / resolution[1]), lod=float(scale - 1))

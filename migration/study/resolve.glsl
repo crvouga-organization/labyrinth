@@ -32,13 +32,15 @@ float contact(vec3 p, vec3 n, float distanceZ) {
     return 1.0 - min(0.60, obscured * 0.155) * (1.0 - smoothstep(50.0, 110.0, distanceZ));
 }
 
-vec2 ripples(vec2 p) {
+vec2 ripples(vec2 p, float footprint) {
     vec2 drift = vec2(0.67, -0.31) * seconds;
     vec2 swell = (fleck(p * 0.31 - drift * 0.34).xy - 0.5) * 0.13;
     vec2 small = (fleck(turn * p * vec2(1.8, 5.9) + drift).gb - 0.5) * 0.105;
     vec2 wind = (fleck(p * vec2(8.4, 16.2) + vec2(0.86, -2.3) * seconds).ra - 0.5) * 0.048;
     float wave = cos(dot(p, vec2(0.56, 2.4)) - 2.43 * seconds + 3.5 * swell.x);
-    return swell + small + wind + vec2(0.008, 0.034) * wave;
+    return (swell + vec2(0.008, 0.034) * wave) * (1.0 - smoothstep(0.58, 3.5, footprint))
+        + small * (1.0 - smoothstep(0.13, 0.49, footprint))
+        + wind * (1.0 - smoothstep(0.035, 0.17, footprint));
 }
 
 vec3 sea(vec3 ray, float waterZ, float groundZ) {
@@ -46,7 +48,7 @@ vec3 sea(vec3 ray, float waterZ, float groundZ) {
     if (t < 0.0 || t > nearFar.y) t = waterZ;
     vec3 p = eye + ray * t;
     vec3 v = -normalize(ray);
-    vec2 bump = ripples(p.xz);
+    vec2 bump = ripples(p.xz, t / (focalPixels * max(0.07, -ray.y)));
     vec3 n = normalize(vec3(bump.x, 1.0, bump.y));
     vec3 reflected = reflect(-v, n);
     vec2 bend = vec2(dot(n.xz, normalize(rays[0].xz)), dot(n.xz, normalize(rays[2].xz)));

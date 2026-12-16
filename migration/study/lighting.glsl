@@ -1,6 +1,6 @@
 // Shared linear-light atmosphere. Positions are metres, time is exported ticks / 30.
 uniform vec3 eye, sun;
-uniform float seconds, waterLevel, shadowExtent;
+uniform float seconds, waterLevel;
 uniform mat4 nearLight, farLight;
 uniform vec2 texelMetres;
 uniform sampler2DShadow nearShadow, farShadow;
@@ -13,7 +13,13 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 vec4 fleck(vec2 p) {
     vec2 f = fract(p);
     vec2 s = floor(p) + f * f * (3.0 - 2.0 * f);
+#ifdef SCREEN_PASS
+    // At shorelines a neighbouring pixel can execute a different branch.
+    // Screen passes filter wave bands by projected size instead of derivatives.
+    return textureLod(noiseMap, (s + 0.5) / 512.0, 0.0);
+#else
     return textureGrad(noiseMap, (s + 0.5) / 512.0, dFdx(p) / 512.0, dFdy(p) / 512.0);
+#endif
 }
 float field(vec2 p) {
     float a = fleck(p).x;
@@ -28,7 +34,7 @@ float filtered(sampler2DShadow tex, vec3 p) {
     float sum = 0.0;
     for (int x = -1; x <= 1; ++x)
         for (int y = -1; y <= 1; ++y)
-            sum += texture(tex, p + vec3(vec2(x, y) * delta, 0));
+            sum += textureLod(tex, p + vec3(vec2(x, y) * delta, 0), 0.0);
     return sum / 9.0;
 }
 float sunlight(vec3 p, vec3 n) {

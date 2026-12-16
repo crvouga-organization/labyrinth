@@ -13,7 +13,6 @@ vec3 relief(vec3 n, float h) {
 }
 
 void main() {
-    if (mirrored && world.y < waterLevel - 0.025) discard;
     vec3 v = normalize(eye - world);
     vec3 n = dot(facing, facing) > 0.0001 ? normalize(facing) : normalize(cross(dFdx(world), dFdy(world)));
     if (dot(v, n) < 0.0) n = -n;
@@ -90,6 +89,7 @@ void main() {
     vec3 rim = vec3(1.0, 0.61, 0.23) * edge * (0.058 + 0.27 * pow(sunward, 3.0)) * (0.5 + incidence);
     vec3 lit = shade + visibility * (diffuse + shine + rim);
     if (kind == 5) lit += vec3(2.82, 1.12, 0.17);
+    if (mirrored && world.y < waterLevel - 0.025) discard;
     radiance = vec4(atmosphere(lit, world, -v), 1.0);
     direction = vec4(n * 0.5 + 0.5, 1.0);
 }
