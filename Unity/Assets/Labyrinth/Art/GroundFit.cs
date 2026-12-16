@@ -65,7 +65,7 @@ namespace Labyrinth.Art
                 if (!fine[a] && !left && !right && !south && !north)
                 {
                     if (depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) continue;
-                    Face(a,b,c); Face(a,c,d);
+                    GroundFace(a,b,c); GroundFace(a,c,d);
                     continue;
                 }
                 int AtGrid(int k, int l)
@@ -82,8 +82,8 @@ namespace Labyrinth.Art
                     for (int col = 0; col < nx; col++)
                     {
                         int lo = AtGrid(col,row), hi = AtGrid(col+1,row+1);
-                        Face(lo,AtGrid(col,row+1),hi);
-                        Face(lo,hi,AtGrid(col+1,row));
+                        GroundFace(lo,AtGrid(col,row+1),hi);
+                        GroundFace(lo,hi,AtGrid(col+1,row));
                     }
                     continue;
                 }
@@ -91,7 +91,7 @@ namespace Labyrinth.Art
                 int previous = a;
                 void Edge(int next)
                 {
-                    Face(previous,next,center);
+                    GroundFace(previous,next,center);
                     previous = next;
                 }
                 if (left) for (int k = 1; k < nz; k++) Edge(AtGrid(0,k));
@@ -103,6 +103,7 @@ namespace Labyrinth.Art
                 if (south) for (int k = nx-1; k > 0; k--) Edge(AtGrid(k,0));
                 Edge(a);
             }
+            SeatTimber();
             KeepNormalsAboveRidges();
         }
 

@@ -119,7 +119,10 @@ namespace Labyrinth.Art
             Lighthouse(Ground(island.Port.Beacon));
         }
 
-        const float ApronDepth = .38f;
+        const float ApronDepth = .38f, ApronOverlap = .012f;
+        const int ApronBoards = 12;
+        const float ApronStep = 2*Harbor.PierHalfWidth/ApronBoards;
+        readonly float[] shoulders = new float[ApronBoards+1];
 
         // Include the fitted end boards and each object's full footprint when
         // scattering loose stones and growth near the landing.
@@ -134,25 +137,28 @@ namespace Labyrinth.Art
         {
             // Short individually fitted end boards span the transition from
             // level deck to the bank. Their outboard ends share the deck datum.
-            const int count = 12;
-            const float step = 2*Harbor.PierHalfWidth/count;
-            V Shoulder(float x)
+            V Shoulder(int i)
             {
+                float x = i*ApronStep-Harbor.PierHalfWidth;
                 Point at = harbor.Landing+new Point(x,ApronDepth);
-                return At(at,island.Sample(at).Y+.012f);
+                shoulders[i] = island.Sample(at).Y+.012f;
+                return At(at,shoulders[i]);
             }
-            for (int i = 0; i < count; i++)
+            V d = Shoulder(0);
+            for (int i = 0; i < ApronBoards; i++)
             {
-                float left = i*step-Harbor.PierHalfWidth, right = left+step;
-                V a = landing+X*left-Z*.012f, b = landing+X*right-Z*.012f;
-                V c = Shoulder(right), d = Shoulder(left);
-                float wear = island.Sample(harbor.Landing+new Point(left+step*.5f,ApronDepth)).Wear;
+                float left = i*ApronStep-Harbor.PierHalfWidth, right = (i+1)*ApronStep-Harbor.PierHalfWidth;
+                V a = landing+X*left-Z*ApronOverlap, b = landing+X*right-Z*ApronOverlap;
+                V c = Shoulder(i+1);
+                float wear = island.Sample(harbor.Landing+new Point(left+ApronStep*.5f,ApronDepth)).Wear;
                 int color = Mix(i%2 == 0 ? Oak : 0x98643e,0xc7a270,wear);
                 Panel(a,b,c,d,Y,color,Wood,Tint(color,.81f));
+                Panel(d,c,c-Y*.178f,d-Y*.178f,Z,Umber,Wood);
                 if (i == 0) Panel(a,d,d-Y*.178f,a-Y*.178f,-X,Umber,Wood);
-                if (i == count-1) Panel(b,c,c-Y*.178f,b-Y*.178f,X,Umber,Wood);
+                if (i == ApronBoards-1) Panel(b,c,c-Y*.178f,b-Y*.178f,X,Umber,Wood);
                 V peg = V.Lerp((a+b)*.5f,(c+d)*.5f,.227f)+Y*.004f;
                 Panel(peg-X*.022f,peg+Z*.019f,peg+X*.022f,peg-Z*.019f,Y,Iron,Metal);
+                d = c;
             }
         }
 
