@@ -68,6 +68,12 @@ def guests(options, result, address, cgroup, server, room):
     clients = []
     folders = [Path.cwd() / ("seat-" + str(i)) for i in range(4)]
     started = ticks()
+    schedule = Path("/proc") / str(server.pid) / "schedstat"
+    checkpoint = room / "data/room.save"
+    samples = []
+    previous = None
+    partial = None
+    result["checkpointChanges"] = []
     try:
         for folder in folders:
             folder.mkdir()
@@ -99,8 +105,30 @@ def guests(options, result, address, cgroup, server, room):
                 began = time.monotonic_ns() + 250_000_000
                 Path("pending").write_text(str(began))
                 Path("pending").replace("begin")
-                deadline = began / 1e6 + options["frames"] * 1000 / 30 + 18000
+                deadline = began / 1e6 + options["frames"] * 1000 / 30 + 22000
             now = ticks()
+            if began is not None:
+                at = round(now - began / 1e6, 3)
+                cpu = counters(cgroup / "cpu.stat")
+                try:
+                    run_ns, wait_ns, switches = map(int, schedule.read_text().split())
+                except FileNotFoundError:
+                    result["status"] = "server-lost"
+                    break
+                samples.append([at, cpu["usage_usec"], cpu["nr_throttled"],
+                                cpu["throttled_usec"], run_ns, wait_ns, switches])
+                # FileRoomStore flushes a temporary file before atomically
+                # replacing the checkpoint. Sample only our synthetic room.
+                with os.scandir(checkpoint.parent) as entries:
+                    writing = any(e.name.startswith("room.save.") and e.name.endswith(".partial")
+                                  for e in entries)
+                if writing and partial is None:
+                    partial = at
+                inode = checkpoint.stat().st_ino
+                if previous is not None and inode != previous:
+                    result["checkpointChanges"].append(dict(atMs=at, partialFirstSeenMs=partial))
+                    partial = None
+                previous = inode
             if began and now >= (began / 1e6 + options["warmup"] * 1000 / 30) and "playFrom" not in result:
                 result["playFrom"] = dict(ms=round(now - began / 1e6, 2), **stats(cgroup))
             if began and now >= (began / 1e6 + options["frames"] * 1000 / 30) and "playTo" not in result:
@@ -111,8 +139,9 @@ def guests(options, result, address, cgroup, server, room):
             if all(p.poll() == 0 for p in clients):
                 result["status"] = "completed"
                 break
-            time.sleep(.01)
+            time.sleep(.004)
         result["clientExit"] = [p.poll() for p in clients]
+        Path("schedule.json").write_text(json.dumps(samples))
     finally:
         for client in clients:
             if client.poll() is None:
@@ -134,9 +163,15 @@ def run(options):
     result = dict(tier=options["tier"], seed=options["seed"], controls=controls,
                   packageSha256=options["package"], packageDiskBytes=disk(product),
                   roomPeakBytes=0, status="starting")
+    affinity = sorted(os.sched_getaffinity(0))[:2] if options["quota"] == "max" else []
+    if affinity:
+        require(len(affinity) == 2, "Two logical processors are required for the control")
+        result["controlLogicalCPUs"] = affinity
     def constrain():
         # Single-threaded observer. Move only the fork before exec.
         (cgroup / "cgroup.procs").write_text("0")
+        if affinity:
+            os.sched_setaffinity(0, affinity)
 
     begin = ticks()
     with (room / "console.log").open("xb") as log:
@@ -145,6 +180,8 @@ def run(options):
                                   env=env, preexec_fn=constrain)
     try:
         require(str(server.pid) in (cgroup / "cgroup.procs").read_text().split(), "Server placement failed")
+        if affinity:
+            require(set(affinity) == os.sched_getaffinity(server.pid), "Server affinity was not applied")
         last = begin
         while server.poll() is None and not endpoint.exists() and ticks() - begin < 120000:
             now = ticks()

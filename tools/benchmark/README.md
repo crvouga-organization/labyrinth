@@ -19,6 +19,11 @@ Use `--first basic --last basic` to isolate a tier. The default sequence stops
 at the first functional pass. The driver never opens a hosted room or calls
 a provider API. It makes no changes to the supplied product.
 
+For a scheduling comparison, repeat with `--control`, the same explicit seed,
+duration and build, and a new output path. This run pins just the server to
+two allowed logical CPUs, reads back its affinity, and sets no CPU bandwidth
+quota. It uses 4 GiB of memory and the 8 GB disk budget.
+
 | Tier | CPU per 100 ms | Memory | Disk budget |
 | --- | ---: | ---: | ---: |
 | lite | 6.25 ms | 256 MiB | 2 GB |
@@ -48,6 +53,14 @@ Each guest negotiates its own socket, validates the chart and decodes the real
 snapshots. After the three-second warm-up, all four pace on deck and call
 at staggered intervals. Each sender matches the call to the acknowledged tick,
 position, height and level. Every other guest must see its contact sequence.
+
+The next four seconds are a separate queue probe. Seat zero withholds new
+commands for 500 ms while continuing to receive replies. The other clients
+keep sending at 30 Hz. Compare the last 60 measured acknowledgements and
+the first 60 after seat zero resumes. `laterInputs` counts additional commands
+issued before an acknowledgement arrives. It does not locate the queued
+commands in a particular component.
+
 Seat three then disconnects. After the other three see the departure, the
 same client rejoins from a verified chart cache with its in-memory ticket.
 It must recover the same seat and acknowledgement and advance again on
@@ -68,6 +81,14 @@ distributions and wall-clock tick deficit are client observations. A tick
 missing from every reply may still have executed. Neither observation can
 establish native simulation CPU time per tick. Cgroup peak memory and CPU
 include the server's children. Counts of throttled periods indicate quota
-pressure. The local file store excludes Worker, Durable Object and external
-network latency. A functional pass cannot demonstrate hosted responsiveness,
-production readiness or desktop frame rate.
+pressure. The observer samples the server main thread's Linux scheduler
+counters and the cgroup about every 4 ms. `worstIntervals` correlates gaps
+between decoded replies with CPU use, runnable wait and quota throttling
+using the first counter sample at or after each endpoint. Those intervals
+can include more than one tick. For the local file store, compare these
+intervals and their tick numbers to `checkpointChanges`, in milliseconds
+from the start of warm-up. This samples the first visible temporary file
+and replacement of the checkpoint. Brief writes can fall between samples.
+It cannot time an individual flush or account for Worker, Durable Object
+and external network latency. A functional pass cannot demonstrate hosted
+responsiveness, production readiness or desktop frame rate.

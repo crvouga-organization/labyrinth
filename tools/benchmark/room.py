@@ -93,7 +93,7 @@ def attempt(root, args, identity, clients, tier):
     directory = root / tier
     directory.mkdir()
     shutil.copytree(args.server, directory / "Server", symlinks=True)
-    quota, mib, gb = TIERS[tier]
+    quota, mib, gb = ("max", 4096, 8) if tier == "control" else TIERS[tier]
     warmup = 90
     config = dict(seed=args.seed, tier=tier, quota=quota, memory=mib << 20, disk=gb * 10**9,
                   dotnet=clients[0], crew=clients[1], content=identity["content"], package=args.package_sha256,
@@ -144,7 +144,7 @@ def measure(args):
     with tempfile.TemporaryDirectory(prefix="room-bench-", dir=scratch) as temp:
         root = Path(temp)
         clients = compile_guests(root, identity["revision"])
-        for tier in tiers[first:last + 1]:
+        for tier in (["control"] if args.control else tiers[first:last + 1]):
             result = attempt(root, args, identity, clients, tier)
             text = json.dumps(result, indent=2, sort_keys=True)
             (args.output / (tier + ".json")).write_text(text + "\n")
@@ -161,6 +161,7 @@ def main():
     parser.add_argument("--package-sha256", required=True)
     parser.add_argument("--seed", default=str(secrets.randbits(64)))
     parser.add_argument("--seconds", type=int, default=20)
+    parser.add_argument("--control", action="store_true", help="Only use the two-CPU control without a quota")
     parser.add_argument("--first", choices=TIERS, default="lite")
     parser.add_argument("--last", choices=TIERS, default="standard-2")
     args = parser.parse_args()

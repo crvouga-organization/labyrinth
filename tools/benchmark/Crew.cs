@@ -64,20 +64,24 @@ static class Crew
         await Await(() => File.Exists(Signal("begin")), token);
         double start = long.Parse(File.ReadAllText(Signal("begin"))) / 1e6;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var sent = new double[count + 1];
-        var calls = new bool[count + 1];
-        int scheduled = 0;
+        // After measuring all four, omit exactly half a second of new input
+        // for one seat. Its socket stays open and all replies are consumed.
+        int pause = seat == 0 ? Rules.Hz / 2 : 0;
+        int last = count + 4 * Rules.Hz - pause;
+        var sent = new double[last + 1];
+        var calls = new bool[last + 1];
+        int scheduled = 0, issued = 0;
         async Task<Command> Next(CancellationToken cancel)
         {
             int index = ++scheduled;
-            if (seat == 3 && index > count) await Task.Delay(Timeout.Infinite, cancel);
-            double due = start + (index - 1) * 1000.0 / Rules.Hz;
+            if (seat == 3 && index > last) await Task.Delay(Timeout.Infinite, cancel);
+            double due = start + (index - 1 + (index > count ? pause : 0)) * 1000.0 / Rules.Hz;
             while (Millis < due) await Task.Delay(Math.Max(1, (int)(due - Millis)), cancel);
             // Pace back and forth on distinct lanes near the actual spawn points.
             float side = (seat & 1) == 0 ? -1 : 1;
             float direction = ((index - 1) / 18) % 2 == 0 ? side : -side;
             bool call = index > warmup && index <= count - 15 && (index - warmup - 12 - 16 * seat) % 90 == 0;
-            if (index <= count) { calls[index] = call; sent[index] = Millis; }
+            if (index <= last) { calls[index] = call; sent[index] = Millis; Volatile.Write(ref issued, index); }
             return new Command((ulong)index, new Point(0.36f * direction, 0), direction * 1.5f,
                                action: call ? Verb.Call : Verb.None);
         }
@@ -91,7 +95,7 @@ static class Crew
             var state = screen.Take(client);
             Check(frame.Run == 0 && frame.Ack == previous + 1 && frame.Tick > initial.Tick);
             previous = frame.Ack;
-            if (frame.Ack <= (ulong)count)
+            if (frame.Ack <= (ulong)last)
             {
                 int index = (int)frame.Ack;
                 // Village voices can share a numerical source ID with a sailor.
@@ -103,11 +107,12 @@ static class Crew
                     c.At.Distance(sailor.Position) < .25f && MathF.Abs(c.Y - sailor.Y - 1.5f) < .25f).Sequence : 0;
                 trace.WriteLine(JsonSerializer.Serialize(new {
                     index, tick = frame.Tick, sent = sent[index] - start, received = received - start,
+                    pending = Volatile.Read(ref issued) - index,
                     x = sailor.Position.X, z = sailor.Position.Z, moving = sailor.Moving,
                     allMoving = state.Crew.All(p => p.Moving), online = state.Crew.Count(p => p.Online),
                     payload = client.PayloadBytes, call, voices = voices.Select(c => c.Sequence)
                 }));
-                if (index != count) return;
+                if (index != last) return;
                 trace.Flush();
                 if (seat != 3) return;
             }
@@ -117,7 +122,7 @@ static class Crew
                 sawDeparture = true;
                 return;
             }
-            else if (!sawDeparture || state.Crew[3].Ack <= (ulong)count) return;
+            else if (!sawDeparture || state.Crew[3].Ack <= (ulong)(count + 4 * Rules.Hz)) return;
             else File.WriteAllText(Signal("returned-" + seat), "");
             finished = true;
             stop.Cancel();

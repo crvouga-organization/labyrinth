@@ -1,6 +1,7 @@
 """No packet contents, private profiles, room paths or return tickets leave the run."""
 
 from itertools import pairwise
+from bisect import bisect_left
 import json
 import math
 from pathlib import Path
@@ -20,6 +21,11 @@ def observations(root, options):
     contacts = []
     calls = {}
     rtts = []
+    schedule = Path(root) / "schedule.json"
+    samples_cpu = json.loads(schedule.read_bytes()) if schedule.exists() else []
+    sample_times = [sample[0] for sample in samples_cpu]
+    def counter(t):
+        return samples_cpu[min(bisect_left(sample_times, t), len(samples_cpu) - 1)]
     for folder in sorted(Path(root).glob("seat-*")):
         if not (folder / "ready").is_file():
             continue
@@ -32,8 +38,9 @@ def observations(root, options):
         if not trace.exists():
             continue
         rows = [json.loads(line) for line in trace.read_text().splitlines(keepends=True) if line.endswith("\n")]
-        report["acknowledged"] = len(rows)
-        samples = rows[options["warmup"]:]
+        n = options["frames"]
+        report["acknowledged"] = len(rows[:n])
+        samples = rows[options["warmup"]:n]
         if len(samples) < 2:
             continue
         frames.append(samples)
@@ -45,12 +52,38 @@ def observations(root, options):
         rtts.extend(latencies)
         contacts.append({voice for r in samples for voice in r["voices"]})
         calls[report["seat"]] = {r["call"] for r in samples if r["call"]}
+        def window(chunk):
+            return dict(rttMs=distribution(r["received"] - r["sent"] for r in chunk),
+                        laterInputs=distribution(r["pending"] for r in chunk))
+        report["warmupWindow"] = window(rows[:options["warmup"]])
+        if len(rows) > n + 90:
+            # Compare the same wall-clock intervals on the same connections.
+            # For all seats skip the first half-second after the measured block.
+            after = [r for r in rows[n:] if r["sent"] >= n * 1000 / 30 + 500]
+            report["queueProbe"] = dict(before=window(samples[-60:]), after=window(after[:60]),
+                                        pauseMs=500 if report["seat"] == 0 else 0)
+        if samples_cpu:
+            gaps = []
+            for first, last in pairwise(samples):
+                gap = last["received"] - first["received"]
+                skipped = last["tick"] - first["tick"] - 1
+                if gap < 50 and not skipped:
+                    continue
+                a, b = counter(first["received"]), counter(last["received"])
+                gaps.append(dict(atMs=round(first["received"], 2), intervalMs=round(gap, 2),
+                                 fromTick=first["tick"], toTick=last["tick"],
+                                 skipped=skipped, serverCpuMs=round((b[1] - a[1]) / 1000, 3),
+                                 throttlePeriods=b[2] - a[2], throttleMs=round((b[3] - a[3]) / 1000, 3),
+                                 mainCpuMs=round((b[4] - a[4]) / 1e6, 3),
+                                 mainRunQueueMs=round((b[5] - a[5]) / 1e6, 3)))
+            report["worstIntervals"] = sorted(gaps, key=lambda item: -item["intervalMs"])[:5]
         report.update(
             firstTick=samples[0]["tick"], lastTick=samples[-1]["tick"], tickHz=round(ticks / elapsed, 3),
             acknowledgedHz=round((len(samples) - 1) / elapsed, 3),
             tickDeficit=max(0, round(elapsed * 30) - ticks),
             unobservedTicks=sum(max(0, b["tick"] - a["tick"] - 1) for a, b in pairwise(samples)),
             rttMs=distribution(latencies), intervalMs=distribution(intervals),
+            firstWindow=window(samples[:60]), lastWindow=window(samples[-60:]),
             sentLateMs=distribution(r["sent"] - (r["index"] - 1) * 1000 / 30 for r in samples),
             overTwoIntervals=sum(delay > 2000 / 30 for delay in intervals),
             onlineSamples=sum(r["online"] == 4 for r in samples),
@@ -59,6 +92,13 @@ def observations(root, options):
             metres=round(sum(math.hypot(a["x"] - b["x"], a["z"] - b["z"]) for a, b in pairwise(samples)), 3),
             payloadKiBps=round((samples[-1]["payload"] - samples[0]["payload"]) / 1024 / elapsed, 3))
     summary = {"clients": sorted(clients, key=lambda client: client["seat"]), "rttMs": distribution(rtts)}
+    if len(samples_cpu) > 1:
+        begin, end = options["warmup"] * 1000 / 30, options["frames"] * 1000 / 30
+        first, last = counter(begin), counter(end)
+        summary["scheduler"] = dict(sampleIntervalMs=distribution(b - a for a, b in pairwise(sample_times)),
+                                    mainCpuMs=round((last[4] - first[4]) / 1e6, 3),
+                                    mainRunQueueMs=round((last[5] - first[5]) / 1e6, 3),
+                                    mainDispatches=last[6] - first[6])
     if len(frames) == 4:
         start = max(rows[0]["tick"] for rows in frames)
         end = min(rows[-1]["tick"] for rows in frames)
