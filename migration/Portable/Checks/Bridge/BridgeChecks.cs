@@ -22,7 +22,7 @@ namespace Labyrinth.Checks
     {
         const ulong FirstSeed = 17895034512780741867UL, OtherSeed = 12243864604612221898UL;
         static readonly PlayBuild Installed = Build(51);
-        static PlayBuild Build(long id) => new PlayBuild(id, new string('b', 40), Rules.Protocol,
+        static PlayBuild Build(long id, char revision = 'b') => new PlayBuild(id, new string(revision, 40), Rules.Protocol,
             new string('c', 64), (int)Rules.Generator, Rules.Schema);
 
         sealed class Reporter : IProgress<PlayProgress>
@@ -81,7 +81,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Bridge seed {seed} and successor {Rules.Successor(seed)}. Portable contacts only.");
             try
             {
-                var runtime = new SessionRuntime(Installed, Path.Combine(root, "collection"),
+                var runtime = new SessionRuntime(Installed, Path.Combine(root, "collection"), new string('d', 64),
                     _ => new Journey.SurveyContacts(), true);
                 PlaySession.Configure(runtime);
                 string solo = Path.Combine(root, "solo");
@@ -121,9 +121,17 @@ namespace Labyrinth.Checks
 
         static void Collection(string root, string pages, ulong seed)
         {
-            var installed = new SessionRuntime(Installed, pages, PlaySession.Runtime.Contacts, true);
-            var chosen = RoomCharts.Installed(pages, seed);
-            var selected = RoomCharts.Read(chosen.Seed, chosen.Bytes.ToArray(), true);
+            var prior = PlaySession.Runtime;
+            string pin = Hash(Path.Combine(pages, "islands.index")).ToLowerInvariant();
+            var installed = new SessionRuntime(Installed, pages, pin, prior.Contacts, true);
+            Reject(() => RoomCharts.Installed(pages, seed, prior.IndexSha256), "untrusted island index");
+            var chosen = RoomCharts.Installed(pages, seed, pin);
+            Reject(() => RoomCharts.Read(seed, chosen.Bytes.ToArray(), true, prior.IndexSha256),
+                "untrusted guest island index");
+            var selected = RoomCharts.Read(chosen.Seed, chosen.Bytes.ToArray(), true, pin);
+            var damaged = chosen.Bytes.ToArray();
+            damaged[^1] ^= 1;
+            Reject(() => RoomCharts.Read(seed, damaged, true, pin), "damaged installed page");
             Require(selected.First is ISettlement && selected.Second is ISettlement &&
                 selected.First.Seed == seed && selected.Second.Seed == Rules.Successor(seed), "missing settlement");
             string folder = Path.Combine(root, "unseeded");
@@ -141,6 +149,53 @@ namespace Labyrinth.Checks
                 Require(restored.Charts.First.Seed == first && restored.Room.Chart.Digest.Span.SequenceEqual(digest) &&
                         store.ReadChart() == null, "unseeded room changed its pages or published a chart");
             Console.WriteLine("Installed settlements and unseeded restart matched.");
+            Trial(root, installed);
+        }
+
+        static void Trial(string root, SessionRuntime installed)
+        {
+            var prior = PlaySession.Runtime;
+            string data = Path.Combine(root, "first-install");
+            string profiles = Path.Combine(data, "profiles");
+            IPlaySession Start(Reporter reporter = null, CancellationToken token = default) =>
+                PlaySession.TrialAsync(profiles, reporter, token).GetAwaiter().GetResult();
+            try
+            {
+                Denied(() => Start().Dispose(), "trial without an installed collection");
+                SessionRuntime WithPin(string pin) => new SessionRuntime(Installed, installed.Collection,
+                    pin, installed.Contacts, true);
+                Reject(() => WithPin(null), "missing catalogue pin");
+                Reject(() => WithPin(new string('D', 64)), "noncanonical catalogue pin");
+                PlaySession.Configure(WithPin(prior.IndexSha256));
+                Denied(() => Start().Dispose(), "trial with a substituted installed index");
+                PlaySession.Configure(installed);
+                using var cancel = new CancellationTokenSource();
+                var interrupted = new Reporter { During = p => { if (p.Fraction >= 0.92f) cancel.Cancel(); } };
+                try { Start(interrupted, cancel.Token).Dispose(); throw new InvalidDataException("Accepted cancelled trial."); }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+
+                var progress = new Reporter();
+                using (var trial = Start(progress))
+                {
+                    var frame = trial.Snapshot;
+                    Require(!(trial is IProfileSession) && frame.Authority.Equals(Installed) &&
+                        frame.Island is ISettlement && frame.Tick == 0 && frame.Crew[frame.Seat].Online &&
+                        frame.Crew.Count(s => s.Occupied) == 1 && progress.Steps[^1].Fraction == 1 &&
+                        progress.Steps.All(p => !p.Phase.Contains("1/2")), "trial did not seat on the installed island");
+                    const ulong ticks = RoomLimits.SaveEveryTicks + 1;
+                    for (ulong n = 1; n <= ticks; n++) trial.Advance(new Command(n, default, 0.5f));
+                    var after = trial.Snapshot;
+                    Require(after.Tick == ticks && after.Crew[frame.Seat].Ack == ticks &&
+                        ReferenceEquals(after.Island, frame.Island) && !Directory.Exists(data),
+                        "trial checkpoint lost commands or created files");
+                }
+                using (var again = Start())
+                    Require(again.Snapshot.Tick == 0 && again.Snapshot.Crew[again.Snapshot.Seat].Ack == 0,
+                        "trial reused the previous room");
+                Require(!Directory.Exists(data), "trial wrote a profile, lease, chart or ticket");
+                Console.WriteLine("Pinned trial seated, crossed a checkpoint and reopened fresh without creating user data.");
+            }
+            finally { PlaySession.Configure(prior); }
         }
 
         static string Solo(string root, ulong seed)

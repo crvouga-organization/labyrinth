@@ -86,8 +86,10 @@ namespace Labyrinth.Checks
             Reject(() => new DedicatedOptions(new[] { "--listen", "0.0.0.0:0", "--data-root", data }, false, true),
                    "public file-backed server");
             using (var store = new FileRoomStore(data)) store.PublishChart(RoomFiles.Read(chart, Rules.ChartLimit));
-            var serverBuild = Build(52);
-            var serverRuntime = new SessionRuntime(serverBuild, runtime.Collection, runtime.Contacts, true);
+            var serverBuild = Installed;
+            SessionRuntime Client(PlayBuild build) =>
+                new SessionRuntime(build, runtime.Collection, runtime.IndexSha256, runtime.Contacts, true);
+            var serverRuntime = Client(serverBuild);
             var homes = Enumerable.Range(0, Rules.Crew).Select(i => Path.Combine(root, "client" + i)).ToArray();
             var crew = new List<IPlaySession>();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
@@ -122,7 +124,28 @@ namespace Labyrinth.Checks
             {
                 try
                 {
-                    for (int i = 0; i < Rules.Crew; i++) crew.Add(Seat(server, i));
+                    try
+                    {
+                        foreach (var mismatch in new[] { Build(52), Build(51, 'a') })
+                        {
+                            PlaySession.Configure(Client(mismatch));
+                            try { Seat(server, 0).Dispose(); }
+                            catch (PlayException e) when (e.Message.StartsWith("Update", StringComparison.Ordinal))
+                            {
+                                Require(!Directory.EnumerateFiles(homes[0], "*", SearchOption.AllDirectories).Any(),
+                                    "received a chart or a ticket before verifying the room build");
+                                continue;
+                            }
+                            throw new InvalidDataException("Accepted a different installed build or revision.");
+                        }
+                        // Validation still observes the actual room identity.
+                        var validation = Client(Build(0, 'a'));
+                        validation.VerifyAuthority(default);
+                        PlaySession.Configure(validation);
+                        crew.Add(Seat(server, 0));
+                    }
+                    finally { PlaySession.Configure(runtime); }
+                    for (int i = 1; i < Rules.Crew; i++) crew.Add(Seat(server, i));
                     Require(crew.Select(c => c.Snapshot.Seat).Distinct().Count() == Rules.Crew, "shared seat");
                     expectedSeat = crew[0].Snapshot.Seat;
                     Denied(() => Open(homes[0], PlayRequest.Join("ws://" + server.Endpoint + "/room", "123")).Dispose(),
@@ -167,7 +190,7 @@ namespace Labyrinth.Checks
                 guest.Advance(new Command(13, default, -0.5f));
                 Pump(restarted, () => guest.Snapshot.Crew[expectedSeat].Ack == 13);
             }
-            Console.WriteLine("Four loopback sessions, ordered input, ready and stop signals, restart and cache repair passed.");
+            Console.WriteLine("Exact build and revision admission, four loopback seats, ordered input, signals, restart and cache repair passed.");
         }
     }
 }

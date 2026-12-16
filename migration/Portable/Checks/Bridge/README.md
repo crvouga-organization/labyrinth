@@ -8,11 +8,11 @@ dotnet run -c Release --project migration/Portable -- bridge --voyage --frames /
 dotnet run -c Release --project migration/Portable -- bridge --sweep
 ```
 
-Use `--seed` with an unsigned decimal ID to repeat a survey. The quick check creates two independent histories for that seed, continues a copied profile, interrupts creation and admission, damages each file separately and checks the original chart and private seat. It then connects four guests over loopback, queues simultaneous controls, closes the listener, reopens the saved room and repairs a damaged guest cache from the authority.
+Use `--seed` with an unsigned decimal ID to repeat a survey. The quick check creates two independent histories for that seed, continues a copied profile, interrupts creation and admission, damages each file separately and checks the original chart and private seat. It rejects a mismatched installed build ID or revision before receiving a chart or seat. It then connects four guests over loopback, queues simultaneous controls, closes the listener, reopens the saved room and repairs a damaged guest cache from the authority.
 
 `--voyage` sends the shared journey’s commands through two local room clients. The second passenger queues first. The captain’s local exchange advances one tick for the entire crew. At motion checkpoints the test restores a separate expedition and compares the confirmed positions, cargo, lifts, clock, trophy display and crew. At the ship it also closes and reopens the room on either side of departure and after the second bank. A socket departure can drop cargo. Restoring the solver alone preserves the current grip. `--sweep` adds a second generated pair and the wrap from the maximum ID to zero.
 
-`--archive FILE --seed ID` checks a preserved room chart and its adjacent `islands.index` and decimal `.island` files. It verifies both settlements in voyage order, rejects altered bytes and incorrect IDs, restarts an unseeded room from the installed collection and exercises network admission with the original bytes. None of these operations surveys a replacement.
+`--archive FILE --seed ID` checks a preserved room chart and its adjacent `islands.index` and decimal `.island` files. It verifies both settlements in voyage order, rejects altered bytes and incorrect IDs, restarts an unseeded room from the installed collection and exercises network admission with the original bytes. The test pins the supplied fixture index and repeats admission with a different digest. A first-install trial runs past a checkpoint and starts fresh without ever creating its user directory. None of these operations surveys a replacement. In a packaged game the digest comes from the baked `Labyrinth/Islands` resource.
 
 ## Public snapshots
 

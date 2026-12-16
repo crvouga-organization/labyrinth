@@ -24,9 +24,16 @@ namespace Labyrinth.Session
 
         internal IIsland Island(uint run) => (run & 1) == 0 ? First : Second;
 
-        internal static RoomChart Installed(string directory, ulong? savedSeed)
+        static void VerifyIndex(byte[] bytes, string indexSha256)
+        {
+            if (!string.Equals(RoomBytes.Key(RoomBytes.Hash(bytes)), indexSha256, StringComparison.Ordinal))
+                throw new InvalidDataException("The installed island index differs from this build.");
+        }
+
+        internal static RoomChart Installed(string directory, ulong? savedSeed, string indexSha256)
         {
             var bytes = RoomFiles.Read(Path.Combine(directory, "islands.index"), IslandIndex.Limit);
+            VerifyIndex(bytes, indexSha256);
             var index = IslandIndex.Read(bytes);
             ulong seed = savedSeed ?? index.Seeds[(int)(Rules.DrawSeed() % (ulong)index.Seeds.Count)];
             ulong second = index.Next(seed, 0);
@@ -51,7 +58,7 @@ namespace Labyrinth.Session
             return new RoomChart(seed, stream.GetBuffer());
         }
 
-        internal static RoomCharts Read(ulong seed, byte[] bytes, bool? installed = null)
+        internal static RoomCharts Read(ulong seed, byte[] bytes, bool? installed = null, string indexSha256 = null)
         {
             if (bytes == null || bytes.Length < 8 || bytes.Length > Rules.ChartLimit)
                 throw new InvalidDataException("Invalid voyage chart length.");
@@ -73,7 +80,9 @@ namespace Labyrinth.Session
             reader.ReadUInt32();
             int length = reader.ReadInt32();
             if (length < 1 || length > IslandIndex.Limit) throw new InvalidDataException("Invalid island index size.");
-            var index = IslandIndex.Read(reader.Take(length));
+            var catalogue = reader.Take(length);
+            if (indexSha256 != null) VerifyIndex(catalogue, indexSha256);
+            var index = IslandIndex.Read(catalogue);
             ulong second = index.Next(seed, 0);
             IIsland Page(ulong id) => index.Mount(reader.Take(index.PageSize(id)), id);
             var pair = new RoomCharts(Page(seed), Page(second));

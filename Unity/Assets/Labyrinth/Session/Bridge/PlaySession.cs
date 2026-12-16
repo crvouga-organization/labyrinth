@@ -33,7 +33,8 @@ namespace Labyrinth.Session
                     return await JoinAsync(installed, root, request, progress, cancellation);
                 if (request.Mode != PlayMode.Create && request.Mode != PlayMode.Continue)
                     throw new PlayException("This voyage cannot be opened.");
-                return await SoloAsync(installed, root, request, progress, cancellation);
+                var profile = await Task.Run(() => new SoloProfile(root, request), cancellation);
+                return await LocalAsync(installed, profile, progress, cancellation);
             }
             catch (Exception) when (cancellation.IsCancellationRequested)
             {
@@ -63,35 +64,57 @@ namespace Labyrinth.Session
             }
         }
 
-        static async Task<IPlaySession> SoloAsync(SessionRuntime installed, string root, PlayRequest request,
+        // The launcher decides when to offer the first-install trial. Never
+        // inspect or create anything at root, even if admission is cancelled.
+        public static async Task<IPlaySession> TrialAsync(string root, IProgress<PlayProgress> progress,
+            CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var installed = Runtime;
+                progress?.Report(new PlayProgress("Opening the installed islands", 0.02f));
+                return await LocalAsync(installed, null, progress, token);
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(token);
+            }
+            catch (Exception) { throw new PlayException("Could not open the installed islands."); }
+        }
+
+        static async Task<IPlaySession> LocalAsync(SessionRuntime installed, SoloProfile profile,
             IProgress<PlayProgress> progress, CancellationToken token)
         {
-            var profile = await Task.Run(() => new SoloProfile(root, request), token);
             PlayAuthority authority = null;
             RoomClient client = null;
             try
             {
-                authority = await PlayAuthority.OpenAsync(installed, profile, profile.Seed, progress, token);
+                IRoomStore store = profile == null ? new TrialStore() : profile;
+                authority = await PlayAuthority.OpenAsync(installed, store, profile?.Seed, progress, token);
                 var views = new SessionViews();
                 void Verify(ulong seed, byte[] bytes)
                 {
                     var chart = authority.Room.Chart;
                     if (seed != chart.Seed || !bytes.AsSpan().SequenceEqual(chart.Bytes.Span))
-                        throw new InvalidDataException("The solo chart changed during admission.");
+                        throw new InvalidDataException("The local chart changed during admission.");
                     views.Charts = authority.Charts;
                 }
 
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new PlayProgress("Joining the crew", 0.92f));
-                var guest = new RoomGuest(Verify, views.Read, profile: profile.Id,
-                    loadTicket: profile.ReadTicket, saveTicket: profile.WriteTicket,
+                var guest = new RoomGuest(Verify, views.Read, profile: profile?.Id ?? "trial",
+                    loadTicket: profile == null ? null : profile.ReadTicket,
+                    saveTicket: profile == null ? null : profile.WriteTicket,
                     contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
                 client = RoomClient.ConnectLocal(authority.Room, guest);
                 views.Publish(views.Take(client));
-                var session = new SoloSession(profile, authority, client, views);
-                await Task.Run(() => profile.Publish(token), token);
+                token.ThrowIfCancellationRequested();
+                if (profile != null) await Task.Run(() => profile.Publish(token), token);
                 progress?.Report(new PlayProgress("Aboard", 1));
-                return session;
+                if (profile != null) return new SoloSession(profile, authority, client, views);
+                token.ThrowIfCancellationRequested();
+                return new LocalSession(null, authority, client, views);
             }
             catch
             {
@@ -114,7 +137,7 @@ namespace Labyrinth.Session
             {
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new PlayProgress("Checking the room chart", 0.7f));
-                views.Charts = RoomCharts.Read(seed, bytes);
+                views.Charts = RoomCharts.Read(seed, bytes, indexSha256: installed.IndexSha256);
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new PlayProgress("Joining the crew", 0.9f));
             }
