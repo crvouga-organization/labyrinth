@@ -58,6 +58,19 @@ namespace Labyrinth.Contracts
     // Optional inhabitants in stable ID order. Intent never comes from the camera.
     public enum ActorKind : byte { Resident, Sheep, Bird, Hunter }
 
+    public readonly struct ResidentAppearance
+    {
+        public readonly ulong Face, People;
+        public readonly int Age;
+        public readonly float Height, Complexion;
+        public readonly Trade Occupation;
+        public ResidentAppearance(ulong face, ulong people, int age, float height, float complexion, Trade occupation)
+        {
+            Face = face; People = people; Age = age; Height = height;
+            Complexion = complexion; Occupation = occupation;
+        }
+    }
+
     public readonly struct ActorPose
     {
         public readonly int Id;
@@ -68,14 +81,17 @@ namespace Labyrinth.Contracts
         public readonly float Phase, Slope, Climb, Size; // cycles, rise/run, vertical m/s, scale
         public readonly byte Pose;
         public readonly bool Airborne, Feeding, Singing;
+        public readonly ResidentAppearance? Appearance;
         public ActorPose(int id, ActorKind kind, PropPose body, Point velocity, Point attention, float loadKg = 0,
             float phase = 0, float slope = 0, float climb = 0, byte pose = 0,
-            bool airborne = false, bool feeding = false, bool singing = false, float size = 1)
+            bool airborne = false, bool feeding = false, bool singing = false, float size = 1,
+            ResidentAppearance? appearance = null)
         {
             Id = id; Kind = kind; Body = body; Velocity = velocity; Attention = attention; LoadKg = loadKg;
             Phase = phase; Slope = slope; Climb = climb; Pose = pose;
             Airborne = airborne; Feeding = feeding; Singing = singing;
             Size = size;
+            Appearance = appearance;
         }
     }
 
