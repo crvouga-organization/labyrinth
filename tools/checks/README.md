@@ -60,6 +60,12 @@ Survey exports go to `.local/survey`. To inspect both islands from a saved
 chart, use `world --seed ID --mount PATH --study`. Omitting the path reads
 `.local/survey/ID.chart`. Each occupied export maps a recorded point to
 geographic metres as `worldOriginMetres + x * worldX + z * worldZ`.
+Adding `--sight` to a mount tests both saved approaches without modifying
+the chart. A chart can still load even when its sight check fails. The
+second approach in pair `1537956816260202373` covers a rear crest hidden
+by a nearer wall. Repeat the journey and recorded sight commands with
+that starting seed to compare the walking view on a new survey.
+
 Use `world --seed ID --stage water`,
 `reserve` or `coast` for the unoccupied survey, or `--count N` for consecutive
 starts. Use `foundations --freeze DIR --report FILE` and then

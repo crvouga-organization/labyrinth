@@ -11,6 +11,8 @@ namespace Labyrinth.World
     internal sealed class Masonry
     {
         const int Side = 19, Count = Side * Side, Pitch = 12;
+        const int ShelteredDepth = 3 * Pitch;
+        const float Thickness = 1.30f;
         const byte Lower = 1, Upper = 2, Cistern = 3;
         static readonly int[] Step = { 1, Side, -1, -Side };
         readonly Plan plan;
@@ -295,6 +297,7 @@ namespace Labyrinth.World
                 inner.Along(-6.4f) + inner.Outward.Right * (arm * 4.1f),
                 inner.Along(-3) - inner.Outward.Right * (arm * 3.6f), inner.Along(1.7f) + inner.Outward.Right * 1.2f,
                 chest);
+            const float end = (Pitch + Thickness) * 0.5f;
             for (int i = 0; i < Count; i++)
             {
                 if (zone[i] == 0) continue;
@@ -303,8 +306,8 @@ namespace Labyrinth.World
                     var edge = new Edge(i, d);
                     if ((zone[edge.To] != 0 && edge.To < i) || (links[i] & (1 << d)) != 0) continue;
                     bool opening = edge.Same(entry) || edge.Same(gate) || edge.Same(shortcut) || edge.Same(sluice);
-                    if (!opening) Wall(edge, -6.65f, 6.65f);
-                    else { Wall(edge, -6.65f, -2); Wall(edge, 2, 6.65f); }
+                    if (!opening) Wall(edge, -end, end);
+                    else { Wall(edge, -end, -2); Wall(edge, 2, end); }
                 }
             }
         }
@@ -325,7 +328,7 @@ namespace Labyrinth.World
             float rise = MathF.Max(plan.Sample(middle).Y, MathF.Max(
                 plan.Sample(middle - across * half).Y, plan.Sample(middle + across * half).Y));
             float height = SurvivingHeight(e, middle, left, right);
-            var size = across.X == 0 ? new Point(0.65f, half) : new Point(half, 0.65f);
+            var size = across.X == 0 ? new Point(Thickness / 2, half) : new Point(half, Thickness / 2);
             plan.Walls.Add(new Block(middle, size, Quantize(rise + height, 100)));
         }
 
@@ -347,8 +350,19 @@ namespace Labyrinth.World
             float weather = (0.5f + 0.5f * MathF.Abs(e.Normal.Dot(wind))) * (earth.Exposure / 255f);
             float foundation = 4.6f + 2.2f * (earth.Resistance / 255f) - weather;
             float retained = RetainedHeight(depth, braces, floor[e.From], floor[e.To]);
+            retained += BondedCap(depth, braces, earth.Resistance);
             float minimum = right - left < Pitch ? 6 : 4.25f;
             return MathF.Max(minimum, foundation + retained + 0.65f * Signed(seed + 10, e.Id));
+        }
+
+        internal static float BondedCap(int depth, int braces, byte resistance)
+        {
+            // Only a run tied into returns at both ends keeps its top course.
+            // Cap stones span the thickness of the wall. Shelter limits wear
+            // and local rock resistance determines how much survives.
+            if (braces != 2) return 0;
+            float shelter = Math.Min(depth, ShelteredDepth) / (float)ShelteredDepth;
+            return Thickness * shelter * (resistance / 255f);
         }
 
         internal static float RetainedHeight(int depth, int braces, float firstFloor, float secondFloor)
@@ -359,7 +373,7 @@ namespace Labyrinth.World
             // lifts. Each missing return costs a tenth of the upper work.
             if (depth == 0) return 0;
             float step = MathF.Abs(firstFloor - secondFloor);
-            float upper = Math.Min(depth, 3 * Pitch) * 0.5f;
+            float upper = Math.Min(depth, ShelteredDepth) * 0.5f;
             return step + upper * (0.8f + 0.1f * braces);
         }
     }

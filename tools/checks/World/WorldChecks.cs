@@ -21,6 +21,8 @@ namespace Labyrinth.Checks
     {
         const ulong FreshA = 6745047826038638357, FreshB = 7679935856108734578;
         const ulong ReviewA = 18189983618122797855, ReviewB = 11818475212806224829;
+        // The successor's rear course was hidden behind another sheltered wall.
+        const ulong ShelteredPair = 1537956816260202373;
         static readonly ulong[] Islands = Enumerable.Range(0, 34).Select(i => (ulong)i)
             .Concat(new ulong[] { 8071651, 12031197, 6182856564822687579, 16662648413935325156 }).ToArray();
 
@@ -48,7 +50,8 @@ namespace Labyrinth.Checks
             int seedAt = Array.IndexOf(args, "--seed"), stageAt = Array.IndexOf(args, "--stage");
             string stage = stageAt >= 0 ? args[stageAt + 1] : "chart";
             ulong[] seeds = seedAt >= 0 ? new[] { Rules.ParseSeed(args[seedAt + 1]) } :
-                sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB, 8147427626743219372UL }).ToArray() :
+                sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB,
+                                               8147427626743219372UL, ShelteredPair }).ToArray() :
                 new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
             int range = Array.IndexOf(args, "--count");
             bool recorded = args.Contains("--recorded");
@@ -74,8 +77,10 @@ namespace Labyrinth.Checks
                 if (recorded) RecordedViews(chart, cached);
                 if (args.Contains("--sight"))
                 {
-                    ReviewApproach(chart.First);
-                    ReviewApproach(chart.Second);
+                    var hidden = new List<ulong>();
+                    foreach (var island in new[] { chart.First, chart.Second })
+                        if (!ReviewApproach(island)) hidden.Add(island.Seed);
+                    Require(hidden.Count == 0, "No confirmed three-course view on " + string.Join(", ", hidden));
                 }
                 Console.WriteLine($"Mounted {chart.First.Seed} and {chart.Second.Seed}. " +
                                   $"SHA256={Convert.ToHexString(SHA256.HashData(cached))}");

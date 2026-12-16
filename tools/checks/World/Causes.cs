@@ -24,6 +24,13 @@ namespace Labyrinth.Checks
                     Masonry.RetainedHeight(24, 1, 14, 17) < bank &&
                     Masonry.RetainedHeight(36, 2, 14, 17) == Masonry.RetainedHeight(60, 2, 14, 17),
                     "Unbounded or unsupported stone");
+
+            float cap = Masonry.BondedCap(36, 2, 255);
+            Require(cap == 1.30f && Masonry.BondedCap(60, 2, 255) == cap &&
+                    Masonry.BondedCap(24, 2, 255) < cap && Masonry.BondedCap(0, 2, 255) == 0 &&
+                    Masonry.BondedCap(36, 1, 255) == 0 && Masonry.BondedCap(36, 0, 255) == 0 &&
+                    Masonry.BondedCap(36, 2, 0) == 0 && Masonry.BondedCap(36, 2, 128) > 0 &&
+                    Masonry.BondedCap(36, 2, 128) < cap, "Unsupported or unweathered cap course");
         }
 
         // Five square bands have a known seven-bay approach to the outer
