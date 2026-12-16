@@ -53,6 +53,10 @@ internal sealed partial class Install
         var selected = active with { Profile = profile, Fresh = false };
         CheckProfile(selected);
         if (active == selected) return state;
+        // The player flushes each file before publication. Flush the names
+        // of the checkpoint and its GUID directory before binding the slot.
+        Disk.Sync(Selected(selected));
+        Disk.Sync(Profile(selected));
         var next = Save(state with { Active = selected });
         // Selection is durable first. An interruption here leaves only an
         // unused marker in an unselected directory, never an empty selection.

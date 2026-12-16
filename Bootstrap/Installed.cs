@@ -78,7 +78,8 @@ internal static class Installed
             finally { if (Directory.Exists(draft)) Directory.Delete(draft, true); }
         }
         var install = new Install(root, verifier);
-        if (initialize && !Directory.EnumerateFileSystemEntries(root).Any()) install.Initialize();
+        // A pre-existing directory without state is ambiguous, even if it
+        // appears empty. Only our newly published draft can start fresh.
         _ = install.Read();
         return install;
     }

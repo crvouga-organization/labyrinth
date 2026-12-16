@@ -86,7 +86,7 @@ There are no approved binary or root pins in a source checkout.
    `~/.local/share/labyrinth` on Linux or
    `~/Library/Application Support/dev.chrisvouga.labyrinth` on Mac. Only
    the outer launcher initializes a new installation. A missing or damaged
-   state file in a nonempty directory requires recovery. The working
+   state file in any pre-existing directory requires recovery. The working
    directory, executable, payload and mutable installation must be outside
    development checkouts.
 2. Check the desktop channel on startup, every 15 minutes during play and
@@ -177,8 +177,9 @@ For a new installation only, the bootstrap writes a private file
 challenge can use the player's in-memory readiness world. The launcher
 never interprets missing progress as an invitation to create a new save.
 After a real local voyage publishes `room.save`, send the profile command
-below. The launcher binds the selected GUID to this generation atomically
-before removing the unused fresh marker. A single first publication can
+below. The launcher syncs the published directory entries and binds the
+selected GUID to this generation atomically before removing the unused
+fresh marker. A single first publication can
 be recovered if the player stopped before sending its selection. Refuse
 ambiguous first publications. Existing selections require an actual
 checkpoint and successful player validation. Rollback retains the choice
