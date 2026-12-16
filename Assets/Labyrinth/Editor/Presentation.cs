@@ -33,14 +33,15 @@ namespace Labyrinth.Editor
             EditorUtility.SetDirty(globals);
 
             var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
-            renderer.renderingMode = RenderingMode.ForwardPlus;
+            bool web = EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL;
+            renderer.renderingMode = web ? RenderingMode.Forward : RenderingMode.ForwardPlus;
             AssetDatabase.CreateAsset(renderer, Generated + "/Renderer.asset");
             var pipeline = UniversalRenderPipelineAsset.Create(renderer);
             pipeline.useSRPBatcher = true;
             pipeline.renderScale = 1f;
-            pipeline.msaaSampleCount = 2;
-            pipeline.supportsHDR = true;
-            pipeline.mainLightShadowmapResolution = 2048;
+            pipeline.msaaSampleCount = web ? 1 : 2;
+            pipeline.supportsHDR = !web;
+            pipeline.mainLightShadowmapResolution = web ? 1024 : 2048;
             pipeline.additionalLightsShadowmapResolution = 1024;
             pipeline.supportsCameraDepthTexture = true;
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");

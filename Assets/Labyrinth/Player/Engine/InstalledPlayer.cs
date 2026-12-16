@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
+using PlayMode = Labyrinth.Contracts.PlayMode;
 using UnityEngine;
 
 namespace Labyrinth.Player

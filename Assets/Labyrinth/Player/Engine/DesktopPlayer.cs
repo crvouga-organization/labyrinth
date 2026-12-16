@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using PlayMode = Labyrinth.Contracts.PlayMode;
 using Labyrinth.Rendering;
 using Labyrinth.Session;
 using UnityEngine;
@@ -71,9 +72,19 @@ namespace Labyrinth.Player
 
         void Awake()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Only the public room code can arrive from the page. Browser seats
+            // and return credentials are kept inside the session transport.
+            var url = Application.absoluteURL;
+            int split = url.IndexOf('#');
+            var args = split >= 0 ? new[] { "Labyrinth", "--join", url.Substring(split + 1) } :
+                new[] { "Labyrinth" };
+            Application.runInBackground = true;
+#else
             launch = InstalledLaunch.Take(Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
-            focus = Application.isFocused;
             string[] args = Environment.GetCommandLineArgs();
+#endif
+            focus = Application.isFocused;
             try { options = StartOptions.Parse(args, Application.persistentDataPath); }
             catch (Exception error)
             {
@@ -136,7 +147,9 @@ namespace Labyrinth.Player
             started = true;
             try
             {
+#if !UNITY_WEBGL || UNITY_EDITOR
                 photos = new PhotoRoll(options.DataRoot);
+#endif
                 try { Settings = Preferences.Load(options.DataRoot); }
                 catch (Exception) { ui.Notice("Couldn't read settings. Using defaults."); }
                 ApplySettings();
@@ -150,8 +163,10 @@ namespace Labyrinth.Player
                 }
                 else
                 {
+#if !UNITY_WEBGL || UNITY_EDITOR
                     if (request == null && !string.IsNullOrEmpty(Application.absoluteURL))
                         request = Invitations.Document(Application.absoluteURL);
+#endif
                     Open(options.Profiles, request);
                 }
             }
@@ -181,7 +196,11 @@ namespace Labyrinth.Player
                 string folder = Application.streamingAssetsPath;
                 try
                 {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    assets = await BrowserAssets(folder, digest, token);
+#else
                     assets = await Task.Run(() => PlayerAssets.Load(folder, digest, token), token);
+#endif
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception)
@@ -203,6 +222,55 @@ namespace Labyrinth.Player
             return installed == null ? await OpenSession() :
                 await Updates.Admit(root, request, installed.Running, progress, token, OpenSession);
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Web StreamingAssets are served over HTTPS. Read only the entries in
+        // the pinned index. IngredientLibrary also verifies each payload digest.
+        static async Task<PlayerAssets> BrowserAssets(string root, string digest, CancellationToken token)
+        {
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            async Task Fetch(string relative, int bound)
+            {
+                token.ThrowIfCancellationRequested();
+                using var request = UnityEngine.Networking.UnityWebRequest.Get(root.TrimEnd('/') + "/" + relative);
+                request.timeout = 45;
+                var operation = request.SendWebRequest();
+                while (!operation.isDone)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (request.downloadedBytes > (ulong)bound) throw new InvalidDataException();
+                    await Task.Yield();
+                }
+                if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success ||
+                    request.downloadedBytes == 0 || request.downloadedBytes > (ulong)bound)
+                    throw new InvalidDataException();
+                files.Add(relative, request.downloadHandler.data);
+            }
+            await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit);
+            var library = IngredientLibrary.Open(path => files[path], digest);
+            var loads = new List<Task>();
+            foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes));
+            await Task.WhenAll(loads);
+            var playerAssets = PlayerAssets.Preload(library, token);
+            files.Clear();
+            return playerAssets;
+        }
+
+        static async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
+        {
+            // WebAssembly has a single managed thread. Yield at batch boundaries
+            // to keep the loading page and asynchronous WebSocket callbacks alive.
+            var chunks = new List<Chunk>();
+            await Task.Yield();
+            foreach (var chunk in District.Build(snapshot.Island, content.Library))
+            {
+                token.ThrowIfCancellationRequested();
+                chunks.Add(chunk);
+                await Task.Yield();
+            }
+            return new SceneAssets(snapshot, content, chunks, token);
+        }
+#endif
 
         bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
             previous == null && retrying == null && !closing &&
@@ -325,6 +393,7 @@ namespace Labyrinth.Player
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 {
+                    Release();
                     ui.Back();
                     return;
                 }
@@ -436,7 +505,7 @@ namespace Labyrinth.Player
                         DesktopInput.Capture(true);
                     }
                     DesktopInput.Read(voyage.Controls, Settings);
-                    if (keys?.f12Key.wasPressedThisFrame == true)
+                    if (photos != null && keys?.f12Key.wasPressedThisFrame == true)
                     {
                         if (photos.Reserve()) StartCoroutine(Photograph.Capture(photos, target));
                         else ui.Notice("Finishing your photographs…");
@@ -461,8 +530,12 @@ namespace Labyrinth.Player
                 var content = assets;
                 assemblyCancel = new CancellationTokenSource();
                 var token = assemblyCancel.Token;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                assembling = BrowserScene(snapshot, content, token);
+#else
                 assembling = Task.Run(() => new SceneAssets(snapshot, content,
                     District.Build(snapshot.Island, content.Library), token), token);
+#endif
                 return;
             }
             Draw((float)elapsed);
@@ -558,7 +631,16 @@ namespace Labyrinth.Player
             if (options.Offscreen || installed != null) Exit();
         }
 
-        internal void Exit() => Exit(0);
+        internal void Exit()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Release();
+            Leave();
+            Application.OpenURL(new Uri(new Uri(Application.absoluteURL), "/").AbsoluteUri);
+#else
+            Exit(0);
+#endif
+        }
 
         // Carry the caller's failure through a deferred checkpoint/photo drain.
         // Unity's wantsToQuit callback does not include the requested exit code.

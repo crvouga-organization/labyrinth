@@ -28,7 +28,8 @@ namespace Labyrinth.Editor
         {
             if (!Native)
                 return EditorApplication.applicationPath == $"/opt/unity/editors/{Application.unityVersion}/Editor/Unity";
-            if (Release || platform != BuildTarget.StandaloneLinux64 || Application.unityVersion != "6000.7.0f1" ||
+            if (Release || (platform != BuildTarget.StandaloneLinux64 && platform != BuildTarget.WebGL) ||
+                Application.unityVersion != "6000.7.0f1" ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")) ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))) return false;
             using var sha = System.Security.Cryptography.SHA256.Create();
@@ -39,6 +40,7 @@ namespace Labyrinth.Editor
 
         public static void Server() => Compile(BuildTarget.StandaloneLinux64, true, "Builds/Server/LabyrinthServer");
         public static void Linux() => Compile(BuildTarget.StandaloneLinux64, false, "Builds/Linux/Labyrinth");
+        public static void Web() => Compile(BuildTarget.WebGL, false, "Builds/Web");
         public static void Mac() => Compile(BuildTarget.StandaloneOSX, false, "Builds/Mac/Labyrinth.app");
 
         // The Test Framework owns its player build. Prepare the same graphics settings
@@ -69,14 +71,15 @@ namespace Labyrinth.Editor
             Require(Application.isBatchMode && Application.platform == RuntimePlatform.LinuxEditor &&
                     ApprovedEditor(platform) && File.Exists(Evidence + "editor.json"),
                     "Run through the verified Headless Editor.");
+            bool web = platform == BuildTarget.WebGL;
             Require(EditorUserBuildSettings.activeBuildTarget == platform &&
-                    BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, platform),
+                    BuildPipeline.IsBuildTargetSupported(web ? BuildTargetGroup.WebGL : BuildTargetGroup.Standalone, platform),
                     "The active target must match the installed module before compilation.");
             var subtarget = server ? StandaloneBuildSubtarget.Server : StandaloneBuildSubtarget.Player;
-            Require(EditorUserBuildSettings.standaloneBuildSubtarget == subtarget, "Incorrect standalone subtarget.");
+            Require(web || EditorUserBuildSettings.standaloneBuildSubtarget == subtarget, "Incorrect standalone subtarget.");
             Require(Mathf.Abs(Time.fixedDeltaTime - Rules.Seconds) < 1e-7f, "Authority and project clock disagree.");
 
-            var target = server ? NamedBuildTarget.Server : NamedBuildTarget.Standalone;
+            var target = web ? NamedBuildTarget.WebGL : server ? NamedBuildTarget.Server : NamedBuildTarget.Standalone;
             if (Release)
             {
                 PlayerSettings.GetScriptingDefineSymbols(target, out string[] symbols);
@@ -84,6 +87,16 @@ namespace Labyrinth.Editor
                         "Unexpected validation settings in a release build.");
             }
             var backend = server ? ScriptingImplementation.Mono2x : ScriptingImplementation.IL2CPP;
+            if (web)
+            {
+                Require(!Release && Native, "Use a verified local validation build for the Web client.");
+                PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+                PlayerSettings.WebGL.decompressionFallback = false;
+                PlayerSettings.WebGL.dataCaching = false;
+                PlayerSettings.WebGL.nameFilesAsHashes = false;
+                PlayerSettings.SetIl2CppCodeGeneration(target, Il2CppCodeGeneration.OptimizeSize);
+                PlayerSettings.SetApplicationIdentifier(target, Identifier);
+            }
             if (platform == BuildTarget.StandaloneOSX)
             {
                 Require(!Release, "Unity 6.7 Mac CoreCLR is for isolated validation only.");
@@ -112,7 +125,7 @@ namespace Labyrinth.Editor
             else
             {
 #if !ENABLE_INPUT_SYSTEM
-                Require(false, "Both desktop players require the Input System.");
+                Require(false, "The player requires the Input System.");
 #endif
                 Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Desktop identity changed.");
                 Require(PlayerSettings.colorSpace == ColorSpace.Linear, "The authored palette requires linear lighting.");
@@ -179,8 +192,8 @@ namespace Labyrinth.Editor
             var summary = report.summary;
             Require(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 &&
                     summary.totalSize > 0 && summary.platform == platform &&
-                    summary.GetSubtarget<StandaloneBuildSubtarget>() == subtarget &&
-                    Path.GetFullPath(summary.outputPath) == Path.GetFullPath(output),
+                    (platform == BuildTarget.WebGL || summary.GetSubtarget<StandaloneBuildSubtarget>() == subtarget) &&
+                    Path.GetFullPath(summary.outputPath).TrimEnd('/') == Path.GetFullPath(output),
                     $"Player build failed or emitted the wrong product ({summary.result}, {summary.totalErrors} errors).");
             File.WriteAllText(Evidence + "build.json", JsonUtility.ToJson(new Receipt
             {

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)../checks/NuGet.Config</RestoreConfigFile>
+    <NuGetAudit>false</NuGetAudit>
+    <Game Condition="'$(Game)' == ''">../../Assets/Labyrinth</Game>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Game)/Contracts/**/*.cs;$(Game)/Session/**/*.cs;$(Game)/Life/**/*.cs;$(Game)/Persistence/**/*.cs;$(Game)/Simulation/**/*.cs;$(Game)/World/**/*.cs"
+             Exclude="$(Game)/**/Engine/**/*.cs;$(Game)/**/Editor/**/*.cs" />
+  </ItemGroup>
+</Project>

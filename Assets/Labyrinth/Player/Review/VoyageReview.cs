@@ -1,4 +1,4 @@
-#if LABYRINTH_VALIDATION && !UNITY_EDITOR
+#if LABYRINTH_VALIDATION && !UNITY_EDITOR && !UNITY_WEBGL
 using System;
 using System.Collections;
 using System.Collections.Generic;

@@ -93,6 +93,7 @@ PRODUCTS = {
     "linux": ("Linux", "Labyrinth", "StandaloneLinux64", "IL2CPP"),
     "mac": ("Mac", "Labyrinth.app", "StandaloneOSX", "CoreCLR"),
     "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "Mono2x"),
+    "web": ("Web", "", "WebGL", "IL2CPP"),
 }
 
 # Only the isolated Linux authority tests may consume a native validation
@@ -173,26 +174,35 @@ def content_files(data, recipe):
     return expected
 
 
-def check_builder(checkout, job, *, local_server=False):
-    """Accept a native pin only for the two local server checks."""
+WEB_MODULE = {
+    "UnityEditor.WebGL.Extensions.dll": "e06b6480968f4c600cc4bf12d0baf1bd24487db5ceeb9b0cad216618b4bbcd43",
+    "WebGLPlayerBuildProgram.exe": "7a4f80c88923535a6efbd66b043e5564d77f736637721452160b02d7827ea06c",
+    "BuildTools/Emscripten/emscripten/emcc": "b0c9551f9155fa9c028efa24591acdfd30f02f32fb247cf9266f5f0f2ede7589",
+}
+
+
+def check_builder(checkout, job, *, local_server=False, local_web=False):
+    """Local validation is separate from the protected image and release jobs."""
     if "nativeEditor" not in job:
         require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
                 "Missing headless build image identity")
         return
     identity = job.get("identity")
-    require(local_server and "GITHUB_ACTIONS" not in os.environ and "image" not in job and
-            job.get("job") == "server" and job.get("release") is False and
+    allowed = (local_server and job.get("job") == "server" or
+               local_web and job.get("job") == "web" and job.get("webModule") == WEB_MODULE)
+    require(allowed and "GITHUB_ACTIONS" not in os.environ and "image" not in job and
+            job.get("release") is False and
             isinstance(identity, dict) and type(identity.get("id")) is int and identity["id"] == 0 and
             checkout.editor == NATIVE_EDITOR["version"] and job["nativeEditor"] == NATIVE_EDITOR and
-            desktop() == "linux", "Expected a pinned local Linux server validation build")
+            desktop() == "linux", "Expected a pinned local Linux validation build")
 
 
-def check_report(checkout, target, job, *, local_server=False):
+def check_report(checkout, target, job, *, local_server=False, local_web=False):
     folder, product, platform_name, backend = PRODUCTS[target]
     require(job.get("job") == target and job.get("release") is False and
             job.get("revision") == checkout.revision and job.get("packagesSha256") == checkout.packages,
             "Stale build, wrong target or changed package lock")
-    check_builder(checkout, job, local_server=local_server)
+    check_builder(checkout, job, local_server=local_server, local_web=local_web)
     content = content_digest(job.get("contentInputs"), checkout.trees)
     identity = job.get("identity")
     report = job.get("build")
@@ -204,7 +214,7 @@ def check_report(checkout, target, job, *, local_server=False):
         require(type(identity.get(key)) is int and identity[key] > 0 and
                 type(report.get(key)) is int and report[key] == identity[key],
                 f"Build identity and report disagree on {key}")
-    require(report.get("output") == f"Builds/{folder}/{product}" and
+    require(report.get("output") == (Path("Builds") / folder / product).as_posix() and
             report.get("platform") == platform_name and report.get("backend") == backend and
             report.get("subtarget") == ("Server" if target == "server" else "Player") and
             report.get("release") is False and report.get("editor") == checkout.editor and

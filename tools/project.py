@@ -29,7 +29,7 @@ GRAPH = {
 CLIENT = {'Rendering', 'Motion', 'Audio', 'Player', 'Art', 'PlayTests'}
 PLAIN = {'Contracts', 'Art'}
 IMPORTERS = {
-    '.cs': 'MonoImporter', '.asmdef': 'AssemblyDefinitionImporter',
+    '.cs': 'MonoImporter', '.asmdef': 'AssemblyDefinitionImporter', '.jslib': 'PluginImporter',
     '.shader': 'ShaderImporter', '.hlsl': 'ShaderIncludeImporter',
     '.md': 'TextScriptImporter', '.tss': 'ScriptedImporter',
     '.asset': 'NativeFormatImporter', '.mat': 'NativeFormatImporter',

@@ -43,6 +43,11 @@ namespace Labyrinth.Player
                 !Path.IsPathRooted(root) || Linked(Path.Combine(root, "Ingredients")))
                 throw new InvalidDataException("Missing game content.");
             var library = IngredientLibrary.Open(relative => Read(root, relative), expected);
+            return Preload(library, token);
+        }
+
+        public static PlayerAssets Preload(IngredientLibrary library, CancellationToken token)
+        {
             if (library.Entries.Count != Families.Length)
                 throw new InvalidDataException("Incomplete game content.");
             for (int i = 0; i < Families.Length; ++i)

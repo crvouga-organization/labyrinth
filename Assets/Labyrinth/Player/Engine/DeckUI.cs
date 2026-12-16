@@ -1,5 +1,6 @@
 using System;
 using Labyrinth.Contracts;
+using PlayMode = Labyrinth.Contracts.PlayMode;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -135,6 +136,10 @@ namespace Labyrinth.Player
         {
             Page("Labyrinth", player.Exit, main: true, documents: true);
             Text(page, "Find the Tideglass. Bring it home.", "intro");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Focus(Choice(page, "Join a room", Join, true));
+            Pair("Settings", () => Settings(Title), "Room lobby", player.Exit);
+#else
             var profiles = player.Flow.Profiles;
             if (profiles.Count > 0)
             {
@@ -154,6 +159,7 @@ namespace Labyrinth.Player
                 Problem(player.Flow.Problem);
                 Choice(page, "Refresh saved voyages", player.Title);
             }
+#endif
         }
 
         void Profiles()
@@ -222,8 +228,12 @@ namespace Labyrinth.Player
             void Submit() => Try(() => Invitations.Parse(invite.value));
             invite = Field("Invitation or room code", "", Submit);
             join = Choice(page, "Join room", Submit, true);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Choice(page, "Create or manage rooms", player.Exit);
+#else
             Choice(page, "Open a private return ticket", Ticket);
             Choice(page, "Create or manage rooms in your browser", () => Application.OpenURL(Invitations.Lobby));
+#endif
             Choice(page, "Back", Title);
             UpdateStatus();
         }
@@ -320,7 +330,11 @@ namespace Labyrinth.Player
             updates = null;
             level = null;
             hud.Reset();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            back = Controls;
+#else
             back = player.Exit;
+#endif
         }
 
         public void Show(PlaySnapshot view, byte selected)
@@ -346,8 +360,12 @@ namespace Labyrinth.Player
             Binding("R", "Recover the weight");
             Binding("Z", "Sleep");
             Binding("N", "Next voyage or retry");
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Binding("Esc", "Release the mouse");
+#else
             Binding("F12", "Take a photograph");
             Binding("Esc", "Exit while playing");
+#endif
             Focus(Choice(page, "Resume", player.Resume, true));
             Pair("Settings", () => Settings(Controls), "Return to title", player.Title);
             UpdateStatus();

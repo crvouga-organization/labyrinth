@@ -64,6 +64,62 @@ def progress(**fields):
     print(json.dumps(fields, sort_keys=True), flush=True)
 
 
+def guests(options, result, address, cgroup, server, room):
+    clients = []
+    folders = [Path.cwd() / ("seat-" + str(i)) for i in range(4)]
+    started = ticks()
+    try:
+        for folder in folders:
+            folder.mkdir()
+            env = environment(folder, offscreen=True, silent=True)
+            env.update(DOTNET_PROCESSOR_COUNT="2", DOTNET_EnableDiagnostics="0")
+            with (folder / "client.log").open("xb") as log:
+                clients.append(subprocess.Popen([
+                    options["dotnet"], options["crew"], address, options["seed"], options["content"],
+                    result["chartSha256"], str(options["frames"]), str(options["warmup"])],
+                    cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT))
+        began = None
+        deadline = started + 35000
+        result["status"] = "join-timeout"
+        next_disk = 0
+        while ticks() < deadline:
+            if server.poll() is not None:
+                result["status"] = "server-lost"
+                break
+            if any(p.poll() not in (None, 0) for p in clients):
+                result["status"] = "client-failure"
+                break
+            if began is None and all((f / "ready").is_file() for f in folders):
+                joined = [json.loads((f / "ready").read_bytes()) for f in folders]
+                require(sorted(item["seat"] for item in joined) == list(range(4)), "Duplicated seats")
+                result["joinMs"] = [round(item["joinMs"], 2) for item in sorted(joined, key=lambda j: j["seat"])]
+                result["allJoinedMs"] = round(ticks() - started, 2)
+                result["status"] = "exchange-timeout"
+                progress(phase="joined", joinMs=result["joinMs"], **stats(cgroup))
+                began = time.monotonic_ns() + 250_000_000
+                Path("pending").write_text(str(began))
+                Path("pending").replace("begin")
+                deadline = began / 1e6 + options["frames"] * 1000 / 30 + 18000
+            now = ticks()
+            if began and now >= (began / 1e6 + options["warmup"] * 1000 / 30) and "playFrom" not in result:
+                result["playFrom"] = dict(ms=round(now - began / 1e6, 2), **stats(cgroup))
+            if began and now >= (began / 1e6 + options["frames"] * 1000 / 30) and "playTo" not in result:
+                result["playTo"] = dict(ms=round(now - began / 1e6, 2), **stats(cgroup))
+            if now >= next_disk:
+                result["roomPeakBytes"] = max(result["roomPeakBytes"], disk(room))
+                next_disk = now + 250
+            if all(p.poll() == 0 for p in clients):
+                result["status"] = "completed"
+                break
+            time.sleep(.01)
+        result["clientExit"] = [p.poll() for p in clients]
+    finally:
+        for client in clients:
+            if client.poll() is None:
+                client.kill()
+            client.wait(timeout=3)
+
+
 def run(options):
     root = Path.cwd()
     product = root / "Server"
@@ -108,10 +164,7 @@ def run(options):
             result["chartSha256"] = file_digest(room / "data/room.chart")
             result["chartBytes"] = (room / "data/room.chart").stat().st_size
             progress(phase="ready", **result)
-            if options.get("startupOnly"):
-                result["status"] = "startup-only"
-            else:
-                guests(options, result, address, cgroup, server, room)
+            guests(options, result, address, cgroup, server, room)
     finally:
         if server.poll() is None:
             (room / "output/stop").touch()
@@ -125,6 +178,8 @@ def run(options):
                     server.kill()
                     server.wait(timeout=3)
         result.update(exitCode=server.returncode, totalMs=round(ticks() - begin, 2), **stats(cgroup))
+        require(all((cgroup / key).read_text().strip() == value for key, value in controls.items()),
+                "Server limits changed during the run")
         result["roomPeakBytes"] = max(result["roomPeakBytes"], disk(room))
         if result["oomKills"]:
             result["status"] = "oom"
