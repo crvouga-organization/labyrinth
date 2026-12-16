@@ -30,7 +30,7 @@ namespace Labyrinth.Checks
             Export(directory, seconds * Rules.Hz);
         }
 
-        static void Export(string directory, int? watchTicks)
+        internal static void Export(string directory, int? watchTicks, IIsland survey = null)
         {
             string FileAt(string name) => Path.Combine(directory, name);
             var frames = new List<Landing.Observation>();
@@ -41,13 +41,16 @@ namespace Labyrinth.Checks
                 Program.Require(ReferenceEquals(island, chart) && (ulong)frames.Count == observation.Tick,
                     "Study requires a single chart and consecutive ticks");
                 frames.Add(observation);
-            }, watchTicks ?? 0);
+            }, watchTicks ?? 0, survey);
             Program.Require(frames.Count > 0 && Rate % Rules.Hz == 0, "Invalid observation rate");
             MeshExport.Write(island, FileAt("harbor.mesh"));
             using var watch = watchTicks.HasValue ?
                 new DockWatch(island, FileAt("harbor.cast"), frames.Count) : null;
             var harbor = new Harbor(island.Port.Landing);
             var mount = District.Wheel(island);
+            // On a sloping reach the first intersection with a paddle differs
+            // from the waterline directly below the axle.
+            float entryDip = island is ISettlement ? mount.Radius * (1 - MathF.Cos(mount.Entry)) : mount.Immersion;
             var paddle = new WheelSound();
             var body = new BodyMotion(BodyShape.For(0)); // Observer follows seat zero.
             var mix = new SoundMix(Rate, island.Seed);
@@ -111,7 +114,7 @@ namespace Labyrinth.Checks
                 Foot(pose.LeftFoot, 0);
                 Foot(pose.RightFoot, 1);
                 if (paddle.Observe(tick, mount.Center, mount.Axle, mount.Axis, mount.Radius,
-                    mount.Immersion, mount.Paddles, (double)mount.RadiansPerSecond * index / Rules.Hz, out var hit))
+                    entryDip, mount.Paddles, mount.Angle(index / (double)Rules.Hz), out var hit))
                 {
                     Emit(hit);
                     ++entries;
@@ -136,7 +139,7 @@ namespace Labyrinth.Checks
                 hz = Rules.Hz, ticks = frames.Count, stereo_frames = samples, rate = Rate,
                 route_sha256 = Digest(FileAt("landing.json")), wheel_sha256 = Digest(FileAt("harbor.wheel.json")),
                 wav_sha256 = Digest(FileAt("landing.wav")),
-                model = "SoundMix, chart surf and cover, outbound score, BodyMotion foot plants and fitted wheel entries",
+                model = "SoundMix, chart surf and cover, outbound score, BodyMotion foot plants and paddle entries",
                 limits = watch == null
                     ? "Level deck replay. No weather, live villagers, speech, device playback or Unity audio callback."
                     : "Life weather, measured resident steps and bird calls. No speech, device playback or Unity audio callback.",

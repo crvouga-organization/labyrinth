@@ -105,6 +105,7 @@ namespace Labyrinth.Checks
         {
             ["contracts"] = _ => { CheckContracts(); Golden(); },
             ["world"] = WorldChecks,
+            ["shore"] = args => ShoreStudy.Write(args[1], Rules.ParseSeed(args[2])),
             ["life"] = LifeChecks,
             ["presentation"] = PresentationChecks,
             ["room"] = RoomChecks,

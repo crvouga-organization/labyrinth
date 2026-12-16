@@ -51,6 +51,9 @@ namespace Labyrinth.Checks
                 axis = new[] { drive.Axis.X, 0f, drive.Axis.Z },
                 radius_m = drive.Radius,
                 immersion_m = drive.Immersion,
+                initial_radians = drive.Angle(0),
+                entry_radians = drive.Entry,
+                paddles = drive.Paddles,
                 radians_per_second = drive.RadiansPerSecond
             }));
         }

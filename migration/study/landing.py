@@ -88,6 +88,14 @@ def main():
     mesh = directory / "harbor.mesh"
     cameras = directory / "landing.json"
     poses = render.camera_path(cameras)
+    survey = directory / "survey.json"
+    seed = trace["seed"]
+    if survey.exists():
+        chart = json.loads(survey.read_bytes())
+        seed = chart["seed"]
+        if (chart["schema"] != 1 or chart["chart_sha256"] != sha(directory / "survey.chart") or
+                chart["second"] != str((int(seed) + 1) % 2**64)):
+            parser.error("Invalid generated chart or seed pair")
     actors = mesh.with_suffix(".cast")
     life = directory / "landing.life.json"
     populated = actors.exists()
@@ -101,13 +109,16 @@ def main():
             parser.error("The dock watch requires consecutive motion and the last legal camera")
     elif len(poses) != 552:
         parser.error("Extra camera ticks require a recorded village")
-    label = ("offline-dock-seed-" if populated else "offline-landing-seed-") + trace["seed"]
+    label = ("offline-shore-seed-" if survey.exists() else
+             "offline-dock-seed-" if populated else "offline-landing-seed-") + seed
     destination = Path.home() / ".local/share/labyrinth/review/unity" / revision
     destination.mkdir(mode=0o700, parents=True, exist_ok=True)
     sources = [REFERENCE, mesh, cameras, render.ROOT / "render.py", render.ROOT / "residents.py",
                *sorted(render.ROOT.glob("*.glsl"))]
     if populated:
         sources.extend([actors, life])
+    if survey.exists():
+        sources.extend([survey, directory / "survey.chart"])
     wheel = mesh.with_suffix(".wheel.json")
     if wheel.exists():
         sources.append(wheel)
@@ -126,10 +137,10 @@ def main():
 
     ctx = moderngl.create_standalone_context(require=330, backend="egl")
     capture = render.Capture(ctx, mesh, SIZE, args.scale)
-    if capture.wheel is not None and capture.wheel.get("seed") != trace["seed"]:
+    if capture.wheel is not None and capture.wheel.get("seed") != seed:
         parser.error("The wheel and landing must describe the same seed")
     receipt = {
-        "schema": 1, "tested_commit": revision, "baseline": trace["base"], "seed": trace["seed"],
+        "schema": 1, "tested_commit": revision, "baseline": trace["base"], "seed": seed,
         "captured_utc": datetime.now(timezone.utc).isoformat(), "stage": args.stage,
         "worktree_head": command("git", "rev-parse", "HEAD"),
         "tracked_or_untracked_changes": bool(command("git", "status", "--porcelain")),
@@ -155,6 +166,9 @@ def main():
         receipt["village"] = {"residents": len(census["people"]), "ticks": census["ticks"],
                               "observed_events": census["counts"], "limits": census["limits"],
                               "idle_ticks": len(poses) - 552}
+    if survey.exists():
+        receipt["survey"] = chart
+        receipt["route"] = "Original 552 command observations on a newly mounted C# chart. Level deck, 1.6 m eye."
 
     # Publish only finished, verified captures to the private local gallery.
     with tempfile.TemporaryDirectory(dir=destination) as staging:

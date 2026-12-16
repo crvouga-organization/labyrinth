@@ -162,7 +162,9 @@ def wheel_drive(mesh):
         if (not isinstance(values, list) or len(values) != size or
                 not all(type(v) in (int, float) and isfinite(v) for v in values)):
             raise ValueError(f"Bad wheel measurement {key}")
-    if (abs(np.linalg.norm(drive["axis"]) - 1) > 1e-5 or drive["radius_m"] <= 0 or
+    initial = drive.get("initial_radians", 0)
+    if (type(initial) not in (int, float) or not isfinite(initial) or
+            abs(np.linalg.norm(drive["axis"]) - 1) > 1e-5 or drive["radius_m"] <= 0 or
             not 0 <= drive["immersion_m"] <= drive["radius_m"]):
         raise ValueError("Bad wheel axis or immersion")
     return drive
@@ -175,7 +177,7 @@ def placements(boat, drive, seconds):
         pivot = np.array(drive["pivot_m"])
         axis = unit(np.array(drive["axis"]))
         x, y, z = axis
-        angle = drive["radians_per_second"] * seconds
+        angle = drive.get("initial_radians", 0) + drive["radians_per_second"] * seconds
         cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
         rotation = np.eye(3) + sin(angle) * cross + (1 - cos(angle)) * (cross @ cross)
         wheel[:3, :3] = rotation

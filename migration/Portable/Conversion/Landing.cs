@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Labyrinth.Contracts;
-using Labyrinth.Persistence;
 using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
@@ -51,7 +50,8 @@ namespace Labyrinth.Checks
 
         // A study may observe the resolved seat and drift after each accepted
         // input. It receives no mutable crew or reference telemetry.
-        internal static void Write(string path, Action<IIsland, Observation> observe, int watchTicks = 0)
+        internal static void Write(string path, Action<IIsland, Observation> observe, int watchTicks = 0,
+                                   IIsland survey = null)
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/landing-v1.json"));
             JsonElement trace = doc.RootElement;
@@ -59,10 +59,15 @@ namespace Labyrinth.Checks
                 trace.GetProperty("hz").GetInt32() == Rules.Hz && trace.GetProperty("schema").GetInt32() == 1,
                 "Landing trace revision");
             ulong seed = Rules.ParseSeed(trace.GetProperty("seed").GetString());
-            IIsland island = IslandArchive.Read(IslandArchive.Write(LegacyIsland.Load(seed)), seed);
+            IIsland island = survey ?? LegacyIsland.Study(seed);
             Harbor harbor = new Harbor(island.Port.Landing);
             Crew crew = new Crew(harbor);
             crew.Join(0);
+            // Compare deck travel relative to the starting seat on a fresh chart.
+            // This displacement is used by the check alone. It never moves the seat.
+            JsonElement initial = trace.GetProperty("initial");
+            Point delta = survey == null ? default : crew[0].Position -
+                new Point(initial.GetProperty("x").GetSingle(), initial.GetProperty("z").GetSingle());
             var frames = new List<object>();
             float worst = 0, vertical = 0, boatError = 0;
             ulong departure = 0, arrival = 0;
@@ -87,12 +92,13 @@ namespace Labyrinth.Checks
                     && person.Yaw == Read("yaw") && person.Pitch == Read("pitch"),
                     $"Landing sequence or launch mismatch at {crew.Tick}");
                 Point p = person.Position;
-                worst = MathF.Max(worst, p.Distance(new Point(Read("x"), Read("z"))));
-                vertical = MathF.Max(vertical, MathF.Abs(person.Y - Read("y")));
-                boatError = MathF.Max(boatError, boat.Distance(new Point(Read("boat_x"), Read("boat_z"))));
+                worst = MathF.Max(worst, p.Distance(new Point(Read("x"), Read("z")) + delta));
+                if (survey == null || p.Z < harbor.Landing.Z)
+                    vertical = MathF.Max(vertical, MathF.Abs(person.Y - Read("y")));
+                boatError = MathF.Max(boatError, boat.Distance(new Point(Read("boat_x"), Read("boat_z")) + delta));
                 Record(drift);
             }
-            Frame(trace.GetProperty("initial"));
+            Frame(initial);
             var input = new Command[1];
             foreach (var step in trace.GetProperty("steps").EnumerateArray())
             {
@@ -118,6 +124,8 @@ namespace Labyrinth.Checks
                 $"max planar {worst:F5} m, vertical {vertical:F5} m, boat {boatError:F5} m");
             Program.Require(departure > 0 && arrival + 1 - departure == Harbor.Journey && pier &&
                 worst < 0.15f && vertical < 0.04f && boatError < 0.001f, "Landing mismatch");
+            Program.Require(crew[0].Position.Z >= harbor.Landing.Z &&
+                island.Sample(crew[0].Position).Depth == 0, "Crossing did not reach a dry bank");
             for (int i = 0; i < watchTicks; ++i)
             {
                 Program.Require(crew.Observe(Array.Empty<Command>()) && !crew.Sailing, "Missing dock observer");
