@@ -8,7 +8,8 @@
     "Labyrinth.Simulation",
     "Labyrinth.Persistence",
     "Labyrinth.Session",
-    "Labyrinth.Art"
+    "Labyrinth.Art",
+    "Unity.Entities"
   ],
   "autoReferenced": false,
   "noEngineReferences": false,

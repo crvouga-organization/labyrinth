@@ -13,5 +13,6 @@
     <Compile Include="../../Unity/Assets/Labyrinth/**/*.cs"
              Exclude="../../Unity/Assets/Labyrinth/**/Engine/**/*.cs;../../Unity/Assets/Labyrinth/Editor/**/*.cs;../../Unity/Assets/Labyrinth/*Tests/**/*.cs" />
     <Compile Include="*.cs;Checks/**/*.cs;Conversion/**/*.cs;Studies/**/*.cs" />
+    <Compile Include="../../Unity/Assets/Labyrinth/Tests/Journey/Shared/*.cs" />
   </ItemGroup>
 </Project>
