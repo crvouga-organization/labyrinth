@@ -42,10 +42,11 @@ namespace Labyrinth.Life
         public Village(IIsland island)
         {
             this.island = island ?? throw new ArgumentNullException(nameof(island));
-            int count = island.Port.Abandoned ? 0 : island.Plots.Count;
+            int plots = island.Port.Abandoned ? 0 : island.Plots.Count;
+            Farmer = plots > 0 && island.Farm.Outward.Squared > 0 ? island.Farm.Farmer : -1;
+            if (Farmer >= plots) throw new ArgumentException("Missing farmer's address");
+            int count = Math.Min(plots, Math.Max(Skills.Length, Farmer + 1));
             if (count > 64) throw new ArgumentException("Village census exceeds the checkpoint budget");
-            Farmer = count > 0 && island.Farm.Outward.Squared > 0 ? island.Farm.Farmer : -1;
-            if (Farmer >= count) throw new ArgumentException("Missing farmer's address");
             ground = new Ground(island, Farmer >= 0);
             search = new PedestrianSearch(ground, island);
             relief = MathF.Abs(ground.Height(island.Port.Exit) - ground.Height(island.Port.Landing));

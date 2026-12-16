@@ -30,7 +30,7 @@ namespace Labyrinth.Life
 
         sealed class Mind
         {
-            public readonly Path Path = new Path();
+            public readonly Footpath Path = new Footpath();
             public readonly int[] Since = new int[Places], Seen = new int[Places];
             public readonly float[] Interest = new float[Places];
             public ulong Random, Cooldown, LastAlarm, LastSeen, Caution;
@@ -41,15 +41,77 @@ namespace Labyrinth.Life
             public Point Attention, Spot, Treasure;
         }
 
+        // A district can have many more workshops than active households.
+        // Reserve specialists first. Among eligible homes prefer the shorter
+        // journey and the busier doorstep, with a stable tie break.
+        static readonly (int id, Trade skill)[] Specialists =
+        {
+            (3, Trade.Mill), (11, Trade.Inn), (1, Trade.Market), (0, Trade.Garden),
+            (4, Trade.Fish), (10, Trade.Grain), (8, Trade.Market), (9, Trade.Fish),
+            (2, Trade.Inn), (7, Trade.Inn), (5, Trade.Market), (6, Trade.Garden)
+        };
+
+        int[] Addresses()
+        {
+            int[] plot = new int[people.Length];
+            if (people.Length == 0 || island.Plots.Count == people.Length)
+            {
+                for (int i = 0; i < plot.Length; i++) plot[i] = i;
+                return plot;
+            }
+            Port p = island.Port;
+            var taken = new bool[island.Plots.Count];
+            var accessible = new bool[taken.Length];
+            for (int i = 0; i < taken.Length; i++)
+            {
+                var home = new Home(i, island);
+                accessible[i] = ground.Clear(home.Bed, home.Approach, Shoulder, i, home);
+            }
+            void Match(int id, Trade skill)
+            {
+                Point work = skill switch
+                {
+                    Trade.Mill => p.Wheel,
+                    Trade.Fish => p.Landing,
+                    Trade.Garden => p.Well,
+                    Trade.Grain => island.Farm.Gate,
+                    Trade.Market => p.Seller,
+                    _ => p.Market
+                };
+                int best = -1;
+                (bool shut, bool otherTrade, float walk, ulong tie) cost = default;
+                for (int i = 0; i < taken.Length; i++)
+                {
+                    if (taken[i]) continue;
+                    Plot house = island.Plots[i];
+                    float wear = Rules.Clamp(island.Sample(house.Door).Wear, 0, 1);
+                    var bid = (!accessible[i], house.Use != skill, house.Door.Distance(work) / (1 + 0.12f * wear),
+                               Rules.Stream(island.Seed ^ (ulong)id, (ulong)i));
+                    if (best >= 0 && bid.CompareTo(cost) >= 0) continue;
+                    best = i;
+                    cost = bid;
+                }
+                plot[id] = best;
+                taken[best] = true;
+            }
+            if (Farmer >= 0) Match(Farmer, Trade.Grain);
+            foreach (var seat in Specialists)
+                if (seat.id != Farmer && seat.id < plot.Length) Match(seat.id, seat.skill);
+            for (int i = Skills.Length; i < plot.Length; i++)
+                if (i != Farmer) Match(i, island.Plots[i].Use);
+            return plot;
+        }
+
         int Settle()
         {
             Port p = island.Port;
+            int[] addresses = Addresses();
             int seller = -1;
             float nearest = float.PositiveInfinity;
             for (int i = 0; i < people.Length; i++)
             {
-                Plot plot = island.Plots[i];
-                Home home = new Home(plot, island);
+                Plot plot = island.Plots[addresses[i]];
+                Home home = new Home(addresses[i], island);
                 var ability = Skills[i % Skills.Length];
                 ulong random = Rules.Stream(island.Seed, 117 + (ulong)i);
                 Trade trade = i == Farmer ? Trade.Grain : plot.Use;
@@ -141,9 +203,17 @@ namespace Labyrinth.Life
         {
             float time = (Rules.Dusk - Clock) * Dt;
             Point site = sites[(int)next];
-            float metres = r.Position.Distance(site) * (1 + 0.026f * kilograms) +
-                           site.Distance(r.Home.Approach);
-            return metres * 1.28f / (m.Pace * m.Tempo) + 19 < time;
+            float load = 1 + 0.026f * kilograms;
+            float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
+            if (lower * 1.28f + 19 >= time) return false;
+            if (next == r.Errand || 2 * lower + 52 < time) return true;
+            // Before taking on a last job, allow for the actual crossing
+            // and the walk home. A straight line can miss an entire meander.
+            float reach = next == Errand.Serve ? 0.17f : 0.82f;
+            float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
+            float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
+            return (there * load + back) * 1.12f / pace + 21 < time;
         }
 
         void Next(ref Resident r, Mind m)
@@ -152,7 +222,9 @@ namespace Labyrinth.Life
             {
                 m.Visit = true;
                 m.FieldDone = 0;
-                Assign(ref r, m, Errand.ToFarm, island.Port.Exit);
+                Point start = Trail(r.Position);
+                if (start.Equals(island.Farm.Gate)) ChooseTask(ref r, m);
+                else Assign(ref r, m, Errand.ToFarm, start);
                 return;
             }
             if (r.Id == Attendant && Stock > 0 && r.Errand != Errand.Serve && m.Hunger < 85 * Hz

@@ -62,7 +62,7 @@ namespace Labyrinth.Life
 
         // Intention and gait share the *resolved* step. Losing traction, turning
         // into a doorway or lifting a sack changes both spacing and foot sounds.
-        void Move(Source source, int id, ref Motion m, Path path, Point next, float stride, int kg, Home home)
+        void Move(Source source, int id, ref Motion m, Footpath path, Point next, float stride, int kg, Home home)
         {
             Point delta = next - m.Position;
             m.Velocity = delta * Hz;
@@ -77,11 +77,11 @@ namespace Labyrinth.Life
             m.Phase = path.Gait = Wrap(cycle);
         }
 
-        bool Travel(Source source, int id, ref Motion m, Path path, Point goal, float reach,
+        bool Travel(Source source, int id, ref Motion m, Footpath path, Point goal, float reach,
                     float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
         {
             bool privateWay = home.Outward.Squared > 0;
-            int owner = privateWay ? id : -1;
+            int owner = privateWay ? home.Plot : -1;
             float radius = source == Source.Sheep ? Hip : Shoulder + (kg > 0 ? Basket : 0);
             float remaining = m.Position.Distance(goal);
             if (remaining <= reach && m.Speed < 0.115f)
@@ -168,7 +168,7 @@ namespace Labyrinth.Life
             return false;
         }
 
-        void Wait(Source source, int id, ref Motion m, Path path, Home home, int kg)
+        void Wait(Source source, int id, ref Motion m, Footpath path, Home home, int kg)
         {
             Rest(ref m, home, kg);
             if (++path.Stalled == Hz) Cue(source, id, LifeCue.Blocked, m, 0.30f, kg);

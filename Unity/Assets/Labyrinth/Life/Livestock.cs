@@ -9,7 +9,7 @@ namespace Labyrinth.Life
 
         sealed class Ewe
         {
-            public readonly Path Path = new Path();
+            public readonly Footpath Path = new Footpath();
             public Goal Goal;
             public int Patch, Chew, Browse, Memory, Worry, Calling, Quiet;
             public ulong Random;
