@@ -15,7 +15,13 @@ exercise an ownership transition and reservation drift. It cannot establish
 Unity Physics clearance, impulse fidelity or frame rate.
 
 The check stages 18 of the 20 inventory cases. Two remain isolated with
-their full typed records. The four-seat pre-ship checkpoint predates this
+their full typed records and independent, byte-exact private copies.
+The checks interrupt copying on both sides of the atomic rename, reject
+a conflicting source, delete only the disposable projection and recover
+all original bytes. Damage to a separate copy blocks recovery and retry
+without overwriting the damaged file. The 174,371-byte archived authority
+includes all four return seats. The other source is a bare simulation
+and stays that way. The four-seat pre-ship checkpoint predates this
 voyage. The last version-seven candidate in local history,
 `4dcf0758defbcfd04a8a9e0d5fb3ed42b56c4993`, matches all six perimeter
 anchors and all four seat elevations within 0.0011 m of the old half-metre
@@ -75,6 +81,71 @@ ticks. The observer removes its private temporary files after the check.
 | Third start, simulator BLAKE3 | `a183b559637d976d2b1aae032a0ab1115c7b3d4264d277fdf549665284cb6c37` |
 | Changed return, simulation SHA-256 | `baff9704298213d1a5dc4a9e4db27c1dfd3e1ee821b2f40136299e5de20846c6` |
 | Room with pages 0 and 32, SHA-256 | `205cceaadf8679be19758b3cf4b3103a88c9e69746d1a08f03a6afbe007e2b2f` |
+| Replacement at third start, 101328 bytes, SHA-256 | `8469ada535d10b579678139fa52c274a82d819dd84126a4a9e7e7a746ef6888d` |
+
+## Original recipients and private profiles
+
+The second banked payload also permits a seat replacement. The observer
+fills the three empty berths, disconnects the winner and invokes the
+original simulation's forget and join operations. This models the
+simulation side of an expired reservation after payment. The old server's
+300-second wall clock is a precondition here. The other three players
+disconnect. The replacement sends New with sequence 1. The independent
+replay changes exactly three bytes of the third-start checkpoint, two
+in the acknowledgement and one in the personal honor. The ship still
+displays 7 and 12. The fixture check verifies the entire changed hash.
+
+The ordinary import check puts both simulation branches in explicitly
+synthetic generation 41 envelopes. Current generation 42 is prepared
+twice with equal bytes. The replacement branch also carries two frozen
+CLM1 deliveries for the **former** recipient. A private in-memory ledger
+already contains run 0 and drops its reply after recording run 1. The
+current `RoomAuthority` retries run 1, then run 0. Three submissions
+leave two unique records, both for the old account's exact little-endian
+128 bits. The departed recipient cannot claim the new seat and the new
+occupant gets zero personal honors. The next save retires both claims.
+A third open submits nothing. One ledger instance models a single room.
+No Worker, account service or network is contacted.
+
+The unchanged branch exercises the real `SoloProfile`, `RoomGuest` and
+`RoomClient` against a temporary directory. It retains the unseeded
+choice, exact private seat and both personal awards through two openings.
+Missing and foreign identities, a different room's award record, a
+future, duplicate or premature payment and a mismatched generation fail.
+Both branches reject a delta without its basis, require a full recovery
+snapshot, and reconstruct the next acknowledged contents byte for byte.
+
+## Generated desktop histories
+
+Reuse the private pinned libraries from the voyage capture. For each
+of `python3 migration/reference/capture.py chart` and
+`python3 migration/reference/capture.py wrap`, supply its private output
+directory as `CAPTURE`. From the repository root run
+
+```sh
+dotnet run --project migration/Portable -c Release -- legacy --export --room "$CAPTURE/first/island.pack"
+python3 migration/Portable/Checks/Import/replay.py --seeded "$CAPTURE"
+```
+
+The original simulator mounts a private copy, admits one synthetic
+player, takes one legal input and saves and reloads at tick 1. The
+portable check consumes only the two measured streams listed below.
+It checks the original 88-byte world signature, exact archived chart,
+desktop stamp and room bytes. Both converted profiles reopen twice
+through the current authority with the original reservation and no
+generator. An absent chart, wrong signature, changed pack with intact
+footer, wrong saved stamp or changed seed mode cannot replace a history.
+
+| Ordered pair | Simulation bytes | Original chart bytes | Converted room bytes | Converted room SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| 1082, 1083 | 148114 | 21619042 | 9442937 | `937e216d8874389c47b80b28dcc82a9a921ef9fc2e6c73a25c62cb1d56f913f8` |
+| 18446744073709551615, 0 | 149262 | 21747012 | 9401722 | `56fe678b4b52f76b9ca22c846a5ab3015e22a9ba89dc51db4657c5b8d2bad4d6` |
+
+These are focused, synthetic installer and room tests. The original
+runtime provides the simulation payloads and charts. The envelopes,
+installer slots and private accounts were created specifically for these
+tests. Signed starter delegation, physical contact, an installed rollout
+and a hosted generation switch remain separate work.
 
 ## Room lifecycle
 

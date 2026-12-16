@@ -54,6 +54,61 @@ them for review. The hosted authority parser separately enforces 1 MiB.
 Keep the original source, its chart and the trusted inventory apart from
 this disposable stage. Never publish the private copy or its tickets.
 
+## Room and desktop candidates
+
+The conversion methods below accept copies and return **unpublished**
+bytes. They run in the isolated portable project linked to the
+[old authority](../../../delivery/LegacyAuthority.cs) and
+[installer](../../../delivery/LegacyProfiles.cs) readers. No previous
+format enters a shipping assembly.
+
+1. Inventory each original room and each old installation slot. Include
+   the chosen seed or its absence, original generation, immutable chart
+   bytes, original payload digest, complete authority digest, installer
+   state, trial marker, return tickets and award history. Keep original
+   copies in an independent backup. Assign each history and destination
+   profile one persistent nonempty GUID in that inventory. Preserve the
+   existing Worker room namespace and owner separately. The new history
+   GUID never changes an existing Worker or ledger key.
+2. Call `Preserve` with the unmodified **full** authority. Build
+   `AuthorityBinding` from the inventory and use `PrepareAuthority`
+   with the verified room and original survey resolver. Optional
+   `AuthorityAwards` binds an account reconciliation to that exact room
+   and generation, even if two simulations contain identical bytes. The
+   candidate is a current `RoomSave` at generation + 1. It retains every
+   original 16-byte seat, departure time and pending recipient in order.
+   Empty seats cannot own progress. Future, duplicate and unpaid current
+   claims are refused. The converter never submits an award. Keep its
+   `AuthorityReceipt` and SHA-256 with the candidate.
+3. For each dormant desktop save, bind the installer slot, old build,
+   source hashes, destination profile and authority with `ProfileBinding`.
+   Pass the exact installer state, ready marker (empty if missing), solo
+   ticket, authority receipt and candidate to `PrepareSoloTicket`. A
+   seeded profile additionally requires the verified old pack and its
+   original 32-byte `chart.digest` stamp. The old pack's SHA-256 and
+   BLAKE3 footer must match the frozen source and stamp. Chart validation
+   took place at capture and conversion. The ticket preparation step
+   compares the recorded identities. It does not compute BLAKE3.
+4. Keep inactive, previous and testing slots distinct. The result names
+   the original slot's role and whether the old launcher would resume it.
+   Only an exact `ready` selects the trial. Verify the returned private
+   ticket against the receipt before staging it as `<TicketKey>.ticket`.
+   Place the converted `room.chart` for a selected seed and the ticket
+   before `room.save`. Verify the complete destination in private storage
+   and retain the previous generation until a separately authorized switch.
+
+The receipt is an audit record, never a substitute for an independently
+authenticated inventory. There is no directory crawler, live room
+drain, profile activation, installer delegation or remote credential
+lookup here. The next integration is a fenced coordinator that records
+every old slot (`saves/<slot>` and `saves/<slot>/islands/<seed>`), room
+and callback identity. It must join the signed build and chart receipts,
+independent account ledger and destination IDs, stage all artifacts,
+verify a cold read and conditionally advance the old active pointer.
+Require the original writer generation and room liveness again at that
+boundary. A mismatch, missing item, ambiguous payment or rejected record
+must leave the old active generation intact.
+
 ## Why the two v7 cases stay in recovery
 
 The original four-seat fixture records a generation 2 authority, tick 18,
