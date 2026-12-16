@@ -67,8 +67,11 @@ test("browser invites carry only the room fragment and stay local during validat
       }
     }
     for (const refused of ["https://invalid.invalid", "http://localhost:8791", "http://127.0.0.2:8789",
-      "http://localhost:8789.example", "https://localhost:8789", "http://localhost:8789/"])
+      "http://localhost:8789.example", "https://localhost:8789", "http://localhost:8789/"]) {
       assert.equal(links(id, refused).invite, origin + "/#" + id);
+      assert.equal(invitation(refused + "/#" + id, refused), "");
+      assert.equal(invitation(refused + "/play/#" + id, refused), "");
+    }
   }
   for (const invalid of ["#west?seed=1", "?ticket=42#west", "#", "#https://bad", "#west%2fjoin"])
     assert.equal(browserRoom(new URL("/play/" + invalid, origin)), "");

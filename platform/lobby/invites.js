@@ -1,6 +1,8 @@
 const site = "https://labyrinth.chrisvouga.dev";
 const desktop = "labyrinth://join/";
 export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790"]);
+const validationOrigins = validationPorts.flatMap(port => ["http://127.0.0.1:" + port, "http://localhost:" + port]);
+const lobbyOrigin = value => validationOrigins.find(origin => origin === value) ?? site;
 const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
 
 // Omit a blank selection from the creation request. Never round a seed
@@ -17,14 +19,15 @@ export function islandSeed(text) {
 // Accept named rooms and WebSocket invitations. Never navigate a pasted URL.
 export function invitation(text, origin = location.origin) {
   const value = text.trim();
-  const prefixes = ["#", desktop, site + "/#", origin + "/#", site + "/play/#", origin + "/play/#"];
+  const here = lobbyOrigin(origin);
+  const prefixes = ["#", desktop, site + "/#", here + "/#", site + "/play/#", here + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
       return valid(id) ? id : "";
     }
   }
-  for (const host of [site, origin]) {
+  for (const host of [site, here]) {
     const prefix = host.replace(/^http/, "ws") + "/rooms/";
     if (value.startsWith(prefix) && value.endsWith("/join")) {
       const id = value.slice(prefix.length, -5);
@@ -40,9 +43,7 @@ export function browserRoom({ hash, search }) {
 
 export function links(id, origin = site) {
   if (!valid(id)) throw new Error("Invalid room");
-  const local = validationPorts.some(port => origin === "http://127.0.0.1:" + port || origin === "http://localhost:" + port);
-  const host = local ? origin : site;
-  return { invite: host + "/#" + id, launch: desktop + id, browser: "/play/#" + id };
+  return { invite: lobbyOrigin(origin) + "/#" + id, launch: desktop + id, browser: "/play/#" + id };
 }
 
 // Browser seats use the hash of the exact socket path. Export only this

@@ -99,6 +99,8 @@ def main(argv):
         run(sys.executable, 'tools/updates/test.py')
     elif command == 'doctor':
         run(sys.executable, 'tools/headless/doctor.py', *args)
+    elif command == 'build-pair' and not args:
+        run(sys.executable, '-IB', 'tools/headless/native.py')
     elif command in ('build', 'test'):
         run(sys.executable, 'tools/headless/run.py', command, *args)
     else:
@@ -113,6 +115,7 @@ def main(argv):
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
   build server|mac|linux|web [--plan|--release]
+  build-pair  (private Linux server and Web player with the installed Headless Editor)
   test edit|play [--plan]
   ota-test''')
         return 0 if command in ('help', '-h', '--help') else 2
