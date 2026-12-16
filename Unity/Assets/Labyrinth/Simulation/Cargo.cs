@@ -16,13 +16,18 @@ namespace Labyrinth.Simulation
         bool Aboard(Body b) => Phase == 0 && b.On(Support.Ship | Support.Cradle) &&
             MathF.Abs(b.Y - Harbor.Deck) < 0.34f && Harbor.OnShip(b.Position);
 
-        Interaction Handling(int seat)
+        Interaction Handling(int seat, out OfferStatus status)
         {
+            status = OfferStatus.None;
             Body me = this[(BodyId)seat], item = this[BodyId.Tideglass];
             Point facing = Point.Forward(me.Yaw);
             if (HeldBy(seat))
             {
-                if (Grip == Grip.Stowing) return default;
+                if (Grip == Grip.Stowing)
+                {
+                    status = OfferStatus.Lowering;
+                    return default;
+                }
                 Point to = Harbor.Cradle - me.Position;
                 if (Aboard(me) && to.Length < 1.65f && item.Position.Distance(Harbor.Cradle) < 1.45f &&
                     facing.Dot(to.Unit) > 0.15f && contacts.Clear(me.Position, me.Y + 0.8f,
@@ -46,8 +51,12 @@ namespace Labyrinth.Simulation
             if ((Grip != Grip.Free && Grip != Grip.Resident) ||
                 facing.Dot((item.Position - me.Position).Unit) < -0.12f || !Reach(me, item)) return default;
             if (Lid < Harbor.Open)
-                return Lid == 0 && item.Position.Distance(Island.Works.Chest) < 1
-                    ? new Interaction(UseAction.Unseal) : default;
+            {
+                if (item.Position.Distance(Island.Works.Chest) >= 1) return default;
+                if (Lid == 0) return new Interaction(UseAction.Unseal);
+                status = OfferStatus.Opening;
+                return default;
+            }
             return new Interaction(Grip == Grip.Free ? UseAction.Lift : UseAction.Reclaim);
         }
 

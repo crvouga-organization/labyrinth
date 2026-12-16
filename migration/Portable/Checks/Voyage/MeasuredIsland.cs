@@ -27,12 +27,13 @@ namespace Labyrinth.Checks.Voyage
         public Point Side(float x) => new Point(east * x, 0);
         public Point Local(Point q) => new Point(east * (q.X - origin.X), q.Z - origin.Z);
 
-        public MeasuredIsland(ulong seed, Point landing, Supplier channel, bool mirror = false, byte stock = 1)
+        public MeasuredIsland(ulong seed, Point landing, Supplier channel, bool mirror = false, byte stock = 1,
+                              byte price = 3)
         {
             Seed = seed; east = mirror ? -1 : 1; origin = landing;
             Block bridge = new Block(At(-12, 6), new Point(1.8f, 3), Harbor.Deck);
             Port = new Port(At(0, 6), origin, At(-18, 0), At(-14, 6), At(3, 9), At(3, 6),
-                At(0, 12), bridge, At(2, 6), At(3.4f, 6), channel, 3, stock, channel == Supplier.TradingBoat);
+                At(0, 12), bridge, At(2, 6), At(3.4f, 6), channel, price, stock, channel == Supplier.TradingBoat);
             Plots = Port.Abandoned ? Array.Empty<Plot>() : new[]
             {
                 new Plot(new Block(At(6, 6), new Point(1, 2), 0), At(5, 6), Trade.Market)
@@ -66,7 +67,7 @@ namespace Labyrinth.Checks.Voyage
 
     // The fixture adapter is the sole stock owner. Only its public sale and time APIs
     // are invoked by the production simulation. No changes to cargo, clock or players.
-    internal sealed class BenchVillage : IVoyageLife, IVoyageResidents, IVoyageWeather
+    internal sealed class BenchVillage : IVoyageLife, IVoyageResidents, IVoyageWeather, IVoyageCounter
     {
         IIsland island;
         public byte Stock { get; private set; }
@@ -101,14 +102,20 @@ namespace Labyrinth.Checks.Voyage
 
         public Air At(uint run, ulong tick, int clock) => new Air(Daylight, 0.1f, 0.2f);
 
-        public bool CanBuy(Sailor buyer)
+        public bool AtCounter(Sailor buyer, out OfferStatus status)
         {
+            status = OfferStatus.None;
             Port port = island.Port;
             Point d = port.Seller - buyer.Position;
-            return buyer.Position.Distance(port.Counter) < 1.12f && d.Length < 2.25f &&
-                   d.Unit.Dot(Point.Forward(buyer.Yaw)) > 0.22f && buyer.Purse >= port.Price &&
-                   Stock > 0 && buyer.Provisions == 0;
+            if (!buyer.Active || buyer.Position.Distance(port.Counter) > 1.12f || d.Length > 2.25f ||
+                d.Unit.Dot(Point.Forward(buyer.Yaw)) < 0.22f) return false;
+            if (Stock == 0) status = OfferStatus.SoldOut;
+            else if (buyer.Provisions != 0) status = OfferStatus.Packed;
+            else if (buyer.Purse < port.Price) status = OfferStatus.TooDear;
+            return true;
         }
+
+        public bool CanBuy(Sailor buyer) => AtCounter(buyer, out var status) && status == OfferStatus.None;
 
         public bool TryBuy(int seat, ref Sailor buyer)
         {
