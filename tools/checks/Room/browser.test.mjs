@@ -76,6 +76,11 @@ function fixture(origin = 'https://' + host) {
 test('the title screen resolves pasted invitations through the lobby before opening a socket', async t => {
   const site = 'https://' + host;
   const location = { origin: site, hash: '#mill', search: '' };
+  const history = { replaceState(_state, _title, url) {
+    const next = new URL(url, location.origin + '/play/' + location.hash);
+    assert.equal(next.href, location.origin + '/play/' + next.hash);
+    location.hash = next.hash;
+  } };
   const canvas = { focus() {} };
   const fields = { 'unity-canvas': canvas, game: { dataset: {} }, voyage: {}, fullscreen: {} };
   const document = { getElementById: id => fields[id], createElement: () => ({}),
@@ -85,7 +90,7 @@ test('the title screen resolves pasted invitations through the lobby before open
     startup = { element, args: config.arguments, parse: element.labyrinthInvitation };
     return {};
   } };
-  for (const [key, value] of Object.entries({ location, document, window })) {
+  for (const [key, value] of Object.entries({ location, history, document, window })) {
     const prior = Object.getOwnPropertyDescriptor(globalThis, key);
     t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
     Object.defineProperty(globalThis, key, { value, configurable: true });
@@ -106,7 +111,7 @@ test('the title screen resolves pasted invitations through the lobby before open
     assert.deepEqual(heap, bytes);
     return Buffer.from(heap.subarray(4, 4 + size)).toString();
   }
-  const origins = [site, 'http://localhost:8787', 'http://127.0.0.1:8787', 'http://127.0.0.1:8790'];
+  const origins = [site, 'http://localhost:8787', 'http://127.0.0.1:8787', 'http://127.0.0.1:8790', 'http://localhost:8791'];
   for (const origin of origins) {
     location.origin = origin;
     for (const source of origins) {
@@ -125,6 +130,12 @@ test('the title screen resolves pasted invitations through the lobby before open
   paste('crew-7', '', 5);
   for (const text of ['', 'x'.repeat(33), 'bay\0east', 'B', 'café', 'https://other.invalid/#west',
     location.origin + '/play/?x=1#west', '#west%2fjoin', '#west?ticket=2']) paste(text);
+  // Reload after switching rooms from the title, then rejecting a bad paste.
+  const selected = paste(location.origin + '/play/#harbor', 'harbor');
+  paste(site + '/play/#other');
+  paste('#other?ticket=2');
+  await import('../../../platform/lobby/play/play.js?reload');
+  assert.deepEqual(startup.args, ['--join', selected]);
   delete canvas.labyrinthInvitation;
   paste('west');
   for (const bad of ['a'.repeat(33), 'A', 'a\0b', 'café', site + '/#west', null, 12]) {

@@ -30,7 +30,12 @@ async function play() {
     loader.onerror = reject;
     document.head.append(loader);
   });
-  canvas.labyrinthInvitation = text => invitation(text, location.origin);
+  canvas.labyrinthInvitation = text => {
+    const id = invitation(text, location.origin);
+    // Joining from the title reuses this tab. A reload must target the chosen room.
+    if (id && location.hash !== "#" + id) history.replaceState(history.state, "", "#" + id);
+    return id;
+  };
   const game = await window.createUnityInstance(canvas, {
     dataUrl: prefix + ".data" + extension,
     frameworkUrl: prefix + ".framework.js" + extension,
