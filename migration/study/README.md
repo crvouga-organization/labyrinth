@@ -1,0 +1,61 @@
+# Offline mesh and lighting study
+
+This private review tool renders exported C# geometry with EGL and GLSL.
+Label its output **offline study**. It gives no evidence of Unity import,
+URP rendering, gameplay timing, Metal, sound or artistic approval. The MP4
+is intentionally silent. Keep exports and images in the local review area.
+
+Run from the checkout root with the existing local Python environment.
+Supply the actual mesh and camera export paths.
+
+```sh
+review=.local/review
+python="$review/env/bin/python"
+"$python" migration/study/render.py "$review/harbor.mesh" "$review/landing.json" "$review/first.png" --width 1920 --frame 0
+"$python" migration/study/render.py "$review/harbor.mesh" "$review/landing.json" "$review/crossing.mp4" --width 1280 --start 0 --count 300
+```
+
+Indices are zero-based. A movie emits one frame per supplied sample at
+30 Hz with no smoothing or simulated input. Use consecutive ticks for
+real-time playback. The default still uses 2× resolution on each axis
+before filtering. A movie uses 1×. Pass `--scale 2` for a supersampled
+movie or `--scale 1` to match the default movie in a still. Both use an
+edge filter. Widths must be multiples of 32 for even 16:9 video dimensions.
+
+## Export contract
+
+The little-endian file starts with the eight ASCII bytes `LABMESH1` and
+a u32 chunk count. Each chunk has a u8 group, u32 vertex and index counts,
+ten f32 values per vertex and a u32 triangle index list. The values are
+position in metres, normal, sRGB colour in [0,1] and material number.
+Both windings render. Group 0 uses world coordinates. Group 1 uses the
+sample's horizontal boat translation. Group 2 identifies water. Group 3
+is the wheel, held at its exported pose until angular samples are available.
+
+The JSON array supplies `tick`, `x`, `y`, `z`, `yaw`, `pitch`, `boat_x` and
+`boat_z` per observation. The exporter supplies full eye height. The view
+uses +Y up, +Z forward at zero yaw, +X right, angles in radians, the
+[baseline](../../client/src/main.rs) vertical field of 1.17 radians and
+0.035 m near plane. The study far plane is 2,400 m. The material numbers
+are matte surfaces (0), timber (1), metal (2), cloth and rope (3),
+foliage (4), warm glass (5) and water (6).
+
+## Scope and methods
+
+Directional light, drifting cloud density and height haze are study settings.
+The two shadow maps use [percentage-closer filtering](https://developer.nvidia.com/gpugems/gpugems/part-ii-lighting-and-shadows/chapter-11-shadow-map-antialiasing).
+Screen-depth samples add local contact shade and can miss occluders outside
+the view. Timber grain follows local coordinates. Cloud shade and sky
+share a moving field. Water at −6.18 m combines a reflected scene,
+[moving wave slopes](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models),
+and [depth-checked screen refraction](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation).
+The waves never move collisions. Bloom and the
+[Narkowicz filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/)
+(CC0 or MIT, 2016) operate in linear light before sRGB output.
+
+The local runner uses [ModernGL 5.12.0](https://github.com/moderngl/moderngl)
+and [glcontext 3.0.0](https://github.com/moderngl/glcontext) (MIT),
+[NumPy 2.2.6](https://numpy.org/) (BSD),
+[Pillow 11.3.0](https://github.com/python-pillow/Pillow) (MIT-CMU) and
+the system [FFmpeg 8.0.1](https://ffmpeg.org/) with libx264.
+No dependency, media, generated texture or study shader enters the Unity build.
