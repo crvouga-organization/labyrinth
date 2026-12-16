@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile the Portable fixture as a test library so its partial Program
+       can provide the existing frozen inputs without changing that project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>StarterImportFixture</AssemblyName>
+    <LangVersion>9</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Assets/Labyrinth/**/*.cs"
+             Exclude="../../../Assets/Labyrinth/**/Engine/**/*.cs;../../../Assets/Labyrinth/Editor/**/*.cs;../../../Assets/Labyrinth/*Tests/**/*.cs" />
+    <Compile Include="../../../Assets/Labyrinth/Tests/Journey/Shared/*.cs" />
+    <Compile Include="../../Portable/*.cs;../../Portable/Checks/**/*.cs;../../Portable/Conversion/**/*.cs;../../Portable/Studies/**/*.cs" />
+    <Compile Include="../../delivery/LegacyAuthority.cs;../../delivery/LegacyProfiles.cs;Histories.cs" />
+    <InternalsVisibleTo Include="StarterChecks" />
+  </ItemGroup>
+</Project>
