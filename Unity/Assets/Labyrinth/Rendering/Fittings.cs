@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
     // pivots. The authority supplies every travel, support height and grip.
     internal sealed class Fittings
     {
-        public const float PanHalf = 1.70f, PlateHalf = 1.18f, PanTop = 0.012f;
+        public const float PanHalf = Foundations.PanHalf, PlateHalf = Foundations.PlateHalf, PanTop = Foundations.Lip;
         public const float Shelf = 0.751f;
         public const int Mounts = 4;
         public const int Marks = 6;

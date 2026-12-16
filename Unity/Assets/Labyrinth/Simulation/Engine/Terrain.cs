@@ -12,7 +12,7 @@ namespace Labyrinth.Simulation
     {
         // Only collision meshes are resident here. Sample reads the mounted survey.
         // Absolute half-metre samples make neighbouring tiles share identical edges.
-        const int Metres = 12, Cells = Metres * 2, Stride = Cells + 1;
+        const int Metres = 12, Cells = (int)(Metres / Foundations.Cell), Stride = Cells + 1;
 
         readonly struct GroundPart
         {
@@ -82,7 +82,7 @@ namespace Labyrinth.Simulation
                     for (int x = 0; x <= Cells; x++)
                     {
                         int a = x + z * Stride;
-                        Point p = new Point(x * 0.5f, z * 0.5f);
+                        Point p = new Point(x * Foundations.Cell, z * Foundations.Cell);
                         float y = island.Sample(origin + p).Y;
                         if (!Rules.Finite(y)) throw new InvalidOperationException("Non-finite survey");
                         vertices[a] = At(p, y);

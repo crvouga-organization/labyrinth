@@ -110,6 +110,7 @@ namespace Labyrinth.Checks
             ["presentation"] = PresentationChecks,
             ["controls"] = ControlChecks,
             ["room"] = RoomChecks,
+            ["bridge"] = BridgeChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
             ["watch-journey"] = args =>

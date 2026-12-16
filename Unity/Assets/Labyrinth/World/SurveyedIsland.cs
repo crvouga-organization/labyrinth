@@ -24,6 +24,7 @@ namespace Labyrinth.World
         internal readonly Occupation Ground;
         internal readonly Reservation Region;
         internal readonly Offer Site;
+        readonly Foundations foundations;
         public ulong Seed => Land.Seed;
         public Geography Frame => Site.Frame;
         public Climate Climate => Land.Climate;
@@ -54,6 +55,7 @@ namespace Labyrinth.World
             Ground = plan.Ground;
             Port = plan.Port;
             Works = plan.Works;
+            foundations = new Foundations(Works, plan.Sample(Works.Chest).Y, plan.Sample(Works.Plate).Y);
             Farm = plan.Farm;
             Offers = plan.Offers;
             Plots = Array.AsReadOnly(plan.Plots.ToArray());
@@ -70,7 +72,7 @@ namespace Labyrinth.World
         // free, independent of the active camera, tile order and live population.
         public Surface Natural(Point p) => p.Finite ? Land.Sample(Frame, p) :
             throw new ArgumentException("Invalid surface position", nameof(p));
-        public Surface Sample(Point p) => Ground.Apply(Natural(p), p);
+        public Surface Sample(Point p) => foundations.Apply(p, Ground.Apply(Natural(p), p));
         public Habitat HabitatAt(Point p)
         {
             Surface s = Sample(p);

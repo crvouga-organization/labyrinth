@@ -87,7 +87,8 @@ namespace Labyrinth.Persistence
             public Farm Farm { get; }
             public Climate Climate { get; }
             public SurveyField Field { get; }
-            public Surface Sample(Point at) => Field.Sample(at);
+            readonly Foundations foundations;
+            public Surface Sample(Point at) => foundations.Apply(at, Field.Sample(at));
 
             public Island(BinaryReader r, ulong expectedSeed)
             {
@@ -118,6 +119,7 @@ namespace Labyrinth.Persistence
                 Farm = new Farm(Count(r.ReadInt32(), 0, MaxPlots - 1), P(), P(), P(), P(), P(), P(), P(), P(), P());
                 Climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 Field = SurveyField.Read(r, Port.Center);
+                foundations = new Foundations(Works, Field.Sample(Works.Chest).Y, Field.Sample(Works.Plate).Y);
             }
         }
     }
