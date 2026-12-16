@@ -202,6 +202,17 @@ namespace Labyrinth.Checks
             Require(vertical > 0 && w.Game[BodyId.Tideglass].Y > rim &&
                     w.Game[BodyId.Tideglass].Position.Distance(rest.Position) > 0.1f,
                     "failed to withdraw the raised cargo");
+            // A halt must not brake an already moving load to the speed
+            // of a stationary pickup. It settles into the same grip.
+            w.Go(w.At(0, 159), look: -forward);
+            w.Wait(Rules.Hz);
+            for (int i = 0; i < 12; i++) w.Step(w.Input(walk: -forward));
+            float moving = w.Game[BodyId.Tideglass].Velocity.Dot(-forward);
+            w.Wait(1);
+            float coast = w.Game[BodyId.Tideglass].Velocity.Dot(-forward);
+            w.Wait(6);
+            Require(moving > 3.3f && MathF.Abs(coast - moving) < 0.02f && w.Game.HeldBy(0) &&
+                    w.Game[BodyId.Tideglass].Velocity.Length < 0.1f, "abrupt stop or unsettled carry");
             Console.WriteLine($"Both grips required, first hand drive one tick later, {vertical} vertical steps before withdrawal");
         }
 
