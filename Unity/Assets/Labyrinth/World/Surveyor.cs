@@ -62,13 +62,15 @@ namespace Labyrinth.World
                     {
                         Phase("Fitting the mill, homes and holding");
                         Settlement.Found(plan, token);
+                        plan.Drive = Millrace.Fit(plan);
+                        Holding.Graze(plan);
                         Phase("Fitting the waterworks and crossings");
                         Masonry.Build(plan, token);
                         Phase("Walking the freight road");
                         Travel.Connect(plan, token);
                         Phase("Resolving woodland and wear");
                         Woodland.Plant(plan, token);
-                        var island = new SurveyedIsland(plan);
+                        var island = new SettledIsland(plan);
                         Phase("Checking doors, loads and waterways");
                         Proof.Verify(island, token);
                         return island;

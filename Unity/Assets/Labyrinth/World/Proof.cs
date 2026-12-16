@@ -10,13 +10,14 @@ namespace Labyrinth.World
     // Independent of the construction graph. In particular check the entire
     // exterior with terrain and vegetation removed. An impassable hillside or
     // a temporary prop must never be what keeps a closed district secure.
-    internal static class Proof
+    internal static partial class Proof
     {
         internal const int MinimumFloor = 64 * 8 * 8;
         internal static (int Long, int Short, int Added) Verify(SurveyedIsland island, CancellationToken token,
                                                               bool checkArea = true)
         {
             PortFacts(island);
+            if (island is ISettlement town) Residents(island, town);
             Road(island, token);
             var w = island.Works;
             foreach (var p in new[] { w.Entrance, w.Lock, w.Shortcut, w.Sluice })

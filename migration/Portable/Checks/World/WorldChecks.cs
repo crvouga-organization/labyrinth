@@ -59,12 +59,13 @@ namespace Labyrinth.Checks
                 return;
             }
             Require(stage == "chart", "Use --stage water, reserve, coast or chart");
+            DrivenWheel();
             var masks = new List<(ulong Seed, bool[] Mask)>();
             var layouts = new HashSet<(Point Landing, Point Exit, Point Lock)>();
             var failures = new List<ulong>();
             var missed = new List<ulong>();
             var costs = new List<long>();
-            int largest = 0;
+            int largest = 0, homes = 0, boats = 0, positive = 0;
             double longest = 0;
             ulong worst = 0;
             int rejects = -1;
@@ -94,6 +95,12 @@ namespace Labyrinth.Checks
                     foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
                     {
                         if (masks.Any(m => m.Seed == island.Seed)) continue;
+                        var town = (ISettlement)island;
+                        DutyWalk(town);
+                        Turning(town);
+                        homes += town.Homes.Count;
+                        if (town.Attendant < 0) boats++;
+                        if (town.Drive.Flow.Z > 0) positive++;
                         var w = island.Works;
                         var travel = Proof.Verify(island, CancellationToken.None);
                         int halfMetreArea = Walks.District(island);
@@ -113,7 +120,8 @@ namespace Labyrinth.Checks
                         Console.WriteLine($"  {island.Seed} scale={island.Scale:F1} offers={island.Offers} " +
                             $"rejected={island.Rejections.Count} bays={island.Bays.Count} " +
                             $"join={island.NarrowestMetres:F1}m depth={island.DepthMetres}m gap={island.CountryMetres:F1}m " +
-                            $"plots={island.Plots.Count} {island.Port.Supplier} trees={island.Trees.Count} " +
+                            $"plots={island.Plots.Count} homes={town.Homes.Count} {island.Port.Supplier} " +
+                            $"shaft={town.Drive.RadiansPerSecond:F3}rad/s trees={island.Trees.Count} " +
                             $"walls={island.Walls.Count} road={road:F1}m ring={travel.Long}/{travel.Short}m " +
                             $"added={travel.Added}/{halfMetreArea}m² (1m/0.5m)");
                     }
@@ -140,6 +148,7 @@ namespace Labyrinth.Checks
             }
             Require(costs.Count > 0, "No successful charts");
             Overlap(masks);
+            Console.WriteLine($"{homes} occupied homes, {boats} visiting crews, wheels +Z/-Z {positive}/{masks.Count - positive}.");
             if (args.Contains("--sight"))
                 Console.WriteLine($"Walking-height study {missed.Count}/{masks.Count} missed. " + string.Join(", ", missed));
             costs.Sort();
@@ -182,20 +191,24 @@ namespace Labyrinth.Checks
             }
             // Renew both digests so these exercise the bounded reader itself.
             int at = 62;
-            for (int bank = 0; bank < 6; bank++)
+            for (int bank = 0; bank < 8; bank++)
             {
                 int size = BitConverter.ToInt32(bytes, at + 12);
                 int first = at + 16;
                 var damaged = chart.Encode();
-                if (bank % 3 == 0) damaged[first] = 255;
-                else if (bank % 3 == 1) Array.Fill(damaged, (byte)255, first, 4);
-                else Array.Fill(damaged, (byte)255, first + 40, 4);
+                if (bank % 4 == 0) damaged[first] = 255;
+                else if (bank % 4 == 1) Array.Fill(damaged, (byte)255, first, 4);
+                else if (bank % 4 == 2) Array.Fill(damaged, (byte)255, first + 40, 4);
+                else Array.Fill(damaged, (byte)255, first + 48, 4);
                 SHA256.HashData(damaged.AsSpan(first, size), damaged.AsSpan(first + size));
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"unbounded count or scale in bank {bank}");
                 at = first + size + 32;
             }
             Require(at + 32 == bytes.Length, "Unexpected chart directory");
+            Require(guest.First is ISettlement town && town.Homes is IList<Residence> roster && roster.IsReadOnly &&
+                    town.ToCounter is IList<Point> work && work.IsReadOnly &&
+                    town.Grazing is IList<Point> grazing && grazing.IsReadOnly, "Mutable settlement facts");
             Require(guest.First.Plots is IList<Plot> homes && homes.IsReadOnly &&
                     guest.First.Walls is IList<Block> stone && stone.IsReadOnly &&
                     guest.First.Road is IList<Point> route && route.IsReadOnly &&

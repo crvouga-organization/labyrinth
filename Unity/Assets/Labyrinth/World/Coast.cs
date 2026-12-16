@@ -175,7 +175,10 @@ namespace Labyrinth.World
                 if (MathF.Abs(d.X) > 36 || d.Z < 16 || d.Z > 62) continue;
                 Earth e = land.Cells[i];
                 Point flow = e.Current;
-                if (flow.Dot(new Point(-frame.North.X, frame.North.Z)) > -0.35f * flow.Length) continue;
+                // The mill's shaft spans the banks along world X. Either
+                // direction through a bend can drive it, a cross-flow cannot.
+                float along = flow.Dot(new Point(-frame.North.X, frame.North.Z));
+                if (MathF.Abs(along) < 0.35f * flow.Length) continue;
                 // Follow the same downstream reach, so the span always serves
                 // the banks of the working stream. Power before wheel losses.
                 int n = i;

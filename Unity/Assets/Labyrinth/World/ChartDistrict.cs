@@ -112,7 +112,7 @@ namespace Labyrinth.World
             return new Reservation(land, origin, bays);
         }
 
-        static SurveyedIsland ReadDistrict(BinaryReader r, Terrain land, Occupation ground)
+        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);
@@ -167,7 +167,7 @@ namespace Labyrinth.World
                 Check(reason.Length == size, "Short site diagnostic");
                 rejected.Add(Text.GetString(reason));
             }
-            return new SurveyedIsland(plan);
+            return plan;
         }
     }
 }
