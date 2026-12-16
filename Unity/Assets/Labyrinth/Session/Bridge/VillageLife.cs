@@ -47,7 +47,8 @@ namespace Labyrinth.Session
         }
 
         public void ObserveCargo(Body body, Grip grip, int carrier) =>
-            cargo = new CargoObservation(body.Position, body.Y, grip, carrier);
+            cargo = body.Active ? new CargoObservation(body.Position, body.Y + Harbor.CargoHalfHeight, grip, carrier)
+                                : default;
 
         public void Step(ulong tick, int clock, ReadOnlySpan<Sailor> crew, ReadOnlySpan<Command> intents) =>
             Village.Step(tick, clock, crew, intents, cargo);
