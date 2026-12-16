@@ -51,6 +51,20 @@ internal static class SessionChecks
             DesktopLaunch.Forward(new MemoryStream([40, 0, 0, 0, 32]), Stream.Null, default));
     }
 
+    private static void AwaitStage(Func<Status> snapshot, Func<State> reopen, ulong expected)
+    {
+        // Verification and durable publication continue after the last range arrives.
+        bool finished = SpinWait.SpinUntil(() => snapshot().State is not ("checking" or "downloading"),
+            TimeSpan.FromSeconds(10));
+        var status = snapshot();
+        Check(finished && status.State == "staged" && status.Id == expected,
+            $"Expected stage {expected}, got {(finished ? "terminal" : "timeout")} {status.State} " +
+            $"{status.Id} at {status.Downloaded}/{status.Total} bytes");
+        var state = reopen();
+        Check(state.Eligible(Selection.Update)?.Key.Id == expected && state.High?.Id == expected,
+            $"Expected durable stage {expected}, got {state.Staged?.Key.Id.ToString() ?? "none"}, blocked={state.Blocked}");
+    }
+
     internal static void Retry(Client client, Feed feed, ulong expected)
     {
         var active = client.Active;
@@ -58,9 +72,8 @@ internal static class SessionChecks
         Store(client.Fixture("commands"), new Script([], [new("retry", ""), new("status", "")]));
         using var player = client.Open().Launch(Selection.Current);
         using var control = new SessionControl(client.Open(), player, feed);
-        Check(client.State.Blocked && control.Next() == Decision.Continue &&
-            SpinWait.SpinUntil(() => control.Snapshot.State == "staged", TimeSpan.FromSeconds(5)),
-            "Explicit player retry staged a blocked candidate");
+        Check(client.State.Blocked && control.Next() == Decision.Continue, "Explicit player retry requested");
+        AwaitStage(() => control.Snapshot, () => client.Open().Read(), expected);
         Check(control.Next() == Decision.Continue && control.Next() == Decision.Closed && player.Wait() == 0,
             "Retry kept the player running until normal exit");
         Check(Load<Reply[]>(client.Fixture("replies")) is
@@ -107,8 +120,7 @@ internal static class SessionChecks
             Store(Path.Combine(client.Data, second, "room.save"), a.Build.Schema);
             Next();
             pause.Resume.Set();
-            Check(SpinWait.SpinUntil(() => control.Snapshot.State == "staged", TimeSpan.FromSeconds(5)),
-                "Finished authenticated stage");
+            AwaitStage(() => control.Snapshot, () => client.Open().Read(), b.Build.Id);
             Next(); Next();
             Check(control.Next() == Decision.Closed && player.Wait() == 0, "Normal supervised player exit");
             var replies = Load<Reply[]>(client.Fixture("replies"));
