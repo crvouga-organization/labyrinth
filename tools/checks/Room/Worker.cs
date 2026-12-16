@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -49,6 +50,9 @@ namespace Labyrinth.Checks
                         catch (Exception e) when (!listener.IsListening &&
                             (e is HttpListenerException || e is ObjectDisposedException)) { return; }
                         using var response = context.Response;
+                        // Count only the scripted acknowledgement losses. Reusing a
+                        // just-completed 204 can lose the next PUT before Serve sees it.
+                        response.KeepAlive = false;
                         try { Serve(context.Request, response); }
                         catch { response.StatusCode = 400; throw; }
                     }
@@ -133,6 +137,12 @@ namespace Labyrinth.Checks
 
             internal static void Claims()
             {
+                Require(WorkerRoomStore.RequestTimeout(HttpMethod.Get, "/checkpoint") == TimeSpan.FromSeconds(30) &&
+                        WorkerRoomStore.RequestTimeout(HttpMethod.Get, "/chart") == TimeSpan.FromSeconds(30) &&
+                        WorkerRoomStore.RequestTimeout(HttpMethod.Put, "/chart") == TimeSpan.FromSeconds(30) &&
+                        WorkerRoomStore.RequestTimeout(HttpMethod.Put, "/checkpoint") == TimeSpan.FromSeconds(2) &&
+                        WorkerRoomStore.RequestTimeout(HttpMethod.Post, "/claim/1") == TimeSpan.FromSeconds(2),
+                        "startup reads or durable write deadlines changed");
                 var source = new Source(First, Rules.StoragePart + 1);
                 using var worker = new Callback();
                 using var store = new WorkerRoomStore(worker.Origin);

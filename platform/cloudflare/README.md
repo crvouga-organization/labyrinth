@@ -48,9 +48,16 @@ Earned cross-room trophies survive.
 named expedition or an existing directory entry. Only the directory can
 select the seed. Four reservations include pending upgrades. Concurrent
 visitors share one startup. The Worker relays to `/room` on port 8080,
-waiting up to 120 seconds for a seeded room and 12 otherwise. The
+waiting up to 120 seconds for a seeded room and 30 seconds for a bundled
+one. The [startup benchmark](../../tools/benchmark/README.md) still flags
+a bundled launch over 12 seconds. The extra time lets a slow first start
+finish without asking the crew to reconnect. The
 [Container timeout](https://developers.cloudflare.com/containers/api/durable-object-container/)
-and an independent alarm stop an empty room after 60 seconds.
+and an independent alarm stop an empty room after 60 seconds. If the old
+listener exits with new joins in flight, the waiting guests share one
+replacement within the original deadline. A canceled join frees only its
+own reservation. A failed new server cannot repeatedly restart from the
+same request, and an established socket is never replayed.
 The authority owns the actual ticket, admission, game state and 30 Hz clock.
 
 An [outbound intercept](https://developers.cloudflare.com/containers/configuration/outbound-traffic/)

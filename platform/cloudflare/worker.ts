@@ -20,7 +20,9 @@ declare global {
 const upgrade = { headers: { Upgrade: "websocket" } };
 const maxSaveBytes = 1024 * 1024;
 const idleMs = 60_000;
-const portWaitMs = 12_000;
+// A bundled Lite room can accept its first connection after the separate
+// 12 s performance target. Keep that join alive through a cold launch.
+const bundledPortWaitMs = 30_000;
 const seededPortWaitMs = 120_000;
 const seedHeader = "X-Labyrinth-Seed";
 const status = (code: number) => new Response(null, { status: code });
@@ -132,25 +134,29 @@ export class Room extends DurableObject<Env> {
   }
 
   private async openSocket(seed: string | null, pending: AbortSignal) {
-    if (!this.container.running) {
-      this.starting ??= this.start(seed).finally(() => { this.starting = undefined; });
-    }
-    await this.starting;
-    if (pending.aborted) return null;
-    // Restore before the first upgrade. Keep incoming store RPCs unblocked.
-    const port = this.container.getTcpPort(8080);
-    const deadline = Date.now() + (seed === null ? portWaitMs : seededPortWaitMs);
+    // The previous listener may still be reported as running at the instant
+    // its idle exit begins. A waiting group may start one new writer only.
+    const observed = this.starting ? null : this.epoch();
+    const deadline = Date.now() + (seed === null ? bundledPortWaitMs : seededPortWaitMs);
     let interval = 200;
     let last = "no listener";
-    while (this.container.running && Date.now() < deadline) {
+    while (!pending.aborted && Date.now() < deadline) {
+      if (!this.container.running && !this.starting) {
+        if (observed !== this.epoch()) break;
+        this.starting = this.start(seed).finally(() => { this.starting = undefined; });
+      }
+      if (this.starting) await this.starting;
+      if (pending.aborted) return null;
+      const remaining = deadline - Date.now();
+      if (!this.container.running || remaining <= 0) break;
       // A fetch signal stays attached to the upgraded socket. Cancel the timer
       // once the HTTP handshake completes so it cannot disconnect a player.
       const controller = new AbortController();
       const abort = () => controller.abort();
       pending.addEventListener("abort", abort, { once: true });
-      const timer = setTimeout(abort, 2000);
+      const timer = setTimeout(abort, Math.min(2000, remaining));
       try {
-        const response = await port.fetch("http://server/room", {
+        const response = await this.container.getTcpPort(8080).fetch("http://server/room", {
           ...upgrade, signal: controller.signal,
         });
         if (response.webSocket) return response.webSocket;
@@ -164,8 +170,10 @@ export class Room extends DurableObject<Env> {
         pending.removeEventListener("abort", abort);
       }
       if (pending.aborted) return null;
-      await scheduler.wait(interval, { signal: pending });
-      if (seed !== null) interval = Math.min(2000, interval * 2);
+      const pause = Math.min(interval, deadline - Date.now());
+      if (pause <= 0) break;
+      await scheduler.wait(pause, { signal: pending });
+      interval = Math.min(seed === null ? 1000 : 2000, interval * 2);
     }
     console.warn("Authority unavailable", this.container.running, last);
     return null;
@@ -183,8 +191,12 @@ export class Room extends DurableObject<Env> {
     });
   }
 
+  private epoch() {
+    return this.sql.exec<{ epoch: number }>("SELECT epoch FROM state").one().epoch;
+  }
+
   private deleted() {
-    return this.sql.exec("SELECT epoch FROM state").one().epoch === -1;
+    return this.epoch() === -1;
   }
 
   // Only the owner-checked API can reach this internal request. A tombstone
@@ -243,8 +255,7 @@ export class Room extends DurableObject<Env> {
 
   async control(epoch: number, request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const current = () => epoch > 0 && this.container.running &&
-      this.sql.exec("SELECT epoch FROM state").one().epoch === epoch;
+    const current = () => epoch > 0 && this.container.running && this.epoch() === epoch;
     if (!current()) return status(409);
     if (path === "/chart" && request.method === "GET") return this.chart.read(current);
     if (path === "/chart" && request.method === "PUT") return this.chart.write(epoch, request, current);

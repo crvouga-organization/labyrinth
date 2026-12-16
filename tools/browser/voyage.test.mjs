@@ -33,7 +33,12 @@ async function look(page, peer) {
   assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);
   await page.locator("#unity-canvas").click();
   await page.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
-  await peer.until("mouse activation", s => s.ack > hover.ack + 10);
+  // Entering pointer lock consumes one frame to discard any cursor warp.
+  // Replies already queued before the click can span the full command window.
+  // Let the canvas draw and wait for fresh input after lock is confirmed.
+  const locked = peer.last.ack;
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await peer.until("mouse activation", s => s.ack > locked + 16);
   // A relative mouse delta is the browser's input when the cursor is locked.
   // The trusted click above must succeed. Do not invoke a Unity method or
   // change a player's position, camera, tick rate or room state directly.

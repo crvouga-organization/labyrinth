@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { pendingTab } from "./web-tab.mjs";
 import { config, lobby, locally, read } from "./emulator.mjs";
 
 test("Worker assets contain the checked lobby, optional browser package and desktop channel", () => {
@@ -223,6 +225,80 @@ test("immutable chart survives process replacement and eviction independently of
   assert.deepEqual(await (await call("/parts")).json(), { parts: 0, largest: null });
   neighbor.close();
 });
+
+test("returning guests share one replacement if the idle listener exits during their upgrades",
+  { timeout: 10_000 }, async t => {
+    const release = Promise.withResolvers();
+    const reached = Array.from({ length: 5 }, () => Promise.withResolvers());
+    t.after(() => release.resolve());
+    let holding = false, old = 0, fresh = 0;
+    const { mf, room, join } = await locally(t, "", "mill", undefined, undefined, async req => {
+      const { writer } = await req.json();
+      if (holding && writer === 0) {
+        reached[old++]?.resolve();
+        await release.promise;
+        return new Response(null, { status: 503 });
+      }
+      if (writer === 1) ++fresh;
+      return new Response(null, { status: 204 });
+    });
+    const rooms = lobby(mf);
+    const seed = "18446744073709551615";
+    const { id } = await rooms.create(await rooms.owner(), "Harbor", seed);
+    const local = room(id);
+    const call = (path, writer = 0, body) => local.fetch("http://local" + path + "?writer=" + writer,
+      body ? { method: "PUT", body, headers: { "Content-Length": String(body.length) } } : {});
+    async function seats(expected) {
+      for (let i = 0; i < 100; ++i) {
+        if (Number(await (await call("/reservations")).text()) === expected) return;
+        await delay(10);
+      }
+      assert.fail("Expected " + expected + " reservations");
+    }
+    const first = (await join(id)).webSocket;
+    first.accept();
+    const chart = Buffer.of(7, 8, 9), save = Buffer.alloc(12);
+    save.writeBigUInt64LE(1n);
+    assert.equal((await call("/chart", 0, chart)).status, 204);
+    assert.equal((await call("/checkpoint", 0, save)).status, 204);
+    first.close();
+    await seats(0);
+
+    holding = true;
+    const tab = await pendingTab(t, mf, id);
+    await reached[0].promise;
+    const requests = [join(id), join(id), join(id)];
+    await reached[3].promise;
+    assert.equal((await join(id)).status, 409);
+    await tab.cancel();
+    await seats(3);
+    requests.push(join(id));
+    await reached[4].promise;
+    assert.equal((await join(id)).status, 409);
+    // Model the independent listener exit while four upgrades are in flight.
+    // The idle alarm itself must leave occupied reservations alone.
+    assert.equal(await (await call("/expire")).text(), "true");
+    assert.equal((await call("/stop")).status, 200);
+    release.resolve();
+    const replies = await Promise.all(requests);
+    assert.deepEqual(replies.map(r => r.status), [101, 101, 101, 101]);
+    assert.deepEqual([old, fresh], [5, 4]);
+    assert.equal(await (await call("/starts")).text(), "2");
+    assert.equal(await (await call("/seed")).json(), seed);
+    const later = Buffer.from(save);
+    later.writeBigUInt64LE(2n);
+    assert.equal((await call("/checkpoint", 0, later)).status, 409);
+    assert.equal((await call("/chart", 0)).status, 409);
+    for (const [path, expected] of [["/chart", chart], ["/checkpoint", save]])
+      assert.deepEqual(Buffer.from(await (await call(path, 1)).arrayBuffer()), expected);
+    assert.equal((await call("/checkpoint", 1, later)).status, 204);
+    for (const { webSocket } of replies) {
+      webSocket.accept();
+      assert.deepEqual(await exchange(webSocket, Buffer.of(42)), Buffer.of(42));
+      webSocket.close();
+    }
+    await seats(0);
+  });
 
 test("public surface, concurrent capacity, binary relay and release", async t => {
   const { mf, room, join } = await locally(t);

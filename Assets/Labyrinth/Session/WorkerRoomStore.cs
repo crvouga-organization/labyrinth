@@ -68,8 +68,10 @@ namespace Labyrinth.Session
                 throw new IOException("Lost publication acknowledgement. Restore before writing again.");
         }
 
-        static CancellationTokenSource Deadline(string path) =>
-            new CancellationTokenSource(TimeSpan.FromSeconds(path == "/chart" ? 30 : 2));
+        // Reads happen before admission. The first GET includes cold connection
+        // setup. Keep the short publication deadline for checkpoints and claims.
+        internal static TimeSpan RequestTimeout(HttpMethod method, string path) =>
+            TimeSpan.FromSeconds(method == HttpMethod.Get || path == "/chart" ? 30 : 2);
 
         static bool NoContent(HttpResponseMessage response)
         {
@@ -81,7 +83,7 @@ namespace Labyrinth.Session
 
         async Task<byte[]> ReadAsync(string path, int limit)
         {
-            using var timeout = Deadline(path);
+            using var timeout = new CancellationTokenSource(RequestTimeout(HttpMethod.Get, path));
             // A Content-Length, even zero, makes the intercept forward a body
             // stream on GET. Only PUT and POST have content.
             using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead,
@@ -128,7 +130,7 @@ namespace Labyrinth.Session
             for (int attempt = 0; attempt < 3; ++attempt)
             {
                 if (attempt != 0) await Task.Delay(50 * attempt).ConfigureAwait(false);
-                using var timeout = Deadline(path);
+                using var timeout = new CancellationTokenSource(RequestTimeout(method, path));
                 using var request = new HttpRequestMessage(method, path) { Content = new ByteArrayContent(data) };
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
                 request.Content.Headers.ContentLength = data.Length;

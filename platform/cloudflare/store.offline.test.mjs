@@ -196,6 +196,21 @@ test("four pending upgrades share one start and a failed listener releases every
   assert.equal(room.container.running, false);
 });
 
+test("a failed fresh authority cannot start another process for the same request", async t => {
+  const host = offline(t);
+  const room = host.room("mill");
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(room.container, "getTcpPort", () => ({
+    fetch() {
+      room.container.running = false;
+      return new Response(null, { status: room.stores.length === 1 ? 503 : 500 });
+    },
+  }));
+  assert.equal((await host.join("mill")).status, 503);
+  assert.equal(room.stores.length, 1);
+  assert.equal(host.sql("mill").prepare("SELECT count(*) AS n FROM seats").get().n, 0);
+});
+
 test("the last exact checkpoint generation survives restart and only identical retries", async t => {
   const host = offline(t);
   const first = await connect(host, "mill");
