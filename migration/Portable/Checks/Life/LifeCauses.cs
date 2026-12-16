@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -10,8 +11,51 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void GardenRipening(FieldIsland site)
+        {
+            // Give the garden two kg of water and delay the next visit.
+            // Ripeness changes when the sun is up, harvest needs a worker.
+            const int ageOffset = 81, waterOffset = 85 + 4 * ((int)Errand.Garden * 5 + (int)Goods.Water);
+            var water = new Village(site).Save();
+            BinaryPrimitives.WriteInt32LittleEndian(water.AsSpan(waterOffset), 2);
+            Village AtAge(byte[] snapshot, int age)
+            {
+                byte[] bytes = (byte[])snapshot.Clone();
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(ageOffset), age);
+                SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).CopyTo(bytes, bytes.Length - 32);
+                return Village.Restore(site, bytes);
+            }
+            int Age(Village v) => BinaryPrimitives.ReadInt32LittleEndian(v.Save().AsSpan(ageOffset));
+            var crew = Array.Empty<Sailor>();
+            var ripe = AtAge(water, 6017);
+            Require(Age(ripe) == 6017 && ripe.Inventory(Errand.Garden, Goods.Water) == 2, "garden age and water");
+            for (int t = 0; t < 46; t++) LifeTick(site, ripe, crew);
+            ripe = Reload(site, ripe);
+            Require(Age(ripe) == 6063 && ripe.GardenHarvests == 0, "ripe garden changed before the visit");
+            var late = AtAge(water, ushort.MaxValue - 1);
+            LifeTick(site, late, crew);
+            LifeTick(site, late, crew);
+            Require(Age(Reload(site, late)) == ushort.MaxValue, "garden age overflow");
+            Reject(() => AtAge(water, ushort.MaxValue + 1), "unbounded garden age");
+
+            var before = Reload(site, ripe);
+            while (ripe.GardenHarvests == 0 && ripe.Tick < 180 * Rules.Hz)
+                LifeTick(site, ripe, crew);
+            Require(ripe.GardenHarvests == 1 && Age(ripe) == 0, "delayed harvest did not reset ripening");
+            while (before.Tick + 1 < ripe.Tick) LifeTick(site, before, crew);
+            var ready = AtAge(before.Save(), 190 * Rules.Hz - 1);
+            var green = AtAge(before.Save(), 190 * Rules.Hz - 2);
+            LifeTick(site, ready, crew);
+            LifeTick(site, green, crew);
+            Require(ready.GardenHarvests == 1 && green.GardenHarvests == 0 &&
+                    ready.Inventory(Errand.Garden, Goods.Water) + 2 == green.Inventory(Errand.Garden, Goods.Water),
+                    "garden maturity threshold or harvest cost");
+            Console.WriteLine($"Garden grew from 6017 to 6063 ticks, harvested on visit {ripe.Tick}, capped at {Age(late)}.");
+        }
+
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
+            GardenRipening(site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));
             var drySite = new FieldIsland(fixture, rain: site.Climate.RainMm / 2);
