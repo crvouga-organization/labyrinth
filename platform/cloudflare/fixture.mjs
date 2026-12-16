@@ -113,6 +113,14 @@ export class LocalRoom extends Room {
     }
     if (url.pathname === "/starts") return new Response(String(this.stores.length));
     const store = this.stores[Number(url.searchParams.get("writer"))];
+    // A rejected upload can close Miniflare's HTTP connection before the
+    // test client finishes sending it. Replay those complete bodies here
+    // so the test observes the real store's response to the original bytes.
+    if (url.pathname === "/chart" && request.method === "PUT" && url.searchParams.has("replay")) {
+      return request.arrayBuffer().then(body => store.fetch("http://store.internal/chart", {
+        method: "PUT", headers: request.headers, body,
+      }));
+    }
     return store.fetch("http://store.internal" + url.pathname, request);
   }
 }

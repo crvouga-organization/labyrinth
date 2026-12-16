@@ -384,3 +384,36 @@ test("room creation, publication, eviction and payment preserve the original his
   await read(other.call, "/checkpoint", neighbor);
   other.socket.close();
 });
+
+test("overlapping chart publication is transient until the original bytes settle", async t => {
+  const host = offline(t);
+  const cookie = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
+  const { id } = await (await host.api("POST", cookie, { name: "Quay", seed: maxSeed })).json();
+  const first = await connect(host, id);
+  const bytes = Buffer.alloc(512 * 1024 + 1, 37);
+  const { promise: started, resolve: reading } = Promise.withResolvers();
+  let controller;
+  const stream = new ReadableStream({
+    start(c) { controller = c; c.enqueue(bytes.subarray(0, -1)); },
+    pull() { reading(); },
+  });
+  const original = first.call("/chart", stream, bytes.length);
+  await started;
+  assert.equal((await first.call("/chart", bytes)).status, 503);
+  assert.equal((await first.call("/chart", bytes.subarray(1))).status, 409);
+  assert.equal((await first.call("/chart")).status, 204);
+  assert.equal((await first.call("/checkpoint", Buffer.alloc(9, 1))).status, 409);
+  controller.enqueue(bytes.subarray(-1));
+  controller.close();
+  assert.equal((await original).status, 204);
+  assert.equal((await first.call("/chart", bytes)).status, 204);
+  const changed = Buffer.from(bytes);
+  changed[changed.length - 1]++;
+  assert.equal((await first.call("/chart", changed)).status, 409);
+  first.socket.close();
+  await host.room(id).alarm();
+  const next = await connect(host, id);
+  assert.equal((await first.call("/chart", bytes)).status, 409);
+  await read(next.call, "/chart", bytes);
+  next.socket.close();
+});

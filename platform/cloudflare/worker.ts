@@ -97,7 +97,7 @@ export class Room extends DurableObject<Env> {
   protected readonly container = this.ctx.container!;
   private readonly sql = this.ctx.storage.sql;
   private readonly chart = new Chart(this.sql);
-  private starting?: Promise<void>;
+  private starting?: Set<(ready: boolean) => void>;
   private readonly connections = new Map<string, () => void>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -120,7 +120,7 @@ export class Room extends DurableObject<Env> {
     ).one();
     const store = this.ctx.exports.Store({ props: { id: this.ctx.id.toString(), epoch } });
     await this.container.interceptOutboundHttp("store.internal", store);
-    if (this.deleted()) return;
+    if (this.deleted() || !this.starting?.size) return;
     this.container.start({
       image: this.container.images.server,
       instance: "lite",
@@ -133,6 +133,32 @@ export class Room extends DurableObject<Env> {
     await this.container.setInactivityTimeout(idleMs);
   }
 
+  // Share one launch, but retain only live waiters. A slow intercept cannot
+  // hold a guest's seat past its deadline or cancel another guest's startup.
+  private waitForStart(seed: string | null, pending: AbortSignal, deadline: number) {
+    if (!this.starting) {
+      const group = this.starting = new Set<(ready: boolean) => void>();
+      const finish = (ready: boolean) => {
+        this.starting = undefined;
+        for (const notify of group) notify(ready);
+      };
+      void this.start(seed).then(() => finish(true), () => finish(false));
+    }
+    const group = this.starting;
+    return new Promise<boolean>(resolve => {
+      const notify = (ready: boolean) => {
+        clearTimeout(timer);
+        pending.removeEventListener("abort", cancel);
+        group.delete(notify);
+        resolve(ready);
+      };
+      const cancel = () => notify(false);
+      const timer = setTimeout(cancel, Math.max(0, deadline - Date.now()));
+      group.add(notify);
+      pending.addEventListener("abort", cancel, { once: true });
+    });
+  }
+
   private async openSocket(seed: string | null, pending: AbortSignal) {
     // The previous listener may still be reported as running at the instant
     // its idle exit begins. A waiting group may start one new writer only.
@@ -141,11 +167,10 @@ export class Room extends DurableObject<Env> {
     let interval = 200;
     let last = "no listener";
     while (!pending.aborted && Date.now() < deadline) {
-      if (!this.container.running && !this.starting) {
-        if (observed !== this.epoch()) break;
-        this.starting = this.start(seed).finally(() => { this.starting = undefined; });
+      if (this.starting || !this.container.running) {
+        if (!this.starting && observed !== this.epoch()) break;
+        if (!await this.waitForStart(seed, pending, deadline)) return null;
       }
-      if (this.starting) await this.starting;
       if (pending.aborted) return null;
       const remaining = deadline - Date.now();
       if (!this.container.running || remaining <= 0) break;

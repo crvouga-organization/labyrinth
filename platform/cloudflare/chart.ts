@@ -7,7 +7,7 @@ type Metadata = { seed: string | null; bytes: number | null };
 
 export class Chart {
   private readonly sql: SqlStorage;
-  private uploading?: number;
+  private uploading?: { epoch: number; size: number };
 
   constructor(sql: SqlStorage) {
     this.sql = sql;
@@ -66,7 +66,7 @@ export class Chart {
 
   async write(epoch: number, request: Request, current: () => boolean) {
     const chart = this.metadata();
-    if (chart?.seed == null || this.uploading === epoch) return status(409);
+    if (chart?.seed == null) return status(409);
     const length = request.headers.get("Content-Length");
     if (length === null) return status(411);
     if (!/^(0|[1-9][0-9]*)$/.test(length)) return status(400);
@@ -75,10 +75,13 @@ export class Chart {
     if (!Number.isInteger(size) || size <= 0 || !request.body) return status(400);
     const retry = chart.bytes !== null;
     if (retry && size !== chart.bytes) return status(409);
+    // A timed-out PUT may still be streaming. Retry only a possible match.
+    // Once published, the ordinary comparison below checks every byte.
+    if (this.uploading?.epoch === epoch) return status(size === this.uploading.size ? 503 : 409);
 
     // A failed upload has no published length. A fresh writer may discard
     // its staging rows, even after eviction or a Container replacement.
-    this.uploading = epoch;
+    this.uploading = { epoch, size };
     let published = retry;
     try {
       if (!retry) this.sql.exec("DELETE FROM chart_parts");
@@ -112,7 +115,7 @@ export class Chart {
       published = true;
       return status(204);
     } finally {
-      if (this.uploading === epoch) {
+      if (this.uploading?.epoch === epoch) {
         this.uploading = undefined;
         if (!published && current()) this.sql.exec("DELETE FROM chart_parts");
       }

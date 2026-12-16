@@ -178,6 +178,9 @@ test("immutable chart survives process replacement and eviction independently of
       method, body, headers: body ? { "Content-Length": String(body.length) } : {},
     });
   const chart = Buffer.alloc(2 * 1024 * 1024 + 31);
+  const replay = body => room(id).fetch("http://local/chart?writer=0&replay", {
+    method: "PUT", headers: { "Content-Length": String(body.length) }, body,
+  });
   for (let i = 0; i < chart.length; i++) chart[i] = (i ^ (i >>> 16)) % 251;
   const save = Buffer.alloc(12);
   save.writeBigUInt64LE(1n);
@@ -189,7 +192,7 @@ test("immutable chart survives process replacement and eviction independently of
   assert.equal((await call("/chart", "PUT", chart)).status, 204);
   assert.deepEqual(await (await call("/parts")).json(), { parts: 5, largest: 512 * 1024 });
   assert.equal((await call("/chart", "PUT", chart)).status, 204);
-  assert.equal((await call("/chart", "PUT", chart.subarray(1))).status, 409);
+  assert.equal((await replay(chart.subarray(1))).status, 409);
   const different = Buffer.from(chart);
   different[different.length - 1] ^= 1;
   assert.equal((await call("/chart", "PUT", different)).status, 409);
@@ -208,7 +211,7 @@ test("immutable chart survives process replacement and eviction independently of
   await call("/stop");
   const second = await connect(id);
   assert.equal((await call("/chart")).status, 409);
-  assert.equal((await call("/chart", "PUT", chart)).status, 409);
+  assert.equal((await replay(chart)).status, 409);
   await verify(1);
   const closed = once(second, "close", { signal: AbortSignal.timeout(3000) });
   second.close();
@@ -221,7 +224,7 @@ test("immutable chart survives process replacement and eviction independently of
   const revoked = once(returning, "close", { signal: AbortSignal.timeout(3000) });
   assert.equal((await send("DELETE", cookie, id)).status, 204);
   await revoked;
-  assert.equal((await call("/chart", "PUT", chart)).status, 409);
+  assert.equal((await replay(chart)).status, 409);
   assert.deepEqual(await (await call("/parts")).json(), { parts: 0, largest: null });
   neighbor.close();
 });
