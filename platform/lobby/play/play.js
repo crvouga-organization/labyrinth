@@ -1,9 +1,10 @@
-import { browserRoom, invitation } from "../invites.js";
-
 const byId = id => document.getElementById(id);
 const canvas = byId("unity-canvas");
 const progress = byId("progress");
 const fullscreen = byId("fullscreen");
+const isolated = location.origin === "https://labyrinth.chrisvouga.dev" && location.pathname?.startsWith("/play/");
+if (isolated) byId("rooms").href = "/play/rooms/";
+const { browserRoom, invitation } = await import(isolated ? "./rooms/invites.js" : "../invites.js");
 
 function message(text) {
   byId("message").textContent = text;
@@ -31,7 +32,7 @@ async function play() {
     document.head.append(loader);
   });
   canvas.labyrinthInvitation = text => {
-    const id = invitation(text, location.origin);
+    const id = invitation(text, location.origin, location.pathname);
     // Joining from the title reuses this tab. A reload must target the chosen room.
     if (id && location.hash !== "#" + id) history.replaceState(history.state, "", "#" + id);
     return id;

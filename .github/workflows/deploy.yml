@@ -5,11 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       delivery:
-        description: Build a private candidate for independent release review
+        description: Select a private build, native browser reservation or verified publication
         required: true
         type: choice
         default: desktop
-        options: [desktop, browser]
+        options: [desktop, browser, reserve-web, publish-web]
+      reservation:
+        type: string
+        description: Successful main run ID for publish-web
+      draft:
+        type: string
+        description: Private intake draft ID for publish-web
+      handoff:
+        type: string
+        description: Independent SHA-256 over both packages and receipts for publish-web
 
 permissions:
   contents: read
@@ -23,7 +32,8 @@ env:
   DOTNET_PROCESSOR_COUNT: '2'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
   LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID }}
-  BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser' }}
+  BROWSER: ${{ github.event_name == 'push' || inputs.delivery != 'desktop' }}
+  PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web' }}
 
 jobs:
   preflight:
@@ -77,6 +87,8 @@ jobs:
             echo "::error::The release requires a protected main branch."
             blocked=1
           fi
+          # The signed-in host never joins Actions or uses its public artifacts.
+          if [ "$PERSONAL_PAIR" = true ]; then exit "$blocked"; fi
           if [ "$PRIVATE" != true ]; then
             echo "::error::The licensed jobs require isolated private artifact storage. Public Actions artifacts are not eligible."
             blocked=1
@@ -91,7 +103,8 @@ jobs:
     needs: preflight
     if: >-
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
-      github.event.repository.private && github.ref_protected && !github.event.repository.fork
+      github.ref_protected && !github.event.repository.fork && inputs.delivery != 'publish-web' &&
+      (github.event.repository.private || github.event_name == 'push' || inputs.delivery == 'reserve-web')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -145,6 +158,9 @@ jobs:
           if [ "$BROWSER" = true ]; then
             export LABYRINTH_PREVIOUS_RELEASE_ID="${OBSERVED:?Missing verified channel}"
             args+=(--browser)
+          fi
+          if [ "$PERSONAL_PAIR" = true ]; then
+            exec python3 -IB tools/headless/browser_release.py reserve
           fi
           python3 -B tools/headless/delivery.py prepare "${args[@]}"
 
@@ -304,3 +320,156 @@ jobs:
             echo "Server package $SERVER"
             echo "Private review only. No room data, public traffic or desktop downloads changed."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  access:
+    name: Check the existing domain and room store without changing them
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && !github.event.repository.fork &&
+      (github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web')
+    environment: labyrinth-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check production routing and storage
+        env:
+          LABYRINTH_ENVIRONMENT: labyrinth-production
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+        run: node platform/cloudflare/browser-deploy.mjs preflight
+
+  reserved:
+    needs: [preflight, prepare]
+    if: >-
+      github.ref_protected && (github.event_name == 'push' || inputs.delivery == 'reserve-web')
+    # This public receipt contains no game binaries, logs or licensing inputs.
+    name: Browser reservation ${{ needs.prepare.outputs.id }} ${{ needs.prepare.outputs.content }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm build authorization for this revision
+        env:
+          BUILD: ${{ needs.prepare.outputs.id }}
+          CONTENT: ${{ needs.prepare.outputs.content }}
+        run: |
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$BUILD" = "$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))"
+          [[ "$CONTENT" =~ ^[0-9a-f]{64}$ ]]
+
+  verify-web:
+    needs: [preflight, access]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Reading a private draft on the public repository requires push access.
+    # No Git token is persisted and neither player inherits an Actions environment.
+    permissions:
+      actions: read
+      contents: write
+    env:
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.403
+      - name: Reopen the draft against the independent dispatch digest and reservation
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESERVATION: ${{ inputs.reservation }}
+          DRAFT: ${{ inputs.draft }}
+          HANDOFF: ${{ inputs.handoff }}
+          LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+        run: python3 -IB tools/headless/browser_release.py restore
+      - name: Verify the single-domain site and recover two four-player rooms
+        env:
+          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
+          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          npm --prefix platform/cloudflare run check
+          python3 -IB tools/lobby.py
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
+          bash .github/validation/loopback.sh
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --verify-public
+          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
+          npm --prefix platform/cloudflare run test:web
+      - name: Cross the harbor and rejoin through two independent WebGL players
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+        run: |
+          npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
+          tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
+          dotnet build tools/checks -c Release --disable-build-servers -m:1
+          bash .github/validation/loopback.sh --browser
+      - name: Rehearse the isolated browser Worker and image configuration
+        run: |
+          python3 -IB platform/cloudflare/web_player.py --isolate
+          node platform/cloudflare/browser-deploy.mjs dry-run
+
+  publish-web:
+    needs: [preflight, verify-web]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    environment: labyrinth-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Reopen the draft against the independent dispatch digest and reservation
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESERVATION: ${{ inputs.reservation }}
+          DRAFT: ${{ inputs.draft }}
+          HANDOFF: ${{ inputs.handoff }}
+          LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+        run: python3 -IB tools/headless/browser_release.py restore
+      - name: Stage verified assets on a fresh runner without executing the products
+        run: |
+          npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
+          python3 -IB tools/lobby.py
+          python3 -IB platform/cloudflare/web_player.py
+          python3 -IB platform/cloudflare/web_player.py --isolate
+          git diff --exit-code HEAD
+      - name: Deploy browser rooms under the existing domain
+        env:
+          LABYRINTH_ENVIRONMENT: labyrinth-production
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+          BUILD: ${{ steps.pair.outputs.id }}
+          EXPECTED_CONTENT: ${{ steps.pair.outputs.content }}
+        run: node platform/cloudflare/browser-deploy.mjs deploy

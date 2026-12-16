@@ -1,6 +1,8 @@
-import { invitation, islandSeed, links, returnFile } from "./invites.js";
+import { invitation, islandSeed, links, publicPlay, returnFile } from "./invites.js";
 
 const el = id => document.getElementById(id);
+const isolated = publicPlay(location);
+const roomLinks = id => links(id, location.origin, location.pathname);
 const lobby = el("lobby");
 const roomName = el("roomName");
 const seedInput = el("islandSeed");
@@ -11,6 +13,14 @@ const transfer = el("transfer");
 let rooms = [];
 let selected;
 
+if (isolated) {
+  const play = el("play");
+  play.classList.remove("secondary");
+  el("launch").replaceWith(play);
+  el("join-help").textContent = "Share the invitation to play together in a browser. Return with this browser to keep your seat.";
+  document.querySelector(".downloads").hidden = true;
+}
+
 function message(text = "") {
   el("manual").hidden = true;
   el("invite").value = "";
@@ -18,7 +28,7 @@ function message(text = "") {
 }
 
 async function copyInvite(id) {
-  const link = links(id, location.origin).invite;
+  const link = roomLinks(id).invite;
   message();
   try {
     await navigator.clipboard.writeText(link);
@@ -54,10 +64,12 @@ async function choose(id, from, title = "Join an expedition") {
   el("selectedSeed").textContent = seed === undefined ? "" :
     "Island seed " + seed + ". The first visit can take up to two minutes while the island forms.";
   el("destination").focus();
-  el("launch").href = links(id).launch;
+  const destination = roomLinks(id);
+  if (!isolated) el("launch").href = destination.launch;
   const play = el("play");
-  if (play) play.href = links(id).browser;
+  if (play) play.href = destination.browser;
   el("share").onclick = () => copyInvite(id);
+  if (isolated) return;
   el("return-seat").hidden = true;
   transfer.onclick = null;
   try {
@@ -130,7 +142,7 @@ const validRoom = entry => typeof entry?.id === "string" &&
 // Send only the origin to the same-origin management API. Keep the page's
 // no-referrer policy for links and never follow a redirect with a write.
 function manage(path, options = {}) {
-  return fetch(path, { ...options, mode: "same-origin", credentials: "same-origin",
+  return fetch(isolated ? "/play" + path : path, { ...options, mode: "same-origin", credentials: "same-origin",
     redirect: "error", referrerPolicy: "strict-origin", cache: "no-store" });
 }
 
@@ -212,7 +224,7 @@ el("create").onsubmit = async event => {
 };
 
 function accept(value) {
-  const id = invitation(value);
+  const id = invitation(value, location.origin, location.pathname);
   if (!id) {
     room.focus();
     return message("Paste a room code or an invitation from this lobby.");

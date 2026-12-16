@@ -145,8 +145,16 @@ def unchanged(source):
     require(Checkout.inspect(source.root) == source, "Build source changed")
 
 
-def compile_target(source, job, work, record, runner, check=unchanged):
+def compile_target(source, job, work, record, runner, check=unchanged, *, reservation=None):
     check(source)
+    release = reservation is not None
+    expected = runner.identity.inputs(source.revision, record["content"], False)
+    if release:
+        require(job in ("server", "web") and type(reservation.get("id")) is int and
+                1000 < reservation["id"] < 2**63 and reservation["id"] % 1000 and
+                reservation == dict(expected, id=reservation["id"]), "Different browser build reservation")
+        runner.policy.module(job, release=True)
+        expected = reservation
     stage = work / job
     stage.mkdir()
     project, evidence = stage / "Project", stage / "run"
@@ -156,7 +164,6 @@ def compile_target(source, job, work, record, runner, check=unchanged):
     shutil.copytree(work / "content/StreamingAssets", stream, symlinks=True)
     recipe = record["contentInputs"]
     art, islands = recipe["reusable"], recipe["islands.index"]
-    expected = runner.identity.inputs(source.revision, record["content"], False)
     inputs = dict(expected, ingredients=art, islands=islands)
     (stage / "build-input.json").write_text(json.dumps(inputs) + "\n")
     (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
@@ -170,7 +177,11 @@ def compile_target(source, job, work, record, runner, check=unchanged):
         # independently of the Editor's -job-worker-count.
         env = dict(environment(), EMCC_CORES="3", DOTNET_PROCESSOR_COUNT="2",
                    BEE_BUILD_THREADS="1" if step == "server" else "2")
-        invoke(arguments(step, stage, *pins), stage, env, stage / log)
+        args = arguments(step, stage, *pins)
+        if release:
+            args += ["-labRelease", "-labBrowserRelease"]
+            env.update(BEE_BUILD_THREADS="6", DOTNET_PROCESSOR_COUNT="6", EMCC_CORES="5")
+        invoke(args, stage, env, stage / log)
         check(source)
         require(installation(runner, Path.home()) == pins and
                 read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and
@@ -189,13 +200,18 @@ def compile_target(source, job, work, record, runner, check=unchanged):
             result["preparedIdentity"] = identity
         shutil.rmtree(project / "Library")
         return result
-    receipt = dict(job=job, revision=source.revision, release=False, packagesSha256=source.packages,
-                   contentInputs=recipe, identity=identity, nativeEditor=NATIVE_EDITOR,
-                   build=runner.verify_report(evidence / "build.json", job, False),
+    receipt = dict(job=job, revision=source.revision, release=release, packagesSha256=source.packages,
+                   contentInputs=recipe, identity=identity,
+                   build=runner.verify_report(evidence / "build.json", job, release),
                    executableSha256=runner.verify_build(project / "Builds", job))
     if job == "web":
         receipt["webModule"] = WEB_MODULE
-    build.check_report(source, job, receipt, local_server=True, local_web=True)
+    if release:
+        receipt.update(browserEditor=NATIVE_EDITOR, reservation=expected["id"] // 1000)
+        build.check_builder(source, receipt)
+    else:
+        receipt["nativeEditor"] = NATIVE_EDITOR
+        build.check_report(source, job, receipt, local_server=True, local_web=True)
     runner.check_catalogue(project / "Builds", job, record["Labyrinth"], record["Ingredients"])
     runner.install_build(stage, job, receipt)
     # Each target starts cold. Discard only this disposable project's import cache.

@@ -8,14 +8,18 @@ import { HOST } from "../../platform/cloudflare/domain.mjs";
 import { observe } from "./observe.mjs";
 
 const origin = "https://" + HOST;
+const lobby = "/play/rooms/";
 const seed = "7";
 const roomName = "Lantern crossing";
 
-async function open(page, host, peers) {
+async function open(page, host, peers, invite) {
   const peer = observe(page, host, seed);
   peers.push(peer);
   const start = performance.now();
-  await page.locator("#play").click();
+  // A shared link starts Unity immediately. Observe before navigating so
+  // the visitor's first public frame cannot race listener registration.
+  if (invite) await page.goto(invite.href);
+  else await page.locator("#play").click();
   await page.waitForURL(url => url.origin === origin && url.pathname === "/play/" && /^#[a-f0-9]{32}$/.test(url.hash));
   await peer.until("seat and advancing replies", frame => frame.ack > peer.first.ack, 120_000);
   const ms = Math.round(performance.now() - start);
@@ -158,14 +162,14 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const owner = await browsers[0].newContext(options);
     const captain = await owner.newPage();
     await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-    await captain.goto(origin + "/");
+    await captain.goto(origin + lobby);
     await captain.getByRole("textbox", { name: "Room name" }).fill(roomName);
     await captain.getByRole("textbox", { name: /Island seed/ }).fill(seed);
     await captain.getByRole("button", { name: "Create room" }).click();
     await captain.locator("#share").click();
     await captain.getByText("Invitation copied.", { exact: true }).waitFor();
     const invite = new URL(await captain.evaluate(() => navigator.clipboard.readText()));
-    assert.ok(invite.origin === origin && invite.pathname === "/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
+    assert.ok(invite.origin === origin && invite.pathname === "/play/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
     const a = await open(captain, host, peers);
     assert.equal(a.seat, 0);
     assert.equal(a.first.phase, 0);
@@ -174,8 +178,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     browsers.push(await launch());
     const visitor = await browsers[1].newContext(options);
     const guest = await visitor.newPage();
-    await guest.goto(invite.href);
-    const b = await open(guest, host, peers);
+    const b = await open(guest, host, peers, invite);
     assert.equal(b.seat, 1);
     await a.until("second browser", s => s.guest);
     await captain.bringToFront();
@@ -202,7 +205,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     await captain.close();
     await b.until("captain leaving", s => !s.captain);
     const returning = await owner.newPage();
-    await returning.goto(origin + "/");
+    await returning.goto(origin + lobby);
     await returning.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
     const c = await open(returning, host, peers);
     assert.equal(c.seat, a.seat);
@@ -218,8 +221,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     await host.evict();
     await Promise.all([returning.close(), guest.close()]);
     const visitorAgain = await visitor.newPage();
-    await visitorAgain.goto(invite.href);
-    const d = await open(visitorAgain, host, peers);
+    const d = await open(visitorAgain, host, peers, invite);
     assert.equal(d.seat, b.seat);
     assert.ok(d.first.periodic, "First restored tick must be a periodic save");
     assert.equal(d.first.run, before[1].run);
@@ -228,7 +230,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(d.first.landed && d.first.guest && !d.first.captain);
     assert.ok(d.first.ack >= before[1].ack && d.first.tick >= before[1].tick);
     const ownerAgain = await owner.newPage();
-    await ownerAgain.goto(origin + "/");
+    await ownerAgain.goto(origin + lobby);
     await ownerAgain.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
     const e = await open(ownerAgain, host, peers);
     assert.equal(e.seat, c.seat);

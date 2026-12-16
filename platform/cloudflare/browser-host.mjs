@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { HOST } from "./domain.mjs";
-import { config, locally } from "./emulator.mjs";
+import { locally } from "./emulator.mjs";
 import { advancingCrew, privateStore } from "./private-store.mjs";
 import { stagedIdentity } from "./room-probe.mjs";
 import { stageLoopback } from "./server.mjs";
@@ -61,10 +61,10 @@ async function listen(url, validation, home) {
     const upgrade = head !== undefined;
     const from = req.headers.origin;
     if (req.headers.host !== HOST || req.headersDistinct.host.length !== 1 ||
-        (from !== undefined && from !== origin) || !/^\/(?!\/)/.test(req.url) || req.url.includes("\\") ||
+        (from !== undefined && from !== origin) || !req.url.startsWith("/play/") || req.url.includes("\\") ||
         !["GET", "HEAD", "POST", "DELETE"].includes(req.method) ||
         (upgrade && (from !== origin || req.method !== "GET" || req.headers.upgrade?.toLowerCase() !== "websocket" ||
-          !/^\/rooms\/[a-f0-9]{32}\/join$/.test(req.url)))) {
+          !/^\/play\/rooms\/[a-f0-9]{32}\/join$/.test(req.url)))) {
       return upgrade ? res.destroy() : res.writeHead(403).end();
     }
     // Supply the same URL as Miniflare.dispatchFetch, but stream the original
@@ -177,7 +177,7 @@ export async function browserHost(t) {
   let host, binding, store, child, exited, started, failure, listener, dispose, previous;
   let closing = false;
   async function start(id, seed) {
-    const { results } = await host.db.prepare("SELECT id, seed FROM rooms").all();
+    const { results } = await host.db.prepare("SELECT id, seed FROM web_rooms").all();
     assert.equal(results.length, 1);
     const name = results[0].id;
     const rooms = await host.mf.getDurableObjectNamespace("ROOMS");
@@ -235,7 +235,7 @@ export async function browserHost(t) {
       }
     }
   });
-  host = await locally({ after: f => { dispose = f; } }, "hosted", "mill", undefined, site, launch);
+  host = await locally({ after: f => { dispose = f; } }, "hosted", null, undefined, site, launch);
   listener = await listen(await host.mf.ready, staged.identity.id === 0n, home);
   return {
     port: listener.port, spki: listener.spki, certificate: listener.certificate,
@@ -265,7 +265,7 @@ export async function browserHost(t) {
       await store.close();
       store = undefined;
       started = undefined;
-      await host.mf.unsafeEvictDurableObject(config.name, "LocalRoom", { name: binding.name });
+      await host.mf.unsafeEvictDurableObject(host.name, "LocalRoom", { name: binding.name });
     },
     get identity() { return { ...staged.identity }; },
     chart() {

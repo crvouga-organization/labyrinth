@@ -3,7 +3,11 @@ const desktop = "labyrinth://join/";
 export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790", "8791"]);
 const validationOrigins = validationPorts.flatMap(port => ["http://127.0.0.1:" + port, "http://localhost:" + port]);
 const lobbyOrigin = value => validationOrigins.find(origin => origin === value) ?? site;
-const valid = id => typeof id === "string" && /^[a-z0-9_-]{1,32}$/.test(id);
+// The browser directory issues only random 128-bit identifiers. Named
+// rooms are supported by the original lobby and local validation.
+const valid = (id, isolated = false) => typeof id === "string" &&
+  (isolated ? /^[a-f0-9]{32}$/ : /^[a-z0-9_-]{1,32}$/).test(id);
+export const publicPlay = ({ origin, pathname }) => origin === site && pathname?.startsWith("/play/");
 
 // Omit a blank selection from the creation request. Never round a seed
 // through a numeric input or a JSON number.
@@ -17,33 +21,38 @@ export function islandSeed(text) {
 }
 
 // Accept named rooms and WebSocket invitations. Never navigate a pasted URL.
-export function invitation(text, origin = location.origin) {
+export function invitation(text, origin = location.origin, pathname = "") {
   const value = text.trim();
   const here = lobbyOrigin(origin);
   if (here !== origin) return "";
-  // Never interpret a hosted room URL as a room in a private session.
-  const prefixes = ["#", desktop, here + "/#", here + "/play/#"];
+  // Browser rooms and desktop rooms have separate authorities on the same host.
+  const isolated = publicPlay({ origin, pathname });
+  const prefixes = isolated ? ["#", here + "/play/#"] : ["#", desktop, here + "/#", here + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
-      return valid(id) ? id : "";
+      return valid(id, isolated) ? id : "";
     }
   }
-  const prefix = here.replace(/^http/, "ws") + "/rooms/";
+  const prefix = here.replace(/^http/, "ws") + (isolated ? "/play/rooms/" : "/rooms/");
   if (value.startsWith(prefix) && value.endsWith("/join")) {
     const id = value.slice(prefix.length, -5);
-    return valid(id) ? id : "";
+    return valid(id, isolated) ? id : "";
   }
-  return valid(value) ? value : "";
+  return valid(value, isolated) ? value : "";
 }
 
-export function browserRoom({ hash, search }) {
-  return !search && hash.startsWith("#") && valid(hash.slice(1)) ? hash.slice(1) : "";
+export function browserRoom(page) {
+  const { hash, search } = page;
+  return !search && hash.startsWith("#") && valid(hash.slice(1), publicPlay(page)) ? hash.slice(1) : "";
 }
 
-export function links(id, origin = site) {
-  if (!valid(id)) throw new Error("Invalid room");
-  return { invite: lobbyOrigin(origin) + "/#" + id, launch: desktop + id, browser: "/play/#" + id };
+export function links(id, origin = site, pathname = "") {
+  const isolated = publicPlay({ origin, pathname });
+  if (!valid(id, isolated)) throw new Error("Invalid room");
+  const browser = "/play/#" + id;
+  if (isolated) return { invite: site + browser, browser };
+  return { invite: lobbyOrigin(origin) + "/#" + id, launch: desktop + id, browser };
 }
 
 // Browser seats use the hash of the exact socket path. Export only this

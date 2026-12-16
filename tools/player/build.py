@@ -223,7 +223,19 @@ WEB_MODULE = {
 
 
 def check_builder(checkout, job, *, local_server=False, local_web=False):
-    """Local validation is separate from the protected image and release jobs."""
+    """Validate the producer. Publication separately checks the authorized handoff and run."""
+    if "browserEditor" in job:
+        identity = job.get("identity")
+        require("nativeEditor" not in job and "image" not in job and job.get("release") is True and
+                checkout.editor == NATIVE_EDITOR["version"] and job["browserEditor"] == NATIVE_EDITOR and
+                isinstance(identity, dict) and identity.get("revision") == checkout.revision and
+                type(identity.get("id")) is int and 0 < identity["id"] < 2**63 and
+                type(job.get("reservation")) is int and job["reservation"] > 0 and
+                identity["id"] // 1000 == job["reservation"] and identity["id"] % 1000 and
+                (job.get("job") == "server" and "webModule" not in job or
+                 job.get("job") == "web" and job.get("webModule") == WEB_MODULE),
+                "Expected the pinned browser pair for a protected build")
+        return
     if "nativeEditor" not in job:
         require(isinstance(job.get("image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", job["image"]),
                 "Missing headless build image identity")

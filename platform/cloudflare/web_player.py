@@ -151,11 +151,22 @@ def stage(web, job, output, validation, *, port=None):
     for filename in ("play.js", "play.css"):
         shutil.copyfile(local(WEB / "play" / filename), play / filename)
     shell = local(WEB / "play/index.html").read_text()
+    if not validation:
+        anchor = 'href="/" id="rooms"'
+        require(shell.count(anchor) == 1, "Missing browser lobby link")
+        shell = shell.replace(anchor, 'href="/play/rooms/" id="rooms"')
     (play / "index.html").write_text(shell.format(package=version, build=name, integrity=integrity, extension=".gz"))
     lobby = output / "index.html"
     text = lobby.read_text()
     require(text.count(MARKER) == 1, "Missing browser departure link")
     lobby.write_text(text.replace(MARKER, BUTTON))
+    # Serve the browser lobby and its relative imports from the same Worker.
+    # Keep the private loopback lobby available at its original root as well.
+    rooms = play / "rooms"
+    rooms.mkdir()
+    for filename in FILES:
+        if filename != "_headers":
+            shutil.copyfile(output / filename, rooms / filename)
     port = port or PORTS[0]
     sockets = f"ws://127.0.0.1:{port} ws://localhost:{port}" if validation else "wss://labyrinth.chrisvouga.dev"
     with (output / "_headers").open("a") as headers:
@@ -180,12 +191,12 @@ def verify_public(public, expected=None):
             "Web staging differs from the verified build")
 
 
-def publish(fresh, destination):
+def publish(fresh, destination, *, keep_desktop=True):
     local(destination)
     previous = fresh.parent / "previous"
     if destination.exists():
         channel = destination / "desktop/current.json"
-        if (destination / "desktop").exists():
+        if keep_desktop and (destination / "desktop").exists():
             require(list(local(destination / "desktop").iterdir()) == [channel] and local(channel).is_file(),
                     "Unexpected desktop channel")
             (fresh / "desktop").mkdir()
@@ -199,7 +210,8 @@ def publish(fresh, destination):
         raise
 
 
-def prepare(validation=False, verify=False, *, port=None):
+def prepare(validation=False, verify=False, *, port=None, isolate=False):
+    require(not isolate or not (validation or verify), "Isolation requires a staged release")
     require(port is None or validation and not verify and port in PORTS, "Unexpected validation port")
     if verify and not (PUBLIC / "play").exists():
         verify_public(PUBLIC)
@@ -218,7 +230,18 @@ def prepare(validation=False, verify=False, *, port=None):
         fresh = Path(work) / "public"
         stage(ROOT / "Builds/Web", job, fresh, validation, port=port)
         require(read_json(receipt) == job and Checkout.inspect(ROOT) == source, "Web inputs changed during staging")
-        if verify:
+        if isolate:
+            # Compare every public byte to the authenticated release first.
+            # Move only the freshly verified subtree, never a live channel or
+            # an unverified copy of the directory we just inspected.
+            verify_public(output, fresh)
+            browser = Path(work) / "browser"
+            browser.mkdir()
+            for filename in ("play", "_headers"):
+                (fresh / filename).rename(browser / filename)
+            output = scratch / "browser-public"
+            publish(browser, output, keep_desktop=False)
+        elif verify:
             verify_public(output, fresh)
         else:
             publish(fresh, output)
@@ -231,11 +254,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--validation", action="store_true")
     mode.add_argument("--verify-public", action="store_true")
+    mode.add_argument("--isolate", action="store_true", help="verify a staged release and export only /play/ and its headers")
     parser.add_argument("--port", choices=PORTS, help="private validation listener only")
     args = parser.parse_args()
     if args.port and not args.validation:
         parser.error("--port requires --validation")
     try:
-        print(json.dumps(prepare(args.validation, args.verify_public, port=args.port)))
+        print(json.dumps(prepare(args.validation, args.verify_public, port=args.port, isolate=args.isolate)))
     except (KeyError, TypeError, OSError, ValueError, EOFError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Web player staging failed: {error}")
