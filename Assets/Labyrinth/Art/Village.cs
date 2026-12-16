@@ -100,10 +100,13 @@ namespace Labyrinth.Art
                     if (bay > .97f)
                     {
                         V pane = panel+Y*1.412f;
-                        Window(pane,outwards,trim,faded,bay < 1.86f);
-                        if (!faded && s < 0 && (plot.Use == Trade.Inn || plot.Use == Trade.Market))
+                        // Reserve the door post and the corner timber on this bay.
+                        float clear = bay-.30f;
+                        Window(pane,outwards,trim,faded,bay < 1.86f,clear);
+                        if (!faded && s < 0 && (plot.Use == Trade.Inn || plot.Use == Trade.Market) &&
+                            (parts == null || clear >= 1.161f))
                             WindowBox(pane,outwards,key);
-                        if (upperFloor) Window(panel+Y*3.12f,outwards,trim,faded,true);
+                        if (upperFloor) Window(panel+Y*3.12f,outwards,trim,faded,true,clear);
                     }
                 }
                 if (s < 0)
@@ -125,8 +128,8 @@ namespace Labyrinth.Art
                 for (int i = 0; i < bays; i++)
                 {
                     V casement = side+outwards*(d*((i+.5f)*2/bays-1))+Y*1.448f;
-                    Window(casement,across*s,trim,faded);
-                    if (upperFloor) Window(casement+Y*1.67f,across*s,trim,faded,true);
+                    Window(casement,across*s,trim,faded,false,2*d/bays-.15f);
+                    if (upperFloor) Window(casement+Y*1.67f,across*s,trim,faded,true,2*d/bays-.15f);
                     if (!faded && (plot.Use == Trade.Garden || plot.Use == Trade.Inn && i == 0))
                         WindowBox(casement,across*s,key);
                 }
@@ -139,7 +142,7 @@ namespace Labyrinth.Art
             }
             Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,finish,trim,roof,key);
             V back = basePoint-outwards*d;
-            Window(back+Y*1.454f,-outwards,trim,faded);
+            Window(back+Y*1.454f,-outwards,trim,faded,false,2*w-.15f);
             if (plot.Use == Trade.Garden && !faded) WindowBox(back+Y*1.454f,-outwards,key);
             V bed = home.HasValue ? At(home.Value.Bed,floor) :
                 At(at,floor)-outwards*Min(2,2*d-.45f);
@@ -151,14 +154,17 @@ namespace Labyrinth.Art
                 Lantern(hook+outwards*.284f-Y*.448f,.734f);
             }
             if (plot.Use == Trade.Fish || plot.Use == Trade.Market || plot.Use == Trade.Inn)
-                Awning(front+Y*2.659f,outwards,w*1.892f,.984f,trim);
+            {
+                if (parts != null) Shopfront(front,across,outwards,w,shift,eave,trim,plot.Use);
+                else Awning(front+Y*2.659f,outwards,w*1.892f,.984f,trim);
+            }
             if (plot.Use == Trade.Fish)
             {
                 V rack = basePoint-across*(w+.238f)+Y*1.932f;
                 DryingRack(rack,outwards,d*.74f,-across,!faded);
                 if (w-shift > 1.74f) FishBoard(front+across*((w+shift+halfOpening)*.5f),outwards,!faded);
             }
-            else if (plot.Use == Trade.Inn || plot.Use == Trade.Market)
+            else if (parts == null && (plot.Use == Trade.Inn || plot.Use == Trade.Market))
             {
                 Sign(front+across*(w-.274f)+Y*2.675f,outwards,plot.Use == Trade.Inn);
             }
@@ -203,9 +209,17 @@ namespace Labyrinth.Art
             }
         }
 
-        void Window(V p, V n, int trim, bool closed, bool narrow = false)
+        void Window(V p, V n, int trim, bool closed, bool narrow = false, float clear = float.PositiveInfinity)
         {
             V u = V.Cross(Y,n);
+            if (parts != null)
+            {
+                var frame = closed ? parts.Shutter : narrow ? parts.Loft : parts.Casement;
+                if (narrow) clear = Min(clear,parts.Loft.Max.X-parts.Loft.Min.X);
+                if (clear > 0)
+                    Place(frame,p,u*Min(1,clear/(frame.Max.X-frame.Min.X)),Y,n,paint:trim);
+                return;
+            }
             float w = narrow ? .589f : .844f;
             Slab(p,u*(w+.139f),Y*1.181f,n*.098f,Umber);
             V pane = p+n*.079f;
@@ -227,9 +241,24 @@ namespace Labyrinth.Art
             }
         }
 
-        void Awning(V root, V n, float width, float length, int color)
+        void Awning(V root, V n, float width, float length, int color, float sill = float.NegativeInfinity)
         {
             V u = V.Cross(Y,n);
+            if (parts != null)
+            {
+                // The recipe spans 2.4 m between hems and projects 1.3 m.
+                // Limit the sag over the highest point under the leading edge.
+                float floor = sill;
+                for (int i = -2; i <= 2; i++)
+                {
+                    V tip = root + n*length + u*(i*width*.25f);
+                    floor = Max(floor,island.Sample(new Point(tip.X,tip.Z)).Y);
+                }
+                float fall = Min(1,(root.Y-floor-2.18f)/-parts.Awning.Min.Y);
+                if (fall > .2f)
+                    Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:color);
+                return;
+            }
             V Edge(float x, float t) => root+u*((x-.5f)*width)+n*(length*t)-
                 Y*(.184f*t+.096f*Sin(PI*t)+.117f*Sin(PI*x));
             for (int i = 0; i < 12; i++)
@@ -267,7 +296,7 @@ namespace Labyrinth.Art
             }
             V ridge = p+Y*2.727f;
             Beam(ridge-u*1.44f,ridge+u*1.44f,.131f,Teak);
-            foreach (int s in Sides) Awning(ridge,n*s,2.797f,1.279f,Red);
+            foreach (int s in Sides) Awning(ridge,n*s,2.797f,1.279f,Red,p.Y);
             V counter = p+n*.581f;
             Slab(counter+Y*.421f,u*2.312f,Y*.841f,n*.748f,Pine);
             Slab(counter+Y*.877f,u*2.488f,Y*.104f,n*.898f,Oak);

@@ -108,8 +108,10 @@ namespace Labyrinth.Art
                 Surface s = samples[id];
                 Add(At(p,s.Y),up,Soil(s,p,up,traffic[id],grain),Matte);
             }
-            FitGround(x,z,depth);
-            if (HasMesh) yield return TakeGround();
+            var cells = parts == null ? null : new int[size];
+            FitGround(x,z,depth,cells);
+            var ground = HasMesh ? TakeGround() : null;
+            if (ground != null) yield return ground;
 
             // One connected water sheet for the sea and the mouth. Never stretch
             // a missing river sample up a dry bank. End the last patch under soil.
@@ -168,10 +170,7 @@ namespace Labyrinth.Art
                 float cover = .073f*s.Fertility+.102f*s.Cover+.043f*s.Moisture;
                 float chance = wear > .32f ? .274f+wear*.25f : margin ? .94f : shore ? .537f : cover;
                 if (Rules.Unit(key,1) > chance) continue;
-                bool occupied = false;
-                foreach (var plot in island.Plots)
-                    if (plot.Walls.Contains(p,.11f) || plot.Door.Distance(p) < 1.03f) { occupied = true; break; }
-                if (occupied) continue;
+                if (AtDoor(p,.11f)) continue;
                 Surface root = island.Sample(p);
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
                 if (Max(wear,root.Wear) > .32f)
@@ -181,16 +180,28 @@ namespace Labyrinth.Art
                     else Gravel(p,key,wear);
                     continue;
                 }
-                V q = At(p,root.Y-.047f);
+                V foot = At(p,root.Y), up = Y;
+                if (parts != null)
+                {
+                    // Jitter is under half the minimum lattice spacing.
+                    int cell = i-(p.X < x[k] ? 1 : 0)-(p.Z < z[j] ? stride : 0);
+                    if (ground == null || !GroundPlane(ground,cells,cell,p,out foot,out up) ||
+                        Max(Harbor.Sea,root.Water)-foot.Y > .14f) continue;
+                }
                 bool reed = (depth[i] > -.347f || margin) && s.Moisture > .36f;
                 if (shore && Rules.Unit(key,4) > (margin ? .51f : .69f))
                 {
                     float r = .117f+.29f*Rules.Unit(key,5);
-                    Boulder(q,key,r);
+                    if (parts != null)
+                    {
+                        Skerry(foot,up,key,r,root);
+                        continue;
+                    }
+                    Boulder(foot-Y*.047f,key,r);
                     Point companion = p+Point.Forward(Tau*Rules.Unit(key,6))*r;
                     Boulder(Ground(companion)-Y*.024f,Rules.Stream(key,7),r*.577f);
                 }
-                else Tuft(q,key,reed,root.Fertility);
+                else Tuft(foot,up,key,reed,root);
             }
             if (HasMesh) yield return Take();
         }
@@ -249,22 +260,42 @@ namespace Labyrinth.Art
             }
         }
 
-        void Tuft(V p, ulong key, bool reed, float fertility)
+        void Tuft(V foot, V up, ulong key, bool reed, Surface soil)
         {
+            float fertility = soil.Fertility;
             float scale = (reed ? .765f : .17f+.36f*fertility)*(.6f+.78f*Rules.Unit(key,8));
             int c = Mix(0x3c774e,0xa7a541,Rules.Unit(key,9)*.77f);
             float angle = Tau*Rules.Unit(key,10);
             bool fern = !reed && fertility > .417f && Rules.Unit(key,11) > .712f;
+            if (parts != null && fern)
+            {
+                // Ferns need sustained rain and shelter as well as damp
+                // ground. An isolated wet ditch can still support reeds.
+                float rain = island.Climate.RainMm;
+                float shade = Rules.Ease(soil.Cover)*Rules.Ease((soil.Moisture-.28f)*1.55f)*rain/(rain+85);
+                if (Rules.Unit(key,27) < shade && up.Y > .8f)
+                {
+                    V ray = Rad(angle);
+                    Frond(foot,up,V.Normalize(ray-up*V.Dot(ray,up)),key,soil);
+                    return;
+                }
+                fern = false;
+            }
+            V p = foot-Y*.047f;
             int count = reed ? 8 : fern ? 7 : 5;
             float reach = .014f*(count-1)+scale*1.14f*(reed ? .328f : fern ? 1.103f : .786f);
-            if (OnTimber(new Point(p.X,p.Z),reach)) return;
+            var at = new Point(p.X,p.Z);
+            if (parts == null ? OnTimber(at,reach) :
+                up.Y < .65f || !ClearVerge(at,reach+.111f*Min(1,scale)) || !Claim(at,.54f*reach)) return;
             int first = vertices.Count;
             for (int i = 0; i < count; i++)
             {
                 V ray = Rad(angle+i*2.39996f);
                 V across = V.Cross(Y,ray)*(reed ? .016f : fern ? .074f : .028f)*(.62f+scale);
                 float h = scale*(.46f+.68f*Rules.Unit(key,(ulong)(i+12)));
-                V a = p+ray*(.014f*i), bend = a+Y*(h*.74f)+ray*(h*.286f);
+                V a = p+ray*(.014f*i);
+                if (parts != null) a.Y -= V.Dot(a-p,up)/up.Y;
+                V bend = a+Y*(h*.74f)+ray*(h*.286f);
                 V tip = a+Y*h+ray*(h*(reed ? .328f : .786f));
                 V n = Y-ray;
                 int tipColor = Mix(c,0xd6c760,.497f);
@@ -301,7 +332,7 @@ namespace Labyrinth.Art
                     Tri(flower+t*.024f,flower-t*.024f,flower+r*.093f+Y*.039f,Y,Gold,Leaf,blossom);
                 }
             }
-            Bend(first,p+Y*.014f,Y,scale*1.14f,Min(1,scale));
+            Bend(first,foot,up,scale*1.14f*up.Y,Min(1,scale));
         }
 
         void Boulder(V p, ulong key, float size)

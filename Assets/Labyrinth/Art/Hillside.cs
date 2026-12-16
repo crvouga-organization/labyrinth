@@ -47,10 +47,35 @@ namespace Labyrinth.Art
                         Spar(bend,tip,h*.0134f,h*.006f,bark,Wood,4,false);
                     }
                     else Spar(fork,tip,h*.016f,h*.004f,bark,Wood,3,false);
-                    Crown(tip,h*(.135f+.079f*Rules.Unit(key,2)),Tint(leaf,.81f+.2f*up),key,near);
+                    Shoot(tip,h*(.135f+.079f*Rules.Unit(key,2)),Tint(leaf,.81f+.2f*up),key,near,moisture);
                 }
-                Crown(top,h*.21f,leaf,id,near);
+                Shoot(top,h*.21f,leaf,id,near,moisture);
             }
+        }
+
+        void Shoot(V tip, float radius, int leaf, ulong key, bool close, float moisture)
+        {
+            if (parts == null)
+            {
+                Crown(tip,radius,leaf,key,close);
+                return;
+            }
+            // Both tiers share a terminal shoot, moisture band and azimuth.
+            var crowns = close ? parts.Near : parts.Far;
+            float band = .74f*moisture + .26f*Rules.Unit(key,81);
+            var crown = crowns[(int)Rules.Clamp(band*crowns.Length,0,crowns.Length-1)];
+            if (close)
+            {
+                var at = new Point(tip.X,tip.Z);
+                float space = Min(WallDistance(at),GateDistance(at));
+                float x = Max(-crown.Min.X,crown.Max.X), z = Max(-crown.Min.Z,crown.Max.Z);
+                radius = Min(radius,(space-.04f)/Sqrt(x*x+z*z));
+                if (radius <= .04f) return;
+            }
+            V forward = Rad(Tau*Rules.Unit(key,82))*radius;
+            int first = vertices.Count;
+            Place(crown,tip,V.Cross(Y,forward),Y*radius,forward,leaf,.33f);
+            Bend(first,tip,Y,crown.Max.Y*radius,Min(1,radius));
         }
 
         void Crown(V p, float radius, int leaf, ulong key, bool close)

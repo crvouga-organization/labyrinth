@@ -219,6 +219,7 @@ namespace Labyrinth.Art
                 Slab(heel,u*.068f,Y*.23f,n*.347f,Iron,Metal);
                 Beam(heel-Y*.297f-n*.218f,heel-Y*.117f+n*.081f,.073f,Umber);
             }
+            int first = vertices.Count;
             for (int i = 0; i < 13; i++)
             {
                 V root = box+u*((i-6)*.078f)+Y*.14f;
@@ -238,6 +239,31 @@ namespace Labyrinth.Art
                     Tri(bloom-v,bloom+v,bloom+d,n,Gold,Leaf,petal);
                 }
             }
+            Bend(first,box+Y*.14f,Y,.322f,.25f);
+        }
+
+        void Shopfront(V front, V u, V n, float half, float shift, float eave, int trim, Trade trade)
+        {
+            // Hang the trade board on the wider jamb. Shorten the adjoining
+            // shade by its bracket width so the cloth cannot cut the board.
+            var sign = trade == Trade.Inn ? parts.Inn : parts.Fishmonger;
+            float side = shift > 0 ? -1 : 1;
+            V pin = front + u*(side*(half-.22f)) + Y*Min(2.98f,eave);
+            float floor = front.Y;
+            for (int i = 0; i <= 3; i++)
+            {
+                V point = pin+n*(i*sign.Max.Z/3);
+                floor = Max(floor,island.Sample(new Point(point.X,point.Z)).Y);
+            }
+            float scale = Min(1,(pin.Y-floor-2.18f)/-sign.Min.Y);
+            float reserved = 0;
+            if (scale >= .33f && half+Abs(shift) > 1.12f)
+            {
+                Place(sign,pin,u*scale,Y*scale,n*scale,paint:trim);
+                reserved = .22f+sign.Max.X*scale+.07f;
+            }
+            V root = front+Y*Min(2.659f,eave)-u*(side*reserved*.5f);
+            Awning(root,n,half*1.892f-reserved,.984f,trim,front.Y);
         }
 
         void Sign(V foot, V n, bool inn)
