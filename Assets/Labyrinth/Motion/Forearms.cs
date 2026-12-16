@@ -4,6 +4,48 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Motion
 {
+    // Unroll the fingers away from the tube as the palm approaches. The
+    // closed pose is the original skin. A half-curled shape keeps the tips
+    // moving around the rail instead of taking a chord through its centre.
+    internal static class Fingers
+    {
+        public static float Opening(in BodyPose pose) => pose.RailForward.Squared < 0.5f ? 0 :
+            MathF.Min(Rules.Ease(pose.Grip * 2), 3 * MathF.Sqrt(MathF.Max(0, 1 - pose.Grip)));
+
+        public static void Uncurl(in Tailor.Sample p, float height, bool straight,
+                                  out Vector3 offset, out Vector3 normal)
+        {
+            offset = normal = default;
+            if (p.Joint != Bone.HandL && p.Joint != Bone.HandR) return;
+            float side = p.Joint == Bone.HandL ? -1 : 1;
+            float z = p.At.Z;
+            float y = p.At.Y + Harbor.RailRadius;
+            y = MathF.Sqrt(y * y + z * z) - Harbor.RailRadius;
+            float angle = MathF.Atan2(side * p.At.X, y);
+            // The longest finger wraps past pi. The thumb ends before the
+            // gap on the underside of the tube.
+            if (angle < -2.2f) angle += 2 * MathF.PI;
+            const float root = 0.35f;
+            float arc = MathF.Abs(angle) - root;
+            if (arc <= 0) return;
+
+            float sign = side * MathF.Sign(angle);
+            float r = Harbor.RailThickness + height * (angle < 0 ? Tailor.Thumb : Tailor.Finger);
+            float radius = MathF.Sqrt(p.At.X * p.At.X + y * y);
+            float bend = straight ? root : root + arc * 0.5f;
+            float x = MathF.Sin(root), up = MathF.Cos(root);
+            // Preserve the length of the centreline as its curvature halves,
+            // then extend it along the tangent at the first knuckle.
+            float dx = straight ? arc * up : 2 * (MathF.Sin(bend) - x);
+            float dy = straight ? -arc * x : 2 * (MathF.Cos(bend) - up);
+            x = r * (x + dx) + (radius - r) * MathF.Sin(bend);
+            y = r * (up + dy) + (radius - r) * MathF.Cos(bend) + Harbor.RailRadius;
+            offset = new Vector3(sign * x, MathF.Sqrt(y * y - z * z) - Harbor.RailRadius, z) - p.At;
+            float turn = angle * side - bend * sign;
+            normal = Vector3.Transform(p.Normal, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, turn)) - p.Normal;
+        }
+    }
+
     // The sleeve follows the forearm. The wrist can turn about the solved
     // grip centre so the knuckles follow the tangent of the bronze tube.
     internal readonly struct Forearm

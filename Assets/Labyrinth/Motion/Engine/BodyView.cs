@@ -16,6 +16,7 @@ namespace Labyrinth.Motion
         readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
+        float opening;
         bool disposed, firstPerson;
         Condition life;
 
@@ -78,6 +79,21 @@ namespace Labyrinth.Motion
             target.triangles = panels?.Indices ?? cut.Indices;
             target.bindposes = bind;
             target.boneWeights = weights;
+            if (cut.IsCrew)
+            {
+                // Mesh copies each shape. Reuse the temporary bind buffers.
+                for (int frame = 1; frame <= 2; ++frame)
+                {
+                    for (int i = 0; i < count; ++i)
+                    {
+                        var p = cut[panels == null ? i : panels.Source[i]];
+                        Fingers.Uncurl(p, height, frame == 2, out var delta, out var normal);
+                        points[i] = V(delta);
+                        normals[i] = V(normal);
+                    }
+                    target.AddBlendShapeFrame("Open fingers", frame * 50f, points, normals, null);
+                }
+            }
             var renderer = owner.AddComponent<SkinnedMeshRenderer>();
             renderer.sharedMesh = target;
             renderer.sharedMaterial = material;
@@ -115,6 +131,13 @@ namespace Labyrinth.Motion
         public void Show(in BodyPose pose)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
+            float spread = Fingers.Opening(pose);
+            if (arms && spread != opening)
+            {
+                opening = spread;
+                skin.SetBlendShapeWeight(0, spread * 100);
+                arms.SetBlendShapeWeight(0, spread * 100);
+            }
             if (life != pose.Life)
             {
                 life = pose.Life;

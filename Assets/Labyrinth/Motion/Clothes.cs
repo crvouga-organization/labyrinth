@@ -217,6 +217,8 @@ namespace Labyrinth.Motion
 
         // The grip origin is inside the bronze tube. Keep the heel of the
         // hand on its near side and curl separate digits around the outside.
+        internal const float Finger = 0.006f, Thumb = 0.0075f;
+
         void Palm(Bone hand, int side, uint skin)
         {
             float rail = Harbor.RailThickness / h;
@@ -227,8 +229,8 @@ namespace Labyrinth.Motion
                 new Ring(rail + 0.028f, 0.010f, 0.014f));
             for (int i = 0; i < 4; ++i)
                 Digit(hand, side, skin, rail, (1.5f - i) * 0.0118f,
-                      i == 3 ? 0.0053f : 0.006f, i == 3 ? 3.25f : i == 1 ? 3.86f : 3.62f);
-            Digit(hand, side, skin, rail, 0.024f, 0.0075f, -1.92f);
+                      i == 3 ? 0.0053f : Finger, i == 3 ? 3.25f : i == 1 ? 3.86f : 3.62f);
+            Digit(hand, side, skin, rail, 0.024f, Thumb, -1.92f);
         }
 
         void Digit(Bone hand, int side, uint skin, float rail, float z, float radius, float curl)

@@ -41,10 +41,10 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.For((ulong)seat);
                 CheckLowGrip(shape, false);
                 CheckLowGrip(shape, true);
-                foreach (bool low in new[] { true, false })
-                    foreach (int frames in new[] { 1, 2 })
-                        peak = MathF.Max(peak, CheckApproach(shape, low, frames));
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
+                foreach (bool low in new[] { true, false })
+                    foreach (int frames in new[] { 1, 2, 4 })
+                        peak = MathF.Max(peak, CheckApproach(cut, low, frames));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 var subset = new ArmPanels(cut);
                 int index = 0, parts = 0;
@@ -176,8 +176,9 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
         }
 
-        static float CheckApproach(BodyShape shape, bool low, int frames)
+        static float CheckApproach(Outfit cut, bool low, int frames)
         {
+            var shape = cut.Shape;
             float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
             var at = new Point(11, -4);
             var support = low ? new FootSupport(at, 3) : FootSupport.Deck(at);
@@ -194,6 +195,11 @@ namespace Labyrinth.Checks
                 input.Handles = Handholds.Tideglass(axis, y, yaw, step / (float)end);
                 if (step == end) input.LoadKg = Harbor.CargoKg;
                 var pose = motion.Step(input, dt);
+                float opening = Fingers.Opening(pose);
+                Require(step == end ? opening == 0 : opening > 0, "incorrect finger opening");
+                var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
+                CheckClearance(cut, pose, center, false);
+                CheckClearance(cut, pose, center, true);
                 float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
                                         Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
                 peak = MathF.Max(peak, speed);
@@ -224,6 +230,44 @@ namespace Labyrinth.Checks
                 previous = pose;
             }
             return peak;
+        }
+
+        // Sample the actual skin, including triangle interiors. A correctly
+        // seated wrist alone does not guarantee clearance for a curled finger.
+        static void CheckClearance(Outfit cut, BodyPose pose, Vector3 center, bool right)
+        {
+            var wrist = new Forearm(pose, right);
+            var hand = right ? Bone.HandR : Bone.HandL;
+            var origin = (right ? pose.RightArm.Hand : pose.LeftArm.Hand) - center;
+            var across = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
+            float bend = 2 * Fingers.Opening(pose);
+            Vector3 PointAt(int index)
+            {
+                var v = cut[index];
+                Fingers.Uncurl(v, cut.Shape.Height, false, out var half, out var normal);
+                Fingers.Uncurl(v, cut.Shape.Height, true, out var full, out var straight);
+                var at = v.At + (bend < 1 ? half * bend : Vector3.Lerp(half, full, bend - 1));
+                Require(Rules.Finite(normal.LengthSquared() + straight.LengthSquared()), "invalid finger normal");
+                return origin + across * at.X + wrist.PalmUp * at.Y + wrist.PalmForward * at.Z;
+            }
+            float minimum = float.MaxValue;
+            void Measure(Vector3 p)
+            {
+                float radius = MathF.Sqrt(p.X * p.X + p.Z * p.Z) - Harbor.RailRadius;
+                minimum = MathF.Min(minimum, MathF.Sqrt(radius * radius + p.Y * p.Y) - Harbor.RailThickness);
+            }
+            for (int i = 0; i < cut.Indices.Length; i += 3)
+            {
+                if (cut[cut.Indices[i]].Joint != hand) continue;
+                var a = PointAt(cut.Indices[i]);
+                var b = PointAt(cut.Indices[i + 1]);
+                var c = PointAt(cut.Indices[i + 2]);
+                Measure(a); Measure(b); Measure(c);
+                Measure((a + b) / 2); Measure((b + c) / 2); Measure((a + c) / 2);
+                Measure((a + b + c) / 3);
+            }
+            Require(minimum >= -0.0001f && minimum < float.MaxValue,
+                    $"crew {cut.Shape.Identity}, right {right}, grip {pose.Grip}, rail gap {minimum * 1000:F3} mm");
         }
 
         static void CheckLowGrip(BodyShape shape, bool wet)
