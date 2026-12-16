@@ -152,7 +152,9 @@ namespace Labyrinth.Art
             if (HasMesh) yield return Take(2);
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
-            // shore with a separate stream, then root each tuft on its own sample.
+            // shore with a separate stream. The trunk bases take priority.
+            if (parts != null)
+                foreach (var tree in island.Trees) Reserve(tree.At,TrunkRadius(tree.Height));
             for (int j = 1; j < z.Length-1; j++)
             for (int k = 1; k < stride-1; k++)
             {
@@ -285,8 +287,9 @@ namespace Labyrinth.Art
             int count = reed ? 8 : fern ? 7 : 5;
             float reach = .014f*(count-1)+scale*1.14f*(reed ? .328f : fern ? 1.103f : .786f);
             var at = new Point(p.X,p.Z);
+            float sweep = reach+WindReach(scale);
             if (parts == null ? OnTimber(at,reach) :
-                up.Y < .65f || !ClearVerge(at,reach+.111f*Min(1,scale)) || !Claim(at,.54f*reach)) return;
+                up.Y < .65f || !ClearVerge(at,sweep,soil.Wear) || !Claim(at,sweep,.54f*reach)) return;
             int first = vertices.Count;
             for (int i = 0; i < count; i++)
             {

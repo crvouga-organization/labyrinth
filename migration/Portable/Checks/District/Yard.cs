@@ -18,7 +18,9 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Stem> Trees { get; }
             public IReadOnlyList<Point> Road { get; }
             public Works Works { get; }
-            public Farm Farm => default;
+            public Farm Farm { get; } = new Farm(0,new Point(28,-5),new Point(28,-2),new Point(28,8),
+                new Point(28,18),new Point(20,21),new Point(23,20),new Point(17,20),
+                new Point(16.5f,20),new Point(-1,0));
             public Climate Climate { get; }
 
             public Yard(float rain = 215, bool vacant = false)

@@ -66,12 +66,24 @@ namespace Labyrinth.Checks
                         MathF.Abs(d.Dot(gate.Outward.Right)) >= gate.HalfWidth || v.Y >= gate.Base+2.15f,
                         "stone or foliage crossed the working opening");
             }
-            foreach (var v in chunks[5].Vertices)
+            var ground = chunks[5];
+            var tree = yard.Trees[0];
+            var f = yard.Farm;
+            for (int i = 0; i < ground.Vertices.Length; i++)
             {
+                var v = ground.Vertices[i];
                 var p = new Point(v.X,v.Z);
                 var h = p-yard.Port.Landing;
                 Require(MathF.Abs(h.X) > Harbor.PierHalfWidth || h.Z < -Harbor.PierLength || h.Z > .38f,
                         "growth through the landing");
+                if (v.Material != 4) continue;
+                float travel = .111f*ground.LeafFlex[i]/255;
+                Require(p.Distance(tree.At) >= .039f*tree.Height+travel,"gust through a tree trunk");
+                Require(MathF.Abs(p.X-f.Crop.X) >= 1.25f+travel || p.Z < f.Gate.Z || p.Z > f.Far.Z,
+                        "growth in the drill");
+                var pen = p-f.Shelter;
+                Require(MathF.Abs(pen.Dot(f.Outward)) >= 2.11f+travel ||
+                        MathF.Abs(pen.Dot(f.Outward.Right)) >= 1.51f+travel,"growth through the fold");
             }
             var door = yard.Plots[0].Door;
             foreach (var v in chunks[6].Vertices)

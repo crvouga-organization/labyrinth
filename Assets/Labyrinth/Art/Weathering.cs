@@ -100,29 +100,43 @@ namespace Labyrinth.Art
 
         void FallenStone()
         {
+            // Secure the damp rooting sites before placing loose rubble.
+            // A neighbouring chip must not bury a stem on the same face.
+            static V Along(V up, ulong key) => V.Normalize(V.Cross(up,Rad(Tau*Rules.Unit(key,4))));
+            if (parts != null)
+                foreach (var item in chips)
+                {
+                    if (Rules.Unit(item.Key,3) >= .24f) continue;
+                    Surface soil = island.Sample(new Point(item.Foot.X,item.Foot.Z));
+                    if (soil.Moisture > .35f && soil.Wear < .32f)
+                        Frond(item.Foot,item.Up,Along(item.Up,item.Key),item.Key,soil);
+                }
             foreach (var item in chips)
             {
                 V n = item.Up;
                 ulong key = item.Key;
-                V along = V.Normalize(V.Cross(n,Rad(Tau*Rules.Unit(key,4))));
+                V along = Along(n,key);
                 V across = V.Cross(n,along);
                 float radius = .126f+.36f*Rules.Unit(key,5);
                 int c = Mix(0x59513d,0x96876c,Rules.Unit(key,7));
                 V foot = item.Foot;
-                if (Rules.Unit(key,3) < .24f)
+                if (parts == null && Rules.Unit(key,3) < .24f)
                 {
                     var at = new Point(foot.X,foot.Z);
                     Surface soil = island.Sample(at);
                     if (soil.Moisture > .35f && soil.Wear < .32f)
                     {
-                        // A plant occupies the patch instead of sprouting
-                        // through the middle of a fallen stone.
-                        if (parts == null) GroundFern(foot - n*.014f,along,across,key);
-                        else Frond(foot,n,along,key,soil);
+                        GroundFern(foot - n*.014f,along,across,key);
                         continue;
                     }
                 }
                 int count = Rules.Unit(key,10) < .58f ? 1 : 3;
+                if (parts != null)
+                {
+                    var at = new Point(foot.X,foot.Z);
+                    float reach = radius*(count == 1 ? 1.27f : 1.72f);
+                    if (!ClearVerge(at,reach,island.Sample(at).Wear) || !Claim(at,reach)) continue;
+                }
                 for (int j = 0; j < count; j++)
                 {
                     ulong id = Rules.Stream(key,(ulong)(j+12));
