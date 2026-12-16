@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Session
+{
+    public static class PlaySession
+    {
+        static SessionRuntime runtime;
+        internal static void Configure(SessionRuntime installed) => runtime = installed;
+        internal static SessionRuntime Runtime => runtime ?? throw new PlayException("The game build is unavailable.");
+
+        public static IReadOnlyList<PlayProfile> Profiles(string root)
+        {
+            try { return SoloProfile.List(root); }
+            catch (Exception) { throw new PlayException("Saved voyages could not be listed."); }
+        }
+
+        public static async Task<IPlaySession> OpenAsync(string root, PlayRequest request,
+            IProgress<PlayProgress> progress, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException();
+                var installed = Runtime;
+                progress?.Report(new PlayProgress("Opening voyage", 0.02f));
+                if (request.Mode == PlayMode.Join)
+                    return await JoinAsync(installed, root, request, progress, cancellation);
+                if (request.Mode != PlayMode.Create && request.Mode != PlayMode.Continue)
+                    throw new PlayException("This voyage cannot be opened.");
+                return await SoloAsync(installed, root, request, progress, cancellation);
+            }
+            catch (Exception) when (cancellation.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellation);
+            }
+            catch (PlayException) { throw; }
+            catch (RoomDeniedException e)
+            {
+                throw new PlayException(e.Reason switch
+                {
+                    RoomDenial.Full => "This room already has four players.",
+                    RoomDenial.AlreadyConnected => "This sailor is already connected.",
+                    RoomDenial.Update => "Update the game before joining this room.",
+                    RoomDenial.WrongRoom or RoomDenial.UnknownTicket => "This return ticket is not valid for this room.",
+                    _ => "The room is unavailable."
+                });
+            }
+            catch (Exception)
+            {
+                // Keep filenames, invitations, private documents and socket details off the screen and logs.
+                throw new PlayException(request.Mode switch
+                {
+                    PlayMode.Join => "Could not join the room. Check the invitation and connection.",
+                    PlayMode.Continue => "Could not restore the saved voyage. Keep its files for recovery.",
+                    _ => "Could not create this island. Your other voyages are unchanged."
+                });
+            }
+        }
+
+        static async Task<IPlaySession> SoloAsync(SessionRuntime installed, string root, PlayRequest request,
+            IProgress<PlayProgress> progress, CancellationToken token)
+        {
+            var profile = await Task.Run(() => new SoloProfile(root, request), token);
+            PlayAuthority authority = null;
+            RoomClient client = null;
+            try
+            {
+                authority = await PlayAuthority.OpenAsync(installed, profile, profile.Seed, progress, token);
+                var views = new SessionViews();
+                void Verify(ulong seed, byte[] bytes)
+                {
+                    var chart = authority.Room.Chart;
+                    if (seed != chart.Seed || !bytes.AsSpan().SequenceEqual(chart.Bytes.Span))
+                        throw new InvalidDataException("The solo chart changed during admission.");
+                    views.Charts = authority.Charts;
+                }
+
+                token.ThrowIfCancellationRequested();
+                progress?.Report(new PlayProgress("Joining the crew", 0.92f));
+                var guest = new RoomGuest(Verify, views.Read, profile: profile.Id,
+                    loadTicket: profile.ReadTicket, saveTicket: profile.WriteTicket,
+                    contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
+                client = RoomClient.ConnectLocal(authority.Room, guest);
+                views.Publish(views.Take(client));
+                var session = new SoloSession(profile, authority, client, views);
+                await Task.Run(() => profile.Publish(token), token);
+                progress?.Report(new PlayProgress("Aboard", 1));
+                return session;
+            }
+            catch
+            {
+                using (profile)
+                using (authority)
+                    client?.Dispose();
+                throw;
+            }
+        }
+
+        static async Task<IPlaySession> JoinAsync(SessionRuntime installed, string root, PlayRequest request,
+            IProgress<PlayProgress> progress, CancellationToken token)
+        {
+            var uri = RoomClient.Resolve(request.Room);
+            if (!installed.AllowLoopback && uri.Scheme != "wss") throw new PlayException("Use a hosted invitation.");
+            var views = new SessionViews();
+            string seats = Path.Combine(root, "rooms");
+            string cache = Path.Combine(root, "charts");
+            void Verify(ulong seed, byte[] bytes)
+            {
+                token.ThrowIfCancellationRequested();
+                progress?.Report(new PlayProgress("Checking the room chart", 0.7f));
+                views.Charts = RoomCharts.Read(seed, bytes);
+                token.ThrowIfCancellationRequested();
+                progress?.Report(new PlayProgress("Joining the crew", 0.9f));
+            }
+
+            var guest = new RoomGuest(Verify, views.Read, cache,
+                loadTicket: key => Tickets.Load(seats, key), saveTicket: (key, bytes) => Tickets.Save(seats, key, bytes),
+                contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
+            if (request.Ticket != null) guest.UseReturnTicket(request.Room, request.Ticket);
+            foreach (string path in new[] { seats, cache })
+            {
+                Directory.CreateDirectory(path);
+                SoloProfile.CheckPath(path);
+            }
+            progress?.Report(new PlayProgress("Connecting to the room", 0.12f));
+            var client = await RoomClient.ConnectAsync(request.Room, guest, token);
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                views.Publish(views.Take(client));
+                progress?.Report(new PlayProgress("Aboard", 1));
+                return new RemoteSession(client, views);
+            }
+            catch { client.Dispose(); throw; }
+        }
+    }
+}
