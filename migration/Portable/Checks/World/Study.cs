@@ -1,0 +1,57 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class WorldSuite
+    {
+        static void Export(Terrain grid, Reservation reserve, SurveyedIsland plan, IReadOnlyList<string> failures)
+        {
+            int[] Values(Func<Earth, int> measure) => Enumerable.Range(0, Terrain.Length)
+                .Select(i => measure(grid.Cells[(Terrain.Size - 1 - i / Terrain.Size) * Terrain.Size + i % Terrain.Size]))
+                .ToArray();
+            float[] At(Point p) => new[] { p.X, p.Z };
+            float[] Geo(Point p) => At(plan.Site.Frame.ToGeographic(p));
+            float[][] Corners(Block b) => new[] { Geo(b.Center - b.Half), Geo(b.Center + new Point(b.Half.X, -b.Half.Z)),
+                Geo(b.Center + b.Half), Geo(b.Center + new Point(-b.Half.X, b.Half.Z)) };
+            var study = new
+            {
+                seed = grid.Seed.ToString(), status = "Offline C# survey, static geometry checks only",
+                generator = Rules.Generator, schema = Rules.Schema,
+                northUp = true, order = "row major west to east, north to south", width = Terrain.Size,
+                originMetres = new[] { -Terrain.Extent, Terrain.Extent }, pitchMetres = Terrain.Step,
+                scale = 1 + grid.Scale * 0.1, seaCm = Terrain.Tide, rainMm = grid.Climate.RainMm,
+                rockCm = Values(e => e.Rock), bedCm = Values(e => e.Bed), waterCm = Values(e => e.Stage),
+                catchmentM2 = Values(e => e.Catchment * 16), flowXmmPerSec = Values(e => e.Vx * 25),
+                flowZmmPerSec = Values(e => e.Vz * 25), fertility255 = Values(e => e.Fertility),
+                cover255 = Values(e => e.Cover), moisture255 = Values(e => e.Moisture),
+                bays = reserve?.Bays.Select(b => new { center = At(b.Geographic), band = b.Band }),
+                bayMetres = Reservation.Pitch, heart = reserve == null ? null : At(reserve.Origin),
+                rejected = failures,
+                port = plan == null ? null : new
+                {
+                    offers = plan.Offers, gapMetres = plan.Site.Gap, landing = Geo(plan.Port.Landing),
+                    beacon = Geo(plan.Port.Beacon), wheel = Geo(plan.Port.Wheel), market = Geo(plan.Port.Market),
+                    ship = Geo(new Harbor(plan.Port.Landing).Ship), bridge = Corners(plan.Port.Bridge),
+                    road = plan.Road.Select(Geo),
+                    walls = plan.Walls.Select(w => new { corners = Corners(w), top = w.Top }),
+                    trees = plan.Trees.Select(t => new { at = Geo(t.At), height = t.Height }),
+                    portals = new[] { plan.Works.Entrance, plan.Works.Lock, plan.Works.Shortcut, plan.Works.Sluice }
+                        .Select(p => new { at = Geo(p.Center), entry = Geo(p.Along(-2)), width = 2 * p.HalfWidth }),
+                    plots = plan.Plots.Select(p => new { use = p.Use.ToString(), corners = Corners(p.Walls), door = Geo(p.Door) }),
+                    field = new[] { Geo(plan.Farm.Gate), Geo(plan.Farm.Near), Geo(plan.Farm.Crop), Geo(plan.Farm.Far) },
+                    pasture = Geo(plan.Farm.Pasture), drink = Geo(plan.Farm.Drink), shelter = Geo(plan.Farm.Shelter)
+                }
+            };
+            Directory.CreateDirectory(".local/survey");
+            string path = $".local/survey/{grid.Seed}-{(plan == null ? "bare" : "occupied")}.json";
+            File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(study));
+            Console.WriteLine(Path.GetFullPath(path));
+        }
+    }
+}

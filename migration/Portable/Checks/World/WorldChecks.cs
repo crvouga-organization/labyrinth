@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void WorldChecks(string[] args) => WorldSuite.Run(args);
+    }
+
+    internal static partial class WorldSuite
+    {
+        const ulong FreshA = 6745047826038638357, FreshB = 7679935856108734578;
+        const ulong ReviewA = 18189983618122797855, ReviewB = 11818475212806224829;
+        static readonly ulong[] Islands = Enumerable.Range(0, 34).Select(i => (ulong)i)
+            .Concat(new ulong[] { 8071651, 12031197, 6182856564822687579, 16662648413935325156 }).ToArray();
+
+        internal static void Run(string[] args)
+        {
+            bool sweep = args.Contains("--sweep"), study = args.Contains("--study");
+            int seedAt = Array.IndexOf(args, "--seed"), stageAt = Array.IndexOf(args, "--stage");
+            string stage = stageAt >= 0 ? args[stageAt + 1] : "chart";
+            ulong[] seeds = seedAt >= 0 ? new[] { Rules.ParseSeed(args[seedAt + 1]) } :
+                sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB }).ToArray() :
+                new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
+            int range = Array.IndexOf(args, "--count");
+            if (range >= 0)
+            {
+                int count = int.Parse(args[range + 1], CultureInfo.InvariantCulture);
+                Require(count >= 1 && count <= 512 && seedAt >= 0, "Use --count 1..512 with --seed");
+                seeds = Enumerable.Range(0, count).Select(j => unchecked(seeds[0] + (ulong)j)).ToArray();
+            }
+            if (stage == "water" || stage == "reserve" || stage == "coast")
+            {
+                BareSurvey(seeds, stage, study || seedAt >= 0);
+                return;
+            }
+            Require(stage == "chart", "Use --stage water, reserve, coast or chart");
+            var masks = new List<(ulong Seed, bool[] Mask)>();
+            var layouts = new HashSet<(Point Landing, Point Exit, Point Lock)>();
+            var failures = new List<ulong>();
+            var costs = new List<long>();
+            int largest = 0;
+            double longest = 0;
+            ulong worst = 0;
+            int rejects = -1;
+            foreach (ulong seed in seeds)
+            {
+                try
+                {
+                    var messages = new List<string>();
+                    long start = GC.GetTotalAllocatedBytes();
+                    var clock = Stopwatch.StartNew();
+                    var chart = Surveyor.Create(seed, messages.Add, CancellationToken.None);
+                    long elapsed = clock.ElapsedMilliseconds;
+                    costs.Add(elapsed);
+                    long allocated = GC.GetTotalAllocatedBytes() - start;
+                    byte[] bytes = chart.Encode();
+                    largest = Math.Max(largest, bytes.Length);
+                    Require(messages.Count >= 15 && messages.Any(s => s.Contains("1/2")) &&
+                            messages.Any(s => s.Contains("2/2")), "Missing creation progress");
+                    clock.Restart();
+                    var guest = Surveyor.Read(bytes, seed);
+                    long mount = clock.ElapsedMilliseconds;
+                    Require(guest.First.Seed == seed && guest.Second.Seed == Rules.Successor(seed) &&
+                            bytes.SequenceEqual(guest.Encode()), "Wrong chart order or guest bytes");
+                    Console.WriteLine($"chart {seed} + {guest.Second.Seed} bytes={bytes.Length}, " +
+                        $"create={elapsed} ms, read={mount} ms, allocated={allocated:N0} B, " +
+                        $"SHA256={Convert.ToHexString(SHA256.HashData(bytes))}");
+                    foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
+                    {
+                        if (masks.Any(m => m.Seed == island.Seed)) continue;
+                        var w = island.Works;
+                        var travel = Proof.Verify(island, CancellationToken.None);
+                        var road = island.Road.Zip(island.Road.Skip(1), (p, q) => p.Distance(q)).Sum();
+                        longest = Math.Max(longest, road);
+                        if (island.Rejections.Count > rejects) { worst = island.Seed; rejects = island.Rejections.Count; }
+                        masks.Add((island.Seed, island.Land.Cells.Select(e => !e.Wet).ToArray()));
+                        Require(layouts.Add((island.Port.Landing, island.Port.Exit, w.Lock.Center)), "Repeated layout");
+                        Console.WriteLine($"  {island.Seed} scale={island.Scale:F1} offers={island.Offers} " +
+                            $"rejected={island.Rejections.Count} bays={island.Bays.Count} " +
+                            $"join={island.NarrowestMetres:F1}m depth={island.DepthMetres}m gap={island.CountryMetres:F1}m " +
+                            $"plots={island.Plots.Count} {island.Port.Supplier} trees={island.Trees.Count} " +
+                            $"walls={island.Walls.Count} road={road:F1}m ring={travel.Long}/{travel.Short}m");
+                        if (study && island.Seed == seed)
+                            Export(island.Land, island.Region, island, island.Rejections);
+                    }
+                    if (seed == seeds[0]) Damage(chart);
+                    if (seed == ReviewA || seed == ReviewB || (seeds.Length == 1 && range < 0))
+                        Repeat(chart);
+                }
+                catch (InvalidDataException e) when (sweep || range >= 0)
+                {
+                    failures.Add(seed);
+                    Console.WriteLine($"FAILED {seed} {string.Join(", ", e.Message.Split('\n').TakeLast(4))}");
+                }
+            }
+            Require(costs.Count > 0, "No successful charts");
+            Overlap(masks);
+            costs.Sort();
+            Console.WriteLine($"{layouts.Count} distinct islands. Most rejections {rejects} on {worst}. " +
+                $"Longest road {longest:F1}m, largest chart {largest} bytes, " +
+                $"median creation {costs[costs.Count / 2]}ms, slowest {costs.Last()}ms.");
+            Require(failures.Count == 0, "Rejected requested seeds " + string.Join(", ", failures));
+        }
+
+        static void Repeat(Chart chart)
+        {
+            CultureInfo previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                Chart again = Surveyor.Create(chart.First.Seed, null, CancellationToken.None);
+                Require(again.Encode().SequenceEqual(chart.Encode()), "Independent generation differed");
+            }
+            finally { CultureInfo.CurrentCulture = previous; }
+        }
+
+        static void Damage(Chart chart)
+        {
+            byte[] bytes = chart.Encode();
+            var guest = Surveyor.Read(bytes);
+            bytes[0] ^= 1;
+            Require(guest.Encode().SequenceEqual(chart.Encode()), "Chart aliases supplied bytes");
+            Reject(() => Surveyor.Read(bytes), "mutated magic");
+            bytes[0] ^= 1;
+            Reject(() => Surveyor.Read(bytes, chart.Second.Seed), "unexpected first seed");
+            Reject(() => Surveyor.Read(Array.Empty<byte>()), "empty chart");
+            Reject(() => Surveyor.Read(bytes[..^1]), "truncated digest");
+            Reject(() => Surveyor.Read(new byte[ChartCodec.MaxBytes + 1]), "oversize chart");
+            foreach (int index in new[] { 8, 10, 14, 22, 30, 62, 66, 74, 124, bytes.Length - 33 })
+            {
+                byte[] damaged = chart.Encode();
+                damaged[index] ^= 0x80;
+                SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
+                Reject(() => Surveyor.Read(damaged), $"changed chart byte {index} with renewed outer digest");
+            }
+        }
+
+        static void BareSurvey(ulong[] seeds, string stage, bool study)
+        {
+            var masks = new List<(ulong Seed, bool[] Mask)>();
+            foreach (ulong seed in seeds)
+            {
+                var grid = Watershed.Build(seed, 0, 1, _ => { }, CancellationToken.None);
+                var mask = grid.Cells.Select(e => !e.Wet).ToArray();
+                masks.Add((seed, mask));
+                int streams = grid.Cells.Count(e => e.Running);
+                int ponds = grid.Cells.Count(e => e.Catchment > 0 && e.Wet && !e.Running);
+                var reserve = stage == "water" ? null : Reservation.Find(grid, CancellationToken.None);
+                var offers = reserve != null && stage == "coast" ? Coast.Rank(grid, reserve, CancellationToken.None) : null;
+                Console.WriteLine($"bare {seed} dry={mask.Count(x => x) * 16} m² " +
+                    $"river={streams} pond={ponds} samples bays={reserve?.Bays.Length} offers={offers?.Count}");
+                if (study) Export(grid, reserve, null, Array.Empty<string>());
+            }
+            Overlap(masks);
+        }
+
+        static void Overlap(List<(ulong Seed, bool[] Mask)> masks)
+        {
+            double closest = 0;
+            string pair = "";
+            for (int a = 0; a < masks.Count; a++)
+            for (int b = a + 1; b < masks.Count; b++)
+            {
+                int common = 0, union = 0;
+                for (int i = 0; i < masks[a].Mask.Length; i++)
+                {
+                    if (masks[a].Mask[i] && masks[b].Mask[i]) common++;
+                    if (masks[a].Mask[i] || masks[b].Mask[i]) union++;
+                }
+                double overlap = common / (double)union;
+                if (overlap > closest) { closest = overlap; pair = $"{masks[a].Seed}/{masks[b].Seed}"; }
+                if (masks[b].Seed is 32 or 33 && masks[a].Seed == masks[b].Seed - 32)
+                    Console.WriteLine($"{masks[a].Seed}/{masks[b].Seed} overlap={overlap:P2}");
+            }
+            if (masks.Count < 2) return;
+            Console.WriteLine($"closest {pair} overlap={closest:P2}");
+            Require(closest < 1, "duplicate coastline " + pair);
+        }
+    }
+}

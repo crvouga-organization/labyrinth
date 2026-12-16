@@ -1,0 +1,116 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.World
+{
+    internal static class Geometry
+    {
+        internal static readonly Point East = new Point(1, 0), North = new Point(0, 1);
+        internal static readonly Point[] Axes = { East, North, -East, -North };
+
+        // Compass independent of the chosen harbor. Equal integer pairs are
+        // visited once, avoiding platform-specific angular argument reduction.
+        internal static readonly Point[] Bearings = Compass();
+        static Point[] Compass()
+        {
+            var result = new Point[32];
+            for (int i = 0; i < result.Length; i++)
+            {
+                Point n = Axes[i / 8];
+                result[i] = (n * 4 + n.Right * (4 - i % 8)).Unit;
+            }
+            return result;
+        }
+
+        internal static Point Cardinal(Point p) =>
+            MathF.Abs(p.X) > MathF.Abs(p.Z) ? (p.X > 0 ? East : -East) : (p.Z > 0 ? North : -North);
+
+        internal static int Round(float f) => (int)MathF.Floor(f + 0.5f);
+        internal static Point Snap(Point p) => new Point(Round(p.X), Round(p.Z));
+        internal static float Quantize(float f, int units) => Round(f * units) / (float)units;
+        internal static float Saturate(float value) => Rules.Clamp(value, 0, 1);
+        internal static byte Fraction(float value) => (byte)Round(Saturate(value) * 255);
+        internal static short Cm(float metres) => checked((short)Round(metres * 100));
+        internal static float Segment(Point p, Point a, Point b)
+        {
+            Point d = b - a;
+            return (p - a - d * Saturate((p - a).Dot(d) / MathF.Max(0.0001f, d.Squared))).Length;
+        }
+
+        // Half-open triangles share the SW–NE edge and reproduce the values
+        // at exact vertices, including negative coordinates.
+        internal static void Triangle(float u, float v, int stride, out int offset,
+                                      out float a, out float b, out float c)
+        {
+            offset = u > v ? 1 : stride;
+            a = 1 - MathF.Max(u, v);
+            b = MathF.Abs(u - v);
+            c = MathF.Min(u, v);
+        }
+
+        internal static float Signed(ulong seed, int key) => 2 * Rules.Unit(seed, (ulong)key) - 1;
+        internal static float Noise(ulong key, Point p, float period)
+        {
+            float u = p.X / period, v = p.Z / period;
+            int x = (int)MathF.Floor(u), z = (int)MathF.Floor(v);
+            float a = Rules.Ease(u - x), b = Rules.Ease(v - z);
+            int id = (z + 4096) * 8192 + x + 4096;
+            float south = Signed(key, id) * (1 - a) + Signed(key, id + 1) * a;
+            float north = Signed(key, id + 8192) * (1 - a) + Signed(key, id + 8193) * a;
+            return south * (1 - b) + north * b;
+        }
+    }
+
+    // One heap slot per vertex. The index is always the secondary key, so
+    // neither event order nor a runtime's handling of equal keys selects paths.
+    internal sealed class Frontier
+    {
+        readonly int[] heap, slot, key;
+        internal int Count { get; private set; }
+        internal Frontier(int capacity)
+        {
+            heap = new int[capacity + 1];
+            slot = new int[capacity];
+            key = new int[capacity];
+        }
+
+        bool Earlier(int a, int b) => key[a] < key[b] || (key[a] == key[b] && a < b);
+        void Put(int at, int node)
+        {
+            heap[at] = node;
+            slot[node] = at;
+        }
+
+        internal void Offer(int node, int priority)
+        {
+            int i = slot[node];
+            if (i == 0) i = ++Count;
+            else if (priority >= key[node]) return;
+            key[node] = priority;
+            while (i > 1 && Earlier(node, heap[i / 2]))
+            {
+                Put(i, heap[i / 2]);
+                i /= 2;
+            }
+            Put(i, node);
+        }
+
+        internal int Take()
+        {
+            int first = heap[1], last = heap[Count--];
+            slot[first] = 0;
+            if (Count == 0) return first;
+            int i = 1;
+            while (2 * i <= Count)
+            {
+                int next = 2 * i;
+                if (next < Count && Earlier(heap[next + 1], heap[next])) next++;
+                if (!Earlier(heap[next], last)) break;
+                Put(i, heap[next]);
+                i = next;
+            }
+            Put(i, last);
+            return first;
+        }
+    }
+}

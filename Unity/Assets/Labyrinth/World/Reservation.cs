@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.World
+{
+    // Unbuilt land, in 8 m survey bays. Band 1 is the most distant. This
+    // capacity inventory never controls a live lock or implies five puzzles.
+    public readonly struct Bay
+    {
+        internal readonly int Index;
+        public readonly byte Band, Clearance;
+        public readonly ushort Distance;
+        public Point Geographic => Reservation.Center(Index);
+        internal Bay(int index, byte band, byte clearance, ushort distance)
+        {
+            Index = index; Band = band; Clearance = clearance; Distance = distance;
+        }
+    }
+
+    public readonly struct Capacity
+    {
+        public readonly int Count, Connected, Courts, Branches, Depth;
+        public readonly float Relief, Crossing;
+        internal Capacity(int count, int connected, int courts, int branches, int depth, float relief, float crossing)
+        {
+            Count = count; Connected = connected; Courts = courts; Branches = branches;
+            Depth = depth; Relief = relief; Crossing = crossing;
+        }
+    }
+
+    internal sealed class Reservation
+    {
+        internal const int Side = Terrain.Half, Pitch = Terrain.Step * 2, Total = Side * Side;
+        internal const int Required = 1200, Limit = 1800;
+        static readonly int[] Around = { 1, Side, -1, -Side };
+        internal readonly Point Origin;
+        internal readonly Bay[] Bays;
+        internal readonly Capacity[] Bands;
+        internal readonly int Depth;
+        internal readonly float Join;
+        readonly byte[] mask = new byte[Total];
+
+        internal static Point Center(int i) => new Point((i % Side) * Pitch - Terrain.Extent + 4,
+                                                         (i / Side) * Pitch - Terrain.Extent + 4);
+        internal bool Contains(Point p)
+        {
+            if (!Terrain.Inside(p)) return false;
+            return mask[(int)((p.Z + Terrain.Extent) / Pitch) * Side + (int)((p.X + Terrain.Extent) / Pitch)] != 0;
+        }
+
+        internal Reservation(Terrain land, Point origin, Bay[] bays)
+        {
+            Origin = origin;
+            Bays = bays;
+            Join = float.MaxValue;
+            foreach (Bay bay in bays)
+            {
+                mask[bay.Index] = bay.Band;
+                Depth = Math.Max(Depth, bay.Distance);
+                Join = MathF.Min(Join, (2 * bay.Clearance - 1) * Pitch - 1.6f);
+            }
+            Bands = Measure(land);
+        }
+
+        internal static Reservation Find(Terrain land, CancellationToken token)
+        {
+            // Distance to a failed footprint in the eight-neighbour metric.
+            // Expand only from full 3 x 3 interiors. Their usable shoulders
+            // count, but a line of single bays can never connect two lobes.
+            var clear = new byte[Total];
+            var queue = new int[Total];
+            int tail = 0;
+            for (int i = 0; i < Total; i++)
+            {
+                if (Usable(land, i)) clear[i] = 255;
+                else queue[tail++] = i;
+            }
+            for (int j = 0; j < tail; j++)
+            {
+                int at = queue[j];
+                for (int z = -1; z <= 1; z++)
+                for (int x = -1; x <= 1; x++)
+                {
+                    int n = at + z * Side + x;
+                    if ((uint)n >= Total || clear[n] != 255) continue;
+                    clear[n] = (byte)(clear[at] + 1);
+                    queue[tail++] = n;
+                }
+            }
+            var tested = new bool[Total];
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                int best = -1, score = 0;
+                for (int i = 0; i < Total; i++)
+                {
+                    if (tested[i] || clear[i] < 6) continue;
+                    int s = clear[i] * 900 + land.Cells[Terrain.Index(Center(i))].Bed;
+                    if (s > score) { best = i; score = s; }
+                }
+                if (best < 0) break;
+                for (int z = -5; z <= 5; z++)
+                for (int x = -5; x <= 5; x++) tested[best + z * Side + x] = true;
+                var result = Grow(land, best, clear);
+                if (result != null) return result;
+            }
+            return null;
+        }
+
+        internal static bool Usable(Terrain land, int index)
+        {
+            int start = Terrain.Index(Center(index)) - Terrain.Size - 1;
+            for (int z = 0; z <= 2; z++)
+            for (int x = 0; x <= 2; x++)
+            {
+                int i = start + z * Terrain.Size + x;
+                var v = land.Cells[i];
+                if (v.Bed < Terrain.Tide + 35 || v.Wet ||
+                    (x != 0 && Math.Abs(v.Bed - land.Cells[i - 1].Bed) > 192) ||
+                    (z != 0 && Math.Abs(v.Bed - land.Cells[i - Terrain.Size].Bed) > 192)) return false;
+            }
+            return true;
+        }
+
+        static Reservation Grow(Terrain land, int origin, byte[] clearance)
+        {
+            var travel = new int[Total];
+            var metres = new ushort[Total];
+            var picked = new int[Limit];
+            var open = new Frontier(Total);
+            Array.Fill(travel, int.MaxValue);
+            travel[origin] = 0;
+            open.Offer(origin, 0);
+            int count = 0;
+            Point heart = Center(origin);
+            while (open.Count != 0 && count < Limit)
+            {
+                int i = open.Take();
+                picked[count++] = i;
+                if (clearance[i] < 2) continue;
+                var height = land.Cells[Terrain.Index(Center(i))].Bed;
+                foreach (int step in Around)
+                {
+                    int n = i + step;
+                    if (clearance[n] == 0 || (Center(n) - heart).Squared > 230 * 230) continue;
+                    int rise = Math.Abs(height - land.Cells[Terrain.Index(Center(n))].Bed);
+                    int cost = travel[i] + Pitch * 100 + rise + rise * rise / 210;
+                    if (cost >= travel[n]) continue;
+                    travel[n] = cost;
+                    metres[n] = (ushort)(metres[i] + Pitch);
+                    open.Offer(n, cost);
+                }
+            }
+            if (count < Required) return null;
+            var bays = new Bay[count];
+            for (int j = 0; j < count; j++)
+            {
+                int at = picked[j];
+                // Slightly deeper outer bands accommodate two adjacent courts.
+                int fraction = j * 100 / count;
+                byte band = (byte)(fraction < 13 ? 5 : fraction < 30 ? 4 :
+                                   fraction < 50 ? 3 : fraction < 74 ? 2 : 1);
+                bays[j] = new Bay(at, band, clearance[at], metres[at]);
+            }
+            var region = new Reservation(land, heart, bays);
+            foreach (var band in region.Bands)
+                if (band.Connected < 60 || band.Courts < 2 || band.Depth < 80 ||
+                    band.Branches < 12 || band.Crossing < 24) return null;
+            return region;
+        }
+
+        // A court consumes a whole 3 x 3 footprint. Count only the largest
+        // connected part of each band and cuts to its actual neighbour.
+        Capacity[] Measure(Terrain land)
+        {
+            var largest = new int[5];
+            var counts = new int[5];
+            var part = new int[Total];
+            var queue = new int[Bays.Length];
+            var sizes = new int[Bays.Length + 1];
+            int next = 0;
+            foreach (Bay bay in Bays)
+            {
+                int band = bay.Band - 1;
+                counts[band]++;
+                if (part[bay.Index] != 0) continue;
+                part[bay.Index] = ++next;
+                queue[0] = bay.Index;
+                int tail = 1;
+                for (int j = 0; j < tail; j++)
+                foreach (int d in Around)
+                {
+                    int n = queue[j] + d;
+                    if (mask[n] != bay.Band || part[n] != 0) continue;
+                    part[n] = next;
+                    queue[tail++] = n;
+                }
+                sizes[next] = tail;
+                if (tail > sizes[largest[band]]) largest[band] = next;
+            }
+
+            var result = new Capacity[5];
+            var taken = new bool[Total];
+            var walked = new int[Total];
+            for (int b = 0; b < 5; b++)
+            {
+                int courts = 0, branches = 0, high = int.MinValue, low = int.MaxValue;
+                var crossings = new List<Point>();
+                float separation = 0;
+                int start = -1;
+                for (int i = Side + 1; i < Total - Side - 1; i++)
+                {
+                    if (part[i] != largest[b]) continue;
+                    int neighbors = 0;
+                    start = i;
+                    int y = land.Cells[Terrain.Index(Center(i))].Bed;
+                    high = Math.Max(high, y);
+                    low = Math.Min(low, y);
+                    foreach (int d in Around)
+                    {
+                        if (part[i + d] == largest[b]) neighbors++;
+                        if (part[i + d] != largest[b == 4 ? 3 : b + 1]) continue;
+                        Point p = (Center(i) + Center(i + d)) * 0.5f;
+                        foreach (Point other in crossings)
+                            separation = MathF.Max(separation, (other - p).Squared);
+                        crossings.Add(p);
+                    }
+                    if (neighbors >= 3) branches++;
+                    if (neighbors < 4) continue;
+                    bool free = true;
+                    for (int z = -1; z <= 1; z++)
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        int n = i + z * Side + x;
+                        free &= part[n] == largest[b] && !taken[n];
+                    }
+                    if (!free) continue;
+                    courts++;
+                    for (int z = -1; z <= 1; z++)
+                    for (int x = -1; x <= 1; x++) taken[i + z * Side + x] = true;
+                }
+                int depth = 0;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    Array.Fill(walked, -1);
+                    queue[0] = start;
+                    int tail = 1;
+                    walked[start] = 0;
+                    for (int j = 0; j < tail; j++)
+                    foreach (int d in Around)
+                    {
+                        int n = queue[j] + d;
+                        if (part[n] != largest[b] || walked[n] != -1) continue;
+                        walked[n] = walked[queue[j]] + Pitch;
+                        queue[tail++] = n;
+                    }
+                    start = queue[tail - 1];
+                    depth = walked[start];
+                }
+                result[b] = new Capacity(counts[b], sizes[largest[b]], courts, branches, depth,
+                                         (high - low) / 100f, MathF.Sqrt(separation));
+            }
+            return result;
+        }
+    }
+}
