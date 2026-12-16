@@ -7,12 +7,30 @@ using Labyrinth.Contracts;
 using Labyrinth.Session;
 using Labyrinth.Simulation;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 
 namespace Labyrinth.PlayTests
 {
     public sealed class VoyageTests
     {
+        [Test]
+        public void DesktopResourcesSurvivePlayerBuild()
+        {
+            var surface = Resources.Load<Material>("Labyrinth/LabyrinthDistrict");
+            var sky = Resources.Load<Material>("Labyrinth/LabyrinthSky");
+            Assert.That(surface, Is.Not.Null);
+            Assert.That(sky, Is.Not.Null);
+            Assert.That(surface.shader.name, Is.EqualTo("Labyrinth/Tide and Timber"));
+            Assert.That(sky.shader.name, Is.EqualTo("Labyrinth/High Water Sky"));
+            Assert.That(surface.enableInstancing, Is.True);
+            foreach (var property in new[] { "_Glazes", "_Pigments", "_Weather", "_Clouds" })
+                Assert.That(surface.HasProperty(property), Is.True, property);
+            Assert.That(sky.HasProperty("_Clouds"), Is.True);
+            Assert.That(Resources.Load<ThemeStyleSheet>("Labyrinth/Tideglass"), Is.Not.Null);
+        }
+
         [UnityTest]
         public IEnumerator InstalledTrialStartsOnDeck()
         {

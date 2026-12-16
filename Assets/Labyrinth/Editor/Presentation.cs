@@ -6,12 +6,12 @@ using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UIElements;
 
 namespace Labyrinth.Editor
 {
-    // These are build products, never authority inputs. Only the two material
-    // resource names below cross the Editor boundary. The runtime owns cameras,
-    // lighting, player controls, UI, audio and placement from the loaded chart.
+    // Keep the two runtime shaders reachable when the startup scene is empty.
+    // The district owns the per-island copies and all their live bindings.
     static class Presentation
     {
         const string Generated = "Assets/Generated";
@@ -47,10 +47,11 @@ namespace Labyrinth.Editor
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
 
-            // An empty startup scene has no materials for the shader stripper
-            // to discover. Keep one actual asset for each runtime material family.
-            MaterialAsset("Lit");
-            MaterialAsset("Unlit");
+            MaterialAsset("LabyrinthDistrict", "Labyrinth/Tide and Timber", true);
+            MaterialAsset("LabyrinthSky", "Labyrinth/High Water Sky", false);
+            if (!AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(
+                    "Assets/Labyrinth/Player/Resources/Labyrinth/Tideglass.tss"))
+                throw new BuildFailedException("Missing desktop theme.");
             AssetDatabase.SaveAssets();
             if (GraphicsSettings.defaultRenderPipeline != pipeline ||
                 QualitySettings.renderPipeline != pipeline ||
@@ -60,14 +61,17 @@ namespace Labyrinth.Editor
                 throw new BuildFailedException("Incomplete URP settings or missing main light shadows.");
         }
 
-        static void MaterialAsset(string name)
+        static void MaterialAsset(string resource, string name, bool instancing)
         {
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(
-                $"Packages/com.unity.render-pipelines.universal/Shaders/{name}.shader");
-            if (!shader || shader.name != "Universal Render Pipeline/" + name)
-                throw new BuildFailedException($"Missing URP {name} shader.");
-            var material = new Material(shader) { enableInstancing = true };
-            AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{name}.mat");
+                $"Assets/Labyrinth/Rendering/Resources/{resource}.shader");
+            if (!shader || shader.name != name || ShaderUtil.ShaderHasError(shader))
+                throw new BuildFailedException($"Missing or invalid shader {name}.");
+            var material = new Material(shader) { enableInstancing = instancing };
+            AssetDatabase.CreateAsset(material, $"{Generated}/Resources/Labyrinth/{resource}.mat");
+            if (!material.HasProperty("_Clouds") || !material.HasProperty("_Weather") ||
+                (instancing && (!material.HasProperty("_Glazes") || !material.HasProperty("_Pigments"))))
+                throw new BuildFailedException($"Incomplete material bindings on {name}.");
         }
     }
 }

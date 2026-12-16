@@ -148,10 +148,10 @@ namespace Labyrinth.Rendering
 
         static Material MakeMaterial(string resource)
         {
-            var shader = Resources.Load<Shader>(resource);
-            if (!shader || !shader.isSupported)
+            var source = Resources.Load<Material>("Labyrinth/" + resource);
+            if (!source || !source.shader || !source.shader.isSupported)
                 throw new InvalidOperationException("Missing or unsupported URP shader " + resource);
-            return new Material(shader) { name = resource, enableInstancing = true };
+            return new Material(source) { name = resource };
         }
 
         Transform Group(string name)
