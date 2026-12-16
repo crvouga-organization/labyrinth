@@ -23,7 +23,13 @@ namespace Labyrinth.Player
 
             public Animal(ulong identity, ActorPose actor, Material surface)
             {
-                skin = actor.Kind == ActorKind.Sheep ? Wildlife.Sheep(identity, actor.Size) : Wildlife.Martin(identity);
+                skin = actor.Kind switch
+                {
+                    ActorKind.Sheep => Wildlife.Sheep(identity, actor.Size),
+                    ActorKind.Bird => Wildlife.Martin(identity),
+                    ActorKind.Hunter => Wildlife.Hunter(identity),
+                    _ => throw new ArgumentOutOfRangeException(nameof(actor))
+                };
                 positions = new Vector3[skin.Mesh.Vertices.Length];
                 normals = new Vector3[positions.Length];
                 mesh = new Mesh { name = actor.Kind.ToString(),
@@ -39,12 +45,21 @@ namespace Labyrinth.Player
                 Seen = true;
                 if (node.activeSelf != pose.Visible) node.SetActive(pose.Visible);
                 if (!pose.Visible) return;
-                if (actor.Kind == ActorKind.Sheep)
-                    skin.PoseSheep(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Slope,
-                        actor.Attention, actor.Pose, seconds);
-                else
-                    skin.PoseMartin(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Climb,
-                        actor.Airborne, actor.Feeding, actor.Singing, seconds);
+                switch (actor.Kind)
+                {
+                    case ActorKind.Sheep:
+                        skin.PoseSheep(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Slope,
+                            actor.Attention, actor.Pose, seconds);
+                        break;
+                    case ActorKind.Bird:
+                        skin.PoseMartin(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Climb,
+                            actor.Airborne, actor.Feeding, actor.Singing, seconds);
+                        break;
+                    case ActorKind.Hunter:
+                        skin.PoseHunter(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, actor.Climb,
+                            actor.Attention, seconds);
+                        break;
+                }
 
                 var vertices = skin.Mesh.Vertices;
                 for (int i = 0; i < vertices.Length; ++i)
@@ -94,7 +109,7 @@ namespace Labyrinth.Player
             for (int i = 0; i < after.Count; ++i)
             {
                 var actor = after[i];
-                if (actor.Kind != ActorKind.Sheep && actor.Kind != ActorKind.Bird) continue;
+                if (actor.Kind == ActorKind.Resident) continue;
                 var key = (actor.Kind, actor.Id);
                 if (!active.TryGetValue(key, out var animal))
                 {
