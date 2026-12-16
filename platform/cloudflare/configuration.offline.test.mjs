@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { configuration, verifyDatabase } from "./configure.mjs";
+import template from "./wrangler.example.json" with { type: "json" };
+
+const staged = { context: "target/server-" + "b".repeat(64), identity: { id: 0n } };
 
 test("deployment requires one exact room and an existing D1 identifier", () => {
   const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook-7" };
-  const actual = configuration(env);
+  const actual = configuration(env, staged);
   assert.equal(actual.vars, undefined);
   assert.deepEqual(actual.secrets.required, ["LABYRINTH_ROOM"]);
   assert.ok(!JSON.stringify(actual).includes(env.LABYRINTH_ROOM));
@@ -25,7 +28,7 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   assert.equal(actual.containers[0].scheduling_policy, "durable_object");
   assert.equal(actual.preview_urls, false);
   assert.equal(actual.workers_dev, true);
-  assert.deepEqual(configuration({ ...env, LABYRINTH_CUSTOM_DOMAIN: "labyrinth.chrisvouga.dev" }), actual);
+  assert.deepEqual(configuration({ ...env, LABYRINTH_CUSTOM_DOMAIN: "labyrinth.chrisvouga.dev" }, staged), actual);
   assert.equal(actual.routes, undefined);
   assert.equal(actual.route, undefined);
   for (const name of ["", "*", "brook/7", "brook,7", "Hill", "a".repeat(33), undefined]) {
@@ -33,6 +36,19 @@ test("deployment requires one exact room and an existing D1 identifier", () => {
   }
   assert.throws(() => configuration({ LABYRINTH_ROOM: "brook" }), /LABYRINTH_D1_ID/);
   assert.throws(() => configuration({ ...env, LABYRINTH_D1_ID: "bad" }), /LABYRINTH_D1_ID/);
+});
+
+test("generated configuration changes only the database ID and the verified server image", () => {
+  const env = { LABYRINTH_D1_ID: "00000000-0000-4000-a000-000000000000", LABYRINTH_ROOM: "brook" };
+  const expected = structuredClone(template);
+  expected.d1_databases[0].database_id = env.LABYRINTH_D1_ID;
+  expected.containers[0].images.server.dockerfile = "./" + staged.context + "/Dockerfile";
+  assert.deepEqual(configuration(env, staged, "dry-run"), expected);
+  assert.equal(template.containers[0].images.server.dockerfile, "./Dockerfile");
+  assert.throws(() => configuration(env, staged, "deploy"), /validation/);
+  assert.deepEqual(configuration(env, { ...staged, identity: { id: 1n } }, "deploy"), expected);
+  for (const context of [".", "target/server-4", "../" + staged.context, staged.context + "/../other"])
+    assert.throws(() => configuration(env, { ...staged, context }), /context/);
 });
 
 test("migration is pinned to the named database and the ID saved in Vault", async () => {

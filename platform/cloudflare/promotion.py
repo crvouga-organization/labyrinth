@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from server_image import (CONTRACT, HERE, ROOT, SCRATCH, Source, canonical, check_context, check_receipt,
+from server_image import (CONTRACT, HERE, ROOT, SCRATCH, Checkout, canonical, check_context, check_receipt,
                           context_name, digest, read_receipt, require, unique)
 
 PRIMARY = {"macos-arm64", "linux-x64"}
@@ -21,7 +21,7 @@ def room_configuration(context, receipt):
     require(config["name"] == "labyrinth" and config["main"] == "worker.ts" and
             config["durable_objects"]["bindings"] == [{"name": "ROOMS", "class_name": "Room"}] and
             app["class_name"] == "Room" and app["name"] == "labyrinth-rooms-room" and
-            app["scheduling_policy"] == "durable_object" and set(app["images"]) == {"server"} and
+            app["scheduling_policy"] == "durable_object" and app["images"] == {"server": {"dockerfile": "./Dockerfile"}} and
             database == {"binding": "TROPHIES", "database_name": "labyrinth-trophies"},
             "Unexpected room service identity")
     app["images"]["server"]["dockerfile"] = f"./target/{context.name}/Dockerfile"
@@ -115,7 +115,7 @@ if __name__ == "__main__":
     try:
         record = read_receipt(ROOT / ".local/headless/server.json")
         directory = HERE / "target" / context_name(record)
-        report = check_promotion(Source.checkout(), directory, record, json.load(sys.stdin, object_pairs_hook=unique))
+        report = check_promotion(Checkout.inspect(ROOT), directory, record, json.load(sys.stdin, object_pairs_hook=unique))
         print(json.dumps(report))
     except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Isolated promotion check failed: {error}")
