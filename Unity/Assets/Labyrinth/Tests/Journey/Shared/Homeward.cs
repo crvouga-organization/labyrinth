@@ -6,7 +6,7 @@ namespace Labyrinth.Tests.Journey
 {
     internal sealed partial class JourneyDriver
     {
-        JourneyReport Sail(bool cooperative)
+        JourneyReport Sail(bool cooperative, bool overnight)
         {
             report = new JourneyReport
             {
@@ -23,6 +23,7 @@ namespace Labyrinth.Tests.Journey
             RaiseLock();
             Retrieve();
             CompareReturns();
+            if (overnight) TestNextDay();
             SailHome();
             Secure();
             report.WalkedMetres = walked;
@@ -61,12 +62,39 @@ namespace Labyrinth.Tests.Journey
             Reload();
             using var reverse = Fork();
             reverse.stage = "LoadedReverse";
-            reverse.Cross(DoorId.Entrance, Works.Entrance, true);
-            reverse.Cross(DoorId.Shortcut, Works.Shortcut, true);
-            reverse.Cross(DoorId.Sluice, Works.Sluice, true);
-            reverse.Check(reverse.game.HeldBy(0) && reverse.game.Caught && reverse.game.Latched,
-                "loaded reverse crossing failed after reload");
+            reverse.CarryIn();
             report.ReverseTicks = checked((int)(reverse.game.Tick - game.Tick));
+        }
+
+        void CarryIn()
+        {
+            Cross(DoorId.Entrance, Works.Entrance, true);
+            Cross(DoorId.Shortcut, Works.Shortcut, true);
+            Cross(DoorId.Sluice, Works.Sluice, true);
+            Check(game.HeldBy(0) && game.Caught && game.Latched, "loaded reverse crossing failed after reload");
+        }
+
+        void TestNextDay()
+        {
+            // Leave the primary voyage and its clock untouched. Remain awake
+            // outside with the load while the settlement and animals continue.
+            using var night = Fork();
+            night.stage = "Night";
+            night.Until(() => night.game.Clock >= Rules.Night &&
+                night.game[DoorId.Entrance].Lift <= Mechanics.Bevel, Rules.Day, "entrance never shut");
+            night.Reload();
+            night.Check(night.game.Caught && night.game.Latched &&
+                night.game[DoorId.Shortcut].Lift >= Mechanics.LockTravel - Mechanics.Bevel &&
+                night.game.HeldBy(0), "night lost the open shortcut or the load");
+            night.Until(() => night.game.Clock < Rules.Dusk &&
+                night.game[DoorId.Entrance].Lift >= Mechanics.EntranceTravel - Mechanics.Bevel,
+                Rules.Day * 2, "entrance never reopened");
+            night.stage = "NextDay";
+            night.Reload();
+            night.CarryIn();
+            night.Reload();
+            night.CarryOut(true);
+            report.NextDayTicks = checked((int)(night.game.Tick - game.Tick));
         }
 
         void PassAtPier()

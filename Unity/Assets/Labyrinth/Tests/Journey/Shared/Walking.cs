@@ -87,7 +87,7 @@ namespace Labyrinth.Tests.Journey
             void Inspect(Body body, float radius, float height, ref bool crossed)
             {
                 float station = Along(body.Position);
-                if (MathF.Abs(station) > radius + 0.19f) return;
+                if (MathF.Abs(station) > radius + Passages.HalfDepth(id)) return;
                 float side = MathF.Abs((body.Position - opening.Center).Dot(opening.Outward.Right));
                 Check(side + radius < opening.HalfWidth && body.Y + height < opening.Base + game[id].Lift,
                     $"insufficient clearance for {id}");

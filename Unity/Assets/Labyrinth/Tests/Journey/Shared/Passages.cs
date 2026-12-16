@@ -12,6 +12,8 @@ namespace Labyrinth.Tests.Journey
     {
         const byte Stone = 16, Temporary = 32, All = 63;
         const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
+        internal const float GrazerRadius = 0.31f;
+        const float BarrelRadius = 0.38f;
         readonly Point origin;
         readonly int width;
         readonly float spacing;
@@ -36,12 +38,13 @@ namespace Labyrinth.Tests.Journey
             queue = new int[count];
             barriers = new byte[count];
             offsets = new[] { 1, width, -1, -width, width + 1, width - 1, -width - 1, 1 - width };
-            foreach (var wall in site.Walls) Cover(wall.Center, wall.Half, Stone);
+            foreach (var wall in site.Walls)
+                if (terrain || StandsAboveGround(wall)) Cover(wall.Center, wall.Half, Stone);
             var w = site.Works;
-            Door(w.Entrance, Entrance, 0.8f);
-            Door(w.Lock, Lock);
-            Door(w.Shortcut, Shortcut);
-            Door(w.Sluice, Sluice);
+            Door(w.Entrance, Entrance, DoorId.Entrance);
+            Door(w.Lock, Lock, DoorId.Lock);
+            Door(w.Shortcut, Shortcut, DoorId.Shortcut);
+            Door(w.Sluice, Sluice, DoorId.Sluice);
             if (!terrain) return;
 
             foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
@@ -113,10 +116,26 @@ namespace Labyrinth.Tests.Journey
                 barriers[z * width + x] |= mask;
         }
 
-        void Door(Portal opening, byte mask, float depth = 0.19f)
+        // For the permissive flood omit any run that might be low enough to
+        // climb. Include every vertex of the half-metre ground mesh within a
+        // capsule radius of the stone, rounded out to the surrounding cells.
+        bool StandsAboveGround(Block wall)
+        {
+            const float radius = Mechanics.SailorRadius;
+            Point extent = wall.Half + new Point(radius, radius);
+            Point low = (wall.Center - extent) * 2, high = (wall.Center + extent) * 2;
+            for (int z = (int)MathF.Floor(low.Z); z <= MathF.Ceiling(high.Z); z++)
+            for (int x = (int)MathF.Floor(low.X); x <= MathF.Ceiling(high.X); x++)
+                if (site.Sample(new Point(x * 0.5f, z * 0.5f)).Y + radius >= wall.Top) return false;
+            return true;
+        }
+
+        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? 0.8f : 0.19f;
+
+        void Door(Portal opening, byte mask, DoorId id)
         {
             var normal = new Point(MathF.Abs(opening.Outward.X), MathF.Abs(opening.Outward.Z));
-            Point half = normal * depth + new Point(normal.Z, normal.X) * (opening.HalfWidth - Mechanics.Jamb);
+            Point half = normal * HalfDepth(id) + new Point(normal.Z, normal.X) * (opening.HalfWidth - Mechanics.Jamb);
             Cover(opening.Center, half, mask);
         }
 
@@ -134,7 +153,7 @@ namespace Labyrinth.Tests.Journey
 
         // In the deliberately permissive bypass search even a diagonal touch
         // connects cells. Walkable routes require dry shoulders on both sides.
-        int Flood(int start, byte open, int goal = -1, bool diagonal = true)
+        int Flood(int start, byte open, int goal = -1, bool diagonal = true, bool enclosed = false)
         {
             int blocked = All & ~open;
             Array.Fill(previous, -1);
@@ -148,7 +167,10 @@ namespace Labyrinth.Tests.Journey
                 int i = queue[head];
                 if (i == goal) break;
                 if (i < width || i >= previous.Length - width || i % width == 0 || i % width == width - 1)
+                {
+                    if (enclosed) throw new InvalidDataException($"Island {site.Seed} district leaks at {At(i)}");
                     continue;
+                }
                 for (int d = 0; d < (diagonal ? offsets.Length : 4); d++)
                 {
                     int n = i + offsets[d];
@@ -212,8 +234,8 @@ namespace Labyrinth.Tests.Journey
                 if (body.Active) Cover(body.Position, new Point(radius, radius), Temporary);
             }
             Avoid(game[BodyId.Ballast], Mechanics.BallastHalf);
-            Avoid(game[BodyId.Barrel], 0.38f);
-            Avoid(game[BodyId.Grazer], 0.31f);
+            Avoid(game[BodyId.Barrel], BarrelRadius);
+            Avoid(game[BodyId.Grazer], GrazerRadius);
             Avoid(game[BodyId.Hunter], 0.38f);
             for (int i = 0; i < Rules.Crew; i++)
                 if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
@@ -249,6 +271,23 @@ namespace Labyrinth.Tests.Journey
             {
                 if (!ok) throw new InvalidDataException($"Island {site.Seed} {reason}");
             }
+            void Sill(Portal opening, DoorId id, float travel)
+            {
+                int intervals = (int)MathF.Ceiling(2 * opening.HalfWidth / 0.25f);
+                for (int i = 0; i <= intervals; i++)
+                for (int side = -1; side <= 1; side++)
+                {
+                    float along = opening.HalfWidth * (2f * i / intervals - 1);
+                    Point p = opening.Along(side * HalfDepth(id)) + opening.Outward.Right * along;
+                    float gap = opening.Base - site.Sample(p).Y;
+                    if (gap >= Mechanics.SailorHeight || gap + travel <= Mechanics.SailorHeight)
+                        throw new InvalidDataException($"Island {site.Seed} {id} gap {gap:F3} m at {p}");
+                }
+            }
+            Sill(w.Entrance, DoorId.Entrance, Mechanics.EntranceTravel);
+            Sill(w.Lock, DoorId.Lock, Mechanics.LockTravel);
+            Sill(w.Shortcut, DoorId.Shortcut, Mechanics.LockTravel);
+            Sill(w.Sluice, DoorId.Sluice, Mechanics.SluiceTravel);
             // Cover a quarter-metre cell only when the square inscribed in the
             // sailor capsule meets stone everywhere in it. Omit trees and slopes.
             const float step = 0.25f;
@@ -264,20 +303,25 @@ namespace Labyrinth.Tests.Journey
             rough.Flood(outside, Entrance | Lock | Shortcut);
             Check(rough.Reached(w.Plate) && !rough.Reached(w.Latch) && !rough.Reached(w.Chest),
                 "sluice bypass or missing inner court");
-            rough.Flood(rough.Cell(w.Lock.Along(4)), Entrance | Sluice);
+            rough.Flood(rough.Cell(w.Lock.Along(4)), Entrance | Sluice, enclosed: true);
             Check(rough.Reached(w.Shortcut.Along(4)) && rough.Reached(w.Plate)
-                && !rough.Reached(w.Pan) && rough.previous[outside] < 0, "leaking upper court");
+                && !rough.Reached(w.Pan) && !rough.Reached(w.Ballast) && !rough.Reached(w.Lock.Along(-4))
+                && !rough.Reached(w.Shortcut.Along(-4)) && !rough.Reached(w.Entrance.Center)
+                && rough.previous[outside] < 0, "leaking upper court");
 
             // Count dry square metres behind the lock with a body margin.
             // Intersect with the sealed interior so the approach never pays.
             var walk = District(site, 1, Mechanics.SailorRadius + 0.5f);
+            walk.Cover(w.Barrel, new Point(BarrelRadius, BarrelRadius), Stone);
+            for (int i = 0; i < walk.floor.Length; i++)
+                if (walk.floor[i] < Harbor.Sea + 0.5f) walk.barriers[i] |= Stone;
             int low = walk.Cell(w.Lock.Along(-4));
             int count = walk.Flood(low, Lock, diagonal: false);
-            Check(walk.Reached(w.Plate) && !walk.Reached(w.Chest), "unusable unlocked district");
+            Check(walk.Reached(w.Lock.Along(4)) && walk.Reached(w.Plate) && !walk.Reached(w.Latch),
+                "unusable unlocked district");
             int area = 0;
             for (int j = 0; j < count; j++)
-                if (walk.floor[walk.queue[j]] >= Harbor.Sea + 0.5f &&
-                    rough.Reached(walk.At(walk.queue[j]))) area++;
+                if (rough.Reached(walk.At(walk.queue[j]))) area++;
             walk.Flood(low, Shortcut, diagonal: false);
             Check(walk.Reached(w.Plate), "unusable shortcut");
             return area;

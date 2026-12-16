@@ -15,7 +15,7 @@ namespace Labyrinth.Checks
         static void JourneyChecks(string[] args)
         {
             ulong? selected = null;
-            bool sweep = false, actions = false, replay = false;
+            bool sweep = false, actions = false, replay = false, overnight = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
@@ -23,9 +23,11 @@ namespace Labyrinth.Checks
                 else if (args[i] == "--sweep") sweep = true;
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
-                else throw new ArgumentException("Use journey [--seed <unsigned decimal> [--actions] [--replay] | --sweep]");
+                else if (args[i] == "--overnight") overnight = true;
+                else throw new ArgumentException("Use journey [--seed <unsigned decimal> [--actions] [--replay] [--overnight] | --sweep]");
             }
-            Require(!sweep || !selected.HasValue && !actions && !replay, "Choose a recorded journey or the sweep");
+            Require(!sweep || !selected.HasValue && !actions && !replay && !overnight,
+                "Choose a recorded journey or the sweep");
             ulong[] seeds = sweep ? Enumerable.Range(0, 34).Select(i => (ulong)i)
                 .Concat(new[] { ulong.MaxValue, 6087570601000838329UL, 8147427626743219372UL }).ToArray()
                 : new[] { selected ?? 7UL };
@@ -42,8 +44,8 @@ namespace Labyrinth.Checks
                     using (recording)
                     {
                         legs = JourneyDriver.Run(chart, life => new SurveyContacts(),
-                            recording == null ? null : recording.Observe);
-                        recording?.Complete();
+                            recording == null ? null : recording.Observe, overnight);
+                        recording?.Complete(legs);
                     }
                     if (recording != null)
                     {
@@ -60,6 +62,9 @@ namespace Labyrinth.Checks
                             $"shortcut {leg.ShortMetres:F1} m in {leg.ShortTicks}, reverse {leg.ReverseTicks}, " +
                             $"saved {(leg.LongTicks - leg.ShortTicks) * Rules.Seconds:F2} s, " +
                             $"bank {leg.BankTick}, end {leg.EndTick}, {leg.Reloads} reloads");
+                        if (overnight)
+                            Console.WriteLine($"Island {leg.Seed} stayed outside overnight and crossed both ways " +
+                                $"with the load after dawn, {leg.NextDayTicks} ticks including the night.");
                     }
                 }
                 catch (Exception e) when (sweep && !(e is OutOfMemoryException))

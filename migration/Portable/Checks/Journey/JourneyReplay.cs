@@ -69,10 +69,21 @@ namespace Labyrinth.Checks.Journey
                     }
                     JsonElement eye = frame.GetProperty("eye");
                     Sailor p = game[0];
+                    JsonElement cargo = frame.GetProperty("cargo");
+                    Body body = game[BodyId.Tideglass];
+                    if (body.Position.X != cargo.GetProperty("x").GetSingle() ||
+                        body.Position.Z != cargo.GetProperty("z").GetSingle() ||
+                        body.Y != cargo.GetProperty("y").GetSingle() || body.Yaw != cargo.GetProperty("yaw").GetSingle())
+                        throw new InvalidDataException($"Cargo diverged at step {steps}, island {game.Island.Seed}, " +
+                            $"tick {game.Tick}, observed {body.Position} at {body.Y:R} m");
                     if (game.Run != frame.GetProperty("run").GetUInt32() ||
                         game.Tick != frame.GetProperty("tick").GetUInt64() ||
+                        game.Island.Seed != Rules.ParseSeed(frame.GetProperty("seed").GetString()) ||
                         game.Clock != frame.GetProperty("clock").GetInt32() ||
                         game.Phase != frame.GetProperty("phase").GetInt32() ||
+                        game.Lid != frame.GetProperty("lid").GetInt32() ||
+                        game.Won != frame.GetProperty("won").GetBoolean() ||
+                        game.Found != frame.GetProperty("found").GetBoolean() ||
                         game.PaidMask != frame.GetProperty("paidMask").GetByte() ||
                         game.Carrier != frame.GetProperty("carrier").GetInt32() ||
                         game.Grip.ToString() != frame.GetProperty("grip").GetString() ||
@@ -87,7 +98,7 @@ namespace Labyrinth.Checks.Journey
                     "Final journey checkpoint changed on replay");
             }
             finally { game.Dispose(); }
-            Console.WriteLine($"Replayed {steps} fixed steps with matching eyes, possession and checkpoint.");
+            Console.WriteLine($"Replayed {steps} fixed steps with matching eyes, cargo, possession and checkpoint.");
             if (actions != null) CheckActions(mounted, hash, actions, steps);
         }
 
