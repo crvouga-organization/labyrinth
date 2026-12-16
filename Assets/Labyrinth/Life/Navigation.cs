@@ -76,11 +76,12 @@ namespace Labyrinth.Life
         const float ReachFraction = 0.72f;
         readonly Ground ground;
         readonly IIsland island;
-        readonly Dictionary<long, int> byCell = new Dictionary<long, int>(Limit);
+        readonly Dictionary<int, int> byCell = new Dictionary<int, int>(Limit);
         readonly Footpath forecast = new Footpath();
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
+        (Point From, Point Goal, float Reach, float Radius)? lastMiss;
 
         struct Node
         {
@@ -140,7 +141,9 @@ namespace Labyrinth.Life
 
         int Add(int x, int z, Point p)
         {
-            long key = ((long)x << 32) | (uint)z;
+            // Each move changes an offset by at most one, starting at zero.
+            // Pack that bounded range without folding the two axes together.
+            int key = x * (2 * Limit + 1) + z;
             if (byCell.TryGetValue(key, out int found)) return found;
             if (count == Limit) return -1;
             int index = count++;
@@ -247,6 +250,10 @@ namespace Labyrinth.Life
             }
             path.Index = path.Count = 0;
             path.Goal = goal;
+            // The mounted ground is fixed. With nobody nearby, neither pace
+            // nor waiting time changes the route budget or the tested edges.
+            if (crowd.IsEmpty && lastMiss is { } miss && miss.From.Equals(from) &&
+                miss.Goal.Equals(goal) && miss.Reach == reach && miss.Radius == radius) return false;
             Point end = Approach(from, goal, reach);
             if (Open(from, end, radius, crowd))
             {
@@ -284,6 +291,7 @@ namespace Labyrinth.Life
             bool routed = distance > 18 && Search(path, from, goal, reach, radius, crowd, spacing, coarse, maxWalk)
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
+            if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
             if (!routed || crowd.Length == 0 || Length(path, from) <= maxWalk) return routed;
             path.Index = path.Count = 0;
             return false;

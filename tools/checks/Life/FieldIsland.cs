@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
             public Works Works => default;
             public Farm Farm { get; }
             public Climate Climate { get; }
+            public int Samples { get; private set; }
             readonly float flow;
 
             public static Point Read(JsonElement p) => new Point(p.GetProperty("x").GetSingle(), p.GetProperty("z").GetSingle());
@@ -81,6 +82,7 @@ namespace Labyrinth.Checks
 
             public Surface Sample(Point p)
             {
+                Samples++;
                 float y = Level(p);
                 bool stream = MathF.Abs(p.X - 62) < 1.62f && p.Z > -412 && p.Z < -346;
                 bool pool = p.Distance(Farm.Drink - new Point(3.5f, 0)) < 3.1f;

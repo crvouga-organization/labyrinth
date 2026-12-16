@@ -42,6 +42,31 @@ namespace Labyrinth.Checks
             Require(here.Distance(to) <= 0.10f, "the longer walk missed its destination");
         }
 
+        static void RepeatBlockedWalk(FieldIsland site)
+        {
+            var search = new PedestrianSearch(new Ground(site, true), site);
+            var path = new Footpath();
+            // Only 25 cm between the shoulder centre and the wall face.
+            // A wide load cannot leave, even if nobody else is present.
+            Point start = new Point(73.75f, -365), goal = new Point(70, -365);
+            bool Walk(Point a, Point b, float reach, float radius, Neighbour[] crowd = null) =>
+                search.Plan(path, a, b, reach, radius, crowd, 1.2f);
+            int before = site.Samples;
+            Require(!Walk(start, goal, 0.39f, 0.315f) && site.Samples > before, "blocked initial walk");
+            int after = site.Samples;
+            for (int i = 1; i < 20; i++)
+            {
+                path.Stalled = i * 15;
+                Require(!Walk(start, goal, 0.39f, 0.315f) && path.Waiting && site.Samples == after,
+                        "unchanged obstruction searched again");
+            }
+            Require(Walk(start, goal, 0.39f, 0.20f), "narrower shoulders inherited the obstruction");
+            Require(Walk(new Point(73.6f, -365), goal, 0.39f, 0.315f), "a clear start was ignored");
+            after = site.Samples;
+            Require(!Walk(start, goal, 0.39f, 0.315f, new[] { new Neighbour(goal, 0.22f, false) })
+                    && site.Samples > after && path.Waiting, "occupied approach reused an empty street");
+        }
+
         static void PierCrossing(FieldIsland site)
         {
             var ground = new Ground(site, true);
@@ -116,6 +141,7 @@ namespace Labyrinth.Checks
         {
             PierCrossing(site);
             CrossingQueue(site);
+            RepeatBlockedWalk(site);
             GardenRipening(site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));
