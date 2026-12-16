@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import { lobby, locally } from "./emulator.mjs";
 import { bridge, frontend, lockSession } from "./web-local.mjs";
+import { pendingTab } from "./web-tab.mjs";
 import contract from "./room-contract.json" with { type: "json" };
 
 function via(url, path, headers) {
@@ -95,6 +96,54 @@ test("closing a tab during a slow WebSocket upgrade cancels only its pending req
       const packet = once(to, "data");
       from.write("aboard");
       assert.equal(String((await packet)[0]), "aboard");
+    }
+  });
+
+for (const reset of [false, true]) test("a pending tab releases only its Worker seat on " + (reset ? "reset" : "EOF"),
+  { timeout: 10_000 }, async t => {
+    const gate = Promise.withResolvers();
+    const reached = Array.from({ length: 5 }, () => Promise.withResolvers());
+    let joins = 0;
+    t.after(() => gate.resolve());
+    const host = await locally(t, "", "mill", undefined, undefined, async req => {
+      if (new URL(req.url).pathname === "/start") {
+        reached[joins++]?.resolve();
+        await gate.promise;
+      }
+      return new Response(null, { status: 204 });
+    });
+    const rooms = lobby(host.mf);
+    const { id } = await rooms.create(await rooms.owner(), "Harbor", "77");
+    const tab = await pendingTab(t, host.mf, id);
+    await reached[0].promise;
+    const crew = [host.join(id), host.join(id), host.join(id)];
+    await reached[3].promise;
+    assert.equal((await host.join(id)).status, 409);
+    await tab.cancel(reset);
+
+    // Cancellation crosses the private bridge and the object boundary.
+    // A replacement must reach the listener before any startup reply.
+    for (let i = 0; i < 50 && crew.length === 3; ++i) {
+      const guest = host.join(id);
+      const outcome = await Promise.race([guest.then(r => r.status), reached[4].promise.then(() => "pending")]);
+      if (outcome === "pending") crew.push(guest);
+      else { assert.equal(outcome, 409); await delay(10); }
+    }
+    assert.equal(crew.length, 4);
+    assert.equal((await host.join(id)).status, 409);
+    gate.resolve();
+    const sockets = (await Promise.all(crew)).map(reply => {
+      assert.equal(reply.status, 101);
+      reply.webSocket.accept();
+      return reply.webSocket;
+    });
+    assert.equal(joins, 5);
+    assert.equal(await (await host.room(id).fetch("http://local/starts")).text(), "1");
+    for (const ws of sockets) {
+      const echo = once(ws, "message");
+      ws.send(Buffer.of(42));
+      assert.deepEqual(Buffer.from((await echo)[0].data), Buffer.of(42));
+      ws.close();
     }
   });
 

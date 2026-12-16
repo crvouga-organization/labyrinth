@@ -75,7 +75,7 @@ export default {
     // Never forward incoming headers or allow an invitation to choose a world.
     const headers = new Headers(upgrade.headers);
     if (entry.seed !== null) headers.set(seedHeader, entry.seed);
-    return env.ROOMS.getByName(room[1]).fetch("http://room/join", { headers });
+    return env.ROOMS.getByName(room[1]).fetch("http://room/join", { headers, signal: request.signal });
   },
 } satisfies ExportedHandler<Env>;
 
@@ -131,11 +131,12 @@ export class Room extends DurableObject<Env> {
     await this.container.setInactivityTimeout(idleMs);
   }
 
-  private async openSocket(seed: string | null) {
+  private async openSocket(seed: string | null, pending: AbortSignal) {
     if (!this.container.running) {
       this.starting ??= this.start(seed).finally(() => { this.starting = undefined; });
     }
     await this.starting;
+    if (pending.aborted) return null;
     // Restore before the first upgrade. Keep incoming store RPCs unblocked.
     const port = this.container.getTcpPort(8080);
     const deadline = Date.now() + (seed === null ? portWaitMs : seededPortWaitMs);
@@ -145,7 +146,9 @@ export class Room extends DurableObject<Env> {
       // A fetch signal stays attached to the upgraded socket. Cancel the timer
       // once the HTTP handshake completes so it cannot disconnect a player.
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
+      const abort = () => controller.abort();
+      pending.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(abort, 2000);
       try {
         const response = await port.fetch("http://server/room", {
           ...upgrade, signal: controller.signal,
@@ -158,8 +161,10 @@ export class Room extends DurableObject<Env> {
         last = String(error);
       } finally {
         clearTimeout(timer);
+        pending.removeEventListener("abort", abort);
       }
-      await scheduler.wait(interval);
+      if (pending.aborted) return null;
+      await scheduler.wait(interval, { signal: pending });
       if (seed !== null) interval = Math.min(2000, interval * 2);
     }
     console.warn("Authority unavailable", this.container.running, last);
@@ -200,6 +205,7 @@ export class Room extends DurableObject<Env> {
     const path = new URL(request.url).pathname;
     if (request.method === "DELETE" && path === "/delete") return this.erase();
     if (path !== "/join" || this.deleted()) return status(404);
+    if (request.signal.aborted) return status(503);
     const seed = request.headers.get(seedHeader);
     if ((seed !== null && !validSeed(seed)) || !this.chart.admit(seed)) return status(409);
     const id = crypto.randomUUID();
@@ -209,22 +215,27 @@ export class Room extends DurableObject<Env> {
     if (!seat.rowsWritten) return status(409);
     const release = () => {
       this.connections.delete(id);
-      this.sql.exec("DELETE FROM seats WHERE id = ?", id);
+      if (!this.sql.exec("DELETE FROM seats WHERE id = ?", id).rowsWritten) return;
       if (!this.deleted() && this.empty()) this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + idleMs));
     };
+    // Only this pending guest owns the reservation. Startup is shared,
+    // and an established relay owns its own close and error handling.
+    request.signal.addEventListener("abort", release, { once: true });
     try {
-      const server = await this.openSocket(seed);
+      const server = await this.openSocket(seed, request.signal);
       if (server) {
         const { response, close } = relay(server, release);
-        if (this.deleted()) {
+        if (this.deleted() || request.signal.aborted) {
           close();
-          return status(404);
+          return status(request.signal.aborted ? 503 : 404);
         }
         this.connections.set(id, close);
         return response;
       }
     } catch (error) {
-      console.error("Authority launch failed", String(error));
+      if (!request.signal.aborted) console.error("Authority launch failed", String(error));
+    } finally {
+      request.signal.removeEventListener("abort", release);
     }
     release();
     return status(503);

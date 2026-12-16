@@ -108,6 +108,9 @@ export class LocalRoom extends Room {
       this.timeout = undefined;
       return new Response(null);
     }
+    if (url.pathname === "/reservations") {
+      return new Response(String(this.ctx.storage.sql.exec("SELECT count(*) AS n FROM seats").one().n));
+    }
     if (url.pathname === "/starts") return new Response(String(this.stores.length));
     const store = this.stores[Number(url.searchParams.get("writer"))];
     return store.fetch("http://store.internal" + url.pathname, request);

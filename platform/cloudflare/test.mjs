@@ -9,6 +9,7 @@ import { config, lobby, locally } from "./emulator.mjs";
 import { privateStore } from "./private-store.mjs";
 import { checkDenial, probeCrew } from "./probe.mjs";
 import { stageLoopback } from "./server.mjs";
+import { pendingTab } from "./web-tab.mjs";
 
 async function until(ready, message) {
   const limit = performance.now() + 5000;
@@ -48,6 +49,7 @@ async function restartRoom(t, seed) {
   const { owner, create, send } = lobby(mf);
   const cookie = await owner();
   const { id } = await create(cookie, "Persistence", seed);
+  const web = seed === undefined ? null : await pendingTab(t, mf, id);
   const connect = async (pending = join(id)) => {
     const response = await pending;
     assert.equal(response.status, 101);
@@ -59,16 +61,34 @@ async function restartRoom(t, seed) {
     if (round) assert.equal(stageLoopback().context, staged.context, "Server changed before restart");
     const local = room(id);
     const call = (path, init) => local.fetch("http://local" + path + "?writer=0", init);
-    const store = await privateStore(call);
+    const reservations = async () => Number(await (await call("/reservations")).text());
+    const cancel = web && !round;
+    let released = false;
+    const store = await privateStore(async (path, init) => {
+      if (cancel && path === "/chart" && init.method === "PUT") {
+        // The server has generated the chart but cannot listen until both
+        // publications finish. Hold this real request only for cancellation.
+        assert.equal(await reservations(), 2);
+        await web.cancel();
+        await until(async () => await reservations() === 1, "Abandoned startup reservation survived");
+        released = true;
+        t.diagnostic("The original tab left during chart publication. One of two reservations remained.");
+      }
+      return call(path, init);
+    });
     try {
       // The Worker installs the intercept and starts the container before its
       // first readiness attempt. Keep storage RPCs available during startup.
+      if (cancel) await until(async () => await reservations() === 1, "The tab never reserved a seat");
       const pending = join(id);
+      if (cancel) await until(async () => await reservations() === 2, "Missing concurrent join");
       await until(async () => (await (await call("/starts")).text()) === "1", "Missing private intercept");
       const supplied = await (await call("/seed")).json();
       assert.equal(supplied, seed ?? null);
       await hosted(staged, store, supplied, async () => {
         const first = await connect(pending);
+        if (cancel) assert.ok(released, "Expected the tab to leave before admission");
+        assert.equal(await (await call("/starts")).text(), "1");
         const status = round ? 200 : 204;
         const expected = [["GET", "/checkpoint", status]];
         if (seed !== undefined) {
@@ -82,7 +102,8 @@ async function restartRoom(t, seed) {
           if (seed !== undefined) assert.ok(store.loadedChart.equals(guests[0].bytes));
         }
         await checkDenial(first, staged.identity);
-        guests = await probeCrew(connect, async crew => {
+        if (web) await until(async () => await reservations() === 0, "Denied guest retained a seat");
+        guests = await probeCrew(web?.join ?? connect, async crew => {
           store.admitted(crew, seed);
           assert.equal((await join(id)).status, 409);
         }, staged.identity, seed, guests);
@@ -90,6 +111,11 @@ async function restartRoom(t, seed) {
         await until(() => store.departed(guests, seed), "Missing final crew checkpoint");
         if (saved) assert.ok(store.checkpoint.readBigUInt64LE() > saved.readBigUInt64LE());
         saved = store.checkpoint;
+        if (web) {
+          await until(async () => await reservations() === 0, "Departed browsers retained seats");
+          t.diagnostic(round ? "Four returning guests restored the original chart, seats and command progress." :
+            "Four guests joined through the relay and left a complete checkpoint.");
+        }
         assert.equal(await (await call("/expire")).text(), "false");
       });
       assert.equal((await call("/checkpoint", { method: "PUT", body: saved })).status, 409);

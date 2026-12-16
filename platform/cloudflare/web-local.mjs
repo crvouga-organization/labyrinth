@@ -199,7 +199,16 @@ export function frontend(path, listenPort = defaultPort) {
 
 export function bridge(path, url) {
   assert.equal(url.hostname, "127.0.0.1");
-  return listen(client => pair(client, connect(Number(url.port), "127.0.0.1"))).listen(path);
+  return listen(client => {
+    const worker = connect(Number(url.port), "127.0.0.1");
+    // The private HTTP front end keeps its stream open for the reply.
+    // Earlier EOF abandons the request. A TCP half-close alone still
+    // lets the Worker send an upgrade and does not abort its signal.
+    client.once("end", () => {
+      if (!worker.destroyed && worker.bytesRead === 0) worker.resetAndDestroy();
+    });
+    pair(client, worker);
+  }).listen(path);
 }
 
 // Validation servers can use an isolated file store and a loopback listener.
