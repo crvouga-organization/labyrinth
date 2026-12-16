@@ -61,6 +61,16 @@ first runs `Build.PreparePlay` for the Linux player and verifies its generated
 identity before and after `Labyrinth.PlayTests`. This local Play Mode run
 uses the Editor. The protected runner tests a standalone Linux player.
 
+The Edit Mode journey surveys the same pair twice and checks byte equality
+on that Editor. It reopens the issued chart before running Unity Physics.
+Find `journey-7-unity-v1.chart` beside the JSON trace and CSV commands under
+`Source/.local/headless/edit/review/`. Compare its SHA-256 with the trace's
+`chartSha256` before using those coordinates. For a cross-runtime check,
+mount that file with `./lab world --seed 7 --mount PATH`. Add `--study` to
+export both landfalls to `.local/survey/` with the axes and origin for the
+recorded positions. A fresh survey on another runtime can differ even when
+it starts from the same seed.
+
 Success prints a JSON summary and writes `tests.json` beside the private
 `Source` directory. It records the requested suite, passing count, source
 revision, content identity and SHA-256 of the NUnit report. The suite must

@@ -54,16 +54,23 @@ namespace Labyrinth.Checks
             bool recorded = args.Contains("--recorded");
             Require(!recorded || (seedAt >= 0 && range < 0 && stage == "chart" && args.Contains("--sight")),
                     "Use --recorded with --sight and one --seed");
-            if (args.Contains("--mount"))
+            int mountAt = Array.IndexOf(args, "--mount");
+            if (mountAt >= 0)
             {
                 Require(seedAt >= 0, "Use --mount with --seed and a local study chart");
-                string path = $".local/survey/{seeds[0]}.chart";
+                string path = mountAt + 1 < args.Length && !args[mountAt + 1].StartsWith("--", StringComparison.Ordinal)
+                    ? args[mountAt + 1] : $".local/survey/{seeds[0]}.chart";
                 Require(new FileInfo(path).Length <= Rules.ChartLimit, "Oversize study chart");
                 byte[] cached = File.ReadAllBytes(path);
                 var chart = Surveyor.Read(cached, seeds[0]);
                 Require(cached.SequenceEqual(chart.Encode()), "Mounted bytes changed");
                 Walks.District(chart.First);
                 Walks.District(chart.Second);
+                if (study)
+                {
+                    foreach (SurveyedIsland island in new[] { chart.First, chart.Second })
+                        Export(island.Land, island.Region, island, island.Rejections);
+                }
                 if (recorded) RecordedViews(chart, cached);
                 if (args.Contains("--sight"))
                 {

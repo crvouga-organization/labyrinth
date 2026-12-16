@@ -27,6 +27,10 @@ namespace Labyrinth.Checks
                 generator = Rules.Generator, schema = Rules.Schema,
                 northUp = true, order = "row major west to east, north to south", width = Terrain.Size,
                 originMetres = new[] { -Terrain.Extent, Terrain.Extent }, pitchMetres = Terrain.Step,
+                // Map recorded world X,Z into the same geographic grid as the surveyed coast.
+                worldOriginMetres = plan == null ? null : Geo(default),
+                worldX = plan == null ? null : Vector(new Point(1, 0)),
+                worldZ = plan == null ? null : Vector(new Point(0, 1)),
                 scale = 1 + grid.Scale * 0.1, seaCm = Terrain.Tide, rainMm = grid.Climate.RainMm,
                 rockCm = Values(e => e.Rock), bedCm = Values(e => e.Bed), waterCm = Values(e => e.Stage),
                 catchmentM2 = Values(e => e.Catchment * 16), flowXmmPerSec = Values(e => e.Vx * 25),

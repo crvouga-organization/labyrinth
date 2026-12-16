@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
@@ -22,8 +23,15 @@ namespace Labyrinth.Tests.Journey
         [Test]
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
-            var chart = Surveyor.Create(7, null, CancellationToken.None);
+            // A returning crew mounts the issued chart. Keep those exact bytes
+            // with the trace so another runtime never has to regenerate them.
+            var issued = Surveyor.Create(7, null, CancellationToken.None).Encode();
+            var chart = Surveyor.Read(issued, 7);
+            Assert.That(chart.Encode().SequenceEqual(issued), "Reopening the chart changed its bytes");
+            Assert.That(Surveyor.Create(7, null, CancellationToken.None).Encode().SequenceEqual(issued),
+                "Repeated surveys on this Editor produced different charts");
             using var recording = new JourneyRecording(ReviewDirectory(), chart, true, true, JsonUtility.ToJson);
+            File.WriteAllBytes(Path.ChangeExtension(recording.PathToTrace, ".chart"), issued);
             var reports = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)),
                 recording.Observe);
             Assert.That(reports.Length, Is.EqualTo(2));

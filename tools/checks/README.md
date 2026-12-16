@@ -56,7 +56,11 @@ The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
 actions. Add `--overnight` to cross again after dawn. The recorded sight check
 requires the same chart digest, seed pair, clock and 1.60 m eye height.
-Survey exports go to `.local/survey`. Use `world --seed ID --stage water`,
+Survey exports go to `.local/survey`. To inspect both islands from a saved
+chart, use `world --seed ID --mount PATH --study`. Omitting the path reads
+`.local/survey/ID.chart`. Each occupied export maps a recorded point to
+geographic metres as `worldOriginMetres + x * worldX + z * worldZ`.
+Use `world --seed ID --stage water`,
 `reserve` or `coast` for the unoccupied survey, or `--count N` for consecutive
 starts. Use `foundations --freeze DIR --report FILE` and then
 `foundations --charts DIR --compare FILE` to compare identical chart bytes.
