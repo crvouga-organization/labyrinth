@@ -6,7 +6,7 @@ Use the `world` check on a development machine. The survey has no file, scene or
 | --- | --- |
 | `--seed 7 --stage water` | Unoccupied north-up rock, bed, drainage, water level, wind exposure and soil |
 | `--seed 7 --stage reserve` | The same initial survey with connected upland bays |
-| `--seed 7 --stage coast` | Count of offers surviving the coastal search |
+| `--seed 7 --stage coast` | Ranked coastal offers with bearings, river crossings, power, shelter and food |
 | `--seed 7 --study` | Both landfalls, a sealed chart and a north-up study of the requested island |
 | `--seed 7 --mount` | Verify the local chart, walk both landfalls and compare the bytes |
 | `--seed 0 --count 12` | Twelve consecutive pairs, preserving unsigned wrap |
@@ -17,7 +17,7 @@ Study files go under `.local/survey`. Copy a study you want to keep before expor
 ## Shared measurements
 
 - Elevation and water stage use centimetres relative to the same game datum. A north-up sample spans four metres. Horizontal current is stored in 25 mm/s increments. The game transforms velocities as vectors and positions as points. The world X shaft receives only the world Z component of the surveyed current.
-- A reserved bay spans eight metres. Distances and widths are in metres. A band is a capacity estimate. The accessible floor behind the first lock is measured again with the shortcut and sluice closed. The independent walk starts outside and repeats the flood on a half-metre grid.
+- A reserved bay spans eight metres. Distances and widths are in metres. The joining width follows the broadest pair of cuts at least 24 m apart between the main connected parts of each band. It includes the tightest approach from the heart, deducts 1.6 m for a load and excludes ground outside the allocation. A band is a capacity estimate. The accessible floor behind the first lock is measured again with the shortcut and sluice closed. The independent walk starts outside and repeats the flood on a half-metre grid.
 - Household IDs follow founding order. The census counts occupied addresses separately from surviving buildings. Provisions use seasonal sacks. Door, sill, sleeping floor, bed, work and street positions are in metres. The local seller walks from their own approach to the seller's stand. A visiting boat hires nobody ashore.
 - The compiled survey owns the paddle sweep and both angular water contacts. The clock advances in seconds. The generation checks measure clearances and static walks. Moving obstructions, live deliveries, rendered visibility, sound timing and frame intervals require gameplay evidence.
 

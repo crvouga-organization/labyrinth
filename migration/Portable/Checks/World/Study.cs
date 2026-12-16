@@ -10,7 +10,8 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
-        static void Export(Terrain grid, Reservation reserve, SurveyedIsland plan, IReadOnlyList<string> failures)
+        static void Export(Terrain grid, Reservation reserve, SurveyedIsland plan, IReadOnlyList<string> failures,
+                           IReadOnlyList<Offer> offers = null)
         {
             int[] Values(Func<Earth, int> measure) => Enumerable.Range(0, Terrain.Length)
                 .Select(i => measure(grid.Cells[(Terrain.Size - 1 - i / Terrain.Size) * Terrain.Size + i % Terrain.Size]))
@@ -34,6 +35,19 @@ namespace Labyrinth.Checks
                 exposure255 = Values(e => e.Exposure), flood255 = Values(e => e.Flood),
                 bays = reserve?.Bays.Select(b => new { center = At(b.Geographic), band = b.Band }),
                 bayMetres = Reservation.Pitch, heart = reserve == null ? null : At(reserve.Origin),
+                joinMetres = reserve?.Join, depthMetres = reserve?.Depth,
+                capacity = reserve?.Bands.Select((b, index) => new
+                {
+                    band = index + 1, total = b.Count, connected = b.Connected, courts = b.Courts,
+                    branches = b.Branches, depthMetres = b.Depth, reliefMetres = b.Relief, crossingMetres = b.Crossing
+                }),
+                coast = offers?.Select((o, index) => new
+                {
+                    rank = index + 1, id = o.Id, score = o.Score,
+                    landing = At(o.Frame.ToGeographic(o.Landing)), wheel = At(o.Frame.ToGeographic(o.Wheel)),
+                    bridge = At(o.Frame.ToGeographic(o.Bridge.Center)), inland = At(new Point(-o.Frame.North.X, o.Frame.North.Z)),
+                    fisheries = o.Fisheries, shelter = o.Shelter, powerKw = o.Power, gapMetres = o.Gap
+                }),
                 rejected = failures,
                 settlement = plan is ISettlement town ? new
                 {
@@ -61,7 +75,14 @@ namespace Labyrinth.Checks
                 } : null,
                 port = plan == null ? null : new
                 {
-                    offers = plan.Offers, gapMetres = plan.Site.Gap, landing = Geo(plan.Port.Landing),
+                    offers = plan.Offers, site = plan.Site.Id, gapMetres = plan.Site.Gap,
+                    landing = Geo(plan.Port.Landing), inland = Vector(new Point(0, 1)), powerKw = plan.MillKilowatts,
+                    history = plan.History.Select((c, index) => new
+                    {
+                        season = index + 1, houses = c.Houses, occupied = c.Occupied, arrivals = c.Arrivals,
+                        departures = c.Departures, repairs = c.Repairs, fish = c.Fish, grain = c.Grain,
+                        imports = c.Imports, shortage = c.Shortage
+                    }),
                     beacon = Geo(plan.Port.Beacon), wheel = Geo(plan.Port.Wheel), market = Geo(plan.Port.Market),
                     ship = Geo(new Harbor(plan.Port.Landing).Ship), bridge = Corners(plan.Port.Bridge),
                     road = plan.Road.Select(Geo),
