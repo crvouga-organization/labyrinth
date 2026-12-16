@@ -89,6 +89,20 @@ namespace Labyrinth.Checks
             throw new InvalidOperationException("No ground below plant.");
         }
 
+        static float TrunkGap(Chunk terrain, Chunk wood)
+        {
+            // Average the lower edge of each of the first trunk's seven
+            // panels. The bark ring can tilt with the measured lean.
+            V center = default;
+            for (int i = 0; i < 7; i++)
+            {
+                center += At(wood.Vertices[wood.Indices[i*6]]);
+                center += At(wood.Vertices[wood.Indices[i*6+1]]);
+            }
+            center /= 14;
+            return center.Y-BedHeight(terrain,center);
+        }
+
         static bool Rooted(Yard yard, Chunk terrain, Chunk growth, IngredientModel part)
         {
             if (!Find(growth,part,out var frame,out int face)) return false;

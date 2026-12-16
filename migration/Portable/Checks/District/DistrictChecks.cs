@@ -127,6 +127,8 @@ namespace Labyrinth.Checks
             Require(Fitted(9,"ashlar","block-") &&
                     !library.Load("ashlar").Models.Any(m => Find(study[9],m,out _,out _)),"cut stone identity");
             Require(Fitted(8,"bower","near-") && Fitted(8,"bower","far-"),"missing canopy tier");
+            Require(TrunkGap(study[3],study[8]) > .1f && TrunkGap(built[3],built[8]) <= -.05f,
+                    "trunk base misses the rendered bank");
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
             var fronds = library.Load("leafage").Models;

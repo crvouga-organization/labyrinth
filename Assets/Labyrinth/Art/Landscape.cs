@@ -111,6 +111,7 @@ namespace Labyrinth.Art
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
+            if (ground != null && parts != null) SeatTrees(ground,x,z,cells);
             if (ground != null) yield return ground;
 
             // One connected water sheet for the sea and the mouth. Never stretch
@@ -153,8 +154,6 @@ namespace Labyrinth.Art
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
             // shore with a separate stream. The trunk bases take priority.
-            if (parts != null)
-                foreach (var tree in island.Trees) Reserve(tree.At,TrunkRadius(tree.Height));
             for (int j = 1; j < z.Length-1; j++)
             for (int k = 1; k < stride-1; k++)
             {
