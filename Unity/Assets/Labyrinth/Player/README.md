@@ -18,8 +18,8 @@ The default data root is Unity’s persistent data path. `--data-root <absolute-
 
 - `--seed 18446744073709551615` creates a new history. The seed stays in canonical unsigned decimal form. The authority owns the successor, survey, cancellation and atomic publication.
 - `--profile <id>` resumes an entry from the session’s profile list. Identical seeds can have different IDs.
-- `--join <room-or-invitation>` accepts a room name, `labyrinth://join/<id>` or the official HTTPS invitation. The room management button opens the existing lobby.
-- `--ticket-file <absolute-file>` or a positional local .labyrinth document imports a private return seat. The platform’s document-open and file-drop handler can call `OpenDocument(string)` on the Labyrinth object on the main thread. The ticket stays out of URLs, arguments, settings, messages and receipts.
+- `--join <room-or-invitation>` accepts a room name, `labyrinth://join/<id>` or the official HTTPS invitation. [Unity deep links](https://docs.unity.com/en-us/engine/6000.7/manual/platform-specific/cross-platform-features/deep-linking) use the same parser at startup and while running. The room management button opens the existing lobby.
+- `--ticket-file <absolute-file>` or a positional local .labyrinth document imports a private return seat. The platform’s document-open and file-drop handler must call `OpenDocument(string)` on the Labyrinth object on the main thread. [Unity’s drag event](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/eventtype/dragperform) is editor-only. The ticket stays out of URLs, arguments, settings, messages and receipts.
 
 `--offscreen` directs the camera and panel to separate render textures. The launch process supplies `-batchmode` to suppress the native window. Keep the graphics device enabled. `--silent` omits the sound bus and mutes the listener. The launcher can additionally supply `-noaudio`.
 
