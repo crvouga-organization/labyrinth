@@ -15,12 +15,15 @@ namespace Labyrinth.Rendering
         static readonly int SkySun = Shader.PropertyToID("_SkySun");
         static readonly int Weather = Shader.PropertyToID("_Weather");
         static readonly int Air = Shader.PropertyToID("_Air");
+        static readonly int CloudDeck = Shader.PropertyToID("_CloudDeck");
+        static readonly int MillWater = Shader.PropertyToID("_MillWater");
         readonly GameObject root;
         readonly Camera camera;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
         readonly Material savedSky, sky;
         readonly Light savedSun, key;
+        readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
         readonly Harbor harbor;
         readonly Works works;
@@ -35,6 +38,7 @@ namespace Labyrinth.Rendering
         readonly Vector3 axis;
         readonly Quaternion cofferYaw;
         readonly float plateY;
+        CloudDrift clouds;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
@@ -42,10 +46,14 @@ namespace Labyrinth.Rendering
         public int MeshCount => meshes.Count;
         public long Triangles => meshes.Triangles;
 
-        public DistrictView(IIsland island, Camera camera)
+        public DistrictView(IIsland island, Camera camera, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             if (!camera) throw new ArgumentNullException(nameof(camera));
+            if (ingredients == null) throw new ArgumentNullException(nameof(ingredients));
+            if (prepared == null) throw new ArgumentNullException(nameof(prepared));
+            if (prepared.Count == 0) throw new ArgumentException("Missing district geometry", nameof(prepared));
+            var tiles = new DistrictTiles(ingredients);
             this.camera = camera;
             savedFov = camera.fieldOfView; savedNear = camera.nearClipPlane;
             savedFar = camera.farClipPlane; savedClear = camera.clearFlags;
@@ -60,7 +68,8 @@ namespace Labyrinth.Rendering
             {
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 sky = MakeMaterial("LabyrinthSky");
-                meshes = new DistrictMeshes(SurfaceMaterial);
+                textures = new DistrictTextures(tiles, SurfaceMaterial, sky);
+                meshes = new DistrictMeshes(SurfaceMaterial, tiles);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;
@@ -69,13 +78,16 @@ namespace Labyrinth.Rendering
                 key.shadowNormalBias = 0.34f;
 
                 Wheel = District.Wheel(island);
+                SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
+                    Wheel.Immersion, Wheel.Radius, Wheel.Axle));
                 axis = At(Wheel.Axis);
                 var axle = At(Wheel.Center, Wheel.Axle);
                 wheel = Group("Wheel");
                 wheel.localPosition = axle;
                 boat = Group("Landing boat");
-                foreach (var chunk in District.Build(island))
+                for (int i = 0; i < prepared.Count; ++i)
                 {
+                    var chunk = prepared[i] ?? throw new ArgumentException("Missing district mesh", nameof(prepared));
                     if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
                     Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                     // The launch vertices have global Y. The wheel arrives in
@@ -171,6 +183,7 @@ namespace Labyrinth.Rendering
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             var light = new Daylight(clock, north, climate, rain);
+            Point drift = clouds.Advance(seconds, wind);
             this.boat.localPosition = At(boat);
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
@@ -184,9 +197,11 @@ namespace Labyrinth.Rendering
             var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
             var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
             var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
+            var deck = new Vector4(drift.X, drift.Z, CloudDrift.TilesPerMetre, CloudDrift.Height);
             SurfaceMaterial.SetVector(SkySun, sun); sky.SetVector(SkySun, sun);
             SurfaceMaterial.SetVector(Weather, weather); sky.SetVector(Weather, weather);
             SurfaceMaterial.SetVector(Air, air); sky.SetVector(Air, air);
+            SurfaceMaterial.SetVector(CloudDeck, deck); sky.SetVector(CloudDeck, deck);
         }
 
         public void ShowMechanisms(float entrance, float gate, float shortcut, float sluice)
@@ -254,6 +269,7 @@ namespace Labyrinth.Rendering
             meshes?.Dispose();
             if (sky) Object.Destroy(sky);
             if (SurfaceMaterial) Object.Destroy(SurfaceMaterial);
+            textures?.Dispose();
         }
     }
 }

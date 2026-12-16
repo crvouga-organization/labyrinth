@@ -12,38 +12,58 @@ namespace Labyrinth.Rendering
     // cast a shadow into view. Moving groups inherit the parent transform.
     internal sealed class DistrictMeshes : IDisposable
     {
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4)
+        };
+
         readonly List<Mesh> owned = new List<Mesh>();
         readonly Material material;
-        readonly List<Vector3> points = new List<Vector3>();
-        readonly List<Vector3> normals = new List<Vector3>();
-        readonly List<Color32> pigments = new List<Color32>();
+        // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
+        DistrictCorner[] page = new DistrictCorner[16384];
+        PigmentRows pigments;
         readonly List<(Light Source, float Power)> lanterns = new List<(Light, float)>();
         float brightness = -1;
         public int Count => owned.Count;
         public long Triangles { get; private set; }
 
-        public DistrictMeshes(Material material) => this.material = material;
+        public DistrictMeshes(Material material, in DistrictTiles tiles)
+        {
+            this.material = material;
+            pigments = new PigmentRows(tiles);
+        }
 
         public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
         {
-            Reset();
+            byte[] flex = chunk.LeafFlex;
+            if (flex.Length != 0 && flex.Length != chunk.Vertices.Length)
+                throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
+            var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
             Lantern lamp = default;
-            foreach (var v in chunk.Vertices)
+            for (int start = 0; start < chunk.Vertices.Length; start += page.Length)
             {
-                var local = new System.Numerics.Vector3(v.X, v.Y, v.Z);
-                if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(local)))
+                int count = Math.Min(page.Length, chunk.Vertices.Length - start);
+                for (int i = 0; i < count; ++i)
                 {
-                    PlaceLight(lamp, parent, origin);
-                    lamp = default;
+                    int index = start + i;
+                    byte bend = flex.Length == 0 ? (byte)0 : flex[index];
+                    page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3);
+                    ref readonly var v = ref page[i];
+                    if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
+                    {
+                        PlaceLight(lamp, parent, origin);
+                        lamp = default;
+                    }
+                    if (v.Material == 5) lamp.Extend(v.Position);
                 }
-                if (v.Material == 5) lamp.Extend(local);
-                points.Add(new Vector3(v.X, v.Y, v.Z));
-                normals.Add(new Vector3(v.NX, v.NY, v.NZ));
-                pigments.Add(new Color32(MeshPolicy.Channel(v.R), MeshPolicy.Channel(v.G),
-                                        MeshPolicy.Channel(v.B), (byte)v.Material));
+                mesh.SetVertexBufferData(page, 0, start, count);
             }
             if (lamp.Lit) PlaceLight(lamp, parent, origin);
-            return Upload("District " + Count, chunk.Indices);
+            mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, true);
+            return Complete(mesh);
         }
 
         void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
@@ -73,35 +93,37 @@ namespace Labyrinth.Rendering
 
         public Mesh Upload(string name, Fittings part)
         {
-            Reset();
-            foreach (var v in part.Vertices)
+            var mesh = Begin(name, part.Vertices.Count, part.Indices.Count);
+            for (int start = 0; start < part.Vertices.Count; start += page.Length)
             {
-                points.Add(new Vector3(v.Position.X, v.Position.Y, v.Position.Z));
-                normals.Add(new Vector3(v.Normal.X, v.Normal.Y, v.Normal.Z));
-                pigments.Add(new Color32((byte)(v.Color >> 16), (byte)(v.Color >> 8), (byte)v.Color, v.Material));
+                int count = Math.Min(page.Length, part.Vertices.Count - start);
+                for (int i = 0; i < count; ++i)
+                    page[i] = new DistrictCorner(part.Vertices[start + i], pigments);
+                mesh.SetVertexBufferData(page, 0, start, count);
             }
-            return Upload(name, part.Indices.ToArray());
+            mesh.SetIndices(part.Indices, MeshTopology.Triangles, 0, true);
+            return Complete(mesh);
         }
 
-        Mesh Upload(string name, int[] indices)
+        Mesh Begin(string name, int vertices, int indices)
         {
-            if (indices.Length == 0 || indices.Length % 3 != 0 || points.Count < 3)
+            if (indices == 0 || indices % 3 != 0 || vertices < 3)
                 throw new ArgumentException("Incomplete district mesh " + name);
             var mesh = new Mesh();
             owned.Add(mesh);
             mesh.name = name;
-            mesh.indexFormat = MeshPolicy.Wide(points.Count) ? IndexFormat.UInt32 : IndexFormat.UInt16;
-            mesh.SetVertices(points);
-            mesh.SetNormals(normals);
-            mesh.SetColors(pigments);
-            // No axis reflection. A triangle whose geometric cross product
-            // points toward the eye already projects clockwise on Unity's screen.
-            mesh.SetIndices(indices, MeshTopology.Triangles, 0, true);
+            mesh.indexFormat = MeshPolicy.Wide(vertices) ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.SetVertexBufferParams(vertices, Layout);
+            Triangles += indices / 3;
+            return mesh;
+        }
+
+        static Mesh Complete(Mesh mesh)
+        {
             var bounds = mesh.bounds;
             bounds.Expand(0.54f); // includes both extremes of wind and water displacement
             mesh.bounds = bounds;
             mesh.UploadMeshData(true);
-            Triangles += indices.Length / 3;
             return mesh;
         }
 
@@ -120,21 +142,18 @@ namespace Labyrinth.Rendering
             return node.transform;
         }
 
-        void Reset()
-        {
-            points.Clear(); normals.Clear(); pigments.Clear();
-        }
-
         public void Finish()
         {
-            Reset();
-            points.TrimExcess(); normals.TrimExcess(); pigments.TrimExcess();
+            page = null;
+            pigments = null;
         }
 
         public void Dispose()
         {
+            Finish();
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
             owned.Clear();
+            lanterns.Clear();
         }
     }
 }

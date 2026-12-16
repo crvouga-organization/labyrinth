@@ -37,6 +37,30 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // The tile spans ten weather cells. Integrate in simulation time so a
+    // new gust moves the deck from where it is, even late in a voyage.
+    internal struct CloudDrift
+    {
+        public const float TilesPerMetre = 0.0051f / 10;
+        public const float Height = 164;
+        double last, u, v;
+
+        public Point Advance(double seconds, Point wind)
+        {
+            if (!wind.Finite || !(seconds >= 0 && seconds < double.PositiveInfinity))
+                throw new ArgumentException("Invalid cloud motion");
+            if (seconds < last) this = default;
+            // At first sight estimate prior travel from the observed wind.
+            double travel = (seconds - last) * 0.71 * TilesPerMetre;
+            u += wind.X * travel;
+            v += wind.Z * travel;
+            u -= Math.Floor(u);
+            v -= Math.Floor(v);
+            last = seconds;
+            return new Point((float)u, (float)v);
+        }
+    }
+
     internal static class MeshPolicy
     {
         // Index 0xffff can be a primitive restart sentinel on some targets.
