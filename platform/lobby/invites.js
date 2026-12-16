@@ -20,19 +20,18 @@ export function islandSeed(text) {
 export function invitation(text, origin = location.origin) {
   const value = text.trim();
   const here = lobbyOrigin(origin);
-  const prefixes = ["#", desktop, site + "/#", here + "/#", site + "/play/#", here + "/play/#"];
+  // Never interpret a hosted room URL as a room in a private session.
+  const prefixes = ["#", desktop, here + "/#", here + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
       return valid(id) ? id : "";
     }
   }
-  for (const host of [site, here]) {
-    const prefix = host.replace(/^http/, "ws") + "/rooms/";
-    if (value.startsWith(prefix) && value.endsWith("/join")) {
-      const id = value.slice(prefix.length, -5);
-      return valid(id) ? id : "";
-    }
+  const prefix = here.replace(/^http/, "ws") + "/rooms/";
+  if (value.startsWith(prefix) && value.endsWith("/join")) {
+    const id = value.slice(prefix.length, -5);
+    return valid(id) ? id : "";
   }
   return valid(value) ? value : "";
 }

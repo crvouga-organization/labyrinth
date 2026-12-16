@@ -54,6 +54,19 @@ test("only a matching browser seat yields a private file with the original decim
   }
 });
 
+test("a pasted URL cannot change a room’s host or port", () => {
+  const origins = [origin, "http://localhost:8789", "http://localhost:8790", "http://127.0.0.1:8790"];
+  for (const here of origins) {
+    for (const source of origins) {
+      const expected = source === here ? "west" : "";
+      assert.equal(invitation(source + "/#west", here), expected);
+      assert.equal(invitation(source + "/play/#west", here), expected);
+      assert.equal(invitation(source.replace(/^http/, "ws") + "/rooms/west/join", here), expected);
+    }
+    for (const code of ["west", "#west", "labyrinth://join/west"]) assert.equal(invitation(code, here), "west");
+  }
+});
+
 test("browser invites carry only the room fragment and stay local during validation", () => {
   for (const id of ["west_1", "salt-bay", "ab".repeat(16)]) {
     const { browser } = links(id);
