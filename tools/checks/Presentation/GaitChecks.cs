@@ -13,6 +13,7 @@ namespace Labyrinth.Checks
             CheckTailoring();
             CheckFastTravel();
             CheckRestingPosture();
+            CheckResolvedFootfalls();
             var shape = new BodyShape(61, 1.73f);
             var deck = new Harbor(new Point(74, -420));
             var motion = new BodyMotion(shape);
@@ -322,11 +323,13 @@ namespace Labyrinth.Checks
             for (ulong id = 0; id < 16; ++id)
             foreach (int fps in new[] { 30, 60, 120 })
             foreach (float kg in new[] { 0, Harbor.CargoKg })
+            foreach (bool paced in new[] { false, true })
             {
                 var shape = BodyShape.For(id);
                 var gait = new BodyMotion(shape);
                 var grade = new Point(0.08f, 0.18f);
                 Point at = default;
+                float cycle = 0.25f;
                 BodyPose old = default;
                 for (int i = 0; i < 5 * fps; i++)
                 {
@@ -337,6 +340,14 @@ namespace Labyrinth.Checks
                     at += velocity * (1f / fps);
                     var floor = new FootSupport(at, at.Dot(grade), grade);
                     var input = new BodyInput(at, floor.Y, yaw, velocity, floor, floor) { LoadKg = kg };
+                    if (velocity.Squared == 0) cycle = 0.25f;
+                    else if (paced)
+                    {
+                        float length = Walking.StepLength(shape.Height, velocity.Length, kg / Harbor.CargoKg, 0,
+                            grade.Dot(velocity.Unit));
+                        cycle = (cycle + velocity.Length / (2 * length * fps)) % 1;
+                        input.WalkCycle = Walking.Unpack(Walking.Pack(cycle));
+                    }
                     if (kg > 0)
                         input.Handles = Handholds.Tideglass(at + forward * 0.89f + forward.Right * 0.19f,
                                                           floor.Y + Harbor.GripHeight, yaw);
@@ -349,7 +360,7 @@ namespace Labyrinth.Checks
                         if (!before.Planted || !now.Planted) return;
                         float change = Vector3.Distance(before.Sole, now.Sole);
                         if (change <= worst) return;
-                        worst = change; trace = $"id {id} {fps} Hz {kg} kg t={t:F3}";
+                        worst = change; trace = $"id {id} {fps} Hz {kg} kg t={t:F3} paced={paced}";
                     }
                     Landing(old.LeftFoot, current.LeftFoot); Landing(old.RightFoot, current.RightFoot);
                     if (kg > 0 && t > 0.75f && t < 1.9f)

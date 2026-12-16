@@ -64,6 +64,14 @@ namespace Labyrinth.Player
 
         public float Blend(float from, float to) => from + (to - from) * Alpha;
 
+        public float? CrewCycle(int seat)
+        {
+            byte a = Previous.Crew[seat].FootPhase, b = Current.Crew[seat].FootPhase;
+            if (b == 0) return null;
+            if (Current.Tick != Previous.Tick + 1) return Walking.Unpack(b);
+            return Walking.Blend(a == 0 ? 0.25f : Walking.Unpack(a), Walking.Unpack(b), Alpha);
+        }
+
         public Sailor SailorAt(int seat, out Point relativeVelocity)
         {
             Sailor from = Previous.Crew[seat], to = Current.Crew[seat];

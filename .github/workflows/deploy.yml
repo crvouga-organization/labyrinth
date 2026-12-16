@@ -93,6 +93,7 @@ jobs:
         with:
           dotnet-version: 10.0.403
       - name: Verify the checkout and run the approved Headless Editor job
+        id: editor
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           ./lab verify --contracts
@@ -101,6 +102,9 @@ jobs:
             server|linux|mac) ./lab build "$TARGET" --release ;;
             *) exit 2 ;;
           esac
+      - name: Keep the verified private job summary
+        if: always() && github.event.repository.private && (steps.editor.outcome == 'success' || steps.editor.outcome == 'failure')
+        uses: ./.github/validation/evidence
       - name: Check release identity and freeze the complete private product
         if: matrix.job != 'edit' && matrix.job != 'play'
         run: python3 -B tools/headless/delivery.py package

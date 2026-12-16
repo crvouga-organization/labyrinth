@@ -26,9 +26,14 @@ namespace Labyrinth.Checks
             int steps = 0;
             for (int i = 0; i < 30; i++)
             {
+                byte before = w.Game[0].FootPhase;
                 var c = w.Input(walk: heading);
                 w.Step(c); replay.Step(c);
                 var a = w.Game.Events; var b = replay.Game.Events;
+                byte after = w.Game[0].FootPhase;
+                Require(before != 0 && after != 0 && after == replay.Game[0].FootPhase &&
+                        ((before <= 127) != (after <= 127)) == (a.Length == 1),
+                        "step did not match the transmitted change of support");
                 Require(a.Length == b.Length, "missing cue on replay");
                 for (int j = 0; j < a.Length; j++)
                 {
@@ -40,7 +45,9 @@ namespace Labyrinth.Checks
                     previous = e.Sequence; steps++;
                 }
             }
-            Require(steps == 3 && w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()),
+            // At 4 m/s the 1.64 m sailor takes 0.719 m steps in light rain.
+            // From tick 8 to tick 38 the opposite boot touches down six times.
+            Require(steps == 6 && w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()),
                     "stride timing changed across save");
             w.Go(w.Harbor.Boat(0));
             w.Use(UseAction.Ashore);

@@ -83,6 +83,7 @@ namespace Labyrinth.Checks.Voyage
         public ulong Steps { get; private set; }
         public bool Disposed { get; private set; }
         public float Daylight = 12;
+        public float Rain = 0.1f;
         public bool WantsGlass;
         public Body Resident;
         public Body Seen { get; private set; }
@@ -116,7 +117,7 @@ namespace Labyrinth.Checks.Voyage
             return data.ToArray();
         }
 
-        public Air At(uint run, ulong tick, int clock) => new Air(Daylight, 0.1f, 0.2f);
+        public Air At(uint run, ulong tick, int clock) => new Air(Daylight, Rain, 0.2f);
 
         public bool AtCounter(Sailor buyer, out OfferStatus status)
         {

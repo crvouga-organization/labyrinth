@@ -5,7 +5,10 @@ namespace Labyrinth.Simulation
 {
     public sealed partial class Expedition
     {
-        const float StepLength = 1.35f;
+        // Saved phase uses metres of a reference stride. Each half-cycle
+        // is a footfall. Only resolved displacement relative to the support
+        // advances it, never raw input, boat travel or rendering time.
+        const float Cycle = 1.35f;
 
         void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance)
         {
@@ -107,18 +110,26 @@ namespace Labyrinth.Simulation
                 if (i < Rules.Crew)
                 {
                     if (!result.Active) continue;
+                    bool starting = !crew[i].Moving || drive.Start.Support == Support.None;
                     crew.Contact(i, result.Position, result.Y, Drift(drive.Start));
                     ref Sailor p = ref crew.Mutable(i);
                     float distance = result.Position.Distance(drive.Start.Position + Drift(drive.Start));
                     if (!p.Active || !p.Moving || distance > 1.4f) stride[i] = 0;
                     else if (result.Support != Support.None)
                     {
-                        stride[i] += distance;
-                        if (stride[i] >= StepLength)
+                        float speed = distance * Rules.Hz;
+                        float grade = (result.Y - drive.Start.Y) / distance;
+                        float length = Walking.StepLength(new CrewReach((ulong)i).Height, speed,
+                            HeldBy(i) ? 1 : 0, Weather.Rain, grade);
+                        // Both boots start below the hips. The first transfer
+                        // needs only half the travel between successive plants.
+                        float start = starting ? Cycle * 0.25f : stride[i];
+                        float next = start + Cycle * MathF.Min(0.25f, distance / (2 * length));
+                        stride[i] = next >= Cycle ? next - Cycle : next;
+                        if (next >= Cycle || (start < Cycle * 0.5f && next >= Cycle * 0.5f))
                         {
-                            stride[i] %= StepLength;
                             Notify(VoyageEventKind.Foot, result.Position, i, (int)result.Support,
-                                   distance * Rules.Hz, result.Y);
+                                   speed, result.Y);
                         }
                     }
                     if (p.Moving && HeldBy(i) && p.Provisions > 0 && ++p.WorkTicks == Rules.Hz)

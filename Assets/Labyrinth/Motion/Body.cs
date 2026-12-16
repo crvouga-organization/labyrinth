@@ -116,6 +116,9 @@ namespace Labyrinth.Motion
     {
         public Point Position, Velocity, Gaze, Wind; // m/s relative to support, gaze direction, m/s
         public float Bottom, Yaw, Pitch, LoadKg, Rain, Fatigue, Speaking;
+        // A supported walk follows the same resolved phase as the sound
+        // stream. Local turns and settling still choose their own stance.
+        public float? WalkCycle;
         public FootSupport Left, Right;
         public Handholds Handles;
         public Condition Life;
@@ -130,7 +133,8 @@ namespace Labyrinth.Motion
         public static BodyInput Crew(in Sailor sailor, Point relativeVelocity, FootSupport left, FootSupport right)
             => new BodyInput(sailor.Position, sailor.Y, sailor.Yaw, relativeVelocity, left, right)
             {
-                Life = sailor.Life, Pitch = sailor.Pitch, Speaking = sailor.Voice * 0.01f
+                Life = sailor.Life, Pitch = sailor.Pitch, Speaking = sailor.Voice * 0.01f,
+                WalkCycle = sailor.FootPhase > 0 ? Walking.Unpack(sailor.FootPhase) : null
             };
     }
 

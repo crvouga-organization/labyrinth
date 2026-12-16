@@ -131,6 +131,38 @@ namespace Labyrinth.Contracts
         }
     }
 
+    // Distance between opposite plants in metres. Body dimensions are in
+    // metres, speed in m/s relative to support and grade in rise per run.
+    public static class Walking
+    {
+        public static float StepLength(float height, float speed, float load, float rain, float grade, float fatigue = 0)
+        {
+            float scale = height / 1.72f;
+            float cautious = 1 - 0.17f * Rules.Clamp(load, 0, 1.3f) - 0.085f * Rules.Clamp(rain, 0, 1)
+                - 0.16f * MathF.Min(MathF.Abs(grade), 1) - 0.10f * Rules.Clamp(fatigue, 0, 1);
+            return Rules.Clamp(0.17f * scale + speed * 0.27f, 0.18f * scale, 0.76f * scale) * cautious;
+        }
+
+        // A cycle contains two contacts. Truncation keeps the side of
+        // each crossing exact. Zero denotes no supported walking cycle.
+        public static byte Pack(float cycle) => (byte)(1 + Math.Min(253, (int)(cycle * 254)));
+        public static float Unpack(byte sample) => (sample - 1) / 254f;
+
+        // A phase always advances, even when moving backwards. Do not
+        // interpolate a restart or an interval missing a whole support.
+        public static float Blend(float before, float after, float alpha)
+        {
+            // A distant sample rounded to the last 1/4096 cycle can equal one.
+            if (before == 1) before = 0;
+            if (after == 1) after = 0;
+            float advance = after - before;
+            if (advance < 0) advance++;
+            if (advance >= 0.5f || alpha >= 1) return after;
+            float cycle = before + advance * alpha;
+            return cycle >= 1 ? cycle - 1 : cycle;
+        }
+    }
+
     public struct Sailor
     {
         public Point Position;
@@ -139,6 +171,7 @@ namespace Labyrinth.Contracts
         public Condition Life;
         public ulong Ack;
         public byte Selected, Voice, Items, Purse, Provisions, WorkTicks;
+        public byte FootPhase;
         public uint Trophies;
         public bool Active => Online && Life == Condition.Awake;
     }

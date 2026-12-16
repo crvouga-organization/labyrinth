@@ -49,7 +49,16 @@ namespace Labyrinth.Simulation
         public bool Feeding { get; private set; }
         public Point? Fruit { get; private set; }
         public Air Weather { get; private set; }
-        public Sailor this[int seat] => crew[seat];
+        public Sailor this[int seat]
+        {
+            get
+            {
+                var person = crew[seat];
+                if (person.Active && person.Moving && bodies[seat].Support != Support.None)
+                    person.FootPhase = Walking.Pack(stride[seat] / Cycle);
+                return person;
+            }
+        }
         public Shutter this[DoorId door] => doors[(int)door];
         public Body this[BodyId id]
         {
@@ -64,7 +73,7 @@ namespace Labyrinth.Simulation
         }
         public bool HeldBy(int seat) => (Grip == Grip.Player || Grip == Grip.Stowing) && Carrier == seat;
         public bool Participated(int seat) => crew[seat].Occupied;
-        public SeatMotion Seat(int seat) => new SeatMotion(crew[seat], this[(BodyId)seat], bleed[seat]);
+        public SeatMotion Seat(int seat) => new SeatMotion(this[seat], this[(BodyId)seat], bleed[seat]);
         public ExpeditionSnapshot Snapshot() => new ExpeditionSnapshot(this);
         public ReadOnlySpan<VoyageEvent> Events => events.AsSpan(0, eventCount);
 

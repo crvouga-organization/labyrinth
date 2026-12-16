@@ -90,6 +90,48 @@ after import. Keep the private project copy for diagnosis on any drift.
 The prior output in `Builds/` moves into private evidence only after
 its replacement passes report and file checks. Keep raw logs private.
 
+## Evidence retained from a job
+
+On an eligible Actions runner the existing test and build commands create
+a separate host directory in `RUNNER_TEMP`. The Editor cannot mount it.
+Set `TARGET` to the actual job name, one of `edit`, `play`, `server`, `linux`
+or `mac`. Check the exact file set before retaining any evidence, including
+on a failed job.
+
+```sh
+directory="$RUNNER_TEMP/labyrinth-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$TARGET"
+python3 -IB tools/headless/trace.py verify "$TARGET"
+```
+
+The verifier accepts a valid failure report. Keep the original command's
+exit status. Retain only `$directory/outcome.json` and, for test jobs,
+`$directory/results.xml`. Plans write nothing. A hard interruption or failure
+to create a fresh evidence directory may leave no verifiable report.
+
+- The JSON records schema 1, the full workflow SHA, run ID and attempt,
+  job, build target, start and end in Unix seconds, status and final phase.
+  Edit and Play Mode both target Linux. The `originals` map gives SHA-256
+  digests of available private files, including the image build log,
+  container and Editor logs, receipts, original test XML and build report
+  where applicable. Test jobs bind the retained XML with `resultsSha256`.
+  No tool arguments, paths from logs, failure messages or credentials are
+  copied into the report.
+- Each invocation has separate `observations` counts for lines beginning
+  with `Launching `, `Starting process` and `Downloading `. The same GUI
+  and activation policy checks these lines even after a counter reaches
+  65,535. Play Mode includes its preparation invocation. Coverage is always
+  partial. Verify subprocesses, transfers and lease return independently.
+  The record always says `leaseReturn: unverified`.
+- The XML repeats the job identity, required full case names, counts,
+  results and available durations in seconds. Additional case names
+  become numbered labels. Missing or malformed XML produces a failed
+  summary with zero observed cases. A passing test report alone cannot
+  establish success of the surrounding job.
+- The verifier reconstructs the allowed bytes and rejects altered fields,
+  extra files and links. JSON is limited to 16 KiB and XML to 32 KiB.
+  Collection limits each original to 512 MiB, an observed line to
+  256 Ki characters and the input XML to 2 MiB and 128 cases.
+
 ## Desktop and server identity
 
 Every player builds the same `Resources/Labyrinth/Build.json` TextAsset from

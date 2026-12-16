@@ -13,6 +13,7 @@ namespace Labyrinth.Motion
         readonly float breathRate, stance, swingRange, inclination;
         readonly int leadingHand, habit;
         bool ready, favorRight;
+        float? cycle;
         Stepper left, right;
         Point lastPosition, railForward, reachLean;
         float reachDrop, railTime, railTurn;
@@ -38,6 +39,7 @@ namespace Labyrinth.Motion
         public void Reset()
         {
             ready = false;
+            cycle = null;
             favorRight = Unit(shape.Identity, 0x46) < 0.5f;
             elapsed = Unit(shape.Identity, 0x47) * 17;
             balance = walking = speaking = 0;
@@ -74,8 +76,7 @@ namespace Labyrinth.Motion
                 Swing = true; clock = 0; duration = time;
             }
 
-            public void Advance(in FootSupport support, Point goal, Point velocity, float yaw, float lift,
-                                float dt, float reachTime)
+            public void FollowSupport(in FootSupport support)
             {
                 Landed = false;
                 if (id != support.Id)
@@ -85,6 +86,20 @@ namespace Labyrinth.Motion
                 }
                 At = support.World(anchor);
                 Yaw = Delta(heading + support.Yaw);
+            }
+
+            public void SwingTo(Point goal, float yaw, float lift, float t)
+            {
+                At += (goal - At) * Ease(t);
+                Yaw += Delta(yaw - Yaw) * Ease(t);
+                Rise = lift * MathF.Sin(t * MathF.PI);
+                Roll = -0.24f * MathF.Sin(2 * MathF.PI * t);
+            }
+
+            public void Advance(in FootSupport support, Point goal, Point velocity, float yaw, float lift,
+                                float dt, float reachTime)
+            {
+                FollowSupport(support);
                 if (!Swing) return;
                 // Accelerating during a pivot can use up the other leg's reach
                 // long before the planned turn has finished. Bring the landing
@@ -93,10 +108,7 @@ namespace Labyrinth.Motion
                 clock += dt;
                 float t = Clamp(clock / duration, 0, 1);
                 goal += velocity * MathF.Max(0, duration - clock);
-                At += (goal - At) * Ease(t);
-                Yaw += Delta(yaw - Yaw) * Ease(t);
-                Rise = lift * MathF.Sin(t * MathF.PI);
-                Roll = -0.24f * MathF.Sin(2 * MathF.PI * t);
+                SwingTo(goal, yaw, lift, t);
                 if (t >= 1)
                 {
                     Set(At, Yaw, support);
@@ -122,13 +134,54 @@ namespace Labyrinth.Motion
                 right.Set(r, hipYaw, input.Right);
             }
             Point travel = speed > 0.055f ? input.Velocity.Unit : default;
-            float cautious = 1 - 0.17f * load - 0.085f * Clamp(input.Rain, 0, 1) -
-                             0.16f * MathF.Min(MathF.Abs(slope), 1) - 0.10f * Clamp(input.Fatigue, 0, 1);
-            float length = Clamp(0.17f * scale + speed * 0.27f, 0.18f * scale, 0.76f * scale) * cautious;
+            float length = Walking.StepLength(shape.Height, speed, load, input.Rain, slope, input.Fatigue);
             float stride = speed > 0.055f ? length * 0.51f : 0;
             float height = scale * (0.046f + 0.034f * MathF.Min(2, speed)) +
                            MathF.Min(0.11f, MathF.Abs(slope) * stride * 0.6f);
             float reach = shape.Height * (0.255f - 0.11f * MathF.Max(0, slope));
+            if (input.WalkCycle is float phase)
+            {
+                // A repeated snapshot has no velocity estimate. Keep the
+                // displayed swing until the next sample. A real stop clears
+                // WalkCycle and takes the normal settling path below.
+                if (cycle == phase && speed == 0)
+                {
+                    left.Landed = right.Landed = false;
+                    return;
+                }
+                // Land the left boot at zero and the right at half a cycle.
+                // Support space holds one boot while the other reaches for a
+                // point half a step beyond the hips at the next contact.
+                bool moveRight = phase < 0.5f;
+                float t = phase * 2 - (moveRight ? 0 : 1);
+                ref Stepper planted = ref (moveRight ? ref left : ref right);
+                ref Stepper moving = ref (moveRight ? ref right : ref left);
+                var support = moveRight ? input.Left : input.Right;
+                planted.FollowSupport(support);
+                moving.FollowSupport(moveRight ? input.Right : input.Left);
+                bool change = cycle is float last && (last < 0.5f) != moveRight;
+                float lead = MathF.Min(length * 0.5f, reach);
+                if (change || planted.Swing)
+                {
+                    Point home = moveRight ? l : r;
+                    planted.Set(home + travel * (lead - length * t), hipYaw, support);
+                    planted.Landed = change;
+                }
+                if (!moving.Swing) moving.Lift(0.18f);
+                moving.SwingTo((moveRight ? r : l) + travel * (lead + length * (1 - t)),
+                               hipYaw, height, t);
+                cycle = phase;
+                balance += ((moveRight ? -1 : 1) - balance) * Follow(14, dt);
+                return;
+            }
+            if (cycle.HasValue)
+            {
+                // A stop interrupts the current swing. Start the settling
+                // step from the displayed boot, without replaying a strike.
+                if (left.Swing) { left.Set(left.At, left.Yaw, input.Left); left.Lift(0.16f); }
+                if (right.Swing) { right.Set(right.At, right.Yaw, input.Right); right.Lift(0.16f); }
+                cycle = null;
+            }
             float leftTime = (reach - (l - left.At).Dot(travel)) / MathF.Max(0.05f, speed);
             float rightTime = (reach - (r - right.At).Dot(travel)) / MathF.Max(0.05f, speed);
             left.Advance(input.Left, l + travel * stride, input.Velocity, hipYaw, height, dt, rightTime);
@@ -168,7 +221,8 @@ namespace Labyrinth.Motion
             if (!Finite(dt) || dt < 0 || !input.Position.Finite || !input.Velocity.Finite ||
                 !input.Gaze.Finite || !input.Wind.Finite || !Finite(input.Bottom) || !Finite(input.Yaw) ||
                 !Finite(input.Pitch) || !Finite(input.LoadKg) || !Finite(input.Rain) ||
-                !Finite(input.Fatigue) || !Finite(input.Speaking))
+                !Finite(input.Fatigue) || !Finite(input.Speaking) ||
+                input.WalkCycle is float phase && !(phase >= 0 && phase < 1))
                 throw new ArgumentException("Invalid body observation");
             if (dt > 0.25f || (ready && lastPosition.Distance(input.Position) > shape.Height))
                 Reset(); // Do not replay steps across a cut or a restored checkpoint.
@@ -222,6 +276,7 @@ namespace Labyrinth.Motion
             if (input.Life != Condition.Awake)
             {
                 ready = false;
+                cycle = null;
                 reachLean = railForward = default;
                 reachDrop = railTime = 0;
                 return Rest(input);

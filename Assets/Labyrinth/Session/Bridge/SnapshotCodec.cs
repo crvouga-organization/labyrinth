@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3757564c; // LVW7
+        const uint Format = 0x3857564c; // LVW8
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
@@ -39,7 +39,7 @@ namespace Labyrinth.Session
                 w.Write(p.Ack); w.Write(p.Trophies);
                 PointTo(w, p.Position); w.Write(p.Y); w.Write(p.Yaw); w.Write(p.Pitch);
                 w.Write(p.Selected); w.Write(p.Voice); w.Write(p.Items); w.Write(p.Purse);
-                w.Write(p.Provisions); w.Write(p.WorkTicks);
+                w.Write(p.Provisions); w.Write(p.WorkTicks); w.Write(p.FootPhase);
             }
             WriteActors(w, village, state, samples);
             // Variable-length interaction lists follow the stable actor records
@@ -93,9 +93,10 @@ namespace Labyrinth.Session
                     Ack = r.ReadUInt64(), Trophies = r.ReadUInt32(),
                     Position = ReadPoint(r), Y = Height(r), Yaw = Angle(r), Pitch = Scalar(r, -1.55f, 1.55f),
                     Selected = r.ReadByte(), Voice = r.ReadByte(), Items = r.ReadByte(), Purse = r.ReadByte(),
-                    Provisions = r.ReadByte(), WorkTicks = r.ReadByte()
+                    Provisions = r.ReadByte(), WorkTicks = r.ReadByte(), FootPhase = r.ReadByte()
                 };
                 Check((!p.Online || p.Occupied) && (!p.Moving || p.Online) && p.Life <= Condition.Asleep &&
+                      (p.FootPhase == 0 || (p.FootPhase < 255 && p.Active && p.Moving)) &&
                       p.Selected < Rules.Slots && p.Items < 1 << Rules.Slots && p.Voice <= 100 &&
                       p.Purse <= 5 && p.Provisions <= Village.ProvisionSeconds && p.WorkTicks < Rules.Hz);
                 crew[i] = p;

@@ -70,6 +70,7 @@ namespace Labyrinth.Player
                 var person = crew[i] ??= new Person(crewOutfits[i], surface);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
+                input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
@@ -97,6 +98,9 @@ namespace Labyrinth.Player
                 {
                     Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg
                 };
+                if (actor.Velocity.Squared > 0)
+                    input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id
+                        ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
                 person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
             }
             foreach (var pair in residents)

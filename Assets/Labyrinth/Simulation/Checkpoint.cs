@@ -155,7 +155,7 @@ namespace Labyrinth.Simulation
                 p.Ack = r.ReadUInt64(); p.Pitch = r.ReadSingle(); p.Selected = r.ReadByte(); p.Voice = r.ReadByte();
                 p.Items = r.ReadByte(); p.Purse = r.ReadByte(); p.Provisions = r.ReadByte(); p.WorkTicks = r.ReadByte();
                 p.Trophies = r.ReadUInt32(); bleed[i] = r.ReadInt32(); stride[i] = r.ReadSingle();
-                Valid(stride[i] >= 0 && stride[i] < StepLength, "foot phase");
+                Valid(stride[i] >= 0 && stride[i] < Cycle, "foot phase");
                 Valid((!p.Online || p.Occupied) && (!p.Moving || p.Online) && p.Life <= Condition.Asleep &&
                     (p.Occupied || (p.Life == Condition.Awake && p.Items == 0)) &&
                     MathF.Abs(p.Pitch) <= 1.55f && p.Selected < Rules.Slots && p.Voice <= 100 &&

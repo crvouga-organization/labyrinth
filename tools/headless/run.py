@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
-import xml.etree.ElementTree as ET
+from types import SimpleNamespace
 
 import doctor
 import identity
@@ -21,20 +21,11 @@ import policy
 from policy import Blocked
 
 sys.path.insert(0, str(doctor.ROOT / "tools"))
+from headless import trace
 from player.package import package_digest
 
 
-TESTS = {
-    "edit": ("EditMode", "Labyrinth.Tests", (
-        "Labyrinth.Tests.AuthorityTests.AdmitOnlyFreshInput",
-        "Labyrinth.Tests.Journey.JourneyTests.BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce",
-    )),
-    "play": ("StandaloneLinux64", "Labyrinth.PlayTests", (
-        "Labyrinth.PlayTests.VoyageTests.BoardFromDeck",
-        "Labyrinth.PlayTests.VoyageTests.DesktopResourcesSurvivePlayerBuild",
-        "Labyrinth.PlayTests.VoyageTests.InstalledTrialStartsOnDeck",
-    )),
-}
+TESTS = trace.TESTS
 PRODUCTS = {
     "server": "Server/LabyrinthServer",
     "mac": "Mac/Labyrinth.app",
@@ -68,21 +59,7 @@ def arguments(job, release=False, prepare=False):
 
 
 def verify_tests(path, job):
-    try:
-        root = ET.parse(path).getroot()
-        cases = list(root.iter("test-case"))
-        expected = set(TESTS[job][2])
-        completed = {t.get("fullname") for t in cases}
-        if (root.tag != "test-run" or root.get("result") != "Passed" or not cases
-                or int(root.get("total", "-1")) != len(cases)
-                or int(root.get("passed", "-1")) != len(cases)
-                or any(int(root.get(field, "0")) for field in ("failed", "skipped", "inconclusive"))
-                or any(t.get("result") != "Passed" for t in cases)
-                or not expected.issubset(completed)):
-            raise Blocked("Missing, skipped or unsuccessful Unity tests")
-    except (ET.ParseError, OSError, ValueError) as exc:
-        raise Blocked("Missing or unsuccessful required Unity test evidence") from exc
-    return len(cases)
+    return trace.require_tests(path, job)
 
 
 def verify_build(builds, target):
@@ -156,8 +133,10 @@ def build_image(target, evidence):
     with tempfile.TemporaryDirectory() as tmp:
         for file in ("image.py", "policy.py"):
             shutil.copyfile(Path(__file__).with_name(file), Path(tmp) / file)
-        subprocess.run(["docker", "build", "--platform=linux/amd64", "--iidfile", str(iidfile),
-                        "--file", "-", tmp], input=image.recipe(target), text=True, check=True)
+        with (evidence / "image.log").open("wb") as log:
+            subprocess.run(["docker", "build", "--platform=linux/amd64", "--iidfile", str(iidfile),
+                            "--file", "-", tmp], input=image.recipe(target), text=True, check=True,
+                           stdout=log, stderr=subprocess.STDOUT)
     return iidfile.read_text().strip()
 
 
@@ -223,8 +202,8 @@ def invoke(iid, evidence, args):
         raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
     if not (evidence / "editor.json").is_file() or not (evidence / "editor.log").stat().st_size:
         raise Blocked("Missing Headless Editor receipt or log")
-    with (evidence / "editor.log").open(errors="replace") as stream:
-        policy.check_surface(line for line in stream if line.startswith(("Launching ", "Starting process", "Downloading ")))
+    if trace.observe(evidence / "editor.log")["policy"] != "checked":
+        raise Blocked("Headless Editor process evidence was rejected or unreadable")
 
 
 def install_build(stage, job, receipt):
@@ -256,7 +235,7 @@ def install_build(stage, job, receipt):
         raise
 
 
-def perform(job, release=False, plan=False):
+def perform(job, release=False, plan=False, capture=None):
     target, args = arguments(job, release)
     if release:
         identity.release_id(os.getenv("GITHUB_SHA", ""))
@@ -271,13 +250,15 @@ def perform(job, release=False, plan=False):
 
     # Acquire one project at a time. No writable Library or output is shared.
     import fcntl
+    audit = capture or SimpleNamespace()
+    audit.phase = "checkout"
     work = doctor.ROOT / ".local/headless"
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (work / "project.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         clean()
         stage = Path(tempfile.mkdtemp(dir=work, prefix=f"{job}-"))
-        print(f"Private job evidence in {stage}")
+        audit.stage = stage
         started = time.monotonic()
         def revision_of(ref):
             return doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", ref])
@@ -285,6 +266,7 @@ def perform(job, release=False, plan=False):
         revision = revision_of("HEAD")
         if revision != os.environ.get("GITHUB_SHA"):
             raise Blocked("Checkout differs from the workflow commit")
+        audit.phase = "staging"
         trees = {path: revision_of("HEAD:" + (doctor.PROJECT / path).relative_to(doctor.ROOT).as_posix())
                  for path in identity.TREES}
         packages = (doctor.PROJECT / "Packages/packages-lock.json").read_bytes()
@@ -300,12 +282,16 @@ def perform(job, release=False, plan=False):
         expected = identity.inputs(revision, content, release)
         (stage / "build-input.json").write_text(json.dumps({**expected, "ingredients": digest, "islands": islands}) + "\n")
         (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
+        audit.phase = "image"
         iid = build_image(target, stage)
         if job == "play":
+            audit.phase = "prepare"
             invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
             identity.verify(project, stage / "prepare", expected, digest, islands)
+        audit.phase = "run"
         evidence = stage / "run"
         invoke(iid, evidence, args)
+        audit.phase = "identity"
         if revision_of("HEAD") != revision:
             raise Blocked("Checkout moved while building")
         receipt = {"revision": revision, "job": job, "image": iid, "release": release,
@@ -316,16 +302,29 @@ def perform(job, release=False, plan=False):
             path = stage / "prepare" if job == "play" else evidence
             receipt["identity"] = identity.verify(project, path, expected, digest, islands)
         if job in TESTS:
+            audit.phase = "tests"
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
             (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         else:
+            audit.phase = "build"
             receipt["build"] = verify_report(evidence / "build.json", job, release)
             receipt["executableSha256"] = verify_build(project / "Builds", job)
             check_catalogue(project / "Builds", job, catalogue, ingredients)
             receipt["burstLibraries"] = sorted(
                 p.name for p in (project / "Builds").rglob("*burst_generated*") if p.is_file())
             install_build(stage, job, receipt)
-        print(json.dumps(receipt, sort_keys=True))
+
+
+def execute(job, release=False, plan=False):
+    if plan or not doctor.actions():
+        return perform(job, release, plan)
+    try:
+        with trace.Capture(job, os.environ) as capture:
+            perform(job, release, capture=capture)
+    except Exception:
+        # Never forward a private path, tool diagnostic or exception text.
+        raise Blocked("Headless job failed. Review private evidence and verify lease return before retrying.") from None
+    print("PASS    Headless job completed. Lease return remains unverified.")
 
 
 if __name__ == "__main__":
@@ -338,4 +337,4 @@ if __name__ == "__main__":
         if command == "build":
             action.add_argument("--release", action="store_true")
     options = parser.parse_args()
-    sys.exit(doctor.report(lambda: perform(options.job, getattr(options, "release", False), options.plan)))
+    sys.exit(doctor.report(lambda: execute(options.job, getattr(options, "release", False), options.plan)))

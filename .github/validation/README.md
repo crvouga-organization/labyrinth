@@ -43,9 +43,9 @@ or cancellation. The build receipt intentionally leaves that fact unverified.
 
 ## Retrieving a build
 
-Successful builds retain a single private artifact for one day. Repository
-readers can download it. Test jobs upload nothing. Raw logs, editor caches,
-configuration and the checkout stay outside the artifact. The helper uses
+Successful builds retain a private player artifact for one day. Repository
+readers can download it. Raw logs, editor caches, configuration and the
+checkout stay outside the artifact. The helper uses
 the same validation checks as the player launcher, freezes a verified copy,
 preserves executable bits and internal links, and removes host ownership
 from archive entries.
@@ -64,6 +64,22 @@ target and validation ID zero before unpacking the target directory into
 the matching checkout's `Builds` folder. Place its receipt at
 `.local/headless/<target>.json`. Keep the build separate from installed apps
 and production channels. The launcher checks the entire package again.
+
+## Inspect a test or build
+
+The [evidence step](evidence/action.yml) runs after both successful and
+failed Editor commands. It verifies a separate one-day private artifact named
+`evidence-<target>-<sha>-<run>-<attempt>`. Check the run and attempt, revision,
+status, phase and timestamps in `outcome.json`. Test jobs also include a
+sanitized `results.xml` with the required cases, counts and outcomes. The
+record supplies SHA-256 digests for the private originals and the sanitized
+test file. A failed test remains a failed job even if the report verifies.
+
+The counts describe only process and download lines observed in Editor logs.
+They cannot establish a complete process inventory or license return. Check
+both against independent host and floating-server records. A cancellation,
+runner failure or unsafe report may leave no artifact. Treat that as missing
+evidence. Never attach a raw log as a substitute.
 
 ## Isolated server recovery
 

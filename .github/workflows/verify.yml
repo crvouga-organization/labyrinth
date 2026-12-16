@@ -79,6 +79,7 @@ jobs:
               check voyage
               check journey --seed 7 --actions --replay --overnight
               check world --seed 7 --sight --recorded
+              check journey --seed 7 --crew 4 --actions --replay
               ;;
             voyage-*)
               check journey --sweep --shard "${SUITE#voyage-}/4"

@@ -125,6 +125,7 @@ jobs:
           ./lab verify --contracts
           python3 -B -m unittest discover -s .github/validation
       - name: Run one approved test or validation build
+        id: editor
         run: |
           case "$TARGET" in
             edit) ./lab test edit ;;
@@ -134,6 +135,9 @@ jobs:
             mac) ./lab build mac ;;
             *) exit 2 ;;
           esac
+      - name: Keep the verified private job summary
+        if: always() && github.event.repository.private && (steps.editor.outcome == 'success' || steps.editor.outcome == 'failure')
+        uses: ./.github/validation/evidence
       - name: Exercise a local guest and a checkpoint on the packaged server
         if: env.TARGET == 'server'
         run: python3 -IB tools/player/server_check.py
