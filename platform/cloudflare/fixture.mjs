@@ -37,14 +37,15 @@ export class LocalRoom extends Room {
           return new Response(null, { status: 500 });
         }
         if (this.env.SERVER) {
-          // Start the actual Rust process only after the private intercept exists.
+          // Start the authority only after the private intercept exists.
           return fetch(this.env.SERVER + "/start")
             .then(r => r.text()).then(server => fetch(server + "/room", init));
         }
         const [client, echo] = Object.values(new WebSocketPair());
         echo.binaryType = "arraybuffer";
         echo.accept();
-        echo.addEventListener("message", ({ data }) => {
+        if (this.authority) this.authority(echo);
+        else echo.addEventListener("message", ({ data }) => {
           echo.send(this.largeFrame ? new Uint8Array(32 * 1024 + 32).fill(89) : data);
         });
         return new Response(null, { status: 101, webSocket: client });
