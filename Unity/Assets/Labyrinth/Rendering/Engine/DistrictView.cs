@@ -29,6 +29,9 @@ namespace Labyrinth.Rendering
         readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate;
         readonly Transform[] leaves = new Transform[4];
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
+        readonly Mesh[] marks = new Mesh[Fittings.Marks];
+        readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
+        readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
         readonly Vector3 axis;
         readonly float rate, plateY;
         bool disposed;
@@ -76,8 +79,8 @@ namespace Labyrinth.Rendering
                     Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                     // The launch vertices have global Y. The wheel arrives in
                     // absolute coordinates, translated back under its own axle.
-                    meshes.Place(meshes.Upload(chunk), parent, chunk.Group == 3 ? -axle : Vector3.zero,
-                                 chunk.Group == 2);
+                    Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
+                    meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2);
                 }
 
                 leaves[0] = Leaf("Outer shutter", works.Entrance, 6, true);
@@ -99,11 +102,16 @@ namespace Labyrinth.Rendering
                            basePoint + new Vector3(0, Fittings.Rim, Fittings.ChestZ));
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Fittings.Rest);
+                for (int i = 0; i < marks.Length; ++i)
+                    marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
                 for (int i = 0; i < gallery.Length; ++i)
                 {
-                    gallery[i] = meshes.Place(glass, root.transform,
-                        At(harbor.Ship + Fittings.Mount(i), Harbor.Deck + Fittings.Shelf));
+                    Point rack = harbor.Ship + Fittings.Mount(i);
+                    gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
+                    seals[i] = meshes.Place(marks[0], root.transform,
+                        At(rack + new Point(0.37f, 0), Harbor.Deck + 0.403f)).GetComponent<MeshFilter>();
                     gallery[i].gameObject.SetActive(false);
+                    seals[i].gameObject.SetActive(false);
                 }
                 meshes.Finish();
 
@@ -169,6 +177,7 @@ namespace Labyrinth.Rendering
             key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
                 Color.Lerp(new Color(1, 0.95f, 0.84f), new Color(1, 0.67f, 0.39f), light.Amber);
             key.intensity = light.Strength;
+            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
             var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
             var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
             var air = new Vector4(light.Haze, light.Amber, light.Clouds, Harbor.Sea);
@@ -216,9 +225,14 @@ namespace Labyrinth.Rendering
             int end = ordered.Count - (currentInCradle ? 1 : 0);
             for (int i = 0; i < gallery.Length; ++i)
             {
-                bool visible = start + i < end;
-                if (gallery[i].gameObject.activeSelf != visible) gallery[i].gameObject.SetActive(visible);
-                if (visible) gallery[i].localRotation = Yaw(Rules.Unit(ordered[start + i], 94) * Mathf.PI / 3);
+                ulong? id = start + i < end ? ordered[start + i] : (ulong?)null;
+                if (displayed[i] == id) continue;
+                displayed[i] = id;
+                gallery[i].gameObject.SetActive(id.HasValue);
+                seals[i].gameObject.SetActive(id.HasValue);
+                if (!id.HasValue) continue;
+                gallery[i].localRotation = Yaw(Rules.Unit(id.Value, 94) * Mathf.PI / 3);
+                seals[i].sharedMesh = marks[Fittings.Mark(id.Value)];
             }
         }
 

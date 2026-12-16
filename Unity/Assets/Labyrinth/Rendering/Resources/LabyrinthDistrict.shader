@@ -128,6 +128,25 @@ Shader "Labyrinth/Tide and Timber"
             return light;
         }
 
+        half3 LanternLight(float3 world, float4 screen, half3 normal, float3 eye)
+        {
+            half3 spill = 0;
+            #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX) || USE_CLUSTER_LIGHT_LOOP
+                InputData inputData = (InputData)0;
+                inputData.positionWS = world;
+                inputData.normalWS = normal;
+                inputData.viewDirectionWS = eye;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(screen);
+                uint count = GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(count)
+                    Light lamp = GetAdditionalLight(lightIndex, world);
+                    half facing = saturate(0.12 + 0.88 * dot(normal, lamp.direction));
+                    spill += min(lamp.color * lamp.distanceAttenuation, 2.6) * facing;
+                LIGHT_LOOP_END
+            #endif
+            return spill;
+        }
+
         half3 Water(float3 p, float3 normal, float3 eye, half3 pigment, Light sun, float direct, float footprint)
         {
             float2 swell = SurfaceWaves(p.xz).xy;
@@ -152,10 +171,11 @@ Shader "Labyrinth/Tide and Timber"
             float3 n = normalize(i.normal);
             float footprint = length(fwidth(i.local));
             Light sun = DistrictSun(p);
+            half3 lamps = LanternLight(p, i.clip, n, eye);
             float cloud = CloudCover(p, sun.direction);
             float direct = sun.shadowAttenuation * (1 - cloud * 0.48);
             if (i.family == 6)
-                return half4(Haze(Water(p, n, eye, i.albedo, sun, direct, footprint), p, eye), 1);
+                return half4(Haze(Water(p, n, eye, i.albedo, sun, direct, footprint) + 0.13 * lamps, p, eye), 1);
 
             half3 baseColor = Patina(i.local, i.albedo, i.family, footprint);
             float exposure = saturate(n.y * 0.5 + 0.5);
@@ -180,7 +200,7 @@ Shader "Labyrinth/Tide and Timber"
             float glint = pow(saturate(dot(n, halfway)), 12 + 109 * smoothness);
             float gloss = (0.018 + metal * 0.52 + wet * 0.15) * glint * saturate(normalLight * 3);
             half3 rim = (0.035 + cloth * 0.13 + leaf * 0.085) * edge * high;
-            half3 lit = baseColor * fill + rim;
+            half3 lit = baseColor * (fill + lamps) + rim;
             lit += (baseColor * diffuse + gloss) * sun.color * direct;
             lit += baseColor * leaf * pow(saturate(dot(-eye, sun.direction)), 3) * sun.color * direct * 0.52;
             if (i.family == 5)
@@ -198,6 +218,8 @@ Shader "Labyrinth/Tide and Timber"
             #pragma vertex DistrictVertex
             #pragma fragment DistrictFragment
             #pragma multi_compile_instancing
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             ENDHLSL

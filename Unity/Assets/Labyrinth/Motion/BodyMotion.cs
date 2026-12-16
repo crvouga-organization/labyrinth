@@ -14,6 +14,7 @@ namespace Labyrinth.Motion
         bool ready, favorRight;
         Stepper left, right;
         Point lastPosition;
+        Vector3 leftReach, rightReach;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
         double elapsed;
 
@@ -31,6 +32,7 @@ namespace Labyrinth.Motion
             favorRight = Unit(shape.Identity, 0x46) < 0.5f;
             elapsed = Unit(shape.Identity, 0x47) * 17;
             balance = 0;
+            leftReach = rightReach = default;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -61,7 +63,8 @@ namespace Labyrinth.Motion
                 Swing = true; clock = 0; duration = time;
             }
 
-            public void Advance(in FootSupport support, Point goal, float yaw, float lift, float dt)
+            public void Advance(in FootSupport support, Point goal, Point velocity, float yaw, float lift,
+                                float dt, float reachTime)
             {
                 Landed = false;
                 if (id != support.Id)
@@ -72,8 +75,13 @@ namespace Labyrinth.Motion
                 At = support.World(anchor);
                 Yaw = Delta(heading + support.Yaw);
                 if (!Swing) return;
+                // Accelerating during a pivot can use up the other leg's reach
+                // long before the planned turn has finished. Bring the landing
+                // forward while that leg can still carry the pelvis.
+                if (dt > 0) duration = MathF.Min(duration, clock + MathF.Max(dt, reachTime));
                 clock += dt;
                 float t = Clamp(clock / duration, 0, 1);
+                goal += velocity * MathF.Max(0, duration - clock);
                 At += (goal - At) * Ease(t);
                 Yaw += Delta(yaw - Yaw) * Ease(t);
                 Rise = lift * MathF.Sin(t * MathF.PI);
@@ -108,10 +116,13 @@ namespace Labyrinth.Motion
             float stride = speed > 0.055f ? length * 0.51f : 0;
             float height = scale * (0.046f + 0.034f * MathF.Min(2, speed)) +
                            MathF.Min(0.11f, MathF.Abs(slope) * stride * 0.6f);
-            left.Advance(input.Left, l + travel * stride, hipYaw, height, dt);
-            right.Advance(input.Right, r + travel * stride, hipYaw, height, dt);
+            float reach = shape.Height * (0.255f - 0.11f * MathF.Max(0, slope));
+            float leftTime = (reach - (l - left.At).Dot(travel)) / MathF.Max(0.05f, speed);
+            float rightTime = (reach - (r - right.At).Dot(travel)) / MathF.Max(0.05f, speed);
+            left.Advance(input.Left, l + travel * stride, input.Velocity, hipYaw, height, dt, rightTime);
+            right.Advance(input.Right, r + travel * stride, input.Velocity, hipYaw, height, dt, leftTime);
 
-            if (!left.Swing && !right.Swing && !left.Landed && !right.Landed && ready && dt > 0)
+            if (!left.Swing && !right.Swing && ready && dt > 0)
             {
                 float Need(Stepper foot, Point home)
                 {
@@ -131,8 +142,8 @@ namespace Labyrinth.Motion
                     bool moveRight = MathF.Abs(a - b) < 0.03f ? favorRight : b > a;
                     float time = stride == 0 ? 0.22f :
                         Clamp((launching ? 0.47f : 0.82f) * length / speed, 0.077f, 0.39f);
-                    if (moveRight) right.Lift(time);
-                    else left.Lift(time);
+                    if (moveRight && !right.Landed) right.Lift(time);
+                    else if (!moveRight && !left.Landed) left.Lift(time);
                     favorRight = !moveRight;
                 }
             }
@@ -214,8 +225,8 @@ namespace Labyrinth.Motion
             float rightShare = left.Swing ? 1 : right.Swing ? 0 : 0.5f + balance * 0.48f;
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
-            pose.LeftArm = Arm(-1, pose, input.Handles, legSwing);
-            pose.RightArm = Arm(1, pose, input.Handles, legSwing);
+            pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
+            pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             return pose;
         }
 
@@ -244,7 +255,7 @@ namespace Labyrinth.Motion
                 Vector3.Normalize(tangent + support.Normal * foot.Roll), pressure, !foot.Swing, foot.Landed);
         }
 
-        ArmPose Arm(int side, in BodyPose pose, in Handholds handles, float swing)
+        ArmPose Arm(int side, in BodyPose pose, in Handholds handles, float swing, ref Vector3 reach)
         {
             float h = shape.Height;
             Point ahead = Point.Forward(pose.ChestYaw);
@@ -254,12 +265,14 @@ namespace Labyrinth.Motion
                            forward * (0.047f * h * grip);
             var hand = shoulder + (across * 0.039f + forward * (0.051f - side * swing * 0.45f) -
                                   Vector3.UnitY * 0.367f) * h;
-            if (handles.Active)
-                hand = Vector3.Lerp(hand, side < 0 ? handles.Left : handles.Right, grip);
-            var target = hand;
+            // The last reach follows the releasing shoulder. The hands relax
+            // back to swing without dragging a dropped or transferred object.
+            var target = side < 0 ? handles.Left : handles.Right;
+            if (handles.Active) reach = target - shoulder;
+            hand = Vector3.Lerp(hand, shoulder + reach, grip);
             var pole = -forward * 0.47f + across * 0.52f - Vector3.UnitY;
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
-            return new ArmPose(shoulder, elbow, hand, Vector3.Distance(hand, target));
+            return new ArmPose(shoulder, elbow, hand, handles.Active ? Vector3.Distance(hand, target) : 0);
         }
 
         // Analytic two-link IK. Clamp extraordinary contacts at the arm's actual

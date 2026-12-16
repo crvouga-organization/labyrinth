@@ -78,6 +78,10 @@ namespace Labyrinth.Checks
             Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
             Mesh(Fittings.Pan(Fittings.PanHalf)); Mesh(Fittings.Pan(Fittings.PlateHalf));
             Mesh(Fittings.Ballast()); Mesh(Fittings.Barrel());
+            var marks = new bool[Fittings.Marks];
+            for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
+            Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
+            for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
             foreach (var leaf in new[] { Fittings.Leaf(2, 6, true), Fittings.Leaf(2, 4.4f, false),
                                          Fittings.Leaf(1.8f, 3.6f, true) })
             {
@@ -101,6 +105,14 @@ namespace Labyrinth.Checks
             }
             Require(!MeshPolicy.Wide(65535) && MeshPolicy.Wide(65536) && MeshPolicy.Wide(200000) &&
                     MeshPolicy.Channel(0.5f) == 128 && MeshPolicy.Channel(1) == 255, "mesh packing");
+            Lantern small = default, beacon = default;
+            small.Extend(new Vector3(-0.14f, 0.82f, -0.17f));
+            small.Extend(new Vector3(0.14f, 1.18f, 0.17f));
+            beacon.Extend(new Vector3(-1.19f, 15.57f, 0));
+            beacon.Extend(new Vector3(1.19f, 18.03f, 0));
+            Require(Vector3.Distance(small.Center, Vector3.UnitY) < 0.0001f &&
+                    !small.Accepts(beacon.Center) && beacon.Range > small.Range &&
+                    beacon.Strength > small.Strength, "lantern origin or power");
             // Camera on -Z sees this screen-space clockwise face. No handedness conversion.
             var cross = Vector3.Cross(new Vector3(1, 1, 0), new Vector3(2, 0, 0));
             Require(cross.Z < 0, "clockwise front face");
