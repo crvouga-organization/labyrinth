@@ -201,11 +201,14 @@ def check_urp(project, source):
             for path in source if path.suffix == ".meta" and path.parts[0] == "Assets"
             for line in (doctor.PROJECT / path).read_bytes().splitlines()):
         raise Blocked("Generated URP asset GUID collision")
+    volume = (project / PROFILE).read_bytes()
     yaml = (project / GLOBALS).read_bytes()
     link = b"m_VolumeProfile: {fileID: 11400000, guid: " + profile + b", type: 2}"
     if yaml.count(link) != 1:
         raise Blocked("Generated URP settings must reference the generated volume profile")
     yaml = yaml.replace(link, link.replace(profile, b"<profile>"))
+    if any(guid in document for guid in (profile, settings) for document in (volume, yaml)):
+        raise Blocked("Generated URP GUID collides with an existing package reference")
     # Both lists must still refer to the same 47 distinct objects in order.
     ids = {}
 
@@ -217,7 +220,7 @@ def check_urp(project, source):
 
     yaml, count = re.subn(rb"rid: ([1-9][0-9]{0,18})$", normalize, yaml, flags=re.M)
     if (count != 94 or len(ids) != 47 or hashlib.sha256(yaml).hexdigest() != GLOBALS_SHA256
-            or hashlib.sha256((project / PROFILE).read_bytes()).hexdigest() != PROFILE_SHA256):
+            or hashlib.sha256(volume).hexdigest() != PROFILE_SHA256):
         raise Blocked("Unreviewed generated URP asset or class reference")
 
 

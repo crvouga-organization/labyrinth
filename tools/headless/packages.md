@@ -57,3 +57,16 @@ For each target use an authorized, clean Headless Editor build. The runner
 rejects source and package changes. If Unity rewrites a package file, review
 the private diff, update the reviewed inputs together and repeat the clean
 import. Never update a lock automatically in a build job.
+
+## URP files generated during import
+
+Two disposable Linux Server imports produced the same empty
+`DefaultVolumeProfile` and the same `UniversalRenderPipelineGlobalSettings`
+in the root of `Assets`. They differed only in the two asset GUIDs, the
+profile link and 47 managed reference IDs repeated in two lists.
+`run.check_import` verifies the pair of native asset sidecars and replaces
+the matching profile GUID with `<profile>` for comparison. It numbers the
+managed IDs from zero in order of first occurrence. SHA-256 then covers
+both documents, including their exact Unity script GUIDs and class names.
+The [runner](run.py) holds the two fingerprints. Review any other change
+in the private project before updating them.

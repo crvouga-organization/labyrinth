@@ -35,8 +35,8 @@ for these installers. Authenticity depends on HTTPS, the pinned signed base,
 the trusted CLI and an isolated build cache. A SHA-256 computed after transfer
 does not authenticate the publisher.
 
-The [package audit](packages.md) separates the version checks from the pending
-first import. The December 2026 preflight also matched Unity's release metadata
+The [package audit](packages.md) records the 38 packages resolved during
+a Linux Server import. The December 2026 preflight also matched Unity's release metadata
 for each of the three modules. A separate Notation 1.3.2 run verified the
 pinned base and inspected the signing leaf. These checks fetched public
 metadata only. No image layers or Unity installers were pulled.
@@ -89,6 +89,16 @@ private Library across invocations. Source and package bytes must still match
 after import. Keep the private project copy for diagnosis on any drift.
 The prior output in `Builds/` moves into private evidence only after
 its replacement passes report and file checks. Keep raw logs private.
+
+Two disposable Server imports created `Assets/DefaultVolumeProfile.asset`
+and `Assets/UniversalRenderPipelineGlobalSettings.asset`, each with a
+`NativeFormatImporter` sidecar. The shared import check accepts either no
+such output or all four files in the private project only. It verifies the
+profile link, the two managed reference tables, the script identities and
+the remaining YAML bytes. Only the generated GUIDs and managed reference
+numbers may vary. These paths must stay absent from the source checkout.
+The build's separate `Assets/Generated` and `Assets/StreamingAssets` trees
+remain reserved for generated and staged products.
 
 ## Evidence retained from a job
 

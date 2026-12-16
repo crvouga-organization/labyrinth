@@ -106,7 +106,8 @@ class ImportTests(unittest.TestCase):
         meta = self.meta.read_text()
         self.reject(self.meta, meta.replace("NativeFormat", "Default"), meta + "DefaultImporter:\n",
                     meta.replace("11400000", "0"), sidecar("0" * 32), sidecar("a" * 31), sidecar("A" * 32))
-        self.reject(self.other, sidecar("c" * 32), sidecar("a" * 32), sidecar("not-a-guid"))
+        self.reject(self.other, sidecar("c" * 32), sidecar("a" * 32), sidecar("not-a-guid"),
+                    sidecar("2ec995e51a6e251468d2a3fd8a686257"))
         self.reject(self.settings, settings("d" * 32, 100), settings("<profile>", 100))
         self.other.unlink()
         self.other.symlink_to(self.meta)
