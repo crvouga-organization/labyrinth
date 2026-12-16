@@ -171,10 +171,12 @@ namespace Labyrinth.Art
                 float cover = .073f*s.Fertility+.102f*s.Cover+.043f*s.Moisture;
                 float chance = wear > .32f ? .274f+wear*.25f : margin ? .94f : shore ? .537f : cover;
                 if (Rules.Unit(key,1) > chance) continue;
-                if (AtDoor(p,.11f)) continue;
                 Surface root = island.Sample(p);
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
-                if (Max(wear,root.Wear) > .32f)
+                bool path = Max(wear,root.Wear) > .32f;
+                // The larger fitted footprints test the doors in ClearVerge.
+                if ((parts == null || path) && AtDoor(p,.11f)) continue;
+                if (path)
                 {
                     if (s.Wear > .68f && !island.Port.Abandoned && Rules.Unit(key,19) < .77f)
                         Paving(new Point(x[k],z[j]),key,s.Flood);

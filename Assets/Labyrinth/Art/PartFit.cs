@@ -14,14 +14,21 @@ namespace Labyrinth.Art
             V nx = V.Cross(y,z), ny = V.Cross(z,x), nz = V.Cross(x,y);
             if (!(V.Dot(x,nx) > 0)) throw new ArgumentException("Invalid part frame.");
             int start = vertices.Count;
+            int previous = -1, color = 0;
             foreach (ref readonly var v in part.Geometry.Vertices.AsSpan())
             {
                 V p = x*v.X + y*v.Y + z*v.Z;
                 V n = V.Normalize(nx*v.NX + ny*v.NY + nz*v.NZ);
                 int rgb = (int)(v.R*255+.5f) << 16 | (int)(v.G*255+.5f) << 8 | (int)(v.B*255+.5f);
-                if (paint >= 0) rgb = Painted(rgb,paint);
-                if (amount > 0) rgb = Mix(rgb,wash,amount);
-                Add(pivot+p,n,rgb,(int)v.Material);
+                // Adjacent corners often share the same dye, even at a
+                // normal seam. Keep the last mix local to this placement.
+                if (rgb != previous)
+                {
+                    previous = rgb;
+                    color = paint >= 0 ? Painted(rgb,paint) : rgb;
+                    if (amount > 0) color = Mix(color,wash,amount);
+                }
+                Add(pivot+p,n,color,(int)v.Material);
             }
             foreach (int i in part.Geometry.Indices) indices.Add(start+i);
         }
