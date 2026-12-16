@@ -1,0 +1,212 @@
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // Only cut locations live here. The common boarding and beam rules own every width.
+        static readonly float[] Cuts = { -Harbor.ShipHalfLength, -9.6f,-8.4f,-6.95f,-5.1f,-2.35f,1.5f,
+            4.5f,6,7,7.8f,8.4f,8.9f,9.3f,9.65f,10,Harbor.ShipHalfLength };
+        static readonly int[] Strakes = { 0x552e26, Copper, Pine, Linen, 0x275066, Gold, Pine };
+        static readonly float[] Levels = { -1.94f,-1.43f,-.83f,-.47f,-.396f,-.11f,-.052f,0 };
+        static readonly float[] Spans = { .07f,.72f,.947f,.986f,.993f,1,1,1 };
+
+        internal void Schooner()
+        {
+            V hull = At(harbor.Ship, Harbor.Deck);
+            Vessel(hull, false);
+            Rig(hull+Z*.85f, 11.95f, Red, 6.42f);
+            Rig(hull-Z*4.65f, 14.15f, Jade, -8.49f);
+            Cord(hull+new V(0,11.58f,.33f), hull+new V(0,13.78f,-5.27f), .29f, .024f);
+            Cradle(At(harbor.Cradle, Harbor.Deck));
+            Gallery(hull+new V(-2.46f,0,3.35f));
+            Cabin(hull-Z*8.42f);
+            foreach (int side in Sides)
+            {
+                V stores = hull+X*(side*2.31f)-Z*(side == 1 ? 1.15f : 1.85f);
+                Cask(stores-Z*1.02f, .94f);
+                Cask(stores, side == 1 ? .86f : 1.04f);
+                Crate(stores+Z*1.01f, .88f);
+                Coil(hull+X*(side*2.15f)+Z*6.62f, .34f);
+                V cleat = hull+X*(side*1.92f)+Z*7.88f;
+                Box(cleat+Y*.085f, .23f,.17f,.47f, Umber);
+                Box(cleat+Y*.22f, .12f,.2f,.16f, Pine);
+                Spar(cleat+Y*.3f-Z*.32f, cleat+Y*.3f+Z*.32f, .053f,.053f, Brass,Metal);
+            }
+            // Bell pull on the outer cheek, within reach of the recall station.
+            Bell(hull+new V(1.6f,0,9.43f), X);
+            Lantern(hull+new V(-1.62f,1.02f,9.42f), .88f);
+            Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Pine);
+        }
+
+        static float Breadth(float z, bool boat)
+        {
+            if (!boat) return Harbor.Beam(z);
+            float t = z / Harbor.BoatHalfLength;
+            return Harbor.BoatHalfWidth*(1-.215f*t*t*t*t-.055f*t);
+        }
+
+        void Vessel(V o, bool boat)
+        {
+            float length = boat ? Harbor.BoatHalfLength : Harbor.ShipHalfLength;
+            int n = boat ? 18 : Cuts.Length - 1;
+            float Cut(int i) => boat ? (i/(float)n*2-1)*length : Cuts[i];
+            float Sheer(float z)
+            {
+                float t = z/length;
+                return boat ? .24f+.19f*t*t+.05f*t : .26f+.17f*t*t*t*t;
+            }
+            V Skin(float z, int side, int level) => o + new V(side*Breadth(z,boat)*Spans[level],
+                level == 7 ? Sheer(z) : Levels[level]*(boat ? .77f : 1),
+                z*(.88f+.12f*Spans[level]));
+            foreach (int s in Sides)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    float a = Cut(i), b = Cut(i+1);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        int c = boat && k == 6 ? Red : Strakes[k];
+                        Panel(Skin(a,s,k), Skin(b,s,k), Skin(b,s,k+1), Skin(a,s,k+1), X*s,
+                              Tint(c,.76f), Wood, Tint(c,.95f+.1f*Rules.Unit((ulong)i, (ulong)k)));
+                    }
+                    V left = Skin(a,s,7)-X*(s*.08f), right = Skin(b,s,7)-X*(s*.08f);
+                    V foot = left-Y*Sheer(a), end = right-Y*Sheer(b);
+                    Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
+                          Tar,Wood,boat ? Jade : Pine);
+                    Beam(left,right,.16f,boat ? Teak : Red,Wood,.087f);
+                    Beam(left-X*(s*.075f),right-X*(s*.075f),.023f,Gold,Metal);
+                    float height = boat ? .69f : .894f;
+                    if (!boat)
+                    {
+                        Beam(foot+Y*height,end+Y*height,.15f,Teak,Wood,.091f);
+                        Beam(foot+Y*.913f+X*(s*.067f),end+Y*.913f+X*(s*.067f),.027f,Linen);
+                    }
+                    if (boat && i%3 != 0) continue;
+                    if (boat)
+                    {
+                        float q = Cut(i+3);
+                        end = o+X*(s*(Breadth(q,true)-.08f))+Z*q;
+                    }
+                    int posts = boat ? 1 : (int)Ceiling((b-a)/1.45f);
+                    for (int j = 0; j < posts; j++)
+                    {
+                        V p = V.Lerp(foot,end,j/(float)posts), q = V.Lerp(foot,end,(j+1f)/posts);
+                        RailPost(p,height);
+                        float h = boat ? .61f : .656f;
+                        Cord(p+Y*h, q+Y*h, boat ? .14f : .048f, .019f, Hemp, 4);
+                    }
+                    if (i == n-(boat ? 3 : 1)) RailPost(end-Z*.073f,height);
+                }
+                // Close below the step. Both faces of the launch are flush at deck level.
+                float z = length*s;
+                for (int k = 0; k < 7; k++)
+                {
+                    V l = Skin(z,-1,k+1), r = Skin(z,1,k+1);
+                    if (k == 6 && (boat || s > 0)) { l.Y = o.Y-.012f; r.Y = l.Y; }
+                    Panel(Skin(z,-1,k), Skin(z,1,k), r,l,Z*s, Strakes[k],Wood);
+                }
+                if (boat || s > 0)
+                    Box(o+Z*(z-.055f*s)-Y*.013f, 2*Harbor.GangwayHalfWidth,.026f,.11f,Brass,Metal);
+            }
+            if (!boat)
+            {
+                V stern = o-Z*(length-.08f);
+                Box(stern+Y*.89f,2*Harbor.Beam(-length),.098f,.15f,Teak);
+                Box(stern+Y*.399f,2*Harbor.Beam(-length),.09f,.15f,Red);
+                for (int i = -1; i <= 1; i++) RailPost(stern+X*i,.89f);
+            }
+            // A dark caulk bed prevents sky showing through the hand-cut seams.
+            for (int i = 0; i < n; i++)
+            {
+                V a = o+Z*Cut(i)-Y*.025f, b = o+Z*Cut(i+1)-Y*.025f;
+                V u = X*Breadth(Cut(i),boat), v = X*Breadth(Cut(i+1),boat);
+                Panel(a-u,a+u,b+v,b-v,Y,Pitch,Wood);
+                Panel(Skin(Cut(i),-1,0),Skin(Cut(i),1,0),Skin(Cut(i+1),1,0),Skin(Cut(i+1),-1,0),-Y,Tar,Wood);
+            }
+            for (int i = 0; i < 8*length; i++)
+            {
+                float a = -length+i*.25f, b = a+.243f;
+                int c = Tint(boat ? 0xb7774a : 0xc28b5a,.86f+.22f*Rules.Unit(189,(ulong)i));
+                Plank(o+Z*a, Breadth(a,boat)-.027f, Breadth(b,boat)-.027f,.243f,c,(ulong)i);
+            }
+        }
+
+        void RailPost(V p, float height)
+        {
+            Spar(p,p+Y*height,.077f,.063f,Umber,Wood,7);
+            foreach (float y in new[] { height-.136f, height-.015f })
+                Spar(p+Y*y,p+Y*(y+.047f),.079f,.078f,Brass,Metal,7,false);
+        }
+
+        void Plank(V a, float left, float right, float depth, int c, ulong key)
+        {
+            V b = a+Z*depth;
+            foreach (int s in Sides)
+            {
+                V l = a+X*(s*left), r = b+X*(s*right);
+                Panel(a,b,r,l,Y,c,Wood,Tint(c,.71f));
+                Panel(a,l,l-Y*.033f,a-Y*.033f,-Z,Tint(c,.69f),Wood);
+                Panel(b,r,r-Y*.033f,b-Y*.033f,Z,Tint(c,.67f),Wood);
+                V nail = (l+r)*.5f-X*(s*.226f)+Y*.002f;
+                Panel(nail-X*.023f,nail+Z*.019f,nail+X*.023f,nail-Z*.019f,Y,Pitch,Metal);
+                for (ulong i = 1; i <= 3; i++)
+                {
+                    float w = Min(left,right);
+                    V grain = a+X*(w*s*(.2f+.57f*Rules.Unit(key,i)))+
+                              Z*(depth*(.1f+.8f*Rules.Unit(key,i+12)))+Y*.0015f;
+                    Tri(grain-X*(w*.18f),grain+Z*(.009f+.007f*Rules.Unit(key,i+20)),
+                        grain+X*(w*.19f),Y,Tint(c,i == 1 ? 1.08f : .74f),Wood,c);
+                }
+            }
+        }
+
+        internal void Launch()
+        {
+            V deck = Y*Harbor.Deck;
+            Vessel(deck,true);
+            V mast = deck+new V(-1.12f,0,-3.15f);
+            Spar(mast,mast+Y*6.1f,.158f,.065f,Oak,Wood,12);
+            for (int i = 0; i < 4; i++)
+            {
+                float h = .27f+i*.63f;
+                Spar(mast+Y*h,mast+Y*(h+.086f),.173f-i*.009f,.166f-i*.009f,Brass,Metal,10);
+            }
+            V yard = mast+Y*2.53f-Z*.145f;
+            Spar(yard-X*.55f,yard+X*2.79f,.088f,.058f,Pine);
+            // Loose canvas gathered on the yard, pinched under each reef point.
+            V Fold(int j, int k)
+            {
+                float a = k*Tau/10;
+                float r = .152f+.048f*Sin(PI*(j%6)/6)+.017f*Cos(3*a+.35f*j);
+                return yard+new V(-.49f+j*.088f,.155f+Cos(a)*r+.017f*Sin(j),r*Sin(a));
+            }
+            for (int j = 0; j < 36; j++)
+            {
+                int c = j < 2 || j > 33 ? Red : j%6 == 0 ? Hemp : 0xffe7af;
+                for (int k = 0; k < 10; k++)
+                    Panel(Fold(j,k),Fold(j,k+1),Fold(j+1,k+1),Fold(j+1,k),
+                          Fold(j,k)-yard-X*(-.49f+j*.088f)-Y*.155f,c,Cloth,Tint(c,.92f));
+                if (j%6 == 0) Hoop(yard+X*(-.49f+j*.088f)+Y*.1f,Y,Z,.222f,.021f,Hemp,Cloth,10);
+            }
+            V peak = mast+Y*5.93f;
+            Cord(peak,yard+X*2.66f,.06f,.021f);
+            Cord(peak,deck+new V(-1.79f,.59f,3),.12f,.019f,Tar);
+            Cord(peak,deck+new V(1.81f,.59f,-3),.09f,.019f,Tar);
+            Pennant(mast+Y*6.07f,.68f,Red);
+            Coil(deck+new V(1.39f,0,-1.98f),.298f);
+            foreach (int s in Sides)
+            {
+                V foot = deck+X*(s*1.58f);
+                Box(foot+Y*.32f,.386f,.088f,2.42f,Oak);
+                foreach (int e in Sides) Box(foot+Z*e+Y*.16f,.21f,.32f,.125f,Pine);
+                V rowlock = foot+X*(s*.27f)+Y*.42f;
+                Hoop(rowlock,X,Y,.108f,.026f,Brass,Metal,10);
+                Spar(rowlock-Z*2.32f,rowlock+Z*1.82f,.043f,.061f,Oak);
+                Beam(rowlock+Z*1.82f,rowlock+Z*2.66f,.195f,Red,Wood,.061f);
+            }
+        }
+    }
+}
