@@ -15,7 +15,8 @@ namespace Labyrinth.Motion
         bool ready, favorRight;
         Stepper left, right;
         Point lastPosition, railForward, reachLean;
-        float reachDrop;
+        float reachDrop, railTime, railTurn;
+        Vector3 railChest, railSpine;
         Vector3 leftReach, rightReach;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
         float walking, speaking, ease, restShift, breathing;
@@ -42,7 +43,7 @@ namespace Labyrinth.Motion
             balance = walking = speaking = 0;
             leftReach = rightReach = default;
             railForward = reachLean = default;
-            reachDrop = 0;
+            reachDrop = railTime = 0;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -177,7 +178,7 @@ namespace Labyrinth.Motion
             float targetYaw = input.Gaze.Squared > 0.0001f ? input.Gaze.Yaw : input.Yaw;
             float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
-            float holding = input.Handles.Active ? 1 : input.Handles.OnRail ? 0.82f : 0;
+            float holding = input.Handles.Active ? 1 : 0;
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
             if (!ready)
@@ -203,17 +204,26 @@ namespace Labyrinth.Motion
             headPitch += (pitch * 0.72f - headPitch) * Follow(9, dt);
             eyePitch += (pitch - eyePitch) * Follow(26, dt);
             exertion += (load - exertion) * Follow(7, dt);
-            grip += (holding - grip) * Follow(18, dt);
-            // Ownership is confirmed before the first lift. A remote crew
-            // member can take a grip even when their offers are private.
-            if (shape.Crew.Height > 0 && input.Handles.Active && input.Handles.OnRail) grip = 1;
+            // The room supplies the clock up to contact. On cancellation or
+            // release unwind from that position without following the object.
+            if (shape.Crew.Height > 0 && (input.Handles.OnRail || railTime > 0 && !input.Handles.Active))
+            {
+                railTime = input.Handles.OnRail ? input.Handles.Progress :
+                    MathF.Max(0, railTime - dt * Hz / Harbor.ReachDuration);
+                grip = Ease(railTime);
+            }
+            else
+            {
+                railTime = 0;
+                grip += (holding - grip) * Follow(18, dt);
+            }
             if (input.Handles.Active || input.Handles.OnRail) railForward = input.Handles.RailForward;
 
             if (input.Life != Condition.Awake)
             {
                 ready = false;
                 reachLean = railForward = default;
-                reachDrop = 0;
+                reachDrop = railTime = 0;
                 return Rest(input);
             }
             Point ahead = Point.Forward(hipYaw), side = ahead.Right;
@@ -248,9 +258,8 @@ namespace Labyrinth.Motion
                        + ahead * (inclination * (1 - grip) + 0.017f * speaking +
                                   0.024f * Clamp(input.Fatigue, 0, 1));
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
-            SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
-            if (shape.Crew.Height > 0 && input.Handles.Active && input.Handles.OnRail)
-                SeatGrip(input, ref torsoYaw, ref pelvis, ref chest, ref bend);
+            if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
+            else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
             var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
             var pose = new BodyPose
@@ -270,6 +279,36 @@ namespace Labyrinth.Motion
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             return pose;
+        }
+
+        // Solve the complete contact before blending it. Leaving the last
+        // shoulder correction until the grip changes would snap a low lift.
+        // Retain only the local offsets for relaxing an interrupted reach.
+        void RailPosture(in BodyInput input, float dt, ref float yaw, ref Vector3 pelvis,
+                         ref Vector3 chest, ref Point bend)
+        {
+            var upright = chest;
+            var spine = chest - pelvis;
+            float facing = yaw;
+            if (input.Handles.OnRail)
+            {
+                SupportReach(input.Handles, yaw, dt, ref pelvis, ref chest, ref bend);
+                SeatGrip(input, ref yaw, ref pelvis, ref chest, ref bend);
+                railTurn = Delta(yaw - facing);
+                railChest = chest - upright;
+                railSpine = chest - pelvis - spine;
+                if (input.Handles.Active) return;
+            }
+            else
+            {
+                reachLean = default;
+                reachDrop = 0;
+            }
+            yaw = facing + railTurn * grip;
+            chest = upright + railChest * grip;
+            var axis = Vector3.Normalize(spine + railSpine * grip) * spine.Length();
+            pelvis = chest - axis;
+            bend = new Point(axis.X, axis.Z) * (1 / shape.Height);
         }
 
         // A low lift or a load lagging a retreating carrier can be beyond an
@@ -443,11 +482,13 @@ namespace Labyrinth.Motion
                 var carried = pose.Chest + (across * 0.097f + forward * 0.202f - up * 0.169f) * h;
                 hand = Vector3.Lerp(hand, carried, Ease(exertion * 2));
             }
-            // The last reach follows the releasing shoulder. The hands relax
-            // back to swing without dragging a dropped or transferred object.
+            // Interpolate from the unladen shoulder. Counting its advance
+            // again in the arm swing would rush the palm ahead of the elbow.
             var target = side < 0 ? handles.Left : handles.Right;
-            if (handles.Active || handles.OnRail) reach = target - shoulder;
-            hand = Vector3.Lerp(hand, shoulder + reach, grip);
+            var advance = railTime > 0 ? (railChest + forward * (0.047f * h)) * grip : default;
+            var origin = shoulder - advance;
+            if (handles.Active || handles.OnRail) reach = target - origin;
+            hand = Vector3.Lerp(hand - advance, origin + reach, grip);
             var pole = -forward * 0.57f + across * (0.34f + 0.25f * ease) - up;
             pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,
                                 walking * (1 - grip) * (1 - speaking));

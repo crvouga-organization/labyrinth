@@ -114,15 +114,21 @@ namespace Labyrinth.Player
             return view.Seat;
         }
 
-        // Only the admitted seat's primary interaction can prepare a reach.
-        // Watching another survivor never lends them the local seat's offers.
-        public static bool LiftOffered(PlaySnapshot view, int seat)
+        // An accepted reach belongs to the receiver and is visible to every
+        // viewer, including a survivor's spectator. Offers stay private.
+        public static float ReachProgress(PlaySnapshot previous, PlaySnapshot current, float alpha, int seat)
         {
-            if (seat != view.Seat || (uint)seat >= view.Crew.Count || !view.Crew[seat].Active ||
-                view.Won || view.Wipe || !view.Cargo.Visible || view.Offers.Count == 0) return false;
-            var offer = view.Offers[0].Kind;
-            return view.Grip == Grip.Free && offer == OfferKind.Lift ||
-                   view.Grip == Grip.Resident && offer == OfferKind.Reclaim;
+            if (seat != current.ReachingSeat || (uint)seat >= current.Crew.Count || !current.Crew[seat].Active ||
+                current.Won || current.Wipe || !current.Cargo.Visible ||
+                current.ReachTicks <= 0 || current.ReachTicks >= Harbor.ReachDuration ||
+                current.Grip != Grip.Free && current.Grip != Grip.Resident &&
+                (current.Grip != Grip.Player || current.Holder == seat)) return 0;
+            int ticks = current.ReachTicks;
+            int from = previous.ReachingSeat == seat ? previous.ReachTicks : 0;
+            // After a restore or skipped observations, pick up at the admitted
+            // phase instead of playing back a new reach from the beginning.
+            if (from != ticks - 1 || current.Tick != previous.Tick + 1) from = ticks;
+            return (from + (ticks - from) * alpha) / Harbor.ReachDuration;
         }
     }
 }

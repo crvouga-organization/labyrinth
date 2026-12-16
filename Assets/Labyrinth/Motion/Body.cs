@@ -88,26 +88,27 @@ namespace Labyrinth.Motion
     {
         public readonly Vector3 Left, Right;
         public readonly bool Active;
+        internal readonly float Progress;
         internal readonly Point RailForward;
         internal bool OnRail => RailForward.Squared > 0.5f;
         public Handholds(Vector3 left, Vector3 right) : this(left, right, default) { }
 
-        Handholds(Vector3 left, Vector3 right, Point railForward, bool active = true)
+        Handholds(Vector3 left, Vector3 right, Point railForward, float progress = 1)
         {
-            if (!Rules.Finite(left.LengthSquared()) || !Rules.Finite(right.LengthSquared()))
+            if (!Rules.Finite(left.LengthSquared()) || !Rules.Finite(right.LengthSquared()) ||
+                !(progress > 0 && progress <= 1))
                 throw new ArgumentException("Invalid handholds");
-            Left = left; Right = right; Active = active; RailForward = railForward;
+            Left = left; Right = right; Active = progress == 1; Progress = progress; RailForward = railForward;
         }
 
         // The continuous bronze rail permits a grip from any side. Facing is the
-        // carrier's yaw. A confirmed offer lets the hands approach without
-        // taking the weight or claiming the grip.
-        public static Handholds Tideglass(Point at, float bottom, float facing, bool active = true)
+        // carrier's yaw. Only a confirmed transfer supplies the final contact.
+        public static Handholds Tideglass(Point at, float bottom, float facing, float progress = 1)
         {
             Point ahead = Point.Forward(facing);
             float y = bottom + Harbor.CargoHalfHeight;
             return new Handholds(BodyMotion.XYZ(at + Harbor.RailOffset(ahead, -1), y),
-                                 BodyMotion.XYZ(at + Harbor.RailOffset(ahead, 1), y), ahead, active);
+                                 BodyMotion.XYZ(at + Harbor.RailOffset(ahead, 1), y), ahead, progress);
         }
     }
 

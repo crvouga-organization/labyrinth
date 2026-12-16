@@ -21,7 +21,7 @@ namespace Labyrinth.Contracts
     {
         Ashore, Home, CallBoat, OpenChest, Opening, Lift, Reclaim, Pass, Stow, Lowering,
         DropCargo, Rescue, Buy, SoldOut, TooDear, Packed, Pump, Latch, TakeFruit, DropFruit,
-        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, Use
+        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use
     }
 
     public readonly struct PlayOffer

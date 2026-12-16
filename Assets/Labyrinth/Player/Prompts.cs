@@ -37,6 +37,7 @@ namespace Labyrinth.Player
                 OfferKind.Stow => "E   Secure aboard",
                 OfferKind.Lowering => "Lowering into the cradle",
                 OfferKind.DropCargo => "Q   Set down the Tideglass",
+                OfferKind.CancelReach => "Q   Cancel reach",
                 OfferKind.Rescue => "E   Help up",
                 OfferKind.SoldOut => $"Sold out  /  {item}",
                 OfferKind.TooDear => $"Need {offer.Price} {coins} for {item}  /  Purse {sailor.Purse}",

@@ -39,7 +39,8 @@ namespace Labyrinth.Session
                 };
 
             if (game.CanDrop(seat) && game.Holder != seat)
-                kinds[n++] = game.HeldBy(seat) ? OfferKind.DropCargo : OfferKind.DropFruit;
+                kinds[n++] = game.ReachingSeat == seat ? OfferKind.CancelReach :
+                    game.HeldBy(seat) ? OfferKind.DropCargo : OfferKind.DropFruit;
             if (game.CanResetWeight(seat)) kinds[n++] = OfferKind.RecoverWeight;
             if (game.CanSleep(seat)) kinds[n++] = OfferKind.Sleep;
             w.Write((byte)n);

@@ -22,30 +22,28 @@ namespace Labyrinth.Checks
                     !ArmPanels.Visible(true, Condition.Asleep), "wrong first-person skin on crew change");
             view.Cargo = new PropPose(default, 0, 0);
             view.Offers = new[] { new PlayOffer(OfferKind.Lift) };
-            Require(!ViewFrame.LiftOffered(view, 0) && !ViewFrame.LiftOffered(view, eye),
-                    "local offer leaked to a survivor");
+            Require(ViewFrame.ReachProgress(view, view, 1, eye) == 0, "offer anticipated a survivor's action");
+            view.ReachingSeat = eye;
+            view.ReachTicks = 3;
+            Require(ViewFrame.ReachProgress(view, view, 1, eye) > 0 &&
+                    ViewFrame.ReachProgress(view, view, 1, 0) == 0, "spectator took a survivor's reach");
             party[3].Online = false;
-            Require(!ArmPanels.Visible(true, party[ViewFrame.Watching(view)].Life),
+            Require(!ArmPanels.Visible(true, party[ViewFrame.Watching(view)].Life) &&
+                    ViewFrame.ReachProgress(view, view, 1, eye) == 0,
                     "showed a grip with no surviving crew");
-            party[0].Life = Condition.Awake;
-            Require(ViewFrame.LiftOffered(view, 0), "missed confirmed lift");
-            view.Offers = new[] { new PlayOffer(OfferKind.Opening) };
-            Require(!ViewFrame.LiftOffered(view, 0), "reached during unsealing");
-            view.Offers = new[] { new PlayOffer(OfferKind.Reclaim) };
-            Require(!ViewFrame.LiftOffered(view, 0), "reclaimed unowned cargo");
-            view.Grip = Grip.Resident;
-            Require(ViewFrame.LiftOffered(view, 0), "missed admitted reclaim");
-            view.Cargo = default;
-            Require(!ViewFrame.LiftOffered(view, 0), "reached for hidden cargo");
+            CheckReachClock();
 
             int triangles = 0;
-            float error = 0;
+            float error = 0, peak = 0;
             var harbor = new Harbor(new Point(22, 75));
             for (int seat = 0; seat < Rules.Crew; ++seat)
             {
                 var shape = BodyShape.For((ulong)seat);
                 CheckLowGrip(shape, false);
                 CheckLowGrip(shape, true);
+                foreach (bool low in new[] { true, false })
+                    foreach (int frames in new[] { 1, 2 })
+                        peak = MathF.Max(peak, CheckApproach(shape, low, frames));
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 var subset = new ArmPanels(cut);
@@ -134,7 +132,98 @@ namespace Labyrinth.Checks
             }
             Require(error < 0.001f, "settled wrist missed the rail");
             Console.WriteLine($"Four {(loaded == null ? "fitted" : "baked")} crew rigs, up to {triangles} " +
-                              $"first-person triangles, ground and deck grip error {error * 1000:F3} mm");
+                              $"first-person triangles, ground and deck grip error {error * 1000:F3} mm, " +
+                              $"peak palm speed during stationary reach {peak:F2} m/s");
+        }
+
+        static void CheckReachClock()
+        {
+            var crew = new Sailor[Rules.Crew];
+            for (int i = 0; i < crew.Length; ++i) crew[i].Online = true;
+            var before = new PlaySnapshot { Tick = 12, Crew = crew };
+            var now = new PlaySnapshot { Tick = 13, Crew = crew, Cargo = new PropPose(default, 0, 0) };
+            foreach (var offer in new[] { OfferKind.Lift, OfferKind.Reclaim })
+            {
+                now.Offers = new[] { new PlayOffer(offer) };
+                now.Grip = offer == OfferKind.Lift ? Grip.Free : Grip.Resident;
+                Require(ViewFrame.ReachProgress(before, now, 1, 0) == 0, "a private offer moved a hand");
+            }
+            for (int receiver = 0; receiver < Rules.Crew; ++receiver)
+            {
+                now.ReachingSeat = receiver;
+                now.Holder = (receiver + 1) % Rules.Crew;
+                foreach (var source in new[] { Grip.Free, Grip.Resident, Grip.Player })
+                {
+                    now.Grip = source;
+                    for (int viewer = 0; viewer < Rules.Crew; ++viewer)
+                    {
+                        now.Seat = viewer;
+                        for (int t = 1; t < Harbor.ReachDuration; ++t)
+                        {
+                            before.ReachingSeat = t == 1 ? -1 : receiver;
+                            before.ReachTicks = t - 1;
+                            now.ReachTicks = t;
+                            float target = (t - 0.5f) / Harbor.ReachDuration;
+                            Require(ViewFrame.ReachProgress(before, now, 0.5f, receiver) == target &&
+                                    ViewFrame.ReachProgress(before, now, 1, now.Holder) == 0 &&
+                                    ViewFrame.ReachProgress(now, now, 0, receiver) == t / (float)Harbor.ReachDuration,
+                                    "receiver clock changed across views or restore");
+                        }
+                    }
+                }
+            }
+            now.Cargo = default;
+            Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
+        }
+
+        static float CheckApproach(BodyShape shape, bool low, int frames)
+        {
+            float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
+            var at = new Point(11, -4);
+            var support = low ? new FootSupport(at, 3) : FootSupport.Deck(at);
+            var empty = new BodyInput(at, support.Y, yaw, default, support, support);
+            var axis = at + Point.Forward(yaw) * (low ? 0.85f : 0.66f);
+            float y = support.Y + (low ? 0.013f : Harbor.GripHeight);
+            var motion = new BodyMotion(shape);
+            BodyPose previous = motion.Step(empty, dt);
+            float peak = 0;
+            int end = Harbor.ReachDuration * frames;
+            for (int step = 1; step <= end; step++)
+            {
+                var input = empty;
+                input.Handles = Handholds.Tideglass(axis, y, yaw, step / (float)end);
+                if (step == end) input.LoadKg = Harbor.CargoKg;
+                var pose = motion.Step(input, dt);
+                float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
+                                        Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
+                peak = MathF.Max(peak, speed);
+                Require(speed < 4.5f && Vector3.Distance(previous.Chest, pose.Chest) / dt < 3.1f &&
+                        pose.Grip > previous.Grip && (step == end ? pose.Grip == 1 && pose.Effort > 0 :
+                        pose.Grip < 1 && pose.Effort == 0 && !input.Handles.Active),
+                        $"abrupt or loaded reach at step {step}/{end}, {speed:F3} m/s");
+                if (step == end)
+                    Require(Vector3.Distance(pose.LeftArm.Hand, input.Handles.Left) < 0.0001f &&
+                            Vector3.Distance(pose.RightArm.Hand, input.Handles.Right) < 0.0001f,
+                            "both hands must meet the rail on the transfer tick");
+                if (step == end - frames || step == end / 2)
+                {
+                    var aborted = motion.Copy();
+                    var prior = pose;
+                    for (int i = 0; i <= end; ++i)
+                    {
+                        var next = aborted.Step(empty, dt);
+                        float retreat = MathF.Max(Vector3.Distance(prior.LeftArm.Hand, next.LeftArm.Hand),
+                                                  Vector3.Distance(prior.RightArm.Hand, next.RightArm.Hand)) / dt;
+                        Require(next.Effort == 0 && next.Grip <= prior.Grip && retreat < 4.5f,
+                                $"abrupt or loaded cancellation, crew {shape.Identity}, low {low}, " +
+                                $"step {step}/{end} + {i}, {retreat:F3} m/s");
+                        prior = next;
+                    }
+                    Require(prior.Grip < 0.001f, "cancelled hands did not relax");
+                }
+                previous = pose;
+            }
+            return peak;
         }
 
         static void CheckLowGrip(BodyShape shape, bool wet)
@@ -159,11 +248,15 @@ namespace Labyrinth.Checks
             Require(Vector3.Distance(BodyMotion.XYZ(foot, y), low.Left) <= reach.ArmReach,
                     "fixture outside a bent reach");
             var remote = motion.Copy();
-            input.Handles = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw, active: false);
-            var ready = motion.Step(input, Rules.Seconds);
+            BodyPose ready = default;
+            for (int t = 1; t < Harbor.ReachDuration; ++t)
+            {
+                input.Handles = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw, t / (float)Harbor.ReachDuration);
+                ready = motion.Step(input, Rules.Seconds);
+            }
             Require(ready.Effort == 0 && !input.Handles.Active &&
                     Vector3.Distance(ready.LeftArm.Hand, low.Left) < Vector3.Distance(resting.LeftArm.Hand, low.Left) &&
-                    Vector3.Distance(ready.LeftArm.Hand, low.Left) > 0.02f, "offer took the weight or failed to prepare");
+                    ready.Grip < 1, "pending reach took the weight or failed to prepare");
             input.LoadKg = Harbor.CargoKg;
             for (int i = 0; i <= 20; ++i)
             {

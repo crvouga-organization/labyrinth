@@ -190,6 +190,7 @@ namespace Labyrinth.Checks
                 Require(!Text(kind).StartsWith("E "), "unavailable action");
             Require(Text(OfferKind.Stow).StartsWith("E ") && Text(OfferKind.Rescue).StartsWith("E ") &&
                     Text(OfferKind.Pass).StartsWith("E ") && Text(OfferKind.DropCargo).StartsWith("Q ") &&
+                    Text(OfferKind.CancelReach) == "Q   Cancel reach" &&
                     Text(OfferKind.Sleep).StartsWith("Z ") && Text(OfferKind.RecoverWeight).StartsWith("R "),
                     "contextual bindings");
             view.Grip = Grip.Player;
