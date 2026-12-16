@@ -13,12 +13,20 @@ namespace Labyrinth.Life
 
         static readonly Errand[] Tasks = { Errand.Pasture, Errand.Fold, Errand.Bank, Errand.Drill, Errand.Reap };
 
+        // A village's inland road may head away from the holding. Only join
+        // that road when the trailhead is on the way to or from the drills.
+        Point Trail(Point town)
+        {
+            Point exit = island.Port.Exit, gate = island.Farm.Gate;
+            return town.Distance(exit) + exit.Distance(gate) < 1.25f * town.Distance(gate) + 4 ? exit : gate;
+        }
+
         bool CanFarm(Resident r, Mind m)
         {
             Farm f = island.Farm;
-            Point exit = island.Port.Exit;
-            float metres = r.Position.Distance(exit) + 2 * (exit.Distance(f.Gate) + f.Gate.Distance(f.Crop)) +
-                           exit.Distance(sites[(int)Errand.Mill]) + sites[(int)Errand.Mill].Distance(r.Home.Approach);
+            Point mill = sites[(int)Errand.Mill], start = Trail(r.Position), end = Trail(mill);
+            float metres = r.Position.Distance(start) + start.Distance(f.Gate) + 2 * f.Gate.Distance(f.Crop) +
+                           f.Gate.Distance(end) + end.Distance(mill) + mill.Distance(r.Home.Approach);
             return (Rules.Dusk - Clock) * Dt > metres / (m.Pace * m.Tempo) + 45;
         }
 
@@ -45,8 +53,9 @@ namespace Labyrinth.Life
             Farm f = island.Farm;
             Point mill = sites[(int)Errand.Mill];
             float pace = m.Pace * m.Tempo;
-            float left = (Rules.Dusk - Clock) * Dt - (f.Gate.Distance(island.Port.Exit) +
-                         island.Port.Exit.Distance(mill) + mill.Distance(r.Home.Approach)) / pace;
+            Point end = Trail(mill);
+            float left = (Rules.Dusk - Clock) * Dt - (f.Gate.Distance(end) +
+                         end.Distance(mill) + mill.Distance(r.Home.Approach)) / pace;
             float best = float.NegativeInfinity;
             Errand choice = Errand.Back;
             foreach (Errand task in Tasks)
@@ -57,16 +66,15 @@ namespace Labyrinth.Life
                 float to = r.Position.Distance(site);
                 float after = site.Distance(f.Gate);
                 if (task != Errand.Fold && (to + after) / pace + 10 > left) continue;
+                // A full grain basket commits the carrier to the mill.
+                // Take care of the flock first while the daylight allows.
+                if (task == Errand.Reap && (!Done(m, Errand.Drill) || choice != Errand.Back)) continue;
                 float priority = task == Errand.Fold ? 12 : 0;
-                if (task == Errand.Reap)
-                {
-                    if (!Done(m, Errand.Drill)) priority = -400;
-                    else if (!Done(m, Errand.Fold) || !Done(m, Errand.Bank)) priority = -250;
-                }
                 float score = priority - to - 0.60f * (to + after - r.Position.Distance(f.Gate));
                 if (score > best) { best = score; choice = task; }
             }
             if (choice == Errand.Back && !Done(m, Errand.Reap)) Miss(ref r, m);
+            if (choice == Errand.Drill && !Done(m, Errand.Gate)) choice = Errand.Gate;
             Assign(ref r, m, choice, FieldSite(choice));
         }
 
@@ -96,9 +104,16 @@ namespace Labyrinth.Life
             }
             switch (task)
             {
-                case Errand.ToFarm: Assign(ref r, m, Errand.Gate, f.Gate); return;
-                case Errand.Gate: ChooseTask(ref r, m); return;
-                case Errand.Back: Assign(ref r, m, Errand.ToMill, island.Port.Exit); return;
+                case Errand.ToFarm: ChooseTask(ref r, m); return;
+                case Errand.Gate:
+                    m.FieldDone |= 1 << (int)task;
+                    Assign(ref r, m, Errand.Drill, f.Near);
+                    return;
+                case Errand.Back:
+                    Point end = Trail(sites[(int)Errand.Mill]);
+                    if (end.Equals(f.Gate)) Assign(ref r, m, Errand.Mill);
+                    else Assign(ref r, m, Errand.ToMill, end);
+                    return;
                 case Errand.ToMill: Assign(ref r, m, Errand.Mill); return;
             }
             Point aim = task == Errand.Bank ? f.Water : task == Errand.Fold ? Ground.Manger(f) : r.Destination;
@@ -157,9 +172,9 @@ namespace Labyrinth.Life
                         m.Cut = false;
                         Harvests++;
                         Surface soil = island.Sample(f.Crop);
-                        float yield = 0.40f + 0.36f * soil.Fertility + 0.24f * soil.Moisture +
+                        float yieldFactor = 0.40f + 0.36f * soil.Fertility + 0.24f * soil.Moisture +
                                       0.24f * MathF.Min(1, island.Climate.RainMm / 145) - 0.4f * soil.Flood;
-                        r.LoadKg = Math.Min(r.CapacityKg, Math.Max(1, (int)(r.CapacityKg * yield)));
+                        r.LoadKg = Math.Min(r.CapacityKg, Math.Max(1, (int)(r.CapacityKg * yieldFactor)));
                         ReapedKg += r.LoadKg;
                         r.Load = Goods.Grain;
                         Cue(Source.Resident, r.Id, LifeCue.Collect, r.Motion, 0.76f, r.LoadKg, Goods.Grain);

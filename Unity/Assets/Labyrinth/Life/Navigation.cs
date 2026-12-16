@@ -46,7 +46,7 @@ namespace Labyrinth.Life
 
     // Save the chosen bends. Replanning from a different side of a corner on
     // reload changes shoulder clearance and can reorder a contested delivery.
-    internal sealed class Path
+    internal sealed class Footpath
     {
         public readonly Point[] Points = new Point[96];
         public Point Goal;
@@ -59,18 +59,18 @@ namespace Labyrinth.Life
         }
     }
 
-    // A bounded half-metre search, reused across the whole village. Prefer a
+    // A bounded grid search, reused across the whole village. Prefer a
     // worn tread on a similar grade. Sweep each compressed edge again, with
     // the actual shoulders of the animal or loaded person.
     internal sealed class PedestrianSearch
     {
         const int Limit = 12288;
-        const float Step = 0.5f;
         const float Extra = 0.105f;
         const float ReachFraction = 0.72f;
         readonly Ground ground;
         readonly IIsland island;
         readonly Dictionary<long, int> byCell = new Dictionary<long, int>(Limit);
+        readonly Footpath forecast = new Footpath();
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
@@ -146,7 +146,12 @@ namespace Labyrinth.Life
 
         bool Open(Point from, Point to, float radius, ReadOnlySpan<Neighbour> crowd)
         {
-            return Neighbour.Clear(crowd, from, to, Extra) && ground.Clear(from, to, radius);
+            if (!Neighbour.Clear(crowd, from, to, Extra) || !ground.Clear(from, to, radius)) return false;
+            // At the waterline a wet sliver can fit inside the first grid
+            // sample. Test the first loaded foot displacement as well.
+            Point d = to - from;
+            return d.Squared < 0.06f || island.Sample(from).Depth < 0.02f ||
+                   ground.Clear(from, from + d.Unit * 0.035f, radius);
         }
 
         static Point Approach(Point from, Point to, float reach)
@@ -155,7 +160,25 @@ namespace Labyrinth.Life
             return d.Length <= reach ? from : to - d.Unit * (reach * ReachFraction);
         }
 
-        public bool Plan(Path path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd)
+        public float Metres(Point from, Point goal, float reach, float radius)
+        {
+            if (!Plan(forecast, from, goal, reach, radius, default)) return float.PositiveInfinity;
+            return Length(forecast, from);
+        }
+
+        static float Length(Footpath path, Point from)
+        {
+            float metres = 0;
+            for (int i = 0; i < path.Count; i++)
+            {
+                Point to = path.Points[i];
+                metres += from.Distance(to);
+                from = to;
+            }
+            return metres;
+        }
+
+        public bool Plan(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd)
         {
             path.Index = path.Count = 0;
             path.Goal = goal;
@@ -172,6 +195,24 @@ namespace Labyrinth.Life
                 if (goal.Distance(other.At) + reach * ReachFraction < other.Space + Extra) return false;
             if (!ground.Clear(goal, goal, radius) && reach < 0.15f) return false;
 
+            // A long detour around a creek must leave room in the frontier
+            // for the other bank. Sweep the entire coarse edge at the same
+            // quarter-metre resolution, then retry narrow lanes at 50 cm.
+            float distance = from.Distance(goal);
+            bool routed = distance > 48 && Search(path, from, goal, reach, radius, crowd, distance > 60 ? 1.5f : 1)
+                          || Search(path, from, goal, reach, radius, crowd, 0.5f);
+            if (!routed || crowd.Length == 0 || path.Stalled >= Rules.Hz * 3) return routed;
+            // Give passing traffic a chance to clear a bottleneck. A queue
+            // on the span should not send a porter all the way upriver.
+            float walk = Length(path, from);
+            if (walk <= distance + 7 || walk <= Metres(from, goal, reach, radius) + 7) return true;
+            path.Index = path.Count = 0;
+            return false;
+        }
+
+        bool Search(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd,
+                    float spacing)
+        {
             byCell.Clear();
             size = count = 0;
             int start = Add(0, 0, from);
@@ -184,7 +225,7 @@ namespace Labyrinth.Life
                 float remaining = at.At.Distance(goal);
                 if (remaining < 1.3f + reach)
                 {
-                    end = Approach(at.At, goal, reach);
+                    Point end = Approach(at.At, goal, reach);
                     if (Open(at.At, end, radius, crowd))
                         return Compress(path, here, end, radius, crowd);
                 }
@@ -193,11 +234,11 @@ namespace Labyrinth.Life
                 {
                     if (dx == 0 && dz == 0) continue;
                     int x = at.X + dx, z = at.Z + dz;
-                    int id = Add(x, z, from + new Point(x * Step, z * Step));
+                    int id = Add(x, z, from + new Point(x * spacing, z * spacing));
                     if (id < 0) return false;
                     ref Node next = ref nodes[id];
                     if (next.Slot == -1) continue;
-                    float distance = dx * dz == 0 ? Step : Step * 1.414214f;
+                    float distance = dx * dz == 0 ? spacing : spacing * 1.414214f;
                     float cost = at.Cost + distance * (1.09f - 0.09f * next.Wear) + 0.38f * MathF.Abs(next.Y - at.Y);
                     if (cost >= next.Cost || !Open(at.At, next.At, radius, crowd)) continue;
                     next.Cost = cost;
@@ -211,7 +252,7 @@ namespace Labyrinth.Life
             return false;
         }
 
-        bool Compress(Path path, int last, Point end, float radius, ReadOnlySpan<Neighbour> crowd)
+        bool Compress(Footpath path, int last, Point end, float radius, ReadOnlySpan<Neighbour> crowd)
         {
             int n = 0;
             // The frontier is dead. Reuse its buffer for the reverse chain.

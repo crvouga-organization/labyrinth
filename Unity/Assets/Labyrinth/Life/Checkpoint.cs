@@ -170,7 +170,7 @@ namespace Labyrinth.Life
                 return code;
             }
 
-            public void Route(Path path)
+            public void Route(Footpath path)
             {
                 At(ref path.Goal); Value(ref path.Gait);
                 Number(ref path.Count, path.Points.Length); Number(ref path.Index, path.Count);

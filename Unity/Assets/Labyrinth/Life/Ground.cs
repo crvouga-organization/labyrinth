@@ -73,6 +73,18 @@ namespace Labyrinth.Life
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
             var north = new Point(0, 1);
+            // Keep a full foot on the span. A centre point can be dry on
+            // the deck while the outside shoulder hangs over the channel.
+            // Only the two abutments connect pedestrians to land.
+            if (bridge.Half.X > 0)
+            {
+                var edge = new Point(bridge.Half.X, 0.005f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Point at = bridge.Center + north * (side * bridge.Half.Z);
+                    Add(new Solid(at, edge, bridge.Top + 0.01f, north), at, edge);
+                }
+            }
             for (int i = 0; i < map.Plots.Count; i++)
             {
                 Block plot = map.Plots[i].Walls;

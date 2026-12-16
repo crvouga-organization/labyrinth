@@ -1,6 +1,6 @@
 # Village life
 
-Each occupied address has a resident. Their day begins inside at the bed, leaves through the measured opening and follows work, household stock and local observations. A fishing boat can still offer supplies at an abandoned port.
+Each active household has a distinct address. Residents wake in bed, walk through the measured opening and choose jobs according to work, household stock and local observations. A trading boat can still offer supplies at an abandoned port.
 
 ## Authority
 
@@ -24,4 +24,6 @@ Store the result of `Save()` with the full chart digest, tick, clock, crew and v
 
 ## Methods and limits
 
-[Weighted grid search](https://www.redblobgames.com/pathfinding/a-star/introduction.html) plans half-metre connections through the surveyed ground. [Local steering](https://www.red3d.com/cwr/steer/gdc99/) and [flocking](https://www.red3d.com/cwr/boids/) inform the short-range approach, separation and social response. Contact checks use analytic footprints and sampled height and water. Stem radii, cloud cover, household surplus, the twelve-paddle wheel and grass capacity are estimates from measured site facts. The village emits gameplay observations. Rigging, final physics arbitration, rendering and playback belong to their consumers.
+[Weighted grid search](https://www.redblobgames.com/pathfinding/a-star/introduction.html) plans connections at half-metre spacing in narrow lanes and up to 1.5 m on longer walks. Every segment uses the same quarter-metre clearance samples. Only the abutments connect to the bridge. A porter will wait briefly for a queue to clear before trying a much longer detour.
+
+[Local steering](https://www.red3d.com/cwr/steer/gdc99/) and [flocking](https://www.red3d.com/cwr/boids/) inform the short-range approach, separation and social response. Contact checks use analytic footprints and sampled height and water. Stem radii, cloud cover, household surplus, the twelve-paddle wheel and grass capacity are estimates from measured site facts. The village emits gameplay observations. Rigging, final physics arbitration, rendering and playback belong to their consumers.

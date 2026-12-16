@@ -54,13 +54,16 @@ namespace Labyrinth.Life
 
     public readonly struct Home
     {
+        public readonly int Plot;
         public readonly Point Door, Bed, Approach, Outward;
         public readonly float Sill, Floor;
         public readonly Block Walls;
         public const float HalfOpening = 0.566f;
 
-        internal Home(Plot plot, IIsland island)
+        internal Home(int address, IIsland island)
         {
+            Plot = address;
+            Plot plot = island.Plots[address];
             Walls = plot.Walls;
             Point offset = plot.Door - Walls.Center;
             bool side = MathF.Abs(offset.X) - Walls.Half.X > MathF.Abs(offset.Z) - Walls.Half.Z;
