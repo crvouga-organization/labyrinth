@@ -129,6 +129,16 @@ namespace Labyrinth.Checks
                 "Wrong survey fixture.");
             var index = ConvertSurveys(LegacyIsland.Seeds, LegacyIsland.Seeds[0], LegacyIsland.Load,
                 (island, i) => CompareSurvey(island, rows[i]), export);
+            CompareDraws(index, rows);
+            Require(index.Next(7, 0) == 12, "Archived voyage draw has changed.");
+            RejectArchive(() => LegacyIsland.Load(34));
+            RejectArchive(() => index.Next(34, 0));
+            Console.WriteLine($"Compared {index.Seeds.Count} original islands, all natural elevations, occupied coarse heights " +
+                "outside the works, geometry, groves, trade, climate and 570 surface samples.");
+        }
+
+        static void CompareDraws(IslandIndex index, JsonElement rows)
+        {
             var runs = new[] { 0UL, 1UL, ulong.MaxValue };
             for (int i = 0; i < rows.GetArrayLength(); i++)
             {
@@ -138,11 +148,6 @@ namespace Labyrinth.Checks
                     Require(index.Next(seed, runs[j]) == Rules.ParseSeed(next[j].GetString()),
                         $"Voyage draw differs at {seed}, run {runs[j]}.");
             }
-            Require(index.Next(7, 0) == 12, "Archived voyage draw has changed.");
-            RejectArchive(() => LegacyIsland.Load(34));
-            RejectArchive(() => index.Next(34, 0));
-            Console.WriteLine($"Compared {index.Seeds.Count} original islands, all natural elevations, occupied coarse heights " +
-                "outside the works, geometry, groves, trade, climate and 570 surface samples.");
         }
     }
 }

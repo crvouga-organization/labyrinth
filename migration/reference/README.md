@@ -31,10 +31,12 @@ isolated converter has been verified and current-format fixtures replace them.
 | `golden` | Initial deck state, fresh, duplicate and late commands, clamped voice level and empty-room pause |
 | `landing` | All 551 commands and resulting positions and angles through the first dry landing |
 | `survey` | Compare the 38 original surveys, terrain vertices, occupied sites, groves and tread samples |
+| `survey --room PATH` | Compare the same facts on a private copy of either verified room chart |
 | `voyage` | Record the bot's two voyages and check all 27 restored checkpoints and all inputs |
 | `replay` | Run the frozen inputs against a new expedition without asking the bot for any decisions |
 | `life` | Observe from dawn to dawn, obstruct the farmer's walk, restore under load and replay |
 | `chart` | Create the 1082 and 1083 survey twice, reopen, validate all banks and reject truncated and damaged charts |
+| `wrap` | Create the maximum u64 and zero pair twice, checking the requested ID separately from catalogue order |
 | `history` | Measure save fields, test the original reader and check the frozen samples |
 
 Each object in the gzipped NDJSON is one operation. The initial state has
@@ -122,8 +124,9 @@ the delivery folder.
   restored and next-step hashes follow an exact save/reload. Every sample
   also rejected one-byte truncation and a trailing byte.
 
-The chart stores 24 ordered little-endian length-prefixed banks, each with
+Each chart stores 24 ordered little-endian length-prefixed banks, each with
 its own 32-byte BLAKE3 footer. Its header is `MILLc101`, a u32 revision and
 a u64 requested seed. The outer BLAKE3 footer and the 88-byte room signature
 are separate from the SHA-256 of the complete file. The 21,619,042-byte
-survey stays private. The two independent creations had identical bytes.
+1082 chart and 21,747,012-byte upper-bound chart remain private.
+The two independent creations of each chart had identical bytes.

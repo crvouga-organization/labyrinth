@@ -112,10 +112,9 @@ def build(source, env, chart=False):
     )
 
 
-def chart(out, env):
+def chart(out, env, seed):
     # Exercise the release's real creation worker and validator, including cache reopen.
     server = TARGET / "release/server"
-    seed = 1082
     create = [server, "--create-world", str(seed)]
     def run(*args, **kwargs):
         return subprocess.run(args, env=env, cwd=out, **kwargs)
@@ -160,7 +159,7 @@ def chart(out, env):
         cursor += size
     assert cursor == len(data) - 32
     ids = struct.unpack_from("<QQ", data, banks[0]["offset"] + 8)
-    assert ids == (seed, seed + 1)
+    assert ids == tuple(sorted((seed, (seed + 1) % (1 << 64))))
     return (json.dumps({
         "schema": 1, "base": BASE, "seed": str(seed), "generation": generation,
         "ids": [str(i) for i in ids], "bytes": len(data),
@@ -234,10 +233,13 @@ def history(source, out, env, record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("group", choices=[
-        "golden", "landing", "voyage", "replay", "life", "chart", "history", "extract", "survey",
+        "golden", "landing", "voyage", "replay", "life", "chart", "wrap", "history", "extract", "survey",
     ])
+    parser.add_argument("--room", type=Path, help="survey the pinned room chart in a private copy")
     parser.add_argument("--record", action="store_true", help="refresh the named fixture only")
     args = parser.parse_args()
+    if args.room and args.group != "survey":
+        parser.error("--room only applies to survey")
     if args.group in ("replay", "extract") and args.record:
         parser.error(f"{args.group} consumes the checked-in fixtures")
     PRIVATE.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -263,13 +265,30 @@ def observe(args, out):
     if args.group == "history":
         history(source, out, env, args.record)
         return
-    build(source, env, args.group == "chart")
-    if args.group == "chart":
-        data = chart(out, env)
-        (out / "chart-v1.json").write_bytes(data)
-        compare("chart-v1.json", data, args.record)
+    is_chart = args.group in ("chart", "wrap")
+    build(source, env, is_chart)
+    if is_chart:
+        data = chart(out, env, 1082 if args.group == "chart" else (1 << 64) - 1)
+        name = f"{args.group}-v1.json"
+        (out / name).write_bytes(data)
+        compare(name, data, args.record)
         return
     observer = TARGET / "release/examples/reference"
+    if args.room:
+        if args.room.stat().st_size > 64 << 20:
+            raise SystemExit("Room exceeds the chart limit")
+        raw = args.room.read_bytes()
+        sha = hashlib.sha256(raw).hexdigest()
+        for kind in ("chart", "wrap"):
+            receipt = json.loads((HERE / f"{kind}-v1.json").read_bytes())
+            if receipt["base"] == BASE and len(raw) == receipt["bytes"] and sha == receipt["sha256"]:
+                break
+        else:
+            raise SystemExit("Room differs from the pinned charts")
+        private = out / "room"
+        private.mkdir()
+        (private / "island.pack").write_bytes(raw)
+        env["LAB_ISLAND"] = str(private)
     if args.group == "replay":
         shutil.copyfile(HERE / "voyage-v1.json", out / "voyage-v1.json")
         (out / "inputs.ndjson").write_bytes(gzip.decompress((HERE / "inputs-v1.ndjson.gz").read_bytes()))
@@ -282,12 +301,18 @@ def observe(args, out):
     assert json.loads(data)["base"] == BASE
     if args.group == "survey":
         inventory = json.loads(data)
-        digest = hashlib.sha256()
-        for bank in ("worlds", "inlet", "town", "commerce", "grove", "husbandry",
-                     "valley", "biome", "basin", "tracks", "haven"):
-            with (source / "content" / "current" / f"{bank}.pack").open("rb") as payload:
-                digest.update(hashlib.file_digest(payload, "sha256").digest())
-        inventory["source_sha256"] = digest.hexdigest()
+        if args.room:
+            if [row["seed"] for row in inventory["islands"]] != receipt["ids"]:
+                raise SystemExit("Original room mounted a different island collection")
+            name = "room-v1.json" if kind == "chart" else "wrap-room-v1.json"
+            inventory["source_sha256"] = receipt["sha256"]
+        else:
+            digest = hashlib.sha256()
+            for bank in ("worlds", "inlet", "town", "commerce", "grove", "husbandry",
+                         "valley", "biome", "basin", "tracks", "haven"):
+                with (source / "content" / "current" / f"{bank}.pack").open("rb") as payload:
+                    digest.update(hashlib.file_digest(payload, "sha256").digest())
+            inventory["source_sha256"] = digest.hexdigest()
         for row in inventory["islands"]:
             for group in ("natural", "occupied", "geometry", "trees"):
                 part = out / f"{row['seed']}-{group}.bin"

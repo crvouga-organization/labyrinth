@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "base": "4df38544ff5f5e661dcd310b4c503804f9bf8c7c",
+  "seed": "18446744073709551615",
+  "generation": 1,
+  "ids": [
+    "0",
+    "18446744073709551615"
+  ],
+  "bytes": 21747012,
+  "sha256": "aafa95dd01f6e30f43c3f4a7bab9c09227cb9219a04abdb821b5791d3fbe38b4",
+  "blake3": "32a1485bf672f9e52dd238fa0b0aa7c550afd9078be068f8e9514710bd500a05",
+  "survey_le_hex": "50503aaaf60994ba852643b6911f426cda5bf0abf68ea92a92637d19c8d754e666f99fa1b2a773c885e5a56fc348bd54d3d1c409bfdfede21428995dff88e778b7de8a21e16e3cd3371c0ef93939c8d979cf16dc65701585",
+  "banks": [
+    {
+      "tag": "MILLW001",
+      "offset": 24,
+      "bytes": 56,
+      "blake3": "c3921edf19c4976ecd0271e51d8331f88aa223718fe2b34434d892a38b4d2d47"
+    },
+    {
+      "tag": "MILLi002",
+      "offset": 84,
+      "bytes": 3847598,
+      "blake3": "cb285a3f640642d4239666e919143b6334219f3bc59404cafeb3db63e93c49d1"
+    },
+    {
+      "tag": "MILLB201",
+      "offset": 3847686,
+      "bytes": 504,
+      "blake3": "778cc0d8b1a71ae5a48d7f77d4000f634aa05cdeb169e27c9118a11b655eb32a"
+    },
+    {
+      "tag": "MILLr102",
+      "offset": 3848194,
+      "bytes": 8868,
+      "blake3": "7bc8995e9bf7d75b9305502597bb26b8b21f83315e79eb28a45f275c2d814da7"
+    },
+    {
+      "tag": "MILLt002",
+      "offset": 3857066,
+      "bytes": 442708,
+      "blake3": "65d93b8c9550455f6fbeb128e6790fb4e3b85224569b3fa2f2a71551c27b61e6"
+    },
+    {
+      "tag": "MILLb004",
+      "offset": 4299778,
+      "bytes": 3995204,
+      "blake3": "3288f6bc88be3a88a61eadd5fdf1baf3d0d4db0e9c793dcf1fa0bf31486bebf4"
+    },
+    {
+      "tag": "MILLR001",
+      "offset": 8294986,
+      "bytes": 152,
+      "blake3": "4b4c9036671354b32caae2b5509052c791fa8382ca45eb184f668fca3eb68074"
+    },
+    {
+      "tag": "MILLn003",
+      "offset": 8295142,
+      "bytes": 78858,
+      "blake3": "84b5cfc13a16ef40f64aa097e4e555e6b7f95061810c0e9c745880288808fca0"
+    },
+    {
+      "tag": "MILLv008",
+      "offset": 8374004,
+      "bytes": 31126,
+      "blake3": "842a6e7a1046e73f723a4cf46607a228ce692ede71e81a07b4781fa03b6990a5"
+    },
+    {
+      "tag": "MILLr010",
+      "offset": 8405134,
+      "bytes": 5858,
+      "blake3": "2cbdb3905d2175dd72772df358eea2e9ebace13f18b0a6bdae5ccc07dfe2d6c5"
+    },
+    {
+      "tag": "MILLg002",
+      "offset": 8410996,
+      "bytes": 27488,
+      "blake3": "e65c4ea9682e2157ef4fc88c724f64bfef6218e262a5e17cb58ef9fcc812c2a1"
+    },
+    {
+      "tag": "MILLd002",
+      "offset": 8438488,
+      "bytes": 211155,
+      "blake3": "846dae74eb1280866b2a73b14270f5d66e22935c7f2f857e37b4636ae7233717"
+    },
+    {
+      "tag": "MILLk002",
+      "offset": 8649647,
+      "bytes": 117744,
+      "blake3": "8f9e1b77d91ec9ae57ac8c2f494453dd261e2881bc688fd1d0e6fb0aeecd5ee2"
+    },
+    {
+      "tag": "MILLh004",
+      "offset": 8767395,
+      "bytes": 47849,
+      "blake3": "53184e9472f8ec0c5baf1ee65a0cad85c8e23daf8d6007c205d922ac719fdd8c"
+    },
+    {
+      "tag": "MILLC101",
+      "offset": 8815248,
+      "bytes": 512,
+      "blake3": "dcd5cbd607d65381a5b49b485159f8c1124ecb89f6b755caa558d0de2c09ec6e"
+    },
+    {
+      "tag": "MILLd102",
+      "offset": 8815764,
+      "bytes": 655400,
+      "blake3": "7e8f547cf50b0e9a051e87f33c4056e79c719bf5a266885f87867c6a35a715b3"
+    },
+    {
+      "tag": "MILLD202",
+      "offset": 9471168,
+      "bytes": 571540,
+      "blake3": "6fa64fa8005f8e824754978fb8b3808e11a8c2f9f4e3d9dab1f191f8004cdc2b"
+    },
+    {
+      "tag": "MILLJ101",
+      "offset": 10042712,
+      "bytes": 2071236,
+      "blake3": "d9ce74c41eb4250d769caa0ac8f596b7c1e7807ab70a94c976ef75bf9888a2dc"
+    },
+    {
+      "tag": "MILLf002",
+      "offset": 12113952,
+      "bytes": 235990,
+      "blake3": "7b276e7c474fe5347806e5a8029fca0e844da365d49afa71769bbac630464edf"
+    },
+    {
+      "tag": "MILLE003",
+      "offset": 12349946,
+      "bytes": 2570668,
+      "blake3": "15109e28a3baebabb5c1055e0c9483737e0597e1df50d48d9973441293ea4d61"
+    },
+    {
+      "tag": "MILLq005",
+      "offset": 14920618,
+      "bytes": 2079526,
+      "blake3": "c3e8f6ba694ff326cc61c89d6308fa4ce57d45569d8d57014d743f47ef3abd04"
+    },
+    {
+      "tag": "MILLm002",
+      "offset": 17000148,
+      "bytes": 1076540,
+      "blake3": "35e779592fdd8b903527ed934bbfe891d57037ec7f107191942bb37b1eb3d50d"
+    },
+    {
+      "tag": "MILLU001",
+      "offset": 18076692,
+      "bytes": 1110672,
+      "blake3": "52a42ddfea8b0fae8d85a022d1bcee62e770873ba86e3c088d48770fcfbd1766"
+    },
+    {
+      "tag": "MILLW101",
+      "offset": 19187368,
+      "bytes": 2559612,
+      "blake3": "e8fc464c9878a21b6ac919c04a829fcce63c992867688f69a924d33b76a2e881"
+    }
+  ]
+}

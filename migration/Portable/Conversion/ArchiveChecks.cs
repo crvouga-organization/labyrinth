@@ -29,10 +29,18 @@ namespace Labyrinth.Checks
             byte[] raw = File.ReadAllBytes(path);
             ulong seed;
             string expected;
-            if (i == args.Length)
+            bool pinned = i == args.Length;
+            string proof = "room";
+            if (pinned)
             {
                 using var doc = JsonDocument.Parse(File.ReadAllBytes("migration/reference/chart-v1.json"));
                 var fixture = doc.RootElement;
+                using var boundary = JsonDocument.Parse(File.ReadAllBytes("migration/reference/wrap-v1.json"));
+                if (Convert.ToHexStringLower(SHA256.HashData(raw)) == boundary.RootElement.GetProperty("sha256").GetString())
+                {
+                    fixture = boundary.RootElement;
+                    proof = "wrap-room";
+                }
                 Require(fixture.GetProperty("schema").GetInt32() == 1 && fixture.GetProperty("base").GetString() == Base,
                     "Wrong room fixture version.");
                 seed = Rules.ParseSeed(fixture.GetProperty("seed").GetString());
@@ -49,8 +57,29 @@ namespace Labyrinth.Checks
             raw[^1] ^= 1;
             RejectArchive(() => Banks.Source.Pair(raw, seed, expected));
             raw[^1] ^= 1;
+            using var observation = pinned ?
+                JsonDocument.Parse(File.ReadAllBytes($"migration/reference/{proof}-v1.json")) : null;
+            JsonElement rows = default;
+            if (pinned)
+            {
+                var fixture = observation.RootElement;
+                rows = fixture.GetProperty("islands");
+                Require(fixture.GetProperty("schema").GetInt32() == 1 &&
+                    fixture.GetProperty("base").GetString() == Base &&
+                    fixture.GetProperty("source_sha256").GetString() == expected && rows.GetArrayLength() == 2,
+                    "Wrong room observations.");
+            }
             var index = ConvertSurveys(source.Seeds, source.First, id => LegacyIsland.Load(source, id),
-                (page, _) => Require(page.SourceSha256 == expected, "Lost room provenance."), export);
+                (page, row) =>
+                {
+                    Require(page.SourceSha256 == expected, "Lost room provenance.");
+                    if (pinned) CompareSurvey(page, rows[row]);
+                }, export);
+            if (pinned)
+            {
+                CompareDraws(index, rows);
+                Console.WriteLine("Both pages match the original room surveys and all 30 surface samples.");
+            }
             Require(index.Next(seed, 0) == next && index.Next(next, 1) == seed, "Incorrect room succession.");
             Require(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) == expected,
                 "Source chart changed during import.");

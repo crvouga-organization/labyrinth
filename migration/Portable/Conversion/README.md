@@ -21,15 +21,22 @@ Unity rigid body, capsule sweeps, collision impulses or live sound.
 ## An isolated room pair
 
 Run `python3 migration/reference/capture.py chart` to reproduce the real,
-independently validated 1082 and 1083 chart. Use the printed private
-directory for `CAPTURE`.
+independently validated 1082 and 1083 chart. Run
+`python3 migration/reference/capture.py wrap` to create the upper-bound
+chart. The first ID is 18446744073709551615 even though its successor
+zero sorts first. Use each printed private directory for `CAPTURE`.
 
 ```sh
+python3 migration/reference/capture.py survey --room "$CAPTURE/first/island.pack"
 dotnet run --project migration/Portable -c Release -- legacy --export --room "$CAPTURE/first/island.pack"
 ```
 
-That command requires the exact SHA-256 and starting ID from the frozen
-chart fixture. For another independently verified revision 1 chart, append
+The observer mounts a private copy and checks both surveys through the
+original room APIs. The importer independently compares the two normalized
+pages to those observations, including their land masses, groves, complete
+road points, 30 surface samples and six voyage draws. Both commands require
+the exact SHA-256 and starting ID from the frozen chart fixture.
+For another independently verified revision 1 chart, append
 its decimal starting ID and the trusted SHA-256 of the entire original
 chart. The digest must come from a trusted receipt bound to a successful
 original validation. Computing a fresh hash of an unverified input would
@@ -120,8 +127,9 @@ size. The staging tool accepts current-format pages only.
 The normalized projection itself is 29,765,827 compressed bytes and a
 1,760-byte index. It omits facts and cannot be compared as a lossless
 replacement for the first row. The largest present page is 4,726,666
-bytes expanded. A restored 1082 and 1083 pair fits in 9,440,681 bytes
-plus its index. That is one measured pair. Test actual maximum pair sizes
+bytes expanded. The 1082 and 1083 pair uses 9,440,681 bytes plus its
+index and the upper-bound pair uses 9,399,290 bytes plus its index.
+These are two measured pairs. Test actual maximum pair sizes
 against the 64 MiB room limit after each schema change.
 
 | Source responsibilities | Missing work before retirement |
