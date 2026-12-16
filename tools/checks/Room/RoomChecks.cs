@@ -29,15 +29,18 @@ namespace Labyrinth.Checks
                     }
                     else if (args.Length == 2 && args[1] == "--measure")
                         RoomEvidence.Measure(temp.FullName, null);
+                    else if (args.Length == 2 && args[1] == "--latency")
+                        RoomEvidence.Latency();
                     else if ((args.Length == 3 || args.Length == 4) && (args[1] == "--frames" || args[1] == "--codec"))
                         RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
                             int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew,
                             args[1] == "--codec");
-                    else throw new ArgumentException("Expected room, room --browser, room --measure or room --frames|--codec FILE [clients].");
+                    else throw new ArgumentException("Expected room, room --browser, room --latency, room --measure or room --frames|--codec FILE [clients].");
                     return;
                 }
                 RoomEvidence.RoomContract();
                 RoomEvidence.Browser(temp.FullName);
+                RoomEvidence.CatchUp();
                 RoomEvidence.BinaryBounds();
                 RoomEvidence.DeltaRoundTrips();
                 RoomEvidence.Damage(temp.FullName);
@@ -121,6 +124,7 @@ namespace Labyrinth.Checks
                 public bool BankNext { get; set; }
                 public bool SailNext { get; set; }
                 public int Accepted { get; private set; }
+                internal Command LastInput { get; private set; }
                 public int Online => Enumerable.Range(0, Rules.Crew).Count(i => Player(i).Online);
                 public Sailor Player(int seat) => crew[seat];
                 public bool Participated(int seat) => participated[seat];
@@ -131,6 +135,7 @@ namespace Labyrinth.Checks
                 public void Step(ReadOnlySpan<Command> commands)
                 {
                     Require(crew.Observe(commands), "empty room advanced");
+                    LastInput = commands[0];
                     for (int i = 0; i < Rules.Crew; ++i)
                     {
                         if (commands[i].Sequence == 0) continue;

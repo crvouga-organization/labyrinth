@@ -141,7 +141,7 @@ namespace Labyrinth.Session
             catch { tcp.Dispose(); throw; }
         }
 
-        internal async Task<byte[]> Receive(CancellationToken token)
+        internal async Task<byte[]> Receive(CancellationToken token, bool deferClose = false)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(timeout));
@@ -152,7 +152,7 @@ namespace Labyrinth.Session
                 var part = await socket.ReceiveAsync(into, deadline.Token).ConfigureAwait(false);
                 if (part.MessageType == WebSocketMessageType.Close)
                 {
-                    await Close(deadline.Token).ConfigureAwait(false);
+                    if (!deferClose) await Close(deadline.Token).ConfigureAwait(false);
                     throw new EndOfStreamException("Room closed.");
                 }
                 if (part.MessageType != WebSocketMessageType.Binary || (offset += part.Count) >= incoming.Length)

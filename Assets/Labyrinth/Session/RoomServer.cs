@@ -100,32 +100,7 @@ namespace Labyrinth.Session
                         throw new InvalidDataException("Unconfirmed seat.");
                     RoomFrame initial = await peer.Request(default, true).ConfigureAwait(false);
                     await socket.Send(RoomWire.Seat(RoomWire.Welcome, peer, initial), token).ConfigureAwait(false);
-                    RoomFrame delivered = initial;
-                    // Retain only a client's outstanding window. A later input
-                    // can already be on the wire when a delta needs repair.
-                    var history = new RoomFrame[RoomDelta.InFlight];
-                    int cursor = 0, available = 0;
-                    while (!token.IsCancellationRequested)
-                    {
-                        byte[] request = await socket.Receive(token).ConfigureAwait(false);
-                        if ((request.Length == 1 || request.Length == 2) && request[0] == RoomDelta.Recover)
-                        {
-                            int age = request.Length == 1 ? 0 : request[1];
-                            if (age >= available) throw new InvalidDataException("Unknown snapshot.");
-                            int index = (cursor + history.Length - 1 - age) % history.Length;
-                            // Each reply can be repaired once in delivery order.
-                            // Do not change the current baseline or repeat input.
-                            available = age;
-                            await socket.Send(RoomDelta.Full(history[index]), token).ConfigureAwait(false);
-                            continue;
-                        }
-                        Command command = RoomWire.ReadInput(request);
-                        RoomFrame frame = await peer.Request(command).ConfigureAwait(false);
-                        await socket.Send(updates.Encode(delivered, frame), token).ConfigureAwait(false);
-                        history[cursor] = delivered = frame;
-                        cursor = (cursor + 1) % history.Length;
-                        available = Math.Min(available + 1, history.Length);
-                    }
+                    await Stream(socket, peer, initial, token).ConfigureAwait(false);
                 }
                 catch (RoomDeniedException denied)
                 {
@@ -142,6 +117,84 @@ namespace Labyrinth.Session
             finally
             {
                 if (!full) lock (gate) { if (--connections == 0) empty.Restart(); }
+            }
+        }
+
+        // One reader and one writer per connection. A checkpoint, a sequence
+        // of adjacent fixed steps or a slow send must not leave the next
+        // command sitting unread while the authority advances.
+        async Task Stream(RoomSocket socket, RoomAuthority.Peer peer, RoomFrame initial, CancellationToken token)
+        {
+            const int window = RoomDelta.InFlight;
+            var pending = new (Task<RoomFrame> reply, int age)[window];
+            using var free = new SemaphoreSlim(window, window);
+            using var ready = new SemaphoreSlim(0, window);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+
+            async Task Read()
+            {
+                int tail = 0, available = 0;
+                while (true)
+                {
+                    byte[] request = await socket.Receive(stop.Token, deferClose: true).ConfigureAwait(false);
+                    if (!free.Wait(0)) throw new InvalidDataException("Too many pending room inputs.");
+                    if ((request.Length == 1 || request.Length == 2) && request[0] == RoomDelta.Recover)
+                    {
+                        // Age is relative to preceding commands, including
+                        // those still awaiting a tick. Reject an invalid repair
+                        // before reading any more commands from this peer.
+                        int age = request.Length == 1 ? 0 : request[1];
+                        if (age >= available) throw new InvalidDataException("Unknown snapshot.");
+                        available = age;
+                        pending[tail] = (null, age);
+                    }
+                    else
+                    {
+                        pending[tail] = (peer.Request(RoomWire.ReadInput(request)), 0);
+                        available = Math.Min(available + 1, window);
+                    }
+                    tail = (tail + 1) % window;
+                    ready.Release();
+                }
+            }
+
+            async Task Write()
+            {
+                var history = new RoomFrame[window];
+                RoomFrame delivered = initial;
+                int head = 0, cursor = 0;
+                while (true)
+                {
+                    await ready.WaitAsync(stop.Token).ConfigureAwait(false);
+                    var (reply, age) = pending[head];
+                    if (reply == null)
+                    {
+                        // Repair in wire order without replacing the latest baseline.
+                        int index = (cursor + window - 1 - age) % window;
+                        await socket.Send(RoomDelta.Full(history[index]), stop.Token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        RoomFrame frame = await reply.ConfigureAwait(false);
+                        await socket.Send(updates.Encode(delivered, frame), stop.Token).ConfigureAwait(false);
+                        history[cursor] = delivered = frame;
+                        cursor = (cursor + 1) % window;
+                    }
+                    pending[head] = default;
+                    head = (head + 1) % window;
+                    free.Release();
+                }
+            }
+
+            Task writer = Write(), reader = Read();
+            await Task.WhenAny(reader, writer).ConfigureAwait(false);
+            stop.Cancel();
+            peer.Dispose(); // Release a writer still waiting for the next game tick.
+            try { await Task.WhenAll(reader, writer).ConfigureAwait(false); }
+            catch (EndOfStreamException)
+            {
+                // No concurrent data writer can race the WebSocket close frame.
+                await socket.Close(token).ConfigureAwait(false);
             }
         }
 

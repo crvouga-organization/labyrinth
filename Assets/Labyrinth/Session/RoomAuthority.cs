@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
 {
-    // A socket owns a reservation and one request, never a simulation thread.
+    // A socket owns a reservation and a bounded input window.
     // All game callbacks run on the caller of Open, ConnectLocal, Advance or Dispose.
     public sealed class RoomAuthority : IDisposable
     {
@@ -174,9 +175,10 @@ namespace Labyrinth.Session
             internal readonly int Seat;
             internal readonly Guid Ticket;
             internal readonly bool Remote;
-            internal bool Joined, Closed;
+            internal volatile bool Joined, Closed;
             internal Command Input;
             internal TaskCompletionSource<RoomFrame> Reply;
+            readonly Queue<(Command input, TaskCompletionSource<RoomFrame> reply)> incoming;
 
             internal Peer(RoomAuthority room, int seat, Guid ticket, bool remote)
             {
@@ -184,10 +186,25 @@ namespace Labyrinth.Session
                 Seat = seat;
                 Ticket = ticket;
                 Remote = remote;
+                if (remote) incoming = new Queue<(Command, TaskCompletionSource<RoomFrame>)>(RoomDelta.InFlight);
             }
 
             internal Task<RoomFrame> Request(Command command, bool confirm = false)
             {
+                if (Remote && !confirm)
+                {
+                    // A save may hold the game lock for several ticks. Keep
+                    // collecting the next commands while the owner is busy.
+                    lock (incoming)
+                    {
+                        if (Closed) throw new ObjectDisposedException(nameof(Peer));
+                        if (!Joined || incoming.Count == RoomDelta.InFlight)
+                            throw new InvalidOperationException("Invalid room input window.");
+                        var reply = new TaskCompletionSource<RoomFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        incoming.Enqueue((command, reply));
+                        return reply.Task;
+                    }
+                }
                 lock (room.gate)
                 {
                     if (Closed || room.stopped) throw new ObjectDisposedException(nameof(Peer));
@@ -196,6 +213,21 @@ namespace Labyrinth.Session
                     Reply = new TaskCompletionSource<RoomFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
                     return Reply.Task;
                 }
+            }
+
+            internal void BeginStep()
+            {
+                if (!Remote) return;
+                lock (incoming)
+                    if (incoming.Count != 0) (Input, Reply) = incoming.Peek();
+            }
+
+            internal void Publish(RoomFrame frame, bool welcome)
+            {
+                if (Remote && !welcome)
+                    lock (incoming) incoming.Dequeue();
+                Reply.SetResult(frame);
+                Reply = null;
             }
 
             internal RoomFrame ExchangeLocal(Command input)
@@ -212,6 +244,9 @@ namespace Labyrinth.Session
                     if (Closed) return;
                     Closed = true;
                     Reply?.TrySetCanceled();
+                    if (Remote)
+                        lock (incoming)
+                            while (incoming.Count != 0) incoming.Dequeue().reply.TrySetCanceled();
                     if (!Joined) room.peers[Seat] = null;
                 }
             }
@@ -297,6 +332,7 @@ namespace Labyrinth.Session
                     continue;
                 }
                 active = true;
+                peer.BeginStep();
                 if (peer.Reply == null) continue;
                 replies |= 1 << i;
                 Command input = peer.Input;
@@ -348,8 +384,7 @@ namespace Labyrinth.Session
                 // Remote sockets share a frozen baseline. A local decoder
                 // always gets its own bytes, even beside a hosted guest.
                 byte[] bytes = peer.Remote ? (shared ??= (byte[])snapshot.Clone()) : (byte[])snapshot.Clone();
-                peer.Reply.SetResult(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, bytes));
-                peer.Reply = null;
+                peer.Publish(new RoomFrame(game.Tick, game.Player(i).Ack, game.Run, bytes), saveAdmission);
             }
         }
 
