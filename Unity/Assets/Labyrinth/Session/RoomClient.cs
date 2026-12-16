@@ -6,18 +6,20 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
 {
-    public sealed class RoomClient : IDisposable
+    public sealed partial class RoomClient : IDisposable
     {
         readonly RoomAuthority.Peer local;
         readonly RoomSocket socket;
         readonly RoomGuest guest;
+        readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         int busy, closed;
+        long payloadBytes;
         public RoomChart Chart { get; }
         public PlayBuild Authority { get; }
         public int Seat { get; }
         public RoomFrame Frame { get; private set; }
         // Actual bidirectional application bytes, excluding setup and framing.
-        public long PayloadBytes { get; private set; }
+        public long PayloadBytes => Interlocked.Read(ref payloadBytes);
         public int Recoveries { get; private set; }
 
         RoomClient(RoomGuest guest, RoomChart chart, int seat, RoomFrame initial,
@@ -110,10 +112,9 @@ namespace Labyrinth.Session
             catch { socket.Dispose(); throw; }
         }
 
-        void Begin(Command input)
+        void Begin()
         {
             if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(RoomClient));
-            if (!input.Valid) throw new ArgumentException("Invalid room input.");
             if (Interlocked.Exchange(ref busy, 1) != 0) throw new InvalidOperationException("Input already pending.");
         }
 
@@ -129,18 +130,20 @@ namespace Labyrinth.Session
         public RoomFrame ExchangeLocal(Command input)
         {
             if (local == null) throw new InvalidOperationException("A remote client cannot advance the room.");
-            Begin(input);
+            if (!input.Valid) throw new ArgumentException("Invalid room input.");
+            Begin();
             try { return Accept(local.ExchangeLocal(input), input); }
             catch { Dispose(); throw; }
             finally { Volatile.Write(ref busy, 0); }
         }
 
-        // One in-flight command. A repeated or late sequence gets a full
-        // authoritative snapshot, but must not perform another action.
+        // Single exchange for callers that require the result before sending
+        // another input. Interactive remote play uses StreamAsync.
         public async Task<RoomFrame> ExchangeAsync(Command input, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
-            Begin(input);
+            if (!input.Valid) throw new ArgumentException("Invalid room input.");
+            Begin();
             try
             {
                 RoomFrame next;
@@ -154,22 +157,28 @@ namespace Labyrinth.Session
                     byte[] request = RoomWire.Input(input);
                     await socket.Send(request, token).ConfigureAwait(false);
                     byte[] response = await socket.Receive(token).ConfigureAwait(false);
-                    PayloadBytes += request.Length + response.Length;
+                    Interlocked.Add(ref payloadBytes, request.Length + response.Length);
                     if (!RoomDelta.TryRead(response, Frame, out next))
                     {
                         await socket.Send(new byte[] { RoomDelta.Recover }, token).ConfigureAwait(false);
                         byte[] full = await socket.Receive(token).ConfigureAwait(false);
-                        PayloadBytes += 1 + full.Length;
-                        if (!RoomDelta.TryRead(full, Frame, out next, true) ||
-                            !response.AsSpan(0, RoomDelta.Header).SequenceEqual(full.AsSpan(0, RoomDelta.Header)))
-                            throw new InvalidDataException("Snapshot recovery did not match the reply.");
-                        ++Recoveries;
+                        Interlocked.Add(ref payloadBytes, 1 + full.Length);
+                        next = Restore(response, full);
                     }
                 }
                 return Accept(next, input);
             }
             catch { Dispose(); throw; }
             finally { Volatile.Write(ref busy, 0); }
+        }
+
+        RoomFrame Restore(byte[] response, byte[] full)
+        {
+            if (!RoomDelta.TryRead(full, Frame, out var next, true) ||
+                !response.AsSpan(0, RoomDelta.Header).SequenceEqual(full.AsSpan(0, RoomDelta.Header)))
+                throw new InvalidDataException("Snapshot recovery did not match the reply.");
+            ++Recoveries;
+            return next;
         }
 
         internal static void CheckOrder(RoomFrame previous, RoomFrame next, Command input)
@@ -195,8 +204,13 @@ namespace Labyrinth.Session
         public void Dispose()
         {
             if (Interlocked.Exchange(ref closed, 1) != 0) return;
-            local?.Dispose();
-            socket?.Dispose();
+            try { lifetime.Cancel(); }
+            finally
+            {
+                local?.Dispose();
+                socket?.Dispose();
+                lifetime.Dispose();
+            }
         }
     }
 }
