@@ -23,6 +23,9 @@ namespace Labyrinth.Checks
             var site = new FieldIsland(reference);
             if (Array.IndexOf(args, "--sweep") >= 0) { LifeSweep(reference); return; }
             if (Array.IndexOf(args, "--profile") >= 0) { LifeProfile(site); return; }
+            CheckPasture(site, new Village(site), true);
+            var deserted = new FieldIsland(reference, Supplier.TradingBoat, true);
+            CheckPasture(deserted, new Village(deserted));
             bool trace = Array.IndexOf(args, "--trace") >= 0;
             var ordinary = LifeDay(reference, site, false, trace);
             var blocked = LifeDay(reference, site, true, trace);
