@@ -17,22 +17,58 @@ namespace Labyrinth.Rendering
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<Vector3> normals = new List<Vector3>();
         readonly List<Color32> pigments = new List<Color32>();
+        readonly List<(Light Source, float Power)> lanterns = new List<(Light, float)>();
+        float brightness = -1;
         public int Count => owned.Count;
         public long Triangles { get; private set; }
 
         public DistrictMeshes(Material material) => this.material = material;
 
-        public Mesh Upload(Chunk chunk)
+        public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
         {
             Reset();
+            Lantern lamp = default;
             foreach (var v in chunk.Vertices)
             {
+                var local = new System.Numerics.Vector3(v.X, v.Y, v.Z);
+                if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(local)))
+                {
+                    PlaceLight(lamp, parent, origin);
+                    lamp = default;
+                }
+                if (v.Material == 5) lamp.Extend(local);
                 points.Add(new Vector3(v.X, v.Y, v.Z));
                 normals.Add(new Vector3(v.NX, v.NY, v.NZ));
                 pigments.Add(new Color32(MeshPolicy.Channel(v.R), MeshPolicy.Channel(v.G),
                                         MeshPolicy.Channel(v.B), (byte)v.Material));
             }
+            if (lamp.Lit) PlaceLight(lamp, parent, origin);
             return Upload("District " + Count, chunk.Indices);
+        }
+
+        void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
+        {
+            if (glass.Radius < 0.04f) return;
+            var lamp = new GameObject("Lantern").AddComponent<Light>();
+            lamp.transform.SetParent(parent, false);
+            var center = glass.Center;
+            lamp.transform.localPosition = origin + new Vector3(center.X, center.Y, center.Z);
+            lamp.type = LightType.Point;
+            lamp.shadows = LightShadows.None;
+            lamp.color = new Color(1, 0.69f, 0.32f);
+            lamp.range = glass.Range;
+            lanterns.Add((lamp, glass.Strength));
+        }
+
+        public void LightLanterns(float amount)
+        {
+            if (Mathf.Abs(amount - brightness) < 0.002f) return;
+            brightness = amount;
+            foreach (var lamp in lanterns)
+            {
+                lamp.Source.enabled = amount > 0.005f;
+                lamp.Source.intensity = lamp.Power * amount;
+            }
         }
 
         public Mesh Upload(string name, Fittings part)

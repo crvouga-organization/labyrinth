@@ -10,6 +10,7 @@ namespace Labyrinth.Checks
         static void CheckBodyMotion()
         {
             CheckTailoring();
+            CheckFastTravel();
             var shape = new BodyShape(61, 1.73f);
             var deck = new Harbor(new Point(74, -420));
             var motion = new BodyMotion(shape);
@@ -54,6 +55,12 @@ namespace Labyrinth.Checks
                     Vector3.Distance(empty.LeftFoot.Sole, full.LeftFoot.Sole) < 0.001f, "loaded balance and grip");
             Require(rain.Chest.X < empty.Chest.X && rain.Blink >= 0.18f &&
                     Vector3.Distance(empty.RightFoot.Sole, rain.RightFoot.Sole) < 0.0001f, "shared wind and rain");
+            var release = b.Copy();
+            var letGo = release.Step(level, 1f / 120);
+            Require(Vector3.Distance(letGo.LeftArm.Hand, full.LeftArm.Hand) < 0.14f &&
+                    letGo.LeftArm.GripError == 0, "hand snapped or retained a released load");
+            for (int i = 0; i < 120; ++i) letGo = release.Step(level, 1f / 120);
+            Require(Vector3.Distance(letGo.LeftArm.Hand, empty.LeftArm.Hand) < 0.012f, "hand never recovered");
             var far = laden; far.Handles = Handholds.Tideglass(new Point(0, 3), 0, 0);
             var reach = b.Step(far, Rules.Seconds).RightArm;
             Require(reach.GripError > 1.5f &&
@@ -154,6 +161,54 @@ namespace Labyrinth.Checks
             }
             Require(triangles < 9000, "character triangle budget");
             Console.WriteLine($"64 body recipes, {(int)Bone.Count} bindings, {triangles} triangles each");
+        }
+
+        static void CheckFastTravel()
+        {
+            float worst = 0, penetration = 0, hand = 0, floating = 0;
+            string trace = "";
+            for (ulong id = 0; id < 16; ++id)
+            foreach (int fps in new[] { 30, 60, 120 })
+            foreach (float kg in new[] { 0, Harbor.CargoKg })
+            {
+                var shape = BodyShape.For(id);
+                var gait = new BodyMotion(shape);
+                var grade = new Point(0.08f, 0.18f);
+                Point at = default;
+                BodyPose old = default;
+                for (int i = 0; i < 5 * fps; i++)
+                {
+                    float t = i / (float)fps;
+                    float yaw = t < 2.5f ? 0 : MathF.PI * Rules.Ease((t - 2.5f) / 0.34f);
+                    Point forward = Point.Forward(yaw);
+                    Point velocity = t < 2 || t >= 3 && t < 4.4f ? forward * (kg == 0 ? 4 : 3.88f) : default;
+                    at += velocity * (1f / fps);
+                    var floor = new FootSupport(at, at.Dot(grade), grade);
+                    var input = new BodyInput(at, floor.Y, yaw, velocity, floor, floor) { LoadKg = kg };
+                    if (kg > 0)
+                        input.Handles = Handholds.Tideglass(at + forward * 0.89f + forward.Right * 0.19f,
+                                                          floor.Y + Harbor.GripHeight, yaw);
+                    var current = gait.Step(input, 1f / fps);
+                    void Landing(FootPose before, FootPose now)
+                    {
+                        float clearance = now.Sole.Y - floor.Height(new Point(now.Sole.X, now.Sole.Z));
+                        penetration = MathF.Max(penetration, -clearance);
+                        if (now.Planted) floating = MathF.Max(floating, clearance);
+                        if (!before.Planted || !now.Planted) return;
+                        float change = Vector3.Distance(before.Sole, now.Sole);
+                        if (change <= worst) return;
+                        worst = change; trace = $"id {id} {fps} Hz {kg} kg t={t:F3}";
+                    }
+                    Landing(old.LeftFoot, current.LeftFoot); Landing(old.RightFoot, current.RightFoot);
+                    if (kg > 0 && t > 0.75f && t < 1.9f)
+                        hand = MathF.Max(hand, MathF.Max(current.LeftArm.GripError, current.RightArm.GripError));
+                    old = current;
+                }
+            }
+            Console.WriteLine($"Full speed and turn, peak slip {worst * 1000:F2} mm ({trace}), " +
+                $"penetration {penetration * 1000:F2}, float {floating * 1000:F2}, hand {hand * 1000:F2} mm");
+            Require(worst < 0.002f && penetration < 0.002f && floating < 0.002f && hand < 0.005f,
+                    "crew foot or carry slipped in travel");
         }
     }
 }

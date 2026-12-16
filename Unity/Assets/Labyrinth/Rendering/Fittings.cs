@@ -15,7 +15,9 @@ namespace Labyrinth.Rendering
         public const float PanHalf = 1.70f, PlateHalf = 1.18f, PanTop = 0.012f;
         public const float Shelf = 0.751f;
         public const int Mounts = 4;
+        public const int Marks = 6;
         public static Point Mount(int index) => new Point(-2.46f, 3.35f + (index - 1.5f) * 0.925f);
+        public static int Mark(ulong island) => (int)(Rules.Stream(island, 93) % Marks);
         public static float LidAngle(int ticks) => 1.73f * Rules.Ease(ticks / (float)Harbor.Open);
         public static int FirstTrophy(int count, bool currentInCradle) =>
             Math.Max(0, count - (currentInCradle ? 1 : 0) - Mounts);
@@ -134,6 +136,30 @@ namespace Labyrinth.Rendering
             // Grip rail radius 0.9r, the hypotenuse of the two motion offsets.
             f.Band(mid, r * 0.9f, r * 0.094f, Brass, 36);
             f.Band(mid, 0.047f, 0.014f, Copper);
+            return f;
+        }
+
+        // Six maker's seals in the brass recesses under the four shelves.
+        // A saved island can supply its seal without loading its chart.
+        public static Fittings Seal(int mark)
+        {
+            var f = new Fittings();
+            const float r = 0.067f;
+            f.Rod(default, X * 0.006f, r, r * 0.95f, Iron, Metal, 16);
+            f.Rod(X * 0.006f, X * 0.013f, 0.021f, 0.017f, Bright, Metal, 12);
+            for (int i = 0; i < 3 + mark; ++i)
+            {
+                float angle = 2 * PI * i / (3 + mark);
+                var ray = Y * Cos(angle) + Z * Sin(angle);
+                f.Rod(X * 0.009f + ray * 0.026f, X * 0.009f + ray * 0.056f,
+                      0.008f, 0.004f, Brass, Metal, 6);
+            }
+            foreach (int side in Sides)
+                for (int i = 0; i < 3; ++i)
+                {
+                    var p = Z * (side * (0.11f + i * 0.042f));
+                    f.Rod(p, p + X * 0.008f, 0.016f, 0.014f, i == mark % 3 ? Jade : Dark, Metal, 6);
+                }
             return f;
         }
 
