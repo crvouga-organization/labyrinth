@@ -25,7 +25,9 @@ namespace Labyrinth.Session
             PointTo(w, village.Weather.WindVelocity); w.Write(state.Weather.Rain);
             w.Write(state.Entrance.Lift); w.Write(state.Lock.Lift);
             w.Write(state.Shortcut.Lift); w.Write(state.Sluice.Lift);
-            PoseTo(w, state.Lid == Harbor.Open ? state.Cargo : default);
+            // The moving lid occludes the real object. Interaction and village
+            // perception still require the fully open coffer in Expedition.
+            PoseTo(w, state.Lid > 0 ? state.Cargo : default);
             PoseTo(w, state.Ballast); PoseTo(w, state.Barrel);
 
             int earlier = state.Hold.Visible - (state.Won ? 1 : 0);
@@ -73,8 +75,8 @@ namespace Labyrinth.Session
             view.Won = view.Grip == Grip.Secured;
             Check(view.Phase < 2 * Harbor.Journey && view.Clock < Rules.Day && view.LidTicks <= Harbor.Open &&
                   view.Grip <= Grip.Secured && !(view.Wipe && view.Won) &&
-                  view.Cargo.Visible == (view.LidTicks == Harbor.Open) &&
-                  (view.Grip == Grip.Free || view.Cargo.Visible));
+                  view.Cargo.Visible == (view.LidTicks > 0) &&
+                  (view.Grip == Grip.Free || view.LidTicks == Harbor.Open));
             int count = r.ReadByte();
             Check(count <= (view.Won ? 4 : 5) && count <= view.Run);
             var earlier = new ulong[count];
