@@ -6,7 +6,11 @@ namespace Labyrinth.Bootstrap;
 
 internal sealed record Artifact(VersionKey Key, Guid Directory);
 internal readonly record struct Transfer(long Downloaded, long Reused);
-internal enum Step { Checking, Downloading, PublishingVersion, Staged, Copying, Starting, Committing, Active, Restoring }
+internal enum Step
+{
+    Checking, Downloading, PublishingVersion, Staged, ReplacingBootstrap, BootstrapReady,
+    Copying, Starting, Committing, Active
+}
 
 internal sealed class Packages(string root, IVerification verifier, Action<Step> report,
     Action<long, long>? progress = null)

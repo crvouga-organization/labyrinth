@@ -33,22 +33,31 @@ internal static class Program
                 return 1;
             }
         }
-        if (args is [] or ["--install"] or ["--policy"])
+        if (args is ["--policy"])
         {
-            if (args is ["--policy"])
-            {
-                Console.WriteLine(Channel.Current);
-                Console.WriteLine(Channel.Archives);
-                Console.WriteLine(Channel.Workflow);
-                Console.WriteLine(Channel.Issuer);
-                Console.WriteLine(Channel.BundleId);
-                Console.WriteLine("Cosign " + Production.CosignVersion);
-            }
-            Console.Error.WriteLine(Production.Trust);
-            Console.Error.WriteLine(Production.Apple);
-            Console.Error.WriteLine("Installed activation is disabled.");
+            Console.WriteLine(Channel.Current);
+            Console.WriteLine(Channel.Archives);
+            Console.WriteLine(Channel.Workflow);
+            Console.WriteLine(Channel.Issuer);
+            Console.WriteLine(Channel.BundleId);
+            Console.WriteLine("Cosign " + Production.CosignVersion);
         }
-        else Console.Error.WriteLine(Unsupported);
+        else
+        {
+            Startup request;
+            try { request = Startup.Parse(args); }
+            catch (InvalidDataException) { Console.Error.WriteLine(Unsupported); return 1; }
+            try { return Installed.Start(request); }
+            catch (NotSupportedException) { }
+            catch (Exception)
+            {
+                Console.Error.WriteLine("Unable to start a verified desktop session.");
+                return 1;
+            }
+        }
+        Console.Error.WriteLine(Production.Trust);
+        Console.Error.WriteLine(Production.Apple);
+        Console.Error.WriteLine("Installed activation is disabled.");
         return 1;
     }
 }

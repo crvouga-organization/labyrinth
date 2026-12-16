@@ -70,14 +70,16 @@ internal sealed class PublisherFixture : IDisposable
         var shared = new byte[Channel.Chunk * 2];
         new Random(71).NextBytes(shared);
         files.Add("Data/common.bank", (shared, false));
-        foreach (var (project, destination) in new[] { ("Probe", Channel.Player), ("Bootstrap", Channel.Helper) })
+        foreach (var (project, destination) in new[] { ("Probe", Channel.Player), ("Rehearsal", Channel.Helper) })
         {
             foreach (var suffix in new[] { "", ".dll", ".deps.json", ".runtimeconfig.json" })
             {
-                string name = Path.GetFileName(destination) + suffix;
-                files.Add(destination + suffix, (File.ReadAllBytes(Path.Combine(Output(project), name)), suffix == ""));
+                string name = (project == "Probe" ? "Labyrinth" : "Labyrinth.Bootstrap.Tests") + suffix;
+                string path = suffix == "" ? destination : Path.Combine(Path.GetDirectoryName(destination)!, name);
+                files.Add(path, (File.ReadAllBytes(Path.Combine(Output(project), name)), suffix == ""));
             }
         }
+        files.Add(Channel.Helper + ".dll", (File.ReadAllBytes(Bootstrap + ".dll"), false));
         files.Add(Path.Combine(Path.GetDirectoryName(Channel.Player)!, "build.json"), (Encode(build), false));
         // Inert entries exercise layout and mode checks only. They are never
         // used as a verifier or a trust root by this rehearsal.
@@ -120,7 +122,16 @@ internal sealed class PublisherFixture : IDisposable
 // The byte counter observes reads at the source, independently of the updater.
 internal sealed class Feed(string directory) : IChannel
 {
-    internal bool Offline;
+    private string Disconnected => Path.Combine(directory, "offline");
+    internal bool Offline
+    {
+        get => File.Exists(Disconnected);
+        set
+        {
+            if (value) File.WriteAllText(Disconnected, "");
+            else File.Delete(Disconnected);
+        }
+    }
     internal int? CutAfter;
     internal long Bytes;
     internal string Current => Path.Combine(directory, "current.json");
@@ -144,13 +155,14 @@ internal sealed class Feed(string directory) : IChannel
 
     public byte[] Proof(ulong id, string platform)
     {
+        if (Offline) throw new ChannelUnavailable();
         Require(platform == Channel.Native, "Wrong proof request.");
         return File.ReadAllBytes(ChannelFile(id));
     }
 
     public Stream OpenRange(ulong id, string platform, long offset, long length, long total)
     {
-        if (Offline) throw new IOException("Test channel unavailable.");
+        if (Offline) throw new ChannelUnavailable();
         Require(platform == Channel.Native && offset >= 0 && length is > 0 and <= Channel.Chunk,
             "Invalid archive range.");
         using var source = File.OpenRead(Archive(id));

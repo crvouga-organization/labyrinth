@@ -67,6 +67,7 @@ internal sealed partial class Install
     internal bool Select(Player player, string? profile)
     {
         if (!ProfileId(profile, out var id)) return false;
+        Disk.CheckRoot(root);
         using var writer = Disk.Lease(writerLock);
         var state = Read();
         if (!Owns(state, player)) return false;

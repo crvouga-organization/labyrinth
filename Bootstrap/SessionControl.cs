@@ -11,6 +11,7 @@ internal sealed class SessionControl : IDisposable
     private readonly Install install;
     private readonly Player player;
     private readonly IChannel source;
+    private readonly Pending? owner;
     private readonly CancellationTokenSource stop = new();
     private readonly object gate = new();
     private Task? polling, download;
@@ -18,10 +19,11 @@ internal sealed class SessionControl : IDisposable
     private Status progress;
     internal Status Snapshot { get { lock (gate) return progress; } }
 
-    internal SessionControl(Install install, Player player, IChannel source)
+    internal SessionControl(Install install, Player player, IChannel source, Pending? owner = null)
     {
         this.player = player;
         this.source = source;
+        this.owner = owner;
         this.install = install.Watch(Observe, Count);
         progress = new Status("status", "", true, "checking", install.Read().High!.Id, 0, 0);
     }
@@ -127,7 +129,7 @@ internal sealed class SessionControl : IDisposable
                         "join" => Join(),
                         "retry" => Check(retry: true),
                         "profile" => install.Select(player, request.Profile),
-                        "previous" => install.CanRestore(player),
+                        "previous" => install.CanRestore(player, owner),
                         _ => false
                     };
                 }

@@ -4,8 +4,18 @@ using static Labyrinth.Bootstrap.Wire;
 namespace Labyrinth.Bootstrap;
 
 internal sealed record Slot(Artifact App, Guid Profile, Guid Generation, bool Fresh);
-internal sealed record State(VersionKey? High, Slot? Active, Slot? Previous, Artifact? Staged, Slot? Trial, bool Blocked)
+internal sealed record State(VersionKey? High, Slot? Active, Slot? Previous, Artifact? Staged, Slot? Trial, bool Blocked,
+    Pending? Pending)
 {
+    internal Artifact? Eligible(Selection selection) => selection switch
+    {
+        Selection.Current => Active?.App,
+        Selection.Update when !Blocked => Staged,
+        Selection.Previous when Previous != null && Active != null &&
+            Previous.App.Key.Id < Active.App.Key.Id => Previous.App,
+        _ => null
+    };
+
     internal void Validate()
     {
         bool Valid(Artifact a) => a.Directory != Guid.Empty && a.Key.Id > 0 && Blob.Hex(a.Key.Digest) &&
@@ -19,6 +29,10 @@ internal sealed record State(VersionKey? High, Slot? Active, Slot? Previous, Art
             "Invalid pending launch.");
         Require(Previous == null || Active != null && Previous.App.Key.Id != Active.App.Key.Id,
             "Invalid rollback slot.");
+        Require(Pending == null || Trial == null && Pending.Parent > 0 && Blob.Hex(Pending.Nonce) &&
+            Pending.Active == Active?.Generation && Pending.App == Eligible(Pending.Selection) &&
+            (!Pending.Hosted || Pending.Selection != Selection.Previous && Pending.App.Key == High),
+            "Invalid pending bootstrap.");
         var generations = new HashSet<Guid>();
         foreach (var slot in new[] { Active, Previous, Trial })
             if (slot != null)
@@ -51,16 +65,21 @@ internal sealed partial class Install
         downloadLock = Path.Combine(root, "download.lock");
     }
 
+    private static string NewNonce() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+
     internal void Initialize()
     {
+        Disk.CheckRoot(root);
         Require(!Directory.EnumerateFileSystemEntries(root).Any(),
             "Existing installation requires verified recovery.");
         using var writer = Disk.Write(writerLock);
         using var closed = Disk.Write(playerLock);
         using var download = Disk.Write(downloadLock);
+        using var supervisor = Disk.Write(SupervisorLock);
+        using var worker = Disk.Write(WorkerLock);
         foreach (string name in new[] { "versions", "chunks", "profiles" })
             Disk.Create(Path.Combine(root, name));
-        Save(new State(null, null, null, null, null, false));
+        Save(new State(null, null, null, null, null, false, null));
     }
 
     internal string Profile(Slot slot) => Path.Combine(root, "profiles", slot.Generation.ToString("N"));
@@ -74,6 +93,7 @@ internal sealed partial class Install
 
     private State Save(State state)
     {
+        Disk.CheckRoot(root);
         state.Validate();
         Disk.Publish(stateFile, Encode(state));
         return state;
@@ -90,13 +110,15 @@ internal sealed partial class Install
     {
         Disk.CheckRoot(root);
         using var download = Disk.Lease(downloadLock);
+        var before = Read();
+        Require(before.Trial == null && before.Pending == null, "Recover the interrupted launch first.");
         report(Step.Checking);
         var (release, proof) = Channel.Read(source, verifier);
         State state;
         using (Disk.Lease(writerLock))
         {
             state = Read();
-            Require(state.Trial == null, "Recover the interrupted launch first.");
+            Require(state.Trial == null && state.Pending == null, "Recover the interrupted launch first.");
             state = Observe(state, release.Key);
         }
         if (state.Active?.App.Key == release.Key)
@@ -133,19 +155,21 @@ internal sealed partial class Install
         return Observe(state, key).High == player.App.Key;
     }
 
-    private bool Intact(Artifact app)
+    internal bool Intact(Artifact app)
     {
         try { packages.Installed(app); return true; }
         catch (Exception e) when (e is IOException or InvalidDataException) { return false; }
     }
 
     // An uncommitted candidate cannot enter play. Keep its original profile.
-    private State Recover(State state) => state.Trial == null ? state :
-        Save(state with { Trial = null, Blocked = true });
+    private State Recover(State state) => state.Trial == null && state.Pending == null ? state :
+        Save(state with { Trial = null, Pending = null, Blocked = state.Blocked || state.Trial != null ||
+            state.Pending?.Selection == Selection.Update });
 
     internal State Recover()
     {
         Disk.CheckRoot(root);
+        using var idle = Disk.Lease(WorkerLock);
         using var download = Disk.Lease(downloadLock);
         using var writer = Disk.Lease(writerLock);
         using var closed = Disk.Lease(playerLock);
@@ -154,43 +178,23 @@ internal sealed partial class Install
         return ResolveSelection(Recover(state));
     }
 
-    // Local play can always use the last working pair while a newer build is
-    // unavailable. An online join must instead go through fresh admission.
-    internal Player PlayLocal()
+    internal bool CanRestore(Player player, Pending? owner)
     {
-        var state = Recover();
-        if (state.Staged != null && !state.Blocked)
-        {
-            try { return Launch(Selection.Update); }
-            catch (Exception e) when (state.Active != null &&
-                e is IOException or InvalidDataException or OperationCanceledException or System.ComponentModel.Win32Exception)
-            {
-                report(Step.Restoring);
-            }
-        }
-        try { return Launch(Selection.Current); }
-        catch (Exception e) when (e is IOException or InvalidDataException)
-        {
-            if (state.Active == null || state.Previous == null ||
-                state.Previous.App.Key.Id >= state.Active.App.Key.Id || Intact(state.Active.App)) throw;
-            report(Step.Restoring);
-            return Launch(Selection.Previous, expected: Profile(state.Active));
-        }
-    }
-
-    internal bool CanRestore(Player player)
-    {
+        Disk.CheckRoot(root);
+        if (owner != null && (ParentProcess() != owner.Parent || !Disk.Leased(SupervisorLock))) return false;
         using var writer = Disk.Lease(writerLock);
         var state = Read();
         if (!Owns(state, player) || state.Active == null || state.Previous == null ||
             state.Previous.App.Key.Id >= state.Active.App.Key.Id) return false;
         packages.Installed(state.Previous.App);
-        CheckProfile(state.Previous);
+        var names = CheckProfile(state.Previous);
+        string source = Profile(state.Previous);
+        Disk.Space(root, names.Sum(name => new FileInfo(Path.Combine(source, name)).Length));
         return true;
     }
 
     internal Player Launch(Selection selection, IChannel? hosted = null, string? invitation = null,
-        string? expected = null, Stream? documents = null)
+        Stream? documents = null, Pending? handoff = null)
     {
         Disk.CheckRoot(root);
         Require((hosted != null) == (invitation != null), "A hosted join needs an invitation and a fresh channel.");
@@ -198,42 +202,54 @@ internal sealed partial class Install
         using var download = Disk.Lease(downloadLock);
         using var writer = Disk.Lease(writerLock);
         using var closed = Disk.Lease(playerLock);
-        var state = ResolveSelection(Recover(Read()));
-        Require(expected == null || state.Active != null && Profile(state.Active) == expected, "Previous request is stale.");
+        var state = Read();
+        Require(state.Pending == handoff && state.Trial == null, "Unowned or interrupted launch.");
+        if (handoff != null)
+        {
+            Require(handoff.Selection == selection && handoff.Hosted == (hosted != null) &&
+                handoff.Open == (documents != null) && Disk.Leased(WorkerLock) && Disk.Leased(SupervisorLock),
+                "Bootstrap launch context changed.");
+            state = state with { Pending = null };
+        }
+        state = ResolveSelection(state);
         if (hosted != null)
             state = Observe(state, Channel.Read(hosted, verifier).Release.Key);
+        var app = state.Eligible(selection) ?? throw new InvalidDataException("No eligible application and profile.");
+        Require(handoff == null || handoff.App == app, "Bootstrap release changed before launch.");
         Slot slot = selection switch
         {
-            Selection.Current when state.Active != null => state.Active,
-            Selection.Update when state.Staged != null && !state.Blocked =>
-                new Slot(state.Staged, state.Active?.Profile ?? Guid.NewGuid(), Guid.NewGuid(), state.Active?.Fresh ?? true),
-            Selection.Previous when state.Previous != null && state.Active != null &&
-                state.Previous.App.Key.Id < state.Active.App.Key.Id => state.Previous,
+            Selection.Current => state.Active!,
+            Selection.Update => new Slot(app, state.Active?.Profile ?? Guid.NewGuid(), Guid.NewGuid(), state.Active?.Fresh ?? true),
+            Selection.Previous => state.Previous! with { Generation = Guid.NewGuid() },
             _ => throw new InvalidDataException("No eligible application and profile.")
         };
         Require(hosted == null || slot.App.Key == state.High, "Update required before hosted join.");
         var release = packages.Installed(slot.App);
         string data = Profile(slot);
         Disk.Check(Path.Combine(root, "profiles"), true);
-        if (selection == Selection.Update)
+        if (selection != Selection.Current)
         {
+            // A rollback trial can also write during startup. Never let it
+            // damage the sole preserved copy before the new pair commits.
+            var source = selection == Selection.Previous ? state.Previous : state.Active;
             report(Step.Copying);
             Require(!Path.Exists(data), "Profile already exists.");
             Disk.Create(Path.Combine(data, slot.Profile.ToString("D")));
-            if (state.Active == null)
+            if (source == null)
                 Disk.Publish(Marker(slot), MarkerBytes(slot));
             else
-                Disk.CopyProfile(Profile(state.Active), data, CheckProfile(state.Active));
+                Disk.CopyProfile(Profile(source), data, CheckProfile(source));
             Disk.Seal(data);
             Disk.Sync(Path.GetDirectoryName(data)!);
-            state = Save(state with { Trial = slot });
         }
-        else CheckProfile(slot);
+        if (selection == Selection.Update) state = Save(state with { Trial = slot });
+        else if (handoff != null) Save(state);
+        CheckProfile(slot);
         Player? player = null;
         bool publishing = false;
         try
         {
-            var request = new Challenge(release.Build, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)),
+            var request = new Challenge(release.Build, NewNonce(),
                 slot.Profile, data, playerLock, hosted != null);
             report(Step.Starting);
             closed.Dispose(); // The new player takes this lease while we still hold the writer.
@@ -261,5 +277,4 @@ internal sealed partial class Install
         report(Step.Active);
         return player;
     }
-
 }

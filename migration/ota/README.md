@@ -4,7 +4,7 @@ From the repository root run `python3 migration/ota/test.py`. The integration
 command is `./lab ota-test`. The script takes no parameters. It uses an
 installed .NET 10 SDK, an empty package source list, one MSBuild worker,
 at most two logical .NET processors and no build servers. Build output,
-CLI home, caches, synthetic channel, keys in memory, room, players and
+CLI home, caches, synthetic channel, room, players and
 profiles stay isolated. The temporary tree is deleted on exit. No Unity
 installation, personal account, network connection or desktop session is
 needed. Run on Linux or macOS. Windows file publication remains unverified.
@@ -22,7 +22,9 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
 - A disposable P-256 key independently signs the SHA-256 digests of the
   exact UTF-8 manifest and complete archive in the harness only.
   [.NET ECDsa.VerifyHash](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ecdsa.verifyhash?view=net-10.0)
-  verifies each using the ephemeral public key. Issuer, protected workflow
+  verifies each using the ephemeral public key. The signing key stays in
+  memory. The public test key is passed to the test worker only in its
+  temporary private fixture directory. Issuer, protected workflow
   and log verification are simulated verifier outputs. The negative cases
   change one at a time. The installed entry refuses the fixture. This proves
   no GitHub OIDC identity, Sigstore inclusion, Apple signature or notarization.
@@ -63,6 +65,15 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
   than the available volume. These are storage pressure proxies. No disk
   is filled. File flush, rename, directory sync, child leases and restarts
   are real. Hardware power loss remains untested.
+- [Helper checks](HelperChecks.cs) start the same supervisor and worker
+  code with a test-only apphost in each signed ZIP. The regular executable
+  refuses these packages. Terminate the outer process immediately before
+  starting the replacement and again after the new helper has authenticated
+  itself. Check PID, nonce, release and profile ownership. Change the
+  channel between handoff and hosted launch. On a separate attempt, break
+  the rollback player after it writes to its copy. Require an unchanged
+  active pair, byte-identical preserved generation and successful clean
+  recovery on the next explicit request.
 - [Integrity](Integrity.cs) and [recovery](Recovery.cs) reject bad signatures,
   untrusted identity, missing transparency, malformed metadata, mismatched
   platform, oversized archives, paths, links, changed files and chunks,
@@ -82,11 +93,11 @@ before trial and delegates only after activation. Neither new payload is
 a starter package. The fixture refuses direct replacement and leaves
 unsupported state untouched. Nothing publishes or modifies the pointer.
 
-Installed delegation, dormant versions, authorized one-time conversion
+Delegation from the installed starter, dormant versions, authorized one-time conversion
 receipts, actual seeded saves and private ticket bindings remain blocked
 pending a signed compatible handoff and tests of the installed bytes.
 The rehearsal does not authenticate a public release or exercise a Unity
-player, real room, Mac quarantine, self-contained signed package, Gatekeeper,
-Metal, or bootstrap self-replacement. The verified helper is staged as a
-separate file in each complete payload. An interrupted stage cannot replace
-the executing supervisor. Production activation remains disabled.
+player, real room, Mac quarantine, self-contained signed package, Gatekeeper
+or Metal. Helper replacement is tested only with the framework-dependent
+fixture worker. Each version has its own helper. The original launcher is
+never overwritten. Production activation remains disabled.
