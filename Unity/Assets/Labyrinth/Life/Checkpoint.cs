@@ -215,7 +215,7 @@ namespace Labyrinth.Life
                 Mind m = minds[i];
                 a.Body(ref r.Motion);
                 r.Job = (Job)a.Code((byte)r.Job, (byte)Job.Startled);
-                r.Errand = (Errand)a.Code((byte)r.Errand, (byte)Errand.ToMill);
+                r.Errand = (Errand)a.Code((byte)r.Errand, (byte)Errand.Close);
                 r.Load = (Goods)a.Code((byte)r.Load, (byte)Goods.Tideglass);
                 a.At(ref r.Destination);
                 a.Number(ref r.LoadKg, (int)Harbor.CargoKg);
@@ -234,7 +234,11 @@ namespace Labyrinth.Life
                 a.At(ref m.Attention); a.At(ref m.Spot); a.At(ref m.Treasure);
                 for (int j = 0; j < Places; j++) { a.Number(ref m.Since[j], 65535); a.Number(ref m.Seen[j], int.MaxValue, -1); }
                 if ((r.Load == Goods.None) != (r.LoadKg == 0) || (m.Glance > 0 && m.Partner < 0) ||
-                    (r.Errand >= Errand.ToFarm && i != Farmer) || (r.Job == Job.Sleep && !r.InBed))
+                    (r.Errand >= Errand.ToFarm && r.Errand <= Errand.ToMill && i != Farmer) ||
+                    r.Errand == Errand.Claim || (r.Job == Job.Sleep && !r.InBed) ||
+                    (r.Errand == Errand.Close && counter == null) ||
+                    ((r.Errand == Errand.Serve || r.Errand == Errand.Close) &&
+                     (i != Attendant || counter != null && !counter.Index.ContainsKey(r.Destination))))
                     throw new InvalidDataException("Inconsistent household state");
             }
             for (int k = 0; k < grass.Length; k++)
