@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Labyrinth.Contracts;
 using static Labyrinth.Motion.Wardrobe;
 
@@ -14,49 +15,88 @@ namespace Labyrinth.Motion
             float jaw = 0.032f + 0.017f * Rules.Unit(identity, 0x56) + 0.0015f * age;
             float chin = 0.059f + 0.012f * Rules.Unit(identity, 0x57);
             float bridge = 0.006f + 0.005f * trait + 0.002f * Rules.Unit(identity, 0x58);
-            float tip = 0.056f + 0.008f * Rules.Unit(identity, 0x59);
+            float tip = 0.058f + 0.006f * Rules.Unit(identity, 0x59);
             uint skin = cloth.Skin;
             uint lip = Mix(skin, 0x702e32, 0.54f);
             uint brow = Mix(cloth.Hair, 0x392628, 0.41f);
             uint iris = Mix(0x422b24, 0x335b55, Rules.Unit(identity, 0x5a));
-            float width = 0.013f + 0.007f * Rules.Unit(identity, 0x5b);
+            float width = 0.014f + 0.007f * Rules.Unit(identity, 0x5b);
             Panel(Bone.Head, skin, Matte, 18,
-                new Ring(-chin, jaw * 0.59f, 0.027f, 0, 0.022f),
-                new Ring(-0.046f, jaw, 0.045f, 0, 0.010f),
-                new Ring(-0.024f, cheek * 0.93f, 0.052f, 0, 0.004f),
-                new Ring(-0.008f, cheek, 0.055f),
-                new Ring(0.007f, cheek * 0.985f, 0.053f),
-                new Ring(0.025f, cheek, 0.058f),
+                new Ring(-chin, jaw * 0.48f, 0.025f, 0, 0.022f),
+                new Ring(-chin + 0.0065f, jaw * 0.77f, 0.037f, 0, 0.015f),
+                new Ring(-0.045f, jaw, 0.045f, 0, 0.010f),
+                new Ring(-0.024f, cheek * 0.93f, 0.052f, 0, 0.004f, 0.17f),
+                new Ring(-0.008f, cheek, 0.055f, fullness: 0.36f),
+                new Ring(0.007f, cheek * 0.985f, 0.053f, fullness: 0.42f),
+                new Ring(0.025f, cheek, 0.058f, fullness: 0.23f),
                 new Ring(0.066f, 0.043f, 0.046f));
             Panel(Bone.Head, skin, Matte, 9,
                 new Ring(-0.021f, bridge * 0.68f, 0.004f, 0, 0.055f),
-                new Ring(-0.015f, bridge, 0.007f, 0, tip),
-                new Ring(-0.005f, bridge * 0.68f, 0.005f, 0, 0.055f),
-                new Ring(0.019f, bridge * 0.54f, 0.004f, 0, 0.053f));
-            Oval(Bone.Mouth, lip, Matte, 10, 0, -0.002f, -0.0005f, width, 0.0065f, 0.0026f);
-            Oval(Bone.Mouth, 0x4b292b, Matte, 10, 0, 0, 0.001f, width * 0.96f, 0.0039f, 0.0024f);
-            float aperture = 0.006f + 0.0018f * Rules.Unit(identity, 0x5c) - age * 0.0011f;
+                new Ring(-0.016f, bridge, 0.006f, 0, tip),
+                new Ring(-0.011f, bridge * 0.72f, 0.006f, 0, tip - 0.002f),
+                new Ring(0.001f, bridge * 0.54f, 0.005f, 0, 0.054f),
+                new Ring(0.016f, bridge * 0.73f, 0.003f, 0, 0.052f));
+            float smile = 0.012f * Rules.Unit(identity, 0x5f) - 0.0025f;
+            Oval(Bone.Mouth, lip, Matte, 10, 0, -0.003f, -0.0005f, width * 0.79f, 0.006f, 0.0027f);
+            Stroke(Bone.Mouth, 0x522931, new Vector3(-width, smile, -0.0026f),
+                new Vector3(0, -smile, 0.008f), new Vector3(width, smile, -0.0026f), 0.0036f, 0.0016f);
+            float aperture = 0.0068f + 0.0018f * Rules.Unit(identity, 0x5c) - age * 0.0011f;
             float slant = 0.006f * (Rules.Unit(identity, 0x5d) - 0.5f);
             float browHeight = 0.017f + 0.006f * Rules.Unit(identity, 0x5e);
             for (int s = -1; s <= 1; s += 2)
             {
                 var eye = s < 0 ? Bone.EyeL : Bone.EyeR;
                 Oval(Bone.Head, skin, Matte, 9, cheek * s, -0.009f, -0.005f, 0.009f, 0.018f, 0.014f);
-                Oval(Bone.Head, lip, Matte, 8, s * bridge * 0.52f, -0.0187f, tip + 0.001f,
-                     0.0027f, 0.0014f, 0.003f);
+                Oval(Bone.Head, Mix(skin, lip, 0.68f), Matte, 8, s * bridge * 0.54f, -0.0187f, tip,
+                     0.0024f, 0.0012f, 0.002f);
                 // The entire lid and iris follow the same blink transform.
-                Oval(eye, 0xe5cdab, Matte, 10, 0, 0, -0.0004f, 0.0122f, aperture, 0.0049f);
-                Oval(eye, brow, Matte, 9, s * 0.001f, aperture * 0.72f, 0.002f, 0.0127f, 0.0019f, 0.0021f);
-                Oval(eye + 1, iris, Matte, 9, 0, 0, 0, 0.0057f, aperture * 0.93f, 0.0027f);
-                Oval(eye + 1, 0x211b23, Matte, 8, 0, 0, 0.002f, 0.0037f, aperture * 0.80f, 0.0017f);
-                Oval(eye + 1, 0xffefd1, Matte, 6, -0.0017f, 0.0026f, 0.0037f, 0.0014f, 0.0014f, 0.0008f);
-                Oval(Bone.Head, brow, Matte, 8, s * 0.018f, browHeight - slant, 0.054f, 0.011f, 0.003f, 0.0037f);
-                Oval(Bone.Head, brow, Matte, 8, s * 0.031f, browHeight, 0.048f, 0.01f, 0.0028f, 0.0032f);
+                Stroke(eye, 0xffe3be, new Vector3(-0.013f * s, -0.0005f, -0.0009f),
+                    new Vector3(0.001f * s, 0, 0.0028f), new Vector3(0.014f * s, 0.0007f, -0.007f),
+                    aperture, 0.0058f);
+                Stroke(eye, brow, new Vector3(-0.0125f * s, -0.0008f, 0.0005f),
+                    new Vector3(0.0005f * s, aperture * 1.85f, 0.0073f),
+                    new Vector3(0.014f * s, 0.001f + slant, -0.002f), 0.0017f, 0.0015f);
+                Oval(eye + 1, iris, Matte, 9, 0, 0, -0.0008f, 0.0058f, aperture * 0.88f, 0.0015f);
+                Oval(eye + 1, 0x211b23, Matte, 8, 0, 0, 0.0003f, 0.0036f, aperture * 0.68f, 0.0012f);
+                Oval(eye + 1, 0xfff1d2, Matte, 6, -0.0017f, 0.0024f, 0.0015f, 0.0015f, 0.0015f, 0.0007f);
+                Stroke(Bone.Head, brow, new Vector3(0.008f * s, browHeight - slant, 0.056f),
+                    new Vector3(0.023f * s, browHeight + 0.0067f, 0.059f),
+                    new Vector3(0.041f * s, browHeight - 0.001f, 0.046f), 0.0031f, 0.0025f);
                 if (age > 0.46f)
-                    Oval(Bone.Head, Mix(skin, lip, 0.23f), Matte, 8, s * 0.029f, -0.006f, 0.047f,
-                         0.009f, 0.0011f, 0.0024f);
+                    Stroke(Bone.Head, Mix(skin, lip, 0.43f), new Vector3(s * 0.018f, -0.004f, 0.050f),
+                        new Vector3(0.028f * s, -0.008f, 0.049f),
+                        new Vector3(0.04f * s, -0.003f, 0.037f), 0.00087f, 0.001f);
             }
             Hair(identity, cloth, cheek, chin);
+        }
+
+        // A taper along a quadratic arc lets the lids and brows follow the cheek.
+        void Stroke(Bone joint, uint color, Vector3 from, Vector3 control, Vector3 to, float width, float depth)
+        {
+            const int samples = 7, sides = 6;
+            int start = Vertices.Count;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (samples - 1f);
+                var left = Vector3.Lerp(from, control, t);
+                var right = Vector3.Lerp(control, to, t);
+                var center = Vector3.Lerp(left, right, t);
+                var along = Vector3.Normalize(right - left);
+                var up = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, along));
+                var front = Vector3.Cross(along, up);
+                float taper = 0.15f + 0.85f * MathF.Sin(MathF.PI * t);
+                for (int j = 0; j < sides; ++j)
+                {
+                    float angle = j * 2 * MathF.PI / sides;
+                    var vertical = -up * MathF.Sin(angle);
+                    var outward = front * MathF.Cos(angle);
+                    var at = center + (vertical * width + outward * depth) * taper;
+                    Vertices.Add(new Sample(at * h, vertical + outward, color, Matte, joint));
+                    if (i == 0) continue;
+                    int a = start + (i - 1) * sides + j, b = start + (i - 1) * sides + (j + 1) % sides;
+                    Triangle(a, b, b + sides); Triangle(a, b + sides, a + sides);
+                }
+            }
         }
 
         void Hair(ulong id, Wardrobe cloth, float cheek, float chin)
@@ -75,11 +115,19 @@ namespace Labyrinth.Motion
             if (cut == 0)
             {
                 // Gathered at the nape with a coloured tie.
-                Oval(Bone.Head, hair, Matte, 12, side * 0.011f, 0.059f, -0.056f,
-                     0.048f, 0.046f, 0.05f);
+                Oval(Bone.Head, hair, Matte, 12, side * 0.029f, 0.068f, -0.056f,
+                     0.041f, 0.035f, 0.044f);
+                Oval(Bone.Head, light, Matte, 12, side * 0.013f, 0.066f, -0.053f,
+                     0.046f, 0.033f, 0.045f);
                 Panel(Bone.Head, cloth.Sash, Cloth, 12,
-                    new Ring(0.036f, cheek + 0.008f, 0.068f, 0, -0.004f),
-                    new Ring(0.055f, cheek + 0.006f, 0.069f, 0, -0.006f));
+                    new Ring(0.033f, cheek + 0.011f, 0.071f, 0, -0.002f),
+                    new Ring(0.04f, cheek + 0.013f, 0.073f, 0, -0.002f),
+                    new Ring(0.054f, cheek + 0.012f, 0.072f, 0, -0.003f));
+                Oval(Bone.Head, cloth.Sash, Cloth, 8, -0.066f * side, 0.037f, -0.001f, 0.013f, 0.015f, 0.022f);
+                for (int i = 0; i < 3; i++)
+                    Panel(Bone.Head, i == 1 ? hair : light, Matte, 8,
+                        new Ring(0.018f + i * 0.004f, 0.002f, 0.003f, (0.035f - 0.012f * i) * side, 0.059f),
+                        new Ring(0.037f, 0.011f, 0.007f, (0.031f - 0.016f * i) * side, 0.06f));
                 for (int s = -1; s <= 1; s += 2)
                     Panel(Bone.Head, light, Matte, 8,
                         new Ring(-0.037f, 0.003f, 0.003f, s * cheek, 0.017f),
@@ -90,21 +138,34 @@ namespace Labyrinth.Motion
             {
                 // Shallow watch cap with an off-centre crown.
                 var wool = Mix(cloth.Coat, Ink, 0.53f);
-                Panel(Bone.Head, wool, Cloth, 14,
-                    new Ring(0.025f, 0.068f, 0.072f), new Ring(0.062f, 0.071f, 0.073f),
-                    new Ring(0.091f, 0.058f, 0.061f, side * 0.012f, -0.009f),
-                    new Ring(0.106f, 0.038f, 0.039f, side * 0.023f, -0.021f));
-                Panel(Bone.Head, Mix(wool, cloth.Sash, 0.23f), Cloth, 16,
-                    new Ring(0.023f, 0.068f, 0.072f), new Ring(0.029f, 0.073f, 0.077f),
-                    new Ring(0.049f, 0.071f, 0.076f));
+                float offset = (0.01f + 0.029f * Rules.Unit(id, 0x68)) * side;
+                float rise = 0.09f + 0.022f * Rules.Unit(id, 0x69);
+                Panel(Bone.Head, wool, Cloth, 16,
+                    new Ring(0.036f, cheek + 0.009f, 0.072f), new Ring(0.058f, 0.071f, 0.073f),
+                    new Ring(0.074f, 0.069f, 0.067f, offset * 0.46f, -0.007f),
+                    new Ring(rise - 0.007f, 0.046f, 0.049f, offset * 0.82f, -0.018f),
+                    new Ring(rise, 0.026f, 0.022f, offset, -0.027f),
+                    new Ring(rise + 0.002f, 0.011f, 0.01f, offset, -0.03f));
+                uint roll = Mix(wool, cloth.Sash, 0.25f);
+                Panel(Bone.Head, roll, Cloth, 16,
+                    new Ring(0.033f, 0.067f, 0.072f), new Ring(0.037f, 0.074f, 0.077f),
+                    new Ring(0.049f, 0.076f, 0.079f), new Ring(0.054f, 0.071f, 0.075f));
+                Panel(Bone.Head, Mix(roll, cloth.Sash, 0.44f), Cloth, 16,
+                    new Ring(0.042f, 0.076f, 0.079f), new Ring(0.045f, 0.077f, 0.08f));
+                for (int s = -1; s <= 1; s += 2)
+                    Panel(Bone.Head, hair, Matte, 8,
+                        new Ring(-0.007f, 0.004f, 0.006f, s * cheek, 0.02f),
+                        new Ring(0.02f, 0.011f, 0.017f, s * cheek, 0.024f),
+                        new Ring(0.039f, 0.012f, 0.024f, s * 0.045f, 0.025f));
             }
             else if (cut == 2)
             {
                 // A soft brim, leather band and hair over one shoulder.
-                Panel(Bone.Head, Leather, Hide, 18,
-                    new Ring(0.044f, 0.108f, 0.115f), new Ring(0.049f, 0.111f, 0.116f),
-                    new Ring(0.054f, 0.067f, 0.068f), new Ring(0.091f, 0.059f, 0.061f),
-                    new Ring(0.097f, 0.051f, 0.052f));
+                float brim = 0.093f + 0.027f * Rules.Unit(id, 0x67);
+                Panel(Bone.Head, Mix(Leather, cloth.Linen, Rules.Unit(id, 0x69) * 0.64f), Hide, 18,
+                    new Ring(0.042f, brim, brim), new Ring(0.046f, brim + 0.004f, brim + 0.005f),
+                    new Ring(0.054f, 0.067f, 0.068f), new Ring(0.089f, 0.059f, 0.061f),
+                    new Ring(0.096f, 0.054f, 0.052f), new Ring(0.099f, 0.043f, 0.044f, 0.004f * side));
                 Panel(Bone.Head, cloth.Sash, Cloth, 16,
                     new Ring(0.054f, 0.069f, 0.07f), new Ring(0.067f, 0.065f, 0.068f));
                 Panel(Bone.Head, hair, Matte, 10,

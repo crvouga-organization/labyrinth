@@ -32,12 +32,15 @@ namespace Labyrinth.Motion
 
         readonly struct Ring
         {
-            public readonly float Y, W, D, X, Z;
-            public Ring(float y, float w, float d, float x = 0, float z = 0)
+            public readonly float Y, W, D, X, Z, Fullness;
+            public Ring(float y, float w, float d, float x = 0, float z = 0, float fullness = 0)
             {
-                Y = y; W = w; D = d; X = x; Z = z;
+                Y = y; W = w; D = d; X = x; Z = z; Fullness = fullness;
             }
-            public Vector3 Point(float x, float z) => new Vector3(X + x * W, Y, Z + z * D);
+            public Vector3 Point(float x, float z) =>
+                new Vector3(X + x * W, Y, Z + z * D * (1 + (z > 0 ? Fullness * x * x : 0)));
+            public Vector3 Tangent(float x, float z) =>
+                new Vector3(z * W, 0, -x * D * (1 + (z > 0 ? Fullness * (x * x - 2 * z * z) : 0)));
         }
 
         public readonly List<Sample> Vertices = new List<Sample>(3600);
@@ -68,7 +71,7 @@ namespace Labyrinth.Motion
                     float x = MathF.Sin(angle), z = MathF.Cos(angle);
                     var up = rows[Math.Min(r + 1, rows.Length - 1)].Point(x, z) -
                              rows[Math.Max(r - 1, 0)].Point(x, z);
-                    var across = new Vector3(z * row.W, 0, -x * row.D);
+                    var across = row.Tangent(x, z);
                     var normal = Vector3.Normalize(Vector3.Cross(across, up));
                     Vertices.Add(new Sample(row.Point(x, z) * h, normal, dye, kind, bone));
                     if (r == 0) continue;

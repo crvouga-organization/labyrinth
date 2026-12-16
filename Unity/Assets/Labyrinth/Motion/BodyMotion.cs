@@ -215,7 +215,10 @@ namespace Labyrinth.Motion
                          - ahead * (0.027f * h * exertion);
             Point center = input.Position + offset;
             float rise = (left.Rise + right.Rise) / h;
-            float hips = input.Bottom + h * (0.514f + rise * 0.105f - 0.024f * exertion -
+            // Straighten the supporting knee at rest. Let the waist take up
+            // the difference so that the eye and grip heights stay stable.
+            float extension = 0.020f * ease;
+            float hips = input.Bottom + h * (0.514f + extension + rise * 0.105f - 0.024f * exertion -
                                                0.004f * MathF.Abs(restShift) -
                                                0.018f * Clamp(input.Fatigue, 0, 1));
             Point split = side * (shape.Hips * 0.5f);
@@ -233,8 +236,9 @@ namespace Labyrinth.Motion
                        + ahead * (0.054f * exertion + 0.013f * Clamp(input.Rain, 0, 1))
                        - input.Wind.Unit * (0.021f * Clamp(input.Wind.Length / 12, 0, 1))
                        - side * (0.024f * restShift + 0.006f * balance)
-                       + ahead * (inclination * (1 - grip) + 0.017f * speaking + 0.024f * input.Fatigue);
-            var chest = pelvis + XYZ(bend, 0.278f + breath - 0.017f * exertion) * h;
+                       + ahead * (inclination * (1 - grip) + 0.017f * speaking +
+                                  0.024f * Clamp(input.Fatigue, 0, 1));
+            var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
             var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
             var pose = new BodyPose
@@ -292,8 +296,12 @@ namespace Labyrinth.Motion
             var shoulder = pose.Chest + across * (shape.Shoulders * 0.5f) +
                            forward * (0.047f * h * grip) + up * (roll * h);
             float reachSwing = -side * swing * swingRange * walking;
-            var hand = shoulder + (across * 0.029f + forward * (0.057f + reachSwing) -
-                                  up * (0.359f - 0.44f * MathF.Abs(reachSwing))) * h;
+            // Open the elbow on the backswing. A fixed lift proportional to
+            // travel would fold it out to the side twice on every stride.
+            float distance = 0.381f - 0.032f * Ease(reachSwing / 0.18f);
+            float arc = 0.028f + reachSwing;
+            float drop = MathF.Sqrt(MathF.Max(0, distance * distance - arc * arc - 0.029f * 0.029f));
+            var hand = shoulder + (across * 0.029f + forward * arc - up * drop) * h;
             bool near = side == leadingHand;
             if (ease > 0)
             {
@@ -327,6 +335,8 @@ namespace Labyrinth.Motion
             if (handles.Active) reach = target - shoulder;
             hand = Vector3.Lerp(hand, shoulder + reach, grip);
             var pole = -forward * 0.57f + across * (0.34f + 0.25f * ease) - up;
+            pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.18f - up * 0.34f,
+                                walking * (1 - grip) * (1 - speaking));
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
             return new ArmPose(shoulder, elbow, hand, handles.Active ? Vector3.Distance(hand, target) : 0);
         }
