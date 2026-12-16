@@ -46,29 +46,64 @@ namespace Labyrinth.Art
             int use = (int)plot.Use;
             ulong key = Rules.Stream(island.Seed^0x486f757365UL,(ulong)index);
             int finish = Tint(Limewash[(use+index)%6],.945f+.082f*Rules.Unit(key,2));
-            int trim = Paint[use], roof = Tile[(int)(Rules.Stream(key,4)%6)];
+            Surface yard = island.Sample(plot.Door);
+            int trim = Mix(Paint[use],Paint[(int)(Rules.Stream(key,3)%6)],.215f);
+            int roof = Tile[(int)(Rules.Stream(key,4)%6)];
             bool faded = island.Port.Abandoned;
             if (faded) { trim = Mix(trim,0x706556,.6f); roof = Mix(roof,0x756459,.49f); }
-            float sill = island.Sample(plot.Door).Y+.059f;
+            const float halfOpening = .566f;
+            float shift = Rules.Clamp(V.Dot(At(offset,0),across),-w+halfOpening,w-halfOpening);
+            V doorway = At(wall.Center,0)+outwards*d+across*shift;
+            Point at = new Point(doorway.X,doorway.Z);
+            Point jamb = new Point(across.X,across.Z)*.5f;
+            float sill = .065f+Max(island.Sample(at).Y,Max(island.Sample(at+jamb).Y,island.Sample(at-jamb).Y));
             V basePoint = At(wall.Center,sill);
             float height = Max(3.05f,wall.Top-sill);
-            float eave = Rules.Clamp(.66f*height,2.395f,height-.49f);
+            bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
+            float eave = Rules.Clamp((upperFloor ? .76f : .55f+.17f*Rules.Unit(key,61))*height,2.395f,height-.49f);
             V front = basePoint+outwards*d;
-            V summit = basePoint+Y*height+across*(w*(Rules.Unit(key,8)-.5f)*.31f);
-            // The foundation extends into the slope. Dry upper plaster sits behind
-            // the sill plate, with darker splash colour on the exposed downhill side.
-            Slab(basePoint-Y*1.421f,across*(2*w),Y*3.324f,outwards*(2*d),0x877665,Matte);
-            Slab(basePoint+Y*((eave+.214f)*.5f),across*(2*w-.042f),Y*(eave-.214f),
-                 outwards*(2*d-.042f),finish,Matte);
+            V door = front+across*shift;
+            // The door and room share the resident's clear passage, sill and floor.
+            Slab(basePoint-Y*1.548f,across*(2*w),Y*3.112f,outwards*(2*d),0x877665,Matte);
+            Slab(basePoint+Y*.018f,across*(2*w-.124f),Y*.020f,outwards*(2*d-.124f),Teak);
+            Slab(basePoint-outwards*(d-.088f)+Y*(eave*.5f),across*(2*w-.042f),Y*eave,
+                 outwards*.135f,finish,Matte);
+            Lining(basePoint-outwards*(d-.16f),outwards,w-.159f,eave);
+            Slab(door+Y*((eave+2.18f)*.5f)-outwards*.088f,across*(2*halfOpening),
+                 Y*(eave-2.18f),outwards*.135f,finish,Matte);
+            Slab(basePoint+Y*eave,across*(2*w),Y*.128f,outwards*(2*d),Umber);
             foreach (int s in Sides)
             {
                 V end = basePoint+outwards*(s*d);
                 V side = basePoint+across*(s*w);
                 V gable = end+Y*eave;
-                Tri(gable-across*w,gable+across*w,summit+outwards*(s*d),outwards*s,finish,Matte,Tint(finish,.72f));
+                float bay = w-halfOpening-s*shift;
+                Slab(side-across*(s*.088f)+Y*(eave*.5f),across*.135f,Y*eave,
+                     outwards*(2*d-.308f),finish,Matte);
+                Lining(side-across*(s*.16f),-across*s,d-.159f,eave);
+                if (bay > .001f)
+                {
+                    V panel = front+across*(s*(w-bay*.5f));
+                    Slab(panel+Y*(eave*.5f)-outwards*.088f,across*bay,Y*eave,outwards*.135f,finish,Matte);
+                    Footing(panel,outwards,bay*.5f,Rules.Stream(key,(ulong)(28+s)),yard.Flood,false);
+                    Beam(panel+Y*.244f-across*(bay*.5f),panel+Y*.244f+across*(bay*.5f),.127f,Umber);
+                    if (bay > .97f)
+                    {
+                        V pane = panel+Y*1.412f;
+                        Window(pane,outwards,trim,faded,bay < 1.86f);
+                        if (!faded && s < 0 && (plot.Use == Trade.Inn || plot.Use == Trade.Market))
+                            WindowBox(pane,outwards,key);
+                        if (upperFloor) Window(panel+Y*3.12f,outwards,trim,faded,true);
+                    }
+                }
+                if (s < 0)
+                {
+                    Footing(end,-outwards,w,Rules.Stream(key,20),yard.Flood);
+                    Beam(end-across*w+Y*.244f,end+across*w+Y*.244f,.127f,Umber);
+                }
+                Footing(side,across*s,d,Rules.Stream(key,(ulong)(25+s)),yard.Flood);
                 Beam(gable-across*w,gable+across*w,.165f,Umber);
                 Beam(side+Y*eave-outwards*d,side+Y*eave+outwards*d,.15f,Teak);
-                Beam(end-across*w+Y*.244f,end+across*w+Y*.244f,.127f,Umber);
                 Beam(side-outwards*d+Y*.244f,side+outwards*d+Y*.244f,.132f,Umber);
                 foreach (int r in Sides)
                 {
@@ -76,58 +111,64 @@ namespace Labyrinth.Art
                     Beam(post,post+Y*eave,.142f,Umber);
                     Beam(post+Y*(eave-.673f),post+Y*eave-across*(r*.61f),.104f,Teak);
                 }
-                V ridge = summit+outwards*(s*d);
-                Beam(ridge,gable,.107f,Umber);
-                for (int i = 0; i < 3; i++)
-                    Slab(gable+Y*(.245f+.115f*i)+outwards*(s*.061f),across*(.562f-i*.083f),
-                         Y*.076f,outwards*.047f,Iron);
                 int bays = d > 2.5f ? 2 : 1;
                 for (int i = 0; i < bays; i++)
-                    Window(side+outwards*(d*((i+.5f)*2/bays-1))+Y*1.448f,across*s,trim,faded);
-                if (w > 1.64f)
-                    Window(front+across*(s*(w+.421f)*.56f)+Y*1.412f,outwards,trim,faded,w < 2.13f);
-                RoofSide(summit,side+Y*eave,outwards,d,roof,Rules.Stream(key,(ulong)(s+15)));
+                {
+                    V casement = side+outwards*(d*((i+.5f)*2/bays-1))+Y*1.448f;
+                    Window(casement,across*s,trim,faded);
+                    if (upperFloor) Window(casement+Y*1.67f,across*s,trim,faded,true);
+                    if (!faded && (plot.Use == Trade.Garden || plot.Use == Trade.Inn && i == 0))
+                        WindowBox(casement,across*s,key);
+                }
+                if (bays > 1)
+                    Beam(side+Y*.26f,side+Y*eave,.136f,Umber);
+                else
+                    foreach (int r in Sides)
+                        Beam(side+outwards*(r*d)+Y*(eave-.764f),
+                             side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
-            Beam(summit-outwards*(d+.42f),summit+outwards*(d+.42f),.177f,Tint(roof,1.15f));
-            V chimney = summit+across*(w*.441f)-outwards*(d*.39f);
-            Slab(chimney-Y*.327f,across*.61f,Y*2.03f,outwards*.538f,0x9f7760,Matte);
-            Slab(chimney+Y*.664f,across*.746f,Y*.143f,outwards*.663f,0xbc9270,Matte);
-            Slab(chimney+Y*.741f,across*.47f,Y*.02f,outwards*.412f,Pitch,Matte);
-            V door = front+across*V.Dot(At(offset,0),across);
-            Slab(door+Y*1.072f,across*1.232f,Y*2.144f,outwards*.116f,Pitch);
-            for (int i = 0; i < 6; i++)
-                Slab(door+across*((i-2.5f)*.173f)+Y*1.013f+outwards*.076f,
-                     across*.166f,Y*2.022f,outwards*.075f,Tint(trim,.91f+.117f*Rules.Unit(key,(ulong)i)));
-            foreach (float h in new[] { .38f,1.72f })
-                Slab(door+Y*h+outwards*.118f-across*.315f,across*.447f,Y*.064f,outwards*.038f,Iron,Metal);
-            V latch = door+Y*1.055f+across*.339f+outwards*.132f;
-            Spar(latch,latch+outwards*.082f,.063f,.048f,Brass,Metal);
-            Slab(door+outwards*.229f-Y*.088f,across*1.397f,Y*.18f,outwards*.518f,0xbb9e7a,Matte);
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,finish,trim,roof,key);
+            V back = basePoint-outwards*d;
+            Window(back+Y*1.454f,-outwards,trim,faded);
+            if (plot.Use == Trade.Garden && !faded) WindowBox(back+Y*1.454f,-outwards,key);
+            Entry(door,across,outwards,d,trim,key);
             if (!faded)
             {
-                V hook = door+across*.744f+Y*2.173f;
+                V hook = door+across*.812f+Y*2.173f;
                 Beam(hook,hook+outwards*.389f,.083f,Umber);
                 Lantern(hook+outwards*.284f-Y*.448f,.734f);
             }
             if (plot.Use == Trade.Fish || plot.Use == Trade.Market || plot.Use == Trade.Inn)
-                Awning(front+Y*2.292f,outwards,w*1.892f,.984f,trim);
+                Awning(front+Y*2.659f,outwards,w*1.892f,.984f,trim);
             if (plot.Use == Trade.Fish)
             {
-                V rack = basePoint-across*(w+.142f)+Y*1.932f;
-                Net(rack-outwards*(d*.74f),rack+outwards*(d*.74f),1.212f);
+                V rack = basePoint-across*(w+.238f)+Y*1.932f;
+                DryingRack(rack,outwards,d*.74f,-across,!faded);
+                if (w-shift > 1.74f) FishBoard(front+across*((w+shift+halfOpening)*.5f),outwards,!faded);
+            }
+            else if (plot.Use == Trade.Inn || plot.Use == Trade.Market)
+            {
+                Sign(front+across*(w-.274f)+Y*2.675f,outwards,plot.Use == Trade.Inn);
             }
         }
 
-        void RoofSide(V ridge, V heel, V run, float halfDepth, int tile, ulong key)
+        static V RoofEdge(V ridge, V heel)
+        {
+            V edge = ridge+(heel-ridge)*1.153f+Y*.089f;
+            edge.Y = Max(edge.Y,heel.Y-.097f);
+            return edge;
+        }
+
+        void RoofSide(V ridge, V heel, V run, float halfDepth, float length, int tile, ulong key)
         {
             V edge = heel-ridge;
-            V lap = edge*1.153f;
-            V end = ridge+lap+Y*.089f;
-            Slab((ridge+end)*.5f-Y*.083f,end-ridge,Y*.154f,run*(2*halfDepth+.778f),Umber);
-            int rows = (int)Rules.Clamp(Ceiling(lap.Length()/.386f),5,14);
+            V end = RoofEdge(ridge,heel);
+            int rows = (int)Rules.Clamp(Ceiling((end-ridge).Length()/.386f),5,14);
             int cols = (int)Rules.Clamp(Ceiling((halfDepth*2+.7f)/.652f),6,15);
-            V Corner(float t,float u) => ridge+lap*t+run*((u*2-1)*(halfDepth+.376f))+
-                Y*(.089f*t+.066f*Pow(2*u-1,4)*t);
+            V Corner(float t,float u) => V.Lerp(ridge,end,t)+run*((u*2-1)*(length+(halfDepth+.376f-length)*t))+
+                Y*(.066f*Pow(2*u-1,4)*t);
+            V sink = Y*.083f;
+            Panel(Corner(0,0)-sink,Corner(0,1)-sink,Corner(1,1)-sink,Corner(1,0)-sink,-Y,Umber,Wood);
             for (int i = 0; i < rows; i++)
             {
                 float a = (float)i/rows, b = (i+1f)/rows;
@@ -141,8 +182,13 @@ namespace Labyrinth.Art
                 }
             }
             foreach (int s in Sides)
-                Beam(ridge+run*(s*(halfDepth+.38f)),end+run*(s*(halfDepth+.38f))+Y*.081f,.138f,Teak);
-            Beam(end-run*(halfDepth+.4f),end+run*(halfDepth+.4f),.119f,Umber);
+                Beam(ridge+run*(s*length),end+run*(s*(halfDepth+.376f))+Y*.081f,.154f,Teak);
+            Beam(end-run*(halfDepth+.4f),end+run*(halfDepth+.4f),.158f,Umber);
+            for (int i = 0; i < 5; i++)
+            {
+                V at = run*((i-2)*halfDepth*.444f)-Y*.117f;
+                Beam(heel+at,end+at,.103f,Teak);
+            }
         }
 
         void Window(V p, V n, int trim, bool closed, bool narrow = false)
@@ -150,15 +196,20 @@ namespace Labyrinth.Art
             V u = V.Cross(Y,n);
             float w = narrow ? .589f : .844f;
             Slab(p,u*(w+.139f),Y*1.181f,n*.098f,Umber);
-            Slab(p+n*.052f,u*w,Y*.998f,n*.054f,closed ? trim : 0x365560);
+            V pane = p+n*.079f;
+            Panel(pane-u*(w*.5f)-Y*.499f,pane+u*(w*.5f)-Y*.499f,
+                  pane+u*(w*.5f)+Y*.499f,pane-u*(w*.5f)+Y*.499f,n,
+                  closed ? trim : 0x21353c,Matte,closed ? Tint(trim,.83f) : 0x729899);
             Slab(p+n*.109f,u*.048f,Y*1.03f,n*.046f,Oak);
-            Slab(p+n*.109f,u*w,Y*.049f,n*.046f,Oak);
+            foreach (int s in Sides)
+                Slab(p+n*.109f+Y*(s*.167f),u*w,Y*.043f,n*.046f,Oak);
             Slab(p-Y*.579f+n*.057f,u*(w+.31f),Y*.117f,n*.339f,Teak);
             if (closed || narrow) return;
             foreach (int s in Sides)
             {
                 V q = p+u*(s*(w*.5f+.248f))+n*.057f;
                 Slab(q,u*.347f,Y*1.134f,n*.083f,trim);
+                Beam(q-u*(s*.13f)+Y*.37f+n*.046f,q+u*(s*.13f)-Y*.37f+n*.046f,.052f,Tint(trim,.78f));
                 foreach (int r in Sides)
                     Slab(q+n*.052f+Y*(r*.319f),u*.355f,Y*.071f,n*.047f,Tint(trim,.697f));
             }
@@ -208,16 +259,38 @@ namespace Labyrinth.Art
             V counter = p+n*.581f;
             Slab(counter+Y*.421f,u*2.312f,Y*.841f,n*.748f,Pine);
             Slab(counter+Y*.877f,u*2.488f,Y*.104f,n*.898f,Oak);
+            V face = counter+n*.404f;
+            for (int i = -6; i <= 6; i++)
+                Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x256a63 : Jade);
+            foreach (int s in Sides)
+            {
+                Slab(face+Y*(.418f+s*.331f),u*2.344f,Y*.106f,n*.118f,Teak);
+                V upright = p+u*(s*1.123f)+n*.863f;
+                Beam(upright+Y*2.446f,upright+Y*2.593f-n*.866f,.124f,Oak);
+                V box = counter+u*(s*.773f)+n*.476f;
+                Slab(box+Y*.206f,u*.511f,Y*.404f,n*.39f,Umber);
+                for (int row = 0; row < 3; row++)
+                    Slab(box+Y*(.097f+row*.127f)+n*.208f,u*.537f,Y*.113f,n*.044f,Oak);
+                foreach (int r in Sides)
+                    Slab(box+u*(r*.247f)+n*.217f+Y*.232f,u*.056f,Y*.446f,n*.071f,Teak);
+            }
             if (!stocked) return;
             for (int i = 0; i < 3; i++)
             {
                 V bin = counter+u*((i-1)*.744f)+Y*.968f;
                 Slab(bin,u*.699f,Y*.102f,n*.57f,Umber);
+                foreach (int s in Sides)
+                {
+                    Slab(bin+u*(s*.336f)+Y*.082f,u*.046f,Y*.205f,n*.57f,Teak);
+                    Slab(bin+n*(s*.264f)+Y*.066f,u*.656f,Y*.145f,n*.049f,Oak);
+                }
                 for (int j = 0; j < 6; j++)
                 {
                     V a = bin+u*((j%3-1)*.183f)+n*((j/3-.5f)*.214f)+Y*.063f;
                     int c = i == 0 ? 0xc64829 : i == 1 ? 0xdfab35 : 0x7f9849;
-                    Turn(a,Matte,6,(0,.051f,c),(.065f,.1f,c),(.149f,.059f,c));
+                    Turn(a,Matte,7,(0,.051f,c),(.107f,.103f,c),(.181f,.059f,c));
+                    Spar(a+Y*.179f,a+Y*.22f+u*.016f,.009f,.006f,0x574929,Wood,4,false);
+                    Tri(a+Y*.182f-n*.027f,a+Y*.194f+n*.03f,a+Y*.212f-u*.081f,Y,0x406943,Leaf);
                 }
             }
         }
@@ -234,13 +307,26 @@ namespace Labyrinth.Art
                      Y*.156f,cross*(width*2),Tint(Oak,.8f+.24f*Rules.Unit(island.Seed,(ulong)j)));
             foreach (int s in Sides)
             {
+                V abutment = p+along*((span-.387f)*s);
+                float footing = Min(bridge.Top-.831f,island.Sample(new Point(abutment.X,abutment.Z)).Y-.237f);
+                float rise = bridge.Top-footing-.169f;
+                Slab(abutment-Y*(.162f+.5f*rise),along*.644f,Y*rise,cross*(2*width+.12f),0x77695a,Matte);
+                Slab(abutment-Y*.318f,along*.733f,Y*.298f,cross*(2*width+.21f),0xa59177,Matte);
                 V edge = p+cross*((width-.084f)*s);
                 Beam(edge-along*span-Y*.245f,edge+along*span-Y*.245f,.238f,Umber);
                 Beam(edge-along*span+Y*.986f,edge+along*span+Y*.986f,.13f,Teak);
                 for (int j = -3; j <= 3; j++)
                 {
                     V a = edge+along*(span*j/3);
-                    Beam(a-Y*(j%2 == 0 ? 3.4f : .32f),a+Y*1.088f,.155f,Pine);
+                    float bottom = j%2 == 0 ? Min(a.Y-.521f,island.Sample(new Point(a.X,a.Z)).Y-.236f) : a.Y-.32f;
+                    Beam(new V(a.X,bottom,a.Z),a+Y*1.088f,.155f,Pine);
+                    if (j%2 == 0)
+                    {
+                        float brace = Min(.868f,a.Y-bottom-.12f);
+                        foreach (int r in Sides)
+                            Beam(a-Y*brace,a+along*(r*span*.231f)-Y*.235f,.121f,Teak);
+                        Slab(a-Y*.479f,along*.184f,Y*.138f,cross*.187f,Iron,Metal);
+                    }
                     Box(a+Y*1.1f,.184f,.08f,.184f,Brass,Metal);
                     if (j < 3) Beam(a+Y*.182f,a+along*(span/3)+Y*.861f,.081f,Oak);
                 }

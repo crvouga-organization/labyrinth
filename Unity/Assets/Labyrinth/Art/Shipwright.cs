@@ -34,6 +34,16 @@ namespace Labyrinth.Art
                 Box(cleat+Y*.085f, .23f,.17f,.47f, Umber);
                 Box(cleat+Y*.22f, .12f,.2f,.16f, Pine);
                 Spar(cleat+Y*.3f-Z*.32f, cleat+Y*.3f+Z*.32f, .053f,.053f, Brass,Metal);
+                foreach (int end in Sides)
+                {
+                    V horn = cleat+Y*.3f+Z*(end*.291f);
+                    Spar(horn,horn+Z*(end*.046f),.063f,.055f,Gold,Metal);
+                    V bolt = cleat+Y*.174f+Z*(end*.159f);
+                    Spar(bolt-Y*.01f,bolt+Y*.007f,.027f,.026f,Iron,Metal,6);
+                    Hoop(cleat+Y*(.22f+end*.025f),X,Z,.104f,.022f,Hemp,Cloth,12);
+                }
+                V lead = hull+X*(side*2.15f)+Z*6.62f+Y*.036f;
+                Cord(lead+X*.324f,cleat+X*.094f+Y*.207f,.047f,.024f,Hemp,6);
             }
             // Bell pull on the outer cheek, within reach of the recall station.
             Bell(hull+new V(1.6f,0,9.43f), X);
@@ -110,7 +120,7 @@ namespace Labyrinth.Art
                     Panel(Skin(z,-1,k), Skin(z,1,k), r,l,Z*s, Strakes[k],Wood);
                 }
                 if (boat || s > 0)
-                    Box(o+Z*(z-.055f*s)-Y*.013f, 2*Harbor.GangwayHalfWidth,.026f,.11f,Brass,Metal);
+                    Box(o+Z*(z-.055f*s)-Y*.011f, 2*Harbor.GangwayHalfWidth,.026f,.11f,Brass,Metal);
             }
             if (!boat)
             {
@@ -131,7 +141,7 @@ namespace Labyrinth.Art
             {
                 float a = -length+i*.25f, b = a+.243f;
                 int c = Tint(boat ? 0xb7774a : 0xc28b5a,.86f+.22f*Rules.Unit(189,(ulong)i));
-                Plank(o+Z*a, Breadth(a,boat)-.027f, Breadth(b,boat)-.027f,.243f,c,(ulong)i);
+                Plank(o+Z*a, Breadth(a,boat)-.027f, Breadth(b,boat)-.027f,.25f,c,(ulong)i);
             }
         }
 
@@ -148,7 +158,10 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 V l = a+X*(s*left), r = b+X*(s*right);
-                Panel(a,b,r,l,Y,c,Wood,Tint(c,.71f));
+                // The caulk is flush. An open, dark crevice aliases at a distance.
+                V bevel = Z*.013f;
+                Panel(a,b-bevel,r-bevel,l,Y,c,Wood,Tint(c,.71f));
+                Panel(b-bevel,r-bevel,r,b,Y,Tint(c,.75f),Wood,Tint(c,.518f));
                 Panel(a,l,l-Y*.033f,a-Y*.033f,-Z,Tint(c,.69f),Wood);
                 Panel(b,r,r-Y*.033f,b-Y*.033f,Z,Tint(c,.67f),Wood);
                 V nail = (l+r)*.5f-X*(s*.226f)+Y*.002f;
@@ -207,6 +220,12 @@ namespace Labyrinth.Art
                 Hoop(rowlock,X,Y,.108f,.026f,Brass,Metal,10);
                 Spar(rowlock-Z*2.32f,rowlock+Z*1.82f,.043f,.061f,Oak);
                 Beam(rowlock+Z*1.82f,rowlock+Z*2.66f,.195f,Red,Wood,.061f);
+                V stem = deck+X*(s*1.482f)+Z*4.243f;
+                Turn(stem,Wood,8,(0,.078f,Pine),(.648f,.081f,Pine),(.799f,.092f,Teak),(.854f,.069f,Oak));
+                Spar(stem+Y*.733f,stem+Y*.797f,.1f,.095f,Gold,Metal);
+                Cord(stem+Y*.713f,deck+new V(s*1.789f,.614f,3),.129f,.022f);
+                for (int j = 0; j < 3; j++)
+                    Spar(stem+Y*(.523f+j*.047f),stem+Y*(.566f+j*.047f),.099f,.098f,Hemp,Cloth,8,false);
             }
         }
     }

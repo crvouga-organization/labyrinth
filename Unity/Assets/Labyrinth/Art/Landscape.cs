@@ -59,14 +59,19 @@ namespace Labyrinth.Art
         {
             float meadow = .43f*s.Fertility+.36f*s.Moisture+.26f*s.Cover;
             float patch = Sin(.23f*p.X+Cos(.18f*p.Z))*.069f+Sin(.17f*p.Z+.11f*p.X)*.073f;
-            int c = Mix(0xbca25b,0x497849,meadow+patch+.14f);
-            c = Mix(c,0x66873e,s.Cover*.55f);
+            int c = Mix(0xb89953,0x376744,meadow+patch+.18f);
+            c = Mix(c,0x608138,s.Cover*.64f);
             c = Mix(c,0x807b69,(.92f-normal.Y)*3.4f);
-            c = Mix(c,0xcaae77,Rules.Ease((Harbor.Sea+1.67f-s.Y)*.8f));
-            c = Mix(c,0x887960,s.Flood*.68f);
-            c = Mix(c,0xc69a68,Rules.Ease(Max(s.Wear,traffic)*1.18f));
+            float beach = Rules.Ease((Harbor.Sea+.89f-s.Y)*1.61f);
+            c = Mix(c,0xc7a778,beach*(1-s.Flood*.48f));
+            c = Mix(c,0x615f48,s.Flood*.81f);
+            // A dry lane picks up crushed brick and shell. Flood-prone tracks
+            // compact to darker silt, even where the same number of feet pass.
+            float compacted = Rules.Ease(Max(s.Wear,traffic)*1.07f);
+            int clay = Mix(0xb27848,0x755843,s.Flood*.74f+s.Moisture*.42f);
+            c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
-            return Tint(c,.938f+.116f*grain+patch*.29f);
+            return Tint(c,.901f+.182f*grain+patch*.49f);
         }
 
         internal IEnumerable<Chunk> Landscape()
@@ -152,49 +157,136 @@ namespace Labyrinth.Art
             {
                 int i = j*stride+k;
                 Surface s = samples[i];
-                if (Abs(x[k]-center.X) > 72 || Abs(z[j]-center.Z) > 72 ||
-                    depth[i] > .085f || Max(s.Wear,traffic[i]) > .26f) continue;
+                if (Abs(x[k]-center.X) > 72 || Abs(z[j]-center.Z) > 72 || depth[i] > .136f) continue;
                 ulong key = Rules.Stream(island.Seed ^ 0x464c4f5241UL,(ulong)i);
-                bool reed = depth[i] > -.32f && s.Moisture > .42f;
-                float cover = .12f*s.Fertility+.21f*s.Cover+.075f*s.Moisture;
-                if (Rules.Unit(key,1) > (reed ? .49f : cover*.48f)) continue;
                 Point p = new Point(x[k]+.4f*Rules.Unit(key,2)-.2f,z[j]+.4f*Rules.Unit(key,3)-.2f);
                 if (harbor.OnPier(p) || island.Port.Bridge.Contains(p,.25f) ||
-                    p.Distance(island.Port.Beacon) < 2.2f) continue;
+                    p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
+                    p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
+                float wear = Max(s.Wear,traffic[i]);
+                bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
+                bool shore = s.Y < Harbor.Sea+1.03f || margin;
+                float cover = .073f*s.Fertility+.102f*s.Cover+.043f*s.Moisture;
+                float chance = wear > .32f ? .274f+wear*.25f : margin ? .94f : shore ? .537f : cover;
+                if (Rules.Unit(key,1) > chance) continue;
                 bool occupied = false;
                 foreach (var plot in island.Plots)
                     if (plot.Walls.Contains(p,.11f) || plot.Door.Distance(p) < 1.03f) { occupied = true; break; }
                 if (occupied) continue;
                 Surface root = island.Sample(p);
-                if (root.Depth > .11f || root.Wear > .34f || Abs(root.Y-s.Y) > .25f) continue;
-                V q = At(p,root.Y-.043f);
-                if (!reed && root.Y < Harbor.Sea+.78f && Rules.Unit(key,4) > .47f)
-                    Boulder(q,key,.17f+.34f*Rules.Unit(key,5));
-                else
-                    Tuft(q,key,reed,root.Fertility);
+                if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
+                if (Max(wear,root.Wear) > .32f)
+                {
+                    if (s.Wear > .68f && !island.Port.Abandoned && Rules.Unit(key,19) < .77f)
+                        Paving(new Point(x[k],z[j]),key,s.Flood);
+                    else Gravel(p,key,wear);
+                    continue;
+                }
+                V q = At(p,root.Y-.047f);
+                bool reed = (depth[i] > -.347f || margin) && s.Moisture > .36f;
+                if (shore && Rules.Unit(key,4) > (margin ? .51f : .69f))
+                {
+                    float r = .117f+.29f*Rules.Unit(key,5);
+                    Boulder(q,key,r);
+                    Point companion = p+Point.Forward(Tau*Rules.Unit(key,6))*r;
+                    Boulder(Ground(companion)-Y*.024f,Rules.Stream(key,7),r*.577f);
+                }
+                else Tuft(q,key,reed,root.Fertility);
             }
             if (HasMesh) yield return Take();
         }
 
+        // Worn setts on the busiest ground, with open seams between clusters.
+        // Each perimeter is fitted to the terrain, including the bank gradient.
+        void Paving(Point at, ulong key, float flood)
+        {
+            float w = .172f+.062f*Rules.Unit(key,42), d = .132f+.067f*Rules.Unit(key,43);
+            float angle = (Rules.Unit(key,39)-.5f)*.24f;
+            Point along = Point.Forward(angle), across = along.Right;
+            int color = Mix(0x7c7465,0xb0977b,Rules.Unit(key,41));
+            color = Mix(color,0x646960,.568f*flood);
+            V center = Ground(at)+Y*.026f;
+            V Corner(int i)
+            {
+                float a = ((i%8)+.5f)*Tau/8;
+                float r = .923f+.105f*Rules.Unit(key,(ulong)(50+i%8));
+                return Ground(at+across*(Cos(a)*w*r)+along*(Sin(a)*d*r))+Y*.006f;
+            }
+            V left = Corner(0);
+            for (int i = 1; i <= 8; i++)
+            {
+                V right = Corner(i);
+                Tri(left,right,center,Y,Tint(color,.79f),Matte,color);
+                left = right;
+            }
+        }
+
+        // Crushed shell and rounded stones settle into traffic. Keep the walk
+        // continuous by draping each small chip over its own ground samples.
+        void Gravel(Point at, ulong key, float wear)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                ulong id = Rules.Stream(key,(ulong)i);
+                Point center = at+Point.Forward(6.28f*Rules.Unit(id,1))*(i*.119f);
+                float r = (.033f+.103f*Rules.Unit(id,2))*(1-.174f*i);
+                int c = Mix(0x846348,0xdbb78a,Rules.Unit(id,4));
+                V high = Ground(center)+Y*(.012f+wear*.009f);
+                V Edge(int j)
+                {
+                    float a = (j%5)*Tau/5;
+                    Point p = center+new Point(Cos(a)*r,Sin(a)*r*.542f);
+                    return Ground(p)-Y*.005f;
+                }
+                V previous = Edge(0);
+                for (int j = 1; j <= 5; j++)
+                {
+                    V next = Edge(j);
+                    Tri(previous,next,high,Y,Tint(c,.86f),Matte,c);
+                    previous = next;
+                }
+            }
+        }
+
         void Tuft(V p, ulong key, bool reed, float fertility)
         {
-            float scale = (reed ? .75f : .21f+.38f*fertility)*(.6f+.83f*Rules.Unit(key,8));
-            int c = Mix(0x598347,0xb3ae4f,Rules.Unit(key,9)*.73f);
+            float scale = (reed ? .765f : .17f+.36f*fertility)*(.6f+.78f*Rules.Unit(key,8));
+            int c = Mix(0x3c774e,0xa7a541,Rules.Unit(key,9)*.77f);
             float angle = Tau*Rules.Unit(key,10);
-            for (int i = 0; i < 6; i++)
+            bool fern = !reed && fertility > .417f && Rules.Unit(key,11) > .712f;
+            int count = reed ? 8 : fern ? 7 : 5;
+            for (int i = 0; i < count; i++)
             {
                 V ray = Rad(angle+i*2.39996f);
-                V across = V.Cross(Y,ray)*(reed ? .023f : .041f)*(.62f+scale);
-                float h = scale*(.58f+.5f*Rules.Unit(key,(ulong)(i+12)));
-                V a = p+ray*(.057f*i), bend = a+Y*(h*.63f)+ray*(h*.21f);
-                V tip = a+Y*h+ray*(h*(reed ? .37f : .83f));
+                V across = V.Cross(Y,ray)*(reed ? .016f : fern ? .074f : .028f)*(.62f+scale);
+                float h = scale*(.46f+.68f*Rules.Unit(key,(ulong)(i+12)));
+                V a = p+ray*(.014f*i), bend = a+Y*(h*.74f)+ray*(h*.286f);
+                V tip = a+Y*h+ray*(h*(reed ? .328f : .786f));
                 V n = Y-ray;
-                Panel(a-across*.42f,a+across*.42f,bend+across,bend-across,n,0x395d42,Leaf,c);
-                Tri(bend-across,bend+across,tip,n,c,Leaf,Mix(c,0xd7cc6a,.57f));
+                int tipColor = Mix(c,0xd6c760,.497f);
+                if (fern)
+                {
+                    tip += (ray*.317f-Y*.346f)*h;
+                    V ridge = bend+Y*.037f;
+                    Tri(a,bend-across,ridge,n,0x245942,Leaf,c);
+                    Tri(a,bend+across,ridge,n,0x397544,Leaf,c);
+                    Tri(ridge,bend-across,tip,Y,c,Leaf,tipColor);
+                    Tri(ridge,bend+across,tip,Y,Tint(c,.783f),Leaf,c);
+                    continue;
+                }
+                Panel(a-across*.54f,a+across*.54f,bend+across,bend-across,n,0x345b3d,Leaf,c);
+                Tri(bend-across,bend+across,tip,n,c,Leaf,tipColor);
                 if (reed && i == 2)
-                    Spar(tip-Y*.082f,tip+Y*.086f,.028f,.017f,0x985b39,Leaf,5,false);
+                {
+                    // Round stems stay visible edge-on to the reed blades.
+                    V stem = V.Normalize(Y+ray*.132f);
+                    V head = a+stem*(scale*.919f);
+                    Spar(a,head+stem*.061f,.019f,.012f,0x5d7133,Leaf,5,false);
+                    Spar(head,head+stem*.139f,.026f,.022f,0x854331,Leaf,6);
+                    Spar(head+stem*.139f,head+stem*.19f,.008f,.003f,0xa47c46,Leaf,4,false);
+                }
             }
-            if (reed || Rules.Unit(key,24) > .083f) return;
+            if (reed || Rules.Unit(key,24) > .164f) return;
             V flower = p+Y*(scale*1.16f);
             Spar(p,flower,.012f,.007f,0x58764a,Leaf,4,false);
             int blossom = Rules.Unit(key,25) < .48f ? 0xffcc58 : 0xffebcf;
