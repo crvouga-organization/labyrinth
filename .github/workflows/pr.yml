@@ -30,6 +30,8 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
+      DOTNET_PROCESSOR_COUNT: '2'
+      CHECKS: migration/Portable/bin/Release/net10.0/Portable.dll
     steps:
       # A PR merge commit includes both parents at depth two. While main is
       # still the frozen baseline this needs just one copy of the large packs.
@@ -38,6 +40,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           sparse-checkout: |
+            .github/validation
+            .github/workflows
             Unity
             migration
             Bootstrap
@@ -69,16 +73,38 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - name: Check the world, simulation, four clients and signed update rehearsal offline
-        run: |
-          ./lab verify --portable
-          ./lab ota-test
-      - name: Check project metadata, frozen inventory and C# fixtures
+      - name: Build portable checks once and verify the frozen inventory and voyage
         run: |
           if [[ -d .local/frozen/.git/objects ]]; then
             export GIT_ALTERNATE_OBJECT_DIRECTORIES="$PWD/.local/frozen/.git/objects"
           fi
           ./lab verify --baseline
+      - name: Check admission, Headless Editor policy and packaged content offline
+        run: |
+          ./lab doctor --policy
+          python3 -B -m unittest discover -s migration/headless
+          python3 -B -m unittest discover -s tools/player -t tools
+          python3 -B -m unittest discover -s .github/validation
+          dotnet run --project migration/catalogue --configuration Release -- test
+          ./lab ingredients test
+          streaming=$(mktemp -d "$RUNNER_TEMP/streaming.XXXXXXXX")
+          dotnet run --no-build --project tools/ingredients --configuration Release -- stage "$streaming" > "$RUNNER_TEMP/ingredients.json"
+          digest=$(jq -er '.sha256' "$RUNNER_TEMP/ingredients.json")
+          dotnet "$CHECKS" ingredients "$streaming" "$digest"
+      - name: Exercise gameplay and four clients with two bounded workers
+        # The independent processes share the compiled assembly read-only.
+        # GNU xargs returns a failure if any suite fails or times out.
+        shell: bash
+        run: |
+          printf '%s\n' world journey bridge foundations life voyage room controls presentation restore import |
+            xargs --max-args=1 --max-procs=2 --verbose timeout --kill-after=10s 180s dotnet "$CHECKS"
+      - name: Rehearse the signed update and delivery fixtures offline
+        run: |
+          ./lab ota-test
           dotnet run --project migration/delivery --configuration Release
-      - name: Exercise the retained Worker and lobby in memory
-        run: node --test migration/delivery/*.test.mjs
+      - name: Check the server image, Worker, storage, room probe and lobby offline
+        # The delivery Worker fixture already imports the lobby tests.
+        run: |
+          python3 -B -m unittest discover -s platform/cloudflare
+          node --test --test-concurrency=2 migration/delivery/*.test.mjs \
+            platform/cloudflare/*.offline.test.mjs platform/cloudflare/domain.test.mjs
