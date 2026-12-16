@@ -8,7 +8,7 @@
     <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../Unity/Assets/Labyrinth/Contracts/Navigation.cs" />
-    <Compile Include="../../../Unity/Assets/Labyrinth/Player/Review/ReviewInput.cs" />
+    <Compile Include="../../../Assets/Labyrinth/Contracts/Navigation.cs" />
+    <Compile Include="../../../Assets/Labyrinth/Player/Review/ReviewInput.cs" />
   </ItemGroup>
 </Project>

@@ -73,15 +73,15 @@ class Checkout:
         revision = git(root, "rev-parse", "HEAD")
         require(re.fullmatch("[0-9a-f]{40}", revision), "Invalid checkout revision")
         status = git(root, "status", "--porcelain=v1", "--untracked-files=all",
-                     "--", "Unity", "content/islands", "tools/player", "tools/ingredients",
+                     "--", "Assets", "Packages", "ProjectSettings", "content/islands", "tools/player", "tools/ingredients",
                      "migration/catalogue", "migration/headless", "lab")
         require(not status, "Commit changed build inputs before using a packaged player")
-        trees = {name: git(root, "rev-parse", f"{revision}:Unity/{name}")
+        trees = {name: git(root, "rev-parse", f"{revision}:{name}")
                  for name in ("Assets", "Packages", "ProjectSettings")}
-        version = local(root / "Unity/ProjectSettings/ProjectVersion.txt").read_text()
+        version = local(root / "ProjectSettings/ProjectVersion.txt").read_text()
         editor = re.search(r"^m_EditorVersion: (\S+)$", version, flags=re.MULTILINE)
         require(editor, "Missing Unity project version")
-        lock = file_digest(local(root / "Unity/Packages/packages-lock.json"))
+        lock = file_digest(local(root / "Packages/packages-lock.json"))
         dirty = bool(git(root, "status", "--porcelain=v1", "--untracked-files=normal"))
         return cls(root, revision, editor[1], trees, lock, dirty)
 
@@ -209,9 +209,9 @@ class Build:
         root = checkout.root
         folder = PRODUCTS[target][0]
         receipt = receipt_path(root, target)
-        source = local(root / "Unity/Builds" / folder)
+        source = local(root / "Builds" / folder)
         hint = (f"Run ./lab build {target} for this commit on an authorized Headless Editor "
-                f"runner with a floating license. Place Unity/Builds/{folder} and "
+                f"runner with a floating license. Place Builds/{folder} and "
                 f".local/headless/{target}.json together in this checkout.")
         require(receipt.is_file() and source.is_dir(), f"Missing local {target} build. {hint}")
         receipt_hash = file_digest(receipt)

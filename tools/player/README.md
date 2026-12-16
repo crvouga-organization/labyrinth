@@ -36,9 +36,9 @@ validation packages and receipts in this checkout.
 
 | Host or role | Package directory | Receipt |
 | --- | --- | --- |
-| Linux x86-64 player | `Unity/Builds/Linux` | `.local/headless/linux.json` |
-| Apple Silicon validation player | `Unity/Builds/Mac` | `.local/headless/mac.json` |
-| Linux x86-64 authority | `Unity/Builds/Server` | `.local/headless/server.json` |
+| Linux x86-64 player | `Builds/Linux` | `.local/headless/linux.json` |
+| Apple Silicon validation player | `Builds/Mac` | `.local/headless/mac.json` |
+| Linux x86-64 authority | `Builds/Server` | `.local/headless/server.json` |
 
 Commit the project, content, catalogue and ingredient recipes, build and
 player tools, and launch script before building. The launcher checks the Git

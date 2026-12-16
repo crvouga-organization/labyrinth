@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-ROOT = Path(__file__).resolve().parents[1] / 'Unity'
+ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'Assets'
 GRAPH = {
     'Contracts': [],

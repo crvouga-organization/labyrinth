@@ -1,8 +1,8 @@
 # Unity package audit
 
 The target is [6000.7.0f1](https://unity.com/releases/editor/whats-new/6000.7.0f1)
-at changeset `ea2b73bb28cf`. The [manifest](../../Unity/Packages/manifest.json)
-and [candidate lock](../../Unity/Packages/packages-lock.json) are review inputs.
+at changeset `ea2b73bb28cf`. The [manifest](../../Packages/manifest.json)
+and [candidate lock](../../Packages/packages-lock.json) are review inputs.
 The first clean import by this exact Headless Editor must still establish
 the complete dependency graph. Local .NET and Python checks do not run UPM.
 

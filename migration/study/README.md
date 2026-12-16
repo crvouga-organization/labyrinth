@@ -123,7 +123,7 @@ is the mill wheel.
 
 The [C# exporter](../Portable/Studies/MeshExport.cs) writes a sibling
 `<stem>.wheel.json` with the seed, mesh SHA-256 and the measured
-[wheel mount](../../Unity/Assets/Labyrinth/Art/Waterfront.cs). The wheel turns
+[wheel mount](../../Assets/Labyrinth/Art/Waterfront.cs). The wheel turns
 about that pivot and unit axis by `initial_radians + radians_per_second × tick / 30` in all
 views and shadow maps. This extrapolates a constant flow from the export.
 It cannot show a subsequent obstruction or change in river stage. A mismatched

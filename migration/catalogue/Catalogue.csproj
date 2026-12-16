@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <Compile Include="../../Unity/Assets/Labyrinth/Contracts/*.cs" />
-    <Compile Include="../../Unity/Assets/Labyrinth/Persistence/Archive/*.cs" />
+    <Compile Include="../../Assets/Labyrinth/Contracts/*.cs" />
+    <Compile Include="../../Assets/Labyrinth/Persistence/Archive/*.cs" />
   </ItemGroup>
 </Project>

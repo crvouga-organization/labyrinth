@@ -42,7 +42,9 @@ jobs:
           sparse-checkout: |
             .github/validation
             .github/workflows
-            Unity
+            Assets
+            Packages
+            ProjectSettings
             migration
             Bootstrap
             content/current

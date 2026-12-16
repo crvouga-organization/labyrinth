@@ -96,7 +96,7 @@ the locked dependencies and local bindings.
 ## Prepare a candidate without publishing
 
 `python3 -B platform/cloudflare/server_image.py` requires the existing
-`.local/headless/server.json` receipt and complete `Unity/Builds/Server`
+`.local/headless/server.json` receipt and complete `Builds/Server`
 directory. It checks the Git trees, editor, package lock, build identity,
 server subtarget, executable, runtime, assemblies, catalogue and the
 [shared package digest](../../tools/player/package.py). Only a verified

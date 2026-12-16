@@ -97,7 +97,6 @@ jobs:
             Assets
             Packages
             ProjectSettings
-            Unity
             migration
             tools/player
             tools/ingredients

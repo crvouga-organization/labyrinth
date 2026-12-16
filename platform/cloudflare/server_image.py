@@ -57,9 +57,9 @@ class Source:
     def checkout():
         # The Editor baked these same Git trees into the content identity.
         revision, *trees = subprocess.check_output(
-            ["git", "rev-parse", "HEAD", *("HEAD:Unity/" + name for name in TREES)],
+            ["git", "rev-parse", "HEAD", *("HEAD:" + name for name in TREES)],
             cwd=ROOT, text=True).splitlines()
-        project = ROOT / "Unity"
+        project = ROOT
         editor = (project / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0]
         return Source(revision, dict(zip(TREES, trees, strict=True)),
                       file_digest(project / "Packages/packages-lock.json"), editor.removeprefix("m_EditorVersion: "))
@@ -165,7 +165,7 @@ def stage(source, server, receipt_path, target):
 
 if __name__ == "__main__":
     try:
-        directory, record = stage(Source.checkout(), ROOT / "Unity/Builds/Server",
+        directory, record = stage(Source.checkout(), ROOT / "Builds/Server",
                                   ROOT / ".local/headless/server.json", HERE / "target")
         print(json.dumps({"context": str(directory.relative_to(HERE)), "identity": record["identity"],
                           "packageSha256": record["packageSha256"], "runOptions": RUN_OPTIONS}))

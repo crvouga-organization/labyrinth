@@ -92,7 +92,7 @@ while not pathlib.Path('output/stop').exists(): time.sleep(.02)
         with patch("subprocess.Popen", side_effect=AssertionError("unexpected launch")):
             with self.assertRaisesRegex(ValueError, "lab build linux"):
                 Build.stage(checkout, "linux", self.root / "stage")
-            (self.root / "Unity/Builds/Linux").mkdir(parents=True)
+            (self.root / "Builds/Linux").mkdir(parents=True)
             path = self.root / ".local/headless/linux.json"
             path.parent.mkdir(parents=True)
             path.write_text('{"revision":"obsolete"}')

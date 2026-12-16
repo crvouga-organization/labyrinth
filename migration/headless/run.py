@@ -154,10 +154,9 @@ def build_image(target, evidence):
 
 
 def clean():
-    project = doctor.PROJECT.relative_to(doctor.ROOT).as_posix()
     tools = Path(__file__).resolve().parent.relative_to(doctor.ROOT).as_posix()
     if doctor.probe(["git", "-C", str(doctor.ROOT), "status", "--porcelain=v1", "--untracked-files=all",
-                     "--", project, "lab", tools, "tools/player", identity.CATALOGUE, identity.INGREDIENTS,
+                     "--", *identity.TREES, "lab", tools, "tools/player", identity.CATALOGUE, identity.INGREDIENTS,
                      "content/islands"]):
         raise Blocked("Unity project has uncommitted files or was modified during import")
 

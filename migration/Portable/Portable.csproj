@@ -10,9 +10,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Unity/Assets/Labyrinth/**/*.cs"
-             Exclude="../../Unity/Assets/Labyrinth/**/Engine/**/*.cs;../../Unity/Assets/Labyrinth/Editor/**/*.cs;../../Unity/Assets/Labyrinth/*Tests/**/*.cs" />
+    <Compile Include="../../Assets/Labyrinth/**/*.cs"
+             Exclude="../../Assets/Labyrinth/**/Engine/**/*.cs;../../Assets/Labyrinth/Editor/**/*.cs;../../Assets/Labyrinth/*Tests/**/*.cs" />
     <Compile Include="*.cs;Checks/**/*.cs;Conversion/**/*.cs;Studies/**/*.cs" />
-    <Compile Include="../../Unity/Assets/Labyrinth/Tests/Journey/Shared/*.cs" />
+    <Compile Include="../../Assets/Labyrinth/Tests/Journey/Shared/*.cs" />
   </ItemGroup>
 </Project>

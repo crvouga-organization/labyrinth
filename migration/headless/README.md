@@ -92,7 +92,7 @@ image ID is accepted. The container receives an isolated project copy
 with empty generated asset and build folders. It shares only the checkout's
 private Library across invocations. Source and package bytes must still match
 after import. Keep the private project copy for diagnosis on any drift.
-The prior output in `Unity/Builds/` moves into private evidence only after
+The prior output in `Builds/` moves into private evidence only after
 its replacement passes report and file checks. Keep raw logs private.
 
 ## Desktop and server identity
@@ -127,7 +127,7 @@ recheck the floor to reject a delayed run. No release workflow is changed here.
 
 ## Editor entry points
 
-[Build.cs](../../Unity/Assets/Labyrinth/Editor/Build.cs) checks the actual
+[Build.cs](../../Assets/Labyrinth/Editor/Build.cs) checks the actual
 active platform, fixed step and runtime startup methods. It creates an
 empty bootstrap scene and a one-scene build list. The player owns runtime
 startup. The build checks [compiled assembly references](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/compilation/compilationpipeline/getassemblies)
@@ -140,7 +140,7 @@ The Linux desktop player uses IL2CPP. The Mac check explicitly selects
 [Apple Silicon](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/osxstandalone/userbuildsettings/architecture)
 and Metal.
 
-[Presentation.cs](../../Unity/Assets/Labyrinth/Editor/Presentation.cs)
+[Presentation.cs](../../Assets/Labyrinth/Editor/Presentation.cs)
 generates an [URP 17.7](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/api/UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset.html)
 Forward+ renderer and pipeline with linear lighting, HDR, 2× MSAA, native
 render scale, depth, SRP batching and a 2048-pixel main shadow map.

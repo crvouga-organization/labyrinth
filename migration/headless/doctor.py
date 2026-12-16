@@ -22,7 +22,7 @@ from policy import Blocked
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = ROOT / "Unity"
+PROJECT = ROOT
 CONFIG = Path("/etc/unity/services-config.json")
 TERMS = Path("/etc/unity/terms") / policy.VERSION
 sys.path.insert(0, str(ROOT / "migration"))
