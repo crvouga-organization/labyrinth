@@ -31,6 +31,8 @@ namespace Labyrinth.Checks
                         RoomEvidence.Measure(temp.FullName, null);
                     else if (args.Length == 2 && args[1] == "--latency")
                         RoomEvidence.Latency();
+                    else if (args.Length == 2 && args[1] == "--mount")
+                        RoomEvidence.SlowMount(temp.FullName);
                     else if (args.Length == 2 && args[1] == "--checkpoints")
                     {
                         RoomEvidence.Periodic(temp.FullName);
@@ -40,7 +42,7 @@ namespace Labyrinth.Checks
                         RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
                             int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew,
                             args[1] == "--codec");
-                    else throw new ArgumentException("Expected room, room --browser, room --latency, room --checkpoints, room --measure or room --frames|--codec FILE [clients].");
+                    else throw new ArgumentException("Expected room, room --browser, room --latency, room --mount, room --checkpoints, room --measure or room --frames|--codec FILE [clients].");
                     return;
                 }
                 RoomEvidence.RoomContract();
@@ -282,6 +284,35 @@ namespace Labyrinth.Checks
             }
             static RoomClient Join(RoomAuthority room, RoomServer server, Profile profile) =>
                 Drive(room, RoomClient.ConnectAsync(Address(server), profile.Guest));
+
+            // Wait on a real socket clock. Both browsers are silent for longer
+            // than an ordinary command deadline. Only the guest that has not
+            // sent an input yet is still drawing its first frame.
+            internal static void SlowMount(string root)
+            {
+                var source = new Source(First);
+                using var store = new FileRoomStore(Path.Combine(root, "mount"));
+                using var room = source.Open(store, Build);
+                using var server = Listen(room);
+                var captain = new Profile(source);
+                using var active = Join(room, server, captain);
+                using var loading = Join(room, server, new Profile(source));
+                var command = new Command(1, default, 0, action: Verb.Call);
+                Require(Drive(room, active.ExchangeAsync(command)).Ack == 1, "captain did not enter");
+                var clock = Stopwatch.StartNew();
+                while (clock.Elapsed < TimeSpan.FromSeconds(14))
+                {
+                    room.Advance();
+                    Thread.Sleep(33);
+                }
+                Require(server.Connections == 1 && !source.Game.Player(active.Seat).Online &&
+                    source.Game.Player(loading.Seat).Online, "mount grace must apply only before the first input");
+                Require(Drive(room, loading.ExchangeAsync(command)).Ack == 1, "lost the delayed first input");
+                using var returned = Join(room, server, captain);
+                Require(returned.Seat == active.Seat && returned.Frame.Ack == 1 && source.Game.Accepted == 2,
+                    "failed to recover the idle seat");
+                Console.WriteLine("Delayed browser mount kept its seat. Idle play expired and rejoined exactly once.");
+            }
 
             internal static void Solo(string root)
             {

@@ -141,10 +141,10 @@ namespace Labyrinth.Session
             catch { tcp.Dispose(); throw; }
         }
 
-        internal async Task<byte[]> Receive(CancellationToken token, bool deferClose = false)
+        internal async Task<byte[]> Receive(CancellationToken token, bool deferClose = false, bool mounting = false)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(timeout));
+            deadline.CancelAfter(TimeSpan.FromSeconds(mounting ? RoomLimits.FirstInputSeconds : timeout));
             int offset = 0;
             while (true)
             {

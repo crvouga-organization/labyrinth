@@ -122,10 +122,20 @@ namespace Labyrinth.Session
 
         async Task Stream(RoomSocket socket, RoomAuthority.Peer peer, RoomFrame initial, CancellationToken token)
         {
+            // The confirmed seat precedes the first rendered frame. WebGL
+            // assembles the island on the same thread that sends commands.
+            // Grant one bounded mount interval after Welcome. Incomplete
+            // admissions and every later command keep their usual deadline.
+            bool first = true;
+            Task<byte[]> Receive(CancellationToken cancel)
+            {
+                var result = socket.Receive(cancel, deferClose: true, mounting: first);
+                first = false;
+                return result;
+            }
             try
             {
-                await Exchange(peer, initial, updates, cancel => socket.Receive(cancel, deferClose: true),
-                    socket.Send, token).ConfigureAwait(false);
+                await Exchange(peer, initial, updates, Receive, socket.Send, token).ConfigureAwait(false);
             }
             catch (EndOfStreamException)
             {
