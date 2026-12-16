@@ -52,6 +52,30 @@ Personal installation, run
 python3 -IB tools/headless/native.py
 ```
 
+For two shorter jobs, start with
+
+```sh
+python3 -IB tools/headless/native.py --server-only
+```
+
+This creates a new private copy and stops after validating the server.
+Keep the returned JSON's `source` field. From the **original clean root at
+the same commit**, pass that directory as an absolute or root-relative path
+in the second job. Replace the example path with the one you received.
+
+```sh
+python3 -IB tools/headless/native.py --finish-web .local/pairs/0123456789ab-abcdefgh/Source
+```
+
+The first job writes `server-only.json` beside `Source`. The second verifies
+that original directory, its detached revision, Git metadata, source bytes
+and executable bits against the caller's commit. It rechecks the content
+bake, both server receipts, packaged files and installed tools before Web
+compilation. It uses the caller's Python tools and never invokes Git inside
+the supplied copy. Leave that copy undisturbed between jobs. If it moved,
+the inputs changed or Web compilation already started, start a fresh pair.
+Only a completed pair gets `verified.json`.
+
 This command has no release mode or CI entry point. It expects the existing
 standalone CLI at `~/.local/bin/unity`, the dedicated 6000.7.0f1 Headless
 Editor under `~/Unity/Hub/Editor/6000.7.0f1/Editor/`, Linux Server support

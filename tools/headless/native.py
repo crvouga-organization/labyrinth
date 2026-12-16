@@ -1,16 +1,19 @@
 """Build a private, matching Server and Web pair with an installed Linux Headless Editor."""
 
 from dataclasses import replace
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / name) for name in ("tools/headless", "platform/cloudflare", "tools")]
+import run
 from player import build
 from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, require
 from player.package import file_digest, package_digest
@@ -78,11 +81,20 @@ def bake(source, work, runner):
                DOTNET_NOLOGO="1", DOTNET_PROCESSOR_COUNT="2", DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER="1")
     invoke([sys.executable, "-BEs", source.root / "tools/headless/streaming.py", directory],
            source.root, env, work / "content.log")
+    return check_bake(source, work, runner)
+
+
+def check_bake(source, work, runner):
+    directory = local(work / "content")
     record = read_json(directory / "receipt.json")
     inputs = record["contentInputs"]
     require(record["format"] == 1 and record["revision"] == source.revision and
             record["content"] == build.content_digest(inputs, source.trees), "Different content bake")
-    assets = directory / "StreamingAssets"
+    assets = local(directory / "StreamingAssets")
+    require({p.name for p in directory.iterdir()} == {"receipt.json", "StreamingAssets"} and
+            {p.name for p in assets.iterdir()} == {"Labyrinth", "Ingredients"} and
+            {p.name for p in local(assets / "Ingredients").iterdir()} == record["Ingredients"].keys(),
+            "Unexpected shared content")
     pages = build.catalogue_files(assets / "Labyrinth", inputs["islands.index"])
     require({path.name: value for path, value in pages.items()} == record["Labyrinth"] and
             runner.identity.catalogue_files(assets / "Labyrinth") == record["Labyrinth"] and
@@ -100,8 +112,12 @@ def arguments(job, stage, cli, editor):
             "-executeMethod", "Labyrinth.Editor.Build." + job.title(), "-labNative"]
 
 
-def compile_target(source, job, work, record, runner):
+def unchanged(source):
     require(Checkout.inspect(source.root) == source, "Build source changed")
+
+
+def compile_target(source, job, work, record, runner, check=unchanged):
+    check(source)
     stage = work / job
     stage.mkdir()
     project, evidence = stage / "Project", stage / "run"
@@ -119,7 +135,8 @@ def compile_target(source, job, work, record, runner):
     pins = installation(runner, Path.home())
     invoke(arguments(job, stage, *pins), stage, dict(environment(), EMCC_CORES="3", BEE_MAX_JOBS="3"),
            stage / "cli.log")
-    require(installation(runner, Path.home()) == pins and Checkout.inspect(source.root) == source and
+    check(source)
+    require(installation(runner, Path.home()) == pins and
             read_json(stage / "build-input.json") == inputs and read_json(stage / "content.json") == recipe and
             read_json(evidence / "editor.json") == NATIVE_EDITOR and
             runner.identity.catalogue_files(stream / "Labyrinth") == record["Labyrinth"] and
@@ -141,61 +158,185 @@ def compile_target(source, job, work, record, runner):
     return receipt
 
 
-def verify_pair(source, server, web):
+def verify_server(source, server):
     import server_image
-    import web_player
-    require(server["identity"] == web["identity"] and server["contentInputs"] == web["contentInputs"],
-            "Server and Web identities differ")
-    for job, receipt in (("server", server), ("web", web)):
-        require(read_json(build.receipt_path(source.root, job)) == receipt, "Changed build receipt")
+    require(server.get("nativeEditor") == NATIVE_EDITOR and
+            read_json(build.receipt_path(source.root, "server")) == server, "Changed server receipt")
+    build.check_report(source, "server", server, local_server=True)
     server_image.check_receipt(server, source, loopback=True)
     build.burst_libraries(source.root / "Builds/Server", server)
     server_image.check_package(source.root / "Builds/Server", server)
+
+
+def verify_pair(source, server, web, check=unchanged):
+    import web_player
+    require(server["identity"] == web["identity"] and server["contentInputs"] == web["contentInputs"],
+            "Server and Web identities differ")
+    verify_server(source, server)
+    require(web.get("nativeEditor") == NATIVE_EDITOR and web.get("webModule") == WEB_MODULE and
+            read_json(build.receipt_path(source.root, "web")) == web, "Changed Web receipt")
     web_player.check_receipt(source, web, validation=True)
     product = source.root / "Builds/Web"
     files = web_player.streaming(product, web["contentInputs"])
     require(package_digest(product, expected_files=files) == web["packageSha256"] and
-            not web["burstLibraries"] and Checkout.inspect(source.root) == source, "Changed Web package")
+            not web["burstLibraries"], "Changed Web package")
+    check(source)
     return dict(source=str(source.root), identity=web["identity"], serverSha256=server["packageSha256"],
                 webSha256=web["packageSha256"])
 
 
-def pair():
+def pristine(source):
+    # Never ask Git, Python or a package manager to run in a supplied clone.
+    # In particular, a clone's index, ignore rules and local hooks cannot
+    # vouch for its contents. Compare even ignored Unity files to the caller.
+    caller = Checkout.inspect(ROOT)
+    require(not caller.dirty and source == replace(caller, root=source.root), "Different calling revision")
+    tracked, directories = {}, set()
+    for item in build.git(ROOT, "ls-tree", "-rz", "--full-tree", caller.revision).rstrip("\0").split("\0"):
+        entry, name = item.split("\t", 1)
+        mode, kind, oid = entry.split()
+        require(kind == "blob" and mode in ("100644", "100755"), "Unexpected Git entry")
+        path = source.root / name
+        tracked[path] = (mode == "100755", oid)
+        directories.update(path.parents)
+    scratch = {source.root / name for name in (".git", ".local", "Builds", "Library",
+               "tools/catalogue/bin", "tools/catalogue/obj", "tools/ingredients/bin", "tools/ingredients/obj")}
+    pending = [source.root]
+    while pending:
+        for path in pending.pop().iterdir():
+            require(not path.is_symlink(), "Linked private source")
+            if path.is_dir():
+                if path not in scratch:
+                    require(path in directories, "Unexpected private directory")
+                    pending.append(path)
+                continue
+            require(path in tracked and path.is_file(), "Unexpected private file")
+            executable, expected = tracked.pop(path)
+            info = path.stat()
+            digest = hashlib.sha1(f"blob {info.st_size}\0".encode(), usedforsecurity=False)
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1 << 20), b""):
+                    digest.update(block)
+            require(digest.hexdigest() == expected and bool(info.st_mode & 0o111) == executable,
+                    "Private source differs from the commit")
+    require(not tracked, "Missing private source")
+
+
+def private_source(initial, path):
+    root = ROOT / path
+    require(root.name == "Source" and root.parent.parent == ROOT / ".local/pairs" and
+            re.fullmatch(initial.revision[:12] + "-[a-z0-9_]{8}", root.parent.name),
+            "Use the source path printed by --server-only")
+    local(root)
+    info = root.parent.stat()
+    require(root.is_dir() and info.st_uid == os.getuid() and not info.st_mode & 0o077 and
+            root.stat().st_uid == os.getuid(), "Expected a private local build directory")
+    return replace(initial, root=root)
+
+
+def checkpoint(source, record, server):
+    root = source.root
+    head = local(root / ".git/HEAD")
+    require(head.is_file() and head.stat().st_size == 41 and head.read_bytes() == (source.revision + "\n").encode() and
+            server["contentInputs"] == record["contentInputs"] and server["identity"]["content"] == record["content"],
+            "Different source, bake or server")
+    verify_server(source, server)
+    files = (".git/config", ".git/index", ".local/headless/content/receipt.json",
+             ".local/headless/server.json", ".local/headless/server/job.json")
+    digests = {}
+    for name in files:
+        path = local(root / name)
+        require(path.is_file(), "Missing private build evidence")
+        digests[name] = file_digest(path)
+    require(digests[".local/headless/server.json"] == digests[".local/headless/server/job.json"],
+            "Changed server receipt")
+    return dict(source=str(root), identity=server["identity"], serverSha256=server["packageSha256"],
+                device=root.stat().st_dev, inode=root.stat().st_ino, files=digests)
+
+
+def publish(path, result):
+    pending = path.with_suffix(".tmp")
+    require(not os.path.lexists(path), "A completed build already exists")
+    with pending.open("x") as stream:
+        stream.write(json.dumps(result, sort_keys=True) + "\n")
+    pending.rename(path)
+    return result
+
+
+def pair(*, server_only=False, finish_web=None):
     host()
     initial = Checkout.inspect(ROOT)
     require(not initial.dirty and Path.cwd() == ROOT, "Run from a clean project root")
-    base = local(ROOT / ".local/pairs")
-    base.mkdir(mode=0o700, parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
-    print(f"Preparing private build in {directory.relative_to(ROOT)}", file=sys.stderr, flush=True)
-    source = export(initial, directory / "Source")
-    # The shared runner binds paths at import time. Bind it only to the fresh
-    # local copy, so the caller's Library, Builds and validation receipts stay intact.
-    sys.path[:0] = [str(source.root / "tools/headless"), str(source.root / "platform/cloudflare")]
-    import run
-    require(run.doctor.PROJECT == source.root and run.doctor.ROOT == source.root, "Unexpected runner root")
-    run.doctor.project_lock(source.root)
-    installation(run, Path.home())
-    work = source.root / ".local/headless"
-    work.mkdir(mode=0o700, parents=True)
-    print("Baking shared content", file=sys.stderr, flush=True)
-    record = bake(source, work, run)
-    print("Building the Linux server", file=sys.stderr, flush=True)
-    server = compile_target(source, "server", work, record, run)
-    print("Building the Web player", file=sys.stderr, flush=True)
-    web = compile_target(source, "web", work, record, run)
-    result = verify_pair(source, server, web)
-    pending = directory / "verified.tmp"
-    pending.write_text(json.dumps(result, sort_keys=True) + "\n")
-    pending.rename(directory / "verified.json")
-    return result
+    require(not (server_only and finish_web is not None), "Choose one phase")
+    if finish_web is None:
+        base = local(ROOT / ".local/pairs")
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
+        print(f"Preparing private build in {directory.relative_to(ROOT)}", file=sys.stderr, flush=True)
+        source = export(initial, directory / "Source")
+    else:
+        source = private_source(initial, finish_web)
+        directory = source.root.parent
+        pristine(source)
+    # All tools (including the Worker validators) come from the caller. Change
+    # only the root used to stage and install the isolated Unity products.
+    previous = run.doctor.PROJECT
+    run.doctor.PROJECT = source.root
+    try:
+        run.doctor.project_lock(source.root)
+        work = local(source.root / ".local/headless")
+        marker = directory / "server-only.json"
+        if finish_web is not None:
+            require(not any(os.path.lexists(p) for p in (directory / "verified.json", work / "web",
+                    work / "web.json", source.root / "Builds/Web")), "Web build already attempted")
+            saved = read_json(marker)
+            record = check_bake(source, work, run)
+            server = read_json(work / "server.json")
+            require(saved == checkpoint(source, record, server), "Private build changed")
+            check = pristine
+        else:
+            installation(run, Path.home())
+            work.mkdir(mode=0o700, parents=True)
+            print("Baking shared content", file=sys.stderr, flush=True)
+            record = bake(source, work, run)
+            print("Building the Linux server", file=sys.stderr, flush=True)
+            server = compile_target(source, "server", work, record, run)
+            if server_only:
+                pristine(source)
+                require(record == check_bake(source, work, run), "Changed content bake")
+                return publish(marker, checkpoint(source, record, server))
+            check = unchanged
+        installation(run, Path.home())
+        print("Building the Web player", file=sys.stderr, flush=True)
+        web = compile_target(source, "web", work, record, run, check)
+        result = verify_pair(source, server, web, check)
+        return publish(directory / "verified.json", result)
+    finally:
+        run.doctor.PROJECT = previous
+
+
+def command(args):
+    if not args:
+        return pair()
+    if args == ["--server-only"]:
+        return pair(server_only=True)
+    if len(args) == 2 and args[0] == "--finish-web":
+        # No command lookup through the supplied copy, even if it was on PATH.
+        previous = os.environ.get("PATH")
+        os.environ["PATH"] = os.defpath
+        try:
+            return pair(finish_web=Path(args[1]))
+        finally:
+            if previous is None:
+                del os.environ["PATH"]
+            else:
+                os.environ["PATH"] = previous
+    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--server-only | --finish-web SOURCE]")
 
 
 if __name__ == "__main__":
     os.umask(0o077)
-    if sys.argv[1:]:
-        raise SystemExit("Usage: python3 -IB tools/headless/native.py")
     try:
-        print(json.dumps(pair(), sort_keys=True))
+        print(json.dumps(command(sys.argv[1:]), sort_keys=True))
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
         raise SystemExit("Local pair stopped. Check the trusted Linux installation, clean revision and private build files.") from None

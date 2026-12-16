@@ -1,5 +1,7 @@
 """Local-only build controls. No Editor, license, player or network calls."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -39,7 +41,7 @@ class NativePair(unittest.TestCase):
         with self.assertRaises(KeyError):
             native.arguments("mac", self.temp, "unused", "unused")
 
-    def test_detached_local_export_has_no_prior_build_or_remote(self):
+    def repository(self):
         repo = self.temp / "origin"
         repo.mkdir()
         git = build.git
@@ -55,7 +57,11 @@ class NativePair(unittest.TestCase):
         for name in ("Library", ".local", "Builds"):
             (repo / name).mkdir()
             (repo / name / "old").touch()
-        current = build.Checkout.inspect(repo)
+        return build.Checkout.inspect(repo)
+
+    def test_detached_local_export_has_no_prior_build_or_remote(self):
+        current = self.repository()
+        repo, git = current.root, build.git
         frozen = native.export(current, self.temp / "Source")
         self.assertEqual(git(frozen.root, "remote"), "")
         self.assertEqual(git(frozen.root, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
@@ -98,36 +104,35 @@ class NativePair(unittest.TestCase):
             with self.assertRaises(ValueError):
                 native.installation(run, self.temp)
 
-    def test_matched_products_reopen_through_the_worker_and_fail_on_drift(self):
+    def isolated_build(self):
         server, web = test_server_image.ServerImage(), test_web_player.BrowserPlayer()
         with patch.object(server_image, "HERE", self.temp):
             server.setUp()
         web.setUp()
         self.addCleanup(web.doCleanups)
         self.addCleanup(server.doCleanups)
-        source = server.source
-        self.enterContext(patch.object(run.doctor, "PROJECT", source.root))
+        source = self.repository()
+        self.enterContext(patch.object(native, "ROOT", source.root))
+        self.enterContext(contextlib.chdir(source.root))
+        self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.enterContext(patch.object(build, "desktop", return_value="linux"))
-        self.enterContext(patch.object(native.Checkout, "inspect", return_value=source))
+        self.enterContext(patch.object(os, "geteuid", return_value=1000))
         self.enterContext(patch.object(native, "installation", return_value=("cli", "editor")))
-        for name in run.identity.TREES:
-            (source.root / name).mkdir()
-        work = source.root / ".local/headless"
-        work.mkdir(parents=True)
-        stream = work / "content/StreamingAssets"
-        shutil.copytree(server.collection, stream / "Labyrinth")
-        shutil.copytree(web.index.parent, stream / "Ingredients")
-        ingredients = run.identity.ingredient_files(stream / "Ingredients")
-        islands = run.identity.catalogue_files(stream / "Labyrinth")
+        self.enterContext(patch.object(run.doctor, "project_lock"))
+        ingredients = run.identity.ingredient_files(web.index.parent)
+        islands = run.identity.catalogue_files(server.collection)
         recipe, content = run.identity.source_content(source.trees, islands["islands.index"],
                                                       ingredients["ingredients.index"], False)
         record = dict(format=1, revision=source.revision, content=content, contentInputs=recipe,
                       Ingredients=ingredients, Labyrinth=islands)
-        (work / "content/receipt.json").write_text(json.dumps(record))
-        with patch.object(native, "invoke"):
-            self.assertEqual(native.bake(source, work, run), record)
 
         def simulate(command, stage, env, log):
+            if command[0] == sys.executable:
+                directory = command[-1]
+                shutil.copytree(server.collection, directory / "StreamingAssets/Labyrinth")
+                shutil.copytree(web.index.parent, directory / "StreamingAssets/Ingredients")
+                (directory / "receipt.json").write_text(json.dumps(record))
+                return
             job = stage.name
             self.assertEqual(command[:5], ["cli", "run", stage / "Project", "--editor-path", "editor"])
             self.assertIn("-nographics", command)
@@ -146,7 +151,7 @@ class NativePair(unittest.TestCase):
             shutil.copytree(project / "Assets/StreamingAssets", data / "StreamingAssets")
             report = server.record["build"] if job == "server" else web.job["build"]
             (evidence / "build.json").write_text(json.dumps(dict(report, release=False)))
-            identity = json.dumps(dict(server.record["identity"], content=content))
+            identity = json.dumps(dict(server.record["identity"], revision=source.revision, content=content))
             resources = project / "Assets/Generated/Resources/Labyrinth"
             resources.mkdir(parents=True)
             (resources / "Build.json").write_text(identity)
@@ -154,11 +159,16 @@ class NativePair(unittest.TestCase):
             (resources / "Islands.txt").write_text(recipe["islands.index"])
             (resources / "Ingredients.txt").write_text(recipe["reusable"])
 
-        with patch.object(native, "invoke", side_effect=simulate):
-            left, right = [native.compile_target(source, job, work, record, run) for job in ("server", "web")]
-        result = native.verify_pair(source, left, right)
+        return self.enterContext(patch.object(native, "invoke", side_effect=simulate))
+
+    def test_matched_products_reopen_through_the_worker_and_fail_on_drift(self):
+        invoke = self.isolated_build()
+        result = native.command([])
+        source = build.Checkout.inspect(Path(result["source"]))
+        left, right = [build.read_json(build.receipt_path(source.root, job)) for job in ("server", "web")]
+        self.assertEqual(invoke.call_count, 3)
         self.assertEqual(result["identity"]["id"], 0)
-        self.assertEqual(result["identity"]["content"], content)
+        self.assertEqual(result["identity"], left["identity"])
         self.assertFalse(list((source.root / "Builds/Web").rglob("*.island")))
         self.assertEqual(len(list((source.root / "Builds/Server").rglob("*.island"))), 38)
         with self.assertRaisesRegex(ValueError, "identities"):
@@ -166,3 +176,90 @@ class NativePair(unittest.TestCase):
         (source.root / "Builds/Web/Build/Labyrinth.wasm.gz").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             native.verify_pair(source, left, right)
+
+    def test_two_jobs_use_only_the_trusted_caller_and_the_same_bake(self):
+        invoke = self.isolated_build()
+        result = native.command(["--server-only"])
+        source = Path(result["source"])
+        self.assertEqual(invoke.call_count, 2)
+        self.assertFalse((source / "Builds/Web").exists())
+        self.assertFalse((source.parent / "verified.json").exists())
+        self.assertEqual(result, build.read_json(source.parent / "server-only.json"))
+        git = build.git
+
+        def trusted(directory, *args):
+            self.assertEqual(directory, native.ROOT)
+            return git(directory, *args)
+
+        with patch.object(build, "git", side_effect=trusted), patch.object(native, "export") as clone, \
+                patch.dict(os.environ, {"PATH": str(source / "bin")}):
+            pair = native.command(["--finish-web", str(source.relative_to(native.ROOT))])
+            clone.assert_not_called()
+        self.assertEqual(invoke.call_count, 3)
+        self.assertEqual(invoke.call_args.args[1].name, "web")
+        self.assertEqual(invoke.call_args.args[2]["PATH"], os.defpath)
+        self.assertEqual(result["identity"], pair["identity"])
+        self.assertEqual(result["serverSha256"], pair["serverSha256"])
+        self.assertEqual(pair, build.read_json(source.parent / "verified.json"))
+        with self.assertRaises(ValueError):
+            native.command(["--finish-web", str(source)])
+        self.assertEqual(invoke.call_count, 3)
+        another = native.command(["--server-only"])
+        self.assertNotEqual(result["source"], another["source"])
+        self.assertEqual(native.command(["--finish-web", another["source"]])["identity"], pair["identity"])
+
+    def test_finish_stops_before_any_launch_on_one_changed_input(self):
+        invoke = self.isolated_build()
+        source = Path(native.command(["--server-only"])["source"])
+        work = source / ".local/headless"
+        invoke.reset_mock()
+
+        def reject(path=source):
+            with self.assertRaises((OSError, ValueError)):
+                native.command(["--finish-web", str(path)])
+            invoke.assert_not_called()
+
+        with patch.object(native, "installation") as check:
+            for path in (source / ".git/config", source / ".git/index", source / ".git/HEAD",
+                         source / "Assets/script.cs", source / "Packages/packages-lock.json",
+                         source / "ProjectSettings/ProjectVersion.txt", work / "server.json",
+                         work / "server/job.json", work / "content/receipt.json",
+                         work / "content/StreamingAssets/Labyrinth/0.island",
+                         next((work / "content/StreamingAssets/Ingredients").glob("*.ingredient")),
+                         source / "Builds/Server/LabyrinthServer"):
+                with self.subTest(path=path):
+                    old = path.read_bytes()
+                    path.write_bytes(old + b" ")
+                    reject()
+                    path.write_bytes(old)
+            for path in (source / "Assets/extra.tmp", source / "ignored.py",
+                         work / "content/StreamingAssets/surprise", source / "Builds/Web", work / "web.json"):
+                with self.subTest(path=path):
+                    path.touch()
+                    reject()
+                    path.unlink()
+            receipts = (work / "server.json", work / "server/job.json")
+            original = receipts[0].read_bytes()
+            for path in receipts:
+                path.write_bytes(original + b" ")
+            reject()
+            for path in receipts:
+                path.write_bytes(original)
+            script = source / "Assets/script.cs"
+            mode = script.stat().st_mode
+            script.chmod(mode ^ 0o100)
+            reject()
+            script.chmod(mode)
+            alias = source.parent.with_name(source.parent.name[:-8] + "12345678")
+            alias.symlink_to(source.parent)
+            reject(alias / "Source")
+            reject(source.parent)
+            reject(self.temp / "Source")
+            with patch.dict(os.environ, {"CI": "true"}):
+                reject()
+            check.assert_not_called()
+        with patch.object(native, "installation", side_effect=ValueError("changed pin")):
+            reject()
+        build.git(native.ROOT, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                  "-c", "commit.gpgsign=false", "commit", "--allow-empty", "--quiet", "-m", "different")
+        reject()
