@@ -141,7 +141,7 @@ namespace Labyrinth.Session
         internal void CheckConnection(bool pending) => socket.CheckConnection(pending);
     }
 
-    internal sealed class RemoteSession : IPlaySession
+    internal sealed class RemoteSession : IPacedRoom
     {
         readonly RoomClient client;
         readonly RoomClient.RoomWindow window;
@@ -155,15 +155,18 @@ namespace Labyrinth.Session
             window = client.StartWindow(_ => views.Publish(views.Take(client)));
         }
 
-        public PlaySnapshot Snapshot { get { Pump(); return views.Current; } }
-        public void Advance(Command input) { window.Submit(input); Pump(); }
+        public PlaySnapshot Snapshot => views.Current;
+        public bool CanAdvance => window.CanAdvance;
+        public void Advance(Command input) => Exchange(input);
+        public void PollFrame() => Exchange(null);
 
-        void Pump()
+        void Exchange(Command? input)
         {
             if (closed) throw new ObjectDisposedException(nameof(RemoteSession));
             try
             {
-                window.Pump();
+                if (input.HasValue) window.Submit(input.Value);
+                else window.Pump();
                 client.CheckConnection(window.Pending);
             }
             catch (Exception)

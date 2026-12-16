@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Session;
 
 namespace Labyrinth.Player
 {
@@ -28,14 +29,25 @@ namespace Labyrinth.Player
             Func<PlaySnapshot, Command, Command> beforeAdvance = null)
         {
             contacts.Clear();
+            var room = session as IPacedRoom;
+            room?.PollFrame();
             // Never issue a burst of seconds of stale intent after waking a laptop.
-            ticks += Math.Min(Math.Max(elapsed, 0) * Rules.Hz, 8);
+            double due = Math.Max(elapsed, 0) * Rules.Hz;
+            ticks += room != null && due > 8 ? 1 : Math.Min(due, 8);
             while (ticks >= 1 - 1e-9)
             {
                 // A guest reply or a durable solo checkpoint may have arrived
                 // since the previous command. Read it before sampling the seat.
                 var start = Current;
                 Accept(session.Snapshot);
+                if (room != null && !room.CanAdvance)
+                {
+                    // Time spent waiting for credit is not future movement.
+                    // Keep the fractional display phase and unsampled edges.
+                    ticks = Math.Max(0, ticks - Math.Floor(ticks + 1e-9));
+                    previous = Current;
+                    break;
+                }
                 var local = Current.Crew[Current.Seat];
                 var command = Controls.Next(local.Ack);
                 if (beforeAdvance != null)

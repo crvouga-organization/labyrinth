@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
+using Labyrinth.Player;
 
 namespace Labyrinth.Checks
 {
@@ -89,19 +90,28 @@ namespace Labyrinth.Checks
                 }
 
                 var window = new RoomClient.RoomWindow(client, Send, Read, Present);
-                for (int i = 1; i <= total; i++)
-                    window.Submit(new Command((ulong)(i == 4 ? 2 : i == 5 ? 3 : i), default, 0,
-                        action: i == 4 || i == 5 || i == 18 ? Verb.New : Verb.Call, loud: (byte)i));
-                window.Pump();
-                Require(history.Count == 0 && window.Pending, "browser lost backpressure");
+                int issued = 0;
+                void Fill()
+                {
+                    while (issued < total && window.CanAdvance)
+                    {
+                        int i = ++issued;
+                        window.Submit(new Command((ulong)(i == 4 ? 2 : i == 5 ? 3 : i), default, 0,
+                            action: i == 4 || i == 5 || i == 18 ? Verb.New : Verb.Call, loud: (byte)i));
+                    }
+                }
+                Fill();
+                Require(history.Count == 0 && issued == 1 && window.Pending, "browser lost backpressure");
                 writable = true;
                 window.Pump();
-                window.Pump();
+                Fill();
                 Require(history.Count == RoomDelta.InFlight && presented == 0, "unbounded browser window");
+                Throws<InvalidOperationException>(() => window.Submit(default), "browser production without credit");
                 for (int tick = 0; window.Pending && tick < total * 3; ++tick)
                 {
                     read = 1;
                     window.Pump();
+                    Fill();
                 }
                 Require(!window.Pending && packets.Count == 0 && history.Count == total && presented == total &&
                     remote.Game.Accepted == total - 2 && client.Recoveries == 3 && repairs == 3 &&
@@ -114,9 +124,111 @@ namespace Labyrinth.Checks
                 host.Advance();
                 Require(again.Seat == peer.Seat && welcome.GetAwaiter().GetResult().Ack == total,
                     "browser rejoin lost its seat or acknowledgement");
-                for (int i = 0; i < 4 * Rules.Hz; ++i) window.Submit(default);
-                Throws<PlayException>(() => window.Submit(default), "unbounded browser input queue");
                 Console.WriteLine($"Browser window passed {presented} ordered replies, {repairs} repairs and a rejoin.");
+                BrowserCadence();
+            }
+
+            sealed class DisplayRoom : IPacedRoom
+            {
+                internal RoomClient.RoomWindow Window;
+                public PlaySnapshot Snapshot { get; set; }
+                public bool CanAdvance => Window.CanAdvance;
+                public void PollFrame() => Window.Pump();
+                public void Advance(Command input) => Window.Submit(input);
+                public void Dispose() { }
+            }
+
+            static void BrowserCadence()
+            {
+                var local = new CheckpointStore();
+                var remote = new CheckpointStore();
+                using var guest = local.Source.Open(local);
+                using var client = RoomClient.ConnectLocal(guest, new Profile(local.Source).Guest);
+                using var host = remote.Source.Open(remote);
+                using var peer = host.Reserve(Guid.Empty, false, remote: true);
+                var joined = peer.Request(default, true);
+                host.Advance();
+                var previous = joined.GetAwaiter().GetResult();
+                var packets = new Queue<byte[]>();
+                var commands = new List<Command>();
+                var encoder = new RoomDelta();
+                var room = new DisplayRoom();
+                var island = new ControlIsland();
+                int reads = 0, received = 0, peak = 0;
+                void Display(RoomFrame next)
+                {
+                    var view = OnDeck(island, next.Tick);
+                    ((Sailor[])view.Crew)[0].Ack = next.Ack;
+                    room.Snapshot = view;
+                }
+                Display(previous);
+                bool Send(byte[] bytes)
+                {
+                    var input = RoomWire.ReadInput(bytes);
+                    Require(input.Sequence == (ulong)commands.Count + 1, "browser input gap");
+                    commands.Add(input);
+                    peak = Math.Max(peak, commands.Count - received);
+                    var reply = peer.Request(input);
+                    host.Advance();
+                    var next = reply.GetAwaiter().GetResult();
+                    packets.Enqueue(encoder.Encode(previous, next));
+                    previous = next;
+                    return true;
+                }
+                byte[] Read()
+                {
+                    if (reads == 0 || packets.Count == 0) return null;
+                    --reads;
+                    return packets.Dequeue();
+                }
+                room.Window = new RoomClient.RoomWindow(client, Send, Read, frame =>
+                {
+                    Require(frame.Ack == (ulong)++received, "lost browser receipt");
+                    Display(frame);
+                });
+                var voyage = new Player.Voyage(room);
+                var settings = new Preferences();
+                voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                void Frame(double elapsed, Buttons held, int replies)
+                {
+                    reads = replies;
+                    int before = received;
+                    voyage.Controls.Sample(true, held, 0, 0, settings);
+                    voyage.Update(elapsed, settings);
+                    Require(received - before <= RoomDelta.InFlight / 2, "unbounded display decode");
+                }
+
+                // Fill the window, then keep rendering with no replies for
+                // longer than four seconds. Edges must wait for credit, but
+                // the old held direction must not be replayed on recovery.
+                for (int i = 0; i < 3; ++i) Frame(.2, Buttons.W, 0);
+                int full = commands.Count;
+                Frame(.2, Buttons.W | Buttons.E | Buttons.Two, 0);
+                Frame(.2, Buttons.W | Buttons.Q | Buttons.Three, 0);
+                for (int i = 0; i < 25; ++i) Frame(.2, Buttons.None, 0);
+                Require(full == RoomDelta.InFlight && commands.Count == full, "input sampled past full window");
+                Frame(7, Buttons.None, full);
+                Require(commands.Count == full + 1 && received == full / 2 && commands[full].Action == Verb.Use &&
+                    commands[full].Slot == 1 && commands[full].Walk.Length == 0, "stale movement after browser freeze");
+                Frame(1d / Rules.Hz, Buttons.None, full);
+                Require(commands.Count == full + 2 && commands[full + 1].Action == Verb.Drop &&
+                    commands[full + 1].Slot == 2 && commands[full + 1].Walk.Length == 0, "lost delayed button");
+
+                // Sustained 5/10/15 Hz display with a guest that can only
+                // consume three replies per frame. No replay on idle frames.
+                int calls = 0, actions = 0;
+                for (int i = 0; i < 1200; ++i)
+                {
+                    bool call = i % 73 == 0;
+                    if (call) ++calls;
+                    Frame(1d / (5 + (i % 3) * 5), call ? Buttons.F : Buttons.None, 3);
+                }
+                for (int i = 0; i < 3 && room.Window.Pending; ++i) Frame(0, Buttons.None, full);
+                foreach (var input in commands) if (input.Action != Verb.None) ++actions;
+                Require(!room.Window.Pending && actions == calls + 2 && commands.Count == received && commands.Count > 3443 &&
+                    peak == full && packets.Count == 0 && remote.Source.Game.Accepted == received,
+                    "browser long run lost input, acknowledgement or bound");
+                Console.WriteLine($"Browser cadence passed {received} commands, {actions} actions, peak {peak} outstanding.");
             }
         }
     }

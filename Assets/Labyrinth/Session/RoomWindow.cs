@@ -5,6 +5,14 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
 {
+    // Single-threaded rooms poll once per display frame. The input producer
+    // must check credit before numbering a command or consuming a button edge.
+    public interface IPacedRoom : IPlaySession
+    {
+        void PollFrame();
+        bool CanAdvance { get; }
+    }
+
     public sealed partial class RoomClient
     {
         // The browser has one game thread. A frame may submit new inputs, take
@@ -15,11 +23,11 @@ namespace Labyrinth.Session
             readonly Func<byte[], bool> send;
             readonly Func<byte[]> poll;
             readonly Action<RoomFrame> accepted;
-            readonly Queue<Command> waiting = new Queue<Command>();
             readonly Queue<Command> sent = new Queue<Command>();
             readonly Queue<byte[]> buffered = new Queue<byte[]>();
+            Command? waiting;
             byte[] damaged;
-            bool requested;
+            bool requested, draining;
 
             internal RoomWindow(RoomClient client, Func<byte[], bool> send, Func<byte[]> poll,
                                 Action<RoomFrame> accepted)
@@ -31,14 +39,25 @@ namespace Labyrinth.Session
                 client.Begin();
             }
 
-            internal bool Pending => waiting.Count != 0 || sent.Count != 0;
+            internal bool Pending => waiting.HasValue || sent.Count != 0;
+            internal bool CanAdvance => !draining && !waiting.HasValue && damaged == null;
 
             internal void Submit(Command input)
             {
                 if (!input.Valid) throw new ArgumentException("Invalid room input.");
-                if (waiting.Count >= 4 * Rules.Hz)
-                    throw new PlayException("The room is too far behind. Rejoin to resume.");
-                waiting.Enqueue(input);
+                if (!CanAdvance) throw new InvalidOperationException("Room input window is full.");
+                // Only a packet refused by the socket can remain unsent. Keep
+                // that exact input until writable, without sampling another.
+                waiting = input;
+                Flush();
+            }
+
+            void Flush()
+            {
+                if (!waiting.HasValue || !Send(RoomWire.Input(waiting.Value))) return;
+                sent.Enqueue(waiting.Value);
+                waiting = null;
+                if (sent.Count == RoomDelta.InFlight) draining = true;
             }
 
             bool Send(byte[] packet)
@@ -57,7 +76,10 @@ namespace Labyrinth.Session
 
             internal void Pump()
             {
-                while (sent.Count > 0)
+                // Keep expensive snapshot decoding bounded on a single
+                // display frame, including the first frame after a freeze.
+                int budget = RoomDelta.InFlight / 2;
+                while (sent.Count > 0 && budget-- > 0)
                 {
                     RoomFrame next;
                     if (damaged == null)
@@ -93,12 +115,11 @@ namespace Labyrinth.Session
                         requested = false;
                     }
                     accepted(client.Accept(next, sent.Dequeue()));
+                    // Once full, let the backlog fall before producing fresh
+                    // movement. One reply per tick otherwise keeps it full.
+                    if (sent.Count <= RoomDelta.InFlight / 2) draining = false;
                 }
-                while (waiting.Count != 0 && sent.Count < RoomDelta.InFlight)
-                {
-                    if (!Send(RoomWire.Input(waiting.Peek()))) return;
-                    sent.Enqueue(waiting.Dequeue());
-                }
+                if (damaged == null) Flush();
             }
         }
     }
