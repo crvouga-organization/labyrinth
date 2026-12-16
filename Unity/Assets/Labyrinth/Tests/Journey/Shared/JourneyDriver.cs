@@ -1,0 +1,210 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using Labyrinth.Contracts;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
+using Labyrinth.World;
+
+namespace Labyrinth.Tests.Journey
+{
+    internal enum JourneyOperation { Join, Leave, Step, Reload }
+
+    // The primary input stream excludes comparison runs from checkpoints.
+    // Observers borrow the command buffer and see the result of this operation.
+    internal delegate void JourneyObserver(JourneyOperation operation, int seat, ReadOnlySpan<Command> commands,
+                                           Expedition game, VillageLife life, string stage);
+
+    internal sealed class JourneyReport
+    {
+        internal ulong Seed, BankTick, EndTick;
+        internal int Floor, Reloads, LongTicks, ShortTicks, ReverseTicks;
+        internal float LongMetres, ShortMetres, CountryMetres, WalkedMetres;
+        internal Supplier Supplier;
+        internal bool Cooperative;
+    }
+
+    internal sealed partial class JourneyDriver : IDisposable
+    {
+        readonly Chart chart;
+        readonly byte[] digest;
+        readonly Func<VillageLife, IVoyageContacts> contacts;
+        readonly JourneyObserver observer;
+        readonly Command[] inputs = new Command[2];
+        Expedition game;
+        VillageLife life;
+        string stage = "Deck";
+        JourneyReport report;
+        Passages foot, loaded;
+        float walked;
+        int banks, paid;
+        IIsland Site => game.Island;
+        Harbor Harbor => game.Harbor;
+        Works Works => Site.Works;
+        Body Cargo => game[BodyId.Tideglass];
+        Point Here => game[0].Position;
+
+        JourneyDriver(Chart chart, byte[] digest, Func<VillageLife, IVoyageContacts> contacts,
+                      JourneyObserver observer, byte[] saved = null)
+        {
+            this.chart = chart;
+            this.digest = digest;
+            this.contacts = contacts;
+            this.observer = observer;
+            Load(saved);
+        }
+
+        internal static JourneyReport[] Run(Chart chart, Func<VillageLife, IVoyageContacts> contacts,
+                                            JourneyObserver observe = null)
+        {
+            byte[] bytes = chart.Encode();
+            using var hash = SHA256.Create();
+            var mounted = Surveyor.Read(bytes, chart.First.Seed);
+            using var walk = new JourneyDriver(mounted, hash.ComputeHash(bytes), contacts, observe);
+            walk.Join(0);
+            walk.Join(1);
+            JourneyReport first = walk.Sail(false);
+            walk.stage = "Transfer";
+            walk.Reload();
+            Command next = walk.Input(0, verb: Verb.New);
+            walk.Step(next);
+            walk.Check(walk.game.Run == 1 && walk.game.Tick == 0 &&
+                walk.Site.Seed == Rules.Successor(first.Seed), "wrong next island");
+            walk.Reload();
+            walk.Step(next);
+            walk.Check(walk.game.Run == 1 && walk.game.Tick == 1 && !walk.game.Won, "replayed departure");
+            JourneyReport second = walk.Sail(true);
+            walk.Check(walk.game.Hold.Count == 2 && walk.game.Hold[0] == first.Seed &&
+                walk.game.Hold[1] == second.Seed, "lost trophy display");
+            return new[] { first, second };
+        }
+
+        void Load(byte[] saved)
+        {
+            life = new VillageLife();
+            game = saved == null
+                ? new Expedition(chart.First, chart.Second, contacts(life), life, chartDigest: digest)
+                : Expedition.Restore(saved, chart.First, chart.Second, contacts(life), life, chartDigest: digest);
+        }
+
+        void Check(bool ok, string detail)
+        {
+            if (ok) return;
+            throw new InvalidDataException($"Island {Site.Seed} {stage}, tick {game.Tick}, seat 0 {Here} " +
+                $"seat 1 {game[1].Position}, {game.Grip} at {Cargo.Position}: {detail}");
+        }
+
+        void Observe(JourneyOperation operation, int seat = -1)
+        {
+            observer?.Invoke(operation, seat, operation == JourneyOperation.Step ? inputs : ReadOnlySpan<Command>.Empty,
+                             game, life, stage);
+        }
+
+        void Join(int seat)
+        {
+            game.Join(seat);
+            Observe(JourneyOperation.Join, seat);
+        }
+
+        void Leave(int seat)
+        {
+            game.Leave(seat);
+            Observe(JourneyOperation.Leave, seat);
+        }
+
+        void Reload()
+        {
+            byte[] saved = game.Checkpoint();
+            game.Dispose();
+            Load(saved);
+            Check(saved.AsSpan().SequenceEqual(game.Checkpoint()), "checkpoint changed on restore");
+            Check(life.Village.Tick == game.Tick && life.Village.Clock == game.Clock, "lost settlement time");
+            report.Reloads++;
+            Observe(JourneyOperation.Reload);
+        }
+
+        JourneyDriver Fork() => new JourneyDriver(chart, digest, contacts, null, game.Checkpoint())
+        {
+            loaded = loaded, foot = foot, report = new JourneyReport(), stage = stage
+        };
+
+        Command Input(int seat, Point move = default, Point? look = null, Verb verb = Verb.None, float? tilt = null)
+        {
+            Sailor s = game[seat];
+            var command = new Command(s.Ack + 1, move, look?.Yaw ?? s.Yaw, tilt ?? s.Pitch, verb, s.Selected);
+            Check(s.Active && command.Valid, "invalid player input");
+            return command;
+        }
+
+        void Step(Command first = default, Command second = default)
+        {
+            inputs[0] = first;
+            inputs[1] = second;
+            uint prior = game.Run;
+            ulong tick = game.Tick;
+            Point from = Here;
+            Body before = Cargo;
+            bool banked = game.Won;
+            int phase = game.Phase;
+            Check(game.Step(inputs), "authority stopped");
+            Observe(JourneyOperation.Step);
+            Check(!game.Wipe && game[0].Active && game.Tick < 3 * Rules.Day, "lost player or exceeded time budget");
+            Check(game.Tick == life.Village.Tick && game.Clock == life.Village.Clock, "village clock diverged");
+            Check(game[0].Ack >= first.Sequence && game[1].Ack >= second.Sequence, "input not admitted");
+            if (game.Run == prior)
+            {
+                Check(game.Tick == tick + 1, "skipped fixed step");
+                float distance = from.Distance(Here);
+                float drift = Harbor.Boat(phase).Distance(Harbor.Boat(game.Phase));
+                Check(distance <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
+                    "unbounded displacement");
+                if (drift == 0) walked += distance;
+            }
+
+            int grants = 0, secured = 0;
+            foreach (var e in game.Events)
+            {
+                if (e.Kind == VoyageEventKind.Paid)
+                {
+                    Check(e.Seat >= 0 && e.Seat < 2 && (grants & (1 << e.Seat)) == 0, "invalid payout");
+                    grants |= 1 << e.Seat;
+                }
+                if (e.Kind == VoyageEventKind.Banked) secured++;
+                Check(e.Kind != VoyageEventKind.Recovered, "cargo escaped the survey");
+            }
+            bool award = !banked && game.Won;
+            Check(secured == (award ? 1 : 0) && grants == (award ? 3 : 0), "premature or repeated award");
+            banks += secured;
+            paid |= grants;
+            uint count = game.Run + (game.Won ? 1u : 0u);
+            Check(game.PaidMask == (game.Won ? 3 : 0) && game.Hold.Count == count && game.Hold.Visible == count &&
+                game[0].Trophies == count && game[1].Trophies == count, "crew account or display mismatch");
+            if (count > 0) Check(game.Hold[0] == chart.First.Seed, "lost first trophy");
+            if (game.Won) Check(Cargo.On(Support.Cradle) && game.Phase == 0 &&
+                Cargo.Position.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
+                MathF.Abs(Cargo.Y - Harbor.Deck - Harbor.Lip) < 0.025f, "banked without cradle contact");
+        }
+
+        void Wait(int ticks)
+        {
+            for (int i = 0; i < ticks; i++) Step();
+        }
+
+        void Until(Func<bool> condition, int budget, string detail)
+        {
+            for (int i = 0; i < budget && !condition(); i++) Step();
+            Check(condition(), detail);
+        }
+
+        Command Use(UseAction expected, int seat = 0)
+        {
+            Interaction hint = game.Hint(seat);
+            Check(hint.Action == expected, $"seat {seat} expected {expected}, offered {hint.Action}");
+            Command use = Input(seat, verb: Verb.Use);
+            if (seat == 0) Step(use); else Step(default, use);
+            return use;
+        }
+
+        public void Dispose() => game.Dispose();
+    }
+}

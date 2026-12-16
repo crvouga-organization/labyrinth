@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+
+namespace Labyrinth.Tests.Journey
+{
+    internal sealed partial class JourneyDriver
+    {
+        const float Turn = 4.2f * Rules.Seconds;
+        readonly Queue<Point> trail = new Queue<Point>();
+        Point last;
+        bool following;
+
+        static float Arc(float a) => MathF.Atan2(MathF.Sin(a), MathF.Cos(a));
+
+        Command Approach(int seat, Point motion, Point direction, float pitch = -0.08f)
+        {
+            Sailor p = game[seat];
+            float yaw = p.Yaw + Rules.Clamp(Arc(direction.Yaw - p.Yaw), -Turn, Turn);
+            float tilt = p.Pitch + Rules.Clamp(pitch - p.Pitch, -Turn / 2, Turn / 2);
+            return Input(seat, motion, Point.Forward(yaw), tilt: tilt);
+        }
+
+        void Face(Point target, float pitch = -0.08f, int seat = 0)
+        {
+            for (int i = 0; i < Rules.Hz; i++)
+            {
+                Sailor p = game[seat];
+                Point look = target - p.Position;
+                if (MathF.Abs(Arc(look.Yaw - p.Yaw)) < 0.002f && MathF.Abs(p.Pitch - pitch) < 0.002f) return;
+                var input = Approach(seat, default, look, pitch);
+                if (seat == 0) Step(input); else Step(default, input);
+            }
+            Check(false, $"unable to face {target}");
+        }
+
+        // The second player receives independent movement inputs, following
+        // the places the first actually reached. No seat inherits a pose.
+        Command Follow()
+        {
+            if (!following) return default;
+            if (last.Distance(Here) > 0.45f) trail.Enqueue(last = Here);
+            while (trail.Count > 3)
+            {
+                Point d = trail.Peek() - game[1].Position;
+                if (d.Length > 0.17f) return Approach(1, d.Unit, d);
+                trail.Dequeue();
+            }
+            return default;
+        }
+
+        void Go(Point target, int seat = 0, Point? face = null, Action witness = null)
+        {
+            float distance = game[seat].Position.Distance(target);
+            int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
+            for (int i = 0; i < budget; i++)
+            {
+                Point d = target - game[seat].Position;
+                if (d.Length < 0.045f) return;
+                float pace = MathF.Min(1, d.Length * 7.45f);
+                Command c = Approach(seat, d.Unit * pace, face ?? d);
+                if (seat == 0) Step(c, Follow()); else Step(default, c);
+                witness?.Invoke();
+            }
+            Check(false, $"seat {seat} blocked on the way to {target}");
+        }
+
+        void Route(Point target, int seat = 0, Passages map = null)
+        {
+            map ??= game.HeldBy(seat) ? loaded : foot;
+            foreach (var p in map.Route(game, target, seat)) Go(p, seat);
+        }
+
+        // Check both complete bodies at the threshold. A route ending on
+        // the opposite side alone could have gone around the opening.
+        void Cross(DoorId id, Portal opening, bool inward)
+        {
+            float sign = inward ? 1 : -1;
+            Point from = opening.Along(-3 * sign), to = opening.Along(3 * sign);
+            if (Here.Distance(from) > 0.06f) Route(from);
+            bool carrying = game.HeldBy(0);
+            Face(to);
+            float Along(Point p) => (p - opening.Center).Dot(opening.Outward) * sign;
+            bool sailor = false, item = false;
+            Check(Along(Here) < -2 && (!carrying || Along(Cargo.Position) < -1), $"bad approach to {id}");
+            void Inspect(Body body, float radius, float height, ref bool crossed)
+            {
+                float station = Along(body.Position);
+                if (MathF.Abs(station) > radius + 0.19f) return;
+                float side = MathF.Abs((body.Position - opening.Center).Dot(opening.Outward.Right));
+                Check(side + radius < opening.HalfWidth && body.Y + height < opening.Base + game[id].Lift,
+                    $"insufficient clearance for {id}");
+                if (MathF.Abs(station) <= radius) crossed = true;
+            }
+            Go(to, witness: () =>
+            {
+                Inspect(game.Seat(0).Body, Mechanics.SailorRadius, Mechanics.SailorHeight, ref sailor);
+                if (!carrying) return;
+                Check(game.HeldBy(0), $"lost grip at {id}");
+                Inspect(Cargo, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight, ref item);
+            });
+            Check(sailor && Along(Here) > 2 && (!carrying || item && Along(Cargo.Position) > 1),
+                $"unobserved crossing at {id}");
+        }
+
+        void Road(bool outward)
+        {
+            var road = Site.Road;
+            Check(road.Count >= 3 && road[0].Equals(Harbor.Landing) &&
+                road[road.Count - 1].Equals(Works.Entrance.Center), "missing road endpoints");
+            if (outward)
+            {
+                int exit = 0;
+                while (exit < road.Count && !road[exit].Equals(Site.Port.Exit)) exit++;
+                Check(exit < road.Count - 1, "missing port exit");
+                float before = walked;
+                for (int i = exit + 1; i < road.Count - 1; i++) Go(road[i]);
+                Go(Works.Entrance.Along(-3));
+                report.CountryMetres = walked - before;
+                Check(report.CountryMetres > 0 && !game.Caught, "lost open country");
+            }
+            else
+            {
+                for (int i = road.Count - 2; i >= 0; i--) Go(road[i]);
+                Check(game.HeldBy(0) && !game.Won, "failed loaded walk to landing");
+            }
+        }
+    }
+}
