@@ -7,6 +7,12 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        static int Cell(float[] coords, float at)
+        {
+            int k = System.Array.BinarySearch(coords,at);
+            return k < 0 ? ~k-1 : k;
+        }
+
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
@@ -16,11 +22,6 @@ namespace Labyrinth.Art
             var fine = new bool[depth.Length];
             var near = new bool[depth.Length];
             var beds = new HashSet<(int, int)>();
-            static int Cell(float[] coords, float at)
-            {
-                int k = System.Array.BinarySearch(coords,at);
-                return k < 0 ? ~k-1 : k;
-            }
             void Fit(Point p)
             {
                 int i = Cell(x,p.X), j = Cell(z,p.Z);

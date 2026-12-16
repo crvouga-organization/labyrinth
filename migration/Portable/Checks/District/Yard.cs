@@ -35,7 +35,7 @@ namespace Labyrinth.Checks
                     new Plot(new Block(new Point(-8,-6),new Point(3,2),5),new Point(-7.18f,-8),Trade.Inn),
                     new Plot(new Block(new Point(10,6),new Point(2.5f,3),4),new Point(7.5f,6),Trade.Fish)
                 };
-                Trees = new[] { new Stem(new Point(21,8),8,13), new Stem(new Point(-125,43),6,37) };
+                Trees = new[] { new Stem(new Point(21.25f,8.25f),8,13), new Stem(new Point(-125,43),6,37) };
                 Road = new[] { Port.Landing,default,Port.Exit };
                 Walls = new[]
                 {
@@ -54,7 +54,13 @@ namespace Labyrinth.Checks
                 // Curvature between vertices makes a direct height sample
                 // observably different from the rendered triangle.
                 bool garden = p.X > 14 && p.X < 34 && p.Z > -12 && p.Z < 25;
-                if (garden) y += .15f*Sin(1.57f*p.X)*Cos(1.47f*p.Z);
+                if (garden)
+                {
+                    y += .15f*Sin(1.57f*p.X)*Cos(1.47f*p.Z);
+                    // A narrow hump between four ground samples challenges a
+                    // nominal root extension even on the fine town lattice.
+                    y += .65f*Max(0,1-8*(p-Trees[0].At).Squared);
+                }
                 if (p.Z > 36) y += .31f*Sin(.47f*p.X)*Cos(.63f*p.Z);
                 if (p.X < -7 && p.X > -20 && p.Z > 4 && p.Z < 8) y = Harbor.Sea-1.7f;
                 float moisture = garden || p.Z > 36 ? .86f : .16f;

@@ -7,31 +7,62 @@ namespace Labyrinth.Art
     internal sealed partial class Workshop
     {
         static float TrunkRadius(float height) => height*.039f;
+        bool Near(Point p) => p.Distance(island.Port.Center) < 96 || WallDistance(p) < 9;
+        static Point Toe(Stem tree, float twist, int i) =>
+            tree.At+Point.Forward(twist+i*1.57f)*(tree.Height*.102f);
+
+        // Keep only the five bearing heights per tree after the terrain
+        // batch leaves the builder. Surveyed tips and branch forks stay put.
+        float[] seats;
+
+        void SeatTrees(Chunk ground, float[] x, float[] z, int[] cells)
+        {
+            float Seat(Point at)
+            {
+                int i = Cell(x,at.X), j = Cell(z,at.Z);
+                if (i >= 1 && i+2 < x.Length && j >= 1 && j+2 < z.Length &&
+                    GroundPlane(ground,cells,j*x.Length+i,at,out V foot,out _)) return foot.Y-.054f;
+                return island.Sample(at).Y-.054f;
+            }
+            seats = new float[5*island.Trees.Count];
+            for (int i = 0; i < island.Trees.Count; i++)
+            {
+                var tree = island.Trees[i];
+                Reserve(tree.At,TrunkRadius(tree.Height));
+                seats[5*i] = Seat(tree.At);
+                if (!Near(tree.At)) continue;
+                float twist = Rules.Unit(tree.Identity,3)*Tau;
+                for (int r = 0; r < 4; r++) seats[5*i+r+1] = Seat(Toe(tree,twist,r));
+            }
+        }
 
         internal void Woodland()
         {
-            foreach (Stem tree in island.Trees)
+            for (int index = 0; index < island.Trees.Count; index++)
             {
+                Stem tree = island.Trees[index];
                 V root = Ground(tree.At);
                 float h = tree.Height;
                 ulong id = tree.Identity;
                 float twist = Rules.Unit(id,3)*Tau;
                 float moisture = island.Sample(tree.At).Moisture;
-                bool near = tree.At.Distance(island.Port.Center) < 96 || WallDistance(tree.At) < 9;
+                bool near = Near(tree.At);
                 V lean = Rad(twist)*(h*.072f);
                 V fork = root+Y*(h*.436f)+lean*.416f;
                 V top = root+Y*(h*.82f)+lean;
                 int bark = Mix(0x685039,0x493c35,moisture);
                 int leaf = Mix(0x94a14a,0x387559,.67f*moisture+.33f*Rules.Unit(id,2));
-                Spar(root-Y*(h*.049f),fork,TrunkRadius(h),h*.024f,bark,Wood,near ? 7 : 4,false);
+                V basePoint = root-Y*(h*.049f);
+                if (seats != null) basePoint.Y = Min(basePoint.Y,seats[5*index]);
+                Spar(basePoint,fork,TrunkRadius(h),h*.024f,bark,Wood,near ? 7 : 4,false);
                 Spar(fork,top,h*.026f,h*.012f,Tint(bark,1.15f),Wood,5,false);
                 if (near)
                 {
                     for (int i = 0; i < 4; i++)
                     {
-                        Point ray = Point.Forward(twist+i*1.57f);
-                        V heel = Ground(tree.At+ray*(h*.102f));
-                        Spar(root+Y*(h*.117f),heel-Y*.054f,h*.031f,.031f,bark,Wood,5,false);
+                        V heel = Ground(Toe(tree,twist,i))-Y*.054f;
+                        if (seats != null) heel.Y = Min(heel.Y,seats[5*index+i+1]);
+                        Spar(root+Y*(h*.117f),heel,h*.031f,.031f,bark,Wood,5,false);
                     }
                 }
                 int count = near ? 6 : 3;
