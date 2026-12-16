@@ -30,9 +30,23 @@ namespace Labyrinth.Checks
             int seedAt = Array.IndexOf(args, "--seed"), stageAt = Array.IndexOf(args, "--stage");
             string stage = stageAt >= 0 ? args[stageAt + 1] : "chart";
             ulong[] seeds = seedAt >= 0 ? new[] { Rules.ParseSeed(args[seedAt + 1]) } :
-                sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB }).ToArray() :
+                sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB, 8147427626743219372UL }).ToArray() :
                 new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
             int range = Array.IndexOf(args, "--count");
+            if (args.Contains("--mount"))
+            {
+                Require(seedAt >= 0, "Use --mount with --seed and a local study chart");
+                string path = $".local/survey/{seeds[0]}.chart";
+                Require(new FileInfo(path).Length <= Rules.ChartLimit, "Oversize study chart");
+                byte[] cached = File.ReadAllBytes(path);
+                var chart = Surveyor.Read(cached, seeds[0]);
+                Require(cached.SequenceEqual(chart.Encode()), "Mounted bytes changed");
+                Walks.District(chart.First);
+                Walks.District(chart.Second);
+                Console.WriteLine($"Mounted {chart.First.Seed} and {chart.Second.Seed}. " +
+                                  $"SHA256={Convert.ToHexString(SHA256.HashData(cached))}");
+                return;
+            }
             if (range >= 0)
             {
                 int count = int.Parse(args[range + 1], CultureInfo.InvariantCulture);
@@ -48,6 +62,7 @@ namespace Labyrinth.Checks
             var masks = new List<(ulong Seed, bool[] Mask)>();
             var layouts = new HashSet<(Point Landing, Point Exit, Point Lock)>();
             var failures = new List<ulong>();
+            var missed = new List<ulong>();
             var costs = new List<long>();
             int largest = 0;
             double longest = 0;
@@ -81,6 +96,15 @@ namespace Labyrinth.Checks
                         if (masks.Any(m => m.Seed == island.Seed)) continue;
                         var w = island.Works;
                         var travel = Proof.Verify(island, CancellationToken.None);
+                        int halfMetreArea = Walks.District(island);
+                        Require(halfMetreArea >= 4096, $"Only {halfMetreArea} m² opened on {island.Seed}");
+                        if (args.Contains("--sight"))
+                        {
+                            float glimpse = Approach.FirstView(island);
+                            if (glimpse == 0) missed.Add(island.Seed);
+                            Console.WriteLine($"  {island.Seed} first three-course view " +
+                                (glimpse == 0 ? "missing" : $"{glimpse:F1} m from aperture"));
+                        }
                         var road = island.Road.Zip(island.Road.Skip(1), (p, q) => p.Distance(q)).Sum();
                         longest = Math.Max(longest, road);
                         if (island.Rejections.Count > rejects) { worst = island.Seed; rejects = island.Rejections.Count; }
@@ -90,11 +114,21 @@ namespace Labyrinth.Checks
                             $"rejected={island.Rejections.Count} bays={island.Bays.Count} " +
                             $"join={island.NarrowestMetres:F1}m depth={island.DepthMetres}m gap={island.CountryMetres:F1}m " +
                             $"plots={island.Plots.Count} {island.Port.Supplier} trees={island.Trees.Count} " +
-                            $"walls={island.Walls.Count} road={road:F1}m ring={travel.Long}/{travel.Short}m");
-                        if (study && island.Seed == seed)
-                            Export(island.Land, island.Region, island, island.Rejections);
+                            $"walls={island.Walls.Count} road={road:F1}m ring={travel.Long}/{travel.Short}m " +
+                            $"added={travel.Added}/{halfMetreArea}m² (1m/0.5m)");
                     }
-                    if (seed == seeds[0]) Damage(chart);
+                    if (study)
+                    {
+                        var selected = (SurveyedIsland)guest.First;
+                        Export(selected.Land, selected.Region, selected, selected.Rejections);
+                        if (seedAt >= 0 && range < 0) File.WriteAllBytes($".local/survey/{seed}.chart", bytes);
+                    }
+                    if (seed == seeds[0] && range < 0)
+                    {
+                        Damage(chart);
+                        Cancel(chart);
+                        if (seedAt < 0) Rainfall((SurveyedIsland)guest.First);
+                    }
                     if (seed == ReviewA || seed == ReviewB || (seeds.Length == 1 && range < 0))
                         Repeat(chart);
                 }
@@ -106,6 +140,8 @@ namespace Labyrinth.Checks
             }
             Require(costs.Count > 0, "No successful charts");
             Overlap(masks);
+            if (args.Contains("--sight"))
+                Console.WriteLine($"Walking-height study {missed.Count}/{masks.Count} missed. " + string.Join(", ", missed));
             costs.Sort();
             Console.WriteLine($"{layouts.Count} distinct islands. Most rejections {rejects} on {worst}. " +
                 $"Longest road {longest:F1}m, largest chart {largest} bytes, " +
@@ -144,6 +180,26 @@ namespace Labyrinth.Checks
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"changed chart byte {index} with renewed outer digest");
             }
+            // Renew both digests so these exercise the bounded reader itself.
+            int at = 62;
+            for (int bank = 0; bank < 6; bank++)
+            {
+                int size = BitConverter.ToInt32(bytes, at + 12);
+                int first = at + 16;
+                var damaged = chart.Encode();
+                if (bank % 3 == 0) damaged[first] = 255;
+                else if (bank % 3 == 1) Array.Fill(damaged, (byte)255, first, 4);
+                else Array.Fill(damaged, (byte)255, first + 40, 4);
+                SHA256.HashData(damaged.AsSpan(first, size), damaged.AsSpan(first + size));
+                SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
+                Reject(() => Surveyor.Read(damaged), $"unbounded count or scale in bank {bank}");
+                at = first + size + 32;
+            }
+            Require(at + 32 == bytes.Length, "Unexpected chart directory");
+            Require(guest.First.Plots is IList<Plot> homes && homes.IsReadOnly &&
+                    guest.First.Walls is IList<Block> stone && stone.IsReadOnly &&
+                    guest.First.Road is IList<Point> route && route.IsReadOnly &&
+                    guest.First.Trees is IList<Stem> stems && stems.IsReadOnly, "Mutable island bank");
         }
 
         static void BareSurvey(ulong[] seeds, string stage, bool study)

@@ -12,7 +12,9 @@ namespace Labyrinth.World
     // a temporary prop must never be what keeps a closed district secure.
     internal static class Proof
     {
-        internal static (int Long, int Short) Verify(SurveyedIsland island, CancellationToken token)
+        internal const int MinimumFloor = 64 * 8 * 8;
+        internal static (int Long, int Short, int Added) Verify(SurveyedIsland island, CancellationToken token,
+                                                              bool checkArea = true)
         {
             PortFacts(island);
             Road(island, token);
@@ -36,7 +38,9 @@ namespace Labyrinth.World
                    (w.Chest - w.Sluice.Center).Dot(w.Sluice.Outward) > Harbor.Reach, "Wrong side of sluice");
             token.ThrowIfCancellationRequested();
             var field = new Passage(island);
-            return field.Check(token);
+            var walk = field.Check(token);
+            Unless(!checkArea || walk.Added >= MinimumFloor, "Insufficient newly reachable dry floor");
+            return walk;
         }
 
         static void PortFacts(SurveyedIsland i)
@@ -215,7 +219,7 @@ namespace Labyrinth.World
 
             int To(Point p) => distance[At(p)];
 
-            internal (int Long, int Short) Check(CancellationToken token)
+            internal (int Long, int Short, int Added) Check(CancellationToken token)
             {
                 Point exterior = new Point(Half - 2, Half - 2);
                 Flood(exterior, 0);
@@ -224,6 +228,13 @@ namespace Labyrinth.World
                 Unless(To(works.Plate) < 0 && To(works.Chest) < 0, "Lock bypass");
                 Flood(exterior, Entrance | Lock | Shortcut);
                 Unless(To(works.Latch) < 0 && To(works.Chest) < 0, "Sluice bypass");
+                // Tag just the enclosed side of the sill. This removes the
+                // entire approach, outside country and cistern from the
+                // floor budget before putting any terrain restrictions back.
+                Flood(works.Lock.Along(4), 0);
+                Unless(To(works.Shortcut.Along(4)) >= 0 && To(exterior) < 0, "Disconnected upper crossing");
+                var candidate = new bool[Count];
+                for (int i = 0; i < Count; i++) candidate[i] = distance[i] >= 0;
 
                 // Re-run on the finished floor with one metre of body, carried
                 // load and turning clearance on each side. Check each opening
@@ -244,13 +255,17 @@ namespace Labyrinth.World
                 Flood(start, Entrance);
                 Unless(To(works.Pan) > 0 && To(works.Ballast) > 0 && To(works.Plate) < 0 &&
                        To(works.Chest) < 0, "Pressure court unavailable");
+                for (int i = 0; i < Count; i++) candidate[i] &= distance[i] < 0;
                 Flood(start, Entrance | Lock);
                 Unless(To(works.Plate) > 0 && To(works.Barrel) > 0 && To(works.Fruit) > 0 &&
                        To(works.Pen) > 0 && To(works.Den) > 0 && To(works.Chest) < 0, "Sluice court unavailable");
+                int added = 0;
+                for (int i = 0; i < Count; i++)
+                    if (candidate[i] && distance[i] >= 0 && ground[i] >= Harbor.Sea + 0.5f) added++;
                 int full = Return(start, Lock);
                 int direct = Return(start, Shortcut);
                 Unless(full - direct >= 24, "Shortcut saves less than 24 m");
-                return (full, direct);
+                return (full, direct, added);
             }
 
             int Return(Point start, byte way)

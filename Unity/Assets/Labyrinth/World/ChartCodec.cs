@@ -25,7 +25,12 @@ namespace Labyrinth.World
         // the generator when a new rule changes the compiled spatial facts.
         static readonly byte[] Recipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;fold-2;flood-d8-1;soil-1;reserve-8m-1;shore-32-1;" +
-            "history-8-1;holding-1;stone-12m-1;freight-1;wood-1;earth-cm-1;delta-cm-1");
+            "history-8-1;holding-1;stone-12m-2;freight-1;wood-1;earth-cm-1;delta-cm-1");
+
+        // These issued rules use the same units and record layout. Mount
+        // their exact data, including surviving heights, without refitting it.
+        static readonly byte[] CompatibleRules = Convert.FromBase64String(
+            "gPXQmy2hQkIo0uwjv8W9k+/752sQx6Y7AciAIBuhZog=");
 
         static void Check(bool ok, string reason)
         {
@@ -93,7 +98,8 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                Check(Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)), "Different survey rules");
+                bool active = Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe));
+                Check(active || Equal(bytes, (int)stream.Position, CompatibleRules), "Different survey rules");
                 stream.Position += HashSize;
 
                 T Bank<T>(uint kind, ulong id, int budget, Func<BinaryReader, T> decode)
@@ -115,7 +121,7 @@ namespace Labyrinth.World
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id));
                     Occupation use = Bank(Use, id, UseBytes, ReadOccupation);
                     var island = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
-                    Proof.Verify(island, CancellationToken.None);
+                    Proof.Verify(island, CancellationToken.None, active);
                     return island;
                 }
                 var a = Mount(first);
