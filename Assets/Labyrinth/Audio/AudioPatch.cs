@@ -23,7 +23,10 @@ namespace Labyrinth.Audio
         public int Rate => mix.Rate;
         public int Dropped => Volatile.Read(ref dropped);
 
-        public AudioPatch(int rate, ulong seed) { mix = new SoundMix(rate, seed); }
+        public AudioPatch(int rate, ulong seed, ContactTimbres timbres = null)
+        {
+            mix = new SoundMix(rate, seed, timbres);
+        }
 
         public void Publish(in AcousticScene scene)
         {

@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
         {
             CheckMechanicalContacts();
             CheckAcousticRoute();
+            CheckSampledAudio(args);
             var scene = new AcousticScene(default, 0, 0);
             var foot = SoundContact.Step(new Point(2, 0), 0, Footing.Timber, 1, 0, 17);
             float[] Strike(SoundContact sound, AcousticScene ears)
@@ -139,10 +140,10 @@ namespace Labyrinth.Checks
             }
         }
 
-        static void CheckAudioBridge()
+        static void CheckAudioBridge(ContactTimbres timbres = null)
         {
-            var patch = new AudioPatch(MixRate, 0);
-            var mix = new SoundMix(MixRate, 0);
+            var patch = new AudioPatch(MixRate, 0, timbres);
+            var mix = new SoundMix(MixRate, 0, timbres);
             var scene = new AcousticScene(default, 0, 1.03f, new Point(2, 7), 0.4f, 0.27f, 0.13f, 1);
             for (int i = 0; i < 14; ++i) patch.Publish(new AcousticScene(default, 0, i));
             patch.Publish(scene);
@@ -153,38 +154,43 @@ namespace Labyrinth.Checks
             patch.Read(a, 2, 0);
             mix.Render(b, 2, 0);
             Require(a.AsSpan().SequenceEqual(b), "game-to-DSP transfer mismatch");
+            var hits = new List<SoundContact>();
+            foreach (var surface in Enum.GetValues<Footing>())
+                hits.Add(SoundContact.Step(default, 0, surface, 1, 0.7f, (ulong)hits.Count));
+            foreach (var kind in Enum.GetValues<Cue>())
+                if (kind != Cue.Foot) hits.Add(new SoundContact(kind, default, 0, id: (ulong)hits.Count));
             long bytes = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 1; i <= 200; ++i)
             {
-                if (i % 17 == 0)
+                if (i <= hits.Count)
                 {
                     patch.Publish(scene);
-                    patch.Emit(bell, i * 512);
+                    patch.Emit(hits[i - 1], i * 512);
                 }
                 patch.Read(a, 2, i * 512);
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
             Require(allocated == 0 && patch.Dropped == 0, $"audio thread allocated {allocated} bytes or dropped events");
-            var overflow = new SoundMix(44100, 0);
+            var overflow = new SoundMix(44100, 0, timbres);
             for (int i = 0; i < 300; ++i)
                 overflow.Schedule(new SoundContact(Cue.Latch, default, 0, 2), 0);
             overflow.Render(a, 2, 0);
             Require(overflow.Discarded > 0 && overflow.LimitedSamples > 0 &&
                     Array.TrueForAll(a, x => MathF.Abs(x) <= 0.951f), "overload protection");
-            var busy = new SoundMix(MixRate, 33);
+            var busy = new SoundMix(MixRate, 33, timbres);
             for (int i = 0; i < 128; ++i)
                 busy.Schedule(new SoundContact(Cue.Foot, new Point(80, i), 0), 0);
             var bank = new SoundContact(Cue.Bank, default, 0);
             Require(busy.Schedule(bank, 117), "distant footsteps hid a local bank");
-            var quiet = new SoundMix(MixRate, 33);
+            var quiet = new SoundMix(MixRate, 33, timbres);
             quiet.Schedule(bank, 117);
             quiet.Render(b, 2, 0);
             busy.Render(a, 2, 0);
             Require(a.AsSpan().SequenceEqual(b),
                     "busy mix dropped the bank strike");
-            var bridge = new AudioPatch(MixRate, 33);
+            var bridge = new AudioPatch(MixRate, 33, timbres);
             bridge.Publish(default);
-            var above = new SoundMix(MixRate, 33);
+            var above = new SoundMix(MixRate, 33, timbres);
             for (int i = 0; i < 300; ++i)
             {
                 var distant = new SoundContact(Cue.Foot, default, 80 + i);
@@ -210,12 +216,12 @@ namespace Labyrinth.Checks
                               $"overload kept {overflow.PeakVoices} of 300 simultaneous voices");
         }
 
-        static void CheckMixExport(string[] args)
+        static void CheckMixExport(string[] args, ContactTimbres timbres = null)
         {
             const int duration = 16;
             float[] Render(int block, out SoundMix mix)
             {
-                mix = new SoundMix(MixRate, ulong.MaxValue);
+                mix = new SoundMix(MixRate, ulong.MaxValue, timbres);
                 mix.SetScene(new AcousticScene(default, 1.6f, 0, new Point(5, 3), 0.25f, 0.33f, 0.55f, 0.83f));
                 int index = 0;
                 foreach (var kind in Enum.GetValues<Cue>())
@@ -252,7 +258,8 @@ namespace Labyrinth.Checks
                 using var output = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write);
                 output.Write(wav);
             }
-            Console.WriteLine($"Synthetic stereo study {duration} s at {MixRate} Hz, peak {peak:F4}, " +
+            string source = timbres == null ? "Synthetic" : "Sampled";
+            Console.WriteLine($"{source} stereo study {duration} s at {MixRate} Hz, peak {peak:F4}, " +
                 $"RMS {Math.Sqrt(Power(first)):F4}/{Math.Sqrt(Power(first, 1)):F4}, " +
                 $"WAV {wav.Length} bytes SHA256 {Convert.ToHexString(SHA256.HashData(wav))}");
         }

@@ -13,14 +13,17 @@ namespace Labyrinth.Audio
         AudioListener ownedListener;
         AudioClip carrier;
         AudioPatch patch;
+        ContactTimbres timbres;
         AcousticScene scene;
         ulong seed;
         bool closed;
         public int Dropped => Volatile.Read(ref patch)?.Dropped ?? 0;
 
-        public static Soundscape Attach(Camera camera, ulong seed, AudioMixerGroup output = null)
+        public static Soundscape Attach(Camera camera, ulong seed, ContactTimbres timbres,
+                                        AudioMixerGroup output = null)
         {
             if (!camera) throw new ArgumentNullException(nameof(camera));
+            if (timbres == null) throw new ArgumentNullException(nameof(timbres));
             var node = new GameObject("Waterline stereo bus");
             node.SetActive(false);
             node.transform.SetParent(camera.transform, false);
@@ -28,6 +31,7 @@ namespace Labyrinth.Audio
             var sound = node.AddComponent<Soundscape>();
             sound.source = source;
             sound.seed = seed;
+            sound.timbres = timbres;
             try
             {
                 if (!camera.TryGetComponent<AudioListener>(out _))
@@ -65,7 +69,7 @@ namespace Labyrinth.Audio
             if (carrier) Object.Destroy(carrier);
             carrier = null;
             if (rate == 0) return; // A device change can leave the output temporarily unavailable.
-            var next = new AudioPatch(rate, seed);
+            var next = new AudioPatch(rate, seed, timbres);
             next.Publish(scene);
             Volatile.Write(ref patch, next);
             // Force two channels even on a device whose default clip format
