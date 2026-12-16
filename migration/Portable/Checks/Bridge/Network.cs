@@ -14,6 +14,61 @@ namespace Labyrinth.Checks
 {
     internal static partial class BridgeSuite
     {
+        // Branch from the banked room, before the captain chooses to depart.
+        // Damage only this guest's public delta baseline on both sides of the
+        // crossing. The server must repair those replies without another action.
+        static void RecoverDeparture(string crew, byte[] banked, byte[] chart, ulong seed, SessionRuntime runtime)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var store = new FileRoomStore(Path.Combine(crew, "departure"));
+            store.PublishChart(chart);
+            store.WriteCheckpoint(banked);
+            using var host = PlayAuthority.OpenAsync(runtime, store, seed, null, timeout.Token).GetAwaiter().GetResult();
+            using var server = RoomServer.Start(host.Room, new IPEndPoint(IPAddress.Loopback, 0));
+            var screen = new SessionViews();
+            var guest = new RoomGuest((id, bytes) => screen.Charts = RoomCharts.Read(id, bytes),
+                screen.Read, profile: "crew0", loadTicket: key => Tickets.Load(crew, key),
+                saveTicket: (_, _) => throw new InvalidDataException("replaced returning passenger"),
+                contentId: runtime.Content, verifyAuthority: runtime.VerifyAuthority);
+            void Pump(Func<bool> done)
+            {
+                while (!done())
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    host.Room.Advance();
+                    Thread.Sleep(2);
+                }
+            }
+            var joining = RoomClient.ConnectAsync($"ws://{server.Endpoint}/room", guest, timeout.Token);
+            Pump(() => joining.IsCompleted);
+            using var client = joining.GetAwaiter().GetResult();
+            screen.Publish(screen.Take(client));
+            using var session = new RemoteSession(client, screen);
+            var start = session.Snapshot;
+            Require(start.Won && start.Seat == 0 && start.Crew[0].Trophies == 1 && start.Island.Seed == seed,
+                    "lost the banked crew on the transfer branch");
+            ulong ack = start.Crew[0].Ack;
+            PlaySnapshot Step(Verb action, bool lose)
+            {
+                if (lose) client.Frame.Bytes[^1] ^= 1;
+                session.Advance(new Command(++ack, default, 0, action: action));
+                Pump(() => session.Snapshot.Crew[0].Ack == ack);
+                return session.Snapshot;
+            }
+            var first = Step(Verb.None, true);
+            Require(client.Recoveries == 1 && first.Won && first.Run == 0 &&
+                first.Crew[0].Trophies == 1 && first.Crew[1].Trophies == 1, "pre-departure frame repair");
+            var departure = Step(Verb.New, false);
+            Require(departure.Run == 1 && departure.Tick == 0 && !departure.Won &&
+                departure.Island.Seed == Rules.Successor(seed) && client.Recoveries == 1, "missing transfer cut");
+            var second = Step(Verb.None, true);
+            Require(client.Recoveries == 2 && second.Run == 1 && !second.Won && second.Crew[0].Trophies == 1 &&
+                second.Crew[1].Trophies == 1 && second.EarlierVoyages.Single() == seed &&
+                ReferenceEquals(departure.Island, second.Island) && ReferenceEquals(first.Island, start.Island),
+                "post-departure repair changed crew or display");
+            Console.WriteLine("Two streamed baseline repairs around departure preserved both crew accounts.");
+        }
+
         static void Network(string root, SessionRuntime runtime, string chart, ulong seed)
         {
             string data = Path.Combine(root, "host"), ready = Path.Combine(root, "listening"), stop = Path.Combine(root, "stop");
@@ -24,6 +79,10 @@ namespace Labyrinth.Checks
             Reject(() => new DedicatedOptions(options, false, false), "loopback in release");
             Reject(() => new DedicatedOptions(options.Concat(new[] { "--seed", "0" }).ToArray(), false, true),
                    "duplicate seed");
+            Reject(() => new DedicatedOptions(options[..^1].Append(ready).ToArray(), false, true),
+                   "one signal for both ready and stop");
+            Reject(() => new DedicatedOptions(options[..^1].Append(Path.Combine(data, "room.save")).ToArray(),
+                   false, true), "room data as stop signal");
             Reject(() => new DedicatedOptions(new[] { "--listen", "0.0.0.0:0", "--data-root", data }, false, true),
                    "public file-backed server");
             using (var store = new FileRoomStore(data)) store.PublishChart(RoomFiles.Read(chart, Rules.ChartLimit));
@@ -87,6 +146,9 @@ namespace Labyrinth.Checks
                     }
                     File.WriteAllText(stop, "");
                     Require(config.Stopping, "missing stop signal");
+                    // Close first with all four sockets still connected, as
+                    // the launcher's stop signal does on a live server.
+                    server.Dispose();
                 }
                 finally { foreach (var session in crew) session.Dispose(); }
             }

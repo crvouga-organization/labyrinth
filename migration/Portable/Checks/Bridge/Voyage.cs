@@ -106,6 +106,7 @@ namespace Labyrinth.Checks
                         if (stage == "Transfer" || game.Run == 1 && game.Won && game[1].Online)
                         {
                             Stop();
+                            if (game.Run == 0) RecoverDeparture(folder, store.ReadCheckpoint(), bytes, seed, runtime);
                             Start();
                             Join(0);
                             Join(1);
@@ -134,10 +135,30 @@ namespace Labyrinth.Checks
                         appearance.Age == who.Age && appearance.Height == who.Height &&
                         appearance.Complexion == who.Complexion && appearance.Occupation == resident.Occupation,
                         "changed resident identity");
+                    // A fresh decode after a reload has no interpolation history.
+                    // Every distant coordinate must still lie in its rounding cell.
+                    if (operation == JourneyOperation.Reload)
+                    {
+                        const float half = 1f / 1024;
+                        Require(MathF.Abs(actor.Body.At.X - resident.Position.X) <= half &&
+                            MathF.Abs(actor.Body.At.Z - resident.Position.Z) <= half &&
+                            MathF.Abs(actor.Body.Bottom - resident.Y) <= half &&
+                            MathF.Abs(actor.Body.Yaw - resident.Yaw) <= 1f / 8192,
+                            "remote resident sample exceeded its precision bound");
+                    }
                     for (int i = 0; i < 2; i++)
                         if (game[i].Online && game[i].Position.Distance(resident.Position) < ActorSamples.Range)
                             Require(actor.Body.At.Equals(resident.Position) && actor.Body.Bottom == resident.Y &&
                                 actor.Phase == resident.Phase, "delayed an interactive resident");
+                }
+                int firstBird = life.Village.Residents.Length + life.Village.Sheep.Length;
+                foreach (ref readonly var bird in life.Village.Birds)
+                {
+                    var actor = view.Actors[firstBird + bird.Id];
+                    Require(actor.Kind == ActorKind.Bird && actor.Singing == bird.Singing &&
+                        actor.Airborne == bird.Airborne && actor.Feeding == bird.Feeding &&
+                        MathF.Abs(actor.Phase - bird.Phase) <= 1f / 8192,
+                        "stale flight phase or call");
                 }
                 if (view.Tick != game.Tick || view.Run != game.Run || view.Won != game.Won ||
                     !ReferenceEquals(view.Island, pair.Island(game.Run)) || view.EarlierVoyages.Count != game.Run ||

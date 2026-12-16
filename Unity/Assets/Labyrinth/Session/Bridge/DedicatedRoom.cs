@@ -53,7 +53,15 @@ namespace Labyrinth.Session
             Root = Path.GetFullPath(root);
             if (seed != null) Seed = Rules.ParseSeed(seed);
             if (ready != null) ReadyFile = Path.GetFullPath(ready);
-            if (stop != null) StopFile = Path.GetFullPath(stop);
+            if (stop != null)
+            {
+                StopFile = Path.GetFullPath(stop);
+                string data = Root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(StopFile, ReadyFile, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(StopFile, data, StringComparison.OrdinalIgnoreCase) ||
+                    StopFile.StartsWith(data + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Use a separate stop signal outside the room data.");
+            }
         }
     }
 
