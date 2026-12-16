@@ -200,7 +200,9 @@ jobs:
           if [ "$BROWSER" = true ]; then args+=(--browser); fi
           python3 -B tools/headless/delivery.py package "${args[@]}"
       - name: Keep only the receipted candidate
-        if: success() && matrix.job != 'edit' && matrix.job != 'play'
+        if: >-
+          success() && matrix.job != 'edit' && matrix.job != 'play' &&
+          github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-${{ matrix.job }}-${{ needs.prepare.outputs.id }}-${{ github.sha }}
