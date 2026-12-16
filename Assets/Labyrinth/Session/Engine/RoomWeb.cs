@@ -1,0 +1,226 @@
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Session
+{
+    // Only admission and the chart transfer await browser events. Every yield
+    // returns to Unity's main synchronization context without a Task timer.
+    internal sealed class RoomSocket : IDisposable
+    {
+        internal const bool CaptureContext = true;
+        readonly byte[] incoming = new byte[RoomLimits.Message];
+        int id;
+        long progress;
+
+        [DllImport("__Internal")] static extern int LabyrinthRoomOpen(string path, string host, int local,
+                                                                    int limit, int capacity);
+        [DllImport("__Internal")] static extern int LabyrinthRoomStatus(int id);
+        [DllImport("__Internal")] static extern int LabyrinthRoomPoll(int id, [Out] byte[] bytes, int limit);
+        [DllImport("__Internal")] static extern int LabyrinthRoomSend(int id, byte[] bytes, int length, int budget);
+        [DllImport("__Internal")] static extern int LabyrinthRoomInflate(int id, byte[] bytes, int size, int length);
+        [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length);
+        [DllImport("__Internal")] static extern void LabyrinthRoomClose(int id);
+
+        static int Check(int result) => result >= 0 ? result : throw new EndOfStreamException("Room closed.");
+        static void CheckTime(long since, int seconds)
+        {
+            if (Stopwatch.GetTimestamp() - since > seconds * Stopwatch.Frequency)
+                throw new IOException("Room timed out.");
+        }
+
+        internal static async Task<RoomSocket> Connect(Uri address, CancellationToken token)
+        {
+            if (address.Scheme != "wss" || address.Host != RoomLimits.Host || !address.IsDefaultPort)
+                throw new FormatException("Use a hosted room invitation.");
+            var socket = new RoomSocket();
+            try
+            {
+                long since = Stopwatch.GetTimestamp();
+                socket.id = LabyrinthRoomOpen(address.AbsolutePath, RoomLimits.Host,
+                    PlaySession.Runtime.AllowLoopback ? 1 : 0, RoomLimits.Message, RoomLimits.Window + 2);
+                if (socket.id <= 0) throw new IOException("Browser room unavailable.");
+                while (Check(LabyrinthRoomStatus(socket.id)) == 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    CheckTime(since, RoomLimits.SeededStartSeconds + 5);
+                    await Task.Yield();
+                }
+                return socket;
+            }
+            catch { socket.Dispose(); throw; }
+        }
+
+        internal bool TrySend(byte[] packet)
+        {
+            if (packet.Length > Rules.InputLimit) throw new InvalidDataException("Oversize room input.");
+            return Check(LabyrinthRoomSend(id, packet, packet.Length, RoomLimits.Message)) == 1;
+        }
+
+        internal byte[] Poll()
+        {
+            int n = Check(LabyrinthRoomPoll(id, incoming, incoming.Length));
+            if (n == 0) return null;
+            progress = Stopwatch.GetTimestamp();
+            return incoming.AsSpan(0, n).ToArray();
+        }
+
+        internal void CheckConnection(bool pending)
+        {
+            Check(LabyrinthRoomStatus(id));
+            if (!pending || progress == 0) progress = Stopwatch.GetTimestamp();
+            else CheckTime(progress, 20);
+        }
+
+        internal async Task Send(byte[] bytes, CancellationToken token)
+        {
+            long since = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                if (TrySend(bytes)) return;
+                CheckTime(since, 5);
+                await Task.Yield();
+            }
+        }
+
+        internal async Task<byte[]> Receive(CancellationToken token)
+        {
+            long since = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                byte[] bytes = Poll();
+                if (bytes != null) return bytes;
+                CheckTime(since, 20);
+                await Task.Yield();
+            }
+        }
+
+        internal async Task<byte[]> Expand(byte[] data, int length, CancellationToken token)
+        {
+            if (length < 1 || length > Rules.ChartLimit || LabyrinthRoomInflate(id, data, data.Length, length) != 1)
+                throw new InvalidDataException("Browser cannot expand this room chart.");
+            var bytes = new byte[length];
+            long since = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                int ready = LabyrinthRoomExpanded(id, bytes, length);
+                if (ready < 0) throw new InvalidDataException("Invalid compressed chart.");
+                if (ready == 1) return bytes;
+                CheckTime(since, 20);
+                await Task.Yield();
+            }
+        }
+
+        internal Task Close(CancellationToken token, bool waitForPeer = false)
+        {
+            Dispose();
+            return Task.CompletedTask;
+        }
+
+        public void Dispose()
+        {
+            if (id > 0) LabyrinthRoomClose(id);
+            id = 0;
+        }
+    }
+
+    public sealed partial class RoomClient
+    {
+        internal RoomWindow StartWindow(Action<RoomFrame> accepted) =>
+            new RoomWindow(this, socket.TrySend, socket.Poll, accepted);
+
+        internal void CheckConnection(bool pending) => socket.CheckConnection(pending);
+    }
+
+    internal sealed class RemoteSession : IPlaySession
+    {
+        readonly RoomClient client;
+        readonly RoomClient.RoomWindow window;
+        readonly SessionViews views;
+        bool closed;
+
+        internal RemoteSession(RoomClient client, SessionViews views)
+        {
+            this.client = client;
+            this.views = views;
+            window = client.StartWindow(_ => views.Publish(views.Take(client)));
+        }
+
+        public PlaySnapshot Snapshot { get { Pump(); return views.Current; } }
+        public void Advance(Command input) { window.Submit(input); Pump(); }
+
+        void Pump()
+        {
+            if (closed) throw new ObjectDisposedException(nameof(RemoteSession));
+            try
+            {
+                window.Pump();
+                client.CheckConnection(window.Pending);
+            }
+            catch (Exception)
+            {
+                Dispose();
+                throw new PlayException("The room connection was lost. Rejoin to resume.");
+            }
+        }
+
+        public void Dispose()
+        {
+            if (closed) return;
+            closed = true;
+            client.Dispose();
+        }
+    }
+
+    // Private browser storage is separate from desktop profiles. A proposal
+    // must be saved before confirmation, including when storage is restricted.
+    internal sealed class BrowserSeat
+    {
+        [DllImport("__Internal")] static extern int LabyrinthRoomLoad(string key, [Out] byte[] data, int limit);
+        [DllImport("__Internal")] static extern int LabyrinthRoomStore(string key, string previous, string value);
+        const string Prefix = "labyrinth:web:seat:";
+        string previous;
+
+        static string Read(string key, int capacity)
+        {
+            byte[] data = new byte[capacity];
+            int size = LabyrinthRoomLoad(key, data, capacity);
+            if (size < 0) throw new PlayException("Check this site's storage before joining.");
+            return size == 0 ? null : Encoding.ASCII.GetString(data, 0, size);
+        }
+
+        internal static string Existing(Uri room)
+        {
+            string path = Convert.ToBase64String(RoomBytes.Hash(Encoding.UTF8.GetBytes(room.AbsolutePath)));
+            return Read("labyrinth:" + path, 39);
+        }
+
+        internal byte[] Load(string key)
+        {
+            previous = Read(Prefix + key, 132);
+            if (previous == null) return null;
+            byte[] bytes = Convert.FromBase64String(previous);
+            if (bytes.Length != 97 || previous != Convert.ToBase64String(bytes))
+                throw new InvalidDataException("Invalid saved browser seat.");
+            return bytes;
+        }
+
+        internal void Save(string key, byte[] bytes)
+        {
+            string next = Convert.ToBase64String(bytes);
+            if (LabyrinthRoomStore(Prefix + key, previous, next) != 1)
+                throw new PlayException("The browser could not save this seat. Check site storage and other tabs.");
+            previous = next;
+        }
+    }
+}
+#endif

@@ -38,9 +38,16 @@ namespace Labyrinth.Session
 #endif
                 var identity = new PlayBuild(build.id, build.revision, build.protocol, build.content,
                                              build.generator, build.schema);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // The Worker sends both authoritative pages. Only the index
+                // receipt is needed from the local build to verify their origin.
+                PlaySession.Configure(new SessionRuntime(identity, null, islands.text,
+                    _ => throw new InvalidOperationException("Browser clients only join rooms."), loopback));
+#else
                 PlaySession.Configure(new SessionRuntime(identity,
                     Path.Combine(Application.streamingAssetsPath, "Labyrinth"), islands.text,
                     life => new UnityContacts(world => life.Village.Attach(world)), loopback));
+#endif
             }
             catch (Exception)
             {

@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,6 +17,7 @@ namespace Labyrinth.Session
     // control frames and closing to the platform's managed WebSocket.
     internal sealed class RoomSocket : IDisposable
     {
+        internal const bool CaptureContext = false;
         readonly WebSocket socket;
         readonly byte[] incoming;
         readonly int maxSend, timeout;
@@ -181,3 +183,4 @@ namespace Labyrinth.Session
         public void Dispose() => socket.Dispose();
     }
 }
+#endif

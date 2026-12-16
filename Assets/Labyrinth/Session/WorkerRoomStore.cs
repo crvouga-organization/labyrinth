@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.Globalization;
 using System.IO;
@@ -154,3 +155,4 @@ namespace Labyrinth.Session
         public void Dispose() => client.Dispose();
     }
 }
+#endif

@@ -22,16 +22,22 @@ namespace Labyrinth.Checks
             {
                 if (args.Length > 1)
                 {
-                    if (args.Length == 2 && args[1] == "--measure")
+                    if (args.Length == 2 && args[1] == "--browser")
+                    {
+                        RoomEvidence.RoomContract();
+                        RoomEvidence.Browser(temp.FullName);
+                    }
+                    else if (args.Length == 2 && args[1] == "--measure")
                         RoomEvidence.Measure(temp.FullName, null);
                     else if ((args.Length == 3 || args.Length == 4) && (args[1] == "--frames" || args[1] == "--codec"))
                         RoomEvidence.Measure(temp.FullName, args[2], args.Length == 4 ?
                             int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : Rules.Crew,
                             args[1] == "--codec");
-                    else throw new ArgumentException("Expected room, room --measure or room --frames|--codec FILE [clients].");
+                    else throw new ArgumentException("Expected room, room --browser, room --measure or room --frames|--codec FILE [clients].");
                     return;
                 }
                 RoomEvidence.RoomContract();
+                RoomEvidence.Browser(temp.FullName);
                 RoomEvidence.BinaryBounds();
                 RoomEvidence.DeltaRoundTrips();
                 RoomEvidence.Damage(temp.FullName);
@@ -88,11 +94,12 @@ namespace Labyrinth.Checks
                 {
                     string target = "wss://" + RoomLimits.Host + "/rooms/" + id + "/join";
                     foreach (string input in new[] { id, "#" + id, "https://" + RoomLimits.Host + "/#" + id,
-                                                      "labyrinth://join/" + id, target })
+                                                      "labyrinth://join/" + id, "/rooms/" + id + "/join", target })
                         Require(RoomClient.Resolve(input).AbsoluteUri == target, "changed invitation");
                 }
                 foreach (string invalid in new[] { "A", "", new string('x', 33), "https://other.test/#room",
                     "wss://other.test/rooms/west/join", "ws://other.test/room", "west?ticket=42",
+                    "/rooms//join", "/rooms/../join", "/rooms/west/join?ticket=42", "/rooms/west/join/other",
                     "labyrinth://join/../west", "west%2fjoin", "ws://127.0.0.1:4000/room?q=1" })
                     Reject(() => RoomClient.Resolve(invalid), "invalid invitation");
                 var inputBytes = RoomWire.Input(new Command(1, default, 0));

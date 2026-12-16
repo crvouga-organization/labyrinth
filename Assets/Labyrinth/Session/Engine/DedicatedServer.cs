@@ -1,4 +1,4 @@
-#if UNITY_SERVER || LABYRINTH_VALIDATION || UNITY_EDITOR
+#if UNITY_EDITOR || (!UNITY_WEBGL && (UNITY_SERVER || LABYRINTH_VALIDATION))
 using System;
 using System.Threading;
 using Labyrinth.Contracts;

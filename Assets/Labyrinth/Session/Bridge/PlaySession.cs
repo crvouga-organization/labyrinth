@@ -15,8 +15,12 @@ namespace Labyrinth.Session
 
         public static IReadOnlyList<PlayProfile> Profiles(string root)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return Array.Empty<PlayProfile>();
+#else
             try { return SoloProfile.List(root); }
             catch (Exception) { throw new PlayException("Saved voyages could not be listed."); }
+#endif
         }
 
         public static async Task<IPlaySession> OpenAsync(string root, PlayRequest request,
@@ -26,15 +30,21 @@ namespace Labyrinth.Session
             cancellation.ThrowIfCancellationRequested();
             try
             {
+#if !UNITY_WEBGL || UNITY_EDITOR
                 if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException();
+#endif
                 var installed = Runtime;
                 progress?.Report(new PlayProgress("Opening voyage", 0.02f));
                 if (request.Mode == PlayMode.Join)
                     return await JoinAsync(installed, root, request, progress, cancellation);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                throw new PlayException("Choose a room to play in the browser.");
+#else
                 if (request.Mode != PlayMode.Create && request.Mode != PlayMode.Continue)
                     throw new PlayException("This voyage cannot be opened.");
                 var profile = await Task.Run(() => new SoloProfile(root, request), cancellation);
                 return await LocalAsync(installed, profile, progress, cancellation);
+#endif
             }
             catch (Exception) when (cancellation.IsCancellationRequested)
             {
@@ -64,6 +74,10 @@ namespace Labyrinth.Session
             }
         }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        public static Task<IPlaySession> TrialAsync(string root, IProgress<PlayProgress> progress, CancellationToken token)
+            => Task.FromException<IPlaySession>(new PlayException("Choose a room to play in the browser."));
+#else
         // The launcher decides when to offer the first-install trial. Never
         // inspect or create anything at root, even if admission is cancelled.
         public static async Task<IPlaySession> TrialAsync(string root, IProgress<PlayProgress> progress,
@@ -125,14 +139,13 @@ namespace Labyrinth.Session
             }
         }
 
+#endif
         static async Task<IPlaySession> JoinAsync(SessionRuntime installed, string root, PlayRequest request,
             IProgress<PlayProgress> progress, CancellationToken token)
         {
             var uri = RoomClient.Resolve(request.Room);
             if (!installed.AllowLoopback && uri.Scheme != "wss") throw new PlayException("Use a hosted invitation.");
             var views = new SessionViews();
-            string seats = Path.Combine(root, "rooms");
-            string cache = Path.Combine(root, "charts");
             void Verify(ulong seed, byte[] bytes)
             {
                 token.ThrowIfCancellationRequested();
@@ -142,6 +155,17 @@ namespace Labyrinth.Session
                 progress?.Report(new PlayProgress("Joining the crew", 0.9f));
             }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (uri.Scheme != "wss" || request.Ticket != null) throw new PlayException("Use a public room invitation.");
+            var seat = new BrowserSeat();
+            var guest = new RoomGuest(Verify, views.Read, profile: "web",
+                loadTicket: seat.Load, saveTicket: seat.Save,
+                contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
+            string existing = BrowserSeat.Existing(uri);
+            if (existing != null) guest.UseReturnTicket(request.Room, existing);
+#else
+            string seats = Path.Combine(root, "rooms");
+            string cache = Path.Combine(root, "charts");
             var guest = new RoomGuest(Verify, views.Read, cache,
                 loadTicket: key => Tickets.Load(seats, key), saveTicket: (key, bytes) => Tickets.Save(seats, key, bytes),
                 contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
@@ -151,6 +175,7 @@ namespace Labyrinth.Session
                 Directory.CreateDirectory(path);
                 SoloProfile.CheckPath(path);
             }
+#endif
             progress?.Report(new PlayProgress("Connecting to the room", 0.12f));
             var client = await RoomClient.ConnectAsync(request.Room, guest, token);
             try

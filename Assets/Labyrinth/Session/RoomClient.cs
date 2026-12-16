@@ -41,7 +41,9 @@ namespace Labyrinth.Session
         public static Uri Resolve(string invitation)
         {
             string value = invitation?.Trim() ?? "";
-            const string host = "wss://" + RoomLimits.Host + "/rooms/";
+            const string path = "/rooms/";
+            const string host = "wss://" + RoomLimits.Host + path;
+            if (value.StartsWith(path, StringComparison.Ordinal)) value = "wss://" + RoomLimits.Host + value;
             if (value.StartsWith("ws://", StringComparison.Ordinal))
             {
                 if (Uri.TryCreate(value, UriKind.Absolute, out var local) &&
@@ -85,25 +87,25 @@ namespace Labyrinth.Session
             if (guest == null) throw new ArgumentNullException(nameof(guest));
             token.ThrowIfCancellationRequested();
             Uri uri = Resolve(address);
-            var socket = await RoomSocket.Connect(uri, token).ConfigureAwait(false);
+            var socket = await RoomSocket.Connect(uri, token).ConfigureAwait(RoomSocket.CaptureContext);
             try
             {
-                await socket.Send(RoomWire.Hello(guest.Content), token).ConfigureAwait(false);
-                var offer = RoomWire.ReadOffer(await socket.Receive(token).ConfigureAwait(false), guest.Content);
+                await socket.Send(RoomWire.Hello(guest.Content), token).ConfigureAwait(RoomSocket.CaptureContext);
+                var offer = RoomWire.ReadOffer(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext), guest.Content);
                 guest.VerifyAuthority?.Invoke(offer.build);
                 using var admission = new RoomGuest.Admission(guest, RoomGuest.Scope(uri), offer.history);
                 RoomChart chart = await RoomTransfer.Receive(socket, guest, offer.seed, offer.digest, offer.length,
-                                                             token).ConfigureAwait(false);
+                                                             token).ConfigureAwait(RoomSocket.CaptureContext);
                 token.ThrowIfCancellationRequested();
-                await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(false);
-                using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(RoomSocket.CaptureContext);
+                using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext));
                 var expected = RoomWire.ReadSeat(proposal, RoomWire.Proposed);
                 proposal.End();
                 token.ThrowIfCancellationRequested();
                 admission.Stage(expected.ticket);
                 token.ThrowIfCancellationRequested();
-                await socket.Send(expected.ticket.ToByteArray(), token).ConfigureAwait(false);
-                using var welcome = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(false));
+                await socket.Send(expected.ticket.ToByteArray(), token).ConfigureAwait(RoomSocket.CaptureContext);
+                using var welcome = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext));
                 if (RoomWire.ReadSeat(welcome, RoomWire.Welcome) != expected)
                     throw new InvalidDataException("Room changed the confirmed seat.");
                 var initial = RoomWire.ReadFrame(welcome);
@@ -150,18 +152,18 @@ namespace Labyrinth.Session
                 if (local != null)
                 {
                     using var cancel = token.Register(local.Dispose);
-                    next = await local.Request(input).ConfigureAwait(false);
+                    next = await local.Request(input).ConfigureAwait(RoomSocket.CaptureContext);
                 }
                 else
                 {
                     byte[] request = RoomWire.Input(input);
-                    await socket.Send(request, token).ConfigureAwait(false);
-                    byte[] response = await socket.Receive(token).ConfigureAwait(false);
+                    await socket.Send(request, token).ConfigureAwait(RoomSocket.CaptureContext);
+                    byte[] response = await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext);
                     Interlocked.Add(ref payloadBytes, request.Length + response.Length);
                     if (!RoomDelta.TryRead(response, Frame, out next))
                     {
-                        await socket.Send(new byte[] { RoomDelta.Recover }, token).ConfigureAwait(false);
-                        byte[] full = await socket.Receive(token).ConfigureAwait(false);
+                        await socket.Send(new byte[] { RoomDelta.Recover }, token).ConfigureAwait(RoomSocket.CaptureContext);
+                        byte[] full = await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext);
                         Interlocked.Add(ref payloadBytes, 1 + full.Length);
                         next = Restore(response, full);
                     }
@@ -196,7 +198,7 @@ namespace Labyrinth.Session
             try
             {
                 if (socket != null && Interlocked.Exchange(ref busy, 1) == 0)
-                    await socket.Close(token, true).ConfigureAwait(false);
+                    await socket.Close(token, true).ConfigureAwait(RoomSocket.CaptureContext);
             }
             finally { Dispose(); }
         }

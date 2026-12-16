@@ -49,6 +49,7 @@ namespace Labyrinth.Session
         }
     }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
     // Each trial owns one in-memory checkpoint. A bundled room must never
     // publish a new survey or share a save with the next launch.
     internal sealed class TrialStore : IRoomStore
@@ -154,4 +155,5 @@ namespace Labyrinth.Session
             finally { game.Dispose(); }
         }
     }
+#endif
 }
