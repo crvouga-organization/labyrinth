@@ -22,6 +22,7 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         double joinStart;
         int lastSecond;
+        string lastPhase;
         const string ExitLabel = "Back to rooms";
 #else
         const string ExitLabel = "Quit";
@@ -124,10 +125,11 @@ namespace Labyrinth.Player
             else if (job.Pending?.Mode == PlayMode.Join && !string.IsNullOrEmpty(update.Phase))
             {
                 int elapsed = (int)(Time.realtimeSinceStartupAsDouble - joinStart);
-                if (lastSecond != elapsed || amount != lastPercent)
+                if (lastSecond != elapsed || lastPhase != update.Phase)
                 {
                     lastSecond = elapsed;
-                    phase.text = elapsed < 3 ? update.Phase : update.Phase + " · " + elapsed + " s";
+                    lastPhase = update.Phase;
+                    phase.text = LaunchFlow.JoinCaption(update.Phase, elapsed);
                 }
             }
 #endif
@@ -296,7 +298,7 @@ namespace Labyrinth.Player
             {
                 PlayMode.Create => "Seed  " + StartOptions.Digits(request.Seed),
 #if UNITY_WEBGL && !UNITY_EDITOR
-                PlayMode.Join => "A new island can take up to two minutes to prepare.",
+                PlayMode.Join => "Keep this tab open. A new island may need two minutes to start.",
 #else
                 PlayMode.Join => "Room  " + request.Room,
 #endif

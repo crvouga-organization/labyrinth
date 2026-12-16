@@ -92,13 +92,22 @@ namespace Labyrinth.Session
             try
             {
                 await socket.Send(RoomWire.Hello(guest.Content), token).ConfigureAwait(RoomSocket.CaptureContext);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                progress?.Report(new PlayProgress("Waiting for room details", 0.12f));
+#endif
                 var offer = RoomWire.ReadOffer(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext), guest.Content);
                 guest.VerifyAuthority?.Invoke(offer.build);
                 progress?.Report(new PlayProgress("Opening the room chart", 0.20f));
                 using var admission = new RoomGuest.Admission(guest, RoomGuest.Scope(uri), offer.history);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                socket.Interruption = "The room chart did not finish loading.";
+#endif
                 RoomChart chart = await RoomTransfer.Receive(socket, guest, offer.seed, offer.digest, offer.length,
                                                              token, progress).ConfigureAwait(RoomSocket.CaptureContext);
                 token.ThrowIfCancellationRequested();
+#if UNITY_WEBGL && !UNITY_EDITOR
+                socket.Interruption = "The connection stopped before you joined the crew.";
+#endif
                 await socket.Send(RoomWire.Ready(chart, admission), token).ConfigureAwait(RoomSocket.CaptureContext);
                 using var proposal = RoomWire.Reader(await socket.Receive(token).ConfigureAwait(RoomSocket.CaptureContext));
                 var expected = RoomWire.ReadSeat(proposal, RoomWire.Proposed);

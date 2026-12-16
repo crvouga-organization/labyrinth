@@ -28,11 +28,13 @@ namespace Labyrinth.Session
         [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length);
         [DllImport("__Internal")] static extern void LabyrinthRoomClose(int id);
 
-        static int Check(int result) => result >= 0 ? result : throw new EndOfStreamException("Room closed.");
-        static void CheckTime(long since, int seconds)
+        internal string Interruption { private get; set; } = "The room did not send its details.";
+        PlayException Interrupted() => new PlayException(Interruption + " Check your connection, then try again.");
+        int Check(int result) => result >= 0 ? result : throw Interrupted();
+        void CheckTime(long since, int seconds)
         {
             if (Stopwatch.GetTimestamp() - since > seconds * Stopwatch.Frequency)
-                throw new IOException("Room timed out.");
+                throw Interrupted();
         }
 
         internal static async Task<RoomSocket> Connect(Uri address, CancellationToken token)
@@ -52,9 +54,9 @@ namespace Labyrinth.Session
                     int state = LabyrinthRoomStatus(socket.id);
                     if (state > 0) return socket;
                     if (state < 0)
-                        throw new PlayException("The room closed the connection before you joined. Retry or open the room from the lobby.");
+                        throw new PlayException("Could not reach the room. Choose Try again or open the original invitation.");
                     if (Stopwatch.GetTimestamp() - since > (RoomLimits.SeededStartSeconds + 5) * Stopwatch.Frequency)
-                        throw new PlayException("The room took too long to start. Retry to reconnect to the same island.");
+                        throw new PlayException("The room did not answer in time. Try again with the same invitation.");
                     await Task.Yield();
                 }
             }
@@ -117,7 +119,8 @@ namespace Labyrinth.Session
             {
                 token.ThrowIfCancellationRequested();
                 int ready = LabyrinthRoomExpanded(id, bytes, length);
-                if (ready < 0) throw new InvalidDataException("Invalid compressed chart.");
+                if (ready < 0)
+                    throw new PlayException("The chart could not open. Try again to reload it from the same room.");
                 if (ready == 1) return bytes;
                 CheckTime(since, 20);
                 await Task.Yield();

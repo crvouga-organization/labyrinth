@@ -99,6 +99,10 @@ namespace Labyrinth.Player
             return false;
         }
 
+        // Wall time since the join began, independent of transfer progress.
+        internal static string JoinCaption(string phase, int elapsed) =>
+            elapsed < 1 ? phase : $"{phase} · {elapsed / 60}:{elapsed % 60:00} elapsed";
+
         public void Cancel()
         {
             if (Busy && !Cancelling) cancellation.Cancel();

@@ -288,7 +288,16 @@ namespace Labyrinth.Checks
             Require(active.Closed == 1 && flow.Session == null && flow.Problem == null, "session shutdown");
             job = new TaskCompletionSource<IPlaySession>();
             Require(flow.Begin(Invitations.Parse("room")) && opened.Mode == PlayMode.Join, "room request");
+            int joins = starts;
+            progress.Report(new PlayProgress("Connecting to the room", 0.12f));
+            Require(LaunchFlow.JoinCaption(flow.Progress.Phase, 0) == "Connecting to the room" &&
+                    LaunchFlow.JoinCaption(flow.Progress.Phase, 67) == "Connecting to the room · 1:07 elapsed" &&
+                    flow.Progress.Fraction == 0.12f && !flow.Poll(), "elapsed time claimed admission progress");
+            progress.Report(new PlayProgress("Waiting for room details", 0.12f));
+            Require(LaunchFlow.JoinCaption(flow.Progress.Phase, 67) == "Waiting for room details · 1:07 elapsed" &&
+                    flow.Progress.Fraction == 0.12f, "socket opened without changing the reported phase");
             flow.Cancel();
+            Require(token.IsCancellationRequested && starts == joins, "join wait retried or ignored cancellation");
             job.SetCanceled();
             Require(flow.Poll() && flow.Problem == null && !flow.Busy, "cooperative cancellation");
             job = new TaskCompletionSource<IPlaySession>();
