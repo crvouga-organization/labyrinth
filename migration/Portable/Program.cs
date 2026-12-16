@@ -118,6 +118,7 @@ namespace Labyrinth.Checks
                 VoyageStudy.Write(args[1], args[2], args[3]);
             },
             ["restore"] = RestoreChecks,
+            ["import"] = ImportChecks,
             ["crossing"] = args => CrossingStudy.Write(args.Length > 1 ? args[1] : ".local/review/crossing"),
             ["dock"] = args => CrossingStudy.Watch(args.Length > 1 ? args[1] : ".local/review/dock",
                                                    args.Length > 2 ? int.Parse(args[2]) : 30),
