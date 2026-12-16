@@ -4,6 +4,8 @@ using static Labyrinth.Bootstrap.Wire;
 
 namespace Labyrinth.Bootstrap;
 
+internal sealed class ChannelUnavailable() : IOException("Desktop channel unavailable.") { }
+
 // The service supplies a number. It never supplies a download origin or a
 // new signing authority. A release asset may redirect once to GitHub's CDN.
 internal sealed class DesktopChannel : IChannel, IDisposable
@@ -76,7 +78,7 @@ internal sealed class DesktopChannel : IChannel, IDisposable
                 reply.Dispose();
             }
             var headers = reply.Content.Headers;
-            if (!reply.IsSuccessStatusCode) throw new IOException("Desktop channel unavailable.");
+            if (!reply.IsSuccessStatusCode) throw new ChannelUnavailable();
             Require(headers.ContentEncoding.Count == 0 && (headers.ContentLength == null ||
                 headers.ContentLength > 0 && headers.ContentLength <= limit), "Invalid channel response.");
             if (offset.HasValue)
@@ -94,7 +96,7 @@ internal sealed class DesktopChannel : IChannel, IDisposable
         {
             reply?.Dispose();
             timeout.Dispose();
-            if (e is HttpRequestException or OperationCanceledException) throw new IOException("Desktop channel unavailable.");
+            if (e is HttpRequestException or OperationCanceledException or IOException) throw new ChannelUnavailable();
             throw;
         }
     }
@@ -115,8 +117,8 @@ internal sealed class DesktopChannel : IChannel, IDisposable
         public override int Read(byte[] buffer, int offset, int count)
         {
             try { return body.ReadAsync(buffer.AsMemory(offset, count), timeout.Token).AsTask().GetAwaiter().GetResult(); }
-            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
-            { throw new IOException("Desktop transfer interrupted."); }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            { throw new ChannelUnavailable(); }
         }
 
         protected override void Dispose(bool disposing)

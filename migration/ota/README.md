@@ -48,6 +48,14 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
   and one local rollback. Two seed directories retain chart bytes, positions
   in millimetres, cargo, private solo tickets and a banked trophy. The test
   records and schema change are synthetic. No real save or account is read.
+- [Session checks](SessionChecks.cs) deliver raw OS document frames to that
+  child, separate from the activation channel. Invalid framing, unexpected
+  origins and private fields in public URLs are refused. Hold a download
+  open while a different saved profile is selected. Its GUID must survive
+  staging and activation. Try stale messages, a missing or conflicting
+  first-run marker, ambiguous saves, an unavailable source and a stale
+  join. Check the periodic monitor with a short test interval. A service
+  failure leaves the independent solo process and its lease intact.
 - [Restart tests](Restart.cs) cut the supervising process before publication,
   before player launch, after readiness and after activation. A separate
   child uses a 64 KiB [file size limit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)

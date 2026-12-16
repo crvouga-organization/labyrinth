@@ -54,6 +54,8 @@ internal static class Program
         ChannelChecks.Run(root, a, verifier, feed);
         Integrity.Run(root, a, signer, publicKey, feed);
         Console.WriteLine("Authenticated metadata, package bounds, exact file sets and production refusals passed.");
+        SessionChecks.Run(root, a, b, verifier, feed);
+        Console.WriteLine("Bounded document delivery, profile ownership, fresh join checks and periodic background staging passed.");
 
         var one = new Client(Path.Combine(root, "one"), verifier, 1);
         var two = new Client(Path.Combine(root, "two"), verifier, 2);

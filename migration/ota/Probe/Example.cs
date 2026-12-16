@@ -11,6 +11,8 @@ internal sealed record Save(ushort Schema, ulong Seed, string Chart, int Cargo, 
 internal sealed record Seat(int Number, string Binding);
 internal sealed record Room(string Id, ulong Generation, Save Crossing, Seat[] Seats);
 internal sealed record Witness(string Nonce, Build Authority, int Seat, string State);
+internal sealed record Script(string[] Documents, Request[] Commands);
+internal sealed record Reply(string Command, bool Accepted, string State, ulong Id, long Downloaded, long Total);
 
 internal static class Example
 {

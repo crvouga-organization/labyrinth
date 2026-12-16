@@ -16,6 +16,23 @@ internal static class Disk
     private static extern int fsync(int fd);
     [DllImport("libc")]
     private static extern int close(int fd);
+    [DllImport("libc", SetLastError = true)]
+    private static extern int flock(int fd, int operation);
+
+    internal static bool Leased(string path)
+    {
+        Check(path);
+        int fd = open(path, 1); // O_WRONLY, without create or truncate
+        if (fd < 0) throw new IOException("Cannot inspect the process lease.");
+        try
+        {
+            if (flock(fd, 2 | 4) == 0) return false; // LOCK_EX | LOCK_NB
+            int error = Marshal.GetLastPInvokeError();
+            if (error == (OperatingSystem.IsMacOS() ? 35 : 11)) return true; // EWOULDBLOCK
+            throw new IOException("Cannot confirm the process lease.");
+        }
+        finally { close(fd); }
+    }
 
     internal static void Sync(string directory)
     {
@@ -42,17 +59,31 @@ internal static class Disk
         catch (FileNotFoundException) { return false; }
     }
 
-    internal static void CheckRoot(string root)
+    internal static void OutsideCheckout(string root)
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         Require(Path.IsPathFullyQualified(root) && Path.GetFullPath(root) == root,
-            "A canonical private root is required.");
+            "A canonical local directory is required.");
         for (var parent = new DirectoryInfo(root); parent != null; parent = parent.Parent)
         {
             Check(parent.FullName, true);
             var git = Path.Combine(parent.FullName, ".git");
             Require(!Path.Exists(git), "Never update a development checkout.");
         }
+    }
+
+    internal static void CheckContext()
+    {
+        OutsideCheckout(Environment.CurrentDirectory);
+        OutsideCheckout(AppContext.BaseDirectory);
+        OutsideCheckout(Path.GetDirectoryName(Environment.ProcessPath!)!);
+    }
+
+    internal static void CheckRoot(string root)
+    {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        CheckContext();
+        OutsideCheckout(root);
         Require(File.GetUnixFileMode(root) == Runnable, "Installation must be private.");
     }
 

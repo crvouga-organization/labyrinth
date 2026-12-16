@@ -177,6 +177,12 @@ internal static class Recovery
 
     internal static void Previous(Client client, Feed feed, Save save)
     {
+        Player? Handle(Player player)
+        {
+            using var control = new SessionControl(client.Open(), player, feed);
+            return control.Next() == Decision.Previous
+                ? client.Open().Launch(Selection.Previous, expected: player.Data) : null;
+        }
         var updated = client.Active;
         var previous = client.State.Previous;
         string original = Disk.Fingerprint(client.Data);
@@ -185,13 +191,13 @@ internal static class Recovery
             "An already active signed build never recopies progress");
         client.Mode("exit");
         using (var player = client.Open().Launch(Selection.Current))
-            Check(client.Open().HandleRequest(player) == null && client.State == unchanged, "Normal exit");
+            Check(Handle(player) == null && client.State == unchanged, "Normal exit");
         string app = Path.Combine(client.App(previous!.App), Channel.Player);
         byte[] intact = File.ReadAllBytes(app);
         Corrupt(app);
         client.Mode("previous");
         using (var player = client.Open().Launch(Selection.Current))
-            Check(client.Open().HandleRequest(player) == null, "Refused damaged previous app");
+            Check(Handle(player) == null, "Refused damaged previous app");
         Check(!Load<bool>(client.Fixture("ack")) && client.Active == updated, "No closure for an unsafe rollback");
         File.WriteAllBytes(app, intact);
         foreach (var (mode, ack) in new[] { ("previous-stale", false), ("previous-crash", true), ("previous", true) })
@@ -199,7 +205,7 @@ internal static class Recovery
             File.Delete(client.Fixture("ack"));
             client.Mode(mode);
             using (var player = client.Open().Launch(Selection.Current))
-            using (var fallback = client.Open().HandleRequest(player))
+            using (var fallback = Handle(player))
             {
                 Check((fallback != null) == (mode == "previous"), "Only an acknowledged clean exit can roll back");
                 Check(client.Active == (mode == "previous" ? previous : updated), "Rollback binding");

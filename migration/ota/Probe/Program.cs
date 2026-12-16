@@ -19,6 +19,9 @@ internal static class Program
             var build = Load<Build>(Path.Combine(AppContext.BaseDirectory, "build.json"));
             if (args is ["--authority"])
             {
+                Require(Environment.GetEnvironmentVariable(ToPlayer) == null &&
+                    Environment.GetEnvironmentVariable(FromPlayer) == null &&
+                    Environment.GetEnvironmentVariable(OpenStream) == null, "Supervisor handles escaped.");
                 var hello = Receive<Hello>(Console.OpenStandardInput());
                 Send(Console.OpenStandardOutput(), Answer(hello, build));
                 return 0;
@@ -98,6 +101,8 @@ internal static class Program
         using var output = new AnonymousPipeClientStream(PipeDirection.Out, Environment.GetEnvironmentVariable(FromPlayer)!);
         Environment.SetEnvironmentVariable(ToPlayer, null);
         Environment.SetEnvironmentVariable(FromPlayer, null);
+        bool documents = Environment.GetEnvironmentVariable(OpenStream) == "1";
+        Environment.SetEnvironmentVariable(OpenStream, null);
         var request = Receive<Challenge>(input);
         Require(request.Hosted ? args is ["--join", "labyrinth://join/harbor"] : args.Length == 0,
             "Unexpected launch option.");
@@ -108,9 +113,18 @@ internal static class Program
         using var lease = mode == "lease" ? null :
             new FileStream(request.Lease, FileMode.Open, FileAccess.Write, FileShare.None);
 
-        string header = Path.Combine(request.Data, request.Profile.ToString("D"), "profile");
-        if (File.Exists(header)) Require(Load<ushort>(header) <= build.Schema, "Cannot downgrade this save.");
-        if (!File.Exists(header) || Load<ushort>(header) != build.Schema) Store(header, build.Schema);
+        string folder = Path.Combine(request.Data, request.Profile.ToString("D"));
+        string marker = Path.Combine(folder, "fresh");
+        string header = Path.Combine(folder, "room.save");
+        if (File.Exists(marker))
+            Require(File.ReadAllText(marker) == request.Profile.ToString("D") && !File.Exists(header),
+                "Invalid empty profile.");
+        else
+        {
+            ushort schema = Load<ushort>(header);
+            Require(schema <= build.Schema, "Cannot downgrade this save.");
+            if (schema != build.Schema) Store(header, build.Schema);
+        }
         foreach (string path in Saves(request.Data))
         {
             var previous = Load<Save>(path);
@@ -159,12 +173,14 @@ internal static class Program
             return 18;
         }
         if (!Receive<bool>(input)) return 16;
+        if (mode == "commands") return Commands(fixture, request, input, output, documents);
         if (mode == "exit") return 0;
         if (mode.StartsWith("previous", StringComparison.Ordinal))
         {
             Send(output, new Request("previous", mode == "previous-stale" ? "stale" : request.Nonce));
             var ack = Receive<Acknowledgement>(input);
-            Require(ack.Nonce == request.Nonce && ack.Command == "previous", "Unexpected acknowledgement.");
+            Require(ack.Nonce == (mode == "previous-stale" ? "stale" : request.Nonce) &&
+                ack.Command == "previous", "Unexpected acknowledgement.");
             Store(Path.Combine(fixture, "ack"), ack.Accepted);
             if (ack.Accepted)
             {
@@ -173,6 +189,39 @@ internal static class Program
             }
         }
         while (input.ReadByte() >= 0) { } // A live player holds the lease through EOF.
+        return 0;
+    }
+
+    private static int Commands(string fixture, Challenge session, Stream input, Stream output, bool documents)
+    {
+        var script = Load<Script>(Path.Combine(fixture, "commands"));
+        Require(documents == (script.Documents.Length != 0), "Document stream ownership.");
+        if (documents)
+        {
+            using var opened = Console.OpenStandardInput();
+            foreach (string text in script.Documents)
+                Require(ReadFrame(opened).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(text)),
+                    "Unexpected document handoff.");
+        }
+        var replies = new List<Reply>();
+        foreach (var command in script.Commands)
+        {
+            var message = command.Nonce == "" ? command with { Nonce = session.Nonce } : command;
+            Send(output, message);
+            if (message.Command == "status" && message.Nonce == session.Nonce)
+            {
+                var state = Receive<Status>(input);
+                Require(state.Nonce == session.Nonce && state.Command == "status", "Status ownership.");
+                replies.Add(new Reply(state.Command, state.Accepted, state.State, state.Id, state.Downloaded, state.Total));
+            }
+            else
+            {
+                var ack = Receive<Acknowledgement>(input);
+                Require(ack.Command == message.Command && ack.Nonce == message.Nonce, "Command ownership.");
+                replies.Add(new Reply(ack.Command, ack.Accepted, "", 0, 0, 0));
+            }
+        }
+        Store(Path.Combine(fixture, "replies"), replies);
         return 0;
     }
 }

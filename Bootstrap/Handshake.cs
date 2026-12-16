@@ -13,13 +13,17 @@ internal sealed record Challenge(Build Build, string Nonce, Guid Profile, string
 internal sealed record Ready(string Nonce, Guid Profile, Build Running, Build? Authority, bool Hosted,
     ulong Frame, string? Progress);
 
-internal sealed record Request(string Command, string Nonce);
+internal sealed record Request(string Command, string Nonce,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Profile = null);
 internal sealed record Acknowledgement(string Command, string Nonce, bool Accepted);
+internal sealed record Status(string Command, string Nonce, bool Accepted, string State,
+    ulong Id, long Downloaded, long Total);
 
 internal static class Wire
 {
     internal const string ToPlayer = "LABYRINTH_BOOTSTRAP_IN";
     internal const string FromPlayer = "LABYRINTH_BOOTSTRAP_OUT";
+    internal const string OpenStream = "LABYRINTH_BOOTSTRAP_OPEN";
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -49,10 +53,11 @@ internal static class Wire
         }
     }
 
-    internal static void Send<T>(Stream stream, T value)
+    internal static void Send<T>(Stream stream, T value) => WriteFrame(stream, Encode(value));
+
+    internal static void WriteFrame(Stream stream, ReadOnlySpan<byte> bytes)
     {
-        byte[] bytes = Encode(value);
-        Require(bytes.Length <= 8192, "Oversize startup message.");
+        Require(bytes.Length is > 0 and <= 8192, "Invalid message size.");
         Span<byte> length = stackalloc byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
         stream.Write(length);
@@ -60,7 +65,10 @@ internal static class Wire
         stream.Flush();
     }
 
-    internal static T Receive<T>(Stream stream, CancellationToken cancel = default)
+    internal static T Receive<T>(Stream stream, CancellationToken cancel = default) =>
+        Decode<T>(ReadFrame(stream, cancel));
+
+    internal static byte[] ReadFrame(Stream stream, CancellationToken cancel = default)
     {
         byte[] length = new byte[4];
         stream.ReadExactlyAsync(length, cancel).AsTask().WaitAsync(cancel).GetAwaiter().GetResult();
@@ -68,7 +76,7 @@ internal static class Wire
         Require(size is > 0 and <= 8192, "Invalid startup message size.");
         byte[] bytes = new byte[size];
         stream.ReadExactlyAsync(bytes, cancel).AsTask().WaitAsync(cancel).GetAwaiter().GetResult();
-        return Decode<T>(bytes);
+        return bytes;
     }
 
     // The player must first decode and validate the saves. This fingerprint
