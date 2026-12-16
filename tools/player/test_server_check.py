@@ -102,6 +102,13 @@ class ServerCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "first command"):
                 self.exercise()
 
+    def test_forced_shutdown_is_not_a_clean_stop(self):
+        with patch.object(server_check, "guest", return_value=self.digest), \
+                patch.object(launch, "CLOSE_LIMIT", 0.05):
+            with self.assertRaisesRegex(ValueError, "did not close cleanly"):
+                self.exercise(command="import time; time.sleep(3)")
+        self.assertTrue((self.room / "output/stop").is_file())
+
     def test_unchanged_checkpoint_is_rejected(self):
         with patch.object(server_check, "guest", return_value=self.digest):
             with self.assertRaisesRegex(ValueError, "admission and departure"):
