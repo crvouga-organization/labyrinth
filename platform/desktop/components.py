@@ -42,8 +42,10 @@ def player(args):
     build = release.identity.release_id(revision)
     checkout = bundle.Checkout.inspect(bundle.ROOT)
     require(not checkout.dirty and checkout.revision == revision, "Expected a clean protected checkout")
-    receipt_hash = release.pin("LABYRINTH_PLAYER_RECEIPT_SHA256")
-    job = bundle.record(args.receipt, expected=receipt_hash)
+    approved = release.pin("LABYRINTH_PLAYER_RECEIPT_SHA256")
+    job = bundle.record(args.receipt, expected=approved)
+    receipt_hash = file_digest(args.receipt)
+    require(receipt_hash == approved, "Player receipt changed while reading")
     release.check_report(checkout, target, job, build)
 
     # Authenticate the full incoming player before any tool runs. The channel
@@ -71,15 +73,15 @@ def trust(source, parts):
             all(bool(info.st_mode & 0o111) == (name == "cosign") for name, info in inventory.items()),
             "Unexpected trust inputs")
     entries = artifacts.copy(source, parts, inventory)
-    require({name: entry["file"]["sha256"] for name, entry in entries.items()} == pins,
-            "Changed release trust inputs")
+    actual = {name: entry["file"]["sha256"] for name, entry in entries.items()}
+    require(actual == pins, "Changed release trust inputs")
     bundle.native(parts / "cosign", False)
     root = bundle.record(parts / "trusted_root.json")
     require(all(isinstance(root.get(k), list) and root[k] for k in ("tlogs", "certificateAuthorities")),
             "Missing Sigstore trust data")
     notices = read(parts / "notices.txt", 16 << 20).decode("utf-8")
     require(notices.strip() and "\x00" not in notices, "Missing redistribution notices")
-    return pins
+    return actual
 
 
 def publish(checkout, work, pins):
@@ -151,8 +153,9 @@ def produce(args):
         inventory = collect(published, parts, work / "icons/Labyrinth.png")
         companion = dict(format=1, revision=checkout.revision, runtime="linux-x64", platform="linux-x64",
                          minimumOs=args.minimum_os, selfContained=True, cosignVersion="v3.1.6",
-                         LabyrinthCosignSha256=pins["cosign"], LabyrinthSigstoreRootSha256=pins["trusted_root.json"],
-                         noticesSha256=pins["notices.txt"], playerReceiptSha256=receipt_hash,
+                         LabyrinthCosignSha256=inventory["cosign"],
+                         LabyrinthSigstoreRootSha256=inventory["trusted_root.json"],
+                         noticesSha256=inventory["notices.txt"], playerReceiptSha256=receipt_hash,
                          iconSourceSha256=icon_hash, files=inventory)
         paths.parts = parts
         release.Release(checkout, job, receipt_hash, companion).stage(paths, work)
