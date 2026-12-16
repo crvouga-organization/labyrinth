@@ -40,7 +40,7 @@ namespace Labyrinth.Checks
             foreach (int hz in new[] { 15, 30, 60, 90, 120, 144, 165, 240 })
             {
                 var replay = new RecordedPlay { Snapshot = OnDeck(island, 0) };
-                var cadence = new Voyage(replay);
+                var cadence = new Player.Voyage(replay);
                 cadence.Controls.Sample(true, Buttons.None, 0, 0, preferences);
                 for (int i = 0; i < hz * 5; i++)
                 {
@@ -53,7 +53,7 @@ namespace Labyrinth.Checks
                     MathF.Abs(cadence.Controls.Yaw - 0.485f) < 0.00005f, "rate-dependent input at " + hz + " Hz");
             }
             var session = new RecordedPlay { Snapshot = OnDeck(island, 0) };
-            var voyage = new Voyage(session);
+            var voyage = new Player.Voyage(session);
             var controls = voyage.Controls;
             void Frame(Buttons keys, float x = 0, float y = 0) => controls.Sample(true, keys, x, y, preferences);
             Frame(Buttons.Q, 1200, 400);
@@ -162,7 +162,7 @@ namespace Labyrinth.Checks
             Require(!Blend(boatA, boatB).Cargo.Visible, "cargo persisted after removal");
 
             var session = new RecordedPlay { Snapshot = start };
-            var voyage = new Voyage(session);
+            var voyage = new Player.Voyage(session);
             PlayContact At(ulong tick, ulong id) => new PlayContact(tick, id, ContactKind.Bell, 0, harbor.Ship, 0, 0.4f);
             walking.Contacts = new[] { At(11, 1), At(11, 2) };
             stair.Contacts = new[] { At(11, 2), At(12, 3), At(14, 4) };
