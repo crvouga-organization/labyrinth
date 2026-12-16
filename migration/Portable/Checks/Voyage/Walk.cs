@@ -137,6 +137,20 @@ namespace Labyrinth.Checks.Voyage
             Require(action.Action == expected && status == OfferStatus.None, $"expected {expected}, got {action.Action} at " +
                 $"{Site.Local(Game[seat].Position)}, tick {Game.Tick}, grip {Game.Grip} holder {Game.Holder}");
             Press(Verb.Use, seat);
+            if (expected == UseAction.Pass || expected == UseAction.Lift || expected == UseAction.Reclaim)
+                FinishReach(expected == UseAction.Pass ? action.Target : seat);
+        }
+
+        public void FinishReach(int receiving)
+        {
+            for (int tick = 1; tick < Harbor.ReachDuration; tick++)
+            {
+                Require(Game.ReachingSeat == receiving && Game.ReachTicks == tick && !Game.HeldBy(receiving),
+                        $"lost reach to seat {receiving} after {tick} ticks at {Game.Tick}");
+                Wait(1);
+            }
+            Require(Game.HeldBy(receiving) && Game.ReachingSeat == -1 && Game.ReachTicks == 0,
+                    "missing or incomplete grip");
         }
 
         public void Status(OfferStatus expected, int seat = 0)
@@ -283,7 +297,7 @@ namespace Labyrinth.Checks.Voyage
             Use(UseAction.Lift);
             Require(Game.HeldBy(0) && Village.Carrier == 0 && Village.Grip == Grip.Player && Game.Found && !Game.Won &&
                 Game[BodyId.Tideglass].Position.Distance(Site.Works.Chest) < 0.28f, "physical lift");
-            Wait(Rules.Hz);
+            Wait(Rules.Hz - (Harbor.ReachDuration - 1));
             if (reload) Reload();
         }
 

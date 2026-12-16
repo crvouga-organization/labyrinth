@@ -5,6 +5,20 @@ namespace Labyrinth.Simulation
 {
     public sealed partial class Expedition
     {
+        // One rail, one approaching pair of hands. The original owner and
+        // command stay fixed even if another sailor moves into better range.
+        UseAction reachAction;
+        int reachSource = -1;
+        ulong reachCommand;
+
+        void CancelReach()
+        {
+            ReachingSeat = reachSource = -1;
+            ReachTicks = 0;
+            reachAction = UseAction.None;
+            reachCommand = 0;
+        }
+
         bool Reach(Body who, Body cargo, float limit = Harbor.Reach)
         {
             float dy = who.Y + 0.8f - cargo.Y - Harbor.CargoHalfHeight;
@@ -35,12 +49,54 @@ namespace Labyrinth.Simulation
             return Arm(-1, false) && Arm(1, false) || Arm(-1, true) && Arm(1, true);
         }
 
+        bool CanPass(int source, int target, Body item, out float alignment)
+        {
+            alignment = 0;
+            if (source == target || !crew[source].Active || !crew[target].Active || Holder == target) return false;
+            Body from = this[(BodyId)source], to = this[(BodyId)target];
+            Point d = to.Position - from.Position;
+            alignment = Point.Forward(from.Yaw).Dot(d.Unit);
+            return alignment > 0.72f && d.Length < Harbor.Reach && Reach(to, item) &&
+                CanGrip(source, from, item) && CanGrip(target, to, item) &&
+                contacts.Clear(from.Position, from.Y + 0.8f, to.Position, to.Y + 0.8f);
+        }
+
+        bool ReachValid()
+        {
+            if (Wipe || Lid != Harbor.Open || Carrier != reachSource ||
+                (uint)ReachingSeat >= Rules.Crew || !crew[ReachingSeat].Active || Holder == ReachingSeat) return false;
+            Body item = this[BodyId.Tideglass];
+            if (reachAction == UseAction.Pass)
+                return Grip == Grip.Player && CanPass(Carrier, ReachingSeat, item, out _);
+            Body who = this[(BodyId)ReachingSeat];
+            return (reachAction == UseAction.Lift && Grip == Grip.Free ||
+                    reachAction == UseAction.Reclaim && Grip == Grip.Resident) &&
+                   Reach(who, item) && CanGrip(ReachingSeat, who, item);
+        }
+
+        void AdvanceReach()
+        {
+            if (ReachingSeat < 0) return;
+            if (!ReachValid()) { CancelReach(); return; }
+            if (++ReachTicks < Harbor.ReachDuration) return;
+
+            // Commit only after this step's ordinary motion and survival.
+            // The new hands drive for the first time on the following step.
+            Point at = this[BodyId.Tideglass].Position;
+            if (reachAction == UseAction.Pass)
+                Notify(VoyageEventKind.Passed, at, Carrier, ReachingSeat, command: reachCommand);
+            else Notify(VoyageEventKind.Lifted, at, ReachingSeat, Carrier, command: reachCommand);
+            Grip = Grip.Player; Carrier = ReachingSeat; Found = true;
+            CancelReach();
+        }
+
         bool Aboard(Body b) => Phase == 0 && b.On(Support.Ship | Support.Cradle) &&
             MathF.Abs(b.Y - Harbor.Deck) < 0.34f && Harbor.OnShip(b.Position);
 
         Interaction Handling(int seat, out OfferStatus status)
         {
             status = OfferStatus.None;
+            if (ReachingSeat >= 0) return default;
             Body me = this[(BodyId)seat], item = this[BodyId.Tideglass];
             Point facing = Point.Forward(me.Yaw);
             if (HeldBy(seat))
@@ -56,16 +112,10 @@ namespace Labyrinth.Simulation
                     Harbor.Cradle, Harbor.Deck + Harbor.Lip + Harbor.CargoHalfHeight))
                     return new Interaction(UseAction.Stow);
                 int target = -1;
-                float alignment = 0.72f;
+                float alignment = 0;
                 for (int i = 0; i < Rules.Crew; i++)
                 {
-                    if (i == seat || !crew[i].Active || Holder == i) continue;
-                    Body other = this[(BodyId)i];
-                    Point d = other.Position - me.Position;
-                    float score = facing.Dot(d.Unit);
-                    if (score <= alignment || d.Length >= Harbor.Reach ||
-                        !Reach(other, item) || !CanGrip(i, other, item) ||
-                        !contacts.Clear(me.Position, me.Y + 0.8f, other.Position, other.Y + 0.8f)) continue;
+                    if (!CanPass(seat, i, item, out float score) || score <= alignment) continue;
                     alignment = score;
                     target = i;
                 }
@@ -95,12 +145,11 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.Lift:
                 case UseAction.Reclaim:
-                    Notify(VoyageEventKind.Lifted, at, seat, Carrier);
-                    Grip = Grip.Player; Carrier = seat; Found = true;
-                    break;
                 case UseAction.Pass:
-                    Carrier = use.Target;
-                    Notify(VoyageEventKind.Passed, at, seat, Carrier);
+                    reachAction = use.Action;
+                    reachSource = Carrier;
+                    reachCommand = crew.Intent(seat).Sequence;
+                    ReachingSeat = use.Action == UseAction.Pass ? use.Target : seat;
                     break;
                 case UseAction.Stow:
                     Grip = Grip.Stowing;
@@ -113,6 +162,7 @@ namespace Labyrinth.Simulation
 
         void DropCargo()
         {
+            CancelReach();
             Notify(VoyageEventKind.Dropped, this[BodyId.Tideglass].Position,
                    Grip == Grip.Resident ? -1 : Carrier, Carrier);
             Grip = Grip.Free; Carrier = -1;
@@ -166,23 +216,21 @@ namespace Labyrinth.Simulation
             return Grip != Grip.Player || !braced || CanGrip(Carrier, who, item);
         }
 
-        BodyDrive CargoDrive(bool advance, bool acquired)
+        BodyDrive CargoDrive(bool advance)
         {
             Body item = this[BodyId.Tideglass];
             Point velocity = item.Velocity;
             float vertical = item.Vertical;
             if (advance && !Won)
             {
-                // The new owner first takes the existing load. On that step
-                // only its previous velocity, buoyancy and contacts can move it.
-                if (!acquired && HandTarget(item, out Point goal, out float y, out float liftSpeed))
+                if (HandTarget(item, out Point goal, out float y, out float liftSpeed))
                 {
                     velocity = Towards(goal - item.Position, 16, 7.6f);
                     vertical = Rules.Clamp((y - item.Y) * 15, -3.2f, liftSpeed) + 0.19f;
                 }
                 else
                 {
-                    if (!acquired && Grip != Grip.Free) DropCargo();
+                    if (Grip != Grip.Free) DropCargo();
                     Float(item, ref velocity, ref vertical, true);
                 }
             }
@@ -202,6 +250,7 @@ namespace Labyrinth.Simulation
                 !(life is IVoyageResidents residents) || !residents.TryClaim(Snapshot(), out int id) ||
                 (uint)id > ushort.MaxValue || !residents.TryCarrier(id, out Body who) ||
                 !Reach(who, this[BodyId.Tideglass])) return;
+            CancelReach();
             Grip = Grip.Resident; Carrier = id;
             Notify(VoyageEventKind.Claimed, this[BodyId.Tideglass].Position, target: id);
         }
@@ -216,6 +265,7 @@ namespace Labyrinth.Simulation
             {
                 Point q = Island.Works.Chest;
                 bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Chest.Rest + 0.05f);
+                CancelReach();
                 Grip = Grip.Free; Carrier = -1;
                 Notify(VoyageEventKind.Recovered, q);
                 RefreshLoads();

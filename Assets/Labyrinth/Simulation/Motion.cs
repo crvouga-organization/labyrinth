@@ -7,7 +7,7 @@ namespace Labyrinth.Simulation
     {
         const float StepLength = 1.35f;
 
-        void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance, bool acquired = false)
+        void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance)
         {
             frame.Boat = Harbor.Boat(phase);
             frame.BoatTo = Harbor.Boat(Phase);
@@ -55,7 +55,7 @@ namespace Labyrinth.Simulation
                 grazer.Velocity, advance && grazer.Active ? WalkingRise(grazer, grazer.Velocity) : grazer.Vertical);
             frame.Bodies[(int)BodyId.Hunter] = new BodyDrive(hunter, Mass(BodyId.Hunter), 0.38f, 1.36f,
                 hunter.Velocity, advance ? WalkingRise(hunter, hunter.Velocity) : hunter.Vertical);
-            frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance, acquired);
+            frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
         Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : default;
