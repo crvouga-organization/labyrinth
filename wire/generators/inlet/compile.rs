@@ -1,12 +1,7 @@
 //! Build from the bedrock and the country's unmodified perimeter. No world,
 //! town pack or previous release is read, even for the first compilation.
 use std::{env, fs};
-use wire::{
-    P, country,
-    harbor::{self, DECK, SEA},
-    p, stream,
-    valley::PAGES,
-};
+use wire::{P, country, harbor::{self, DECK, SEA}, p, stream, valley::PAGES};
 
 #[path = "../../src/inlet/format.rs"]
 mod format;
@@ -21,14 +16,15 @@ struct Sample {
 #[path = "../basin/flow.rs"]
 mod flow;
 
-mod access;
-mod choices;
 mod geology;
-mod navigation;
 mod river;
+mod choices;
+mod access;
+mod navigation;
+mod study;
+mod verify;
 #[cfg(test)]
 mod tests;
-mod verify;
 
 fn ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
@@ -40,10 +36,7 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn point(i: usize) -> P {
-    p(
-        WEST + STEP * (i % WIDTH) as f32,
-        SOUTH + STEP * (i / WIDTH) as f32,
-    )
+    p(WEST + STEP * (i % WIDTH) as f32, SOUTH + STEP * (i / WIDTH) as f32)
 }
 
 fn node(q: P) -> usize {
@@ -55,8 +48,7 @@ fn neighbors(i: usize) -> impl Iterator<Item = usize> {
     let (x, z) = (i % WIDTH, i / WIDTH);
     (z.saturating_sub(1)..=(z + 1).min(ROWS - 1)).flat_map(move |r| {
         (x.saturating_sub(1)..=(x + 1).min(WIDTH - 1))
-            .map(move |c| r * WIDTH + c)
-            .filter(move |&j| j != i)
+            .map(move |c| r * WIDTH + c).filter(move |&j| j != i)
     })
 }
 
@@ -92,39 +84,24 @@ impl Land {
 
     fn water(&self, q: P) -> Option<f32> {
         let tri = Triangle::at(q)?;
-        let level = tri.sample(|i| {
-            let mm = self.cells[i].stage;
-            if mm == NO_RIVER {
-                f32::NAN
-            } else {
-                mm as f32 * 0.001
-            }
-        });
+        let level=tri.stage(|i| self.cells[i].stage)?;
         (level > self.height(q)).then_some(level)
     }
 
     fn grade(&self, i: usize) -> f32 {
-        neighbors(i)
-            .map(|j| (self.cells[i].h - self.cells[j].h).abs() / point(i).dist(point(j)))
-            .fold(0., f32::max)
+        neighbors(i).map(|j| {
+            (self.cells[i].h - self.cells[j].h).abs() / point(i).dist(point(j))
+        }).fold(0., f32::max)
     }
 
     fn write(&self, seed: u64, s: Site, out: &mut Vec<u8>) {
         let start = out.len();
         out.extend(seed.to_le_bytes());
-        for q in [
-            s.origin, s.landing, s.beacon, s.wheel, s.bridge, s.across, s.well, s.market, s.exit,
-        ] {
+        for q in [s.origin, s.landing, s.beacon, s.wheel, s.bridge, s.across, s.well, s.market, s.exit] {
             out.extend(q.x.to_le_bytes());
             out.extend(q.z.to_le_bytes());
         }
-        for &Cell {
-            h,
-            stage,
-            velocity,
-            soil,
-        } in &self.cells
-        {
+        for &Cell { h, stage, velocity, soil } in &self.cells {
             out.extend(h.to_le_bytes());
             for value in [stage, velocity[0], velocity[1]] {
                 out.extend(value.to_le_bytes());
@@ -138,24 +115,25 @@ impl Land {
 fn build_page(seed: u64, out: &mut Vec<u8>) -> bool {
     let rocks = geology::erode(seed);
     let land = river::drain(seed, &rocks, 0.);
-    let Some(plan) = choices::settle(&land, None) else {
-        eprintln!("no settlement on {seed}");
-        return false;
+    let plan=match choices::settle(&land,None) {
+        Ok(plan)=>plan,
+        Err(why)=>{eprintln!("no settlement on {seed}: {why:?}");return false;}
     };
     land.write(seed, plan.site, out);
-    let page = Page(&out[out.len() - PAGE..]);
+    let page = Page(&out[out.len()-PAGE..]);
     verify::certify(seed, &land, &plan, page);
     true
 }
 
 pub fn build() {
     let path = env::args_os().nth(1).expect("inlet OUTFILE");
+    if path=="--study" || path=="--audit" {
+        return study::run(path=="--study");
+    }
     let mut out = Vec::with_capacity(PAGES * PAGE + 40);
     out.extend(FORMAT);
-    let failures: Vec<_> = (0..PAGES as u64)
-        .filter(|&seed| !build_page(seed, &mut out))
-        .collect();
-    assert!(failures.is_empty(), "failed surveys {failures:?}");
+    let failures: Vec<_> = (0..PAGES as u64).filter(|&seed|!build_page(seed, &mut out)).collect();
+    assert!(failures.is_empty(),"failed surveys {failures:?}");
     out.extend(blake3::hash(&out).as_bytes());
     assert_eq!(out.len(), PAGES * PAGE + 40);
     fs::write(path, out).unwrap();

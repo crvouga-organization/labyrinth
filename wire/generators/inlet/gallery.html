@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Southern inlet study</title>
+<style>
+body { margin:0; color:var(--foreground,#263c40); font:14px/1.45 var(--font-sans,system-ui,sans-serif) }
+button,select { font:inherit; color:inherit; background:transparent; padding:5px 10px; border:1px solid var(--border,#babeba); border-radius:var(--radius,6px); cursor:pointer }
+button:hover,button[aria-pressed=true] { background:var(--secondary,#deeee8); color:var(--secondary-foreground,#183e3c) }
+select { font-weight:650; max-width:100% }
+header,nav,.legend,.controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+header { justify-content:space-between; margin-bottom:9px }
+#map { width:100%; display:block; border-radius:var(--radius,6px); background:#183751 }
+.legend { gap:7px 14px; font-size:12px; margin:7px 0 13px }
+.legend i { display:inline-block; width:9px; height:9px; border:1px solid #172e37; border-radius:50%; margin-right:4px }
+#measures { display:grid; grid-template-columns:repeat(4,1fr); gap:12px }
+@media (max-width:570px) { #measures { grid-template-columns:repeat(2,1fr) } }
+strong { display:block; font-size:19px; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums }
+small { font-size:12px; color:var(--muted-foreground,#516268) }
+#reason { margin:9px 0 12px; font-size:13px }
+#sheet { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:7px; margin-top:7px }
+#sheet button { border:0; padding:0; position:relative; overflow:hidden; line-height:0 }
+#sheet img { width:100% }
+#sheet span { font-size:11px; line-height:1.4; position:absolute; bottom:0; left:0; background:#102f43dd; color:white; padding:2px 5px }
+#sheet button[aria-pressed=true] { outline:3px solid var(--ring,#bd6a25); outline-offset:1px }
+#sheet .error span { background:#982d14 }
+@media (min-width:920px) { main { max-width:1100px; margin:auto } }
+</style>
+<main>
+<header>
+<nav><select id="seed" aria-label="Survey seed"></select><button id="prev" aria-label="Previous seed">←</button><button id="next" aria-label="Next seed">→</button></nav>
+<div class="controls"><button data-index="0">Natural</button><button data-index="1">Flood</button><button data-index="2">Fertility</button><button id="sites">Sites</button></div>
+</header>
+<svg id="map" viewBox="0 0 386 204" role="img" aria-label="Southern shore in survey metres, north up">
+<image id="terrain" width="386" height="204"></image><g id="overlay"></g>
+<g fill="#fff" font-size="6.5"><path d="M12 193v-3m0 1.5h50m0-1.5v3" stroke="white" stroke-width="0.9"/><text x="12" y="187">50 m</text><text x="343" y="193">North ↑</text></g>
+</svg>
+<div class="legend" id="key"></div>
+<div id="measures"></div><p id="reason"></p>
+<small id="summary"></small>
+<div id="sheet"></div>
+</main>
+<script>
+const pages=$DATA;
+const el=id=>document.getElementById(id);
+const points=[["landing","Landing","#faad40"],["beacon","Light","#fff5cf"],["wheel","Wheel","#a12b1c"],["bridge","Bridge","#d49352"],["market","Market","#983c92"],["well","Well","#89e1ff"],["exit","Inland","#c1ec47"]];
+let active=0,layer=0,show=false;
+function pin(name,p,color){
+  return '<circle cx="'+(193+p[0])+'" cy="'+(-245-p[1])+'" r="2.6" fill="'+color+'" stroke="#183249" stroke-width=".85"><title>'+name+' · '+p.join(', ')+' m</title></circle>';
+}
+function sights(p){
+  const [x,z]=p.landing,[u,v]=p.origin,[b,k]=p.bridge;
+  const box='<rect x="'+(193+u-56)+'" y="'+(-245-v-48)+'" width="112" height="96" fill="none" stroke="#ffd978" stroke-width=".65" stroke-dasharray="3 2"/>';
+  const pier='<path d="M'+(x+193)+' '+(-245-z)+'v14.5" stroke="#ffc376" stroke-width="3.1"/>';
+  const ship='<path d="M'+(x+193)+' '+(-245-z+19)+'v27" stroke="white" stroke-dasharray="2 1"/>';
+  const span='<path d="M'+(b+188)+' '+(-245-k)+'h10" stroke="#633b1f" stroke-width="3.3"/>';
+  return box+pier+ship+span+points.map(([id,label,c])=>pin(label,p[id],c)).join("");
+}
+function showPage(i){
+  active=(i+pages.length)%pages.length;
+  const p=pages[active], ok=p.result==="ok";
+  el("seed").value=active;
+  el("terrain").setAttribute("href",p.maps[layer]);
+  el("overlay").innerHTML=show&&ok?sights(p.points):"";
+  for(const b of document.querySelectorAll("button[data-index]")) b.setAttribute("aria-pressed",Number(b.dataset.index)===layer);
+  el("sites").setAttribute("aria-pressed",show);
+  el("sites").disabled=!ok;
+  const key=show&&ok?points.map(([,label,c])=>'<span><i style="background:'+c+'"></i>'+label+'</span>').join(""):"";
+  el("key").innerHTML=key+'<span>'+["Green indicates natural cover. Blue traces freshwater.","Red indicates higher flood risk.","Dark green indicates richer soil."][layer]+'</span>';
+  const values=[[p.depth+' m','minimum hull depth'],[p.fetch+' m','weighted fetch'],[p.fresh+' m','to fresh water'],[p.lots,'dry test plots'],
+    [p.flow+' m³/s','flow at wheel'],[p.head+' m','16 m reach drop'],[p.power+' kW','gross potential'],[p.marked+' / '+p.hazards,'visible shoals']];
+  el("measures").innerHTML=ok?values.map(([v,label])=>'<div><strong>'+v+'</strong><small>'+label+'</small></div>').join(""):"";
+  el("reason").textContent=ok?'The landing ranked '+p.rank+' of '+p.prospects+' with a score of '+p.score+'. '+Math.round(100*p.dry)+'% of nearby ground was dry and gently sloping. The bridge shortens '+p.trips+' projected trade trips.':'No viable settlement. Rejection counts in survey order '+p.result+'.';
+  for(const [j,b] of [...el("sheet").children].entries()) b.setAttribute("aria-pressed",j===active);
+}
+for(const [i,p] of pages.entries()){
+  const opt=new Option('Seed '+p.seed,i);
+  el("seed").add(opt);
+  const b=document.createElement("button");
+  b.innerHTML='<img alt="" src="'+p.maps[0]+'"><span>'+p.seed+(p.result==="ok"?"":" · failed")+'</span>';
+  if(p.result!=="ok")b.className="error";
+  b.onclick=()=>showPage(i);el("sheet").append(b);
+}
+el("summary").textContent='Pre-settlement surveys · Median landing score on seed $MEDIAN · Lowest on seed $WEAK';
+el("seed").onchange=e=>showPage(+e.target.value);
+el("prev").onclick=()=>showPage(active-1);
+el("next").onclick=()=>showPage(active+1);
+el("sites").onclick=()=>{show=!show;showPage(active)};
+for(const b of document.querySelectorAll("button[data-index]"))b.onclick=()=>{layer=Number(b.dataset.index);showPage(active)};
+showPage(0);
+</script>
+</html>
