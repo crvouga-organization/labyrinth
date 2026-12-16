@@ -51,6 +51,22 @@ namespace Labyrinth.Session
                   birds.Length <= Grazer - BirdStart);
             w.Write((byte)count);
 
+            // Keep the stable roster together. The room delta can skip it in
+            // one span, then cover adjacent samples due on the same tick.
+            foreach (ref readonly var p in people)
+            {
+                w.Write(checked((byte)p.Id));
+                var who = p.Identity;
+                w.Write(who.Face); w.Write(who.People); w.Write(who.Age);
+                w.Write(who.Height); w.Write(who.Complexion); w.Write((byte)p.Occupation);
+            }
+            foreach (ref readonly var s in sheep) w.Write(checked((byte)(SheepStart + s.Id)));
+            foreach (ref readonly var b in birds) w.Write(checked((byte)(BirdStart + b.Id)));
+            var g = state.Grazer;
+            var h = state.Hunter;
+            if (g.Active) w.Write((byte)Grazer);
+            if (h.Active) w.Write((byte)Hunter);
+
             void Actor(int id, Point position, float y, float yaw, Point velocity, Point gaze,
                        float load = 0, float phase = 0, float slope = 0, float climb = 0, byte pose = 0,
                        bool airborne = false, bool feeding = false, bool singing = false, float size = 1)
@@ -59,7 +75,7 @@ namespace Labyrinth.Session
                     load, phase, slope, climb, pose, airborne, feeding, singing, size);
                 byte sample = samples == null ? ActorSamples.Present : samples.Select(state, ref actor);
                 bool exact = sample == ActorSamples.Present;
-                w.Write(checked((byte)id)); w.Write(sample);
+                w.Write(sample);
                 Span<uint> motion = stackalloc uint[11];
                 motion[0] = Encode(actor.Body.At.X, exact);
                 motion[1] = Encode(actor.Body.At.Z, exact);
@@ -85,47 +101,65 @@ namespace Labyrinth.Session
                 w.Write(actor.Size);
             }
 
-            foreach (ref readonly var p in people)
+            for (int group = 0; group < ActorSamples.Period; group++)
             {
-                Actor(p.Id, p.Position, p.Y, p.Yaw, p.Velocity, p.Gaze, p.LoadKg, p.Phase, p.Slope,
-                      p.Motion.RiseSpeed, (byte)p.Job);
-                var who = p.Identity;
-                w.Write(who.Face); w.Write(who.People); w.Write(who.Age);
-                w.Write(who.Height); w.Write(who.Complexion); w.Write((byte)p.Occupation);
+                foreach (ref readonly var p in people)
+                    if (p.Id % ActorSamples.Period == group)
+                        Actor(p.Id, p.Position, p.Y, p.Yaw, p.Velocity, p.Gaze, p.LoadKg, p.Phase, p.Slope,
+                              p.Motion.RiseSpeed, (byte)p.Job);
+                foreach (ref readonly var s in sheep)
+                    if ((SheepStart + s.Id) % ActorSamples.Period == group)
+                        Actor(SheepStart + s.Id, s.Position, s.Y, s.Yaw, s.Velocity, s.Motion.Gaze, phase: s.Phase,
+                              slope: s.Motion.Slope, climb: s.Motion.RiseSpeed, pose: (byte)s.Pose, size: s.Size);
+                foreach (ref readonly var b in birds)
+                    if ((BirdStart + b.Id) % ActorSamples.Period == group)
+                        Actor(BirdStart + b.Id, b.Position, b.Y, b.Yaw, b.Velocity, default,
+                              phase: b.Phase, climb: b.Climb, airborne: b.Airborne, feeding: b.Feeding, singing: b.Singing);
+                if (g.Active && Grazer % ActorSamples.Period == group)
+                    Actor(Grazer, g.Position, g.Y, g.Yaw, g.Velocity,
+                          state.Feeding && state.Fruit.HasValue ? state.Fruit.Value : g.Position + Point.Forward(g.Yaw),
+                          climb: g.Vertical, pose: (byte)(state.Feeding ? SheepPose.Graze : state.Scared ? SheepPose.Alert :
+                              g.Moving ? SheepPose.Walk : SheepPose.Stand), feeding: state.Feeding);
+                if (h.Active && Hunter % ActorSamples.Period == group)
+                    Actor(Hunter, h.Position, h.Y, h.Yaw, h.Velocity, default, climb: h.Vertical);
             }
-            foreach (ref readonly var s in sheep)
-                Actor(SheepStart + s.Id, s.Position, s.Y, s.Yaw, s.Velocity, s.Motion.Gaze, phase: s.Phase,
-                      slope: s.Motion.Slope, climb: s.Motion.RiseSpeed, pose: (byte)s.Pose, size: s.Size);
-            foreach (ref readonly var b in birds)
-                Actor(BirdStart + b.Id, b.Position, b.Y, b.Yaw, b.Velocity, default,
-                      phase: b.Phase, climb: b.Climb, airborne: b.Airborne, feeding: b.Feeding, singing: b.Singing);
-
-            var g = state.Grazer;
-            if (g.Active)
-                Actor(Grazer, g.Position, g.Y, g.Yaw, g.Velocity,
-                      state.Feeding && state.Fruit.HasValue ? state.Fruit.Value : g.Position + Point.Forward(g.Yaw),
-                      climb: g.Vertical, pose: (byte)(state.Feeding ? SheepPose.Graze : state.Scared ? SheepPose.Alert :
-                          g.Moving ? SheepPose.Walk : SheepPose.Stand), feeding: state.Feeding);
-            var h = state.Hunter;
-            if (h.Active)
-                Actor(Hunter, h.Position, h.Y, h.Yaw, h.Velocity, default, climb: h.Vertical);
         }
 
         static ActorKind Species(int id) => id < SheepStart ? ActorKind.Resident :
             id < BirdStart || id == Grazer ? ActorKind.Sheep : id < Grazer ? ActorKind.Bird : ActorKind.Hunter;
 
-        static IReadOnlyList<ActorPose> ReadActors(BinaryReader r, PlaySnapshot view, ActorMotion motion)
+        internal static IReadOnlyList<ActorPose> ReadActors(BinaryReader r, PlaySnapshot view, ActorMotion motion)
         {
             int count = r.ReadByte();
             Check(count <= Hunter + 1);
             var actors = new ActorPose[count];
-            Span<uint> words = stackalloc uint[11];
+            Span<byte> ids = stackalloc byte[count];
+            Span<ResidentAppearance> residents = stackalloc ResidentAppearance[Math.Min(count, SheepStart)];
             int previous = -1;
             for (int i = 0; i < actors.Length; i++)
             {
-                int id = r.ReadByte();
+                byte id = r.ReadByte();
                 Check(id > previous && id <= Hunter);
+                ids[i] = id;
                 previous = id;
+                if (id >= SheepStart) continue;
+                Check(id == i);
+                ulong face = r.ReadUInt64(), people = r.ReadUInt64();
+                int age = r.ReadInt32();
+                float height = Scalar(r, 0.5f, 3), complexion = Scalar(r, 0, 1);
+                Trade occupation = (Trade)r.ReadByte();
+                Check((uint)age <= 130 && occupation <= Trade.Grain);
+                residents[i] = new ResidentAppearance(face, people, age, height, complexion, occupation);
+            }
+
+            // Restore roster order directly, including sparse wildlife IDs.
+            // Exact and out-of-turn samples still carry their own stamps.
+            Span<uint> words = stackalloc uint[11];
+            for (int group = 0; group < ActorSamples.Period; group++)
+            for (int i = 0; i < actors.Length; i++)
+            {
+                int id = ids[i];
+                if (id % ActorSamples.Period != group) continue;
                 var kind = Species(id);
                 int stamp = r.ReadByte();
                 bool exact = stamp == ActorSamples.Present;
@@ -150,21 +184,12 @@ namespace Labyrinth.Session
                 Check(velocity.Length < 256 && (kind == ActorKind.Bird || (!airborne && !singing)));
                 Check(kind switch
                 {
-                    ActorKind.Resident => id == i && pose <= (byte)Job.Startled,
+                    ActorKind.Resident => pose <= (byte)Job.Startled,
                     ActorKind.Sheep => pose <= (byte)SheepPose.Bleat,
                     _ => pose == 0
                 });
                 float size = Scalar(r, 0.1f, 4);
-                ResidentAppearance? appearance = null;
-                if (kind == ActorKind.Resident)
-                {
-                    ulong face = r.ReadUInt64(), people = r.ReadUInt64();
-                    int age = r.ReadInt32();
-                    float height = Scalar(r, 0.5f, 3), complexion = Scalar(r, 0, 1);
-                    Trade occupation = (Trade)r.ReadByte();
-                    Check((uint)age <= 130 && occupation <= Trade.Grain);
-                    appearance = new ResidentAppearance(face, people, age, height, complexion, occupation);
-                }
+                ResidentAppearance? appearance = kind == ActorKind.Resident ? residents[i] : null;
                 var actor = new ActorPose(id, kind, body, velocity, attention, load, phase, slope, climb, pose,
                                           airborne, feeding, singing, size, appearance);
                 actors[i] = motion == null ? actor : motion.Show(actor, view.Run, view.Tick, elapsed, exact);

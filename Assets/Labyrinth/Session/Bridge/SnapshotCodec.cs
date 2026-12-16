@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3657564c; // LVW6
+        const uint Format = 0x3757564c; // LVW7
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)

@@ -165,6 +165,7 @@ namespace Labyrinth.Checks
 
         static void Codec(string chart, ulong seed, string prefix)
         {
+            ActorRoster();
             ActorInterpolation();
             ContactDelivery();
             byte[] bytes = RoomFiles.Read(chart, Rules.ChartLimit);
@@ -229,6 +230,52 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Portable encode allocated {allocated / ticks} B/frame, p50/p95/p99 ms " +
                     $"{costs[ticks / 2]:F3}/{costs[ticks * 95 / 100]:F3}/{costs[ticks * 99 / 100]:F3}");
             }
+        }
+
+        static void ActorRoster()
+        {
+            // Three birds with a gap in their IDs and an exact hunter. Each
+            // sample's x coordinate independently identifies its owner.
+            using var data = new MemoryStream();
+            using var w = new BinaryWriter(data);
+            var ids = new byte[] { 128, 129, 131, 193 };
+            w.Write((byte)ids.Length);
+            w.Write(ids);
+            int Sample(int id, byte stamp)
+            {
+                int offset = (int)data.Position;
+                // Hunter at x=0 is valid under either encoding. Only the
+                // explicit stamp can reject a delayed sample for it.
+                int x = (193 - id) * 1024;
+                w.Write(stamp);
+                for (int i = 0; i < 18; i++) w.Write(unchecked((ushort)(i == 0 ? x : i == 9 ? x >> 16 : 0)));
+                w.Write(0f); w.Write((byte)0); w.Write((byte)0); w.Write(1f);
+                return offset;
+            }
+            // At tick 256 these samples have ages 0, 0, 2 and 1. An early
+            // sample stays with its group even across the 255-tick wrap.
+            int early = Sample(129, 1);
+            int hunter = Sample(193, 255);
+            Sample(128, 254);
+            Sample(131, 0);
+            var raw = data.ToArray();
+            IReadOnlyList<ActorPose> Read(byte[] bytes)
+            {
+                using var r = RoomWire.Reader(bytes);
+                return SnapshotCodec.ReadActors(r, new PlaySnapshot { Tick = 256 }, null);
+            }
+            var actors = Read(raw);
+            Require(actors.Select(a => (byte)a.Id).SequenceEqual(ids) && actors.All(a => a.Body.At.X == 193 - a.Id),
+                "grouped motion changed roster order or sample owner");
+            void Invalid(int offset, byte value, string what)
+            {
+                byte[] changed = (byte[])raw.Clone();
+                changed[offset] = value;
+                Reject(() => Read(changed), what);
+            }
+            Invalid(3, 129, "duplicate bird");
+            Invalid(early, 253, "stale grouped sample");
+            Invalid(hunter, 1, "delayed hunter");
         }
 
         static void ActorInterpolation()
