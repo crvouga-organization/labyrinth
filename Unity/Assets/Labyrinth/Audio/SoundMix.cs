@@ -1,0 +1,130 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Audio
+{
+    // Single audio-thread owner. Times are absolute DSP sample frames, never
+    // interleaved sample indices or render ticks. Rendering requires no heap work.
+    public sealed class SoundMix
+    {
+        struct Arrival
+        {
+            public SoundContact Hit;
+            public long Frame;
+        }
+
+        readonly Arrival[] arrivals = new Arrival[128];
+        readonly ContactVoice[] voices = new ContactVoice[32];
+        readonly Waterline score;
+        readonly Atmosphere field;
+        readonly ulong seed;
+        int pending, active;
+        AcousticScene scene;
+        public int Rate { get; }
+        public int Discarded { get; private set; }
+        public int PeakVoices { get; private set; }
+        public int LimitedSamples { get; private set; }
+
+        public SoundMix(int sampleRate, ulong seed)
+        {
+            if (sampleRate < 16000 || sampleRate > 192000)
+                throw new ArgumentOutOfRangeException(nameof(sampleRate));
+            Rate = sampleRate; this.seed = seed;
+            for (int i = 0; i < voices.Length; ++i) voices[i] = new ContactVoice(sampleRate);
+            score = new Waterline(sampleRate, seed);
+            field = new Atmosphere(sampleRate, seed);
+        }
+
+        public void SetScene(in AcousticScene observation)
+        {
+            scene = observation;
+            for (int i = 0; i < active; ++i) voices[i].Aim(scene);
+            field.Listen(scene);
+        }
+
+        public bool Schedule(in SoundContact contact, long emissionFrame)
+        {
+            if (contact.Energy <= 0) return true;
+            float h = contact.Y - scene.Y;
+            double distance = Math.Sqrt((contact.At - scene.Listener).Squared + h * h);
+            long frame = emissionFrame + (long)Math.Round(distance * Rate / 343.0);
+            if (pending == arrivals.Length) { ++Discarded; return false; }
+            // Latest first. A later close strike can arrive before a distant bell.
+            int p = pending++;
+            while (p > 0 && arrivals[p - 1].Frame <= frame)
+            {
+                arrivals[p] = arrivals[p - 1];
+                --p;
+            }
+            arrivals[p] = new Arrival { Hit = contact, Frame = frame };
+            return true;
+        }
+
+        void Start(in SoundContact hit)
+        {
+            int slot = active;
+            if (active == voices.Length)
+            {
+                ++Discarded;
+                slot = 0;
+                for (int i = 1; i < active; ++i)
+                    if (voices[i].Importance < voices[slot].Importance) slot = i;
+            }
+            else
+            {
+                ++active;
+                PeakVoices = Math.Max(active, PeakVoices);
+            }
+            var voice = voices[slot];
+            voice.Begin(hit, seed, scene);
+            float distance = scene.Listener.Distance(hit.At);
+            float prominence = hit.Kind switch
+            {
+                Cue.Bank => 0.72f, Cue.Discovery => 0.59f, Cue.Call => 0.64f,
+                Cue.Lift => 0.48f, Cue.Latch => 0.52f, _ => 0
+            };
+            if (prominence > 0)
+                score.Duck(prominence * hit.Energy / (1 + distance * distance / 256f));
+        }
+
+        float Limit(float x)
+        {
+            float over = MathF.Abs(x) - 0.70f;
+            if (over <= 0) return x;
+            ++LimitedSamples;
+            // Linear at the knee, with headroom for downstream resampling.
+            return MathF.Sign(x) * (0.70f + over / (1 + 4 * over));
+        }
+
+        public void Render(float[] output, int channels, long firstFrame)
+        {
+            if (output == null || channels < 1 || output.Length % channels != 0)
+                throw new ArgumentException("Expected interleaved audio frames");
+            long frame = firstFrame;
+            for (int i = 0; i < output.Length; i += channels, ++frame)
+            {
+                while (pending > 0 && arrivals[pending - 1].Frame <= frame)
+                    Start(arrivals[--pending].Hit);
+                float l = 0, r = 0;
+                for (int v = active - 1; v >= 0; --v)
+                {
+                    var voice = voices[v];
+                    voice.Add(ref l, ref r);
+                    if (!voice.Playing)
+                    {
+                        voices[v] = voices[--active];
+                        voices[active] = voice;
+                    }
+                }
+                score.Add(scene, ref l, ref r);
+                field.Add(ref l, ref r);
+                if (channels == 1) output[i] = Limit((l + r) * 0.5f);
+                else
+                {
+                    output[i] = Limit(l); output[i + 1] = Limit(r);
+                    for (int j = 2; j < channels; ++j) output[i + j] = 0;
+                }
+            }
+        }
+    }
+}

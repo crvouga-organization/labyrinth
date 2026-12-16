@@ -1,0 +1,240 @@
+using System;
+using Labyrinth.Contracts;
+using static Labyrinth.Contracts.Rules;
+
+namespace Labyrinth.Audio
+{
+    // A freely decaying sinusoid. Decay is the time to 1/e amplitude, in seconds.
+    // No per-sample exponentials or phase drift from a growing float time.
+    internal struct Mode
+    {
+        float cosine, sine, real, imaginary;
+        int wait;
+
+        public Mode(int rate, float hz, float decay, float amplitude, float delay = 0)
+        {
+            float step = 2 * MathF.PI * hz / rate;
+            float radius = MathF.Exp(-1 / (decay * rate));
+            cosine = radius * MathF.Cos(step); sine = radius * MathF.Sin(step);
+            real = amplitude; imaginary = 0;
+            wait = (int)(rate * delay);
+        }
+
+        public float Next()
+        {
+            if (wait > 0) { --wait; return 0; }
+            float x = real * cosine - imaginary * sine;
+            imaginary = real * sine + imaginary * cosine;
+            real = x;
+            return imaginary;
+        }
+    }
+
+    internal struct Noise
+    {
+        uint state;
+        public Noise(ulong stream) { state = (uint)(stream ^ (stream >> 32)) | 1u; }
+        public float Next()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (state >> 8) * (1f / 8388608f) - 1;
+        }
+    }
+
+    internal sealed class ContactVoice
+    {
+        readonly int rate;
+        readonly float glide, maxDelay;
+        readonly float[] history;
+        Mode a, b, c, d, e;
+        Noise noise;
+        SoundContact contact;
+        int age, frames, cursor;
+        float rattle, grit, dry, friction, envelope, pressure, pitch;
+        float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
+        float sparkle, amount, tail, attack;
+        public bool Playing => age < frames;
+        public float Importance => (frames - age) * (left + right) * amount;
+
+        public ContactVoice(int rate)
+        {
+            this.rate = rate;
+            glide = 1 - MathF.Exp(-95f / rate);
+            maxDelay = rate * 0.00061f;
+            history = new float[(int)MathF.Ceiling(maxDelay) + 2];
+        }
+
+        public void Begin(in SoundContact hit, ulong seed, in AcousticScene scene)
+        {
+            contact = hit;
+            age = cursor = 0;
+            filtered = dry = pressure = rattle = sparkle = 0;
+            Array.Clear(history, 0, history.Length);
+            ulong identity = Stream(seed, hit.Id ^ ((ulong)hit.Kind << 50));
+            noise = new Noise(Stream(identity, 0x8a));
+            float tuning = 0.964f + 0.072f * Unit(identity, 0x8b);
+            float damp = hit.Moisture, seconds, scrape;
+            pitch = tuning;
+            grit = 0;
+            friction = 0.32f;
+            attack = 1 / (0.0018f * rate);
+            amount = 0.32f * hit.Energy;
+            a = b = c = d = e = default;
+            // Modes here are original, deliberately inharmonic tunings. Hard
+            // impacts start together, a shoe rolls heel-to-toe, wet grit trails.
+            switch (hit.Kind)
+            {
+                case Cue.Foot:
+                    bool water = hit.Surface == Footing.Water;
+                    float wood = hit.Surface == Footing.Timber ? 1 : 0;
+                    float rock = hit.Surface == Footing.Stone ? 1 : 0;
+                    float leaf = hit.Surface == Footing.Grass ? 1 : 0;
+                    float hard = (wood + rock) * (1 - 0.56f * damp);
+                    float heel = (water ? 72 : 91 + 37 * wood + 72 * rock) * tuning;
+                    a = new Mode(rate, heel, 0.031f, 0.46f);
+                    b = new Mode(rate, (186 + 269 * wood + 724 * rock) * tuning, 0.047f, 0.077f + 0.17f * hard);
+                    c = new Mode(rate, (270 + 586 * wood + 1360 * rock) * tuning, 0.022f, 0.13f * hard);
+                    d = new Mode(rate, heel * 0.83f, 0.036f, 0.18f, 0.062f);
+                    e = new Mode(rate, 555 * tuning, 0.029f, water ? 0.15f : 0.06f * damp, 0.046f);
+                    seconds = 0.36f; scrape = 0.036f + 0.027f * (leaf + damp);
+                    grit = 0.32f + 0.26f * leaf + 0.09f * rock;
+                    friction = 0.27f + 0.43f * hard;
+                    sparkle = water ? 0.42f : 0.24f * damp;
+                    break;
+                case Cue.Wheel:
+                    a = new Mode(rate, 58 * tuning, 0.145f, 0.33f);
+                    b = new Mode(rate, 136 * tuning, 0.105f, 0.14f);
+                    c = new Mode(rate, 351 * tuning, 0.12f, 0.061f);
+                    d = new Mode(rate, 435 * tuning, 0.053f, 0.094f, 0.082f);
+                    seconds = 0.94f; scrape = 0.11f; grit = 0.38f; sparkle = 0.25f;
+                    friction = 0.18f;
+                    break;
+                case Cue.Bell:
+                    float bronze = 306.2f * (0.991f + 0.018f * Unit(seed, 0x9b));
+                    a = new Mode(rate, bronze * 0.51f, 1.12f, 0.17f);
+                    b = new Mode(rate, bronze, 0.93f, 0.33f);
+                    c = new Mode(rate, bronze + 1.53f, 0.86f, 0.14f);
+                    d = new Mode(rate, bronze * 2.407f, 0.61f, 0.18f);
+                    e = new Mode(rate, bronze * 3.812f, 0.31f, 0.1f);
+                    seconds = 5.7f; scrape = 0.013f; grit = 0.22f;
+                    break;
+                case Cue.Call:
+                case Cue.Bird:
+                    pitch = hit.Kind == Cue.Bird ? 1710 * tuning : 168 + 81 * Unit(identity, 0x93);
+                    seconds = hit.Kind == Cue.Bird ? 0.51f : 0.88f;
+                    scrape = 0.17f; grit = 0.07f; friction = 0.52f;
+                    attack = 1 / (0.018f * rate);
+                    break;
+                case Cue.Mechanism:
+                    a = new Mode(rate, 42 * tuning, 0.128f, 0.48f);
+                    b = new Mode(rate, 69 * tuning, 0.112f, 0.27f);
+                    c = new Mode(rate, 153 * tuning, 0.09f, 0.12f);
+                    d = new Mode(rate, 383 * tuning, 0.038f, 0.054f, 0.058f);
+                    seconds = 0.72f; scrape = 0.126f; grit = 0.41f; friction = 0.077f;
+                    attack = 1 / (0.013f * rate);
+                    break;
+                case Cue.Latch:
+                    a = new Mode(rate, 109, 0.061f, 0.55f);
+                    b = new Mode(rate, 387, 0.12f, 0.21f);
+                    c = new Mode(rate, 899, 0.064f, 0.18f);
+                    d = new Mode(rate, 1323, 0.052f, 0.16f, 0.028f);
+                    seconds = 0.8f; scrape = 0.022f; grit = 0.37f;
+                    break;
+                case Cue.Lift:
+                    a = new Mode(rate, 83, 0.157f, 0.38f);
+                    b = new Mode(rate, 191, 0.093f, 0.15f);
+                    c = new Mode(rate, 431, 0.141f, 0.17f, 0.105f);
+                    d = new Mode(rate, 853, 0.131f, 0.084f, 0.107f);
+                    seconds = 1.03f; scrape = 0.092f; grit = 0.34f; friction = 0.16f;
+                    break;
+                case Cue.Discovery:
+                    a = new Mode(rate, 329.63f, 0.58f, 0.21f);
+                    b = new Mode(rate, 493.88f, 0.69f, 0.24f, 0.092f);
+                    c = new Mode(rate, 699.3f, 0.82f, 0.153f, 0.215f);
+                    d = new Mode(rate, 1320, 0.46f, 0.058f, 0.226f);
+                    seconds = 4.6f; scrape = 0.051f; grit = 0.077f;
+                    break;
+                default: // Only a confirmed bank excites the wooden socket and the answering chord.
+                    a = new Mode(rate, 73.42f, 0.25f, 0.54f);
+                    b = new Mode(rate, 220, 0.82f, 0.22f, 0.09f);
+                    c = new Mode(rate, 293.66f, 1.06f, 0.24f, 0.18f);
+                    d = new Mode(rate, 369.99f, 0.88f, 0.17f, 0.30f);
+                    e = new Mode(rate, 659.26f, 1.13f, 0.15f, 0.51f);
+                    seconds = 6.2f; scrape = 0.042f; grit = 0.36f;
+                    break;
+            }
+            frames = (int)(seconds * rate);
+            tail = MathF.Exp(-1 / (scrape * rate));
+            friction = 1 - MathF.Pow(1 - friction, 48000f / rate);
+            envelope = 1;
+            Aim(scene);
+            left = targetL; right = targetR; delay = targetDelay; shade = targetShade;
+        }
+
+        public void Aim(in AcousticScene scene)
+        {
+            Point offset = contact.At - scene.Listener;
+            float dy = contact.Y - scene.Y;
+            float distance = MathF.Sqrt(offset.Squared + dy * dy);
+            var forward = Point.Forward(scene.Yaw);
+            float pan = Clamp(offset.Dot(forward.Right) / MathF.Max(0.7f, distance), -1, 1);
+            float behind = Clamp(-offset.Dot(forward) / MathF.Max(1, distance), 0, 1);
+            float radius = contact.Kind switch
+            {
+                Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
+                Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f, _ => 7
+            };
+            float d = distance / radius;
+            float level = (1 - 0.77f * contact.Obstruction) * (1 - 0.15f * behind) / (1 + d * d);
+            targetL = MathF.Sqrt(0.5f - pan * 0.41f) * level;
+            targetR = MathF.Sqrt(0.5f + pan * 0.41f) * level;
+            targetDelay = pan * maxDelay;
+            float cutoff = 15800 * (1 - 0.66f * behind) * (1 - 0.96f * contact.Obstruction) /
+                           (1 + distance * 0.023f);
+            targetShade = 1 - MathF.Exp(-2 * MathF.PI * cutoff / rate);
+        }
+
+        float Call()
+        {
+            float t = age / (float)frames;
+            bool bird = contact.Kind == Cue.Bird;
+            float u = t < 0.42f ? t / 0.42f : (t - 0.42f) / 0.58f;
+            float f = pitch * (bird ? 1 + 0.54f * u - 0.31f * u * u + 0.071f * MathF.Sin(23 * u)
+                                    : 1 + 0.14f * MathF.Sin(4.7f * u) + 0.025f * MathF.Sin(16 * u));
+            pressure += (2 * MathF.PI / rate) * f * (t < 0.42f ? 1.14f : 1);
+            if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+            float s = MathF.Sin(pressure);
+            float formant = bird ? 0.085f * MathF.Sin(pressure * 2) :
+                0.18f * MathF.Sin(pressure * 2) + 0.11f * MathF.Sin(pressure * 3) +
+                (1 - u) * 0.051f * MathF.Sin(pressure * 5);
+            return Ease(u * 8) * Ease((1 - u) * 2.1f) * (s * 0.29f + formant + 0.033f * dry);
+        }
+
+        public void Add(ref float l, ref float r)
+        {
+            left += (targetL - left) * glide; right += (targetR - right) * glide;
+            shade += (targetShade - shade) * glide; delay += (targetDelay - delay) * glide;
+            float n = noise.Next();
+            dry += friction * (n - dry);
+            rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));
+            float value = grit * dry * envelope + sparkle * (n - dry) * rattle * envelope;
+            envelope *= tail;
+            value += contact.Kind == Cue.Call || contact.Kind == Cue.Bird
+                ? Call() : a.Next() + b.Next() + c.Next() + d.Next() + e.Next();
+            float fade = MathF.Min(1, MathF.Min(age * attack, (frames - age) * 140f / rate));
+            filtered += shade * (amount * value * fade - filtered);
+            history[cursor] = filtered;
+            float lag = MathF.Abs(delay);
+            int index = cursor - (int)lag;
+            if (index < 0) index += history.Length;
+            float remote = history[index] + (lag - (int)lag) *
+                            (history[index == 0 ? history.Length - 1 : index - 1] - history[index]);
+            l += left * (delay > 0 ? remote : filtered);
+            r += right * (delay < 0 ? remote : filtered);
+            if (++cursor == history.Length) cursor = 0;
+            ++age;
+        }
+    }
+}
