@@ -89,20 +89,18 @@ needed. Run on Linux or macOS. Windows file publication remains unverified.
   cannot join the simulated room. Transfer counters exclude manifest and
   pointer bytes. The reported timings include local fixture I/O only.
 
-## Starter and release gates
+## Release evidence
 
-The [observed starter contract](../delivery/README.md) at
-`4df38544ff5f5e661dcd310b4c503804f9bf8c7c` requires three executable roles
-and a nonempty material file. It can invoke the server for seed creation
-before trial and delegates only after activation. Neither new payload is
-a starter package. The fixture refuses direct replacement and leaves
-unsupported state untouched. Nothing publishes or modifies the pointer.
+Run this suite before changing [the installer](../../Bootstrap/README.md)
+or the [desktop channel](../../platform/desktop/README.md). Check both a
+clean first launch and a return with a selected profile. If a profile, its
+chart or the matching application cannot be authenticated, leave the
+installation intact and refuse the switch.
 
-Delegation from the installed starter, dormant versions, authorized one-time conversion
-receipts, actual seeded saves and private ticket bindings remain blocked
-pending a signed compatible handoff and tests of the installed bytes.
-The rehearsal does not authenticate a public release or exercise a Unity
-player, real room, Mac quarantine, self-contained signed package, Gatekeeper
-or Metal. Helper replacement is tested only with the framework-dependent
-fixture worker. Each version has its own helper. The original launcher is
-never overwritten. Production activation remains disabled.
+The fixtures use local keys and framework-dependent test processes. Keep
+production activation disabled until an authenticated distribution has
+completed an installed trial, a second signed update and a rollback on
+each supported platform. Repeat with a hosted invitation, an interrupted
+download, an inactive profile, offline launch and a real native player.
+Keep ticket values and installed state private. On Mac, check quarantine,
+Gatekeeper, document delivery, Metal and the live mix separately.

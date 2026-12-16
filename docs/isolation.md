@@ -1,37 +1,33 @@
-# The first disjoint merge
+# Worktrees and player data
 
-The playable base was 1179c7e386cc702c7cdc5a9a3c7f661e22a1e649.
-It includes the generic sensory, grip, pressure and motion rules, an example
-district and ceramic fixture, and a weight-only walker. Seed 7 took 1,207 ticks.
-The empty branches had no goat definition or fruit stimulus.
+Use the selected commit in a dedicated worktree. Run commands from its
+root. A developer should be able to stop the game, remove their build
+and start a second worktree without changing another expedition.
 
-Three separate T3 worktrees branched directly from that commit. Each ran
-three focused tests using only its own definition. Each changed pack.json
-and fixture.rs in the directory below. The feature changes were data and
-contract tests. New engine behavior was outside this exercise.
-
-| Head | Directory under domain/packs/brook | Isolated check |
+| Owner | Local paths | Lifetime |
 |---|---|---|
-| b683edd | goat | cargo test --locked -p domain goat |
-| c7b8434 | apple | cargo test --locked -p domain apple |
-| b2f2ec1 | sluice | cargo test --locked -p domain sluice |
+| Unity | `Library/`, `Temp/`, `Logs/`, `UserSettings/` | Per checkout |
+| [Build runner](../tools/headless/README.md) | `.local/headless/`, `Builds/` | Verified project copies, evidence and native products |
+| [Workshop](../tools/ingredients/README.md) | `.local/ingredients/` | Immutable entries by recipe and platform |
+| [Player](../tools/player/README.md) | `.local/player/` | One active session, private history and clean recovery copies |
+| [Checks](../tools/checks/README.md) | `.local/review/`, `.local/survey/` | Recordings, measurements and charts |
 
-Three local merges ended at 956895d69bf1607356286ffc049ccbe4e81fcad0.
-There were six added files, no overlapping paths and no shared edits. Inspect
-with `git diff --name-status 1179c7e 956895d`. Compare each branch against
-1179c7e with `git diff --name-only 1179c7e b683edd` and the other two heads.
+The build runner copies the committed project into private staging. The
+Editor generates the scene, pipeline, material templates and identity
+there. Verify the project version and package lock before import and keep
+source bytes unchanged afterwards. Never share a writable Unity Library,
+a profile folder or a review stop file between worktrees.
 
-The merged encounter on Linux produced the following full checkpoint hashes.
-The traces include each ordered input and are regenerated under .local.
+The player verifies the commit, build report, archive contents, modes and
+content before launch. `./lab play --seed 7 --watch` keeps watching for a
+matching verified package. Save and reopen the expedition before judging
+a change. A failed candidate must leave the previous clean state usable.
+Do not copy credentials into command arguments, a trace, a screenshot,
+a test or a CI artifact.
 
-| Command | Ticks | Final BLAKE3 |
-|---|---:|---|
-| cargo xtask sim 7 | 1209 | a5f88b758af8c26976b123eb6e40c13f0794874716f6c488810c2bab17b000c2 |
-| cargo xtask sim 7 fruit | 1339 | 3ccd08bf6bd4f8d8790f5658781009afc319fa22ed3b7283021b61bb22cc8ea4 |
-
-Run `cargo xtask replay 7` immediately after either scenario. In both cases
-the client inputs latch the gate, recover the seal and return to the village.
-The post-merge test in sim/tests/interactions.rs checks actual supported
-mass with the player and barrel clear, then branches a checkpoint. Removing
-the apple keeps the gate closed. Leaving it lets the grazer return and load
-the platform again. No conditional checks a goat identity in the mechanism.
+Use loopback with an allocated port and a fresh private data root for
+multiplayer tests. Stop only processes created by the test. Keep private
+join tickets and room caches separate from local solo progress. Use the
+[installer rehearsal](../tools/updates/README.md) for update failure tests.
+Never run an installed update, touch real saves, publish or provision
+services from a worktree review.

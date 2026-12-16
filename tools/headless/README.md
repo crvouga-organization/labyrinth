@@ -63,19 +63,14 @@ is generated per target. It copies two scripts, installs one supported module,
 matches the executable against the verified archive’s `Editor/Unity` member
 and rechecks its SHA-256 before use.
 
-The [PR workflow](../../.github/workflows/pr.yml) uses an ordinary hosted
-runner. It checks the frozen Git objects, project sources and portable
-fixtures without access to a licensing server. The separate
-[manual validation workflow](../../.github/workflows/unity-validation.yml)
-stays inactive unless a repository administrator explicitly approves the
-current protected main SHA in `LABYRINTH_UNITY_APPROVED_SHA`. Before that
-approval the infrastructure owner must restrict the `labyrinth-unity-headless`
-runner group to this workflow on main and configure the `unity-validation`
-environment with required reviewers and main-only branch protection.
-[GitHub retains these approvals with deployment creation disabled](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments).
-The job accepts only a target selection. It publishes no artifacts and
-has no signing or deployment permissions. This repository change does not
-provision a runner, environment or license.
+The [PR workflow](../../.github/workflows/pr.yml) runs C# gameplay, update,
+assembly and platform checks on ordinary hosted machines without access to
+a license server. Follow the [private validation guide](../../.github/validation/README.md)
+to authorize a single reviewed draft commit and runner group. Choose the
+target in [Expedition](../../.github/workflows/verify.yml). Server validation
+also passes a short-lived, verified copy to a separate unprivileged recovery
+test. Licensing records, raw logs and credentials stay off the artifact.
+The workflow has no signing or deployment permissions.
 
 ```sh
 ./lab doctor --ci --target server
@@ -109,12 +104,12 @@ resource or an installed release ID.
 1, the Git tree IDs of Assets, Packages and ProjectSettings, the SHA-256 of
 the verified `islands.index` bytes and the reusable asset bank receipt.
 No platform, target, build time or user profile participates. The content
-recipe is saved as `content.json`. With the catalogue pin present, the .NET 10
-stager must verify the catalogue before the Editor starts. The runner then
-compares the index and every page with the resulting player directory.
-A missing bank uses the explicit `validation-only:missing` marker. A broken
-bank always fails. The reusable bank has no verified stager yet, so all
-release builds remain blocked.
+recipe is saved as `content.json`. Every target stages all 38 pages, both
+indexes and the eleven shared ingredient families before invoking Unity.
+The runner checks every staged digest against the packaged bytes. Test
+the same inputs without a license with `./lab content NEW_DIRECTORY --rebuild`.
+The receipt binds the source trees, both index digests and each payload.
+A missing or damaged bank stops the build.
 
 Only the existing protected main deploy workflow may provide a nonzero ID.
 The runner checks the checkout against `GITHUB_SHA`, validates the prepare
@@ -123,7 +118,7 @@ job's shared `BUILD` against the Actions run number encoded as
 `LABYRINTH_PREVIOUS_RELEASE_ID`. That floor must come from the last verified
 signed channel pointer, with zero reserved for a confirmed empty channel.
 The validation workflow supplies neither input. Promotion must independently
-recheck the floor to reject a delayed run. No release workflow is changed here.
+recheck the floor to reject a delayed run.
 
 ## Editor entry points
 
@@ -144,15 +139,18 @@ and Metal.
 generates an [URP 17.7](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/api/UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset.html)
 Forward+ renderer and pipeline with linear lighting, HDR, 2× MSAA, native
 render scale, depth, SRP batching and a 2048-pixel main shadow map.
-The logical material names `Labyrinth/Lit` and `Labyrinth/Unlit` keep both
-URP shader families reachable from the empty scene. No generated reference
-is saved in a chart or in a tracked asset. Two clean imports must still
-confirm generated asset identity and shader retention.
+The build imports the Tideglass UI theme and checks Unity's
+[shader diagnostics](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/shaderutil/shaderhaserror).
+The district and sky templates reference the actual Tide and Timber
+and High Water Sky shaders. The runtime copies these materials for each
+island. A packaged Play Mode test checks both names, instancing, cloud
+and pigment inputs and the theme. Actual lighting still requires a
+rendered player on the target device.
 
 For [Play Mode](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/test-framework-introduction/reference-command-line)
 the runner prepares this same scene and pipeline first, then launches a
 second process with the same staged assets for a built Linux x64 player.
-Edit Mode uses its own assembly. Both jobs require the named NUnit case,
+Edit Mode uses its own assembly. Both jobs require every named NUnit case,
 nonzero successful counts and zero skipped tests on fresh XML. A Linux
 test player launch without a display remains unverified. No virtual display
 fallback is permitted.
