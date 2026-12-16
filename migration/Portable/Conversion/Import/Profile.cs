@@ -8,7 +8,7 @@ using Labyrinth.Session;
 
 namespace Labyrinth.Migration.Import
 {
-    public enum InstallRole { Active, Previous, Testing }
+    public enum InstallRole { Active, Previous, Testing, Dormant }
 
     // These IDs come from the frozen crosswalk, never directory order or seed.
     public sealed record ProfileBinding(AuthorityBinding Authority, OriginalReceipt Installer,
@@ -37,9 +37,13 @@ namespace Labyrinth.Migration.Import
 
             var original = LegacyProfiles.ReadState(installer);
             var slot = new LegacyProfiles.Slot(binding.Build, binding.Slot);
+            bool dormant = binding.Build == 0 && binding.Slot > 0 && binding.Slot <= original.Sequence &&
+                           original.Active?.Profile != binding.Slot && original.Previous?.Profile != binding.Slot &&
+                           original.Testing?.Profile != binding.Slot;
             InstallRole role = original.Active == slot ? InstallRole.Active :
                                original.Previous == slot ? InstallRole.Previous :
                                original.Testing == slot ? InstallRole.Testing :
+                               dormant ? InstallRole.Dormant :
                                throw new InvalidDataException("Unlisted installation slot.");
             var room = RoomSave.Decode(candidate);
             Require(room.Generation == receipt.Generation && room.Generation == binding.Authority.Generation + 1 &&

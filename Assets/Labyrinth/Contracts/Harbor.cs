@@ -11,6 +11,8 @@ namespace Labyrinth.Contracts
         public const float ShipHalfLength = 10.5f, GangwayHalfWidth = 1.15f;
         public const float PierLength = 14.5f, LaunchRun = 27;
         public const float Reach = 1.9f, CargoRadius = 0.30f, CargoHalfHeight = 0.33f, CargoKg = 16;
+        // Distance from the cargo axis to the hand rail, and the tube's cross-section radius in metres.
+        public const float RailRadius = CargoRadius * 0.9f, RailThickness = CargoRadius * 0.094f;
         public const float Lip = 0.115f, GripHeight = 0.71f;
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
         public readonly Point Landing;

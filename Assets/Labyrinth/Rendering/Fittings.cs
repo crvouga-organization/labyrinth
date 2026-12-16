@@ -131,7 +131,7 @@ namespace Labyrinth.Rendering
                 f.Rod(center, center + outwards * 0.038f, 0.026f, 0.012f, Bright, Metal, 8);
             }
             // Grip rail radius 0.9r, the hypotenuse of the two motion offsets.
-            f.Band(mid, r * 0.9f, r * 0.094f, Brass, 36);
+            f.Band(mid, Harbor.RailRadius, Harbor.RailThickness, Brass, 36);
             f.Band(mid, 0.047f, 0.014f, Copper);
             return f;
         }
