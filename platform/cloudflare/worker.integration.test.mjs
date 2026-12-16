@@ -217,6 +217,12 @@ test("immutable chart survives process replacement and eviction independently of
   second.close();
   await closed;
   await mf.unsafeEvictDurableObject(config.name, "LocalRoom", { name: id });
+  const settled = await call("/published");
+  assert.equal(settled.status, 200);
+  assert.equal(settled.headers.get("X-Epoch"), "2");
+  assert.equal(settled.headers.get("X-Seed"), "7");
+  assert.ok(Buffer.from(await settled.arrayBuffer()).equals(Buffer.concat([save, chart])));
+  assert.equal(await (await call("/starts")).text(), "0", "Reading the stored state restarted a room");
   const returning = await connect(id);
   await verify(0);
   assert.equal((await send("DELETE", await owner(), id)).status, 404);
@@ -224,6 +230,7 @@ test("immutable chart survives process replacement and eviction independently of
   const revoked = once(returning, "close", { signal: AbortSignal.timeout(3000) });
   assert.equal((await send("DELETE", cookie, id)).status, 204);
   await revoked;
+  assert.equal((await call("/published")).status, 500);
   assert.equal((await replay(chart)).status, 409);
   assert.deepEqual(await (await call("/parts")).json(), { parts: 0, largest: null });
   neighbor.close();

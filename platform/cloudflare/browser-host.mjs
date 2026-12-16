@@ -136,12 +136,26 @@ async function verifyStore(call, store, seed, identity) {
     checkpoint[34] === 1 && checkpoint.readBigUInt64LE(35).toString() === seed &&
     checkpoint.subarray(43, 75).equals(sha(chart)) &&
     checkpoint.subarray(-32).equals(sha(checkpoint.subarray(0, -32))), "Invalid seeded checkpoint");
-  // Compare opaque bytes. Never decode, print or export private seat records.
-  for (const [path, bytes] of [["/chart", chart], ["/checkpoint", checkpoint]]) {
-    const saved = await call(path);
-    assert.ok(saved.status === 200 && Buffer.from(await saved.arrayBuffer()).equals(bytes),
-      "Worker storage disagrees with the authority");
-  }
+  // Once the browsers leave, the object can lose its in-memory container
+  // intercept. Compare every committed byte even after object eviction.
+  const saved = await call("/published");
+  assert.ok(saved.status === 200 && saved.headers.get("X-Seed") === seed &&
+    saved.headers.get("X-Epoch") === "1" &&
+    Buffer.from(await saved.arrayBuffer()).equals(Buffer.concat([checkpoint, chart])),
+    "Stored seed, writer, chart or final checkpoint differs from the authority");
+}
+
+// Read through the real private store while the room is playing. Never
+// log or export seat data. A periodic save may arrive during a read.
+async function activeStore(call, store) {
+  const chart = await call("/chart");
+  assert.ok(chart.status === 200 && Buffer.from(await chart.arrayBuffer()).equals(store.chart),
+    "Worker chart disagrees with the authority");
+  const before = store.checkpoint;
+  const response = await call("/checkpoint");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.ok(response.status === 200 && (bytes.equals(before) || bytes.equals(store.checkpoint)),
+    "Worker checkpoint disagrees with the authority");
 }
 
 export async function browserHost(t) {
@@ -213,6 +227,10 @@ export async function browserHost(t) {
   listener = await listen(await host.mf.ready, staged.identity.id === 0n, home);
   return {
     port: listener.port, spki: listener.spki, certificate: listener.certificate,
+    async checkPlaying() {
+      assert.ok(binding && store, "No connected authority");
+      await activeStore(binding.call, store);
+    },
     get identity() { return { ...staged.identity }; },
     chart() {
       assert.ok(store?.chart, "Authority has not published the room survey");

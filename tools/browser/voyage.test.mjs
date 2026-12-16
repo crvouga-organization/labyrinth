@@ -209,6 +209,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(c.first.landed && c.first.ack >= left.ack && c.first.tick > left.tick);
     assert.ok(Math.hypot(c.first.x - left.x, c.first.z - left.z) < 0.05, "Lost the saved position");
     await b.until("same captain returning", s => s.captain && s.guest && s.landed && s.tick >= c.first.tick);
+    await host.checkPlaying();
     console.log("Guest observed the captain return to the same position at the pier");
   } finally {
     await Promise.all(browsers.map(browser => browser.close()));

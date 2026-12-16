@@ -60,9 +60,13 @@ public data to [the game's decoder](../checks/Bridge/BrowserChecks.cs).
 It compares the SHA-256 digest of every overlapping public snapshot. The
 server replies to commands, so slow displays can observe different subsets
 of ticks. Checks of the launch phase, distance and start tick apply to both
-timelines independently. The host checks the chart and checkpoint bytes
-against the Worker after play. A release also needs a separate capacity
-test at the intended room size and verification on the public service.
+timelines independently. With both browsers connected, the host reads
+the chart and checkpoint through the Worker. After the last browser
+closes and the server exits, it checks the final published bytes in the
+room's SQLite storage. This also works if the room object unloads and
+the test loses its in-memory connection to the server. A release also
+needs a separate capacity test at the intended room size and verification
+on the public service.
 
 [Playwright Core 1.66.0](https://github.com/microsoft/playwright/tree/v1.66.0)
 is an Apache-2.0 test dependency. Its npm integrity pin is in

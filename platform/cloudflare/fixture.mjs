@@ -98,6 +98,25 @@ export class LocalRoom extends Room {
       this.largeFrame = true;
       return new Response(null);
     }
+    // The local launcher loses its JS intercept if the last socket closes
+    // and workerd evicts the object. Inspect committed SQLite data without
+    // reviving a writer, making a new admission or advancing the simulation.
+    if (url.pathname === "/published" && request.method === "GET") {
+      const sql = this.ctx.storage.sql;
+      const { epoch, generation, save } = sql.exec("SELECT epoch, generation, save FROM state").one();
+      const chart = sql.exec("SELECT seed, bytes FROM chart WHERE id = 1").toArray()[0];
+      if (epoch < 1 || !save || generation < 1 || !chart?.bytes ||
+          generation !== Number(new DataView(save).getBigUint64(0, true))) return new Response(null, { status: 500 });
+      const pieces = [save];
+      let length = 0;
+      for (const { offset, body } of sql.exec("SELECT offset, body FROM chart_parts ORDER BY offset")) {
+        if (offset !== length) return new Response(null, { status: 500 });
+        pieces.push(body);
+        length += body.byteLength;
+      }
+      if (length !== chart.bytes) return new Response(null, { status: 500 });
+      return new Response(new Blob(pieces), { headers: { "X-Seed": chart.seed, "X-Epoch": String(epoch) } });
+    }
     if (url.pathname === "/parts") {
       return Response.json(this.ctx.storage.sql.exec(
         "SELECT count(*) AS parts, max(length(body)) AS largest FROM chart_parts",
