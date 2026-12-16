@@ -24,6 +24,24 @@ namespace Labyrinth.Checks
         static readonly ulong[] Islands = Enumerable.Range(0, 34).Select(i => (ulong)i)
             .Concat(new ulong[] { 8071651, 12031197, 6182856564822687579, 16662648413935325156 }).ToArray();
 
+        static void UpliftWeights()
+        {
+            // Exercise negative coordinates, lattice boundaries and the last row
+            // at both the original scale and a later reservation attempt.
+            foreach (float scale in new[] { 1f, 1f / 1.4f })
+            foreach (float period in new[] { 12f, 39f, 192f })
+            {
+                var grid = new Geometry.NoiseGrid(FreshB, period, scale);
+                for (int i = 0; i < Terrain.Length; i++)
+                {
+                    float single = Geometry.Noise(FreshB, Terrain.At(i) * scale, period);
+                    float cached = grid[i % Terrain.Size, i / Terrain.Size];
+                    Require(BitConverter.SingleToInt32Bits(cached) == BitConverter.SingleToInt32Bits(single),
+                            "Cached uplift changed a lattice sample");
+                }
+            }
+        }
+
         internal static void Run(string[] args)
         {
             bool sweep = args.Contains("--sweep"), study = args.Contains("--study");
@@ -68,6 +86,7 @@ namespace Labyrinth.Checks
                 return;
             }
             Require(stage == "chart", "Use --stage water, reserve, coast or chart");
+            UpliftWeights();
             DrivenWheel();
             Crossings();
             RetainingCourses();

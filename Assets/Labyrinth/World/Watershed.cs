@@ -78,21 +78,37 @@ namespace Labyrinth.World
             }
             var fault = Bearings[Rules.Stream(rock, 7) % 32];
             float offset = 140 * Signed(rock, 8);
-            float scale = 1 + land.Scale * 0.10f;
+            float scale = 1 / (1 + land.Scale * 0.10f);
+            token.ThrowIfCancellationRequested();
+            var fold = new NoiseGrid(rock + 9, 192, scale);
+            var fracture = new NoiseGrid(rock + 10, 88, scale);
+            var slipField = new NoiseGrid(rock + 11, 100, scale);
+            var hardRock = new NoiseGrid(rock + 12, 110, scale);
+            var grain = new NoiseGrid(rock + 13, 39, scale);
+            var joint = new NoiseGrid(rock + 14, 78, scale);
+            var seam = new NoiseGrid(rock + 15, 28, scale);
+            var vein = new NoiseGrid(rock + 16, 12, scale);
+            var shearX = new NoiseGrid(rock + 17, 99, scale);
+            var splitX = new NoiseGrid(rock + 18, 42, scale);
+            var crackX = new NoiseGrid(rock + 19, 17, scale);
+            var shearZ = new NoiseGrid(rock + 20, 99, scale);
+            var splitZ = new NoiseGrid(rock + 21, 42, scale);
+            var crackZ = new NoiseGrid(rock + 22, 17, scale);
             for (int i = 0; i < Length; i++)
             {
                 if (i % (Size * 8) == 0) token.ThrowIfCancellationRequested();
-                Point p = At(i) * (1 / scale);
-                float bend = Noise(rock + 9, p, 192) * 56 + Noise(rock + 10, p, 88) * 14;
+                int x = i % Size, z = i / Size;
+                Point p = At(i) * scale;
+                float bend = fold[x, z] * 56 + fracture[x, z] * 14;
                 Point folded = p + strike.Right * bend;
-                float d = (p - center).Dot(fault) + offset + 32 * Noise(rock + 11, p, 100);
+                float d = (p - center).Dot(fault) + offset + 32 * slipField[x, z];
                 float slip = Rules.Ease(0.5f + d / 21) - 0.5f;
                 folded += fault.Right * (slip * 32);
                 // Cross-joints split younger spurs more strongly than the
                 // older basement. The two displacement fields are independent.
                 Point shear = new Point(
-                    29 * Noise(rock + 17, p, 99) + 9 * Noise(rock + 18, p, 42) + 3 * Noise(rock + 19, p, 17),
-                    29 * Noise(rock + 20, p, 99) + 9 * Noise(rock + 21, p, 42) + 3 * Noise(rock + 22, p, 17));
+                    29 * shearX[x, z] + 9 * splitX[x, z] + 3 * crackX[x, z],
+                    29 * shearZ[x, z] + 9 * splitZ[x, z] + 3 * crackZ[x, z]);
                 float core = belt.Rise(folded);
                 float uplift = belt.Rise(folded + shear * (0.21f + 0.64f * Rules.Ease((48 - core) / 22)));
                 foreach (var spur in spurs)
@@ -100,10 +116,10 @@ namespace Labyrinth.World
                     float height = spur.Rise(folded + shear);
                     uplift = MathF.Max(uplift, height) + MathF.Min(uplift, height) * 0.087f;
                 }
-                float hard = Saturate(0.5f + Noise(rock + 12, p, 110) * 0.48f +
-                                      Noise(rock + 13, p, 39) * 0.23f);
-                float joints = Noise(rock + 14, p, 78) * 5 + Noise(rock + 15, p, 28) * 1.45f +
-                               Noise(rock + 16, p, 12) * 0.34f;
+                float hard = Saturate(0.5f + hardRock[x, z] * 0.48f +
+                                      grain[x, z] * 0.23f);
+                float joints = joint[x, z] * 5 + seam[x, z] * 1.45f +
+                               vein[x, z] * 0.34f;
                 float ridge = MathF.Max(0, 1 - MathF.Abs(d) / 34);
                 float heightM = uplift - 26 + joints + (hard - 0.5f) * 7 +
                                 (slip * 11 + ridge * ridge * 14) * hard;

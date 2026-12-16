@@ -26,10 +26,14 @@ namespace Labyrinth.World
     internal static class Coast
     {
         internal const int Half = 52, Inland = 80;
+        const int WheelHalf = 36, WheelFar = 62;
+        static readonly float WheelRange = MathF.Sqrt(WheelHalf * WheelHalf + WheelFar * WheelFar) + Terrain.Step;
+
         internal static List<Offer> Rank(Terrain land, Reservation reserve, CancellationToken token)
         {
             var offers = new List<Offer>();
             var rivers = new List<int>();
+            var nearby = new List<int>();
             for (int i = 0; i < Terrain.Length; i++)
                 if (land.Cells[i].Running && land.Cells[i].Stage > Terrain.Tide + 72) rivers.Add(i);
             for (int i = 0; i < Terrain.Length - Terrain.Size; i++)
@@ -49,18 +53,25 @@ namespace Labyrinth.World
                     Point rise = new Point(land.Sample(p + East * 6).Y - land.Sample(p - East * 6).Y,
                                            land.Sample(p + North * 6).Y - land.Sample(p - North * 6).Y);
                     if (rise.Squared < 0.4f) continue;
-                    float shelter = Fetch(land, p);
+                    // A wheel can be at most 36 m across and 62 m inland in
+                    // any heading. Keep the original river order and leave an
+                    // extra survey cell beyond even the far corner.
+                    nearby.Clear();
+                    foreach (int cell in rivers)
+                        if ((Terrain.At(cell) - p).Squared <= WheelRange * WheelRange)
+                            nearby.Add(cell);
+                    if (nearby.Count == 0) continue;
+                    Point inland = rise.Unit, toward = heart.Unit;
+                    float? shelter = null;
                     for (int h = 0; h < Bearings.Length; h++)
                     {
                         var heading = Bearings[h];
-                        if (heading.Dot(rise.Unit) < 0.6f || heading.Dot(heart.Unit) < 0.23f) continue;
-                        if (!Sound(land, p, heading, 4)) continue;
+                        if (heading.Dot(inland) < 0.6f || heading.Dot(toward) < 0.23f) continue;
                         var frame = new Geography(reserve.Origin, new Point(-heading.X, heading.Z));
                         var landing = frame.ToWorld(p);
-                        float gap = Gap(reserve, frame, landing);
-                        if (gap < 90) continue;
-                        if (!Mill(land, rivers, frame, landing, out Point wheel, out Block bridge,
+                        if (!Mill(land, nearby, frame, landing, out Point wheel, out Block bridge,
                                   out float power)) continue;
+                        if (!Sound(land, p, heading, 4)) continue;
                         float banks = 0, soil = 0, fish = 0;
                         for (int x = -40; x <= 40; x += 10)
                         {
@@ -80,13 +91,17 @@ namespace Labyrinth.World
                             }
                         }
                         if (banks < 44) continue;
+                        // Measure the full reservation only for viable banks.
+                        float gap = Gap(reserve, frame, landing);
+                        if (gap < 90) continue;
+                        float protection = shelter ??= Fetch(land, p);
                         float fisheries = fish / 63;
-                        float score = banks * 0.6f + soil * 0.68f + fisheries * 16 + shelter * 25 +
-                                      MathF.Min(10, power * 0.6f) + rise.Unit.Dot(heading) * 9 +
-                                      heading.Dot(heart.Unit) * 5 - heart.Length * 0.033f;
+                        float score = banks * 0.6f + soil * 0.68f + fisheries * 16 + protection * 25 +
+                                      MathF.Min(10, power * 0.6f) + inland.Dot(heading) * 9 +
+                                      heading.Dot(toward) * 5 - heart.Length * 0.033f;
                         int id = (i * 4 + k) * 32 + h;
                         offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
-                                             fisheries, shelter, power, gap));
+                                             fisheries, protection, power, gap));
                     }
                 }
             }
@@ -172,7 +187,7 @@ namespace Labyrinth.World
             foreach (int i in rivers)
             {
                 Point q = frame.ToWorld(Terrain.At(i)), d = q - landing;
-                if (MathF.Abs(d.X) > 36 || d.Z < 16 || d.Z > 62) continue;
+                if (MathF.Abs(d.X) > WheelHalf || d.Z < 16 || d.Z > WheelFar) continue;
                 Earth e = land.Cells[i];
                 Point flow = e.Current;
                 // The mill's shaft spans the banks along world X. Either

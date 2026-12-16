@@ -54,10 +54,56 @@ namespace Labyrinth.World
             float u = p.X / period, v = p.Z / period;
             int x = (int)MathF.Floor(u), z = (int)MathF.Floor(v);
             float a = Rules.Ease(u - x), b = Rules.Ease(v - z);
-            int id = (z + 4096) * 8192 + x + 4096;
-            float south = Signed(key, id) * (1 - a) + Signed(key, id + 1) * a;
-            float north = Signed(key, id + 8192) * (1 - a) + Signed(key, id + 8193) * a;
+            int id = Corner(x, z);
+            return Blend(Signed(key, id), Signed(key, id + 1),
+                         Signed(key, id + 8192), Signed(key, id + 8193), a, b);
+        }
+
+        static int Corner(int x, int z) => (z + 4096) * 8192 + x + 4096;
+
+        static float Blend(float sw, float se, float nw, float ne, float a, float b)
+        {
+            float south = sw * (1 - a) + se * a;
+            float north = nw * (1 - a) + ne * a;
             return south * (1 - b) + north * b;
+        }
+
+        // Uplift samples the same square grid in every direction. Resolve
+        // each lattice corner and each axis weight once per wavelength.
+        internal sealed class NoiseGrid
+        {
+            readonly int[] cell = new int[Terrain.Size];
+            readonly float[] weight = new float[Terrain.Size];
+            readonly int stride;
+            readonly float[] values;
+
+            internal NoiseGrid(ulong key, float period, float scale)
+            {
+                int first = 0;
+                for (int i = 0; i < Terrain.Size; i++)
+                {
+                    float u = Terrain.At(i).X * scale / period;
+                    int x = (int)MathF.Floor(u);
+                    if (i == 0) first = x;
+                    cell[i] = x - first;
+                    weight[i] = Rules.Ease(u - x);
+                }
+                stride = cell[Terrain.Size - 1] + 2;
+                values = new float[stride * stride];
+                for (int z = 0; z < stride; z++)
+                for (int x = 0; x < stride; x++)
+                    values[z * stride + x] = Signed(key, Corner(first + x, first + z));
+            }
+
+            internal float this[int x, int z]
+            {
+                get
+                {
+                    int i = cell[z] * stride + cell[x];
+                    return Blend(values[i], values[i + 1], values[i + stride], values[i + stride + 1],
+                                 weight[x], weight[z]);
+                }
+            }
         }
     }
 

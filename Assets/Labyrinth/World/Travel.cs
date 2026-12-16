@@ -17,7 +17,20 @@ namespace Labyrinth.World
             var farm = plan.Farm;
             var village = new Field(plan, port.Landing - new Point(150, 26),
                                     port.Landing + new Point(150, 172), 1, 0.54f);
-            village.Search(port.Market, null, token);
+            var stands = new[] { port.Counter, port.Seller, port.Well, port.Landing, port.Exit };
+            IEnumerable<Point> Destinations()
+            {
+                foreach (var plot in plan.Plots)
+                {
+                    yield return plot.Door;
+                    yield return Approach(plot); // The market shares this field for work trips.
+                }
+                foreach (var stand in stands) yield return stand;
+                yield return farm.Gate;
+                yield return farm.Pasture;
+                yield return farm.Shelter;
+            }
+            village.Search(port.Market, null, token, Destinations());
             bool crossing = false;
             for (int i = 0; i < plan.Plots.Count; i++)
             {
@@ -27,7 +40,7 @@ namespace Labyrinth.World
                 foreach (Point p in path) crossing |= port.Bridge.Contains(p);
             }
             SiteRejected.Unless(crossing, "No household journeys cross the bridge");
-            foreach (Point to in new[] { port.Counter, port.Seller, port.Well, port.Landing, port.Exit })
+            foreach (Point to in stands)
                 Walk(plan, village.To(to, "Public stand"), 1.75f, 0.85f);
             var gate = village.To(farm.Gate, "Field gate");
             Walk(plan, gate, 1.6f, 0.72f);
@@ -61,6 +74,8 @@ namespace Labyrinth.World
             Walk(plan, plan.Road, 2.45f, 0.98f);
         }
 
+        static Point Approach(Plot plot) => plot.Door - Cardinal(plot.Door - plot.Walls.Center) * 0.22f;
+
         static void Employment(Plan plan, Field village, List<Point> gate, CancellationToken token)
         {
             Port p = plan.Port;
@@ -70,6 +85,11 @@ namespace Labyrinth.World
             var jobs = new[] { loading, p.Market, p.Landing, p.Seller, p.Well, f.Gate };
             int count = plan.History[plan.History.Count - 1].Occupied;
             var journeys = new List<Point>[count];
+            IEnumerable<Point> Homes(int trade)
+            {
+                for (int i = 0; i < count; i++)
+                    if ((int)plan.Plots[i].Use == trade) yield return Approach(plan.Plots[i]);
+            }
             for (int trade = 0; trade < jobs.Length; trade++)
             {
                 Field streets = null;
@@ -77,8 +97,6 @@ namespace Labyrinth.World
                 {
                     Plot plot = plan.Plots[id];
                     if ((int)plot.Use != trade) continue;
-                    Point face = Cardinal(plot.Door - plot.Walls.Center);
-                    Point approach = plot.Door - face * 0.22f;
                     if (streets == null)
                     {
                         if (jobs[trade].Equals(p.Market)) streets = village;
@@ -90,10 +108,10 @@ namespace Labyrinth.World
                             min = new Point(MathF.Min(min.X, stop.X), MathF.Min(min.Z, stop.Z));
                             max = new Point(MathF.Max(max.X, stop.X), MathF.Max(max.Z, stop.Z));
                             streets = new Field(plan, min - room, max + room, 1, 0.54f);
-                            streets.Search(stop, null, token);
+                            streets.Search(stop, null, token, Homes(trade));
                         }
                     }
-                    List<Point> walk = streets.To(approach, "Walk to work");
+                    List<Point> walk = streets.To(Approach(plot), "Walk to work");
                     walk.Reverse();
                     if (plot.Use == Trade.Grain)
                     {
@@ -142,6 +160,7 @@ namespace Labyrinth.World
             readonly float[] height, effort;
             Point source;
             int destination = -1;
+            Dictionary<Point, int> destinations;
             bool Freight => radius >= 1;
 
             internal Field(Plan plan, Point min, Point max, int step, float radius)
@@ -239,12 +258,22 @@ namespace Labyrinth.World
                 return result;
             }
 
-            internal void Search(Point from, Point? to, CancellationToken token)
+            internal void Search(Point from, Point? to, CancellationToken token, IEnumerable<Point> stops = null)
             {
                 source = from;
                 int start = Closest(from, false);
                 if (to.HasValue) destination = Closest(to.Value, false);
                 SiteRejected.Unless(start >= 0 && (!to.HasValue || destination >= 0), "No clear route shoulder");
+                // Positive edge costs make each popped Dijkstra path final.
+                // If a nearest legal point cannot be reached, exhaust the field
+                // so Closest still sees every reachable alternative in order.
+                HashSet<int> remaining = null;
+                if (stops != null)
+                {
+                    destinations = new Dictionary<Point, int>();
+                    foreach (Point stop in stops) destinations[stop] = Closest(stop, false);
+                    remaining = new HashSet<int>(destinations.Values);
+                }
                 var open = new Frontier(state.Length);
                 open.Offer(start, 0);
                 previous[start] = -1;
@@ -255,6 +284,7 @@ namespace Labyrinth.World
                     if ((visited++ & 1023) == 0) token.ThrowIfCancellationRequested();
                     int i = open.Take();
                     if (i == destination) return;
+                    if (remaining != null && remaining.Remove(i) && remaining.Count == 0) return;
                     for (int d = 0; d < delta.Length; d++)
                     {
                         int n = i + delta[d];
@@ -271,12 +301,14 @@ namespace Labyrinth.World
                         open.Offer(n, total + lower);
                     }
                 }
+                destinations = null;
                 if (destination >= 0) throw new SiteRejected(step == 1 ? "Impassable cart lane" : "No dry route into the hills");
             }
 
             internal List<Point> To(Point target, string name)
             {
-                int i = destination < 0 ? Closest(target, true) : destination;
+                int i = destination >= 0 ? destination :
+                    destinations != null ? destinations[target] : Closest(target, true);
                 if (i < 0) throw new SiteRejected(name + " disconnected");
                 var path = new List<Point> { target };
                 while (i >= 0)
