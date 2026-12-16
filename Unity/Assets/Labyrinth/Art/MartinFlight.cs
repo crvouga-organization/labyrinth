@@ -42,7 +42,7 @@ namespace Labyrinth.Art
             joints[Feet] = Place(hip, 1.2f * carry + .71f * hop);
             V poll = V.Transform(new V(0, .018f + .004f * song, .061f), body);
             float look = .53f * Sin(seconds * 2.7f + offset) * perch * (1 - peck) * (1 - calling);
-            joints[Crown] = Place(poll, .829f * peck - .361f * song + pitch * .144f, look,
+            joints[Crown] = Place(poll, .798f * peck - .361f * song + pitch * .144f, look,
                                   .097f * Sin(2 * seconds + offset) * perch);
             joints[Bill] = Place(new V(0, -.007f, .024f), .026f + song * .591f + .056f * peck) * joints[Crown];
             foreach (int s in Sides)
@@ -54,6 +54,8 @@ namespace Labyrinth.Art
                 int arm = Wing + side * 2;
                 V shoulder = new V(.03f * s, .012f, .025f);
                 float stroke = .131f + .154f * perch + work * (.82f * Sin(beat) + .17f * Sin(2 * beat - .37f));
+                // The last downstroke ends before the folding primaries reach the perch.
+                if (!airborne) stroke = Max(stroke, .184f);
                 float sweep = 1.438f * perch + .193f * flight + .204f * work * Max(0, Cos(beat));
                 float twist = -1.265f * perch - .192f * work * Cos(beat);
                 joints[arm] = M.CreateRotationX(twist) * M.CreateRotationZ(s * stroke) *
