@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { setImmediate as frame } from 'node:timers/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import { deflateRawSync } from 'node:zlib';
 
@@ -13,18 +13,36 @@ const path = '/rooms/crew-7/join';
 
 test('pointer capture belongs to the game canvas and returning to rooms stays in this tab', () => {
   const api = {}, destinations = [];
-  const document = { pointerLockElement: null };
-  const canvas = {};
+  const listeners = new Map();
+  let requests = 0;
+  const document = { pointerLockElement: null, exitPointerLock() { this.pointerLockElement = null; } };
+  const canvas = {
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    removeEventListener: (event, listener) => { if (listeners.get(event) === listener) listeners.delete(event); },
+    requestPointerLock() { requests++; }
+  };
   const window = { location: { assign: value => destinations.push(value) } };
   const controls = new URL('../../../Assets/Labyrinth/Player/Engine/WebControls.jslib', import.meta.url);
-  runInNewContext(readFileSync(controls, 'utf8'), {
+  const context = {
     document, Module: { canvas }, window, LibraryManager: { library: api }, mergeInto: Object.assign
-  });
+  };
+  runInNewContext(readFileSync(controls, 'utf8'), context);
+  context.LabyrinthLook = api.$LabyrinthLook;
+  api.LabyrinthEnableLook(1);
+  assert.deepEqual([...listeners.keys()], ['pointerdown']);
+  listeners.get('pointerdown')({ button: 0, isTrusted: false });
+  listeners.get('pointerdown')({ button: 2, isTrusted: true });
+  assert.equal(requests, 0);
+  listeners.get('pointerdown')({ button: 0, isTrusted: true });
+  assert.equal(requests, 1);
   assert.equal(api.LabyrinthPointerCaptured(), 0);
   document.pointerLockElement = {};
   assert.equal(api.LabyrinthPointerCaptured(), 0);
   document.pointerLockElement = canvas;
   assert.equal(api.LabyrinthPointerCaptured(), 1);
+  api.LabyrinthEnableLook(0);
+  assert.equal(listeners.size, 0);
+  assert.equal(api.LabyrinthPointerCaptured(), 0);
   api.LabyrinthBackToLobby();
   assert.deepEqual(destinations, ['/']);
 });
@@ -121,8 +139,11 @@ test('bounded raw DEFLATE survives heap growth, rejects malformed charts and can
     vm.HEAPU8 = new Uint8Array(131072);
     if (cancel) api.LabyrinthRoomClose(id);
     try {
-      for (let i = 0; i < 1000; i++) {
-        await frame();
+      // Inflate completes on another worker. A fixed number of immediate
+      // microtasks can all run before the worker gets its first time slice.
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        await delay(1);
         const result = api.LabyrinthRoomExpanded(id, 256, expected);
         if (result !== 0) return result;
       }

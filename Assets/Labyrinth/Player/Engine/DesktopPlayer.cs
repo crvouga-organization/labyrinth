@@ -499,13 +499,13 @@ namespace Labyrinth.Player
                 }
                 else
                 {
+#if !UNITY_WEBGL || UNITY_EDITOR
                     if (UnityEngine.Cursor.lockState != CursorLockMode.Locked)
                     {
-#if !UNITY_WEBGL || UNITY_EDITOR
                         voyage.Controls.Release();
-#endif
                         DesktopInput.Capture(true);
                     }
+#endif
                     DesktopInput.Read(voyage.Controls, Settings);
                     if (photos != null && keys?.f12Key.wasPressedThisFrame == true)
                     {

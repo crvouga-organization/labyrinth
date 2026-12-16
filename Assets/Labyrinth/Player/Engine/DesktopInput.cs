@@ -6,6 +6,7 @@ namespace Labyrinth.Player
     internal static class DesktopInput
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LabyrinthEnableLook(int enabled);
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthPointerCaptured();
         [System.Runtime.InteropServices.DllImport("__Internal")] internal static extern void LabyrinthBackToLobby();
         static int pointerMode;
@@ -15,10 +16,14 @@ namespace Labyrinth.Player
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (!enabled) pointerMode = 0;
-#endif
+            // Unity can defer a lock request until a mouse move. Enable a
+            // click handler instead so merely crossing the game won't turn it.
+            LabyrinthEnableLook(enabled ? 1 : 0);
+#else
             CursorLockMode mode = enabled ? CursorLockMode.Locked : CursorLockMode.None;
             if (Cursor.lockState != mode) Cursor.lockState = mode;
             if (Cursor.visible == enabled) Cursor.visible = !enabled;
+#endif
         }
 
         public static void Read(Controls controls, Preferences preferences)
