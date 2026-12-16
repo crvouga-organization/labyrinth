@@ -1,0 +1,246 @@
+using System;
+using Labyrinth.Contracts;
+
+namespace Labyrinth.Simulation
+{
+    // Single writer. The session supplies the ordered, verified pair from the chart and
+    // calls Step once per 30 Hz deadline, for both local and dedicated play.
+    public sealed partial class Expedition : IDisposable
+    {
+        readonly IIsland first, second;
+        readonly IVoyageContacts contacts;
+        readonly IVoyageLife life;
+        readonly VoyageTuning tuning;
+        readonly byte[] chartIdentity;
+        readonly Body[] bodies = new Body[(int)BodyId.Count];
+        readonly Shutter[] doors = new Shutter[(int)DoorId.Count];
+        readonly int[] bleed = new int[Rules.Crew];
+        readonly MotionFrame frame = new MotionFrame();
+        readonly ContactReport report = new ContactReport();
+        readonly VoyageEvent[] events = new VoyageEvent[64];
+        Crew crew;
+        TrophyHold hold;
+        int fear, eventCount;
+        bool disposed, pump;
+        ulong eventTick;
+
+        public IIsland Island => (Run & 1u) == 0 ? first : second;
+        public Harbor Harbor => crew.Harbor;
+        public uint Run { get; private set; }
+        public ulong Tick => crew.Tick;
+        public int Clock => crew.Clock;
+        public int Phase => crew.Phase;
+        public int Lid { get; private set; }
+        public byte Stock => life.Stock;
+        public byte PaidMask { get; private set; }
+        public TrophyHold Hold => hold;
+        public int Holder { get; private set; }
+        public Grip Grip { get; private set; }
+        public int Carrier { get; private set; }
+        public bool Found { get; private set; }
+        public bool Won => Grip == Grip.Secured;
+        public bool Wipe { get; private set; }
+        public bool Caught => this[DoorId.Lock].Stop >= Mechanics.LockTravel;
+        public bool Latched { get; private set; }
+        public bool Scared => fear > 0;
+        public bool Feeding { get; private set; }
+        public Point? Fruit { get; private set; }
+        public Air Weather { get; private set; }
+        public Sailor this[int seat] => crew[seat];
+        public Shutter this[DoorId door] => doors[(int)door];
+        public Body this[BodyId id]
+        {
+            get
+            {
+                Body b = bodies[(int)id];
+                if ((int)id >= Rules.Crew) return b;
+                Sailor p = crew[(int)id];
+                return new Body(p.Position, p.Y, p.Yaw, b.Velocity, b.Vertical, b.Support,
+                                p.Online && p.Life != Condition.Dead);
+            }
+        }
+        public bool HeldBy(int seat) => (Grip == Grip.Player || Grip == Grip.Stowing) && Carrier == seat;
+        public bool Participated(int seat) => crew[seat].Occupied;
+        public SeatMotion Seat(int seat) => new SeatMotion(crew[seat], this[(BodyId)seat], bleed[seat]);
+        public ExpeditionSnapshot Snapshot() => new ExpeditionSnapshot(this);
+        public ReadOnlySpan<VoyageEvent> Events => events.AsSpan(0, eventCount);
+
+        public Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
+                          VoyageTuning? tuning = null, byte[] chartDigest = null)
+            : this(first, second, contacts, life, tuning, chartDigest, null) { }
+
+        Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
+                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved)
+        {
+            this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
+            this.life = life ?? throw new ArgumentNullException(nameof(life));
+            try
+            {
+                this.first = first ?? throw new ArgumentNullException(nameof(first));
+                this.second = second ?? throw new ArgumentNullException(nameof(second));
+                if (first.Seed == second.Seed) throw new ArgumentException("Duplicate landfall");
+                this.tuning = tuning ?? VoyageTuning.Default;
+                if (!(this.tuning.BarrelKg > 0)) throw new ArgumentException("Missing barrel mass");
+                chartIdentity = ChartIdentity(first, second, chartDigest);
+                if (saved == null) Begin(null);
+                else ReadCheckpoint(saved);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        void Begin(Crew previous)
+        {
+            crew = new Crew(new Harbor(Island.Port.Landing));
+            Array.Clear(bleed, 0, bleed.Length);
+            Array.Clear(bodies, 0, bodies.Length);
+            Array.Clear(doors, 0, doors.Length);
+            if (previous != null)
+            {
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    ref Sailor p = ref crew.Mutable(i);
+                    p.Ack = previous[i].Ack;
+                    p.Trophies = previous[i].Trophies;
+                    if (previous[i].Online) crew.Join(i);
+                }
+            }
+            PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
+            Found = Wipe = Feeding = Latched = pump = false;
+            Lid = fear = 0;
+            var w = Island.Works;
+            Fruit = w.Fruit;
+            bodies[(int)BodyId.Ballast] = new Body(w.Ballast, w.Lock.Base + Mechanics.PanLip);
+            bodies[(int)BodyId.Barrel] = Rest(w.Barrel);
+            bodies[(int)BodyId.Grazer] = tuning.GrazerKg > 0 ? Rest(w.Pen) : default;
+            bodies[(int)BodyId.Hunter] = Rest(w.Den);
+            bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Mechanics.ChestRest + 0.015f);
+            doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
+            life.Bind(Island, null);
+            Weather = Conditions();
+            BindContacts();
+        }
+
+        void BindContacts()
+        {
+            Prepare(Phase, Lid, default, default, false);
+            contacts.Bind(Island, frame);
+        }
+
+        Body Rest(Point q) => new Body(q, Floor(q) + 0.02f);
+
+        float Floor(Point q)
+        {
+            if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
+            Block bridge = Island.Port.Bridge;
+            return bridge.Contains(q) ? bridge.Top : Island.Sample(q).Y;
+        }
+
+        Air Conditions()
+        {
+            var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, Clock)
+                                                        : new Air(Island.Climate.DaylightHours);
+            if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
+            return weather;
+        }
+
+        public void Join(int seat)
+        {
+            CheckSeat(seat);
+            eventCount = 0;
+            crew.Join(seat);
+        }
+
+        public void Leave(int seat)
+        {
+            CheckSeat(seat);
+            eventCount = 0; eventTick = Tick;
+            crew.Leave(seat);
+            Release(seat);
+            bodies[seat] = default;
+            RefreshLoads();
+        }
+
+        // Only a session retiring an account forgets a seat. A lost socket calls Leave.
+        public void Forget(int seat)
+        {
+            Leave(seat);
+            if (crew[seat].Items != 0) Fruit = Island.Works.Fruit;
+            crew.Mutable(seat) = default;
+            bleed[seat] = 0;
+        }
+
+        void CheckSeat(int seat)
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(Expedition));
+            if ((uint)seat >= Rules.Crew) throw new ArgumentOutOfRangeException(nameof(seat));
+        }
+
+        public bool Step(ReadOnlySpan<Command> inputs)
+        {
+            if (disposed) throw new ObjectDisposedException(nameof(Expedition));
+            eventCount = 0;
+            if (!crew.Observe(inputs)) return false;
+            if (Wipe || Won)
+            {
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    if (crew.Intent(i).Action != Verb.New) continue;
+                    if (Run == uint.MaxValue) throw new InvalidOperationException("Voyage counter exhausted");
+                    Run++;
+                    Begin(crew);
+                    eventTick = Tick;
+                    Notify(VoyageEventKind.Next, Harbor.Ship, i);
+                    return true;
+                }
+                if (Wipe) return false;
+            }
+
+            eventTick = checked(Tick + 1);
+            int oldPhase = Phase, oldLid = Lid, oldClock = Clock;
+            bool castOff = false;
+            pump = false;
+            // All fresh commands and all poses are visible before resolving a contested action.
+            DecideAnimals(out Body grazer, out Body hunter);
+            for (int i = 0; i < Rules.Crew; i++)
+                if (crew[i].Active && crew.Intent(i).Sequence != 0) Act(i, ref castOff);
+
+            if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
+                Notify(VoyageEventKind.Opened, Island.Works.Chest);
+            crew.Sail(castOff, Weather.DaylightHours);
+            if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
+            if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
+            if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);
+            const int warning = Rules.Day - (Rules.Night - Rules.Dusk);
+            if (oldClock < warning && Clock >= warning) Notify(VoyageEventKind.DawnWarning, Island.Works.Entrance.Center);
+
+            Prepare(oldPhase, oldLid, grazer, hunter, true);
+            report.Begin();
+            contacts.Solve(frame, report);
+            CommitMotion();
+            Survive();
+            ResolveCargo();
+            life.Step(Tick, Clock, crew.Sailors, crew.Commands);
+            Weather = Conditions();
+            ResidentClaim();
+            return true;
+        }
+
+        void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1, float value = 0)
+        {
+            events[eventCount++] = new VoyageEvent(kind, Run, eventTick, Island.Seed,
+                seat < 0 ? 0 : crew[seat].Ack, seat, target, at, value);
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            try { contacts.Dispose(); }
+            finally { life.Dispose(); }
+        }
+    }
+}
