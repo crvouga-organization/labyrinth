@@ -140,9 +140,28 @@ namespace Labyrinth.Checks
             w.Status(OfferStatus.None);
             w.Contacts.Obstruction = null;
             w.Game.Step(race); w.Reload(); w.Wait(Harbor.Open);
+            // They could reach the latch here. Neither can take both handles yet.
+            Require(w.Game.Hint(0).Action == UseAction.None && w.Game.Hint(1).Action == UseAction.None,
+                    "lift offered beyond the rail");
+            race = Take(); w.Game.Step(race);
+            Require(!w.Game.Found && w.Game.Grip == Grip.Free && w.Game[BodyId.Tideglass].Position.Equals(chest),
+                    "distant use moved cargo");
+            w.Go(w.At(-0.45f, 162.15f), look: chest - w.Game[0].Position);
+            w.Go(w.At(0.45f, 162.15f), 1, look: chest - w.Game[1].Position);
+            for (int seat = 0; seat < 2; seat++)
+            {
+                w.Press(Verb.None, seat, chest - w.Game[seat].Position);
+                Require(w.Game.Hint(seat).Action == UseAction.Lift, "contestant cannot reach both grips");
+            }
             race = Take(); w.Game.Step(race);
             Require(w.Game.HeldBy(0) && !w.Game.HeldBy(1) && !w.Game.Won, "contested coffer priority");
+            w.Wait(Rules.Hz);
+            // Leave room between both bodies for the load, as on the pier.
+            w.Go(w.At(-0.84f, 160), look: new Point(0, 1));
+            w.Go(w.At(0.84f, 160), 1);
+            w.Press(Verb.None, 1, w.Game[0].Position - w.Game[1].Position);
             w.Press(Verb.None, look: w.Game[1].Position - w.Game[0].Position); w.Wait(Rules.Hz);
+            Require(w.Game.Hint(0).Action == UseAction.Pass, "missing unobstructed pass");
             Point mid = (w.Game[1].Position + w.Game[0].Position) * 0.5f;
             w.Contacts.Obstruction = new Block(mid, new Point(0.025f, 0.4f), 3);
             Require(w.Game.Hint(0).Action != UseAction.Pass, "pass through a screen");

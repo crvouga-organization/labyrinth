@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -11,6 +13,44 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckScene(PlayerAssets game, IIsland island, IReadOnlyList<Chunk> district)
+        {
+            var village = new Life.Village(island);
+            var people = new List<ActorPose>();
+            foreach (ref readonly var person in village.Residents)
+            {
+                var who = person.Identity;
+                people.Add(new ActorPose(person.Id, ActorKind.Resident,
+                    new PropPose(person.Position, person.Y, person.Yaw), person.Velocity, person.Gaze,
+                    appearance: new ResidentAppearance(who.Face, who.People, who.Age,
+                        who.Height, who.Complexion, person.Occupation)));
+            }
+            Require(people.Count > 0, "inhabited port for the loading check");
+            var view = new PlaySnapshot { Island = island, Run = 3, Actors = people };
+            var scene = Task.Run(() => new SceneAssets(view, game, district, default)).GetAwaiter().GetResult();
+            Require(ReferenceEquals(scene.Island, island) && ReferenceEquals(scene.Game, game) &&
+                    scene.Run == view.Run && scene.Residents.Count == people.Count, "admitted scene");
+            Require(scene.Chunks.Count == district.Count &&
+                    scene.Chunks.Zip(district, ReferenceEquals).All(same => same), "reuse prepared geometry");
+            foreach (ref readonly var person in village.Residents)
+            {
+                var outfit = scene.Residents[person.Id];
+                Require(outfit.Shape.Identity == person.Identity.Face &&
+                        outfit.Shape.Height == person.Identity.Height, "resident body from the measured home");
+            }
+            Reject(() => new SceneAssets(view, game, Array.Empty<Chunk>(), default), "empty island");
+            try
+            {
+                new SceneAssets(view, game, district, new CancellationToken(true));
+                throw new InvalidDataException("A cancelled scene reached presentation.");
+            }
+            catch (OperationCanceledException) { }
+            var missing = new PlaySnapshot { Island = island, Actors = new[] {
+                new ActorPose(people[0].Id, ActorKind.Resident, default, default, default)
+            } };
+            Reject(() => new SceneAssets(missing, game, district, default), "missing resident identity");
+        }
+
         static void IngredientChecks(string[] args)
         {
             Require(args.Length == 3, "Expected ingredients STREAMING_ASSETS INDEX_SHA256");
@@ -34,6 +74,8 @@ namespace Labyrinth.Checks
             var root = Path.GetFullPath(args[1]);
             var game = PlayerAssets.Load(root, args[2], CancellationToken.None);
             CheckHands(game.Crew);
+            DistrictChecks.Run(library, (island, chunks) => CheckScene(game, island, chunks));
+            Require(reads == 1 + library.Entries.Count, "fitting a district reopened shared content");
             Reject(() => PlayerAssets.Load(root, new string('0', 64), default), "wrong packaged art digest");
             using (var cancellation = new CancellationTokenSource())
             {
