@@ -162,6 +162,12 @@ the fifth join, advancing ticks and full snapshot repair. The test invokes
 the room alarm directly after all four departures. Use `npm run test:native`
 in this directory to run just the Miniflare and packaged server tests.
 
+For local recovery tests, a build ID zero server with the exact
+[native Editor pin](../../tools/player/build.py) can run in the same
+loopback-only namespace. The test verifies a copy under
+`target/loopback-<digest>/Server`. It has no image recipe. GitHub Actions,
+image staging, smoke checks and deployment still require image receipts.
+
 On an authorized Linux x64 Docker runner with the pinned Ubuntu base
 already available locally, use `npm --prefix "$cloud" run smoke`.
 The [image check](smoke.mjs) builds only the verified context. It runs

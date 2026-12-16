@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from . import launch, server_check
+from . import build, test_import_build
 
 
 # The child only reads its command and waits for the stop signal. All files
@@ -77,6 +78,31 @@ class ServerCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "wrong target"):
                 server_check.check(self.root)
             child.assert_not_called()
+
+    def test_native_receipt_stops_before_launch_in_actions(self):
+        fixtures = test_import_build.ImportBuild()
+        self.addCleanup(fixtures.doCleanups)
+        fixtures.setUp()
+        fixtures.make("server")
+        fixtures.install()
+        job = dict(fixtures.job, nativeEditor=build.NATIVE_EDITOR)
+        del job["image"]
+        fixtures.pointer.write_text(json.dumps(job))
+        contract = {key: job["identity"][key] for key in ("schema", "protocol", "generator")}
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), \
+                patch.object(server_check, "desktop", return_value="linux"), \
+                patch.object(build, "desktop", return_value="linux"), \
+                patch.object(build, "git", return_value=fixtures.checkout.revision), \
+                patch.object(server_check, "git", return_value=json.dumps(contract)), \
+                patch.object(server_check.shutil, "which", return_value="unused-node"), \
+                patch.object(server_check, "exercise", return_value={}) as exercise:
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_SHA": fixtures.checkout.revision}), \
+                    self.assertRaisesRegex(ValueError, "pinned local"):
+                server_check.check(fixtures.root)
+            exercise.assert_not_called()
+            result = server_check.check(fixtures.root)
+            self.assertEqual(result["packageSha256"], job["packageSha256"])
+            exercise.assert_called_once()
 
     def test_no_ready_file_times_out_and_stops(self):
         with patch.object(launch, "STARTUP_LIMIT", 0.05), patch.object(server_check, "guest") as guest:

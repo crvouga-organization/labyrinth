@@ -7,6 +7,11 @@ runtime with built-in WebSocket support, such as Node.js 26.
 python3 -IB tools/player/server_check.py
 ```
 
+Local validation also accepts the exact [native Editor pin](build.py) in
+`nativeEditor` in place of `image` for Linux server build ID zero. This
+receipt stays in the checkout. GitHub Actions and artifact handoffs require
+an image receipt.
+
 The checker verifies the server receipt, package and checkout before it
 runs a private copy. It opens a fresh room on an ephemeral IPv4 loopback
 port. Explicit seed 7 requests a survey, so the authority must publish a
