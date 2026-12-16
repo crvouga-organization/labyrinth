@@ -38,6 +38,10 @@ jobs:
           sparse-checkout: |
             Unity
             migration
+            content/islands
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
       - name: Check pinned project and GUI rejection before installation
         run: |
           python3 migration/project.py

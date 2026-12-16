@@ -69,6 +69,7 @@ namespace Labyrinth.Editor
             }
             PlayerSettings.SetScriptingBackend(target, backend);
             Require(PlayerSettings.GetScriptingBackend(target) == backend, "Requested scripting backend unavailable.");
+            BuildIdentity.Bake(Release);
             if (server)
             {
                 PlayerSettings.dedicatedServerOptimizations = true;
@@ -77,6 +78,9 @@ namespace Labyrinth.Editor
             }
             else
             {
+#if !ENABLE_INPUT_SYSTEM
+                Require(false, "Both desktop players require the Input System.");
+#endif
                 Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Desktop identity changed.");
                 Require(PlayerSettings.colorSpace == ColorSpace.Linear, "The authored palette requires linear lighting.");
                 Presentation.Create();

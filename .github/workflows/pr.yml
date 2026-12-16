@@ -41,6 +41,7 @@ jobs:
             Unity
             migration
             content/current
+            content/islands
             domain/packs
             tools/fixtures
             wire/src

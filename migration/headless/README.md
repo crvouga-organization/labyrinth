@@ -88,11 +88,42 @@ provision a runner, environment or license.
 
 Each invocation holds the checkout lock, provides 8 GiB shared memory and
 writes private evidence to `.local/headless/`. Only the verified local
-image ID is accepted. Each job gets empty generated asset and build folders
-and an isolated copy of ProjectSettings. The checkout's Library stays local.
-Import changes to tracked project files or new untracked assets fail the job.
+image ID is accepted. The container receives an isolated project copy
+with empty generated asset and build folders. It shares only the checkout's
+private Library across invocations. Source and package bytes must still match
+after import. Keep the private project copy for diagnosis on any drift.
 The prior output in `Unity/Builds/` moves into private evidence only after
 its replacement passes report and file checks. Keep raw logs private.
+
+## Desktop and server identity
+
+Every player builds the same `Resources/Labyrinth/Build.json` TextAsset from
+a read-only job input and the compiled contract constants. The generated file
+exists only under the private project's `Assets/Generated`. The generated
+resource, `identity.json` and the identity in `job.json` must agree. Its fields
+are `id`, `revision`, `protocol`, `content`, `generator` and `schema`. Validation
+always uses ID zero. A local source checkout never receives the compiled
+resource or an installed release ID.
+
+[identity.py](identity.py) hashes compact, sorted-key JSON containing format
+1, the Git tree IDs of Assets, Packages and ProjectSettings, the SHA-256 of
+the verified `islands.index` bytes and the reusable asset bank receipt.
+No platform, target, build time or user profile participates. The content
+recipe is saved as `content.json`. With the catalogue pin present, the .NET 10
+stager must verify the catalogue before the Editor starts. The runner then
+compares the index and every page with the resulting player directory.
+A missing bank uses the explicit `validation-only:missing` marker. A broken
+bank always fails. The reusable bank has no verified stager yet, so all
+release builds remain blocked.
+
+Only the existing protected main deploy workflow may provide a nonzero ID.
+The runner checks the checkout against `GITHUB_SHA`, validates the prepare
+job's shared `BUILD` against the Actions run number encoded as
+`GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT`, and requires it to exceed
+`LABYRINTH_PREVIOUS_RELEASE_ID`. That floor must come from the last verified
+signed channel pointer, with zero reserved for a confirmed empty channel.
+The validation workflow supplies neither input. Promotion must independently
+recheck the floor to reject a delayed run. No release workflow is changed here.
 
 ## Editor entry points
 

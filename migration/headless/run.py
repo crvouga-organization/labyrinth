@@ -15,6 +15,7 @@ import time
 import xml.etree.ElementTree as ET
 
 import doctor
+import identity
 import image
 import policy
 from policy import Blocked
@@ -112,6 +113,7 @@ def verify_report(path, target, release):
         "subtarget": "Server" if target == "server" else "Player",
         "output": "Builds/" + PRODUCTS[target], "editor": policy.VERSION,
         "release": release, "backend": BACKENDS[target], "hz": 30,
+        "protocol": 14, "generator": 2, "schema": 1,
     }
     if (any(report.get(k) != v for k, v in expected.items()) or not report.get("unityBuildId")
             or not report.get("assemblies") or report.get("size", 0) <= 0):
@@ -126,10 +128,9 @@ def docker_args(iid, evidence, args):
     argv = ["docker", "run", "--rm", "--pull=never", "--shm-size=8g",
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-e", "XDG_DATA_HOME=/tmp/data",
-            "--mount", f"type=bind,src={doctor.PROJECT},dst=/workspace/project",
-            "--mount", f"type=bind,src={stage}/ProjectSettings,dst=/workspace/project/ProjectSettings",
-            "--mount", f"type=bind,src={stage}/Generated,dst=/workspace/project/Assets/Generated",
-            "--mount", f"type=bind,src={stage}/Builds,dst=/workspace/project/Builds",
+            "--mount", f"type=bind,src={stage / 'Project'},dst=/workspace/project",
+            "--mount", f"type=bind,src={doctor.PROJECT / 'Library'},dst=/workspace/project/Library",
+            "--mount", f"type=bind,src={stage / 'build-input.json'},dst=/run/labyrinth-build.json,readonly",
             "--mount", f"type=bind,src={evidence},dst=/evidence",
             "--mount", f"type=bind,src={doctor.CONFIG},dst=/usr/share/unity3d/config/services-config.json,readonly",
             "--mount", f"type=bind,src={doctor.TERMS},dst=/run/terms,readonly", iid, *args]
@@ -150,8 +151,51 @@ def build_image(target, evidence):
 
 
 def clean():
-    if doctor.probe(["git", "-C", str(doctor.ROOT), "status", "--porcelain=v1", "--untracked-files=all", "--", "Unity"]):
+    project = doctor.PROJECT.relative_to(doctor.ROOT).as_posix()
+    tools = Path(__file__).resolve().parent.relative_to(doctor.ROOT).as_posix()
+    if doctor.probe(["git", "-C", str(doctor.ROOT), "status", "--porcelain=v1", "--untracked-files=all",
+                     "--", project, "lab", tools, identity.CATALOGUE, "content/islands"]):
         raise Blocked("Unity project has uncommitted files or was modified during import")
+
+
+def imported_sources(root):
+    # Mount private source copies to leave the checkout untouched on UPM drift.
+    # Compare bytes after every invocation, excluding only manufactured assets.
+    result = {}
+    for folder in ("Assets", "Packages"):
+        for path in (root / folder).rglob("*"):
+            relative = path.relative_to(root)
+            if path.is_symlink():
+                raise Blocked("Linked Unity build input")
+            if folder == "Assets" and relative.parts[1] in (
+                    "Generated", "Generated.meta", "StreamingAssets", "StreamingAssets.meta"):
+                continue
+            if path.is_file():
+                result[relative] = hashlib.sha256(path.read_bytes()).digest()
+    return result
+
+
+def stage_project(project):
+    # StreamingAssets is exclusively produced by the verified offline stager.
+    if (doctor.PROJECT / "Assets/StreamingAssets").exists():
+        raise Blocked("Unexpected manually staged StreamingAssets")
+    def ignore(directory, names):
+        return {"Generated", "Generated.meta"} if Path(directory) == doctor.PROJECT / "Assets" else set()
+
+    for folder in identity.TREES:
+        shutil.copytree(doctor.PROJECT / folder, project / folder, ignore=ignore)
+    for folder in ("Builds", "Library"):
+        (doctor.PROJECT / folder).mkdir(exist_ok=True)
+        (project / folder).mkdir()
+    (project / "Assets/Generated").mkdir()
+
+
+def check_catalogue(builds, target, expected):
+    product = builds / PRODUCTS[target]
+    data = (product / "Contents/Resources/Data" if target == "mac" else
+            product.with_name(product.name + "_Data"))
+    if identity.catalogue_files(data / "StreamingAssets/Labyrinth") != expected:
+        raise Blocked("Built player catalogue differs from the verified staging directory")
 
 
 def invoke(iid, evidence, args):
@@ -160,6 +204,8 @@ def invoke(iid, evidence, args):
     with (evidence / "container.log").open("wb") as log:
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     clean()
+    if imported_sources(doctor.PROJECT) != imported_sources(evidence.parent / "Project"):
+        raise Blocked("Import changed a source file or package lock. Review the private project copy.")
     if result.returncode:
         raise Blocked("Container failed. Verify lease return with the floating server before retrying.")
     if not (evidence / "editor.json").is_file() or not (evidence / "editor.log").stat().st_size:
@@ -176,7 +222,7 @@ def install_build(stage, job):
     if destination.exists():
         destination.rename(previous)
     try:
-        (stage / "Builds" / folder).rename(destination)
+        (stage / "Project/Builds" / folder).rename(destination)
     except OSError:
         if previous.exists():
             previous.rename(destination)
@@ -185,6 +231,8 @@ def install_build(stage, job):
 
 def perform(job, release=False, plan=False):
     target, args = arguments(job, release)
+    if release:
+        identity.release_id(os.getenv("GITHUB_SHA", ""))
     doctor.preflight(target, release, ci=not plan, offline=plan)
     if plan:
         print(image.recipe(target))
@@ -204,28 +252,47 @@ def perform(job, release=False, plan=False):
         stage = Path(tempfile.mkdtemp(dir=work, prefix=f"{job}-"))
         print(f"Private job evidence in {stage}")
         started = time.monotonic()
-        revision = doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", "HEAD"])
-        tree = doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", "HEAD:Unity"])
+        def revision_of(ref):
+            return doctor.probe(["git", "-C", str(doctor.ROOT), "rev-parse", ref])
+
+        revision = revision_of("HEAD")
+        if revision != os.environ.get("GITHUB_SHA"):
+            raise Blocked("Checkout differs from the workflow commit")
+        trees = {path: revision_of("HEAD:" + (doctor.PROJECT / path).relative_to(doctor.ROOT).as_posix())
+                 for path in identity.TREES}
         packages = (doctor.PROJECT / "Packages/packages-lock.json").read_bytes()
-        shutil.copytree(doctor.PROJECT / "ProjectSettings", stage / "ProjectSettings")
-        for folder in ("Builds", "Assets/Generated"):
-            (doctor.PROJECT / folder).mkdir(exist_ok=True)
-            (stage / Path(folder).name).mkdir()
+        project = stage / "Project"
+        stage_project(project)
+        catalogue = identity.stage_catalogue(doctor.ROOT, project)
+        # Reusable-asset staging still needs its own verified receipt. Never
+        # substitute an arbitrary file digest or a caller-supplied build ID.
+        recipe, content = identity.source_content(trees, catalogue.get("islands.index"), None, release)
+        expected = identity.inputs(revision, content, release)
+        (stage / "build-input.json").write_text(json.dumps(expected) + "\n")
+        (stage / "content.json").write_text(json.dumps(recipe, sort_keys=True) + "\n")
         iid = build_image(target, stage)
         if job == "play":
             invoke(iid, stage / "prepare", arguments(job, prepare=True)[1])
+            identity.verify(project, stage / "prepare", expected)
         evidence = stage / "run"
         invoke(iid, evidence, args)
-        receipt = {"revision": revision, "unityTree": tree, "job": job, "image": iid, "release": release,
+        if revision_of("HEAD") != revision:
+            raise Blocked("Checkout moved while building")
+        receipt = {"revision": revision, "job": job, "image": iid, "release": release,
+                   "contentInputs": recipe,
                    "packagesSha256": hashlib.sha256(packages).hexdigest(),
                    "seconds": round(time.monotonic() - started, 3), "leaseReturn": "unverified"}
+        if job != "edit":
+            path = stage / "prepare" if job == "play" else evidence
+            receipt["identity"] = identity.verify(project, path, expected)
         if job in TESTS:
             receipt["passed"] = verify_tests(evidence / "results.xml", job)
         else:
             receipt["build"] = verify_report(evidence / "build.json", job, release)
-            receipt["executableSha256"] = verify_build(stage / "Builds", job)
+            receipt["executableSha256"] = verify_build(project / "Builds", job)
+            check_catalogue(project / "Builds", job, catalogue)
             receipt["burstLibraries"] = sorted(
-                p.name for p in (stage / "Builds").rglob("*burst_generated*") if p.is_file())
+                p.name for p in (project / "Builds").rglob("*burst_generated*") if p.is_file())
             install_build(stage, job)
         (stage / "job.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         print(json.dumps(receipt, sort_keys=True))

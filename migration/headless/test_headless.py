@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import doctor
+import identity
 import image
 import packages
 import policy
@@ -210,8 +211,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--shm-size=8g", argv)
         self.assertIn("--pull=never", argv)
         self.assertIn("dst=/usr/share/unity3d/config/services-config.json,readonly", " ".join(argv))
-        for folder in ("Builds", "ProjectSettings", "Assets/Generated"):
-            self.assertIn("dst=/workspace/project/" + folder, " ".join(argv))
+        self.assertIn("src=/Project,dst=/workspace/project", " ".join(argv))
+        self.assertIn("dst=/workspace/project/Library", " ".join(argv))
+        self.assertNotIn(f"src={doctor.PROJECT},", " ".join(argv))
+        self.assertIn("dst=/run/labyrinth-build.json,readonly", " ".join(argv))
         with self.assertRaises(Blocked):
             run.docker_args("unityci/editor:latest", Path("/out"), play)
 
@@ -279,7 +282,8 @@ class RunnerTests(unittest.TestCase):
             path = Path(tmp) / "build.json"
             report = {"platform": "StandaloneLinux64", "subtarget": "Server", "editor": policy.VERSION,
                       "output": "Builds/Server/LabyrinthServer", "release": True, "backend": "Mono2x",
-                      "hz": 30, "unityBuildId": "1" * 32, "size": 100,
+                      "hz": 30, "protocol": 14, "generator": 2, "schema": 1,
+                      "unityBuildId": "1" * 32, "size": 100,
                       "assemblies": ["Labyrinth.Session", "Labyrinth.Simulation"]}
             path.write_text(json.dumps(report))
             self.assertEqual(report, run.verify_report(path, "server", True))
@@ -299,7 +303,7 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 run.install_build(stage, "server")
             self.assertEqual("previous", old.read_text())
-            fresh = stage / "Builds" / run.PRODUCTS["server"]
+            fresh = stage / "Project/Builds" / run.PRODUCTS["server"]
             fresh.parent.mkdir(parents=True)
             fresh.write_text("fresh")
             run.install_build(stage, "server")

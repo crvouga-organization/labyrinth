@@ -49,8 +49,6 @@ namespace Labyrinth.Editor
 
             // An empty startup scene has no materials for the shader stripper
             // to discover. Keep one actual asset for each runtime material family.
-            AssetDatabase.CreateFolder(Generated, "Resources");
-            AssetDatabase.CreateFolder(Generated + "/Resources", "Labyrinth");
             MaterialAsset("Lit");
             MaterialAsset("Unlit");
             AssetDatabase.SaveAssets();
