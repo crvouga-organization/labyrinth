@@ -6,6 +6,8 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        static float TrunkRadius(float height) => height*.039f;
+
         internal void Woodland()
         {
             foreach (Stem tree in island.Trees)
@@ -21,7 +23,7 @@ namespace Labyrinth.Art
                 V top = root+Y*(h*.82f)+lean;
                 int bark = Mix(0x685039,0x493c35,moisture);
                 int leaf = Mix(0x94a14a,0x387559,.67f*moisture+.33f*Rules.Unit(id,2));
-                Spar(root-Y*(h*.049f),fork,h*.039f,h*.024f,bark,Wood,near ? 7 : 4,false);
+                Spar(root-Y*(h*.049f),fork,TrunkRadius(h),h*.024f,bark,Wood,near ? 7 : 4,false);
                 Spar(fork,top,h*.026f,h*.012f,Tint(bark,1.15f),Wood,5,false);
                 if (near)
                 {
@@ -69,7 +71,7 @@ namespace Labyrinth.Art
                 var at = new Point(tip.X,tip.Z);
                 float space = Min(WallDistance(at),GateDistance(at));
                 float x = Max(-crown.Min.X,crown.Max.X), z = Max(-crown.Min.Z,crown.Max.Z);
-                radius = Min(radius,(space-.04f)/Sqrt(x*x+z*z));
+                radius = Min(radius,(space-WindReach(radius))/Sqrt(x*x+z*z));
                 if (radius <= .04f) return;
             }
             V forward = Rad(Tau*Rules.Unit(key,82))*radius;

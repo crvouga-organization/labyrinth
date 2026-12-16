@@ -32,6 +32,7 @@ namespace Labyrinth.Art
         {
             if (rgb == Pine || rgb == Red) return paint;
             if (rgb == Tint(Red,.86f)) return Tint(paint,.86f);
+            if (rgb > Pine) return rgb;
             if (rgb == Tint(Pine,.83f)) return Tint(paint,.83f);
             if (rgb == Tint(Pine,.87f)) return Tint(paint,.87f);
             if (rgb == Tint(Pine,.78f)) return Tint(paint,.78f);

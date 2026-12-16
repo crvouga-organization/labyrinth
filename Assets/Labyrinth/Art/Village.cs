@@ -55,7 +55,7 @@ namespace Labyrinth.Art
             Surface yard = island.Sample(plot.Door);
             int trim = Mix(Paint[use],Paint[(int)(Rules.Stream(key,3)%6)],.215f);
             int roof = Tile[(int)(Rules.Stream(key,4)%6)];
-            bool faded = island.Port.Abandoned;
+            bool faded = island.Port.Abandoned || parts != null && island is ISettlement && !home.HasValue;
             if (faded) { trim = Mix(trim,0x706556,.6f); roof = Mix(roof,0x756459,.49f); }
             const float halfOpening = .566f;
             Point along = new Point(across.X,across.Z);
