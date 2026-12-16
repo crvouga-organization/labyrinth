@@ -22,5 +22,6 @@ export function stageServer() {
   assert.equal(product, "/opt/labyrinth/LabyrinthServer");
   const executable = join(import.meta.dirname, context, "Server/LabyrinthServer");
   assert.equal(realpathSync(executable), executable);
-  return { context, executable, args, identity, packageSha256, runOptions };
+  const base = recipe.split("\n", 1)[0].split(" ").at(-1);
+  return { context, executable, args, identity, packageSha256, runOptions, base, json };
 }

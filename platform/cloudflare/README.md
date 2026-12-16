@@ -75,42 +75,87 @@ length. Acknowledge every 32 packets. A cache hit still requires agreement
 on the digest before the seat proposal and confirmation. The inbound
 player limit is 256 bytes.
 
-## Offline checks
+## Check the Worker offline
 
 From the repository root with Node 26 and Python 3, run
 
 ```sh
-node --test --test-concurrency=1 platform/cloudflare/*.offline.test.mjs platform/cloudflare/domain.test.mjs platform/lobby/lobby.test.mjs
-python3 -B -m unittest discover -s platform/cloudflare
+npm --prefix platform/cloudflare run test:offline
 ```
 
-These use built-in modules, in-memory SQLite and disposable files under
-`platform/cloudflare/target`. The Worker, private callbacks and SQL run
-against synthetic records. The [diagnostic guest](room-probe.mjs) accepts
-an already-open socket. Its offline test supplies a fixed transcript and
-opaque chart and frame bytes. This checks framing, cache agreement, ticket
-recovery and the four-seat relay. It cannot validate a game chart, run a
-simulation or prove native startup. The separate Miniflare suite uses
-the locked dependencies and local bindings.
+These checks use built-in modules, in-memory SQLite, a loopback HTTP
+callback and disposable fixtures under `platform/cloudflare/target`.
+They exercise the Worker, owner cookie, D1 migrations, four pending
+reservations, chart publication, writer replacement, claims and deletion.
+The [diagnostic guest](room-probe.mjs) accepts an already-open socket.
+Fixed transcripts check v14 framing, cache agreement, seat confirmation
+and snapshot repair with opaque chart and frame bytes. This suite does
+not launch the game or Miniflare.
 
-## Prepare a candidate without publishing
+## Stage a dedicated server
 
-`python3 -B platform/cloudflare/server_image.py` requires the existing
-`.local/headless/server.json` receipt and complete `Builds/Server`
-directory. It checks the Git trees, editor, package lock, build identity,
-server subtarget, executable, runtime, assemblies, catalogue and the
-[shared package digest](../../tools/player/package.py). Only a verified
-copy becomes visible under `platform/cloudflare/target/server-<digest>`.
-The context contains `Server/`, the [pinned recipe](Server.Dockerfile)
-and its allowlist. Keep the data directory, runtime and native libraries
-together. The process runs as 65534 with no positional seed.
+Use the complete Unity Linux x64 Dedicated Server from the exact checkout
+revision, with its matching `.local/headless/server.json` receipt. For a
+private validation handoff, keep the [verified archive and receipt](../../.github/validation/README.md)
+together. Verify the archive digest against both the builder's independent
+output and the receipt before extraction on the isolated test runner.
+The archive has a top-level `Server/` directory. Preserve executable bits
+and internal links when extracting it under a clean `Builds/`. Keep the
+verified Burst library inventory in the receipt.
 
-Use the emitted `runOptions` for an isolated smoke run with a verified
-local image and a private store. The root filesystem must be read-only
-with a 64 MiB tmpfs at `/tmp`. The image recipe alone cannot enforce those
-mounts. Check the runtime settings independently. The configuration check
-changes only the server image path in memory. No staging step changes
-the deployment template, installed data or channel pointer.
+```sh
+npm --prefix platform/cloudflare run stage
+```
+
+The [stager](server_image.py) checks the Git revision and input trees,
+editor, package lock, build identity, server subtarget, executable, runtime,
+assemblies, island catalogue, ingredients and [complete package digest](../../tools/player/package.py).
+It verifies the exact [Dockerfile](Dockerfile) and [allowlist](.dockerignore)
+before publishing a private `platform/cloudflare/target/server-<digest>`
+context containing those two files and `Server/`. A prior staged copy
+cannot substitute for a missing or changed source. The [configuration step](configure.mjs)
+selects that context's Dockerfile for the existing Room image. It keeps
+the service bindings and the checked-in template intact. A validation
+build cannot be published.
+
+## Exercise hosted recovery
+
+Use an isolated Linux x64 test runner separate from the build machine.
+Check out the exact SHA, stage the lobby in `platform/cloudflare/public`
+and install the locked npm dependencies on that runner. In Actions the
+following paths are independent of the step's working directory.
+
+```sh
+test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+cloud="$GITHUB_WORKSPACE/platform/cloudflare"
+npm --prefix "$cloud" run check
+npm --prefix "$cloud" test
+```
+
+Run the last command in a network namespace with only loopback up.
+The hosted server binds all interfaces on port 8080. The [native suite](test.mjs)
+requires this isolation and the staged package. It uses the Worker's
+actual private store via Miniflare and a separate loopback callback for
+each writer. The seed comes from the room directory. Both an unspecified
+seed and the unsigned maximum must survive process replacement and
+Durable Object eviction with the same chart, checkpoint, history and
+four tickets. The [crew probe](probe.mjs) checks content rejection,
+the fifth join, advancing ticks and full snapshot repair. The test invokes
+the room alarm directly after all four departures. Use `npm run test:native`
+in this directory to run just the Miniflare and packaged server tests.
+
+On an authorized Linux x64 Docker runner with the pinned Ubuntu base
+already available locally, use `npm --prefix "$cloud" run smoke`.
+The [image check](smoke.mjs) builds only the verified context. It runs
+the unmodified entrypoint by immutable image ID as 65534, with a
+read-only root and a 64 MiB tmpfs at `/tmp`. The separate [diagnostic
+process](smoke-guest.mjs) uses the runner's standalone Node binary and
+the Worker fixture. They share a loopback-only network with no published
+ports. The server gets no host files. This check observes the real idle
+exit after the four guests disconnect. Neither check contacts a hosted
+room or establishes production readiness.
+
+## Compare an isolated rehearsal
 
 `python3 -B platform/cloudflare/promotion.py` reads a sanitized JSON
 rehearsal report from standard input. The [fixture](test_server_image.py)

@@ -56,6 +56,9 @@ def check_receipt(receipt, source):
             receipt["revision"] == source.revision == identity["revision"] and
             receipt["packagesSha256"] == source.packages and inputs["trees"] == source.trees and
             re.fullmatch("sha256:[0-9a-f]{64}", receipt["image"]), "Different server build or source")
+    require(isinstance(receipt.get("burstLibraries"), list) and
+            all(isinstance(name, str) and Path(name).name == name for name in receipt["burstLibraries"]),
+            "Missing or invalid server Burst library inventory")
     require(set(identity) == {"id", "revision", "content", *CONTRACT} and
             type(identity["id"]) is int and 0 <= identity["id"] < 2**63 and
             release == (identity["id"] > 0), "Invalid server build number")

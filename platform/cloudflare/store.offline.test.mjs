@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { request } from "node:http";
+import { buffer } from "node:stream/consumers";
 import { test } from "node:test";
 import { offline } from "./offline.mjs";
+import { privateStore, savedCrew } from "./private-store.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest();
 const privateOrigin = "http://store.internal";
@@ -10,7 +13,7 @@ const maxSave = 1024 * 1024;
 
 // The public shape of RoomSave.Encode, with an opaque synthetic game payload.
 // The authority alone decides who earned a claim.
-function checkpoint({ generation = 1n, chart, seed, history, claims = [], bytes = 512 }) {
+function checkpoint({ generation = 1n, chart, seed, history, accounts = [], claims = [], bytes = 512 }) {
   const save = Buffer.alloc(bytes);
   save.writeBigUInt64LE(generation);
   save.write("LRM1", 8);
@@ -20,6 +23,10 @@ function checkpoint({ generation = 1n, chart, seed, history, claims = [], bytes 
   save[34] = Number(seed !== undefined);
   save.writeBigUInt64LE(BigInt(seed ?? 32), 35);
   sha(chart).copy(save, 43);
+  for (const { seat, ticket, left } of accounts) {
+    ticket.copy(save, 75 + seat * 24);
+    save.writeBigUInt64LE(left, 91 + seat * 24);
+  }
   save.writeInt32LE(claims.length, 171);
   let at = 175;
   for (const { run, ticket } of claims) {
@@ -32,6 +39,64 @@ function checkpoint({ generation = 1n, chart, seed, history, claims = [], bytes 
   sha(save.subarray(0, -32)).copy(save, bytes - 32);
   return save;
 }
+
+test("the loopback callback forwards one writer and observes the final four-seat save", async t => {
+  const host = offline(t);
+  const cookie = (await host.api("GET")).headers.get("Set-Cookie").split(";")[0];
+  const { id } = await (await host.api("POST", cookie, { name: "Cliff", seed: maxSeed })).json();
+  const open = async () => {
+    const { socket } = await connect(host, id);
+    const writer = host.room(id).stores.at(-1);
+    const store = await privateStore((path, init) => writer.fetch(privateOrigin + path, init));
+    t.after(() => store.close());
+    const call = (path, body) => new Promise((resolve, reject) => {
+      const req = request(store.origin + path, {
+        method: body ? path.startsWith("/claim/") ? "POST" : "PUT" : "GET",
+        agent: false, signal: AbortSignal.timeout(3000),
+        headers: body ? { "Content-Length": body.length, "Content-Type": "application/octet-stream" } : {},
+      }, res => buffer(res).then(data => resolve([res.statusCode, data]), reject));
+      req.on("error", reject);
+      req.end(body);
+    });
+    return { call, socket, store };
+  };
+  const first = await open();
+  const chart = Buffer.alloc(512 * 1024 + 1, 43), history = Buffer.alloc(16, 8);
+  const crew = [0, 1, 2, 3].map(seat => ({
+    seat, ticket: Buffer.alloc(16, seat + 9), seed: maxSeed, bytes: chart, history, left: 1780n,
+  }));
+  const room = { chart, history, seed: maxSeed, accounts: crew };
+  assert.equal((await first.call("/checkpoint"))[0], 204);
+  assert.equal((await first.call("/chart"))[0], 204);
+  assert.equal((await first.call("/chart", chart))[0], 204);
+  assert.ok(first.store.chart.equals(chart));
+  const connected = checkpoint({ ...room, accounts: crew.map(seat => ({ ...seat, left: 0n })) });
+  assert.equal((await first.call("/checkpoint", connected))[0], 204);
+  first.store.admitted(crew, maxSeed);
+  assert.equal(first.store.departed(crew, maxSeed), false);
+  const partial = checkpoint({ ...room, generation: 2n, accounts: crew.slice(0, 3) });
+  assert.equal((await first.call("/checkpoint", partial))[0], 204);
+  assert.equal(first.store.departed(crew, maxSeed), false);
+  const final = checkpoint({ ...room, generation: 3n });
+  assert.equal((await first.call("/checkpoint", final))[0], 204);
+  assert.equal(first.store.departed(crew, maxSeed), true);
+  assert.throws(() => first.store.admitted(crew, maxSeed), /connected crew/);
+  const altered = Buffer.from(final);
+  altered[220] ^= 1;
+  assert.throws(() => savedCrew(altered, crew, maxSeed));
+  assert.equal((await first.call("/claim/0", crew[0].ticket))[0], 204);
+  first.socket.close();
+  await host.room(id).alarm();
+  const next = await open();
+  assert.equal((await first.call("/checkpoint", final))[0], 409);
+  assert.equal((await first.call("/claim/1", crew[0].ticket))[0], 409);
+  assert.ok((await next.call("/checkpoint"))[1].equals(final));
+  assert.ok((await next.call("/chart"))[1].equals(chart));
+  assert.ok(next.store.loadedChart.equals(chart));
+  assert.ok(next.store.restored.equals(final));
+  assert.deepEqual(next.store.calls, [["GET", "/checkpoint", 200], ["GET", "/chart", 200]]);
+  next.socket.close();
+});
 
 async function connect(host, id) {
   const response = await host.join(id);

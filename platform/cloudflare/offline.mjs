@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as wait } from "node:timers/promises";
 
 const classes = "export class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env} }" +
   "export class WorkerEntrypoint extends DurableObject {}";
@@ -35,6 +36,7 @@ class Socket extends EventTarget {
 
 function installHost(t) {
   const types = {
+    scheduler: { wait },
     WebSocketPair: class {
       constructor() {
         const a = new Socket(), b = new Socket();

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { offline } from "./offline.mjs";
+import { checkDenial, probeCrew } from "./probe.mjs";
 import { hello, probeRoom, stagedIdentity } from "./room-probe.mjs";
 
 const identity = { id: 9007199254740993n, revision: "a2".repeat(20), content: "e3".repeat(32),
@@ -137,4 +138,34 @@ test("a changed offer, receipt or saved history fails before private ticket exch
   await assert.rejects(probeRoom(actor.socket, { ...identity, id: 0 }), /digest/);
   actor.verify();
   actor.socket.close();
+});
+
+test("the image and hosted probes require a live crew, a refused fifth and a matching repair", async t => {
+  const host = offline(t);
+  const validation = { ...identity, id: 0n };
+  const bytes = Buffer.from("opaque island");
+  const changed = Buffer.from(greeting);
+  changed[10] ^= 1;
+  const reason = Buffer.from("incompatible protocol");
+  const stale = await transcript(host, "mill", [[changed, Buffer.concat([number(1), wide(reason.length), reason])]]);
+  await checkDenial(stale.socket, validation);
+  stale.verify();
+  const actors = [];
+  const connect = async () => {
+    const seat = actors.length;
+    const transferSteps = seat ? [[Buffer.of(0)]] : transfer(bytes);
+    const frame = Buffer.concat([wide(104), wide(7), number(0), Buffer.alloc(10)]);
+    const actor = await transcript(host, "mill", [
+      [greeting, offer(bytes, validation.id)], ...transferSteps, ...admission(bytes, seat, 89, 5, false),
+      [Buffer.concat([wide(7), Buffer.alloc(22)]), frame], [Buffer.of(0x52), frame],
+    ]);
+    actors.push(actor);
+    return actor.socket;
+  };
+  const crew = await probeCrew(connect, async () => assert.equal((await host.join("mill")).status, 409),
+    validation, seed);
+  assert.deepEqual(crew.map(({ seat, tick, ack }) => [seat, tick, ack]),
+    [0, 1, 2, 3].map(seat => [seat, 104n, 7n]));
+  for (const actor of actors) actor.verify();
+  assert.equal(host.sql("mill").prepare("SELECT count(*) AS n FROM seats").get().n, 0);
 });
