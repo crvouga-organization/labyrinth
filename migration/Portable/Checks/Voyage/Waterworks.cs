@@ -72,6 +72,34 @@ namespace Labyrinth.Checks
             Console.WriteLine("Sluice held shut at 0, 20 and 24 kg. Combined 44 kg, feeding and barrel each reached 3.5 m.");
         }
 
+        static void EastCourt()
+        {
+            using var w = new Walk(new MeasuredIsland(0, new Point(-96, 14), Supplier.Shop, eastCourt: true),
+                new MeasuredIsland(1, default, Supplier.TradingBoat));
+            w.Yard();
+            Works court = w.Site.Works;
+            Portal gate = court.Sluice;
+            Point side = gate.Outward.Right * 1.55f;
+            w.Go(court.Barrel - side);
+            w.Use(UseAction.TakeBarrel, look: side);
+            w.Go(court.Plate - side, look: side);
+            w.Wait(12); w.Use(UseAction.ReleaseBarrel);
+            w.Go(gate.Along(-6));
+            w.Until(() => w.Game[DoorId.Sluice].Lift == Mechanics.SluiceTravel, Rules.Hz * 5, "east sluice");
+            w.Go(gate.Along(2)); w.Use(UseAction.Lever);
+            w.Go(court.Chest - gate.Outward * 1.1f);
+            Require(Chest.Hinge(court).Distance(court.Chest + new Point(Chest.Half.Z, 0)) < 0.001f,
+                    "coffer opens across the approach");
+            w.Use(UseAction.Unseal); w.Reload(); w.Wait(Harbor.Open);
+            w.Retrieve();
+            w.Go(gate.Along(-4));
+            Require(w.Game.HeldBy(0) && (w.Game[BodyId.Tideglass].Position - gate.Center).Dot(gate.Outward) < -2,
+                    "east coffer return");
+            w.Go(w.At(0, 132)); w.Go(w.At(0, 59)); w.Home();
+            w.Until(() => w.Game.Won, 2 * Rules.Hz, "bank after east court");
+            Console.WriteLine("East-facing sluice, rotated coffer, loaded return and bank passed");
+        }
+
         static void FarLever()
         {
             using var w = new Walk();

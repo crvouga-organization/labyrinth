@@ -88,18 +88,42 @@ namespace Labyrinth.Checks.Voyage
                 $"goat {Game[BodyId.Grazer].Position}, grip {Game.Grip}, cargo {Game[BodyId.Tideglass].Position}");
         }
 
-        public void Go(Point goal, int seat = 0, Point? look = null)
+        public void Go(Point goal, int seat = 0, Point? look = null, DoorId? through = null)
         {
+            bool person = false, glass = false;
+            Portal gate = through == DoorId.Lock ? Site.Works.Lock : Site.Works.Shortcut;
+            bool Crossed(Point from, Point to, float radius, float top)
+            {
+                float a = (from - gate.Center).Dot(gate.Outward), b = (to - gate.Center).Dot(gate.Outward);
+                if ((a < 0) == (b < 0)) return false;
+                Point crossing = from + (to - from) * (a / (a - b));
+                Require(crossing.Distance(gate.Center) + radius < gate.HalfWidth &&
+                        top < gate.Base + Game[through.Value].Lift, "clipped a loaded passage");
+                return true;
+            }
             int budget = (int)(Game[seat].Position.Distance(goal) * Rules.Hz) + Rules.Hz;
             for (int i = 0; i < budget; i++)
             {
                 Point before = Game[seat].Position;
                 Point d = goal - before;
-                if (d.Length < 0.035f) return;
+                if (d.Length < 0.035f)
+                {
+                    Require(!through.HasValue || person && glass, "loaded crossing missed an opening");
+                    return;
+                }
+                Point cargo = Game[BodyId.Tideglass].Position;
                 Command input = Input(seat, d.Unit * MathF.Min(1, d.Length * 7.5f), look ?? d);
                 Step(input, seat);
                 Require(Game[seat].Ack == input.Sequence && before.Distance(Game[seat].Position) < 0.14f,
                     "unexpected step, invalid ack or unbounded displacement");
+                if (through.HasValue)
+                {
+                    Require(Game.HeldBy(seat), "lost grip in opening");
+                    Body item = Game[BodyId.Tideglass];
+                    person |= Crossed(before, Game[seat].Position, Mechanics.SailorRadius,
+                                      Game[seat].Y + Mechanics.SailorHeight);
+                    glass |= Crossed(cargo, item.Position, Harbor.CargoRadius, item.Y + 2 * Harbor.CargoHalfHeight);
+                }
             }
             throw new InvalidOperationException($"seat {seat} blocked at {Site.Local(Game[seat].Position)} " +
                 $"towards {Site.Local(goal)} tick {Game.Tick}, life {Game[seat].Life} grip {Game.Grip}, " +
@@ -248,15 +272,16 @@ namespace Labyrinth.Checks.Voyage
             Go(At(0, 161.9f));
             Use(UseAction.Unseal);
             Status(OfferStatus.Opening);
-            Require(Game.Lid == 2 && Game.Grip == Grip.Free && !Game.Found, "coffer priority");
+            Require(Game.Lid == 2 && Game.Grip == Grip.Free && !Game.Found && !Village.Seen.Active, "coffer priority");
             if (reload) Reload();
             Wait(Harbor.Open);
+            Require(Village.Seen.Active && Village.Grip == Grip.Free, "open coffer hidden from residents");
         }
 
         public void Retrieve(bool reload = false)
         {
             Use(UseAction.Lift);
-            Require(Game.HeldBy(0) && Game.Found && !Game.Won &&
+            Require(Game.HeldBy(0) && Village.Carrier == 0 && Village.Grip == Grip.Player && Game.Found && !Game.Won &&
                 Game[BodyId.Tideglass].Position.Distance(Site.Works.Chest) < 0.28f, "physical lift");
             Wait(Rules.Hz);
             if (reload) Reload();

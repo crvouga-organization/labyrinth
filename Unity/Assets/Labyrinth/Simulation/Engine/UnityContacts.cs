@@ -51,14 +51,13 @@ namespace Labyrinth.Simulation
 
         public void Dispose()
         {
+            var lease = village;
+            var closing = world;
             solver = null;
-            try { village?.Dispose(); }
-            finally
-            {
-                village = null;
-                if (world != null && world.IsCreated) world.Dispose();
-                world = null;
-            }
+            village = null;
+            world = null;
+            try { lease?.Dispose(); }
+            finally { if (closing != null && closing.IsCreated) closing.Dispose(); }
         }
     }
 
@@ -69,6 +68,7 @@ namespace Labyrinth.Simulation
     {
         PhysicsWorldData data;
         SimulationContext context;
+        bool stepped;
         MotionFrame frame;
         ContactReport report;
         IIsland island;
@@ -116,6 +116,7 @@ namespace Labyrinth.Simulation
                 SynchronizeCollisionWorld = true
             };
             context.Reset(input);
+            stepped = true;
             PhysicsSimulation.StepImmediate(input, ref context);
             ReadMotion(ref data.PhysicsWorld);
             ReadContacts(ref data.PhysicsWorld);
@@ -193,9 +194,13 @@ namespace Labyrinth.Simulation
 
         protected override void OnDestroy()
         {
-            context.Dispose();
-            data.Dispose();
-            ReleaseGeometry();
+            // A cancelled load or an empty room may have built only a query world.
+            try { if (stepped) context.Dispose(); }
+            finally
+            {
+                try { data.Dispose(); }
+                finally { ReleaseGeometry(); }
+            }
         }
     }
 }

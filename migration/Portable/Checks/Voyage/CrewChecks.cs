@@ -7,6 +7,52 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void ContactCues()
+        {
+            using var w = new Walk();
+            w.Game.Join(0);
+            Point heading = new Point(0, 1);
+            w.Step(w.Input(walk: heading, verb: Verb.Call, loud: 72));
+            Require(HasEvent(w.Game, VoyageEventKind.Call) && HasEvent(w.Game, VoyageEventKind.Voice),
+                    "call or voice cue");
+            ulong previous = 0;
+            foreach (var e in w.Game.Events)
+            {
+                Require(e.CommandSequence == 1 && e.Tick == 1 && e.Sequence > previous, "cue order");
+                previous = e.Sequence;
+            }
+            for (int i = 0; i < 7; i++) w.Step(w.Input(walk: heading));
+            using var replay = w.Fork();
+            int steps = 0;
+            for (int i = 0; i < 30; i++)
+            {
+                var c = w.Input(walk: heading);
+                w.Step(c); replay.Step(c);
+                var a = w.Game.Events; var b = replay.Game.Events;
+                Require(a.Length == b.Length, "missing cue on replay");
+                for (int j = 0; j < a.Length; j++)
+                {
+                    var e = a[j];
+                    Require(e.Equals(b[j]) && e.Sequence > previous && e.Tick == w.Game.Tick &&
+                            e.CommandSequence == c.Sequence && e.Kind == VoyageEventKind.Foot &&
+                            (Support)e.Target == Support.Ship && e.At.Equals(w.Game[0].Position) &&
+                            e.Y == Harbor.Deck && e.Value > 3.9f, "foot cue identity or support");
+                    previous = e.Sequence; steps++;
+                }
+            }
+            Require(steps == 3 && w.Game.Checkpoint().AsSpan().SequenceEqual(replay.Game.Checkpoint()),
+                    "stride timing changed across save");
+            w.Go(w.Harbor.Boat(0));
+            w.Use(UseAction.Ashore);
+            for (int i = 1; i < Harbor.Journey; i++)
+            {
+                w.Wait(1);
+                Require(!HasEvent(w.Game, VoyageEventKind.Foot), "footstep from deck drift");
+            }
+            Require(HasEvent(w.Game, VoyageEventKind.Docked), "missing landing cue");
+            Console.WriteLine("Voice, call, ship support, stride replay and docking cues passed");
+        }
+
         static void CrewChecks()
         {
             using var w = new Walk();
@@ -102,7 +148,14 @@ namespace Labyrinth.Checks
             Require(w.Game.Hint(0).Action != UseAction.Pass, "pass through a screen");
             w.Contacts.Obstruction = null;
             Point before = w.Game[BodyId.Tideglass].Position;
-            w.Use(UseAction.Pass);
+            // The other sailor is already looking back and pressing Use. Only one
+            // pass was available at the beginning of the tick.
+            var exchange = new[] { w.Input(verb: Verb.Use),
+                w.Input(1, look: w.Game[0].Position - w.Game[1].Position, verb: Verb.Use) };
+            using var drop = w.Fork();
+            drop.Game.Step(new[] { exchange[0], drop.Input(1, verb: Verb.Drop) });
+            Require(drop.Game.HeldBy(1), "drop of a future item");
+            w.Game.Step(exchange);
             Require(w.Game.HeldBy(1) && w.Game[BodyId.Tideglass].Position.Distance(before) < 0.28f,
                     "handoff moved the item without contact");
             w.Wait(10); w.Reload();

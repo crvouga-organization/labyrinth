@@ -25,6 +25,8 @@ namespace Labyrinth.Simulation
 
     public interface IVoyageCargoObserver
     {
+        // A closed coffer or secured mount supplies an inactive body. Y denotes
+        // the bottom, with the visible centre one Harbor.CargoHalfHeight higher.
         void ObserveCargo(Body cargo, Grip grip, int carrier);
     }
 

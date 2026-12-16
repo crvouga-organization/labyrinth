@@ -21,9 +21,10 @@ namespace Labyrinth.Simulation
             return entity;
         }
 
-        void Slab(Point p, Point half, float top, float height, Support surface, uint layer = Masonry)
+        void Slab(Point p, Point half, float top, float height, Support surface, uint layer = Masonry, float yaw = 0)
         {
-            Static(Box(new float3(2 * half.X, height, 2 * half.Z), layer), At(p, top - height / 2), surface);
+            Static(Box(new float3(2 * half.X, height, 2 * half.Z), layer, yaw: yaw),
+                   At(p, top - height / 2), surface);
         }
 
         void InstallShore()
@@ -120,17 +121,20 @@ namespace Labyrinth.Simulation
 
         void InstallCoffer()
         {
-            Point chest = island.Works.Chest, half = Mechanics.ChestHalf;
+            Point chest = island.Works.Chest, half = Chest.Half;
+            Point forward = island.Works.Sluice.Outward;
+            chestOrientation = quaternion.RotateY(forward.Yaw);
             float y = island.Sample(chest).Y;
-            const float wall = Mechanics.ChestWall, rim = Mechanics.ChestRim, crown = Mechanics.ChestCrown;
-            hinge = At(chest + new Point(0, half.Z), y + rim);
-            Slab(chest, half, y + Mechanics.ChestRest, Mechanics.ChestRest, Support.Chest);
+            const float wall = Chest.Wall, rim = Chest.Rim, crown = Chest.Crown;
+            hinge = At(Chest.Hinge(island.Works), y + rim);
+            Slab(chest, half, y + Chest.Rest, Chest.Rest, Support.Chest, yaw: forward.Yaw);
             FixtureBody(Box(new float3(2 * half.X, wall, 2 * half.Z), Lid),
                         new float3(0, crown - rim - wall / 2, -half.Z), true);
             // Front, back and sides of both halves keep the one body inside while shut.
             void Board(Point offset, Point extent)
             {
-                Slab(chest + offset, extent, y + rim, rim, Support.Chest);
+                Point p = chest + forward.Right * offset.X + forward * offset.Z;
+                Slab(p, extent, y + rim, rim, Support.Chest, yaw: forward.Yaw);
                 float height = crown - rim - wall;
                 FixtureBody(Box(new float3(2 * extent.X, height, 2 * extent.Z), Lid),
                     new float3(offset.X, height / 2, offset.Z - half.Z), true);

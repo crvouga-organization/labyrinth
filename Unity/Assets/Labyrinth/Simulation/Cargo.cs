@@ -174,7 +174,7 @@ namespace Labyrinth.Simulation
             if (item.Y < Island.Sample(item.Position).Y - 1.5f)
             {
                 Point q = Island.Works.Chest;
-                bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Mechanics.ChestRest + 0.05f);
+                bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Chest.Rest + 0.05f);
                 Grip = Grip.Free; Carrier = -1;
                 Notify(VoyageEventKind.Recovered, q);
                 RefreshLoads();

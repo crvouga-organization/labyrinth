@@ -68,10 +68,10 @@ namespace Labyrinth.Simulation
 
         public Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
                           VoyageTuning? tuning = null, byte[] chartDigest = null)
-            : this(first, second, contacts, life, tuning, chartDigest, null) { }
+            : this(first, second, contacts, life, tuning, chartDigest, null, false) { }
 
         Expedition(IIsland first, IIsland second, IVoyageContacts contacts, IVoyageLife life,
-                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved)
+                   VoyageTuning? tuning, byte[] chartDigest, byte[] saved, bool restoring)
         {
             this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
             this.life = life ?? throw new ArgumentNullException(nameof(life));
@@ -83,8 +83,8 @@ namespace Labyrinth.Simulation
                 this.tuning = tuning ?? VoyageTuning.Default;
                 if (!(this.tuning.BarrelKg > 0)) throw new ArgumentException("Missing barrel mass");
                 chartIdentity = ChartIdentity(first, second, chartDigest);
-                if (saved == null) Begin(null);
-                else ReadCheckpoint(saved);
+                if (restoring) ReadCheckpoint(saved ?? throw new ArgumentNullException(nameof(saved)));
+                else Begin(null);
             }
             catch
             {
@@ -121,7 +121,7 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Barrel] = Rest(w.Barrel);
             bodies[(int)BodyId.Grazer] = tuning.GrazerKg > 0 ? Rest(w.Pen) : default;
             bodies[(int)BodyId.Hunter] = Rest(w.Den);
-            bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Mechanics.ChestRest + 0.015f);
+            bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             life.Bind(Island, null);
             Weather = Conditions();
@@ -203,10 +203,11 @@ namespace Labyrinth.Simulation
                 {
                     if (crew.Intent(i).Action != Verb.New) continue;
                     if (Run == uint.MaxValue) throw new InvalidOperationException("Voyage counter exhausted");
+                    ulong command = crew.Intent(i).Sequence;
                     Run++;
                     Begin(crew);
                     eventTick = Tick;
-                    Notify(VoyageEventKind.Next, Harbor.Ship, i);
+                    Notify(VoyageEventKind.Next, Harbor.Ship, i, command: command);
                     return true;
                 }
                 if (Wipe) return false;
@@ -218,12 +219,19 @@ namespace Labyrinth.Simulation
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
             DecideAnimals(out Body grazer, out Body hunter);
+            Span<Interaction> offers = stackalloc Interaction[Rules.Crew];
+            int carrying = 0;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                offers[i] = crew.Intent(i).Action == Verb.Use ? Hint(i) : default;
+                if (HeldBy(i) || Holder == i) carrying |= 1 << i;
+            }
             for (int i = 0; i < Rules.Crew; i++)
             {
                 if (!crew[i].Active || crew.Intent(i).Sequence == 0) continue;
                 if (crew[i].Voice > 0 && (speaking & (1 << i)) == 0)
                     Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
-                Act(i, ref castOff);
+                Act(i, offers[i], (carrying & (1 << i)) != 0, ref castOff);
             }
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
@@ -242,7 +250,7 @@ namespace Labyrinth.Simulation
             Survive();
             ResolveCargo();
             if (life is IVoyageCargoObserver observer)
-                observer.ObserveCargo(this[BodyId.Tideglass], Grip, Carrier);
+                observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
             life.Step(Tick, Clock, crew.Sailors, crew.Commands);
             Weather = Conditions();
             ResidentClaim();
@@ -250,10 +258,10 @@ namespace Labyrinth.Simulation
         }
 
         void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1,
-                    float value = 0, float? y = null)
+                    float value = 0, float? y = null, ulong? command = null)
         {
             events[eventCount++] = new VoyageEvent(kind, Run, eventTick, Island.Seed, checked(++eventSequence),
-                seat < 0 ? 0 : crew.Intent(seat).Sequence, seat, target, at, y ?? Floor(at), value);
+                command ?? (seat < 0 ? 0 : crew.Intent(seat).Sequence), seat, target, at, y ?? Floor(at), value);
         }
 
         public void Dispose()

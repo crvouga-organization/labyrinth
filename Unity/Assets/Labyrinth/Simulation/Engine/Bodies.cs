@@ -18,6 +18,7 @@ namespace Labyrinth.Simulation
         readonly bool[] active = new bool[(int)BodyId.Count];
         readonly List<Fixture> fittings = new List<Fixture>();
         float3 hinge;
+        quaternion chestOrientation;
 
         readonly struct Fixture
         {
@@ -199,8 +200,8 @@ namespace Labyrinth.Simulation
             }
             foreach (Fixture part in fittings)
             {
-                quaternion r = part.Hinged ? quaternion.RotateX(frame.Lid) : quaternion.identity;
-                quaternion next = part.Hinged ? quaternion.RotateX(frame.LidTo) : quaternion.identity;
+                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.Lid)) : quaternion.identity;
+                quaternion next = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.LidTo)) : quaternion.identity;
                 float3 p = part.Hinged ? hinge + math.rotate(r, part.Offset) : At(frame.Boat, Harbor.Deck) + part.Offset;
                 float3 target = part.Hinged ? hinge + math.rotate(next, part.Offset) : At(frame.BoatTo, Harbor.Deck) + part.Offset;
                 var mass = EntityManager.GetComponentData<PhysicsMass>(part.Entity);

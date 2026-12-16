@@ -7,7 +7,7 @@ namespace Labyrinth.Checks.Voyage
     // Test data source, deliberately limited to this cardinal yard. No solver, no general
     // island support. Integrate the requested free speeds, clip at known benches and
     // report contacts. Friction, rolling, oblique impacts and solver slop need Unity.
-    internal sealed class BenchContacts : IVoyageContacts
+    internal sealed class BenchContacts : IVoyageContacts, IVoyageWorldLifetime
     {
         MeasuredIsland site;
         Harbor harbor;
@@ -16,6 +16,8 @@ namespace Labyrinth.Checks.Voyage
         readonly Point[] positions = new Point[(int)BodyId.Count];
         readonly float[] heights = new float[(int)BodyId.Count];
         public bool Disposed { get; private set; }
+        public int Bindings { get; private set; }
+        public int Detachments { get; private set; }
         public bool HoldCradleReaction, SideOnly, NoImpulse;
         public Block? Obstruction;
         public int SocketContacts;
@@ -23,6 +25,8 @@ namespace Labyrinth.Checks.Voyage
 
         public void Bind(IIsland island, MotionFrame start)
         {
+            Program.Require(!Disposed && site == null, "rebound an attached world");
+            Bindings++;
             site = (MeasuredIsland)island;
             harbor = new Harbor(site.Port.Landing);
             for (int i = 0; i < lift.Length; i++)
@@ -32,11 +36,19 @@ namespace Labyrinth.Checks.Voyage
             }
         }
 
+        void IVoyageWorldLifetime.Unbind()
+        {
+            Program.Require(!Disposed && site != null, "world detached twice");
+            site = null;
+            Detachments++;
+        }
+
         bool InOpening(Guide gate, Point p, float pad)
         {
             Point q = p - gate.Opening.Center;
-            return MathF.Abs(q.Z) < gate.Depth / 2 + pad &&
-                   MathF.Abs(q.X) < gate.Opening.HalfWidth - Mechanics.Jamb + pad;
+            Point f = gate.Opening.Outward;
+            return MathF.Abs(q.Dot(f)) < gate.Depth / 2 + pad &&
+                   MathF.Abs(q.Dot(f.Right)) < gate.Opening.HalfWidth - Mechanics.Jamb + pad;
         }
 
         bool Blocked(Point q, float y, float pad)
@@ -96,13 +108,16 @@ namespace Labyrinth.Checks.Voyage
                 if (id == BodyId.Tideglass)
                 {
                     Point chest = site.Works.Chest;
-                    if (MathF.Abs(q.X - chest.X) < Mechanics.ChestHalf.X &&
-                        MathF.Abs(q.Z - chest.Z) < Mechanics.ChestHalf.Z)
+                    Point f = site.Works.Sluice.Outward;
+                    float x = (q - chest).Dot(f.Right), z = (q - chest).Dot(f);
+                    if (MathF.Abs(x) < Chest.Half.X && MathF.Abs(z) < Chest.Half.Z)
                     {
-                        floor += Mechanics.ChestRest; surface = Support.Chest;
-                        if (y < floor + Mechanics.ChestRim - Mechanics.ChestRest)
-                            q = chest + new Point(Rules.Clamp(q.X - chest.X, -0.27f, 0.27f),
-                                                  Rules.Clamp(q.Z - chest.Z, -0.13f, 0.13f));
+                        floor += Chest.Rest; surface = Support.Chest;
+                        if (y < floor + Chest.Rim - Chest.Rest)
+                        {
+                            Point room = Chest.Half - new Point(1, 1) * (Chest.Wall + Harbor.CargoRadius);
+                            q = chest + f.Right * Rules.Clamp(x, -room.X, room.X) + f * Rules.Clamp(z, -room.Z, room.Z);
+                        }
                     }
                     if (q.Distance(harbor.Cradle) < Mechanics.CradleRadius)
                     {
@@ -188,7 +203,7 @@ namespace Labyrinth.Checks.Voyage
             }
             if (Inside(q, site.Works.Plate, Mechanics.PlateHalf))
             {
-                surface = Support.Plate; return site.Works.Sluice.Base + Mechanics.PanLip;
+                surface = Support.Plate; return site.Sample(site.Works.Plate).Y + Mechanics.PanLip;
             }
             surface = Support.Ground; return site.Sample(q).Y;
         }

@@ -12,13 +12,9 @@ namespace Labyrinth.Simulation
         public const float SailorKg = 72, SailorHeight = 1.76f, SailorRadius = 0.31f;
         public const float EntranceTravel = 5, LockTravel = 4, SluiceTravel = 3.5f;
         public const float Tooth = 0.125f, Bevel = 0.005f, Jamb = 0.01f;
-        public const float ChestRest = 0.16f, ChestRim = 0.46f, ChestWall = 0.055f;
-        public const float ChestCrown = ChestRest + 2 * Harbor.CargoHalfHeight + 0.10f;
-        public static readonly Point ChestHalf = new Point(0.63f, 0.49f);
         public const float CradleRadius = 0.47f, SeatTolerance = 0.14f;
         public const float SwimDraft = 1.12f, CargoDraft = 0.26f;
         public const float FruitDrop = 1.22f;
-        public static float LidAngle(int lid) => Rules.Ease(lid / (float)Harbor.Open) * 1.73f;
 
         const float Slab = 90, Weight = 18, Inertia = Slab + Weight, Imbalance = Slab - Weight;
         const float Preload = 60, Spring = 12, Balance = 36;

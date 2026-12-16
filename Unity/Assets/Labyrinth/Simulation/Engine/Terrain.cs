@@ -114,7 +114,7 @@ namespace Labyrinth.Simulation
             }
         }
 
-        // The old collision world references unloaded meshes until the next build.
+        // Keep unloaded meshes alive until the broadphase releases their references.
         void ReleaseRetiredMeshes()
         {
             foreach (var shape in retired) shape.Dispose();

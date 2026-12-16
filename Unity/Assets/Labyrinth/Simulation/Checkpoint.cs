@@ -42,6 +42,11 @@ namespace Labyrinth.Simulation
                 var c = island.Climate;
                 w.Write(c.DaylightHours); w.Write(c.Latitude); w.Write(c.RainMm); w.Write(c.Humidity); w.Write(c.HeatC);
                 if (digest != null) continue;
+                var farm = island.Farm;
+                w.Write(farm.Farmer);
+                Write(w, farm.Gate); Write(w, farm.Near); Write(w, farm.Crop); Write(w, farm.Far);
+                Write(w, farm.Pasture); Write(w, farm.Shelter); Write(w, farm.Drink);
+                Write(w, farm.Water); Write(w, farm.Outward);
                 w.Write(island.Walls.Count);
                 foreach (var wall in island.Walls) Write(w, wall);
                 w.Write(island.Trees.Count);
@@ -97,8 +102,7 @@ namespace Labyrinth.Simulation
         public static Expedition Restore(byte[] saved, IIsland first, IIsland second, IVoyageContacts contacts,
                                          IVoyageLife life, VoyageTuning? tuning = null, byte[] chartDigest = null)
         {
-            if (saved == null) throw new ArgumentNullException(nameof(saved));
-            return new Expedition(first, second, contacts, life, tuning, chartDigest, saved);
+            return new Expedition(first, second, contacts, life, tuning, chartDigest, saved, true);
         }
 
         void ReadCheckpoint(byte[] bytes)
@@ -163,6 +167,7 @@ namespace Labyrinth.Simulation
                       (int)b.Support < 1024 && (b.Active || b.Support == Support.None ||
                       (i < Rules.Crew && crew[i].Occupied && !crew[i].Online && b.Support == Support.Boat &&
                        Harbor.OnBoat(b.Position, Phase, -0.32f, -0.32f))), "body");
+                ValidateSupport(b);
                 bodies[i] = b;
                 if (i >= Rules.Crew) continue;
                 ref Sailor p = ref crew.Mutable(i);
@@ -180,7 +185,31 @@ namespace Labyrinth.Simulation
             BindContacts();
             if (Grip == Grip.Player || Grip == Grip.Stowing || Grip == Grip.Resident)
                 Valid(TryCarrier(out Body who) && Reach(who, this[BodyId.Tideglass], Harbor.Reach + 0.16f) &&
-                      (Grip != Grip.Stowing || Aboard(who)), "unreachable grip");
+                      (Grip != Grip.Stowing || Aboard(who) && who.Position.Distance(Harbor.Cradle) < 1.78f),
+                      "unreachable grip");
+        }
+
+        // A support reaction belongs to the preceding solve. Allow a full step of
+        // motion off an edge, but never accept a remote or airborne load on restore.
+        void ValidateSupport(Body b)
+        {
+            float pad = Mechanics.BallastHalf + 0.08f + b.Velocity.Length * Rules.Seconds;
+            float rise = 0.18f + MathF.Abs(b.Vertical) * Rules.Seconds;
+            if (b.On(Support.Boat))
+                Valid(Harbor.OnBoat(b.Position, Phase, -pad, -pad) &&
+                      MathF.Abs(b.Y - Harbor.Deck) <= rise, "launch support");
+            if (b.On(Support.Cradle))
+                Valid(b.Position.Distance(Harbor.Cradle) < Mechanics.CradleRadius + pad &&
+                      MathF.Abs(b.Y - Harbor.Deck - Harbor.Lip) <= rise, "cradle support");
+            if (!b.On(Support.Pan | Support.Plate)) return;
+            Works w = Island.Works;
+            bool pan = b.On(Support.Pan);
+            Point center = pan ? w.Pan : w.Plate;
+            float half = pan ? Mechanics.PanHalf : Mechanics.PlateHalf;
+            float top = (pan ? w.Lock.Base : Island.Sample(w.Plate).Y) + Mechanics.PanLip;
+            Valid(!(pan && b.On(Support.Plate)) && MathF.Abs(b.Position.X - center.X) <= half + pad &&
+                  MathF.Abs(b.Position.Z - center.Z) <= half + pad && MathF.Abs(b.Y - top) <= rise,
+                  "loaded platform");
         }
 
         void ValidateManifest()
@@ -201,7 +230,7 @@ namespace Labyrinth.Simulation
                 default: Valid(Carrier == -1, "free grip"); break;
             }
             var item = this[BodyId.Tideglass];
-            Valid(!Won ? PaidMask == 0 : !Wipe && Found && PaidMask > 0 && PaidMask < 1 << Rules.Crew &&
+            Valid(!Won ? PaidMask == 0 : Phase == 0 && !Wipe && Found && PaidMask > 0 && PaidMask < 1 << Rules.Crew &&
                 hold.Count > 0 && hold[hold.Visible - 1] == Island.Seed && item.On(Support.Cradle) &&
                 item.Position.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
                 MathF.Abs(item.Y - Harbor.Deck - Harbor.Lip) < 0.025f && item.Velocity.Squared == 0 &&

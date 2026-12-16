@@ -12,8 +12,7 @@ namespace Labyrinth.Checks
     {
         static void VoyageChecks(string[] args)
         {
-            // References are independent observations. Do not demand Rapier hashes
-            // from Unity, nor insert the old route into the new authority.
+            // Compare measured inputs, navigation and reward observations independently.
             LandingReference();
             using var reference = JsonDocument.Parse(File.ReadAllBytes("migration/reference/voyage-v1.json"));
             JsonElement root = reference.RootElement;
@@ -21,6 +20,8 @@ namespace Labyrinth.Checks
                     "wrong voyage fixture");
             JsonElement moments = root.GetProperty("moments");
             CommandsReference(moments);
+            CheckpointChecks();
+            RingChecks();
             MeasuredIsland Site(string id, Supplier channel, bool reverse)
             {
                 JsonElement start = moments.GetProperty(id + "-start");
@@ -35,8 +36,11 @@ namespace Labyrinth.Checks
             RoundTrip(wrap, moments, true);
             SupportChecks();
             Waterworks();
+            EastCourt();
             FarLever();
             NightWatch();
+            Daylight();
+            ContactCues();
             CrewChecks();
             Counter();
             Hands();
@@ -126,7 +130,7 @@ namespace Labyrinth.Checks
             }
             // 551 open-loop inputs on level frictionless bearings, with a different
             // collision model. Compare phase exactly and bound cumulative drift separately.
-            // The frozen pier rises 37.6 mm above deck at tick 534. The test pier is flat.
+            // The recorded foot is 37.6 mm above the flat test pier at tick 534.
             Console.WriteLine($"Landing reference {game.Tick} commands, max planar {horizontal:F4} m, " +
                               $"deck {vertical:F4} m, pier {pier:F4} m");
             Require(horizontal <= 0.45f && vertical <= 0.025f && pier < 0.04f &&
@@ -195,11 +199,18 @@ namespace Labyrinth.Checks
                 w.Go(w.At(0, 91));
                 w.Reload();
                 ulong elapsed = w.Game.Tick;
-                w.Go(w.At(0, 85));
+                using var control = w.Fork();
+                control.Go(control.At(28, 91));
+                control.Go(control.At(28, 85), through: DoorId.Lock);
+                control.Go(control.At(0, 85));
+                w.Go(w.At(0, 85), through: DoorId.Shortcut);
+                ulong direct = w.Game.Tick - elapsed, detour = control.Game.Tick - elapsed;
+                Require(control.Game.HeldBy(0) && control.Game[0].Position.Distance(w.Game[0].Position) < 0.07f &&
+                        detour > direct + 12 * Rules.Hz, "no useful loaded saving");
                 Require(w.Game.HeldBy(0) && w.Site.Local(w.Game[BodyId.Tideglass].Position).Z < 88, "cargo out");
-                w.Go(w.At(0, 91));
+                w.Go(w.At(0, 91), through: DoorId.Shortcut);
                 Require(w.Game.HeldBy(0) && w.Site.Local(w.Game[BodyId.Tideglass].Position).Z > 88, "cargo back");
-                w.Go(w.At(0, 85));
+                w.Go(w.At(0, 85), through: DoorId.Shortcut);
                 Require(w.Game.Tick > elapsed && w.Game.HeldBy(0) && !w.Game.Won, "loaded shortcut");
                 w.Go(w.At(0, 59));
                 Require(w.Game[0].Provisions < 120 && w.Game[0].Provisions > 0, "meal used only on foot");
@@ -212,7 +223,7 @@ namespace Labyrinth.Checks
                 w.Contacts.HoldCradleReaction = false;
                 w.Wait(1);
                 var end = w.Game.Snapshot();
-                Require(end.Won && end.Hold.Count == leg + 1 && end.Hold[leg] == seed &&
+                Require(end.Won && !w.Village.Seen.Active && end.Hold.Count == leg + 1 && end.Hold[leg] == seed &&
                     end.PaidMask == 5 && end[0].Trophies == leg + 1 && end[2].Trophies == leg + 1 &&
                     !end[2].Online && start.Hold.Count == leg && !start.Won && !start.Found, "single payout");
                 int paid = 0, banked = 0;
@@ -249,10 +260,15 @@ namespace Labyrinth.Checks
                     w.Game[BodyId.Tideglass].Position.Equals(end.Cargo.Position), "duplicate or lost reward");
                 Require(w.LargestCargoStep < 0.28f, "teleported Tideglass");
                 Console.WriteLine($"Voyage {leg + 1} seed {seed}, {end.Tick} ticks, hold {end.Hold.Count}, " +
+                    $"shortcut {direct} vs {detour} ticks, " +
                     $"paid mask {paid}, {w.Reloads} cumulative reloads, max cargo step {w.LargestCargoStep:F3} m");
                 if (leg == 0)
                 {
                     Command next = w.Press(Verb.New);
+                    Require(w.Contacts.Detachments == 1 && w.Contacts.Bindings == 2, "island attachment lifetime");
+                    Require(w.Game.Events.Length == 1 && w.Game.Events[0].Kind == VoyageEventKind.Next &&
+                        w.Game.Events[0].Sequence == 1 && w.Game.Events[0].Tick == 0 &&
+                        w.Game.Events[0].CommandSequence == next.Sequence, "voyage change event");
                     w.Reload();
                     w.Step(next);
                     Require(w.Game.Run == 1 && w.Game.Island.Seed == w.Second.Seed && w.Game.Hold[0] == seed &&
