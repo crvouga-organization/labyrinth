@@ -210,7 +210,7 @@ test("untrusted resource names and partial or oversized manifests fail closed", 
   const { request, accessed } = host(t, resources);
   const path = prefix + "data.gz";
   for (const invalid of ["/play/unknown", "/play/Build/Labyrinth.data.gz", path + "?id=1",
-    prefix + "data.gz/extra", prefix + "loader.js", prefix + "data.br", prefix + "wasm", path.replace("Labyrinth", "a%2Fb")])
+    prefix + "data.gz/extra", prefix + "loader.js.gz", prefix + "data.br", prefix + "wasm", path.replace("Labyrinth", "a%2Fb")])
     assert.equal((await request(invalid)).status, 404);
   assert.equal((await request(path, { method: "POST" })).status, 405);
   assert.deepEqual(accessed, []);

@@ -61,12 +61,16 @@ function generationOf(save: ArrayBuffer) {
   return Number.isSafeInteger(generation) ? generation : 0;
 }
 
-// Static /play files can also reach the Worker. Only the published shell and
-// room lobby are eligible. A guessed name must not touch the asset binding.
+// Static /play files can also reach the Worker. Only the published shell,
+// room lobby and the files the staged Unity player itself requests (its loader
+// and the streaming indexes and ingredients, under the package digest) are
+// eligible. The large compressed parts go through player() instead.
+// A guessed name must not touch the asset binding.
 // Keep cookies and upgrade headers away from the store, including on a recheck.
+const shell = /^\/(?:|index\.html|play\.(?:js|css)|rooms\/(?:|index\.html|lobby\.js|invites\.js|style\.css|village\.webp))$/;
+const packaged = /^\/[a-f0-9]{64}\/(?:Build\/[A-Za-z0-9_-]{1,64}\.loader\.js|StreamingAssets\/(?:Labyrinth\/islands\.index|Ingredients\/(?:ingredients\.index|[a-f0-9]{64}\.ingredient)))$/;
 function browserAsset(request: Request, path: string, assets?: Fetcher) {
-  if (!assets || !/^\/(?:|index\.html|play\.(?:js|css)|rooms\/(?:|index\.html|lobby\.js|invites\.js|style\.css|village\.webp))$/.test(path))
-    return status(404);
+  if (!assets || !(shell.test(path) || packaged.test(path))) return status(404);
   if (request.method !== "GET" && request.method !== "HEAD") return status(405);
   const headers = new Headers();
   for (const name of ["If-None-Match", "If-Modified-Since", "Range", "If-Range"]) {

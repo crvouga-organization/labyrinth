@@ -135,7 +135,11 @@ test("the browser Worker serves both static entry points without leaking private
     return new Response(null);
   } } });
   for (const path of ["/play/", "/play/play.js", "/play/rooms/", "/play/rooms/index.html",
-    "/play/rooms/lobby.js", "/play/rooms/invites.js", "/play/rooms/style.css", "/play/rooms/village.webp"]) {
+    "/play/rooms/lobby.js", "/play/rooms/invites.js", "/play/rooms/style.css", "/play/rooms/village.webp",
+    // The Unity loader and streaming files the staged player requests itself.
+    "/play/" + "a".repeat(64) + "/Build/Web.loader.js", "/play/" + "a".repeat(64) + "/StreamingAssets/Labyrinth/islands.index",
+    "/play/" + "a".repeat(64) + "/StreamingAssets/Ingredients/ingredients.index",
+    "/play/" + "a".repeat(64) + "/StreamingAssets/Ingredients/" + "b".repeat(64) + ".ingredient"]) {
     const result = await host.request(path, { headers: {
       Cookie: "private", Authorization: "private", "If-None-Match": '"cache"', "X-Labyrinth-Seed": "19",
     } });
@@ -146,7 +150,12 @@ test("the browser Worker serves both static entry points without leaking private
   }
   // Unprefixed /api/rooms is the original directory on this same Worker.
   for (const path of ["/", "/play/api/other", "/play/rooms/mill/join", "/play/rooms/id/join/",
-    "/play/rooms/" + "b".repeat(32) + "/join", "/play/rooms/id/delete", "/play/bad.wasm.gz"])
+    "/play/rooms/" + "b".repeat(32) + "/join", "/play/rooms/id/delete", "/play/bad.wasm.gz",
+    // Only the player's own requests: never its part manifests, the part store or a guessed file.
+    "/play/" + "a".repeat(64) + "/Build/Web.wasm.gz.parts.json", "/play/parts/" + "c".repeat(64) + ".bin",
+    "/play/" + "a".repeat(64) + "/Build/Web.loader.jsx", "/play/" + "a".repeat(63) + "/Build/Web.loader.js",
+    "/play/" + "a".repeat(64) + "/StreamingAssets/Labyrinth/7.island", "/play/" + "a".repeat(64) + "/StreamingAssets/Ingredients/x.ingredient",
+    "/play/" + "a".repeat(64) + "/StreamingAssets/other.index"])
     assert.equal((await host.request(path, { headers: { Origin: origin, Upgrade: "websocket" } })).status, 404);
   assert.equal(calls.length, 0);
 });
