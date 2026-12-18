@@ -128,4 +128,4 @@ from the start of warm-up. This samples the first visible temporary file
 and replacement of the checkpoint. Brief writes can fall between samples.
 It cannot time an individual flush or account for Worker, Durable Object
 and external network latency. A functional pass cannot demonstrate hosted
-responsiveness, production readiness or desktop frame rate.
+responsiveness, production readiness or browser frame rate.

@@ -24,7 +24,7 @@ assembly and the room authority independent of presentation.
 | [Session/Bridge](../Assets/Labyrinth/Session/Bridge/) | Solo profiles and shared authority, crew accounts, guest views and reconnection | `./lab check bridge` |
 | [Art](../Assets/Labyrinth/Art/) and [workshop](../tools/ingredients/README.md) | Reusable models, material and sound sources, fitted district geometry | `./lab ingredients test` |
 | [Motion](../Assets/Labyrinth/Motion/), [Rendering](../Assets/Labyrinth/Rendering/) and [Audio](../Assets/Labyrinth/Audio/) | Pose and tailored shapes, light and materials, contact voices and stereo mix | `./lab check presentation` |
-| [Player](../Assets/Labyrinth/Player/README.md) | Desktop controls, panel, camera, prompts, photographs and capture | `./lab check controls` |
+| [Player](../Assets/Labyrinth/Player/README.md) | Keyboard and mouse controls, panel, camera, prompts, photographs and capture | `./lab check controls` |
 | [Editor](../Assets/Labyrinth/Editor/) and [headless runner](../tools/headless/README.md) | Scene and build settings, package identity, dedicated Headless Editor builds and test execution | `./lab doctor --policy` |
 | [Tests](../Assets/Labyrinth/Tests/), [PlayTests](../Assets/Labyrinth/PlayTests/) and [portable checks](../tools/checks/README.md) | Legal input driver, recorded observations and independent assertions | `./lab check journey` |
 
@@ -46,11 +46,9 @@ integrated result in the [packaged player](review.md).
   and package locks. The [assembly compiler](../tools/assemblies/README.md)
   checks the standalone API surface. Use the .NET 10 SDK and Python 3 for
   `./lab verify --portable`, the broader offline suite. Neither replaces an engine import.
-- The [bootstrap](../Bootstrap/README.md) owns activation and recovery.
-  [Desktop packaging](../platform/desktop/README.md) owns bundles and channels.
-  The [lobby](../platform/lobby/) and [room service](../platform/cloudflare/README.md)
+- The [lobby](../platform/lobby/) and [room service](../platform/cloudflare/README.md)
   own invitations, hosted storage and the public service boundary. Keep
-  publication and installed updates outside development checks.
+  publication outside development checks.
 
 Bring the ordinary case, worst failure and changed-cause replay to an independent
 reviewer. The user is creative director. Follow the [art direction](art.md)

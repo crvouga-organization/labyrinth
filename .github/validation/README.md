@@ -2,7 +2,7 @@
 
 Use the [manual Expedition workflow](../workflows/verify.yml) with the approved
 branch selected. Its normal choice and the existing schedule run the expedition.
-Choosing one of `edit`, `play`, `server`, `linux` or `mac` requests exactly one
+Choosing one of `edit`, `play`, `server` or `linux` requests exactly one
 licensed job. A verified server build also runs the room recovery check
 on a fresh GitHub-hosted machine. The [reusable workflow](../workflows/unity-validation.yml)
 comes from that same commit. Start a fresh request for each review.

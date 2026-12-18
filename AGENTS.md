@@ -91,13 +91,13 @@ and distinguish future room from the first playable ring. Never create
 five empty levels to fill the space.
 
 **Let the player choose the seed.** Accept the full unsigned 64-bit range
-in the desktop game and at room creation. An unseen ID starts a new survey.
+in the browser game and at room creation. An unseen ID starts a new survey.
 The room authority compiles and validates the seed-dependent world once,
 before admitting anyone. Progress belongs in the launcher. Keep reusable art
 and costly shared ingredients offline. Use the same rules for both paths.
 
 Keep seed, generator revision and the resulting chart together. Preserve the
-chart on return, across desktop updates and alongside the room checkpoint.
+chart on return, across game updates and alongside the room checkpoint.
 Guests use the authority's exact bytes. Never replace a damaged or incompatible
 saved island, silently roll another seed, or alias absent IDs to existing ones.
 A different site or scale must follow a measured failure on the same geology.

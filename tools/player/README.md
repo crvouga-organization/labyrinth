@@ -1,8 +1,9 @@
 # Play Labyrinth in this checkout
 
-Use the packaged Unity validation player for the selected commit. The launcher
-stays offline. It never searches Applications, runs a bootstrap, installs tools
-or contacts a public room.
+Labyrinth ships only in the browser. This private Linux validation player is
+a developer tool for Play Mode checks and native reviews of the selected
+commit. It is never published. The launcher stays offline. It never installs
+tools or contacts a public room.
 
 ```sh
 ./lab play --seed 7
@@ -29,7 +30,7 @@ these directories private. They include save data and seat records.
 
 ## Prepare a build
 
-Run `./lab build linux` or `./lab build mac` for the exact commit on an
+Run `./lab build linux` for the exact commit on an
 authorized Headless Editor runner with a floating license. Linux crew review
 also needs `./lab build server`. The game machine needs only the resulting
 validation packages and receipts in this checkout.
@@ -37,7 +38,6 @@ validation packages and receipts in this checkout.
 | Host or role | Package directory | Receipt |
 | --- | --- | --- |
 | Linux x86-64 player | `Builds/Linux` | `.local/headless/linux.json` |
-| Apple Silicon validation player | `Builds/Mac` | `.local/headless/mac.json` |
 | Linux x86-64 authority | `Builds/Server` | `.local/headless/server.json` |
 
 Download the private validation artifact for the matching machine and commit.
@@ -75,8 +75,8 @@ saved profile. Failed verification leaves the active session running. Source
 edits alone never start a build, download, or license operation on the game
 machine.
 
-Interactive play requires an active Mac desktop or a local X11 or XWayland
-desktop on Linux. The Linux display check uses `xrandr` or `xdpyinfo`.
+Interactive play requires a local X11 or XWayland desktop session on Linux
+x86-64. The Linux display check uses `xrandr` or `xdpyinfo`.
 `--silent` disables player audio. `--offscreen` implies silence, uses
 `-batchmode -noaudio`, renders to a texture and still requires graphics support.
 Offscreen play exits after the first seated render. It is a launch check.
@@ -100,7 +100,6 @@ Expect contact differences between the survey fixtures and the native solver.
 Each run starts fresh under `.local/player/review/<session>/`. A solo player
 owns the local session. For two to four seats a separate authority binds
 `127.0.0.1:0`, publishes its assigned port and receives a private stop file.
-On Apple Silicon it is a second instance of the same package with `--serve`.
 The authority runs with `-batchmode -nographics -noaudio`. Each seat uses a
 different data root. Only seat zero can have a window, live controls or sound.
 Other seats are independent silent offscreen players. Their rendering and

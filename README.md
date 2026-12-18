@@ -24,10 +24,11 @@ use **E** to interact. A second browser profile can join through the
 invitation on the same host. To return, use the same build, session name,
 address and browser profile. This lobby is private to the host.
 
-### Desktop
+### Native validation player (developers only)
 
-Use a [validation player](tools/player/README.md) built for the selected
-commit. The game runs as a standalone desktop application. The
+Labyrinth ships only in the browser. For local Play Mode checks and
+reviews, use a private Linux [validation player](tools/player/README.md)
+built for the selected commit. It is never published. The
 [harbor lobby](platform/lobby/) handles invitations and rooms.
 
 Unpack the private validation artifact into a separate directory. Use both
@@ -59,7 +60,6 @@ Editor or a license.
 ./lab world --seed 7 --study --sight
 ./lab check journey --seed 7 --actions --replay --overnight
 ./lab world --seed 7 --sight --recorded
-./lab ota-test
 npm --prefix platform/cloudflare run test:offline
 ```
 
@@ -85,18 +85,17 @@ Use a fresh destination for each independent bake.
 ```
 
 Use the [dedicated Headless Editor](tools/headless/README.md) on an authorized
-Linux runner for `./lab verify`, `./lab build server`, `./lab build web`, `./lab build linux`
-and `./lab build mac`. The [private validation workflow](.github/validation/README.md)
+Linux runner for `./lab verify`, `./lab build server`, `./lab build web` and
+`./lab build linux`. The [private validation workflow](.github/validation/README.md)
 checks an exact reviewed revision. Player startup, Unity Physics, hardware
 frame timing and live audio require a native run.
 
-**Release status** — Mac builds on this Editor pin are for validation.
-[Production delivery](docs/deployment.md) and [installed activation](Bootstrap/README.md)
-remain blocked. Never install a worktree package over a player’s installation.
+**Release status** — Labyrinth is a browser game. [Browser delivery](docs/deployment.md)
+publishes the Web player and its room authority. There is no desktop download.
 
 ## Working on the game
 
 - [Owners](docs/owners.md) and [worktree isolation](docs/isolation.md)
 - [World and content rules](docs/content.md) and [shared causes](docs/systemic-audit.md)
 - [Art direction](docs/art.md), [play studies](docs/tasks.md) and [frame budget](docs/performance.md)
-- [Room service](platform/cloudflare/README.md) and [desktop packages](platform/desktop/README.md)
+- [Room service](platform/cloudflare/README.md) and [browser delivery](docs/deployment.md)

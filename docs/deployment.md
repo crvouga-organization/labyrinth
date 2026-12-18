@@ -1,13 +1,13 @@
-# Browser, desktop and room delivery
+# Browser and room delivery
 
-[Labyrinth](https://labyrinth.chrisvouga.dev/) serves the room directory,
-invitations and standalone downloads. Each expedition has one authority.
-Keep the hostname, Worker, room namespace, D1 database, room keys and player
-tickets stable. A seat ticket grants play. The browser's private owner
-cookie controls the room list and deletion. A public invitation contains
-only a room ID, as in `https://labyrinth.chrisvouga.dev/#<id>`.
-The desktop URL is `labyrinth://join/<id>`. Keep exported `.labyrinth`
-tickets private. Joining a friend must never require sharing one.
+[Labyrinth](https://labyrinth.chrisvouga.dev/) is played in the browser only.
+The site serves the room directory, invitations and the Web player. Each
+expedition has one authority. Keep the hostname, Worker, room namespace,
+D1 database, room keys and player tickets stable. A seat ticket grants play.
+The browser's private owner cookie controls the room list and deletion.
+A public invitation contains only a room ID, as in
+`https://labyrinth.chrisvouga.dev/play/#<id>`. Joining a friend must never
+require sharing a ticket.
 
 ## Current release status
 
@@ -17,20 +17,19 @@ These rooms run on Basic. The [deployment](../platform/cloudflare/browser-deploy
 publishes them on `labyrinth`, with a separate directory and award ledger
 in the same D1 database. Roll back with the previous Worker version.
 
-**Desktop publication remains closed.** The [Unity module list](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
-offers only `mac-coreclr` for this editor. Unity classifies
-[CoreCLR](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr)
-as experimental. A Mac validation build can inform testing. It cannot
-authorize publication. Keep the current downloads and service running.
-The [supervisor](../Bootstrap/README.md) independently refuses installation.
+**There is no desktop game.** The desktop launcher, update channel, signing
+and packaging were removed. The site offers no downloads, `labyrinth://`
+links or ticket files, and staging rejects any `desktop/` file or archive.
+The historical GitHub `desktop` release is left untouched; never delete it
+or reuse its tag.
 
 | Target | Required evidence before delivery |
 | --- | --- |
-| Apple Silicon | Supported production backend, verified native libraries, signed and notarized bundle, installed activation and recovery, sustained M5 Air review |
-| Linux x64 | Verified IL2CPP package, signed channel, installed activation and recovery |
 | Dedicated Linux x64 | Server BuildReport, Burst libraries, four-client recovery with the real Worker in isolation, room state and payment checks |
 | WebGL | Matching server and browser receipts, verified static assets, two browser sessions sharing an interaction, recovery, capacity and rollback checks |
-| Intel Mac, Linux ARM64, Windows x64 | No approved production build path in this project. Preserve the current downloads. Require independent compatibility and continuity evidence before switching the channel. |
+
+The private Linux validation player is a local review tool for Play Mode
+tests and `./lab review`. It is never published.
 
 ## What runs in Actions
 
@@ -50,8 +49,8 @@ isolated validation. Use [worktree import](../tools/player/README.md) for
 local play and review.
 
 [Deploy Labyrinth](../.github/workflows/deploy.yml) reserves a browser build
-on protected main. A push or `reserve-web` checks the signed desktop head,
-reads deployment access, verifies gameplay and repeats the content bake.
+on protected main. A push or `reserve-web` reads the release floor and
+deployment access, verifies gameplay and repeats the content bake.
 The reservation records the build number and digest in the successful run.
 Keep Personal on the trusted Linux host. Never expose the login to Actions
 or publish private build products as workflow artifacts.
@@ -71,7 +70,8 @@ or publish private build products as workflow artifacts.
    same inputs before sending the Worker and room image to
    Cloudflare. Only production steps receive the existing credentials.
    Confirm real invitation, movement and rejoin before retiring the intake
-   draft. Never delete the desktop release or reuse its tag.
+   draft. Then set the repository variable `LABYRINTH_PREVIOUS_RELEASE_ID`
+   to the published build so an older reservation can never be published.
 
 To leave `labyrinth` as the only Worker before the next browser release,
 dispatch `retire-web` on main. It publishes nothing and deletes only the
@@ -80,22 +80,19 @@ dispatch `retire-web` on main. It publishes nothing and deletes only the
 
 ### Private runner candidates
 
-After admission, the workflow verifies the portable game and the room and update fixtures,
-compares two bakes and checks every required backend before requesting any
-licensed host. The default desktop candidate stops at the unsupported Mac backend.
-The private candidate jobs have read access. They cannot issue signatures,
-change a room, move the pointer or delete a download.
+After admission, the workflow verifies the portable game and the room
+service, compares two bakes and checks both required backends before
+requesting any licensed host. The private candidate jobs have read access.
+They cannot change a room or publish anything.
 
-When all required backends qualify, the candidate jobs need an independently
-authorized, isolated Linux x64 group named by `LABYRINTH_UNITY_RELEASE_GROUP`.
-Restrict access to this workflow at the protected main ref. Desktop delivery
-requires `LABYRINTH_PREVIOUS_RELEASE_ID` from an authenticated channel
-observation. Browser rehearsal reads the signed sequence directly and
-rejects any observation below a configured floor. Never copy this value
-from a PR artifact. An increasing signed
-64-bit ID comes from the Actions run ID (`GITHUB_RUN_ID`) times 1,000
-plus the attempt. All jobs share the prepared ID, exact commit, catalogue
-and ingredient digests. A retry cannot downgrade the channel.
+The candidate jobs need an independently authorized, isolated Linux x64
+group named by `LABYRINTH_UNITY_RELEASE_GROUP`. Restrict access to this
+workflow at the protected main ref. An increasing 64-bit build ID comes
+from the Actions run ID (`GITHUB_RUN_ID`) times 1,000 plus the attempt.
+It must exceed the repository variable `LABYRINTH_PREVIOUS_RELEASE_ID`
+(0 when unset). Never copy this value from a PR artifact. All jobs share
+the prepared ID, exact commit, catalogue and ingredient digests. A retry
+cannot publish an older build than the floor.
 
 Edit Mode and Play Mode must execute their required tests. Each native
 product has its own receipt and complete private archive. Preserve both
@@ -105,29 +102,6 @@ cannot attest to lease return. A successful candidate job alone does
 not authorize a release.
 
 ### Browser rehearsal on main
-
-The [sequence check](../platform/desktop/channel_head.py) reads
-[the current ID](https://labyrinth.chrisvouga.dev/desktop/current.json)
-to locate five manifest proofs on the [desktop release](https://github.com/crvouga-organization/labyrinth/releases/tag/desktop).
-The read token is confined to the download step. Each exact manifest must
-verify against the GitHub Actions issuer, the main deploy workflow and its
-signed commit. All five platforms must agree on the build, commit, content,
-protocol and format. The check reads the pointer again before returning a
-number. Both reads must match byte for byte. Preflight also passes the exact
-pointer (up to 1 KiB, encoded as Base64) and its SHA-256 to the fresh browser
-job. It stages `desktop/current.json` after the lobby and checks the original
-ID and bytes again after Web staging and the Worker dry run. The pointer
-keeps the previous desktop ID throughout rehearsal. The separate Web review
-still requires the running authority, desktop channel and browser to agree.
-This authorizes neither a download replacement nor a service switch.
-The game archives and the live server require independent verification.
-
-The check uses the official [Cosign v3.1.6 release](https://github.com/sigstore/cosign/releases/tag/v3.1.6)
-for Linux amd64 ([Apache 2.0](https://github.com/sigstore/cosign/blob/v3.1.6/LICENSE)).
-The script checks its pinned SHA-256 before execution. For a pin change,
-check the release digest, published checksum and [Sigstore installation proof](https://docs.sigstore.dev/cosign/system_config/installation/).
-Only the hosted preparation job uses this download. It never enters a
-game archive or supplies an installed trust pin.
 
 Choose `browser` in the manual delivery workflow for a separate WebGL and
 Linux server candidate. This runs the same content checks, Edit Mode and
@@ -145,12 +119,12 @@ ID zero. Its room IDs and invitations work only on its own origin. Keep
 the owner's Personal installation and all private validation artifacts
 out of the release jobs.
 
-Before switching the existing desktop authority, check the running authority
+Before switching the running authority, check it
 against the proposed client. Use the [Web review](../platform/cloudflare/web_review.py)
 with independent, authenticated deployment inventories. An incompatible
 service requires the full state transition below. Verify four active players
 at the approved room size, including a cold survey, a shared action and
-rejoin. Keep a verified rollback version and the existing desktop downloads.
+rejoin. Keep a verified rollback version.
 The browser candidate does not change the room size or route traffic.
 
 ## Publication requirements
@@ -159,30 +133,19 @@ The browser candidate does not change the room size or route traffic.
    the prepared build. Reopen the server using the
    [isolated room tests](../platform/cloudflare/README.md). Exercise a seeded
    room, a bundled room, reconnect, duplicate payout and interrupted state.
-2. Build the [desktop components](../platform/desktop/components.md) from
-   authenticated verifier, root and notice inputs. Use separate trusted
-   signing infrastructure for the [desktop channel](../platform/desktop/README.md).
-   Sign the exact manifest and final ZIP independently. Reproduce both
-   inputs and verify both signed bundles with the packaged bootstrap.
-   Only the fixed main delivery identity is eligible.
-3. Exercise a real first installation, offline solo, a new seeded island,
-   live invitation, two consecutive releases, interrupted download and
-   rollback. Review the complete trip with the [frame budget](performance.md)
-   and [live mix](review.md). Account for each supported platform.
-4. Require authorized backups, a drained source inventory, a successful
+2. Exercise offline solo, a new seeded island, live invitation, two
+   consecutive releases, a reload mid-voyage and rollback in the browser.
+   Review the complete trip with the [frame budget](performance.md) and
+   [live mix](review.md).
+3. Require authorized backups, a drained source inventory, a successful
    isolated reopen of every saved history and a fresh independent check
    immediately before switching writers. [Compare](../platform/cloudflare/promotion.py)
    all charts, profiles, owner bindings, ledger entries and generations.
    Keep functioning rollback versions. A missing inventory or unknown
    record blocks the entire change.
-5. A separately reviewed and explicitly authorized publication must stage
-   immutable downloads before moving the single hosted pointer. Recheck the
-   current channel just before cutover. Confirm install, join, save, restart
-   and return on the public service. Retain the live build, rollback build,
-   all pending builds and at least 30 earlier releases per supported platform.
-   Use the [offline retention review](../platform/desktop/retention.md)
-   to compare independently verified inventories before any cleanup.
-   Do not remove files with unknown ownership or active references.
+4. A separately reviewed and explicitly authorized publication runs
+   `publish-web`. Confirm join, save, reload and return on the public
+   service and keep the previous Worker version for rollback.
 
 ## Infrastructure as code
 
@@ -224,25 +187,10 @@ No workflow reads it or logs into Vault.
 Keep credentials out of arguments, workflow inputs, logs, public assets
 and artifacts. Do not grant deployments or secrets to fork or feature builds.
 
-## Signing credentials
+## Retired signing credentials
 
-The optional Apple credentials below belong in the same project record
-`secret/projects/labyrinth` in Vault. The infrastructure command copies
-this exact set to the main-only GitHub environment `labyrinth-production`.
-Use the existing operator workflow and `apply --sync` after rotating a key.
-An incomplete set fails closed. Never paste these values into a workflow,
-issue, command line or terminal transcript.
-
-| Vault field | Purpose |
-|---|---|
-| APPLE_CERTIFICATE_BASE64 | Base64 Developer ID Application identity and private key in PKCS#12 |
-| APPLE_CERTIFICATE_PASSWORD | Password for that PKCS#12 container |
-| APPLE_NOTARY_KEY_BASE64 | Base64 App Store Connect team API key in .p8 format |
-| APPLE_NOTARY_KEY_ID | Team API key identifier |
-| APPLE_NOTARY_ISSUER_ID | Team issuer UUID |
-
-
-Require the [native signing checks](../platform/desktop/README.md) and
-[Apple notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
-on the final app. Test a quarantined download on a clean Mac without an
-Editor. Mac application signing and update authenticity are separate checks.
+The infrastructure command still copies the optional Apple signing fields
+(`APPLE_*`) from `secret/projects/labyrinth` to `labyrinth-production` if
+they exist, so reconciliation does not treat existing secrets as unexpected.
+No workflow uses them since the desktop game was removed. Never paste these
+values into a workflow, issue, command line or terminal transcript.

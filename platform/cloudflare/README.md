@@ -22,10 +22,10 @@ out of configuration files and logs.
 Serve the [room lobby](../lobby/index.html) from the Worker's
 [static assets](https://developers.cloudflare.com/workers/static-assets/).
 The base public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
-`village.webp` and `_headers`. Delivery adds `/desktop/current.json`
-after its own verification. Opening the site reserves no seat. The game is
-browser-only: the page offers **Play** at `/play/#<id>` and no desktop
-downloads. A missing asset falls through to the Worker and returns 404.
+`village.webp` and `_headers`. Opening the site reserves no seat. The game
+is browser-only: the page offers **Play** at `/play/#<id>` and no desktop
+downloads, `labyrinth://` links or ticket files. Delivery rejects any
+`desktop/` file or archive in the staged assets. A missing asset falls through to the Worker and returns 404.
 
 `GET /api/rooms` establishes the host-only, HttpOnly owner cookie.
 `POST /api/rooms` takes a name and an optional canonical decimal string
@@ -102,8 +102,8 @@ and the current checkout, including the local Editor and Web module pins.
 Build ID zero stages only under `platform/cloudflare/target/web-validation/public`.
 The approved release path uses the same command without `--validation`. It
 requires a positive build ID, a protected image receipt and the complete
-package digest. It replaces generated lobby files in `public/` and preserves
-`desktop/current.json`. Neither staging command deploys. The configuration
+package digest. It replaces every generated file in `public/`, which drops
+the retired `desktop/current.json`. Neither staging command deploys. The configuration
 step reconstructs the approved static files before deployment and compares
 the browser identity to the staged room authority, including the full
 64-bit build ID. A lobby-only release uses `python3 -IB tools/lobby.py` as before.
@@ -169,7 +169,7 @@ mismatch. Never remove Secure or HttpOnly or share a cookie between hosts.
 
 [Each static asset set belongs to a Worker version](https://developers.cloudflare.com/workers/static-assets/direct-upload/).
 Adding a player requires the complete reviewed manifest, including the
-current lobby and signed desktop channel. Reusing an asset set does not
+current lobby. Reusing an asset set does not
 merge additional paths. Before an authorized publication, verify the live
 version, all asset paths, the named server image digest and the bindings
 against authenticated records. Confirm that the existing authority admits
@@ -190,8 +190,7 @@ Follow the [production checks](../../docs/deployment.md) before any live change.
 Use [web_review.py](web_review.py) for the **first** browser addition when
 the release authority is already installed. This offline comparison has
 no write access to the site, no signing step and no authority to release.
-Stage the authenticated release Web player and existing desktop pointer
-first. Supply the production server and Web receipts from the same clean
+Stage the authenticated release Web player first. Supply the production server and Web receipts from the same clean
 checkout under `.local/headless/`. Obtain the independent SHA-256 pins for
 both receipts from the protected builder. Keep two independently
 authenticated operator observations of the live service outside the checkout. Never use a digest
@@ -204,8 +203,7 @@ python3 -IB platform/cloudflare/web_review.py "$REVIEW/installed.json" "$REVIEW/
 ```
 
 Both JSON observations use the following fields. Only `observedAt` may
-change between them. Capture them in order within the last five minutes,
-the same freshness window as the [desktop inventory](../desktop/retention.py).
+change between them. Capture them in order within the last five minutes.
 
 | Field | Required evidence |
 | --- | --- |
@@ -216,8 +214,8 @@ the same freshness window as the [desktop inventory](../desktop/retention.py).
 | `bindings` | SHA-256 of the authenticated binding records keyed by `ROOMS`, `TROPHIES` and `LABYRINTH_ROOM`. Use the secret's opaque version reference. Never include its value or a hash of its value. |
 | `serviceSha256` | SHA-256 of the deployed Wrangler configuration in the [project template](wrangler.example.json) form. Use the active `image` in place of the Dockerfile and omit the new asset binding. Keep account-specific binding identities in `bindings`. |
 | `sources` | Map the deployed `worker.ts`, `rooms.ts`, `chart.ts` and `package-lock.json` filenames to the SHA-256 of their exact source bytes. The comparison permits only the player import, the optional `ASSETS` binding, and the two `/play` returns for allowlisted static files and compressed builds. |
-| `assets` | Complete map of public input paths to SHA-256, including `_headers` and `desktop/current.json`. Exclude the leading slash. Unknown paths stop review. |
-| `downloads` | List of desktop ZIP URLs in the active lobby. The proposed lobby must offer none. |
+| `assets` | Complete map of public input paths to SHA-256, including `_headers` and, while still live, the retired `desktop/current.json`, which the proposal drops. Exclude the leading slash. Unknown paths stop review. |
+| `downloads` | List of ZIP URLs still offered by the active lobby. The proposed lobby must offer none. |
 
 Configuration and report digests use sorted compact ASCII JSON. The
 review rebuilds the staged static files privately and returns the matching
@@ -341,8 +339,7 @@ room or establishes production readiness.
 
 `python3 -B platform/cloudflare/promotion.py` reads a sanitized JSON
 rehearsal report from standard input. The [fixture](test_server_image.py)
-shows the fields. Supply authenticated format-2 desktop manifest summaries
-and three independent inventories named `installed`, `reopened` and
+shows the fields. Supply three independent inventories named `installed`, `reopened` and
 `rechecked`. Capture the drained source, open isolated copies with C#,
 then read the source again. Include counts, opaque key and ownership
 digests, the original seed choice, chart and checkpoint digests, generation,
@@ -350,8 +347,7 @@ writer epoch, profile progress and ledger digest. Preserve never-visited
 rooms and interrupted first publications. Record the candidate package
 digest and observed runtime settings on the reopened copy.
 
-The check requires a newer release, matched Apple Silicon and Linux x64
-desktop identities plus every installed target, unchanged source data
+The check requires a newer release, unchanged source data
 and a fresh writer for each restored save. Unknown or incompatible state
 blocks the check. This local comparison supplies no signing, conversion,
 native launch or rollout authorization. Keep the published service in
