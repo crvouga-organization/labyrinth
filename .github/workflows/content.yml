@@ -23,6 +23,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
   DOTNET_PROCESSOR_COUNT: '2'
+  # Match ./lab so every restore of a tool project sees identical inputs.
+  DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
 
 jobs:
