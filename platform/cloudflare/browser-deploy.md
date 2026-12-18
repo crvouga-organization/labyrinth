@@ -23,20 +23,20 @@ in an empty browser namespace. After a successful [D1 batch](https://developers.
 it rereads the definitions before publishing. Stop for review if an existing
 object conflicts or a table is missing on an active route.
 
-The browser Worker is `labyrinth-web` and its container is `labyrinth-web-rooms`.
-The original Custom Domain stays attached to `labyrinth`. Cloudflare gives
-[the matching route precedence](https://developers.cloudflare.com/workers/configuration/routing/routes/).
-Initial activation requires [Workers Routes Write](https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/create/)
-for that zone in addition to Worker, image and D1 permissions. A failed first
-activation may leave an isolated Worker and tables available for a retry.
-Recheck route ownership after an interrupted request.
+`labyrinth` is the only Worker. Its container stays `labyrinth-rooms-room`.
+The Custom Domain serves `/` and `/play`. Deployment does not create a route.
+After the Worker and image succeed, it deletes a zone route for
+`labyrinth.chrisvouga.dev/play/*` only when that route's script is
+`labyrinth-web`, then deletes that script. Other overlapping routes stop
+the deploy. A failed attempt can leave the old script in place for a retry.
+Recheck the Worker list after an interrupted request.
+
+The live deploy also receives `LABYRINTH_ROOM` so the named expedition stays
+on the same Worker version. Preflight does not.
 
 ## Rollback
 
-For an approved first-launch rollback, verify the exact zone, pattern
-`labyrinth.chrisvouga.dev/play/*` and script `labyrinth-web` before removing
-that route alone. The original Custom Domain resumes handling the prefix.
-Keep the Worker, image, Durable Object namespace, database tables and indexes
-for returning players. A later deployment to an already routed Worker updates
-that service immediately. For a version rollback, verify saved-state
-compatibility with the earlier browser pair first.
+Roll back by deploying the previous Worker version. Keep the D1 tables,
+including `web_rooms` and `web_trophies`, the Durable Object namespace and
+the container application. Do not recreate `labyrinth-web`. Confirm
+saved-state compatibility with the earlier browser pair before that deploy.

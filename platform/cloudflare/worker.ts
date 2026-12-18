@@ -8,7 +8,6 @@ interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   TROPHIES: D1Database;
   LABYRINTH_ROOM?: string;
-  BROWSER_ROOMS?: string;
   CREATIONS: RateLimit;
 }
 
@@ -26,7 +25,15 @@ const idleMs = 60_000;
 const bundledPortWaitMs = 30_000;
 const seededPortWaitMs = 120_000;
 const seedHeader = "X-Labyrinth-Seed";
+const tierHeader = "X-Labyrinth-Tier";
 const status = (code: number) => new Response(null, { status: code });
+
+// /play is the browser directory on this same Worker. A missing prefix is desktop.
+function playPath(pathname: string) {
+  if (pathname === "/play") return "/";
+  if (pathname.startsWith("/play/")) return pathname.slice("/play".length);
+  return null;
+}
 
 // Private HTTP can also be chunked. Reject a short declared body and stop at
 // the first byte beyond the limit, before buffering an entire request.
@@ -53,12 +60,12 @@ function generationOf(save: ArrayBuffer) {
   return Number.isSafeInteger(generation) ? generation : 0;
 }
 
-// The browser Worker runs before its static binding. Keep cookies and
-// upgrade headers away from the asset store, including on a cache recheck.
+// Static /play files can also reach the Worker. Only the published shell and
+// room lobby are eligible. A guessed name must not touch the asset binding.
+// Keep cookies and upgrade headers away from the store, including on a recheck.
 function browserAsset(request: Request, path: string, assets?: Fetcher) {
-  if (!assets || /^\/api(?:\/|$)/.test(path)) return status(404);
-  if (/^\/rooms(?:\/|$)/.test(path) &&
-      !/^\/rooms\/(?:index\.html|lobby\.js|invites\.js|style\.css|village\.webp)?$/.test(path)) return status(404);
+  if (!assets || !/^\/(?:|index\.html|play\.(?:js|css)|rooms\/(?:|index\.html|lobby\.js|invites\.js|style\.css|village\.webp))$/.test(path))
+    return status(404);
   if (request.method !== "GET" && request.method !== "HEAD") return status(405);
   const headers = new Headers();
   for (const name of ["If-None-Match", "If-Modified-Since", "Range", "If-Range"]) {
@@ -68,13 +75,12 @@ function browserAsset(request: Request, path: string, assets?: Fetcher) {
   return assets.fetch(request.url, { method: request.method, headers });
 }
 
-async function join(request: Request, env: Env, id: string, url: URL) {
+async function join(request: Request, env: Env, id: string, url: URL, play: boolean) {
   const origin = request.headers.get("Origin");
-  const isolated = env.BROWSER_ROOMS === "isolated";
-  if (isolated && origin !== url.origin) return status(403);
-  // Only the ordinary Worker has a named expedition. All other joins must
-  // identify a room that already exists in this deployment's directory.
-  const entry = !isolated && id === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env, id);
+  if (play && origin !== url.origin) return status(403);
+  // Only an unprefixed join can open the named expedition. Browser joins
+  // must identify a room that already exists in the /play directory.
+  const entry = !play && id === env.LABYRINTH_ROOM ? { seed: null } : await lookup(env, id, play);
   if (!entry) return status(404);
   if (request.method !== "GET") return status(405);
   if (origin && origin !== url.origin) return status(403);
@@ -82,6 +88,7 @@ async function join(request: Request, env: Env, id: string, url: URL) {
   // Never forward incoming headers or allow an invitation to choose a world.
   const headers = new Headers(upgrade.headers);
   if (entry.seed !== null) headers.set(seedHeader, entry.seed);
+  headers.set(tierHeader, play ? "basic" : "lite");
   return env.ROOMS.getByName(id).fetch("http://room/join", { headers, signal: request.signal });
 }
 
@@ -89,21 +96,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.search) return status(404);
-    const isolated = env.BROWSER_ROOMS === "isolated";
-    if (env.BROWSER_ROOMS !== undefined && !isolated) return status(503);
-    if (isolated && !url.pathname.startsWith("/play/")) return status(404);
-    const path = isolated ? url.pathname.slice("/play".length) : url.pathname;
+    const stripped = playPath(url.pathname);
+    const play = stripped !== null;
+    const path = stripped ?? url.pathname;
     if (path === "/api/rooms" || path.startsWith("/api/rooms/")) {
       if (request.method === "POST") {
         const key = request.headers.get("CF-Connecting-IP");
         if (key && !(await env.CREATIONS.limit({ key })).success) return status(429);
       }
-      return manage(request, env, path);
+      return manage(request, env, path, play);
     }
-    const room = (isolated ? /^\/rooms\/([a-f0-9]{32})\/join$/ : /^\/rooms\/([a-z0-9_-]{1,32})\/join$/).exec(path);
-    if (room) return join(request, env, room[1], url);
-    if (isolated && !path.endsWith(".gz")) return browserAsset(request, path, env.ASSETS);
-    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);
+    const room = (play ? /^\/rooms\/([a-f0-9]{32})\/join$/ : /^\/rooms\/([a-z0-9_-]{1,32})\/join$/).exec(path);
+    if (room) return join(request, env, room[1], url, play);
+    if (play && !path.endsWith(".gz")) return browserAsset(request, path, env.ASSETS);
+    if (play) return player(request, url.pathname, env.ASSETS);
     return status(404);
   },
 } satisfies ExportedHandler<Env>;
@@ -133,15 +139,30 @@ export class Room extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS seats (id TEXT PRIMARY KEY)");
     this.sql.exec("DELETE FROM seats");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS state (
-      id INTEGER PRIMARY KEY, epoch INTEGER, generation INTEGER, save BLOB)`);
-    this.sql.exec("INSERT OR IGNORE INTO state VALUES (1, 0, 0, NULL)");
+      id INTEGER PRIMARY KEY, epoch INTEGER, generation INTEGER, save BLOB, browser INTEGER)`);
+    // Rooms created before this column keep their row. A second start finds it.
+    try {
+      this.sql.exec("ALTER TABLE state ADD COLUMN browser INTEGER");
+    } catch (error) {
+      if (!String(error).includes("duplicate column")) throw error;
+    }
+    this.sql.exec("INSERT OR IGNORE INTO state (id, epoch, generation, save) VALUES (1, 0, 0, NULL)");
     // A DO can restart independently of its container and loses this setting.
     if (this.container?.running) {
       void ctx.blockConcurrencyWhile(() => this.container.setInactivityTimeout(idleMs));
     }
   }
 
-  private async start(seed: string | null) {
+  private notePlay(play: boolean) {
+    this.sql.exec("UPDATE state SET browser = ? WHERE browser IS NULL", play ? 1 : 0);
+  }
+
+  private ledger() {
+    const { browser } = this.sql.exec<{ browser: number | null }>("SELECT browser FROM state").one();
+    return directory(browser === 1);
+  }
+
+  private async start(seed: string | null, tier: "basic" | "lite") {
     const { epoch } = this.sql.exec<{ epoch: number }>(
       "UPDATE state SET epoch = epoch + 1 RETURNING epoch",
     ).one();
@@ -150,7 +171,7 @@ export class Room extends DurableObject<Env> {
     if (this.deleted() || !this.starting?.size) return;
     this.container.start({
       image: this.container.images.server,
-      instance: this.env.BROWSER_ROOMS === "isolated" ? "basic" : "lite",
+      instance: tier,
       enableInternet: false,
       env: {
         LABYRINTH_STORE: "http://store.internal",
@@ -162,14 +183,14 @@ export class Room extends DurableObject<Env> {
 
   // Share one launch, but retain only live waiters. A slow intercept cannot
   // hold a guest's seat past its deadline or cancel another guest's startup.
-  private waitForStart(seed: string | null, pending: AbortSignal, deadline: number) {
+  private waitForStart(seed: string | null, pending: AbortSignal, deadline: number, tier: "basic" | "lite") {
     if (!this.starting) {
       const group = this.starting = new Set<(ready: boolean) => void>();
       const finish = (ready: boolean) => {
         this.starting = undefined;
         for (const notify of group) notify(ready);
       };
-      void this.start(seed).then(() => finish(true), () => finish(false));
+      void this.start(seed, tier).then(() => finish(true), () => finish(false));
     }
     const group = this.starting;
     return new Promise<boolean>(resolve => {
@@ -186,7 +207,7 @@ export class Room extends DurableObject<Env> {
     });
   }
 
-  private async openSocket(seed: string | null, pending: AbortSignal) {
+  private async openSocket(seed: string | null, pending: AbortSignal, tier: "basic" | "lite") {
     // The previous listener may still be reported as running at the instant
     // its idle exit begins. A waiting group may start one new writer only.
     const observed = this.starting ? null : this.epoch();
@@ -196,7 +217,7 @@ export class Room extends DurableObject<Env> {
     while (!pending.aborted && Date.now() < deadline) {
       if (this.starting || !this.container.running) {
         if (!this.starting && observed !== this.epoch()) break;
-        if (!await this.waitForStart(seed, pending, deadline)) return null;
+        if (!await this.waitForStart(seed, pending, deadline, tier)) return null;
       }
       if (pending.aborted) return null;
       const remaining = deadline - Date.now();
@@ -272,6 +293,8 @@ export class Room extends DurableObject<Env> {
     if (request.signal.aborted) return status(503);
     const seed = request.headers.get(seedHeader);
     if ((seed !== null && !validSeed(seed)) || !this.chart.admit(seed)) return status(409);
+    const tier = request.headers.get(tierHeader) === "basic" ? "basic" : "lite";
+    this.notePlay(tier === "basic");
     const id = crypto.randomUUID();
     const seat = this.sql.exec(
       "INSERT INTO seats SELECT ? WHERE (SELECT count(*) FROM seats) < 4", id,
@@ -286,7 +309,7 @@ export class Room extends DurableObject<Env> {
     // and an established relay owns its own close and error handling.
     request.signal.addEventListener("abort", release, { once: true });
     try {
-      const server = await this.openSocket(seed, request.signal);
+      const server = await this.openSocket(seed, request.signal, tier);
       if (server) {
         const { response, close } = relay(server, release);
         if (this.deleted() || request.signal.aborted) {
@@ -350,7 +373,7 @@ export class Room extends DurableObject<Env> {
     const player = await crypto.subtle.digest("SHA-256", ticket);
     if (!current()) return status(409);
     await this.env.TROPHIES.prepare(
-      `INSERT INTO ${directory(this.env).trophies} (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+      `INSERT INTO ${this.ledger().trophies} (room, run, player) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
     ).bind(this.ctx.id.toString(), run, player).run();
     return status(204);
   }

@@ -1,5 +1,5 @@
-// The existing Custom Domain stays with the desktop service. Only the browser
-// prefix gets a route, after the new Worker and its image have both deployed.
+// One Worker serves the Custom Domain, including /play. Deployment publishes
+// that script and then removes the retired labyrinth-web route and script.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { stagedIdentity } from "./room-probe.mjs";
 import template from "./wrangler.example.json" with { type: "json" };
 
 const here = import.meta.dirname;
-const name = "labyrinth-web";
+const retired = "labyrinth-web";
 const pattern = HOST + "/play/*";
 const repository = "crvouga-organization/labyrinth";
 const fixture = "00000000-0000-4000-a000-000000000000";
@@ -29,10 +29,13 @@ function authorize(env, readOnly = false) {
     env.GITHUB_REF_PROTECTED === "true" && env.GITHUB_SHA === env.GITHUB_WORKFLOW_SHA &&
     env.GITHUB_WORKFLOW_REF === repository + "/.github/workflows/deploy.yml@refs/heads/main" &&
     env.LABYRINTH_ENVIRONMENT === "labyrinth-production", "Expected the protected main browser deployment");
-  required(!Object.hasOwn(env, "LABYRINTH_ROOM") && hexId(env.CLOUDFLARE_ACCOUNT_ID) &&
+  required(hexId(env.CLOUDFLARE_ACCOUNT_ID) &&
     typeof env.CLOUDFLARE_API_TOKEN === "string" && /^\S+$/.test(env.CLOUDFLARE_API_TOKEN) &&
     /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(env.LABYRINTH_D1_ID) &&
-    env.LABYRINTH_D1_ID !== fixture, "Expected only the existing browser deployment credentials");
+    env.LABYRINTH_D1_ID !== fixture, "Expected the existing deployment credentials");
+  if (readOnly) required(!Object.hasOwn(env, "LABYRINTH_ROOM"), "Read-only checks do not receive the room");
+  else required(typeof env.LABYRINTH_ROOM === "string" && /^[a-z0-9_-]{1,32}$/.test(env.LABYRINTH_ROOM),
+    "Expected the existing room");
 }
 
 export function plan(mode, env, server, publicJson) {
@@ -47,60 +50,55 @@ export function plan(mode, env, server, publicJson) {
     .every(key => server.identity[key] === player[key]), "Expected matching positive Web and server release identities");
   if (live) required(player.revision === env.GITHUB_SHA && player.content === env.EXPECTED_CONTENT &&
     String(player.id) === env.BUILD, "This release differs from the approved browser pair");
-  const { compatibility_date, durable_objects, exports, containers, ratelimits, d1_databases } = structuredClone(template);
+  const { name, compatibility_date, workers_dev, secrets, durable_objects, exports, containers,
+    ratelimits, d1_databases } = structuredClone(template);
   const [room] = containers;
   const [rate] = ratelimits;
   const [db] = d1_databases;
-  required(room.class_name === "Room" && room.scheduling_policy === "durable_object" &&
+  required(name === "labyrinth" && room.class_name === "Room" && room.name === "labyrinth-rooms-room" &&
+    room.scheduling_policy === "durable_object" &&
     durable_objects.bindings.length === 1 && durable_objects.bindings[0].name === "ROOMS" &&
     durable_objects.bindings[0].class_name === "Room" && !durable_objects.bindings[0].script_name &&
     exports.Room.storage === "sqlite" && db.database_name === "labyrinth-trophies" && db.binding === "TROPHIES" &&
-    rate.name === "CREATIONS" && rate.namespace_id !== "74932", "Unexpected room service template");
-  // This scheduling mode selects Basic in Room.start, never via instance_type.
-  room.name = "labyrinth-web-rooms";
+    rate.name === "CREATIONS" && rate.namespace_id === "74931" && workers_dev === true &&
+    secrets?.required?.length === 1 && secrets.required[0] === "LABYRINTH_ROOM", "Unexpected room service template");
   room.images.server.dockerfile = join(here, imagePath(server.context));
-  rate.namespace_id = "74932";
   db.database_id = live ? env.LABYRINTH_D1_ID : fixture;
   const config = {
-    name, main: join(here, "worker.ts"), compatibility_date, workers_dev: false, preview_urls: false,
-    assets: { directory: join(here, "target/browser-public"), binding: "ASSETS",
-      not_found_handling: "none", run_worker_first: true },
-    vars: { BROWSER_ROOMS: "isolated" }, durable_objects, exports, containers: [room],
+    name, main: join(here, "worker.ts"), compatibility_date, workers_dev, preview_urls: false,
+    assets: { directory: join(here, "public"), binding: "ASSETS", not_found_handling: "none" },
+    secrets, durable_objects, exports, containers: [room],
     d1_databases: [db], ratelimits: [rate],
   };
-  return { config, route: { pattern, script: name }, version: web.packageSha256 };
+  return { config, version: web.packageSha256 };
 }
 
-// The usual public tree is independently re-derived by web_player.py. Bind
-// the smaller upload tree to its exact bytes, including every part manifest.
+// One public tree. The asset layer serves the lobby and static /play files.
+// Uploading a play-only set onto labyrinth would replace the lobby.
 export function verifyAssets(directory, version) {
-  const staged = join(directory, "target/browser-public");
-  const expected = join(directory, "public");
-  required(realpathSync(staged) === staged && realpathSync(expected) === expected &&
-    readdirSync(staged).sort().join("\n") === "_headers\nplay", "Unexpected browser asset root");
+  const staged = join(directory, "public");
+  required(realpathSync(staged) === staged, "Unexpected public asset root");
   const files = new Set();
-  function compare(path) {
-    const a = join(expected, path), b = join(staged, path);
-    const x = lstatSync(a), y = lstatSync(b);
-    if (x.isDirectory() && y.isDirectory()) {
-      const entries = readdirSync(a).sort(), copy = readdirSync(b).sort();
-      required(entries.length === copy.length && entries.every((v, i) => v === copy[i]),
-        "Browser asset inventory differs");
-      for (const file of entries) compare(path + "/" + file);
+  function walk(path) {
+    const full = join(staged, path);
+    const info = lstatSync(full);
+    required(!info.isSymbolicLink(), "Public assets cannot be links");
+    if (info.isDirectory()) {
+      for (const name of readdirSync(full)) walk(path ? path + "/" + name : name);
       return;
     }
-    required(x.isFile() && y.isFile() && x.size === y.size && x.size <= 25 << 20 &&
-      readFileSync(a).equals(readFileSync(b)), "Browser asset bytes differ");
+    required(info.isFile() && info.size <= 25 << 20, "Public asset is not a bounded file");
     files.add(path);
   }
-  compare("_headers");
-  compare("play");
+  for (const name of readdirSync(staged)) walk(name);
+  const lobby = ["index.html", "lobby.js", "invites.js", "style.css", "village.webp", "_headers"];
   const build = "play/" + version + "/Build/";
-  required(files.has("_headers") && files.has("play/index.html") && files.has("play/rooms/index.html") &&
-    [...files].filter(f => f.startsWith(build) && f.endsWith(".gz.parts.json")).length === 3 &&
-    ![...files].some(f => f.startsWith("play/api/") ||
-      (f.startsWith("play/rooms/") && !/^play\/rooms\/(index\.html|lobby\.js|invites\.js|style\.css|village\.webp)$/.test(f))),
-  "Incomplete game, missing lobby or room API path in static assets");
+  required(lobby.every(file => files.has(file)) && files.has("play/index.html") &&
+    files.has("play/rooms/index.html") &&
+    [...files].filter(file => file.startsWith(build) && file.endsWith(".gz.parts.json")).length === 3 &&
+    ![...files].some(file => file.startsWith("play/api/") ||
+      (file.startsWith("play/rooms/") && !/^play\/rooms\/(index\.html|lobby\.js|invites\.js|style\.css|village\.webp)$/.test(file))),
+    "Incomplete game, missing lobby or room API path in static assets");
 }
 
 const select = "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL AND " +
@@ -127,12 +125,12 @@ function schemas() {
 class ApiError extends Error {}
 
 function cloudflare(env, request) {
-  return async (path, payload) => {
+  return async (path, payload, method) => {
     const signal = AbortSignal.timeout(15000);
     let response, data;
     try {
       response = await request("https://api.cloudflare.com/client/v4/" + path, {
-        method: payload ? "POST" : "GET", body: payload && JSON.stringify(payload),
+        method: method ?? (payload ? "POST" : "GET"), body: payload && JSON.stringify(payload),
         signal, redirect: "error",
         headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN, "Content-Type": "application/json" },
       });
@@ -187,12 +185,13 @@ async function routing(api, account, step) {
   step("zone route inspection");
   const routes = await api(path);
   required(Array.isArray(routes), "Cannot inspect Worker routes");
-  let routed = false;
+  const extras = [];
   for (const item of routes) {
     required(typeof item?.pattern === "string", "Invalid Worker route");
-    if (item.script === name) {
-      required(item.pattern === pattern && !routed, "Unexpected browser Worker route");
-      routed = true;
+    if (item.script === retired) {
+      required(item.pattern === pattern && typeof item.id === "string" && /^[a-f0-9]{32}$/.test(item.id) &&
+        !extras.some(route => route.id === item.id), "Unexpected browser Worker route");
+      extras.push({ id: item.id, pattern: item.pattern, script: item.script });
       continue;
     }
     const [host, ...parts] = item.pattern.replace(/^https?:\/\//i, "").split("/");
@@ -201,7 +200,7 @@ async function routing(api, account, step) {
     required(!match || !(prefix.startsWith("/play/") || (prefix.endsWith("*") &&
       "/play/".startsWith(prefix.slice(0, -1)))), "Another Worker route overlaps the browser game");
   }
-  return { path, routed };
+  return { path, extras };
 }
 
 // Preflight intentionally has no publishing callback or package input. Main
@@ -212,17 +211,17 @@ export async function preflight(env, request, step = () => {}) {
   const definitions = schemas();
   const api = cloudflare(env, request);
   const account = "accounts/" + env.CLOUDFLARE_ACCOUNT_ID;
-  const { routed } = await routing(api, account, step);
+  const { extras } = await routing(api, account, step);
   const db = { ...template.d1_databases[0], database_id: env.LABYRINTH_D1_ID };
-  const schema = await ensureSchema(api, account, db, definitions, routed, true, step);
-  return { routed, schema };
+  const schema = await ensureSchema(api, account, db, definitions, extras.length > 0, true, step);
+  return { extra: extras.length > 0, schema };
 }
 
 // No Wrangler route list. Bulk provisioning could replace unrelated routes.
-// Attach just this prefix after the Worker and image succeed. Retrying a
-// confirmed deployment leaves its Durable Objects, D1 rows and route intact.
+// Publish the existing Worker first, then delete only the retired /play route
+// and its script. A retry leaves Durable Objects and D1 rows on labyrinth.
 export async function release(mode, env, server, publicJson, request, wrangler, step = () => {}) {
-  const { config, route } = plan(mode, env, server, publicJson);
+  const { config } = plan(mode, env, server, publicJson);
   step("local schema definitions");
   const definitions = schemas();
   await wrangler(config, true);
@@ -230,36 +229,44 @@ export async function release(mode, env, server, publicJson, request, wrangler, 
   const api = cloudflare(env, request);
   const account = "accounts/" + env.CLOUDFLARE_ACCOUNT_ID;
   const before = await routing(api, account, step);
-  await ensureSchema(api, account, config.d1_databases[0], definitions, before.routed, false, step);
+  await ensureSchema(api, account, config.d1_databases[0], definitions, before.extras.length > 0, false, step);
   await wrangler(config, false);
   const after = await routing(api, account, step);
-  required(before.path === after.path && before.routed === after.routed, "Route changed during deployment");
-  if (!after.routed) {
-    step("browser route creation");
-    const added = await api(after.path, route);
-    required(added?.pattern === pattern && added.script === name, "Route creation was not confirmed");
-    const final = await routing(api, account, step);
-    required(final.path === after.path && final.routed, "Browser route verification failed");
+  required(before.path === after.path && before.extras.length === after.extras.length &&
+    before.extras.every((route, index) => route.id === after.extras[index]?.id), "Route changed during deployment");
+  for (const route of after.extras) {
+    step("retired browser route removal");
+    await api(after.path + "/" + route.id, undefined, "DELETE");
+  }
+  const gone = await routing(api, account, step);
+  required(gone.path === after.path && gone.extras.length === 0, "Retired browser route remains");
+  step("retired browser script removal");
+  try {
+    await api(account + "/workers/scripts/" + retired, undefined, "DELETE");
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.message !== "HTTP 404") throw error;
   }
 }
 
 function runWrangler(config, dry) {
-  const work = mkdtempSync(join(tmpdir(), "labyrinth-web-"));
+  const work = mkdtempSync(join(tmpdir(), "labyrinth-"));
   try {
     const path = join(work, "wrangler.json");
     writeFileSync(path, JSON.stringify(config), { mode: 0o600 });
+    const secrets = join(work, "secrets.json");
+    writeFileSync(secrets, JSON.stringify({ LABYRINTH_ROOM: dry ? "fixture" : process.env.LABYRINTH_ROOM }), { mode: 0o600 });
     const installed = JSON.parse(readFileSync(join(here, "node_modules/wrangler/package.json")));
     const lock = JSON.parse(readFileSync(join(here, "package-lock.json")));
     required(installed.version === lock.packages["node_modules/wrangler"].version, "Wrangler differs from the lock");
     const env = { PATH: process.env.PATH, HOME: work, CI: "true", WRANGLER_SEND_METRICS: "false" };
+    const args = ["deploy", "--config", path, "--no-autoconfig", "--no-experimental-provision",
+      "--no-experimental-auto-create", "--secrets-file", secrets];
     if (!dry) {
       env.CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
       env.CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
-    }
-    execFileSync(process.execPath, [join(here, "node_modules/wrangler/bin/wrangler.js"), "deploy",
-      "--config", path, "--no-autoconfig", "--no-experimental-provision", "--no-experimental-auto-create",
-      ...(dry ? ["--dry-run", "--containers-rollout=none", "--outdir", join(work, "dry")] : [])],
-    { cwd: work, env, timeout: 900_000, stdio: "ignore" });
+    } else args.push("--dry-run", "--containers-rollout=none", "--outdir", join(work, "dry"));
+    execFileSync(process.execPath, [join(here, "node_modules/wrangler/bin/wrangler.js"), ...args],
+      { cwd: work, env, timeout: 900_000, stdio: "ignore" });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -273,8 +280,8 @@ async function main() {
     required(!extra.length && ["preflight", "dry-run", "deploy"].includes(mode), "Use preflight, dry-run or deploy");
     step("protected workflow authorization");
     if (mode === "preflight") {
-      const { routed, schema } = await preflight(process.env, fetch, step);
-      console.log("Read-only browser checks passed. Route " + (routed ? "present" : "available") +
+      const { extra, schema } = await preflight(process.env, fetch, step);
+      console.log("Read-only checks passed. Retired route " + (extra ? "still present" : "absent") +
         ". Database " + schema + ". Write permissions not tested.");
       return;
     }
@@ -289,7 +296,7 @@ async function main() {
     step("matching release identities");
     const { version } = plan(mode, env, server, json);
     await release(mode, env, server, json, fetch, (config, dry) => {
-      step("isolated static tree verification");
+      step("public asset verification");
       verifyAssets(here, version);
       step(dry ? "Wrangler dry run" : "Worker and image deployment");
       runWrangler(config, dry);
@@ -301,8 +308,8 @@ async function main() {
         required(info.trim() === "linux/amd64", "Expected a Linux x64 Docker builder");
       }
     }, step);
-    console.log(mode === "dry-run" ? "Verified the isolated browser package offline." :
-      "Confirmed " + name + " on " + pattern);
+    console.log(mode === "dry-run" ? "Verified the browser package on the labyrinth Worker." :
+      "Confirmed labyrinth on " + HOST + " and removed " + retired + ".");
   } catch (error) {
     // Neither child process diagnostics nor API responses are safe job output.
     const detail = error instanceof ApiError ? " (" + error.message + ")" : "";

@@ -1,10 +1,11 @@
 # Labyrinth rooms
 
 One [Worker](wrangler.example.json) named `labyrinth` serves
-`labyrinth.chrisvouga.dev`. Keep the `ROOMS` namespace, SQLite `Room`
-class, pinned Container application `labyrinth-rooms-room` and D1
-`TROPHIES` binding to `labyrinth-trophies` together. Moving any of these
-can separate a returning crew from its progress.
+`labyrinth.chrisvouga.dev`, including `/play`. Keep the `ROOMS` namespace,
+SQLite `Room` class, pinned Container application `labyrinth-rooms-room`
+and D1 `TROPHIES` binding to `labyrinth-trophies` together. Moving any of
+these can separate a returning crew from its progress. Browser rooms keep
+their own tables and owner cookie on that same database.
 
 Keep published changes in the [protected delivery workflow](../../docs/deployment.md).
 The [configuration step](configure.mjs) compares the database identity,
@@ -215,7 +216,7 @@ the same freshness window as the [desktop inventory](../desktop/retention.py).
 | `image` | The active [named image](https://developers.cloudflare.com/containers/guides/image-management/) in Cloudflare's registry, pinned by digest |
 | `bindings` | SHA-256 of the authenticated binding records keyed by `ROOMS`, `TROPHIES` and `LABYRINTH_ROOM`. Use the secret's opaque version reference. Never include its value or a hash of its value. |
 | `serviceSha256` | SHA-256 of the deployed Wrangler configuration in the [project template](wrangler.example.json) form. Use the active `image` in place of the Dockerfile and omit the new asset binding. Keep account-specific binding identities in `bindings`. |
-| `sources` | Map the deployed `worker.ts`, `rooms.ts`, `chart.ts` and `package-lock.json` filenames to the SHA-256 of their exact source bytes. The comparison permits only the three explicit additions to the handler for Web assets. |
+| `sources` | Map the deployed `worker.ts`, `rooms.ts`, `chart.ts` and `package-lock.json` filenames to the SHA-256 of their exact source bytes. The comparison permits only the player import, the optional `ASSETS` binding, and the two `/play` returns for allowlisted static files and compressed builds. |
 | `assets` | Complete map of public input paths to SHA-256, including `_headers` and `desktop/current.json`. Exclude the leading slash. Unknown paths stop review. |
 | `downloads` | Sorted list of all five desktop ZIP URLs from the active lobby |
 

@@ -11,11 +11,11 @@ tickets private. Joining a friend must never require sharing one.
 
 ## Current release status
 
-**Browser rooms have a separate release path.** The [browser lobby](https://labyrinth.chrisvouga.dev/play/rooms/)
+**Browser rooms use the same Worker.** The [browser lobby](https://labyrinth.chrisvouga.dev/play/rooms/)
 creates expeditions under `/play/`. Each invitation opens `/play/#<id>`.
-These rooms run on Basic. The [browser Worker](../platform/cloudflare/browser-deploy.md)
-owns a separate directory, room namespace and award ledger on the same domain.
-Removing just its route rolls back first activation while retaining the data.
+These rooms run on Basic. The [deployment](../platform/cloudflare/browser-deploy.md)
+publishes them on `labyrinth`, with a separate directory and award ledger
+in the same D1 database. Roll back with the previous Worker version.
 
 **Desktop publication remains closed.** The [Unity module list](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
 offers only `mac-coreclr` for this editor. Unity classifies
@@ -68,7 +68,7 @@ or publish private build products as workflow artifacts.
 3. As the same operator, dispatch `publish-web` on main with the reservation
    run ID, numeric draft ID and independent handoff digest. An isolated job
    verifies all four files and exercises both players. A fresh job checks the
-   same inputs before sending only the isolated Worker and room image to
+   same inputs before sending the Worker and room image to
    Cloudflare. Only production steps receive the existing credentials.
    Confirm real invitation, movement and rejoin before retiring the intake
    draft. Never delete the desktop release or reuse its tag.
