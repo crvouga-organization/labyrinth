@@ -236,7 +236,7 @@ test("only a validated room fragment can boot the authenticated loader with its 
   const version = "c".repeat(64);
   const fields = {
     game: { dataset: { package: version, build: "Harbor", integrity: "sha256-fixture", extension: ".gz" } },
-    "unity-canvas": { focus() { this.focused = true; } },
+    "unity-canvas": { focus() { this.focused = true; }, addEventListener() {} },
     voyage: {}, rooms: {}, message: {}, progress: {}, fullscreen: {},
   };
   const scripts = [];
