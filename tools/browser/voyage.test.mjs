@@ -13,6 +13,9 @@ const seed = "7";
 const roomName = "Lantern crossing";
 
 async function open(page, host, peers, invite) {
+  page.on("console", m => console.log("[page %s] %s", m.type(), m.text().slice(0, 400)));
+  page.on("pageerror", e => console.log("[pageerror] %s", e.message));
+  page.on("websocket", ws => { console.log("[ws open] %s", ws.url()); let n=0; ws.on("framereceived", f => { if (n++ < 5) console.log("[ws recv] %d bytes", f.payload.length); }); ws.on("framesent", f => console.log("[ws sent] %d bytes", f.payload.length)); ws.on("close", () => console.log("[ws close]")); ws.on("socketerror", e => console.log("[ws error] %s", e)); });
   const peer = observe(page, host, seed);
   peers.push(peer);
   const start = performance.now();
