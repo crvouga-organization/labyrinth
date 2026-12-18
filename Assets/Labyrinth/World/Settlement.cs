@@ -30,7 +30,7 @@ namespace Labyrinth.World
             plan.Farm = Holding.Find(plan, Array.IndexOf(Charter, Trade.Grain));
             Point marker = Light(plan);
             Point market = Square(plan, mill);
-            Point well = Spring(plan, market);
+            Point well = Spring(plan, market, marker);
             Point exit = Exit(plan, market);
             var center = market + (well - market).Unit * 2.5f;
             var history = History(plan);
@@ -148,10 +148,14 @@ namespace Labyrinth.World
             return chosen;
         }
 
-        static Point Spring(Plan plan, Point market)
+        static Point Spring(Plan plan, Point market, Point beacon)
         {
+            // The district walk stands on the well or the next half-metre cell.
+            // A wet bank can be within two metres of a path and still be a cliff.
+            var reached = Approaches(plan, market, beacon);
             int best = int.MinValue;
             Point chosen = default;
+            var pad = new Block(beacon, new Point(2, 2), 0);
             for (int x = -14; x <= 14; x += 2)
             for (int z = -14; z <= 14; z += 2)
             {
@@ -159,12 +163,86 @@ namespace Labyrinth.World
                 var s = plan.Natural(p);
                 if (p.Distance(market) < 5 || plan.Site.Bridge.Contains(p, 4) ||
                     plan.Plots[0].Walls.Contains(p, 4) || p.Distance(plan.Site.Wheel) < 5 ||
-                    Holding.Contains(plan.Farm, p, 3) || !Lot(plan, p, new Point(2, 2), out _)) continue;
+                    Holding.Contains(plan.Farm, p, 3) || pad.Contains(p, 0.48f) ||
+                    !Lot(plan, p, new Point(2, 2), out _) || !reached(p)) continue;
                 int score = Round(100 * (s.Moisture * 6 + s.Flood * 2 - p.Distance(market) * 0.20f));
                 if (score > best) { best = score; chosen = p; }
             }
             SiteRejected.Unless(best > int.MinValue, "No dry footing for the well");
             return chosen;
+        }
+
+        // Half-metre steps and a 0.34 m rise, matching the district observer.
+        static Func<Point, bool> Approaches(Plan plan, Point market, Point beacon)
+        {
+            const float step = 0.5f, rise = 0.34f;
+            const int span = 34;
+            int n = span * 2 + 1;
+            var open = new byte[n * n];
+            var height = new float[n * n];
+            var walked = new int[n * n];
+            Array.Fill(walked, -1);
+            var pad = new Block(beacon, new Point(2, 2), 0);
+            var mill = plan.Plots[0].Walls;
+            var bridge = plan.Site.Bridge;
+            int Index(Point p)
+            {
+                int x = (int)MathF.Round((p.X - market.X) / step);
+                int z = (int)MathF.Round((p.Z - market.Z) / step);
+                if (Math.Abs(x) > span || Math.Abs(z) > span) return -1;
+                return (z + span) * n + (x + span);
+            }
+            bool Dry(int i)
+            {
+                if (open[i] != 0) return open[i] == 2;
+                int x = i % n - span, z = i / n - span;
+                Point p = market + new Point(x * step, z * step);
+                bool deck = bridge.Contains(p);
+                if (deck && MathF.Abs(p.Z - bridge.Center.Z) + 0.48f > bridge.Half.Z ||
+                    pad.Contains(p, 0.48f) || mill.Contains(p, 0.48f))
+                {
+                    open[i] = 1;
+                    return false;
+                }
+                var s = plan.Sample(p);
+                if (!deck && s.Depth > 0.01f) { open[i] = 1; return false; }
+                height[i] = deck ? bridge.Top : s.Y;
+                open[i] = 2;
+                return true;
+            }
+            int start = Index(market);
+            if (start >= 0 && Dry(start))
+            {
+                var queue = new int[n * n];
+                int count = 1;
+                queue[0] = start;
+                walked[start] = 0;
+                for (int k = 0; k < count; k++)
+                {
+                    int i = queue[k];
+                    int col = i % n;
+                    void Step(int j)
+                    {
+                        if ((uint)j >= (uint)walked.Length || walked[j] >= 0 || !Dry(j) ||
+                            MathF.Abs(height[i] - height[j]) > rise) return;
+                        walked[j] = walked[i] + 1;
+                        queue[count++] = j;
+                    }
+                    if (col < n - 1) Step(i + 1);
+                    if (col > 0) Step(i - 1);
+                    Step(i + n);
+                    Step(i - n);
+                }
+            }
+            return p =>
+            {
+                int i = Index(p);
+                if (i < 0) return false;
+                if (walked[i] >= 0) return true;
+                int col = i % n;
+                return col < n - 1 && walked[i + 1] >= 0 || col > 0 && walked[i - 1] >= 0 ||
+                       i + n < walked.Length && walked[i + n] >= 0 || i >= n && walked[i - n] >= 0;
+            };
         }
 
         static Point Exit(Plan plan, Point market)
