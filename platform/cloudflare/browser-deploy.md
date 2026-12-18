@@ -7,6 +7,11 @@ line. Keep the named desktop room out of the browser job.
 * `node browser-deploy.mjs preflight` accepts a protected main push or
   dispatch. It reads the original Custom Domain, zone routes, database identity
   and SQLite definitions. It requires no packages and tests no write permission.
+* `node browser-deploy.mjs retire` runs from the `retire-web` dispatch of
+  `deploy.yml` in `labyrinth-production`. It publishes nothing. It confirms
+  the Custom Domain still serves `labyrinth`, deletes only the
+  `labyrinth.chrisvouga.dev/play/*` route whose script is `labyrinth-web`,
+  then deletes that script. It is safe to repeat and never receives the room.
 * `node browser-deploy.mjs dry-run` requires the verified positive-ID Web and
   server pair and both staged trees. It checks the upload against the release,
   runs the locked Wrangler with a dummy D1 identifier and skips image rollout.

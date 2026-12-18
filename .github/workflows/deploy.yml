@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       delivery:
-        description: Select a private build, native browser reservation or verified publication
+        description: Select a private build, native browser reservation, verified publication or labyrinth-web retirement
         required: true
         type: choice
         default: desktop
-        options: [desktop, browser, reserve-web, publish-web]
+        options: [desktop, browser, reserve-web, publish-web, retire-web]
       reservation:
         type: string
         description: Successful main run ID for publish-web
@@ -39,7 +39,7 @@ jobs:
   preflight:
     if: >-
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
-      !github.event.repository.fork
+      !github.event.repository.fork && inputs.delivery != 'retire-web'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     outputs:
@@ -346,6 +346,32 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
         run: node platform/cloudflare/browser-deploy.mjs preflight
+
+  retire-web:
+    name: Remove the retired labyrinth-web Worker and its /play route
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && !github.event.repository.fork &&
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'retire-web'
+    environment: labyrinth-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Delete only the labyrinth-web route and script
+        env:
+          LABYRINTH_ENVIRONMENT: labyrinth-production
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+        run: node platform/cloudflare/browser-deploy.mjs retire
 
   reserved:
     needs: [preflight, prepare]

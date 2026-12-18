@@ -73,6 +73,11 @@ or publish private build products as workflow artifacts.
    Confirm real invitation, movement and rejoin before retiring the intake
    draft. Never delete the desktop release or reuse its tag.
 
+To leave `labyrinth` as the only Worker before the next browser release,
+dispatch `retire-web` on main. It publishes nothing and deletes only the
+`labyrinth-web` `/play/*` route and script. `/play` then serves no game until
+`publish-web` deploys the browser player on `labyrinth`.
+
 ### Private runner candidates
 
 After admission, the workflow verifies the portable game and the room and update fixtures,
