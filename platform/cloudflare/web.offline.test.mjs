@@ -282,4 +282,7 @@ test("only a validated room fragment can boot the authenticated loader with its 
   assert.ok(canvas.focused);
   fields.fullscreen.onclick();
   assert.equal(fields.fullscreen.called, 1);
+  globals.location.hash = "";
+  await import("../lobby/play/play.js?menu");
+  assert.deepEqual(starts.at(-1).config.arguments, []);
 });

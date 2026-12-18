@@ -58,6 +58,9 @@ namespace Labyrinth.Player
         bool mountedThisFrame;
         bool documentNotice, documentFailure;
         int lastFrame = -1, uiVersion = -1, exitCode;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        internal BrowserRooms Rooms { get; private set; }
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -80,6 +83,7 @@ namespace Labyrinth.Player
             var args = split >= 0 ? new[] { "Labyrinth", "--join", url.Substring(split + 1) } :
                 new[] { "Labyrinth" };
             Application.runInBackground = true;
+            Rooms = new BrowserRooms();
 #else
             launch = InstalledLaunch.Take(Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
             string[] args = Environment.GetCommandLineArgs();
@@ -636,11 +640,29 @@ namespace Labyrinth.Player
         internal void Exit()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            Release();
-            Leave();
-            DesktopInput.LabyrinthBackToLobby();
+            if (Flow?.Busy == true) { Flow.Cancel(); return; }
+            Title();
 #else
             Exit(0);
+#endif
+        }
+
+        // The page calls this after a room-directory fetch. The cookie never arrives here.
+        public void OnRooms(string message)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (Rooms == null || ui == null) return;
+            string kind = Rooms.Kind;
+            Rooms.Apply(message ?? "");
+            if (!string.IsNullOrEmpty(Rooms.CreatedId))
+            {
+                string id = Rooms.CreatedId;
+                Rooms.CreatedId = null;
+                Begin(PlayRequest.Join(id));
+                return;
+            }
+            if (kind == "delete" && Rooms.Problem == null) { Title(); return; }
+            ui.RoomsReady();
 #endif
         }
 

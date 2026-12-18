@@ -47,6 +47,28 @@ test('pointer capture belongs to the game canvas and returning to rooms stays in
   assert.deepEqual(destinations, ['/']);
 });
 
+test('the room directory stays on this origin and reports the status to the game', async () => {
+  const api = {}, sent = [];
+  const context = {
+    UTF8ToString: value => value,
+    SendMessage: (objectName, method, payload) => sent.push([objectName, method, payload]),
+    fetch: async (url, options) => ({ status: 200, text: async () => JSON.stringify({ url, options }) }),
+    navigator: { clipboard: { writeText() {} } },
+    LibraryManager: { library: api }, mergeInto: Object.assign,
+  };
+  runInNewContext(readFileSync(controls, 'utf8'), context);
+  api.LabyrinthDirectory('POST', '/rooms', '{}');
+  api.LabyrinthDirectory('GET', '/play/api/rooms', '');
+  assert.equal(api.LabyrinthCopy('https://labyrinth.chrisvouga.dev/play/#abcd'), 1);
+  assert.equal(api.LabyrinthCopy(''), 0);
+  assert.equal(sent[0][2], '0\n');
+  await delay(0);
+  assert.equal(sent[1][0], 'Labyrinth');
+  assert.equal(sent[1][1], 'OnRooms');
+  assert.match(sent[1][2], /^200\n/);
+  assert.match(sent[1][2], /"credentials":"same-origin"/);
+});
+
 function fixture(origin = 'https://' + host) {
   const sockets = [], storage = new Map();
   class Socket {

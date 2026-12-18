@@ -18,11 +18,12 @@ npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
 node platform/cloudflare/web-local.mjs --session harbor
 ```
 
-Open [the local lobby](http://127.0.0.1:8787/), create a room and select
-**Play in browser**. Click the game to look around. Walk with WASD and
-use **E** to interact. A second browser profile can join through the
-invitation on the same host. To return, use the same build, session name,
-address and browser profile. This lobby is private to the host.
+Open [the local game](http://127.0.0.1:8787/). The page enters the game,
+where you create a room, join one, or open a saved room. Click the game
+to look around. Walk with WASD and use **E** to interact. A second browser
+profile can join through the invitation on the same host. To return, use
+the same build, session name, address and browser profile. This session
+is private to the host.
 
 ### Native validation player (developers only)
 

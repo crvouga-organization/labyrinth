@@ -16,7 +16,10 @@ namespace Labyrinth.Player
         readonly Label toast;
         Action back;
         Label problem, phase, percent, updates;
-        Button cancel, retryUpdate, previousBuild, join;
+        Button cancel, retryUpdate, previousBuild, join, createRoom;
+        TextField roomName, islandSeed;
+        VisualElement library;
+        bool home;
         VisualElement level;
         double clearToast;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -76,6 +79,7 @@ namespace Labyrinth.Player
         void Page(string title, Action onBack, bool main = false, bool documents = false)
         {
             back = onBack;
+            home = false;
             Playing = false;
             AcceptsDocuments = documents;
             hud.Hide();
@@ -157,8 +161,7 @@ namespace Labyrinth.Player
             Page("Labyrinth", player.Exit, main: true, documents: true);
             Text(page, "Find the Tideglass. Bring it home.", "intro");
 #if UNITY_WEBGL && !UNITY_EDITOR
-            Focus(Choice(page, "Join a room", Join, true));
-            Pair("Settings", () => Settings(Title), "Room lobby", player.Exit);
+            BrowserHome();
 #else
             var profiles = player.Flow.Profiles;
             if (profiles.Count > 0)
@@ -249,7 +252,7 @@ namespace Labyrinth.Player
             void Submit() => Try(() =>
             {
                 string code = DesktopInput.BrowserRoom(invite.value);
-                if (code.Length == 0) throw new FormatException("Paste a room code or an invitation from this lobby.");
+                if (code.Length == 0) throw new FormatException("Paste a room code or an invitation.");
                 return Invitations.Parse(code);
             });
 #else
@@ -257,9 +260,7 @@ namespace Labyrinth.Player
 #endif
             invite = Field("Invitation or room code", "", Submit);
             join = Choice(page, "Join room", Submit, true);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            Choice(page, "Create or manage rooms", player.Exit);
-#else
+#if !UNITY_WEBGL || UNITY_EDITOR
             Choice(page, "Open a private return ticket", Ticket);
             Choice(page, "Create or manage rooms in your browser", () => Application.OpenURL(Invitations.Lobby));
 #endif
@@ -278,6 +279,119 @@ namespace Labyrinth.Player
             Choice(page, "Back", Join);
             UpdateStatus();
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        void BrowserHome()
+        {
+            home = true;
+            Text(page, "Room name", "subtitle");
+            roomName = Add(page, new TextField(), "field");
+            Text(page, "Island seed, or leave this blank", "subtitle");
+            islandSeed = Add(page, new TextField(), "field");
+            createRoom = Choice(page, "Create room", SubmitRoom, true);
+            createRoom.SetEnabled(false);
+            library = Add(page, new VisualElement(), "list");
+            Text(library, "Loading your rooms…", "note");
+            Choice(page, "Join with a code", Join);
+            Choice(page, "Settings", () => Settings(Title));
+            Focus(roomName);
+            player.Rooms.List();
+        }
+
+        void SubmitRoom()
+        {
+            if (player.Rooms.Busy || player.Rooms.Rooms == null) return;
+            string name = roomName.value.Trim();
+            if (name.Length == 0) name = UnusedName();
+            if (name.Length > 48 || Control(name))
+            {
+                Problem("Check the room name and island seed, then try again.");
+                return;
+            }
+            string seed = null;
+            if (!string.IsNullOrWhiteSpace(islandSeed.value))
+            {
+                try { seed = StartOptions.Digits(Rules.ParseSeed(islandSeed.value.Trim())); }
+                catch (FormatException error) { Problem(error.Message); return; }
+            }
+            createRoom.SetEnabled(false);
+            player.Rooms.Create(name, seed);
+        }
+
+        static bool Control(string value)
+        {
+            for (int i = 0; i < value.Length; ++i)
+                if (value[i] < ' ') return true;
+            return false;
+        }
+
+        string UnusedName()
+        {
+            string pick = "Saltwater Bay";
+            int number = 1;
+            while (Taken(pick)) pick = "Saltwater Bay " + (++number).ToString();
+            return pick;
+        }
+
+        bool Taken(string name)
+        {
+            var rooms = player.Rooms.Rooms;
+            for (int i = 0; i < rooms.Length; ++i)
+                if (rooms[i].Name == name) return true;
+            return false;
+        }
+
+        public void RoomsReady()
+        {
+            if (player.Rooms.Kind == "delete" && player.Rooms.Problem != null) Problem(player.Rooms.Problem);
+            if (!home) return;
+            FillRooms();
+        }
+
+        void FillRooms()
+        {
+            library.Clear();
+            createRoom.SetEnabled(!player.Rooms.Busy && player.Rooms.Rooms != null);
+            if (player.Rooms.Problem != null) Problem(player.Rooms.Problem);
+            var rooms = player.Rooms.Rooms;
+            if (rooms == null)
+            {
+                Choice(library, "Try again", () => player.Rooms.List());
+                return;
+            }
+            if (rooms.Length == 0)
+            {
+                Text(library, "No saved rooms yet.", "note");
+                return;
+            }
+            Text(library, "Your rooms", "subtitle");
+            for (int i = 0; i < rooms.Length; ++i)
+            {
+                var room = rooms[i];
+                string label = room.Name;
+                if (!string.IsNullOrEmpty(room.Seed)) label += "\nSeed  " + room.Seed;
+                Choice(library, label, () => player.Begin(PlayRequest.Join(room.Id)));
+                var row = Add(library, new VisualElement(), "row");
+                Choice(row, "Copy invite", () => CopyInvite(room));
+                Choice(row, "Delete", () => ConfirmDelete(room));
+            }
+        }
+
+        void CopyInvite(BrowserRooms.Entry room)
+        {
+            string link = BrowserRooms.Invite(room.Id);
+            if (player.Rooms.Copy(link)) Notice("Invitation copied.");
+            else Problem(link);
+        }
+
+        void ConfirmDelete(BrowserRooms.Entry room)
+        {
+            Page("Delete this room?", Title);
+            Text(page, "This permanently deletes " + room.Name + " and its saved game for everyone.", "intro");
+            Choice(page, "Delete room", () => player.Rooms.Delete(room.Id), true);
+            Choice(page, "Cancel", Title);
+        }
+#endif
 
         public void Try(Func<PlayRequest> select)
         {

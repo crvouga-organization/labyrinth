@@ -138,7 +138,7 @@ test("the public Web player keeps sockets, seats and Back to rooms inside its ow
     assert.ok(open(room, local));
     assert.equal(sockets.pop(), vm.location.origin.replace(/^http/, "ws") + prefix + room);
     api.LabyrinthBackToLobby();
-    assert.equal(visits.pop(), prefix ? "/play/rooms/" : "/");
+    assert.equal(visits.pop(), prefix ? "/play/" : "/");
     if (prefix) {
       assert.equal(api.LabyrinthRoomLoad("seat", 1, 12), 0);
       assert.equal(api.LabyrinthRoomStore("seat", 0, "fresh"), 1);
@@ -214,7 +214,6 @@ test("the browser lobby creates, invites, plays and deletes only within /play/",
   location.href = invite;
   await import(pathToFileURL(join(dir, "play.js")));
   assert.deepEqual(started, ["--join", id]);
-  assert.equal(field("rooms").href, "/play/rooms/");
   const paste = field("unity-canvas").labyrinthInvitation;
   assert.equal(paste(invite), id);
   assert.equal(paste(origin.replace(/^http/, "ws") + "/play/rooms/" + id + "/join"), id);

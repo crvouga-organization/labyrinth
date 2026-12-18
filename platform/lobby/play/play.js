@@ -3,7 +3,6 @@ const canvas = byId("unity-canvas");
 const progress = byId("progress");
 const fullscreen = byId("fullscreen");
 const isolated = location.origin === "https://labyrinth.chrisvouga.dev" && location.pathname?.startsWith("/play/");
-if (isolated) byId("rooms").href = "/play/rooms/";
 const { browserRoom, invitation } = await import(isolated ? "./rooms/invites.js" : "../invites.js");
 
 function message(text) {
@@ -14,9 +13,8 @@ function message(text) {
 
 async function play() {
   const room = browserRoom(location);
-  if (!room) {
-    byId("rooms").textContent = "Create or join a room";
-    message(location.hash || location.search ? "This invitation is invalid." : "Choose a room to begin your voyage.");
+  if ((location.hash || location.search) && !room) {
+    message("This invitation is invalid.");
     return;
   }
 
@@ -43,7 +41,7 @@ async function play() {
     codeUrl: prefix + ".wasm" + extension,
     streamingAssetsUrl: base + "/StreamingAssets",
     companyName: "Labyrinth", productName: "Labyrinth", productVersion: version,
-    arguments: ["--join", room],
+    arguments: room ? ["--join", room] : [],
     showBanner: (_, type) => {
       if (type === "error") message("The game stopped. Return to rooms and try again.");
     },
