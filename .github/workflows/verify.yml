@@ -87,7 +87,7 @@ jobs:
 
   platform:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'expedition'
-    name: Room service and desktop recovery
+    name: Room service and browser lobby
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -101,8 +101,6 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - run: ./lab ota-test
-      - run: python3 -B -m unittest discover -s platform/desktop
       - run: python3 -B tools/lobby.py
       - working-directory: platform/cloudflare
         run: |

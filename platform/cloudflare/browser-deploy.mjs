@@ -96,9 +96,10 @@ export function verifyAssets(directory, version) {
   required(lobby.every(file => files.has(file)) && files.has("play/index.html") &&
     files.has("play/rooms/index.html") &&
     [...files].filter(file => file.startsWith(build) && file.endsWith(".gz.parts.json")).length === 3 &&
-    ![...files].some(file => file.startsWith("play/api/") ||
+    // The site is browser-only. No retired desktop channel or download may ship.
+    ![...files].some(file => file.startsWith("play/api/") || file.startsWith("desktop/") || file.endsWith(".zip") ||
       (file.startsWith("play/rooms/") && !/^play\/rooms\/(index\.html|lobby\.js|invites\.js|style\.css|village\.webp)$/.test(file))),
-    "Incomplete game, missing lobby or room API path in static assets");
+    "Incomplete game, missing lobby, desktop file or room API path in static assets");
 }
 
 const select = "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL AND " +

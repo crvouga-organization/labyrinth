@@ -34,14 +34,13 @@ jobs:
         run: |
           ./lab verify --portable
           dotnet "$CHECKS" room --mount
-      - name: Verify assembly boundaries, build handoff and recovery
+      - name: Verify assembly boundaries and build handoff
         run: |
           python3 -B tools/assemblies/check.py
           python3 -B -m unittest discover -s tools/assemblies
           python3 -B -m unittest discover -s .github/validation
           python3 -B -m unittest discover -s tools -p 'test_infra.py'
           python3 -B -m unittest discover -s tools -p 'test_github_env.py'
-          ./lab ota-test
       - name: Check the room service, storage and invitations offline
         run: |
           node --check tools/browser/observe.mjs

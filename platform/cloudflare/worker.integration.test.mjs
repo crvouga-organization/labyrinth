@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pendingTab } from "./web-tab.mjs";
 import { config, lobby, locally, read } from "./emulator.mjs";
 
-test("Worker assets contain the checked lobby, optional browser package and desktop channel", () => {
+test("Worker assets contain the checked lobby and optional browser package", () => {
   if (existsSync(new URL("./public/play", import.meta.url))) {
     const receipt = execFileSync("python3", ["-IB", "web_player.py", "--verify-public"], {
       cwd: import.meta.dirname, encoding: "utf8", env: { PATH: process.env.PATH }, timeout: 120_000,
@@ -21,11 +21,6 @@ test("Worker assets contain the checked lobby, optional browser package and desk
       readFileSync(new URL("../lobby/" + file, import.meta.url)), file);
   }
   const assets = new URL("./public/", import.meta.url);
-  const desktop = new URL("desktop/", assets);
-  if (existsSync(desktop)) {
-    files.push("desktop");
-    assert.deepEqual(readdirSync(desktop), ["current.json"]);
-  }
   assert.deepEqual(readdirSync(assets).sort(), files.sort());
   assert.doesNotMatch(read("public/_headers"), /unsafe-eval/);
   assert.doesNotMatch(read("public/lobby.js"), /navigator\.gpu|WebAssembly|new WebSocket/);

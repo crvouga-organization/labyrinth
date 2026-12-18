@@ -50,35 +50,26 @@ class Delivery(unittest.TestCase):
         (self.root / "Builds").mkdir()
         fixture.server.rename(self.root / "Builds/Server")
 
-    def test_preparation_stops_on_unsupported_platform_and_rejects_drift(self):
-        with self.assertRaisesRegex(Blocked, "Mac production"):
-            delivery.prepare(self.source, self.recipe)
-        with patch.object(delivery.policy, "module") as module:
-            seq = delivery.prepare(self.source, self.recipe)
-            self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
-                                       previous="718002"))
-            self.assertEqual({c.args[0] for c in module.call_args_list}, {"linux", "server", "mac"})
-            for key, value in (("RELEASE_GROUP", "Default"), ("RELEASE_GROUP", "org/Default"),
-                               ("RELEASE_GROUP", "Name\nkey=bad"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002"),
-                               ("GITHUB_WORKFLOW_SHA", "d" * 40), ("GITHUB_REF_PROTECTED", "false")):
-                with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises((ValueError, Blocked)):
-                    delivery.prepare(self.source, self.recipe)
-            with self.assertRaises(ValueError):
-                delivery.prepare(self.source, dict(self.recipe, content="1" * 64))
-
-    def test_explicit_browser_scope_never_includes_desktop_or_falls_back(self):
+    def test_preparation_covers_only_the_browser_pair_and_rejects_drift(self):
         with patch.object(delivery.policy, "module", wraps=delivery.policy.module) as module:
-            seq = delivery.prepare(self.source, self.recipe, browser=True)
+            seq = delivery.prepare(self.source, self.recipe)
             self.assertEqual(seq, dict(id=721002, group="org/Private", content=self.recipe["content"],
                                        previous="718002"))
             self.assertEqual([c.args[0] for c in module.call_args_list], ["server", "web"])
             self.assertTrue(all(c.kwargs == {"release": True} for c in module.call_args_list))
+        for key, value in (("RELEASE_GROUP", "Default"), ("RELEASE_GROUP", "org/Default"),
+                           ("RELEASE_GROUP", "Name\nkey=bad"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002"),
+                           ("GITHUB_WORKFLOW_SHA", "d" * 40), ("GITHUB_REF_PROTECTED", "false")):
+            with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises((ValueError, Blocked)):
+                delivery.prepare(self.source, self.recipe)
+        with self.assertRaises(ValueError):
+            delivery.prepare(self.source, dict(self.recipe, content="1" * 64))
         with patch.dict(delivery.policy.TARGETS, {"server": delivery.policy.TARGETS["server"]}, clear=True), \
                 self.assertRaises(Blocked):
-            delivery.prepare(self.source, self.recipe, browser=True)
-        for target, browser in [("linux", True), ("mac", True), ("web", False)]:
+            delivery.prepare(self.source, self.recipe)
+        for target in ("linux", "mac"):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, "delivery"):
-                delivery.package(self.source, target, self.root, browser=browser)
+                delivery.package(self.source, target, self.root)
 
     def test_browser_pair_requires_success_on_current_protected_main(self):
         repo = browser_release.REPO
@@ -117,10 +108,10 @@ class Delivery(unittest.TestCase):
         original = wasm.read_bytes()
         wasm.write_bytes(original + b"tampered")
         with self.assertRaises(ValueError):
-            delivery.package(self.source, "web", self.root, browser=True)
+            delivery.package(self.source, "web", self.root)
         self.assertFalse(archive.exists())
         wasm.write_bytes(original)
-        output = delivery.package(self.source, "web", self.root, browser=True)
+        output = delivery.package(self.source, "web", self.root)
         self.assertEqual(output, dict(archive_sha256=file_digest(archive), receipt_sha256=file_digest(pointer)))
         with tarfile.open(archive) as bundle:
             self.assertTrue(bundle.getmember("Web/Build/" + web.wasm.name).isfile())
@@ -165,7 +156,7 @@ class Delivery(unittest.TestCase):
                         delivery.verify(self.source, target, dict(job, **change), builds / target.title(),
                                         reservation=plan)
             receipt_path(self.root, target).write_text(json.dumps(job))
-            pins = delivery.package(self.source, target, self.root, browser=True, reservation=plan)
+            pins = delivery.package(self.source, target, self.root, reservation=plan)
             (self.root / "candidate").rename(artifacts / target)
             for name, value in pins.items():
                 os.environ[(target + "_" + name).upper()] = value

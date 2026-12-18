@@ -169,11 +169,6 @@ def stage(web, job, output, validation, *, port=None):
 
 def verify_public(public, expected=None):
     entries = {item.name for item in local(public).iterdir()}
-    if "desktop" in entries:
-        channel = local(public / "desktop")
-        require(list(channel.iterdir()) == [channel / "current.json"] and local(channel / "current.json").is_file(),
-                "Unexpected desktop files")
-        entries.remove("desktop")
     if expected is None:
         require(entries == set(FILES) and
                 all(file_digest(local(public / name)) == file_digest(local(WEB / name)) for name in FILES),
@@ -185,16 +180,10 @@ def verify_public(public, expected=None):
             "Web staging differs from the verified build")
 
 
-def publish(fresh, destination, *, keep_desktop=True):
+def publish(fresh, destination):
     local(destination)
     previous = fresh.parent / "previous"
     if destination.exists():
-        channel = destination / "desktop/current.json"
-        if keep_desktop and (destination / "desktop").exists():
-            require(list(local(destination / "desktop").iterdir()) == [channel] and local(channel).is_file(),
-                    "Unexpected desktop channel")
-            (fresh / "desktop").mkdir()
-            shutil.copyfile(channel, fresh / "desktop/current.json")
         destination.rename(previous)
     try:
         fresh.rename(destination)
@@ -234,7 +223,7 @@ def prepare(validation=False, verify=False, *, port=None, isolate=False):
             for filename in ("play", "_headers"):
                 (fresh / filename).rename(browser / filename)
             output = scratch / "browser-public"
-            publish(browser, output, keep_desktop=False)
+            publish(browser, output)
         elif verify:
             verify_public(output, fresh)
         else:

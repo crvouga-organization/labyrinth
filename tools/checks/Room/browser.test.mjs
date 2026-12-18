@@ -121,7 +121,8 @@ test('the title screen resolves pasted invitations through the lobby before open
       for (const link of ['/#crew-7', '/play/#crew-7']) paste(source + link, expected);
       paste(source.replace(/^http/, 'ws') + path, expected);
     }
-    for (const code of ['crew-7', '#crew-7', 'labyrinth://join/crew-7']) paste(code, 'crew-7');
+    for (const code of ['crew-7', '#crew-7']) paste(code, 'crew-7');
+    paste('labyrinth://join/crew-7');
     const id = paste('  ' + origin + '/play/#crew-7  ', 'crew-7');
     const { open, sockets } = fixture(origin);
     assert.ok(open('/rooms/' + id + '/join', origin === site ? 0 : 1));

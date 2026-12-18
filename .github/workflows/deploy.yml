@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       delivery:
-        description: Select a private build, native browser reservation, verified publication or labyrinth-web retirement
+        description: Select a native browser reservation, private browser rehearsal, verified publication or labyrinth-web retirement
         required: true
         type: choice
-        default: desktop
-        options: [desktop, browser, reserve-web, publish-web, retire-web]
+        default: reserve-web
+        options: [reserve-web, browser, publish-web, retire-web]
       reservation:
         type: string
         description: Successful main run ID for publish-web
@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: desktop-channel
+  group: labyrinth-release
   cancel-in-progress: false
 
 env:
@@ -31,8 +31,9 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_PROCESSOR_COUNT: '2'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
-  LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID }}
-  BROWSER: ${{ github.event_name == 'push' || inputs.delivery != 'desktop' }}
+  # Browser builds only advance. The operator raises this floor to the
+  # published build after each publish-web; unset means 0.
+  LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID || '0' }}
   PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web' }}
 
 jobs:
@@ -43,40 +44,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     outputs:
-      previous: ${{ steps.channel.outputs.previous }}
-      pointer: ${{ steps.channel.outputs.pointer }}
-      pointer_sha256: ${{ steps.channel.outputs.pointer_sha256 }}
+      previous: ${{ steps.floor.outputs.previous }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        if: env.BROWSER == 'true'
-        with:
-          persist-credentials: false
-          sparse-checkout: platform/desktop
-      - name: Identify the published desktop manifests
-        id: pointer
-        if: env.BROWSER == 'true'
+      - name: Read the protected release floor
+        id: floor
         run: |
-          current=$(python3 -ISB platform/desktop/channel_head.py pointer)
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-      - name: Read only the current manifest proofs
-        if: env.BROWSER == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CURRENT: ${{ steps.pointer.outputs.current }}
-        run: |
-          gh release download desktop --repo "$GITHUB_REPOSITORY" \
-            --pattern "channel-$CURRENT-*.json" --dir "$RUNNER_TEMP/channel"
-      - name: Verify the signing workflow, commit and shared channel identity
-        id: channel
-        if: env.BROWSER == 'true'
-        run: |
-          verifier="$RUNNER_TEMP/cosign-linux-amd64"
-          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 147143814 \
-            https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$verifier"
-          chmod 700 "$verifier"
-          previous=$(python3 -ISB platform/desktop/channel_head.py verify "$RUNNER_TEMP/channel" "$verifier" --browser-output "$GITHUB_OUTPUT")
-          echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          echo "Verified all five desktop manifests at build $previous." >> "$GITHUB_STEP_SUMMARY"
+          [[ "$LABYRINTH_PREVIOUS_RELEASE_ID" =~ ^(0|[1-9][0-9]{0,17})$ ]]
+          echo "previous=$LABYRINTH_PREVIOUS_RELEASE_ID" >> "$GITHUB_OUTPUT"
+          echo "Browser builds must exceed release $LABYRINTH_PREVIOUS_RELEASE_ID." >> "$GITHUB_STEP_SUMMARY"
       - name: Check isolation before scheduling a licensed build
         env:
           PRIVATE: ${{ github.event.repository.private }}
@@ -132,7 +107,6 @@ jobs:
           test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
           test "$GITHUB_REF_PROTECTED" = true
           ./lab verify --portable
-          ./lab ota-test
           npm --prefix platform/cloudflare run test:offline
           python3 -B tools/assemblies/check.py
       - name: Bake the content twice with independent caches
@@ -142,27 +116,18 @@ jobs:
       - name: Check all required production backends before requesting a licensed host
         run: |
           ./lab doctor --policy --release --target server
-          if [ "$BROWSER" = true ]; then
-            ./lab doctor --policy --release --target web
-          else
-            ./lab doctor --policy --release --target linux
-            ./lab doctor --policy --release --target mac
-          fi
+          ./lab doctor --policy --release --target web
       - name: Bind the protected sequence, revision and content
         id: candidate
         env:
           RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
           OBSERVED: ${{ needs.preflight.outputs.previous }}
         run: |
-          args=()
-          if [ "$BROWSER" = true ]; then
-            export LABYRINTH_PREVIOUS_RELEASE_ID="${OBSERVED:?Missing verified channel}"
-            args+=(--browser)
-          fi
+          export LABYRINTH_PREVIOUS_RELEASE_ID="${OBSERVED:?Missing release floor}"
           if [ "$PERSONAL_PAIR" = true ]; then
             exec python3 -IB tools/headless/browser_release.py reserve
           fi
-          python3 -B tools/headless/delivery.py prepare "${args[@]}"
+          python3 -B tools/headless/delivery.py prepare
 
   native:
     name: Unity / ${{ matrix.job }}
@@ -204,7 +169,7 @@ jobs:
           ./lab verify --contracts
           case "$TARGET" in
             edit|play) ./lab test "$TARGET" ;;
-            server|linux|mac|web) ./lab build "$TARGET" --release ;;
+            server|web) ./lab build "$TARGET" --release ;;
             *) exit 2 ;;
           esac
       - name: Keep the verified private job summary
@@ -213,10 +178,7 @@ jobs:
       - name: Check release identity and freeze the complete private product
         id: freeze
         if: matrix.job != 'edit' && matrix.job != 'play'
-        run: |
-          args=()
-          if [ "$BROWSER" = true ]; then args+=(--browser); fi
-          python3 -B tools/headless/delivery.py package "${args[@]}"
+        run: python3 -B tools/headless/delivery.py package
       - name: Keep only the receipted candidate
         if: >-
           success() && matrix.job != 'edit' && matrix.job != 'play' &&
@@ -280,20 +242,15 @@ jobs:
           WEB_RECEIPT_SHA256: ${{ needs.native.outputs.web_receipt }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 -B tools/headless/delivery.py restore --browser
+          python3 -B tools/headless/delivery.py restore
       - name: Verify the single-domain site and recover two four-player rooms
-        env:
-          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
-          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
         run: |
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           npm --prefix platform/cloudflare run check
           python3 -IB tools/lobby.py
-          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
           bash .github/validation/loopback.sh
           python3 -IB platform/cloudflare/web_player.py
           python3 -IB platform/cloudflare/web_player.py --verify-public
-          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
           npm --prefix platform/cloudflare run test:web
       - name: Cross the harbor and rejoin through two independent WebGL players
         env:
@@ -304,11 +261,7 @@ jobs:
           dotnet build tools/checks -c Release --disable-build-servers -m:1
           bash .github/validation/loopback.sh --browser
       - name: Check the Worker package without publishing
-        env:
-          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
-        run: |
-          npm --prefix platform/cloudflare run dry-run
-          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
+        run: npm --prefix platform/cloudflare run dry-run
       - name: Record the candidate without changing traffic
         env:
           WEB: ${{ steps.pair.outputs.web_package }}
@@ -318,7 +271,7 @@ jobs:
             echo "Browser rehearsal for $GITHUB_SHA, build $BUILD"
             echo "Web package $WEB"
             echo "Server package $SERVER"
-            echo "Private review only. No room data, public traffic or desktop downloads changed."
+            echo "Private review only. No room data or public traffic changed."
           } >> "$GITHUB_STEP_SUMMARY"
 
   access:
@@ -428,18 +381,13 @@ jobs:
           LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
         run: python3 -IB tools/headless/browser_release.py restore
       - name: Verify the single-domain site and recover two four-player rooms
-        env:
-          DESKTOP_POINTER: ${{ needs.preflight.outputs.pointer }}
-          POINTER_SHA256: ${{ needs.preflight.outputs.pointer_sha256 }}
         run: |
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           npm --prefix platform/cloudflare run check
           python3 -IB tools/lobby.py
-          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256" --stage "$DESKTOP_POINTER"
           bash .github/validation/loopback.sh
           python3 -IB platform/cloudflare/web_player.py
           python3 -IB platform/cloudflare/web_player.py --verify-public
-          python3 -ISB platform/desktop/channel_head.py browser "$LABYRINTH_PREVIOUS_RELEASE_ID" "$POINTER_SHA256"
           npm --prefix platform/cloudflare run test:web
       - name: Cross the harbor and rejoin through two independent WebGL players
         env:
