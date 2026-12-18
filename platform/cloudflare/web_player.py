@@ -23,8 +23,6 @@ from player.package import file_digest, package_digest
 CONTRACT = json.loads((HERE / "room-contract.json").read_bytes())
 VALIDATION = HERE / "target/web-validation/public"
 PORTS = ("8787", "8788", "8789", "8790", "8791")
-MARKER = "<!-- browser departure -->"
-BUTTON = '<a id="play" href="/play/" class="button secondary">Play in browser</a>'
 
 
 def check_receipt(source, job, validation):
@@ -156,10 +154,6 @@ def stage(web, job, output, validation, *, port=None):
         require(shell.count(anchor) == 1, "Missing browser lobby link")
         shell = shell.replace(anchor, 'href="/play/rooms/" id="rooms"')
     (play / "index.html").write_text(shell.format(package=version, build=name, integrity=integrity, extension=".gz"))
-    lobby = output / "index.html"
-    text = lobby.read_text()
-    require(text.count(MARKER) == 1, "Missing browser departure link")
-    lobby.write_text(text.replace(MARKER, BUTTON))
     # Serve the browser lobby and its relative imports from the same Worker.
     # Keep the private loopback lobby available at its original root as well.
     rooms = play / "rooms"

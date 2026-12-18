@@ -7,7 +7,8 @@ const lobbyOrigin = value => validationOrigins.find(origin => origin === value) 
 // rooms are supported by the original lobby and local validation.
 const valid = (id, isolated = false) => typeof id === "string" &&
   (isolated ? /^[a-f0-9]{32}$/ : /^[a-z0-9_-]{1,32}$/).test(id);
-export const publicPlay = ({ origin, pathname }) => origin === site && pathname?.startsWith("/play/");
+// The public site is browser-only: every page on it manages /play rooms.
+export const publicPlay = ({ origin }) => origin === site;
 
 // Omit a blank selection from the creation request. Never round a seed
 // through a numeric input or a JSON number.
@@ -27,7 +28,7 @@ export function invitation(text, origin = location.origin, pathname = "") {
   if (here !== origin) return "";
   // Browser rooms and desktop rooms have separate authorities on the same host.
   const isolated = publicPlay({ origin, pathname });
-  const prefixes = isolated ? ["#", here + "/play/#"] : ["#", desktop, here + "/#", here + "/play/#"];
+  const prefixes = isolated ? ["#", here + "/#", here + "/play/#"] : ["#", desktop, here + "/#", here + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
