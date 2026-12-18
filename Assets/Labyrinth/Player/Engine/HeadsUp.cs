@@ -50,7 +50,7 @@ namespace Labyrinth.Player
             string message = Prompts.Status(view);
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (prompts && !DesktopInput.Pointing && message.Length == 0)
-                message = "Click to look around     WASD to move";
+                message = "Click to look around     WASD to move     Shift to run";
 #endif
             Set(status, message);
             int n = prompts ? Mathf.Min(view.Offers.Count, shown.Length) : 0;

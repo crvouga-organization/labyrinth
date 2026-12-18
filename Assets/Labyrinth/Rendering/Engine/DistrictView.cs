@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace Labyrinth.Rendering
@@ -76,6 +77,13 @@ namespace Labyrinth.Rendering
                 key.shadowStrength = 0.91f;
                 key.shadowBias = 0.035f;
                 key.shadowNormalBias = 0.34f;
+                // The forest used to fill every cascade out to the far clip.
+                // Two short cascades keep the shadow map on the ground underfoot.
+                if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+                {
+                    pipeline.shadowDistance = 70f;
+                    pipeline.shadowCascadeCount = 2;
+                }
 
                 Wheel = District.Wheel(island);
                 SurfaceMaterial.SetVector(MillWater, new Vector4(Wheel.Axle - Wheel.Radius + Wheel.Immersion,
@@ -93,7 +101,7 @@ namespace Labyrinth.Rendering
                     // The launch vertices have global Y. The wheel arrives in
                     // absolute coordinates, translated back under its own axle.
                     Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
-                    meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2);
+                    meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
                 }
 
                 leaves[0] = Leaf("Outer shutter", works.Entrance, 6, true);

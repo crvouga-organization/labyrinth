@@ -82,7 +82,13 @@ namespace Labyrinth.Player
                     mesh.SetIndices(skin.Mesh.Indices, MeshTopology.Triangles, 0);
                     uploaded = true;
                 }
-                mesh.RecalculateBounds();
+                mesh.bounds = new Bounds(new Vector3(pose.At.X, pose.Bottom + 0.6f, pose.At.Z), Vector3.one * 4f);
+            }
+
+            public void Hide()
+            {
+                Seen = true;
+                if (node.activeSelf) node.SetActive(false);
             }
 
             static byte Channel(float v) => (byte)(Rules.Clamp(v, 0, 1) * 255 + 0.5f);
@@ -111,12 +117,19 @@ namespace Labyrinth.Player
                 var actor = after[i];
                 if (actor.Kind == ActorKind.Resident) continue;
                 var key = (actor.Kind, actor.Id);
+                bool distant = actor.Kind != ActorKind.Hunter &&
+                    (actor.Body.At - frame.Eye).Squared > 8100f;
                 if (!active.TryGetValue(key, out var animal))
                 {
-                    if (!actor.Body.Visible) continue;
+                    if (!actor.Body.Visible || distant) continue;
                     ulong identity = Rules.Stream(frame.Current.Island.Seed, (ulong)actor.Id);
                     animal = new Animal(identity, actor, surface);
                     active.Add(key, animal);
+                }
+                if (distant)
+                {
+                    animal.Hide();
+                    continue;
                 }
 
                 while (prior < before.Count && before[prior].Id < actor.Id) ++prior;

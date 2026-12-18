@@ -390,6 +390,7 @@ namespace Labyrinth.Player
                 Text(row, action, "binding");
             }
             Binding("WASD", "Move   /   Mouse to look");
+            Binding("Shift", "Run");
             Binding("E", "Interact, pass, rescue or secure");
             Binding("Q", "Set down");
             Binding("1 – 4", "Select a slot");

@@ -88,7 +88,7 @@ namespace Labyrinth.Art
         internal Chunk Take(byte group = 0)
         {
             // The water lattice shares all corners at construction.
-            if (group == 2) return new Chunk(group, vertices.Take(), indices.Take());
+            if (group == 2) return new Chunk(group, vertices.Take(), indices.Take(), castsShadow: false);
             int[] faces = indices.Take();
             Array.Clear(corners, 0, corners.Length);
             int used = 0;
@@ -136,7 +136,7 @@ namespace Labyrinth.Art
             if (used == vertices.Count)
             {
                 indices.Clear();
-                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take());
+                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take(), shadeMeshes);
             }
             var packed = new Vertex[used];
             var weights = flex.Count == 0 ? null : new byte[used];
@@ -157,7 +157,7 @@ namespace Labyrinth.Art
             vertices.Clear();
             indices.Clear();
             flex.Clear();
-            return new Chunk(group, packed, faces, weights);
+            return new Chunk(group, packed, faces, weights, shadeMeshes);
         }
     }
 }

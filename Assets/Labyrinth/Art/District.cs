@@ -54,11 +54,13 @@ namespace Labyrinth.Art
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
+        public readonly bool CastsShadow;
 
-        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null)
+        internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null, bool castsShadow = true)
         {
             Group = group; Vertices = vertices; Indices = indices;
             LeafFlex = leafFlex ?? System.Array.Empty<byte>();
+            CastsShadow = castsShadow;
             if (LeafFlex.Length != 0 && LeafFlex.Length != vertices.Length)
                 throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
         }
@@ -100,10 +102,10 @@ namespace Labyrinth.Art
             yield return art.Take();
             art.Mill(mount);
             yield return art.Take(3);
-            art.Woodland();
-            if (art.HasMesh) yield return art.Take();
+            foreach (var chunk in art.Woodland()) yield return chunk;
             art.Masonry();
             if (art.HasMesh) yield return art.Take();
+            foreach (var chunk in art.WildGround()) yield return chunk;
         }
     }
 
@@ -130,6 +132,8 @@ namespace Labyrinth.Art
         }
 
         internal bool HasMesh => indices.Count != 0;
+        // Countryside cover is drawn, not collided, and must not enter the shadow map.
+        bool shadeMeshes = true;
 
         static V At(Point p, float h) => new V(p.X, h, p.Z);
         static V Rad(float angle) => new V(Sin(angle), 0, Cos(angle));
