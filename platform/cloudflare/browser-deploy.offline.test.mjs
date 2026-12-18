@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { plan, preflight, release, verifyAssets } from "./browser-deploy.mjs";
+import { plan, preflight, release, retire, verifyAssets } from "./browser-deploy.mjs";
 import { HOST } from "./domain.mjs";
 import { offline } from "./offline.mjs";
 import contract from "./room-contract.json" with { type: "json" };
@@ -190,6 +190,27 @@ test("protected pushes can only inspect domain, routes, database identity and de
   s.db.exec("DROP INDEX web_rooms_by_owner");
   await assert.rejects(preflight(push, read), /schema/);
   assert.deepEqual(s.actions, ["inspect", "inspect", "inspect"]);
+});
+
+test("retirement deletes only the labyrinth-web route and script, and only from a protected dispatch", async t => {
+  const s = rehearsal(t);
+  const { BUILD, EXPECTED_CONTENT, LABYRINTH_ROOM, ...dispatch } = env;
+  s.routes.push(route);
+  for (const change of [{ GITHUB_EVENT_NAME: "push" }, { LABYRINTH_ENVIRONMENT: "" }, { GITHUB_REF_PROTECTED: "false" },
+    { LABYRINTH_ROOM: "harbor" }, { GITHUB_WORKFLOW_REF: "crvouga-organization/labyrinth/.github/workflows/other.yml@refs/heads/main" }])
+    await assert.rejects(retire({ ...dispatch, ...change }, assert.fail), /protected|room/);
+  await retire(dispatch, s.request);
+  assert.deepEqual(s.actions, ["detach", "delete"]);
+  assert.deepEqual(s.routes, [{ pattern: HOST + "/other/*", script: "other" }]);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM rooms").get().n, 1);
+  await retire(dispatch, s.request);
+  assert.deepEqual(s.actions, ["detach", "delete", "delete"]);
+  s.domain.service = "labyrinth-web";
+  await assert.rejects(retire(dispatch, s.request), /Custom Domain/);
+  s.domain.service = "labyrinth";
+  s.routes.push({ pattern: HOST + "/play/*", script: "someone-else" });
+  await assert.rejects(retire(dispatch, s.request), /overlaps/);
+  assert.equal(s.actions.length, 3);
 });
 
 test("readiness failures identify the denied operation without echoing an API response", async t => {

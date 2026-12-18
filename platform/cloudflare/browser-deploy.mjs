@@ -20,11 +20,11 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const hexId = value => typeof value === "string" && /^[0-9a-f]{32}$/i.test(value);
 const required = (ok, message) => { if (!ok) throw new Error(message); };
 
-function authorize(env, readOnly = false) {
+function authorize(env, readOnly = false, dispatched = !readOnly) {
   // GitHub gates secret delivery with the job's environment. This additional
   // job marker alone cannot authorize a release or grant access to Cloudflare.
   required(env.GITHUB_ACTIONS === "true" && (env.GITHUB_EVENT_NAME === "workflow_dispatch" ||
-    (readOnly && env.GITHUB_EVENT_NAME === "push")) && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA) &&
+    (!dispatched && env.GITHUB_EVENT_NAME === "push")) && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA) &&
     env.GITHUB_REPOSITORY === repository && env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_REF_PROTECTED === "true" && env.GITHUB_SHA === env.GITHUB_WORKFLOW_SHA &&
     env.GITHUB_WORKFLOW_REF === repository + "/.github/workflows/deploy.yml@refs/heads/main" &&
@@ -33,7 +33,7 @@ function authorize(env, readOnly = false) {
     typeof env.CLOUDFLARE_API_TOKEN === "string" && /^\S+$/.test(env.CLOUDFLARE_API_TOKEN) &&
     /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(env.LABYRINTH_D1_ID) &&
     env.LABYRINTH_D1_ID !== fixture, "Expected the existing deployment credentials");
-  if (readOnly) required(!Object.hasOwn(env, "LABYRINTH_ROOM"), "Read-only checks do not receive the room");
+  if (readOnly) required(!Object.hasOwn(env, "LABYRINTH_ROOM"), "Read-only checks and retirement do not receive the room");
   else required(typeof env.LABYRINTH_ROOM === "string" && /^[a-z0-9_-]{1,32}$/.test(env.LABYRINTH_ROOM),
     "Expected the existing room");
 }
@@ -217,6 +217,29 @@ export async function preflight(env, request, step = () => {}) {
   return { extra: extras.length > 0, schema };
 }
 
+// Retirement publishes nothing. It confirms labyrinth still owns the Custom
+// Domain, deletes only the labyrinth-web /play route and then that script.
+async function removeRetired(api, account, step) {
+  const found = await routing(api, account, step);
+  for (const route of found.extras) {
+    step("retired browser route removal");
+    await api(found.path + "/" + route.id, undefined, "DELETE");
+  }
+  const gone = await routing(api, account, step);
+  required(gone.path === found.path && gone.extras.length === 0, "Retired browser route remains");
+  step("retired browser script removal");
+  try {
+    await api(account + "/workers/scripts/" + retired, undefined, "DELETE");
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.message !== "HTTP 404") throw error;
+  }
+}
+
+export async function retire(env, request, step = () => {}) {
+  authorize(env, true, true);
+  await removeRetired(cloudflare(env, request), "accounts/" + env.CLOUDFLARE_ACCOUNT_ID, step);
+}
+
 // No Wrangler route list. Bulk provisioning could replace unrelated routes.
 // Publish the existing Worker first, then delete only the retired /play route
 // and its script. A retry leaves Durable Objects and D1 rows on labyrinth.
@@ -234,18 +257,7 @@ export async function release(mode, env, server, publicJson, request, wrangler, 
   const after = await routing(api, account, step);
   required(before.path === after.path && before.extras.length === after.extras.length &&
     before.extras.every((route, index) => route.id === after.extras[index]?.id), "Route changed during deployment");
-  for (const route of after.extras) {
-    step("retired browser route removal");
-    await api(after.path + "/" + route.id, undefined, "DELETE");
-  }
-  const gone = await routing(api, account, step);
-  required(gone.path === after.path && gone.extras.length === 0, "Retired browser route remains");
-  step("retired browser script removal");
-  try {
-    await api(account + "/workers/scripts/" + retired, undefined, "DELETE");
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.message !== "HTTP 404") throw error;
-  }
+  await removeRetired(api, account, step);
 }
 
 function runWrangler(config, dry) {
@@ -277,8 +289,14 @@ async function main() {
   let phase = "command selection";
   const step = label => { phase = label; };
   try {
-    required(!extra.length && ["preflight", "dry-run", "deploy"].includes(mode), "Use preflight, dry-run or deploy");
+    required(!extra.length && ["preflight", "retire", "dry-run", "deploy"].includes(mode),
+      "Use preflight, retire, dry-run or deploy");
     step("protected workflow authorization");
+    if (mode === "retire") {
+      await retire(process.env, fetch, step);
+      console.log("Confirmed labyrinth on " + HOST + " and removed " + retired + ".");
+      return;
+    }
     if (mode === "preflight") {
       const { extra, schema } = await preflight(process.env, fetch, step);
       console.log("Read-only checks passed. Retired route " + (extra ? "still present" : "absent") +
