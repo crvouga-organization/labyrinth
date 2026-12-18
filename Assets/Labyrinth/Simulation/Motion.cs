@@ -24,9 +24,14 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)seat;
                 Body b = this[id];
                 Sailor me = crew[seat];
-                float speed = Holder == seat ? 2.35f : HeldBy(seat) ? me.Provisions > 0 ? 3.88f : 3.45f : 4;
                 Point walk = me.Active && advance ? crew.Intent(seat).Walk : default;
-                if (walk.Squared > 1) walk = walk.Unit;
+                float effort = walk.Length;
+                if (effort > 1f) walk = walk * (1f / effort);
+                else if (walk.Squared > 1f) walk = walk.Unit;
+                // A load shortens the run. Free hands take the full pace.
+                float burden = Holder == seat ? 0.28f : HeldBy(seat) ? 0.42f : 1f;
+                float pace = effort <= 1f ? 1f : 1f + (MathF.Min(effort, Walking.Sprint) - 1f) * burden;
+                float speed = (Holder == seat ? 2.35f : HeldBy(seat) ? me.Provisions > 0 ? 3.88f : 3.45f : 4f) * pace;
                 Point v = walk * speed;
                 float rise = b.Vertical;
                 if (b.Active && advance)

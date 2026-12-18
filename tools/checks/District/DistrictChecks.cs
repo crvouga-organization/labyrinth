@@ -59,7 +59,10 @@ namespace Labyrinth.Checks
         static void Clearances(Yard yard, Chunk[] chunks)
         {
             var gate = yard.Works.Entrance;
-            foreach (var v in chunks[9].Vertices)
+            int stone = 0;
+            for (int i = 0; i < chunks.Length; i++)
+                if (chunks[i].CastsShadow) stone = i;
+            foreach (var v in chunks[stone].Vertices)
             {
                 var d = new Point(v.X,v.Z)-gate.Center;
                 Require(MathF.Abs(d.Dot(gate.Outward)) > 1.15f ||
@@ -102,7 +105,8 @@ namespace Labyrinth.Checks
             // exact batches without fitting them or reading a chart twice.
             var island = Surveyor.Survey(7,1,null,default);
             var chunks = District.Build(island,library).ToArray();
-            Require(chunks.Length == 10,"incomplete surveyed district");
+            Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
+                    "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
             observe?.Invoke(island,chunks);
             Require(original.AsSpan().SequenceEqual(Contents(library)),"placements mutated shared ingredients");
@@ -116,7 +120,11 @@ namespace Labyrinth.Checks
             Reject(() => new Chunk(0,new Vertex[2],Array.Empty<int>(),new byte[1]),"partial wind weights");
             var built = District.Build(yard,library).ToArray();
             var study = District.Build(yard).ToArray();
-            Require(built.Select(c => c.Group).SequenceEqual(new byte[] { 0,1,0,0,2,0,0,3,0,0 }),"district owners");
+            int masonry = 0;
+            for (int i = 0; i < built.Length; i++)
+                if (built[i].CastsShadow) masonry = i;
+            Require(built.Take(8).Select(c => c.Group).SequenceEqual(new byte[] { 0,1,0,0,2,0,0,3 }) &&
+                    masonry > 8 && built[masonry].Group == 0,"district owners");
             foreach (var batch in built) CheckMesh(batch);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
             var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
@@ -124,28 +132,43 @@ namespace Labyrinth.Checks
             bool Fitted(int i, string family, string prefix) => library.Load(family).Models.Any(
                 model => model.Name.StartsWith(prefix,StringComparison.Ordinal) && Find(built[i],model,out _,out _));
             Require(Fitted(5,"skerries","outcrop-"),"missing fitted outcrop");
-            Require(Fitted(9,"ashlar","block-") &&
-                    !library.Load("ashlar").Models.Any(m => Find(study[9],m,out _,out _)),"cut stone identity");
-            Require(Fitted(8,"bower","near-") && Fitted(8,"bower","far-"),"missing canopy tier");
-            Require(TrunkGap(study[3],study[8]) > .1f && TrunkGap(built[3],built[8]) <= -.05f,
+            Require(Fitted(masonry,"ashlar","block-") &&
+                    !library.Load("ashlar").Models.Any(m => Find(study[masonry],m,out _,out _)),"cut stone identity");
+            bool canopy(string tier) 
+            {
+                for (int i = 8; i < masonry; i++)
+                    if (Fitted(i,"bower",tier)) return true;
+                return false;
+            }
+            Require(canopy("near-") && canopy("far-"),"missing canopy tier");
+            int trunk = -1;
+            for (int i = 8; i < masonry; i++)
+            {
+                var v = built[i].Vertices[0];
+                if ((new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
+            }
+            Require(trunk > 7 && TrunkGap(study[3],study[trunk]) > .1f && TrunkGap(built[3],built[trunk]) <= -.05f,
                     "trunk base misses the rendered bank");
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
             var fronds = library.Load("leafage").Models;
             Require(fronds.Any(part => Rooted(yard,built[3],built[5],part)),"missing rooted frond");
-            JointRoots(built[9]);
+            JointRoots(built[masonry]);
             Clearances(yard,built);
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),
                     "sheltered ground did not respond to rain");
-            for (int i = 0; i < built.Length; i++)
+            Require(dry.Length > masonry && dry[masonry].CastsShadow,"rain moved the masonry");
+            for (int i = 0; i <= masonry; i++)
                 if (i != 5) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
             var houses = library.Load("houses");
             Require(Find(vacant[6],houses.Model("shutter"),out _,out _) &&
                     !Find(vacant[6],houses.Model("casement"),out _,out _) &&
-                    Same(vacant[8],built[8]) && Same(vacant[9],built[9]),"vacancy crossed ownership");
+                    vacant.Length > masonry && Same(vacant[masonry],built[masonry]),"vacancy crossed ownership");
+            for (int i = 8; i < masonry; i++)
+                Require(Same(vacant[i],built[i]),"vacancy crossed the wood");
             int triangles = built.Sum(c => c.Indices.Length)/3;
             int bytes = built.Sum(c => c.Vertices.Length*40+c.Indices.Length*4+c.LeafFlex.Length);
             Require(triangles < 400000 && bytes < 24<<20,"district yard budget");

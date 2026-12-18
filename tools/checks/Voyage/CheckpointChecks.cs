@@ -65,7 +65,7 @@ namespace Labyrinth.Checks
             Reject(() => w.Game.Step(new Command[Rules.Crew + 1]), "oversized input");
             foreach (var bad in new[]
             {
-                new Command(1, new Point(1, 1), 1),
+                new Command(1, new Point(0, Walking.Sprint + 0.2f), 1),
                 new Command(1, new Point(float.NaN, 0), 1),
                 new Command(1, default, float.PositiveInfinity),
                 new Command(1, default, 0, -1.56f),

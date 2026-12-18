@@ -143,7 +143,7 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool water = false)
+        public Transform Place(Mesh mesh, Transform parent, Vector3 local, bool water = false, bool shadows = true)
         {
             var node = new GameObject(mesh.name);
             node.transform.SetParent(parent, false);
@@ -151,7 +151,7 @@ namespace Labyrinth.Rendering
             node.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = node.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = water ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            renderer.shadowCastingMode = water || !shadows ? ShadowCastingMode.Off : ShadowCastingMode.On;
             renderer.receiveShadows = true;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;

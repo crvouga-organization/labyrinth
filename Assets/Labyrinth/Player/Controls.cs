@@ -9,7 +9,7 @@ namespace Labyrinth.Player
     {
         None = 0, W = 1, S = 2, A = 4, D = 8,
         E = 16, Q = 32, F = 64, R = 128, Z = 256, N = 512,
-        One = 1024, Two = 2048, Three = 4096, Four = 8192
+        One = 1024, Two = 2048, Three = 4096, Four = 8192, Run = 16384
     }
 
     // Read held movement, button edges and accumulated pointer pixels once per
@@ -58,6 +58,7 @@ namespace Labyrinth.Player
             int right = Held(Buttons.D) - Held(Buttons.A), forward = Held(Buttons.W) - Held(Buttons.S);
             Movement = right == 0 && forward == 0 ? Buttons.None : keys & (Buttons.W | Buttons.S | Buttons.A | Buttons.D);
             walk = Command.WorldWalk(right, forward, Yaw);
+            if (Held(Buttons.Run) != 0 && walk.Squared > 0) walk *= Walking.Sprint;
             for (byte i = 0; i < Rules.Slots; ++i)
                 if (Held((Buttons)((int)Buttons.One << i)) != 0) Slot = i;
 

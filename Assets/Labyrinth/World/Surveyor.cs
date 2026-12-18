@@ -72,6 +72,7 @@ namespace Labyrinth.World
                         Woodland.Plant(plan, token);
                         var island = new SettledIsland(plan);
                         Phase("Checking doors, loads and waterways");
+                        Stands.Require(island);
                         Proof.Verify(island, token);
                         return island;
                     }

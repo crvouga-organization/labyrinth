@@ -14,7 +14,10 @@ namespace Labyrinth.Art
         internal static AnimalSkin Sheep(ulong identity, float size)
         {
             var form = new AnimalForm();
-            int wool = Rules.Unit(identity, 1) < .42f ? 0xffedc3 : 0xfbe3ad;
+            float fleece = Rules.Unit(identity, 1);
+            int wool = fleece < .12f ? 0x2a2420 : fleece < .28f ? 0x8a8174 :
+                fleece < .7f ? 0xffedc3 : 0xfbe3ad;
+            if (Rules.Unit(identity, 15) < .16f) wool = 0xe0b56a;
             int patch = Rules.Unit(identity, 2) < .41f ? 0x8c4838 : 0xb66036;
             int collar = Rules.Unit(identity, 3) < .66f ? 0x19817a : 0x33567a;
             // A single surface carries both the fleece and the chestnut markings.

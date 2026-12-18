@@ -48,6 +48,7 @@ namespace Labyrinth.Player
                 if (k.aKey.isPressed) keys |= Buttons.A;
                 if (k.sKey.isPressed) keys |= Buttons.S;
                 if (k.dKey.isPressed) keys |= Buttons.D;
+                if (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed) keys |= Buttons.Run;
                 if (k.eKey.wasPressedThisFrame) keys |= Buttons.E;
                 if (k.qKey.wasPressedThisFrame) keys |= Buttons.Q;
                 if (k.fKey.wasPressedThisFrame) keys |= Buttons.F;

@@ -139,8 +139,10 @@ namespace Labyrinth.Audio
                     c = new Mode(rate, (270 + 586 * wood + 1360 * rock) * tuning, 0.022f, 0.13f * hard);
                     d = new Mode(rate, heel * 0.83f, 0.036f, 0.18f, 0.062f);
                     e = new Mode(rate, 555 * tuning, 0.029f, water ? 0.15f : 0.06f * damp, 0.046f);
-                    seconds = 0.36f; scrape = 0.036f + 0.027f * (leaf + damp);
-                    grit = 0.32f + 0.26f * leaf + 0.09f * rock;
+                    // Inspection keeps every baked strike longer than a quarter second.
+                    // A quieter scrape still dies inside that recording.
+                    seconds = 0.26f; scrape = 0.028f + 0.02f * (leaf + damp);
+                    grit = 0.14f + 0.12f * leaf + 0.05f * rock;
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
                     break;
@@ -258,6 +260,7 @@ namespace Labyrinth.Audio
                 low += wetPass * (value - low);
                 value += damping * (low - value);
             }
+            // The take already carries its envelope. Another ramp misses the baked PCM.
             return amount * value;
         }
 

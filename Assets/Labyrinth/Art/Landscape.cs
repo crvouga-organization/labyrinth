@@ -263,6 +263,67 @@ namespace Labyrinth.Art
             }
         }
 
+        // Presentation only. These plants are not stems, so they add no
+        // collider and they stay out of the chart.
+        internal IEnumerable<Chunk> WildGround()
+        {
+            shadeMeshes = false;
+            try
+            {
+                Point center = island.Port.Center;
+                const float step = 14f, reach = 420f, town = 84f;
+                int n = (int)(reach / step), placed = 0;
+                for (int j = -n; j <= n && placed < 900; j++)
+                for (int k = -n; k <= n && placed < 900; k++)
+                {
+                    float x = center.X + k * step, z = center.Z + j * step;
+                    float dx = x - center.X, dz = z - center.Z;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    if (Abs(dx) <= town && Abs(dz) <= town) continue;
+                    ulong key = Rules.Stream(island.Seed ^ 0x57494c44UL, (ulong)((j + 64) * 256 + (k + 64)));
+                    Point p = new Point(x + (Rules.Unit(key, 2) - .5f) * step * .55f,
+                                        z + (Rules.Unit(key, 3) - .5f) * step * .55f);
+                    Surface soil = island.Sample(p);
+                    if (soil.Depth > .2f || soil.Y < Harbor.Sea + .4f || soil.Water > soil.Y + .02f) continue;
+                    float roll = Rules.Unit(key, 1);
+                    bool wet = soil.Moisture > .62f && soil.Y < Harbor.Sea + 1.6f && roll < .7f;
+                    bool scree = soil.Fertility < .22f && soil.Cover < .28f && roll < .35f;
+                    bool shrub = soil.Cover > .4f && roll < .28f;
+                    bool grass = soil.Cover > .16f && roll < .52f;
+                    if (!wet && !scree && !shrub && !grass) continue;
+                    float span = shrub || wet ? 1.05f : .7f;
+                    if (!ClearVerge(p, span, soil.Wear)) continue;
+                    placed++;
+                    V foot = Ground(p);
+                    // Tuft reserves its own footprint. A claim here would make it refuse the spot.
+                    if (wet || !scree && !shrub) Tuft(foot, Y, key, wet, soil);
+                    else if (!Claim(p, span, span * .45f)) continue;
+                    else if (scree) Boulder(foot - Y * .047f, key, .11f + .2f * Rules.Unit(key, 5));
+                    else Shrub(foot, key, soil);
+                    if (vertices.Count > 7000) yield return Take();
+                }
+                if (HasMesh) yield return Take();
+            }
+            finally { shadeMeshes = true; }
+        }
+
+        void Shrub(V foot, ulong key, Surface soil)
+        {
+            float h = .48f + .85f * Rules.Unit(key, 4);
+            int bark = Mix(0x5a4636, 0x3d4a32, soil.Moisture);
+            int leaf = Mix(0x6e8a3a, 0x2f6a48, soil.Moisture);
+            float twist = Tau * Rules.Unit(key, 6);
+            int spars = Rules.Unit(key, 7) > .5f ? 4 : 3;
+            for (int i = 0; i < spars; i++)
+            {
+                V ray = Rad(twist + i * Tau / spars);
+                float lift = h * (.5f + .38f * Rules.Unit(key, (ulong)(10 + i)));
+                V tip = foot + Y * lift + ray * (h * .42f);
+                Spar(foot + Y * .04f, tip, .016f, .005f, bark, Wood, 3, false);
+                Shoot(tip, h * .26f, leaf, Rules.Stream(key, (ulong)(20 + i)), false, soil.Moisture);
+            }
+        }
+
         void Tuft(V foot, V up, ulong key, bool reed, Surface soil)
         {
             float fertility = soil.Fertility;
