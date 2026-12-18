@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import plistlib
 import re
 import shutil
 import subprocess
@@ -38,7 +37,7 @@ def arguments(job, release=False, prepare=False):
     policy.module(target, release)
     argv = ["-batchmode", "-nographics", "-projectPath", "/workspace/project",
             "-logFile", "/evidence/editor.log",
-            "-buildTarget", {"mac": "osxuniversal", "web": "WebGL"}.get(target, "linux64")]
+            "-buildTarget", "WebGL" if target == "web" else "linux64"]
     if target != "web":
         argv += ["-standaloneBuildSubtarget", "Server" if target == "server" else "Player"]
     if prepare:
@@ -86,16 +85,7 @@ def verify_build(builds, target):
     product = builds / PRODUCTS[target]
     if target == "web":
         return verify_web(product)
-    if target == "mac":
-        contents = product / "Contents"
-        info = plistlib.loads((contents / "Info.plist").read_bytes())
-        name = info["CFBundleExecutable"]
-        if info["CFBundleIdentifier"] != "dev.chrisvouga.labyrinth" or Path(name).name != name:
-            raise Blocked("Invalid Mac app identity")
-        product = contents / "MacOS" / name
-        if not any(contents.rglob("libcoreclr.dylib")):
-            raise Blocked("No Mac CoreCLR runtime in validation player")
-    elif not (product.parent / "UnityPlayer.so").is_file() or not product.with_name(product.name + "_Data").is_dir():
+    if not (product.parent / "UnityPlayer.so").is_file() or not product.with_name(product.name + "_Data").is_dir():
         raise Blocked("Missing Linux player data or runtime")
     elif target == "server":
         check_server_runtime(product.parent)
@@ -103,10 +93,7 @@ def verify_build(builds, target):
         raise Blocked("Expected a fresh executable player")
     with product.open("rb") as stream:
         header = stream.read(32)
-    if target == "mac":
-        if header[:8] != bytes.fromhex("cffaedfe0c000001"):
-            raise Blocked("Expected an arm64 Mach-O validation player")
-    elif header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
+    if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
         raise Blocked("Expected an x86-64 ELF player")
     return image.digest(product)
 
@@ -300,8 +287,7 @@ def stage_project(project):
 
 def check_catalogue(builds, target, expected, ingredients=None):
     product = builds / PRODUCTS[target]
-    data = (product if target == "web" else product / "Contents/Resources/Data" if target == "mac" else
-            product.with_name(product.name + "_Data"))
+    data = product if target == "web" else product.with_name(product.name + "_Data")
     collection = local(data / "StreamingAssets/Labyrinth")
     if identity.catalogue_files(collection) != expected:
         raise Blocked("Built player catalogue differs from the verified staging directory")

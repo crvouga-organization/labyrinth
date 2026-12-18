@@ -2,7 +2,7 @@
 
 Run the following commands from this directory. The protected workflow owns
 all Cloudflare access. Never place an account ID, token or D1 ID on the command
-line. Keep the named desktop room out of the browser job.
+line. Keep the named room out of the browser job.
 
 * `node browser-deploy.mjs preflight` accepts a protected main push or
   dispatch. It reads the original Custom Domain, zone routes, database identity

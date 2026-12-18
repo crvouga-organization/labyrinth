@@ -177,7 +177,7 @@ def run(options):
     (room / "output").mkdir(parents=True)
     (room / "data").mkdir()
     endpoint = room / "output/endpoint"
-    args = server_args(room, options["seed"], desktop=True)
+    args = server_args(room, options["seed"], serve=True)
     if options["workers"] is not None:
         args = ["-job-worker-count", str(options["workers"]), *args]
     env = environment(room, offscreen=True, silent=True)

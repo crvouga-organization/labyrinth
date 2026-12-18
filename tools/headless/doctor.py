@@ -162,7 +162,6 @@ def preflight(target, release=False, *, ci=False, offline=False, metadata=False,
     policy.check_surface(image.recipe(target).splitlines())
     lock = project_lock(PROJECT)
     print(f"PASS    Unity {policy.VERSION} ({policy.REVISION}), {selected.name}, offline package pins and GUI rejection")
-    print("LIMIT   Mac CoreCLR supports validation only. Native Burst and M5 performance remain unverified.")
     if audit_packages:
         packages.compare_public_metadata(lock)
         return

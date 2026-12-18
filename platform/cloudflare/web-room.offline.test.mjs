@@ -148,7 +148,7 @@ test("the browser Worker serves both static entry points without leaking private
     assert.equal(forwarded.url, origin + path);
     assert.deepEqual([...forwarded.headers], [["if-none-match", '"cache"']]);
   }
-  // Unprefixed /api/rooms is the desktop lobby on this same Worker.
+  // Unprefixed /api/rooms is the original directory on this same Worker.
   for (const path of ["/", "/play/api/other", "/play/rooms/mill/join", "/play/rooms/id/join/",
     "/play/rooms/" + "b".repeat(32) + "/join", "/play/rooms/id/delete", "/play/bad.wasm.gz",
     // Only the player's own requests: never its part manifests, the part store or a guessed file.

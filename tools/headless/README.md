@@ -2,7 +2,7 @@
 
 Protected builds use a trusted Ubuntu x86-64 GitHub Actions runner. Private
 Server and Web validation can also run on an approved Linux x86-64 machine.
-The game, local C# checks and Mac signing machine need no Editor installation.
+The game and local C# checks need no Editor installation.
 No command here publishes an image or a build, enrolls a user, accepts terms,
 or activates a personal license.
 
@@ -20,7 +20,6 @@ python3 -m unittest discover -s tools/headless
 ./lab doctor --signature
 ./lab build server --plan
 ./lab build web --plan
-./lab build mac --plan
 ./lab test play --plan
 ```
 
@@ -166,7 +165,7 @@ digests. It installs one supported module,
 matches the executable against the verified archive’s `Editor/Unity` member
 and rechecks its SHA-256 before use.
 
-The [PR workflow](../../.github/workflows/pr.yml) runs C# gameplay, update,
+The [PR workflow](../../.github/workflows/pr.yml) runs C# gameplay,
 assembly and platform checks on ordinary hosted machines without access to
 a license server. Follow the [private validation guide](../../.github/validation/README.md)
 to authorize a single reviewed draft commit and runner group. Choose the
@@ -182,7 +181,6 @@ The workflow has no signing or deployment permissions.
 ./lab build server
 ./lab build web
 ./lab build linux
-./lab build mac
 ```
 
 Each invocation holds the checkout lock, provides 8 GiB shared memory and
@@ -208,8 +206,8 @@ remain reserved for generated and staged products.
 
 On an eligible Actions runner the existing test and build commands create
 a separate host directory in `RUNNER_TEMP`. The Editor cannot mount it.
-Set `TARGET` to the actual job name, one of `edit`, `play`, `server`, `web`, `linux`
-or `mac`. Check the exact file set before retaining any evidence, including
+Set `TARGET` to the actual job name, one of `edit`, `play`, `server`, `web`
+or `linux`. Check the exact file set before retaining any evidence, including
 on a failed job.
 
 ```sh
@@ -259,7 +257,7 @@ to create a fresh evidence directory may leave no verifiable report.
   Collection limits each original to 512 MiB, an observed line to
   256 Ki characters and the input XML to 2 MiB and 128 cases.
 
-## Desktop and server identity
+## Player and server identity
 
 Every player builds the same `Resources/Labyrinth/Build.json` TextAsset from
 a read-only job input and the compiled contract constants. The generated file
@@ -284,11 +282,9 @@ Only the existing protected main deploy workflow may provide a nonzero ID.
 The runner checks the checkout against `GITHUB_SHA`, validates the prepare
 job's shared `BUILD` against the Actions run number encoded as
 `GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT`, and requires it to exceed
-`LABYRINTH_PREVIOUS_RELEASE_ID`. Browser preparation [checks all five
-published manifests](../../docs/deployment.md#browser-rehearsal-on-main)
-and passes the observed ID to every builder and the independent consumer.
-Desktop preparation requires a separately authenticated observation.
-Zero is reserved for a confirmed empty channel.
+`LABYRINTH_PREVIOUS_RELEASE_ID`. Browser preparation reads that floor from
+the repository variable of the same name (0 when unset) and passes it to
+every builder and the independent consumer.
 The validation workflow supplies neither input. Promotion must independently
 recheck the floor to reject a delayed run.
 
@@ -306,9 +302,6 @@ The [dedicated server check](../player/server_payload.py) verifies the
 native game library, metadata, six project assemblies and both startup
 methods in the stripped product. Local server builds compile one C++ file
 at a time to keep peak compiler memory down.
-The Mac check explicitly selects
-[Apple Silicon](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityeditor/osxstandalone/userbuildsettings/architecture)
-and Metal.
 
 [Presentation.cs](../../Assets/Labyrinth/Editor/Presentation.cs)
 generates an [URP 17.7](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/api/UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset.html)
@@ -337,12 +330,9 @@ fallback is permitted.
   interrupted build, require independent server evidence. Preserve a
   sanitized record of that run. A normal exit alone cannot establish return.
 - The [6.7 target matrix](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker/requirements-reference)
-  supports `linux-server` and `linux-il2cpp`. For Mac it offers only
-  [experimental CoreCLR](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr).
-  `build mac --release` must fail even on a licensed runner. Keep arm64
-  validation builds isolated. [Burst’s platform reference](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/script-compilation/burst/building-projects)
-  describes desktop cross-compilation and warns that a build can succeed
-  without Burst. Inspect the generated library and actual native execution.
+  supports `linux-server`, `linux-il2cpp` and `webgl`, the only targets
+  this project builds. [Burst’s platform reference](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/script-compilation/burst/building-projects)
+  warns that a build can succeed without Burst. Inspect the generated library and actual native execution.
 - The offline tests cannot prove Unity import, archive-cache layout, a
   signed player, lease return, rendering, stereo sound or sustained frame
   time. On the M5 Air keep validation offscreen and silent until the user

@@ -42,7 +42,7 @@ packaged player.
 
 ## Check a packaged validation build
 
-Use the [desktop review runner](../tools/player/README.md) with a matching
+Use the [native review runner](../tools/player/README.md) with a matching
 verified package, receipt and graphics device. On the M5 Air keep tests
 offscreen and silent until the user schedules onscreen review.
 

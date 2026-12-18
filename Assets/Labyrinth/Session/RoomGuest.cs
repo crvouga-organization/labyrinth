@@ -47,7 +47,7 @@ namespace Labyrinth.Session
         internal static string Scope(Uri uri) =>
             uri.Scheme == "wss" ? "wss://" + uri.Host + ":443" + uri.AbsolutePath : null;
 
-        // The desktop importer supplies the two separate fields of a private
+        // The native ticket importer supplies the two separate fields of a private
         // .labyrinth file. Preserve the unsigned 128-bit decimal value.
         public void UseReturnTicket(string invitation, string decimalTicket)
         {

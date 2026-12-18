@@ -73,7 +73,7 @@ def stage_catalogue(root, project):
 
 
 def ingredient_files(directory):
-    """Inventory the exact bytes handed to the desktop and server loaders."""
+    """Inventory the exact bytes handed to the player and server loaders."""
     if directory.is_symlink() or not directory.is_dir():
         raise Blocked("Missing or linked ingredient directory")
     files = {}

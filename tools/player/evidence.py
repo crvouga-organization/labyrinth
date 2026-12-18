@@ -84,7 +84,7 @@ def validate_observation(output, request, expected_hash, build, ready):
                 f"Unexpected review {key}")
     for key in ("unity", "os", "cpu", "gpu", "api", "preset"):
         require(isinstance(observed.get(key), str) and observed[key].strip(), f"Missing runtime {key}")
-    require(observed["api"] != "Null" and (build.target != "mac" or observed["api"] == "Metal"),
+    require(observed["api"] != "Null",
             "Expected a rendering graphics device")
     require(type(observed.get("pictures")) is int and
             ((observed["pictures"] >= 2) if request["movie"] else (observed["pictures"] == 0)),

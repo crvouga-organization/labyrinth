@@ -58,7 +58,6 @@ def verify(args):
     run(sys.executable, 'tools/headless/doctor.py', '--policy')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/headless')
     run(sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/player', '-t', 'tools')
-    run(sys.executable, '-m', 'unittest', 'discover', '-s', 'platform/desktop')
     run('dotnet', 'run', '--project', 'tools/catalogue', '-c', 'Release', '--', 'test')
     check_ingredients()
     for suite in ('world', 'foundations', 'life', 'voyage', 'journey', 'room', 'bridge', 'controls', 'presentation'):
@@ -95,8 +94,6 @@ def main(argv):
         run('dotnet', 'run', '--project', 'tools/ingredients', '-c', 'Release', '--', *args)
     elif command == 'content':
         run(sys.executable, 'tools/headless/streaming.py', *args)
-    elif command == 'ota-test' and not args:
-        run(sys.executable, 'tools/updates/test.py')
     elif command == 'doctor':
         run(sys.executable, 'tools/headless/doctor.py', *args)
     elif command == 'build-pair' and not args:
@@ -114,10 +111,9 @@ def main(argv):
   check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
-  build server|mac|linux|web [--plan|--release]
+  build server|linux|web [--plan|--release]
   build-pair  (private Linux server and Web player with the installed Headless Editor)
-  test edit|play [--plan]
-  ota-test''')
+  test edit|play [--plan]''')
         return 0 if command in ('help', '-h', '--help') else 2
     return 0
 

@@ -27,7 +27,6 @@ a test or a CI artifact.
 
 Use loopback with an allocated port and a fresh private data root for
 multiplayer tests. Stop only processes created by the test. Keep private
-join tickets and room caches separate from local solo progress. Use the
-[installer rehearsal](../tools/updates/README.md) for update failure tests.
-Never run an installed update, touch real saves, publish or provision
+join tickets and room caches separate from local solo progress.
+Never touch real saves, publish or provision
 services from a worktree review.

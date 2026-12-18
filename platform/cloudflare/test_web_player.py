@@ -71,9 +71,10 @@ class BrowserPlayer(unittest.TestCase):
         destination = self.root / "public"
         (destination / "desktop").mkdir(parents=True)
         channel = destination / "desktop/current.json"
-        channel.write_text("existing signed channel")
+        channel.write_text("retired desktop channel")
         web.publish(self.output, destination)
-        self.assertEqual(channel.read_text(), "existing signed channel")
+        # The browser-only site drops the retired desktop channel pointer.
+        self.assertFalse((destination / "desktop").exists())
         web.stage(self.package, self.job, self.output, False)
         web.verify_public(destination, self.output)
         part = next((destination / "play/parts").iterdir())
@@ -96,8 +97,6 @@ class BrowserPlayer(unittest.TestCase):
                 web.prepare(isolate=True)
             self.assertFalse(target.exists())
             web.prepare()
-            (public / "desktop").mkdir()
-            (public / "desktop/current.json").write_text("existing channel")
             staged = web.package_digest(public)
             result = web.prepare(isolate=True)
             self.assertEqual(result["public"], "target/browser-public")
@@ -182,7 +181,7 @@ class BrowserPlayer(unittest.TestCase):
         job = dict(self.job, nativeEditor=NATIVE_EDITOR, webModule=WEB_MODULE, release=False,
                    identity=dict(self.job["identity"], id=0), build=dict(self.job["build"], release=False))
         del job["image"]
-        with patch.dict(os.environ, {}, clear=True), patch("player.build.desktop", return_value="linux"):
+        with patch.dict(os.environ, {}, clear=True), patch("player.build.native_host", return_value="linux"):
             web.check_receipt(self.source, job, True)
             for changes in ({"webModule": {}}, {"webModule": dict(WEB_MODULE, extra="changed")},
                             {"image": self.job["image"]}, {"nativeEditor": {}}):
@@ -195,7 +194,7 @@ class BrowserPlayer(unittest.TestCase):
         with patch.object(web, "ROOT", self.root), patch.object(web, "PUBLIC", self.root / "public"), \
                 patch.object(web, "VALIDATION", self.output), patch.object(web, "HERE", self.root), \
                 patch.object(web.Checkout, "inspect", return_value=self.source), \
-                patch.dict(os.environ, {}, clear=True), patch("player.build.desktop", return_value="linux"):
+                patch.dict(os.environ, {}, clear=True), patch("player.build.native_host", return_value="linux"):
             path = self.root / ".local/headless/web.json"
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps(job))

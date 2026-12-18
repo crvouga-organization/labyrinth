@@ -16,7 +16,7 @@ import policy
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from player.build import Checkout, PRODUCTS, content_digest, local, read_json, receipt_path, require
-from player.import_build import clean_member, extract, verify_product
+from player.import_build import clean_member, extract
 from player.package import file_digest
 
 
@@ -25,13 +25,13 @@ def source(checkout):
             os.environ["GITHUB_WORKFLOW_SHA"], "Expected the protected release checkout")
 
 
-def targets(browser):
-    return ("server", "web") if browser else ("server", "linux", "mac")
+# Labyrinth ships only the Web player and its Linux room authority.
+TARGETS = ("server", "web")
 
 
-def prepare(checkout, record, *, browser=False):
+def prepare(checkout, record):
     source(checkout)
-    for target in targets(browser):
+    for target in TARGETS:
         policy.module(target, release=True)
     group = os.environ["RELEASE_GROUP"]
     require(re.fullmatch(r"(?:org/|ent/)?[A-Za-z0-9][A-Za-z0-9_. -]*", group) and
@@ -57,7 +57,7 @@ def verify(checkout, target, job, product, *, reservation=None):
         # The signed-in host and the consuming workflow independently read
         # the same protected reservation from GitHub. Neither borrows the
         # other process's Actions environment or accepts a test receipt.
-        require(target in targets(True) and "browserEditor" in job and not checkout.dirty and
+        require(target in TARGETS and "browserEditor" in job and not checkout.dirty and
                 reservation["revision"] == checkout.revision, "Different browser producer or source")
         build, content = reservation["id"], reservation["content"]
     require(job["job"] == target and job["release"] is True and job["identity"]["id"] == build and
@@ -68,7 +68,7 @@ def verify(checkout, target, job, product, *, reservation=None):
         import server_image
         server_image.check_receipt(job, checkout)
         server_image.check_package(product, job)
-    elif target == "web":
+    else:
         sys.path.insert(0, str(ROOT / "platform/cloudflare"))
         import web_player
         web_player.check_receipt(checkout, job, validation=False)
@@ -76,15 +76,10 @@ def verify(checkout, target, job, product, *, reservation=None):
         # stager without publishing any files to its public directory.
         with tempfile.TemporaryDirectory(dir=product.parent) as work:
             web_player.stage(product, job, Path(work) / "public", validation=False)
-    else:
-        sys.path.insert(0, str(ROOT / "platform/desktop"))
-        import release
-        release.check_report(checkout, target, job, build)
-        verify_product(product, job)
 
 
-def package(checkout, target, temp, *, browser=False, reservation=None):
-    require(target in targets(browser), "Unexpected release target for this delivery")
+def package(checkout, target, temp, *, reservation=None):
+    require(target in TARGETS, "Unexpected release target for this delivery")
     pointer = receipt_path(checkout.root, target)
     folder = PRODUCTS[target][0]
     product = local(checkout.root / "Builds" / folder)
@@ -118,7 +113,7 @@ def restore_browser(checkout, artifacts, *, reservation=None, digests=None):
     builds = local(checkout.root / "Builds")
     evidence = local(checkout.root / ".local/headless")
     require(not builds.exists() and not evidence.exists(), "Expected a fresh browser review runner")
-    pair = targets(True)
+    pair = TARGETS
     require({p.name for p in local(artifacts).iterdir()} == set(pair), "Expected only server and Web handoffs")
     with tempfile.TemporaryDirectory(dir=checkout.root / ".local") as directory:
         temp = Path(directory)
@@ -160,21 +155,19 @@ def restore_browser(checkout, artifacts, *, reservation=None, digests=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("step", choices=("prepare", "package", "restore"))
-    parser.add_argument("--browser", action="store_true", help="build the web player and server only")
     args = parser.parse_args()
     os.umask(0o077)
     try:
         base = Checkout.inspect(ROOT)
         directory = local(Path(os.environ["RUNNER_TEMP"]))
         if args.step == "prepare":
-            outputs = prepare(base, read_json(directory / "content/receipt.json"), browser=args.browser)
-            outputs["jobs"] = json.dumps(["edit", "play", *targets(args.browser)], separators=(",", ":"))
+            outputs = prepare(base, read_json(directory / "content/receipt.json"))
+            outputs["jobs"] = json.dumps(["edit", "play", *TARGETS], separators=(",", ":"))
         elif args.step == "restore":
-            require(args.browser, "Only the browser pair can be restored here")
             local(ROOT / ".local").mkdir(mode=0o700, exist_ok=True)
             outputs = restore_browser(base, directory / "handoff")
         else:
-            outputs = package(base, os.environ["TARGET"], directory, browser=args.browser)
+            outputs = package(base, os.environ["TARGET"], directory)
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
             for key, value in outputs.items():
                 if args.step == "package":

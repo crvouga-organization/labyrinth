@@ -45,7 +45,6 @@ namespace Labyrinth.Editor
         public static void Server() => Compile(BuildTarget.StandaloneLinux64, true, "Builds/Server/LabyrinthServer");
         public static void Linux() => Compile(BuildTarget.StandaloneLinux64, false, "Builds/Linux/Labyrinth");
         public static void Web() => Compile(BuildTarget.WebGL, false, "Builds/Web");
-        public static void Mac() => Compile(BuildTarget.StandaloneOSX, false, "Builds/Mac/Labyrinth.app");
 
         // The Test Framework owns its player build. Prepare the same graphics settings
         // before -runTests in a separate process, so startup never races test discovery.
@@ -100,22 +99,6 @@ namespace Labyrinth.Editor
                 PlayerSettings.SetIl2CppCodeGeneration(target, Il2CppCodeGeneration.OptimizeSize);
                 PlayerSettings.SetApplicationIdentifier(target, Identifier);
             }
-            if (platform == BuildTarget.StandaloneOSX)
-            {
-                Require(!Release, "Unity 6.7 Mac CoreCLR is for isolated validation only.");
-#if UNITY_STANDALONE_OSX
-                UnityEditor.OSXStandalone.UserBuildSettings.architecture = OSArchitecture.ARM64;
-                Require(UnityEditor.OSXStandalone.UserBuildSettings.architecture == OSArchitecture.ARM64,
-                        "Could not select Apple Silicon.");
-                backend = ScriptingImplementation.CoreCLR;
-                PlayerSettings.SetUseDefaultGraphicsAPIs(platform, false);
-                PlayerSettings.SetGraphicsAPIs(platform, new[] { GraphicsDeviceType.Metal });
-                Require(PlayerSettings.GetGraphicsAPIs(platform).SequenceEqual(new[] { GraphicsDeviceType.Metal }),
-                        "Metal is required for native Mac validation.");
-#else
-                throw new BuildFailedException("Missing macOS build support.");
-#endif
-            }
             PlayerSettings.SetScriptingBackend(target, backend);
             Require(PlayerSettings.GetScriptingBackend(target) == backend, "Requested scripting backend unavailable.");
             BuildIdentity.Bake(Release);
@@ -130,7 +113,7 @@ namespace Labyrinth.Editor
 #if !ENABLE_INPUT_SYSTEM
                 Require(false, "The player requires the Input System.");
 #endif
-                Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Desktop identity changed.");
+                Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Player identity changed.");
                 Require(PlayerSettings.colorSpace == ColorSpace.Linear, "The authored palette requires linear lighting.");
                 PlayerSettings.enableFrameTimingStats = true;
                 Presentation.Create();

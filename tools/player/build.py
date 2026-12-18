@@ -1,4 +1,4 @@
-"""Verify the selected checkout and its packaged desktop or server build."""
+"""Verify the selected checkout and its packaged validation player, server or Web build."""
 
 from dataclasses import dataclass
 import hashlib
@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import plistlib
 import re
 import shutil
 import struct
@@ -52,12 +51,10 @@ def read_json(path, limit=1024 * 1024):
     return value
 
 
-def desktop():
+def native_host():
     system, machine = platform.system(), platform.machine().lower()
     if system == "Linux" and machine == "x86_64":
         return "linux"
-    if system == "Darwin" and machine == "arm64":
-        return "mac"
     raise ValueError(f"No native validation player for {system} {machine}")
 
 
@@ -101,7 +98,6 @@ class Checkout:
 # Never resolve an executable from the receipt, a search path or an installed app.
 PRODUCTS = {
     "linux": ("Linux", "Labyrinth", "StandaloneLinux64", "IL2CPP"),
-    "mac": ("Mac", "Labyrinth.app", "StandaloneOSX", "CoreCLR"),
     "server": ("Server", "LabyrinthServer", "StandaloneLinux64", "IL2CPP"),
     "web": ("Web", "", "WebGL", "IL2CPP"),
 }
@@ -247,7 +243,7 @@ def check_builder(checkout, job, *, local_server=False, local_web=False):
             job.get("release") is False and
             isinstance(identity, dict) and type(identity.get("id")) is int and identity["id"] == 0 and
             checkout.editor == NATIVE_EDITOR["version"] and job["nativeEditor"] == NATIVE_EDITOR and
-            desktop() == "linux", "Expected a pinned local Linux validation build")
+            native_host() == "linux", "Expected a pinned local Linux validation build")
 
 
 def check_report(checkout, target, job, *, local_server=False, local_web=False):
@@ -288,7 +284,7 @@ def check_report(checkout, target, job, *, local_server=False, local_web=False):
 def reported_burst(source):
     """The builder reports sorted native leaf names, including an explicit empty list."""
     names = source.get("burstLibraries")
-    suffix = r"(?:\.dylib|\.bundle)?" if source["job"] == "mac" else r"\.so(?:\.[0-9]+)*"
+    suffix = r"\.so(?:\.[0-9]+)*"
     require(isinstance(names, list) and
             all(isinstance(n, str) and re.fullmatch(r"[A-Za-z0-9_-]*burst_generated[A-Za-z0-9_-]*" + suffix, n)
                 for n in names) and names == sorted(names), "Invalid Burst library inventory")
@@ -308,28 +304,15 @@ def burst_libraries(folder, source):
 def native_header(path, target):
     with path.open("rb") as stream:
         header = stream.read(32)
-    if target == "mac":
-        require(header[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected native arm64 Mach-O")
-    else:
-        require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
-                "Expected native x86-64 ELF")
+    require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
+            "Expected native x86-64 ELF")
 
 
 def executable_in(folder, target):
     product = folder / PRODUCTS[target][1]
-    if target == "mac":
-        contents = local(product / "Contents")
-        info = plistlib.loads(local(contents / "Info.plist").read_bytes())
-        name = info.get("CFBundleExecutable")
-        require(info.get("CFBundleIdentifier") == "dev.chrisvouga.labyrinth" and
-                isinstance(name, str) and name not in ("", ".", "..") and Path(name).name == name and
-                any(p.is_file() for p in contents.rglob("libcoreclr.dylib")), "Invalid Apple Silicon package")
-        executable = contents / "MacOS" / name
-        data = contents / "Resources/Data"
-    else:
-        executable = product
-        data = product.with_name(product.name + "_Data")
-        require((folder / "UnityPlayer.so").is_file(), "Linux Unity runtime missing")
+    executable = product
+    data = product.with_name(product.name + "_Data")
+    require((folder / "UnityPlayer.so").is_file(), "Linux Unity runtime missing")
     require(local(executable).is_file() and os.access(executable, os.X_OK) and local(data).is_dir(),
             "Required player executable or data directory missing")
     native_header(executable, target)

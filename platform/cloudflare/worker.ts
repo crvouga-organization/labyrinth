@@ -28,7 +28,8 @@ const seedHeader = "X-Labyrinth-Seed";
 const tierHeader = "X-Labyrinth-Tier";
 const status = (code: number) => new Response(null, { status: code });
 
-// /play is the browser directory on this same Worker. A missing prefix is desktop.
+// /play is the public browser directory. Unprefixed paths serve the original
+// named room and private validation clients.
 function playPath(pathname: string) {
   if (pathname === "/play") return "/";
   if (pathname.startsWith("/play/")) return pathname.slice("/play".length);

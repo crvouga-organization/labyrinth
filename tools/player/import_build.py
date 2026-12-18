@@ -12,7 +12,7 @@ import sys
 import tarfile
 import tempfile
 
-from .build import (Checkout, PRODUCTS, burst_libraries, check_report, content_files, desktop,
+from .build import (Checkout, PRODUCTS, burst_libraries, check_report, content_files, native_host,
                     executable_in, local, read_json, receipt_path, reported_burst, require)
 from .package import file_digest, package_digest
 
@@ -155,7 +155,7 @@ def install(root, artifact, archive_hash, receipt_hash):
     checkout = Checkout.inspect(root)
     archive, job, raw = handoff(checkout, artifact, archive_hash, receipt_hash)
     target = job["job"]
-    host = desktop()
+    host = native_host()
     require(target == host or (host == "linux" and target == "server"),
             "This validation package is for another platform")
 

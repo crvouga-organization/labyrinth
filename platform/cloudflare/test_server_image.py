@@ -72,7 +72,7 @@ class ServerImage(unittest.TestCase):
         def loopback():
             return image.stage(self.source, self.server, self.receipt, self.target, loopback=True)[0]
 
-        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.native_host", return_value="linux"), \
                 patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]) as interfaces:
             with self.assertRaisesRegex(ValueError, "pinned local"):
                 self.stage()
@@ -102,7 +102,7 @@ class ServerImage(unittest.TestCase):
                 loopback()
 
     def test_loopback_does_not_relax_receipt_or_image_rules(self):
-        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.native_host", return_value="linux"), \
                 patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]):
             native = dict(self.record, nativeEditor=NATIVE_EDITOR)
             del native["image"]
@@ -295,10 +295,7 @@ class ServerImage(unittest.TestCase):
         for record in reopened["rooms"]:
             record["epoch"] += 1
         reopened["rooms"].reverse()
-        desktops = {target: dict(identity, format=2, platforms={target: {
-            "archive": {"bytes": 512, "sha256": "4" * 64},
-        }}) for target in ("macos-arm64", "linux-x64", "windows-x64")}
-        return dict(installed=installed, reopened=reopened, rechecked=copy.deepcopy(installed), desktops=desktops)
+        return dict(installed=installed, reopened=reopened, rechecked=copy.deepcopy(installed))
 
     def test_local_configuration_changes_only_the_pinned_image_and_cannot_select_validation(self):
         context = self.stage()
@@ -318,8 +315,7 @@ class ServerImage(unittest.TestCase):
         original = copy.deepcopy(evidence)
         result = promotion.check_promotion(self.source, context, self.record, evidence)
         self.assertEqual(result, dict(scope="isolated", worker="labyrinth", previous=9007199254740992,
-                                     candidate=9007199254740993, rooms=2, profiles=1,
-                                     desktops=["linux-x64", "macos-arm64", "windows-x64"]))
+                                     candidate=9007199254740993, rooms=2, profiles=1))
         self.assertEqual(evidence, original)
         self.assertEqual([context], list(self.target.iterdir()))
         for path, change in [
@@ -342,10 +338,7 @@ class ServerImage(unittest.TestCase):
                 (("reopened", "packageSha256"), "6" * 64),
                 (("reopened", "runtime", "User"), "0:0"),
                 (("reopened", "runtime", "ReadonlyRootfs"), False),
-                (("reopened", "runtime", "Tmpfs"), {}),
-                (("desktops", "macos-arm64", "content"), "1" * 64),
-                (("desktops", "linux-x64", "generator"), 3),
-                (("desktops",), {k: evidence["desktops"][k] for k in promotion.PRIMARY})]:
+                (("reopened", "runtime", "Tmpfs"), {})]:
             with self.subTest(path=path):
                 changed = copy.deepcopy(original)
                 member = changed

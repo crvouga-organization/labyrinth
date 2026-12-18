@@ -6,7 +6,7 @@ interface Directory {
 }
 
 // One Worker, one D1 database. /play uses its own tables and owner cookie.
-// The desktop directory stays on the unprefixed paths.
+// Unprefixed paths keep the original directory for named and validation rooms.
 const ordinary = { rooms: "rooms", trophies: "trophies", cookie: "__Host-labyrinth" };
 const browser = { rooms: "web_rooms", trophies: "web_trophies", cookie: "__Host-labyrinth-web" };
 export function directory(play: boolean) {

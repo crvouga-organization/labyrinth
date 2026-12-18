@@ -1,7 +1,6 @@
 """Private runtime directories, player arguments, readiness and process lifetime."""
 
 from contextlib import contextmanager
-import ctypes
 import os
 from pathlib import Path
 import re
@@ -17,15 +16,6 @@ CLOSE_LIMIT = 30
 
 
 def check_display(target):
-    if target == "mac":
-        # A remote shell must never accidentally open a window on the console.
-        require("SSH_CONNECTION" not in os.environ and os.stat("/dev/console").st_uid == os.getuid(),
-                "Run Play Labyrinth from the active Mac desktop")
-        graphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-        count = ctypes.c_uint32()
-        require(graphics.CGGetActiveDisplayList(0, None, ctypes.byref(count)) == 0 and count.value > 0,
-                "No active Mac display")
-        return
     display = os.environ.get("DISPLAY", "")
     require(re.fullmatch(r"(?:unix)?:[0-9]+(?:\.[0-9]+)?", display),
             "Play Labyrinth requires a local X11 or XWayland desktop with an active display")
@@ -99,10 +89,10 @@ def player_args(directory, *, seed=None, profile=None, join=None, offscreen=Fals
     return args
 
 
-def server_args(directory, seed, *, desktop=False):
+def server_args(directory, seed, *, serve=False):
     require(seed is None or valid_seed(seed), "Invalid island seed")
     return ["-batchmode", "-nographics", "-noaudio", "-logFile", str(directory / "server.log"),
-            *(["--serve"] if desktop else []),
+            *(["--serve"] if serve else []),
             "--listen", "127.0.0.1:0", *(["--seed", seed] if seed is not None else []),
             "--data-root", str(directory / "data"),
             "--ready-output", str(directory / "output/endpoint"), "--stop-file", str(directory / "output/stop")]

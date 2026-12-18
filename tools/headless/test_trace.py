@@ -291,7 +291,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("2" * 64, trace.toolchain(self.stage, "server", ["run"])["editorSha256"])
         for bad in (CANARY.encode(), b"{}", valid + b"\n", valid.replace(b"--headless", b"--different"),
                     valid.replace(b"2" * 64, b"x" * 64), valid.replace(b"3" * 64, b"e" * 63),
-                    valid.replace(b"linux-server", b"linux-other"), policy.receipt_bytes(receipt("mac")),
+                    valid.replace(b"linux-server", b"linux-other"), policy.receipt_bytes(receipt("linux")),
                     policy.receipt_bytes(dict(record, extra=CANARY)),
                     valid.replace(b'{"archives"', b'{"base":"unreviewed","archives"')):
             path.write_bytes(bad)

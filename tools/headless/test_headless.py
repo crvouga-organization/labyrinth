@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import plistlib
 import tarfile
 import tempfile
 import unittest
@@ -128,7 +127,7 @@ class InstallerTests(unittest.TestCase):
         with mock.patch.object(image, "digest", return_value="1"*64):
             image.check_receipt(record, "server")
             with self.assertRaises(Blocked):
-                image.check_receipt(record, "mac")
+                image.check_receipt(record, "web")
         with mock.patch.object(image, "digest", return_value="2"*64), self.assertRaises(Blocked):
             image.check_receipt(record, "server")
 
@@ -160,9 +159,10 @@ class RunnerTests(unittest.TestCase):
             invoke.assert_not_called()
             fetch.assert_not_called()
 
-    def test_mac_release_is_blocked_before_build_or_network(self):
+    def test_no_mac_target_remains(self):
+        self.assertNotIn("mac", run.PRODUCTS)
         with mock.patch.object(doctor, "preflight") as check, mock.patch.object(run, "build_image") as build:
-            with self.assertRaisesRegex(Blocked, "CoreCLR"):
+            with self.assertRaisesRegex(Blocked, "No approved"):
                 run.perform("mac", release=True)
             check.assert_not_called()
             build.assert_not_called()
@@ -272,25 +272,6 @@ class RunnerTests(unittest.TestCase):
             table.write_text(json.dumps(rows))
             with self.assertRaisesRegex(ValueError, "server assemblies"):
                 run.verify_build(builds, "server")
-
-    def test_mac_validation_requires_arm64_and_coreclr(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            builds = Path(tmp)
-            contents = builds / run.PRODUCTS["mac"] / "Contents"
-            binary = contents / "MacOS/Labyrinth"
-            binary.parent.mkdir(parents=True)
-            (contents / "Info.plist").write_bytes(plistlib.dumps({
-                "CFBundleExecutable": "Labyrinth", "CFBundleIdentifier": "dev.chrisvouga.labyrinth"
-            }))
-            binary.write_bytes(bytes.fromhex("cffaedfe07000001"))
-            binary.chmod(0o755)
-            with self.assertRaisesRegex(Blocked, "CoreCLR"):
-                run.verify_build(builds, "mac")
-            (contents / "libcoreclr.dylib").touch()
-            with self.assertRaisesRegex(Blocked, "arm64"):
-                run.verify_build(builds, "mac")
-            binary.write_bytes(bytes.fromhex("cffaedfe0c000001"))
-            self.assertEqual(image.digest(binary), run.verify_build(builds, "mac"))
 
     def test_report_matches_the_requested_subtarget_and_backend(self):
         with tempfile.TemporaryDirectory() as tmp:

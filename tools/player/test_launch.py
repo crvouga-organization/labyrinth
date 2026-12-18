@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from .build import Build, desktop, read_json
+from .build import Build, native_host, read_json
 from .command import parse
 from .launch import (Child, check_display, exclusive, player_args, player_ready,
                     room_address, server_args)
@@ -42,15 +42,15 @@ class LaunchTests(unittest.TestCase):
             with self.subTest(args=args), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 parse(args)
 
-    def test_no_desktop_or_unsupported_host(self):
+    def test_no_display_or_unsupported_host(self):
         with patch.dict(os.environ, {}, clear=True), patch("subprocess.run") as run:
             with self.assertRaisesRegex(ValueError, "local X11"):
                 check_display("linux")
             run.assert_not_called()
-        for system, machine in (("Linux", "aarch64"), ("Darwin", "x86_64"), ("Windows", "AMD64")):
+        for system, machine in (("Linux", "aarch64"), ("Darwin", "arm64"), ("Darwin", "x86_64"), ("Windows", "AMD64")):
             with patch("platform.system", return_value=system), patch("platform.machine", return_value=machine):
                 with self.assertRaisesRegex(ValueError, "No native"):
-                    desktop()
+                    native_host()
 
     def test_command_only_child_isolated_and_exclusive_until_graceful_close(self):
         # This child only observes its command. It never impersonates a player,
@@ -117,16 +117,16 @@ while not pathlib.Path('output/stop').exists(): time.sleep(.02)
 
     def test_server_control_paths_and_local_only_room(self):
         endpoint = self.root / "endpoint"
-        for backend in (True, False):
-            argv = server_args(self.root, "0", desktop=backend)
-            self.assertEqual("--serve" in argv, backend)
-            for flag in ("-batchmode", "-nographics", "-noaudio", "--ready-output", "--stop-file"):
-                self.assertIn(flag, argv)
-            self.assertEqual(argv[argv.index("--listen") + 1], "127.0.0.1:0")
-            self.assertEqual(argv[argv.index("--seed") + 1], "0")
-            self.assertNotIn("--seed", server_args(self.root, None, desktop=backend))
-            with self.assertRaises(ValueError):
-                server_args(self.root, "", desktop=backend)
+        self.assertIn("--serve", server_args(self.root, "0", serve=True))
+        argv = server_args(self.root, "0")
+        self.assertNotIn("--serve", argv)
+        for flag in ("-batchmode", "-nographics", "-noaudio", "--ready-output", "--stop-file"):
+            self.assertIn(flag, argv)
+        self.assertEqual(argv[argv.index("--listen") + 1], "127.0.0.1:0")
+        self.assertEqual(argv[argv.index("--seed") + 1], "0")
+        self.assertNotIn("--seed", server_args(self.root, None))
+        with self.assertRaises(ValueError):
+            server_args(self.root, "")
         for address in ("127.0.0.1:5123", "127.0.0.1:65535"):
             endpoint.write_text(address)
             args = player_args(self.root, join=room_address(endpoint))

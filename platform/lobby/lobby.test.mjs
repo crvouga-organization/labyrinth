@@ -46,7 +46,9 @@ test("validation lobbies keep named rooms and socket invitations on their own or
   for (const id of ["west_1", "salt-bay", "a8".repeat(16)]) {
     const { invite, launch } = links(id, local);
     assert.equal(invite, local + "/#" + id);
-    for (const input of [id, "#" + id, invite, launch, "ws://127.0.0.1:8787/rooms/" + id + "/join"]) {
+    assert.equal(launch, undefined);
+    assert.equal(invitation("labyrinth://join/" + id, local), "");
+    for (const input of [id, "#" + id, invite, "ws://127.0.0.1:8787/rooms/" + id + "/join"]) {
       assert.equal(invitation(" " + input + " ", local), id);
     }
   }
