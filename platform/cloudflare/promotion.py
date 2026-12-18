@@ -8,8 +8,9 @@ import sys
 from server_image import (CONTRACT, HERE, ROOT, SCRATCH, Checkout, canonical, check_context, check_receipt,
                           context_name, digest, read_receipt, require, unique)
 
-PRIMARY = {"macos-arm64", "linux-x64"}
-PLATFORMS = PRIMARY | {"macos-x64", "linux-arm64", "windows-x64"}
+# Platform labels already recorded on stored profiles. Profiles stay readable;
+# no installed client is published for any of them.
+PLATFORMS = {"macos-arm64", "linux-x64", "macos-x64", "linux-arm64", "windows-x64"}
 
 
 def room_configuration(context, receipt):
@@ -96,19 +97,8 @@ def check_promotion(source, context, receipt, evidence):
             for k, (epoch, saved) in writers.items()),
             "Room, profile, ledger or writer recovery mismatch")
 
-    desktops = evidence["desktops"]
-    required = PRIMARY | {row["platform"] for row in before["profiles"]}
-    require(required <= set(desktops) <= PLATFORMS, "Missing desktop target for an installed profile")
-    for platform, manifest in desktops.items():
-        require(type(manifest["format"]) is int and manifest["format"] == 2 and
-                set(manifest["platforms"]) == {platform} and
-                canonical({k: manifest[k] for k in candidate}) == canonical(candidate),
-                "Desktop and authority builds differ")
-        archive = manifest["platforms"][platform]["archive"]
-        require(digest(archive["sha256"]) and type(archive["bytes"]) is int and archive["bytes"] > 0,
-                "Missing desktop archive")
     return {"scope": "isolated", "worker": config["name"], "previous": current["id"],
-            "candidate": candidate["id"], "desktops": sorted(desktops), **before["counts"]}
+            "candidate": candidate["id"], **before["counts"]}
 
 
 if __name__ == "__main__":

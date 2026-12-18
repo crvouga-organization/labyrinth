@@ -99,10 +99,10 @@ def compare(source, server, browser, installed, fresh, public, now):
     require(installed["sources"] == sources(False) and installed["serviceSha256"] == service(image, False),
             "Room sources, image or configuration would change")
     previous = installed["assets"]
-    require(previous.keys() == set(web.FILES) | {"desktop/current.json"} and all(map(digest, previous.values())),
+    # The retired desktop channel pointer may still be live. The proposal drops it.
+    retired = {"desktop/current.json"}
+    require(set(web.FILES) <= previous.keys() <= set(web.FILES) | retired and all(map(digest, previous.values())),
             "Unrecognized or incomplete public asset inventory")
-    pointer = pinned(public / "desktop/current.json", previous["desktop/current.json"])
-    require(canonical(pointer) == canonical({"id": identity["id"]}), "Desktop channel and room build differ")
     # Reassemble from authenticated inputs outside the public directory. The
     # validator checks the loader, all chunks and every streaming payload.
     with tempfile.TemporaryDirectory() as tmp:
@@ -110,10 +110,10 @@ def compare(source, server, browser, installed, fresh, public, now):
         web.stage(source.root / "Builds/Web", browser, expected, False)
         web.verify_public(public, expected)
         expected_files = inventory(expected)
-    expected_files["desktop/current.json"] = previous["desktop/current.json"]
     files = inventory(public)
     # Only the /play headers extend the lobby. Compare their original input
     # and keep every other existing file byte-identical.
+    previous = {name: value for name, value in previous.items() if name not in retired}
     lobby = {name: expected_files[name] for name in previous}
     lobby["_headers"] = web.file_digest(web.local(web.WEB / "_headers"))
     require(files == expected_files and lobby == previous, "Existing public assets changed")

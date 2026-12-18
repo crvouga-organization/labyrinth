@@ -28,7 +28,7 @@ const env = {
 };
 const route = { id: "a".repeat(32), pattern: HOST + "/play/*", script: "labyrinth-web" };
 
-test("one Worker keeps the desktop service and serves /play without a second route", async () => {
+test("one Worker keeps the unprefixed room service and serves /play without a second route", async () => {
   const dry = plan("dry-run", {}, server, web());
   const { config } = plan("deploy", env, server, web());
   assert.equal(config.name, "labyrinth");
@@ -85,10 +85,16 @@ test("the upload contains the lobby and verified play files, with no static room
   };
   const lobby = ["index.html", "lobby.js", "invites.js", "style.css", "village.webp", "_headers"];
   const manifests = ["data", "framework.js", "wasm"].map(k => "play/" + version + "/Build/Web." + k + ".gz.parts.json");
-  for (const file of [...lobby, "desktop/current.json", "play/index.html", "play/rooms/index.html",
+  for (const file of [...lobby, "play/index.html", "play/rooms/index.html",
     "play/parts/part.bin", ...manifests]) put(file, file);
   verifyAssets(root, version);
   assert.throws(() => verifyAssets(root, "f".repeat(64)));
+  for (const file of ["desktop/current.json", "download/Labyrinth-linux-x64.zip"]) {
+    put(file, "retired desktop delivery");
+    assert.throws(() => verifyAssets(root, version));
+    rmSync(join(staged, file.split("/")[0]), { recursive: true, force: true });
+  }
+  verifyAssets(root, version);
   for (const file of ["play/api/rooms", "play/rooms/abc/join", "play/rooms/index.php"]) {
     put(file, "unexpected");
     assert.throws(() => verifyAssets(root, version));
@@ -284,13 +290,13 @@ test("unconfirmed writes, concurrent route changes and failed builds cannot comp
   }
 });
 
-test("one Worker keeps desktop and browser rooms in separate directories", async t => {
+test("one Worker keeps unprefixed and browser rooms in separate directories", async t => {
   const host = offline(t);
   host.directory.exec(schema);
   const id = "c".repeat(32);
-  const desktop = await host.api("GET");
-  assert.equal(desktop.status, 200);
-  assert.match(desktop.headers.get("set-cookie"), /^__Host-labyrinth=/);
+  const unprefixed = await host.api("GET");
+  assert.equal(unprefixed.status, 200);
+  assert.match(unprefixed.headers.get("set-cookie"), /^__Host-labyrinth=/);
   const browser = await host.request("/play/api/rooms", { headers: { Origin: "https://local" } });
   assert.equal(browser.status, 200);
   assert.match(browser.headers.get("set-cookie"), /^__Host-labyrinth-web=/);

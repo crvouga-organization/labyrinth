@@ -1,5 +1,4 @@
 const site = "https://labyrinth.chrisvouga.dev";
-const desktop = "labyrinth://join/";
 export const validationPorts = Object.freeze(["8787", "8788", "8789", "8790", "8791"]);
 const validationOrigins = validationPorts.flatMap(port => ["http://127.0.0.1:" + port, "http://localhost:" + port]);
 const lobbyOrigin = value => validationOrigins.find(origin => origin === value) ?? site;
@@ -26,9 +25,9 @@ export function invitation(text, origin = location.origin, pathname = "") {
   const value = text.trim();
   const here = lobbyOrigin(origin);
   if (here !== origin) return "";
-  // Browser rooms and desktop rooms have separate authorities on the same host.
+  // Public /play rooms and validation rooms have separate directories on the same host.
   const isolated = publicPlay({ origin, pathname });
-  const prefixes = isolated ? ["#", here + "/#", here + "/play/#"] : ["#", desktop, here + "/#", here + "/play/#"];
+  const prefixes = ["#", here + "/#", here + "/play/#"];
   for (const prefix of prefixes) {
     if (value.startsWith(prefix)) {
       const id = value.slice(prefix.length);
@@ -54,5 +53,5 @@ export function links(id, origin = site) {
   if (!valid(id, isolated)) throw new Error("Invalid room");
   const browser = "/play/#" + id;
   if (isolated) return { invite: site + browser, browser };
-  return { invite: lobbyOrigin(origin) + "/#" + id, launch: desktop + id, browser };
+  return { invite: lobbyOrigin(origin) + "/#" + id, browser };
 }

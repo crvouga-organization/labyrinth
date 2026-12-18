@@ -29,12 +29,10 @@ class AdditiveReview(unittest.TestCase):
                       output="Builds/Server/LabyrinthServer", assemblies=list(SERVER_ASSEMBLIES))
         self.server = dict(self.browser, build=report, job="server", burstLibraries=[], packageSha256="3" * 64)
         web.stage(fixture.package, self.browser, self.public, False)
-        self.pointer = self.public / "desktop/current.json"
-        self.pointer.parent.mkdir()
-        self.pointer.write_text(json.dumps({"id": identity["id"]}))
         image = "registry.cloudflare.com/" + "a" * 32 + "/room@sha256:" + "b" * 64
         files = {name: web.file_digest(web.WEB / name) for name in web.FILES}
-        files["desktop/current.json"] = web.file_digest(self.pointer)
+        # The running lobby still lists the retired desktop pointer.
+        files["desktop/current.json"] = "7" * 64
         self.before = dict(format=1, observedAt=100, host="labyrinth.chrisvouga.dev", trafficPercent=100,
                            version="10000000-0000-4000-a000-000000000001", identity=deepcopy(identity),
                            serverPackageSha256=self.server["packageSha256"], image=image, serviceSha256=review.service(image, False),
@@ -90,16 +88,19 @@ class AdditiveReview(unittest.TestCase):
             with self.subTest(asset=name), self.assertRaisesRegex(ValueError, "Existing public assets changed"):
                 self.compare(prior)
 
-    def test_changed_desktop_pointer_and_corrupt_browser_part_are_rejected(self):
-        original = self.pointer.read_bytes()
-        self.pointer.write_text('{"id":9007199254740992}')
+    def test_retired_desktop_pointer_is_dropped_and_corrupt_browser_part_is_rejected(self):
+        prior = deepcopy(self.before)
+        del prior["assets"]["desktop/current.json"]
+        self.compare(prior)
+        (self.public / "desktop").mkdir()
+        (self.public / "desktop/current.json").write_text('{"id":1}')
         with self.assertRaises(ValueError):
             self.compare()
-        prior = deepcopy(self.before)
-        prior["assets"]["desktop/current.json"] = web.file_digest(self.pointer)
+        (self.public / "desktop/current.json").unlink()
+        (self.public / "desktop").rmdir()
+        prior["assets"]["desktop/other.json"] = "8" * 64
         with self.assertRaises(ValueError):
             self.compare(prior)
-        self.pointer.write_bytes(original)
         next((self.public / "play/parts").iterdir()).write_bytes(b"corrupt")
         with self.assertRaises(ValueError):
             self.compare()

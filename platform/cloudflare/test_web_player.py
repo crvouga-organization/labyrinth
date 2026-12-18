@@ -71,9 +71,10 @@ class BrowserPlayer(unittest.TestCase):
         destination = self.root / "public"
         (destination / "desktop").mkdir(parents=True)
         channel = destination / "desktop/current.json"
-        channel.write_text("existing signed channel")
+        channel.write_text("retired desktop channel")
         web.publish(self.output, destination)
-        self.assertEqual(channel.read_text(), "existing signed channel")
+        # The browser-only site drops the retired desktop channel pointer.
+        self.assertFalse((destination / "desktop").exists())
         web.stage(self.package, self.job, self.output, False)
         web.verify_public(destination, self.output)
         part = next((destination / "play/parts").iterdir())
@@ -96,8 +97,6 @@ class BrowserPlayer(unittest.TestCase):
                 web.prepare(isolate=True)
             self.assertFalse(target.exists())
             web.prepare()
-            (public / "desktop").mkdir()
-            (public / "desktop/current.json").write_text("existing channel")
             staged = web.package_digest(public)
             result = web.prepare(isolate=True)
             self.assertEqual(result["public"], "target/browser-public")
