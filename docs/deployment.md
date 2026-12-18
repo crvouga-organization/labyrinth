@@ -11,11 +11,12 @@ require sharing a ticket.
 
 ## Current release status
 
-**Browser rooms use the same Worker.** The [browser lobby](https://labyrinth.chrisvouga.dev/play/rooms/)
-creates expeditions under `/play/`. Each invitation opens `/play/#<id>`.
-These rooms run on Basic. The [deployment](../platform/cloudflare/browser-deploy.md)
-publishes them on `labyrinth`, with a separate directory and award ledger
-in the same D1 database. Roll back with the previous Worker version.
+**Browser rooms use the same Worker.** [The game](https://labyrinth.chrisvouga.dev/play/)
+opens directly. Its menu creates and joins expeditions under `/play/`.
+Each invitation opens `/play/#<id>`. These rooms run on Basic.
+The [deployment](../platform/cloudflare/browser-deploy.md) publishes them on
+`labyrinth`, with a separate directory and award ledger in the same D1
+database. Roll back with the previous Worker version.
 
 **There is no desktop game.** The desktop launcher, update channel, signing
 and packaging were removed. The site offers no downloads, `labyrinth://`

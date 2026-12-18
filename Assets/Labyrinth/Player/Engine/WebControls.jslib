@@ -36,6 +36,42 @@ mergeInto(LibraryManager.library, {
   LabyrinthBackToLobby: function () {
     var page = window.location;
     var play = page.origin === 'https://labyrinth.chrisvouga.dev' && page.pathname.indexOf('/play/') === 0;
-    page.assign(play ? '/play/rooms/' : '/');
+    page.assign(play ? '/play/' : '/');
+  },
+  // Same-origin room directory. The owner cookie stays in the browser.
+  LabyrinthDirectory: function (method, path, body) {
+    var verb = UTF8ToString(method);
+    var url = UTF8ToString(path);
+    var payload = UTF8ToString(body);
+    function finish(status, text) {
+      if (typeof text !== 'string' || text.length > 65536) text = '';
+      SendMessage('Labyrinth', 'OnRooms', status + '\n' + text);
+    }
+    if ((verb !== 'GET' && verb !== 'POST' && verb !== 'DELETE') ||
+        !/^\/(?:play\/)?api\/rooms(?:\/[a-f0-9]{32})?$/.test(url)) {
+      finish('0', '');
+      return;
+    }
+    var options = {
+      method: verb, mode: 'same-origin', credentials: 'same-origin',
+      redirect: 'error', referrerPolicy: 'strict-origin', cache: 'no-store'
+    };
+    if (verb === 'POST') {
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = payload;
+    }
+    fetch(url, options).then(function (response) {
+      return response.text().then(function (text) { finish(String(response.status), text); });
+    }).catch(function () { finish('0', ''); });
+  },
+  LabyrinthCopy: function (text) {
+    var value = UTF8ToString(text);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText && value) {
+        navigator.clipboard.writeText(value);
+        return 1;
+      }
+    } catch (_) {}
+    return 0;
   }
 });

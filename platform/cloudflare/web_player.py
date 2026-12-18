@@ -149,13 +149,9 @@ def stage(web, job, output, validation, *, port=None):
     for filename in ("play.js", "play.css"):
         shutil.copyfile(local(WEB / "play" / filename), play / filename)
     shell = local(WEB / "play/index.html").read_text()
-    if not validation:
-        anchor = 'href="/" id="rooms"'
-        require(shell.count(anchor) == 1, "Missing browser lobby link")
-        shell = shell.replace(anchor, 'href="/play/rooms/" id="rooms"')
+    require('id="rooms"' not in shell, "The player shell is the whole site")
     (play / "index.html").write_text(shell.format(package=version, build=name, integrity=integrity, extension=".gz"))
-    # Serve the browser lobby and its relative imports from the same Worker.
-    # Keep the private loopback lobby available at its original root as well.
+    # The root page and its /play/rooms copy only send the browser to this player.
     rooms = play / "rooms"
     rooms.mkdir()
     for filename in FILES:
