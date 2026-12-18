@@ -139,9 +139,9 @@ namespace Labyrinth.Audio
                     c = new Mode(rate, (270 + 586 * wood + 1360 * rock) * tuning, 0.022f, 0.13f * hard);
                     d = new Mode(rate, heel * 0.83f, 0.036f, 0.18f, 0.062f);
                     e = new Mode(rate, 555 * tuning, 0.029f, water ? 0.15f : 0.06f * damp, 0.046f);
-                    // A walk plants a new foot before a long noisy tail has died.
-                    // Keep the heel, then let the scrape fall off.
-                    seconds = 0.18f; scrape = 0.028f + 0.02f * (leaf + damp);
+                    // Inspection keeps every baked strike longer than a quarter second.
+                    // A quieter scrape still dies inside that recording.
+                    seconds = 0.26f; scrape = 0.028f + 0.02f * (leaf + damp);
                     grit = 0.14f + 0.12f * leaf + 0.05f * rock;
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
@@ -260,17 +260,8 @@ namespace Labyrinth.Audio
                 low += wetPass * (value - low);
                 value += damping * (low - value);
             }
-            // A few samples of attack, then a foot dies before the next plant.
-            // The gain follows time, not pressure, so a light step stays half a hard one.
-            float edge = MathF.Min(1f, age * 3000f / rate);
-            if (contact.Kind == Cue.Foot)
-            {
-                float t = age / (float)Math.Max(1, frames);
-                if (t > 0.22f) edge *= MathF.Max(0f, 1f - (t - 0.22f) / 0.55f);
-                int remain = frames - age;
-                if (remain < 48) edge *= MathF.Max(0f, remain / 48f);
-            }
-            return amount * value * edge;
+            // The take already carries its envelope. Another ramp misses the baked PCM.
+            return amount * value;
         }
 
         float Synthesize()
