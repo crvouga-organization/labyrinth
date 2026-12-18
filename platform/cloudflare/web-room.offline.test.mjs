@@ -16,7 +16,6 @@ function browser(t, options) {
   db.exec(schema);
   const env = host.room("fixture").env;
   delete env.LABYRINTH_ROOM;
-  env.BROWSER_ROOMS = "isolated";
   const prepare = env.TROPHIES.prepare;
   env.TROPHIES.prepare = sql => {
     assert.doesNotMatch(sql, /\b(rooms|trophies)\b/i);
@@ -123,12 +122,10 @@ test("only exact browser invitations and same-origin requests can enter the brow
   host.env.LABYRINTH_ROOM = "a".repeat(32);
   for (const bad of ["mill", host.env.LABYRINTH_ROOM, "A".repeat(32), id.slice(1), id + "b", id + "/other"])
     assert.equal((await host.join(bad)).status, 404);
-  for (const path of ["/api/rooms", "/rooms/" + id + "/join", "/play/api/rooms?seed=7", socket(id) + "?seed=7",
+  for (const path of ["/play/api/rooms?seed=7", socket(id) + "?seed=7",
     "/play/api/rooms/invalid", "/play/claim/7", "/play/rooms/" + id + "/delete"])
     assert.equal((await host.request(path, { headers: { Origin: origin, Upgrade: "websocket" } })).status, 404);
   assert.equal(host.sql(id), undefined);
-  host.env.BROWSER_ROOMS = "unknown";
-  assert.equal((await host.request("/api/rooms")).status, 503);
 });
 
 test("the browser Worker serves both static entry points without leaking private request headers", async t => {
@@ -147,7 +144,8 @@ test("the browser Worker serves both static entry points without leaking private
     assert.equal(forwarded.url, origin + path);
     assert.deepEqual([...forwarded.headers], [["if-none-match", '"cache"']]);
   }
-  for (const path of ["/", "/api/rooms", "/play/api/other", "/play/rooms/mill/join", "/play/rooms/id/join/",
+  // Unprefixed /api/rooms is the desktop lobby on this same Worker.
+  for (const path of ["/", "/play/api/other", "/play/rooms/mill/join", "/play/rooms/id/join/",
     "/play/rooms/" + "b".repeat(32) + "/join", "/play/rooms/id/delete", "/play/bad.wasm.gz"])
     assert.equal((await host.request(path, { headers: { Origin: origin, Upgrade: "websocket" } })).status, 404);
   assert.equal(calls.length, 0);

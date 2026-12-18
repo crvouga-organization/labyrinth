@@ -7,11 +7,11 @@ export const config = JSON.parse(read("wrangler.example.json"));
 
 export async function locally(t, server = "", allowed = "mill", beforeSeeds, assets, launch, session) {
   const { Miniflare } = await import("miniflare");
-  // An explicit null means this Worker has no named expedition. The browser
-  // deployment gets its own namespace and only the additive directory schema.
+  // An explicit null is the browser-only local session: no named expedition,
+  // and the same Worker script. Production has one script for both paths.
   const isolated = allowed === null;
   assert.ok(!isolated || (!session && !beforeSeeds));
-  const name = isolated ? config.name + "-browser" : config.name;
+  const name = config.name;
   const mf = new Miniflare({
     cf: false,
     host: "127.0.0.1",
@@ -40,8 +40,7 @@ export async function locally(t, server = "", allowed = "mill", beforeSeeds, ass
         TROPHIES: { type: "d1", id: "local" },
         CREATIONS: { type: "rate-limit", namespace: "local", simple: config.ratelimits[0].simple },
         SERVER: { type: "text", value: server },
-        ...(isolated ? { BROWSER_ROOMS: { type: "text", value: "isolated" } } :
-          { LABYRINTH_ROOM: { type: "text", value: allowed } }),
+        ...(isolated ? {} : { LABYRINTH_ROOM: { type: "text", value: allowed } }),
       },
     } }],
   });

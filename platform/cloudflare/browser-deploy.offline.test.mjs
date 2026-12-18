@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,31 +24,34 @@ const env = {
   GITHUB_SHA: identity.revision, GITHUB_WORKFLOW_SHA: identity.revision, LABYRINTH_ENVIRONMENT: "labyrinth-production",
   BUILD: String(identity.id), EXPECTED_CONTENT: identity.content, CLOUDFLARE_API_TOKEN: "fixture",
   CLOUDFLARE_ACCOUNT_ID: "9".repeat(32), LABYRINTH_D1_ID: "11111111-1111-4111-a111-111111111111",
+  LABYRINTH_ROOM: "harbor",
 };
-const route = { pattern: HOST + "/play/*", script: "labyrinth-web" };
+const route = { id: "a".repeat(32), pattern: HOST + "/play/*", script: "labyrinth-web" };
 
-test("one browser route and independent Worker, objects and quota, with no production inputs on dry run", async () => {
+test("one Worker keeps the desktop service and serves /play without a second route", async () => {
   const dry = plan("dry-run", {}, server, web());
-  const { config, route: live } = plan("deploy", env, server, web());
-  assert.deepEqual(live, route);
-  assert.equal(config.name, route.script);
-  assert.equal(config.workers_dev, false);
+  const { config } = plan("deploy", env, server, web());
+  assert.equal(config.name, "labyrinth");
+  assert.equal(config.workers_dev, true);
   assert.equal(config.preview_urls, false);
-  for (const key of ["secrets", "routes", "route", "account_id"]) assert.equal(config[key], undefined);
-  assert.deepEqual(config.vars, { BROWSER_ROOMS: "isolated" });
+  assert.equal(config.vars, undefined);
+  assert.equal(config.routes, undefined);
+  assert.equal(config.route, undefined);
+  assert.deepEqual(config.secrets, template.secrets);
   assert.deepEqual(config.exports, template.exports);
   assert.deepEqual(config.durable_objects.bindings, [{ name: "ROOMS", class_name: "Room" }]);
   assert.equal(config.containers.length, 1);
-  assert.deepEqual(config.containers[0], { name: "labyrinth-web-rooms", class_name: "Room",
-    scheduling_policy: "durable_object", images: { server: { dockerfile: join(import.meta.dirname, server.context, "Dockerfile") } } });
-  assert.equal(config.assets.directory, join(import.meta.dirname, "target/browser-public"));
-  assert.equal(config.assets.run_worker_first, true);
+  assert.equal(config.containers[0].name, "labyrinth-rooms-room");
+  assert.equal(config.containers[0].images.server.dockerfile, join(import.meta.dirname, server.context, "Dockerfile"));
+  assert.equal(config.assets.directory, join(import.meta.dirname, "public"));
+  assert.equal(config.assets.run_worker_first, undefined);
   assert.equal(config.assets.not_found_handling, "none");
-  assert.notEqual(config.ratelimits[0].namespace_id, template.ratelimits[0].namespace_id);
+  assert.equal(config.ratelimits[0].namespace_id, template.ratelimits[0].namespace_id);
   assert.deepEqual(config.ratelimits[0].simple, template.ratelimits[0].simple);
   assert.equal(config.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
   assert.notEqual(dry.config.d1_databases[0].database_id, env.LABYRINTH_D1_ID);
-  assert.doesNotMatch(JSON.stringify(dry), /LABYRINTH_ROOM|fixture/);
+  assert.doesNotMatch(JSON.stringify(config), /harbor/);
+  assert.doesNotMatch(JSON.stringify(dry), /harbor|fixture/);
   const calls = [];
   await release("dry-run", {}, server, web(), assert.fail, (config, dry) => calls.push(dry));
   assert.deepEqual(calls, [true]);
@@ -59,7 +62,7 @@ test("no deployment with a different dispatch, environment, validation build, lo
     const wrong = { ...env, [key]: "" };
     await assert.rejects(release("deploy", wrong, server, web(), assert.fail, assert.fail));
   }
-  for (const change of [{ LABYRINTH_ROOM: "original" }, { GITHUB_EVENT_NAME: "pull_request" },
+  for (const change of [{ LABYRINTH_ROOM: "nope/room" }, { GITHUB_EVENT_NAME: "pull_request" },
     { GITHUB_REF_PROTECTED: "false" }, { BUILD: String(identity.id + 1n) }, { EXPECTED_CONTENT: version }])
     assert.throws(() => plan("deploy", { ...env, ...change }, server, web()));
   for (const mode of ["dry-run", "deploy"]) {
@@ -72,37 +75,30 @@ test("no deployment with a different dispatch, environment, validation build, lo
   assert.throws(() => plan("preview", env, server, web()));
 });
 
-test("the upload contains only the verified play files and root headers, with no static room API", t => {
-  const root = mkdtempSync(join(tmpdir(), "browser-assets-"));
+test("the upload contains the lobby and verified play files, with no static room API", t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "browser-assets-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const original = join(root, "public"), staged = join(root, "target/browser-public");
-  const put = (base, file, data) => {
-    mkdirSync(join(base, file, ".."), { recursive: true });
-    writeFileSync(join(base, file), data);
+  const staged = join(root, "public");
+  const put = (file, data) => {
+    mkdirSync(join(staged, file, ".."), { recursive: true });
+    writeFileSync(join(staged, file), data);
   };
+  const lobby = ["index.html", "lobby.js", "invites.js", "style.css", "village.webp", "_headers"];
   const manifests = ["data", "framework.js", "wasm"].map(k => "play/" + version + "/Build/Web." + k + ".gz.parts.json");
-  for (const file of ["_headers", "play/index.html", "play/rooms/index.html", "play/parts/part.bin", ...manifests])
-    put(original, file, file);
-  cpSync(original, staged, { recursive: true });
-  put(original, "desktop/current.json", "desktop pointer");
+  for (const file of [...lobby, "desktop/current.json", "play/index.html", "play/rooms/index.html",
+    "play/parts/part.bin", ...manifests]) put(file, file);
   verifyAssets(root, version);
   assert.throws(() => verifyAssets(root, "f".repeat(64)));
-  for (const file of ["_headers", "play/rooms/index.html", "play/parts/part.bin", ...manifests]) {
-    put(staged, file, "x".repeat(file.length));
+  for (const file of ["play/api/rooms", "play/rooms/abc/join", "play/rooms/index.php"]) {
+    put(file, "unexpected");
     assert.throws(() => verifyAssets(root, version));
-    put(staged, file, file);
+    rmSync(join(staged, file.split("/").slice(0, 3).join("/")), { recursive: true, force: true });
   }
-  for (const file of ["desktop/current.json", "index.html", "play/api/rooms", "play/rooms/abc/join", "play/rooms/index.php"]) {
-    put(staged, file, "unexpected");
-    if (file.startsWith("play/")) put(original, file, "unexpected");
-    assert.throws(() => verifyAssets(root, version));
-    for (const dir of [staged, original]) {
-      const entry = file.startsWith("play/") ? file.split("/").slice(0, 3).join("/") : file.split("/")[0];
-      rmSync(join(dir, entry), { recursive: true, force: true });
-    }
-  }
+  rmSync(join(staged, "index.html"));
+  assert.throws(() => verifyAssets(root, version));
+  put("index.html", "index.html");
   rmSync(join(staged, "_headers"));
-  symlinkSync(join(original, "_headers"), join(staged, "_headers"));
+  symlinkSync(join(root, "index.html"), join(staged, "_headers"));
   assert.throws(() => verifyAssets(root, version));
 });
 
@@ -129,6 +125,16 @@ function rehearsal(t) {
       if (url === dbPath) return ok(state.database);
       assert.equal(url, routesPath);
       return ok(state.routes);
+    }
+    if (options.method === "DELETE") {
+      if (url === routesPath + "/" + route.id) {
+        state.actions.push("detach");
+        if (!state.skipRoute) state.routes = state.routes.filter(item => item.id !== route.id);
+        return ok(null);
+      }
+      assert.equal(url, account + "/workers/scripts/labyrinth-web");
+      state.actions.push("delete");
+      return ok(null);
     }
     assert.equal(options.method, "POST");
     const body = JSON.parse(options.body);
@@ -159,7 +165,8 @@ function rehearsal(t) {
 
 test("protected pushes can only inspect domain, routes, database identity and definitions", async t => {
   const s = rehearsal(t);
-  const { BUILD, EXPECTED_CONTENT, ...push } = { ...env, GITHUB_EVENT_NAME: "push" };
+  const { BUILD, EXPECTED_CONTENT, LABYRINTH_ROOM: roomName, ...push } = { ...env, GITHUB_EVENT_NAME: "push" };
+  assert.equal(roomName, "harbor");
   const read = (url, options) => {
     if (options.method !== "GET") {
       assert.equal(options.method, "POST");
@@ -169,7 +176,7 @@ test("protected pushes can only inspect domain, routes, database identity and de
     }
     return s.request(url, options);
   };
-  assert.deepEqual(await preflight(push, read), { routed: false, schema: "needs browser tables" });
+  assert.deepEqual(await preflight(push, read), { extra: false, schema: "needs browser tables" });
   assert.deepEqual(s.actions, ["inspect"]);
   assert.throws(() => plan("deploy", { ...env, GITHUB_EVENT_NAME: "push" }, server, web()));
   for (const change of [{ GITHUB_EVENT_NAME: "pull_request" }, { LABYRINTH_ENVIRONMENT: "" },
@@ -177,7 +184,9 @@ test("protected pushes can only inspect domain, routes, database identity and de
     await assert.rejects(preflight({ ...push, ...change }, assert.fail), /protected/);
   s.db.exec(schema);
   s.routes.push(route);
-  assert.deepEqual(await preflight(env, read), { routed: true, schema: "ready" });
+  const { LABYRINTH_ROOM: deployedRoom, ...readEnv } = env;
+  assert.equal(deployedRoom, "harbor");
+  assert.deepEqual(await preflight(readEnv, read), { extra: true, schema: "ready" });
   s.db.exec("DROP INDEX web_rooms_by_owner");
   await assert.rejects(preflight(push, read), /schema/);
   assert.deepEqual(s.actions, ["inspect", "inspect", "inspect"]);
@@ -185,27 +194,30 @@ test("protected pushes can only inspect domain, routes, database identity and de
 
 test("readiness failures identify the denied operation without echoing an API response", async t => {
   const s = rehearsal(t);
+  const { LABYRINTH_ROOM: roomName, ...readEnv } = env;
+  assert.equal(roomName, "harbor");
   const steps = ["original Custom Domain inspection", "zone route inspection", "D1 database identity", "D1 schema inspection"];
   for (const [index, expected] of steps.entries()) {
     let phase, count = 0;
     const read = (url, options) => count++ === index ?
       Response.json({ errors: [{ message: "private detail" }] }, { status: 403 }) : s.request(url, options);
-    await assert.rejects(preflight(env, read, value => { phase = value; }), { message: "HTTP 403" });
+    await assert.rejects(preflight(readEnv, read, value => { phase = value; }), { message: "HTTP 403" });
     assert.equal(phase, expected);
   }
-  await assert.rejects(preflight(env, () => { throw new Error("private detail"); }),
+  await assert.rejects(preflight(readEnv, () => { throw new Error("private detail"); }),
     { message: "request or response failed" });
 });
 
 test("new deployment rereads the exact schema, activates last, keeps both ledgers on retry", async t => {
   const s = rehearsal(t);
   await s.run();
-  assert.deepEqual(s.actions, ["dry", "inspect", "create", "inspect", "publish", "attach"]);
+  assert.deepEqual(s.actions, ["dry", "inspect", "create", "inspect", "publish", "delete"]);
   s.db.exec("INSERT INTO web_trophies VALUES ('second', 4, X'33')");
+  s.routes.push(route);
   s.actions.length = 0;
   await s.run();
-  assert.deepEqual(s.actions, ["dry", "inspect", "publish"]);
-  assert.deepEqual(s.routes, [{ pattern: HOST + "/other/*", script: "other" }, route]);
+  assert.deepEqual(s.actions, ["dry", "inspect", "publish", "detach", "delete"]);
+  assert.deepEqual(s.routes, [{ pattern: HOST + "/other/*", script: "other" }]);
   assert.equal(s.db.prepare("SELECT seed FROM rooms").get().seed, "7");
   assert.equal(s.db.prepare("SELECT run FROM trophies").get().run, 2);
   assert.equal(s.db.prepare("SELECT run FROM web_trophies").get().run, 4);
@@ -236,25 +248,35 @@ test("unconfirmed writes, concurrent route changes and failed builds cannot comp
     const s = rehearsal(t);
     s.onBuild = dry => {
       if ((dry ? "dry" : "publish") === phase) throw new Error("stopped");
-      if (!dry && phase === "conflict") s.routes.push({ ...route, script: "another" });
+      if (!dry && phase === "conflict") s.routes.push({ ...route, id: "b".repeat(32), script: "another" });
     };
     s.skipSchema = phase === "schema";
     s.skipRoute = phase === "route";
+    if (phase !== "schema") {
+      s.db.exec(schema);
+      s.routes.push(route);
+    }
     await assert.rejects(s.run());
-    assert.equal(s.actions.includes("attach"), phase === "route");
+    assert.equal(s.actions.includes("detach"), phase === "route");
     if (phase === "dry" || phase === "schema") assert.ok(!s.actions.includes("publish"));
+    if (phase !== "route" && phase !== "schema") assert.ok(s.routes.some(item => item.id === route.id));
   }
 });
 
-test("the selected browser Worker and desktop Worker cannot serve each other's room APIs", async t => {
+test("one Worker keeps desktop and browser rooms in separate directories", async t => {
   const host = offline(t);
-  const { env: bindings } = host.room("fixture");
+  host.directory.exec(schema);
   const id = "c".repeat(32);
-  for (const path of ["/play/api/rooms", "/play/rooms/" + id + "/join"])
-    assert.equal((await host.request(path)).status, 404);
-  Object.assign(bindings, plan("deploy", env, server, web()).config.vars);
-  delete bindings.LABYRINTH_ROOM;
-  bindings.ASSETS = { fetch: () => assert.fail("unexpected asset fallback") };
-  for (const path of ["/api/rooms", "/rooms/" + id + "/join", "/play/rooms/index.php", "/play/api/unknown"])
-    assert.equal((await host.request(path)).status, 404);
+  const desktop = await host.api("GET");
+  assert.equal(desktop.status, 200);
+  assert.match(desktop.headers.get("set-cookie"), /^__Host-labyrinth=/);
+  const browser = await host.request("/play/api/rooms", { headers: { Origin: "https://local" } });
+  assert.equal(browser.status, 200);
+  assert.match(browser.headers.get("set-cookie"), /^__Host-labyrinth-web=/);
+  assert.equal((await host.request("/play/rooms/" + id + "/join", {
+    headers: { Origin: "https://local", Upgrade: "websocket" },
+  })).status, 404);
+  assert.equal((await host.request("/rooms/" + id + "/join", { headers: { Upgrade: "websocket" } })).status, 404);
+  assert.equal((await host.request("/play/rooms/index.php")).status, 404);
+  assert.equal((await host.request("/play/api/unknown", { headers: { Origin: "https://local" } })).status, 404);
 });

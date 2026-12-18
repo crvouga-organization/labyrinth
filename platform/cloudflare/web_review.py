@@ -31,15 +31,17 @@ def pinned(path, expected):
 
 
 def sources(browser):
-    # Compare the deployed room sources byte for byte. Only the three explicit
-    # asset adapter lines may differ in the existing request handler.
+    # Compare the deployed room sources byte for byte. Only these asset adapter
+    # lines may differ in the existing request handler: the player import, the
+    # optional binding, the allowlisted static /play return, and the compressed build return.
     files = {name: web.file_digest(web.local(web.HERE / name)) for name in ("chart.ts", "rooms.ts", "package-lock.json")}
     handler = web.local(web.HERE / "worker.ts").read_bytes()
     if browser:
         files["web.ts"] = web.file_digest(web.local(web.HERE / "web.ts"))
     else:
         for line in (b'import { player } from "./web.js";\n', b'  ASSETS?: Fetcher;\n',
-                     b'    if (url.pathname.startsWith("/play/")) return player(request, url.pathname, env.ASSETS);\n'):
+                     b'    if (play && !path.endsWith(".gz")) return browserAsset(request, path, env.ASSETS);\n',
+                     b'    if (play) return player(request, url.pathname, env.ASSETS);\n'):
             require(handler.count(line) == 1, "Review the Worker asset adapter")
             handler = handler.replace(line, b"")
     files["worker.ts"] = sha256(handler).hexdigest()
