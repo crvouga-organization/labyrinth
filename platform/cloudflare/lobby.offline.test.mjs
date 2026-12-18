@@ -16,6 +16,14 @@ class Element {
   select() {}
 }
 
+test("the room lobby stays on the page so a browser can name a room", () => {
+  const html = readFileSync(new URL("../lobby/index.html", import.meta.url), "utf8");
+  assert.equal(html.includes('http-equiv="refresh"'), false);
+  assert.equal(html.includes("visibility:hidden"), false);
+  assert.match(html, /<label for="roomName">Room name<\/label>/);
+  assert.match(html, /<input id="roomName"/);
+});
+
 test("the validation lobby creates once, shares only the room ID and confirms owner deletion", async t => {
   const host = offline(t);
   const html = readFileSync(new URL("../lobby/index.html", import.meta.url), "utf8");
