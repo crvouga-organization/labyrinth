@@ -31,7 +31,7 @@ def protected(source):
 
 def reserve(source, record):
     protected(source)
-    for job in delivery.targets(True):
+    for job in delivery.TARGETS:
         delivery.policy.module(job, release=True)
     require(record["revision"] == source.revision and record["format"] == 1 and
             record["content"] == content_digest(record["contentInputs"], source.trees),
@@ -80,7 +80,7 @@ def reservation(source, requested):
 
 def inventory(directory):
     pins = {}
-    for target in delivery.targets(True):
+    for target in delivery.TARGETS:
         for name, key in FILES.items():
             pins[target.upper() + "_" + key + "_SHA256"] = file_digest(local(directory / target / name))
     return pins, hashlib.sha256(json.dumps(pins, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
@@ -105,10 +105,10 @@ def build(initial, run_id):
         require(record["content"] == plan["content"], "Local and reserved content differ")
         handoff = base / "handoff"
         handoff.mkdir()
-        for target in delivery.targets(True):
+        for target in delivery.TARGETS:
             print("Building " + target, file=sys.stderr, flush=True)
             native.compile_target(source, target, work, record, runner, reservation=plan)
-            delivery.package(source, target, base, browser=True, reservation=plan)
+            delivery.package(source, target, base, reservation=plan)
             (base / "candidate").rename(handoff / target)
         native.pristine(source)
         require(native.check_bake(source, work, runner) == record, "Changed bake")
@@ -127,7 +127,7 @@ def download(plan, draft_id, destination, expected):
     assets = {row["name"]: row for row in info["assets"]}
     require(len(assets) == len(info["assets"]) == 4, "Expected just the two packages and receipts")
     destination.mkdir(mode=0o700)
-    for target in delivery.targets(True):
+    for target in delivery.TARGETS:
         (destination / target).mkdir()
         for file in FILES:
             entry = assets[target + "-" + file]
