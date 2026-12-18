@@ -21,8 +21,6 @@ test("optional island seeds stay decimal strings and never enter invitations", (
     assert.equal(islandSeed(value), null);
   }
   assert.equal(invitation(origin + "/#mill?seed=" + max, origin), "");
-  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-  assert.match(html, /id="islandSeed" type="text" inputmode="numeric"/);
 });
 
 test("the public site manages only browser rooms and accepts older root invitations", () => {
@@ -98,14 +96,13 @@ test("browser invites carry only the room fragment and stay local during validat
     assert.equal(browserRoom(new URL("/play/" + invalid, origin)), "");
 });
 
-test("the lobby is browser-only: no desktop downloads, launch links or ticket files", () => {
+test("the site door is browser-only and is not a second menu", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /releases\/download|\.zip"|labyrinth:\/\/|desktop/i);
-  assert.match(html, /<a id="play" href="\/play\/"/);
-  assert.match(html, /src="\.\/lobby\.js"/);
-  assert.doesNotMatch(html, /<canvas|\.wasm|WebGPU/i);
+  assert.match(html, /location\.replace\("\/play\/" \+ location\.hash\)/);
+  assert.doesNotMatch(html, /<form\b|<canvas|roomName|src="\.\/lobby\.js"|\.wasm|WebGPU/i);
   const code = readFileSync(new URL("./lobby.js", import.meta.url), "utf8");
-  assert.doesNotMatch(code, /return\.labyrinth|\.launch|navigator\.gpu|WebAssembly|new WebSocket/);
+  assert.doesNotMatch(code, /return\.labyrinth|\.launch|navigator\.gpu|WebAssembly|new WebSocket|document|fetch/);
   const headers = readFileSync(new URL("./_headers", import.meta.url), "utf8");
   assert.match(headers, /Referrer-Policy: no-referrer/);
   assert.doesNotMatch(headers, /unsafe-eval/);
@@ -151,39 +148,33 @@ test("the public Web player keeps sockets, seats and Back to rooms inside its ow
   assert.deepEqual(sockets, []);
 });
 
-test("the browser lobby creates, invites, plays and deletes only within /play/", async t => {
+test("the web player joins the room in the address and keeps Tab on the canvas", async t => {
   const dir = mkdtempSync(join(tmpdir(), "labyrinth-play-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "rooms"));
-  for (const name of ["lobby.js", "invites.js"]) {
-    copyFileSync(new URL(name, import.meta.url), join(dir, "rooms", name));
-  }
+  copyFileSync(new URL("invites.js", import.meta.url), join(dir, "rooms", "invites.js"));
   copyFileSync(new URL("play/play.js", import.meta.url), join(dir, "play.js"));
   const id = "ab".repeat(16), invite = origin + "/play/#" + id;
   const requests = [];
   const fields = new Map();
   const element = () => ({
-    children: [], value: "", classList: { remove() {} }, focus() {}, setAttribute() {}, showModal() {},
-    replaceWith(other) { this.replacement = other; }, replaceChildren() { this.children = []; },
-    append(...items) { this.children.push(...items); },
+    children: [], value: "", hidden: false, focus() {},
+    addEventListener(type, listener) { (this.listeners ??= {})[type] = listener; },
   });
   function field(name) {
     if (!fields.has(name)) fields.set(name, element());
     return fields.get(name);
   }
   field("game").dataset = { package: "c".repeat(64), build: "Harbor", extension: ".gz" };
-  let shared, started, reads = 0;
-  const location = new URL(origin + "/play/rooms/");
+  let started;
+  const location = new URL(invite);
   const globals = {
-    location, navigator: { clipboard: { writeText(text) { shared = text; } } },
-    document: { getElementById: field, querySelector: field, createElement: element,
-      head: { append(script) { script.onload(); } } },
-    window: { addEventListener() {}, createUnityInstance(canvas, config) { started = config.arguments; return {}; } },
-    localStorage: { getItem() { reads++; return null; } },
+    location, history: { replaceState() {} },
+    document: { getElementById: field, createElement: element, head: { append(script) { script.onload(); } } },
+    window: { createUnityInstance(_canvas, config) { started = config.arguments; return {}; } },
     fetch: async (path, init) => {
-      requests.push([init.method ?? "GET", path]);
-      if (init.method === "DELETE") return new Response(null, { status: 204 });
-      return Response.json(init.method === "POST" ? { id, ...JSON.parse(init.body) } : { rooms: [] });
+      requests.push([init?.method ?? "GET", path]);
+      return new Response(null, { status: 404 });
     },
   };
   for (const [name, value] of Object.entries(globals)) {
@@ -191,37 +182,19 @@ test("the browser lobby creates, invites, plays and deletes only within /play/",
     t.after(() => prior ? Object.defineProperty(globalThis, name, prior) : delete globalThis[name]);
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
-  await import(pathToFileURL(join(dir, "rooms/lobby.js")));
-  const submit = form => field(form).onsubmit({ preventDefault() {} });
-  field("roomName").value = "Harbor";
-  await submit("create");
-  assert.equal(field("play").href, "/play/#" + id);
-  await field("share").onclick();
-  assert.equal(shared, invite);
-  field("back").onclick();
+  await import(pathToFileURL(join(dir, "play.js")));
+  assert.deepEqual(started, ["--join", id]);
+  assert.deepEqual(requests, []);
+  const canvas = field("unity-canvas");
+  const paste = canvas.labyrinthInvitation;
+  assert.equal(paste(invite), id);
+  assert.equal(paste(origin.replace(/^http/, "ws") + "/play/rooms/" + id + "/join"), id);
   const wrong = ["mill", "g".repeat(32), "labyrinth://join/" + id,
     origin.replace(/^http/, "ws") + "/rooms/" + id + "/join",
     "http://localhost:8787/play/#" + id, origin + "/play/?q=1#" + id];
-  for (const value of wrong) {
-    field("room").value = value;
-    await submit("join");
-    assert.equal(field("departure").hidden, true);
-  }
-  field("room").value = invite;
-  await submit("join");
-  assert.equal(field("departure").hidden, false);
-  assert.equal(reads, 0);
-  location.href = invite;
-  await import(pathToFileURL(join(dir, "play.js")));
-  assert.deepEqual(started, ["--join", id]);
-  const paste = field("unity-canvas").labyrinthInvitation;
-  assert.equal(paste(invite), id);
-  assert.equal(paste(origin.replace(/^http/, "ws") + "/play/rooms/" + id + "/join"), id);
   for (const value of wrong) assert.equal(paste(value), "");
-  const remove = field("saved").children[0].children.find(item => item.textContent === "Delete");
-  remove.onclick();
-  field("dialog").returnValue = "delete";
-  await field("dialog").onclose();
-  assert.deepEqual(requests, [["GET", "/play/api/rooms"], ["POST", "/play/api/rooms"],
-    ["DELETE", "/play/api/rooms/" + id]]);
+  let kept = false;
+  canvas.listeners.keydown({ key: "Tab", preventDefault() { kept = true; } });
+  assert.equal(kept, true);
+  canvas.listeners.keydown({ key: "e", preventDefault() { throw new Error("game keys stay with Unity"); } });
 });

@@ -39,8 +39,8 @@ seconds each, it can use eight commands per frame, matching the reply budget.
 Action presses still fire once. Loss of focus or credit, changing direction
 and longer suspensions all break that continuity.
 
-The captain creates a seeded room, copies the invitation using the lobby,
-and the guest opens that address in another browser. A real canvas click
+The captain creates a seeded room in the Unity menu. The invitation is the
+page address, and the guest opens that address in another browser. A real canvas click
 captures the mouse. Four relative mouse events turn the captain on the spot.
 After each confirmed quarter turn, the test checks the actual browser picture.
 In a 160 × 100 image it compares adjacent pixels in a 144 × 28 strip below the

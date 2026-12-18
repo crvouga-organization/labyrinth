@@ -66,7 +66,10 @@ class BrowserPlayer(unittest.TestCase):
         self.assertIn('data-integrity="sha256-', page)
         self.assertNotIn('id="rooms"', page)
         self.assertNotIn("127.0.0.1", (self.output / "_headers").read_text())
-        self.assertIn('id="play"', (self.output / "index.html").read_text())
+        door = (self.output / "index.html").read_text()
+        self.assertIn("url=/play/", door)
+        self.assertNotIn('id="play"', door)
+        self.assertNotIn('id="roomName"', door)
         self.assertFalse(any(self.output.rglob("*.island")))
         destination = self.root / "public"
         (destination / "desktop").mkdir(parents=True)
@@ -106,7 +109,10 @@ class BrowserPlayer(unittest.TestCase):
             self.assertEqual((target / "_headers").read_bytes(), (public / "_headers").read_bytes())
             rooms = target / "play/rooms"
             self.assertEqual({p.name for p in rooms.iterdir()}, set(web.FILES) - {"_headers"})
-            self.assertIn('id="play"', (rooms / "index.html").read_text())
+            door = (rooms / "index.html").read_text()
+            self.assertIn("url=/play/", door)
+            self.assertNotIn('id="play"', door)
+            self.assertNotIn('id="roomName"', door)
             self.assertEqual((rooms / "invites.js").read_bytes(), (web.WEB / "invites.js").read_bytes())
             self.assertEqual(staged, web.package_digest(public))
             good = web.package_digest(target)
@@ -203,7 +209,10 @@ class BrowserPlayer(unittest.TestCase):
             self.assertTrue((self.output / "play/index.html").exists())
             self.assertNotIn('id="rooms"', (self.output / "play/index.html").read_text())
             self.assertEqual({p.name for p in (self.output / "play/rooms").iterdir()}, set(web.FILES) - {"_headers"})
-            self.assertIn('id="play"', (self.output / "play/rooms/index.html").read_text())
+            rooms_page = (self.output / "play/rooms/index.html").read_text()
+            self.assertIn("url=/play/", rooms_page)
+            self.assertNotIn('id="play"', rooms_page)
+            self.assertNotIn('id="roomName"', rooms_page)
             baseline = (self.output / "_headers").read_bytes()
             self.assertIn(b"ws://127.0.0.1:8787 ws://localhost:8787", baseline)
             for port in ("8788", "8789", "8790", "8791"):
@@ -228,7 +237,7 @@ class BrowserPlayer(unittest.TestCase):
             shutil.copyfile(web.WEB / name, self.output / name)
         web.verify_public(self.output)
         index = self.output / "index.html"
-        index.write_text(index.read_text().replace('href="/play/"', 'href="/elsewhere/"'))
+        index.write_text(index.read_text().replace("url=/play/", "url=/elsewhere/"))
         with self.assertRaises(ValueError):
             web.verify_public(self.output)
         shutil.copyfile(web.WEB / "index.html", index)

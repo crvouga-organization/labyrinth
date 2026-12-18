@@ -1,5 +1,6 @@
 // A real WebGL build talking to the matching dedicated player in an isolated
-// network namespace. All interaction uses the public lobby and game controls.
+// network namespace. The Unity menu creates and rejoins rooms. A guest opens
+// the address the game writes into the page.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
@@ -8,23 +9,47 @@ import { HOST } from "../../platform/cloudflare/domain.mjs";
 import { observe } from "./observe.mjs";
 
 const origin = "https://" + HOST;
-const lobby = "/play/rooms/";
 const seed = "7";
 const roomName = "Lantern crossing";
 
-async function open(page, host, peers, invite) {
-  const peer = observe(page, host, seed);
-  peers.push(peer);
+async function seated(page, peer) {
   const start = performance.now();
-  // A shared link starts Unity immediately. Observe before navigating so
-  // the visitor's first public frame cannot race listener registration.
-  if (invite) await page.goto(invite.href);
-  else await page.locator("#play").click();
   await page.waitForURL(url => url.origin === origin && url.pathname === "/play/" && /^#[a-f0-9]{32}$/.test(url.hash));
   await peer.until("seat and advancing replies", frame => frame.ack > peer.first.ack, 120_000);
   const ms = Math.round(performance.now() - start);
   console.log("Seat %d received a command acknowledgement after %d ms", peer.seat, ms);
   return peer;
+}
+
+async function open(page, host, peers, invite) {
+  const peer = observe(page, host, seed);
+  peers.push(peer);
+  // A shared link starts Unity immediately. Observe before navigating so
+  // the visitor's first public frame cannot race listener registration.
+  await page.goto(invite.href);
+  return seated(page, peer);
+}
+
+// BrowserHome focuses the room name. The directory reply enables Create room
+// on a later frame, then saved rooms follow it: room, Copy invite, Delete.
+async function menu(page) {
+  const listed = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.ok() && response.request().method() === "GET" &&
+      url.origin === origin && url.pathname === "/play/api/rooms";
+  });
+  await page.goto(origin + "/play/");
+  await page.locator("#voyage").waitFor({ state: "hidden", timeout: 180_000 });
+  const response = await listed;
+  await response.finished();
+  const body = await response.json();
+  await page.locator("#unity-canvas").focus();
+  await page.evaluate(() => new Promise(done => {
+    let frames = 0;
+    const step = () => { if (++frames === 3) done(); else requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }));
+  return body;
 }
 
 // Acknowledged turns can still leave the player staring at an empty sky.
@@ -161,16 +186,18 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     browsers.push(await launch());
     const owner = await browsers[0].newContext(options);
     const captain = await owner.newPage();
-    await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-    await captain.goto(origin + lobby);
-    await captain.getByRole("textbox", { name: "Room name" }).fill(roomName);
-    await captain.getByRole("textbox", { name: /Island seed/ }).fill(seed);
-    await captain.getByRole("button", { name: "Create room" }).click();
-    await captain.locator("#share").click();
-    await captain.getByText("Invitation copied.", { exact: true }).waitFor();
-    const invite = new URL(await captain.evaluate(() => navigator.clipboard.readText()));
+    const created = await menu(captain);
+    assert.ok(Array.isArray(created.rooms));
+    await captain.keyboard.type(roomName);
+    await captain.keyboard.press("Tab");
+    await captain.keyboard.type(seed);
+    await captain.keyboard.press("Tab");
+    const captainPeer = observe(captain, host, seed);
+    peers.push(captainPeer);
+    await captain.keyboard.press("Enter");
+    const a = await seated(captain, captainPeer);
+    const invite = new URL(captain.url());
     assert.ok(invite.origin === origin && invite.pathname === "/play/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
-    const a = await open(captain, host, peers);
     assert.equal(a.seat, 0);
     assert.equal(a.first.phase, 0);
     await look(captain, a);
@@ -205,9 +232,15 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     await captain.close();
     await b.until("captain leaving", s => !s.captain);
     const returning = await owner.newPage();
-    await returning.goto(origin + lobby);
-    await returning.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
-    const c = await open(returning, host, peers);
+    const saved = await menu(returning);
+    assert.ok(saved.rooms.some(room => room.name === roomName), "Saved room was not in the Unity list");
+    const returnPeer = observe(returning, host, seed);
+    peers.push(returnPeer);
+    await returning.keyboard.press("Tab");
+    await returning.keyboard.press("Tab");
+    await returning.keyboard.press("Tab");
+    await returning.keyboard.press("Enter");
+    const c = await seated(returning, returnPeer);
     assert.equal(c.seat, a.seat);
     assert.ok(c.first.landed && c.first.ack >= left.ack && c.first.tick > left.tick);
     assert.ok(Math.hypot(c.first.x - left.x, c.first.z - left.z) < 0.05, "Lost the saved position");
@@ -230,9 +263,15 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(d.first.landed && d.first.guest && !d.first.captain);
     assert.ok(d.first.ack >= before[1].ack && d.first.tick >= before[1].tick);
     const ownerAgain = await owner.newPage();
-    await ownerAgain.goto(origin + lobby);
-    await ownerAgain.getByRole("button", { name: "Open · " + roomName, exact: false }).click();
-    const e = await open(ownerAgain, host, peers);
+    const again = await menu(ownerAgain);
+    assert.ok(again.rooms.some(room => room.name === roomName), "Saved room was missing after the restart");
+    const ownerPeer = observe(ownerAgain, host, seed);
+    peers.push(ownerPeer);
+    await ownerAgain.keyboard.press("Tab");
+    await ownerAgain.keyboard.press("Tab");
+    await ownerAgain.keyboard.press("Tab");
+    await ownerAgain.keyboard.press("Enter");
+    const e = await seated(ownerAgain, ownerPeer);
     assert.equal(e.seat, c.seat);
     assert.equal(e.first.run, before[0].run);
     assert.ok(e.first.landed && e.first.ack >= before[0].ack && e.first.tick >= before[0].tick);

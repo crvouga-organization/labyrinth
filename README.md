@@ -18,19 +18,19 @@ npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
 node platform/cloudflare/web-local.mjs --session harbor
 ```
 
-Open [the local game](http://127.0.0.1:8787/). The page enters the game,
-where you create a room, join one, or open a saved room. Click the game
-to look around. Walk with WASD and use **E** to interact. A second browser
-profile can join through the invitation on the same host. To return, use
-the same build, session name, address and browser profile. This session
-is private to the host.
+Open [the local game](http://127.0.0.1:8787/). The page enters the Unity
+menu, where you create a room, join one, or open a saved room. The
+invitation is that page's address. Click the game to look around. Walk
+with WASD and use **E** to interact. A second browser profile can open
+the same address. To return, use the same build, session name, address
+and browser profile. This session is private to the host.
 
 ### Native validation player (developers only)
 
 Labyrinth ships only in the browser. For local Play Mode checks and
 reviews, use a private Linux [validation player](tools/player/README.md)
-built for the selected commit. It is never published. The
-[harbor lobby](platform/lobby/) handles invitations and rooms.
+built for the selected commit. It is never published. Invitations and
+rooms are managed in the Unity menu.
 
 Unpack the private validation artifact into a separate directory. Use both
 SHA-256 values printed by the trusted build job for this commit.

@@ -1,4 +1,4 @@
-"""Stage the browser-only room lobby on the existing multiplayer Worker."""
+"""Stage the static files that open the Unity player."""
 
 from pathlib import Path
 import shutil
@@ -11,7 +11,7 @@ FILES = ("index.html", "style.css", "village.webp", "_headers", "lobby.js", "inv
 
 
 def package():
-    # Stage only the six files used by the room lobby.
+    # Stage only the six published static files.
     with tempfile.TemporaryDirectory(dir=PUBLIC.parent) as staging:
         fresh = Path(staging) / "public"
         fresh.mkdir()
