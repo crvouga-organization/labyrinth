@@ -52,7 +52,7 @@ namespace Labyrinth.Life
                 };
                 sheep[i] = new Sheep
                 {
-                    Id = i, Size = i == 0 ? 1 : i == 1 ? 0.94f : 0.87f,
+                    Id = i, Size = 0.84f + 0.22f * Rules.Unit(random, 8),
                     Destination = p, Bed = Ground.Bedding(f, i),
                     Motion = new Motion { Position = p, Yaw = (p - f.Pasture).Yaw, Gaze = p },
                     Hunger = 0.30f + (random % 31) * 0.01f,

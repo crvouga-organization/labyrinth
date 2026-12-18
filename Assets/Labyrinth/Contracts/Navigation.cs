@@ -120,7 +120,9 @@ namespace Labyrinth.Contracts
             Loud = loud;
         }
 
-        public bool Valid => Walk.Length <= 1.001f && MathF.Abs(Yaw) <= 10000 &&
+        // Walk length is pace. One is a walk. Walking.Sprint is a run.
+        // Anything longer is a bad packet, not a faster gait.
+        public bool Valid => Walk.Length <= Walking.Sprint + 0.02f && MathF.Abs(Yaw) <= 10000 &&
                              MathF.Abs(Pitch) <= 1.55f && Slot < Rules.Slots && Action <= Verb.New;
 
         public static Point WorldWalk(float strafe, float forward, float yaw)
@@ -135,12 +137,25 @@ namespace Labyrinth.Contracts
     // metres, speed in m/s relative to support and grade in rise per run.
     public static class Walking
     {
+        // Held shift lengthens the command. The authority turns that into speed.
+        public const float Sprint = 1.62f;
+
         public static float StepLength(float height, float speed, float load, float rain, float grade, float fatigue = 0)
         {
             float scale = height / 1.72f;
             float cautious = 1 - 0.17f * Rules.Clamp(load, 0, 1.3f) - 0.085f * Rules.Clamp(rain, 0, 1)
                 - 0.16f * MathF.Min(MathF.Abs(grade), 1) - 0.10f * Rules.Clamp(fatigue, 0, 1);
-            return Rules.Clamp(0.17f * scale + speed * 0.27f, 0.18f * scale, 0.76f * scale) * cautious;
+            // A walk keeps the old stride. A run opens it, so the feet do not
+            // patter at the walking plant rate.
+            float opened = 0.17f * scale + speed * 0.27f;
+            float cap = 0.76f * scale;
+            if (speed > 4.05f)
+            {
+                float run = Rules.Clamp((speed - 4f) / 2.8f, 0, 1);
+                opened += speed * 0.08f * run;
+                cap += 0.72f * scale * run;
+            }
+            return Rules.Clamp(opened, 0.18f * scale, cap) * cautious;
         }
 
         // A cycle contains two contacts. Truncation keeps the side of

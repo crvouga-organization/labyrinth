@@ -45,7 +45,8 @@ namespace Labyrinth.Checks
             Require(frame.ToGeographic(frame.ToWorld(p)).Distance(p) < 0.0001f, "geographic frame");
             Require(Point.Forward(MathF.PI / 2).Distance(new Point(1, 0)) < 0.00001f, "yaw sign");
             Require(MathF.Abs(Command.WorldWalk(1, 1, 0).Length - 1) < 0.00001f, "diagonal movement");
-            Require(!new Command(1, new Point(0, 1.1f), 0).Valid &&
+            Require(new Command(1, new Point(0, Walking.Sprint), 0).Valid, "run pace");
+            Require(!new Command(1, new Point(0, Walking.Sprint + 0.2f), 0).Valid &&
                     !new Command(1, default, float.NaN).Valid &&
                     !new Command(1, default, 0, 1.56f).Valid &&
                     !new Command(1, default, 0, slot: 4).Valid &&

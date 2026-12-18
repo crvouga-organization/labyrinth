@@ -17,6 +17,8 @@ namespace Labyrinth.Player
         readonly WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
+        readonly Footing[] sole = new Footing[Rules.Crew];
+        readonly bool[] soleKnown = new bool[Rules.Crew];
         WheelSound paddles;
         AcousticScene scene;
 
@@ -77,7 +79,9 @@ namespace Labyrinth.Player
                 var e = contacts[i];
                 if (e.Kind == ContactKind.Foot || e.Kind == ContactKind.Splash)
                 {
-                    Step(e.At, e.Y, view.Phase, e.Loudness, e.Sequence, e.Kind == ContactKind.Splash);
+                    bool splash = e.Kind == ContactKind.Splash;
+                    float pressure = splash ? e.Loudness : MathF.Min(e.Loudness, 0.72f);
+                    Step(e.At, e.Y, view.Phase, pressure, e.Sequence, splash, e.Source);
                     continue;
                 }
                 if (e.Kind == ContactKind.Secure && !view.Won) continue;
@@ -115,14 +119,30 @@ namespace Labyrinth.Player
             Emit(contact);
         }
 
-        void Step(Point at, float y, int phase, float pressure, ulong id, bool splash)
+        void Step(Point at, float y, int phase, float pressure, ulong id, bool splash, int source)
         {
             var ground = Island.Sample(at);
             bool deck = MathF.Abs(y - Harbor.Deck) < 0.32f &&
                         (harbor.OnBoat(at, phase) || harbor.OnShip(at) || harbor.OnPier(at));
-            Footing footing = deck || Island.Port.Bridge.Contains(at) ? Footing.Timber :
+            // Grass and stone need a clear sole. A worn edge used to flip the
+            // timbre on every plant and stack two samples into a crunch.
+            Footing raw = deck || Island.Port.Bridge.Contains(at) ? Footing.Timber :
                 splash || ground.Water > y + 0.025f ? Footing.Water :
-                ground.Wear > 0.7f ? Footing.Stone : ground.Cover > 0.4f ? Footing.Grass : Footing.Earth;
+                ground.Wear > 0.82f ? Footing.Stone : ground.Cover > 0.28f ? Footing.Grass : Footing.Earth;
+            bool decisive = raw == Footing.Timber || raw == Footing.Water ||
+                (raw == Footing.Stone && ground.Wear > 0.9f) ||
+                (raw == Footing.Grass && ground.Cover > 0.62f) ||
+                (raw == Footing.Earth && ground.Cover < 0.18f && ground.Wear < 0.45f);
+            Footing footing = raw;
+            if (!splash && (uint)source < (uint)Rules.Crew)
+            {
+                if (!soleKnown[source] || decisive || raw == sole[source])
+                {
+                    sole[source] = raw;
+                    soleKnown[source] = true;
+                }
+                footing = sole[source];
+            }
             Emit(SoundContact.Step(at, y, footing, pressure, deck ? scene.Rain : ground.Moisture, id));
         }
 

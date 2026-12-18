@@ -5,6 +5,7 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 | Input | Effect |
 | --- | --- |
 | Mouse, WASD | Look immediately and walk relative to the new heading |
+| Shift | Run while it is held. A carried load shortens the pace |
 | E, Q | Interact or set down |
 | 1–4, F | Choose a slot or call out |
 | R, Z, N | Recover the weight, sleep, start the next voyage or retry |

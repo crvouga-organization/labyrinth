@@ -66,7 +66,30 @@ namespace Labyrinth.World
             var strike = Bearings[Rules.Stream(rock, 1) % 32];
             var center = new Point(44 * Signed(rock, 2), 44 * Signed(rock, 3));
             float length = 476 + 44 * Signed(rock, 4), width = 316 + 45 * Signed(rock, 5);
-            var belt = new Massif(center, strike, length, width, 70 + 8 * Signed(rock, 6));
+            float lift = 70 + 8 * Signed(rock, 6);
+            // Same fold, four masses. A centred belt was making every island the same oval.
+            float spurScale = 1;
+            switch ((int)(Rules.Stream(rock, 40) % 4))
+            {
+                case 1:
+                    length *= 1.35f;
+                    width *= 0.72f;
+                    center += strike * (90 * Signed(rock, 41));
+                    spurScale = 0.72f;
+                    break;
+                case 2:
+                    length *= 0.92f;
+                    width *= 1.28f;
+                    lift *= 0.72f;
+                    spurScale = 0.58f;
+                    break;
+                case 3:
+                    center += new Point(120 * Signed(rock, 42), 100 * Signed(rock, 43));
+                    lift *= 0.88f;
+                    spurScale = 1.08f;
+                    break;
+            }
+            var belt = new Massif(center, strike, length, width, lift);
             var spurs = new Massif[8];
             for (int i = 0; i < spurs.Length; i++)
             {
@@ -74,7 +97,7 @@ namespace Labyrinth.World
                 Point along = strike * (Signed(id, 1) * 320);
                 Point across = strike.Right * ((i % 2 == 0 ? 1 : -1) * (135 + 200 * Rules.Unit(id, 2)));
                 spurs[i] = new Massif(center + along + across, Bearings[Rules.Stream(id, 3) % 32],
-                    176 + 85 * Signed(id, 4), 102 + 52 * Signed(id, 5), 47 + 15 * Signed(id, 6));
+                    176 + 85 * Signed(id, 4), 102 + 52 * Signed(id, 5), (47 + 15 * Signed(id, 6)) * spurScale);
             }
             var fault = Bearings[Rules.Stream(rock, 7) % 32];
             float offset = 140 * Signed(rock, 8);
@@ -94,6 +117,9 @@ namespace Labyrinth.World
             var shearZ = new NoiseGrid(rock + 20, 99, scale);
             var splitZ = new NoiseGrid(rock + 21, 42, scale);
             var crackZ = new NoiseGrid(rock + 22, 17, scale);
+            var coast = new NoiseGrid(rock + 23, 210, scale);
+            var bay = new NoiseGrid(rock + 24, 96, scale);
+            var headland = new NoiseGrid(rock + 25, 54, scale);
             for (int i = 0; i < Length; i++)
             {
                 if (i % (Size * 8) == 0) token.ThrowIfCancellationRequested();
@@ -126,8 +152,21 @@ namespace Labyrinth.World
                 // Broad alluvial benches and resistant teeth, with a submerged
                 // apron fading to constant open water outside the survey.
                 if (heightM > 0) heightM *= 0.55f + 0.009f * heightM;
-                float apron = Rules.Ease((Extent - MathF.Max(MathF.Abs(At(i).X), MathF.Abs(At(i).Z))) / 56);
+                // A chebyshev apron cut a square coast on every seed. The radial
+                // mix takes the corners off. The inner 260 m stays one mass.
+                Point here = At(i);
+                float radial = here.Length;
+                float chebyshev = MathF.Max(MathF.Abs(here.X), MathF.Abs(here.Z));
+                float warp = 22 * coast[x, z] + 14 * bay[x, z] + 7 * headland[x, z];
+                float inland = Extent - (0.38f * chebyshev + 0.62f * radial) + warp;
+                float apron = Rules.Ease(inland / 64);
+                float mass = Rules.Ease((260 - radial) / 70);
+                apron = MathF.Max(apron, mass);
                 heightM = (heightM + 36) * apron * Rules.Ease((uplift + 5) / 19) - 36;
+                float acrossFault = MathF.Abs(here.Dot(fault) - offset * 0.2f);
+                float seaward = here.Dot(fault.Right);
+                float notch = Rules.Ease((26 - acrossFault) / 14) * Rules.Ease((seaward - 140) / 46);
+                heightM -= notch * (1 - mass) * 32;
                 ref var earth = ref land.Cells[i];
                 earth.Rock = earth.Bed = Cm(Harbor.Sea + heightM);
                 earth.Resistance = Fraction(hard);

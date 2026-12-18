@@ -32,14 +32,33 @@ namespace Labyrinth.Simulation
         {
             public readonly Entity Entity;
             public readonly BlobAssetReference<Collider> Shape;
-            public GroundPart(Entity entity, BlobAssetReference<Collider> shape)
+            public readonly float3 Position;
+            public readonly Support Bearing;
+            public GroundPart(Entity entity, BlobAssetReference<Collider> shape, float3 position, Support bearing)
             {
-                Entity = entity; Shape = shape;
+                Entity = entity; Shape = shape; Position = position; Bearing = bearing;
             }
         }
 
+        readonly struct ParkedCollider
+        {
+            public readonly BlobAssetReference<Collider> Shape;
+            public readonly float3 Position;
+            public readonly Support Bearing;
+            public ParkedCollider(BlobAssetReference<Collider> shape, float3 position, Support bearing)
+            {
+                Shape = shape; Position = position; Bearing = bearing;
+            }
+        }
+
+        // A walked tile used to cook a new mesh and a trunk for every tree,
+        // then throw the shapes away at the edge. Park the cooked colliders
+        // and put the same blobs back on the bodies.
+        const int ParkedTiles = 40;
         readonly Dictionary<int2, List<Stem>> groves = new Dictionary<int2, List<Stem>>();
         readonly Dictionary<int2, List<GroundPart>> tiles = new Dictionary<int2, List<GroundPart>>();
+        readonly Dictionary<int2, List<ParkedCollider>> parked = new Dictionary<int2, List<ParkedCollider>>();
+        readonly List<int2> parkedOrder = new List<int2>();
         readonly HashSet<int2> required = new HashSet<int2>();
         readonly List<int2> remove = new List<int2>();
         readonly List<BlobAssetReference<Collider>> retired = new List<BlobAssetReference<Collider>>();
@@ -72,13 +91,29 @@ namespace Labyrinth.Simulation
                 if (!required.Contains(tile.Key)) remove.Add(tile.Key);
             foreach (int2 key in remove)
             {
+                var saved = new List<ParkedCollider>(tiles[key].Count);
                 foreach (var part in tiles[key])
                 {
                     bearings.Remove(part.Entity);
                     EntityManager.DestroyEntity(part.Entity);
-                    retired.Add(part.Shape);
+                    saved.Add(new ParkedCollider(part.Shape, part.Position, part.Bearing));
                 }
                 tiles.Remove(key);
+                Park(key, saved);
+            }
+        }
+
+        void Park(int2 key, List<ParkedCollider> saved)
+        {
+            parked[key] = saved;
+            parkedOrder.Add(key);
+            while (parkedOrder.Count > ParkedTiles)
+            {
+                int2 old = parkedOrder[0];
+                parkedOrder.RemoveAt(0);
+                if (!parked.TryGetValue(old, out var drop)) continue;
+                parked.Remove(old);
+                foreach (var part in drop) retired.Add(part.Shape);
             }
         }
 
@@ -86,6 +121,27 @@ namespace Labyrinth.Simulation
         {
             var parts = new List<GroundPart>();
             tiles.Add(key, parts);
+            if (parked.TryGetValue(key, out var saved))
+            {
+                parked.Remove(key);
+                parkedOrder.Remove(key);
+                int attached = 0;
+                try
+                {
+                    for (; attached < saved.Count; attached++)
+                    {
+                        var part = saved[attached];
+                        parts.Add(new GroundPart(Static(part.Shape, part.Position, part.Bearing, true),
+                            part.Shape, part.Position, part.Bearing));
+                    }
+                }
+                catch
+                {
+                    for (int i = attached; i < saved.Count; i++) retired.Add(saved[i].Shape);
+                    throw;
+                }
+                return;
+            }
             Point origin = new Point(key.x * Metres, key.y * Metres);
             var vertices = new NativeArray<float3>(Stride * Stride, Allocator.Temp);
             var faces = new NativeArray<int3>(2 * Cells * Cells, Allocator.Temp);
@@ -125,7 +181,7 @@ namespace Labyrinth.Simulation
 
             void AddPart(BlobAssetReference<Collider> shape, float3 p, Support support)
             {
-                try { parts.Add(new GroundPart(Static(shape, p, support, true), shape)); }
+                try { parts.Add(new GroundPart(Static(shape, p, support, true), shape, p, support)); }
                 catch { shape.Dispose(); throw; }
             }
         }
@@ -142,8 +198,10 @@ namespace Labyrinth.Simulation
             ReleaseRetiredMeshes();
             foreach (var tile in tiles)
                 foreach (var part in tile.Value) part.Shape.Dispose();
+            foreach (var tile in parked)
+                foreach (var part in tile.Value) part.Shape.Dispose();
             foreach (var shape in permanent) shape.Dispose();
-            tiles.Clear(); permanent.Clear();
+            tiles.Clear(); parked.Clear(); parkedOrder.Clear(); permanent.Clear();
         }
     }
 }
