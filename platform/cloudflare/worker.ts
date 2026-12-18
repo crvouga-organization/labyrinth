@@ -62,7 +62,7 @@ function generationOf(save: ArrayBuffer) {
 }
 
 // Static /play files can also reach the Worker. Only the published shell,
-// room lobby and the files the staged Unity player itself requests (its loader
+// the door into the player, and the files the staged Unity player itself requests (its loader
 // and the streaming indexes and ingredients, under the package digest) are
 // eligible. The large compressed parts go through player() instead.
 // A guessed name must not touch the asset binding.

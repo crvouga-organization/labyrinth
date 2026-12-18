@@ -48,6 +48,11 @@ async function play() {
   }, value => { progress.value = value; });
   byId("voyage").hidden = true;
   canvas.focus();
+  // Tab moves through the Unity menu. The browser must not leave the canvas
+  // for the fullscreen button.
+  canvas.addEventListener("keydown", event => {
+    if (event.key === "Tab") event.preventDefault();
+  });
   fullscreen.hidden = !document.fullscreenEnabled;
   fullscreen.onclick = () => game.SetFullscreen(1);
 }

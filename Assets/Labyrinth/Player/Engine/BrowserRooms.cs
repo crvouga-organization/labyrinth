@@ -13,6 +13,7 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void LabyrinthDirectory(string method, string path, string body);
         [DllImport("__Internal")] static extern int LabyrinthCopy(string text);
+        [DllImport("__Internal")] static extern void LabyrinthAddress(string room);
 #endif
 
         [Serializable] sealed class ListBody { public Item[] rooms; }
@@ -46,6 +47,13 @@ namespace Labyrinth.Player
             return false;
 #endif
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        internal static void Address(string room)
+        {
+            if (room != null && room.Length == 32) LabyrinthAddress(room);
+        }
+#endif
 
         internal void List() => Send("GET", Api, "", "list");
         internal void Create(string name, string seed) => Send("POST", Api, Body(name, seed), "create");

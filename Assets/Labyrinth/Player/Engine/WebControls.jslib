@@ -73,5 +73,12 @@ mergeInto(LibraryManager.library, {
       }
     } catch (_) {}
     return 0;
+  },
+  // The invitation is this page. A search string is rejected by the Worker.
+  LabyrinthAddress: function (text) {
+    var id = UTF8ToString(text);
+    if (!/^[a-f0-9]{32}$/.test(id)) return;
+    var page = window.location;
+    if (page.hash !== '#' + id) history.replaceState(history.state, '', page.pathname + '#' + id);
   }
 });

@@ -326,6 +326,10 @@ namespace Labyrinth.Player
         {
             if (closing || Flow.Busy || voyage != null || previous != null || retrying != null) return;
             if (!Flow.Begin(request)) { Failed(Flow.Problem); return; }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (request.Mode == PlayMode.Join && request.Room != null && request.Room.Length == 32)
+                BrowserRooms.Address(request.Room);
+#endif
             hosted = request.Mode == PlayMode.Join;
             profile = request.ProfileId;
             ui.Busy(request);

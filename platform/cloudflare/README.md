@@ -17,15 +17,18 @@ Manage any production schema change separately with an authorized backup
 and recovery procedure. Keep room names, owner cookies and return tickets
 out of configuration files and logs.
 
-## Lobby and invitations
+## Door and invitations
 
-Serve the [room lobby](../lobby/index.html) from the Worker's
+Serve the [site door](../lobby/index.html) from the Worker's
 [static assets](https://developers.cloudflare.com/workers/static-assets/).
 The base public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
-`village.webp` and `_headers`. Opening the site reserves no seat. The game
-is browser-only: the page offers **Play** at `/play/#<id>` and no desktop
-downloads, `labyrinth://` links or ticket files. Delivery rejects any
-`desktop/` file or archive in the staged assets. A missing asset falls through to the Worker and returns 404.
+`village.webp` and `_headers`. `index.html` only opens `/play/` and keeps a
+`#<id>` fragment. It has no room form. Opening the site reserves no seat.
+The game is browser-only: room name, island seed, create, join, invite and
+delete live in the Unity menu. The site offers no desktop downloads,
+`labyrinth://` links or ticket files. Delivery rejects any `desktop/` file
+or archive in the staged assets. A missing asset falls through to the Worker
+and returns 404.
 
 `GET /api/rooms` establishes the host-only, HttpOnly owner cookie.
 `POST /api/rooms` takes a name and an optional canonical decimal string
@@ -35,9 +38,9 @@ owner hash, creation time and a random invitation ID. The creation
 allows bursts of 20 per minute per connecting IP at an edge location.
 It places no limit on saved rooms. Each active Container can incur charges.
 
-Share only `https://labyrinth.chrisvouga.dev/play/#<id>`. The public lobby
-manages the `/play` directory and still accepts an older `/#<id>` link for
-a browser room. Only the owner can call `DELETE /play/api/rooms/<id>`.
+Share only `https://labyrinth.chrisvouga.dev/play/#<id>`. The Unity menu on
+the public site manages the `/play` directory and still accepts an older
+`/#<id>` link for a browser room. Only the owner can call `DELETE /play/api/rooms/<id>`.
 The room tombstones its writer, clears its chart and checkpoint, releases
 connections and stops the Container before the directory entry is removed.
 Earned cross-room trophies survive.
@@ -89,12 +92,12 @@ player limit is 256 bytes.
 
 ## Browser player
 
-The lobby offers **Play** after a room is selected. Its link is
-`/play/#<id>`; it serves no game until a verified Web player is staged. The room ID
-stays in the fragment until the player connects to the same origin at
-`/rooms/<id>/join`. A bare `/play/` offers the lobby. The page passes only
-`--join` and the validated ID to the Unity loader. Room management remains
-available without a Web build.
+The Unity menu creates a room and joins it in the same tab. The invitation
+is the page address, `/play/#<id>`. The page serves no game until a verified
+Web player is staged. The room ID stays in the fragment until the player
+connects to the same origin at `/rooms/<id>/join`. A bare `/play/` shows the
+Unity menu. A shared link passes only `--join` and the validated ID to the
+Unity loader. Room management is that menu.
 
 From the project root, run `python3 -IB platform/cloudflare/web_player.py --validation`
 for a private build. It verifies `Builds/Web` against `.local/headless/web.json`
@@ -106,7 +109,8 @@ package digest. It replaces every generated file in `public/`, which drops
 the retired `desktop/current.json`. Neither staging command deploys. The configuration
 step reconstructs the approved static files before deployment and compares
 the browser identity to the staged room authority, including the full
-64-bit build ID. A lobby-only release uses `python3 -IB tools/lobby.py` as before.
+64-bit build ID. `python3 -IB tools/lobby.py` stages only those static files
+and does not publish a Web build.
 
 The [Web stager](web_player.py) publishes the original loader with subresource
 integrity, verified indexes and the eleven reusable ingredient files. The
