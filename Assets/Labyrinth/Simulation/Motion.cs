@@ -26,7 +26,7 @@ namespace Labyrinth.Simulation
                 Sailor me = crew[seat];
                 Point walk = me.Active && advance ? crew.Intent(seat).Walk : default;
                 float effort = walk.Length;
-                if (effort > 1f) walk /= effort;
+                if (effort > 1f) walk = walk * (1f / effort);
                 else if (walk.Squared > 1f) walk = walk.Unit;
                 // A load shortens the run. Free hands take the full pace.
                 float burden = Holder == seat ? 0.28f : HeldBy(seat) ? 0.42f : 1f;
