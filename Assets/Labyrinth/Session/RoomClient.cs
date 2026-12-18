@@ -36,7 +36,7 @@ namespace Labyrinth.Session
             admission.Commit();
         }
 
-        // Use a room code, the lobby fragment, the desktop scheme or the
+        // Use a room code, the lobby fragment, the legacy labyrinth:// scheme or the
         // hosted WebSocket invitation. Only loopback may use ws.
         public static Uri Resolve(string invitation)
         {

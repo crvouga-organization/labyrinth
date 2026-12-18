@@ -46,6 +46,8 @@ namespace Labyrinth.Baking
             Make = make;
             Inputs = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
+                // "desktop-shared" is a historical key. Renaming it would change every
+                // ingredient's identity and the shipped content digest.
                 ["tool"] = Version, ["runtime"] = Runtime,
                 ["target"] = "desktop-shared", ["format"] = IngredientLibrary.FamilyTag, ["family"] = family
             };

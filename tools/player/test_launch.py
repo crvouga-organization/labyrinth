@@ -117,6 +117,7 @@ while not pathlib.Path('output/stop').exists(): time.sleep(.02)
 
     def test_server_control_paths_and_local_only_room(self):
         endpoint = self.root / "endpoint"
+        self.assertIn("--serve", server_args(self.root, "0", serve=True))
         argv = server_args(self.root, "0")
         self.assertNotIn("--serve", argv)
         for flag in ("-batchmode", "-nographics", "-noaudio", "--ready-output", "--stop-file"):

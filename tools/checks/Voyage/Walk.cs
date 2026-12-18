@@ -6,7 +6,7 @@ using static Labyrinth.Checks.Program;
 namespace Labyrinth.Checks.Voyage
 {
     // The walker observes public state. Every step goes through the same bounded input
-    // API as the desktop. No ticks, ownership, body poses or constraints are edited.
+    // API as the player. No ticks, ownership, body poses or constraints are edited.
     internal sealed class Walk : IDisposable
     {
         public readonly MeasuredIsland First, Second;

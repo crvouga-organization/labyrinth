@@ -191,7 +191,7 @@ namespace Labyrinth.Session
         }
     }
 
-    // Private browser storage is separate from desktop profiles. A proposal
+    // Private browser storage is separate from native player profiles. A proposal
     // must be saved before confirmation, including when storage is restricted.
     internal sealed class BrowserSeat
     {

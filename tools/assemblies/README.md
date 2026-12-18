@@ -19,7 +19,7 @@ order. Only its direct project references from the nearest `.asmdef` are passed
 to Roslyn. This catches accidental access to another assembly's internal types
 and missing direct dependencies. The tests exercise both failures.
 
-The check uses C# 9, .NET Standard 2.1 and the desktop Linux player symbols
+The check uses C# 9, .NET Standard 2.1 and the native Linux player symbols
 listed in [check.py](check.py). Editor, test, server and validation symbols stay
 off. Files in `Engine/` and Editor and test assemblies are excluded. Source
 files behind inactive preprocessor branches contribute no executable code.

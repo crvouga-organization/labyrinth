@@ -113,7 +113,7 @@ namespace Labyrinth.Editor
 #if !ENABLE_INPUT_SYSTEM
                 Require(false, "The player requires the Input System.");
 #endif
-                Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Desktop identity changed.");
+                Require(PlayerSettings.GetApplicationIdentifier(target) == Identifier, "Player identity changed.");
                 Require(PlayerSettings.colorSpace == ColorSpace.Linear, "The authored palette requires linear lighting.");
                 PlayerSettings.enableFrameTimingStats = true;
                 Presentation.Create();

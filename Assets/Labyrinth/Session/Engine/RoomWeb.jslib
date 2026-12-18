@@ -4,7 +4,7 @@ mergeInto(LibraryManager.library, {
   $LabyrinthRooms: {
     next: 1,
     slots: {},
-    // This host also serves independent desktop rooms at the root. Keep
+    // This host also keeps the original room directory at the root. Keep
     // both the socket and the browser's seat under the play namespace.
     play: function () {
       return location.origin === 'https://labyrinth.chrisvouga.dev' &&

@@ -17,7 +17,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
-from player.build import (SERVER_MODULES, content_digest, content_files, desktop, git, local, read_json,
+from player.build import (SERVER_MODULES, content_digest, content_files, native_host, git, local, read_json,
                           require, server_assemblies)
 from player.launch import environment, valid_seed
 from player.package import file_digest, package_digest
@@ -31,7 +31,7 @@ TIERS = {"lite": (6250, 256, 2), "basic": (25000, 1024, 4),
 
 
 def verified(args):
-    require(desktop() == "linux" and "GITHUB_ACTIONS" not in os.environ,
+    require(native_host() == "linux" and "GITHUB_ACTIONS" not in os.environ,
             "Use a private Linux x64 checkout")
     identity, report = read_json(args.identity, 2048), read_json(args.report, 8192)
     require(set(identity) == {"id", "revision", "protocol", "content", "generator", "schema"},

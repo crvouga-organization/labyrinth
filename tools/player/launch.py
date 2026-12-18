@@ -89,9 +89,10 @@ def player_args(directory, *, seed=None, profile=None, join=None, offscreen=Fals
     return args
 
 
-def server_args(directory, seed):
+def server_args(directory, seed, *, serve=False):
     require(seed is None or valid_seed(seed), "Invalid island seed")
     return ["-batchmode", "-nographics", "-noaudio", "-logFile", str(directory / "server.log"),
+            *(["--serve"] if serve else []),
             "--listen", "127.0.0.1:0", *(["--seed", seed] if seed is not None else []),
             "--data-root", str(directory / "data"),
             "--ready-output", str(directory / "output/endpoint"), "--stop-file", str(directory / "output/stop")]
