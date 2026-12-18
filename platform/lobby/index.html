@@ -57,18 +57,11 @@
       <button class="text" id="back"><span aria-hidden="true">←</span> Back to rooms</button>
       <h2 id="destination" tabindex="-1"></h2>
       <p id="selectedSeed" hidden></p>
-      <div id="return-seat" hidden>
-        <h3>Your previous seat</h3>
-        <p>Before joining, open your .labyrinth ticket file in Labyrinth.
-           <strong>Keep it private.</strong> Anyone with this file can take your seat.</p>
-        <button id="transfer" class="secondary">Download private ticket</button>
-      </div>
       <div class="line">
-        <a id="launch" class="button">Open in Labyrinth <span aria-hidden="true">↗</span></a>
+        <a id="play" href="/play/" class="button">Play <span aria-hidden="true">→</span></a>
         <button id="share" class="secondary">Copy invite</button>
       </div>
-      <!-- browser departure -->
-      <p id="join-help">If the game doesn’t open, paste the invitation into the desktop launcher.</p>
+      <p id="join-help">Share the invitation to play together in a browser. Return with this browser to keep your seat.</p>
     </section>
     <p id="status" role="status"></p>
     <div id="manual" hidden>
@@ -76,23 +69,6 @@
       <input id="invite" readonly spellcheck="false">
     </div>
     <noscript>Enable JavaScript to create or manage rooms and open invitations.</noscript>
-
-    <section class="downloads" aria-labelledby="download">
-      <h2 id="download">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
-        </svg>
-        Download the desktop game
-      </h2>
-      <div class="platforms">
-        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-macos-arm64.zip">Mac · Apple silicon</a>
-        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-macos-x64.zip">Mac · Intel</a>
-        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-windows-x64.zip">Windows x64</a>
-        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-linux-arm64.zip">Linux ARM64</a>
-        <a href="https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-linux-x64.zip">Linux x64</a>
-      </div>
-    </section>
   </main>
 
   <dialog aria-labelledby="deletion" aria-describedby="warning">
