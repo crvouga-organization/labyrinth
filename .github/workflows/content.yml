@@ -23,8 +23,6 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
   DOTNET_PROCESSOR_COUNT: '2'
-  # Match ./lab so every restore of a tool project sees identical inputs.
-  DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER: '1'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
 
 jobs:
@@ -52,12 +50,14 @@ jobs:
           ./lab ingredients test
       - name: Stage verified assets in a new directory
         env:
-          VERSION: ${{ inputs.version || format('weekly-{0}', github.run_id) }}
+          # MSBuild reads environment variables as properties. A receipt name in
+          # VERSION became the tool projects' package version and broke restore.
+          RECEIPT: ${{ inputs.version || format('weekly-{0}', github.run_id) }}
           REBUILD: ${{ inputs.rebuild || github.event_name == 'schedule' }}
         run: |
           flags=()
           if [[ "$REBUILD" == true ]]; then flags+=(--rebuild); fi
-          ./lab content "$RUNNER_TEMP/content" --version "$VERSION" "${flags[@]}"
+          ./lab content "$RUNNER_TEMP/content" --version "$RECEIPT" "${flags[@]}"
           digest=$(jq -er '.contentInputs.reusable' "$RUNNER_TEMP/content/receipt.json")
           dotnet "$CHECKS" ingredients "$RUNNER_TEMP/content/StreamingAssets" "$digest"
           dotnet "$CHECKS" presentation --timbres "$RUNNER_TEMP/content/StreamingAssets" "$digest"
