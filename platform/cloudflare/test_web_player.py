@@ -107,7 +107,7 @@ class BrowserPlayer(unittest.TestCase):
             self.assertEqual((target / "_headers").read_bytes(), (public / "_headers").read_bytes())
             rooms = target / "play/rooms"
             self.assertEqual({p.name for p in rooms.iterdir()}, set(web.FILES) - {"_headers"})
-            self.assertIn(web.BUTTON, (rooms / "index.html").read_text())
+            self.assertIn('id="play"', (rooms / "index.html").read_text())
             self.assertEqual((rooms / "invites.js").read_bytes(), (web.WEB / "invites.js").read_bytes())
             self.assertEqual(staged, web.package_digest(public))
             good = web.package_digest(target)
@@ -204,7 +204,7 @@ class BrowserPlayer(unittest.TestCase):
             self.assertTrue((self.output / "play/index.html").exists())
             self.assertIn('href="/" id="rooms"', (self.output / "play/index.html").read_text())
             self.assertEqual({p.name for p in (self.output / "play/rooms").iterdir()}, set(web.FILES) - {"_headers"})
-            self.assertIn(web.BUTTON, (self.output / "play/rooms/index.html").read_text())
+            self.assertIn('id="play"', (self.output / "play/rooms/index.html").read_text())
             baseline = (self.output / "_headers").read_bytes()
             self.assertIn(b"ws://127.0.0.1:8787 ws://localhost:8787", baseline)
             for port in ("8788", "8789", "8790", "8791"):
@@ -229,7 +229,7 @@ class BrowserPlayer(unittest.TestCase):
             shutil.copyfile(web.WEB / name, self.output / name)
         web.verify_public(self.output)
         index = self.output / "index.html"
-        index.write_text(index.read_text().replace(web.MARKER, web.BUTTON))
+        index.write_text(index.read_text().replace('href="/play/"', 'href="/elsewhere/"'))
         with self.assertRaises(ValueError):
             web.verify_public(self.output)
         shutil.copyfile(web.WEB / "index.html", index)

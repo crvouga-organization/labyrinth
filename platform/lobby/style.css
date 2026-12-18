@@ -97,21 +97,9 @@ li button:focus-visible { outline-offset: -2px }
 #back { margin: -.6rem 0 .5rem -.6rem }
 #destination { font-size: 1.8rem; outline: 0 }
 #departure .line { margin-top: 1.2rem }
-#launch { flex: 1 }
 #play { width: 100%; margin-top: .65rem }
 .line #play { width: auto; flex: 1; margin-top: 0 }
-#return-seat {
-  margin-top: 1rem;
-  padding: .25rem 0 .25rem 1rem;
-  border-left: 2px solid var(--gold);
-}
-#return-seat p { margin: .25rem 0 .65rem }
 #invite { margin-top: .35rem }
-.downloads { margin-top: 1.45rem; padding-top: 1.1rem; border-top: 1px solid #ffefbf52 }
-.downloads h2 { display: flex; gap: .65rem; align-items: center; font-size: 1.28rem }
-.platforms { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 1.4rem }
-.platforms a { padding-block: .55rem; font-size: .9rem; font-weight: 550; text-underline-offset: .26em }
-.platforms a:hover { color: var(--linen) }
 dialog { color: var(--linen); border: 1px solid var(--edge); background: var(--ink); padding: 1.7rem; max-width: min(90vw, 25rem) }
 dialog p { overflow-wrap: anywhere }
 dialog::backdrop { background: #041218c4 }
@@ -131,5 +119,4 @@ dialog .line { justify-content: end; margin-top: 1.3rem }
   .place svg { width: 2rem }
   li { flex-wrap: wrap }
   li strong { flex-basis: 100%; padding: .4rem .55rem 0 }
-  .platforms { grid-template-columns: auto auto; margin-top: .3rem; column-gap: .55rem }
 }

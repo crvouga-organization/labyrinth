@@ -23,9 +23,9 @@ Serve the [room lobby](../lobby/index.html) from the Worker's
 [static assets](https://developers.cloudflare.com/workers/static-assets/).
 The base public files are `index.html`, `lobby.js`, `invites.js`, `style.css`,
 `village.webp` and `_headers`. Delivery adds `/desktop/current.json`
-after its own verification. Opening the site reserves no seat. The page
-links to five standalone downloads. A missing asset falls through to
-the Worker and returns 404.
+after its own verification. Opening the site reserves no seat. The game is
+browser-only: the page offers **Play** at `/play/#<id>` and no desktop
+downloads. A missing asset falls through to the Worker and returns 404.
 
 `GET /api/rooms` establishes the host-only, HttpOnly owner cookie.
 `POST /api/rooms` takes a name and an optional canonical decimal string
@@ -35,10 +35,9 @@ owner hash, creation time and a random invitation ID. The creation
 allows bursts of 20 per minute per connecting IP at an edge location.
 It places no limit on saved rooms. Each active Container can incur charges.
 
-Share only `https://labyrinth.chrisvouga.dev/#<id>`. The desktop deep link
-is `labyrinth://join/<id>`. A private `.labyrinth` export carries the room
-and the full decimal return ticket as two strings. Keep it off shared links,
-logs and build inputs. Only the owner can call `DELETE /api/rooms/<id>`.
+Share only `https://labyrinth.chrisvouga.dev/play/#<id>`. The public lobby
+manages the `/play` directory and still accepts an older `/#<id>` link for
+a browser room. Only the owner can call `DELETE /play/api/rooms/<id>`.
 The room tombstones its writer, clears its chart and checkpoint, releases
 connections and stops the Container before the directory entry is removed.
 Earned cross-room trophies survive.
@@ -90,12 +89,12 @@ player limit is 256 bytes.
 
 ## Browser player
 
-The existing lobby offers **Play in browser** after a room is selected
-when a verified Web player is staged. Its link is `/play/#<id>`. The room ID
+The lobby offers **Play** after a room is selected. Its link is
+`/play/#<id>`; it serves no game until a verified Web player is staged. The room ID
 stays in the fragment until the player connects to the same origin at
 `/rooms/<id>/join`. A bare `/play/` offers the lobby. The page passes only
-`--join` and the validated ID to the Unity loader. Room management, the five
-desktop downloads and the ticket export remain available without a Web build.
+`--join` and the validated ID to the Unity loader. Room management remains
+available without a Web build.
 
 From the project root, run `python3 -IB platform/cloudflare/web_player.py --validation`
 for a private build. It verifies `Builds/Web` against `.local/headless/web.json`
@@ -218,7 +217,7 @@ the same freshness window as the [desktop inventory](../desktop/retention.py).
 | `serviceSha256` | SHA-256 of the deployed Wrangler configuration in the [project template](wrangler.example.json) form. Use the active `image` in place of the Dockerfile and omit the new asset binding. Keep account-specific binding identities in `bindings`. |
 | `sources` | Map the deployed `worker.ts`, `rooms.ts`, `chart.ts` and `package-lock.json` filenames to the SHA-256 of their exact source bytes. The comparison permits only the player import, the optional `ASSETS` binding, and the two `/play` returns for allowlisted static files and compressed builds. |
 | `assets` | Complete map of public input paths to SHA-256, including `_headers` and `desktop/current.json`. Exclude the leading slash. Unknown paths stop review. |
-| `downloads` | Sorted list of all five desktop ZIP URLs from the active lobby |
+| `downloads` | List of desktop ZIP URLs in the active lobby. The proposed lobby must offer none. |
 
 Configuration and report digests use sorted compact ASCII JSON. The
 review rebuilds the staged static files privately and returns the matching

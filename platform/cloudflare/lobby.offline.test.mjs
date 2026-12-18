@@ -16,7 +16,7 @@ class Element {
   select() {}
 }
 
-test("the lobby creates once, shares only the room ID and confirms owner deletion", async t => {
+test("the validation lobby creates once, shares only the room ID and confirms owner deletion", async t => {
   const host = offline(t);
   const html = readFileSync(new URL("../lobby/index.html", import.meta.url), "utf8");
   const fields = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(([, key]) => [key, new Element()]));
@@ -26,7 +26,7 @@ test("the lobby creates once, shares only the room ID and confirms owner deletio
   let cookie, invite;
   const globals = {
     document: { getElementById: field, createElement: () => new Element(), querySelector: () => dialog },
-    window: { addEventListener() {} }, location: { origin: "https://labyrinth.chrisvouga.dev", hash: "" },
+    window: { addEventListener() {} }, location: { origin: "http://127.0.0.1:8787", hash: "" },
     navigator: { clipboard: { writeText: text => { invite = text; } } },
     localStorage: { getItem: () => null },
     fetch: async (path, init = {}) => {
@@ -52,13 +52,13 @@ test("the lobby creates once, shares only the room ID and confirms owner deletio
   const { id, seed } = host.directory.prepare("SELECT id, seed FROM rooms").get();
   assert.equal(seed, "18446744073709551615");
   assert.ok(field("selectedSeed").textContent.includes(seed));
-  assert.equal(field("launch").href, "labyrinth://join/" + id);
+  assert.equal(field("play").href, "/play/#" + id);
   await field("share").onclick();
-  assert.equal(invite, "https://labyrinth.chrisvouga.dev/#" + id);
+  assert.equal(invite, "http://127.0.0.1:8787/#" + id);
   field("back").onclick();
   field("room").value = invite;
   submit("join");
-  assert.equal(field("launch").href, "labyrinth://join/" + id);
+  assert.equal(field("play").href, "/play/#" + id);
   assert.equal(host.sql(id), undefined, "opening an invite consumed a seat");
   field("back").onclick();
 

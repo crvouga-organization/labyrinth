@@ -74,8 +74,10 @@ function fixture(origin = 'https://' + host) {
 }
 
 test('the title screen resolves pasted invitations through the lobby before opening a socket', async t => {
+  // The public site is browser-only and accepts only 32-hex rooms (see
+  // platform/lobby/lobby.test.mjs). Named rooms remain on validation origins.
   const site = 'https://' + host;
-  const location = { origin: site, hash: '#mill', search: '' };
+  const location = { origin: 'http://127.0.0.1:8787', hash: '#mill', search: '' };
   const history = { replaceState(_state, _title, url) {
     const next = new URL(url, location.origin + '/play/' + location.hash);
     assert.equal(next.href, location.origin + '/play/' + next.hash);
@@ -111,7 +113,7 @@ test('the title screen resolves pasted invitations through the lobby before open
     assert.deepEqual(heap, bytes);
     return Buffer.from(heap.subarray(4, 4 + size)).toString();
   }
-  const origins = [site, 'http://localhost:8787', 'http://127.0.0.1:8787', 'http://127.0.0.1:8790', 'http://localhost:8791'];
+  const origins = ['http://localhost:8787', 'http://127.0.0.1:8787', 'http://127.0.0.1:8790', 'http://localhost:8791'];
   for (const origin of origins) {
     location.origin = origin;
     for (const source of origins) {

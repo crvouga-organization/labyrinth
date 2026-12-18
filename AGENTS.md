@@ -165,14 +165,13 @@ seeds, position scenery, steer inhabitants or trigger events.
   Keep optimized packaging, launch/content/compatibility and signed integrity
   checks short. Run longer surveys and profiles independently.
 
-**Ship the standalone desktop game continuously.** The hosted site is for
-room management, invitations and desktop downloads. Keep browser gameplay
-paused. Preserve the single hosted multiplayer service, tickets and existing
-worlds. Every green main delivery must build and test the native packages
-with the same compiled content as the authority. Verify signatures, stage
-downloads in the background, activate between sessions, and keep a known
-working version for rollback. A stale build must update before joining an
-incompatible authority. Never run installed updates in a development worktree.
+**Labyrinth is a browser game only.** The hosted site manages rooms and
+invitations and opens play at `/play/#<id>`. Offer no desktop downloads,
+launch links or ticket files. Preserve the single hosted multiplayer service,
+tickets and existing worlds. Every browser delivery must build and test the
+Web player with the same compiled content as the authority, keep a known
+working Worker version for rollback, and refuse a player that disagrees
+with the running authority.
 
 Treat visual quality and frame time as release blockers. Compare the same
 native harbor route on the same hardware at the same resolution, lighting

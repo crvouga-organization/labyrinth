@@ -1,5 +1,7 @@
-import { invitation, islandSeed, links, publicPlay, returnFile } from "./invites.js";
+import { invitation, islandSeed, links, publicPlay } from "./invites.js";
 
+// Labyrinth is played in the browser only. The public site manages the
+// /play directory; private validation origins keep their own directory.
 const el = id => document.getElementById(id);
 const isolated = publicPlay(location);
 const roomLinks = id => links(id, location.origin, location.pathname);
@@ -9,17 +11,8 @@ const seedInput = el("islandSeed");
 const room = el("room");
 const saved = el("saved");
 const confirmDelete = document.querySelector("dialog");
-const transfer = el("transfer");
 let rooms = [];
 let selected;
-
-if (isolated) {
-  const play = el("play");
-  play.classList.remove("secondary");
-  el("launch").replaceWith(play);
-  el("join-help").textContent = "Share the invitation to play together in a browser. Return with this browser to keep your seat.";
-  document.querySelector(".downloads").hidden = true;
-}
 
 function message(text = "") {
   el("manual").hidden = true;
@@ -41,20 +34,8 @@ async function copyInvite(id) {
   }
 }
 
-function downloadTicket(file) {
-  // A temporary local blob handle keeps the credential out of navigable URLs.
-  // https://developer.mozilla.org/en-US/docs/Web/API/URL/revokeObjectURL_static
-  const download = document.createElement("a");
-  const handle = URL.createObjectURL(file);
-  download.download = "return.labyrinth";
-  download.href = handle;
-  download.click();
-  setTimeout(() => URL.revokeObjectURL(handle), 10_000);
-}
-
-async function choose(id, from, title = "Join an expedition") {
-  const selection = { from };
-  selected = selection;
+function choose(id, from, title = "Join an expedition") {
+  selected = { from };
   message();
   lobby.hidden = true;
   el("departure").hidden = false;
@@ -64,30 +45,13 @@ async function choose(id, from, title = "Join an expedition") {
   el("selectedSeed").textContent = seed === undefined ? "" :
     "Island seed " + seed + ". The first visit can take up to two minutes while the island forms.";
   el("destination").focus();
-  const destination = roomLinks(id);
-  if (!isolated) el("launch").href = destination.launch;
-  const play = el("play");
-  if (play) play.href = destination.browser;
+  el("play").href = roomLinks(id).browser;
   el("share").onclick = () => copyInvite(id);
-  if (isolated) return;
-  el("return-seat").hidden = true;
-  transfer.onclick = null;
-  try {
-    const file = await returnFile(id);
-    if (selection !== selected || !file) return;
-    el("return-seat").hidden = false;
-    transfer.onclick = () => downloadTicket(file);
-  } catch {
-    if (selection === selected) {
-      message("Couldn’t read a previous seat. If you played here before, check this site’s storage before joining.");
-    }
-  }
 }
 
 el("back").onclick = () => {
   const from = selected.from;
   selected = null;
-  transfer.onclick = null;
   el("departure").hidden = true;
   lobby.hidden = false;
   message();
