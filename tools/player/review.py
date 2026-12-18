@@ -61,7 +61,7 @@ def review(root, work, lock, target, options):
         staging = Path(stage)
         player = Build.stage(checkout, target, staging)
         if options.crew > 1:
-            server = player if target == "mac" else Build.stage(checkout, "server", staging)
+            server = Build.stage(checkout, "server", staging)
             require(server.identity == player.identity, "Server and player were built from different inputs")
         encoders = None if options.timings_only else media.tools()
         print(f"Review Labyrinth · seed {options.seed} · crew {options.crew} · {directory}", flush=True)
@@ -69,7 +69,7 @@ def review(root, work, lock, target, options):
             address = None
             if server:
                 room = mount(directory / "room")
-                args = server_args(room, options.seed, desktop=target == "mac")
+                args = server_args(room, options.seed)
                 authority = Child(server.executable, args, room, lock)
                 processes.callback(authority.stop)
                 address = room_address(authority.await_file("endpoint"))

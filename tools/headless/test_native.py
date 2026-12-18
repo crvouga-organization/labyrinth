@@ -48,7 +48,7 @@ class NativePair(unittest.TestCase):
         with patch.dict(os.environ, dict(DISPLAY=":0", WAYLAND_DISPLAY="display", UNITY_ARGUMENTS="-labRelease")):
             self.assertEqual(native.environment(), {"HOME": str(self.temp), "PATH": os.defpath})
         with self.assertRaises(KeyError):
-            native.arguments("mac", self.temp, "unused", "unused")
+            native.arguments("windows", self.temp, "unused", "unused")
 
     def repository(self):
         repo = self.temp / "origin"
@@ -124,7 +124,7 @@ class NativePair(unittest.TestCase):
         self.enterContext(patch.object(native, "ROOT", source.root))
         self.enterContext(contextlib.chdir(source.root))
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
-        self.enterContext(patch.object(build, "desktop", return_value="linux"))
+        self.enterContext(patch.object(build, "native_host", return_value="linux"))
         self.enterContext(patch.object(os, "geteuid", return_value=1000))
         self.enterContext(patch.object(native, "installation", return_value=("cli", "editor")))
         self.enterContext(patch.object(run.doctor, "project_lock"))

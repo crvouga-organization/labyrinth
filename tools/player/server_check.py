@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if not __package__:
     sys.path.insert(0, str(ROOT / "tools"))
 
-from player.build import Build, Checkout, PRODUCTS, desktop, git, local, read_json, require
+from player.build import Build, Checkout, PRODUCTS, native_host, git, local, read_json, require
 from player.launch import Child, exclusive, room_address, server_args
 from player.package import file_digest, package_digest
 
@@ -99,7 +99,7 @@ def exercise(build, folder, lock, node):
 
 
 def check(root=ROOT):
-    require(desktop() == "linux", "A Linux x86-64 host is required")
+    require(native_host() == "linux", "A Linux x86-64 host is required")
     checkout = Checkout.inspect(root)
     if os.environ.get("GITHUB_ACTIONS") == "true":
         require(checkout.revision == os.environ.get("GITHUB_SHA"), "Checkout differs from the workflow")

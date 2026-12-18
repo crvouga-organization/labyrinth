@@ -181,7 +181,7 @@ class BrowserPlayer(unittest.TestCase):
         job = dict(self.job, nativeEditor=NATIVE_EDITOR, webModule=WEB_MODULE, release=False,
                    identity=dict(self.job["identity"], id=0), build=dict(self.job["build"], release=False))
         del job["image"]
-        with patch.dict(os.environ, {}, clear=True), patch("player.build.desktop", return_value="linux"):
+        with patch.dict(os.environ, {}, clear=True), patch("player.build.native_host", return_value="linux"):
             web.check_receipt(self.source, job, True)
             for changes in ({"webModule": {}}, {"webModule": dict(WEB_MODULE, extra="changed")},
                             {"image": self.job["image"]}, {"nativeEditor": {}}):
@@ -194,7 +194,7 @@ class BrowserPlayer(unittest.TestCase):
         with patch.object(web, "ROOT", self.root), patch.object(web, "PUBLIC", self.root / "public"), \
                 patch.object(web, "VALIDATION", self.output), patch.object(web, "HERE", self.root), \
                 patch.object(web.Checkout, "inspect", return_value=self.source), \
-                patch.dict(os.environ, {}, clear=True), patch("player.build.desktop", return_value="linux"):
+                patch.dict(os.environ, {}, clear=True), patch("player.build.native_host", return_value="linux"):
             path = self.root / ".local/headless/web.json"
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps(job))

@@ -22,7 +22,7 @@ from player.package import file_digest, package_digest
 def host():
     require(not {"CI", "GITHUB_ACTIONS", "GITHUB_WORKFLOW_REF", "GITHUB_SHA", "BUILD",
                  "LABYRINTH_PREVIOUS_RELEASE_ID"}.intersection(os.environ), "Local validation only")
-    require(build.desktop() == "linux" and os.geteuid() != 0, "Use an unprivileged Linux x64 user")
+    require(build.native_host() == "linux" and os.geteuid() != 0, "Use an unprivileged Linux x64 user")
 
 
 def environment():

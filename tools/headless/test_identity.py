@@ -176,23 +176,23 @@ class IdentityTests(unittest.TestCase):
             for calls in ([wrong], [ok, wrong], [mock.Mock(stdout="")]):
                 with mock.patch.object(identity.subprocess, "run", side_effect=calls), self.assertRaises(Blocked):
                     identity.stage_ingredients(root, project)
-            contents = root / "Mac/Labyrinth.app/Contents/Resources/Data"
+            contents = root / "Linux/Labyrinth_Data"
             contents.mkdir(parents=True)
             stage.parent.rename(contents / "StreamingAssets")
             target = contents / "StreamingAssets/Ingredients"
-            run.check_catalogue(root, "mac", {}, files)
+            run.check_catalogue(root, "linux", {}, files)
             payload = target / (entries[0]["sha256"] + ".ingredient")
             for path in (target / "ingredients.index", payload, target / "extra.ingredient"):
                 original = path.read_bytes() if path.exists() else None
                 path.write_bytes(b"altered")
                 with self.subTest(path=path), self.assertRaises(Blocked):
-                    run.check_catalogue(root, "mac", {}, files)
+                    run.check_catalogue(root, "linux", {}, files)
                 path.unlink()
                 if original is not None:
                     with self.assertRaises(Blocked):
-                        run.check_catalogue(root, "mac", {}, files)
+                        run.check_catalogue(root, "linux", {}, files)
                     path.write_bytes(original)
             payload.unlink()
             payload.symlink_to(target / "ingredients.index")
             with self.assertRaises(Blocked):
-                run.check_catalogue(root, "mac", {}, files)
+                run.check_catalogue(root, "linux", {}, files)

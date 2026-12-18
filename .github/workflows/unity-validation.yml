@@ -51,7 +51,7 @@ jobs:
           group, target = env['APPROVED_GROUP'], event['inputs']['validation']
           require(re.fullmatch(r'(?:org/|ent/)?[A-Za-z0-9][A-Za-z0-9_. -]*', group)
                   and group.strip() == group and group.split('/')[-1].lower() != 'default')
-          require(target in ('edit', 'play', 'server', 'linux', 'mac'))
+          require(target in ('edit', 'play', 'server', 'linux'))
           branch = ref.removeprefix('refs/heads/')
           query = urlencode(dict(state='open', base='main', head=repo.split('/')[0] + ':' + branch))
           pulls = read('pulls?' + query)
@@ -132,7 +132,6 @@ jobs:
             play) ./lab test play ;;
             server) ./lab build server ;;
             linux) ./lab build linux ;;
-            mac) ./lab build mac ;;
             *) exit 2 ;;
           esac
       - name: Keep the verified private job summary
@@ -143,12 +142,12 @@ jobs:
         run: python3 -IB tools/player/server_check.py
       - name: Verify the complete player and prepare only its receipt and archive
         id: bundle
-        if: env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac'
+        if: env.TARGET == 'server' || env.TARGET == 'linux'
         run: python3 -IB .github/validation/bundle.py
       - name: Retain the verified private build for one day
         if: >-
           success() && github.event.repository.private &&
-          (env.TARGET == 'server' || env.TARGET == 'linux' || env.TARGET == 'mac')
+          (env.TARGET == 'server' || env.TARGET == 'linux')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: validation-${{ env.TARGET }}-${{ github.sha }}-${{ github.run_id }}

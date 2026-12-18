@@ -72,7 +72,7 @@ class ServerImage(unittest.TestCase):
         def loopback():
             return image.stage(self.source, self.server, self.receipt, self.target, loopback=True)[0]
 
-        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.native_host", return_value="linux"), \
                 patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]) as interfaces:
             with self.assertRaisesRegex(ValueError, "pinned local"):
                 self.stage()
@@ -102,7 +102,7 @@ class ServerImage(unittest.TestCase):
                 loopback()
 
     def test_loopback_does_not_relax_receipt_or_image_rules(self):
-        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.desktop", return_value="linux"), \
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch("player.build.native_host", return_value="linux"), \
                 patch.object(image.socket, "if_nameindex", return_value=[(1, "lo")]):
             native = dict(self.record, nativeEditor=NATIVE_EDITOR)
             del native["image"]

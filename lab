@@ -111,7 +111,7 @@ def main(argv):
   check contracts|world|foundations|life|voyage|journey|room|bridge|controls|presentation|ingredients [options]
   verify [--contracts|--portable] [--sweep]
   doctor [--policy|--ci]
-  build server|mac|linux|web [--plan|--release]
+  build server|linux|web [--plan|--release]
   build-pair  (private Linux server and Web player with the installed Headless Editor)
   test edit|play [--plan]''')
         return 0 if command in ('help', '-h', '--help') else 2

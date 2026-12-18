@@ -9,7 +9,7 @@ import signal
 import subprocess
 import sys
 
-from .build import desktop
+from .build import native_host
 from .launch import check_display, exclusive, valid_profile, valid_seed
 from .play import play
 from .review import review
@@ -90,7 +90,7 @@ def main(argv):
 
     signal.signal(signal.SIGTERM, close)
     try:
-        target = desktop()
+        target = native_host()
         if not options.offscreen:
             check_display(target)
         with exclusive(ROOT) as (work, lock):

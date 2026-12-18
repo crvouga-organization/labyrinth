@@ -9,7 +9,7 @@ on:
         type: choice
         required: true
         default: expedition
-        options: [expedition, edit, play, server, linux, mac]
+        options: [expedition, edit, play, server, linux]
 
 permissions:
   contents: read

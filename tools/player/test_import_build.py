@@ -7,7 +7,6 @@ import io
 import json
 import os
 from pathlib import Path
-import plistlib
 import stat
 import tarfile
 import tempfile
@@ -31,7 +30,7 @@ class ImportBuild(unittest.TestCase):
                                        {k: "b" * 40 for k in ("Assets", "Packages", "ProjectSettings")},
                                        "c" * 64, False)
         self.inspect = self.enterContext(patch.object(build.Checkout, "inspect", return_value=self.checkout))
-        self.host = self.enterContext(patch.object(importer, "desktop", return_value="linux"))
+        self.host = self.enterContext(patch.object(importer, "native_host", return_value="linux"))
         self.artifact = self.base / "validation"
         self.artifact.mkdir()
         self.archive = self.artifact / "player.tar.gz"
@@ -47,22 +46,11 @@ class ImportBuild(unittest.TestCase):
         self.source.mkdir()
         self.source.chmod(0o750)
         product = self.source / name
-        if target == "mac":
-            self.host.return_value = "mac"
-            contents = product / "Contents"
-            self.executable = contents / "MacOS/Labyrinth"
-            self.executable.parent.mkdir(parents=True)
-            self.executable.write_bytes(bytes.fromhex("cffaedfe0c000001") + marker)
-            (contents / "Info.plist").write_bytes(plistlib.dumps({
-                "CFBundleIdentifier": "dev.chrisvouga.labyrinth", "CFBundleExecutable": "Labyrinth"}))
-            (contents / "libcoreclr.dylib").write_bytes(b"runtime")
-            data = contents / "Resources/Data"
-        else:
-            self.host.return_value = "linux"
-            self.executable = product
-            self.executable.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00" + marker)
-            (self.source / "UnityPlayer.so").write_bytes(b"runtime")
-            data = self.source / (name + "_Data")
+        self.host.return_value = "linux"
+        self.executable = product
+        self.executable.write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00" + marker)
+        (self.source / "UnityPlayer.so").write_bytes(b"runtime")
+        data = self.source / (name + "_Data")
         self.executable.chmod(0o751)
         self.streaming = data / "StreamingAssets"
         index = self.streaming / "Labyrinth/islands.index"
@@ -84,7 +72,7 @@ class ImportBuild(unittest.TestCase):
             assemblies = list(SERVER_ASSEMBLIES)
         else:
             assemblies = ["Labyrinth.Session", "Labyrinth.Simulation", "Labyrinth.Player"]
-        self.burst = data / ("lib_burst_generated.bundle" if target == "mac" else "lib_burst_generated.so")
+        self.burst = data / "lib_burst_generated.so"
         self.burst.write_bytes(self.executable.read_bytes())
         self.job = dict(job=target, burstLibraries=[self.burst.name], revision=self.checkout.revision,
                         release=False, image="sha256:" + "d" * 64,
@@ -114,7 +102,7 @@ class ImportBuild(unittest.TestCase):
         return importer.install(self.root, self.artifact, self.job["archiveSha256"], self.receipt_hash)
 
     def test_all_native_targets_open_through_the_launcher_and_preserve_modes(self):
-        for target in ("linux", "server", "mac"):
+        for target in ("linux", "server"):
             with self.subTest(target=target):
                 self.make(target)
                 self.assertEqual(self.install(), target)
@@ -127,7 +115,7 @@ class ImportBuild(unittest.TestCase):
                     staged = build.Build.stage(self.checkout, target, self.base / "staged")
                 self.assertEqual(staged.digest, self.job["packageSha256"])
                 self.assertEqual(stat.S_IMODE(staged.executable.stat().st_mode), 0o751)
-        self.assertEqual({p.name for p in (self.root / "Builds").iterdir()}, {"Linux", "Mac", "Server"})
+        self.assertEqual({p.name for p in (self.root / "Builds").iterdir()}, {"Linux", "Server"})
 
     def test_command_uses_only_the_selected_checkout_and_keeps_the_download(self):
         self.make()
@@ -159,9 +147,9 @@ class ImportBuild(unittest.TestCase):
                 self.write(dict(self.job, **fields))
                 with self.assertRaises(ValueError):
                     self.install()
-            for target in ("linux", "mac", "server"):
+            for target in ("linux", "server"):
                 self.make(target)
-                self.host.return_value = "linux" if target == "mac" else "mac"
+                self.host.return_value = "windows"
                 with self.assertRaisesRegex(ValueError, "platform"):
                     self.install()
             extract.assert_not_called()
@@ -218,7 +206,7 @@ class ImportBuild(unittest.TestCase):
                 self.assertEqual((package_digest(self.destination), file_digest(self.pointer)), previous)
 
     def test_every_target_checks_burst_inventory_before_activation(self):
-        for target in ("linux", "mac", "server"):
+        for target in ("linux", "server"):
             self.make(target)
             with self.subTest(target=target):
                 absent = dict(self.job)
@@ -260,7 +248,7 @@ class ImportBuild(unittest.TestCase):
         job = dict(self.job, nativeEditor=build.NATIVE_EDITOR)
         del job["image"]
         self.pointer.write_text(json.dumps(job))
-        with patch.dict(os.environ, {}, clear=True), patch.object(build, "desktop", return_value="linux"), \
+        with patch.dict(os.environ, {}, clear=True), patch.object(build, "native_host", return_value="linux"), \
                 patch.object(build, "git", return_value=self.checkout.revision), \
                 self.assertRaisesRegex(ValueError, "IL2CPP metadata"):
             build.Build.stage(self.checkout, "server", self.base / "staged", local_server=True)
@@ -292,7 +280,7 @@ class ImportBuild(unittest.TestCase):
         del record["image"]
         self.pointer.write_text(json.dumps(record))
         staging = self.base / "staged"
-        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch.object(build, "desktop", return_value="linux"), \
+        with patch.dict(os.environ, {"CI": "true"}, clear=True), patch.object(build, "native_host", return_value="linux"), \
                 patch.object(build, "git", return_value=self.checkout.revision):
             with self.assertRaisesRegex(ValueError, "pinned local"):
                 build.Build.stage(self.checkout, "server", staging)
@@ -310,7 +298,7 @@ class ImportBuild(unittest.TestCase):
         editor = build.NATIVE_EDITOR
         native = dict(self.job, nativeEditor=editor)
         del native["image"]
-        with patch.dict(os.environ, {}, clear=True), patch.object(build, "desktop", return_value="linux") as host:
+        with patch.dict(os.environ, {}, clear=True), patch.object(build, "native_host", return_value="linux") as host:
             for field in editor:
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     build.check_report(self.checkout, "server", dict(native, nativeEditor=dict(editor, **{field: ""})),
@@ -328,11 +316,11 @@ class ImportBuild(unittest.TestCase):
                     build.check_report(self.checkout, "server", dict(native, **change), local_server=True)
             with self.assertRaises(ValueError):
                 build.check_builder(replace(self.checkout, editor="new"), native, local_server=True)
-            host.return_value = "mac"
+            host.return_value = "windows"
             with self.assertRaises(ValueError):
                 build.check_report(self.checkout, "server", native, local_server=True)
             host.return_value = "linux"
-            for target in ("mac", "linux"):
+            for target in ("linux",):
                 self.make(target)
                 record = dict(self.job, nativeEditor=editor)
                 del record["image"]

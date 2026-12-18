@@ -60,12 +60,12 @@ class ServerCheckTests(unittest.TestCase):
     def test_host_build_and_commit_checks_precede_launch(self):
         checkout = SimpleNamespace(root=self.root, revision="a" * 40)
         with patch.object(server_check, "Child") as child, \
-                patch.object(server_check, "desktop", return_value="mac") as desktop, \
+                patch.object(server_check, "native_host", return_value="windows") as host, \
                 patch.object(server_check.Checkout, "inspect", return_value=checkout), \
                 patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_SHA": "b" * 40}):
             with self.assertRaisesRegex(ValueError, "Linux"):
                 server_check.check(self.root)
-            desktop.return_value = "linux"
+            host.return_value = "linux"
             with self.assertRaisesRegex(ValueError, "workflow"):
                 server_check.check(self.root)
             os.environ["GITHUB_SHA"] = checkout.revision
@@ -90,8 +90,8 @@ class ServerCheckTests(unittest.TestCase):
         fixtures.pointer.write_text(json.dumps(job))
         contract = {key: job["identity"][key] for key in ("schema", "protocol", "generator")}
         with patch.dict(os.environ, {"CI": "true"}, clear=True), \
-                patch.object(server_check, "desktop", return_value="linux"), \
-                patch.object(build, "desktop", return_value="linux"), \
+                patch.object(server_check, "native_host", return_value="linux"), \
+                patch.object(build, "native_host", return_value="linux"), \
                 patch.object(build, "git", return_value=fixtures.checkout.revision), \
                 patch.object(server_check, "git", return_value=json.dumps(contract)), \
                 patch.object(server_check.shutil, "which", return_value="unused-node"), \

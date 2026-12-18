@@ -60,10 +60,10 @@ class Admission(unittest.TestCase):
             return output.read_text()
 
     def test_only_one_checked_target(self):
-        for target in ("edit", "play", "server", "linux", "mac"):
+        for target in ("edit", "play", "server", "linux"):
             self.assertEqual(self.run_gate(target=target), f"group=Approved Group\ntarget={target}\n")
             self.assertIn(f"{target}) ./lab {'test' if target in ('edit', 'play') else 'build'} {target} ;;", WORKFLOW)
-        for target in ("expedition", "release", "mac --release", "server\ngroup=Default"):
+        for target in ("expedition", "release", "mac", "web", "linux --release", "server\ngroup=Default"):
             with self.assertRaises(SystemExit):
                 self.run_gate(target=target)
 
@@ -148,8 +148,7 @@ class Package(unittest.TestCase):
             folder = Path(tmp).resolve()
             elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
             arm = bytes.fromhex("cffaedfe0c000001")
-            for job, suffix, correct, wrong in (("mac", ".bundle", arm, elf), ("mac", ".dylib", arm, elf),
-                                                 ("linux", ".so", elf, arm), ("server", ".so", elf, arm)):
+            for job, suffix, correct, wrong in (("linux", ".so", elf, arm), ("server", ".so", elf, arm)):
                 with self.subTest(job=job, suffix=suffix):
                     leaf = folder / ("lib_burst_generated" + suffix)
                     source = {"job": job, "burstLibraries": [leaf.name]}
