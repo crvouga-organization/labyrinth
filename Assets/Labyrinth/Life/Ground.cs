@@ -29,6 +29,10 @@ namespace Labyrinth.Life
             public bool Hit(Point a, Point b, float pad, float level, int owner)
             {
                 if (top < level || (owner >= 0 && house == owner)) return false;
+                // Town coordinates leave about 30 um of float rounding. The swept
+                // test alone could accept a step whose end the point test rejects,
+                // trapping a walker inside the pad where no route can start.
+                if (!a.Equals(b) && Hit(b, b, pad, level, owner)) return true;
                 Point d = b - a;
                 if (forward.Squared == 0)
                 {

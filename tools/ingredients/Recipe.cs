@@ -11,6 +11,10 @@ namespace Labyrinth.Baking
     internal sealed class Recipe
     {
         internal const string Version = "Labyrinth.Ingredients/1";
+        // Bytes are proven identical across servicing patches (10.0.14, 10.0.15, 10.0.16), so the
+        // key names only the runtime feature band. A patch must never change the shipped content
+        // identity, or the hosted reservation and the trusted native host would disagree.
+        static string Runtime => Environment.Version.Major + "." + Environment.Version.Minor;
         internal const string Source = "https://github.com/crvouga-organization/labyrinth";
         internal const string Rights = "Labyrinth original code and artwork, for distribution with the game";
         internal readonly string Family, Key;
@@ -42,7 +46,7 @@ namespace Labyrinth.Baking
             Make = make;
             Inputs = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
-                ["tool"] = Version, ["runtime"] = Environment.Version.ToString(),
+                ["tool"] = Version, ["runtime"] = Runtime,
                 ["target"] = "desktop-shared", ["format"] = IngredientLibrary.FamilyTag, ["family"] = family
             };
             if (seed.HasValue) Inputs["seed"] = seed.Value.ToString();
