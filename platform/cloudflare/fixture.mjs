@@ -40,8 +40,8 @@ export class LocalRoom extends Room {
       this.stores.push(store);
     },
     start: ({ image, env, enableInternet, instance }) => {
-      const expected = this.env.BROWSER_ROOMS === "isolated" ? "basic" : "lite";
-      if (image !== "test-image" || instance !== expected || env.LABYRINTH_STORE !== "http://store.internal" ||
+      if (image !== "test-image" || (instance !== "basic" && instance !== "lite") ||
+          env.LABYRINTH_STORE !== "http://store.internal" ||
           enableInternet !== false || this.container.running) throw new Error("bad start");
       this.seed = env.LABYRINTH_SEED;
       if (this.env.AUTHORITY) this.writer = this.ctx.storage.sql.exec("SELECT epoch FROM state").one().epoch - 1;

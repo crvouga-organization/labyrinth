@@ -423,10 +423,8 @@ jobs:
           tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
           dotnet build tools/checks -c Release --disable-build-servers -m:1
           bash .github/validation/loopback.sh --browser
-      - name: Rehearse the isolated browser Worker and image configuration
-        run: |
-          python3 -IB platform/cloudflare/web_player.py --isolate
-          node platform/cloudflare/browser-deploy.mjs dry-run
+      - name: Rehearse the Worker and image configuration
+        run: node platform/cloudflare/browser-deploy.mjs dry-run
 
   publish-web:
     needs: [preflight, verify-web]
@@ -462,7 +460,6 @@ jobs:
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           python3 -IB tools/lobby.py
           python3 -IB platform/cloudflare/web_player.py
-          python3 -IB platform/cloudflare/web_player.py --isolate
           git diff --exit-code HEAD
       - name: Deploy browser rooms under the existing domain
         env:
@@ -470,6 +467,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
+          LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
           BUILD: ${{ steps.pair.outputs.id }}
           EXPECTED_CONTENT: ${{ steps.pair.outputs.content }}
         run: node platform/cloudflare/browser-deploy.mjs deploy

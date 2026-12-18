@@ -1,10 +1,11 @@
 # Labyrinth rooms
 
 One [Worker](wrangler.example.json) named `labyrinth` serves
-`labyrinth.chrisvouga.dev`. Keep the `ROOMS` namespace, SQLite `Room`
-class, pinned Container application `labyrinth-rooms-room` and D1
-`TROPHIES` binding to `labyrinth-trophies` together. Moving any of these
-can separate a returning crew from its progress.
+`labyrinth.chrisvouga.dev`, including `/play`. Keep the `ROOMS` namespace,
+SQLite `Room` class, pinned Container application `labyrinth-rooms-room`
+and D1 `TROPHIES` binding to `labyrinth-trophies` together. Moving any of
+these can separate a returning crew from its progress. Browser rooms keep
+their own tables and owner cookie on that same database.
 
 Keep published changes in the [protected delivery workflow](../../docs/deployment.md).
 The [configuration step](configure.mjs) compares the database identity,
