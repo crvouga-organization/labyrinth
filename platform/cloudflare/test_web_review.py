@@ -75,7 +75,7 @@ class AdditiveReview(unittest.TestCase):
                 dict(sources=dict(prior["sources"], **{"rooms.ts": "e" * 64})),
                 dict(image=prior["image"] + ":latest"), dict(image=prior["image"][:-1] + "c"),
                 dict(serviceSha256="c" * 64), dict(assets=dict(prior["assets"], unexpected="e" * 64)),
-                dict(assets=dict(prior["assets"], _headers="f" * 64)), dict(downloads=prior["downloads"][:-1])):
+                dict(assets=dict(prior["assets"], _headers="f" * 64)), dict(downloads=None)):
             with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
                 self.compare(dict(prior, **change))
         for key in ("ROOMS", "TROPHIES", "LABYRINTH_ROOM"):
@@ -86,8 +86,7 @@ class AdditiveReview(unittest.TestCase):
     def test_stable_observations_must_match_the_lobby_before_the_browser_addition(self):
         for name in web.FILES:
             prior = deepcopy(self.before)
-            # The installed index must match the lobby before staging adds the Play link.
-            prior["assets"][name] = web.file_digest(self.public / name) if name == "index.html" else "a" * 64
+            prior["assets"][name] = "a" * 64
             with self.subTest(asset=name), self.assertRaisesRegex(ValueError, "Existing public assets changed"):
                 self.compare(prior)
 

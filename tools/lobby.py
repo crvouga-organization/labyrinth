@@ -1,4 +1,4 @@
-"""Stage only the desktop companion on the existing multiplayer Worker."""
+"""Stage the browser-only room lobby on the existing multiplayer Worker."""
 
 from pathlib import Path
 import shutil
@@ -29,4 +29,4 @@ def package():
 
 if __name__ == "__main__":
     package()
-    print(f"Desktop lobby staged at {PUBLIC.relative_to(ROOT)}")
+    print(f"Lobby staged at {PUBLIC.relative_to(ROOT)}")

@@ -112,16 +112,16 @@ def compare(source, server, browser, installed, fresh, public, now):
         expected_files = inventory(expected)
     expected_files["desktop/current.json"] = previous["desktop/current.json"]
     files = inventory(public)
-    # Only the Play link and /play headers extend the lobby. Compare their
-    # original inputs and keep every other existing file byte-identical.
+    # Only the /play headers extend the lobby. Compare their original input
+    # and keep every other existing file byte-identical.
     lobby = {name: expected_files[name] for name in previous}
-    for name in ("index.html", "_headers"):
-        lobby[name] = web.file_digest(web.local(web.WEB / name))
+    lobby["_headers"] = web.file_digest(web.local(web.WEB / "_headers"))
     require(files == expected_files and lobby == previous, "Existing public assets changed")
-    downloads = sorted(re.findall(r'href="([^"]+\.zip)"', (public / "index.html").read_text()))
-    expected = sorted("https://github.com/crvouga-organization/labyrinth/releases/download/desktop/Labyrinth-" +
-                      platform + ".zip" for platform in ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "windows-x64"))
-    require(downloads == installed["downloads"] == expected, "Existing download links would change")
+    # The game is browser-only. The proposed lobby must not offer desktop archives,
+    # whatever the installed lobby still lists.
+    require(type(installed["downloads"]) is list and
+            not re.findall(r'href="([^"]+\.zip)"', (public / "index.html").read_text()),
+            "The lobby must not offer desktop downloads")
     return {"scope": "offline-comparison", "build": identity["id"], "version": installed["version"],
             "inputsSha256": fingerprint([installed, fresh, server, browser]),
             "sourcesSha256": fingerprint(sources(True)), "serviceSha256": service(image, True),
