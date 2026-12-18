@@ -69,6 +69,39 @@ test('the room directory stays on this origin and reports the status to the game
   assert.match(sent[1][2], /"credentials":"same-origin"/);
 });
 
+test('joining writes the room into the page address and ignores any other text', () => {
+  const api = {};
+  const id = 'ab'.repeat(16);
+  let address = 'https://' + host + '/play/';
+  const location = {
+    get hash() { return new URL(address).hash; },
+    get pathname() { return new URL(address).pathname; },
+  };
+  let replacements = 0;
+  const context = {
+    UTF8ToString: value => value,
+    window: { location },
+    history: { state: { kept: true }, replaceState(state, _title, next) {
+      replacements++;
+      assert.equal(state.kept, true);
+      assert.equal(next, '/play/#' + id);
+      address = 'https://' + host + next;
+    } },
+    LibraryManager: { library: api }, mergeInto: Object.assign,
+  };
+  runInNewContext(readFileSync(controls, 'utf8'), context);
+  api.LabyrinthAddress('room');
+  api.LabyrinthAddress('AB'.repeat(16));
+  api.LabyrinthAddress(id + 'ff');
+  assert.equal(replacements, 0);
+  api.LabyrinthAddress(id);
+  api.LabyrinthAddress(id);
+  assert.equal(replacements, 1);
+  assert.equal(location.hash, '#' + id);
+  assert.equal(location.pathname, '/play/');
+  assert.equal(new URL(address).search, '');
+});
+
 function fixture(origin = 'https://' + host) {
   const sockets = [], storage = new Map();
   class Socket {
@@ -105,7 +138,7 @@ test('the title screen resolves pasted invitations through the lobby before open
     assert.equal(next.href, location.origin + '/play/' + next.hash);
     location.hash = next.hash;
   } };
-  const canvas = { focus() {} };
+  const canvas = { focus() {}, addEventListener() {} };
   const fields = { 'unity-canvas': canvas, game: { dataset: {} }, voyage: {}, fullscreen: {} };
   const document = { getElementById: id => fields[id], createElement: () => ({}),
     head: { append: script => script.onload() } };

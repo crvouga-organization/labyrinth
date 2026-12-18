@@ -262,7 +262,6 @@ namespace Labyrinth.Player
             join = Choice(page, "Join room", Submit, true);
 #if !UNITY_WEBGL || UNITY_EDITOR
             Choice(page, "Open a private return ticket", Ticket);
-            Choice(page, "Create or manage rooms in your browser", () => Application.OpenURL(Invitations.Lobby));
 #endif
             Choice(page, "Back", Title);
             UpdateStatus();

@@ -47,7 +47,7 @@ namespace Labyrinth.Session
                 long since = Stopwatch.GetTimestamp();
                 socket.id = LabyrinthRoomOpen(address.AbsolutePath, RoomLimits.Host,
                     PlaySession.Runtime.AllowLoopback ? 1 : 0, RoomLimits.Message, RoomLimits.Window + 2);
-                if (socket.id <= 0) throw new PlayException("Open this game from the room lobby in your browser.");
+                if (socket.id <= 0) throw new PlayException("Open this game from its page in your browser.");
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
