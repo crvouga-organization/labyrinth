@@ -42,7 +42,7 @@ namespace Labyrinth.Player
             edges.Clear();
         }
 
-        public void Sample(bool locked, Buttons keys, float dx, float dy, Preferences settings)
+        public void Sample(bool locked, Buttons keys, float dx, float dy, Preferences settings, PlaySnapshot view = null)
         {
             if (!locked) { Release(); return; }
             // Ignore a cursor warp and key edges on initial capture or focus return.
@@ -66,7 +66,13 @@ namespace Labyrinth.Player
             {
                 if (Held(key) != 0 && edges.Count < 8) edges.Enqueue((verb, Slot));
             }
-            Push(Buttons.E, Verb.Use);
+            // A key edge sampled with a slot change must not buy an item
+            // before its quote arrives. Keep other actions (e.g. rescue) live.
+            bool pending = false;
+            if (view != null && Slot != view.Crew[view.Seat].Selected)
+                for (int i = 0; i < view.Offers.Count; ++i)
+                    pending |= Prompts.Service(view.Offers[i].Kind);
+            if (!pending) Push(Buttons.E, Verb.Use);
             Push(Buttons.Q, Verb.Drop);
             Push(Buttons.F, Verb.Call);
             Push(Buttons.R, Verb.ResetWeight);

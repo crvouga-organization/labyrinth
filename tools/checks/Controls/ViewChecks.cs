@@ -37,6 +37,24 @@ namespace Labyrinth.Checks
         {
             var preferences = new Preferences { DeckMotion = 0 };
             var island = new ControlIsland { Seed = 7 };
+            var counter = OnDeck(island, 0);
+            counter.Offers = new[] { new PlayOffer(OfferKind.Buy, price: 2) };
+            var keys = new Controls();
+            keys.Sample(true, Buttons.None, 0, 0, preferences, counter);
+            keys.Sample(true, Buttons.Two | Buttons.E, 0, 0, preferences, counter);
+            var choice = keys.Next(0);
+            Require(choice.Slot == Outfitter.SpearSlot && choice.Action == Verb.None, "bought with the old quote");
+            keys.Sample(true, Buttons.E, 0, 0, preferences, counter);
+            Require(keys.Next(0).Action == Verb.None, "bought before the next quote");
+            var customer = counter.Crew[0];
+            customer.Selected = choice.Slot;
+            counter.Crew = new[] { customer };
+            counter.Offers = new[] { new PlayOffer(OfferKind.BuySpear, price: 4) };
+            keys.Sample(true, Buttons.E, 0, 0, preferences, counter);
+            Require(keys.Next(0).Action == Verb.Use, "confirmed price unavailable");
+            counter.Offers = new[] { new PlayOffer(OfferKind.Rescue, target: 1) };
+            keys.Sample(true, Buttons.Three | Buttons.E, 0, 0, preferences, counter);
+            Require(keys.Next(0).Action == Verb.Use, "slot change prevented rescue");
             foreach (int hz in new[] { 15, 30, 60, 90, 120, 144, 165, 240 })
             {
                 var replay = new RecordedPlay { Snapshot = OnDeck(island, 0) };
@@ -237,6 +255,40 @@ namespace Labyrinth.Checks
                 Show(OfferKind.Working, 7);
                 Require(!lines.Action.Contains("+") && lines.Action.Contains("Credit 9"), "inferred payment after reload");
             }
+
+            var home = OnDeck(new ControlIsland { Seed = 7 }, 0);
+            ref Sailor carrier = ref ((Sailor[])home.Crew)[0];
+            carrier.Commission = Commission.Accepted;
+            var reminder = new PromptLines();
+            home.Grip = Grip.Player; home.Holder = 0;
+            home.Offers = new[] { new PlayOffer(OfferKind.DropCargo) };
+            reminder.Update(home, carrier.Selected, 0, true);
+            reminder.Update(home, Outfitter.TalkSlot, 1, true);
+            Require(reminder.Detail == "" && reminder.Action.StartsWith("Q "), "unconfirmed job selection");
+            carrier.Selected = Outfitter.TalkSlot;
+            reminder.Update(home, carrier.Selected, 1.1, true);
+            Require(reminder.Detail.Contains("aside") && reminder.Detail.Contains("before banking") &&
+                    reminder.Action.StartsWith("Q "), "carrying hid the job reminder");
+            home.Offers = new[] { new PlayOffer(OfferKind.Pass, 1), new PlayOffer(OfferKind.DropCargo) };
+            reminder.Update(home, carrier.Selected, 2, true);
+            Require(reminder.Detail.Contains("Pass") && reminder.Action.StartsWith("E   Pass") &&
+                    reminder.Action.Contains("Q "), "job reminder displaced handoff");
+            reminder.Update(home, carrier.Selected, 5, true);
+            Require(reminder.Detail == "", "job reminder stayed over the handoff");
+            home.Grip = Grip.Free; home.Holder = -1;
+            carrier.Items = 1 << Outfitter.TalkSlot;
+            var drop = new PlayOffer(OfferKind.DropFruit);
+            home.Offers = new[] { new PlayOffer(OfferKind.Lift), drop };
+            reminder.Update(home, carrier.Selected, 6, true);
+            Require(reminder.Detail.Contains("Step away") && reminder.Action.StartsWith("E   Lift") &&
+                    reminder.Action.Contains("apple"), "job reminder displaced lift or apple");
+            home.Offers = new[] { drop };
+            reminder.Update(home, carrier.Selected, 7, true);
+            Require(reminder.Action.StartsWith("Q ") && reminder.Detail.Contains("weight lock"), "apple hid the job");
+            home.Offers = new[] { new PlayOffer(OfferKind.Report), drop };
+            reminder.Update(home, carrier.Selected, 8, true);
+            Require(reminder.Action.StartsWith("E   Report") && reminder.Detail.Contains("Job box") &&
+                    reminder.Action.Contains("apple"), "apple displaced the report");
         }
 
         static void OutfitterPrompts()

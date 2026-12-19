@@ -16,7 +16,7 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 
 The highlighted number follows your keypress. A sale or strike appears only after the room confirms that slot. Press E to accept the displayed terms. Food costs coins. Gear lasts one expedition and draws on credit before coins. Keep 2 selected to thrust at close range. Foot wraps soften steps in any slot, but the hunter can still see you. Apples keep their own place under the same numbers.
 
-The first commission pays for news of the weight lock. Returning crews also set the return lever inside the works. Go back to a resident or the job box with 4 selected and press E when offered a report. The job pays port credit. Only securing the Tideglass aboard banks the voyage.
+The first commission pays for news of the weight lock. Returning crews also set the return lever inside the works. Report in port before securing the Tideglass aboard. Pass it to a crewmate or set it aside with Q. If E still offers to lift it, step away and face a resident or the job box. Select 4 and press E when offered a report. An apple can stay in the same slot. A report earns up to 2 port credit, with a limit of 9. Only securing the Tideglass aboard banks the voyage.
 
 ## Native review harness
 

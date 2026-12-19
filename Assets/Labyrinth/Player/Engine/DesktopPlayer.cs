@@ -514,7 +514,7 @@ namespace Labyrinth.Player
                         DesktopInput.Capture(true);
                     }
 #endif
-                    DesktopInput.Read(voyage.Controls, Settings);
+                    DesktopInput.Read(voyage, Settings);
                     if (photos != null && keys?.f12Key.wasPressedThisFrame == true)
                     {
                         if (photos.Reserve()) StartCoroutine(Photograph.Capture(photos, target));

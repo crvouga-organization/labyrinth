@@ -38,8 +38,9 @@ namespace Labyrinth.Player
 #endif
         }
 
-        public static void Read(Controls controls, Preferences preferences)
+        public static void Read(Voyage voyage, Preferences preferences)
         {
+            var controls = voyage.Controls;
             var k = Keyboard.current;
             Buttons keys = Buttons.None;
             if (k != null)
@@ -67,9 +68,9 @@ namespace Labyrinth.Player
             int mode = LabyrinthPointerCaptured() == 1 ? 2 : Mouse.current?.leftButton.isPressed == true ? 1 : 0;
             if (mode == 0 || mode != pointerMode) delta = Vector2.zero;
             pointerMode = mode;
-            controls.Sample(true, keys, delta.x, delta.y, preferences);
+            controls.Sample(true, keys, delta.x, delta.y, preferences, voyage.Current);
 #else
-            controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences);
+            controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences, voyage.Current);
 #endif
         }
     }

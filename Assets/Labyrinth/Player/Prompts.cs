@@ -7,6 +7,11 @@ namespace Labyrinth.Player
     // Never probe the chart for hints or speculate about a pending command.
     public static class Prompts
     {
+        internal static bool Service(OfferKind kind) => kind is
+            OfferKind.Buy or OfferKind.Packed or OfferKind.SoldOut or OfferKind.TooDear or
+            OfferKind.BuySpear or OfferKind.BuyWraps or OfferKind.NeedCredit or
+            OfferKind.Equipped or OfferKind.Talk or OfferKind.Report or OfferKind.Working;
+
         public static string Status(PlaySnapshot view)
         {
             if (view.Wipe) return "Expedition lost";
@@ -196,8 +201,11 @@ namespace Labyrinth.Player
             if (cut) remindUntil = 0;
             else if (selected != slot || previous.Commission != sailor.Commission) remindUntil = now + 3;
             bool active = prompts && sailor.Active && !view.Won && !view.Wipe;
-            bool remind = active && now < remindUntil;
             bool pending = active && sailor.Selected != slot;
+            bool job = active && !pending && slot == Outfitter.TalkSlot && sailor.Commission == Commission.Accepted;
+            if (job && view.Offers.Count > 0 && view.Offers[0].Kind == OfferKind.Lift &&
+                (count == 0 || shown[0].Kind != OfferKind.Lift)) remindUntil = now + 3;
+            bool remind = active && now < remindUntil;
             // A restored balance alone cannot tell us what this job earned.
             string lastReceipt = receipt;
             if (!remind || pending || slot != Outfitter.TalkSlot) receipt = null;
@@ -215,13 +223,23 @@ namespace Labyrinth.Player
             for (int i = 0; prompts && i < view.Offers.Count && n < shown.Length; ++i)
             {
                 var offer = view.Offers[i];
-                bool service = offer.Kind is OfferKind.Buy or OfferKind.Packed or OfferKind.SoldOut or
-                    OfferKind.TooDear or OfferKind.BuySpear or OfferKind.BuyWraps or OfferKind.NeedCredit or
-                    OfferKind.Equipped or OfferKind.Talk or OfferKind.Report or OfferKind.Working;
+                bool service = Prompts.Service(offer.Kind);
                 shop |= service && offer.Target < 0;
                 if (pending && (service || offer.Kind is OfferKind.Strike or OfferKind.TakeFruit or OfferKind.DropFruit))
                     continue;
                 if (service) context = Prompts.Aside(view, offer);
+                else if (job && remind)
+                {
+                    // Cargo keeps priority over speaking. A pocketed apple leaves both hands free.
+                    if (offer.Kind == OfferKind.DropCargo)
+                        context = n > 0 && shown[0].Kind == OfferKind.Pass
+                            ? "Pass it or set it aside. Report in port before banking."
+                            : "Set it aside. Report in port before banking.";
+                    else if (offer.Kind == OfferKind.Lift)
+                        context = "Step away from it. Report in port before banking.";
+                    else if (n == 0 && offer.Kind == OfferKind.DropFruit)
+                        context = Prompts.Pocket(sailor, view.EarlierVoyages.Count > 0);
+                }
                 var old = shown[n];
                 dirty |= old.Kind != offer.Kind || old.Price != offer.Price || old.Stock != offer.Stock ||
                          old.Item != offer.Item || old.Target != offer.Target;
