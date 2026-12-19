@@ -56,6 +56,28 @@ The reservation records the build number and digest in the successful run.
 Keep Personal on the trusted Linux host. Never expose the login to Actions
 or publish private build products as workflow artifacts.
 
+### Homelab build preparation
+
+Every PR rehearses the double content bake and both production backend
+policies on GitHub-hosted Ubuntu. Only protected main can select homelab
+for the portable game build, tests and release bake. The production
+environment, private draft and Worker credentials stay on separate jobs.
+
+Before enabling this public repository, restrict the organization runner
+group to the protected workflow
+`crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main`.
+Require all four labels `self-hosted`, `linux`, `x64` and `homelab`.
+Keep the group inaccessible to PR workflows. If workflow restrictions are
+unavailable, keep using GitHub-hosted preparation.
+
+Run **Deploy Labyrinth** on main with **reserve-web** and **homelab**
+selected. Check the runner assignment, both bakes and the reservation
+digest. Manual reservations do not trigger the automatic publisher.
+After a successful rehearsal, set the repository variable
+`LABYRINTH_HOMELAB=true` to route push preparation there. To roll back,
+clear the variable and start a fresh run. Cancel a queued rehearsal if no
+runner picks it up, since job timeouts start only after assignment.
+
 ### Automatic publication
 
 On **one** trusted, signed-in Linux x64 host with the verified native
