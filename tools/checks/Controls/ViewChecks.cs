@@ -198,6 +198,45 @@ namespace Labyrinth.Checks
             view.Won = true;
             Require(Prompts.Status(view).Contains("secured") && Text(OfferKind.Next).StartsWith("N "), "banking");
             OutfitterPrompts();
+            CommissionCreditPrompts();
+        }
+
+        static void CommissionCreditPrompts()
+        {
+            foreach (byte balance in new byte[] { 7, 8, 9 })
+            {
+                var view = OnDeck(new ControlIsland { Seed = 7 }, 0);
+                ref Sailor me = ref ((Sailor[])view.Crew)[0];
+                me.Selected = Outfitter.TalkSlot;
+                me.Credit = balance;
+                var lines = new PromptLines();
+                string expected = $"+{9 - balance} credit";
+                void Show(OfferKind kind, double time)
+                {
+                    view.Offers = new[] { new PlayOffer(kind) };
+                    lines.Update(view, Outfitter.TalkSlot, time, true);
+                }
+                Show(OfferKind.Talk, 0);
+                Require(lines.Action.Contains(expected) && lines.Action.Contains("weight lock") &&
+                        lines.Action.Contains("limit 9") == (balance > 7), "job quote exceeded credit limit");
+                me.Commission = Commission.Accepted;
+                Show(OfferKind.Report, 1);
+                Require(lines.Action.Contains(expected) && lines.Action.StartsWith("E "), "report quote");
+                me.Commission = Commission.Reported;
+                me.Credit = 9;
+                Show(OfferKind.Working, 2);
+                Require(lines.Action.Contains(expected) && lines.Action.Contains("Credit 9 of 9") &&
+                        !lines.Action.Contains("paid"), "wrong credit receipt");
+                view.Offers = Array.Empty<PlayOffer>();
+                lines.Update(view, Outfitter.TalkSlot, 3, true);
+                Require(lines.Action.Contains(expected), "walking away lost the credit receipt");
+                Show(OfferKind.Working, 4);
+                Show(OfferKind.Working, 6);
+                Require(!lines.Action.Contains("+"), "receipt persisted at the counter");
+                lines.Reset();
+                Show(OfferKind.Working, 7);
+                Require(!lines.Action.Contains("+") && lines.Action.Contains("Credit 9"), "inferred payment after reload");
+            }
         }
 
         static void OutfitterPrompts()

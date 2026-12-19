@@ -60,13 +60,15 @@ namespace Labyrinth.Player
                     ? $"Spear in hand  /  Credit {sailor.Credit}  /  Purse {sailor.Purse}"
                     : $"Foot wraps on  /  Credit {sailor.Credit}  /  Purse {sailor.Purse}",
                 OfferKind.Talk => returning
-                    ? $"E   Take job  /  Set the return lever  /  {Outfitter.JobCredit} credit"
-                    : $"E   Take job  /  Catch the weight lock  /  {Outfitter.JobCredit} credit",
-                OfferKind.Report => returning ? "E   Report the lever set" : "E   Report the lock caught",
+                    ? $"E   Take job  /  Set the return lever  /  {JobPay(sailor.Credit)}"
+                    : $"E   Take job  /  Catch the weight lock  /  {JobPay(sailor.Credit)}",
+                OfferKind.Report => returning
+                    ? $"E   Report the lever set  /  {JobPay(sailor.Credit)}"
+                    : $"E   Report the lock caught  /  {JobPay(sailor.Credit)}",
                 OfferKind.Working => sailor.Commission switch
                 {
                     Commission.Accepted => Task(returning),
-                    Commission.Reported => $"Job paid  /  Credit {sailor.Credit}",
+                    Commission.Reported => Reported(sailor),
                     _ => "Waterworks in order  /  No work today"
                 },
                 OfferKind.Strike => "E   Thrust spear",
@@ -88,6 +90,14 @@ namespace Labyrinth.Player
         static string Task(bool returning) => returning
             ? "Catch the lock and set the return lever. Bring word to port."
             : "Get the weight lock to catch. Bring word to port.";
+
+        static string JobPay(byte credit)
+        {
+            int amount = Outfitter.Earn(credit, Outfitter.JobCredit) - credit;
+            return amount == Outfitter.JobCredit ? $"+{amount} credit" : $"+{amount} credit (limit {Rules.MaxCredit})";
+        }
+
+        static string Reported(Sailor sailor) => $"Job reported  /  Credit {sailor.Credit}";
 
         internal static string Key(int slot, Sailor sailor, bool choices)
         {
@@ -152,7 +162,7 @@ namespace Labyrinth.Player
             Outfitter.TalkSlot => sailor.Commission switch
             {
                 Commission.Accepted => Task(returning),
-                Commission.Reported => $"Job paid  /  Credit {sailor.Credit}",
+                Commission.Reported => Reported(sailor),
                 _ => "Face a resident or the counter to ask about work."
             },
             _ => $"Purse {sailor.Purse}  /  Credit {sailor.Credit}  /  Provisions {sailor.Provisions} s"
@@ -171,7 +181,7 @@ namespace Labyrinth.Player
         byte selected;
         double remindUntil;
         bool returning;
-        string aside;
+        string aside, receipt;
 
         public string Action { get; private set; } = "";
         public string Detail { get; private set; } = "";
@@ -188,7 +198,14 @@ namespace Labyrinth.Player
             bool active = prompts && sailor.Active && !view.Won && !view.Wipe;
             bool remind = active && now < remindUntil;
             bool pending = active && sailor.Selected != slot;
-            bool dirty = cut || selected != slot || previous.Purse != sailor.Purse || previous.Credit != sailor.Credit ||
+            // A restored balance alone cannot tell us what this job earned.
+            string lastReceipt = receipt;
+            if (!remind || pending || slot != Outfitter.TalkSlot) receipt = null;
+            else if (previous.Commission == Commission.Accepted && sailor.Commission == Commission.Reported &&
+                     sailor.Credit == Outfitter.Earn(previous.Credit, Outfitter.JobCredit))
+                receipt = $"Job reported  /  +{sailor.Credit - previous.Credit} credit  /  Credit {sailor.Credit} of {Rules.MaxCredit}";
+            bool dirty = cut || receipt != lastReceipt || selected != slot ||
+                previous.Purse != sailor.Purse || previous.Credit != sailor.Credit ||
                 previous.Provisions != sailor.Provisions || previous.Selected != sailor.Selected ||
                 previous.Gear != sailor.Gear || previous.Commission != sailor.Commission ||
                 returning != (view.EarlierVoyages.Count > 0);
@@ -225,10 +242,11 @@ namespace Labyrinth.Player
             for (int i = 0; i < count; ++i)
             {
                 if (line.Length != 0) line.Append("      ");
-                line.Append(Prompts.Describe(shown[i], sailor, returning));
+                line.Append(receipt != null && shown[i].Kind == OfferKind.Working
+                    ? receipt : Prompts.Describe(shown[i], sailor, returning));
             }
-            Action = line.ToString();
-            Detail = !pending && remind && count == 0 ? Prompts.Pocket(sailor, returning) : context;
+            Action = count == 0 && receipt != null ? receipt : line.ToString();
+            Detail = !pending && remind && count == 0 && receipt == null ? Prompts.Pocket(sailor, returning) : context;
         }
     }
 }
