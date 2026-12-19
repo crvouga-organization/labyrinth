@@ -146,6 +146,13 @@ namespace Labyrinth.Audio
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
                     break;
+                case Cue.Thrust:
+                    a = new Mode(rate, 83 * tuning, 0.064f, 0.49f);
+                    b = new Mode(rate, 128 * tuning, 0.018f, 0.37f);
+                    c = new Mode(rate, 455 * tuning, 0.021f, 0.19f);
+                    d = new Mode(rate, 856 * tuning, 0.011f, 0.09f);
+                    seconds = 0.14f; scrape = 0.027f; grit = 0.37f; friction = 0.48f;
+                    break;
                 case Cue.Wheel:
                     a = new Mode(rate, 58 * tuning, 0.145f, 0.33f);
                     b = new Mode(rate, 136 * tuning, 0.105f, 0.14f);

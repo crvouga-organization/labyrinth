@@ -51,7 +51,12 @@ namespace Labyrinth.Art
             var w = island.Works;
             float swept = GateDistance(p);
             if (w.Lock.HalfWidth > 0)
-                swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,p.Distance(w.Ballast)-1));
+            {
+                Point rail = w.Pan-w.Ballast, offset = p-w.Ballast;
+                float along = Rules.Clamp(offset.Dot(rail)/Max(rail.Squared,.001f),0,1);
+                swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,
+                                      (offset-rail*along).Length-Foundations.RunnerHalf-.38f));
+            }
             if (w.Sluice.HalfWidth > 0)
             {
                 swept = Min(swept,Min(p.Distance(w.Plate)-Foundations.PlateHalf-.35f,p.Distance(w.Barrel)-.96f));
@@ -183,6 +188,42 @@ namespace Labyrinth.Art
                 Tri(center+fold,p,ridge,Y,blade,Leaf,light);
                 Tri(center-fold,ridge,tip,Y,blade,Leaf,light);
                 Tri(ridge,center+fold,tip,Y,Tint(blade,.73f),Leaf,light);
+            }
+        }
+
+        // One possible rooted vine per exposed end of a cornice. The four
+        // gates bound this cost even when an island has kilometres of walls.
+        void HangingVine(V root, V u, V n, ulong key)
+        {
+            Surface site = island.Sample(new Point(root.X,root.Z));
+            float damp = Rules.Clamp(.77f*site.Moisture+.38f*site.Cover+.21f*site.Flood,0,1);
+            float growth = Rules.Ease((damp-.10f)*1.54f)*(1-.76f*site.Wear);
+            if (growth < .12f+.44f*Rules.Unit(key,1)) return;
+            int count = 5+(int)(7*growth);
+            float fall = .87f+growth*(1.57f+1.33f*Rules.Unit(key,2));
+            float roll = Tau*Rules.Unit(key,3);
+            int green = Mix(0x908735,0x24654b,damp);
+            V stem = root;
+            for (int i = 1; i <= count; ++i)
+            {
+                ulong k = Rules.Stream(key,(ulong)i+20);
+                float t = i/(float)count;
+                V tip = root-Y*(fall*t)+u*(.107f*Sin(roll+7*t))+n*(.056f+.063f*Sin(PI*t));
+                Spar(stem,tip,.019f-.01f*t,.017f-.01f*t,0x465531,Matte,4,false);
+                stem = tip;
+                V lateral = u*(i%2 == 0 ? 1 : -1);
+                float reach = (.19f+.155f*Rules.Unit(k,1))*(1-.37f*t);
+                V vein = (lateral*.71f+n*(.34f+.26f*Rules.Unit(k,2))-Y*(.31f+.44f*Rules.Unit(k,3)))*reach;
+                V fold = (Y*.31f+lateral*.19f)*reach;
+                V mid = stem+vein*.4f, spine = mid+n*(.18f*reach);
+                V end = stem+vein-Y*(.19f*reach);
+                int sun = Mix(green,0xbccc54,.31f+.49f*Rules.Unit(k,4));
+                int first = vertices.Count;
+                Tri(stem,mid-fold,spine,n,Tint(green,.65f),Leaf,green);
+                Tri(stem,spine,mid+fold,n,green,Leaf,sun);
+                Tri(mid-fold,end,spine,n,green,Leaf,sun);
+                Tri(spine,end,mid+fold,n,sun,Leaf,green);
+                Bend(first,stem,n,reach*.5f,.27f);
             }
         }
 

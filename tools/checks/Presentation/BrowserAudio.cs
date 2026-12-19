@@ -13,6 +13,7 @@ namespace Labyrinth.Checks
             var desktop = new AudioPatch(MixRate, seed, timbres);
             var scene = new AcousticScene(default, 1.5f, .1f, new Point(3, 1), .3f, .4f, .8f);
             var bell = new SoundContact(Cue.Bell, new Point(2, 0), 1, id: 19);
+            var thrust = new SoundContact(Cue.Thrust, new Point(-2, 0), Outfitter.HunterShoulder, 0.6f, 20);
             browser.Begin(scene, -1, 1);
             Require(!browser.Emit(bell) && browser.Render() == null, "sound before browser activation");
             long frame = 0;
@@ -25,7 +26,10 @@ namespace Labyrinth.Checks
                 browser.Begin(scene, lead, elapsed);
                 desktop.Publish(scene);
                 if (i % 13 == 0)
-                    Require(browser.Emit(bell) && desktop.Emit(bell, frame), "missed browser contact");
+                {
+                    var contact = i % 26 == 0 ? bell : thrust;
+                    Require(browser.Emit(contact) && desktop.Emit(contact, frame), "missed browser contact");
+                }
                 float[] stereo = browser.Render();
                 Require(browser.Render() == null, "duplicate browser block");
                 if (stereo == null) { ++idle; continue; }

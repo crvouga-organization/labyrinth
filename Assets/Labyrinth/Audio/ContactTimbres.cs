@@ -8,7 +8,7 @@ namespace Labyrinth.Audio
     {
         internal const int Rate = 48000;
         readonly Strike[] feet = new Strike[(int)Footing.Water + 1];
-        readonly Strike[] impacts = new Strike[(int)Cue.Bank + 1];
+        readonly Strike[] impacts = new Strike[(int)Cue.Thrust + 1];
 
         public ContactTimbres(Func<string, (int Rate, short[] Mono)> read)
         {
@@ -33,6 +33,7 @@ namespace Labyrinth.Audio
             impacts[(int)Cue.Lift] = Load("lift");
             impacts[(int)Cue.Discovery] = Load("discovery");
             impacts[(int)Cue.Bank] = Load("bank");
+            impacts[(int)Cue.Thrust] = new Strike(feet[(int)Footing.Timber], impacts[(int)Cue.Lift]);
         }
 
         internal Strike Select(in SoundContact hit) =>
@@ -56,6 +57,20 @@ namespace Labyrinth.Audio
                     float current = mono[i] * scale;
                     samples[i] = previous + (current - previous) / shade;
                     previous = current;
+                }
+            }
+
+            // One short voice from the wood transient and the low knock of a
+            // load. Fade the shaft before the recorded toe roll at 62 ms.
+            internal Strike(Strike wood, Strike load)
+            {
+                int frames = Math.Min(Rate * 140 / 1000, Math.Min(wood.Length, load.Length));
+                samples = new float[frames + 1];
+                for (int i = 0; i < frames; ++i)
+                {
+                    float shaft = MathF.Max(0, 1 - i * 20f / Rate);
+                    float body = 1 - i / (float)frames;
+                    samples[i] = 0.82f * shaft * wood.samples[i] + body * load.samples[i];
                 }
             }
 

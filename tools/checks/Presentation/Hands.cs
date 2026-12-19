@@ -10,6 +10,7 @@ namespace Labyrinth.Checks
     {
         static void CheckHands(Outfit[] loaded = null)
         {
+            CheckSpear();
             var party = new Sailor[Rules.Crew];
             party[0] = new Sailor { Online = true, Life = Condition.Dead };
             party[1] = new Sailor { Online = true, Life = Condition.Down };

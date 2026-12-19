@@ -93,6 +93,7 @@ namespace Labyrinth.Art
             Gatehouse(works.Lock, false, false);
             Gatehouse(works.Shortcut, false, false);
             Gatehouse(works.Sluice, false, true);
+            Bearings(works);
             FallenStone();
         }
 

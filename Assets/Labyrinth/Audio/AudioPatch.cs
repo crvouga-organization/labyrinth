@@ -42,7 +42,7 @@ namespace Labyrinth.Audio
             int reserve = sound.Kind switch
             {
                 Cue.Bank => 0,
-                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call => 1,
+                Cue.Lift or Cue.Latch or Cue.Discovery or Cue.Call or Cue.Thrust => 1,
                 _ => Rules.Crew + 1
             };
             int next = (head + 1) % events.Length;

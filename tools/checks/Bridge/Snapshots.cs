@@ -240,14 +240,14 @@ namespace Labyrinth.Checks
             }
         }
 
-        // Independent LVWA wire examples. Change the guest's copy of a real
+        // Independent LVWB wire examples. Change the guest's copy of a real
         // opening frame without changing the world, the session or the chart.
         static void ProgressFrames(byte[] original, Func<byte[], PlaySnapshot> read, PlaySnapshot opening,
                                    PlayOffer[][] offers)
         {
             const int health = 37, stun = 38;
             const int firstSeat = 119, selected = firstSeat + 36, kit = firstSeat + 43;
-            Require(original[3] == 'A' && opening.Fruit.Visible && opening.Fruit.At.Equals(opening.Island.Works.Fruit) &&
+            Require(original[3] == 'B' && opening.Fruit.Visible && opening.Fruit.At.Equals(opening.Island.Works.Fruit) &&
                     opening.EarlierVoyages.Count == 0 && opening.Contacts.Count == 0 &&
                     opening.HunterHealth == Rules.HunterHealth && offers.All(a => a.Length == 0),
                     "changed opening snapshot layout");
@@ -273,6 +273,8 @@ namespace Labyrinth.Checks
                 Reject(() => read(bytes), what);
             }
             const int fruit = firstSeat + Rules.Crew * 47;
+            Bad(fruit + 13, 1, "barrel held by absent sailor");
+            Bad(fruit + 13, 254, "invalid barrel holder");
             Bad(fruit + 12, 2, "non-boolean apple");
             Bad(fruit + 12, 0, "disappearing apple");
             Bad(firstSeat + 38, 1, "duplicated apple");
@@ -282,7 +284,7 @@ namespace Labyrinth.Checks
             var carried = read(picked);
             Require(!carried.Fruit.Visible && carried.Crew[0].Items == 4 &&
                     carried.Actors.SequenceEqual(view.Actors), "apple pickup shifted the roster");
-            Bad(3, (byte)'9', "obsolete guest format");
+            Bad(3, (byte)'A', "obsolete guest format");
             Bad(health, Rules.HunterHealth + 1, "excess hunter health");
             Bad(health, Rules.HunterHealth, "stunned healthy hunter");
             Bad(stun, Rules.HunterStun + 1, "excess stun time");

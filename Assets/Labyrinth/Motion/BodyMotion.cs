@@ -315,6 +315,17 @@ namespace Labyrinth.Motion
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
             if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
             else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
+            bool armed = input.Spear.Drawn && shape.Crew.Height > 0 && grip == 0 &&
+                         !input.Handles.OnRail && !input.Handles.Active && input.LoadKg == 0;
+            if (armed && input.Spear.Drive > 0)
+            {
+                // At impact the shoulder reaches the same support-relative
+                // position used for the room's arm and shaft clearance test.
+                Point face = Point.Forward(input.Yaw);
+                var at = shape.Crew.StandingShoulder(input.Position, input.Bottom, face, 1, out float y);
+                chest = Vector3.Lerp(chest, XYZ(at - face.Right * shape.Crew.HalfShoulders, y), input.Spear.Drive);
+                torsoYaw += Delta(input.Yaw - torsoYaw) * input.Spear.Drive;
+            }
             var neck = chest + XYZ(bend * 0.19f, 0.065f) * h;
             var head = neck + XYZ(Point.Forward(headYaw) * (0.019f - headPitch * 0.04f), 0.069f) * h;
             var pose = new BodyPose
@@ -332,8 +343,30 @@ namespace Labyrinth.Motion
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
-            pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            if (armed) SpearArm(ref pose, input, legSwing);
+            else pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             return pose;
+        }
+
+        void SpearArm(ref BodyPose pose, in BodyInput input, float swing)
+        {
+            var up = Vector3.UnitY;
+            var across = XYZ(Point.Forward(pose.ChestYaw).Right);
+            var shoulder = pose.Chest + across * shape.Crew.HalfShoulders;
+            var forward = XYZ(Point.Forward(input.Yaw));
+            float pitch = Clamp(input.Pitch, -0.48f, 0.95f);
+            float bob = walking * swing;
+            float angle = pitch + 0.085f + 0.061f * bob;
+            var guard = Vector3.Normalize(forward * MathF.Cos(angle) + up * MathF.Sin(angle) + across * 0.14f);
+            float reach = shape.Crew.ArmReach;
+            var loose = across * 0.10f + forward * (0.57f - 0.07f * bob)
+                        + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
+            var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
+            float drive = input.Spear.Drive;
+            var hand = shoulder + Vector3.Lerp(loose * reach, aim * distance, drive);
+            var elbow = Solve(shoulder, ref hand, across * 0.47f - up - forward * 0.48f, shape.Arm, shape.Forearm);
+            pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
+            pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
         }
 
         // Solve the complete contact before blending it. Leaving the last

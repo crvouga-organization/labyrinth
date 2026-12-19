@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x4157564c; // LVWA
+        const uint Format = 0x4257564c; // LVWB
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
@@ -46,6 +46,7 @@ namespace Labyrinth.Session
             // Fixed size so picking up the single apple cannot shift the roster.
             PointTo(w, state.Fruit ?? default);
             w.Write(game.FruitBottom); w.Write(state.Fruit.HasValue);
+            w.Write(checked((sbyte)state.Holder));
             WriteActors(w, village, state, samples);
             // Variable-length interaction lists follow the stable actor records
             // so walking past a new offer leaves persistent identities in place.
@@ -123,6 +124,11 @@ namespace Labyrinth.Session
                   view.ReachTicks > 0 && view.ReachTicks < Harbor.ReachDuration &&
                   view.LidTicks == Harbor.Open && !view.Wipe && !view.Won &&
                   view.Grip != Grip.Stowing && !(view.Grip == Grip.Player && view.Holder == view.ReachingSeat));
+            view.BarrelHolder = r.ReadSByte();
+            Check(view.BarrelHolder == -1 ||
+                  (uint)view.BarrelHolder < Rules.Crew && crew[view.BarrelHolder].Active &&
+                  view.BarrelHolder != view.ReachingSeat &&
+                  (!(view.Grip == Grip.Player || view.Grip == Grip.Stowing) || view.BarrelHolder != view.Holder));
             view.Actors = ReadActors(r, view, motion);
             // The roster is sorted and the hunter has the highest ID.
             Check((view.HunterHealth > 0) == (view.Actors.Count > 0 && view.Actors[view.Actors.Count - 1].Id == Hunter));

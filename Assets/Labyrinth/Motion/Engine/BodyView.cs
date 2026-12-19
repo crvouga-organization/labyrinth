@@ -13,6 +13,7 @@ namespace Labyrinth.Motion
     {
         readonly Transform[] joints = new Transform[(int)Bone.Count];
         readonly GameObject root;
+        readonly GameObject spear;
         readonly SkinnedMeshRenderer skin, arms;
         readonly Mesh mesh, sleeves;
         readonly float height;
@@ -22,7 +23,7 @@ namespace Labyrinth.Motion
         bool disposed, firstPerson;
         Condition life;
 
-        public BodyView(Outfit cut, Material material)
+        public BodyView(Outfit cut, Material material, Mesh spearMesh = null)
         {
             if (!material) throw new ArgumentNullException(nameof(material));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
@@ -42,6 +43,14 @@ namespace Labyrinth.Motion
                 skin = Bind(root, mesh, cut, material, bind);
                 if (cut.IsCrew)
                 {
+                    if (spearMesh)
+                    {
+                        spear = new GameObject("Spear");
+                        spear.SetActive(false);
+                        spear.transform.SetParent(joints[(int)Bone.HandR], false);
+                        spear.AddComponent<MeshFilter>().sharedMesh = spearMesh;
+                        spear.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    }
                     var child = new GameObject("Crew arms");
                     child.transform.SetParent(root.transform, false);
                     sleeves = new Mesh { name = "Sleeves and hands" };
@@ -182,6 +191,8 @@ namespace Labyrinth.Motion
             Leg(Bone.ThighR, pose.RightFoot, hipForward);
             Arm(Bone.ArmL, pose.LeftArm, chestForward, new Forearm(pose, false));
             Arm(Bone.ArmR, pose.RightArm, chestForward, new Forearm(pose, true));
+            bool armed = pose.SpearAxis.LengthSquared() > 0.5f;
+            if (spear && spear.activeSelf != armed) spear.SetActive(armed);
             if (arms && arms.enabled)
             {
                 // Only the local, shadowless skin uses the camera projection.

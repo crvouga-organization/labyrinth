@@ -98,7 +98,7 @@ namespace Labyrinth.Checks
             foreach (var surface in Enum.GetValues<Footing>())
                 Compare(surface.ToString().ToLowerInvariant(), Cue.Foot, surface);
             foreach (var kind in Enum.GetValues<Cue>())
-                if (kind != Cue.Foot && kind != Cue.Call && kind != Cue.Bird)
+                if (kind != Cue.Foot && kind != Cue.Call && kind != Cue.Bird && kind != Cue.Thrust)
                     Compare(kind.ToString().ToLowerInvariant(), kind);
 
             const int emission = 117, offset = 37;
@@ -127,6 +127,15 @@ namespace Labyrinth.Checks
             int difference = 2 * (arrival + offset) + 1;
             Require(first.AsSpan(0, difference).SequenceEqual(second.AsSpan(0, difference)) &&
                     MathF.Abs(first[difference] - second[difference]) > 0.05f, "wrong timber frame or ear");
+            var thrust = new SoundContact(Cue.Thrust, at, 0, 0.6f, 1);
+            var attack = Render(timbres, thrust);
+            var changedAttack = Render(changed, thrust);
+            var muffled = Render(timbres, new SoundContact(Cue.Thrust, at, 0, 0.6f, 1, obstruction: 0.93f));
+            Require(attack.AsSpan(0, difference).SequenceEqual(changedAttack.AsSpan(0, difference)) &&
+                    MathF.Abs(attack[difference] - changedAttack[difference]) > 0.02f &&
+                    Power(attack, 1) > Power(attack) * 4 && Power(muffled, 1) < Power(attack, 1) * 0.14 &&
+                    !attack.AsSpan().SequenceEqual(Render(timbres, new SoundContact(Cue.Lift, at, 0, 0.6f, 1))),
+                    "spear attack lost its shaft transient, arrival or direction");
             var light = Render(timbres, SoundContact.Step(at, 0, Footing.Timber, 0.5f, 0, 1));
             var wet = Render(timbres, SoundContact.Step(at, 0, Footing.Timber, 1, 1, 1));
             var blocked = Render(timbres, new SoundContact(Cue.Foot, at, 0, 1, 1, Footing.Timber, 0, 0.93f));

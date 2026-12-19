@@ -12,12 +12,13 @@ namespace Labyrinth.Player
         {
             public readonly BodyMotion Motion;
             public readonly BodyView View;
+            public SpearMotion Spear;
             public bool Seen;
 
-            public Person(Outfit outfit, Material surface)
+            public Person(Outfit outfit, Material surface, Mesh spear = null)
             {
                 Motion = new BodyMotion(outfit.Shape);
-                View = new BodyView(outfit, surface);
+                View = new BodyView(outfit, surface, spear);
             }
 
             public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt)
@@ -37,6 +38,7 @@ namespace Labyrinth.Player
         }
 
         readonly Material surface;
+        readonly Mesh spearMesh;
         readonly Camera camera;
         readonly Harbor harbor;
         readonly Outfit[] crewOutfits;
@@ -45,16 +47,17 @@ namespace Labyrinth.Player
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
-        public People(SceneAssets assets, Material surface, Camera camera)
+        public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh)
         {
             harbor = new Harbor(assets.Island.Port.Landing);
             crewOutfits = assets.Game.Crew;
             residentOutfits = assets.Residents;
             this.surface = surface;
             this.camera = camera;
+            this.spearMesh = spearMesh;
         }
 
-        public void Show(in ViewFrame frame, float dt)
+        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt)
         {
             var current = frame.Current;
             for (int i = 0; i < crew.Length; i++)
@@ -67,9 +70,11 @@ namespace Labyrinth.Player
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
-                var person = crew[i] ??= new Person(crewOutfits[i], surface);
+                var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
+                person.Spear.Observe(frame.Previous, current, i, frame.Alpha, contacts);
+                input.Spear = person.Spear;
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)

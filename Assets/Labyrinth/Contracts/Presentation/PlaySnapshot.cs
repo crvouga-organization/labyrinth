@@ -115,6 +115,7 @@ namespace Labyrinth.Contracts
         public float PanDepression, PlateDepression; // metres down from rest
         public PropPose Cargo, Ballast, Barrel, Fruit;
         public Grip Grip;
+        public int BarrelHolder = -1; // crew seat or -1 when free
         public int Holder = -1; // seat or resident ID, according to Grip
         public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes
         public IReadOnlyList<ulong> EarlierVoyages = Array.Empty<ulong>();

@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
 import { observe } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
-import { visitMarket } from "./market.mjs";
+import { visitMarket, instrumentMix } from "./market.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 
 const [source, digits, scenario, output] = process.argv.slice(2);
@@ -28,6 +28,7 @@ try {
   browser = await launch(host);
   const context = await browser.newContext({ viewport });
   await context.addInitScript(instrument);
+  if (scenario === "market") await context.addInitScript(instrumentMix);
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const clock = () => page.evaluate(() => performance.now());
@@ -62,6 +63,8 @@ try {
   const startMs = await clock();
   // Record only the seated game. The screencast can be slower than rendering.
   await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
+  const mix = {};
+  if (scenario === "market") mix.startMs = await page.evaluate(() => window.startMix());
   await snap("deck");
   if (scenario !== "deck") {
     await board(page, peer);
@@ -79,7 +82,17 @@ try {
   }
   await delay(2000);
   const endMs = await clock();
+  if (scenario === "market") {
+    const { data, end } = await page.evaluate(() => window.endMix());
+    assert.ok(data.length > 0, "Missing game audio");
+    save("mix.webm", Buffer.from(data, "base64"));
+    mix.endMs = end;
+  }
   await page.screencast.stop();
+  if (scenario === "market") {
+    await page.setViewportSize({ width: 480, height: 300 });
+    await snap("small");
+  }
   const frames = await page.evaluate(() => window.readDraws());
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
   const { revision, content, generator, protocol, schema } = host.identity;
@@ -88,7 +101,7 @@ try {
     browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer: "SwiftShader",
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory: await memory(),
-    startMs, endMs, ...summarize(measured) };
+    startMs, endMs, mix: scenario === "market" ? mix : undefined, ...summarize(measured) };
   save("frames.json", JSON.stringify(frames));
   await context.close();
 } finally {

@@ -41,7 +41,8 @@ export async function visitMarket(page, peer, snap) {
   const { path, seller } = peer.first.course;
   for (const target of path) await walk(page, peer, target);
   await face(page, peer, seller);
-  await peer.until("provisions", s => s.offer === "Buy");
+  const turned = peer.last.ack;
+  await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
   await snap("counter");
   await menuKey(page, "4");
   await peer.until("local work", s => s.selected === 3 && s.offer === "Talk");
@@ -56,4 +57,42 @@ export async function visitMarket(page, peer, snap) {
   await peer.until("paid hire", s => s.gear === 1 && s.purse < purse && s.job === 1);
   await snap("equipped");
   console.log("Accepted work and hired a spear for %d coins", purse - peer.last.purse);
+}
+
+// Mirror only the game's final Web Audio gain bus to a second destination.
+// Never request a device, record the desktop or replace game playback.
+export function instrumentMix() {
+  const outputs = new Set();
+  const connect = GainNode.prototype.connect;
+  GainNode.prototype.connect = function (target, ...args) {
+    const result = connect.call(this, target, ...args);
+    if (target === this.context.destination) outputs.add(this);
+    return result;
+  };
+  window.startMix = () => {
+    const active = [...outputs].filter(node => node.context.state === "running");
+    if (active.length !== 1) throw new Error("Expected one active game gain bus, found " + active.length);
+    const node = active[0];
+    const dest = node.context.createMediaStreamDestination();
+    connect.call(node, dest);
+    const recorder = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+    const chunks = [];
+    recorder.ondataavailable = e => chunks.push(e.data);
+    const start = performance.now();
+    recorder.start();
+    window.endMix = () => new Promise((resolve, reject) => {
+      recorder.onerror = e => reject(e.error);
+      recorder.onstop = async () => {
+        node.disconnect(dest);
+        for (const track of dest.stream.getTracks()) track.stop();
+        const data = new Uint8Array(await new Blob(chunks).arrayBuffer());
+        const parts = [];
+        for (let n = 0; n < data.length; n += 24576)
+          parts.push(btoa(String.fromCharCode(...data.subarray(n, n + 24576))));
+        resolve({ data: parts.join(""), end: performance.now() });
+      };
+      recorder.stop();
+    });
+    return start;
+  };
 }

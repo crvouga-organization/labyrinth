@@ -30,7 +30,7 @@ namespace Labyrinth.Rendering
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate;
+        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, fruit, lever;
         readonly Transform[] leaves = new Transform[4];
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
         readonly Mesh[] marks = new Mesh[Fittings.Marks];
@@ -40,9 +40,11 @@ namespace Labyrinth.Rendering
         readonly Quaternion cofferYaw;
         readonly float plateY;
         CloudDrift clouds;
+        PropPose lastFruit;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
+        public Mesh SpearMesh { get; }
         public WheelMount Wheel { get; }
         public int MeshCount => meshes.Count;
         public long Triangles => meshes.Triangles;
@@ -104,15 +106,20 @@ namespace Labyrinth.Rendering
                     meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
                 }
 
-                leaves[0] = Leaf("Outer shutter", works.Entrance, 6, true);
-                leaves[1] = Leaf("Lock", works.Lock, 4.4f, false);
-                leaves[2] = Leaf("Return grille", works.Shortcut, 4.4f, false);
-                leaves[3] = Leaf("Waterworks", works.Sluice, 3.6f, true);
+                leaves[0] = Leaf("Outer shutter", works.Entrance, 6, Fittings.Inlay.None);
+                leaves[1] = Leaf("Lock", works.Lock, 4.4f, Fittings.Inlay.Pair);
+                leaves[2] = Leaf("Return grille", works.Shortcut, 4.4f, Fittings.Inlay.Pair);
+                leaves[3] = Leaf("Waterworks", works.Sluice, 3.6f, Fittings.Inlay.Drop);
                 ballast = Part("Ballast", Fittings.Ballast(), default);
                 barrel = Part("Cask", Fittings.Barrel(), default);
-                pan = Part("Ballast pan", Fittings.Pan(Fittings.PanHalf), default);
-                plate = Part("Scale", Fittings.Pan(Fittings.PlateHalf), default);
+                fruit = Part("Apple", Fittings.Apple(), default);
+                fruit.gameObject.SetActive(false);
+                pan = Part("Ballast pan", Fittings.Pan(Fittings.Inlay.Pair), default);
+                plate = Part("Scale", Fittings.Pan(Fittings.Inlay.Drop), default);
                 plateY = island.Sample(works.Plate).Y;
+                lever = Part("Return lever", Fittings.Lever(),
+                             At(works.Latch, island.Sample(works.Latch).Y + District.LeverPivot));
+                ShowLever(0, Array.Empty<PlayContact>());
                 ShowPlates(0, 0);
                 ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
                 ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
@@ -123,6 +130,7 @@ namespace Labyrinth.Rendering
                 Point hinge = Chest.Hinge(works);
                 lid = Part("Hinged hood", Fittings.Coffer(true), At(hinge, basePoint.y + Chest.Rim));
                 ShowChest(0);
+                SpearMesh = meshes.Upload("Hired spear", Fittings.Spear());
                 var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
                 cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
                 for (int i = 0; i < marks.Length; ++i)
@@ -172,9 +180,9 @@ namespace Labyrinth.Rendering
         Transform Part(string name, Fittings part, Vector3 at) =>
             meshes.Place(meshes.Upload(name, part), root.transform, at);
 
-        Transform Leaf(string name, Portal site, float height, bool stone)
+        Transform Leaf(string name, Portal site, float height, Fittings.Inlay seal)
         {
-            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, height, stone), At(site.Center, site.Base));
+            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, height, seal), At(site.Center, site.Base));
             leaf.localRotation = Yaw(site.Outward.Yaw);
             return leaf;
         }
@@ -226,6 +234,10 @@ namespace Labyrinth.Rendering
             plate.localPosition = At(works.Plate, plateY + Fittings.PanTop - plateDepression);
         }
 
+        public void ShowLever(ulong tick, IReadOnlyList<PlayContact> contacts) =>
+            lever.localRotation = Yaw(works.Sluice.Outward.Yaw) *
+                Quaternion.AngleAxis(-Fittings.LeverDegrees(tick, works.Latch, contacts), Vector3.right);
+
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
@@ -234,6 +246,15 @@ namespace Labyrinth.Rendering
 
         public void ShowBarrel(Point at, float bottom, float yaw) =>
             barrel.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+
+        public void ShowFruit(in PropPose pose)
+        {
+            if (pose.Visible == lastFruit.Visible && (!pose.Visible || pose.At.Equals(lastFruit.At) &&
+                pose.Bottom == lastFruit.Bottom && pose.Yaw == lastFruit.Yaw)) return;
+            if (pose.Visible) fruit.SetPositionAndRotation(At(pose.At, pose.Bottom), Yaw(pose.Yaw));
+            if (pose.Visible != lastFruit.Visible) fruit.gameObject.SetActive(pose.Visible);
+            lastFruit = pose;
+        }
 
         public void ShowCargo(Point at, float bottom, float yaw, bool visible = true)
         {

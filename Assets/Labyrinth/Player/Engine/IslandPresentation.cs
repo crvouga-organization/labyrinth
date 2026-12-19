@@ -33,7 +33,7 @@ namespace Labyrinth.Player
             try
             {
                 district = new DistrictView(Island, camera, start.Game.Library, start.Chunks);
-                people = new People(start, district.SurfaceMaterial, camera);
+                people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh);
                 animals = new Animals(district.SurfaceMaterial);
                 if (!silent)
                 {
@@ -52,13 +52,16 @@ namespace Labyrinth.Player
             district.ShowMechanisms(f.Blend(a.Entrance, b.Entrance), f.Blend(a.Gate, b.Gate),
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));
+            district.ShowLever(b.Tick, b.Contacts);
+            // Picking up or setting down the fruit changes ownership in one tick.
+            district.ShowFruit(b.Fruit);
             district.ShowCargo(f.Cargo.At, f.Cargo.Bottom, f.Cargo.Yaw, f.Cargo.Visible);
             district.ShowChest(b.LidTicks);
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
             district.ShowTrophies(b.EarlierVoyages);
             if (sound != null) Listen(f, contacts);
-            people.Show(f, dt);
+            people.Show(f, contacts, dt);
             animals.Show(f);
         }
 
@@ -89,6 +92,7 @@ namespace Labyrinth.Player
                 {
                     ContactKind.Voice => Voice(view.Actors, e.Source),
                     ContactKind.Bell => Cue.Bell,
+                    ContactKind.Thrust => Cue.Thrust,
                     ContactKind.Secure => Cue.Bank,
                     ContactKind.Chest => Cue.Discovery,
                     ContactKind.Grip => Cue.Lift,

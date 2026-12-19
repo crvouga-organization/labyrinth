@@ -8,7 +8,7 @@ namespace Labyrinth.Rendering
 {
     // Movable fittings only. Coordinates are local metres about the measured
     // pivots. The authority supplies every travel, support height and grip.
-    internal sealed class Fittings
+    internal sealed partial class Fittings
     {
         public const float PanHalf = Foundations.PanHalf, PlateHalf = Foundations.PlateHalf, PanTop = Foundations.Lip;
         public const float Shelf = 0.751f;
@@ -205,10 +205,11 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Leaf(float halfWidth, float height, bool stone)
+        public static Fittings Leaf(float halfWidth, float height, Inlay seal)
         {
             if (halfWidth <= 0.06f || height < 1) throw new ArgumentException("No room for a shutter");
             var f = new Fittings();
+            bool stone = seal != Inlay.Pair;
             float half = halfWidth - 0.01f;
             int bars = Math.Max(3, (int)Round(2 * half / (stone ? 0.52f : 0.275f)));
             float pitch = 2 * half / bars;
@@ -231,6 +232,9 @@ namespace Labyrinth.Rendering
             {
                 f.Block(X * (s * (half - 0.057f)) + Y * (height / 2),
                         0.114f, height, 0.328f, Iron, Metal, 0.022f);
+                if (seal != Inlay.None)
+                    f.Medallion(Z * (s * 0.103f) + Y * Min(1.23f, height * 0.34f), Z * s, Y,
+                                Min(0.59f, Min(half * 0.77f, height * 0.17f)), 0.081f, seal);
                 foreach (float y in new[] { 0.29f, height * 0.57f, height - 0.23f })
                 {
                     var tie = Z * (s * 0.146f) + Y * y;
@@ -245,31 +249,35 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Pan(float half)
+        public static Fittings Pan(Inlay seal)
         {
+            float half = seal == Inlay.Pair ? PanHalf : PlateHalf;
             var f = new Fittings();
             f.Block(-Y * 0.082f, half * 2, 0.151f, half * 2, Iron, Metal, 0.11f);
             for (int i = -3; i <= 3; ++i)
                 f.Block(X * (i * half * 0.27f) - Y * 0.007f, half * 0.263f, 0.014f,
-                        half * 1.88f, i % 2 == 0 ? Cedar : Ash, Wood);
+                        half * 1.88f, i % 2 == 0 ? Cedar : Dark, Wood);
             foreach (int s in Sides)
             {
-                f.Block(Z * (s * (half - 0.035f)) - Y * 0.009f, half * 1.94f, 0.018f, 0.064f, Brass, Metal);
-                f.Block(X * (s * (half - 0.035f)) - Y * 0.009f, 0.064f, 0.018f, half * 1.94f, Brass, Metal);
+                uint edge = seal == Inlay.Pair ? Brass : Jade;
+                f.Block(Z * (s * (half - 0.042f)) - Y * 0.009f, half * 1.88f, 0.018f, 0.08f, edge, Metal);
+                f.Block(X * (s * (half - 0.042f)) - Y * 0.009f, 0.08f, 0.018f, half * 1.88f, edge, Metal);
             }
+            f.Medallion(default, Y, Z, half * 0.66f, 0.003f, seal);
             return f;
         }
 
         public static Fittings Ballast()
         {
             var f = new Fittings();
-            f.Block(Y * 0.56f, 1.09f, 1.12f, 1.09f, 0x817f71, Matte, 0.054f);
+            float half = Foundations.BallastHalf;
+            f.Block(Y * half, 2 * half - .03f, 2 * half, 2 * half - .03f, 0x817f71, Matte, 0.054f);
             foreach (float y in new[] { 0.16f, 0.91f })
-                f.Block(Y * y, 1.12f, 0.109f, 1.12f, Iron, Metal, 0.06f);
+                f.Block(Y * y, 2 * half, 0.109f, 2 * half, Iron, Metal, 0.06f);
             foreach (int s in Sides)
             {
-                Vector3 c = Z * (0.539f * s) + Y * 0.54f;
-                f.Rod(c, c + Z * (0.021f * s), 0.236f, 0.204f, Copper, Metal, 8);
+                foreach (Vector3 normal in new[] { X * s, Z * s })
+                    f.Medallion(normal * (half - .015f) + Y * 0.54f, normal, Y, 0.302f, 0.015f, Inlay.Pair);
             }
             return f;
         }
@@ -278,11 +286,12 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             f.Rod(default, Y * 0.51f, 0.303f, 0.378f, Cedar, Wood, 16);
-            f.Rod(Y * 0.51f, Y * 1.02f, 0.378f, 0.303f, Cedar, Wood, 16);
+            f.Rod(Y * 0.51f, Y * 1.002f, 0.378f, 0.303f, Cedar, Wood, 16);
+            f.Medallion(Y * 1.002f, Y, Z, 0.295f, 0.018f, Inlay.Drop);
             foreach (float y in new[] { 0.062f, 0.286f, 0.734f, 0.958f })
             {
                 float r = 0.38f - 0.137f * Abs(0.51f - y);
-                f.Rod(Y * (y - 0.029f), Y * (y + 0.029f), r, r, Iron, Metal, 16);
+                f.Rod(Y * (y - 0.029f), Y * (y + 0.029f), r, r, y > .2f && y < .8f ? Jade : Iron, Metal, 16);
             }
             return f;
         }

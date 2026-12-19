@@ -7,8 +7,6 @@ namespace Labyrinth.Simulation
     {
         static readonly float[] Turns = { 0, 0.55f, -0.55f, 1.1f, -1.1f, 1.7f, -1.7f, 2.4f, -2.4f, MathF.PI };
 
-        const float HunterShoulder = 1.08f;
-
         void RecoverStrikes()
         {
             if (HunterStun > 0) HunterStun--;
@@ -31,7 +29,7 @@ namespace Labyrinth.Simulation
             Point forward = Point.Forward(p.Yaw);
             var arm = new CrewReach((ulong)seat);
             Point shoulder = arm.StandingShoulder(p.Position, p.Y, forward, 1, out float y);
-            float target = cat.Y + HunterShoulder, rise = target - y;
+            float target = cat.Y + Outfitter.HunterShoulder, rise = target - y;
             float length = arm.ArmReach + Outfitter.SpearLength;
             Point d = cat.Position - p.Position;
             // A forward thrust can angle about 35 degrees either side of aim.
@@ -49,7 +47,7 @@ namespace Labyrinth.Simulation
             Body cat = this[BodyId.Hunter];
             crew.Mutable(seat).StrikeTicks = Rules.StrikeDuration;
             // Estimate impact sound from the arms and shaft (8 kg at 7.5 m/s).
-            Notify(VoyageEventKind.Thrust, cat.Position, seat, (int)BodyId.Hunter, 8 * 7.5f, cat.Y + HunterShoulder);
+            Notify(VoyageEventKind.Thrust, cat.Position, seat, (int)BodyId.Hunter, 8 * 7.5f, cat.Y + Outfitter.HunterShoulder);
             HunterHealth--;
             if (HunterHealth > 0) HunterStun = Rules.HunterStun;
             else
@@ -170,7 +168,7 @@ namespace Labyrinth.Simulation
                 hunter = cat;
                 return;
             }
-            Body? prey = Notice(cat, evening ? 24 : 11, -0.12f, HunterShoulder);
+            Body? prey = Notice(cat, evening ? 24 : 11, -0.12f, Outfitter.HunterShoulder);
             if (evening && prey.HasValue)
                 hunter = Seek(cat, prey.Value.Position, 2.6f);
             else if (evening && nearby && goat.Moving && between.Length > 3.5f)

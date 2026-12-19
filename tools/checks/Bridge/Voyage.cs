@@ -163,7 +163,7 @@ namespace Labyrinth.Checks
                 if (view.Tick != game.Tick || view.Run != game.Run || view.Won != game.Won ||
                     !ReferenceEquals(view.Island, pair.Island(game.Run)) || view.EarlierVoyages.Count != game.Run ||
                     view.Run == 1 && view.EarlierVoyages[0] != seed || view.Grip != game.Grip ||
-                    view.Holder != state.Carrier || view.Cargo.Visible != (game.Lid > 0) ||
+                    view.Holder != state.Carrier || view.BarrelHolder != state.Holder || view.Cargo.Visible != (game.Lid > 0) ||
                     view.Fruit.Visible != state.Fruit.HasValue || view.Fruit.Bottom != game.FruitBottom ||
                     state.Fruit is Point apple && !view.Fruit.At.Equals(apple) ||
                     view.HunterHealth != state.HunterHealth || view.HunterStun != state.HunterStun ||

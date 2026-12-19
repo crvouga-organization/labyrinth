@@ -6,7 +6,7 @@ namespace Labyrinth.Audio
 {
     public enum Cue : byte
     {
-        Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank
+        Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust
     }
 
     public enum Footing : byte { Earth, Timber, Stone, Grass, Water }
@@ -62,7 +62,7 @@ namespace Labyrinth.Audio
         public SoundContact(Cue kind, Point at, float y, float energy = 1, ulong id = 0,
                             Footing surface = Footing.Earth, float moisture = 0, float obstruction = 0)
         {
-            if (kind > Cue.Bank || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
+            if (kind > Cue.Thrust || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
             Kind = kind; At = at; Y = y; Energy = Clamp(energy, 0, 2); Id = id;
             Surface = surface; Moisture = Clamp(moisture, 0, 1); Obstruction = Clamp(obstruction, 0, 1);
@@ -91,7 +91,7 @@ namespace Labyrinth.Audio
 
         internal float Priority(float distance) => Energy * Gain(distance) * (Kind switch
         {
-            Cue.Bank => 6, Cue.Lift => 3, Cue.Discovery => 3, Cue.Call => 2, Cue.Latch => 2, _ => 1
+            Cue.Bank => 6, Cue.Lift or Cue.Thrust or Cue.Discovery => 3, Cue.Call or Cue.Latch => 2, _ => 1
         });
 
         // Bounded acoustic estimate, never used for collision, hearing AI or reach.

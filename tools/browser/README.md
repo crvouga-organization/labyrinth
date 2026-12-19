@@ -110,8 +110,13 @@ Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.
 
-The silent WebM starts after seating, look activation and warm-up. PNGs
-are browser screenshots. frames.json includes startup. The measured span
+The silent game.webm starts after seating, look activation and warm-up.
+The market scenario also records the live game output in mix.webm. It taps
+the final Web Audio bus with a MediaStream destination. No microphone or
+desktop recording is involved. Both start and end times are in report.json
+on the page clock. The last small PNG checks the HUD at 480 by 300 after
+measurement. Playback from the software renderer can stall or skip sound.
+PNGs are browser screenshots. frames.json includes startup. The measured span
 uses intervals between animation callbacks that observed WebGL draws.
 Counts cover core WebGL draw calls including instancing, excluding extension
 multi-draw calls. Recording, readback, instrumentation and SwiftShader

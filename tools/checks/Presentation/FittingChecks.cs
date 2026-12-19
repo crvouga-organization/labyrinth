@@ -95,14 +95,41 @@ namespace Labyrinth.Checks
                 Require(open == clear, "approach changed clearance time");
             }
             Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
-            Mesh(Fittings.Pan(Fittings.PanHalf)); Mesh(Fittings.Pan(Fittings.PlateHalf));
-            Mesh(Fittings.Ballast()); Mesh(Fittings.Barrel());
+            var outer = Fittings.Pan(Fittings.Inlay.Pair);
+            var inner = Fittings.Pan(Fittings.Inlay.Drop);
+            var ballast = Fittings.Ballast();
+            var barrel = Fittings.Barrel();
+            var lever = Fittings.Lever();
+            Mesh(outer); Mesh(inner); Mesh(ballast); Mesh(barrel); Mesh(lever); Mesh(Fittings.Apple());
+            foreach (var pan in new[] { outer, inner })
+                foreach (var v in pan.Vertices)
+                    Require(v.Position.Y <= .0031f, "plate relief above the walking surface");
+            foreach (var v in ballast.Vertices)
+                Require(MathF.Max(MathF.Abs(v.Position.X), MathF.Abs(v.Position.Z)) <= Foundations.BallastHalf &&
+                        v.Position.Y >= 0 && v.Position.Y <= 2 * Foundations.BallastHalf, "ballast skin outside contact");
+            var latch = new Point(7, 5);
+            var pump = new PlayContact(101, 1, ContactKind.Mechanism, 0, latch, 0, .7f);
+            var knock = new PlayContact(102, 2, ContactKind.Impact, 0, latch, 0, .7f);
+            var gate = new PlayContact(103, 3, ContactKind.Mechanism, -1, new Point(6, 3), 0, .7f);
+            var contacts = new[] { pump, knock, gate };
+            float Angle(ulong tick) => Fittings.LeverDegrees(tick, latch, contacts);
+            float rest = Fittings.LeverDegrees(105, latch, new[] { knock, gate });
+            Require(Angle(100) == rest && Angle(101) == rest && Angle(105) < Angle(104) &&
+                    Angle(105) < Angle(106) && Angle(114) == rest && Angle(105) == Angle(105),
+                    "pump motion missed, repeated or followed another contact");
+            for (ulong i = 101; i <= 114; i++)
+            {
+                var q = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Angle(i) * MathF.PI / 180);
+                foreach (var v in lever.Vertices)
+                    Require(Vector3.Transform(v.Position, q).Y + Art.District.LeverPivot > .03f, "lever strikes socket");
+            }
             var marks = new bool[Fittings.Marks];
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
             for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
-            foreach (var leaf in new[] { Fittings.Leaf(2, 6, true), Fittings.Leaf(2, 4.4f, false),
-                                         Fittings.Leaf(1.8f, 3.6f, true) })
+            foreach (var leaf in new[] { Fittings.Leaf(2, 6, Fittings.Inlay.None),
+                                         Fittings.Leaf(2, 4.4f, Fittings.Inlay.Pair),
+                                         Fittings.Leaf(1.8f, 3.6f, Fittings.Inlay.Drop) })
             {
                 Mesh(leaf);
                 float floor = float.MaxValue;
@@ -112,6 +139,14 @@ namespace Labyrinth.Checks
                     Require(MathF.Abs(v.Position.Z) < 0.191f, "projecting shutter fitting");
                 }
                 Require(MathF.Abs(floor) < 0.0001f, "shutter pivot differs from lifted threshold");
+                static bool Uses(Fittings f, uint colour) => f.Vertices.Exists(v => v.Color == colour);
+                bool pair = Uses(leaf, 0xffc360), drop = Uses(leaf, 0x84ddca);
+                if (pair || drop)
+                {
+                    uint tint = pair ? 0xffc360u : 0x84ddcau;
+                    Require(pair != drop && Uses(outer, tint) == pair && Uses(ballast, tint) == pair &&
+                            Uses(inner, tint) == drop && Uses(barrel, tint) == drop, "misleading weight or plate");
+                }
             }
             Require(total < 25000 && Fittings.FirstTrophy(6, true) == 1 &&
                     Fittings.FirstTrophy(6, false) == 2 && Fittings.FirstTrophy(0, false) == 0, "gallery order");

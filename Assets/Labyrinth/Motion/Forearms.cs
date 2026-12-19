@@ -64,6 +64,15 @@ namespace Labyrinth.Motion
             if (free.LengthSquared() < 0.0001f) free = Vector3.Cross(Vector3.UnitY, Up);
             PalmUp = Up;
             PalmForward = Forward = Vector3.Normalize(free);
+            if (right && pose.SpearAxis.LengthSquared() > 0.5f)
+            {
+                // The shaft follows the closed hand's thumb axis. A sideways
+                // fist keeps the knuckles clear of an extended forearm.
+                PalmForward = pose.SpearAxis;
+                var outwards = MathF.Abs(Vector3.Dot(across, PalmForward)) < 0.99f ? across : Vector3.UnitY;
+                PalmUp = Vector3.Normalize(outwards - PalmForward * Vector3.Dot(outwards, PalmForward));
+                return;
+            }
             if (pose.Grip <= 0.0001f) return;
 
             // Local +Z points toward the thumb. The tube runs along that

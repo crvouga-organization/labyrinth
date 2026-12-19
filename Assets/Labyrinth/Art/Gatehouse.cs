@@ -4,8 +4,53 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    public static partial class District
+    {
+        public const float LeverPivot = .126f;
+    }
+
     internal sealed partial class Workshop
     {
+        // The slide occupies the existing strip from the back edge of the
+        // stone to the near lip of the pan. Both brass runners are flush.
+        internal void Bearings(in Works works)
+        {
+            if (works.Lock.HalfWidth > 0)
+            {
+                Point d = works.Pan - works.Ballast;
+                float length = Foundations.RunnerLength(d.Length);
+                V along = At(d.Unit,0), right = At(d.Unit.Right,0);
+                V top = At(works.Pan,works.Lock.Base+Foundations.Lip) -
+                        along*(Foundations.PanHalf + length*.5f);
+                Slab(top-Y*.087f,right*(2*Foundations.RunnerHalf),Y*.146f,along*length,0x454e42,Matte);
+                int sleepers = (int)Ceiling(length/.52f);
+                for (int i = 0; i < sleepers; i++)
+                {
+                    V tie = top+along*(length*((i+.5f)/sleepers-.5f));
+                    Slab(tie-Y*.019f,right*(2*Foundations.RunnerHalf),Y*.024f,
+                         along*(length/sleepers-.028f),i%3 == 0 ? Umber : Pitch);
+                }
+                foreach (int side in Sides)
+                {
+                    V rail = top+right*(side*Foundations.BallastHalf*.61f);
+                    Slab(rail-Y*.012f,right*.137f,Y*.022f,along*length,Iron,Metal);
+                    Slab(rail-Y*.005f,right*.074f,Y*.01f,along*length,Brass,Metal);
+                }
+            }
+            if (works.Sluice.HalfWidth > 0)
+            {
+                V pivot = Ground(works.Latch)+Y*District.LeverPivot;
+                V across = At(works.Sluice.Outward.Right,0), away = At(works.Sluice.Outward,0);
+                Slab(pivot-Y*.159f+away*.184f,across*.55f,Y*.126f,away*.73f,Iron,Metal);
+                foreach (int side in Sides)
+                {
+                    V pin = pivot+across*(.145f*side);
+                    Slab(pin-Y*.052f,across*.052f,Y*.21f,away*.149f,Jade,Metal);
+                    Spar(pin,pin+across*(.043f*side),.046f,.038f,Brass,Metal);
+                }
+            }
+        }
+
         // A pair of arch rings leaves a slot between them for the rising leaf.
         // The springers, guide channels and plinths all bear outside the clear span.
         void Gatehouse(Portal gate, bool entrance, bool inner)
@@ -106,6 +151,11 @@ namespace Labyrinth.Art
                      Y*.32f,n*(deep+.415f),stone,Matte);
                 Slab(center+Y*(header+.353f)-n*(deep*.5f),u*(2*clearance+2.81f),
                      Y*.124f,n*(deep+.51f),pale,Matte);
+                foreach (int side in Sides)
+                {
+                    V rootAt = center + Y*(header+.415f) + n*.255f + u*(side*(clearance+.73f));
+                    HangingVine(rootAt,u*side,n,Rules.Stream(key,(ulong)(81+face*2+side)));
+                }
                 for (int i = -7; i <= 7; i++)
                 {
                     V tooth = center + u*(i*clearance/6.4f) + n*.14f + Y*(header-.042f);
