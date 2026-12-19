@@ -50,6 +50,20 @@ namespace Labyrinth.Simulation
         public bool Scared => fear > 0;
         public bool Feeding { get; private set; }
         public Point? Fruit { get; private set; }
+        // The apple rests on the same surface as the drop or pickup.
+        // The pressure plates stand one lip above their level foundations.
+        public float FruitBottom
+        {
+            get
+            {
+                if (!(Fruit is Point at)) return 0;
+                bool On(Point d, float half) => MathF.Abs(d.X) <= half && MathF.Abs(d.Z) <= half;
+                bool raised = On(at - Island.Works.Plate, Mechanics.PlateHalf) ||
+                              On(at - Island.Works.Pan, Mechanics.PanHalf);
+                return Floor(at) + (raised ? Mechanics.PanLip : 0);
+            }
+        }
+
         public Air Weather { get; private set; }
         public Sailor this[int seat]
         {

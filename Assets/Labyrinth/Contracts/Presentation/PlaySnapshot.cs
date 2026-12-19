@@ -39,7 +39,7 @@ namespace Labyrinth.Contracts
 
     public enum ContactKind : byte
     {
-        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue
+        Foot, Grip, Release, Impact, Splash, Voice, Bell, Mechanism, Chest, Secure, Trade, Rescue, Thrust
     }
 
     public readonly struct PlayContact
@@ -113,7 +113,7 @@ namespace Labyrinth.Contracts
         public float Rain; // 0..1
         public float Entrance, Gate, Shortcut, Sluice; // clear lifts in metres
         public float PanDepression, PlateDepression; // metres down from rest
-        public PropPose Cargo, Ballast, Barrel;
+        public PropPose Cargo, Ballast, Barrel, Fruit;
         public Grip Grip;
         public int Holder = -1; // seat or resident ID, according to Grip
         public int ReachingSeat = -1, ReachTicks; // unloaded reach, before ownership changes

@@ -10,12 +10,15 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 1 | Round-trip the new state and prior saves, reject malformed checkpoints, preserve the chart | saves | Done |
 | 1 | Carry confirmed state and offers to guests, check bounds, admission and deltas | session | Done |
 | Gate | Integrate Phase 1 and check contracts, independent assemblies, voyage and guest recovery. Freeze interfaces before splitting gameplay. | Lead | Done |
-| 2 | Talk within reach, take a waterworks job, report back, buy equipment and spend banked earnings | harbor (saves) | In progress |
-| 2 | Offer a choice of concealment and close combat with the hunter. Check sight, motion, obstruction, recovery and defeat. | encounter (session) | In progress |
-| 2 | Show offers, equipment, local dialogue, puzzle cues and confirmed consequences in the browser | player | In progress |
-| 2 | Integrate authority actions, durable reward and next-landfall rules. Check duplicate inputs and absent crew. | Lead | In progress |
-| 3 | Improve the ruin's readable physical clues, motion and sound from the same facts. Review a normal walk. | Presentation team | Pending |
-| 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | Pending |
+| 2 | Talk within reach, take a waterworks job, report back, buy equipment and spend banked earnings | harbor (saves) | Done |
+| 2 | Offer a choice of concealment and close combat with the hunter. Check sight, motion, obstruction, recovery and defeat. | encounter (session) | Done |
+| 2 | Show offers, equipment, local dialogue, puzzle cues and confirmed consequences in the browser | player | Done |
+| 2 | Integrate authority actions, durable reward and next-landfall rules. Check duplicate inputs and absent crew. | Lead | Done |
+| 3 | Pair weight fittings and the mechanisms through material and wear in the ruin | harbor (saves) | In progress |
+| 3 | Animate the held spear using the confirmed arm, grip and recovery | player | In progress |
+| 3 | Show the apple and play the contact sound of a confirmed thrust | encounter (session) | In progress |
+| 3 | Deliver a single visible apple or one occupied slot on every guest. Carry distinct thrust contacts. | Lead | Done |
+| 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | In progress |
 | 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Pending |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.
@@ -23,3 +26,7 @@ A phase is done only when its checks are recorded. Follow [owner boundaries](doc
 ## Foundation checkpoint
 
 The [interfaces](NOTES.md#phase-1-interfaces) are frozen. Contracts, independent libraries, voyage, room, bridge on seed 7 and the overnight replay passed. The extended guest voyage covered 25,390 frames and 29 reloads. The 19-byte VYP3 extension rejected 18 malformed cases. LVW9 adds 18 fixed bytes per frame. New offers have wire examples only at this checkpoint. Phase 2 must drive them through gameplay.
+
+## Gameplay checkpoint
+
+Seed 7 and its successor passed portable overnight replay, sale, story, sight, combat, control and bridge checks. The 25,397 input steps included 30 reloads, two cradle payouts and a second-landfall purchase with credit. The LVWA guest replay saw 25,396 frames, 3 purchases, 3 room restarts and 4 passenger returns. The highest thirty-tick transfer was 13,593 bytes per client before WebSocket framing. Attack denial with a wall, a competing strike, a loaded sailor, silent travel, a resident reply and a sold-out job box have focused tests. Unity Physics, the Web player and performance still need the combined candidate.

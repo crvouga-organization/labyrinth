@@ -504,9 +504,10 @@ namespace Labyrinth.Player
             }
             Binding("WASD", "Move   /   Mouse to look");
             Binding("Shift", "Run");
-            Binding("E", "Interact, pass, rescue or secure");
-            Binding("Q", "Set down");
-            Binding("1 – 4", "Select a slot");
+            Binding("E", "Use, trade, strike, pass, help or secure");
+            Binding("Q", "Set down or cancel a reach");
+            Binding("1 – 3", "Food   /   Spear   /   Foot wraps");
+            Binding("4", "Talk to a resident or use the job box");
             Binding("F", "Call out");
             Binding("R", "Recover the weight");
             Binding("Z", "Sleep");

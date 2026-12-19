@@ -95,6 +95,7 @@ namespace Labyrinth.Session
                     VoyageEventKind.CastOff or VoyageEventKind.Docked or VoyageEventKind.Dusk or
                         VoyageEventKind.Dawn => ContactKind.Bell,
                     VoyageEventKind.Bought => ContactKind.Trade,
+                    VoyageEventKind.Thrust => ContactKind.Thrust,
                     VoyageEventKind.Rescued => ContactKind.Rescue,
                     VoyageEventKind.Unsealed or VoyageEventKind.Opened => ContactKind.Chest,
                     VoyageEventKind.Banked => ContactKind.Secure,
@@ -117,6 +118,7 @@ namespace Labyrinth.Session
                     VoyageEventKind.Splash => 0.25f + e.Value / 6,
                     VoyageEventKind.Voice or VoyageEventKind.Call => e.Value / 100,
                     VoyageEventKind.Impact => e.Value / 180,
+                    VoyageEventKind.Thrust => e.Value / 100,
                     VoyageEventKind.Banked => 1,
                     _ => 0.7f
                 };

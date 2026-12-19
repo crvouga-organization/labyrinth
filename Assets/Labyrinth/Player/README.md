@@ -1,4 +1,4 @@
-# Desktop player
+# Browser player
 
 The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel and controls when that scene loads. The [versioned panel callback](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/uielements/panelrenderer/registeruireloadcallback) mounts a C# visual tree. The [runtime theme](https://docs.unity.com/en-us/engine/6000.7/manual/uitoolkits/uielements/uie-uss/uie-tss) supplies text editing, keyboard focus and default control styles. The harbor print is original vector artwork in a 1280 × 720 design space. It supplies no chart or gameplay information.
 
@@ -6,12 +6,21 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 | --- | --- |
 | Mouse, WASD | Look immediately and walk relative to the new heading |
 | Shift | Run while it is held. A carried load shortens the pace |
-| E, Q | Interact or set down |
-| 1–4, F | Choose a slot or call out |
+| E, Q | Use the offered action or set down the selected load |
+| 1, 2, 3 | Select food, spear or foot wraps at the counter |
+| 4 | Face a resident or the counter’s job box to ask about work or report back |
+| F | Call out |
 | R, Z, N | Recover the weight, sleep, start the next voyage or retry |
 | F1 | Read controls, change settings or leave for the title screen. The session continues with neutral input. |
-| F12 | Save a PNG in the data root’s photos folder |
-| Escape | Exit play, go back within a menu or request cancellation during loading |
+| Escape | Release the mouse in the browser |
+
+The highlighted number follows your keypress. A sale or strike appears only after the room confirms that slot. Press E to accept the displayed terms. Food costs coins. Gear lasts one expedition and draws on credit before coins. Keep 2 selected to thrust at close range. Foot wraps soften steps in any slot, but the hunter can still see you. Apples keep their own place under the same numbers.
+
+The first commission pays for news of the weight lock. Returning crews also set the return lever inside the works. Go back to a resident or the job box with 4 selected and press E when offered a report. The job pays port credit. Only securing the Tideglass aboard banks the voyage.
+
+## Native review harness
+
+The following launch options apply to the development harness. F12 saves a PNG during native review. Escape exits play or backs out of a menu.
 
 ## Opening a voyage
 
@@ -44,6 +53,7 @@ The title screen shows launcher status and offers retry and previous-build recov
 | Two ordered authority snapshots | The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. Run, seat and large position discontinuities cut interpolation. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
 | Crew travel relative to the deck or ground | The authority computes a step length in metres from height, resolved speed, load, rain and grade. Each half-cycle emits one foot contact. The public sample uses 127 subdivisions per foot, with zero reserved for no walking phase. The body transfers weight on the same crossing. Residents supply their own travel phase. | Walk the same distance on dry and wet decks at 30, 60 and 120 Hz. Rain shortens steps. Check sole positions at every strike and repeat a late sample during each swing. |
 | Offers, seat condition and ordered contacts | The session supplies admitted choices and status. The HUD formats these, including price, stock, passing and rescue. Crew and resident footfalls and birdsong come from confirmed contacts. The district wheel supplies the same angle and entry used by the sound observer. | Withhold an offer or repeat a packet. No replacement prompt or duplicate sound appears. Grip alone never reports banking. |
+| Occupation, prior trophies, local credit and strike recovery in ticks | The room identifies the speaker and publishes the offer and balances. The player uses occupation for dialogue and prior voyages for the job wording. Only a local recovering strike displays the hunter’s reaction. | In the seed 7 controls fixture change the trade and keep the job fixed. Add a past voyage and keep the speaker fixed. Vary credit without changing the price. Remove local recovery and keep a remote stun. |
 | [End-of-frame capture](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/screencapture/capturescreenshotintorendertexture) | The player owns up to two outstanding captures. GPU readback precedes [thread-safe PNG encoding](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/imageconversion/encodearraytopng), flushing and rename. Unsupported devices read pixels synchronously. | Hold the writer open, then fail a second read. Exit still waits for the first file. |
 
 Deck balance is a camera-only approximation based on hull footprint, resolved foot height and wind. It never changes aim sent to the room. Ground gradients approximate underfoot slope where there is no raised support. Roof cover and surface sound use the occupied chart. Fine bone poses have no authority over contact.

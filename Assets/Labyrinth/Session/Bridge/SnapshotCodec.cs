@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3957564c; // LVW9
+        const uint Format = 0x4157564c; // LVWA
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
@@ -43,6 +43,9 @@ namespace Labyrinth.Session
                 w.Write(p.Provisions); w.Write(p.WorkTicks); w.Write(p.FootPhase);
                 w.Write((byte)p.Gear); w.Write((byte)p.Commission); w.Write(p.Credit); w.Write(p.StrikeTicks);
             }
+            // Fixed size so picking up the single apple cannot shift the roster.
+            PointTo(w, state.Fruit ?? default);
+            w.Write(game.FruitBottom); w.Write(state.Fruit.HasValue);
             WriteActors(w, village, state, samples);
             // Variable-length interaction lists follow the stable actor records
             // so walking past a new offer leaves persistent identities in place.
@@ -109,6 +112,11 @@ namespace Labyrinth.Session
                 crew[i] = p;
             }
             view.Crew = Array.AsReadOnly(crew);
+            view.Fruit = new PropPose(ReadPoint(r), Height(r), visible: Flag(r));
+            int apples = view.Fruit.Visible ? 1 : 0;
+            foreach (var p in crew)
+                for (int mask = p.Items; mask != 0; mask &= mask - 1) apples++;
+            Check(apples == 1 && (view.Fruit.Visible || view.Fruit.Equals(default(PropPose))));
             Check(view.ReachingSeat == -1
                 ? view.ReachTicks == 0
                 : (uint)view.ReachingSeat < Rules.Crew && crew[view.ReachingSeat].Active &&

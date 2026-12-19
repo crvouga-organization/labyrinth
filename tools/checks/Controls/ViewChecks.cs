@@ -197,6 +197,115 @@ namespace Labyrinth.Checks
             Require(Prompts.Status(view) == "", "pickup claimed a reward");
             view.Won = true;
             Require(Prompts.Status(view).Contains("secured") && Text(OfferKind.Next).StartsWith("N "), "banking");
+            OutfitterPrompts();
+        }
+
+        static void OutfitterPrompts()
+        {
+            var view = OnDeck(new ControlIsland { Seed = 7 }, 0);
+            ref Sailor me = ref ((Sailor[])view.Crew)[0];
+            var lines = new PromptLines();
+            void Show() => lines.Update(view, view.Crew[0].Selected, 0, true);
+            view.Offers = new[] { new PlayOffer(OfferKind.SoldOut) };
+            Show();
+            Require(lines.Choices && !lines.Action.StartsWith("E ") &&
+                Prompts.Key(0, me, true).Contains("Food") && Prompts.Key(1, me, true).Contains("Spear") &&
+                Prompts.Key(2, me, true).Contains("Foot wraps") && Prompts.Key(3, me, true).Contains("Talk"),
+                "empty food shelf hid the other counter services");
+            me.Selected = Outfitter.SpearSlot;
+            view.Offers = new[] { new PlayOffer(OfferKind.BuySpear, price: 4, item: "spear") };
+            Show();
+            string cost = lines.Action;
+            Show();
+            Require(ReferenceEquals(lines.Action, cost) && cost.StartsWith("E ") && cost.Contains("spear for 4"),
+                "lost confirmed price or rebuilt an unchanged offer");
+            me.Credit = 2;
+            Show();
+            Require(lines.Action.Contains("Credit 2") && lines.Action.Contains("Purse 5") &&
+                    lines.Action.Contains("spear for 4"), "credit changed the quote or cash");
+            lines.Update(view, Outfitter.WrapsSlot, 0, true);
+            Require(lines.Choices && lines.Action == "", "stale purchase during selection acknowledgement");
+            me.Selected = Outfitter.WrapsSlot;
+            me.Items = 1 << Outfitter.WrapsSlot;
+            view.Offers = new[] { new PlayOffer(OfferKind.BuyWraps, price: 2, item: "foot wraps"),
+                new PlayOffer(OfferKind.DropFruit) };
+            Show();
+            Require(lines.Action.Contains("foot wraps for 2") && lines.Action.Contains("Q ") &&
+                    lines.Detail.Contains("sight") && Prompts.Key(2, me, true).Contains("Apple"),
+                    "shoe hire displaced held fruit or promised concealment");
+            me.Gear = Gear.Wraps;
+            view.Offers = new[] { new PlayOffer(OfferKind.Equipped, item: "foot wraps") };
+            Show();
+            Require(lines.Action.Contains("wraps on") && !lines.Action.StartsWith("E ") &&
+                    Prompts.Key(2, me, false).Contains("Apple"), "repeat hire or lost apple");
+            Require(!Prompts.Describe(new PlayOffer(OfferKind.NeedCredit, price: 4, item: "spear"), me)
+                    .StartsWith("E "), "unfunded hire");
+
+            me.Selected = Outfitter.TalkSlot;
+            ActorPose Resident(Trade trade, float shade = 0.5f) =>
+                new ActorPose(0, ActorKind.Resident, default, default, default,
+                    appearance: new ResidentAppearance(7, 11, 42, 1.6f, shade, trade));
+            view.Actors = new[] { Resident(Trade.Fish) };
+            view.Offers = new[] { new PlayOffer(OfferKind.Talk) };
+            Show();
+            string job = lines.Action;
+            Require(job.StartsWith("E ") && job.Contains("weight lock") && lines.Detail.Contains("Job box"),
+                "counter attributed to a bystander");
+            view.Offers = new[] { new PlayOffer(OfferKind.Talk, 0) };
+            Show();
+            Require(lines.Detail.Contains("Fisher") && job == lines.Action, "wrong speaker or changed job");
+            view.Actors = new[] { Resident(Trade.Mill) };
+            Show();
+            string miller = lines.Detail;
+            Require(miller.Contains("Miller") && job == lines.Action, "trade did not change the voice alone");
+            view.Actors = new[] { Resident(Trade.Mill, 0.2f) };
+            Show();
+            Require(lines.Detail == miller && job == lines.Action, "complexion affected the exchange");
+            view.EarlierVoyages = new ulong[] { 7 };
+            Show();
+            Require(lines.Action.Contains("return lever") && lines.Detail == miller, "return job or speaker");
+            me.Commission = Commission.Accepted;
+            view.Offers = new[] { new PlayOffer(OfferKind.Working) };
+            Show();
+            Require(!lines.Action.StartsWith("E ") && lines.Action.Contains("lever") && lines.Action.Contains("port"),
+                "accepted job lost the second objective or offered early payment");
+            view.Offers = new[] { new PlayOffer(OfferKind.Report, 0) };
+            Show();
+            Require(lines.Action.StartsWith("E ") && lines.Action.Contains("lever") &&
+                    lines.Detail != miller && lines.Detail.Contains("Miller"), "unconfirmed report");
+            me.Commission = Commission.Reported;
+            me.Credit = 4;
+            view.Offers = new[] { new PlayOffer(OfferKind.Working) };
+            Show();
+            Require(!lines.Action.StartsWith("E ") && lines.Action.Contains("Credit 4"), "repeat report");
+            lines.Update(view, me.Selected, 0, false);
+            Require(lines.Action == "" && !lines.Choices && lines.Detail == "", "disabled prompts left a guide");
+
+            view.Offers = System.Array.Empty<PlayOffer>();
+            lines.Update(view, me.Selected, 4, true);
+            Require(lines.Action == "" && !lines.Choices && lines.Detail == "", "prompt followed a distant speaker");
+            me.Gear |= Gear.Spear;
+            me.Selected = Outfitter.SpearSlot;
+            view.Offers = new[] { new PlayOffer(OfferKind.Strike) };
+            Show();
+            Require(lines.Action.StartsWith("E "), "confirmed thrust");
+            view.HunterHealth = 1;
+            view.HunterStun = 16;
+            Require(Prompts.Status(view) == "", "remote stun leaked into another player's HUD");
+            me.StrikeTicks = 10;
+            Require(Prompts.Status(view).Contains("stunned"), "local strike unacknowledged");
+            view.HunterHealth = view.HunterStun = 0;
+            Require(Prompts.Status(view).Contains("slain"), "final strike");
+            me.StrikeTicks = 0;
+            Require(Prompts.Status(view) == "", "stuck in recovery");
+            view.Offers = new[] { new PlayOffer(OfferKind.Rescue, 1), new PlayOffer(OfferKind.RecoverWeight) };
+            lines.Update(view, Outfitter.FoodSlot, 5, true);
+            Require(lines.Action.Contains("Help up") && lines.Action.Contains("Recover the weight"),
+                "changing gear hid a rescue");
+            view.Offers = new[] { new PlayOffer(OfferKind.Pass, 1), new PlayOffer(OfferKind.DropCargo) };
+            lines.Update(view, Outfitter.FoodSlot, 6, true);
+            Require(lines.Action.Contains("Pass to crewmate") && lines.Action.Contains("Set down the Tideglass"),
+                "changing gear hid an independent action");
         }
     }
 }
