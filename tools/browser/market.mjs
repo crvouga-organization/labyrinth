@@ -48,13 +48,17 @@ export async function visitMarket(page, peer, snap) {
   await peer.until("local work", s => s.selected === 3 && s.offer === "Talk");
   await snap("work");
   await menuKey(page, "e");
-  await peer.until("accepted commission", s => s.job === 1);
+  await peer.until("accepted commission", s => s.job === 1 && s.offer === "Working");
+  await snap("accepted");
   const purse = peer.last.purse;
   await menuKey(page, "2");
   await peer.until("spear offer", s => s.selected === 1 && s.offer === "BuySpear");
+  const price = peer.last.price;
+  assert.ok(price > 0 && price <= purse, "Invalid price for a new sailor");
   await snap("hire");
   await menuKey(page, "e");
-  await peer.until("paid hire", s => s.gear === 1 && s.purse < purse && s.job === 1);
+  await peer.until("paid hire", s => s.gear === 1 && s.offer === "Equipped" && s.job === 1);
+  assert.equal(peer.last.purse, purse - price, "Charge disagrees with the confirmed quote");
   await snap("equipped");
   console.log("Accepted work and hired a spear for %d coins", purse - peer.last.purse);
 }
@@ -80,19 +84,29 @@ export function instrumentMix() {
     recorder.ondataavailable = e => chunks.push(e.data);
     const start = performance.now();
     recorder.start();
-    window.endMix = () => new Promise((resolve, reject) => {
-      recorder.onerror = e => reject(e.error);
-      recorder.onstop = async () => {
-        node.disconnect(dest);
-        for (const track of dest.stream.getTracks()) track.stop();
-        const data = new Uint8Array(await new Blob(chunks).arrayBuffer());
-        const parts = [];
-        for (let n = 0; n < data.length; n += 24576)
-          parts.push(btoa(String.fromCharCode(...data.subarray(n, n + 24576))));
-        resolve({ data: parts.join(""), end: performance.now() });
-      };
-      recorder.stop();
-    });
+    window.endMix = async () => {
+      const end = performance.now();
+      await new Promise((resolve, reject) => {
+        recorder.onerror = e => reject(e.error);
+        recorder.onstop = resolve;
+        recorder.stop();
+      });
+      node.disconnect(dest);
+      for (const track of dest.stream.getTracks()) track.stop();
+      const data = new Uint8Array(await new Blob(chunks).arrayBuffer());
+      const audio = await node.context.decodeAudioData(data.buffer.slice(0));
+      let peak = 0, sum = 0;
+      for (let i = 0; i < audio.numberOfChannels; ++i) {
+        for (const sample of audio.getChannelData(i)) {
+          peak = Math.max(peak, Math.abs(sample));
+          sum += sample * sample;
+        }
+      }
+      const parts = [];
+      for (let n = 0; n < data.length; n += 24576)
+        parts.push(btoa(String.fromCharCode(...data.subarray(n, n + 24576))));
+      return { data: parts.join(""), end, peak, rms: Math.sqrt(sum / (audio.length * audio.numberOfChannels)) };
+    };
     return start;
   };
 }

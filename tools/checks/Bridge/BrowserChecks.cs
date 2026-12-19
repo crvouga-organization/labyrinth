@@ -64,6 +64,7 @@ namespace Labyrinth.Checks
                     course, selected = captain.Selected, gear = (byte)captain.Gear,
                     job = (byte)captain.Commission, purse = captain.Purse,
                     offer = market && offers[0].Length > 0 ? offers[0][0].Kind.ToString() : null,
+                    price = market && offers[0].Length > 0 ? offers[0][0].Price : 0,
                     canSail = Array.Exists(offers[0], offer => offer.Kind == OfferKind.Ashore),
                     phase = view.Phase, landed = view.Phase == Harbor.Journey
                 }));

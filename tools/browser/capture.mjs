@@ -82,13 +82,14 @@ try {
   }
   await delay(2000);
   const endMs = await clock();
-  if (scenario === "market") {
-    const { data, end } = await page.evaluate(() => window.endMix());
-    assert.ok(data.length > 0, "Missing game audio");
-    save("mix.webm", Buffer.from(data, "base64"));
-    mix.endMs = end;
-  }
+  const endMemory = await memory();
   await page.screencast.stop();
+  if (scenario === "market") {
+    const { data, end, peak, rms } = await page.evaluate(() => window.endMix());
+    assert.ok(peak > 0.0001 && rms > 0.00001, "Missing or silent game audio");
+    save("mix.webm", Buffer.from(data, "base64"));
+    Object.assign(mix, { endMs: end, peak, rms });
+  }
   if (scenario === "market") {
     await page.setViewportSize({ width: 480, height: 300 });
     await snap("small");
@@ -100,7 +101,7 @@ try {
     chart: createHash("sha256").update(host.chart()).digest("hex"), viewport,
     browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer: "SwiftShader",
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
-    loadMs: menuMs + ready - start, startupMemory, endMemory: await memory(),
+    loadMs: menuMs + ready - start, startupMemory, endMemory,
     startMs, endMs, mix: scenario === "market" ? mix : undefined, ...summarize(measured) };
   save("frames.json", JSON.stringify(frames));
   await context.close();

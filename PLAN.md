@@ -14,10 +14,13 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 2 | Offer a choice of concealment and close combat with the hunter. Check sight, motion, obstruction, recovery and defeat. | encounter (session) | Done |
 | 2 | Show offers, equipment, local dialogue, puzzle cues and confirmed consequences in the browser | player | Done |
 | 2 | Integrate authority actions, durable reward and next-landfall rules. Check duplicate inputs and absent crew. | Lead | Done |
-| 3 | Pair weight fittings and the mechanisms through material and wear in the ruin | harbor (saves) | In progress |
-| 3 | Animate the held spear using the confirmed arm, grip and recovery | player | In progress |
-| 3 | Show the apple and play the contact sound of a confirmed thrust | encounter (session) | In progress |
+| 3 | Pair weight fittings and the mechanisms through material and wear in the ruin | harbor (saves) | Done |
+| 3 | Animate the held spear using the confirmed arm, grip and recovery | player | Done |
+| 3 | Show the apple and play the contact sound of a confirmed thrust | encounter (session) | Done |
 | 3 | Deliver a single visible apple or one occupied slot on every guest. Carry distinct thrust contacts. | Lead | Done |
+| 3 | Correct river detour estimates, replay missed walks and profile the cost | harbor (saves) | Done |
+| 3 | Check short approach glimpses on the same base charts | player and Lead | Done, 2 misses retained |
+| 3 | Exercise the Unity physics and projection tests, bake the paired browser and server | Lead | In progress |
 | 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | In progress |
 | 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Pending |
 
@@ -30,3 +33,7 @@ The [interfaces](NOTES.md#phase-1-interfaces) are frozen. Contracts, independent
 ## Gameplay checkpoint
 
 Seed 7 and its successor passed portable overnight replay, sale, story, sight, combat, control and bridge checks. The 25,397 input steps included 30 reloads, two cradle payouts and a second-landfall purchase with credit. The LVWA guest replay saw 25,396 frames, 3 purchases, 3 room restarts and 4 passenger returns. The highest thirty-tick transfer was 13,593 bytes per client before WebSocket framing. Attack denial with a wall, a competing strike, a loaded sailor, silent travel, a resident reply and a sold-out job box have focused tests. Unity Physics, the Web player and performance still need the combined candidate.
+
+## Presentation checkpoint
+
+At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village checks passed. LVWB confirms whether the spear hand is occupied. The handheld motion, apple, sound and mechanism checks and the late village returns are described in [the evidence log](NOTES.md#presentation-daily-life-and-independent-review). One deck projection fixture needed the existing mesh shadow argument. The corrected test is running. The long survey remains red for two approach views also missed on main. No release or creative acceptance is implied.
