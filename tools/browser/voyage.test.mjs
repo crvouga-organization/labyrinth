@@ -30,6 +30,16 @@ async function open(page, host, peers, invite) {
   return seated(page, peer);
 }
 
+// UI Toolkit consumes focus changes during the frame. Keep key transitions
+// on separate frames even when software rendering is slow.
+async function menuKey(page, key) {
+  const frame = () => page.evaluate(() => new Promise(done =>
+    requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.keyboard.down(key);
+  try { await frame(); } finally { await page.keyboard.up(key); }
+  await frame();
+}
+
 // BrowserHome focuses the room name. The directory reply enables Create room
 // on a later frame, then saved rooms follow it: room, Copy invite, Delete.
 async function menu(page) {
@@ -188,13 +198,18 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const captain = await owner.newPage();
     const created = await menu(captain);
     assert.ok(Array.isArray(created.rooms));
-    await captain.keyboard.type(roomName);
-    await captain.keyboard.press("Tab");
-    await captain.keyboard.type(seed);
-    await captain.keyboard.press("Tab");
+    for (const key of roomName) await menuKey(captain, key);
+    await menuKey(captain, "Tab");
+    await menuKey(captain, seed);
+    await menuKey(captain, "Tab");
     const captainPeer = observe(captain, host, seed);
     peers.push(captainPeer);
-    await captain.keyboard.press("Enter");
+    const creation = captain.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === "/play/api/rooms");
+    await menuKey(captain, "Enter");
+    const room = await (await creation).json();
+    assert.equal(room.name, roomName);
+    assert.equal(room.seed, seed);
     const a = await seated(captain, captainPeer);
     const invite = new URL(captain.url());
     assert.ok(invite.origin === origin && invite.pathname === "/play/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
@@ -236,10 +251,10 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(saved.rooms.some(room => room.name === roomName), "Saved room was not in the Unity list");
     const returnPeer = observe(returning, host, seed);
     peers.push(returnPeer);
-    await returning.keyboard.press("Tab");
-    await returning.keyboard.press("Tab");
-    await returning.keyboard.press("Tab");
-    await returning.keyboard.press("Enter");
+    await menuKey(returning, "Tab");
+    await menuKey(returning, "Tab");
+    await menuKey(returning, "Tab");
+    await menuKey(returning, "Enter");
     const c = await seated(returning, returnPeer);
     assert.equal(c.seat, a.seat);
     assert.ok(c.first.landed && c.first.ack >= left.ack && c.first.tick > left.tick);
@@ -267,10 +282,10 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(again.rooms.some(room => room.name === roomName), "Saved room was missing after the restart");
     const ownerPeer = observe(ownerAgain, host, seed);
     peers.push(ownerPeer);
-    await ownerAgain.keyboard.press("Tab");
-    await ownerAgain.keyboard.press("Tab");
-    await ownerAgain.keyboard.press("Tab");
-    await ownerAgain.keyboard.press("Enter");
+    await menuKey(ownerAgain, "Tab");
+    await menuKey(ownerAgain, "Tab");
+    await menuKey(ownerAgain, "Tab");
+    await menuKey(ownerAgain, "Enter");
     const e = await seated(ownerAgain, ownerPeer);
     assert.equal(e.seat, c.seat);
     assert.equal(e.first.run, before[0].run);
