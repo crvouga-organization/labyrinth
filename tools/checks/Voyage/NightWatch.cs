@@ -140,7 +140,8 @@ namespace Labyrinth.Checks
             w.Until(() => w.Game.Won, Rules.Hz, "bank with dead teammate");
             w.Reload();
             Require(w.Game.PaidMask == 3 && w.Game[1].Life == Condition.Dead && w.Game[1].Trophies == 1 &&
-                w.Game[0].Trophies == 1, "dead teammate payout");
+                w.Game[0].Trophies == 1 && w.Game[1].Credit == Outfitter.BankCredit &&
+                w.Game[0].Credit == Outfitter.BankCredit, "dead teammate payout");
             Console.WriteLine("Night contact, carrier loss, rescue, 20 s bleed, absent survivor, wipe, retry, sleep, dawn and fallen payout passed");
         }
     }

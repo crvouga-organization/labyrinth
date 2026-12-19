@@ -102,8 +102,11 @@ tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth
 ```
 
 Use a fresh output directory with an existing parent. Choose `deck` for
-a stationary watch or `crossing` for walking, boarding and arriving.
-Seeds are unsigned decimal strings. Both scenarios submit ordinary menu
+a stationary watch, `crossing` for walking, boarding and arriving, or
+`market` to continue on foot to the supplier, accept work and hire a spear.
+Use the Checks decoder from the same revision as the player and authority.
+The optional market route uses the test walker with the public chart.
+Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.
 

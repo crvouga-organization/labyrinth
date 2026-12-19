@@ -22,6 +22,8 @@ namespace Labyrinth.Checks
             CommandsReference(moments);
             CheckpointChecks();
             ProgressCheckpoints();
+            EncounterChecks();
+            OutfittingChecks();
             RingChecks();
             MeasuredIsland Site(string id, Supplier channel, bool reverse)
             {
@@ -221,13 +223,15 @@ namespace Labyrinth.Checks
                 w.Reload();
                 w.Contacts.HoldCradleReaction = true;
                 w.Wait(24);
-                Require(!w.Game.Won && w.Game.Hold.Count == leg && w.Contacts.SocketContacts > 0,
+                Require(!w.Game.Won && w.Game.Hold.Count == leg && w.Contacts.SocketContacts > 0 &&
+                        w.Game[0].Credit == start[0].Credit && w.Game[2].Credit == start[2].Credit,
                         "socket proximity without impulse");
                 w.Contacts.HoldCradleReaction = false;
                 w.Wait(1);
                 var end = w.Game.Snapshot();
                 Require(end.Won && !w.Village.Seen.Active && end.Hold.Count == leg + 1 && end.Hold[leg] == seed &&
                     end.PaidMask == 5 && end[0].Trophies == leg + 1 && end[2].Trophies == leg + 1 &&
+                    end[0].Credit == (leg + 1) * Outfitter.BankCredit && end[2].Credit == end[0].Credit &&
                     !end[2].Online && start.Hold.Count == leg && !start.Won && !start.Found, "single payout");
                 int paid = 0, banked = 0;
                 foreach (var e in w.Game.Events)
@@ -250,7 +254,7 @@ namespace Labyrinth.Checks
                 }
                 w.Reload();
                 w.Game.Join(3);
-                Require(w.Game[3].Trophies == 0, "late join payout");
+                Require(w.Game[3].Trophies == 0 && w.Game[3].Credit == 0, "late join payout");
                 Command repeated = w.Press(Verb.Use);
                 w.Step(repeated);
                 w.Game.Leave(3);
@@ -260,6 +264,7 @@ namespace Labyrinth.Checks
                 Require(w.Game.Tick == tick, "empty world advanced");
                 w.Reload(); w.Game.Join(0);
                 Require(w.Game.Hold.Count == leg + 1 && w.Game[0].Trophies == leg + 1 &&
+                    w.Game[0].Credit == end[0].Credit && w.Game[2].Credit == end[2].Credit &&
                     w.Game[BodyId.Tideglass].Position.Equals(end.Cargo.Position), "duplicate or lost reward");
                 Require(w.LargestCargoStep < 0.28f, "teleported Tideglass");
                 Console.WriteLine($"Voyage {leg + 1} seed {seed}, {end.Tick} ticks, hold {end.Hold.Count}, " +
@@ -275,7 +280,8 @@ namespace Labyrinth.Checks
                     w.Reload();
                     w.Step(next);
                     Require(w.Game.Run == 1 && w.Game.Island.Seed == w.Second.Seed && w.Game.Hold[0] == seed &&
-                        !w.Game.Participated(2) && w.Game[2].Trophies == 1, "transfer and duplicate New");
+                        !w.Game.Participated(2) && w.Game[2].Trophies == 1 &&
+                        w.Game[2].Credit == Outfitter.BankCredit && w.Game[0].Credit == Outfitter.BankCredit, "transfer and duplicate New");
                 }
             }
         }

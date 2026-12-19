@@ -179,10 +179,10 @@ namespace Labyrinth.Checks
                 var legs = JourneyDriver.Run(Surveyor.Read(bytes, seed), runtime.Contacts, Observe);
                 Require(legs.Length == 2 && mirror.Run == 1 && mirror.Won, "missing return");
                 Require(opening > 2, "no moving coffer frames");
-                Require(restarts == 3 && reconnects >= 4 && secured == 2 && trades == 2,
+                Require(restarts == 3 && reconnects >= 4 && secured == 2 && trades == 3,
                         "missing reconnect or repeated contact");
                 Console.WriteLine($"{restarts} room restarts and {reconnects} passenger returns, " +
-                                  $"{trades} supply purchases and {secured} cradle contacts.");
+                                  $"{trades} purchases and {secured} cradle contacts.");
                 meter.Report("Two-island voyage");
                 Require(meter.Recoveries == 2, "missing baseline recovery across transfer");
                 recording?.Save(prefix);

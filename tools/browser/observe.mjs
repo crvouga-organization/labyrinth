@@ -10,8 +10,8 @@ const decoder = fileURLToPath(new URL("../checks/bin/Release/net10.0/Checks.dll"
 // Playwright sees only ordinary game traffic. Do not trace the handshake,
 // cookies, storage or URLs. Pass the public part of the welcome and the same
 // update packets the browser receives through the game's normal C# decoder.
-export function observe(page, host, seed) {
-  const child = spawn("dotnet", [decoder, "browser-frames", seed], { stdio: ["pipe", "pipe", "inherit"] });
+export function observe(page, host, seed, market = false) {
+  const child = spawn("dotnet", [decoder, "browser-frames", seed, ...(market ? ["market"] : [])], { stdio: ["pipe", "pipe", "inherit"] });
   const samples = new Map();
   let error, seat, first, last, closed = false, disposed = false;
   function fail(e) { error ??= e; }

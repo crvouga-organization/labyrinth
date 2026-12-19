@@ -235,6 +235,7 @@ namespace Labyrinth.Simulation
             bool castOff = false;
             pump = false;
             // All fresh commands and all poses are visible before resolving a contested action.
+            RecoverStrikes();
             DecideAnimals(out Body grazer, out Body hunter);
             int receiving = ReachingSeat;
             Span<Interaction> offers = stackalloc Interaction[Rules.Crew];

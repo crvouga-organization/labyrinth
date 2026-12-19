@@ -148,6 +148,7 @@ namespace Labyrinth.Tests.Journey
 
         void Secure()
         {
+            byte payer = game[0].Credit, absent = game[1].Credit;
             Command stow = Use(UseAction.Stow);
             Check(game.Grip == Grip.Stowing && !game.Won, "instant award");
             Wait(2);
@@ -165,6 +166,8 @@ namespace Labyrinth.Tests.Journey
             Join(1);
             Reload();
             Check(game.Won && game.Hold[game.Hold.Visible - 1] == Site.Seed &&
+                game[0].Credit == Outfitter.Earn(payer, Outfitter.BankCredit) &&
+                game[1].Credit == Outfitter.Earn(absent, Outfitter.BankCredit) &&
                 game[1].Trophies == game.Hold.Count && banks == 1 && paid == 3, "bank did not survive restart");
         }
     }

@@ -2,7 +2,7 @@
 # Use the same isolated network and privilege drop as the two-browser rehearsal.
 set -euo pipefail
 if [[ $# != 4 || $(id -u) == 0 || $(id -g) == 0 ]]; then
-  echo 'Usage: tools/browser/capture.sh PAIR_SOURCE SEED deck|crossing NEW_DIRECTORY' >&2
+  echo 'Usage: tools/browser/capture.sh PAIR_SOURCE SEED deck|crossing|market NEW_DIRECTORY' >&2
   exit 2
 fi
 umask 077

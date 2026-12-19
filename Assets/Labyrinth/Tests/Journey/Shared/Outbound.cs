@@ -59,6 +59,32 @@ namespace Labyrinth.Tests.Journey
                 game.Stock == stock - 1 && life.Village.Stock == game.Stock, "supply debit or inventory");
             Reload();
             Check(game.Stock == stock - 1 && game[0].Purse == purse - price, "purchase lost on restart");
+            if (game.Run == 1)
+            {
+                // Carry the first award through the real transfer. Keep a
+                // comparison at this counter with the same inputs except Use.
+                int cost = Outfitter.Price(Outfitter.WrapsSlot, port.Price);
+                Check(game[0].Credit == Outfitter.BankCredit && game[1].Credit == Outfitter.BankCredit &&
+                    game[0].Gear == Gear.None && cost <= game[0].Credit, "first award unavailable");
+                Step(Input(0, slot: Outfitter.WrapsSlot));
+                using var declined = Fork();
+                declined.Step(declined.Input(0));
+                Command hire = Use(UseAction.BuyWraps);
+                Check(game[0].Gear == Gear.Wraps && declined.game[0].Gear == Gear.None &&
+                    game[0].Credit == declined.game[0].Credit - cost &&
+                    game[0].Purse == declined.game[0].Purse && game.Stock == declined.game.Stock &&
+                    game[1].Equals(declined.game[1]) && Cargo.Equals(declined.Cargo), "equipment debit");
+                Reload();
+                Step(hire);
+                Check(game[0].Gear == Gear.Wraps && game[0].Credit == Outfitter.BankCredit - cost &&
+                    game[0].Purse == purse - price && game.Hold.Count == 1, "lost or repeated equipment debit");
+                Step(Input(0, slot: Outfitter.TalkSlot));
+                Use(UseAction.Talk);
+                Check(game[0].Commission == Commission.Accepted && game[1].Commission == Commission.None &&
+                    game.Hint(0, out var work).Action == UseAction.None && work == OfferStatus.Working,
+                    "job accepted by the wrong sailor or paid early");
+                Step(Input(0, slot: Outfitter.FoodSlot));
+            }
             Route(port.Exit, map: map);
             if (report.Cooperative)
             {

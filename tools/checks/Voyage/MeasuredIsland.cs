@@ -75,7 +75,7 @@ namespace Labyrinth.Checks.Voyage
 
     // The fixture adapter is the sole stock owner. Only its public sale and time APIs
     // are invoked by the production simulation. No changes to cargo, clock or players.
-    internal sealed class BenchVillage : IVoyageLife, IVoyageResidents, IVoyageWeather, IVoyageCounter,
+    internal sealed class BenchVillage : IVoyageLife, IVoyageSpeakers, IVoyageWeather, IVoyageCounter,
                                          IVoyageCargoObserver
     {
         IIsland island;
@@ -156,6 +156,10 @@ namespace Labyrinth.Checks.Voyage
                             "village order or checkpoint");
             observed = false;
         }
+
+        public int ResidentCount => 3;
+        public bool CanAnswer(int id, Sailor visitor) => id == 2 && Resident.Active;
+        public void Answer(int id, int seat, Point at) => Program.Require(id == 2 && Resident.Active, "speaker");
 
         public bool TryCarrier(int id, out Body resident)
         {

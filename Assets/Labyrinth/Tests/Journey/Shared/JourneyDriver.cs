@@ -130,10 +130,10 @@ namespace Labyrinth.Tests.Journey
             loaded = loaded, foot = foot, stage = stage
         };
 
-        Command Input(int seat, Point move = default, Point? look = null, Verb verb = Verb.None, float? tilt = null)
+        Command Input(int seat, Point move = default, Point? look = null, Verb verb = Verb.None, float? tilt = null, byte? slot = null)
         {
             Sailor s = game[seat];
-            var command = new Command(s.Ack + 1, move, look?.Yaw ?? s.Yaw, tilt ?? s.Pitch, verb, s.Selected);
+            var command = new Command(s.Ack + 1, move, look?.Yaw ?? s.Yaw, tilt ?? s.Pitch, verb, slot ?? s.Selected);
             Check(s.Active && command.Valid, "invalid player input");
             return command;
         }

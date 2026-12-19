@@ -82,6 +82,24 @@ namespace Labyrinth.Life
             return true;
         }
 
+        public bool CanAnswer(int id, Sailor visitor)
+        {
+            if ((uint)id >= people.Length || !visitor.Active) return false;
+            ref readonly Resident r = ref people[id];
+            return r.Job != Job.Sleep && r.Job != Job.Startled && r.Load != Goods.Tideglass &&
+                   r.Errand != Errand.Bed && r.Errand != Errand.Leave && !minds[id].Pursuing &&
+                   ground.Visible(r.Position, r.Y + 1.4f, visitor.Position, visitor.Y + 1.4f);
+        }
+
+        // The expedition already emits the reply at the speaker's position.
+        // Remember the visitor and turn as for an unprompted greeting.
+        public void Answer(int id, int seat, Point at)
+        {
+            if ((uint)seat >= Rules.Crew || !at.Finite) throw new ArgumentOutOfRangeException();
+            minds[id].Attention = at;
+            Greet(minds[id], people.Length + seat);
+        }
+
         void Notice(ref Resident r, Mind m)
         {
             bool busy = r.Job == Job.Tend || r.LoadKg > 0;
@@ -109,12 +127,18 @@ namespace Labyrinth.Life
                 m.Attention = at;
             }
             if (partner < 0) return;
+            bool familiar = Greet(m, partner);
+            Cue(Source.Resident, r.Id, LifeCue.Greet, r.Motion, familiar ? 0.42f : 0.57f);
+        }
+
+        bool Greet(Mind m, int partner)
+        {
             bool familiar = m.Familiar == partner;
             m.Familiar = m.Partner = partner;
             m.Alarm = false;
             m.Glance = (familiar ? 18 : 28) + (int)(m.Random % 22);
             m.Cooldown = Tick + Hz * (12 + Rules.Stream(m.Random, 77) % 29);
-            Cue(Source.Resident, r.Id, LifeCue.Greet, r.Motion, familiar ? 0.42f : 0.57f);
+            return familiar;
         }
 
         bool Pursue(ref Resident r, Mind m, CargoObservation cargo)

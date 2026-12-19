@@ -191,6 +191,7 @@ namespace Labyrinth.Contracts
     public static class Outfitter
     {
         public const byte FoodSlot = 0, SpearSlot = 1, WrapsSlot = 2, TalkSlot = 3;
+        public const float SpearLength = 1.45f; // metres beyond the grip
         public const byte BankCredit = 3, JobCredit = 2;
 
         public static bool ValidKit(in Sailor p) =>

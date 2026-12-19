@@ -109,7 +109,7 @@ namespace Labyrinth.Session
                     _ => null
                 };
                 if (!kind.HasValue) continue;
-                // Speeds in m/s, impact in N s, voice in percent. Fixed levels
+                // Footsteps use speed in m/s attenuated by wraps, impacts N s, voice percent. Fixed levels
                 // are for discrete actions that do not measure sound pressure.
                 float level = e.Kind switch
                 {
@@ -120,7 +120,9 @@ namespace Labyrinth.Session
                     VoyageEventKind.Banked => 1,
                     _ => 0.7f
                 };
-                int source = e.Kind == VoyageEventKind.Claimed ? e.Target : e.Seat;
+                bool resident = e.Kind == VoyageEventKind.Claimed ||
+                                (e.Kind == VoyageEventKind.Voice && e.Target >= 0);
+                int source = resident ? e.Target : e.Seat;
                 Add(e.Tick, kind.Value, source, e.At, e.Y, level);
             }
         }

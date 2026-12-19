@@ -240,7 +240,11 @@ namespace Labyrinth.Tests.Journey
             for (int i = 0; i < Rules.Crew; i++)
                 if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
 
-            Point from = game[seat].Position;
+            return Route(game[seat].Position, target);
+        }
+
+        internal List<Point> Route(Point from, Point target)
+        {
             int start = Nearby(from), end = Nearby(target);
             Flood(start, 0, end);
             if (previous[end] < 0)

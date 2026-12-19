@@ -58,11 +58,14 @@ namespace Labyrinth.Simulation
             Body sled = this[BodyId.Ballast];
             frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,
                 Mechanics.BallastHalf, Mechanics.BallastHalf * 2, sled.Velocity, sled.Vertical);
-            if (!advance) { grazer = this[BodyId.Grazer]; hunter = this[BodyId.Hunter]; }
+            if (!advance) grazer = this[BodyId.Grazer];
             frame.Bodies[(int)BodyId.Grazer] = new BodyDrive(grazer, tuning.GrazerKg, 0.31f, 0.9f,
                 grazer.Velocity, advance && grazer.Active ? WalkingRise(grazer, grazer.Velocity) : grazer.Vertical);
+            // A strike can invalidate pursuit after the animal made its decision.
+            if (!advance || HunterStun > 0 || HunterHealth == 0) hunter = this[BodyId.Hunter];
+            Point chase = HunterStun > 0 ? default : hunter.Velocity;
             frame.Bodies[(int)BodyId.Hunter] = new BodyDrive(hunter, Mass(BodyId.Hunter), 0.38f, 1.36f,
-                hunter.Velocity, advance ? WalkingRise(hunter, hunter.Velocity) : hunter.Vertical);
+                chase, advance && hunter.Active ? WalkingRise(hunter, chase) : hunter.Vertical);
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
@@ -134,7 +137,7 @@ namespace Labyrinth.Simulation
                         if (next >= Cycle || (start < Cycle * 0.5f && next >= Cycle * 0.5f))
                         {
                             Notify(VoyageEventKind.Foot, result.Position, i, (int)result.Support,
-                                   speed, result.Y);
+                                   speed * FootfallGain(p), result.Y);
                         }
                     }
                     if (p.Moving && HeldBy(i) && p.Provisions > 0 && ++p.WorkTicks == Rules.Hz)

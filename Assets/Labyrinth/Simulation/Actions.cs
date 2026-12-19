@@ -44,24 +44,8 @@ namespace Labyrinth.Simulation
                 contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
         }
 
-        public bool CanBuy(int seat) => Sale(seat, out _);
-
-        bool Sale(int seat, out OfferStatus status)
-        {
-            status = OfferStatus.None;
-            Sailor p = crew[seat];
-            Port port = Island.Port;
-            if (!p.Active || Won || Wipe || Holder == seat || HeldBy(seat)) return false;
-            OfferStatus offer = OfferStatus.None;
-            if (life is IVoyageCounter counter)
-            {
-                if (!counter.AtCounter(p, out offer)) return false;
-            }
-            else if (!life.CanBuy(p)) return false;
-            if (!contacts.Clear(p.Position, p.Y + 1.5f, port.Counter, Floor(port.Counter) + 1.5f)) return false;
-            status = offer;
-            return status == OfferStatus.None;
-        }
+        public bool CanBuy(int seat) =>
+            Hint(seat).Action is UseAction.Buy or UseAction.BuySpear or UseAction.BuyWraps;
 
         // Use and the contextual prompt follow exactly the same priority and reach tests.
         public Interaction Hint(int seat) => Hint(seat, out _);
@@ -91,8 +75,9 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
                     return new Interaction(UseAction.Rescue, i);
-            if (Sale(seat, out status)) return new Interaction(UseAction.Buy);
-            if (status != OfferStatus.None) return default;
+            if (CanStrike(seat)) return new Interaction(UseAction.Strike);
+            Interaction harbor = HarborOffer(p, out status);
+            if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
             Works w = Island.Works;
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
@@ -162,6 +147,17 @@ namespace Labyrinth.Simulation
                     crew.Mutable(use.Target).Life = Condition.Awake;
                     bleed[use.Target] = 0;
                     Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target);
+                    break;
+                case UseAction.Strike:
+                    Strike(seat);
+                    break;
+                case UseAction.BuySpear:
+                case UseAction.BuyWraps:
+                    Hire(seat);
+                    break;
+                case UseAction.Talk:
+                case UseAction.Report:
+                    Discuss(seat, use);
                     break;
                 case UseAction.Buy:
                     Sailor buyer = p;

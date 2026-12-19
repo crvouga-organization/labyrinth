@@ -249,7 +249,7 @@ namespace Labyrinth.Simulation
             {
                 var p = crew[i];
                 bool local = p.Gear != Gear.None || p.Commission != Commission.None;
-                Valid(Outfitter.ValidKit(p) && (p.Commission != Commission.Reported || Caught), "sailor progress");
+                Valid(Outfitter.ValidKit(p) && (p.Commission != Commission.Reported || CommissionReady), "sailor progress");
                 progress |= local || p.Credit != 0;
             }
             return progress;

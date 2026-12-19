@@ -86,7 +86,7 @@ namespace Labyrinth.Simulation
         PanChanged, PlateChanged, Caught, Pawl, Pump, Moving, Stopped, Unsealed, Opened,
         Lifted, Dropped, Passed, Claimed, Stowing, Recovered, Banked, Paid, Next,
         Dusk, Night, DawnWarning, Dawn, Asleep, Down, Rescued, Dead, Wipe, Feeding, Startled,
-        Foot, Splash, Impact, Voice
+        Foot, Splash, Impact, Voice, Thrust
     }
 
     public readonly struct VoyageEvent

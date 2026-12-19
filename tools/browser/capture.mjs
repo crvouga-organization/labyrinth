@@ -10,11 +10,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
 import { observe } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
+import { visitMarket } from "./market.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 
 const [source, digits, scenario, output] = process.argv.slice(2);
 const seed = islandSeed(digits);
-assert.ok(seed && ["deck", "crossing"].includes(scenario), "Expected an unsigned seed and deck or crossing");
+assert.ok(seed && ["deck", "crossing", "market"].includes(scenario), "Expected an unsigned seed and deck, crossing or market");
 const dir = resolve(output);
 mkdirSync(dir, { mode: 0o700 });
 const { browserHost } = await import(pathToFileURL(resolve(source, "platform/cloudflare/browser-host.mjs")));
@@ -40,7 +41,7 @@ try {
   const menuMs = await clock();
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
-  peer = observe(page, host, seed);
+  peer = observe(page, host, seed, scenario === "market");
   const created = page.waitForResponse(r => r.request().method() === "POST" &&
     new URL(r.url()).pathname === "/play/api/rooms");
   const start = await clock();
@@ -62,7 +63,7 @@ try {
   // Record only the seated game. The screencast can be slower than rendering.
   await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
   await snap("deck");
-  if (scenario === "crossing") {
+  if (scenario !== "deck") {
     await board(page, peer);
     await snap("launch");
     await page.keyboard.down("e");
@@ -71,6 +72,7 @@ try {
     await peer.until("arrival", s => s.landed, 60_000);
     assert.ok(Math.abs(peer.last.z - peer.first.z) > 27);
     await snap("pier");
+    if (scenario === "market") await visitMarket(page, peer, snap);
   } else {
     await delay(12_000);
     await snap("watch");

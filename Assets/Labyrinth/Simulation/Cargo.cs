@@ -316,6 +316,7 @@ namespace Labyrinth.Simulation
                 if (!p.Occupied) continue;
                 PaidMask |= (byte)(1 << i);
                 if (p.Trophies != uint.MaxValue) p.Trophies++;
+                p.Credit = Outfitter.Earn(p.Credit, Outfitter.BankCredit);
                 Notify(VoyageEventKind.Paid, item.Position, i);
             }
         }
