@@ -79,7 +79,7 @@ namespace Labyrinth.PlayTests
                 {
                     var parent = chunk.Group == 1 ? launch : root.transform;
                     object mesh = put.Invoke(upload, new object[] { chunk, parent, Vector3.zero });
-                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.Group == 2 });
+                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.Group == 2, chunk.CastsShadow });
                 }
                 Inspect(camera, root, chunks, boat);
             }
