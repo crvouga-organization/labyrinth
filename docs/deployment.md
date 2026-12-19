@@ -56,6 +56,40 @@ The reservation records the build number and digest in the successful run.
 Keep Personal on the trusted Linux host. Never expose the login to Actions
 or publish private build products as workflow artifacts.
 
+### Automatic publication
+
+On **one** trusted, signed-in Linux x64 host with the verified native
+installation, .NET, Git, authenticated GitHub CLI, Python 3 and a persistent
+systemd user manager, install the reviewed publisher from the repository root.
+The GitHub CLI account needs Actions read/write, contents write and repository
+variable read/write. Keep the host separate from untrusted Actions jobs.
+
+```sh
+ansible-playbook -i localhost, tools/release/install.yml
+systemctl --user list-timers labyrinth-publisher.timer
+journalctl --user -u labyrinth-publisher.service
+```
+
+The timer checks protected main every five minutes when idle. Only a successful
+push reservation can start a fresh checkout and native build. The host uses
+`homelab-heavy` when available. The same account uploads the private draft
+and dispatches the existing verification and production jobs. The publisher
+advances the floor only after the matching publish job succeeds. Reinstall
+after reviewing publisher changes. The service never updates itself from a PR.
+
+The private journal is `~/.local/state/labyrinth-publisher/state.json`.
+A failed publication waits for a new main commit. An interrupted draft
+creation or dispatch stops further writes. Stop the timer, inspect the draft
+or run in GitHub and reconcile the journal before restarting. For a confirmed
+draft set `draft` to its numeric ID and `phase` to `ready`. For a confirmed
+dispatch set `run` to its numeric ID and `phase` to `pending`. Only return to
+`ready` without those IDs after confirming that no write occurred. Retain the
+private intake for troubleshooting until the live session has been checked.
+
+### Manual recovery
+
+Stop the timer and wait for any active publication before manual operation.
+
 1. From a clean checkout of this exact main commit run
    `python3 -IB tools/headless/browser_release.py build --run RUN_ID`.
    The pinned native Headless Editor compiles fresh IL2CPP server and Web

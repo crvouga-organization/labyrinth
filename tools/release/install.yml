@@ -1,0 +1,59 @@
+---
+- name: Run the native browser publisher on one trusted Linux host
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    units: "{{ home }}/.config/systemd/user"
+    install: "{{ home }}/.local/lib/labyrinth"
+  tasks:
+    - name: Prepare user directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0700'
+      loop:
+        - "{{ install }}"
+        - "{{ units }}"
+    - name: Install the reviewed publisher separately from build checkouts
+      ansible.builtin.copy:
+        src: publisher.py
+        dest: "{{ install }}/publisher.py"
+        mode: '0600'
+    - name: Install bounded build service
+      ansible.builtin.copy:
+        dest: "{{ units }}/labyrinth-publisher.service"
+        mode: '0600'
+        content: |
+          [Unit]
+          Description=Publish the latest protected Labyrinth browser reservation
+          [Service]
+          Type=oneshot
+          Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+          Environment=GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0
+          ExecStart=/usr/bin/python3 -IB %h/.local/lib/labyrinth/publisher.py
+          UMask=0077
+          CPUQuota=600%
+          MemoryMax=24G
+          TimeoutStartSec=150min
+          Nice=10
+    - name: Reconcile after boot and after each completed invocation
+      ansible.builtin.copy:
+        dest: "{{ units }}/labyrinth-publisher.timer"
+        mode: '0600'
+        content: |
+          [Unit]
+          Description=Check for protected Labyrinth browser releases
+          [Timer]
+          OnStartupSec=2min
+          OnUnitInactiveSec=5min
+          [Install]
+          WantedBy=timers.target
+    - name: Enable the publisher
+      ansible.builtin.systemd_service:
+        name: labyrinth-publisher.timer
+        scope: user
+        daemon_reload: true
+        enabled: true
+        state: started
