@@ -53,8 +53,7 @@ namespace Labyrinth.Player
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));
             district.ShowLever(b.Tick, b.Contacts);
-            // Picking up or setting down the fruit changes ownership in one tick.
-            district.ShowFruit(b.Fruit);
+            district.ShowFruit(ViewFrame.Interpolate(a.Fruit, b.Fruit, f.Alpha));
             district.ShowCargo(f.Cargo.At, f.Cargo.Bottom, f.Cargo.Yaw, f.Cargo.Visible);
             district.ShowChest(b.LidTicks);
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);

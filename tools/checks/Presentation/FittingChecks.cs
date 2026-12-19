@@ -115,7 +115,8 @@ namespace Labyrinth.Checks
             float Angle(ulong tick) => Fittings.LeverDegrees(tick, latch, contacts);
             float rest = Fittings.LeverDegrees(105, latch, new[] { knock, gate });
             Require(Angle(100) == rest && Angle(101) == rest && Angle(105) < Angle(104) &&
-                    Angle(105) < Angle(106) && Angle(114) == rest && Angle(105) == Angle(105),
+                    Angle(105) < Angle(106) && Angle(114) == rest &&
+                    Angle(105) == Fittings.LeverDegrees(105, latch, new[] { pump }),
                     "pump motion missed, repeated or followed another contact");
             for (ulong i = 101; i <= 114; i++)
             {
@@ -127,6 +128,7 @@ namespace Labyrinth.Checks
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
             for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
+            int pairs = 0, drops = 0;
             foreach (var leaf in new[] { Fittings.Leaf(2, 6, Fittings.Inlay.None),
                                          Fittings.Leaf(2, 4.4f, Fittings.Inlay.Pair),
                                          Fittings.Leaf(1.8f, 3.6f, Fittings.Inlay.Drop) })
@@ -143,11 +145,14 @@ namespace Labyrinth.Checks
                 bool pair = Uses(leaf, 0xffc360), drop = Uses(leaf, 0x84ddca);
                 if (pair || drop)
                 {
+                    if (pair) pairs++;
+                    if (drop) drops++;
                     uint tint = pair ? 0xffc360u : 0x84ddcau;
                     Require(pair != drop && Uses(outer, tint) == pair && Uses(ballast, tint) == pair &&
                             Uses(inner, tint) == drop && Uses(barrel, tint) == drop, "misleading weight or plate");
                 }
             }
+            Require(pairs == 1 && drops == 1, "missing or duplicate gate inlay");
             Require(total < 25000 && Fittings.FirstTrophy(6, true) == 1 &&
                     Fittings.FirstTrophy(6, false) == 2 && Fittings.FirstTrophy(0, false) == 0, "gallery order");
             for (int i = 0; i < Fittings.Mounts; ++i)

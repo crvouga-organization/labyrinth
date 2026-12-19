@@ -269,7 +269,10 @@ namespace Labyrinth.Simulation
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
                 Notify(VoyageEventKind.Opened, Island.Works.Chest);
-            crew.Sail(castOff, Weather.DaylightHours);
+            Point drift = crew.Sail(castOff, Weather.DaylightHours);
+            // The drop happened before sailing. Test support against that same deck.
+            if (oldPhase != Phase && Fruit is Point apple && Harbor.OnBoat(apple, oldPhase))
+                Fruit = apple + drift;
             if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
             if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
             if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);

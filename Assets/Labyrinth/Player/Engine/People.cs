@@ -12,7 +12,7 @@ namespace Labyrinth.Player
         {
             public readonly BodyMotion Motion;
             public readonly BodyView View;
-            public SpearMotion Spear;
+            public SpearObservation Spear;
             public bool Seen;
 
             public Person(Outfit outfit, Material surface, Mesh spear = null)
@@ -73,8 +73,7 @@ namespace Labyrinth.Player
                 var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
-                person.Spear.Observe(frame.Previous, current, i, frame.Alpha, contacts);
-                input.Spear = person.Spear;
+                input.Spear = person.Spear.Observe(frame.Previous, current, i, frame.Alpha, contacts);
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)

@@ -178,6 +178,37 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Reference admission {commands} inputs, {reload} checkpoint acks, {duplicate} stale commands");
         }
 
+        static void ReturningJob(Walk crew)
+        {
+            // Same returning sailor, load and supply counter. The lock alone
+            // no longer suffices. Walk back before and after setting the lever.
+            using var job = crew.Fork();
+            job.Press(Verb.None, slot: Outfitter.TalkSlot);
+            job.Use(UseAction.Talk);
+            job.Approach(); job.Push(); job.Catch(true); job.Enter(); job.MoveBarrel();
+            job.Go(job.At(0, 157));
+            using var early = job.Fork();
+            early.Press(Verb.None);
+            job.Use(UseAction.Lever);
+            void Report(Walk visit)
+            {
+                visit.Go(visit.At(0, 144));
+                visit.Go(visit.At(0, 59));
+                visit.Go(visit.At(0, 12));
+                var port = visit.Site.Port;
+                visit.Go(port.Counter);
+                visit.Press(Verb.None, look: port.Seller - port.Counter, slot: Outfitter.TalkSlot);
+                visit.Press(Verb.Use);
+                visit.Reload();
+            }
+            Report(early); Report(job);
+            Require(early.Game.Caught && !early.Game.Latched && job.Game.Latched &&
+                    early.Game[0].Commission == Commission.Accepted && job.Game[0].Commission == Commission.Reported &&
+                    job.Game[0].Credit == early.Game[0].Credit + Outfitter.JobCredit && job.Game[2].Equals(early.Game[2]) &&
+                    early.Game.Hold.Count == 1 && job.Game.Hold.Count == 1 && !job.Game.Found && !early.Game.Found,
+                    "returning job lost its lever condition or changed the absent account");
+        }
+
         static void RoundTrip(Walk w, JsonElement moments, bool wrap)
         {
             for (int leg = 0; leg < 2; leg++)
@@ -193,6 +224,7 @@ namespace Labyrinth.Checks
                         start.Hold.Count == leg && start.Grip == Grip.Free && start.Lid == 0, "fresh voyage");
                 w.Land(reload: true);
                 w.Supply();
+                if (leg == 1) ReturningJob(w);
                 w.Approach();
                 w.Push();
                 w.Catch(true);

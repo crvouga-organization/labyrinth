@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Player;
 using Labyrinth.Rendering;
 
 namespace Labyrinth.Checks
@@ -40,7 +41,7 @@ namespace Labyrinth.Checks
                 var view = OnDeck(island, 50);
                 var shape = BodyShape.For((ulong)seat);
                 var actor = new BodyMotion(shape);
-                var observed = new SpearMotion();
+                var observed = new SpearObservation();
                 ref var p = ref ((Sailor[])view.Crew)[seat];
                 p = view.Crew[0];
                 p.Gear = Gear.Spear;
@@ -51,8 +52,7 @@ namespace Labyrinth.Checks
                 var poseInput = BodyInput.Crew(p, default, floor, floor);
                 BodyPose Pose()
                 {
-                    observed.Observe(view, view, seat, 1, view.Contacts);
-                    poseInput.Spear = observed;
+                    poseInput.Spear = observed.Observe(view, view, seat, 1, view.Contacts);
                     return actor.Step(poseInput, 0);
                 }
                 var pose = Pose();
@@ -119,6 +119,36 @@ namespace Labyrinth.Checks
                 }
                 Require(Vector3.Distance(Pose().RightArm.Hand, pose.RightArm.Hand) < 0.0001f,
                         "guard drift after recovery");
+
+                // Reconnect mid-strike with no surviving cue. The stunned
+                // body's shoulder is the same point on the published view.
+                var hunter = new PropPose(new Point(hit.X, hit.Z), hit.Y - Outfitter.HunterShoulder);
+                view.Actors = new[] { new ActorPose(193, ActorKind.Hunter, hunter, default, default) };
+                view.HunterHealth = 1;
+                view.HunterStun = Rules.HunterStun - 1;
+                p.StrikeTicks = Rules.StrikeDuration - 1;
+                observed = default;
+                actor.Reset();
+                var restored = Pose();
+                Require(Vector3.Distance(restored.RightArm.Hand + restored.SpearAxis * end, hit) < 0.0005f,
+                        "restored contact ignored hunter shoulder");
+                p.StrikeTicks = 0;
+                actor.Reset();
+                var prior = Pose();
+                var centre = p.Position + ahead * 0.66f;
+                view.ReachingSeat = seat;
+                poseInput.Spear = observed.Observe(view, view, seat, 1, view.Contacts);
+                for (int step = 1; step <= Harbor.ReachDuration; step++)
+                {
+                    poseInput.Handles = Handholds.Tideglass(centre, p.Y + Harbor.GripHeight, p.Yaw,
+                                                            step / (float)Harbor.ReachDuration);
+                    var transfer = actor.Step(poseInput, Rules.Seconds);
+                    Require(transfer.SpearAxis == default && Vector3.Distance(prior.RightArm.Hand,
+                        transfer.RightArm.Hand) < 0.18f, "spear reappeared or hand jumped during a reach");
+                    prior = transfer;
+                }
+                Require(Vector3.Distance(prior.RightArm.Hand, poseInput.Handles.Right) < 0.0005f,
+                        "previous guard displaced the incoming grip");
             }
             Console.WriteLine($"Spear {mesh.Indices.Count / 3} triangles, {end:F3} m beyond grip, worst tip error " +
                 $"{1000 * worst:F3} mm, closest level guard {minEdge:P1} of half width from centre.");

@@ -16,7 +16,7 @@ namespace Labyrinth.Motion
         float? cycle;
         Stepper left, right;
         Point lastPosition, railForward, reachLean;
-        float reachDrop, railTime, railTurn;
+        float reachDrop, railTime, railTurn, guardTime;
         Vector3 railChest, railSpine;
         Vector3 leftReach, rightReach;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
@@ -233,6 +233,7 @@ namespace Labyrinth.Motion
             float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
             float holding = input.Handles.Active ? 1 : 0;
+            bool cut = !ready;
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
             if (!ready)
@@ -317,6 +318,10 @@ namespace Labyrinth.Motion
             else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
             bool armed = input.Spear.Drawn && shape.Crew.Height > 0 && grip == 0 &&
                          !input.Handles.OnRail && !input.Handles.Active && input.LoadKg == 0;
+            // Give the wrist a quarter second to raise or lower the guard.
+            // A restored pose and a confirmed impact use the observed phase.
+            if (cut || armed && input.Spear.Drive > 0) guardTime = armed ? 1 : 0;
+            else guardTime = Clamp(guardTime + (armed ? 4 : -4) * dt, 0, 1);
             if (armed && input.Spear.Drive > 0)
             {
                 // At impact the shoulder reaches the same support-relative
@@ -343,16 +348,18 @@ namespace Labyrinth.Motion
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
-            if (armed) SpearArm(ref pose, input, legSwing);
-            else pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed);
             return pose;
         }
 
-        void SpearArm(ref BodyPose pose, in BodyInput input, float swing)
+        void SpearArm(ref BodyPose pose, in BodyInput input, float swing, bool armed)
         {
             var up = Vector3.UnitY;
             var across = XYZ(Point.Forward(pose.ChestYaw).Right);
-            var shoulder = pose.Chest + across * shape.Crew.HalfShoulders;
+            var free = pose.RightArm;
+            float blend = Ease(guardTime) * (1 - grip);
+            var shoulder = Vector3.Lerp(free.Shoulder, pose.Chest + across * shape.Crew.HalfShoulders, blend);
             var forward = XYZ(Point.Forward(input.Yaw));
             float pitch = Clamp(input.Pitch, -0.48f, 0.95f);
             float bob = walking * swing;
@@ -362,11 +369,12 @@ namespace Labyrinth.Motion
             var loose = across * 0.10f + forward * (0.57f - 0.07f * bob)
                         + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
-            float drive = input.Spear.Drive;
-            var hand = shoulder + Vector3.Lerp(loose * reach, aim * distance, drive);
-            var elbow = Solve(shoulder, ref hand, across * 0.47f - up - forward * 0.48f, shape.Arm, shape.Forearm);
+            float drive = armed ? input.Spear.Drive : 0;
+            var hand = Vector3.Lerp(free.Hand, shoulder + Vector3.Lerp(loose * reach, aim * distance, drive), blend);
+            var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * 0.47f - up - forward * 0.48f, blend);
+            var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
             pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
-            pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
+            if (armed) pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
         }
 
         // Solve the complete contact before blending it. Leaving the last

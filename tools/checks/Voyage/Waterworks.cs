@@ -7,8 +7,41 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void FruitOnLaunch()
+        {
+            using var w = new Walk(seed: 7);
+            w.Yard(); w.TakeFruit();
+            w.Go(w.At(0, 144)); w.Go(w.At(0, 59)); w.Go(w.Harbor.Landing);
+            // From one stance near the bow, aim just inside or just beyond the deck.
+            w.Go(w.Harbor.Berth + new Point(0, Harbor.BoatHalfLength - Mechanics.FruitDrop + 0.08f));
+            using var pier = w.Fork();
+            w.Press(Verb.Drop, look: new Point(0.65f, 1));
+            pier.Press(Verb.Drop, look: new Point(0, 1));
+            Point aboard = w.Game.Fruit.Value, fixedAt = pier.Game.Fruit.Value;
+            Require(w.Harbor.OnBoat(aboard, w.Game.Phase) && !w.Harbor.OnPier(aboard) &&
+                    !w.Harbor.OnBoat(fixedAt, pier.Game.Phase) && w.Harbor.OnPier(fixedAt), "apple support at bow");
+            Point offset = aboard - w.Harbor.Berth;
+            w.Use(UseAction.Home); pier.Use(UseAction.Home);
+            void CheckSupport()
+            {
+                Point expected = w.Harbor.Boat(w.Game.Phase) + offset;
+                Require(w.Game.Fruit.Value.Distance(expected) < 0.001f && pier.Game.Fruit.Value.Equals(fixedAt) &&
+                        w.Game.FruitBottom == Harbor.Deck && pier.Game.FruitBottom == Harbor.Deck &&
+                        w.Game[0].Position.Equals(pier.Game[0].Position), "apple left its support during crossing");
+            }
+            w.Wait(Harbor.Journey / 2 - 1); pier.Wait(Harbor.Journey / 2 - 1);
+            w.Reload(); pier.Reload();
+            CheckSupport();
+            using var pickup = w.Fork();
+            pickup.Use(UseAction.TakeFruit);
+            Require(!pickup.Game.Fruit.HasValue && pickup.Game[0].Items == 1, "lost apple on moving launch");
+            w.Wait(Harbor.Journey / 2); pier.Wait(Harbor.Journey / 2);
+            CheckSupport();
+        }
+
         static void Waterworks()
         {
+            FruitOnLaunch();
             using var w = new Walk();
             w.Yard();
             w.TakeFruit();
