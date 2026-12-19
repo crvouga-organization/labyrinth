@@ -8,9 +8,11 @@ namespace Labyrinth.Simulation
     public sealed partial class Expedition
     {
         const uint Magic = 0x31505956; // VYP1, little endian
-        // VYP1 stays byte-identical when no hands are approaching. VYP2
-        // always includes one fixed reach record before the village length.
+        // Keep VYP1 and VYP2 (pending reach) byte-identical for existing crews.
+        // VYP3 inserts a fixed record before the bodies. Its flag indicates
+        // whether the usual pending reach follows the doors.
         const uint ReachingMagic = 0x32505956;
+        const uint ProgressMagic = 0x33505956;
         const int DigestSize = 32;
 
         // The production session supplies the verified chart SHA-256. The geometry
@@ -69,7 +71,8 @@ namespace Labyrinth.Simulation
             if (disposed) throw new ObjectDisposedException(nameof(Expedition));
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
-            w.Write(ReachingSeat < 0 ? Magic : ReachingMagic); w.Write(chartIdentity);
+            bool progress = ValidateProgress();
+            w.Write(progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic); w.Write(chartIdentity);
             w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
             w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase); w.Write(eventSequence);
             w.Write(Lid); w.Write(Stock); w.Write(Holder); w.Write(Carrier); w.Write((byte)Grip);
@@ -85,6 +88,15 @@ namespace Labyrinth.Simulation
                 w.Write(p.Ack); w.Write(p.Pitch); w.Write(p.Selected); w.Write(p.Voice);
                 w.Write(p.Items); w.Write(p.Purse); w.Write(p.Provisions); w.Write(p.WorkTicks);
                 w.Write(p.Trophies); w.Write(bleed[i]); w.Write(stride[i]);
+            }
+            if (progress)
+            {
+                w.Write(ReachingSeat >= 0); w.Write(HunterHealth); w.Write(HunterStun);
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    var p = crew[i];
+                    w.Write((byte)p.Gear); w.Write((byte)p.Commission); w.Write(p.Credit); w.Write(p.StrikeTicks);
+                }
             }
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -122,7 +134,7 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
             uint magic = r.ReadUInt32();
-            Valid((magic == Magic || magic == ReachingMagic) &&
+            Valid((magic == Magic || magic == ReachingMagic || magic == ProgressMagic) &&
                   r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
                   "revision or chart");
             Valid(r.ReadSingle() == tuning.GrazerKg && r.ReadSingle() == tuning.BarrelKg, "body masses");
@@ -166,12 +178,28 @@ namespace Labyrinth.Simulation
                 if (p.Items != 0) apples++;
             }
             Valid(apples == 1 && (!Fruit.HasValue || ValidPoint(Fruit.Value)), "fruit ownership");
+            bool reaching = magic == ReachingMagic;
+            if (magic == ProgressMagic)
+            {
+                reaching = Flag(r); HunterHealth = r.ReadByte(); HunterStun = r.ReadByte();
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    ref Sailor p = ref crew.Mutable(i);
+                    p.Gear = (Gear)r.ReadByte(); p.Commission = (Commission)r.ReadByte();
+                    p.Credit = r.ReadByte(); p.StrikeTicks = r.ReadByte();
+                }
+            }
+            else HunterHealth = Rules.HunterHealth;
             for (int i = 0; i < bodies.Length; i++)
             {
                 var b = new Body(ReadPoint(r), r.ReadSingle(), r.ReadSingle(), ReadPoint(r),
                                  r.ReadSingle(), (Support)r.ReadUInt16(), Flag(r));
-                bool enabled = i < Rules.Crew ? crew[i].Online && crew[i].Life != Condition.Dead
-                                              : i != (int)BodyId.Grazer || tuning.GrazerKg > 0;
+                bool enabled = (BodyId)i switch
+                {
+                    BodyId.Hunter => HunterHealth > 0,
+                    BodyId.Grazer => tuning.GrazerKg > 0,
+                    _ => i >= Rules.Crew || (crew[i].Online && crew[i].Life != Condition.Dead)
+                };
                 Valid(b.Active == enabled && b.Finite && ValidPoint(b.Position) && MathF.Abs(b.Y) < 4096 &&
                       MathF.Abs(b.Yaw) <= 10000 && b.Velocity.Length <= 256 && MathF.Abs(b.Vertical) <= 256 &&
                       (int)b.Support < 1024 && (b.Active || b.Support == Support.None ||
@@ -186,7 +214,8 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < doors.Length; i++)
                 doors[i] = new Shutter(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
-            if (magic == ReachingMagic)
+            if (magic == ProgressMagic) Valid(ValidateProgress(), "empty progress record");
+            if (reaching)
             {
                 reachAction = (UseAction)r.ReadByte(); ReachingSeat = r.ReadByte(); ReachTicks = r.ReadByte();
                 reachSource = r.ReadInt32(); reachCommand = r.ReadUInt64();
@@ -203,11 +232,27 @@ namespace Labyrinth.Simulation
             Valid(life.Stock == stock, "village stock");
             Weather = Conditions();
             BindContacts();
-            if (magic == ReachingMagic) Valid(ReachValid(), "unreachable pending grip");
+            if (reaching) Valid(ReachValid(), "unreachable pending grip");
             if (Grip == Grip.Player || Grip == Grip.Stowing || Grip == Grip.Resident)
                 Valid(TryCarrier(out Body who) && Reach(who, this[BodyId.Tideglass], Harbor.Reach + 0.16f) &&
                       (Grip != Grip.Stowing || Aboard(who) && who.Position.Distance(Harbor.Cradle) < 1.78f),
                       "unreachable grip");
+        }
+
+        // Credit follows an absent account across islands. Equipment and the
+        // waterworks commission belong only to participants in this expedition.
+        bool ValidateProgress()
+        {
+            Valid(Rules.ValidHunter(HunterHealth, HunterStun), "hunter");
+            bool progress = HunterHealth != Rules.HunterHealth;
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                var p = crew[i];
+                bool local = p.Gear != Gear.None || p.Commission != Commission.None;
+                Valid(Outfitter.ValidKit(p) && (p.Commission != Commission.Reported || Caught), "sailor progress");
+                progress |= local || p.Credit != 0;
+            }
+            return progress;
         }
 
         // A support reaction belongs to the preceding solve. Allow a full step of

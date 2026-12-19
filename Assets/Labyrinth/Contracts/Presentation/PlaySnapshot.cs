@@ -21,13 +21,14 @@ namespace Labyrinth.Contracts
     {
         Ashore, Home, CallBoat, OpenChest, Opening, Lift, Reclaim, Pass, Stow, Lowering,
         DropCargo, Rescue, Buy, SoldOut, TooDear, Packed, Pump, Latch, TakeFruit, DropFruit,
-        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use
+        GripWeight, ReleaseWeight, RecoverWeight, Sleep, Next, Retry, CancelReach, Use,
+        BuySpear, BuyWraps, Talk, Report, Strike, Equipped, NeedCredit, Working
     }
 
     public readonly struct PlayOffer
     {
         public readonly OfferKind Kind;
-        public readonly int Target; // crew seat for Pass/Rescue, -1 when unspecified
+        public readonly int Target; // crew for Pass/Rescue, resident for Talk/Report, -1 for counter or none
         public readonly int Price, Stock;
         public readonly string Item; // short display name for food or a mechanism
         public PlayOffer(OfferKind kind, int target = -1, int price = 0, int stock = 0, string item = null)
@@ -106,6 +107,7 @@ namespace Labyrinth.Contracts
         public uint Run;
         public int Seat, Phase, Clock, LidTicks; // local seat, launch phase, day and lid in ticks
         public bool Won, Wipe;
+        public byte HunterHealth = Rules.HunterHealth, HunterStun;
         public IReadOnlyList<Sailor> Crew = Array.Empty<Sailor>(); // Rules.Crew entries in seat order
         public Point Wind; // m/s
         public float Rain; // 0..1

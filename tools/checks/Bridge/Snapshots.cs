@@ -203,6 +203,7 @@ namespace Labyrinth.Checks
                     opening.Actors.Any(a => a.Kind == ActorKind.Hunter) &&
                     opening.Actors.All(a => (a.Kind == ActorKind.Resident) == a.Appearance.HasValue),
                     "missing authoritative actors");
+                if (seats == 1) ProgressFrames(previous, Read, opening, offers);
                 Reject(() => Read(previous[..^1]), "truncated snapshot");
                 Reject(() => Read(previous.Append((byte)0).ToArray()), "trailing snapshot bytes");
                 byte[] bad = (byte[])previous.Clone();
@@ -237,6 +238,87 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Portable encode allocated {allocated / ticks} B/frame, p50/p95/p99 ms " +
                     $"{costs[ticks / 2]:F3}/{costs[ticks * 95 / 100]:F3}/{costs[ticks * 99 / 100]:F3}");
             }
+        }
+
+        // Independent LVW9 wire examples. Change the guest's copy of a real
+        // opening frame without changing the world, the session or the chart.
+        static void ProgressFrames(byte[] original, Func<byte[], PlaySnapshot> read, PlaySnapshot opening,
+                                   PlayOffer[][] offers)
+        {
+            const int health = 37, stun = 38;
+            const int firstSeat = 119, selected = firstSeat + 36, kit = firstSeat + 43;
+            Require(original[3] == '9' && opening.EarlierVoyages.Count == 0 && opening.Contacts.Count == 0 &&
+                    opening.HunterHealth == Rules.HunterHealth && offers.All(a => a.Length == 0),
+                    "changed opening snapshot layout");
+            var sample = (byte[])original.Clone();
+            sample[health] = 1;
+            sample[stun] = Rules.HunterStun;
+            sample[kit] = (byte)(Gear.Spear | Gear.Wraps);
+            sample[kit + 1] = (byte)Commission.Accepted;
+            sample[kit + 2] = Rules.MaxCredit;
+            sample[kit + 3] = Rules.StrikeDuration;
+            var view = read(sample);
+            var p = view.Crew[0];
+            Require(view.HunterHealth == 1 && view.HunterStun == Rules.HunterStun &&
+                    p.Gear == (Gear.Spear | Gear.Wraps) && p.Commission == Commission.Accepted &&
+                    p.Credit == Rules.MaxCredit && p.StrikeTicks == Rules.StrikeDuration &&
+                    view.Crew[1].Equals(opening.Crew[1]) && view.Actors.SequenceEqual(opening.Actors) &&
+                    view.Cargo.Equals(opening.Cargo) && ReferenceEquals(view.Island, opening.Island),
+                    "guest progress changed the neighboring seat, actors, cargo or chart");
+            void Bad(int at, byte value, string what)
+            {
+                var bytes = (byte[])sample.Clone();
+                bytes[at] = value;
+                Reject(() => read(bytes), what);
+            }
+            Bad(3, (byte)'8', "obsolete guest format");
+            Bad(health, Rules.HunterHealth + 1, "excess hunter health");
+            Bad(health, Rules.HunterHealth, "stunned healthy hunter");
+            Bad(stun, Rules.HunterStun + 1, "excess stun time");
+            Bad(kit, 128, "unknown equipment");
+            Bad(kit, (byte)Gear.Wraps, "strike without a spear");
+            Bad(kit + 1, 255, "unknown commission");
+            Bad(kit + 2, Rules.MaxCredit + 1, "excess credit");
+            Bad(kit + 3, Rules.StrikeDuration + 1, "excess strike time");
+            sample[stun] = 0;
+            Bad(health, 0, "hunter roster after defeat");
+
+            // Empty offers precede the empty contact window. Replace only
+            // the first seat's list. The actor roster varies between seeds.
+            using var window = new MemoryStream();
+            using var writer = new BinaryWriter(window);
+            new ContactHistory().Write(writer);
+            int at = original.Length - (int)window.Length - Rules.Crew;
+            PlayOffer[] Read(byte slot, params byte[] list)
+            {
+                byte[] bytes = original[..at].Concat(list).Concat(original[(at + 1)..]).ToArray();
+                bytes[selected] = slot;
+                read(bytes);
+                return offers[0];
+            }
+            foreach (byte slot in new[] { Outfitter.SpearSlot, Outfitter.WrapsSlot })
+            {
+                byte price = Outfitter.Price(slot, opening.Island.Port.Price);
+                var kind = slot == Outfitter.SpearSlot ? OfferKind.BuySpear : OfferKind.BuyWraps;
+                foreach (var offer in new[] { kind, OfferKind.Equipped, OfferKind.NeedCredit })
+                {
+                    var quote = Read(slot, 1, (byte)offer, price).Single();
+                    Require(quote.Kind == offer && quote.Price == price && quote.Stock == 0 && quote.Item != null,
+                            "wrong equipment quote");
+                }
+                Reject(() => Read(slot, 1, (byte)kind, 0), "wrong equipment price");
+                Reject(() => Read(Outfitter.FoodSlot, 1, (byte)kind, price), "equipment in food slot");
+            }
+            var talk = Read(Outfitter.TalkSlot, 1, (byte)OfferKind.Talk, 255).Single();
+            Require(talk.Target == -1 && talk.Kind == OfferKind.Talk, "lost counter offer");
+            int residents = opening.Actors.Count(a => a.Kind == ActorKind.Resident);
+            if (residents > 0)
+                Require(Read(Outfitter.TalkSlot, 1, (byte)OfferKind.Report, 0).Single().Target == 0,
+                        "first resident mistaken for the counter");
+            Reject(() => Read(Outfitter.TalkSlot, 1, (byte)OfferKind.Report, (byte)residents), "nonresident report");
+            Reject(() => Read(Outfitter.TalkSlot, 1, (byte)OfferKind.Talk, 254), "unknown negative talk target");
+            Reject(() => Read(Outfitter.TalkSlot, 2, (byte)OfferKind.Working, (byte)OfferKind.Working), "duplicate offer");
+            Reject(() => Read(Outfitter.TalkSlot, 1, 255), "unknown offer");
         }
 
         static void ActorRoster()

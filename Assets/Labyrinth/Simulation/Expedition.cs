@@ -33,6 +33,8 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
+        public byte HunterHealth { get; private set; } = Rules.HunterHealth;
+        public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
         public TrophyHold Hold => hold;
         public int Holder { get; private set; }
@@ -120,6 +122,7 @@ namespace Labyrinth.Simulation
                     ref Sailor p = ref crew.Mutable(i);
                     p.Ack = previous[i].Ack;
                     p.Trophies = previous[i].Trophies;
+                    p.Credit = previous[i].Credit;
                     if (previous[i].Online) crew.Join(i);
                 }
             }
@@ -127,6 +130,8 @@ namespace Labyrinth.Simulation
             CancelReach();
             Found = Wipe = Feeding = Latched = pump = false;
             Lid = fear = 0;
+            HunterHealth = Rules.HunterHealth;
+            HunterStun = 0;
             var w = Island.Works;
             Fruit = w.Fruit;
             bodies[(int)BodyId.Ballast] = new Body(w.Ballast, w.Lock.Base + Mechanics.PanLip);

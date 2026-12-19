@@ -68,10 +68,10 @@ namespace Labyrinth.Simulation
     public enum UseAction : byte
     {
         None, Ashore, Home, Recall, Buy, Rescue, TakeFruit, TakeBarrel, ReleaseBarrel,
-        Lever, Unseal, Lift, Reclaim, Pass, Stow
+        Lever, Unseal, Lift, Reclaim, Pass, Stow, BuySpear, BuyWraps, Talk, Report, Strike
     }
 
-    public enum OfferStatus : byte { None, Opening, SoldOut, Packed, TooDear, Lowering }
+    public enum OfferStatus : byte { None, Opening, SoldOut, Packed, TooDear, Lowering, Equipped, NeedCredit, Working }
 
     public readonly struct Interaction
     {
@@ -148,7 +148,7 @@ namespace Labyrinth.Simulation
         public readonly uint Run;
         public readonly int Clock, Phase, Lid, Holder, Carrier;
         public readonly int ReachingSeat, ReachTicks;
-        public readonly byte Stock, PaidMask;
+        public readonly byte Stock, PaidMask, HunterHealth, HunterStun;
         public readonly bool Found, Wipe, Caught, Latched, Feeding, Scared;
         public readonly Grip Grip;
         public readonly TrophyHold Hold;
@@ -172,6 +172,7 @@ namespace Labyrinth.Simulation
             Seed = game.Island.Seed; Run = game.Run; Tick = game.Tick; Clock = game.Clock;
             Phase = game.Phase; Lid = game.Lid; Holder = game.Holder; Carrier = game.Carrier;
             ReachingSeat = game.ReachingSeat; ReachTicks = game.ReachTicks;
+            HunterHealth = game.HunterHealth; HunterStun = game.HunterStun;
             Stock = game.Stock; PaidMask = game.PaidMask; Grip = game.Grip; Hold = game.Hold;
             Found = game.Found; Wipe = game.Wipe; Caught = game.Caught; Latched = game.Latched;
             Scared = game.Scared; Feeding = game.Feeding; Weather = game.Weather; Fruit = game.Fruit;

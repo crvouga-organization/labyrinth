@@ -51,6 +51,14 @@ namespace Labyrinth.Checks
                     !new Command(1, default, 0, 1.56f).Valid &&
                     !new Command(1, default, 0, slot: 4).Valid &&
                     !new Command(1, default, 0, action: (Verb)7).Valid, "invalid input");
+            Require(Outfitter.Earn(8, Outfitter.BankCredit) == Rules.MaxCredit &&
+                    Outfitter.Earn(0, Outfitter.JobCredit) == 2, "equipment credit bounds");
+            for (byte price = 1; price <= 5; price++)
+            {
+                int spear = Outfitter.Price(Outfitter.SpearSlot, price);
+                int wraps = Outfitter.Price(Outfitter.WrapsSlot, price);
+                Require(wraps > 0 && spear > wraps && spear <= 5, "local equipment prices");
+            }
             var harbor = new Harbor(new Point(74, -420));
             for (int i = 0; i < Rules.Crew; i++)
                 Require(harbor.OnShip(harbor.Seat(i)) && !harbor.OnBoat(harbor.Seat(i), 0), "ship start");

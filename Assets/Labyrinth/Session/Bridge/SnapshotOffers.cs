@@ -22,6 +22,8 @@ namespace Labyrinth.Session
                     OfferStatus.Opening => OfferKind.Opening, OfferStatus.Lowering => OfferKind.Lowering,
                     OfferStatus.SoldOut => OfferKind.SoldOut, OfferStatus.Packed => OfferKind.Packed,
                     OfferStatus.TooDear => OfferKind.TooDear,
+                    OfferStatus.Equipped => OfferKind.Equipped, OfferStatus.NeedCredit => OfferKind.NeedCredit,
+                    OfferStatus.Working => OfferKind.Working,
                     _ => throw new InvalidOperationException("Unknown voyage status.")
                 };
             else if (hint.Action != UseAction.None)
@@ -29,6 +31,9 @@ namespace Labyrinth.Session
                 {
                     UseAction.Ashore => OfferKind.Ashore, UseAction.Home => OfferKind.Home,
                     UseAction.Recall => OfferKind.CallBoat, UseAction.Buy => OfferKind.Buy,
+                    UseAction.BuySpear => OfferKind.BuySpear, UseAction.BuyWraps => OfferKind.BuyWraps,
+                    UseAction.Talk => OfferKind.Talk, UseAction.Report => OfferKind.Report,
+                    UseAction.Strike => OfferKind.Strike,
                     UseAction.Rescue => OfferKind.Rescue, UseAction.TakeFruit => OfferKind.TakeFruit,
                     UseAction.TakeBarrel => OfferKind.GripWeight, UseAction.ReleaseBarrel => OfferKind.ReleaseWeight,
                     UseAction.Lever => game.Latched ? OfferKind.Pump : OfferKind.Latch,
@@ -49,37 +54,60 @@ namespace Labyrinth.Session
                 var kind = kinds[i];
                 w.Write((byte)kind);
                 if (kind == OfferKind.Pass || kind == OfferKind.Rescue) w.Write(checked((byte)hint.Target));
+                if (kind == OfferKind.Talk || kind == OfferKind.Report) w.Write(checked((sbyte)hint.Target));
                 if (Supply(kind)) { w.Write(game.Island.Port.Price); w.Write(game.Stock); }
+                if (Equipment(kind)) w.Write(Outfitter.Price(game[seat].Selected, game.Island.Port.Price));
             }
         }
 
         static bool Supply(OfferKind kind) => kind == OfferKind.Buy || kind == OfferKind.TooDear ||
             kind == OfferKind.Packed || kind == OfferKind.SoldOut;
 
-        static PlayOffer[] ReadOffers(BinaryReader r, int seat, bool online)
+        static bool Equipment(OfferKind kind) => kind == OfferKind.BuySpear || kind == OfferKind.BuyWraps ||
+            kind == OfferKind.Equipped || kind == OfferKind.NeedCredit;
+
+        static PlayOffer[] ReadOffers(BinaryReader r, int seat, PlaySnapshot view)
         {
             int count = r.ReadByte();
             if (count == 0) return Array.Empty<PlayOffer>();
-            Check(online && count <= 4);
+            var sailor = view.Crew[seat];
+            Check(sailor.Online && count <= 4);
             var offers = new PlayOffer[count];
-            uint seen = 0;
+            ulong seen = 0;
             for (int i = 0; i < count; i++)
             {
                 var kind = (OfferKind)r.ReadByte();
-                Check(kind <= OfferKind.Use && (seen & (1u << (int)kind)) == 0);
-                seen |= 1u << (int)kind;
+                Check(kind <= OfferKind.Working && (seen & (1UL << (int)kind)) == 0);
+                seen |= 1UL << (int)kind;
                 int target = -1, price = 0, stock = 0;
+                string item = null;
                 if (kind == OfferKind.Pass || kind == OfferKind.Rescue)
                 {
                     target = r.ReadByte();
                     Check(target < Rules.Crew && target != seat);
                 }
-                if (Supply(kind))
+                else if (kind == OfferKind.Talk || kind == OfferKind.Report)
+                {
+                    target = r.ReadSByte();
+                    Check(target == -1 || (uint)target < view.Actors.Count && view.Actors[target].Kind == ActorKind.Resident);
+                }
+                else if (Supply(kind))
                 {
                     price = r.ReadByte(); stock = r.ReadByte();
                     Check(price >= 1 && price <= 5 && (kind != OfferKind.Buy || stock != 0));
+                    item = "provisions";
                 }
-                offers[i] = new PlayOffer(kind, target, price, stock, Supply(kind) ? "provisions" : null);
+                else if (Equipment(kind))
+                {
+                    byte slot = sailor.Selected;
+                    Check(slot == Outfitter.SpearSlot || slot == Outfitter.WrapsSlot);
+                    Check((kind != OfferKind.BuySpear || slot == Outfitter.SpearSlot) &&
+                          (kind != OfferKind.BuyWraps || slot == Outfitter.WrapsSlot));
+                    price = r.ReadByte();
+                    Check(price == Outfitter.Price(slot, view.Island.Port.Price));
+                    item = slot == Outfitter.SpearSlot ? "spear" : "foot wraps";
+                }
+                offers[i] = new PlayOffer(kind, target, price, stock, item);
             }
             return offers;
         }

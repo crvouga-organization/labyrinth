@@ -21,6 +21,7 @@ namespace Labyrinth.Checks
             JsonElement moments = root.GetProperty("moments");
             CommandsReference(moments);
             CheckpointChecks();
+            ProgressCheckpoints();
             RingChecks();
             MeasuredIsland Site(string id, Supplier channel, bool reverse)
             {

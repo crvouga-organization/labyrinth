@@ -10,7 +10,7 @@ namespace Labyrinth.Session
     // build and acknowledgement come from the enclosing admitted connection.
     internal static partial class SnapshotCodec
     {
-        const uint Format = 0x3857564c; // LVW8
+        const uint Format = 0x3957564c; // LVW9
 
         internal static void Write(BinaryWriter w, Expedition game, Village village, ContactHistory contacts,
                                    ActorSamples samples)
@@ -21,6 +21,7 @@ namespace Labyrinth.Session
             w.Write((ushort)state.Phase); w.Write((ushort)state.Clock); w.Write((byte)state.Lid);
             w.Write(state.Wipe); w.Write((byte)state.Grip); w.Write(state.Carrier);
             w.Write((sbyte)state.ReachingSeat); w.Write((byte)state.ReachTicks);
+            w.Write(state.HunterHealth); w.Write(state.HunterStun);
             PointTo(w, village.Weather.WindVelocity); w.Write(state.Weather.Rain);
             w.Write(state.Entrance.Lift); w.Write(state.Lock.Lift);
             w.Write(state.Shortcut.Lift); w.Write(state.Sluice.Lift);
@@ -40,6 +41,7 @@ namespace Labyrinth.Session
                 PointTo(w, p.Position); w.Write(p.Y); w.Write(p.Yaw); w.Write(p.Pitch);
                 w.Write(p.Selected); w.Write(p.Voice); w.Write(p.Items); w.Write(p.Purse);
                 w.Write(p.Provisions); w.Write(p.WorkTicks); w.Write(p.FootPhase);
+                w.Write((byte)p.Gear); w.Write((byte)p.Commission); w.Write(p.Credit); w.Write(p.StrikeTicks);
             }
             WriteActors(w, village, state, samples);
             // Variable-length interaction lists follow the stable actor records
@@ -62,6 +64,7 @@ namespace Labyrinth.Session
                 Phase = r.ReadUInt16(), Clock = r.ReadUInt16(), LidTicks = r.ReadByte(),
                 Wipe = Flag(r), Grip = (Grip)r.ReadByte(), Holder = r.ReadInt32(),
                 ReachingSeat = r.ReadSByte(), ReachTicks = r.ReadByte(),
+                HunterHealth = r.ReadByte(), HunterStun = r.ReadByte(),
                 Wind = ReadPoint(r), Rain = Scalar(r, 0, 1),
                 Entrance = Scalar(r, 0, Mechanics.EntranceTravel), Gate = Scalar(r, 0, Mechanics.LockTravel),
                 Shortcut = Scalar(r, 0, Mechanics.LockTravel), Sluice = Scalar(r, 0, Mechanics.SluiceTravel),
@@ -70,6 +73,7 @@ namespace Labyrinth.Session
                 Cargo = ReadPose(r), Ballast = ReadPose(r), Barrel = ReadPose(r)
             };
             view.Won = view.Grip == Grip.Secured;
+            Check(Rules.ValidHunter(view.HunterHealth, view.HunterStun));
             Check(view.Phase < 2 * Harbor.Journey && view.Clock < Rules.Day && view.LidTicks <= Harbor.Open &&
                   view.Grip <= Grip.Secured && !(view.Wipe && view.Won) &&
                   view.Cargo.Visible == (view.LidTicks > 0) &&
@@ -93,12 +97,15 @@ namespace Labyrinth.Session
                     Ack = r.ReadUInt64(), Trophies = r.ReadUInt32(),
                     Position = ReadPoint(r), Y = Height(r), Yaw = Angle(r), Pitch = Scalar(r, -1.55f, 1.55f),
                     Selected = r.ReadByte(), Voice = r.ReadByte(), Items = r.ReadByte(), Purse = r.ReadByte(),
-                    Provisions = r.ReadByte(), WorkTicks = r.ReadByte(), FootPhase = r.ReadByte()
+                    Provisions = r.ReadByte(), WorkTicks = r.ReadByte(), FootPhase = r.ReadByte(),
+                    Gear = (Gear)r.ReadByte(), Commission = (Commission)r.ReadByte(),
+                    Credit = r.ReadByte(), StrikeTicks = r.ReadByte()
                 };
                 Check((!p.Online || p.Occupied) && (!p.Moving || p.Online) && p.Life <= Condition.Asleep &&
                       (p.FootPhase == 0 || (p.FootPhase < 255 && p.Active && p.Moving)) &&
                       p.Selected < Rules.Slots && p.Items < 1 << Rules.Slots && p.Voice <= 100 &&
                       p.Purse <= 5 && p.Provisions <= Village.ProvisionSeconds && p.WorkTicks < Rules.Hz);
+                Check(Outfitter.ValidKit(p));
                 crew[i] = p;
             }
             view.Crew = Array.AsReadOnly(crew);
@@ -109,7 +116,9 @@ namespace Labyrinth.Session
                   view.LidTicks == Harbor.Open && !view.Wipe && !view.Won &&
                   view.Grip != Grip.Stowing && !(view.Grip == Grip.Player && view.Holder == view.ReachingSeat));
             view.Actors = ReadActors(r, view, motion);
-            for (int i = 0; i < crew.Length; i++) offers[i] = ReadOffers(r, i, crew[i].Online);
+            // The roster is sorted and the hunter has the highest ID.
+            Check((view.HunterHealth > 0) == (view.Actors.Count > 0 && view.Actors[view.Actors.Count - 1].Id == Hunter));
+            for (int i = 0; i < crew.Length; i++) offers[i] = ReadOffers(r, i, view);
             Check(view.Grip switch
             {
                 Grip.Player or Grip.Stowing => (uint)view.Holder < Rules.Crew && crew[view.Holder].Active,
