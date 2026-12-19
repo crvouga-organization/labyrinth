@@ -84,3 +84,37 @@ on the public service.
 is an Apache-2.0 test dependency. Its npm integrity pin is in
 [package-lock.json](package-lock.json). Its headless Chromium build and
 browser tools stay on the test host.
+
+## Capture one private browser
+
+From the project root, install the browser dependencies and headless shell
+as above, then build the checks decoder. Install the locked Cloudflare
+dependencies in the verified pair's Source directory. Use a trusted local
+validation pair only. Put real Node, Python and dotnet binary directories
+on PATH. The runner uses the same Linux network namespace as the rehearsal
+and needs the same noninteractive sudo access for unshare.
+
+```sh
+./lab verify --contracts
+npm --prefix "$PAIR_SOURCE/platform/cloudflare" ci --ignore-scripts --no-audit --no-fund
+node --test tools/browser/metrics.test.mjs
+tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
+```
+
+Use a fresh output directory with an existing parent. Choose `deck` for
+a stationary watch or `crossing` for walking, boarding and arriving.
+Seeds are unsigned decimal strings. Both scenarios submit ordinary menu
+and player inputs. Only a successful room shutdown and storage check
+publish report.json. Retain failed captures separately.
+
+The silent WebM starts after seating, look activation and warm-up. PNGs
+are browser screenshots. frames.json includes startup. The measured span
+uses intervals between animation callbacks that observed WebGL draws.
+Counts cover core WebGL draw calls including instancing, excluding extension
+multi-draw calls. Recording, readback, instrumentation and SwiftShader
+all affect timings. These are submission proxies, without GPU or display
+timing. Memory samples are Chromium DevTools JS heap and backing storage,
+excluding native and GPU totals. Load sums navigation to usable menu and
+room submission to advancing seat plus two animation callbacks. Typing time
+is excluded. Use the same route, resolution, software renderer and recording
+mode on both sides. Keep raw evidence private.
