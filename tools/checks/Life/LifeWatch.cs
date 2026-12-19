@@ -9,7 +9,7 @@ namespace Labyrinth.Checks
         // Run on a mounted survey. The crew remains on deck. After dawn the
         // changed-cause check reopens the actual lift, using the uninterrupted
         // walk to select a point where a bystander could have stood.
-        internal static bool WatchVillage(IIsland map)
+        internal static bool WatchVillage(IIsland map, bool replayAfternoon = false)
         {
             var village = new Village(map);
             CheckPasture(map, village);
@@ -69,6 +69,7 @@ namespace Labyrinth.Checks
             Point obstacle = default;
             float centre = float.PositiveInfinity;
             Village replay = null;
+            Village afternoon = null;
             bool returning = false;
             do
             {
@@ -79,6 +80,17 @@ namespace Labyrinth.Checks
                     SameLifeEvents(village, replay);
                 }
                 int tick = (int)village.Tick;
+                if (replayAfternoon && village.Clock == Rules.Dusk / 2) afternoon = Reload(map, village);
+                else if (afternoon != null)
+                {
+                    LifeTick(map, afternoon, crew);
+                    SameLifeEvents(village, afternoon);
+                    if (village.Clock == Rules.Night)
+                    {
+                        Require(village.Save().AsSpan().SequenceEqual(afternoon.Save()), "homeward decisions after reload");
+                        afternoon = null;
+                    }
+                }
                 if (shopReplay != null)
                 {
                     LifeTick(map, shopReplay, crew);

@@ -108,6 +108,26 @@ namespace Labyrinth.Checks
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            var bearings = new Workshop(island);
+            bearings.Bearings(island.Works);
+            var runner = bearings.Take();
+            CheckMesh(runner);
+            var works = island.Works;
+            Point rail = works.Pan - works.Ballast;
+            int polished = 0;
+            foreach (var v in runner.Vertices)
+            {
+                var at = new Point(v.X, v.Z);
+                if (at.Distance(works.Latch) < .7f) continue;
+                Point delta = at - works.Ballast;
+                float along = delta.Dot(rail.Unit);
+                Require(MathF.Abs(delta.Dot(rail.Unit.Right)) <= Foundations.RunnerHalf + .001f &&
+                        along >= -Foundations.BallastHalf - .001f &&
+                        along <= rail.Length - Foundations.PanHalf + .001f &&
+                        v.Y <= works.Lock.Base + Foundations.Lip + .001f, "runner leaves contact strip");
+                if (v.Material == 2 && MathF.Abs(v.Y - works.Lock.Base - Foundations.Lip) < .001f) polished++;
+            }
+            Require(polished > 0 && runner.Indices.Length < 900, "missing or over-budget runners");
             observe?.Invoke(island,chunks);
             Require(original.AsSpan().SequenceEqual(Contents(library)),"placements mutated shared ingredients");
             Console.WriteLine($"Surveyed district {island.Seed}, {chunks.Sum(c => c.Indices.Length)/3} triangles.");
@@ -155,6 +175,10 @@ namespace Labyrinth.Checks
             Require(fronds.Any(part => Rooted(yard,built[3],built[5],part)),"missing rooted frond");
             JointRoots(built[masonry]);
             Clearances(yard,built);
+            var worn = District.Build(new Yard(ruinWear:1),library).ToArray();
+            int Hanging(Chunk c) => c.Vertices.Count(v => v.Material == 4 && v.Y > 3.5f);
+            Require(Hanging(built[masonry]) > Hanging(worn[masonry]) && Same(built[7],worn[7]),
+                    "worn ruin canopy or independent wheel");
 
             var dry = District.Build(new Yard(rain:0),library).ToArray();
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),

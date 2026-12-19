@@ -41,6 +41,7 @@ namespace Labyrinth.Rendering
         readonly float plateY;
         CloudDrift clouds;
         PropPose lastFruit;
+        LeverMotion handle;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
@@ -236,7 +237,7 @@ namespace Labyrinth.Rendering
 
         public void ShowLever(ulong tick, IReadOnlyList<PlayContact> contacts) =>
             lever.localRotation = Yaw(works.Sluice.Outward.Yaw) *
-                Quaternion.AngleAxis(-Fittings.LeverDegrees(tick, works.Latch, contacts), Vector3.right);
+                Quaternion.AngleAxis(-handle.Degrees(tick, works.Latch, contacts), Vector3.right);
 
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);

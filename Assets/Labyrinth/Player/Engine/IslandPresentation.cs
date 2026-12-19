@@ -52,7 +52,7 @@ namespace Labyrinth.Player
             district.ShowMechanisms(f.Blend(a.Entrance, b.Entrance), f.Blend(a.Gate, b.Gate),
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));
-            district.ShowLever(b.Tick, b.Contacts);
+            district.ShowLever(b.Tick, contacts);
             district.ShowFruit(ViewFrame.Interpolate(a.Fruit, b.Fruit, f.Alpha));
             district.ShowCargo(f.Cargo.At, f.Cargo.Bottom, f.Cargo.Yaw, f.Cargo.Visible);
             district.ShowChest(b.LidTicks);

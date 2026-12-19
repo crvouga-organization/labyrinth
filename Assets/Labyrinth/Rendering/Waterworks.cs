@@ -87,24 +87,31 @@ namespace Labyrinth.Rendering
                 f.Rod(handle + X * (.166f * s), handle + X * (.208f * s), .046f, .041f, Aqua);
             return f;
         }
+    }
 
-        // Current confirmed time, in ticks. Replayed contacts describe the
-        // same stroke on every frame, including for a guest joining midway.
-        public static float LeverDegrees(ulong tick, Point latch, IReadOnlyList<PlayContact> contacts)
+    // The room publishes each contact once, but several display frames
+    // can pass before the handle finishes the stroke. Retain only its tick.
+    internal struct LeverMotion
+    {
+        ulong? start;
+
+        public float Degrees(ulong tick, Point latch, IReadOnlyList<PlayContact> contacts)
         {
             const int down = 4, up = 9;
             const float rest = 32;
+            if (start > tick) start = null;
             for (int i = contacts.Count - 1; i >= 0; i--)
             {
                 PlayContact c = contacts[i];
-                if (c.Tick > tick) continue;
-                ulong age = tick - c.Tick;
-                if (age >= down + up) break;
-                if (c.Kind != ContactKind.Mechanism || !c.At.Equals(latch)) continue;
-                float stroke = age <= down ? age / (float)down : (down + up - age) / (float)up;
-                return rest - 34 * Rules.Ease(stroke);
+                if (c.Tick > tick || c.Kind != ContactKind.Mechanism || !c.At.Equals(latch)) continue;
+                if (!start.HasValue || c.Tick > start.Value) start = c.Tick;
+                break;
             }
-            return rest;
+            if (!start.HasValue) return rest;
+            ulong age = tick - start.Value;
+            if (age >= down + up) return rest;
+            float stroke = age <= down ? age / (float)down : (down + up - age) / (float)up;
+            return rest - 34 * Rules.Ease(stroke);
         }
     }
 }

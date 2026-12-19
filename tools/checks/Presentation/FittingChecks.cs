@@ -112,14 +112,18 @@ namespace Labyrinth.Checks
             var knock = new PlayContact(102, 2, ContactKind.Impact, 0, latch, 0, .7f);
             var gate = new PlayContact(103, 3, ContactKind.Mechanism, -1, new Point(6, 3), 0, .7f);
             var contacts = new[] { pump, knock, gate };
-            float Angle(ulong tick) => Fittings.LeverDegrees(tick, latch, contacts);
-            float rest = Fittings.LeverDegrees(105, latch, new[] { knock, gate });
+            float Angle(ulong tick) => new LeverMotion().Degrees(tick, latch, contacts);
+            float rest = new LeverMotion().Degrees(105, latch, new[] { knock, gate });
             Require(Angle(100) == rest && Angle(101) == rest && Angle(105) < Angle(104) &&
                     Angle(105) < Angle(106) && Angle(114) == rest &&
-                    Angle(105) == Fittings.LeverDegrees(105, latch, new[] { pump }),
+                    Angle(105) == new LeverMotion().Degrees(105, latch, new[] { pump }),
                     "pump motion missed, repeated or followed another contact");
+            var stroke = new LeverMotion();
+            var empty = Array.Empty<PlayContact>();
             for (ulong i = 101; i <= 114; i++)
             {
+                Require(stroke.Degrees(i, latch, i == 101 ? new[] { pump } : empty) == Angle(i),
+                        "lever snapped back when a guest received no new contact");
                 var q = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Angle(i) * MathF.PI / 180);
                 foreach (var v in lever.Vertices)
                     Require(Vector3.Transform(v.Position, q).Y + Art.District.LeverPivot > .03f, "lever strikes socket");

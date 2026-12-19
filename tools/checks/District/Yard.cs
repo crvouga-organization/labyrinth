@@ -23,8 +23,10 @@ namespace Labyrinth.Checks
                 new Point(16.5f,20),new Point(-1,0));
             public Climate Climate { get; }
 
-            public Yard(float rain = 215, bool vacant = false)
+            readonly float ruinWear;
+            public Yard(float rain = 215, bool vacant = false, float ruinWear = 0)
             {
+                this.ruinWear = ruinWear;
                 Climate = new Climate(rain,.55f,13,.82f,24);
                 Port = new Port(default,new Point(1.25f,-24),new Point(18,-20),new Point(-16,6),
                     new Point(-5,8),new Point(6,-8),new Point(0,16),
@@ -65,7 +67,7 @@ namespace Labyrinth.Checks
                 if (p.X < -7 && p.X > -20 && p.Z > 4 && p.Z < 8) y = Harbor.Sea-1.7f;
                 float moisture = garden || p.Z > 36 ? .86f : .16f;
                 return new Surface(y,Harbor.Sea,moisture,garden ? .94f : .32f,.17f,
-                    garden ? .89f : 0,Abs(p.X) < 1 && p.Z < 17 ? .9f : 0,new Point(0,.34f));
+                    garden ? .89f : 0,Abs(p.X) < 1 && p.Z < 17 ? .9f : p.Z > 36 ? ruinWear : 0,new Point(0,.34f));
             }
         }
     }

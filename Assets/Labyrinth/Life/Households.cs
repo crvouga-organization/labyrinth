@@ -224,10 +224,10 @@ namespace Labyrinth.Life
                 return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
             float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
             if (lower * 1.28f + 19 >= time) return false;
-            if (next == r.Errand) return true;
-            // A straight line can rule out a job, but even doubling it
-            // misses some river bends. Before committing to a new errand
-            // price both walks. The search checks a clear direct path first.
+            // Routes around a river bend can take nearly four times the
+            // straight-line round trip. Only skip the search with that much
+            // slack or for a current errand. Keep the same service allowance.
+            if (next == r.Errand || 4 * lower + 52 < time) return true;
             float reach = next == Errand.Serve ? 0.17f : 0.82f;
             float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
