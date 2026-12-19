@@ -26,7 +26,7 @@ async function walk(page, peer, target) {
       (target.z - s.z) * (target.z - start.z)) / length;
     await page.keyboard.down("w");
     try {
-      await peer.until("walking to the counter", s => ahead(s) < 0.55 ||
+      await peer.until("walking to the next waypoint", s => ahead(s) < 0.55 ||
         s.ack - start.ack > 45 + 10 * length, 30_000 + 2500 * length);
     } finally { await page.keyboard.up("w"); }
     const ack = peer.last.ack;
@@ -37,13 +37,23 @@ async function walk(page, peer, target) {
   assert.ok(distance(peer.last, target) <= 0.58, "Street obstructed");
 }
 
-export async function visitMarket(page, peer, snap) {
+export async function visitMarket(page, peer, snap, watch) {
   const { path, seller } = peer.first.course;
   for (const target of path) await walk(page, peer, target);
   await face(page, peer, seller);
   const turned = peer.last.ack;
   await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
   await snap("counter");
+  if (watch) {
+    let tick = peer.last.tick;
+    for (let minute = 1; minute <= 5; ++minute) {
+      await page.waitForTimeout(60_000);
+      assert.ok(peer.last.tick > tick, "Village clock stopped");
+      tick = peer.last.tick;
+      await snap("minute-" + minute);
+    }
+    return;
+  }
   await menuKey(page, "4");
   await peer.until("local work", s => s.selected === 3 && s.offer === "Talk");
   await snap("work");
@@ -61,6 +71,26 @@ export async function visitMarket(page, peer, snap) {
   assert.equal(peer.last.purse, purse - price, "Charge disagrees with the confirmed quote");
   await snap("equipped");
   console.log("Accepted work and hired a spear for %d coins", purse - peer.last.purse);
+}
+
+// Stay on the published road, enter through the opening and approach
+// the ballast on foot. A collision is a failed study, even late in the walk.
+export async function visitRuins(page, peer, snap) {
+  const { street, country, inside, court, ballast } = peer.first.course;
+  for (const target of street) await walk(page, peer, target);
+  await face(page, peer, country[0]);
+  await snap("outskirts");
+  for (const [i, target] of country.entries()) {
+    await walk(page, peer, target);
+    if (i === Math.floor(country.length / 2)) await snap("country");
+  }
+  await face(page, peer, inside);
+  await snap("entrance");
+  await walk(page, peer, inside);
+  await snap("inside");
+  for (const target of court) await walk(page, peer, target);
+  await face(page, peer, ballast);
+  await snap("ballast");
 }
 
 // Mirror only the game's final Web Audio gain bus to a second destination.

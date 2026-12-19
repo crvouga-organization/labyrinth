@@ -56,11 +56,20 @@ namespace Labyrinth.Tests.Journey
             Cover(w.Chest, Chest.WorldHalf(w), Stone);
             floor = new float[count];
             Block deck = site.Port.Bridge;
+            var harbor = new Harbor(site.Port.Landing);
             for (int i = 0; i < count; i++)
             {
                 if ((barriers[i] & Stone) != 0) continue;
                 Point p = At(i);
-                if (deck.Contains(p))
+                // A trader can supply the crew from the pier. Follow the
+                // planks, preserving shoulder clearance from both edges.
+                if (harbor.OnPier(p))
+                {
+                    if (MathF.Abs(p.X - harbor.Landing.X) + padding + step / 2 > Harbor.PierHalfWidth)
+                        barriers[i] |= Stone;
+                    floor[i] = Harbor.Deck;
+                }
+                else if (deck.Contains(p))
                 {
                     // Enter a bridge over its abutments, never up the side
                     // from the bank or the riverbed below the planks.

@@ -3,20 +3,65 @@ using System.IO;
 using System.Text.Json;
 using Labyrinth.Contracts;
 using Labyrinth.Session;
+using Labyrinth.Simulation;
 using Labyrinth.Tests.Journey;
 
 namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Chart coordinates in the observer process only. No destination or
+        // progress messages are sent to the island, server or Unity player.
+        static object LandingCourse(IIsland island, bool inland)
+        {
+            static object At(Point p) => new { x = p.X, z = p.Z };
+            var port = island.Port;
+            var map = Passages.Port(island);
+            var walk = map.Route(port.Landing, port.Counter);
+            walk.Insert(0, port.Landing);
+            var path = walk.ConvertAll(At);
+            var seller = At(port.Seller);
+            if (!inland) return new { path, seller };
+
+            var street = map.Route(port.Counter, port.Exit);
+            var road = island.Road;
+            int exit = 0;
+            while (exit < road.Count && !road[exit].Equals(port.Exit)) ++exit;
+            Require(exit < road.Count - 1, "Missing exit from the village");
+            var works = island.Works;
+            var country = new System.Collections.Generic.List<object>();
+            for (int i = exit + 1; i < road.Count - 1; i++) country.Add(At(road[i]));
+            country.Add(At(works.Entrance.Along(-3)));
+            var inside = works.Entrance.Along(3);
+            var axis = (works.Pan - works.Ballast).Unit;
+            var court = Passages.District(island, 0.5f, Mechanics.SailorRadius + 0.35f)
+                .Route(inside, works.Ballast - axis * 1.55f);
+            return new {
+                path, seller, street = street.ConvertAll(At), country, inside = At(inside),
+                court = court.ConvertAll(At), ballast = At(works.Ballast)
+            };
+        }
+
         // The browser probe sends the public chart, initial RoomFrame (without
         // the welcome's seat and ticket) and subsequent reply packets. Each
         // record is length-prefixed. Use the real guest decoder on a separate
         // stream for each peer, including after a reconnect.
         static void BrowserFrames(string[] args)
         {
-            bool market = args.Length == 3 && args[2] == "market";
-            Require(args.Length == 2 || market, "Expected browser-frames SEED [market]");
+            if (args.Length == 3 && args[1] == "--index")
+            {
+                int count = 0;
+                ReadPages(args[2], _ => true, (island, _) =>
+                {
+                    LandingCourse(island, true);
+                    count++;
+                });
+                Require(count > 0, "No capture courses checked");
+                Console.WriteLine($"Planned {count} walks to market and the first lock. No browser input.");
+                return;
+            }
+            bool market = args.Length == 3 && args[2] is "market" or "ruins";
+            Require(args.Length == 2 || market, "Expected browser-frames SEED [market|ruins] or --index ISLANDS_INDEX");
             using var input = new BinaryReader(Console.OpenStandardInput());
             byte[] Record(int limit, bool end = false)
             {
@@ -29,19 +74,7 @@ namespace Labyrinth.Checks
             }
             var charts = RoomCharts.Read(Rules.ParseSeed(args[1]), Record(Rules.ChartLimit), false);
             var harbor = new Harbor(charts.First.Port.Landing);
-            // This course only drives keyboard/mouse input in the capture
-            // process. The server and the installed player never see a path.
-            object course = null;
-            if (market)
-            {
-                var port = charts.First.Port;
-                var path = Passages.Port(charts.First).Route(port.Landing, port.Counter);
-                path.Insert(0, port.Landing);
-                course = new {
-                    path = path.ConvertAll(p => new { x = p.X, z = p.Z }),
-                    seller = new { x = port.Seller.X, z = port.Seller.Z }
-                };
-            }
+            object course = market ? LandingCourse(charts.First, args[2] == "ruins") : null;
             using var welcome = RoomWire.Reader(Record(RoomLimits.Message));
             var frame = RoomWire.ReadFrame(welcome);
             var offers = new PlayOffer[Rules.Crew][];

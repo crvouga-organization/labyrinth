@@ -20,7 +20,10 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 3 | Deliver a single visible apple or one occupied slot on every guest. Carry distinct thrust contacts. | Lead | Done |
 | 3 | Correct river detour estimates, replay missed walks and profile the cost | harbor (saves) | Done |
 | 3 | Check short approach glimpses on the same base charts | player and Lead | Done, 2 misses retained |
-| 3 | Exercise the Unity physics and projection tests, bake the paired browser and server | Lead | In progress |
+| 3 | Exercise the Unity physics and projection tests | Lead | Done |
+| 3 | Check the job credit cap, carrying reminders, slot changes and confirmed counter price | session and Lead | Done |
+| 3 | Survey capture paths to the first court including trading boats | Lead | Done on 38 installed charts |
+| 3 | Bake the paired browser and server, test two seats in the private Worker | Lead | In progress |
 | 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | In progress |
 | 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Pending |
 
@@ -36,4 +39,4 @@ Seed 7 and its successor passed portable overnight replay, sale, story, sight, c
 
 ## Presentation checkpoint
 
-At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village checks passed. LVWB confirms whether the spear hand is occupied. The handheld motion, apple, sound and mechanism checks and the late village returns are described in [the evidence log](NOTES.md#presentation-daily-life-and-independent-review). One deck projection fixture needed the existing mesh shadow argument. The corrected test is running. The long survey remains red for two approach views also missed on main. No release or creative acceptance is implied.
+At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village checks passed. LVWB confirms whether the spear hand is occupied. The handheld motion, apple, sound and mechanism checks and the late village returns are described in [the evidence log](NOTES.md#presentation-daily-life-and-independent-review). One deck projection fixture needed the existing mesh shadow argument. After correction all four offscreen Play Mode tests passed. All three Edit Mode tests passed, including the Unity Physics round trip. The long survey remains red for two approach views also missed on main. No release or creative acceptance is implied.

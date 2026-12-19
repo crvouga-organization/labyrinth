@@ -10,12 +10,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
 import { observe } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
-import { visitMarket, instrumentMix } from "./market.mjs";
+import { visitMarket, visitRuins, instrumentMix } from "./market.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 
 const [source, digits, scenario, output] = process.argv.slice(2);
 const seed = islandSeed(digits);
-assert.ok(seed && ["deck", "crossing", "market"].includes(scenario), "Expected an unsigned seed and deck, crossing or market");
+const market = ["market", "watch", "ruins"].includes(scenario);
+assert.ok(seed && (market || ["deck", "crossing"].includes(scenario)), "Invalid seed or capture scenario");
 const dir = resolve(output);
 mkdirSync(dir, { mode: 0o700 });
 const { browserHost } = await import(pathToFileURL(resolve(source, "platform/cloudflare/browser-host.mjs")));
@@ -28,21 +29,23 @@ try {
   browser = await launch(host);
   const context = await browser.newContext({ viewport });
   await context.addInitScript(instrument);
-  if (scenario === "market") await context.addInitScript(instrumentMix);
+  if (market) await context.addInitScript(instrumentMix);
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const clock = () => page.evaluate(() => performance.now());
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const shots = {};
   const snap = async name => {
     await frame();
+    shots[name] = { ms: await clock(), tick: peer.last.tick };
     save(name + ".png", await page.screenshot({ timeout: 30_000 }));
   };
   await menu(page);
   const menuMs = await clock();
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
-  peer = observe(page, host, seed, scenario === "market");
+  peer = observe(page, host, seed, scenario === "ruins" ? "ruins" : market ? "market" : undefined);
   const created = page.waitForResponse(r => r.request().method() === "POST" &&
     new URL(r.url()).pathname === "/play/api/rooms");
   const start = await clock();
@@ -64,7 +67,7 @@ try {
   // Record only the seated game. The screencast can be slower than rendering.
   await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
   const mix = {};
-  if (scenario === "market") mix.startMs = await page.evaluate(() => window.startMix());
+  if (market) mix.startMs = await page.evaluate(() => window.startMix());
   await snap("deck");
   if (scenario !== "deck") {
     await board(page, peer);
@@ -75,7 +78,8 @@ try {
     await peer.until("arrival", s => s.landed, 60_000);
     assert.ok(Math.abs(peer.last.z - peer.first.z) > 27);
     await snap("pier");
-    if (scenario === "market") await visitMarket(page, peer, snap);
+    if (market) await visitMarket(page, peer, snap, scenario === "watch");
+    if (scenario === "ruins") await visitRuins(page, peer, snap);
   } else {
     await delay(12_000);
     await snap("watch");
@@ -84,13 +88,13 @@ try {
   const endMs = await clock();
   const endMemory = await memory();
   await page.screencast.stop();
-  if (scenario === "market") {
+  if (market) {
     const { data, end, peak, rms } = await page.evaluate(() => window.endMix());
     assert.ok(peak > 0.0001 && rms > 0.00001, "Missing or silent game audio");
     save("mix.webm", Buffer.from(data, "base64"));
     Object.assign(mix, { endMs: end, peak, rms });
   }
-  if (scenario === "market") {
+  if (market) {
     await page.setViewportSize({ width: 480, height: 300 });
     await snap("small");
   }
@@ -102,7 +106,7 @@ try {
     browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer: "SwiftShader",
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory,
-    startMs, endMs, mix: scenario === "market" ? mix : undefined, ...summarize(measured) };
+    startMs, endMs, shots, mix: market ? mix : undefined, ...summarize(measured) };
   save("frames.json", JSON.stringify(frames));
   await context.close();
 } finally {

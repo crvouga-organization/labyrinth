@@ -98,23 +98,30 @@ and needs the same noninteractive sudo access for unshare.
 ./lab verify --contracts
 npm --prefix "$PAIR_SOURCE/platform/cloudflare" ci --ignore-scripts --no-audit --no-fund
 node --test tools/browser/metrics.test.mjs
+./lab check browser-frames --index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
 tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
 ```
 
 Use a fresh output directory with an existing parent. Choose `deck` for
-a stationary watch, `crossing` for walking, boarding and arriving, or
+a stationary look, `crossing` for walking, boarding and arriving, or
 `market` to continue on foot to the supplier, accept work and hire a spear.
+`watch` stops at the counter for five minutes without a purchase or a job.
+`ruins` extends the market scenario with a walk through open country,
+across the entrance and into the first court. The observer plans against
+the public chart. An obstructed walk fails without changing the island.
+The index check plans the paths on disk and exercises the pier approach
+to trading boats. A planned route can still fail when walked.
 Use the Checks decoder from the same revision as the player and authority.
-The optional market route uses the test walker with the public chart.
 Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.
 
 The silent game.webm starts after seating, look activation and warm-up.
-The market scenario also records the live game output in mix.webm. It taps
+Scenarios that visit the supplier record game output in mix.webm by tapping
 the final Web Audio bus with a MediaStream destination. No microphone or
-desktop recording is involved. Both start and end times are in report.json
-on the page clock. The last small PNG checks the HUD at 480 by 300 after
+desktop recording is involved. The audio check decodes the recording
+and rejects silence. The report includes audio levels, screenshot
+ticks and start and end times on the page clock. The last small PNG checks the HUD at 480 by 300 after
 measurement. Playback from the software renderer can stall or skip sound.
 PNGs are browser screenshots. frames.json includes startup. The measured span
 uses intervals between animation callbacks that observed WebGL draws.
