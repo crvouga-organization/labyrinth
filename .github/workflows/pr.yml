@@ -34,6 +34,12 @@ jobs:
         run: |
           ./lab verify --portable
           dotnet "$CHECKS" room --mount
+      - name: Rehearse the production content bake and both build policies
+        run: |
+          ./lab content "$RUNNER_TEMP/content" --rebuild
+          ./lab doctor --policy --release --target server
+          ./lab doctor --policy --release --target web
+          git diff --exit-code HEAD
       - name: Verify assembly boundaries and build handoff
         run: |
           python3 -B tools/assemblies/check.py

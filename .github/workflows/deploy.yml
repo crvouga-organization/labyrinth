@@ -10,6 +10,10 @@ on:
         type: choice
         default: reserve-web
         options: [reserve-web, browser, publish-web, retire-web]
+      homelab:
+        description: Run reserve-web preparation on the approved homelab runner
+        type: boolean
+        default: false
       reservation:
         type: string
         description: Successful main run ID for publish-web
@@ -45,7 +49,18 @@ jobs:
     timeout-minutes: 12
     outputs:
       previous: ${{ steps.floor.outputs.previous }}
+      runner: ${{ steps.route.outputs.runner }}
     steps:
+      - name: Select the build host for protected browser preparation
+        id: route
+        env:
+          HOMELAB: ${{ (github.event_name == 'push' && vars.LABYRINTH_HOMELAB == 'true') || (inputs.delivery == 'reserve-web' && inputs.homelab) }}
+        run: |
+          if [[ "$HOMELAB" == true ]]; then
+            echo 'runner=["self-hosted","linux","x64","homelab"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'runner=["ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
+          fi
       - name: Read the protected release floor
         id: floor
         run: |
@@ -80,7 +95,7 @@ jobs:
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
       github.ref_protected && !github.event.repository.fork && inputs.delivery != 'publish-web' &&
       (github.event.repository.private || github.event_name == 'push' || inputs.delivery == 'reserve-web')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.preflight.outputs.runner) }}
     timeout-minutes: 15
     outputs:
       id: ${{ steps.candidate.outputs.id }}
@@ -89,6 +104,16 @@ jobs:
       group: ${{ steps.candidate.outputs.group }}
       jobs: ${{ steps.candidate.outputs.jobs }}
     steps:
+      # The homelab service can write only inside its runner instance.
+      - name: Isolate build caches and SDKs for this job
+        if: runner.environment == 'self-hosted'
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          {
+            echo "HOME=$RUNNER_TEMP/home"
+            echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/packages"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
