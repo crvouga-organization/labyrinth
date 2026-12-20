@@ -12,7 +12,9 @@ float2 WaterSlope(float3 p, float4 motion, float fetch, float drop, float footpr
     float2x2 wind = float2x2(dir.x, dir.y, -dir.y, dir.x);
     float2 uv = mul(wind, p.xz);
     float2 current = motion.zw;
-    bool running = dot(current, current) > .0001;
+    const float cutoff = .01 * .01; // WaterFlow tests squared speed.
+    float speed2 = dot(current, current);
+    bool running = speed2 > cutoff;
     float2 large, fine, velocity = 0;
     float weight = 0, gust = 0;
     float rate = running ? .64 : .054;
@@ -77,6 +79,15 @@ float2 WaterSlope(float3 p, float4 motion, float fetch, float drop, float footpr
         crest = a.ba;
         foam = b.ab;
     }
+    // Only interpolation gives a speed between zero and the first
+    // 0.025 m/s code. Taper the unrelated wind and drift phases to
+    // meet at the survey cutoff. Rain still lands on slack water.
+    const float first = .025 * .025;
+    float span2 = running ? first - cutoff : cutoff;
+    float response = smoothstep(0, span2, abs(speed2 - cutoff));
+    slope *= response;
+    crest *= response;
+    foam *= response;
     return mul(slope, wind);
 }
 

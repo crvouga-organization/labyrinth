@@ -77,6 +77,14 @@ Compare with the correctly dispatched old material as a second control.
   autocorrelation across the four channels in the first eight resets.
   Fall and rock impact break the surface locally. No extra speed is
   added to the current.
+* A bank can join a moving triangle to a still one. The two unrelated
+  wave phases used to meet abruptly at the 0.01 m/s cutoff in
+  `WaterFlow`. Interpolation can put a fragment between zero and the
+  first nonzero speed code of 0.025 m/s. Only within that interval,
+  taper both sets of slopes and crests to zero at the cutoff, using
+  a smooth cubic in squared speed. This is an optical approximation.
+  Rain rings remain independent. Wind on still water and drift from
+  the first measured speed onward keep their full response.
 * Estimate one point on the reflected ray from depth and elevation.
   Test that point against fixed relief. Where it clears the bank, use
   the same sky gradient and moving cloud coordinates as the sky shader.
@@ -178,7 +186,19 @@ identical generated GLSL ES and Metal source. The reduced precision
 test is a translator stress case. Check the generated Web program
 and the sea in motion on the device.
 
-The offline comparison used the district at `1fa9051`, Mesa llvmpipe,
+To check that join on seed 17, keep the trout on route 450 at tick
+10800. Compare three views above it on each of the original mesh and
+the fit from `bc8f419`. For each adjacent pair of visible water pixels
+that straddles the cutoff, measure the largest absolute change in
+an eight-bit colour channel. Tapering the response lowered the mean
+from 11.40 to 1.83 levels over 7,707 pairs. Adjacent water in the
+same slow reaches averaged 2.15. Over 381 views on 45 charts, all
+357,562 changed pixels were inside the interpolated speed interval.
+Depth, visible skin and surface geometry stayed fixed across materials.
+The five wet fragment programs added eight SPIR-V instructions each
+in the proxy, with no extra texture reads or branches.
+
+The first offline comparison used the district at `1fa9051`, Mesa llvmpipe,
 two rendering threads on a Ryzen 9 9955HX and 1280 × 720. Alternate
 the programs at each instant, warming six pairs before timing 34 pairs
 per pose. Across eleven views with lamps, median process CPU time for
@@ -193,3 +213,13 @@ with a lost family, over 28 pairs at each of eleven poses. All runs
 omit depth writes and time only the water draw. The host was shared.
 Check the launch, close rain, open sea and sunset on the M5 before
 acceptance. None of these timings establishes player performance.
+
+A separate run with the taper repeated those same controls and sample
+counts. With lamps, median process CPU time fell 12.9–24.4% per pose
+against the correctly dispatched original. The deck p50/p95/p99 fell
+from 45.86/48.68/50.47 to 36.63/41.26/41.74 ms. Without lamps, median
+CPU time fell 15.3–26.6%, while elapsed p99 rose in the rainy pool and
+ocean storm. Against the lost family the cost rose 22.3–68.6% with
+lamps. Isolating the taper itself, the median per-pose change in CPU
+time was −1.2% with lamps and +1.3% without. These are still software
+draws. Compare only paired timings within a run.
