@@ -21,7 +21,15 @@ namespace Labyrinth.World
             return new Succession(land, previous, ruins, token).Run();
         }
 
-        enum Layer { Tree, Shrub, Herb, Climber }
+        enum Layer { Tree, Underwood, Shrub, Herb, Climber }
+        enum CrownEffect { Open, Shelter, Shade }
+
+        // Trees tolerating litter and requiring shelter establish after the
+        // first canopy. They still compete for the one bole on a quadrat.
+        static bool Underwood(in PlantSpecies s) =>
+            (s.Support & Rooting.Litter) != 0 && s.Light.Max < 1;
+
+        static byte Below(byte incident, byte shade) => (byte)((incident * (255 - shade) + 127) / 255);
 
         [Flags]
         enum Mark : byte { Active = 1, Stone = 2, Fallen = 4, Cavern = 8 }
@@ -42,8 +50,9 @@ namespace Labyrinth.World
         readonly Mark[] marks = new Mark[Count];
         readonly List<Patch> patches;
         readonly int[] bole = new int[Count];
+        readonly byte[] shelter = new byte[Count];
         readonly List<SiteRecord> trees = new List<SiteRecord> { default };
-        readonly Dictionary<int, int> walls = new Dictionary<int, int>();
+        readonly Dictionary<int, (int Parent, Point At)> walls = new();
 
         Succession(LayerMap<LandCell> land, LayerMap<PlantCell> previous, LayerMap<RuinCell> ruins,
                    CancellationToken token)
@@ -88,6 +97,8 @@ namespace Labyrinth.World
 
             var queue = new List<Contest>(patches.Count);
             Recruit(Layer.Tree, queue);
+            FilterLight();
+            Recruit(Layer.Underwood, queue);
             Understory();
             Recruit(Layer.Shrub, queue);
             Recruit(Layer.Herb, queue);
@@ -119,8 +130,8 @@ namespace Labyrinth.World
                     marks[site.Source] |= Mark.Fallen;
                     Open(site.Source);
                 }
-                if (site.Kind == Feature.Wall || site.Kind == Feature.Ruin)
-                    walls[site.Cell] = n + 1;
+                if (site.Kind is Feature.Wall or Feature.Ruin or Feature.Rubble)
+                    Trellis(n + 1, site);
             }
             for (int i = 0; i < Count; i++)
             {
@@ -147,23 +158,46 @@ namespace Labyrinth.World
                 {
                     var r = ruins[i];
                     var bed = Conditions(i);
-                    if (!Rootable(i, r) || !bed.Fits(pool.Flora[tree.Subtype], bed.Sun))
+                    ref readonly var species = ref pool.Flora[tree.Subtype];
+                    if (!Rootable(i, r) || !Underwood(species) && !bed.Fits(species, bed.Sun))
                     {
                         plants[i].Tree = 0;
                         plants[i].Source = -1;
-                        Crown(tree, open: true);
+                        Crown(tree, CrownEffect.Open);
                         continue;
                     }
                 }
                 bole[i] = trees.Count;
                 trees.Add(tree);
             }
-            // A mature survivor is its own seed bank after the parent falls.
-            for (int j = 1; j < trees.Count; j++)
+        }
+
+        void FilterLight()
+        {
+            // Resolve the taller layer before judging a light-sensitive
+            // survivor. A lost canopy can expose a previously sheltered tree.
+            for (int i = 0; i < Count; i++)
+                if (bole[i] != 0 && !Underwood(pool.Flora[plants[i].Tree]))
+                    Crown(trees[bole[i]], CrownEffect.Shelter);
+            if (previous == null) return;
+            for (int j = 0; j < patches.Count; j++)
             {
-                int i = trees[j].Cell;
+                var patch = patches[j];
+                int i = patch.Cell;
                 ref var p = ref plants[i];
-                if (plants[p.Source].Tree != p.Tree) p.Source = i;
+                if (p.Tree == 0) continue;
+                ref readonly var s = ref pool.Flora[p.Tree];
+                if (!Underwood(s) || patch.Bed.Fits(s, Below(patch.Bed.Sun, shelter[i]))) continue;
+                Crown(trees[bole[i]], CrownEffect.Open);
+                p.Tree = 0;
+                p.Source = -1;
+                bole[i] = 0;
+            }
+            // A mature survivor is its own seed bank after the parent falls.
+            for (int i = 0; i < Count; i++)
+            {
+                ref var p = ref plants[i];
+                if (p.Tree != 0 && plants[p.Source].Tree != p.Tree) p.Source = i;
             }
         }
 
@@ -184,13 +218,13 @@ namespace Labyrinth.World
                 ref var p = ref plants[i];
                 if (previous != null && p.Source >= 0 && (marks[i] & Mark.Active) == 0 &&
                     p.Tree == 0 && Leading(p) != 0 && (marks[p.Source] & Mark.Active) != 0) p.Source = i;
-                if (bole[i] != 0) Crown(trees[bole[i]], open: false);
+                if (bole[i] != 0) Crown(trees[bole[i]], CrownEffect.Shade);
             }
             foreach (var patch in patches)
             {
                 int i = patch.Cell;
                 ref var p = ref plants[i];
-                p.Light = (byte)((p.Light * (255 - p.Canopy) + 127) / 255);
+                p.Light = Below(p.Light, p.Canopy);
                 p.Litter = (byte)(p.Canopy / 2);
                 if (p.Tree == 0)
                 {

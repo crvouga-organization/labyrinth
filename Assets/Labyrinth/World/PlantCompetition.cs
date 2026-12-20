@@ -25,7 +25,7 @@ namespace Labyrinth.World
         sealed class Pool
         {
             internal readonly PlantSpecies[] Flora = new PlantSpecies[FieldGuide.PlantCount + 1];
-            internal readonly List<byte>[] Layers = { new(), new(), new(), new() };
+            internal readonly List<byte>[] Layers = { new(), new(), new(), new(), new() };
             internal readonly Neighbour[] Nearby;
             internal readonly float Depth, Reach, Space;
 
@@ -36,7 +36,8 @@ namespace Labyrinth.World
                     var p = Flora[id] = FieldGuide.Plant(id);
                     Layer layer = p.Form switch
                     {
-                        GrowthForm.Broadleaf or GrowthForm.Conifer or GrowthForm.Palm or GrowthForm.Mangrove => Layer.Tree,
+                        GrowthForm.Broadleaf or GrowthForm.Conifer or GrowthForm.Palm or GrowthForm.Mangrove =>
+                            Underwood(p) ? Layer.Underwood : Layer.Tree,
                         GrowthForm.Shrub => Layer.Shrub,
                         GrowthForm.Vine => Layer.Climber,
                         _ => Layer.Herb
@@ -44,7 +45,7 @@ namespace Labyrinth.World
                     Layers[(int)layer].Add(p.Id);
                     Depth = MathF.Max(Depth, p.Depth.Max);
                     Reach = MathF.Max(Reach, p.Dispersal);
-                    if (layer == Layer.Tree) Space = MathF.Max(Space, RootRadius(p.Spread, p.Height));
+                    if (layer <= Layer.Underwood) Space = MathF.Max(Space, RootRadius(p.Spread, p.Height, p));
                 }
                 var offsets = new List<Neighbour>();
                 int radius = (int)MathF.Ceiling(Reach / Step);
@@ -94,7 +95,7 @@ namespace Labyrinth.World
             ref readonly var r = ref patch.Ruin;
             float supply = .28f * Saturate(h.Soil / .58f) + .30f * h.Fertility +
                            .25f * h.Moisture + .17f * (1 - h.Wind);
-            if (layer != Layer.Tree)
+            if (layer > Layer.Underwood)
             {
                 supply -= .16f * (p.Canopy / 255f) + (p.Tree != 0 ? .09f : 0);
                 if (p.Shrub != 0) supply -= .12f;
@@ -107,7 +108,7 @@ namespace Labyrinth.World
             float fit = .32f * Fit(s.Moisture, h.Moisture) + .25f * Fit(s.Light, light) +
                         .19f * Fit(s.Temperature, h.Temperature) + .14f * Fit(s.Fertility, h.Fertility) +
                         .10f * Fit(s.Slope, h.Slope);
-            if (layer == Layer.Tree)
+            if (layer <= Layer.Underwood)
             {
                 if (s.Form == GrowthForm.Mangrove)
                     return .44f + .32f * fit + .24f * Saturate(h.Soil / .27f) - .07f * h.Wind;
@@ -126,7 +127,12 @@ namespace Labyrinth.World
                 case GrowthForm.Aquatic: return score + .12f * Fit(s.Depth, h.Depth);
                 case GrowthForm.Moss: return score + .20f * (1 - light);
                 case GrowthForm.Fern: return score + .09f * h.Moisture * (1 - light);
-                case GrowthForm.Reed: return score + .12f * h.Moisture;
+                // Emergent stems shade the bank most effectively in standing
+                // water. At the exposed edge meadow species can compete.
+                case GrowthForm.Reed: return score + .12f * Saturate(h.Depth / .16f);
+                case GrowthForm.Flower when s.Support == Rooting.Tree:
+                    // An epiphyte intercepts moisture above competing roots.
+                    return score + .20f * MathF.Max(0, h.Moisture - supply);
                 case GrowthForm.TallGrass: return score + .14f * (supply - .38f);
                 case GrowthForm.Grass: return score + .06f * light;
                 default: return score;
@@ -144,7 +150,7 @@ namespace Labyrinth.World
             source = i;
             ref readonly var s = ref pool.Flora[id];
             int column = i % Side;
-            bool leading = layer == Layer.Tree || Leading(plants[i]) == 0;
+            bool leading = layer <= Layer.Underwood || Leading(plants[i]) == 0;
             foreach (var n in pool.Nearby)
             {
                 if (n.Distance > s.Dispersal) break;
@@ -154,7 +160,7 @@ namespace Labyrinth.World
                 byte donor = leading ? Leading(other) : layer == Layer.Shrub ? other.Shrub :
                              layer == Layer.Herb ? other.Herb : other.Climber;
                 if (donor != id) continue;
-                float distance = layer == Layer.Tree ? root.Distance(trees[bole[j]].At) : n.Distance;
+                float distance = layer <= Layer.Underwood ? root.Distance(trees[bole[j]].At) : n.Distance;
                 if (distance > s.Dispersal) continue;
                 source = j;
                 // Seed, fruit and a baseline for spores or vegetative growth.
@@ -168,8 +174,9 @@ namespace Labyrinth.World
             queue.Clear();
             float minimum = layer switch
             {
-                Layer.Tree => .64f, Layer.Shrub => .69f, Layer.Climber => .63f, _ => .39f
+                Layer.Tree or Layer.Underwood => .64f, Layer.Shrub => .69f, Layer.Climber => .63f, _ => .39f
             };
+            bool tree = layer <= Layer.Underwood;
             var candidates = pool.Layers[(int)layer];
             for (int j = 0; j < patches.Count; j++)
             {
@@ -179,12 +186,12 @@ namespace Labyrinth.World
                 ref readonly var h = ref patch.Bed;
                 ref readonly var r = ref patch.Ruin;
                 ref readonly var p = ref plants[i];
-                if (layer == Layer.Tree && (p.Tree != 0 || !Rootable(i, r))) continue;
+                if (tree && (p.Tree != 0 || !Rootable(i, r))) continue;
                 if (layer == Layer.Shrub && (r.WallCm > 0 || r.Road >= 96 || r.Debris >= 128)) continue;
-                if (layer == Layer.Climber && p.Tree == 0 && r.WallCm < 40) continue;
-                Rooting extra = layer != Layer.Tree && p.Tree != 0 ? Rooting.Tree : Rooting.None;
-                if (layer != Layer.Tree && p.Litter > 0) extra |= Rooting.Litter;
-                byte light = layer == Layer.Tree ? h.Sun : p.Light;
+                if (layer == Layer.Climber && p.Tree == 0 && !walls.ContainsKey(i)) continue;
+                Rooting extra = !tree && p.Tree != 0 ? Rooting.Tree : Rooting.None;
+                if (!tree && p.Litter > 0) extra |= Rooting.Litter;
+                byte light = layer == Layer.Underwood ? Below(h.Sun, shelter[i]) : tree ? h.Sun : p.Light;
                 float supply = Supply(patch, p, layer);
                 var contest = new Contest { Patch = j };
                 foreach (byte id in candidates)
@@ -214,17 +221,17 @@ namespace Labyrinth.World
                 Point at = At(i);
                 if (layer == Layer.Tree && !Space(at, Step - RootShift)) continue;
                 byte id = c.First;
-                if (layer == Layer.Tree) at = Root(i, patch.Bed, pool.Flora[id]);
+                if (tree) at = Root(i, patch.Bed, pool.Flora[id]);
                 float best = c.Best + Propagules(i, id, layer, at, out int source);
                 if (c.Second != 0 && c.Next + .113f > best)
                 {
-                    Point second = layer == Layer.Tree ? Root(i, patch.Bed, pool.Flora[c.Second]) : at;
+                    Point second = tree ? Root(i, patch.Bed, pool.Flora[c.Second]) : at;
                     float rival = c.Next + Propagules(i, c.Second, layer, second, out int other);
                     if (rival > best) { id = c.Second; best = rival; source = other; at = second; }
                 }
                 if (best < minimum) continue;
                 ref readonly var species = ref pool.Flora[id];
-                if (layer == Layer.Tree)
+                if (tree)
                 {
                     Establish(patch, species, at, source, best);
                     continue;

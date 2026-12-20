@@ -60,9 +60,10 @@ namespace Labyrinth.World
             return (a.BedCm * u + b.BedCm * v + c.BedCm * w) * .01f;
         }
 
-        // Lateral root demand is at least one interval and extends beyond
-        // the crown to anchor taller trees. Test the actual geographic roots.
-        static float RootRadius(float spread, float height) => MathF.Max(Step, spread) + .055f * height;
+        // A litter-rooted understory tree can occupy a smaller gap beneath
+        // taller neighbours. All trees need anchorage beyond the crown.
+        static float RootRadius(float spread, float height, in PlantSpecies species) =>
+            MathF.Max(Underwood(species) ? Step / 2f : Step, spread) + .055f * height;
 
         bool Space(Point at, float radius)
         {
@@ -74,7 +75,7 @@ namespace Labyrinth.World
                 int j = i + n.Offset;
                 if ((uint)j >= Count || (uint)(x + n.East) >= Side || bole[j] == 0) continue;
                 var other = trees[bole[j]];
-                float gap = radius + RootRadius(other.Radius, other.Height);
+                float gap = radius + RootRadius(other.Radius, other.Height, pool.Flora[other.Subtype]);
                 if ((other.At - at).Squared < gap * gap) return false;
             }
             return true;
@@ -89,7 +90,7 @@ namespace Labyrinth.World
             float vigour = Saturate(.44f + .65f * score - .17f * h.Wind);
             float height = Quantize(species.Height * vigour, 100);
             float spread = species.Spread * (.65f + .35f * vigour);
-            if (!Space(at, RootRadius(spread, height))) return;
+            if (!Space(at, RootRadius(spread, height, species))) return;
             Point direction = new Point(Sky(land[i+1]) - Sky(land[i-1]),
                                         Sky(land[i+Side]) - Sky(land[i-Side]));
             var site = new SiteRecord
@@ -103,15 +104,16 @@ namespace Labyrinth.World
             trees.Add(site);
             plants[i].Tree = species.Id;
             plants[i].Source = source;
-            if (previous != null) Crown(site, open: true);
+            if (previous != null) Crown(site, CrownEffect.Open);
         }
 
         // Scattered light around a crown falls across part of the next 4 m
         // quadrat. A gap opened by windthrow has the same footprint as its shade.
-        void Crown(in SiteRecord tree, bool open)
+        void Crown(in SiteRecord tree, CrownEffect effect)
         {
             int i = tree.Cell;
-            float fringe = Step / 2f + .14f * tree.Height;
+            // Oblique light lets a taller crown shade beyond its drip line.
+            float fringe = Step / 2f + .32f * tree.Height;
             float reach = tree.Radius + fringe;
             float interception = .48f + .43f * pool.Flora[tree.Subtype].Leaves / 255f;
             int range = (int)MathF.Ceiling((reach + RootShift) / Step);
@@ -122,9 +124,14 @@ namespace Labyrinth.World
                 if ((uint)j >= Count || (uint)(i % Side + x) >= Side) continue;
                 float d = (At(j) - tree.At).Squared;
                 if (d >= reach * reach) continue;
-                if (open) { Open(j); continue; }
-                if ((marks[j] & Mark.Active) == 0) continue;
+                if (effect == CrownEffect.Open) { Open(j); continue; }
+                if (effect == CrownEffect.Shade && (marks[j] & Mark.Active) == 0) continue;
                 float shade = interception * Saturate((reach - MathF.Sqrt(d)) / (fringe + .25f * tree.Radius));
+                if (effect == CrownEffect.Shelter)
+                {
+                    shelter[j] += (byte)Round((255 - shelter[j]) * shade);
+                    continue;
+                }
                 ref var p = ref plants[j];
                 // Bare litter patches retain the overhanging parent. A
                 // rooted winner replaces this with its own propagule donor.
@@ -133,24 +140,44 @@ namespace Labyrinth.World
             }
         }
 
+        // A surviving run can cross several survey cells. Record a point on
+        // the span itself, keeping the nearest supported point at a corner.
+        void Trellis(int parent, in SiteRecord site)
+        {
+            if (site.Height < .4f) return;
+            int half = Math.Max(1, (int)MathF.Ceiling(site.Radius));
+            for (int j = -half; j <= half; j++)
+            {
+                Point at = site.At + site.Direction * (site.Radius * j / half);
+                int i = Index(at);
+                if (i < 0 || ruins[i].WallCm < 40) continue;
+                Point center = At(i);
+                if (!walls.TryGetValue(i, out var old) || (at - center).Squared < (old.At - center).Squared)
+                    walls[i] = (parent, at);
+            }
+        }
+
         SiteRecord Vine(int i)
         {
             ref readonly var s = ref pool.Flora[plants[i].Climber];
             bool trunk = bole[i] != 0;
             int parent = 0;
-            SiteRecord support = default;
+            SiteRecord support;
             if (trunk) support = trees[bole[i]];
-            else if (walls.TryGetValue(i, out parent)) support = ruins.Sites[parent - 1];
-            float rise = trunk ? support.Height : ruins[i].WallCm * .01f;
-            if (!trunk && parent == 0)
+            else
             {
-                support.At = At(i);
-                support.Y = land[i].Height;
+                var wall = walls[i];
+                parent = wall.Parent;
+                support = ruins.Sites[parent - 1];
+                support.At = wall.At;
+                float rise = MathF.Min(support.Height, ruins[i].WallCm * .01f);
+                support.Y += support.Height - rise;
+                support.Height = rise;
             }
             return new SiteRecord
             {
                 At = support.At, Y = support.Y, Direction = support.Direction,
-                Height = MathF.Min(s.Height, .88f * rise), Radius = s.Spread,
+                Height = MathF.Min(s.Height, .88f * support.Height), Radius = s.Spread,
                 Kind = Feature.Vine, Subtype = s.Id, Why = Cause.Support, Source = i,
                 Parent = parent, From = trunk ? support.From : Epoch.Ruins
             };
