@@ -24,16 +24,28 @@ namespace Labyrinth.Life
             readonly int house;
             readonly JointBlock joints;
             readonly float underside;
+            readonly bool addedAtQuay;
 
             public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null,
-                         float bottom = float.NegativeInfinity)
+                         float bottom = float.NegativeInfinity, bool quay = false)
             {
                 centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
-                underside = bottom;
+                underside = bottom; addedAtQuay = quay;
             }
 
-            public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN)
+            public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN, bool walking = false)
             {
+                if (walking && addedAtQuay)
+                {
+                    // Old charts allowed deliveries on the timber now occupied
+                    // by a fitting. Only a step away for its entire length may
+                    // leave that overlap. Do not open the shape to a ray, a
+                    // stationary test or a returning step from a clear start.
+                    var delta = a - centre;
+                    float radius = half.X + pad;
+                    if (delta.Squared < radius * radius && delta.Dot(b - a) >= 0 &&
+                        (b - centre).Squared > delta.Squared) return false;
+                }
                 if (underside > float.NegativeInfinity)
                 {
                     var drive = new MillPart(new Block(centre, half, top), underside);
@@ -113,7 +125,7 @@ namespace Labyrinth.Life
                 {
                     var section = part.Section(i);
                     var half = new Point(section.Radius, section.Radius);
-                    Add(new Solid(part.Center, half, section.Top), part.Center, half);
+                    Add(new Solid(part.Center, half, section.Top, quay: true), part.Center, half);
                 }
             }
             Quay(QuayFitting.Light(island));
@@ -198,7 +210,13 @@ namespace Labyrinth.Life
         public static Point Bedding(Farm f, int id) => Farmstead.Bedding(f, id);
 
         public bool Blocked(Point a, Point b, float pad, float level = float.NegativeInfinity, int owner = -1,
-                            float sightTo = float.NaN)
+                            float sightTo = float.NaN) =>
+            Solids(a, b, pad, level, owner, sightTo);
+
+        bool Walkable(Point a, Point b, float pad, int owner = -1) =>
+            !Solids(a, b, pad, float.NegativeInfinity, owner, float.NaN, walking: true);
+
+        bool Solids(Point a, Point b, float pad, float level, int owner, float sightTo, bool walking = false)
         {
             int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
             int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
@@ -207,7 +225,7 @@ namespace Labyrinth.Life
             {
                 if (!cells.TryGetValue(Key(x, z), out var list)) continue;
                 for (int i = 0; i < list.Count; i++)
-                    if (list[i].Hit(a, b, pad, level, owner, sightTo)) return true;
+                    if (list[i].Hit(a, b, pad, level, owner, sightTo, walking)) return true;
             }
             return false;
         }
@@ -313,12 +331,12 @@ namespace Labyrinth.Life
         }
 
         public bool Clear(in Stance a, in Stance b, float radius) =>
-            !Blocked(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b);
+            Walkable(a.At, b.At, radius) && Sweep(a.At, b.At, default, a.Y, a.Planks, b);
 
         public bool Clear(Point a, Point b, float radius, int owner = -1, Home home = default)
         {
             if (owner >= 0 && (!home.Passage(a, radius) || !home.Passage(b, radius))) return false;
-            if (Blocked(a, b, radius, owner: owner)) return false;
+            if (!Walkable(a, b, radius, owner)) return false;
             float prior = Level(a, home, out _, out bool previousDeck);
             return Sweep(a, b, home, prior, previousDeck, null);
         }

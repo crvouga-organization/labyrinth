@@ -27,6 +27,18 @@ namespace Labyrinth.Checks
             Require(moved.Distance(cask.Center + x) < .0002f && QuayFitting.Light(island).Center.Equals(port.Beacon),
                     "Landing did not carry its stores independently of the light");
             var ground = new Ground(island, !port.Abandoned);
+            // A legacy porter can be inside the pad when this chart mounts.
+            // Trapped boots must be able to start moving in millimetre steps.
+            var overlap = cask.Center - z * .51f;
+            var step = z * .0026f;
+            var free = cask.Center - z * .84f;
+            Require(ground.Blocked(overlap, overlap - step, .31f) &&
+                    !ground.Clear(overlap, overlap, .31f) &&
+                    !ground.Clear(overlap, overlap + step, .31f) &&
+                    !ground.Clear(overlap, cask.Center + z * .86f, .31f) &&
+                    !ground.Clear(free, overlap, .31f) &&
+                    ground.Clear(overlap, overlap - step, .31f) && ground.Clear(overlap, free, .31f),
+                    "A quay retrofit stranded an old porter or admitted a new one");
             var berth = new Harbor(port.Landing).Boat(Harbor.Journey);
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
