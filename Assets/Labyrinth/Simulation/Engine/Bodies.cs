@@ -142,7 +142,8 @@ namespace Labyrinth.Simulation
         internal void Install(IIsland site, MotionFrame start)
         {
             island = site;
-            InstallShore();
+            deferred.Clear();
+            InstallShore(start);
             InstallHarbor(new Harbor(site.Port.Landing));
             InstallCoffer();
             for (int i = 0; i < bodies.Length; i++)
@@ -179,6 +180,7 @@ namespace Labyrinth.Simulation
 
         void SetMotion()
         {
+            deferred.Retry(frame);
             for (int i = 0; i < bodies.Length; i++)
             {
                 BodyDrive d = frame[(BodyId)i];

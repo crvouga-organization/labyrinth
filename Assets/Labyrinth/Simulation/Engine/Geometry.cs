@@ -27,7 +27,9 @@ namespace Labyrinth.Simulation
                    At(p, top - height / 2), surface);
         }
 
-        void InstallShore()
+        readonly DeferredSolids deferred = new DeferredSolids();
+
+        void InstallShore(MotionFrame start)
         {
             InstallRelief();
             var stand = new TradeStand(island.Port);

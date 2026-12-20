@@ -17,6 +17,7 @@ namespace Labyrinth.Checks.Journey
         readonly float[] lift = new float[(int)DoorId.Count];
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
+        readonly DeferredSolids deferred = new DeferredSolids();
         IIsland site;
         IslandRelief relief;
         Harbor harbor;
@@ -32,6 +33,7 @@ namespace Labyrinth.Checks.Journey
             harbor = new Harbor(island.Port.Landing);
             boat = start.Boat;
             solids.Clear();
+            deferred.Clear();
             var stand = new TradeStand(site.Port);
             if (site is ILayeredIsland { Atlas: { } } && stand.Present)
             {
@@ -212,6 +214,7 @@ namespace Labyrinth.Checks.Journey
 
         public void Solve(MotionFrame motion, ContactReport report)
         {
+            deferred.Retry(motion);
             boat = motion.BoatTo;
             Point stone = motion[BodyId.Ballast].Start.Position;
             for (int i = 0; i < at.Length; i++)
@@ -293,6 +296,10 @@ namespace Labyrinth.Checks.Journey
             }
         }
 
-        public void Dispose() => solids.Clear();
+        public void Dispose()
+        {
+            deferred.Clear();
+            solids.Clear();
+        }
     }
 }
