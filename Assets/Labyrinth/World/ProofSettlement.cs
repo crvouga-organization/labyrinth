@@ -57,6 +57,93 @@ namespace Labyrinth.World
             }
             Duty(town);
             Wheel(town);
+            if (island.Atlas != null) Roster(island, town);
+        }
+
+        // Issued islands have a census but no epoch bank. For layered
+        // charts the recorded route must still be possible on the fitted
+        // island, after the last plot, tree and trading stand were added.
+        static void Roster(SurveyedIsland island, ISettlement town)
+        {
+            var atlas = island.Atlas;
+            var sites = atlas.Town.Sites;
+            int beds = 0, doors = 0, walk = -1;
+            float length = 0;
+            Point at = default;
+            void Finish()
+            {
+                if (beds == 0) return;
+                var home = town.Homes[beds - 1];
+                Unless(length > 0 && length <= 200.01f && MathF.Abs(length - home.WorkMetres) <= 0.51f &&
+                       at.Distance(home.Workplace) < 0.001f, "Unfinished household journey");
+            }
+            for (int j = 0; j < sites.Count; j++)
+            {
+                SiteRecord s = sites[j];
+                Point p = island.Frame.ToWorld(s.At);
+                if (s.From == Epoch.Town && s.Parent != 0)
+                    Unless(s.Parent <= j && sites[s.Parent - 1].Year <= s.Year, "Lost parent in the town history");
+                if (s.Kind == Feature.Door)
+                {
+                    Unless(s.From == Epoch.Town && s.Parent > 0 && sites[s.Parent - 1].Kind == Feature.House, "Door without a house");
+                    doors++;
+                }
+                if (s.Kind == Feature.Resident)
+                {
+                    Finish();
+                    Unless(beds < town.Homes.Count && s.From == Epoch.Town && s.Parent > 0 && s.Subtype <= (byte)Livelihood.Merchant,
+                           "Extra resident or unknown livelihood");
+                    Residence h = town.Homes[beds++];
+                    SiteRecord work = sites[s.Parent - 1];
+                    var duty = new Calling((Livelihood)s.Subtype, h.Workplace, work.Source, s.Year);
+                    Unless(work.Kind == Feature.Workshop && work.Year == s.Year && work.Subtype == s.Subtype &&
+                           work.Why == duty.Need && work.From == duty.From && duty.Guild == h.Work &&
+                           island.Frame.ToWorld(work.At).Distance(h.Workplace) < 0.001f &&
+                           p.Distance(h.Bed) < 0.001f, "Occupation does not match the home");
+                    at = h.Approach;
+                    length = 0;
+                    walk = j + 1;
+                }
+                if (s.Kind != Feature.Trail || s.Why != Cause.Occupation) continue;
+                Unless(beds > 0 && s.From == Epoch.Town && walk == s.Parent && s.Subtype == beds, "Trail without its resident");
+                if (at.Distance(p) > 0.001f)
+                {
+                    Unless(j > walk, "Resident missed the doorstep");
+                    length += at.Distance(p);
+                    Commuting(town, at, p);
+                }
+                at = p;
+            }
+            Finish();
+            Unless(doors == island.Plots.Count && beds == town.Homes.Count, "Incomplete settlement register");
+        }
+
+        static void Commuting(ISettlement town, Point a, Point b)
+        {
+            const float pad = 0.315f;
+            var stand = new TradeStand(town.Port);
+            if (stand.Present)
+                Unless(Segment(stand.Post(-1), a, b) >= pad + TradeStand.PostHalf &&
+                       Segment(stand.Post(1), a, b) >= pad + TradeStand.PostHalf, "Awning on the walk");
+            foreach (var pier in IslandRelief.For(town).Masonry)
+                if (pier.Pier)
+                    Unless(!pier.Blocks(a, pier.Bottom, b, pier.Bottom, pad, 2), "Pier on the walk");
+            int steps = (int)MathF.Ceiling(a.Distance(b) * 8);
+            float last = Support(town, a);
+            Point stride = (b - a) * (1f / steps);
+            var deck = town.Port.Bridge;
+            for (int i = 0; i <= steps; i++)
+            {
+                Point p = a + stride * i;
+                float y = Support(town, p);
+                Unless(MathF.Abs(y - last) <= 0.28f + 0.85f * stride.Length &&
+                       (!stand.Present || !stand.Table.Contains(p, pad)) &&
+                       (!deck.Contains(p, pad) || MathF.Abs(MathF.Abs(p.Z - deck.Center.Z) - deck.Half.Z) >= pad),
+                       "Walk crosses the table, bridge rail or a wet bank");
+                foreach (Plot plot in town.Plots)
+                    Unless(!plot.Walls.Contains(p, pad), "Walk crosses a building");
+                last = y;
+            }
         }
 
         static void Duty(ISettlement town)

@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+using static Labyrinth.World.Geometry;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class WorldSuite
+    {
+        static partial void CheckTown(SurveyedIsland island)
+        {
+            var town = (ISettlement)island;
+            var atlas = island.Atlas;
+            var sites = atlas.Town.Sites;
+            var p = island.Port;
+            var harbor = new Harbor(p.Landing);
+            int Cell(Point at) => SurveyGrid.Index(island.Frame.ToGeographic(at));
+            Point World(SiteRecord s) => island.Frame.ToWorld(s.At);
+            SiteRecord Only(Feature k) => sites.Single(s => s.Kind == k);
+            foreach (var s in sites)
+                Require(s.Year > 0 && s.Year <= TownSurvey.Present && s.Why != Cause.None &&
+                        SurveyGrid.Owner(s.At) >= 0 && (uint)s.Source < SurveyGrid.Count &&
+                        Rules.Finite(s.Y) && s.Radius > 0, $"Missing placement evidence for {s.Kind}");
+            var houses = sites.Where(s => s.Kind == Feature.House).ToArray();
+            var field = Only(Feature.Field);
+            var well = Only(Feature.Well);
+            var fish = Only(Feature.Fishery);
+            var beacon = Only(Feature.Beacon);
+            var gate = Only(Feature.Quest);
+            Require(houses.Length == island.Plots.Count && Only(Feature.Landing).Year == 1 &&
+                    World(Only(Feature.Landing)).Distance(p.Landing) < .001f && houses[0].Year > 1 &&
+                    houses[1].Year < field.Year && field.Year < Only(Feature.Mill).Year &&
+                    Only(Feature.Court).Year < Only(Feature.Inn).Year && Only(Feature.Bridge).Year >= field.Year,
+                    "Port built before the traffic or production that supports it");
+            Require(TownSurvey.Fresh(atlas.Land[well.Source]) &&
+                    TownSurvey.Fish(atlas.Land[fish.Source], atlas.Wildlife.Map[fish.Source]) > 0 &&
+                    World(fish).Distance(harbor.Berth) < .001f && island.MillKilowatts > 0 &&
+                    town.Drive.RadiansPerSecond * town.Drive.Flow.Z > 0 &&
+                    World(Only(Feature.Mill)).Distance(p.Wheel) < .001f,
+                    "Dry fishery, well or wheel");
+            Require(World(field).Distance(town.Farm.Crop) < .001f &&
+                    TownSurvey.Crop(atlas.Land[field.Source], atlas.Regrowth[field.Source]) > 0 &&
+                    atlas.Town[field.Cell].Cultivation > 0 && atlas.Town[Only(Feature.Garden).Cell].Cultivation > 0 &&
+                    atlas.Town[Cell(p.Market)].Traffic > 0, "Tillage or main street missed its measured use");
+            Require(atlas.Land[beacon.Source].Depth > 0 && atlas.Land[beacon.Source].Catchment == 0 &&
+                    World(beacon).Distance(p.Beacon) < .001f, "Light lost its shoal");
+            foreach (var eye in new[] { harbor.Berth, harbor.Ship, harbor.Ship - North * Harbor.ShipHalfLength })
+                CheckLantern(island, eye);
+            Require(Only(Feature.Stock).Subtype == p.Stock && Only(Feature.Shop).Subtype == (byte)p.Supplier &&
+                    p.Stock > 0 && gate.Source == Cell(island.Works.Entrance.Center) &&
+                    World(gate).Distance(p.Counter) < .001f && gate.Source != Cell(island.Works.Chest) &&
+                    (p.Abandoned == (p.Supplier == Supplier.TradingBoat)), "Unstaffed trade or ungrounded request");
+            int people = 0, housesBuilt = 0;
+            foreach (var season in island.History)
+            {
+                people += season.Arrivals - season.Departures;
+                Require(people == season.Occupied && people <= season.Houses && season.Houses >= housesBuilt &&
+                        season.Repairs == season.Arrivals - (season.Houses - housesBuilt) &&
+                        season.Shortage == Math.Max(0, 2 * people - season.Grain - season.Fish - season.Imports),
+                        "Arrivals, vacancies, repairs and supply do not balance");
+                housesBuilt = season.Houses;
+            }
+            Require(sites.Count(s => s.Kind == Feature.Workshop && s.Why == Cause.Shortage) ==
+                    island.History.Sum(s => s.Departures) &&
+                    sites.Count(s => s.Kind == Feature.Workshop && s.Why == Cause.Salvage) ==
+                    island.History.Sum(s => s.Repairs), "Missing vacancy or repair");
+            var records = sites.Where(s => s.Kind == Feature.Resident).ToArray();
+            Require(records.Length == town.Homes.Count && people == records.Length, "Missing residents");
+            var ground = new Ground(town, people > 0);
+            var village = new Village(town);
+            DutyWalk(town);
+            Turning(town);
+            int metres = 0, longest = 0;
+            foreach (var villager in village.Residents)
+            {
+                int id = villager.Id;
+                var lease = town.Homes[id];
+                var bed = records[id];
+                var job = sites[bed.Parent - 1];
+                Require(World(bed).Distance(lease.Bed) < .001f && World(job).Distance(lease.Workplace) < .001f,
+                        "Job assigned to the wrong address");
+                switch ((Livelihood)bed.Subtype)
+                {
+                    case Livelihood.Miller:
+                        Require(job.Source == Cell(p.Wheel), "Mill without a current");
+                        break;
+                    case Livelihood.Sailor:
+                    case Livelihood.Fisher:
+                        Require(lease.Workplace.Equals(p.Landing) && atlas.Land[job.Source].Depth > 0,
+                                "Boat work on a dry bank");
+                        break;
+                    case Livelihood.Gardener:
+                    case Livelihood.Farmer:
+                        Require(atlas.Town[job.Source].Cultivation > 0, "Uncultivated holding");
+                        break;
+                    case Livelihood.Innkeeper:
+                        Require(lease.Workplace.Equals(p.Market) && atlas.Town[job.Source].Traffic > 0, "Inn off the lane");
+                        break;
+                    case Livelihood.Hunter:
+                        Require(TownSurvey.Game(atlas.Wildlife.Map[job.Source]) > 0, "Hunter without prey");
+                        break;
+                    case Livelihood.Forester:
+                        Require(TownSurvey.Timber(atlas.Regrowth[job.Source]) > 0, "Camp without woodland");
+                        break;
+                    case Livelihood.Merchant:
+                    case Livelihood.Shopkeeper:
+                        Require(town.Attendant == id && lease.Workplace.Equals(p.Seller) &&
+                                (p.Supplier == Supplier.Shop) == ((Livelihood)bed.Subtype == Livelihood.Shopkeeper),
+                                "Seller left the wrong address");
+                        break;
+                    default: throw new InvalidOperationException("Unknown livelihood");
+                }
+                var h = villager.Home;
+                Require(ground.Clear(h.Bed, h.Approach, .3149f, id, h) &&
+                        ground.Clear(h.Approach, h.Bed, .3149f, id, h), $"Blocked sill at {island.Seed}/{id}");
+                var path = sites.Where(s => s.Kind == Feature.Trail && s.Why == Cause.Occupation &&
+                                      s.Subtype == id + 1).Select(World).ToArray();
+                float length = 0;
+                for (int i = 1; i < path.Length; i++)
+                {
+                    Point a = path[i - 1], b = path[i];
+                    Require(ground.Clear(a, b, .3149f) && ground.Clear(b, a, .3149f),
+                            $"Blocked work walk {island.Seed}/{id} from {a} to {b}");
+                    length += a.Distance(b);
+                }
+                Require(path.Length >= 2 && path[0].Distance(lease.Approach) < .001f &&
+                        path[^1].Distance(lease.Workplace) < .001f && MathF.Abs(length - lease.WorkMetres) <= .51f &&
+                        length <= 200.01f, "Unpaid travel time");
+                metres += lease.WorkMetres;
+                longest = Math.Max(longest, lease.WorkMetres);
+            }
+            int roads = 0;
+            foreach (var s in sites.Where(s => s.Kind == Feature.Road))
+            {
+                Require(island.Frame.ToWorld(s.At - s.Direction * s.Radius).Distance(island.Road[roads]) < .001f &&
+                        island.Frame.ToWorld(s.At + s.Direction * s.Radius).Distance(island.Road[roads + 1]) < .001f &&
+                        atlas.Town[s.Cell].Traffic > 0, "Worn road differs from its crossing");
+                roads++;
+            }
+            Require(roads == island.Road.Count - 1, "Missing road segments");
+            int exposed = ExposedPort(island);
+            string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());
+            Console.WriteLine($"Town {island.Seed} {p.Supplier} {people}/{housesBuilt} occupied, {metres} m to work, " +
+                $"longest {longest} m, {p.Stock} provisions, {exposed} homes without shelter, {jobs}");
+        }
+
+        static void CheckLantern(SurveyedIsland island, Point eye)
+        {
+            Point lens = island.Port.Beacon;
+            float top = island.Sample(lens).Y + Settlement.FocalHeight;
+            int n = (int)MathF.Ceiling(eye.Distance(lens) * 2);
+            for (int k = 1; k < n; k++)
+            {
+                float t = k / (float)n;
+                Point p = eye + (lens - eye) * t;
+                float y = (Harbor.Deck + 1.6f) * (1 - t) + top * t;
+                Require(island.Sample(p).Y < y && !island.Plots.Any(h => h.Walls.Top > y && h.Walls.Contains(p)),
+                        $"Hidden light at {island.Seed} from {eye}");
+            }
+            foreach (var tree in island.Trees)
+                Require(Segment(tree.At, lens, eye) > MathF.Min(2, tree.Height * .12f), "Tree across lantern ray");
+        }
+
+        // A second community receives exactly the same aged island and
+        // renewal. Remove shelter on this particular approach only. Both
+        // the wet grounds and the first addresses must remain in place.
+        static int ExposedPort(SurveyedIsland island)
+        {
+            var a = island.Atlas;
+            var offers = Coast.Rank(island.Land, island.Region, default);
+            var inlet = Labyrinth.World.Approach.Find(offers, a.Land, a.Plants, a.Animals)
+                .Single(r => r.Inlet.Frame.North.Equals(island.Frame.North)).Inlet;
+            var early = new Plan(island.Land, island.Region, inlet, offers.Count, new List<string>());
+            var original = BeforeTime.Raise(early, a.Land, a.Plants, a.Animals, default);
+            AfterTime.Age(early, a.Land, a.Plants, a.Animals, original, default);
+            var s = island.Site;
+            var changed = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, 0, s.Power, s.Gap);
+            var plan = early.Settle(changed);
+            var town = new TownSurvey(plan, a.Land, a.Regrowth, a.Wildlife, a.Ancients, a.Ruins);
+            Settlement.Found(town, default);
+            Require(plan.Port.Well.Equals(island.Port.Well) && plan.Port.Landing.Equals(island.Port.Landing) &&
+                    plan.Farm.Crop.Equals(island.Farm.Crop) && plan.Walls.SequenceEqual(island.Walls) &&
+                    plan.Plots.Take(6).SequenceEqual(island.Plots.Take(6)), "Trade changed earlier geography or addresses");
+            var prior = island.History[0];
+            var next = plan.History[0];
+            Require(next.Fish + next.Imports < prior.Fish + prior.Imports && next.Grain == prior.Grain,
+                    "Lost shelter did not affect maritime supply independently of grain");
+            return plan.History.Last().Occupied;
+        }
+    }
+}
