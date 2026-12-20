@@ -1,0 +1,109 @@
+using System;
+using Labyrinth.Contracts;
+using static Labyrinth.World.Geometry;
+
+namespace Labyrinth.World
+{
+    // One attempt, after the second succession. A failed candidate never
+    // modifies the plants, colonies or structures another crew would find.
+    internal sealed partial class TownSurvey
+    {
+        internal readonly Plan Plan;
+        internal readonly LayerMap<LandCell> Land;
+        internal readonly LayerMap<PlantCell> Plants;
+        internal readonly AnimalMap Wildlife;
+        internal readonly LayerMap<AncientCell> Ancients;
+        internal readonly LayerMap<RuinCell> Ruins;
+
+        internal TownSurvey(Plan plan, LayerMap<LandCell> land, LayerMap<PlantCell> regrowth,
+                            AnimalMap wildlife, LayerMap<AncientCell> ancients, LayerMap<RuinCell> ruins)
+        {
+            Plan = plan;
+            Land = land;
+            Plants = regrowth;
+            Wildlife = wildlife;
+            Ancients = ancients;
+            Ruins = ruins;
+        }
+
+        internal int Cell(Point at) => SurveyGrid.Index(Plan.Site.Frame.ToGeographic(at));
+        internal Point World(int cell) => Plan.Site.Frame.ToWorld(SurveyGrid.At(cell));
+
+        internal static bool Fresh(LandCell s) =>
+            s.Depth >= 0.025f && s.WaterCm > Terrain.Tide + 40 && s.Salt < 112 &&
+            (s.Form & Landform.Sea) == 0;
+
+        internal static float Fish(LandCell s, AnimalCell fauna)
+        {
+            // Nearshore grounds reached by small craft, distinct from the
+            // fresh river that feeds the wheel. Depth proxies benthic habitat.
+            if (s.Depth < 0.4f || s.WaterCm > Terrain.Tide + 1 || s.Catchment != 0) return 0;
+            return Saturate((s.Depth - 0.3f) / 1.2f) * Saturate(1.16f - s.Depth / 14) *
+                   (0.8f + 0.2f * fauna.Grazers / 255f);
+        }
+
+        internal static float Timber(PlantCell p) =>
+            p.Tree == 0 ? 0 : Saturate(p.HeightCm / 1200f) * (0.45f + 0.55f * p.Canopy / 255f);
+
+        internal static float Game(AnimalCell a) =>
+            a.Grazers / 255f * (1 - 0.5f * a.Predators / 255f);
+
+        internal static float Crop(LandCell s, PlantCell p)
+        {
+            if (s.Depth > 0 || s.Slope > 0.48f || s.Salt >= 200) return 0;
+            float rooting = 0.35f + 0.65f * Saturate(s.SoilCm / 45f);
+            float water = Saturate(1.16f - MathF.Abs(s.Moisture / 255f - 0.65f));
+            return s.Fertility / 255f * (1 - s.Flood / 255f) * (1 - s.Salt / 255f) *
+                   (1 - s.Slope) * rooting * water * (0.6f + 0.4f * s.Sun / 255f) *
+                   (1 - 0.37f * p.Canopy / 255f);
+        }
+
+        internal float Crop(Point p)
+        {
+            int i = Cell(p);
+            return i < 0 || Ruins[i].WallCm > 0 || Ruins[i].FloodCm > 0 ? 0 : Crop(Land[i], Plants[i]);
+        }
+
+        internal float Forage(Point p)
+        {
+            int i = Cell(p);
+            if (i < 0 || Ruins[i].WallCm > 0 || Ruins[i].FloodCm > 0) return 0;
+            var s = Land[i];
+            var plants = Plants[i];
+            return (1 - s.Salt / 255f) * (1 - s.Flood / 255f) * (1 - plants.Canopy / 255f) *
+                   (s.Fertility / 255f * (0.35f + s.Moisture / 255f) + plants.Leaves / 510f);
+        }
+
+        // Risk on undisturbed ground. Only the occupation overlay subsequently
+        // changes daylight exposure. Neither pass moves or deletes a predator.
+        internal static float Danger(LandCell s, AnimalCell a, RuinCell r, float disturbance = 0) =>
+            Saturate((0.35f * s.Flood + 0.20f * r.Debris + 0.75f * a.Predators * (1 - disturbance)) / 255f +
+                     0.25f * s.Slope);
+
+        internal float Cost(Point p)
+        {
+            int i = Cell(p);
+            if (i < 0) return float.PositiveInfinity;
+            var s = Land[i];
+            var r = Ruins[i];
+            if (r.WallCm > 0 || r.FloodCm > 5 || r.Debris > 220 || s.Slope > 0.62f ||
+                (s.Form & (Landform.Cliff | Landform.Cave)) != 0) return float.PositiveInfinity;
+            var growth = Plants[i];
+            return 9 * Danger(s, Wildlife.Map[i], r) + 3 * Timber(growth) + growth.Cover / 255f +
+                   s.Wind / 170f + r.Debris / 64f + s.Salt / 128f;
+        }
+
+        internal float Access(Point p, float wear)
+        {
+            int i = Cell(p);
+            if (i < 0) return float.PositiveInfinity;
+            var r = Ruins[i];
+            if (r.WallCm >= 28 || r.FloodCm > 5) return float.PositiveInfinity;
+            var a = Wildlife.Map[i];
+            var s = Land[i];
+            float open = MathF.Max(wear, MathF.Max(r.Road, a.Trail * 0.35f) / 255f);
+            float effort = 0.18f + (Plants[i].Cover * 0.67f + s.Flood * 1.6f + r.Debris) / 255f;
+            return 1 + (1 - open) * (effort + Danger(s, a, r));
+        }
+    }
+}
