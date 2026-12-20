@@ -22,6 +22,8 @@ namespace Labyrinth.Checks
             test.Passage(w.Lock, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Shortcut, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Sluice, GateSize.Sluice, Mechanics.SluiceTravel);
+            test.Transfer(w.Lock, w.Pan, -1);
+            test.Transfer(w.Shortcut, w.Lock.Center, 1);
             test.Corners();
             test.Obstructions();
             test.Headers();
@@ -152,6 +154,57 @@ namespace Labyrinth.Checks
                         }
                         Require(contact >= 2, "Missing sliding contact inside a guide");
                     }
+                }
+            }
+
+            // Look along the normal to each working transfer. A moving
+            // spoke can reach every angle. Test the whole clear disc,
+            // including edges whose endpoints miss the swept radius.
+            public void Transfer(Portal gate, Point toward, int face)
+            {
+                Point u = gate.Outward.Right;
+                if ((toward - gate.Center).Dot(u) < 0) u = -u;
+                Point n = gate.Outward * face;
+                Point center = gate.Center + u * (gate.HalfWidth + District.TransferInset);
+                float axis = gate.Base + District.TransferHeight;
+                const float clear = District.TransferRadius + .017f;
+                const float reach = Stonework.Thickness / 2;
+                Point probe = center + n * reach;
+                for (int i = 0; i < 24; ++i)
+                {
+                    float angle = Tau * i / 24;
+                    float Depth(float radius)
+                    {
+                        Point p = probe + u * (radius * Cos(angle));
+                        return reach - Setback(p, axis + radius * Sin(angle), n, out _);
+                    }
+                    Require(Abs(Depth(District.TransferAxle) - District.TransferBack) < .001f &&
+                            Abs(Depth(clear - .001f) - District.TransferBack) < .001f, "Missing transfer plate");
+                    Require(Abs(Depth(.364f) - (i % 6 == 0 ? .645f : .629f)) < .001f, "Missing transfer collar");
+                }
+
+                V Local(Vertex v)
+                {
+                    Point p = At(v) - center;
+                    return new V(p.Dot(u), v.Y - axis, p.Dot(n));
+                }
+                float Edge(V a, V b)
+                {
+                    V e = b - a;
+                    float d = e.LengthSquared();
+                    return (a + e * (d < 1e-10f ? 0 : Rules.Clamp(-V.Dot(a, e) / d, 0, 1))).Length();
+                }
+                for (int k = 0; k < mesh.Indices.Length; k += 3)
+                {
+                    V a = Local(Get(k)), b = Local(Get(k + 1)), c = Local(Get(k + 2));
+                    V l = V.Min(a, V.Min(b, c)), h = V.Max(a, V.Max(b, c));
+                    if (l.X > clear || h.X < -clear || l.Y > clear || h.Y < -clear ||
+                        l.Z > reach + .0001f || h.Z <= District.TransferBack + .0001f) continue;
+                    a.Z = b.Z = c.Z = 0;
+                    float x = V.Cross(a, b).Z, y = V.Cross(b, c).Z, z = V.Cross(c, a).Z;
+                    if (Min(Edge(a, b), Min(Edge(b, c), Edge(c, a))) < clear - .0001f ||
+                        Min(x, Min(y, z)) > 0 || Max(x, Max(y, z)) < 0)
+                        throw new InvalidOperationException($"Transfer sweep obstructed on {island.Seed} at {center}");
                 }
             }
 

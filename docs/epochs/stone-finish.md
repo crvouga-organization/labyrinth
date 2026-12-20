@@ -175,3 +175,22 @@ the whole height of that narrow through stone. Both the ordinary and
 saturated checks passed on all 34 islands, including the extra second
 landfalls. Keep the two missed natural rise views on 71 and 141 with
 this study. Changing the surface cannot recover a hidden wing.
+
+### Two working bearings
+
+Both catches use the same seat in the timber-packed grille guide. The
+release faces the weighing pan, on its side of the lock. Its mate faces
+the returning carrier, on the cheek nearer the lock. Read both signs
+from the same transfer as the rotating equipment. Centre the seat
+650 mm into the wall and 1.45 m above the gate bed. Seven lower cuts
+and their matching upper ends terminate in a solid backplate. The
+centre lies 550 mm out from the plane of the gate. There is no timber
+or face crossing behind it.
+
+The 24 facets give 339 mm clear radius to the flats. Keep a 322 mm
+moving radius clear, the 108 mm axle flush at the back, the outside
+of the collar at 390 mm and four fixed heads at 364 mm. A 650 mm
+half-wall leaves room for the exposed heads and cap. Independently
+check the moving envelope, both backing faces and the clear lands,
+including before release and on the loaded return. No other cheek
+receives this seat.

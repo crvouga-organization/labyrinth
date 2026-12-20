@@ -63,6 +63,8 @@ namespace Labyrinth.Art
             foreach (int sign in Sides)
             {
                 V n = At(gate.Outward * sign, 0);
+                bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out int face) &&
+                    face == sign && into.Dot(gate.Outward.Right) * side > 0;
                 V AtLip(float x, float z, float y) => root + u * x + n * z + Y * y;
                 void RevealBed(float y, float h, int heel, int face)
                 {
@@ -120,7 +122,7 @@ namespace Labyrinth.Art
                     return rib + spread * Rules.Ease(1 - h / (seat * (water ? .46f : 1)));
                 }
                 float width = Batter(low), projection = .61f;
-                void Band(float high, float reach, int tone, bool tie = false)
+                void Band(float high, float reach, int tone, bool tie = false, bool seatWheel = false)
                 {
                     if (high - low < .0001f) return;
                     float next = Batter(high);
@@ -154,18 +156,27 @@ namespace Labyrinth.Art
                     int shoe = guided ? Metal : Matte;
                     Cut(.154f, .61f, guided ? bronze : tone, shoe);
                     Cut(.241f, .61f, guided ? rub : pale, shoe);
-                    Cut(.31f, .54f, guided ? scale : deep, shoe);
-                    Cut(.629f, .54f, tie ? binding : guided ? scale : tone, shoe, pin: .47f);
-                    Cut(.713f, .396f, tie ? bronze : deep, tie ? Metal : Matte);
-                    if (leaf.Grated)
-                    {
-                        int pack = tie ? Metal : guided ? Wood : Matte;
-                        Cut(.799f, .511f, tie ? bronze : guided ? binding : deep, pack);
-                        Cut(.934f, .511f, tie ? binding : guided ? 0xb57848 : tone, pack);
-                        Cut(.992f, .396f, tie ? bronze : deep, pack);
-                    }
                     int band = tie ? Metal : Matte;
-                    Cut(leaf.Grated ? 1.061f : .853f, 0, tie ? bronze : pale, band, 0, 1);
+                    if (seatWheel)
+                    {
+                        TransferStone(root, u, n, low, high, projection, scale, bronze, rub);
+                        a = AtLip(1.061f, projection, low);
+                        b = AtLip(1.061f, reach, high);
+                    }
+                    else
+                    {
+                        Cut(.31f, .54f, guided ? scale : deep, shoe);
+                        Cut(.629f, .54f, tie ? binding : guided ? scale : tone, shoe, pin: .47f);
+                        Cut(.713f, .396f, tie ? bronze : deep, tie ? Metal : Matte);
+                        if (leaf.Grated)
+                        {
+                            int pack = tie ? Metal : guided ? Wood : Matte;
+                            Cut(.799f, .511f, tie ? bronze : guided ? binding : deep, pack);
+                            Cut(.934f, .511f, tie ? binding : guided ? 0xb57848 : tone, pack);
+                            Cut(.992f, .396f, tie ? bronze : deep, pack);
+                        }
+                        Cut(leaf.Grated ? 1.061f : .853f, 0, tie ? bronze : pale, band, 0, 1);
+                    }
                     Cut(-.061f, 0, tie ? binding : tone, band, 1, 1, Min(width, next) - .203f);
                     Cut(.059f, -.103f, tie ? bronze : Tint(tone, .74f), band, 1, 1);
                     Cut(.158f, .327f, deep, Matte, 1);
@@ -188,6 +199,8 @@ namespace Labyrinth.Art
                     if (j == 0) Band(.41f, .61f, water ? Mix(deep, 0x446953, wet) : deep);
                     else
                     {
+                        if (j == 1 && transfer)
+                            Band(2 * District.TransferHeight - low, projection, stone, seatWheel: true);
                         // The stones between the clamps sit on broad beds.
                         int count = (int)Max(1, Round((y - low) / (water ? .63f : 1.04f)));
                         float step = (y - .14f - low) / count;
