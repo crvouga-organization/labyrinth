@@ -51,7 +51,7 @@ namespace Labyrinth.World
         internal static float Crop(LandCell s, PlantCell p)
         {
             if (s.Depth > 0 || s.Slope > 0.48f || s.Salt >= 200) return 0;
-            float rooting = 0.35f + 0.65f * Saturate(s.SoilCm / 45f);
+            float rooting = Saturate((s.SoilCm - 4) / 36f);
             float water = Saturate(1.16f - MathF.Abs(s.Moisture / 255f - 0.65f));
             return s.Fertility / 255f * (1 - s.Flood / 255f) * (1 - s.Salt / 255f) *
                    (1 - s.Slope) * rooting * water * (0.6f + 0.4f * s.Sun / 255f) *
@@ -98,11 +98,14 @@ namespace Labyrinth.World
             int i = Cell(p);
             if (i < 0) return float.PositiveInfinity;
             var r = Ruins[i];
-            if (r.WallCm >= 28 || r.FloodCm > 5) return float.PositiveInfinity;
+            // Travel.Field checks the actual fitted walls and interpolated
+            // water. A four-metre tile can also contain the open half of
+            // an aperture. Charge for the broken footing near those edges.
             var a = Wildlife.Map[i];
             var s = Land[i];
             float open = MathF.Max(wear, MathF.Max(r.Road, a.Trail * 0.35f) / 255f);
-            float effort = 0.18f + (Plants[i].Cover * 0.67f + s.Flood * 1.6f + r.Debris) / 255f;
+            float effort = 0.18f + (Plants[i].Cover * 0.67f + s.Flood * 1.6f + r.Debris) / 255f +
+                           MathF.Min(1, r.WallCm / 100f + r.FloodCm / 25f);
             return 1 + (1 - open) * (effort + Danger(s, a, r));
         }
     }

@@ -43,12 +43,14 @@ namespace Labyrinth.World
             LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<AncientCell> ancients,
             LayerMap<RuinCell> ruins, CancellationToken token)
         {
-            Settlement.Found(plan, token);
+            token.ThrowIfCancellationRequested();
+            var town = new TownSurvey(plan, land, regrowth, wildlife, ancients, ruins);
+            Settlement.Found(town, token);
             plan.Drive = Millrace.Fit(plan);
-            Holding.Graze(plan);
-            Travel.Connect(plan, token);
+            Holding.Graze(plan, town);
+            Travel.Connect(plan, token, town);
             Woodland.Plant(plan, regrowth, token);
-            return new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
+            return town.Finish(token);
         }
     }
 }

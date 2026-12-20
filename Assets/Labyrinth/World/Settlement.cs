@@ -6,11 +6,13 @@ using static Labyrinth.World.Geometry;
 
 namespace Labyrinth.World
 {
-    internal static class Settlement
+    internal static partial class Settlement
     {
         internal const int Generations = 8, MaxPlots = 32;
         static readonly Trade[] Charter = { Trade.Mill, Trade.Inn, Trade.Fish, Trade.Market, Trade.Grain, Trade.Garden };
 
+        // The issued worker and its seasonal comparison retain this recipe.
+        // New surveys enter Found(TownSurvey, ...) in Founding.cs.
         internal static void Found(Plan plan, CancellationToken token)
         {
             Offer site = plan.Site;
@@ -46,26 +48,42 @@ namespace Labyrinth.World
             BuildHouses(plan, token);
         }
 
-        static Plot Mill(Plan plan)
+        static Plot Mill(Plan plan, TownSurvey town = null)
         {
             Point wheel = plan.Site.Wheel;
             float best = float.MaxValue;
             Plot result = default;
             foreach (int sign in new[] { -1, 1 })
             for (int d = 6; d <= 9; d++)
+            for (int offset = town == null ? 0 : -2; offset <= (town == null ? 0 : 2); offset++)
             {
-                Point p = Snap(wheel + East * (sign * d));
+                // The shaft must intersect the long bank wall. Leave the
+                // whole one-metre bearing inside that wall near a bend.
+                Point p = Snap(wheel + East * (sign * d) + North * offset);
                 var half = new Point(3.3f, 3.2f);
                 if (!Lot(plan, p, half, out float relief)) continue;
-                float price = relief + 0.38f * d;
+                if (town != null && (p.Distance(plan.Site.Landing) < 10 ||
+                    plan.Site.Bridge.Contains(p, 5.5f) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1)) continue;
+                float price = relief + 0.38f * d + (town?.Cost(p) ?? 0) + Math.Abs(offset) * 0.20f;
                 if (price >= best) continue;
-                var door = p - North * (half.Z + 1);
-                if (plan.Natural(door).Depth > 0 || plan.Site.Bridge.Contains(door, 2)) continue;
-                result = new Plot(new Block(p, half, plan.Natural(p).Y + 6.4f), door, Trade.Mill);
-                best = price;
+                for (int side = -1; side <= (town == null ? -1 : 1); side += 2)
+                {
+                    var door = p + North * (side * (half.Z + 1));
+                    if (plan.Natural(door).Depth > 0 || plan.Site.Bridge.Contains(door, 2)) continue;
+                    float bid = price;
+                    if (town != null)
+                    {
+                        Point load = door - East * (2 * sign);
+                        if (plan.Natural(load).Depth > 0 || plan.Site.Bridge.Contains(load, 1)) continue;
+                        bid += 0.05f * load.Distance(plan.Site.Landing);
+                    }
+                    if (bid >= best) continue;
+                    result = new Plot(new Block(p, half, plan.Natural(p).Y + 6.4f), door, Trade.Mill);
+                    best = bid;
+                }
             }
             SiteRejected.Unless(best < float.MaxValue, "No dry mill foundation on the measured reach");
-            Foundation(plan, result.Walls);
+            if (town == null) Foundation(plan, result.Walls);
             return result;
         }
 
