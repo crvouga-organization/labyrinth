@@ -49,6 +49,21 @@ node. A standing basin has a common stage and zero current. A moving reach
 needs a positive drop and a receiver that leads to open water. The method
 follows [Barnes, Lehman and Mulla on Priority-Flood](https://arxiv.org/abs/1511.04463).
 
+Each node has six neighbours joined by edges of the terrain triangles.
+The missing diagonal biases flow on a broad slope. Inspired by
+[Tarboton's triangular facets](https://hydrology.usu.edu/taudem/taudem5/help/DInfinityFlowDirections.html),
+compare a turn around the corner with a straight run. Both legs must
+descend. The shallower leg limits the effective grade, so a large fall
+beyond a sill cannot pull water across it. Store one immediate receiver
+per node. Only connected sea has receiver −1. Inside a pool, receivers
+describe the spill path even where the surface is level. On dry banks
+the stage lies below the bed to interpolate the waterline. Use the
+greater of stage and bed for hydraulic head.
+
+At 360 contributing nodes (5,760 m²), the channel cuts into its bed.
+Only a positive fall drives a current. Connected standing water at one
+stage covers at least 640 m² for a lake. Smaller basins are ponds.
+
 Approximate storm power by the square root of accumulated runoff times
 gradient. Resistance limits detachment. Move the load along the drainage
 graph, leave sediment as carrying capacity falls, then measure drainage
@@ -80,6 +95,29 @@ define its own substrate. Art and movement use the same measured heights.
 Discrete sites retain geographic support, extent, direction, material,
 process and source cell. Resolve overlapping roots before handoff.
 
+* The grade uses the steepest of eight neighbouring bed slopes. Three
+  sun directions sample the horizon at 4, 8, 16, 32 and 64 m. Upwind
+  relief reduces wind. Sea fetch and the distribution of land around
+  the shore distinguish sheltered bays from exposed headlands. These
+  are local measures, so a small islet can also have a headland.
+* A spring requires an upstream permeable bed without surface inflow.
+  A river boulder requires a resistant upstream bed, a drop in transport
+  power to less than 42% and a submerged footprint. A fallen block
+  descends from a weathered scarp to a supported dry toe within four
+  edges. Its volume is bounded by a quarter of the stripped source.
+* A cavern's `At` and `Y` mark the dry lip. `Direction` points outward
+  from the limestone `Source`. Use the horizontal distance to the source
+  centre for throat length, including the open approach. `Radius` is
+  half the clear span and `Height` is clearance above the lip. Nine
+  samples across the rear section require at least 1.85 m of clearance
+  and 0.55 m plus 30% of the radius in rock cover. Reserve both cells and
+  leave 0.70 m between adjacent throats. The survey models a supported
+  section. A separate consumer must provide any playable interior.
+
+The survey estimates seepage from rock and catchment. It has no evolving
+groundwater table. Incision, exported fines and coarse fragments are
+estimates, so the chart cannot give a closed sediment budget.
+
 ## Falsification
 
 Run `./lab check world --epochs --seed 0 --count 20` and compare the bare
@@ -92,3 +130,43 @@ catchment and spill heights stay fixed. Change the long-term runoff input
 separately. Erosion and deposition should respond on the same uplift.
 Report creation time separately from these offline checks. The two complete
 landfalls together have a 20 second budget.
+
+For the site test, replace a soluble source with granite and refit the
+same survey. Its recess must disappear while distant sites stay fixed.
+The plant test covers a coastal elevation interval and established roots.
+The bend test raises one leg of a synthetic descent to form a sill.
+
+## Reproduce the comparisons
+
+Run in an independent source export. Supply the path of a previously
+saved 7/8 chart for the last command.
+
+```sh
+./lab verify --contracts
+python3 -B tools/assemblies/check.py
+./lab check world --stage coast --seed 0 --count 20
+./lab check world --epochs --seed 0 --count 20
+for seed in 43 82 89 104 4294967296
+do
+    ./lab check world --epochs --seed "$seed" --archive
+done
+./lab check world --sweep --sight
+./lab check journey --seed 7 --actions --replay --overnight
+./lab check world --seed 7 --mount "$OLD_CHART"
+```
+
+In the first-scale survey of seeds 0–19, the closest bare outlines were
+10 and 19 at 68.49% overlap. Seed 5 had no viable first-scale landing.
+The same twenty bare surveys contained 31 stream junctions, 12 supported
+recesses, 54 springs, 848 fallen blocks and 35 river boulders. In the
+seed 43 comparison from `48d8302` to `031725f`, the same point on the
+western reach gained contributing area from 3,056 to 6,448 m² and went
+from dry to 0.51 m deep. The later mill could use that reach. No settlement
+location enters the routing rule.
+
+The original workshop with the revised land passed 58 distinct island
+and sightline checks. The integrated export at `12cee2d` passed the
+twenty consecutive epoch checks and the five archive cases above,
+including seed 82 after measured failures at the smaller scales. The
+original 7/8 chart mounted with its original digest. These are offline
+measurements. They do not measure player frame time or live contacts.
