@@ -46,12 +46,14 @@ namespace Labyrinth.Art
             else if (Small) BuildSmall(outline);
             else BuildRiver();
             bind = mesh.Bindings();
+            if (Mammal) FitMuzzle();
             Indices = mesh.Indices();
             mesh = null;
             Coat = new AnimalSkin.Coating[bind.Length];
             int count = 8;
             for (int i = 0; i < bind.Length; ++i)
             {
+                if (Mammal && bind[i].Joint == UpperLid) FitLid(ref bind[i]);
                 var b = bind[i];
                 count = Math.Max(count, Math.Max(b.Joint, b.Other) + 1);
                 // Align the nap along the spine or flight feathers. The
@@ -62,7 +64,8 @@ namespace Labyrinth.Art
                               new V(p.Y - .37f * Abs(p.X) + .28f * p.Z, p.Z + .18f * p.Y, 0);
                 if (b.Material == Fur)
                 {
-                    if (Bird && !Bat) b.Color = Plume(b, wing);
+                    if (Mammal) Pelt(ref b, ref uv, i < torso);
+                    else if (Bird && !Bat) b.Color = Plume(b, wing);
                     float fleck = Sin(41 * p.Z + 67 * p.X) * Cos(55 * p.Y + 37 * p.Z);
                     uv.X += .006f * fleck;
                     uv *= wing ? 4.5f : 2.8f;

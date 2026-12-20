@@ -115,6 +115,7 @@ namespace Labyrinth.Checks
                 foreach (var model in tiny == far ? new[] { fine, far } : new[] { fine, far, tiny })
                 {
                     if (species.Form == Creature.Bat) CheckRoost(model);
+                    CheckQuadruped(model, model == fine);
                     if (species.Form == Creature.Songbird || species.Form == Creature.Raptor ||
                         species.Form == Creature.Owl || species.Form == Creature.Gull ||
                         species.Form == Creature.Waterbird || species.Form == Creature.Bat)

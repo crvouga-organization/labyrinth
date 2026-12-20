@@ -29,6 +29,30 @@ the wall to complete the scene.
   separate the crouch, hind-foot push, flight and landing brace.
   [Lizards](https://pmc.ncbi.nlm.nih.gov/articles/PMC7217971/) also bend
   laterally as a sprawled leg advances.
+- The [red fox](https://www.nps.gov/articles/species-spotlight-red-fox.htm)
+  carries dark stockings and a pale tip on the brush. The
+  [European wildcat](https://www.nature.scot/doc/conservation-wildcat-felis-silvestris-scotland)
+  has a thick, blunt, ringed tail. The
+  [white-tailed deer](https://www.ncwildlife.gov/species/white-tailed-deer)
+  has pale markings around the eyes and muzzle. The
+  [river otter](https://nationalzoo.si.edu/animals/north-american-river-otter)
+  uses prominent whiskers. These field signs informed original forms and
+  fitted colours for the island's fictional animals. The nap follows the
+  skin at rest. No photographs or models from these references ship.
+- The [mammal stride](../../Assets/Labyrinth/Art/WildStride.cs) fits each
+  close shoulder and thigh through a shared boundary in the rib cage.
+  A bound takes weight on the rear paws before gathering the feet into
+  flight. [Bellardita and Kiehn](https://pmc.ncbi.nlm.nih.gov/articles/PMC4469368/)
+  measured about 9 cm per stride for galloping mice. At the guide's
+  commuting speed, the 9.4 cm meadow mouse covers 0.939 of its length
+  per stride, about ten strides per second. The dormouse shares that
+  proportion. Foot shape and contact duration are approximations.
+  During feeding, solve neck rotation from the fitted muzzle and
+  keep 0.0015 of an adult length between the lip and the supporting plane
+  at the bottom of a dip. The feet and the muzzle use the same local
+  trail grade. This is a tangent plane at the stop. It cannot resolve
+  individual stones or the exact water level in shallow mud. An otter
+  afloat uses the measured waterline and the route's draft.
 - [Arthropod coordination](https://pmc.ncbi.nlm.nih.gov/articles/PMC8427173/)
   changes with travel speed. A fast [fly](https://pmc.ncbi.nlm.nih.gov/articles/PMC7932689/)
   can support the body on a front and rear leg and the opposite middle
@@ -154,8 +178,11 @@ feeding reach and contact. The home, geography and unrelated residents
 should stay fixed. Observe dusk and dawn, skip frames, resume midway and
 compare the same world time. Check every form for plausible dimensions,
 ground or water contact, finite normals, valid indices, stable buffers
-and zero pose allocations. Archived charts without an atlas keep their
-existing inhabitants.
+and zero pose allocations. [Mammal checks](../../tools/checks/Presentation/QuadrupedChecks.cs)
+follow each foot separately on level, rising and falling ground. They
+trace both visible eyes, the span of a blink and the point of contact
+with water or the ground. A search at a blocked stop leaves the head up.
+Archived charts without an atlas keep their existing inhabitants.
 
 Run `./lab check presentation` and `./lab check world --epochs --seed 0 --count 20`
 separately. Compare the busiest view at walking height and an unobstructed

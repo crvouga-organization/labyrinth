@@ -32,40 +32,72 @@ namespace Labyrinth.Art
                 int side = Sides[i & 1], bone = Leg + 4 * i;
                 bool front = i < 2;
                 float x = cut.Wide * side;
-                var top = new V(x * .529f, high, front ? .159f : -.27f);
-                var ankle = new V(x * .724f, g * .81f, top.Z + (front ? .023f : -.037f));
-                var hock = V.Lerp(ankle, top, .318f) - Z * (front ? .012f : high * .14f);
-                var knee = V.Lerp(top, hock, .527f) + Z * (front ? -.157f * high : .226f * high);
+                var top = new V(x * .548f, high, front ? .129f : -.29f);
+                var ankle = new V(x * .663f, g * .81f, top.Z + (front ? .015f : -.024f));
+                var hock = V.Lerp(ankle, top, front ? .395f : .339f) + Z * (front ? .009f : -.116f * high);
+                hock.Y = Min(hock.Y, Max(ankle.Y + g * .341f, high - cut.Deep * 1.148f));
+                var knee = V.Lerp(top, hock, front ? .425f : .461f) + Z * (front ? -.109f * high : .181f * high);
                 legs[i] = new Limb(top, knee, hock, ankle);
                 int pelt = cut.Pelt, dark = cut.Limb;
-                float r = Min(high * .43f, g * (front ? 1.66f : 2.5f));
+                float r = Min(high * .298f, Min(front ? .074f : .106f, cut.Wide * (front ? .577f : .738f)));
                 Section Ring(int b, V at, float wide, float deep, int dye, int other = 0, float share = 0) =>
                     new Section(b, at, X * wide, Z * deep, dye, dye, other, default, share);
-                CoatLoft(fine ? 8 : 4, top + Y * (r * 1.35f), ankle - Y * g * .62f,
-                    Ring(bone, top, r * .794f, r * 1.21f, pelt, Body, .728f),
-                    Ring(bone, V.Lerp(top, knee, .413f), r * .932f, r * 1.32f, pelt, Body, .273f),
-                    Ring(bone, V.Lerp(top, knee, .82f), r * .836f, r * 1.02f, pelt, bone + 1, .12f),
-                    Ring(bone, knee, g * 1.15f, g * 1.41f, pelt, bone + 1, .501f),
-                    Ring(bone + 1, V.Lerp(knee, hock, .42f), g * .842f, g * .935f, dark),
-                    Ring(bone + 1, hock, g * .854f, g * 1.116f, dark, bone + 2, .518f),
-                    Ring(bone + 2, V.Lerp(hock, ankle, .32f), g * .644f, g * .809f, dark),
-                    Ring(bone + 2, ankle, g * .628f, g * .78f, dark));
-                float toe = form == Creature.Hare && !front ? .165f : shortFoot ? .07f : 1.98f * g;
-                var foot = ankle + Z * (toe * .28f);
+                var sole = ankle - Y * g * .62f;
+                if (fine)
+                {
+                    // In the fitted coat row four crosses the hip and
+                    // row ten the shoulders. Columns eleven and sixteen
+                    // face down and out towards the left and right legs.
+                    int center = 1 + (front ? 10 : 4) * Girth + (side < 0 ? 11 : 16);
+                    V muscle = new V(.721f * x, knee.Y, front ? .092f : top.Z);
+                    V thigh = V.Lerp(knee, hock, .104f);
+                    mesh.Graft(center, Girth, Fur, sole,
+                        Ring(bone, muscle, r * .763f, r, pelt, Body, .6f),
+                        Ring(bone, V.Lerp(muscle, thigh, .512f), r * .727f, r * .942f, pelt, Body, .2f),
+                        Ring(bone, thigh, r * .598f, r * .779f, pelt, bone + 1, .2f),
+                        Ring(bone, V.Lerp(thigh, hock, .526f), g * .988f, g * 1.222f, dark, bone + 1, .6f),
+                        Ring(bone + 1, hock, g * .862f, g * 1.003f, dark),
+                        Ring(bone + 1, V.Lerp(hock, ankle, .489f), g * .663f, g * .776f, dark, bone + 2, .489f),
+                        Ring(bone + 2, ankle, g * .718f, g * .854f, dark));
+                }
+                else
+                    mesh.Loft(4, Fur, top + Y * r, sole,
+                        Ring(bone, top, r * .59f, r, pelt, Body, .874f),
+                        Ring(bone, knee, r * .669f, r * .853f, pelt),
+                        Ring(bone + 1, hock, g * .864f, g, dark),
+                        Ring(bone + 2, ankle, g * .721f, g * .822f, dark));
+                float toe = form == Creature.Hare && !front ? .164f : shortFoot ? .074f : 2.086f * g;
+                V foot = ankle - Y * ankle.Y;
+                int pad = bone + 3;
                 if (!fine)
-                    Stem(bone + 3, ankle + Y * g * .5f, foot + Z * toe * .69f - Y * g * .45f, g * .78f, g * .36f, dark);
+                    mesh.Loft(4, hoof ? Hide : Fur, ankle + Y * g * .419f, foot + Z * toe * .507f,
+                        Ring(pad, ankle, g * .77f, g * .98f, dark),
+                        Ring(pad, foot + Y * g * .129f + Z * toe * .357f, g * .879f, toe * .684f, dark));
                 else if (hoof)
                 {
                     foreach (int s in Sides)
-                        Orb(bone + 3, foot + X * (g * .381f * s), g * .43f, g * .81f, .97f * g, 0x38291e, Hide, 8);
+                    {
+                        var split = foot + X * g * s * .408f;
+                        mesh.Loft(6, Hide, ankle + Y * g * .376f, split + Z * .394f * g,
+                            Ring(pad, ankle + X * g * .314f * s, .413f * g, .783f * g, dark),
+                            Ring(pad, split + Y * g * .443f + Z * g * .337f, .456f * g, 1.081f * g, 0x473628),
+                            Ring(pad, split + Y * g * .084f + Z * g * .553f, .429f * g, 1.224f * g, 0x2e241f));
+                    }
                 }
                 else
                 {
-                    Orb(bone + 3, foot, g * 1.03f, g * .81f, toe * .694f, dark, Fur, 8);
-                    if (!shortFoot)
-                        for (int j = -1; j <= 1; j++)
-                            Orb(bone + 3, foot + Z * (toe * .587f) - Y * (g * .38f) + X * (g * .52f * j),
-                                g * .369f, g * .429f, g * .659f, Tint(dark, 1.13f), Fur, 5);
+                    mesh.Loft(8, Fur, ankle + Y * g * .708f, foot + Z * toe * .184f,
+                        Ring(pad, ankle, g * .902f, g * .955f, dark),
+                        Ring(pad, foot + Y * g * .484f + Z * toe * .276f, g, toe * .685f, dark),
+                        Ring(pad, foot + Y * g * .094f + Z * toe * .287f, g * .937f, toe * .632f, dark));
+                    if (shortFoot) continue;
+                    for (int j = -1; j <= 1; ++j)
+                    {
+                        V at = foot + Z * toe * (.81f - Abs(j) * .115f) + X * (g * j * .588f);
+                        mesh.Loft(5, Fur, at + Y * g * .798f, at,
+                            Ring(pad, at + Y * g * .516f, g * .351f, .496f * g, dark),
+                            Ring(pad, at + Y * g * .227f, g * .363f, .588f * g, Tint(dark, 1.136f)));
+                    }
                 }
             }
         }
@@ -107,6 +139,8 @@ namespace Labyrinth.Art
             // direction of travel, keeping a distinct rear hock.
             V hock = at + leg.Hock - leg.Ankle;
             hock.Z += .24f * (leg.Ankle.Z - at.Z);
+            float raised = Max(0, (at.Y - leg.Ankle.Y) - (hipAt.Y - leg.Top.Y));
+            hock.Y = Max(at.Y + cut.Flank * .276f, hock.Y - .612f * raised);
             V line = hock - hipAt;
             float reach = line.Length();
             V axis = line * (1 / reach);
@@ -116,13 +150,19 @@ namespace Labyrinth.Art
             V across = V.Normalize(V.Cross(axis, X)) * (id < 2 ? -1 : 1);
             V knee = hipAt + axis * run + across * bend;
             int b = Leg + 4 * id;
-            bones[b] = Swing(leg.Top, leg.Knee, hipAt, knee);
-            bones[b + 1] = Swing(leg.Hock, leg.Knee, hock, knee);
-            bones[b + 2] = Swing(leg.Ankle, leg.Hock, at, hock);
+            // Share displacement across the skin over each joint.
+            // A rigid swing about the elbow would turn the broad
+            // rings inside out as the foot folds under the chest.
+            V carry = V.Transform(leg.Knee, bones[Body]);
+            V pad = V.Lerp(carry, knee, .681f) - leg.Knee;
+            pad.Y = ((hipAt.Y - leg.Top.Y) + (hock.Y - leg.Hock.Y)) * .5f;
+            bones[b] = M.CreateTranslation(pad);
+            bones[b + 1] = M.CreateTranslation(hock - leg.Hock);
+            bones[b + 2] = M.CreateTranslation(at - leg.Ankle);
             bones[b + 3] = M.CreateTranslation(at - leg.Ankle);
         }
 
-        static float Foot(float t, float stance, out float lift)
+        static float Foot(float t, float stance, out float lift, bool brake = false)
         {
             t = Cycle(t);
             if (t < stance)
@@ -132,40 +172,85 @@ namespace Labyrinth.Art
             }
             float u = (t - stance) / (1 - stance);
             lift = .5f - .5f * Cos(Tau * u);
-            return stance * (Rules.Ease(u) - .5f);
+            // For a planted paw, ease the distance in world space so
+            // its speed reaches zero at both toe-off and landing.
+            return brake ? Rules.Ease(u) + .5f * stance - t : stance * (Rules.Ease(u) - .5f);
+        }
+
+        float muzzleTilt, muzzle, restPitch, neckLength;
+
+        // Align the nose or lower lip with the feeding plane. The length
+        // of the neck and the lowest point of the angled muzzle come
+        // from this particular skin, including the coarse silhouette.
+        void FitMuzzle()
+        {
+            muzzleTilt = form switch
+            {
+                Creature.Deer or Creature.Goat => 1.13f,
+                Creature.Boar => .5f,
+                Creature.Wolf or Creature.Fox => 1.036f,
+                Creature.Cat or Creature.Hare => .806f,
+                _ => .398f
+            };
+            float c = Cos(muzzleTilt), s = Sin(muzzleTilt);
+            V v = jaw - collar;
+            restPitch = Atan2(v.Y, v.Z);
+            neckLength = v.Length();
+            foreach (var b in bind)
+                if (b.Joint == Head && b.At.Z > jaw.Z)
+                    muzzle = Min(muzzle, (b.At.Y - jaw.Y) * c - (b.At.Z - jaw.Z) * s);
+        }
+
+        void Browse(in WildPose pose, float time, float amount, float bodyPitch,
+                    ref float neckPitch, ref float skullPitch)
+        {
+            // At the bank the forefeet retain weight until the depth
+            // supports a swimmer. Preserve the same waterline on either
+            // side of the change from wading to floating.
+            float surface = WildTrail.Immersion(form) * Min(1, 2 * pose.Buoyancy);
+            float height = V.Transform(collar, bones[Body]).Y;
+            float cycle = pose.Action == WildAction.Drink ? 5.74f : 3.78f;
+            float lift = Max(0, Sin(time * cycle));
+            float contact = surface + .0015f + lift * lift * .068f * cut.High;
+            float lower = restPitch + Asin(Rules.Clamp((height + muzzle - contact) / neckLength, -.998f, .998f));
+            neckPitch += (lower - bodyPitch - neckPitch) * amount;
+            skullPitch += (muzzleTilt - lower - skullPitch) * amount;
         }
 
         float Stride(in WildPose pose, float stride, float time)
         {
             float h = cut.High;
             bool hare = form == Creature.Hare, low = form == Creature.Weasel;
+            bool mouse = form == Creature.Rodent;
             bool swimming = pose.Support == WildSupport.Water;
-            float period = hare ? .69f : low ? .43f : h * 1.05f;
+            // At commuting speed a mouse covers most of its length
+            // in each gallop. A scaled-down walk would take 40 Hz.
+            float period = hare ? .69f : low ? .43f : mouse ? .939f : h * 1.05f;
             float gait = stride / period;
             float move = Rules.Ease(pose.Speed / (.45f + .55f * Species.Length));
             float eat = (pose.Action == WildAction.Feed || pose.Action == WildAction.Drink) ? pose.Effort : 0;
             bool scan = pose.Action == WildAction.Search || pose.Action == WildAction.Rest;
             float sway = Sin(gait * Tau) * move;
             float pulse = (1 - Cos(gait * 2 * Tau)) * .5f * move;
-            float jump = (hare || low) ? Max(0, Sin(gait * Tau)) * move : 0;
+            float jump = (hare || low || mouse) ? Max(0, Sin((gait - .177f) * Tau)) * move : 0;
             float down = h * (.027f * pulse + .062f * eat - .006f * Sin(time * 2.48f) - .40f * jump);
-            bones[Body] = Hinge(hip, .044f * jump + .035f * eat, sway * .017f, -.031f * sway) *
+            float bodyPitch = .044f * jump + .035f * eat;
+            bones[Body] = Hinge(hip, bodyPitch, sway * .017f, -.031f * sway) *
                           M.CreateTranslation(.014f * sway, -down, 0);
-            float reach = form switch
-            {
-                Creature.Deer => 1.637f,
-                Creature.Goat => 1.49f,
-                Creature.Boar => .598f,
-                Creature.Rodent => .29f,
-                Creature.Otter or Creature.Weasel => .402f,
-                Creature.Hare => .831f,
-                Creature.Wolf or Creature.Fox => 1.173f,
-                _ => 1.12f
-            };
-            float pitch = eat * (reach + .034f * Sin(6 * time)) + .045f * pulse;
-            float look = (scan ? .30f : .055f) * Sin(time * 1.27f) + .043f * sway;
+            float pitch = .045f * pulse - .208f * pose.Buoyancy;
+            float nod = .053f * Sin(3.16f * time) - .31f * pitch;
+            if (eat > 0) Browse(pose, time, eat, bodyPitch, ref pitch, ref nod);
+            float look = ((scan ? .30f : .055f) * Sin(time * 1.27f) + .043f * sway) * (1 - eat);
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
-            bones[Head] = Hinge(jaw, -pitch * .31f + .053f * Sin(3.16f * time), look * .58f, -.037f * sway) * bones[Neck];
+            bones[Head] = Hinge(jaw, nod, look * .58f, -.037f * sway) * bones[Neck];
+            if (fine)
+            {
+                float periodSeconds = 3.31f + .315f * (Species.Id % 7);
+                float away = Abs(Cycle(time / periodSeconds) - .5f) * periodSeconds;
+                float closing = Rules.Ease((.128f - away) / .114f) * (.968f * irisRadius);
+                bones[UpperLid] = M.CreateTranslation(0, -closing, 0) * bones[Head];
+                bones[LowerLid] = M.CreateTranslation(0, closing, 0) * bones[Head];
+            }
             bones[Tail] = Hinge(hip, -.08f * pulse, .18f * Sin(time * 2.34f) + sway * .18f) * bones[Body];
             bones[Tip] = Hinge(sweep, .097f * Sin(time * 2.47f), .19f * Sin(time * 2.34f - .8f) - sway * .25f) * bones[Tail];
             for (int i = 0; i < 2; ++i)
@@ -176,9 +261,12 @@ namespace Labyrinth.Art
             for (int i = 0; i < 4; i++)
             {
                 float offset = (i & 1) * .5f + (i < 2 ? .21f : 0);
-                if (hare || low) offset = (i < 2 ? .48f : .02f) + (i & 1) * .059f;
-                float z = Foot(gait + offset, hare ? .43f : .62f, out float lift);
-                var step = (Z * (period * z) + Y * (.23f * h * lift)) * move + Y * (jump * .48f * h);
+                if (hare || low || mouse) offset = (i < 2 ? .48f : .02f) + (i & 1) * .059f;
+                // A bound starts under load on the hind feet. Lift
+                // the body off them, then gather the feet in flight.
+                float stance = hare ? .366f : low ? .422f : mouse ? .238f : .62f;
+                float z = Foot(gait + offset, stance, out float lift, brake: true);
+                var step = (Z * (period * z) + Y * ((.173f + jump * .263f) * h * lift)) * move;
                 if (pose.Buoyancy > 0)
                 {
                     var stroke = Y * (h * .33f) + Z * (.07f * Sin((gait + offset) * Tau));

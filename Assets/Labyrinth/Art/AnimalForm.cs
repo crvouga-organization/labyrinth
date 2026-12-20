@@ -33,6 +33,7 @@ namespace Labyrinth.Art
         readonly List<Binding> points = new List<Binding>();
         readonly List<int> faces = new List<int>();
 
+        internal int Count => points.Count;
         internal Binding[] Bindings() => points.ToArray();
         internal int[] Indices() => faces.ToArray();
 
@@ -128,6 +129,82 @@ namespace Labyrinth.Art
                 points[i] = v;
             }
             Crease(firstFace);
+        }
+
+        // Exchange a four by two patch of the rib cage for a limb.
+        // The twelve perimeter vertices keep the same indices and bone
+        // weights on both sides of the join, even with a raised front leg.
+        internal void Graft(int center, int stride, int material, V tip, params Section[] rings)
+        {
+            const int hock = 4;
+            int origin = center - 2 * stride - 1;
+            bool Inside(int i) => i >= origin && i <= origin + 4 * stride + 2 && (i - origin) % stride <= 2;
+            int keep = 0;
+            for (int i = 0; i < faces.Count; i += 3)
+            {
+                if (Inside(faces[i]) && Inside(faces[i + 1]) && Inside(faces[i + 2])) continue;
+                if (keep != i)
+                {
+                    faces[keep] = faces[i];
+                    faces[keep + 1] = faces[i + 1];
+                    faces[keep + 2] = faces[i + 2];
+                }
+                keep += 3;
+            }
+            if (faces.Count - keep != 48) throw new System.InvalidOperationException("Incomplete leg opening");
+            faces.RemoveRange(keep, faces.Count - keep);
+            int edge = center + 2 * stride, back = center - 2 * stride;
+            int[] rim =
+            {
+                center + 1, center + stride + 1, edge + 1, edge, edge - 1, center + stride - 1,
+                center - 1, center - stride - 1, back - 1, back, back + 1, center - stride + 1
+            };
+            int[] top = (int[])rim.Clone(), bottom = new int[rim.Length];
+            int start = points.Count;
+            for (int row = 0; row < rings.Length; ++row)
+            {
+                var s = rings[row];
+                for (int i = 0; i < rim.Length; ++i)
+                {
+                    float angle = 2 * PI * i / rim.Length;
+                    V p = s.Center + s.Side * Cos(angle) + s.Up * Sin(angle);
+                    V edgePoint = points[rim[i]].At;
+                    if (row < 2) p = V.Lerp(edgePoint, p, row == 0 ? .354f : .736f);
+                    // Space the leg sections evenly down to the hock. The
+                    // outside of the opening rises above the underbelly.
+                    if (row < hock)
+                        p.Y = edgePoint.Y + (rings[hock].Center.Y - edgePoint.Y) * ((row + 1f) / (hock + 1));
+                    // Reuse the three interior vertices for the new skin.
+                    int at = Add(s, p, s.Back, material);
+                    if (row == 0 && i < 3)
+                    {
+                        int reuse = center + (i - 1) * stride;
+                        points[reuse] = points[at];
+                        points.RemoveAt(at);
+                        at = reuse;
+                    }
+                    bottom[i] = at;
+                }
+                for (int i = 0; i < rim.Length; ++i)
+                {
+                    int j = (i + 1) % rim.Length;
+                    Face(top[i], top[j], bottom[j], false);
+                    Face(top[i], bottom[j], bottom[i], false);
+                }
+                (top, bottom) = (bottom, top);
+            }
+            var last = rings[rings.Length - 1];
+            int end = Add(last, tip, last.Back, material);
+            for (int i = 0; i < rim.Length; ++i) Face(top[i], top[(i + 1) % rim.Length], end, false);
+            void Smooth(int i)
+            {
+                var point = points[i];
+                point.Normal = V.Normalize(point.Normal);
+                points[i] = point;
+            }
+            for (int i = 0; i < rim.Length; ++i) Smooth(rim[i]);
+            for (int i = -1; i <= 1; ++i) Smooth(center + i * stride);
+            for (int i = start; i <= end; ++i) Smooth(i);
         }
 
         internal void Coat(int joint, int material, int rows, int sides, V rump, V chest,
