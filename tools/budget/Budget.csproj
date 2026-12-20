@@ -12,6 +12,7 @@
     <Game>../../Assets/Labyrinth</Game>
     <!-- Keep the same measuring tool usable on the original ungrouped workshop. -->
     <DefineConstants Condition="Exists('$(Game)/World/Approach.cs')">$(DefineConstants);GROUPED_INLETS</DefineConstants>
+    <DefineConstants Condition="Exists('$(Game)/World/Quarry.cs')">$(DefineConstants);TOWN_QUARRIES</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Budget.cs;Evidence.cs" />

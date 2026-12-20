@@ -145,12 +145,14 @@ namespace Labyrinth.Budget
             return Finish();
         }
 
-        Bank Layer<T>(LayerMap<T> layer, IReadOnlyList<Colony> homes = null) where T : struct
+        Bank Layer<T>(LayerMap<T> layer, IReadOnlyList<Colony> homes = null, int? prefix = null) where T : struct
         {
             List(layer.Cells);
-            List(layer.Sites);
+            int sites = prefix ?? layer.Sites.Count;
+            writer.Write(sites);
+            for (int i = 0; i < sites; i++) Value(layer.Sites[i]);
             if (homes != null) List(homes);
-            return Finish(layer.Sites.Count, homes?.Count ?? 0);
+            return Finish(sites, homes?.Count ?? 0);
         }
 
         Bank Population(AnimalMap animals) => Layer(animals.Map, animals.Homes);
@@ -328,6 +330,16 @@ namespace Labyrinth.Budget
             var plan = early;
 #endif
             var town = Stage("town", () => Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, default));
+#if TOWN_QUARRIES
+            if (!AfterTime.CrossingsHold(plan, ruins))
+                throw new InvalidDataException("Founding undermined a crossing");
+            var founded = Layer(town);
+            var opened = Stage("quarries", () => Quarry.Open(plan, land, ancients, town));
+            if (opened.Sites.Count < founded.sites || Layer(town) != founded ||
+                Layer(opened, prefix: founded.sites) != founded)
+                throw new InvalidDataException("Quarrying changed the town grid or an existing site");
+            town = opened;
+#endif
             Check("town", Layer(town));
 #if GROUPED_INLETS
             if (original != Works()) throw new InvalidDataException("Settlement overwrote the earlier works");

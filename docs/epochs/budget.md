@@ -63,9 +63,10 @@ must leave the next fit the same bare survey. Reconstruct the ancient inlet
 from the survey bearing. Record the resulting walls, mechanisms and occupied
 ground before selecting the later settlement by its exact site ID. Verify
 those originals again after founding. Compare the new ground, district and
-households with the original accepted result. Recheck every earlier bank at
-the end of replay as well. Keep the exact order of list
-entries. Write scalar fields in a stable order using
+households with the original accepted result. Where quarrying follows
+founding, require that every original town cell and site survives in order
+before any new records. Recheck every earlier bank at the end of replay as
+well. Write scalar fields in a stable order using
 [BinaryWriter](https://learn.microsoft.com/dotnet/api/system.io.binarywriter.write),
 including the exact single-precision coordinates. Hash only these bytes with
 [SHA-256](https://learn.microsoft.com/dotnet/api/system.security.cryptography.sha256.hashdata).
@@ -149,6 +150,8 @@ allocation and retry counts alongside wall time.
 | `0732d20` layered land | 1,805 | 517 | 1,573 | 1,805 | 0 | 1,297 | 10.52 | 0 |
 | `3ef0c9c` layered land, plants, works and ruins | 5,682 | 1,543 | 4,304 | 5,682 | 0 | 734 | 16.19 | 2 |
 | `7eac17a` with both animal populations, before town history | 4,073 | 2,589 | 5,669 | 9,677 | 4294967295 | 1,192 | 17.69 | 0 |
+| `b3d0d6b` all six layers | 3,756 | 2,960 | 9,364 | 10,968 | 1 | 1,212 | 19.84 | 0 |
+| `b3d0d6b` public | 4,197 | 731 | 3,174 | 4,197 | 0 | 422 | 4.29 | 0 |
 
 * Before `d9d7581`, translating a point by 704 m in single precision
   sometimes rounded it into the next chunk. The public baseline put island
@@ -173,6 +176,17 @@ allocation and retry counts alongside wall time.
   islands occurred in both slots, and all 32 accepted sites matched their
   isolated rebuilds. A separate two-start run from 16491380748609205773
   also passed both ways, peaking at 7,765 ms.
+* On `b3d0d6b` the same edge pair took 5,840 and 6,577 ms. The second
+  island found site 7712824 at the first scale after 26 rejections. Across
+  the full series 1,630 fits failed, 106 at the inlet and the rest at a
+  particular bank. Island 20 needed 85 retries. The survey checked 1,318,036
+  roots including repeats. On island 7 the fifth land record sits at
+  (512, −132) m, on the west edge of chunk 195. Its source node 51136
+  belongs to chunk 217. All 27 charts and 32 independent rebuilds agreed.
+* Although the public paths at `7b176e2` and `b3d0d6b` both report
+  generator 2, all 27 public charts, 32 terrain digests and 32 selected
+  sites differ between revisions. Pin the source revision for comparisons
+  and retain the original bytes for returning crews.
 
 ### Cost of rejected towns
 
