@@ -340,3 +340,51 @@ compiled every pass and confirmed direct component reads. I set aside
 the larger experimental shader split and its material clones since the
 single expression explained the deck collapse. Recheck the packaged
 voyage before deciding on any further pixel budget.
+
+The same diagnostic on the complete four-seat route secured the Tideglass at
+tick 14,867. It averaged 56.556 FPS with median, p95 and p99 of 17.52, 22.95 and
+26.63 ms across 27,367 intervals. There were 1,667 missed browser refreshes,
+zero 50 ms stalls and 199 frames in the slowest five seconds. Full-density
+5K still fell short in sustained play. Retain the provisional area limit for
+the 3D scene until the packaged player has been measured on both displays.
+
+### Following the rejected island
+
+The 101–110 walk failed on 104 in the previous generator. At each scale the
+survey tried up to twenty widely separated centres with enough clearance
+for the inner court. All failed to reach the required crossings. The
+separation shortcut had also excluded adjacent sites with different
+access. In `9cc357e` only a failure on the **last** scale releases those
+remaining candidates. They follow the same score, bed height and index
+order. The earlier scales, the first twenty, the acceptance rules and the
+chart format are unchanged. Scratch storage is reused across rejected sites.
+
+On seed 104 this preserved the same rock and drainage history. The
+successful survey at 1.2 scale contains 1,256 eligible bays, a 38.4 m
+narrowest join and 496 m of depth. The actual ring uses 417 m on the way
+in and 127 m on the short passage. Twenty-eight stations confirmed the
+ruins on approach, first at 125.5 m. Running
+`./lab check world --seed 101 --count 10 --sight` checked those ten and
+an independent seed. Eleven layouts, zero missed views, 57 rejected
+offers on 108 at worst, longest road 793.8 m. The extended sample had
+58 different layouts and zero missed views, 113 rejections on
+18189983618122797856 and an 882.6 m longest road. All 38 bundled charts
+reproduced twice at digest
+`0e718465d4706fe63a151ae0ffd7630f656a9bea9acb0c56cef2435bc2e37e3e`.
+
+The new walk exposed a second failure at tick 1,845 on the next island.
+A 30-tick guest window took 16,558 B before framing, 174 B over budget.
+Small changes in residents’ vertical speed churned their whole float.
+In `55d5fd5` nearby residents publish that one rate in increments of
+1/4096 m/s, with at most 0.123 mm/s error. Their full positions, intent,
+gait, surface contacts, saves and the authority’s velocity stay intact.
+The full snapshot still uses the existing field. No new network format.
+
+| Portable bridge voyage | Frames | Peak B over 30 ticks | Mean B/s | Reloads |
+| --- | ---: | ---: | ---: | ---: |
+| 104 → 105 | 27,220 | 16,271 | 8,442.80 | 16 + 14 |
+| 18429876009814571203 → 18429876009814571204 | 27,083 | 15,285 | 8,555.05 | 16 + 14 |
+
+Reproduce with `./lab check bridge --seed 104 --voyage` and substitute
+the larger first seed. Both island pairs credited the participants once
+per landfall. The extended journey checks completed 37 two-island runs.
