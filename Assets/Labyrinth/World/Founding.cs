@@ -464,6 +464,9 @@ namespace Labyrinth.World
                 {
                     Point p = Snap(pier + new Point(x, z));
                     if (town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
+                    // Include the 4.3 m foundation verge and the metre
+                    // lattice which supports the grove's reserved stem.
+                    if (town.SeedTree is Point root && new Block(p, half, 0).Contains(root, 5.3f)) continue;
                     if ((work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter) &&
                         (p.Distance(work.Station) < 7 || p.Distance(town.World(work.Resource)) < 10)) continue;
                     if (p.Distance(plan.Site.Wheel) < 10 || !Available(town, p, half) ||

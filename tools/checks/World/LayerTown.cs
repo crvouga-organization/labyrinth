@@ -116,9 +116,17 @@ namespace Labyrinth.Checks
                                 atlas.Wildlife.Map.Sites[job.Parent - 1].Kind == Feature.Colony, "Hunter without prey");
                         break;
                     case Livelihood.Forester:
+                    {
                         Require(TownSurvey.Timber(atlas.Regrowth[job.Source]) > 0 && job.Parent > 0 &&
                                 atlas.Regrowth.Sites[job.Parent - 1].Cell == job.Source, "Camp without woodland");
+                        var stem = atlas.Regrowth.Sites[job.Parent - 1];
+                        Point root = World(stem);
+                        Require(stem.Kind == Feature.Tree && Segment(root, p.Beacon, harbor.Ship) >= 3 &&
+                                Segment(root, p.Beacon, harbor.Berth) >= 3 &&
+                                island.Plots.All(lot => !lot.Walls.Contains(root, 3.5f)),
+                                "Forester leased a foundation or the lantern clearing");
                         break;
+                    }
                     case Livelihood.Merchant:
                     case Livelihood.Shopkeeper:
                         Require(town.Attendant == id && lease.Workplace.Equals(p.Seller) &&

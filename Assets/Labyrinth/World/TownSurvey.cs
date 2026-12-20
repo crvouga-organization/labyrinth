@@ -148,7 +148,10 @@ namespace Labyrinth.World
             // seed tree. A route can still use the grove if the banks
             // leave no better option, at the cost of future timber.
             if (SeedTree is Point root)
-                effort += 0.5f * MathF.Max(0, 16 - (root - p).Squared);
+            {
+                const float space = 2.45f + RootMargin;
+                effort += 0.5f * MathF.Max(0, space * space - (root - p).Squared);
+            }
             return 1 + (1 - open) * (effort + Danger(s, a, r));
         }
     }

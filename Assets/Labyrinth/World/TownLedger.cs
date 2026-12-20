@@ -62,7 +62,7 @@ namespace Labyrinth.World
         internal Block Bridge;
         internal bool Crossing => Bridge.Half.X > 0;
         internal ushort FirstCrossing;
-        internal Point? Light, SeedTree;
+        internal Point? Light;
         internal Point Well, Garden;
         internal Plot MillSeat;
         internal Travel.Field Bank;
@@ -165,8 +165,6 @@ namespace Labyrinth.World
             int i = Cell(b.Center);
             float y = Plan.Sample(b.Center).Y;
             int witness = Witness(work);
-            if (work.Job == Livelihood.Forester)
-                SeedTree = Plan.Site.Frame.ToWorld(Plants.Sites[witness - 1].At);
             Record(Feature.House, b.Center, work.Year, work.Need, work.Resource, b.Half.Length,
                    b.Top - y, facing, (byte)work.Job, work.From, y, witness);
             Record(Feature.Door, plot.Door - facing, work.Year, Cause.Access, i, 0.5f, 2.1f,

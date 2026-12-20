@@ -8,6 +8,7 @@ namespace Labyrinth.World
     internal sealed partial class TownSurvey
     {
         internal float ShoalStock = 1;
+        internal Point? SeedTree { get; private set; }
 
         // The coarse shore ranking can see grazing pressure. An actual
         // hunting camp must share a reachable range with an edible species.
@@ -30,6 +31,29 @@ namespace Labyrinth.World
                 if (s.Cell == cell && s.Kind == Feature.Tree) return k + 1;
             }
             throw new SiteRejected("Timber without a surveyed root");
+        }
+
+        // Reserve an actual standing stem when taking a better lease.
+        // The yard is chosen before the first expansion. The next house
+        // cannot consume its seed tree while the timber is being hauled.
+        internal bool ReserveGrove(int cell)
+        {
+            var stem = Plants.Sites[TimberRoot(cell) - 1];
+            Point root = Plan.Site.Frame.ToWorld(stem.At);
+            var port = Plan.Port;
+            var harbor = new Harbor(port.Landing);
+            if (Segment(root, port.Beacon, harbor.Ship) < 3 ||
+                Segment(root, port.Beacon, harbor.Berth) < 3 ||
+                port.Bridge.Contains(root, 3) || root.Distance(port.Wheel) < 5 ||
+                Holding.Contains(Plan.Farm, root, 4)) return false;
+            // A full-cover probe detects changes even on a sparse bank.
+            var bed = Plan.Land.Sample(stem.At, levelsOnly: true);
+            var now = Plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), root);
+            if (now.Cover < 1 || now.Y != bed.Y || now.Wear > 0 || now.Depth > 0) return false;
+            foreach (Point axis in Axes)
+                if (Plan.Sample(root + axis).Wear > .01f) return false;
+            SeedTree = root;
+            return true;
         }
 
         int Witness(Calling work)
@@ -56,8 +80,7 @@ namespace Labyrinth.World
         internal int Hew(int grove, Point yard, int wanted, int year)
         {
             if (wanted <= 0) return 0;
-            int mother = TimberRoot(grove);
-            Point reserved = Plan.Site.Frame.ToWorld(Plants.Sites[mother - 1].At);
+            Point reserved = SeedTree ?? throw new SiteRejected("Timber haul without a grove");
             var timber = new List<(float cost, int item)>();
             for (int i = 0; i < Plants.Sites.Count; i++)
             {
@@ -97,7 +120,8 @@ namespace Labyrinth.World
         // A skid clears a worn strip, including the metre interpolation
         // corners that support the seed tree and its four neighbours.
         const float SkidWidth = 0.95f;
-        const float RootSpace = SkidWidth + 1 + 1.415f;
+        const float RootMargin = 1 + 1.415f;
+        const float RootSpace = SkidWidth + RootMargin;
         bool SkidTrail(Point root, Point yard, Point reserved, out Point[] path)
         {
             path = null;

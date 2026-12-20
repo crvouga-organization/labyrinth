@@ -84,12 +84,20 @@ real, uncut stem at least 3 m tall and a short dry haul to the yard. A cut
 is recorded against that tree and the inventory loses it. The founding
 expedition carries its first house frames.
 
+Before another house can claim land, the yard reserves an actual stem in
+the regrowth survey. Clearings, graded ground and the lantern's sightlines
+exclude a root even if the surrounding four-metre cell looks wooded. A
+new house leaves the root outside its foundation, the 4.3 m grading verge
+and the metre lattice which supports the tree.
+
 A timber haul can turn once around the seed tree. Both the direct route
 and a detour have to fit the same 28 m dry haul, with at most 23 cm of
 rise per half metre. Keep the worn strip and the adjacent metre samples
 off the reserved root. A `Trail` with cause `Timber` follows the cut.
 Each segment names the founding grove by source cell and the felled tree
-by parent record. Later journeys pay for crossing the grove. A road can
+by parent record. Later journeys pay for crossing the grove, allowing
+2.45 m for freight wear, 1 m for adjacent roots and the diagonal of a
+metre grid square for interpolation. A road can
 still consume the last standing tree when no other route is affordable.
 A depleted camp supplies no local shafts, even if the lease survives.
 
