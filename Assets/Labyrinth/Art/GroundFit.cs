@@ -142,10 +142,101 @@ namespace Labyrinth.Art
             RiverBed.Sounding WaterAt(int i) => new RiverBed.Sounding(vertices[i],stages[i]);
             bool opening = false;
             bool measured = false;
+            // A straight line on the boat grid can miss a narrow ridge
+            // in the rotated land survey. Share each split across the
+            // two incident faces, before fitting banks and cutting caves.
+            var frame = island.Frame;
             void TerrainFace(int a, int b, int c)
             {
+                if (graded)
+                {
+                    int d = Crease(a,b), e = Crease(b,c), f = Crease(c,a);
+                    if (d >= 0 && e >= 0 && f >= 0)
+                    {
+                        TerrainFace(a,d,f); TerrainFace(d,b,e);
+                        TerrainFace(f,e,c); TerrainFace(d,e,f);
+                        return;
+                    }
+                    if (d >= 0 || e >= 0 || f >= 0)
+                    {
+                        if (d >= 0 && f < 0) Divide(a,b,c,d,e);
+                        else if (e >= 0 && d < 0) Divide(b,c,a,e,f);
+                        else Divide(c,a,b,f,d);
+                        return;
+                    }
+                }
                 if (measured) survey.Split(a,b,c);
                 else Emit(a,b,c);
+            }
+            void Divide(int a, int b, int c, int d, int e)
+            {
+                if (e < 0)
+                {
+                    TerrainFace(a,d,c);
+                    TerrainFace(d,b,c);
+                    return;
+                }
+                TerrainFace(d,b,e);
+                if (Separation(d,c) < Separation(a,e))
+                {
+                    TerrainFace(a,d,c);
+                    TerrainFace(d,e,c);
+                }
+                else
+                {
+                    TerrainFace(a,d,e);
+                    TerrainFace(a,e,c);
+                }
+            }
+            float Separation(int a, int b)
+            {
+                var v = vertices[a]; var w = vertices[b];
+                float u = v.X-w.X, t = v.Z-w.Z;
+                return u*u+t*t;
+            }
+            int Crease(int a, int b)
+            {
+                // Evaluate the edge in a canonical direction. Halves and
+                // quarters on the same 1/1024 m lattice preserve collinearity
+                // through recursion, even on the long thin transition faces.
+                if (a > b) (a,b) = (b,a);
+                var v = vertices[a]; var w = vertices[b];
+                float u = w.X-v.X, t = w.Z-v.Z;
+                float length2 = u*u+t*t, cover = Min(stages[a]-v.Y,stages[b]-w.Y);
+                if (length2 < .13f*.13f || cover >= 3) return -1;
+                if (u*1024%2 != 0 || t*1024%2 != 0) return -1;
+                Point p = new Point(v.X,v.Z), q = new Point(w.X,w.Z), d = q-p;
+                Point start = frame.ToGeographic(p), end = frame.ToGeographic(q);
+                float ya = v.Y, dy = w.Y-ya, error = .046f, split = 0;
+                // The four-metre samples meet on both axes and one of
+                // the two diagonals. Occupied grades can bend between them.
+                Plane(start.X,end.X);
+                Plane(start.Z,end.Z);
+                Plane(start.X-start.Z,end.X-end.Z);
+                Plane(start.X+start.Z,end.X+end.Z);
+                if (split == 0) Check(.5f);
+                if (split == 0) return -1;
+                float fraction = .5f;
+                if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)
+                    fraction = split < 1f/3 ? .25f : split > 2f/3 ? .75f : .5f;
+                return Extra(v.X+u*fraction,v.Z+t*fraction);
+
+                void Check(float at)
+                {
+                    Point sample = p+d*at;
+                    float y = Level(sample);
+                    float y0 = ya+dy*at;
+                    if (Max(y,y0) < Harbor.Sea-.7f && cover > .5f) return;
+                    float e = Abs(y-y0);
+                    if (e <= error) return;
+                    error = e; split = at;
+                }
+                void Plane(float from, float to)
+                {
+                    float edge = (Floor(Min(from,to)/SurveyGrid.Step)+1)*SurveyGrid.Step;
+                    for (; edge < Max(from,to); edge += SurveyGrid.Step)
+                        Check((edge-from)/(to-from));
+                }
             }
             void Emit(int a, int b, int c)
             {
@@ -231,7 +322,6 @@ namespace Labyrinth.Art
                 }
                 if (contact ? OnBed(x0,z0) : fine[a])
                 {
-                    bool fit = graded && !contact && !near[a] && Min(w,h) == 2 && Max(w,h) >= 4;
                     for (int row = 0; row < nz; row++)
                     for (int col = 0; col < nx; col++)
                     {
@@ -242,7 +332,6 @@ namespace Labyrinth.Art
                             TerrainFace(lo,nw,se); TerrainFace(se,nw,hi);
                         }
                         else if (near[a]) Patch(lo,nw,hi,se,true);
-                        else if (fit) Square(lo,nw,hi,se,col,row,1);
                         else
                         {
                             TerrainFace(lo,nw,hi); TerrainFace(lo,hi,se);
@@ -255,21 +344,19 @@ namespace Labyrinth.Art
                     catchment = a;
                     for (int j = 0; j < nz; j += 2)
                     for (int i = 0; i < nx; i += 2)
-                        Square(AtGrid(i,j),AtGrid(i,j+2),AtGrid(i+2,j+2),AtGrid(i+2,j),i,j,2);
+                        Square(AtGrid(i,j),AtGrid(i,j+2),AtGrid(i+2,j+2),AtGrid(i+2,j),i,j);
                     return;
                 }
-                // Four-metre survey squares retain the midpoint of any
-                // steeper edge. Along the two-metre strips at a measured
-                // contact, also resolve the short edge across the grade.
-                void Square(int sw, int nw, int ne, int se, int i, int j, int radius)
+                // Stitch the four-metre face to adjacent two-metre
+                // profiles before testing both sides for a change of grade.
+                void Square(int sw, int nw, int ne, int se, int i, int j)
                 {
-                    float cx = x0+2*i+radius, cz = z0+2*j+radius;
-                    int west = Interval(sw,nw,cx-radius,cz,i == 0,a-1);
-                    int north = Interval(nw,ne,cx,cz+radius,j+radius == nz,b);
-                    int east = Interval(se,ne,cx+radius,cz,i+radius == nx,d);
-                    int south = Interval(sw,se,cx,cz-radius,j == 0,a-stride);
-                    if (west < 0 && east < 0 && north < 0 && south < 0 &&
-                        (radius == 1 || Abs(Level(new Point(cx,cz))-.5f*(vertices[sw].Y+vertices[ne].Y)) < .145f))
+                    float cx = x0+2*i+2, cz = z0+2*j+2;
+                    int west  = i == 0 && fine[a-1] ? Extra(cx-2,cz) : -1;
+                    int north = j+2 == nz && fine[b] ? Extra(cx,cz+2) : -1;
+                    int east  = i+2 == nx && fine[d] ? Extra(cx+2,cz) : -1;
+                    int south = j == 0 && fine[a-stride] ? Extra(cx,cz-2) : -1;
+                    if (west < 0 && east < 0 && north < 0 && south < 0)
                     {
                         TerrainFace(sw,nw,ne); TerrainFace(sw,ne,se);
                         return;
@@ -277,17 +364,6 @@ namespace Labyrinth.Art
                     int mid = Extra(cx,cz);
                     Attach(sw,west,nw); Attach(nw,north,ne);
                     Attach(ne,east,se); Attach(se,south,sw);
-                    int Interval(int m, int n, float px, float pz, bool edge, int other)
-                    {
-                        if (edge)
-                        {
-                            if (radius == 1) return -1;
-                            if (fine[other]) return Extra(px,pz);
-                            if (!wide[other]) return -1;
-                        }
-                        float error = Abs(Level(new Point(px,pz))-.5f*(vertices[m].Y+vertices[n].Y));
-                        return error > (radius == 2 ? .18f : .038f) ? Extra(px,pz) : -1;
-                    }
                     void Attach(int m, int cut, int n)
                     {
                         if (cut < 0) TerrainFace(m,n,mid);
@@ -367,8 +443,9 @@ namespace Labyrinth.Art
                 if (cells != null) cells[a] = indices.Count;
                 // A fitted neighbour also splits the edge of a transition
                 // fan. Include that cell to keep both sides of a wet edge.
-                catchment = inland != null && (inland[a] || fine[a] || fine[a-1] || fine[a+1] ||
-                            fine[a-stride] || fine[b]) ? a : -1;
+                float shoal = Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1]));
+                catchment = inland != null && ((graded && shoal < 3) || inland[a] || fine[a] ||
+                            fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
                 opening = hollows != null && hollows.Select(a);
                 measured = survey != null && survey.Present(a);
                 Patch(a,b,b+1,a+1,false);

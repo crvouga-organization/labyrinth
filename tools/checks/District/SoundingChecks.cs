@@ -75,12 +75,22 @@ namespace Labyrinth.Checks
                 new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
 
             internal bool Raised;
+            internal Point Spur => SurveyGrid.At(SurveyGrid.Index(Frame.ToGeographic(new Point(-185,451))));
             internal Point Shoal => Frame.ToWorld(SurveyGrid.At(SurveyGrid.Index(
                 Frame.ToGeographic(new Point(486,466)))));
 
             Surface IIsland.Sample(Point p)
             {
                 if (Max(p.X,p.Z) < 400) return base.Sample(p);
+                // A six-facet ridge with its crest on a survey node,
+                // strictly inside the rotated presentation lattice.
+                if (Abs(p.X+185) < 20 && Abs(p.Z-451) < 20)
+                {
+                    Point q = Frame.ToGeographic(p)-Spur;
+                    float r = Max(Abs(q.X-q.Z),Max(Abs(q.X),Abs(q.Z)));
+                    float ySpur = Raised ? Max(0,6-.75f*r) : 0;
+                    return new Surface(ySpur,Harbor.Sea,.18f,.32f,.17f,0,0,default);
+                }
                 if (Abs(p.X-486) < 40 && Abs(p.Z-466) < 40)
                 {
                     // The entire survey square has deep corners, but one
@@ -118,6 +128,14 @@ namespace Labyrinth.Checks
                 Require(before.Height(p) == 0 && before.Height(q) == 0 &&
                         Abs(after.Height(p)-y) < .001f && Abs(after.Height(q)-y) < .001f,
                         $"lost or invented a terrace at {p} or {q}");
+            }
+            for (int x = -32; x <= 32; x++)
+            for (int z = -32; z <= 32; z++)
+            {
+                Point p = bank.Frame.ToWorld(bank.Spur + new Point(x*.25f,z*.25f));
+                float y = ((IIsland)bank).Sample(p).Y;
+                Require(before.Height(p) == 0 && Abs(after.Height(p)-y) < .12f,
+                        $"missed a tilted survey ridge at {p}, fitted {after.Height(p):F3} against {y:F3}");
             }
             Require(before.Height(bank.Shoal) < Harbor.Sea-3 &&
                     Abs(after.Height(bank.Shoal)-Harbor.Sea-3) < .005f,
@@ -265,8 +283,8 @@ namespace Labyrinth.Checks
                 float y = ((IIslandLevels)island).Elevation(p,out float water);
                 if (y < water) return;
                 float gap = bed.Height(p)-y;
-                if (!(Abs(gap) < 1.6f))
-                    throw new InvalidOperationException($"head-height difference {gap:F3} m at {p}");
+                if (!(Abs(gap) < .15f))
+                    throw new InvalidOperationException($"open ground differs by {gap:F3} m at {p}");
                 rise = Max(rise,gap);
                 drop = Max(drop,-gap);
                 count++;

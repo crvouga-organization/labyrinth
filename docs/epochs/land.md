@@ -211,3 +211,39 @@ Run `./lab check world --epochs --seed 0 --count 40 --archive`. The
 cross-bank bits are derived when the new recipe reads the same receiver
 bank. The check compares all of them in each pair. Earlier charts keep
 their archived split, wall validation and clearance rules.
+
+## Relief across the survey grid
+
+A sailor follows the surface in the chart. The view uses an indexed mesh
+in the boat frame. A ridge can pass through the middle of a face whose
+three corners all agree with the chart. The larger the difference between
+the two slopes, the further the apparent ground slips from the boot.
+
+The refinement follows two published ideas. Measure vertical residuals
+against the source height field as in [Garland and Heckbert, 1995](https://www.cs.cmu.edu/~garland/scape/scape.pdf).
+Keep a conforming split across neighbouring triangles, a constraint also
+used by [Duchaineau et al., 1997](https://ieeexplore.ieee.org/abstract/document/663860).
+Here each decision belongs to an undirected edge at island fit time.
+Camera position and travel have no input.
+
+1. On jointed surveys, transform the two endpoints back to geography.
+   Check where the edge crosses four-metre sample rows, columns and the
+   two possible diagonals. Check the middle of an otherwise unbroken
+   edge as well. Use the occupied surface, including local grading.
+2. Above 46 mm of error, sample the terrain again at a shared midpoint
+   or quarter point and split the incident faces. Keep the new point
+   collinear on the 1/1024 m grid and use the shorter interior connection
+   when two sides split. Repeat down to short edges of 13 cm or the limit
+   of exact subdivision. The trigger measures sampled error. Unsampled peaks can differ.
+3. Keep the original coarse relief in deep water. Fit the shallow sheet,
+   banks, hollow cuts, rock contacts and planting against the resulting
+   faces. The survey, hydraulic levels, routes and saved bytes stay fixed.
+
+Run `./lab check world --epochs --coast --seed 0 --count 20` for the
+open-country comparison. A rotated synthetic ridge adds 4,225 independent
+quarter-metre checks against the final faces. The ordinary check at dry
+nodes and offsets of two metres now fails at 15 cm, down from 1.6 m.
+The occupied shore can still sit lower under the pier. Keep this in the
+measurements. A second control in the ingredient checks visits a low
+flower. On earlier terrain only the visit refines the hollow. The new
+fit exposes its head in both cases. The distant bed must match throughout.

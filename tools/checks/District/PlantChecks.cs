@@ -39,7 +39,7 @@ namespace Labyrinth.Checks
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
                            bool buried = false, bool visits = false, bool shortcut = false, bool lip = false,
-                           bool rooted = false)
+                           bool rooted = false, bool jointedRock = true)
                 : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
@@ -171,7 +171,7 @@ namespace Labyrinth.Checks
                 var plants = new LayerMap<PlantCell>(growth,sites.ToArray());
                 Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,
                     new LayerMap<AncientCell>(courses,foundation),new LayerMap<RuinCell>(wreck,remnant),
-                    plants,visitors,new LayerMap<TownCell>(occupation));
+                    plants,visitors,new LayerMap<TownCell>(occupation),jointedRock:jointedRock);
             }
         }
 
@@ -357,9 +357,21 @@ namespace Labyrinth.Checks
             PlantSupport.Bloom(low,out var visited,out float head);
             int flowerTile = SurveyGrid.Owner(low.At);
             var contact = stand.Frame.ToWorld(visited);
-            Require(!Touch(forest.PlantBed(flowerTile).ToArray(),contact,head) &&
+            // Resolving the surveyed slopes now exposes this head even without
+            // a visitor. A bee must still find its exact feeding point.
+            Require(Touch(forest.PlantBed(flowerTile).ToArray(),contact,head) &&
                     Touch(busy.PlantBed(flowerTile).ToArray(),contact,head) &&
                     Identical(busy.PlantBed(bank).ToArray(),dry),
+                    "slope fit buried the hollow flower or moved a distant bed");
+
+            // The earlier mesh has no adaptive relief. Only the visit resolves
+            // this hollow there, so retain the independent refinement control.
+            var coarse = Fit(new Nursery(jointedRock:false));
+            var before = coarse.PlantBed(bank).ToArray();
+            var visitedCoarse = Fit(new Nursery(visits:true,jointedRock:false));
+            Require(!Touch(coarse.PlantBed(flowerTile).ToArray(),contact,head) &&
+                    Touch(visitedCoarse.PlantBed(flowerTile).ToArray(),contact,head) &&
+                    Identical(visitedCoarse.PlantBed(bank).ToArray(),before),
                     "occupied feeding head missed its ground refinement or moved a distant bed");
         }
     }
