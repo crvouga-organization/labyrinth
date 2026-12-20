@@ -65,6 +65,14 @@ namespace Labyrinth.Art
 
         internal void Masonry()
         {
+            if (island is ILayeredIsland { Atlas: { } atlas })
+            {
+                SurvivingWorks(atlas);
+                return;
+            }
+
+            // Keep the original course, gate and loose-stone recipes together
+            // for issued charts. They have no records of the builders or decay.
             for (int i = 0; i < finishedWalls.Count; i++)
             {
                 Block block = finishedWalls[i];
