@@ -54,9 +54,11 @@ namespace Labyrinth.World
             var height = new float[n];
             var obstacles = new byte[n];
             var bridge = port.Bridge;
+            var rails = new BridgeRails(bridge);
             for (int i = 0; i < n; i++)
             {
                 Point p = origin + new Point(i % width, i / width) * 0.5f;
+                if (rails.Crosses(p, p, Clearance)) { obstacles[i] = Blocked; continue; }
                 if (bridge.Contains(p))
                 {
                     height[i] = bridge.Top;

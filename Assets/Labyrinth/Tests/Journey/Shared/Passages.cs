@@ -23,8 +23,11 @@ namespace Labyrinth.Tests.Journey
         readonly IIsland site;
         readonly float clearance;
         readonly Wellhead well;
+        readonly BridgeRails rails;
+        readonly float railClearance;
 
-        internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain)
+        internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain,
+                          bool loaded = false)
         {
             site = island;
             clearance = padding;
@@ -69,12 +72,18 @@ namespace Labyrinth.Tests.Journey
             Cover(w.Chest, Chest.WorldHalf(w), Stone);
             floor = new float[count];
             Block deck = site.Port.Bridge;
+            rails = new BridgeRails(deck);
+            railClearance = loaded ? Rules.FreightRadius : padding;
             var harbor = new Harbor(site.Port.Landing);
             for (int i = 0; i < count; i++)
             {
                 if ((barriers[i] & Stone) != 0) continue;
                 Point p = At(i);
-                if (!BridgeFooting(p, deck)) { barriers[i] |= Stone; continue; }
+                if (!BridgeFooting(p, deck) || rails.Crosses(p, p, railClearance))
+                {
+                    barriers[i] |= Stone;
+                    continue;
+                }
                 // A trader can supply the crew from the pier. Follow the
                 // planks, preserving shoulder clearance from both edges.
                 if (harbor.OnPier(p))
@@ -211,6 +220,15 @@ namespace Labyrinth.Tests.Journey
             return new Passages(site, low - margin, high + margin, step, pad, terrain);
         }
 
+        internal static Passages Crossing(IIsland site, Point from, Point to, bool loaded)
+        {
+            Block deck = site.Port.Bridge;
+            Point margin = deck.Half + new Point(8, 8);
+            return new Passages(site, Min(Min(from, to), deck.Center) - margin,
+                                Max(Max(from, to), deck.Center) + margin,
+                                .25f, Mechanics.SailorRadius + .25f, true, loaded);
+        }
+
         internal static Passages Port(IIsland site)
         {
             Port p = site.Port;
@@ -303,7 +321,8 @@ namespace Labyrinth.Tests.Journey
                         if (d >= 4 && ((barriers[i + offsets[d - 4]] |
                             barriers[i + offsets[(d - 3) % 4]]) & blocked) != 0) continue;
                         float length = d < 4 ? spacing : 1.414214f * spacing;
-                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length) continue;
+                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length ||
+                            rails.Crosses(At(i), At(n), railClearance)) continue;
                     }
                     previous[n] = i;
                     queue[tail++] = n;
@@ -313,7 +332,8 @@ namespace Labyrinth.Tests.Journey
         }
 
         // A wall-only survey has no ground fittings at the map origin.
-        bool CrossesWell(Point a, Point b, float pad) => floor != null && well.Crosses(a, b, pad);
+        bool Obstructed(Point a, Point b, float pad) => floor != null &&
+            (well.Crosses(a, b, pad) || rails.Crosses(a, b, railClearance));
 
         // A final short approach to an object can be closer than the margin
         // used for a full turn. The last metres still require actual steps.
@@ -327,7 +347,7 @@ namespace Labyrinth.Tests.Journey
                 int i = center + x + z * width;
                 if ((uint)i >= barriers.Length || barriers[i] != 0) continue;
                 float d = (At(i) - point).Squared;
-                if (d < distance && !CrossesWell(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
+                if (d < distance && !Obstructed(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
                 {
                     best = i;
                     distance = d;
@@ -341,7 +361,7 @@ namespace Labyrinth.Tests.Journey
         {
             Point a = At(from), delta = At(to) - a;
             // Cell centres can miss a graze of the axle on a long chord.
-            if (CrossesWell(a, At(to), clearance)) return false;
+            if (Obstructed(a, At(to), clearance)) return false;
             int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
             int prior = from;
             for (int j = 1; j <= span; j++)
@@ -411,8 +431,8 @@ namespace Labyrinth.Tests.Journey
             Point prior = from;
             foreach (var p in points)
             {
-                if (CrossesWell(prior, p, MathF.Min(clearance, Mechanics.SailorRadius)))
-                    throw new InvalidDataException($"Island {site.Seed} through well from {prior} to {p}");
+                if (Obstructed(prior, p, MathF.Min(clearance, Mechanics.SailorRadius)))
+                    throw new InvalidDataException($"Island {site.Seed} through a fitting from {prior} to {p}");
                 prior = p;
             }
             return points;

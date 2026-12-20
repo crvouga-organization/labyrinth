@@ -109,20 +109,34 @@ namespace Labyrinth.Tests.Journey
             var road = Site.Road;
             Check(road.Count >= 3 && road[0].Equals(Harbor.Landing) &&
                 road[road.Count - 1].Equals(Works.Entrance.Center), "missing road endpoints");
+            // An issued road may turn through the end post. Leave the
+            // original waypoints in place and find a local walk between
+            // the last and next usable ones, including a full loaded turn.
+            var rails = new BridgeRails(Site.Port.Bridge);
+            void FollowRoad(int start, int end, int step)
+            {
+                float pad = outward ? Mechanics.SailorRadius + .25f : Rules.FreightRadius;
+                for (int i = start; i != end; i += step)
+                {
+                    if (!rails.Crosses(Here, road[i], pad)) { Go(road[i]); continue; }
+                    while (i + step != end && rails.Crosses(road[i], road[i], pad)) i += step;
+                    Route(road[i], map: Passages.Crossing(Site, Here, road[i], !outward));
+                }
+            }
             if (outward)
             {
                 int exit = 0;
                 while (exit < road.Count && !road[exit].Equals(Site.Port.Exit)) exit++;
                 Check(exit < road.Count - 1, "missing port exit");
                 float before = walked;
-                for (int i = exit + 1; i < road.Count - 1; i++) Go(road[i]);
+                FollowRoad(exit + 1, road.Count - 1, 1);
                 Go(Works.Entrance.Along(-3));
                 report.CountryMetres = walked - before;
                 Check(report.CountryMetres > 0 && !game.Caught, "lost open country");
             }
             else
             {
-                for (int i = road.Count - 2; i >= 0; i--) Go(road[i]);
+                FollowRoad(road.Count - 2, -1, -1);
                 Check(game.HeldBy(0) && !game.Won, "failed loaded walk to landing");
             }
         }

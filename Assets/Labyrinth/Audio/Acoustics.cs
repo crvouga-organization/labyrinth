@@ -114,6 +114,9 @@ namespace Labyrinth.Audio
                 blocked += (1 - blocked) * .78f;
             if (QuayFitting.Cask(island.Port.Landing).Blocks(ear, scene.Y, At, Y, 0, 0))
                 blocked += (1 - blocked) * .43f;
+            var rails = new BridgeRails(island.Port.Bridge);
+            if (rails.Blocks(island, ear, scene.Y, At, Y, 0, 0))
+                blocked += (1 - blocked) * .16f;
             // One narrow timber screen even along a row of posts.
             if (QuayFitting.NearPier(island.Port.Landing, ear, At, 0))
                 for (int i = 0; i < QuayFitting.PierParts; ++i)

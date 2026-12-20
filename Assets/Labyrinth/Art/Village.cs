@@ -603,9 +603,9 @@ namespace Labyrinth.Art
         void Bridge(Block bridge)
         {
             V p = At(bridge.Center,bridge.Top);
-            bool east = bridge.Half.X > bridge.Half.Z;
-            V along = east ? X : Z, cross = east ? Z : X;
-            float span = Max(bridge.Half.X,bridge.Half.Z), width = Min(bridge.Half.X,bridge.Half.Z);
+            var rails = new BridgeRails(bridge);
+            V along = At(rails.Along,0), cross = At(rails.Across,0);
+            float span = rails.Span, width = rails.Width;
             int count = (int)Rules.Clamp(Ceiling(2*span/.268f),1,128);
             for (int j = 0; j < count; j++)
                 Slab(p+along*(span*((2*j+1f)/count-1))-Y*.078f,along*(2*span/count-.009f),
@@ -617,23 +617,26 @@ namespace Labyrinth.Art
                 float rise = bridge.Top-footing-.169f;
                 Slab(abutment-Y*(.162f+.5f*rise),along*.644f,Y*rise,cross*(2*width+.12f),0x77695a,Matte);
                 Slab(abutment-Y*.318f,along*.733f,Y*.298f,cross*(2*width+.21f),0xa59177,Matte);
-                V edge = p+cross*((width-.084f)*s);
+                V edge = At(rails.Edge(s),bridge.Top);
                 Beam(edge-along*span-Y*.245f,edge+along*span-Y*.245f,.238f,Umber);
-                Beam(edge-along*span+Y*.986f,edge+along*span+Y*.986f,.13f,Teak);
-                for (int j = -3; j <= 3; j++)
+                V rail = edge+Y*BridgeRails.RailLevel;
+                Beam(rail-along*span,rail+along*span,BridgeRails.Rail,Teak);
+                for (int j = 0; j <= BridgeRails.Bays; j++)
                 {
-                    V a = edge+along*(span*j/3);
-                    float bottom = j%2 == 0 ? Min(a.Y-.521f,island.Sample(new Point(a.X,a.Z)).Y-.236f) : a.Y-.32f;
-                    Beam(new V(a.X,bottom,a.Z),a+Y*1.088f,.155f,Pine);
-                    if (j%2 == 0)
+                    Point axis = rails.Axis(s,j);
+                    V a = At(axis,bridge.Top);
+                    float bottom = rails.Foot(island,axis,j);
+                    Beam(At(axis,bottom),a+Y*BridgeRails.Crown,BridgeRails.Post,Pine);
+                    if ((j-BridgeRails.Bays/2)%2 == 0)
                     {
                         float brace = Min(.868f,a.Y-bottom-.12f);
                         foreach (int r in Sides)
                             Beam(a-Y*brace,a+along*(r*span*.231f)-Y*.235f,.121f,Teak);
                         Slab(a-Y*.479f,along*.184f,Y*.138f,cross*.187f,Iron,Metal);
                     }
-                    Box(a+Y*1.1f,.184f,.08f,.184f,Brass,Metal);
-                    if (j < 3) Beam(a+Y*.182f,a+along*(span/3)+Y*.861f,.081f,Oak);
+                    Box(a+Y*BridgeRails.CapLevel,BridgeRails.Cap,BridgeRails.CapDepth,BridgeRails.Cap,Brass,Metal);
+                    if (j < BridgeRails.Bays)
+                        Beam(a+Y*BridgeRails.Low,a+along*(2*span/BridgeRails.Bays)+Y*BridgeRails.High,BridgeRails.Brace,Oak);
                 }
             }
         }

@@ -240,9 +240,17 @@ namespace Labyrinth.Checks
 
         static void CheckDeck(SurveyedIsland island, Ground ground, Block deck)
         {
-            // A sailor beside either guard, with 1 cm beyond the rail.
-            float lane = deck.Half.Z - Mechanics.SailorRadius - .015f;
+            // Keep a centimetre between the shoulder and the cap.
+            // The former outside lane ran through the timber on both banks.
+            float lane = BridgeRails.ClearWidth(2 * deck.Half.Z) / 2 - Mechanics.SailorRadius - .01f;
             Point run = East * (deck.Half.X + 1);
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                Point old = deck.Center + North * (sign * (deck.Half.Z - Mechanics.SailorRadius - .015f));
+                Require(!ground.Clear(old - run, old + run, Mechanics.SailorRadius) &&
+                        !ground.Clear(old + run, old - run, Mechanics.SailorRadius),
+                        $"Walked the length of a guard at {old}");
+            }
             for (int j = -10; j <= 10; j++)
             {
                 Point centre = deck.Center + North * (j * lane / 10);

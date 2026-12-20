@@ -22,6 +22,8 @@ namespace Labyrinth.Checks.Journey
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
         readonly List<MillPart> machinery = new List<MillPart>();
+        readonly List<BridgeTimber> timbers = new List<BridgeTimber>();
+        BridgeRails rails;
         IIsland site;
         Wellhead? well;
         IslandRelief relief;
@@ -43,6 +45,9 @@ namespace Labyrinth.Checks.Journey
             well = null;
             var head = new Wellhead(island);
             deferred.InstallWhenClear(start, frame => frame.Occupied(head, squarePad: true), () => well = head);
+            rails = new BridgeRails(island.Port.Bridge);
+            timbers.Clear();
+            BridgeContacts.Bind(island, start, deferred, timbers.Add, portable: true);
             machinery.Clear();
             foreach (var part in MillShaft.Contacts(site))
                 deferred.InstallWhenClear(start,
@@ -188,8 +193,17 @@ namespace Labyrinth.Checks.Journey
             return false;
         }
 
+        bool HitsRail(Point a, float y, Point b, float to, float pad, float height)
+        {
+            if (!rails.Near(a, b, pad)) return false;
+            foreach (var part in timbers)
+                if (part.Blocks(a, y, b, to, pad, height)) return true;
+            return false;
+        }
+
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            if (HitsRail(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             foreach (var part in machinery)
                 if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             if (relief.Blocked(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
@@ -383,6 +397,29 @@ namespace Labyrinth.Checks.Journey
                         }
                     }
                 }
+                if (HitsRail(b.Position, b.Y, q, MathF.Max(floor, y), d.Radius, d.Height))
+                {
+                    // A loose glass can start below a rail. Clip the lift
+                    // without pinning it there while the carrier backs away.
+                    if (HitsRail(b.Position, b.Y, q, MathF.Max(floor, b.Y), d.Radius, d.Height))
+                    {
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                    }
+                    float to = MathF.Max(floor, y);
+                    if (HitsRail(b.Position, b.Y, q, to, d.Radius, d.Height))
+                    {
+                        float clear = b.Y;
+                        for (int j = 0; j < 12; j++)
+                        {
+                            float trial = (clear + to) / 2;
+                            if (HitsRail(b.Position, b.Y, q, trial, d.Radius, d.Height)) to = trial;
+                            else clear = trial;
+                        }
+                        if (clear >= y) { floor = clear; surface = Support.Other; }
+                        else { y = clear; vertical = 0; }
+                    }
+                }
                 if (id == BodyId.Tideglass && fold.Bears(q, b.Y, d.Radius, out float lip) && lip > floor)
                 {
                     surface = Support.Other;
@@ -433,6 +470,7 @@ namespace Labyrinth.Checks.Journey
         public void Dispose()
         {
             deferred.Clear();
+            timbers.Clear();
             machinery.Clear();
             solids.Clear();
             boards.Clear();

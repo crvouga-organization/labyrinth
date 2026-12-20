@@ -126,6 +126,11 @@ namespace Labyrinth.Player
                 {
                     Line(Invariant($"Centre {s.At} m E,N  ·  deck top {s.Y:F2} m"));
                     Line(Invariant($"Span {2 * s.Radius:F2} m  ·  width {s.Subtype * 0.1f:F1} m  ·  depth {s.Height:F2} m"));
+                    if (page == AtlasPage.Town)
+                    {
+                        float clear = BridgeRails.ClearWidth(s.Subtype * .1f);
+                        Line(Invariant($"Between caps {clear:F3} m  ·  posts {BridgeRails.Post * 1000:F0} mm square"));
+                    }
                 }
                 else
                 {

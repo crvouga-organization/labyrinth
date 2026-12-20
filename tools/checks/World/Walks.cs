@@ -35,9 +35,11 @@ namespace Labyrinth.Checks
                 queue = new int[n];
                 walked = new int[n];
                 var bridge = land.Port.Bridge;
+                var rails = new BridgeRails(bridge);
                 for (int i = 0; i < n; i++)
                 {
                     Point p = origin + new Point(i % width, i / width) * 0.5f;
+                    if (rails.Crosses(p, p, clearance)) { obstacles[i] = Blocked; continue; }
                     if (bridge.Contains(p))
                     {
                         height[i] = bridge.Top;

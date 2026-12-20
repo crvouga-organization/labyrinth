@@ -204,6 +204,8 @@ namespace Labyrinth.World
             readonly Plan plan;
             readonly TownSurvey town;
             readonly Block bridge;
+            readonly BridgeRails rails;
+            readonly int laneStart, laneCount;
             readonly MillShaft shaft;
             readonly MillPart rotor;
             readonly Point origin;
@@ -216,18 +218,37 @@ namespace Labyrinth.World
             int destination = -1;
             Dictionary<Point, int> destinations;
             bool Freight => radius >= 1;
+            // The footway already reserves a dry half-metre shoulder.
+            // Sweep the actual walker as well as each loaded turn.
+            float RailRoom => Freight ? radius : .315f;
 
             internal Field(Plan plan, Point min, Point max, int step, float radius, TownSurvey town, Buffers cells)
             {
                 this.plan = plan;
                 this.town = town;
                 bridge = town.Bridge;
+                if (town.Crossing) rails = new BridgeRails(bridge);
                 this.step = step;
                 this.radius = radius;
                 origin = new Point(MathF.Floor(min.X / step), MathF.Floor(min.Z / step)) * step;
                 width = (int)MathF.Ceiling((max.X - origin.X) / step) + 1;
                 rows = (int)MathF.Ceiling((max.Z - origin.Z) / step) + 1;
                 count = width * rows;
+                // A usable span can fall between whole metre grid lines.
+                // In that case survey the centreline out to both shoulders,
+                // keeping the bank and all other road samples in place.
+                if (town.Crossing && Freight && BridgeRails.ClearWidth(bridge.Half.Z * 2) >= radius * 2)
+                {
+                    int middle = Index(bridge.Center);
+                    int reach = (int)MathF.Ceiling((bridge.Half.X + radius) / step);
+                    if (middle - reach >= 0 && middle + reach < count && middle % width >= reach &&
+                        middle % width < width - reach &&
+                        rails.Crosses(PointAt(middle - reach), PointAt(middle + reach), RailRoom))
+                    {
+                        laneStart = middle - reach;
+                        laneCount = 2 * reach + 1;
+                    }
+                }
                 cells.Prepare(count);
                 state = cells.State;
                 height = cells.Height;
@@ -269,8 +290,8 @@ namespace Labyrinth.World
                     Obstacle(new Block(town.Light.Value, QuayFitting.LightHalf, 0));
                 if (!Freight)
                 {
-                    // A dry point immediately outside the deck is across a
-                    // rail. Leave room for both shoulders around either end.
+                    // Keep both feet on the boards. The walking lane needs
+                    // the same dry margin even where the rail is recessed.
                     if (town.Crossing)
                     {
                         Point half = new Point(bridge.Half.X, 0.005f);
@@ -306,10 +327,21 @@ namespace Labyrinth.World
                 int z0 = Math.Max(0, (int)MathF.Ceiling(center.Z - c));
                 for (int z = z0; z < rows && z <= center.Z + c; z++)
                 for (int x = x0; x < width && x <= center.X + a; x++)
-                    state[z * width + x] = 1;
+                    if (!Centered(z * width + x)) state[z * width + x] = 1;
+                // Test the displaced row at its true distance from the
+                // existing plots, embankments and field margins.
+                if (laneCount == 0 || MathF.Abs(b.Center.Z - bridge.Center.Z) > b.Half.Z + radius) return;
+                for (int i = laneStart; i < laneStart + laneCount; ++i)
+                    if (MathF.Abs(b.Center.X - PointAt(i).X) <= b.Half.X + radius) state[i] = 1;
             }
 
-            Point PointAt(int index) => origin + new Point(index % width, index / width) * step;
+            bool Centered(int index) => (uint)(index - laneStart) < laneCount;
+
+            Point PointAt(int index)
+            {
+                Point p = origin + new Point(index % width, index / width) * step;
+                return Centered(index) ? new Point(p.X, bridge.Center.Z) : p;
+            }
             int Index(Point p) => Round((p.X - origin.X) / step) + Round((p.Z - origin.Z) / step) * width;
 
             Surface NaturalLevels(Point p) => plan.Land.Sample(plan.Site.Frame.ToGeographic(p), levelsOnly: true);
@@ -405,6 +437,7 @@ namespace Labyrinth.World
                         !AcrossPier(plan.Site.Landing, p, PointAt(i), radius) &&
                         (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
                         !ThroughWell(p, PointAt(i)) && !town.ThroughRefuge(p, PointAt(i), radius) &&
+                        !rails.Crosses(p, PointAt(i), RailRoom) &&
                         (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
                 }
                 return result;
@@ -441,7 +474,7 @@ namespace Labyrinth.World
                     int current = cost[i];
                     // Even on a flat deck or a fully worn path, Access
                     // charges at least one level metre per horizontal metre.
-                    int cheapest = current + 1000 * step;
+                    int cheapest = current + (laneCount == 0 ? 1000 : 500) * step;
                     for (int d = 0; d < delta.Length; d++)
                     {
                         int n = i + delta[d];
@@ -451,10 +484,12 @@ namespace Labyrinth.World
                         // The four cardinal neighbours have all been visited.
                         if (d >= 4 && (state[i + delta[d - 4]] < 2 || state[i + delta[(d - 3) % 4]] < 2)) continue;
                         float length = d < 4 ? step : step * 1.41421356f;
+                        if (Centered(i) != Centered(n)) length = PointAt(i).Distance(PointAt(n));
                         float rise = MathF.Abs(height[i] - height[n]);
                         if (rise > (Freight ? 0.43f : 0.62f) * length) continue;
                         int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
                         if (known != 0 && total >= known) continue;
+                        if (rails.Crosses(PointAt(i), PointAt(n), RailRoom)) continue;
                         if ((state[n] == 3 || state[i] == 3) && !Footing(PointAt(i), PointAt(n))) continue;
                         previous[n] = i;
                         cost[n] = total;
@@ -508,7 +543,8 @@ namespace Labyrinth.World
                 // entire loaded shoulder clear of a wet bank or a building.
                 int keep = 1;
                 for (int j = 1; j + 1 < path.Count; j++)
-                    if (Segment(path[j], path[keep - 1], path[j + 1]) > 0.015f)
+                    if (Segment(path[j], path[keep - 1], path[j + 1]) > 0.015f ||
+                        rails.Crosses(path[keep - 1], path[j + 1], RailRoom))
                         path[keep++] = path[j];
                 if (path.Count > 1) path[keep++] = path[path.Count - 1];
                 if (path.Count > keep) path.RemoveRange(keep, path.Count - keep);
@@ -516,6 +552,7 @@ namespace Labyrinth.World
                 {
                     SiteRejected.Unless(!AcrossPier(plan.Site.Landing, path[j - 1], path[j], radius),
                                         "Route strikes the pier fittings");
+                    SiteRejected.Unless(!rails.Crosses(path[j - 1], path[j], RailRoom), "Route strikes the bridge rail");
                     SiteRejected.Unless(!ThroughWell(path[j - 1], path[j]), "Route cuts the well");
                     SiteRejected.Unless(!town.ThroughRefuge(path[j - 1], path[j], radius), "Route crosses a refuge");
                 }

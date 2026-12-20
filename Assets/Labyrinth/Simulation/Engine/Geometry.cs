@@ -27,6 +27,19 @@ namespace Labyrinth.Simulation
                    At(p, top - height / 2), surface);
         }
 
+        void InstallBridgeTimber(BridgeTimber timber)
+        {
+            var box = new BoxGeometry
+            {
+                Size = new float3(timber.Size.X, timber.Depth, timber.Size.Z),
+                Orientation = timber.Size.X > timber.Size.Z
+                    ? quaternion.RotateZ(timber.Pitch) : quaternion.RotateX(-timber.Pitch),
+                BevelRadius = 0
+            };
+            Static(BoxCollider.Create(box, Filter(Masonry), SurfaceMaterial(.75f)),
+                   At(timber.Center, (timber.Bottom + timber.Top) / 2), Support.Other);
+        }
+
         void InstallWell(Wellhead well)
         {
             Static(Cylinder(Wellhead.Radius, Wellhead.Cap - Wellhead.Foot, Masonry),
@@ -95,7 +108,10 @@ namespace Labyrinth.Simulation
             }
             Block bridge = island.Port.Bridge;
             if (bridge.Half.X > 0 && bridge.Half.Z > 0)
+            {
                 Slab(bridge.Center, bridge.Half, bridge.Top, 0.24f, Support.Bridge, Deck);
+                BridgeContacts.Bind(island, start, deferred, InstallBridgeTimber);
+            }
             Works w = island.Works;
             Slab(w.Pan, new Point(Mechanics.PanHalf, Mechanics.PanHalf),
                 w.Lock.Base + Mechanics.PanLip, 0.16f, Support.Pan);

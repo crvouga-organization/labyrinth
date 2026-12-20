@@ -15,6 +15,7 @@ namespace Labyrinth.Life
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
+        readonly BridgeRails rails;
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
         const int Cell = 8;
 
@@ -138,6 +139,7 @@ namespace Labyrinth.Life
             Well = new Wellhead(island);
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
+            rails = new BridgeRails(bridge);
             void Quay(QuayFitting part)
             {
                 // Foot sweeps use the broadest ground section. A high
@@ -162,18 +164,6 @@ namespace Labyrinth.Life
                 var extent = new Point(rock.Radius * 1.42f, rock.Radius * 1.42f);
                 Add(new Solid(rock.Center, new Point(rock.Width, rock.Radius), rock.Top, rock.Axis, rock: rock.Joints),
                     rock.Center, extent);
-            }
-            // Keep a full foot on the span. A centre point can be dry on
-            // the deck while the outside shoulder hangs over the channel.
-            // Only the two abutments connect pedestrians to land.
-            if (bridge.Half.X > 0)
-            {
-                var edge = new Point(bridge.Half.X, 0.005f);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Point at = bridge.Center + north * (side * bridge.Half.Z);
-                    Add(new Solid(at, edge, bridge.Top + 0.01f, north), at, edge);
-                }
             }
             for (int i = 0; i < map.Plots.Count; i++)
             {
@@ -254,10 +244,15 @@ namespace Labyrinth.Life
         {
             if (level == float.NegativeInfinity)
             {
+                if (rails.Crosses(a, b, pad, walking)) return true;
                 if (Well.Crosses(a, b, pad) && !(walking && Well.Egress(a, b, pad))) return true;
             }
-            else if (Well.Blocks(a, level - pad, b, (float.IsNaN(sightTo) ? level : sightTo) - pad, pad, 2 * pad))
-                return true;
+            else
+            {
+                float to = (float.IsNaN(sightTo) ? level : sightTo) - pad;
+                if (rails.Blocks(map, a, level - pad, b, to, pad, 2 * pad) ||
+                    Well.Blocks(a, level - pad, b, to, pad, 2 * pad)) return true;
+            }
 
             int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
             int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
