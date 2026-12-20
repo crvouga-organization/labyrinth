@@ -101,10 +101,12 @@ namespace Labyrinth.Checks
                         Require(lease.Workplace.Equals(p.Market) && atlas.Town[job.Source].Traffic > 0, "Inn off the lane");
                         break;
                     case Livelihood.Hunter:
-                        Require(TownSurvey.Game(atlas.Wildlife.Map[job.Source]) > 0, "Hunter without prey");
+                        Require(TownSurvey.Game(atlas.Wildlife, job.Source) > 0 && job.Parent > 0 &&
+                                atlas.Wildlife.Map.Sites[job.Parent - 1].Kind == Feature.Colony, "Hunter without prey");
                         break;
                     case Livelihood.Forester:
-                        Require(TownSurvey.Timber(atlas.Regrowth[job.Source]) > 0, "Camp without woodland");
+                        Require(TownSurvey.Timber(atlas.Regrowth[job.Source]) > 0 && job.Parent > 0 &&
+                                atlas.Regrowth.Sites[job.Parent - 1].Cell == job.Source, "Camp without woodland");
                         break;
                     case Livelihood.Merchant:
                     case Livelihood.Shopkeeper:
@@ -142,10 +144,39 @@ namespace Labyrinth.Checks
                 roads++;
             }
             Require(roads == island.Road.Count - 1, "Missing road segments");
+            int fell = ForestUse(island);
             int exposed = ExposedPort(island);
             string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());
             Console.WriteLine($"Town {island.Seed} {p.Supplier} {people}/{housesBuilt} occupied, {metres} m to work, " +
-                $"longest {longest} m, {p.Stock} provisions, {exposed} homes without shelter, {jobs}");
+                $"longest {longest} m, {p.Stock} provisions, {fell} stems cut, {exposed} households on exposed coast, {jobs}");
+        }
+
+        static int ForestUse(SurveyedIsland island)
+        {
+            var a = island.Atlas;
+            var standing = new HashSet<int>(island.Trees.Select(s => (int)(s.Identity >> 8)));
+            var stumps = new HashSet<int>();
+            foreach (var cut in a.Town.Sites.Where(s => s.Kind == Feature.FallenTree))
+            {
+                Require(cut.From == Epoch.Plants && cut.Why == Cause.Timber && cut.Parent > 0 &&
+                        stumps.Add(cut.Source) && !standing.Contains(cut.Source), "Double-counted cargo");
+                var stem = a.Regrowth.Sites[cut.Parent - 1];
+                Require(stem.Kind == Feature.Tree && stem.Cell == cut.Source && stem.Subtype == cut.Subtype &&
+                        a.Town[cut.Source].Clearing > 0, "Timber without a felled stem");
+            }
+            for (int i = 0; i < SurveyGrid.Count; i++)
+            {
+                var c = a.Town[i];
+                var animal = a.Wildlife.Map[i];
+                byte timber = standing.Contains(i) ? Fraction(TownSurvey.Timber(a.Regrowth[i])) : (byte)0;
+                float before = TownSurvey.Danger(a.Land[i], animal, a.Ruins[i]);
+                Require(c.Timber == timber && c.Safety >= Fraction(1 - before) &&
+                        c.Game <= Fraction(TownSurvey.Game(a.Wildlife, i)) &&
+                        c.Fish <= Fraction(TownSurvey.Fish(a.Land[i], animal)), "Occupation created free resources");
+                if (c.Cultivation != 0 || c.Traffic != 0 || c.Clearing != 0)
+                    Require(c.Year > 0 && c.Year <= TownSurvey.Present, "Undated ground use");
+            }
+            return stumps.Count;
         }
 
         static void CheckLantern(SurveyedIsland island, Point eye)

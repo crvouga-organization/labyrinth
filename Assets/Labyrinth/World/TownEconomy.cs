@@ -33,7 +33,7 @@ namespace Labyrinth.World
             {
                 int i = town.Cell(pier + new Point(x, z));
                 if (i < 0 || town.Land[i].Depth > 0 || town.Land[i].Slope > 0.45f) continue;
-                float yield = wood ? TownSurvey.Timber(town.Plants[i]) : TownSurvey.Game(town.Wildlife.Map[i]);
+                float yield = wood ? TownSurvey.Timber(town.Plants[i]) : TownSurvey.Game(town.Wildlife, i);
                 if (yield <= 0 || town.Traffic(town.World(i)) > 0) continue;
                 Point root = town.World(i);
                 Point p = Snap(root + (plan.Port.Market - root).Unit * 5);
@@ -82,8 +82,11 @@ namespace Labyrinth.World
                     exchange = Rules.Clamp(exchange + (excess < 0 ? -0.12f : 0.025f * site.Shelter), 0, 1);
                     // Cargo or local wood. One load repairs an existing door,
                     // three loads frame a new home. No wood, no new address.
-                    lumber += prior.Imports / 2 + Round(grove.Yield * (1 + 3 * foresters));
+                    lumber += prior.Imports / 2;
                     int places = Math.Min(3, Math.Max(0, excess / 2));
+                    int needed = 3 * places - 2 * Math.Min(places, plan.Plots.Count - occupied);
+                    int capacity = Round(grove.Yield * (1 + 3 * foresters));
+                    lumber += town.Hew(grove.Source, grove.At, Math.Min(needed - lumber, capacity), start);
                     for (int n = 0; n < places; n++)
                     {
                         int year = start + n;
@@ -169,6 +172,7 @@ namespace Labyrinth.World
                 plan.History.Add(prior);
                 stock += 0.42f * (catchment - stock) - fish * 0.18f;
             }
+            town.ShoalStock = Saturate(stock / catchment);
             var supplier = occupied == 0 ? Supplier.TradingBoat :
                 occupied >= 14 && prior.Imports >= 8 ? Supplier.Shop : Supplier.Merchant;
             byte price = (byte)Math.Min(5, 1 + prior.Shortage / 3 + Round(3 * (1 - exchange)));

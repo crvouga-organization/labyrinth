@@ -30,7 +30,7 @@ namespace Labyrinth.World
                     // This preserves two sacks of demand per occupied address.
                     bool small = Rules.Unit(families, (ulong)(id / 2)) < 0.5f;
                     residents = (id ^ 1) >= census.Occupied ? 2 : ((id % 2 == 0) == small ? 1 : 3);
-                    income = Provisions(plan, census, id);
+                    income = Provisions(plan, census, id, town);
                     int available = income + stores;
                     shortfall = Math.Max(0, residents - available);
                     stores = Math.Min(2 * residents, Math.Max(0, available - residents));
@@ -69,16 +69,23 @@ namespace Labyrinth.World
         // Half the catch, grain and imports pay their producers. The rest
         // passes through the common market. Consecutive integer shares assign
         // every sack once, without tying income to appearance or map order.
-        static int Provisions(Plan plan, Census c, int id)
+        static int Provisions(Plan plan, Census c, int id, TownSurvey town)
         {
-            static int Goods(Trade t) => t == Trade.Fish ? 0 :
-                t == Trade.Grain || t == Trade.Garden || t == Trade.Mill ? 1 : 2;
+            int Goods(int plot)
+            {
+                // A seaman earns cargo, even though the issued schedule
+                // groups him with fishers. Timber and game also pay in trade.
+                if (town != null && town.Jobs[plot].Job is Livelihood.Sailor or Livelihood.Hunter or Livelihood.Forester)
+                    return 2;
+                Trade t = plan.Plots[plot].Use;
+                return t == Trade.Fish ? 0 : t == Trade.Grain || t == Trade.Garden || t == Trade.Mill ? 1 : 2;
+            }
             static int Share(int sacks, int n, int slot) => sacks * (slot + 1) / n - sacks * slot / n;
-            int category = Goods(plan.Plots[id].Use);
+            int category = Goods(id);
             int producers = 0, rank = 0;
             for (int j = 0; j < c.Occupied; j++)
             {
-                if (Goods(plan.Plots[j].Use) != category) continue;
+                if (Goods(j) != category) continue;
                 if (j < id) rank++;
                 producers++;
             }

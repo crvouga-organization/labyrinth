@@ -61,3 +61,93 @@ and earlier maps fixed. Check the consequence, an independent invariant,
 the earliest settlement and the worst rejected fit. Repeat the route and
 contact checks on the actual fitted chart. A survey sight test is an offline
 approximation. The player and live mix require separate review.
+
+## What the charter records
+
+The town's clock starts when the boats land. The quay, well and fishing
+grounds date to year 1. Fishing and garden households occupy the first two
+addresses in years 2 and 3. The holding opens in year 5. The first trip that
+actually crosses midstream pays for the bridge, from year 6 onward. An axle
+seat is reserved before construction. Only after the crop is available does
+the mill go up, in year 9. A light, a common market, a seller and an inn
+follow the first traffic in years 11–15. The chart keeps the six charter
+plots in their issued order. Read the year on the site to recover chronology.
+
+Each of eight 20-year intervals has one representative season. Two sacks
+per occupied address pay for food. A fishing household's catch depends on
+local depth, food, shelter and stock left after the previous catch and
+renewal. Grain needs cultivated area, moisture, hands and milling capacity.
+Imports depend on exposure, crew labour and exchangeable goods. Households
+can spend the **previous** surplus. A repair uses one load of timber and a
+new dwelling uses three. Cargo carries some loads. Local cutting needs a
+real, uncut stem at least 3 m tall and a short dry haul to the yard. A cut
+is recorded against that tree and the inventory loses it. The seed tree
+is reserved. The founding expedition carries its first house frames.
+
+An occupied town keeps at least the six charter trades. Losses empty the
+most recent addresses first. Repairs precede new construction. Repeated
+shortage at the charter size closes the port. A trader on a passing boat
+can still provision a visitor at a vacant landing. A permanent shop needs
+at least 14 occupied addresses and eight incoming sacks. A smaller active
+port has a travelling seller. The thresholds, 200 m one-way employment
+limit and crop and stock curves are game assumptions.
+
+## Records for play and inspection
+
+Convert `SiteRecord.At` from geographic metres with `Frame.ToWorld`.
+A source cell is zero-based. Parents are one-based indices into the named
+bank. Town references to plants and animals use **regrowth and renewed
+wildlife**. Addresses retain their date after a vacancy. Repairs receive
+a fresh occupation date. `Feature.Workshop` also records the fold, repairs
+and vacancies. Follow the resident's parent to select a workplace.
+
+| Subtype | Livelihood | Issued trade | Station and source |
+| --- | --- | --- | --- |
+| 0 | Miller | Mill | Loading door and measured wheel current |
+| 1 | Innkeeper | Inn | Market and its earlier court |
+| 2 | Fisher | Fish | Landing and productive seawater |
+| 3 | Shopkeeper | Market | Seller's side of the stand and incoming shipping |
+| 4 | Gardener | Garden | Kitchen plot and soil |
+| 5 | Farmer | Grain | Field gate and soil under the crop |
+| 6 | Sailor | Fish | Landing and ship berth |
+| 7 | Hunter | Grain | Camp, grazing range and a huntable colony |
+| 8 | Forester | Grain | Camp, woodland and an individual tree |
+| 9 | Merchant | Market | Moving seller's stop and incoming shipping |
+
+* Filter `Town.Sites` by `Feature.Resident` in order for occupied plot IDs.
+  Each bed points to a workplace in the same bank. Both carry the job ID.
+  A trail with cause `Occupation` points to the resident. Its subtype is the
+  one-based plot number. The ordered vertices run from the outer doorstep
+  to the work station. The reverse is also checked. Life can replan around
+  changed contacts and record delays. Income counts sailors, hunters and
+  foresters as contributors to exchange.
+* A `Shop` at the counter identifies the supplier. `Stock` at the seller
+  carries initial sacks, linked to shipping. Use the port's price and the
+  actual attendant, walking route, stall and boat state for a purchase.
+  `Quest` at the counter records evidence of access or salvage, linked to
+  the entrance or damage there. Its existence neither marks the destination
+  nor proves any live exchange.
+* A bridge or road segment extends from `At - Direction * Radius` to
+  `At + Direction * Radius`. Subtype gives width in decimetres. For a
+  bridge, Y is the top and height the deck thickness. A dry bench is a
+  `Terrace` with peak cut or fill in metres. After exhausting the ordinary
+  freight field, a second field from the old entrance can identify one
+  contour crossing up to 18 m long. It must retain both dry shoulders.
+  Cut plus fill is bounded at 52 m³ on the metre lattice, the largest
+  correction at 1.7 m, and imported fill at 4 m³. It cannot overwrite
+  old foundations, reserved ground, flowing water or a log's bearing.
+* `TownCell.Year` is first ground use. Clearing, cultivation and traffic
+  are coverage or pressure fractions. Timber counts surviving roots.
+  Fish records residual local capacity. Game starts with a reachable
+  grazing range of hare, deer, goat, boar or waterbird. Human traffic and
+  clearance reduce daytime exposure to game and predators. Residual
+  pressure at an abandoned port is 12% of peak. Seasonal stock, habitat
+  pressure and the short timber haul are approximations. Live population,
+  deliveries, purchases and reactions remain separate state.
+
+The offline comparison replays the original inlet and aging, then sets the
+accepted shore's shelter to zero. It checks a loss of maritime supply while
+grain yield, the first six plots, water source, field and ancient walls stay
+fixed. The full checks also compare each ordered walk against the mounted
+collision query in both directions, the swept shop approach, the light from
+three positions at sea, and every timber cut against surviving stems.

@@ -40,7 +40,8 @@ namespace Labyrinth.World
         };
 
         internal Epoch From => Job == Livelihood.Forester ? Epoch.Plants :
-                               Job == Livelihood.Hunter ? Epoch.Animals : Epoch.Land;
+                               Job == Livelihood.Hunter ? Epoch.Animals :
+                               Job == Livelihood.Innkeeper ? Epoch.Town : Epoch.Land;
 
         internal Calling(Livelihood job, Point station, int resource, int year)
         {
@@ -162,19 +163,20 @@ namespace Labyrinth.World
             Point facing = Cardinal(plot.Door - b.Center);
             int i = Cell(b.Center);
             float y = Plan.Sample(b.Center).Y;
+            int witness = Witness(work);
             Record(Feature.House, b.Center, work.Year, work.Need, work.Resource, b.Half.Length,
-                   b.Top - y, facing, (byte)work.Job, work.From, y);
+                   b.Top - y, facing, (byte)work.Job, work.From, y, witness);
             Record(Feature.Door, plot.Door - facing, work.Year, Cause.Access, i, 0.5f, 2.1f,
                    facing, from: Epoch.Town, parent: Sites.Count);
             Stamp(b.Center, b.Center, work.Year, MathF.Max(b.Half.X, b.Half.Z) + 0.8f, 1);
             if (work.Job == Livelihood.Innkeeper)
                 Record(Feature.Inn, b.Center, work.Year, work.Need, work.Resource,
-                       b.Half.Length, b.Top - y, facing);
+                       b.Half.Length, b.Top - y, facing, from: work.From, parent: witness);
             if (work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter)
             {
                 Point camp = work.Station;
                 Record(Feature.Camp, camp, work.Year, work.Need, work.Resource, 1.5f, 1.8f,
-                       World(work.Resource) - camp, (byte)work.Job, work.From);
+                       World(work.Resource) - camp, (byte)work.Job, work.From, parent: witness);
                 Clear(camp, camp, 1.5f, 0.55f);
                 Stamp(camp, camp, work.Year, 1.5f, 0.55f);
             }
@@ -188,7 +190,7 @@ namespace Labyrinth.World
             // Follow a walk to one resident, the resident to a workstation,
             // and the workstation to the measured resource that pays it.
             Record(Feature.Workshop, h.Workplace, duty.Year, duty.Need, duty.Resource, 0.4f, 0,
-                   h.Approach - h.Workplace, (byte)role, duty.From);
+                   h.Approach - h.Workplace, (byte)role, duty.From, parent: Witness(duty));
             Record(Feature.Resident, h.Bed, duty.Year, Cause.Household, Cell(h.Workplace), 0.31f, 1.6f,
                    h.Outward, (byte)role, Epoch.Town, h.Floor, Sites.Count);
             int resident = Sites.Count;
@@ -248,6 +250,13 @@ namespace Labyrinth.World
                 Record(Feature.Road, at, Present, reused ? Cause.Salvage : Cause.Access, cell, a.Distance(b) * 0.5f, 0,
                        b - a, 49, reused ? Epoch.Ruins : Epoch.Land, p.Bridge.Contains(at) ? p.Bridge.Top : null);
             }
+            // Only retained stems can pay for another shipment. The
+            // inventory includes exact root exclusions at buildings and sea.
+            foreach (var stem in Plan.Trees)
+            {
+                int i = (int)(stem.Identity >> 8);
+                cells[i].Timber = Fraction(Timber(Plants[i]));
+            }
             for (int i = 0; i < cells.Length; i++)
             {
                 if ((i & 2047) == 0) token.ThrowIfCancellationRequested();
@@ -256,9 +265,13 @@ namespace Labyrinth.World
                 var a = Wildlife.Map[i];
                 float pressure = (0.63f * c.Traffic + 0.37f * c.Clearing) / 255f;
                 if (p.Abandoned) pressure *= 0.12f;
-                c.Timber = Fraction(Timber(Plants[i]) * (1 - c.Clearing / 255f));
-                c.Game = Fraction(Game(a) * (1 - pressure));
-                c.Fish = Fraction(Fish(s, a));
+                c.Game = Fraction(Game(Wildlife, i) * (1 - pressure));
+                float fish = Fish(s, a);
+                if (fish > 0)
+                {
+                    float use = Saturate(1 - SurveyGrid.At(i).Distance(SurveyGrid.At(Catch)) / 24);
+                    c.Fish = Fraction(fish * (1 - use * (1 - ShoalStock)));
+                }
                 c.Safety = Fraction(1 - Danger(s, a, Ruins[i], pressure));
             }
             return new LayerMap<TownCell>(cells, Sites.ToArray());
