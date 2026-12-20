@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import room from "../checks/Fixtures/room-v1.json" with { type: "json" };
@@ -9,6 +10,15 @@ import { setTimeout as delay } from "node:timers/promises";
 // Paired builds can have a newer chart recipe than the capture tools.
 export const decoderFor = (source = resolve(import.meta.dirname, "../..")) =>
   resolve(source, "tools/checks/bin/Release/net10.0/Checks.dll");
+
+// Retain the exact survey supplied by the local rehearsal authority.
+// A second build with the same seed is an independent control.
+export function saveSurvey(chart, save) {
+  assert.ok(Buffer.isBuffer(chart) && chart.length > 0 && chart.length <= room.host.chartBytes,
+    "Invalid chart size");
+  save("survey.chart", chart);
+  return createHash("sha256").update(chart).digest("hex");
+}
 
 // The authority already bounds the single sealed chart. It is commonly
 // larger than the entire reply queue and can still be draining when the

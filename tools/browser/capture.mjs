@@ -1,14 +1,13 @@
 // A fresh private room in the verified pair. Only public views and pictures
 // leave the browser. Never record requests, URLs, the lobby or storage.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus, release } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
-import { observe } from "./observe.mjs";
+import { observe, saveSurvey } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
 import { approach, visitMarket, visitRuins } from "./market.mjs";
 import { instrumentMix, record, encode } from "./record.mjs";
@@ -117,7 +116,7 @@ try {
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, streamStills, revision, content, generator, protocol, schema,
-    chart: createHash("sha256").update(host.chart()).digest("hex"), viewport,
+    chart: saveSurvey(host.chart(), save), viewport,
     browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer,
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory,

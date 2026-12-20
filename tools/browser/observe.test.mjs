@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
-import { decoderFor, observations } from "./observe.mjs";
+import { decoderFor, observations, saveSurvey } from "./observe.mjs";
 import room from "../checks/Fixtures/room-v1.json" with { type: "json" };
 
 test("recordings read the sealed chart with the paired game decoder", () => {
   const binary = "tools/checks/bin/Release/net10.0/Checks.dll";
   assert.equal(decoderFor(), resolve(import.meta.dirname, "../..", binary));
   assert.equal(decoderFor("separate/Source"), resolve("separate/Source", binary));
+});
+
+test("the digest in the report describes the exact retained survey", () => {
+  const files = new Map();
+  const save = (name, body) => files.set(name, Buffer.from(body));
+  assert.throws(() => saveSurvey(Buffer.alloc(0), save), /chart size/);
+  assert.equal(files.size, 0);
+  const digest = saveSurvey(Buffer.from([0, 1, 2, 3]), save);
+  assert.deepEqual([...files.keys()], ["survey.chart"]);
+  assert.deepEqual(files.get("survey.chart"), Buffer.from([0, 1, 2, 3]));
+  assert.equal(digest, "054edec1d0211f624fed0cbca9d4f9400b0e491c43742af2c5b0abebf0c990d8");
 });
 
 test("one layered chart drains in front of the bounded observation queue", () => {

@@ -90,8 +90,12 @@ browser tools stay on the test host.
 From the project root, install the browser dependencies and headless shell
 as above. After both builds have finished, build the checks decoder and
 install the locked Cloudflare dependencies in the verified pair's Source
-directory. Captures read the chart with that version of the game. The
-observer admits one chart up to the room limit, then enforces an 8 MiB
+directory. Captures read the chart with that version of the game. After
+the measured interval both capture tools save the exact authority bytes
+as `survey.chart` beside the local report. Compare its SHA-256 with the
+report's `chart` before mounting it for a retake. Keep the survey private.
+It lets a later check compare the same island even if a fresh survey differs.
+The observer admits one chart up to the room limit, then enforces an 8 MiB
 backlog for the welcome and subsequent frames. Use a trusted local
 validation pair only. Put real Node, Python and dotnet binary directories
 on PATH. The runner uses the same Linux network namespace as the rehearsal

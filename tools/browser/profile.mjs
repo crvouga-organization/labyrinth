@@ -3,14 +3,13 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { once } from "node:events";
-import { createHash } from "node:crypto";
 import { connect, createServer } from "node:net";
 import { mkdirSync, writeFileSync, readFileSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
-import { observe } from "./observe.mjs";
+import { observe, saveSurvey } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated, paceLook } from "./sail.mjs";
 import { approach, visitMarket, visitRuins } from "./market.mjs";
 import { bringHome, clearDeck } from "./home.mjs";
@@ -224,7 +223,7 @@ try {
   await Promise.all(peers.map(p => p.until("connected until finish", s => s.tick >= finalTick && s.captain)));
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
-    chart: createHash("sha256").update(host.chart()).digest("hex"), survey: host.survey, viewport, mode,
+    chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,
