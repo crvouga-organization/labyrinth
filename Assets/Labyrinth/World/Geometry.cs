@@ -127,6 +127,11 @@ namespace Labyrinth.World
             slot[node] = at;
         }
 
+        internal void Clear()
+        {
+            while (Count > 0) slot[heap[Count--]] = 0;
+        }
+
         internal void Offer(int node, int priority)
         {
             int i = slot[node];

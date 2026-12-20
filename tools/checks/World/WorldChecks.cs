@@ -23,6 +23,9 @@ namespace Labyrinth.Checks
         const ulong ReviewA = 18189983618122797855, ReviewB = 11818475212806224829;
         // The successor's rear course was hidden behind another sheltered wall.
         const ulong ShelteredPair = 1537956816260202373;
+        // All separated shortlists failed. An adjacent heart meets every
+        // dry-bay and crossing requirement on the final resurvey.
+        const ulong NarrowUplands = 104;
         static readonly ulong[] Islands = Enumerable.Range(0, 34).Select(i => (ulong)i)
             .Concat(new ulong[] { 8071651, 12031197, 6182856564822687579, 16662648413935325156 }).ToArray();
 
@@ -51,7 +54,7 @@ namespace Labyrinth.Checks
             string stage = stageAt >= 0 ? args[stageAt + 1] : "chart";
             ulong[] seeds = seedAt >= 0 ? new[] { Rules.ParseSeed(args[seedAt + 1]) } :
                 sweep ? Islands.Concat(new[] { ulong.MaxValue, FreshA, FreshB, ReviewA, ReviewB,
-                                               8147427626743219372UL, ShelteredPair }).ToArray() :
+                                               8147427626743219372UL, ShelteredPair, NarrowUplands }).ToArray() :
                 new ulong[] { 0, 32, 7, ulong.MaxValue, ReviewA, ReviewB };
             int range = Array.IndexOf(args, "--count");
             bool recorded = args.Contains("--recorded");

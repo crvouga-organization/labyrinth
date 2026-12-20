@@ -10,6 +10,8 @@ namespace Labyrinth.World
     // registry, random state, player profile or file system in this assembly.
     public static class Surveyor
     {
+        internal const int LastScale = 2;
+
         public static Chart Create(ulong seed, Action<string> progress, CancellationToken token)
         {
             var first = Survey(seed, 1, progress, token);
@@ -39,7 +41,7 @@ namespace Labyrinth.World
                 $"Island {number}/2 ({seed}) · {label}"), progress, token);
 
             var failures = new List<string>();
-            for (int scale = 0; scale <= 2; scale++)
+            for (int scale = 0; scale <= LastScale; scale++)
             {
                 Phase(scale == 0 ? "Surveying the basement" : "Resurveying the same faults at a wider scale");
                 var land = Watershed.Build(seed, scale, rainScale, Phase, token);

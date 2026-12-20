@@ -140,24 +140,58 @@ namespace Labyrinth.World
                     queue[tail++] = n;
                 }
             }
-            var tested = new bool[Total];
-            for (int attempt = 0; attempt < 20; attempt++)
+            // Keep the old order of the twenty separated candidates. Use
+            // the bay index to break equal scores on all runtimes.
+            var sites = new List<(int Rank, int Index)>();
+            for (int i = 0; i < Total; ++i)
             {
+                if (clear[i] < 6) continue;
+                int score = clear[i] * 900 + land.Cells[Terrain.Index(Center(i))].Bed;
+                sites.Add((-score, i));
+            }
+            token.ThrowIfCancellationRequested();
+            if (sites.Count == 0) return null;
+            sites.Sort();
+            var nearby = new bool[Total];
+            var search = new Search(queue);
+            var tried = new HashSet<int>();
+            foreach (var site in sites)
+            {
+                int at = site.Index;
+                if (nearby[at]) continue;
                 token.ThrowIfCancellationRequested();
-                int best = -1, score = 0;
-                for (int i = 0; i < Total; i++)
-                {
-                    if (tested[i] || clear[i] < 6) continue;
-                    int s = clear[i] * 900 + land.Cells[Terrain.Index(Center(i))].Bed;
-                    if (s > score) { best = i; score = s; }
-                }
-                if (best < 0) break;
+                var result = Grow(land, at, clear, search);
+                if (result != null) return result;
+                tried.Add(at);
+                if (tried.Count == 20) break;
                 for (int z = -5; z <= 5; z++)
-                for (int x = -5; x <= 5; x++) tested[best + z * Side + x] = true;
-                var result = Grow(land, best, clear);
+                for (int x = -5; x <= 5; x++) nearby[at + z * Side + x] = true;
+            }
+
+            // A nearby heart can still reach two separate crossings when
+            // its neighbour could not. Only revisit these origins after the
+            // final resurvey failed, leaving all previous successes intact.
+            if (land.Scale != Surveyor.LastScale) return null;
+            foreach (var site in sites)
+            {
+                if (tried.Contains(site.Index)) continue;
+                token.ThrowIfCancellationRequested();
+                var result = Grow(land, site.Index, clear, search);
                 if (result != null) return result;
             }
             return null;
+        }
+
+        // Every candidate starts from a fresh frontier. Reuse the distance
+        // transform's queue and the route arrays across rejected candidates.
+        sealed class Search
+        {
+            internal readonly int[] Travel;
+            internal readonly ushort[] Metres = new ushort[Total];
+            internal readonly int[] Picked = new int[Limit];
+            internal readonly Frontier Open = new Frontier(Total);
+
+            internal Search(int[] queue) => Travel = queue;
         }
 
         internal static bool Usable(Terrain land, int index)
@@ -175,12 +209,14 @@ namespace Labyrinth.World
             return true;
         }
 
-        static Reservation Grow(Terrain land, int origin, byte[] clearance)
+        static Reservation Grow(Terrain land, int origin, byte[] clearance, Search search)
         {
-            var travel = new int[Total];
-            var metres = new ushort[Total];
-            var picked = new int[Limit];
-            var open = new Frontier(Total);
+            var travel = search.Travel;
+            var metres = search.Metres;
+            var picked = search.Picked;
+            var open = search.Open;
+            open.Clear();
+            metres[origin] = 0;
             Array.Fill(travel, int.MaxValue);
             travel[origin] = 0;
             open.Offer(origin, 0);
