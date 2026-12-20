@@ -13,6 +13,8 @@ namespace Labyrinth.Checks
         {
             var ordinary = new Village(island);
             if (ordinary.Residents.Length == 0) return;
+            if (island is ISettlement town)
+                foreach (var resident in ordinary.Residents) CheckRestObservation(town, resident);
             var crew = new[] { LifeWitness(island, new Harbor(island.Port.Landing).Seat(0)) };
             int id = -1;
             do

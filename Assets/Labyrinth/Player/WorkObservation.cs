@@ -12,8 +12,8 @@ namespace Labyrinth.Player
         static bool Still(in ActorPose actor) => actor.Kind == ActorKind.Resident && actor.Body.Visible &&
             actor.LoadKg == 0 && actor.Velocity.Squared == 0;
 
-        // The authority walks on the room floor. The shoe needs the
-        // textile surface even during the standing pause before sleep.
+        // Earlier charts report the floor. Fitted rooms support the
+        // resident on the mat even during the pause before sleep.
         // Roll over the edge across roughly one boot length.
         internal static void OnMat(in BedSupport bed, ref BodyInput input)
         {
@@ -32,8 +32,12 @@ namespace Labyrinth.Player
                 (uint)actor.Id >= town.Homes.Count) return;
             var home = town.Homes[actor.Id];
             var walls = town.Plots[home.Plot].Walls;
-            if (System.MathF.Abs(actor.Body.Bottom - home.Floor) > 0.002f || !walls.Contains(input.Position)) return;
-            var bed = Interior.TryGet(island, actor.Id, out var room)
+            if (!walls.Contains(input.Position)) return;
+            bool fitted = Interior.TryGet(island, actor.Id, out var room);
+            if (System.MathF.Abs(actor.Body.Bottom - home.Floor) > 0.002f &&
+                (!fitted || System.MathF.Abs(actor.Body.Bottom - room.MatY) > 0.002f ||
+                 !room.Bedding.Contains(actor.Body.At, 0.001f))) return;
+            var bed = fitted
                 ? new BedSupport(room.Bed, room.Headward, room.MatY, room.Pillow, room.PillowY)
                 : BedSupport.Centred(home.Bed, -home.Outward, home.Floor,
                                      System.MathF.Abs(walls.Half.Dot(home.Outward)));

@@ -180,7 +180,11 @@ namespace Labyrinth.Checks
                             shopRestart = tick;
                         }
                     }
-                    if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0) bed[r.Id] = tick;
+                    if (village.Clock >= Rules.Dusk && r.InBed && bed[r.Id] == 0)
+                    {
+                        bed[r.Id] = tick;
+                        if (map is ISettlement lodging) CheckRestObservation(lodging, r);
+                    }
                     if (r.LoadKg > 0 && old.LoadKg == 0)
                         Require(!ground.Blocked(r.Position, r.Position, 0.3149f),
                                 $"basket overlapped a solid on pickup at tick {tick}, resident {r.Id}");

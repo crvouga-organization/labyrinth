@@ -125,8 +125,8 @@ namespace Labyrinth.Checks
         static void CheckRestObservation(ISettlement town, in Resident resident)
         {
             var r = resident;
-            ActorPose Pose(Job job, Point at, float kg = 0) =>
-                new ActorPose(r.Id, ActorKind.Resident, new PropPose(at, r.Y, r.Yaw),
+            ActorPose Pose(Job job, Point at, float kg = 0, float? bottom = null) =>
+                new ActorPose(r.Id, ActorKind.Resident, new PropPose(at, bottom ?? r.Y, r.Yaw),
                               r.Velocity, r.Gaze, kg, r.Phase, pose: (byte)job);
             BodyInput At(ActorPose actor)
             {
@@ -134,23 +134,35 @@ namespace Labyrinth.Checks
                 WorkObservation.Bedroom(town, actor, ref input);
                 return input;
             }
-            var bed = At(Pose(r.Job, r.Position)).Bed;
+            var sleeping = At(Pose(r.Job, r.Position, r.LoadKg));
+            var bed = sleeping.Bed;
             var home = town.Homes[r.Id];
-            Require(r.InBed && bed.Active && bed.Bed.Equals(home.Bed), $"lost sleeping resident {r.Id}");
+            Require(r.InBed && bed.Active && bed.Bed.Equals(home.Bed),
+                    $"lost sleeping resident {town.Seed} #{r.Id} at {r.Y - home.Floor:F4} above floor");
             if (Interior.TryGet(town, r.Id, out var room))
-                Require(!bed.Issued && bed.Pillow.Equals(room.Pillow) && bed.Headward.Equals(room.Headward) &&
+                Require(!bed.Issued && r.Y == room.MatY && bed.Pillow.Equals(room.Pillow) && bed.Headward.Equals(room.Headward) &&
                         bed.MatY == room.MatY && bed.PillowY == room.PillowY &&
                         bed.HalfLength == Interior.MatLength / 2 && bed.HalfWidth == Interior.MatWidth / 2,
                         "sleep missed fitted mat");
             else
-                Require(bed.Issued && bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
+                Require(bed.Issued && r.Y == home.Floor && bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
                         bed.PillowY == home.Floor + 0.153f && bed.HalfLength <= 0.95f && bed.HalfWidth == 0.42f,
                         "changed the issued sleeping place");
+            // Use the same dressed proportions as People. A shape alone
+            // has no clearance measurements for the head or coat.
+            var who = r.Identity;
+            var outfit = new Outfit(BodyShape.Resident(who.Face, who.Height),
+                Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, r.Occupation));
+            var pose = new BodyMotion(outfit).Step(sleeping, 1f / Rules.Hz);
+            Require(pose.Life == Condition.Asleep && pose.Recline > 0.99f && pose.Blink == 1 &&
+                    pose.Head.Y > bed.PillowY && pose.Head.Y < bed.PillowY + 0.25f,
+                    $"upright sleeper {town.Seed} #{r.Id} on mat at {bed.MatY}");
             var standing = At(Pose(Job.Rest, home.Bed));
             Require(standing.Bottom == bed.MatY && standing.Left.Y == bed.MatY && standing.Right.Y == bed.MatY &&
-                    At(Pose(Job.Walk, home.Door)).Bottom == home.Floor, "wrong mat or threshold support");
+                    At(Pose(Job.Walk, home.Door, bottom: home.Floor)).Bottom == home.Floor, "wrong mat or threshold support");
             foreach (var other in new[] { Pose(Job.Rest, home.Bed), Pose(Job.Startled, home.Bed),
-                         Pose(Job.Walk, home.Bed), Pose(Job.Sleep, home.Door), Pose(Job.Sleep, home.Bed, 1) })
+                         Pose(Job.Walk, home.Bed), Pose(Job.Sleep, home.Door), Pose(Job.Sleep, home.Bed, 1),
+                         Pose(Job.Sleep, home.Bed, bottom: r.Y + 0.014f) })
                 Require(!At(other).Bed.Active, "resident lay down without a confirmed sleep");
         }
 
