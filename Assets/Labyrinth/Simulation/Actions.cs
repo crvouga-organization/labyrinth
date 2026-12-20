@@ -116,7 +116,13 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat)) return cargo;
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Online && crew[i].Life == Condition.Down && Near(p, crew[i].Position, crew[i].Y))
+                {
+                    // With an aimed spear, a helper can drive the hunter off
+                    // their companion. Once stunned, offer aid at the same aim.
+                    if (Hunting && WithinPounce(crew[i]) && CanStrike(seat))
+                        return new Interaction(UseAction.Strike);
                     return new Interaction(UseAction.Rescue, i);
+                }
             if (CanStrike(seat)) return new Interaction(UseAction.Strike);
             Interaction harbor = HarborOffer(p, out status);
             if (harbor.Action != UseAction.None || status != OfferStatus.None) return harbor;
@@ -131,7 +137,7 @@ namespace Labyrinth.Simulation
             return GuardianOffer(p);
         }
 
-        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff)
+        void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff, Span<int> helpers)
         {
             ref Sailor p = ref crew.Mutable(seat);
             switch (crew.Intent(seat).Action)
@@ -142,7 +148,7 @@ namespace Labyrinth.Simulation
                     if (requested.Action == UseAction.None) break;
                     Interaction available = Hint(seat);
                     if (available.Action == requested.Action && available.Target == requested.Target)
-                        Use(seat, requested, ref castOff);
+                        Use(seat, requested, ref castOff, helpers);
                     break;
                 case Verb.Call:
                     Notify(VoyageEventKind.Call, p.Position, seat, value: 100, y: p.Y + 1.5f);
@@ -173,7 +179,7 @@ namespace Labyrinth.Simulation
             }
         }
 
-        void Use(int seat, Interaction use, ref bool castOff)
+        void Use(int seat, Interaction use, ref bool castOff, Span<int> helpers)
         {
             ref Sailor p = ref crew.Mutable(seat);
             Works w = Island.Works;
@@ -187,9 +193,8 @@ namespace Labyrinth.Simulation
                     castOff = true;
                     break;
                 case UseAction.Rescue:
-                    crew.Mutable(use.Target).Life = Condition.Awake;
-                    bleed[use.Target] = 0;
-                    Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target, y: crew[use.Target].Y);
+                    // A second helper cannot claim the same rescue.
+                    if (helpers[use.Target] < 0) helpers[use.Target] = seat;
                     break;
                 case UseAction.Strike:
                     Strike(seat);

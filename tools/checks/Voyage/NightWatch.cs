@@ -84,6 +84,30 @@ namespace Labyrinth.Checks
             Require(HasEvent(w.Game, VoyageEventKind.Night) && w.Game[1].Life == Condition.Down &&
                 w.Game[3].Life == Condition.Awake && w.Game.Seat(1).BleedTicks == Rules.Hz * 20 - 1,
                 "physical attack without automatic death elsewhere");
+            // Join beside the casualty while the hunter is still attacking.
+            // Trying again cannot restart their clock. Stay close, let the
+            // hunter move off, then try the same action from the same place.
+            using (var pinned = w.Fork())
+            {
+                pinned.Game.Join(2);
+                pinned.Reload();
+                var g = pinned.Game;
+                int left = g.Seat(1).BleedTicks;
+                for (int j = 0; j < 3; j++)
+                {
+                    pinned.Use(UseAction.Rescue, 2);
+                    Require(g[1].Life == Condition.Down && g.Seat(1).BleedTicks == --left &&
+                        !HasEvent(g, VoyageEventKind.Rescued) && !HasEvent(g, VoyageEventKind.Down),
+                        "interrupted rescue renewed a wound or reported success");
+                }
+                pinned.Until(() => g[BodyId.Hunter].Position.Distance(g[1].Position) > .78f,
+                    2 * Rules.Hz, "hunter breaking contact");
+                pinned.Use(UseAction.Rescue, 2);
+                Require(g[1].Life == Condition.Awake && g.Seat(1).BleedTicks == 0 &&
+                    HasEvent(g, VoyageEventKind.Rescued) && !HasEvent(g, VoyageEventKind.Down),
+                    "aid did not resume after contact ended");
+                pinned.Reload();
+            }
             w.Wait(2 * Rules.Hz); w.Reload();
             using (var rescue = w.Fork())
             {

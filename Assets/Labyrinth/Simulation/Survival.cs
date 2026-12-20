@@ -181,7 +181,10 @@ namespace Labyrinth.Simulation
             else hunter = Seek(cat, Range(cat, w.Den + (court - w.Den) * 0.1f, 1.36f), 0.52f);
         }
 
-        void Survive()
+        bool Hunting => Clock >= Rules.Night && HunterHealth > 0 && HunterStun == 0;
+        bool WithinPounce(Sailor p) => this[BodyId.Hunter].Position.Distance(p.Position) < 1.05f;
+
+        void Survive(ReadOnlySpan<int> helpers)
         {
             int awake = 0, sleeping = 0;
             bool absentSurvivor = false;
@@ -193,8 +196,16 @@ namespace Labyrinth.Simulation
                     absentSurvivor |= p.Occupied && p.Life != Condition.Dead;
                     continue;
                 }
-                if (p.Life == Condition.Awake && Clock >= Rules.Night && HunterHealth > 0 && HunterStun == 0 &&
-                    report.Touched(i) && this[BodyId.Hunter].Position.Distance(p.Position) < 1.05f)
+                // Resolve aid against this very step's contacts. A hunter
+                // still on the casualty interrupts aid without buying time.
+                bool caught = Hunting && report.Touched(i) && WithinPounce(p);
+                if (p.Life == Condition.Down && helpers[i] >= 0 && !caught)
+                {
+                    p.Life = Condition.Awake;
+                    bleed[i] = 0;
+                    Notify(VoyageEventKind.Rescued, p.Position, helpers[i], i, y: p.Y);
+                }
+                if (p.Life == Condition.Awake && caught)
                 {
                     p.Life = Condition.Down; bleed[i] = 20 * Rules.Hz;
                     Release(i);

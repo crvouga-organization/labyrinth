@@ -295,6 +295,8 @@ namespace Labyrinth.Simulation
             RecoverStrikes();
             DecideAnimals(out Body grazer, out Body hunter);
             int receiving = ReachingSeat;
+            Span<int> helpers = stackalloc int[Rules.Crew];
+            helpers.Fill(-1);
             Span<Interaction> offers = stackalloc Interaction[Rules.Crew];
             int carrying = 0;
             for (int i = 0; i < Rules.Crew; i++)
@@ -309,7 +311,7 @@ namespace Labyrinth.Simulation
                 if (!crew[i].Active || crew.Intent(i).Sequence == 0) continue;
                 if (crew[i].Voice > 0 && (speaking & (1 << i)) == 0)
                     Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
-                Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff);
+                Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff, helpers);
             }
             ListenAtRefuges();
 
@@ -329,7 +331,7 @@ namespace Labyrinth.Simulation
             report.Begin();
             contacts.Solve(frame, report);
             CommitMotion();
-            Survive();
+            Survive(helpers);
             ResolveCargo();
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)

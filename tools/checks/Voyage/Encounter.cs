@@ -55,6 +55,21 @@ namespace Labyrinth.Checks
             exposed.Wait(1);
             Require(exposed.Game[0].Life == Condition.Down && exposed.Game.Clock == Rules.Night,
                 $"unguarded sailor escaped contact at {Aim().Length:F2} m");
+            using (var aid = exposed.Fork())
+            {
+                aid.Reload();
+                var game = aid.Game;
+                Point aim = game[BodyId.Hunter].Position - game[1].Position;
+                Require(game.Hint(1).Action == UseAction.Rescue, "ordinary aid lost to an unaimed weapon");
+                aid.Step(aid.Input(1, look: aim, verb: Verb.Use), 1);
+                Require(game.HunterStun == Rules.HunterStun && game[0].Life == Condition.Down &&
+                    !HasEvent(game, VoyageEventKind.Rescued) && game.Hint(1).Action == UseAction.Rescue,
+                    "a casualty masked the aimed defence or a single strike also completed aid");
+                aid.Use(UseAction.Rescue, 1);
+                Require(game[0].Life == Condition.Awake && HasEvent(game, VoyageEventKind.Rescued) &&
+                    !HasEvent(game, VoyageEventKind.Down), "rescue after defence");
+                aid.Reload();
+            }
             Command first = w.Input(look: Aim(), verb: Verb.Use);
             Command second = w.Input(1, look: Aim(1), verb: Verb.Use);
             using (var teammate = w.Fork())
