@@ -115,23 +115,45 @@ namespace Labyrinth.Tests.Journey
         }
 
         // A waypoint on the abutment can still leave the feet on the
-        // boards. Test the next free stride in either direction, including
-        // the half-cell missed when straightening a diagonal across the lip.
+        // boards. The landing must clear Go's 45 mm stopping tolerance.
+        const float LandingStep = .055f, FreeStep = 4 * Rules.Seconds;
+
         bool BridgeFooting(Point p, Block deck)
         {
             Point d = p - deck.Center;
             if (MathF.Abs(d.Z) >= deck.Half.Z ||
                 MathF.Abs(MathF.Abs(d.X) - deck.Half.X) > spacing * .5f) return true;
-            const float stride = 4 * Rules.Seconds;
-            float reach = spacing * .5f + stride;
+            float reach = spacing * .5f + FreeStep;
             for (int i = -1; i <= 1; i++)
             for (int j = 0; j <= 1; j++)
             {
-                float x = deck.Center.X + MathF.Sign(d.X) * (deck.Half.X + j * stride);
+                float x = deck.Center.X + MathF.Sign(d.X) * (deck.Half.X + j * LandingStep);
                 var bank = site.Sample(new Point(x, p.Z + i * reach));
                 if (bank.Depth > .01f || MathF.Abs(bank.Y - deck.Top) > .22f) return false;
             }
             return true;
+        }
+
+        // On a rising bank the first full stride off the boards also
+        // climbs the slope beyond the lip. Aim for the measured footing
+        // first, so the ordinary approach controller shortens that step.
+        void LandOnBank(Point from, List<Point> route)
+        {
+            Block deck = site.Port.Bridge;
+            for (int i = 0; i < route.Count; i++)
+            {
+                Point to = route[i], delta = to - from;
+                int side = MathF.Sign(delta.X);
+                float x = deck.Center.X + side * (deck.Half.X + LandingStep);
+                if ((x - from.X) * side > 0 && (to.X - x) * side > 0)
+                {
+                    Point edge = from + delta * ((x - from.X) / delta.X);
+                    Point beyond = edge + new Point(side * (FreeStep - LandingStep), 0);
+                    if (MathF.Abs(edge.Z - deck.Center.Z) < deck.Half.Z &&
+                        site.Sample(beyond).Y - deck.Top > .22f) route.Insert(i++, edge);
+                }
+                from = to;
+            }
         }
 
         static Point Min(Point a, Point b) => new Point(MathF.Min(a.X, b.X), MathF.Min(a.Z, b.Z));
@@ -336,6 +358,7 @@ namespace Labyrinth.Tests.Journey
             }
             if (points.Count == 0 || target.Distance(points[points.Count - 1]) > 0.02f)
                 points.Add(target);
+            LandOnBank(from, points);
             return points;
         }
 
