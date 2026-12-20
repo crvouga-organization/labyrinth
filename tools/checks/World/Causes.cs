@@ -105,7 +105,15 @@ namespace Labyrinth.Checks
                 changed += b.Current.Length;
             }
             Require(sum > changed && changed > 0 && drier > 100, "No response to reduced rain");
-            var s = island.Site;
+            // Mounted charts keep the finished deck, which can be wider
+            // and higher than the original crossing. Recover the actual
+            // inlet and bank proposal before replaying either harvest.
+            var atlas = island.Atlas;
+            var offers = Coast.Rank(wet, island.Region, default);
+            var route = Labyrinth.World.Approach.Find(offers, atlas.Land, atlas.Plants, atlas.Animals)
+                .Single(r => r.Inlet.Frame.North.Equals(island.Frame.North));
+            var s = route.ForSettlement(atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ruins)
+                .Single(o => o.Id == island.Site.Id);
             var wheel = island.Natural(s.Wheel);
             var low = dry.Sample(island.Frame, s.Wheel);
             float reduced = s.Power * low.Flow.Length / wheel.Flow.Length;
@@ -113,11 +121,16 @@ namespace Labyrinth.Checks
             // A bad harvest happens after the old road was cut. Hold its
             // bearing, the established soil and the existing jobs' resource
             // sites constant. Replay the same founding rules as the worker.
-            var atlas = island.Atlas;
-            var early = new Plan(wet, island.Region, s, island.Offers, new System.Collections.Generic.List<string>());
+            var early = new Plan(wet, island.Region, route.Inlet, offers.Count, new System.Collections.Generic.List<string>());
             var built = BeforeTime.Raise(early, atlas.Land, atlas.Plants, atlas.Animals, default);
             AfterTime.Age(early, atlas.Land, atlas.Plants, atlas.Animals, built, default);
-            var plan = new Plan(dry, island.Region, site, island.Offers, early.Failures, early.Ground)
+            var control = early.Settle(s);
+            Settlement.Found(new TownSurvey(control, atlas.Land, atlas.Regrowth, atlas.Wildlife,
+                                             atlas.Ancients, atlas.Ruins), default);
+            Require(control.Plots.SequenceEqual(island.Plots) && control.Farm.Crop.Equals(island.Farm.Crop) &&
+                    control.Port.Bridge.Equals(island.Port.Bridge) && control.History.SequenceEqual(island.History),
+                    "The original shore did not reproduce the town before the seasonal change");
+            var plan = new Plan(dry, island.Region, site, offers.Count, early.Failures, early.Ground)
             { Works = early.Works };
             plan.Walls.AddRange(early.Walls);
             var town = new TownSurvey(plan, atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ancients, atlas.Ruins);

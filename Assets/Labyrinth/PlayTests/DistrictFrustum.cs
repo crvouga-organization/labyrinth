@@ -42,7 +42,7 @@ namespace Labyrinth.PlayTests
                 camera.transform.position = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
                 if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 {
-                    ProjectWithoutShaders(camera, library, chunks, frame.Boat, new Harbor(start.Island.Port.Landing));
+                    ProjectWithoutShaders(camera, library, chunks, frame.Boat, start.Island);
                     return;
                 }
                 using var view = new DistrictView(start.Island, camera, library, chunks);
@@ -77,8 +77,9 @@ namespace Labyrinth.PlayTests
         // The Null graphics device cannot create DistrictView's shader and
         // texture bindings. Use the same native mesh uploader and placement
         // without exposing renderer internals in the game API.
-        static void ProjectWithoutShaders(Camera camera, IngredientLibrary library, Chunk[] chunks, Point boat, Harbor harbor)
+        static void ProjectWithoutShaders(Camera camera, IngredientLibrary library, Chunk[] chunks, Point boat, IIsland island)
         {
+            var harbor = new Harbor(island.Port.Landing);
             camera.fieldOfView = DistrictView.VerticalFov * Mathf.Rad2Deg;
             camera.nearClipPlane = 0.052f;
             camera.farClipPlane = 1650;
@@ -87,7 +88,8 @@ namespace Labyrinth.PlayTests
             var meshes = assembly.GetType("Labyrinth.Rendering.DistrictMeshes", true);
             var material = Resources.Load<Material>("Labyrinth/LabyrinthDistrict");
             using var upload = (IDisposable)meshes.GetConstructors().Single().Invoke(
-                new object[] { material, Activator.CreateInstance(tiles, library), new Pennants(harbor) });
+                new object[] { material, Activator.CreateInstance(tiles, library), new Pennants(harbor),
+                               island as ILayeredIsland });
             var put = meshes.GetMethod("Upload", new[] { typeof(Chunk), typeof(Transform), typeof(Vector3) });
             var place = meshes.GetMethod("Place");
             var root = new GameObject("Projected district");
