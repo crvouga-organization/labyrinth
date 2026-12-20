@@ -23,6 +23,17 @@ export function instrument() {
   window.readDraws = () => rows.slice();
 }
 
+// MediaRecorder can drop blocks under load even when the resulting file
+// decodes and has a strong signal. Measure the shortfall on the page clock.
+// A matching duration alone cannot prove continuity or synchronization.
+export function mixTiming(startMs, endMs, decodedMs) {
+  const elapsedMs = endMs - startMs;
+  if (!(elapsedMs > 0 && decodedMs > 0 && Number.isFinite(elapsedMs) && Number.isFinite(decodedMs)))
+    throw new Error("Invalid audio duration");
+  const shortfallMs = elapsedMs - decodedMs;
+  return { elapsedMs, decodedMs, shortfallMs, durationMismatch: Math.abs(shortfallMs) > 250 };
+}
+
 export function summarize(rows) {
   if (rows.length < 2) throw new Error("No measurable WebGL intervals");
   const deltas = rows.slice(1).map((row, i) => row.ms - rows[i].ms);

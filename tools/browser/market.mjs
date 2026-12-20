@@ -157,7 +157,8 @@ export function instrumentMix() {
       const parts = [];
       for (let n = 0; n < data.length; n += 24576)
         parts.push(btoa(String.fromCharCode(...data.subarray(n, n + 24576))));
-      return { data: parts.join(""), end, peak, rms: Math.sqrt(sum / (audio.length * audio.numberOfChannels)) };
+      return { data: parts.join(""), end, decodedMs: audio.duration * 1000,
+        peak, rms: Math.sqrt(sum / (audio.length * audio.numberOfChannels)) };
     };
     return start;
   };

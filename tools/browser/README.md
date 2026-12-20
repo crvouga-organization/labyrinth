@@ -122,7 +122,10 @@ The silent game.webm starts after seating, look activation and warm-up.
 Scenarios that visit the supplier record game output in mix.webm by tapping
 the final Web Audio bus with a MediaStream destination. No microphone or
 desktop recording is involved. The audio check decodes the recording
-and rejects silence. The report includes audio levels, screenshot
+and rejects silence. A difference over 250 ms between the decoded duration
+and the page clock sets `mix.durationMismatch` and warns about possible
+gaps. Keep the partial recording as evidence. Check packet times before
+listening review even if durations agree. The report includes audio levels, screenshot
 ticks and start and end times on the page clock. The last small PNG checks the HUD at 480 by 300 after
 measurement. Playback from the software renderer can stall or skip sound.
 PNGs are browser screenshots. frames.json includes startup. The measured span

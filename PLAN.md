@@ -23,9 +23,11 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 3 | Exercise the Unity physics and projection tests | Lead | Done |
 | 3 | Check the job credit cap, carrying reminders, slot changes and confirmed counter price | session and Lead | Done |
 | 3 | Survey capture paths to the first court including trading boats | Lead | Done on 38 installed charts |
-| 3 | Bake the paired browser and server, test two seats in the private Worker | Lead | In progress |
-| 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | In progress |
-| 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Pending |
+| 3 | Bake a verified, matching Web player and server | Lead | Done at 766b8af |
+| 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | Done |
+| 3 | Rejoin both seats after server loss in the private Worker | Lead | In progress |
+| 3 | Observe the supplier undisturbed for five minutes and check recording gaps | Lead | In progress |
+| 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | In progress |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.
 

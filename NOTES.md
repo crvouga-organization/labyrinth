@@ -85,3 +85,28 @@ The driver uses [Playwright Screencast](https://playwright.dev/docs/api/class-sc
 - `766b8af` takes a separate branch of the journey from the second loaded return. The sailor walks onto the pier, sets down the glass, walks back to the counter, reports, reloads, resends the same command and makes a fresh attempt. Only that sailor earns the job fee once. The prior trophy, partner balance, purse and unbanked glass survive. The normal recording continues with the loaded return. Seed 7's overnight JSON and CSV remained byte-identical. All 37 journeys passed this branch on returning to 29 shops, seven merchants and a trading boat. The unseen pair starting at 18429876009814571203 replayed 27,084 steps.
 - The private Unity Edit Mode run on this change passed all three cases, including physical contact and the loaded passages. Four Play Mode and three Edit Mode cases also passed on `9314292`. The longer `./lab verify --portable --sweep` stopped on the same two visibility misses. Separate journey, bridge and Life sweeps passed, including the unsigned seed wrap. The installed village and foundations checks, 34 fresh village days and the 78 offline JS tests passed.
 - A first server build stopped with signal 15 while compiling C++. No compiler diagnostic identified a source problem. I restarted in two stages with `python3 -IB tools/headless/native.py --server-only` and `--finish-web SOURCE`. A baseline calibration walked from deck to court with no job or gear. The next trial pushed the weight successfully but timed out checking a pan depression field which is always zero. The final test checks the stone centre against the pan margin and waits for both shutters to clear 3.995 m. This passed on a fresh baseline walk, with the ordinary keyboard and mouse path and the live Web Audio mix. No standing surface or puzzle state was overridden.
+
+## Paired browser results
+
+The private Linux server and WebGL player passed identity verification at `766b8af74b529f70f4ffcbb171bc3020c6d38266`, content `51cb1d034220066360ee94b8026d1d9a4b569bbd260e75762363fc4b3dd43142`, generator 2, protocol 14. Subsequent changes are checks, capture and review material. Before and after, the seed 7 room published the same chart, `6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3`.
+
+The matched crossing used the same Linux host, Chromium, single seat, SwiftShader, game defaults, 800 × 500 viewport, daylight crossing and screencast. Load excludes typing. The counters cover JS and backing storage only. Intervals count submissions between repaint callbacks. They miss actual display time and GPU costs.
+
+| Measure | Base | Overhaul |
+|---|---:|---:|
+| Startup including menu (s) | 31.55 | 29.24 |
+| Warm-up (s) | 6.97 | 7.06 |
+| Timed seconds and intervals | 42.62 / 90 | 42.82 / 92 |
+| FPS and mean interval (ms) | 2.11 / 473.52 | 2.15 / 465.49 |
+| p50 / p95 / p99 (ms) | 472.65 / 894.60 / 1371.61 | 474.86 / 888.02 / 1026.97 |
+| Over 16.67 ms / at least 50 ms | 82 / 80 | 85 / 85 |
+| Fewest frames in five seconds | 7 | 7 |
+| WebGL draws p50 / p95 | 131 / 170 | 133 / 173 |
+| JS heap at seat / end (MB) | 10.22 / 9.91 | 10.27 / 10.17 |
+| Backing storage at seat / end (MB) | 12.55 / 20.27 | 12.59 / 20.82 |
+
+One run each gives no evidence of a performance improvement. At this sample size each p99 is the slowest interval. The recorded crossing video lasts 37.12 s. Use frame logs for elapsed time. The Apple M5 Air, four-player sustained Metal performance, native memory, separate CPU and GPU times and physical listening review remain unmeasured.
+
+The independent `ruins` walk used menu, mouse and keyboard inputs. Slot 4 took the job, slot 2 hired the spear and the purse fell from five to two. The marked stone was off the pan and both openings were checked after the push. The guest observed full lift at the lock and shortcut by tick 11,424. This browser walk ends at the first court. The two-island return evidence is from portable and Unity Physics journeys. A separate fresh room entered `18429876009814571203` through the Web menu and reached its pier with chart `8aa93ca476829d796600c140f1b86366db6d2ea8e74a8111995d6be751076f02`.
+
+The first ruins recording passed a signal check but failed continuity. The page recorded 374.99 s, the screencast encoded 369.28 s and the Opus packets contained 220.92 s of samples. There were timestamp gaps of up to 1.04 s and an Opus parser warning. The two review clips retain the game signal with silence at missing blocks. Synchronization is approximate. The capture driver now compares decoded duration against the page clock and flags a difference over 250 ms. This threshold allows for recorder start, end and packet boundaries. Matching durations alone cannot establish continuity.

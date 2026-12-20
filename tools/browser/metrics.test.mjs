@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarize } from "./metrics.mjs";
+import { mixTiming, summarize } from "./metrics.mjs";
+
+test("audible samples can still leave large parts of the capture unrecorded", () => {
+  assert.deepEqual(mixTiming(39_165, 414_151, 220_920), {
+    elapsedMs: 374_986, decodedMs: 220_920, shortfallMs: 154_066, durationMismatch: true
+  });
+  assert.equal(mixTiming(100, 60_100, 59_940).durationMismatch, false);
+  assert.equal(mixTiming(100, 60_100, 61_000).durationMismatch, true);
+  assert.throws(() => mixTiming(100, 100, 0), /Invalid audio duration/);
+});
 
 test("nearest ranks count actual intervals, with a complete five second window", () => {
   const result = summarize([0, 10, 26, 48, 1000, 5000].map((ms, draws) => ({ ms, draws })));

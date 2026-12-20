@@ -11,7 +11,7 @@ import { islandSeed } from "../../platform/lobby/invites.js";
 import { observe } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
 import { visitMarket, visitRuins, instrumentMix } from "./market.mjs";
-import { instrument, summarize } from "./metrics.mjs";
+import { instrument, mixTiming, summarize } from "./metrics.mjs";
 
 const [source, digits, scenario, output] = process.argv.slice(2);
 const seed = islandSeed(digits);
@@ -89,10 +89,13 @@ try {
   const endMemory = await memory();
   await page.screencast.stop();
   if (market) {
-    const { data, end, peak, rms } = await page.evaluate(() => window.endMix());
+    const { data, end, decodedMs, peak, rms } = await page.evaluate(() => window.endMix());
     assert.ok(peak > 0.0001 && rms > 0.00001, "Missing or silent game audio");
     save("mix.webm", Buffer.from(data, "base64"));
-    Object.assign(mix, { endMs: end, peak, rms });
+    Object.assign(mix, { endMs: end, peak, rms }, mixTiming(mix.startMs, end, decodedMs));
+    if (mix.durationMismatch)
+      console.warn("Audio duration differs from the recording clock by %d ms. Check for gaps before review.",
+        Math.round(Math.abs(mix.shortfallMs)));
   }
   if (market) {
     await page.setViewportSize({ width: 480, height: 300 });
