@@ -49,7 +49,7 @@ namespace Labyrinth.World
                 !ClearWater(new Harbor(island.Port.Landing), tree.At, site.Radius)) return false;
             if (surface.Depth == 0) return true;
             var plant = FieldGuide.Plant(id);
-            var bed = new PlantHabitat(atlas.Land[cell], atlas.Ruins[cell], false, false);
+            var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, cell);
             return plant.Form == GrowthForm.Mangrove && bed.Fits(plant, bed.Sun) &&
                    plant.Depth.Allows(surface.Depth) && MathF.Abs(surface.Water - Harbor.Sea) < .01f;
         }

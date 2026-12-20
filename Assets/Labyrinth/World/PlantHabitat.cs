@@ -12,7 +12,20 @@ namespace Labyrinth.World
         internal readonly byte Sun;
         internal readonly bool TidalMud;
 
-        internal PlantHabitat(in LandCell land, in RuinCell ruin, bool bank, bool stone)
+        // A dry sounding can meet flooded neighbours. Reuse the exact bank
+        // test after rotation into the harbour frame, including high tide
+        // where interpolation can put a dry foot micrometres under water.
+        internal static PlantHabitat Measure(LayerMap<LandCell> land, LayerMap<RuinCell> ruins,
+                                              int i, bool stone = false)
+        {
+            bool Wet(int j) => land[j].Depth > 0 || ruins != null && ruins[j].FloodCm > 0;
+            const int side = SurveyGrid.Side;
+            bool bank = !Wet(i) && (i % side > 0 && Wet(i - 1) || i % side < side - 1 && Wet(i + 1) ||
+                        i >= side && Wet(i - side) || i < SurveyGrid.Count - side && Wet(i + side));
+            return new PlantHabitat(land[i], ruins == null ? default : ruins[i], bank, stone);
+        }
+
+        PlantHabitat(in LandCell land, in RuinCell ruin, bool bank, bool stone)
         {
             Soil = land.SoilCm * .01f;
             Fertility = land.Fertility / 255f;

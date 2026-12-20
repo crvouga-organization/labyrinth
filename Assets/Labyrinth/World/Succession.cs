@@ -95,15 +95,8 @@ namespace Labyrinth.World
             return Seal();
         }
 
-        bool Wet(int i) => land[i].Depth > 0 || ruins != null && ruins[i].FloodCm > 0;
-
-        PlantHabitat Conditions(int i, RuinCell ruin)
-        {
-            var l = land[i];
-            bool bank = l.Depth == 0 && ruin.FloodCm == 0 &&
-                        (Wet(i - 1) || Wet(i + 1) || Wet(i - Side) || Wet(i + Side));
-            return new PlantHabitat(l, ruin, bank, (marks[i] & Mark.Stone) != 0);
-        }
+        PlantHabitat Conditions(int i) =>
+            PlantHabitat.Measure(land, ruins, i, (marks[i] & Mark.Stone) != 0);
 
         // The border is a shared corner without the complete neighbourhood
         // needed to resolve the root triangle or the banks on all four sides.
@@ -113,7 +106,7 @@ namespace Labyrinth.World
                 i % Side == 0 || i % Side == Side - 1) return;
             marks[i] |= Mark.Active;
             var ruin = ruins == null ? default : ruins[i];
-            patches.Add(new Patch(i, Conditions(i, ruin), ruin));
+            patches.Add(new Patch(i, Conditions(i), ruin));
         }
 
         void Disturb()
@@ -153,7 +146,7 @@ namespace Labyrinth.World
                 if ((marks[i] & Mark.Active) != 0)
                 {
                     var r = ruins[i];
-                    var bed = Conditions(i, r);
+                    var bed = Conditions(i);
                     if (!Rootable(i, r) || !bed.Fits(pool.Flora[tree.Subtype], bed.Sun))
                     {
                         plants[i].Tree = 0;
