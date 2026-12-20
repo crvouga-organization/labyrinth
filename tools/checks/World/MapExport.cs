@@ -294,6 +294,7 @@ namespace Labyrinth.Checks
             Example("Mechanism", AtlasPage.Ancients, Feature.Mechanism, island.Works.Lock.Center);
             Example("After weathering", AtlasPage.Ruins, Feature.Ruin, wall);
             Example("Renewed tree", AtlasPage.Regrowth, Feature.Tree, tree);
+            Example("Climbing support", AtlasPage.Regrowth, Feature.Vine, tree);
             Example("Returning colony", AtlasPage.Wildlife, Feature.Colony, tree);
             Example("Returning animal trail", AtlasPage.Wildlife, Feature.Trail, tree);
             Example("Occupied plot", AtlasPage.Town, Feature.House, plot);
@@ -324,6 +325,33 @@ namespace Labyrinth.Checks
             if (island.Trees.Count > 0)
                 Surface(new AtlasHit(tree, island.Sample(tree).Y + 0.4f, AtlasSurface.Bark, "District stem"),
                         AtlasPage.Regrowth, Feature.Tree);
+            foreach (var vine in atlas.Regrowth.Sites)
+            {
+                if (vine.Kind != Feature.Vine) continue;
+                Point root = island.Frame.ToWorld(vine.At);
+                var plants = atlas.Regrowth[vine.Cell];
+                if (plants.Climber != vine.Subtype || PlantSupport.Remaining(plants.Cover, atlas.Town[vine.Cell]) == 0 ||
+                    (vine.Parent == 0 && !island.Trees.Any(t => t.At.Distance(root) <= 0.025f))) continue;
+                float y = vine.Y + 0.5f * vine.Height;
+                if (PlantSupport.VisibleFlower(island, atlas, vine.Cell, out var flower))
+                {
+                    PlantSupport.Bloom(flower, out _, out float pollen);
+                    if (MathF.Abs(pollen - y) <= 0.15f) continue;
+                }
+                Surface(new AtlasHit(root, y, AtlasSurface.Leaf, "District climber"),
+                    AtlasPage.Regrowth, Feature.Vine);
+                break;
+            }
+            for (int i = 0; i < SurveyGrid.Count; ++i)
+            {
+                if (!PlantSupport.VisibleFlower(island, atlas, i, out var flower)) continue;
+                PlantSupport.Bloom(flower, out var tip, out float pollen);
+                var bloom = new AtlasHit(island.Frame.ToWorld(tip), pollen, AtlasSurface.Meadow, "District flower");
+                var note = AtlasInspector.Visible(island, bloom, false);
+                Require(note.At.Page == AtlasPage.Regrowth && note.At.Cell == i &&
+                    note.Heading == AtlasInspector.Plant(flower.Subtype), "Lost a supported flower head");
+                break;
+            }
             if (island.Plots.Count > 0)
                 Surface(new AtlasHit(plot, island.Plots[0].Walls.Top, AtlasSurface.Wood, "District plot"),
                         AtlasPage.Town, Feature.House);

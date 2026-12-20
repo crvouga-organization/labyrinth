@@ -192,6 +192,38 @@ namespace Labyrinth.Player
                         MathF.Abs(hit.Y - ground.Y) < log.Height + 0.25f)
                         return Observe("Fallen tree", AtlasPage.Ruins, island.Frame.ToWorld(log.At), log.Kind);
                 }
+            if (hit.Surface is AtlasSurface.Leaf or AtlasSurface.Meadow)
+            {
+                // Small plants and the tree behind them can share a cell.
+                // Use the exposed flower head or a surviving climbing root
+                // before considering a whole crown. A soil cohort alone
+                // does not prove an individual survived town clearance.
+                if (PlantSupport.VisibleFlower(island, atlas, cell, out var flower))
+                {
+                    PlantSupport.Bloom(flower, out Point tip, out float pollen);
+                    if (geo.Distance(tip) <= 0.18f && MathF.Abs(hit.Y - pollen) <= 0.15f)
+                        return Observe(Plant(flower.Subtype), AtlasPage.Regrowth, island.Frame.ToWorld(flower.At),
+                            fact: Invariant($"Near flower head at rest · {pollen:F2} m  ·  nectar {atlas.Regrowth[cell].Nectar}/255"));
+                }
+                var growth = atlas.Regrowth[cell];
+                if (growth.Climber != 0 && PlantSupport.Remaining(growth.Cover, atlas.Town[cell]) != 0)
+                    foreach (var vine in atlas.Regrowth.Sites)
+                    {
+                        if (vine.Kind != Feature.Vine || vine.Cell != cell || vine.Subtype != growth.Climber ||
+                            hit.Y < vine.Y - 0.12f || hit.Y > vine.Y + vine.Height + 0.18f ||
+                            geo.Distance(vine.At) > vine.Radius + 0.20f) continue;
+                        Point root = island.Frame.ToWorld(vine.At);
+                        if (vine.Parent == 0)
+                        {
+                            bool standing = false;
+                            foreach (var tree in island.Trees)
+                                if (tree.At.Distance(root) <= 0.025f) { standing = true; break; }
+                            if (!standing) continue;
+                        }
+                        return Observe(Plant(vine.Subtype), AtlasPage.Regrowth, root, Feature.Vine,
+                            Invariant($"Closest climbing root · {geo.Distance(vine.At):F2} m horizontally"));
+                    }
+            }
             if (hit.Surface is AtlasSurface.Bark or AtlasSurface.Leaf)
             {
                 int nearest = -1;

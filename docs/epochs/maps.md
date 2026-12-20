@@ -96,8 +96,12 @@ and below 32,769 vertices. The ordinary draw index admits 2,047 intersecting
 renderers per pick. A new mesh layout needs a new correspondence check.
 
 Merged geometry uses measured footprints, altitude, material, mounted
-relief and the nearest compatible stem. Overlapping crowns and roof edges
-are approximate. Quantised range and a single sample can differ slightly
+relief and the nearest compatible stem. Small foliage near an exposed
+flower head or a climbing root follows its chart record first. The
+[plant support model](../../Assets/Labyrinth/Contracts/PlantSupport.cs)
+checks clearance and the resting head. A climb on a removed tree is
+excluded. Moving leaves, overlapping crowns, climbing roots and roof
+edges remain approximate. Quantised range and a single sample can differ slightly
 from the antialiased edge of a moving silhouette.
 
 ## Reproduce
