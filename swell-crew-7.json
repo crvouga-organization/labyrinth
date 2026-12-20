@@ -1,0 +1,1888 @@
+{
+  "seed": "7",
+  "scenario": "voyage",
+  "revision": "955b10726d6f2035c808f09f8019286d1638825a",
+  "content": "70e12863b8c03ac18b946ef46807f1172359d915f9db01fa0198d3d79cf9029a",
+  "generator": 2,
+  "protocol": 14,
+  "schema": 1,
+  "chart": "bf64eb68dca7736ee1128ce69233899c10f881a2a2d19a432432aeb910747537",
+  "survey": {
+    "createMs": 4557.263538000001,
+    "publishMs": 211.4338749999988,
+    "bytes": 18988957
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 832
+  },
+  "mode": "detail",
+  "browser": "159.0.8154.113",
+  "machine": [
+    "arm64",
+    "27.3",
+    "Apple M5",
+    "Mac17,3",
+    "25769803776",
+    "10",
+    "Now drawing from 'AC Power'",
+    "Note: No thermal warning level has been recorded",
+    "Note: No performance warning level has been recorded",
+    "Note: No CPU power status has been recorded"
+  ],
+  "device": {
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)",
+    "width": 2560,
+    "height": 1664,
+    "dpr": 2,
+    "attributes": {
+      "alpha": true,
+      "antialias": false,
+      "depth": true,
+      "desynchronized": false,
+      "failIfMajorPerformanceCaveat": false,
+      "powerPreference": "high-performance",
+      "premultipliedAlpha": false,
+      "preserveDrawingBuffer": false,
+      "stencil": true,
+      "xrCompatible": false
+    },
+    "timers": true
+  },
+  "seats": 4,
+  "finalTick": 21333,
+  "warmupMs": 32932.04499998689,
+  "menuMs": 3476.860000014305,
+  "creationToSeatMs": 13214.485000014305,
+  "loadMs": 16691.34500002861,
+  "startupMemory": {
+    "jsHeapBytes": 12157220,
+    "backingStorageBytes": 12886207
+  },
+  "endMemory": {
+    "jsHeapBytes": 21998324,
+    "backingStorageBytes": 12942202
+  },
+  "startMs": 50457.715000003576,
+  "endMs": 725012.0200000107,
+  "shots": {
+    "deck": {
+      "ms": 50505.3900000155,
+      "tick": 1095,
+      "x": 382.43298,
+      "z": -259.73685,
+      "yaw": 0.0626,
+      "pitch": -0.15040001,
+      "transfer": {
+        "phase": 0,
+        "clock": 1095,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "launch": {
+      "ms": 52858.84499999881,
+      "tick": 1164,
+      "x": 382.9347,
+      "z": -251.763,
+      "yaw": 0.0626,
+      "pitch": -0.15040001,
+      "transfer": {
+        "phase": 0,
+        "clock": 1165,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "pier": {
+      "ms": 62024,
+      "tick": 1441,
+      "x": 382.9347,
+      "z": -224.76129,
+      "yaw": 0.0626,
+      "pitch": -0.15040001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1441,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "counter": {
+      "ms": 75906.80000001192,
+      "tick": 1856,
+      "x": 394.88187,
+      "z": -182.40816,
+      "yaw": 1.4642,
+      "pitch": -0.23200001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1857,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "work": {
+      "ms": 76105.40000000596,
+      "tick": 1862,
+      "x": 394.88187,
+      "z": -182.40816,
+      "yaw": 1.4642,
+      "pitch": -0.23200001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1863,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "accepted": {
+      "ms": 76324.80500000715,
+      "tick": 1869,
+      "x": 394.88187,
+      "z": -182.40816,
+      "yaw": 1.4642,
+      "pitch": -0.23200001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1869,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "hire": {
+      "ms": 76555.39500001073,
+      "tick": 1875,
+      "x": 394.88187,
+      "z": -182.40816,
+      "yaw": 1.4642,
+      "pitch": -0.23200001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1875,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "equipped": {
+      "ms": 76760.75999999046,
+      "tick": 1881,
+      "x": 394.88187,
+      "z": -182.40816,
+      "yaw": 1.4642,
+      "pitch": -0.23200001,
+      "transfer": {
+        "phase": 270,
+        "clock": 1881,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "outskirts": {
+      "ms": 96727.65000000596,
+      "tick": 2481,
+      "x": 338.98697,
+      "z": -143.17996,
+      "yaw": -2.2654002,
+      "pitch": -0.08320001,
+      "transfer": {
+        "phase": 270,
+        "clock": 2481,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "country": {
+      "ms": 184465.75999999046,
+      "tick": 5112,
+      "x": 97.59287,
+      "z": -76.368385,
+      "yaw": -1.4014003,
+      "pitch": -0.08320001,
+      "transfer": {
+        "phase": 270,
+        "clock": 5113,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "entrance": {
+      "ms": 266864.43000000715,
+      "tick": 7584,
+      "x": -93.242935,
+      "z": -12.005588,
+      "yaw": 1.5697997,
+      "pitch": -0.08320001,
+      "transfer": {
+        "phase": 270,
+        "clock": 7584,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "inside": {
+      "ms": 268860.62000000477,
+      "tick": 7644,
+      "x": -87.1423,
+      "z": -11.997689,
+      "yaw": 1.5697997,
+      "pitch": -0.08320001,
+      "transfer": {
+        "phase": 270,
+        "clock": 7644,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "ballast": {
+      "ms": 324258.08500000834,
+      "tick": 9306,
+      "x": 42.582928,
+      "z": -45.30217,
+      "yaw": -1.6222004,
+      "pitch": -0.28000003,
+      "transfer": {
+        "phase": 270,
+        "clock": 9306,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "opened": {
+      "ms": 332859.6700000167,
+      "tick": 9565,
+      "x": 35.134243,
+      "z": -45.406414,
+      "yaw": -2.0350003,
+      "pitch": -0.08320002,
+      "transfer": {
+        "phase": 270,
+        "clock": 9565,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "beyond-lock": {
+      "ms": 339858.9699999988,
+      "tick": 9774,
+      "x": 27.003653,
+      "z": -47.993202,
+      "yaw": -1.5742145,
+      "pitch": -0.08320002,
+      "transfer": {
+        "phase": 270,
+        "clock": 9774,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "cask": {
+      "ms": 352354.9499999881,
+      "tick": 10149,
+      "x": 16.501776,
+      "z": -9.758352,
+      "yaw": -1.5646145,
+      "pitch": -0.45280004,
+      "transfer": {
+        "phase": 270,
+        "clock": 10149,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "sluice": {
+      "ms": 360374.4099999964,
+      "tick": 10389,
+      "x": 8.983499,
+      "z": -11.996757,
+      "yaw": -1.5694146,
+      "pitch": -0.08320001,
+      "transfer": {
+        "phase": 270,
+        "clock": 10389,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "coffer": {
+      "ms": 374211.3400000036,
+      "tick": 10806,
+      "x": -10.731012,
+      "z": -0.058142826,
+      "yaw": 4.7617707,
+      "pitch": -0.64,
+      "transfer": {
+        "phase": 270,
+        "clock": 10806,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "tideglass": {
+      "ms": 377999.31999999285,
+      "tick": 10919,
+      "x": -11.200037,
+      "z": 0.012738607,
+      "yaw": 4.6993704,
+      "pitch": -0.64,
+      "transfer": {
+        "phase": 270,
+        "clock": 10920,
+        "grip": "Free",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "lifted": {
+      "ms": 382894.0900000036,
+      "tick": 11064,
+      "x": -9.213893,
+      "z": 0.016739726,
+      "yaw": 1.5457848,
+      "pitch": -0.08319998,
+      "transfer": {
+        "phase": 270,
+        "clock": 11066,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "shortcut": {
+      "ms": 426293.5349999964,
+      "tick": 12368,
+      "x": -50.98312,
+      "z": 11.990979,
+      "yaw": -1.5694156,
+      "pitch": -0.08319998,
+      "transfer": {
+        "phase": 270,
+        "clock": 12369,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "return": {
+      "ms": 446274.6550000012,
+      "tick": 12965,
+      "x": -93.098305,
+      "z": -11.981389,
+      "yaw": -1.5742155,
+      "pitch": -0.08319998,
+      "transfer": {
+        "phase": 270,
+        "clock": 12965,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "return-launch": {
+      "ms": 702456.4300000072,
+      "tick": 20651,
+      "x": 383.0915,
+      "z": -221.89084,
+      "yaw": -6.139062,
+      "pitch": -0.08319998,
+      "transfer": {
+        "phase": 270,
+        "clock": 20704,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "alongside": {
+      "ms": 711849.2950000167,
+      "tick": 20934,
+      "x": 383.0915,
+      "z": -248.89255,
+      "yaw": -6.139062,
+      "pitch": -0.08319998,
+      "transfer": {
+        "phase": 0,
+        "clock": 21009,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "cradle": {
+      "ms": 717762.3149999976,
+      "tick": 21111,
+      "x": 383.6916,
+      "z": -259.6788,
+      "yaw": 2.3425238,
+      "pitch": -0.6208,
+      "transfer": {
+        "phase": 0,
+        "clock": 21203,
+        "grip": "Player",
+        "won": false,
+        "crew": [
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          },
+          {
+            "credit": 0,
+            "trophies": 0
+          }
+        ]
+      }
+    },
+    "secured": {
+      "ms": 718999.0600000024,
+      "tick": 21133,
+      "x": 383.6916,
+      "z": -259.6788,
+      "yaw": 2.3425238,
+      "pitch": -0.6208,
+      "transfer": {
+        "phase": 0,
+        "clock": 21229,
+        "grip": "Secured",
+        "won": true,
+        "crew": [
+          {
+            "credit": 3,
+            "trophies": 1
+          },
+          {
+            "credit": 3,
+            "trophies": 1
+          },
+          {
+            "credit": 3,
+            "trophies": 1
+          },
+          {
+            "credit": 3,
+            "trophies": 1
+          }
+        ]
+      }
+    }
+  },
+  "frames": 40474,
+  "durationMs": 674537.9149999917,
+  "fps": 60.00255745446199,
+  "meanMs": 16.665956292928588,
+  "p50Ms": 15.975000023841858,
+  "p95Ms": 21.375,
+  "p99Ms": 22.92500001192093,
+  "maxMs": 24.884999990463257,
+  "overBudget": 17801,
+  "stalls": 0,
+  "slowestFiveSeconds": {
+    "startMs": 50493.534999996424,
+    "frames": 299
+  },
+  "drawCallsP50": 162,
+  "drawCallsP95": 262,
+  "mainThread": {
+    "n": 40475,
+    "p50": 4.364999979734421,
+    "p95": 5.655000001192093,
+    "p99": 6.174999982118607,
+    "max": 9.794999986886978
+  },
+  "beforeDraw": {
+    "n": 40475,
+    "p50": 3.594999998807907,
+    "p95": 4.8499999940395355,
+    "p99": 5.365000009536743,
+    "max": 9
+  },
+  "programs": null,
+  "gpu": {
+    "n": 40475,
+    "p50": 19.1445,
+    "p95": 24.688625,
+    "p99": 26.314916,
+    "max": 76.101958
+  },
+  "triangles": {
+    "n": 40475,
+    "p50": 1112582,
+    "p95": 1654298,
+    "p99": 1752101,
+    "max": 1822240
+  },
+  "trianglesByViewport": {
+    "512x512": {
+      "n": 40475,
+      "p50": 528839,
+      "p95": 823458,
+      "p99": 948099,
+      "max": 980960
+    },
+    "2560x1664": {
+      "n": 40475,
+      "p50": 558100,
+      "p95": 1077899,
+      "p99": 1170080,
+      "max": 1204813
+    }
+  },
+  "animationIntervals": {
+    "n": 40474,
+    "p50": 16.66500000000815,
+    "p95": 16.67000000004191,
+    "p99": 16.67000000004191,
+    "max": 16.67000000004191
+  },
+  "missedRefreshes": 0,
+  "through": {
+    "deck": {
+      "fromMs": 50465.02000001073,
+      "throughMs": 50493.534999996424,
+      "frames": 2,
+      "durationMs": 28.514999985694885,
+      "fps": 70.13852361926493,
+      "meanMs": 14.257499992847443,
+      "p50Ms": 14.099999994039536,
+      "p95Ms": 14.41499999165535,
+      "p99Ms": 14.41499999165535,
+      "maxMs": 14.41499999165535,
+      "overBudget": 0,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 229,
+      "drawCallsP95": 229,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 3,
+        "p50": 21.540916,
+        "p95": 21.630625,
+        "p99": 21.630625,
+        "max": 21.630625
+      },
+      "mainThread": {
+        "n": 3,
+        "p50": 3.800000011920929,
+        "p95": 5.264999985694885,
+        "p99": 5.264999985694885,
+        "max": 5.264999985694885
+      }
+    },
+    "launch": {
+      "fromMs": 50493.534999996424,
+      "throughMs": 52844.70500001311,
+      "frames": 141,
+      "durationMs": 2351.1700000166893,
+      "fps": 59.970142524359844,
+      "meanMs": 16.674964539125455,
+      "p50Ms": 16.174999982118607,
+      "p95Ms": 21.344999998807907,
+      "p99Ms": 22.53499999642372,
+      "maxMs": 24.17500001192093,
+      "overBudget": 65,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 227,
+      "drawCallsP95": 230,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 142,
+        "p50": 20.584541,
+        "p95": 23.038833,
+        "p99": 23.612375,
+        "max": 23.930916
+      },
+      "mainThread": {
+        "n": 142,
+        "p50": 4.9200000166893005,
+        "p95": 5.699999988079071,
+        "p99": 5.905000001192093,
+        "max": 9.794999986886978
+      }
+    },
+    "pier": {
+      "fromMs": 52844.70500001311,
+      "throughMs": 62012.735000014305,
+      "frames": 550,
+      "durationMs": 9168.030000001192,
+      "fps": 59.9910776906193,
+      "meanMs": 16.66914545454762,
+      "p50Ms": 15.91499999165535,
+      "p95Ms": 21.265000015497208,
+      "p99Ms": 22.889999985694885,
+      "maxMs": 24.13500002026558,
+      "overBudget": 240,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 52844.70500001311,
+        "frames": 299
+      },
+      "drawCallsP50": 241,
+      "drawCallsP95": 251,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 551,
+        "p50": 20.761833,
+        "p95": 22.880833,
+        "p99": 23.966708,
+        "max": 26.688916
+      },
+      "mainThread": {
+        "n": 551,
+        "p50": 4.194999992847443,
+        "p95": 5.830000013113022,
+        "p99": 6.394999980926514,
+        "max": 9
+      }
+    },
+    "counter": {
+      "fromMs": 62012.735000014305,
+      "throughMs": 75893.68000000715,
+      "frames": 833,
+      "durationMs": 13880.944999992847,
+      "fps": 60.01032350466263,
+      "meanMs": 16.663799519799337,
+      "p50Ms": 15.900000005960464,
+      "p95Ms": 21.180000007152557,
+      "p99Ms": 22.849999994039536,
+      "maxMs": 24.25499999523163,
+      "overBudget": 358,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 62030.125,
+        "frames": 299
+      },
+      "drawCallsP50": 238,
+      "drawCallsP95": 254,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 834,
+        "p50": 20.674958,
+        "p95": 22.706375,
+        "p99": 24.104708,
+        "max": 25.480666
+      },
+      "mainThread": {
+        "n": 834,
+        "p50": 4.395000010728836,
+        "p95": 6.1500000059604645,
+        "p99": 6.425000011920929,
+        "max": 7.800000011920929
+      }
+    },
+    "work": {
+      "fromMs": 75893.68000000715,
+      "throughMs": 76094.24000000954,
+      "frames": 12,
+      "durationMs": 200.5600000023842,
+      "fps": 59.83246908584637,
+      "meanMs": 16.713333333532017,
+      "p50Ms": 15.800000011920929,
+      "p95Ms": 20.78999999165535,
+      "p99Ms": 20.78999999165535,
+      "maxMs": 20.78999999165535,
+      "overBudget": 5,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 187,
+      "drawCallsP95": 189,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 13,
+        "p50": 19.598666,
+        "p95": 21.404958,
+        "p99": 21.404958,
+        "max": 21.404958
+      },
+      "mainThread": {
+        "n": 13,
+        "p50": 4.5799999833106995,
+        "p95": 7.405000001192093,
+        "p99": 7.405000001192093,
+        "max": 7.405000001192093
+      }
+    },
+    "accepted": {
+      "fromMs": 76094.24000000954,
+      "throughMs": 76310.08500000834,
+      "frames": 13,
+      "durationMs": 215.8449999988079,
+      "fps": 60.228404642552746,
+      "meanMs": 16.60346153836984,
+      "p50Ms": 16.37999999523163,
+      "p95Ms": 20.96000000834465,
+      "p99Ms": 20.96000000834465,
+      "maxMs": 20.96000000834465,
+      "overBudget": 6,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 189,
+      "drawCallsP95": 189,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 14,
+        "p50": 20.530291,
+        "p95": 21.073166,
+        "p99": 21.073166,
+        "max": 21.073166
+      },
+      "mainThread": {
+        "n": 14,
+        "p50": 5.365000009536743,
+        "p95": 6.319999992847443,
+        "p99": 6.319999992847443,
+        "max": 6.319999992847443
+      }
+    },
+    "hire": {
+      "fromMs": 76310.08500000834,
+      "throughMs": 76543.28000000119,
+      "frames": 14,
+      "durationMs": 233.19499999284744,
+      "fps": 60.0355925316984,
+      "meanMs": 16.656785713774816,
+      "p50Ms": 16.084999978542328,
+      "p95Ms": 19.399999976158142,
+      "p99Ms": 19.399999976158142,
+      "maxMs": 19.399999976158142,
+      "overBudget": 5,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 189,
+      "drawCallsP95": 189,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 15,
+        "p50": 21.192041,
+        "p95": 21.900916,
+        "p99": 21.900916,
+        "max": 21.900916
+      },
+      "mainThread": {
+        "n": 15,
+        "p50": 5.225000023841858,
+        "p95": 6.240000009536743,
+        "p99": 6.240000009536743,
+        "max": 6.240000009536743
+      }
+    },
+    "equipped": {
+      "fromMs": 76543.28000000119,
+      "throughMs": 76747.12000000477,
+      "frames": 12,
+      "durationMs": 203.84000000357628,
+      "fps": 58.869701725811744,
+      "meanMs": 16.98666666696469,
+      "p50Ms": 15.805000007152557,
+      "p95Ms": 23.50499999523163,
+      "p99Ms": 23.50499999523163,
+      "maxMs": 23.50499999523163,
+      "overBudget": 6,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 189,
+      "drawCallsP95": 192,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 13,
+        "p50": 20.843916,
+        "p95": 22.416291,
+        "p99": 22.416291,
+        "max": 22.416291
+      },
+      "mainThread": {
+        "n": 13,
+        "p50": 5.590000003576279,
+        "p95": 6.840000003576279,
+        "p99": 6.840000003576279,
+        "max": 6.840000003576279
+      }
+    },
+    "outskirts": {
+      "fromMs": 76747.12000000477,
+      "throughMs": 96713.59999999404,
+      "frames": 1198,
+      "durationMs": 19966.47999998927,
+      "fps": 60.00056094016791,
+      "meanMs": 16.666510851410077,
+      "p50Ms": 16.189999997615814,
+      "p95Ms": 21.16499999165535,
+      "p99Ms": 22.709999978542328,
+      "maxMs": 24.19999998807907,
+      "overBudget": 543,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 76762.67500001192,
+        "frames": 299
+      },
+      "drawCallsP50": 238,
+      "drawCallsP95": 265,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 1199,
+        "p50": 19.118499,
+        "p95": 24.883999,
+        "p99": 25.8665,
+        "max": 27.820374
+      },
+      "mainThread": {
+        "n": 1199,
+        "p50": 4.5999999940395355,
+        "p95": 5.944999992847443,
+        "p99": 6.290000021457672,
+        "max": 8.5
+      }
+    },
+    "country": {
+      "fromMs": 96713.59999999404,
+      "throughMs": 184456.03999999166,
+      "frames": 5265,
+      "durationMs": 87742.43999999762,
+      "fps": 60.005169676158346,
+      "meanMs": 16.665230769230316,
+      "p50Ms": 15.930000007152557,
+      "p95Ms": 21.615000009536743,
+      "p99Ms": 23.150000005960464,
+      "maxMs": 24.780000001192093,
+      "overBudget": 2312,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 96728.72499999404,
+        "frames": 299
+      },
+      "drawCallsP50": 178,
+      "drawCallsP95": 218,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 5266,
+        "p50": 16.742208,
+        "p95": 21.14225,
+        "p99": 23.004874,
+        "max": 76.101958
+      },
+      "mainThread": {
+        "n": 5266,
+        "p50": 4.2249999940395355,
+        "p95": 4.840000003576279,
+        "p99": 5.285000026226044,
+        "max": 7.7750000059604645
+      }
+    },
+    "entrance": {
+      "fromMs": 184456.03999999166,
+      "throughMs": 266855.8000000119,
+      "frames": 4944,
+      "durationMs": 82399.76000002027,
+      "fps": 60.0001747577758,
+      "meanMs": 16.666618122981447,
+      "p50Ms": 15.965000003576279,
+      "p95Ms": 21.419999986886978,
+      "p99Ms": 22.6700000166893,
+      "maxMs": 24.78999999165535,
+      "overBudget": 2110,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 184456.03999999166,
+        "frames": 299
+      },
+      "drawCallsP50": 96,
+      "drawCallsP95": 141,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 4945,
+        "p50": 17.667333,
+        "p95": 21.949291,
+        "p99": 24.051458,
+        "max": 37.129833
+      },
+      "mainThread": {
+        "n": 4945,
+        "p50": 4.015000015497208,
+        "p95": 4.6500000059604645,
+        "p99": 4.939999997615814,
+        "max": 7.589999973773956
+      }
+    },
+    "inside": {
+      "fromMs": 266855.8000000119,
+      "throughMs": 268854.7650000155,
+      "frames": 120,
+      "durationMs": 1998.9650000035763,
+      "fps": 60.03106607658729,
+      "meanMs": 16.65804166669647,
+      "p50Ms": 15.719999998807907,
+      "p95Ms": 21.310000002384186,
+      "p99Ms": 22.94999998807907,
+      "maxMs": 24.12999999523163,
+      "overBudget": 55,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 290,
+      "drawCallsP95": 292,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 121,
+        "p50": 17.705,
+        "p95": 22.481333,
+        "p99": 23.319291,
+        "max": 23.363749
+      },
+      "mainThread": {
+        "n": 121,
+        "p50": 4.355000019073486,
+        "p95": 5.844999998807907,
+        "p99": 6.094999998807907,
+        "max": 6.405000001192093
+      }
+    },
+    "ballast": {
+      "fromMs": 268854.7650000155,
+      "throughMs": 324251.1100000143,
+      "frames": 3324,
+      "durationMs": 55396.34499999881,
+      "fps": 60.00395874493293,
+      "meanMs": 16.66556708784561,
+      "p50Ms": 15.895000010728836,
+      "p95Ms": 21.280000001192093,
+      "p99Ms": 22.729999989271164,
+      "maxMs": 24.73999997973442,
+      "overBudget": 1445,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 268868.9399999976,
+        "frames": 299
+      },
+      "drawCallsP50": 173,
+      "drawCallsP95": 261,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 3325,
+        "p50": 19.967666,
+        "p95": 23.708583,
+        "p99": 25.183874,
+        "max": 37.119416
+      },
+      "mainThread": {
+        "n": 3325,
+        "p50": 4.625,
+        "p95": 5.645000010728836,
+        "p99": 5.985000014305115,
+        "max": 7.719999998807907
+      }
+    },
+    "opened": {
+      "fromMs": 324251.1100000143,
+      "throughMs": 332852.3449999988,
+      "frames": 516,
+      "durationMs": 8601.234999984503,
+      "fps": 59.99138495819841,
+      "meanMs": 16.66906007748935,
+      "p50Ms": 16.099999994039536,
+      "p95Ms": 21.044999986886978,
+      "p99Ms": 22.444999992847443,
+      "maxMs": 24.275000005960464,
+      "overBudget": 239,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 324282.6049999893,
+        "frames": 299
+      },
+      "drawCallsP50": 117,
+      "drawCallsP95": 121,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 517,
+        "p50": 23.123708,
+        "p95": 24.76775,
+        "p99": 26.601041,
+        "max": 28.915124
+      },
+      "mainThread": {
+        "n": 517,
+        "p50": 4.189999997615814,
+        "p95": 4.83500000834465,
+        "p99": 5.090000003576279,
+        "max": 5.3450000286102295
+      }
+    },
+    "beyond-lock": {
+      "fromMs": 332852.3449999988,
+      "throughMs": 339850.84999999404,
+      "frames": 420,
+      "durationMs": 6998.504999995232,
+      "fps": 60.0128170231051,
+      "meanMs": 16.66310714284579,
+      "p50Ms": 16.16499999165535,
+      "p95Ms": 20.825000017881393,
+      "p99Ms": 22.115000009536743,
+      "maxMs": 23.730000019073486,
+      "overBudget": 202,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 332866.0600000024,
+        "frames": 299
+      },
+      "drawCallsP50": 103,
+      "drawCallsP95": 251,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 421,
+        "p50": 22.246333,
+        "p95": 25.987291,
+        "p99": 28.219708,
+        "max": 29.37525
+      },
+      "mainThread": {
+        "n": 421,
+        "p50": 4.469999998807907,
+        "p95": 5.469999998807907,
+        "p99": 5.870000004768372,
+        "max": 6.120000004768372
+      }
+    },
+    "cask": {
+      "fromMs": 339850.84999999404,
+      "throughMs": 352350.33500000834,
+      "frames": 750,
+      "durationMs": 12499.485000014305,
+      "fps": 60.002472101781926,
+      "meanMs": 16.665980000019072,
+      "p50Ms": 16.144999980926514,
+      "p95Ms": 20.78999999165535,
+      "p99Ms": 22.804999977350235,
+      "maxMs": 24.360000014305115,
+      "overBudget": 348,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 339868.8600000143,
+        "frames": 299
+      },
+      "drawCallsP50": 124,
+      "drawCallsP95": 142,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 751,
+        "p50": 23.2475,
+        "p95": 25.735916,
+        "p99": 27.372499,
+        "max": 40.269916
+      },
+      "mainThread": {
+        "n": 751,
+        "p50": 4.590000003576279,
+        "p95": 5.189999997615814,
+        "p99": 5.379999995231628,
+        "max": 7.185000002384186
+      }
+    },
+    "sluice": {
+      "fromMs": 352350.33500000834,
+      "throughMs": 360368.6400000155,
+      "frames": 481,
+      "durationMs": 8018.305000007153,
+      "fps": 59.987740551097886,
+      "meanMs": 16.670072765087635,
+      "p50Ms": 16.305000007152557,
+      "p95Ms": 20.944999992847443,
+      "p99Ms": 22.96000000834465,
+      "maxMs": 24.46500000357628,
+      "overBudget": 230,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 352350.33500000834,
+        "frames": 299
+      },
+      "drawCallsP50": 117,
+      "drawCallsP95": 122,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 482,
+        "p50": 23.418999,
+        "p95": 25.595874,
+        "p99": 27.832749,
+        "max": 29.319875
+      },
+      "mainThread": {
+        "n": 482,
+        "p50": 4.569999992847443,
+        "p95": 5.140000015497208,
+        "p99": 5.419999986886978,
+        "max": 5.550000011920929
+      }
+    },
+    "coffer": {
+      "fromMs": 360368.6400000155,
+      "throughMs": 374199.1999999881,
+      "frames": 830,
+      "durationMs": 13830.559999972582,
+      "fps": 60.0120313278454,
+      "meanMs": 16.663325301171785,
+      "p50Ms": 16.020000010728836,
+      "p95Ms": 20.87999999523163,
+      "p99Ms": 23.11499997973442,
+      "maxMs": 24.375,
+      "overBudget": 382,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 360368.6400000155,
+        "frames": 299
+      },
+      "drawCallsP50": 106,
+      "drawCallsP95": 269,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 831,
+        "p50": 23.387333,
+        "p95": 26.39325,
+        "p99": 28.292333,
+        "max": 38.067833
+      },
+      "mainThread": {
+        "n": 831,
+        "p50": 4.555000007152557,
+        "p95": 5.430000007152557,
+        "p99": 5.985000014305115,
+        "max": 6.205000013113022
+      }
+    },
+    "tideglass": {
+      "fromMs": 374199.1999999881,
+      "throughMs": 377984.0450000167,
+      "frames": 227,
+      "durationMs": 3784.8450000286102,
+      "fps": 59.976036006305165,
+      "meanMs": 16.673325991315462,
+      "p50Ms": 16.540000021457672,
+      "p95Ms": 20.725000023841858,
+      "p99Ms": 23.349999994039536,
+      "maxMs": 24.089999973773956,
+      "overBudget": 110,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 106,
+      "drawCallsP95": 108,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 228,
+        "p50": 24.308041,
+        "p95": 26.777708,
+        "p99": 28.469916,
+        "max": 29.081333
+      },
+      "mainThread": {
+        "n": 228,
+        "p50": 4.310000002384186,
+        "p95": 4.885000020265579,
+        "p99": 5.2750000059604645,
+        "max": 6.7049999833106995
+      }
+    },
+    "lifted": {
+      "fromMs": 377984.0450000167,
+      "throughMs": 382880.8100000024,
+      "frames": 294,
+      "durationMs": 4896.764999985695,
+      "fps": 60.03963841451629,
+      "meanMs": 16.655663265257466,
+      "p50Ms": 16.0450000166893,
+      "p95Ms": 21.060000002384186,
+      "p99Ms": 23.020000010728836,
+      "maxMs": 24.25,
+      "overBudget": 128,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 104,
+      "drawCallsP95": 277,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 295,
+        "p50": 23.4075,
+        "p95": 26.502208,
+        "p99": 27.873916,
+        "max": 28.668624
+      },
+      "mainThread": {
+        "n": 295,
+        "p50": 4.379999995231628,
+        "p95": 5.634999990463257,
+        "p99": 6.209999978542328,
+        "max": 6.675000011920929
+      }
+    },
+    "shortcut": {
+      "fromMs": 382880.8100000024,
+      "throughMs": 426280.8600000143,
+      "frames": 2604,
+      "durationMs": 43400.05000001192,
+      "fps": 59.999930875639194,
+      "meanMs": 16.666685867900124,
+      "p50Ms": 16.109999984502792,
+      "p95Ms": 20.849999994039536,
+      "p99Ms": 22.969999998807907,
+      "maxMs": 24.87000000476837,
+      "overBudget": 1211,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 382880.8100000024,
+        "frames": 299
+      },
+      "drawCallsP50": 108,
+      "drawCallsP95": 259,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 2605,
+        "p50": 23.780041,
+        "p95": 26.430083,
+        "p99": 28.176625,
+        "max": 36.177416
+      },
+      "mainThread": {
+        "n": 2605,
+        "p50": 4.6549999713897705,
+        "p95": 5.569999992847443,
+        "p99": 5.96000000834465,
+        "max": 6.604999989271164
+      }
+    },
+    "return": {
+      "fromMs": 426280.8600000143,
+      "throughMs": 446263.05500000715,
+      "frames": 1199,
+      "durationMs": 19982.194999992847,
+      "fps": 60.00341804293418,
+      "meanMs": 16.665717264381023,
+      "p50Ms": 16.1700000166893,
+      "p95Ms": 21.13500002026558,
+      "p99Ms": 22.62000000476837,
+      "maxMs": 24.394999980926514,
+      "overBudget": 558,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 426346.3950000107,
+        "frames": 299
+      },
+      "drawCallsP50": 95,
+      "drawCallsP95": 99,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 1200,
+        "p50": 23.377833,
+        "p95": 25.727458,
+        "p99": 26.755291,
+        "max": 29.400583
+      },
+      "mainThread": {
+        "n": 1200,
+        "p50": 4.394999980926514,
+        "p95": 5.069999992847443,
+        "p99": 5.254999995231628,
+        "max": 7.3299999833106995
+      }
+    },
+    "return-launch": {
+      "fromMs": 446263.05500000715,
+      "throughMs": 702453.0550000072,
+      "frames": 15372,
+      "durationMs": 256190,
+      "fps": 60.00234201178812,
+      "meanMs": 16.66601613322925,
+      "p50Ms": 15.935000002384186,
+      "p95Ms": 21.47000002861023,
+      "p99Ms": 22.985000014305115,
+      "maxMs": 24.884999990463257,
+      "overBudget": 6687,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 446278.8950000107,
+        "frames": 299
+      },
+      "drawCallsP50": 193,
+      "drawCallsP95": 270,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 15373,
+        "p50": 18.005416,
+        "p95": 22.576875,
+        "p99": 24.350124,
+        "max": 39.942958
+      },
+      "mainThread": {
+        "n": 15373,
+        "p50": 4.490000009536743,
+        "p95": 5.879999995231628,
+        "p99": 6.3499999940395355,
+        "max": 8.66499999165535
+      }
+    },
+    "alongside": {
+      "fromMs": 702453.0550000072,
+      "throughMs": 711837.5150000155,
+      "frames": 563,
+      "durationMs": 9384.460000008345,
+      "fps": 59.99279660198875,
+      "meanMs": 16.66866785081411,
+      "p50Ms": 15.76000002026558,
+      "p95Ms": 21.50500002503395,
+      "p99Ms": 22.900000005960464,
+      "maxMs": 23.91499999165535,
+      "overBudget": 222,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 702468.1349999905,
+        "frames": 299
+      },
+      "drawCallsP50": 241,
+      "drawCallsP95": 246,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 564,
+        "p50": 20.398291,
+        "p95": 22.480041,
+        "p99": 23.981208,
+        "max": 26.115333
+      },
+      "mainThread": {
+        "n": 564,
+        "p50": 3.9099999964237213,
+        "p95": 4.969999998807907,
+        "p99": 5.360000014305115,
+        "max": 5.659999996423721
+      }
+    },
+    "cradle": {
+      "fromMs": 711837.5150000155,
+      "throughMs": 717753.8249999881,
+      "frames": 355,
+      "durationMs": 5916.309999972582,
+      "fps": 60.0036171197326,
+      "meanMs": 16.665661971753753,
+      "p50Ms": 16.014999985694885,
+      "p95Ms": 21.264999985694885,
+      "p99Ms": 22.689999997615814,
+      "maxMs": 23.929999977350235,
+      "overBudget": 151,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 711885.4900000095,
+        "frames": 299
+      },
+      "drawCallsP50": 25,
+      "drawCallsP95": 239,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 356,
+        "p50": 21.194125,
+        "p95": 25.188125,
+        "p99": 30.215125,
+        "max": 34.491374
+      },
+      "mainThread": {
+        "n": 356,
+        "p50": 4.379999995231628,
+        "p95": 5.625,
+        "p99": 5.935000002384186,
+        "max": 6.064999997615814
+      }
+    },
+    "secured": {
+      "fromMs": 717753.8249999881,
+      "throughMs": 718987.1450000107,
+      "frames": 74,
+      "durationMs": 1233.3200000226498,
+      "fps": 60.000648654559235,
+      "meanMs": 16.666486486792564,
+      "p50Ms": 15.83500000834465,
+      "p95Ms": 21.59000000357628,
+      "p99Ms": 23.96000000834465,
+      "maxMs": 23.96000000834465,
+      "overBudget": 30,
+      "stalls": 0,
+      "slowestFiveSeconds": null,
+      "drawCallsP50": 25,
+      "drawCallsP95": 26,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 75,
+        "p50": 22.344833,
+        "p95": 24.087124,
+        "p99": 30.964708,
+        "max": 30.964708
+      },
+      "mainThread": {
+        "n": 75,
+        "p50": 3.9950000047683716,
+        "p95": 5.055000007152557,
+        "p99": 5.469999998807907,
+        "max": 5.469999998807907
+      }
+    },
+    "finish": {
+      "fromMs": 718987.1450000107,
+      "throughMs": 725002.9350000024,
+      "frames": 361,
+      "durationMs": 6015.789999991655,
+      "fps": 60.00874365636113,
+      "meanMs": 16.6642382271237,
+      "p50Ms": 15.91499999165535,
+      "p95Ms": 21.13500002026558,
+      "p99Ms": 22.13500002026558,
+      "maxMs": 23.405000001192093,
+      "overBudget": 153,
+      "stalls": 0,
+      "slowestFiveSeconds": {
+        "startMs": 718987.1450000107,
+        "frames": 299
+      },
+      "drawCallsP50": 28,
+      "drawCallsP95": 29,
+      "missedRefreshes": 0,
+      "gpu": {
+        "n": 362,
+        "p50": 22.228208,
+        "p95": 24.827666,
+        "p99": 25.971124,
+        "max": 26.896083
+      },
+      "mainThread": {
+        "n": 362,
+        "p50": 4.439999997615814,
+        "p95": 5,
+        "p99": 5.194999992847443,
+        "max": 5.300000011920929
+      }
+    }
+  }
+}
