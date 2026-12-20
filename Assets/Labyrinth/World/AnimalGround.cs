@@ -99,7 +99,7 @@ namespace Labyrinth.World
                         ? Rooting.Stream : Rooting.StillWater;
                 if ((l.Form & Landform.Marsh) != 0 || (g.Fresh && g.Depth <= 24))
                     g.Support |= Rooting.Marsh;
-                if (g.Depth == 0 && l.SoilCm > 0) g.Support |= Rooting.Soil;
+                if (!sea && g.Depth == 0 && l.SoilCm > 0) g.Support |= Rooting.Soil;
                 if ((l.Form & Landform.Beach) != 0) g.Support |= Rooting.Sand;
                 if ((l.SoilCm < 8 && l.Rock != Lithology.Alluvium && l.Rock != Lithology.Sediment) ||
                     (l.Form & (Landform.Cliff | Landform.Talus | Landform.Cave)) != 0)
@@ -125,7 +125,9 @@ namespace Labyrinth.World
             for (int i = Side + 1; i < Count - Side; i++)
             {
                 ref Patch g = ref ground[i];
-                if (g.Pass == 0 || g.Depth > 0) continue;
+                // A sounding at exactly sea level has zero depth but
+                // remains tidal. Only land can supply a dry bank.
+                if (g.Pass == 0 || g.Depth > 0 || (g.Support & Rooting.Sea) != 0) continue;
                 if (ground[i - 1].Depth > 0 || ground[i + 1].Depth > 0 ||
                     ground[i - Side].Depth > 0 || ground[i + Side].Depth > 0)
                     g.Support |= Rooting.Bank;

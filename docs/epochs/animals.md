@@ -79,6 +79,10 @@ soil. Reed beds need surviving reeds or sedges near water. A fish or
 turtle can forage in a flood but needs a pool deep enough before the
 flood. Most animals must reach nonmarine water with salt at most 32/255.
 For marine fish and turtles, the water record denotes their own waters.
+An exposed sea sample at exactly zero depth is still tidal. Seed 20
+exposed a false inland reed bed on such a sounding. The audit compares
+identical sedges beside equally productive ponds, changing only the
+marine designation of one site.
 
 [AnimalPaths](../../Assets/Labyrinth/World/AnimalPaths.cs) builds separate
 links for walking, flight, shore travel and the two swimming environments.

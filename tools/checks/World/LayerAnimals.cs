@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
         {
             var a = island.Atlas;
             Require(FieldGuide.AnimalCount >= 30, "Insufficient regional animal species");
+            Require(ReedBanks.Value, "An exposed marine sounding supplied an inland reed bed");
             AuditAnimals(a.Land, a.Plants, null, a.Animals);
             AuditAnimals(a.Land, a.Regrowth, a.Ruins, a.Wildlife);
             foreach (var population in new[] { a.Animals, a.Wildlife })
@@ -62,6 +63,32 @@ namespace Labyrinth.Checks
                 $"{a.Wildlife.Homes.Count(c => c.Prey > 0)} hunting groups, " +
                 $"{a.Wildlife.Map[step].Trail} wear at {step} closed, {changed.Homes.Count} groups remain");
         }
+
+        // Seed 20 exposed sedges exactly at sea level. Change only the
+        // marine designation between paired sites. Both ponds support
+        // midges, but only the landward bank can shelter a fen darter.
+        static readonly Lazy<bool> ReedBanks = new Lazy<bool>(() =>
+        {
+            int bank = Index(new Point(-80, 0)), flat = Index(new Point(80, 0));
+            var land = new LandCell[Count];
+            var plants = new PlantCell[Count];
+            byte sedge = Enumerable.Range(1, FieldGuide.PlantCount).Select(FieldGuide.Plant)
+                .First(p => p.Form == GrowthForm.Sedge && (p.Support & Rooting.Bank) != 0 && p.Salt.Allows(1)).Id;
+            foreach (int i in new[] { bank, flat })
+            {
+                land[i] = new LandCell { Moisture = 255, Temperature10 = 165, SoilCm = 25, Salt = 255 };
+                land[i + 1] = new LandCell { Form = Landform.Pond, Moisture = 255, Temperature10 = 165,
+                                             BedCm = -20 };
+                plants[i] = new PlantCell { Herb = sedge, Cover = 128 };
+                plants[i + 1].Litter = 96;
+            }
+            land[flat].Form = Landform.Sea;
+            var web = FoodWeb.Settle(0, new LayerMap<LandCell>(land), new LayerMap<PlantCell>(plants),
+                                     null, CancellationToken.None);
+            var darters = web.Homes.Where(c => FieldGuide.Animal(c.Species).Form == Creature.Dragonfly).ToArray();
+            return web.Homes.Count(c => FieldGuide.Animal(c.Species).Form == Creature.Fly) == 2 &&
+                   darters.Length == 1 && darters[0].Cell == bank && darters[0].Food == bank + 1;
+        });
 
         static void AuditAnimals(LayerMap<LandCell> land, LayerMap<PlantCell> plants,
                                  LayerMap<RuinCell> ruins, AnimalMap animals)
