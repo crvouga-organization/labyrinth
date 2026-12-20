@@ -82,7 +82,17 @@ namespace Labyrinth.Contracts
         public bool Equals(Point other) => X == other.X && Z == other.Z;
         public override bool Equals(object obj) => obj is Point p && Equals(p);
         public override int GetHashCode() => unchecked(X.GetHashCode() * 397 ^ Z.GetHashCode());
-        public override string ToString() => FormattableString.Invariant($"({X:F2}, {Z:F2})");
+
+        // Rejected addresses are written into the chart. Round the exact binary
+        // value before the runtime's float formatter can discard a digit.
+        static double ToCentimetrePrecision(float metres)
+        {
+            double rounded = Math.Round((double)metres, 2, MidpointRounding.ToEven);
+            return rounded == 0 ? 0 : rounded;
+        }
+
+        public override string ToString() =>
+            FormattableString.Invariant($"({ToCentimetrePrecision(X):F2}, {ToCentimetrePrecision(Z):F2})");
     }
 
     public readonly struct Block

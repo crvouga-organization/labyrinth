@@ -117,6 +117,12 @@ namespace Labyrinth.Checks
 
         static void CheckGridEdges()
         {
+            // Adjacent floats on opposite sides of a half-centimetre boundary.
+            float bank = -594.5849609375f;
+            Require(new Point(bank, MathF.BitDecrement(bank)).ToString() == "(-594.58, -594.59)" &&
+                    new Point(-1.125f, 1.375f).ToString() == "(-1.12, 1.38)" &&
+                    new Point(-.001f, 0).ToString() == "(0.00, 0.00)",
+                    "Rejected landing coordinates changed at a centimetre boundary");
             for (int i = 0; i <= SurveyGrid.Chunks; i++)
             for (int j = 0; j < SurveyGrid.Chunks; j++)
             {

@@ -508,8 +508,9 @@ namespace Labyrinth.World
                         float d = (PointAt(k) - target).Squared;
                         if (d < nearest) { nearest = d; at = PointAt(k); }
                     }
+                    double metres = Math.Round(MathF.Sqrt(nearest), MidpointRounding.ToEven);
                     throw new SiteRejected(FormattableString.Invariant(
-                        $"Freight {step} m grid reached {at}, {MathF.Sqrt(nearest):F0} m short of {target}"));
+                        $"Freight {step} m grid reached {at}, {metres:F0} m short of {target}"));
                 }
                 if (destination >= 0) throw new SiteRejected(!Freight ? "No footway to the new address" :
                     step == 1 ? "Impassable cart lane" : "No dry route into the hills");
