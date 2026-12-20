@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { mixTiming } from "./metrics.mjs";
 
 // This module is installed in the private test page only. The worklet is a
@@ -189,7 +190,7 @@ export async function record(page, cdp, dir) {
   const receive = ({ sessionId, metadata, data }) => {
     cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
     const ms = metadata.timestamp * 1000 - epoch;
-    if (frames.length && ms <= frames.at(-1).ms) return;
+    if (!Number.isFinite(ms) || (frames.length && ms <= frames.at(-1).ms)) return;
     const file = frames.length + ".jpg";
     writeFileSync(join(folder, file), Buffer.from(data, "base64"));
     frames.push({ ms, file });
@@ -197,7 +198,18 @@ export async function record(page, cdp, dir) {
   cdp.on("Page.screencastFrame", receive);
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 95 });
   await page.evaluate(() => window.startMix());
-  return async () => {
+  // A synchronous PNG readback can itself stall a software renderer.
+  // Keep the game running and use the next timestamped picture instead.
+  async function still(mark) {
+    const deadline = performance.now() + 30_000;
+    while (!frames.length || frames.at(-1).ms < mark) {
+      assert.ok(performance.now() < deadline, "Timed out waiting for a screencast picture");
+      await delay(25);
+    }
+    const { ms, file } = frames.find(f => f.ms >= mark);
+    return { ms, jpeg: readFileSync(join(folder, file)) };
+  }
+  async function finish() {
     const mix = monitor.summary(await page.evaluate(() => window.endMix()));
     await cdp.send("Page.stopScreencast");
     cdp.off("Page.screencastFrame", receive);
@@ -205,6 +217,7 @@ export async function record(page, cdp, dir) {
     writeFileSync(join(dir, "pictures.json"), JSON.stringify(frames));
     const start = mix.startMs, end = start + mix.decodedMs;
     const take = frames.filter(f => f.ms < end);
+    assert.ok(take.length, "No screencast pictures during the recorded audio");
     while (take.length > 1 && take[1].ms <= start) take.shift();
     const cuts = take.map((f, i) => {
       const duration = (take[i + 1]?.ms ?? end) - (i ? f.ms : start);
@@ -212,14 +225,16 @@ export async function record(page, cdp, dir) {
     });
     writeFileSync(join(folder, "capture.txt"), cuts.join("") + "file " + take.at(-1).file + "\n");
     return mix;
-  };
+  }
+  return { still, finish };
 }
 
 export function encode(dir, mix) {
   // Encode after shutdown so FFmpeg never competes with the game for CPU.
   execFileSync("ffmpeg", ["-nostdin", "-n", "-loglevel", "error", "-threads", "2",
     "-f", "concat", "-i", "pictures/capture.txt", "-f", "s16le", "-ar", String(mix.rate),
-    "-ac", "2", "-i", "mix.s16le", "-vf", "fps=25", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+    "-ac", "2", "-i", "mix.s16le", "-t", (mix.samples / mix.rate).toFixed(6),
+    "-vf", "fps=25", "-c:v", "libx264", "-pix_fmt", "yuv420p",
     "-threads", "3", "-preset", "fast", "-crf", "19", "-c:a", "aac", "-b:a", "160k",
     "-movflags", "+faststart", "game.mp4"], { cwd: dir });
   rmSync(join(dir, "pictures"), { recursive: true });

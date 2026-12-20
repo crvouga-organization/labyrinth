@@ -29,10 +29,10 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 3 | Observe the supplier undisturbed for five minutes and check recording gaps | Lead | 337 s observed, audio incomplete |
 | 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Done |
 | 4 | Restore views on both missed approaches using the same chart and fixed criteria | player | Done, 56/56 surveys and fitted mesh checks passed |
-| 4 | Verify approach poses from the road, with earlier and updated players | saves and Lead | Earlier browser reached both stations, updated walks pending |
-| 4 | Keep stereo playing on slow frames and admit new contacts promptly | session | Timing and late submission tests passed, live check pending |
-| 4 | Check the final Web Audio bus and synchronize footage to the browser clock | Lead | Old player reproduced the gaps, testing recordings |
-| 4 | Validate the new pair, repeat the wider checks and share gameplay footage in the draft | Lead | Standard portable checks passed, extended survey in progress |
+| 4 | Verify approach poses from the road, with earlier and updated players | saves and Lead | Done in both builds, 8/7 and 12/7 rays on the new walks |
+| 4 | Keep stereo playing on slow frames and admit new contacts promptly | session | Done, timing tests and live mix checks passed |
+| 4 | Check the final Web Audio bus and synchronize footage to the browser clock | Lead | Done, full five-minute watch and both approaches passed |
+| 4 | Validate the new pair, repeat the wider checks and share gameplay footage in the draft | Lead | Done, five stereo clips, matched stills and timing data posted |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.
 
@@ -53,3 +53,7 @@ At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village chec
 The new optional report walk passed on all 37 portable voyages and through Unity Physics. Seed 7's recorded main route is unchanged. Market and court routes are separate from the matched crossing benchmark. The baseline game reached the first court by sending actual browser inputs, pushed the weight and raised both gates. The first version of that gate check waited for a fixed bearing to move. [Notes](NOTES.md#physical-return-and-capture-checks) preserve the failure and the two-stage build recovery.
 
 On the paired build the same browser route accepted a job, paid for a spear and opened both passages. Two separate browser profiles recovered at the pier after server loss. See [the paired results](NOTES.md#paired-browser-results) and [the draft with clips](https://github.com/crvouga-organization/labyrinth/pull/29). The longer world survey, physical sound review and sustained performance on the target machine remain release blockers.
+
+## Sightline and audio follow-up
+
+Both missed approaches now pass the original survey and the actual first-person browser check. The private test pair was built from `3444eed`. Later changes are limited to recording, tests and review notes. The [watch comparison](NOTES.md#paired-webgl-playback) includes the failed reference, a matched PNG run and the stream-based recording. All five [clips on the draft](https://github.com/crvouga-organization/labyrinth/pull/29) use the browser mix. Target hardware performance and physical listening review remain open.

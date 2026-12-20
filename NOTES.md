@@ -171,3 +171,43 @@ The old player queued at most about 240 ms of sound. The renderer sometimes took
 - The [capture driver](tools/browser/record.mjs) takes a silent parallel tap on the game's final gain. It follows the [render quantum](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process) and [sample clock](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletGlobalScope/currentFrame). It checks packet order, stereo silence, source coverage, individual clock jumps, cumulative drift and duration against the page. The first two versions mistook a 128-frame clock correction for a repeated packet. Packet sequence and clock movement now have independent checks. The worklet observes the browser mix. It cannot prove speaker output or identify every contact.
 
 I stopped a partial server build at `6f6dbc2` after the late-contact finding. The new paired build uses `3444eed`. For synchronized studies use the [capture instructions](tools/browser/README.md) with `LABYRINTH_CAPTURE_RENDERER=llvmpipe`. This leaves processor time for audio on the capped Linux runner. Keep these studies separate from earlier SwiftShader performance results.
+
+### Checks on the repaired district
+
+The standard and extended portable suites passed on the repaired game. The full `./lab verify --portable --sweep` run now completes. It covered all 56 layouts, 37 two-island journeys, 38 installed village days and 34 survey days. There were no failed island days. Seed 7 and 8 stayed outside until dawn, then crossed the shortcut both ways with the treasure. Four-person play admitted 101,588 commands in 25,397 steps. The original unseen seed and successor completed another 27,083-frame bridge voyage with 30 reloads. An earlier combined command exited with signal 15 in the bridge check. Repeating the bridge and the sweep separately passed.
+
+Also passed `./lab verify --contracts`, `python3 -B tools/assemblies/check.py`, `./lab ingredients test`, `./lab content .local/repaired-collection --rebuild`, the 38-page browser route index and the 16 Node tests in `tools/browser/{metrics,record}.test.mjs` and `tools/checks/Presentation/audio-web.test.mjs`. The second cold bake reproduced the pinned collection.
+
+For the paired watch I selected the original seed 7 and kept the counter interaction idle. Each run includes the walk from the deck. The minute samples use the arrival clock so taking a screenshot does not push all subsequent observations back. The old player produced ten all-zero intervals of at least 50 ms on the new recorder. Several followed frame stalls during a screenshot. Its 339.52 s control recording failed the continuity check as intended.
+
+### Paired WebGL playback
+
+The local pair verified the same content hash `0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca` as the cold rebuild. All three Edit Mode and four Play Mode tests passed in the dedicated Unity 6000.7.0f1 Headless Editor. They include the physical two-island return. Run `python3 -IB tools/headless/native.py --test edit` and `--test play` on the authorized runner. The browser pair used the same command with `--server-only` then `--finish-web SOURCE`.
+
+**In-game studies.** Each control and updated watch used one real player in the local Worker, 800 × 500, headless Chromium and ANGLE Mesa llvmpipe (LLVM 22.1.2, four threads). Same chart, seed 7, lossless PNG requests at the same observations. Time includes walking from the deck. Each spent over 300 s watching the seller without input.
+
+| Watch | Prior player | Repaired player |
+|---|---:|---:|
+| Browser clock during stereo tap | 339.52 s | 338.86 s |
+| Audio shortfall against page | 67.26 ms | −4.21 ms |
+| Time with no source scheduled | 2,078.23 ms | 22.27 ms |
+| Longest run of all-zero stereo | 322.40 ms | 11.02 ms |
+| Runs of at least 50 ms | 10 | 0 |
+| Startup | 13.54 s | 13.13 s |
+| Mean frames per second | 7.36 | 7.73 |
+| Frame times p50 / p95 / p99 | 130 / 182 / 205 ms | 126 / 166 / 180 ms |
+| Longest frame | 515 ms | 480 ms |
+| Intervals over 16.67 ms | 2,489 / 2,500 | 2,605 / 2,620 |
+| Draw calls p50 / p95 | 68 / 137 | 67 / 138 |
+
+The full browser study finished and wrote its report. I edited the shell wrapper during that run and Bash reported an unmatched quote at exit. The earlier and later file versions parse individually. That error is why I repeated the full watch from a stable wrapper. These samples use offscreen software rendering and include screenshot overhead. They cannot establish a hardware speedup. The Apple M5 Air target, physical output and separate CPU/GPU timing remain unverified.
+
+The confirmed on-foot poses were 10.11 and 32.10 m above the height datum. The observer measured 8 rays with 7 adjacent on 17 and 12 with 7 adjacent on 1537956816260202373. The camera stops on each chart differed from the old walk by 10.8 cm and 0.5 cm respectively. Both chart hashes matched their reference browser and portable builds. The extra skylines are subtle, particularly behind the trees on 17.
+
+The first walk had no unscheduled stereo. On the other walk the rise screenshot coincided with a 318 ms display interval and a 20.95 ms gap. The three shorter gaps in the updated watch followed the minute 2, 4 and 5 PNG requests. The `--stream-stills` option takes the first subsequent screencast image, avoiding the extra readback. This is a separate recording mode. Neither the game nor the continuity criteria change. The mux now ends on the sampled duration so a final held picture does not run past the audio.
+
+**Repeat using the stream frames.** Seed 1537956816260202373 still passed with 12 rays, 7 adjacent. Its longest frame fell from 600 to 240 ms. The repeat market run lasted 338.08 s, including 300.47 s at the counter from tick 1,360 to 10,373. Neither repeat had any unscheduled audio. The longest silence was one sample at 44.1 kHz on each. Audio duration differed from the page by 7 ms or less. The full 300 s market excerpt has 300 s on each track. No replacement sound or speed change. The matching PNG comparisons above use the original recording mode on both versions.
+
+The final recorder checks include a seventeenth test that rejects repeated and missing image timestamps. Run `node --test tools/browser/{metrics,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs`. Reproduce the market recording with `LABYRINTH_CAPTURE_RENDERER=llvmpipe tools/browser/capture.sh "$PAIR_SOURCE" 7 watch NEW_DIRECTORY --stream-stills`. Keep a fresh directory for each run.
+
+The WebGL court run bought a spear for three coins after taking a job. Walking into the ballast moved it onto the pan. The browser observed both passages open by tick 6,570. It recorded 210.80 s of stereo with zero unscheduled time. Exports have H.264 video and the original stereo mix encoded as AAC. The longest difference in video and audio duration is under 40 ms. See the [footage on the draft](https://github.com/crvouga-organization/labyrinth/pull/29) and [raw measurements for all nine runs](https://github.com/crvouga-organization/labyrinth/blob/ea751d8c60abe9c294d962c814935ea0ba3a5fb8/playback-measurements.json). These files live on the evidence branch only.

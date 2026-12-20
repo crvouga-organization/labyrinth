@@ -14,11 +14,13 @@ import { approach, visitMarket, visitRuins } from "./market.mjs";
 import { instrumentMix, record, encode } from "./record.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 
-const [source, digits, scenario, output] = process.argv.slice(2);
+const [source, digits, scenario, output, stills] = process.argv.slice(2);
 const seed = islandSeed(digits);
 const market = ["market", "watch", "ruins"].includes(scenario);
 const sight = scenario === "sight" || scenario === "sight-plan";
 const sound = market || scenario === "listen" || scenario === "sight";
+const streamStills = stills === "--stream-stills";
+assert.ok(!stills || (streamStills && sound), "Stream stills require a scenario with sound");
 assert.ok(seed && (sight || sound || ["deck", "crossing"].includes(scenario)), "Invalid seed or capture scenario");
 const dir = resolve(output);
 mkdirSync(dir, { mode: 0o700 });
@@ -40,10 +42,15 @@ try {
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   const shots = {};
+  let recording;
   const snap = async name => {
     await frame();
-    shots[name] = { ms: await clock(), tick: peer.last.tick };
-    save(name + ".png", await page.screenshot({ timeout: 30_000 }));
+    const mark = shots[name] = { ms: await clock(), tick: peer.last.tick };
+    if (streamStills && recording) {
+      const { ms, jpeg } = await recording.still(mark.ms);
+      mark.imageMs = ms;
+      save(name + ".jpg", jpeg);
+    } else save(name + ".png", await page.screenshot({ timeout: 30_000 }));
   };
   await menu(page);
   const menuMs = await clock();
@@ -76,7 +83,7 @@ try {
   const startMs = await clock();
   if (mesa) assert.match(renderer, /llvmpipe/i, "Requested software renderer unavailable");
   // Record only the seated game. The screencast can be slower than rendering.
-  const finish = sound && await record(page, cdp, dir);
+  if (sound) recording = await record(page, cdp, dir);
   if (!sound) await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
   let view;
   await snap("deck");
@@ -99,7 +106,8 @@ try {
   await delay(2000);
   const endMs = await clock();
   const endMemory = await memory();
-  const mix = sound ? await finish() : undefined;
+  const mix = await recording?.finish();
+  recording = undefined;
   if (!sound) await page.screencast.stop();
   if (market) {
     await page.setViewportSize({ width: 480, height: 300 });
@@ -108,7 +116,7 @@ try {
   const frames = await page.evaluate(() => window.readDraws());
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
   const { revision, content, generator, protocol, schema } = host.identity;
-  report = { seed, scenario, revision, content, generator, protocol, schema,
+  report = { seed, scenario, streamStills, revision, content, generator, protocol, schema,
     chart: createHash("sha256").update(host.chart()).digest("hex"), viewport,
     browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer,
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,

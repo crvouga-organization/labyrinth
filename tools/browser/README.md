@@ -127,6 +127,11 @@ test-only. A missed waypoint or a failed view still fails the run.
 
 The default renderer is SwiftShader. Where Mesa is installed, a four-thread
 software renderer can leave more CPU time for the browser audio clock.
+Append `--stream-stills` after the destination for a scenario with sound
+to keep the first JPEG from the screencast at or after each observation.
+The report includes both the requested time and `imageMs`. This avoids
+stalling the page for a second readback. Omit the flag for separate PNG
+screenshots, including when reproducing the original stall measurements.
 
 ```sh
 LABYRINTH_CAPTURE_RENDERER=llvmpipe tools/browser/capture.sh "$PAIR_SOURCE" 17 sight "$HOME/.local/share/labyrinth/review/approach-17"

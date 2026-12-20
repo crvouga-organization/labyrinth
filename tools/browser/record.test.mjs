@@ -1,6 +1,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coverage, stereo } from "./record.mjs";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { coverage, record, stereo } from "./record.mjs";
+
+test("a requested still uses the first new timestamped picture, without pausing the page", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "labyrinth-capture-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cdp = new EventEmitter();
+  cdp.send = async () => {};
+  const emit = (timestamp, label) => cdp.emit("Page.screencastFrame", {
+    metadata: { timestamp }, data: Buffer.from(label).toString("base64")
+  });
+  let send;
+  const times = [1000, undefined, { startMs: 0, endMs: 1000, origin: 0, rate: 48000, scheduled: [[0, 1]] }];
+  const tap = await record({
+    exposeFunction: async (_, fn) => { send = fn; },
+    evaluate: async () => times.shift()
+  }, cdp, dir);
+  send(0, 0, Buffer.alloc(48000 * 4, 1).toString("base64"));
+  emit(1, "earlier");
+  const pending = tap.still(320);
+  emit(undefined, "no time");
+  emit(1.375, "wanted");
+  emit(1.375, "repeat");
+  emit(1.5, "later");
+  const { ms, jpeg } = await pending;
+  assert.equal(ms, 375);
+  assert.equal(jpeg.toString(), "wanted");
+  await tap.finish();
+  assert.equal(cdp.listenerCount("Page.screencastFrame"), 0);
+  const cuts = readFileSync(join(dir, "pictures", "capture.txt"), "utf8");
+  assert.deepEqual(cuts.match(/duration .+/g), ["duration 0.375000", "duration 0.125000", "duration 0.500000"]);
+});
 
 test("when clips overlap only their union covers the context clock", () => {
   const plain = { sourcesWithOffset: 0, maxOffsetMs: 0 };

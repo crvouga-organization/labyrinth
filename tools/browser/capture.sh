@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Use the same isolated network and privilege drop as the two-browser rehearsal.
 set -euo pipefail
-if [[ $# != 4 || $(id -u) == 0 || $(id -g) == 0 ]]; then
-  echo 'Usage: tools/browser/capture.sh PAIR_SOURCE SEED deck|listen|crossing|market|watch|ruins|sight|sight-plan NEW_DIRECTORY' >&2
+if [[ ($# != 4 && ! ($# == 5 && $5 == --stream-stills)) || $(id -u) == 0 || $(id -g) == 0 ]]; then
+  echo 'Usage: tools/browser/capture.sh PAIR_SOURCE SEED deck|listen|crossing|market|watch|ruins|sight|sight-plan NEW_DIRECTORY [--stream-stills]' >&2
   exit 2
 fi
 umask 077
