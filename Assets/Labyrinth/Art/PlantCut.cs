@@ -101,6 +101,13 @@ namespace Labyrinth.Art
 
         internal SiteRecord Stem(int index) => growth.Sites[index-1];
 
+        internal bool TryTree(int cell, out SiteRecord tree)
+        {
+            int stem = stems[cell];
+            tree = stem == 0 ? default : Stem(stem);
+            return stem != 0;
+        }
+
         internal void Read(int chunk, List<PlantObservation> output,
                            Func<PlantObservation,PlantObservation?> attach = null)
         {
@@ -175,7 +182,9 @@ namespace Labyrinth.Art
                     {
                         var patch = new PlantObservation(record,tier,support,cell,p.Source,parent,amount,p.Light,moisture);
                         if (attach != null && (support == Rooting.Masonry || support == Rooting.Rock ||
-                                               tier == PlantTier.Herb && AtWater(form)))
+                                               tier == PlantTier.Shrub || tier == PlantTier.Herb &&
+                                               (AtWater(form) || form is GrowthForm.Grass or GrowthForm.TallGrass or
+                                                GrowthForm.Fern or GrowthForm.Succulent)))
                         {
                             var adjusted = attach(patch);
                             if (!adjusted.HasValue) return;
@@ -191,8 +200,8 @@ namespace Labyrinth.Art
                     if (tier == PlantTier.Herb && (form == GrowthForm.Flower || form == GrowthForm.Herb) &&
                         PlantSupport.Flower(atlas,cell,out var flower,occupied ? Epoch.Town : renewed ? Epoch.Ruins : Epoch.Plants))
                     {
-                        if (stem != 0 && fitted != null)
-                            flower = PlantSupport.BesideTree(fitted,Stem(stem),flower);
+                        if (fitted != null && !PlantSupport.SeatFlower(fitted,stem == 0 ? default : Stem(stem),
+                                                                     ref flower)) return;
                         Emit(flower);
                         return;
                     }

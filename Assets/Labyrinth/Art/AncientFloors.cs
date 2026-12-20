@@ -105,6 +105,8 @@ namespace Labyrinth.Art
                     // where the dressed course meets an oblique grade break.
                     Tri(a, b, c, Y, polishTone, Matte, stain);
                     Tri(c, e, a, Y, stain, Matte, polishTone);
+                    RegisterFlag(a, b, c);
+                    RegisterFlag(c, e, a);
                     V outwards = At(d.Right * side, 0);
                     Panel(c - toe, e - toe, e, c, outwards, Tint(stain, .48f), Matte, stain);
                     Panel(e - toe, a - toe, a, e, -At(d, 0), Tint(stain, .46f), Matte, worn);

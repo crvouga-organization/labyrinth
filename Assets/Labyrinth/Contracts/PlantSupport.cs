@@ -145,6 +145,7 @@ namespace Labyrinth.Contracts
         {
             head = default;
             if (island == null || !Flower(atlas,cell,out var flower)) return false;
+            SiteRecord tree = default;
             if (atlas.Regrowth[cell].Tree != 0)
             {
                 // The atlas can retain a tree cleared during settlement.
@@ -159,13 +160,13 @@ namespace Labyrinth.Contracts
                     for (int j = 0; j < trees.Count; ++j)
                     {
                         if (!trees[j].At.Equals(trunk)) continue;
-                        flower = BesideTree(island,site,flower);
+                        tree = site;
                         break;
                     }
                     break;
                 }
             }
-            if (!FlowerRoom(island,flower)) return false;
+            if (!SeatFlower(island,tree,ref flower) || !FlowerRoom(island,flower)) return false;
             head = flower;
             return true;
         }
@@ -194,6 +195,83 @@ namespace Labyrinth.Contracts
             return true;
         }
 
+        // The underpass is a habitat in its own right. Measure the
+        // standing flower and its open head against the beam, including
+        // the short length of pedicel entering the bed.
+        static bool UnderBeam(IIsland island, in SiteRecord flower, out Point across)
+        {
+            across = default;
+            Point at = island.Frame.ToWorld(flower.At);
+            var blocks = IslandRelief.For(island).Masonry;
+            float high = flower.Y+flower.Height+Min(.16f,flower.Radius*.61f);
+            for (int i = 0; i < blocks.Count; ++i)
+            {
+                var block = blocks[i];
+                if (block.Kind != Feature.Bridge || high < block.Bottom ||
+                    !block.Contains(at,flower.Radius) ||
+                    Min(flower.Y,island.Sample(at).Y)-.04f > block.Top) continue;
+                across = block.Along.Right;
+                return true;
+            }
+            return false;
+        }
+
+        // Both the route and the stem builder use the same shoulder.
+        // Keep the surveyed donor, vigour and cell, including where an
+        // installed tree and the deck compete for that opening.
+        public static bool SeatFlower(IIsland island, in SiteRecord tree, ref SiteRecord flower)
+        {
+            bool rooted = tree.Kind == Feature.Tree;
+            if (rooted) flower = BesideTree(island,tree,flower);
+            if (!UnderBeam(island,flower,out var across)) return true;
+            if (!FlowerRoom(island,flower)) return false;
+
+            var fan = rooted ? new RootFan(island,tree) : default;
+            int cell = flower.Cell;
+            Point at = island.Frame.ToWorld(flower.At);
+            Point centre = island.Frame.ToWorld(SurveyGrid.At(cell));
+            float best = float.PositiveInfinity;
+            SiteRecord winner = flower;
+            for (int i = -8; i <= 8; ++i)
+            for (int j = -8; j <= 8; ++j)
+            {
+                Point p = centre+(across*i+across.Right*j)*.245f;
+                float distance = (p-at).Squared;
+                if (distance >= best) continue;
+                var next = flower;
+                next.At = island.Frame.ToGeographic(p);
+                if (next.Cell != cell) continue;
+                next.Y = island.Sample(p).Y;
+                if (UnderBeam(island,next,out _) ||
+                    rooted && !RootGap(fan,tree,next.Radius,next.Height,p,next.Y) ||
+                    !FlowerRoom(island,next)) continue;
+                best = distance;
+                winner = next;
+            }
+            flower = winner;
+            return !float.IsPositiveInfinity(best);
+        }
+
+        static bool RootGap(RootFan fan, SiteRecord bole, float reach, float height, Point p, float y)
+        {
+            float bark = LowerTrunkReach(bole,y+height-bole.Y);
+            if ((fan.Origin-p).Length < bark+reach) return false;
+            for (int i = 0; i < fan.Count; ++i)
+            {
+                var arm = fan[i];
+                if (Over(fan.Origin,arm.Bend,arm.HeelRadius) || Over(arm.Bend,arm.Toe,arm.Radius) ||
+                    arm.HasSpur && Over(arm.Bend,arm.Spur,arm.Radius)) return false;
+            }
+            return true;
+
+            bool Over(Point a, Point b, float width)
+            {
+                Point axis = b-a;
+                float t = Rules.Clamp((p-a).Dot(axis)/Max(.000001f,axis.Squared),0,1);
+                return (a+axis*t-p).Squared < (width+reach)*(width+reach);
+            }
+        }
+
         // Soil in a woody cell is shared with the root fan. A flower
         // can grow in the nearest clear pocket between buttresses.
         // Keep the donor, moisture, spread and owning quadrat. A buried
@@ -203,12 +281,11 @@ namespace Labyrinth.Contracts
             int cell = source.Cell;
             var fan = new RootFan(island,tree);
             float reach = source.Radius;
-            float baseLevel = tree.Y;
             var bole = tree;
             float height = source.Height;
             Point at = island.Frame.ToWorld(source.At);
             if ((at-fan.Origin).Length > Max(TrunkReach(tree,height),RootReach(tree))+reach ||
-                Clear(at,source.Y) || !FlowerRoom(island,source)) return source;
+                RootGap(fan,bole,reach,height,at,source.Y) || !FlowerRoom(island,source)) return source;
             Point outward = (at-fan.Origin).Unit;
             if (outward.Squared < .99f) outward = island.Frame.North;
             SiteRecord winner = source;
@@ -225,26 +302,6 @@ namespace Labyrinth.Contracts
             }
             return winner;
 
-            bool Clear(Point p, float y)
-            {
-                float bark = LowerTrunkReach(bole,y+height-baseLevel);
-                if ((fan.Origin-p).Length < bark+reach) return false;
-                for (int i = 0; i < fan.Count; ++i)
-                {
-                    var arm = fan[i];
-                    if (Over(fan.Origin,arm.Bend,arm.HeelRadius) || Over(arm.Bend,arm.Toe,arm.Radius) ||
-                        arm.HasSpur && Over(arm.Bend,arm.Spur,arm.Radius)) return false;
-                }
-                return true;
-
-                bool Over(Point a, Point b, float width)
-                {
-                    Point axis = b-a;
-                    float t = Rules.Clamp((p-a).Dot(axis)/Max(.000001f,axis.Squared),0,1);
-                    return (a+axis*t-p).Squared < (width+reach)*(width+reach);
-                }
-            }
-
             void Try(Point p)
             {
                 float distance = (p-at).Squared;
@@ -254,7 +311,7 @@ namespace Labyrinth.Contracts
                 var next = winner;
                 next.At = geo;
                 next.Y = island.Sample(p).Y;
-                if (!Clear(p,next.Y) || !FlowerRoom(island,next)) return;
+                if (!RootGap(fan,bole,reach,height,p,next.Y) || !FlowerRoom(island,next)) return;
                 best = distance;
                 winner = next;
             }

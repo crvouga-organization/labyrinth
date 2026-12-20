@@ -430,40 +430,7 @@ namespace Labyrinth.Art
                 Slab(heel,u*.068f,Y*.23f,n*.347f,Iron,Metal);
                 Beam(heel-Y*.297f-n*.218f,heel-Y*.117f+n*.081f,.073f,Umber);
             }
-            int first = vertices.Count;
-            for (int i = 0; i < 13; i++)
-            {
-                V root = box+u*((i-6)*.076f)+Y*.14f+n*(.122f*Rules.Unit(key,(ulong)(i+97))-.036f);
-                float h = .136f+.182f*Rules.Unit(key,(ulong)(i+67));
-                for (int j = 0; j < 5; j++)
-                {
-                    float angle = j*.61f-1.23f+i*.143f;
-                    V dir = u*Sin(angle)+n*Cos(angle);
-                    V curl = dir*(.145f+.053f*Sin(j*1.68f+i));
-                    V ridge = root+curl*.47f+Y*(h*.56f);
-                    V outmost = root+curl+Y*(j%2 == 0 ? h*.66f : h*.27f);
-                    V spread = V.Cross(Y,dir)*(.036f+.013f*Sin(i+j));
-                    int light = j%2 == 0 ? 0x749040 : 0x448347;
-                    Tri(root,ridge-spread-Y*.026f,outmost,n+Y*.7f,0x284732,Leaf,light);
-                    Tri(root,ridge+spread-Y*.026f,outmost,n+Y*.7f,0x376240,Leaf,light);
-                }
-                if (i%2 != 0) continue;
-                V bloom = root+n*.134f+Y*h+u*(.031f*Sin(i));
-                Panel(root-u*.008f,root+u*.008f,bloom+u*.005f,bloom-u*.005f,n,0x2c5943,Leaf,0x608341);
-                int petal = i%3 == 0 ? 0xffde92 : 0xe86736;
-                V face = V.Normalize(n+Y*(.32f+.23f*Sin(i*1.17f)));
-                V up = V.Cross(face,u);
-                for (int j = 0; j < 7; j++)
-                {
-                    float a = j*Tau/7+i;
-                    V d = u*Cos(a)+up*Sin(a);
-                    V v = V.Cross(face,d);
-                    V tip = bloom+d*(.053f+.007f*Sin(i+j))+face*(.019f+.006f*Cos(j));
-                    Panel(bloom-v*.007f,bloom+v*.007f,tip+v*.021f,tip-v*.021f,face,0xa9471e,Leaf,petal);
-                    Tri(bloom+d*.017f+v*.009f,bloom+d*.017f-v*.009f,bloom+face*.02f,face,0x824a1f,Leaf,Gold);
-                }
-            }
-            Bend(first,box+Y*.14f,Y,.322f,.25f);
+            WindowGarden(box+Y*.147f,u,n,key);
         }
 
         void Shopfront(V front, V u, V n, float half, float shift, float eave, int trim, Trade trade)

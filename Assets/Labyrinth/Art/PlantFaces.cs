@@ -35,6 +35,13 @@ namespace Labyrinth.Art
             public readonly V Point, Up;
             public readonly float Radius;
 
+            public Foothold(V point, V up, float radius)
+            {
+                Point = point;
+                Up = up;
+                Radius = radius;
+            }
+
             public Foothold(V a, V b, V c, V normal)
             {
                 float x = V.Distance(b,c), y = V.Distance(c,a), z = V.Distance(a,b);
@@ -112,7 +119,35 @@ namespace Labyrinth.Art
                 if (type.Form == GrowthForm.Lily && grade.Flow.Squared >= .0125f*.0125f) return false;
                 return true;
             }
-            if (Supported(s.At,out _)) return plant;
+            if (Supported(s.At,out float baseDepth))
+            {
+                if (type.Form == GrowthForm.Aquatic) return plant;
+                // Follow the rhizome to the moist end of the same local
+                // soil pocket. The active water surface and current,
+                // exposed bearings and road clearance all still apply.
+                Point anchor = World(s.At);
+                if (!roots.Bearing(anchor,out V foot,out V up,out _)) return plant;
+                V towards = Pocket(foot,up,Heading(s),out float fertility);
+                Point grow = Horizontal(towards);
+                float wet = plant.Moisture/255f;
+                float reach = Min(1.6f,.38f+.93f*fertility+.41f*wet);
+                if (type.Form == GrowthForm.Reed) reach = Min(reach,s.Radius*1.34f);
+                Point branch = grow.Right;
+                for (int j = 0; j < 5; ++j)
+                {
+                    Point step = (j == 0 ? grow : j == 1 ? grow*.59f+branch*.74f :
+                                  j == 2 ? grow*.41f-branch*.85f : j == 3 ? grow*.56f : grow*.25f)*reach;
+                    Point at = anchor+step;
+                    Point geo = island.Frame.ToGeographic(at);
+                    if (SurveyGrid.Index(geo) != cell || !Supported(geo,out float moved) ||
+                        Abs(moved-desired) > Abs(baseDepth-desired)+.12f ||
+                        OnStone(at,at,.19f) || !FreeBed(at,s.Radius+PlantSupport.BedMargin)) continue;
+                    s.At = geo;
+                    return new PlantObservation(s,plant.Tier,plant.Support,cell,plant.Donor,plant.Stem,
+                                                plant.Cover,plant.Light,plant.Moisture);
+                }
+                return plant;
+            }
             float best = float.PositiveInfinity;
             Point winner = default;
             void Test(Point p)
@@ -162,11 +197,18 @@ namespace Labyrinth.Art
             var faces = holds[(plant.Support,plant.Sample)];
             V aim = At(World(s.At),s.Y);
             bool climbing = s.Kind == Feature.Vine;
+            bool tread = false;
             float best = float.NegativeInfinity;
             V chosen = default, normal = default;
             foreach (var face in faces)
             {
                 if (climbing && Abs(face.Up.Y) > .48f || face.Point.Y+.09f < aim.Y) continue;
+                float rim = type.Form == GrowthForm.Moss ? Min(face.Radius,s.Radius) : .065f;
+                if (!climbing && OnTread(face.Point,.094f+rim,rim))
+                {
+                    tread = true;
+                    continue;
+                }
                 V d = face.Point-aim;
                 float score = Min(s.Radius,face.Radius)-.04f*d.LengthSquared();
                 if (climbing) score -= .42f*Abs(d.Y-.37f);
@@ -175,7 +217,13 @@ namespace Labyrinth.Art
                 chosen = face.Point;
                 normal = face.Up;
             }
-            if (best == float.NegativeInfinity) return null;
+            if (best == float.NegativeInfinity)
+            {
+                if (!tread || plant.Support != Rooting.Masonry || !RimSeat(plant,aim,out var rim)) return null;
+                chosen = rim.Point;
+                normal = rim.Up;
+                rimSeats[plant.Sample] = rim;
+            }
             s.At = island.Frame.ToGeographic(Horizontal(chosen));
             s.Y = chosen.Y;
             Point n = Horizontal(normal);
@@ -192,6 +240,7 @@ namespace Labyrinth.Art
             V root = At(World(s.At),s.Y);
             foreach (var face in faces)
                 if (V.DistanceSquared(face.Point,root) < V.DistanceSquared(selected.Point,root)) selected = face;
+            if (s.Kind != Feature.Vine && rimSeats.TryGetValue(plant.Sample,out var seat)) selected = seat;
             V normal = selected.Up;
             root = selected.Point;
             if (s.Kind == Feature.Moss)

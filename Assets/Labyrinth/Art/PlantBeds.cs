@@ -36,15 +36,22 @@ namespace Labyrinth.Art
                 float mulch = PlantSupport.Remaining(plants.Litter,town)/255f;
                 float shade = plants.Canopy/255f;
                 float water = atlas.Land[id].Moisture/255f;
-                int cover = FieldGuide.Plant(plants.Herb).Form switch
+                var form = FieldGuide.Plant(plants.Herb).Form;
+                int cover = form switch
                 {
-                    GrowthForm.Grass or GrowthForm.TallGrass => Mix(0xcfaa5e,0x698a38,water),
+                    GrowthForm.Grass or GrowthForm.TallGrass => Mix(0x9e9149,0x487234,water),
                     GrowthForm.Reed or GrowthForm.Sedge => Mix(0xa99650,0x647b37,water),
                     GrowthForm.Fern or GrowthForm.Moss => Mix(0x858042,0x445e29,water),
-                    _ => Mix(0xa18e54,0x607a36,water)
+                    _ => Mix(0x99854a,0x536f34,water)
                 };
                 int soil = Mix(0x997a43,0x553d26,.7f*water+.3f*shade);
-                int colour = Mix(pigment,cover,.88f*Sqrt(live));
+                // The close-cut layer is continuous over established
+                // stolons. Weak and exposed soils still show the bank.
+                float joined = form is GrowthForm.Grass or GrowthForm.TallGrass or GrowthForm.Herb or GrowthForm.Flower
+                    ? Rules.Ease(atlas.Land[id].SoilCm*.083f)*Rules.Ease(live*4.2f) : 0;
+                float lit = plants.Light/255f;
+                int mass = Tint(cover,.79f+.17f*lit-.094f*shade);
+                int colour = Mix(pigment,mass,.74f*Sqrt(live)+.31f*joined);
                 return Mix(colour,soil,Min(.83f,mulch*(.71f+.4f*shade)));
             }
             float u = Rules.Ease(x-i), v = Rules.Ease(z-j);
@@ -60,6 +67,8 @@ namespace Labyrinth.Art
             habitat = layer.Atlas;
             stand = new PlantCut(layer);
             roots = grid;
+            foreach (var slab in IslandRelief.For(island).Masonry)
+                if (slab.Kind == Feature.Bridge) spans.Add(slab);
             PlantFaces(atlasRock,Rooting.Rock);
         }
 
@@ -74,22 +83,26 @@ namespace Labyrinth.Art
         internal IEnumerable<Chunk> PlantBed(int tile)
         {
             patch.Clear();
-            stand.Read(tile,patch,Attach);
+            stand.Read(tile,patch,FitShoot);
             if (patch.Count == 0 && refuges?[tile] == null) yield break;
             foreach (var site in patch)
                 if (site.Tier == PlantTier.Tree) CanopyStem(site);
             if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
-            foreach (var spray in crownLeaves) spray.Open(this);
-            if (HasMesh) yield return TakeCards(true);
-            crownLeaves.Clear();
             foreach (var plant in patch)
                 if (plant.Tier != PlantTier.Tree) GroundPlant(plant);
             RefugeBed(tile);
             if (HasMesh)
                 yield return new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true);
+            foreach (var spray in crownLeaves) spray.Open(this);
+            foreach (var stem in leaders) stem.Open(this);
+            if (HasMesh) yield return TakeCards(true);
+            crownLeaves.Clear();
+            leaders.Clear();
             foreach (var shoot in smallLeaves) shoot.Open(this);
+            foreach (var blade in fieldBlades) blade.Open(this);
             if (HasMesh) yield return TakeCards(false);
             smallLeaves.Clear();
+            fieldBlades.Clear();
         }
 
         // Each cutout represents a single branch or group of leaves. Its
@@ -201,14 +214,13 @@ namespace Labyrinth.Art
             if (!FreeBed(at, radius + PlantSupport.BedMargin, flower)) return;
             switch (species.Form)
             {
-                case GrowthForm.Shrub: Thicket(plant,foot,outward); break;
+                case GrowthForm.Shrub:
+                    Thicket(plant,foot,outward,habitat.Land[plant.Sample].Wind/255f);
+                    break;
                 case GrowthForm.Lily: Lily(plant,foot,depth,outward); break;
                 case GrowthForm.Fern: Fronds(plant,foot,up,outward); break;
                 case GrowthForm.Moss:
-                    var land = habitat.Land[plant.Sample];
-                    bool cliff = (land.Form & (Landform.Talus | Landform.Cliff)) != 0;
-                    if (cliff || land.SoilCm <= 6 && land.Rock != Lithology.Sediment && land.Rock != Lithology.Alluvium)
-                        Cushion(plant,foot,up,radius);
+                    if (ExposedRock(habitat.Land[plant.Sample])) Cushion(plant,foot,up,radius);
                     break;
                 case GrowthForm.Succulent: Rosette(plant,foot,up); break;
                 case GrowthForm.Herb:
