@@ -44,15 +44,19 @@ namespace Labyrinth.Motion
             float h = shape.Height;
             switch (joint)
             {
-                // Above the corneal dome, the upper lash keeps a little
-                // thickness as the aperture closes. It remains attached
-                // to the same rim on both an open and a blinking eye.
+                // Ease the moving margin into the fixed corners. At the
+                // upper edge let the protruding lashes retain thickness.
                 case Bone.EyeL: case Bone.EyeR:
-                    if (at.Y < 0) return 0;
-                    float u = at.X * 1000 / h;
-                    float depth = at.Z * 1000 / h - FaceRig.Cornea(joint == Bone.EyeL ? -1 : 1, u, 0);
                     other = Bone.Head;
-                    return 0.22f * Rules.Ease((depth - 1.34f) / 0.56f);
+                    var eye = new FaceRig(shape.Identity);
+                    var p = at * (1000 / h);
+                    float span = System.MathF.Abs(p.X) / eye.EyeHalfWidth;
+                    float corner = 0.5f * Rules.Ease((span - 0.72f) / 0.28f);
+                    if (p.Y < 0) return corner;
+                    float depth = p.Z - FaceRig.Cornea(joint == Bone.EyeL ? -1 : 1, p.X, 0);
+                    float rim = 0.36f * Rules.Ease((depth - 1.39f) / 0.54f);
+                    float arc = 0.31f * Rules.Ease((span - 0.17f) / 0.75f);
+                    return corner + (0.5f - corner) * (rim + (1 - rim) * arc);
                 // Keep the corners against the cheeks and let the jaw
                 // carry the chin, including any beard, on the same arc.
                 case Bone.Mouth:

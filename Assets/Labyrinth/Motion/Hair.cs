@@ -9,17 +9,24 @@ namespace Labyrinth.Motion
     {
         static bool Whiskers(ulong id, int age) => age >= 26 && Rules.Unit(id, 0x66) > 0.72f;
 
+        // The last bearded station on each cheek also limits the
+        // underlying stubble. Keep the beard decision and colour separate.
+        static int BeardEdge(ulong id) => Math.Min(Midline + 1, 7 + (int)(Rules.Unit(id, 0xface0014) * 9));
+
+        static int Haircut(ulong id) => (int)(Rules.Stream(id, 0x65) % 6);
+        static bool UnderHat(int cut) => cut == 1 || cut == 2;
+
         void Hair(ulong id, Wardrobe cloth, float breadth)
         {
             int side = Rules.Unit(id, 0x64) < 0.5f ? 1 : -1;
-            int cut = (int)(Rules.Stream(id, 0x65) % 6);
+            int cut = Haircut(id);
             uint hair = cloth.Hair;
             float fall = cut == 4 ? -81 : -36;
             float bulk = cut == 3 ? 7 : cut == 4 ? 5 : 3;
-            bool covered = cut == 1 || cut == 2;
+            bool covered = UnderHat(cut);
             int firstRoot = Vertices.Count;
             int columns = covered ? 16 : 22;
-            Crown(id, cloth, breadth, fall, bulk, side, covered, columns);
+            Crown(id, cloth, breadth, fall, bulk, side, cut, covered, columns);
             if (cut == 2)
             {
                 Felt(id, cloth, side);
@@ -64,6 +71,8 @@ namespace Labyrinth.Motion
             }
             bool swept = cut == 3 || cut == 4 || cut == 5;
             bool longHair = cut == 4;
+            float divide = Part(id, cut);
+            float wave = Rules.Unit(id, 0xface0010);
             for (int i = 0; i < columns; ++i)
             {
                 float theta = MathF.PI * 2 * i / columns;
@@ -75,20 +84,16 @@ namespace Labyrinth.Motion
                 float drift = Rules.Unit(id, (ulong)(0x141 + i)) - 0.5f;
                 float part = i + 0.42f * drift;
                 float curl = swept ? side * (0.33f + seed * 0.68f) : -0.36f * sin;
-                float fringe = Rules.Ease((cos - 0.38f) / 0.56f);
-                float length = (longHair ? 6 : 4) + seed * 6 + fringe * (cut == 5 ? 4 : -3);
+                float length = (longHair ? 6 : 4) + seed * 6;
                 int high = covered ? 3 : 4;
-                var root = Scalp(high, part + curl);
                 var knot = Scalp(high - 1, part + curl * 0.33f);
                 var end = Scalp(1, part - curl * 0.16f);
                 var tip = end - Vector3.UnitY * length + tangent * (drift * 3 - curl);
                 tip -= normal * (0.18f * length + 0.51f);
-                uint dye = Tone(hair, 0.83f + 0.29f * seed);
+                uint dye = Tone(hair, 0.81f + 0.32f * seed);
                 if (!swept && cos < -0.57f)
                 {
-                    // Tuck the roots into the occipital curve, then roll
-                    // the ends in toward the neck instead of stopping all
-                    // the wisps at the same height along the lower edge.
+                    // The pulled-back hair turns in towards the neck.
                     var sweep = tangent * (side * (3 + 4 * seed));
                     var origin = Vector3.Lerp(knot, end, 0.42f) - normal * 1.93f;
                     var bend = Vector3.Lerp(knot, end, 0.88f) + normal * 0.6f;
@@ -99,43 +104,72 @@ namespace Labyrinth.Motion
                          tip - 1.56f * sweep - Vector3.UnitY * (4 * drift), face, 0.86f);
                     continue;
                 }
-                var top = Scalp(high, part + curl, true);
-                var middle = Scalp(high - 1, part + curl * 0.33f, true);
-                var low = Vector3.Normalize(normal + Scalp(1, part - curl * 0.16f, true) * 0.46f);
+
+                // Take successive cross sections along the actual crown,
+                // with one raised centre and a fine strand beside each tip.
                 int start = Vertices.Count;
-                void Row(Vector3 at, Vector3 face, float radius, float shade)
+                void Row(Vector3 at, Vector3 face, float width, float shade, float ridge = 0.85f)
                 {
-                    for (int k = -1; k <= 1; k++)
+                    var along = swept && cos > 0 ? Vector3.Normalize(Vector3.Cross(Vector3.UnitY, face)) : tangent;
+                    for (int k = -1; k <= 1; ++k)
                     {
-                        var n = Vector3.Normalize(face + tangent * (k * 0.11f));
-                        var position = at + tangent * (k * radius) + face * (k == 0 ? 0.85f : -0.37f);
-                        uint tint = Tone(dye, shade * (k == 0 ? 1.08f : 0.93f));
-                        Vertices.Add(new Sample(position * Unit, n, tint, Hide, Bone.Head));
+                        var n = Vector3.Normalize(face + along * (k * 0.21f));
+                        var p = at + along * (k * width) + face * (k == 0 ? ridge : -0.37f);
+                        uint tint = Tone(dye, shade * (k == 0 ? 1.1f : 0.9f));
+                        Vertices.Add(new Sample(p * Unit, n, tint, Hide, Bone.Head));
                     }
                 }
-                float width = 2.7f + 2.8f * seed;
-                Row(end + normal * 0.52f, low, width * 0.49f, 0.81f);
-                Row(knot + normal * 0.29f, middle, width, 0.97f);
-                Row(root - top, top, width * 0.74f, 1.02f);
+                if (swept && cos > 0)
+                {
+                    float front = Rules.Ease((cos - 0.09f) / 0.71f);
+                    float direction = sin * side < divide ? side : -side;
+                    float pull = cut == 3 ? 1.78f : longHair ? 1.57f : 0.44f;
+                    float sweep = direction * (0.35f + pull * front) * (0.72f + 0.36f * seed);
+                    float width = (3.94f + 2.67f * seed) * (1 + 0.23f * front);
+                    float drop = longHair ? 6 + 8 * wave : cut == 3 ? 6.7f + 5.2f * wave : 5.6f;
+                    float hang = (5.39f + 7 * seed) * (1 - front) + front * (drop + 7.8f * drift);
+                    float ridge = (cut == 3 ? 2.47f : 1.41f) * (0.52f + 0.81f * seed);
+                    end = Scalp(1, part);
+                    tip = end - hang * Vector3.UnitY - tangent * (3.12f * sweep - 3 * drift);
+                    tip -= normal * (0.21f * hang + 0.51f);
+                    const float bend = 0.28f;
+                    knot = Scalp(2, part + bend * sweep);
+                    void Line(int row, float shift, float loft, float span, float value)
+                    {
+                        var face = Vector3.Normalize(Scalp(row, part + shift, true) + 0.49f * normal);
+                        Row(Scalp(row, part + shift) + face * loft, face, span, value, ridge);
+                    }
+                    Line(1, 0, 0.86f, width * 0.45f, 0.81f);
+                    Line(2, sweep * bend, 1.21f, width, 1.02f);
+                    // A chord from the ear to the crown cuts into the
+                    // temple and resurfaces as an isolated patch. Trace
+                    // adjacent rows on the sides where the locks are long.
+                    Line(3, sweep * 0.58f, 0.86f, width * 0.85f, 1.05f);
+                    // Set even the highest ridge below its root.
+                    Line(4, sweep, -ridge - 0.74f, width * 0.52f, 0.91f);
+                }
+                else
+                {
+                    float width = 2.7f + 2.8f * seed;
+                    var top = Scalp(high, part + curl, true);
+                    var middle = Scalp(high - 1, part + curl * 0.33f, true);
+                    var low = Vector3.Normalize(normal + Scalp(1, part - curl * 0.16f, true) * 0.46f);
+                    Row(end + normal * 0.52f, low, width * 0.49f, 0.81f);
+                    Row(knot + normal * 0.29f, middle, width, 0.97f);
+                    Row(Scalp(high, part + curl) - top, top, width * 0.74f, 1.02f);
+                }
                 int point = Vertices.Count;
                 Vertices.Add(new Sample(tip * Unit, normal, Tone(dye, 0.79f), Hide, Bone.Head));
-                for (int k = start; k < start + 2; k++)
+                for (int r = start; r < start + 2; ++r)
                 {
-                    Triangle(point, k + 1, k);
-                    Quad(k, k + 1, k + 4, k + 3, 1);
-                    Quad(k + 3, k + 4, k + 7, k + 6, 1);
+                    Triangle(point, r + 1, r);
+                    for (int k = r; k + 4 < point; k += 3) Quad(k, k + 1, k + 4, k + 3, 1);
                 }
                 if (cut == 0) continue;
                 tip += tangent * (drift * 6 + 2.4f) + normal * (1.67f + seed);
                 tip.Y -= 2 + 6 * drift;
                 Wisp(Tone(dye, 0.82f + seed * 0.38f), knot, end + normal,
                      tip, normal, 0.72f + drift * 0.5f);
-                if (swept && cos > 0.29f)
-                {
-                    var edge = Scalp(1, part - 0.39f);
-                    Wisp(Tone(dye, 0.89f), knot - tangent * 5, edge + normal * 2.4f,
-                         edge - Vector3.UnitY * (6.8f + drift * 8) - tangent * (3 * side), normal, 0.91f);
-                }
             }
         }
 
@@ -143,83 +177,133 @@ namespace Labyrinth.Motion
         {
             // Use the actual fitted cheek and chin stations for the roots.
             // Along the jaw the hairs grow farther down than at the ear.
-            const int width = Midline * 2 + 1;
+            int edge = BeardEdge(id);
+            int width = edge * 2 + 1;
             int start = Vertices.Count;
-            float length = 1.8f + 6.5f * Rules.Unit(id, 0x386);
-            float cut = 2.5f * Rules.Unit(id, 0x389);
-            for (int row = 0; row < 5; ++row)
-            for (int i = -Midline; i <= Midline; ++i)
+            float length = Rules.Unit(id, 0x386);
+            float cut = 3.6f * Rules.Unit(id, 0x389);
+            float trim = Rules.Unit(id, 0xface0012);
+            for (int row = 0; row < 6; ++row)
+            for (int i = -edge; i <= edge; ++i)
             {
-                float side = Stations[Math.Abs(i)] / 43;
+                // Split the wide cheek-to-ear strip to round the angle of
+                // the mandible. Follow the lifted sideburn into the hairline.
+                int column = Math.Min(Midline, Math.Abs(i));
+                float end = Math.Abs(i) == Midline ? 0.47f : 0;
+                float side = (Stations[column] - end * 2) / 43;
                 float run = side * side;
                 float wave = Rules.Unit(id, (ulong)(0x390 + i));
-                float root = 4.73f + 5.91f * run + 8.17f * run * run * run + (wave - 0.5f) * 0.57f;
-                root -= cut * Falloff((side - 0.67f) / 0.34f);
-                float jaw = 1.21f + 1.86f * run + run * run * 4.24f;
+                float root = 4.64f + 5.84f * run + 8.9f * run * run * run + (wave - 0.5f) * 1.21f;
+                root -= cut * Falloff((side - 0.67f) / 0.29f);
+                float jaw = 1.38f + 1.32f * run + run * run * run * 1.92f;
+                if (Math.Abs(i) > Midline) jaw += 1.37f;
+                float fade = edge > Midline ? 0 : Rules.Ease((Math.Abs(i) - edge + 3) / 3f);
+                root -= fade * 0.81f * (root - jaw);
+                root = MathF.Max(root, jaw + 2.4f);
                 float level = row switch
                 {
-                    0 => jaw, 1 => jaw + 0.66f, 2 => jaw + (root - jaw) * 0.49f,
-                    3 => root - 0.66f, _ => root
+                    0 => jaw - 1.24f, 1 => jaw, 2 => jaw + 0.65f,
+                    3 => jaw + (root - jaw) * 0.54f, 4 => root - 0.74f, _ => root
                 };
-                int index = skull + Midline + i + Around * (int)level;
+                int index = skull + Midline + column * Math.Sign(i) + Around * (int)level;
                 var a = Vertices[index];
                 var b = Vertices[index + Around];
-                var normal = Vector3.Lerp(a.Normal, b.Normal, level - (int)level);
-                var at = Vector3.Lerp(a.At, b.At, level - (int)level) / Unit;
-                float drop = (1 - 0.78f * run) * (3 + length + wave * 3.5f);
-                float loft = row switch { 0 => 1.8f, 1 => 3.2f, 2 => 2.38f, 3 => 0.48f, _ => -0.64f };
-                at += normal * (loft + wave * 0.86f);
-                at.Y -= row == 0 ? drop : row == 1 ? drop * 0.29f : 0;
-                at.Z += row == 0 ? -3.76f : row == 1 ? 0.31f : 0;
-                at.X *= row == 0 ? 1.22f - 0.19f * run : row == 1 ? 1.11f - 0.082f * run : 1;
-                float shade = row switch { 0 => 0.56f, 1 => 0.94f, 2 => 0.83f, 3 => 0.67f, _ => 0.54f };
+                float step = level - (int)level;
+                var normal = Vector3.Lerp(a.Normal, b.Normal, step);
+                var at = Vector3.Lerp(a.At, b.At, step) / Unit;
+                if (end > 0)
+                {
+                    index -= Math.Sign(i);
+                    var p = Vector3.Lerp(Vertices[index].At, Vertices[index + Around].At, step);
+                    at = Vector3.Lerp(at, p / Unit, end);
+                }
+                float drop = (1 - 0.63f * run) * (0.64f + 12.57f * length * length + wave * 2.6f) * (1 - fade);
+                float loft = row switch { 0 => -1.86f, 1 => 1.72f, 2 => 2.56f, 3 => 2.11f, 4 => 0.72f, _ => -0.58f };
+                at += normal * ((loft + wave * 0.92f) * (1 - 0.64f * run * run) - 2.93f * fade);
+                // Roll the edge under the jaw instead of leaving a strip
+                // of exposed skin and a floating cut end below the ear.
+                if (row == 0)
+                {
+                    at.Z -= (8.31f + trim * 6.9f) * (1 - 0.81f * run);
+                    at.X *= 0.83f;
+                }
+                if (row == 1)
+                {
+                    at.Y -= drop;
+                    at.Z -= 2.47f + (2.65f + length * 1.72f) * run;
+                    at.X *= 1.11f - 0.145f * run - 0.061f * trim;
+                }
+                if (row == 2)
+                {
+                    at.Y -= drop * 0.41f;
+                    at.X *= 1.064f - 0.07f * run;
+                    at.Z -= 2.7f * run;
+                }
+                if (Math.Abs(i) > Midline) at.X *= 0.92f;
+                float shade = row switch { 0 => 0.53f, 1 => 0.72f, 2 => 0.97f, 3 => 0.88f, 4 => 0.66f, _ => 0.54f };
                 uint tint = Tone(hair, shade + (wave - 0.45f) * 0.39f);
                 Vertices.Add(new Sample(at * Unit, default, tint, Hide, Bone.Head));
             }
-            Surface(start, width, 5);
+            Surface(start, width, 6);
 
             // Break the silhouette in small combed wisps, keeping each one
             // attached to its own patch of the beard through jaw motion.
-            for (int i = 1; i < width - 1; i++)
+            int margin = edge > Midline ? 1 : 2;
+            for (int i = margin; i < width - margin; i++)
             {
-                var root = Vertices[start + 3 * width + i];
-                var ridge = Vertices[start + width + i];
-                var tip = Vertices[start + i];
+                var root = Vertices[start + 4 * width + i];
+                var ridge = Vertices[start + 2 * width + i];
+                var tip = Vertices[start + width + i];
                 float curl = Rules.Unit(id, (ulong)(0x3c0 + i)) - 0.5f;
                 var normal = Vector3.Normalize(ridge.Normal + root.Normal);
-                var end = tip.At / Unit + new Vector3(3.2f * curl, -1.5f + 4 * curl, 0.53f);
-                var mid = Vector3.Lerp(root.At, tip.At, 0.59f) / Unit + normal * 2.41f;
+                var end = tip.At / Unit + new Vector3(2.2f * curl, -1.8f + 3 * curl, 0.37f);
+                var mid = ridge.At / Unit + normal * (0.49f + curl);
                 mid.X += curl * 1.6f;
-                Wisp(Tone(hair, 0.94f + curl * 0.44f), root.At / Unit, mid, end, normal, 1.31f + curl);
+                Wisp(Tone(hair, 0.81f + curl * 0.28f), root.At / Unit, mid, end, normal, 0.94f + curl);
             }
+        }
 
-            float widthLip = FaceRig.LipWidth(id) + 1.4f;
+        // Anchor the tips to the fitted upper lip. A wider smile or a
+        // different bow moves the whiskers above it, clear of the teeth.
+        void Moustache(ulong id, uint hair, int cupid, int stride, int half)
+        {
+            float length = Rules.Unit(id, 0xface0013);
             for (int side = -1; side <= 1; side += 2)
             {
-                start = Vertices.Count;
+                int start = Vertices.Count;
+                int width = half + 2;
                 for (int row = 0; row < 3; ++row)
-                for (int i = 0; i < 9; ++i)
+                for (int i = 0; i < width; ++i)
                 {
-                    float t = i / 8f;
-                    float arc = 0.55f + 0.53f * MathF.Sin(t * MathF.PI);
-                    float x = side * (0.42f + t * widthLip - (row - 1) * arc * t * 1.6f);
-                    float grain = Rules.Unit(id, (ulong)(0x3e0 + side * 10 + i));
-                    float y = -26.9f - 7.3f * t * t + (row - 1) * 2.81f * arc - grain * 0.91f;
-                    float z = SkinAt(x, y) + (row == 0 ? 1.76f : row == 1 ? 2.91f : 0.16f) + grain * 0.34f;
-                    uint tint = Tone(hair, (row == 1 ? 0.92f : 0.69f) + 0.28f * (grain - 0.5f));
+                    float t = i / (float)half;
+                    float grain = Rules.Unit(id, (ulong)(0x3e0 + side * 10 + i)) - 0.5f;
+                    var lip = Vertices[cupid + side * Math.Min(half, i) * stride].At / Unit;
+                    float fringe = Rules.Ease((t - 0.62f) / 0.54f);
+                    float x = lip.X + side * (0.29f + (1 - row) * t + (i > half ? 2.21f : 0));
+                    float y = lip.Y + 0.63f + 0.51f * grain + 0.94f * Falloff(t / 0.32f)
+                            - (1.12f + 4.8f * length) * fringe;
+                    float root = -23.79f - 6.81f * t * t;
+                    y += row * 0.5f * (MathF.Max(root, y + 2.3f) - y);
+                    float skin = SkinAt(x, y);
+                    float roll = row == 1 ? 2.21f : row == 0 ? 0.79f : -0.28f;
+                    float z = skin + roll * (1 - 0.71f * fringe) + 0.38f * grain;
+                    if (row == 0) z += MathF.Max(0, lip.Z - z + 0.21f) * (1 - fringe);
+                    uint tint = Tone(hair, (row == 1 ? 0.92f : 0.59f) + 0.29f * grain);
                     Vertices.Add(new Sample(new Vector3(x, y, z) * Unit, default, tint, Hide, Bone.Head));
                 }
-                Surface(start, 9, 3, false, side);
-                for (int i = 0; i < 8; i += 2)
+                Surface(start, width, 3, false, side);
+                for (int i = 0; i < width - 1; i += 2)
                 {
-                    var root = Vertices[start + 18 + i].At / Unit;
+                    var root = Vertices[start + 2 * width + i].At / Unit;
                     var tip = Vertices[start + i + 1].At / Unit;
-                    var mid = Vertices[start + 9 + i].At / Unit;
-                    Wisp(Tone(hair, 1.09f), root, mid + new Vector3(side * 1.1f, 0, 0.49f),
-                         tip + new Vector3(side * 0.6f, -0.87f, 0), Vector3.UnitZ, 0.9f);
+                    var mid = Vertices[start + width + i].At / Unit;
+                    Wisp(Tone(hair, 0.94f), root, mid + new Vector3(side * 1.37f, 0, 0.82f),
+                         tip + new Vector3(side * 0.52f, -0.48f, 0), Vector3.UnitZ, 0.72f);
                 }
             }
         }
+
+        static float Part(ulong id, int cut) => (cut == 3 ? 0.49f : 0.13f) + 0.31f * (Rules.Unit(id, 0xface0011) - 0.5f);
 
         static float Hairline(float front, float fall)
         {
@@ -229,13 +313,15 @@ namespace Labyrinth.Motion
             return nape + (35 - nape) * Rules.Ease((front - 0.06f) / 0.78f) - 19 * temple;
         }
 
-        void Crown(ulong id, Wardrobe cloth, float breadth, float fall, float bulk, int side, bool covered, int count)
+        void Crown(ulong id, Wardrobe cloth, float breadth, float fall, float bulk, int side, int cut, bool covered, int count)
         {
             int first = Vertices.Count;
             // Keep only the visible roots and nape under hats.
-            int rows = covered ? 4 : 8;
+            int rows = covered ? 4 : 9;
             float crown = 67 + bulk;
             float recession = Rules.Ease((cloth.Age - 27) / 48f) * (3 + 8 * Rules.Unit(id, 0x82));
+            float wave = Rules.Unit(id, 0xface0010);
+            float part = Part(id, cut);
             for (int j = 0; j < rows; ++j)
             for (int i = 0; i < count; ++i)
             {
@@ -243,18 +329,46 @@ namespace Labyrinth.Motion
                 float front = MathF.Cos(a);
                 float root = Hairline(front, fall) + 8 * (Rules.Unit(id, (ulong)(0x169 + i)) - 0.5f);
                 float seed = Rules.Unit(id, (ulong)(0x192 + i));
-                if (fall < -60 && front < 0.44f) root += (seed - 0.5f) * 9;
+                if (cut == 4 && front < 0.44f) root += (seed - 0.5f) * 9;
                 if (front < 0 && covered)
                     root += (seed - 0.5f) * 6.9f + 6 * MathF.Sin(a) * side + 1.4f * MathF.Cos(2 * a);
                 root += recession * Falloff((front - 0.73f) / 0.49f);
                 if (covered) root = MathF.Min(root, 33.5f);
+                // Parted hair lifts at the roots on both sides of the
+                // part. A shorter fringe follows the brow. A tied coil
+                // starts under the headband, including at the temples.
+                float across = side * MathF.Sin(a);
+                float fringe = Rules.Ease((front - 0.13f) / 0.76f);
+                float divide = Falloff((across - part) / 0.28f) * fringe;
+                float roll = Falloff((across + 0.31f) / 0.89f) * fringe;
+                if (cut == 3)
+                    root += (3.6f + 1.84f * wave) * divide - 5.7f * roll + 2.7f * across * fringe;
+                if (cut == 4)
+                {
+                    // Draw the loose sides forward at the temple, then
+                    // stagger the hem where the hair falls past the ear.
+                    root += 7.6f * divide - 4.3f * roll + across * fringe * (3 + wave * 6);
+                    root += Falloff((front - 0.19f) / 0.44f) * (16 * wave + 8 * across);
+                }
+                if (cut == 5)
+                    root += (2.3f + 4.6f * wave) * fringe;
+                if (cut == 0) root = MathF.Min(root, 27.6f);
                 float y = j switch
                 {
                     0 => root + 2, 1 => root, 2 => root + 6, 3 => 28 + root * 0.49f,
-                    4 => 48 + root * 0.22f, 5 => 56 + bulk, 6 => 64 + bulk, _ => crown
+                    4 => 48 + root * 0.22f, 5 => 52 + root * 0.11f + bulk * 0.51f,
+                    6 => 56 + bulk, 7 => 64 + bulk, _ => crown
                 };
                 if (covered && j >= 2)
                     y = j == 2 ? MathF.Max(8, root + (38 - root) * 0.34f) : 38;
+                if (!covered && root > 28 && j >= 2)
+                {
+                    float f = j switch
+                    {
+                        2 => 0.19f, 3 => 0.38f, 4 => 0.56f, 5 => 0.68f, 6 => 0.80f, 7 => 0.94f, _ => 1
+                    };
+                    y = root + (crown - root) * f;
+                }
                 float distance = MathF.Max(0, (y - 30) / (crown - 30));
                 float fullness = MathF.Sqrt(1.024f - distance * distance) * (j == 0 ? 0.87f : 1);
                 fullness *= 0.99f + seed * 0.06f;
@@ -264,6 +378,16 @@ namespace Labyrinth.Motion
                     else fullness *= 1.04f - 0.17f * Rules.Ease((front - 0.35f) / 0.42f) *
                         Rules.Ease((y - 17) / 13);
                 }
+                if (!covered && front > 0)
+                {
+                    float crest = Falloff((distance - 0.54f) / 0.61f);
+                    float lift = cut == 3 ? (0.069f + 0.073f * wave) * roll :
+                        cut == 4 ? 0.053f * fringe : 0;
+                    fullness *= 1 + crest * (lift - 0.066f * divide);
+                    float draw = cut == 3 ? 0.29f : cut == 4 ? 0.13f : 0;
+                    a += side * draw * crest * fringe * (part - across);
+                    y += 51 * crest * (lift - 0.041f * divide);
+                }
                 a += side * distance * 0.29f;
                 float nape = 1 - Rules.Ease((14 - y) / 52) * (fall < -60 ? 0.082f : 0.25f);
                 // The longer sides hang outside the helix, then return to
@@ -271,6 +395,12 @@ namespace Labyrinth.Motion
                 float ear = fall < -60 ? 8 * Falloff(front / 0.87f) * Falloff((y + 2) / 78) : 0;
                 float x = (44 + bulk + ear) * MathF.Sin(a) * breadth * fullness * nape - side * distance * 4.3f;
                 float z = (59 + bulk) * MathF.Cos(a) * fullness - 4 + (1 - nape) * 23;
+                if (cut == 4)
+                {
+                    float curl = Falloff((front - 0.18f) / 0.51f) * Rules.Ease((7 - y) / 62);
+                    x *= 1 - (0.06f + 0.12f * wave) * curl;
+                    z += curl * (5 + 12 * seed);
+                }
                 // A bun or a plait draws the lower hair into the nape.
                 // Turn the underside in beside the neck under the brim.
                 if (covered && front < 0.06f)
@@ -280,7 +410,8 @@ namespace Labyrinth.Motion
                     z += (j == 0 ? 17 : 6.4f) * gather;
                     if (j == 0) y -= 5.7f * gather;
                 }
-                float lightness = (0.77f + seed * 0.31f) * (j == 0 ? 0.68f : j == 4 ? 1.17f : 1);
+                float lightness = (0.71f + seed * 0.45f) * (j == 0 ? 0.58f : 1);
+                if (cut == 3 || cut == 4) lightness *= 1 - 0.38f * divide;
                 Vertices.Add(new Sample(new Vector3(x, y, z) * Unit, default, Tone(cloth.Hair, lightness), Hide, Bone.Head));
             }
             Surface(first, count, rows, true);

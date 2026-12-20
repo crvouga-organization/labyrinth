@@ -276,11 +276,10 @@ namespace Labyrinth.Motion
             at += V(FaceRig.Closure(opening));
             var offset = V(FaceRig.Glance(side, horizontal, vertical, opening));
             Place(socket, V(pose.Head) + head * at * distance, head);
-            var tilt = Quaternion.Euler(0, offset.x * 4.7f, 0);
+            var tilt = Quaternion.Euler(0, offset.x * FaceRig.IrisTurn, 0);
             Place(socket + 1, V(pose.Head) + head * (at + offset) * distance, head * tilt);
-            var scale = new Vector3(1, opening, 1);
-            joints[(int)socket].localScale = scale;
-            joints[(int)socket + 1].localScale = scale;
+            // The lids pass over the iris. Its diameter stays constant.
+            joints[(int)socket].localScale = new Vector3(1, opening, 1);
         }
 
         void Leg(Bone thigh, in FootPose foot, Vector3 forward)

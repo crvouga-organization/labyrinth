@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
         {
             CheckTailoring();
             CheckPortraits();
+            CheckFaceAnatomy();
             CheckAnimalSkins();
             CheckFastTravel();
             CheckRestingPosture();
@@ -195,6 +196,11 @@ namespace Labyrinth.Checks
                     var c = cut.Vertices[cut.Indices[i + 2]];
                     if (a.Joint != b.Joint || a.Joint != c.Joint)
                     {
+                        if (LidJoint(a.Joint) || LidJoint(b.Joint) || LidJoint(c.Joint))
+                        {
+                            CheckLidSeam(shape, a, b, c);
+                            continue;
+                        }
                         if (a.Joint == Bone.Mouth)
                         {
                             Require(a.Surface == 1 && b.Surface == 1 && c.Surface == 1 &&

@@ -12,6 +12,12 @@ namespace Labyrinth.Motion
         public readonly float Breadth;
         public FaceRig(ulong identity) => Breadth = 0.94f + 0.12f * Rules.Unit(identity, 0x55);
         public Vector3 Eye(int side) => new Vector3(18.3f * Breadth * side, 4, 50.2f);
+        public float EyeHalfWidth => 8.47f * Breadth;
+        // Tilt from the change in slope of the same corneal section,
+        // in degrees per thousandth of height travelled across it.
+        const float Tilt = 0.20f, Curvature = 0.052f, Vertical = 0.035f;
+        public const float IrisTurn = 2 * Curvature * (180 / MathF.PI);
+
         // Small jaw arc behind the lips. Keep the lower lip and chin on
         // the same hinge while the upper lip remains on the maxilla.
         public static Vector3 Mouth => new Vector3(0, -32, 13.5f);
@@ -28,19 +34,22 @@ namespace Labyrinth.Motion
         {
             float shut = MathF.Max(0, 1 - opening);
             float close = shut * shut;
-            return new Vector3(0, -0.81f * shut, -1.08f * close * close);
+            return new Vector3(0, -0.81f * shut, -1.15f * close * close);
         }
 
         // A gaze moves on the same shallow dome as the sclera. The moving
         // patch has finite width. A large turn waits for the head to follow.
         public static float Cornea(int side, float x, float y) =>
-            -0.25f * side * x - 0.041f * x * x - 0.024f * y * y;
+            -Tilt * side * x - Curvature * x * x - Vertical * y * y;
+
+        public static Vector3 CorneaNormal(int side, float x, float y) =>
+            Vector3.Normalize(new Vector3(Tilt * side + 2 * Curvature * x, 2 * Vertical * y, 1));
 
         public static Vector3 Glance(int side, float yaw, float pitch, float opening)
         {
             float x = Rules.Clamp(7.38f * yaw, -2.34f, 2.34f);
-            float y = Rules.Clamp(4.16f * pitch, -0.73f, 0.73f);
-            return new Vector3(x, y * opening, Cornea(side, x, y));
+            float y = Rules.Clamp(4.16f * pitch, -0.73f, 0.73f) * opening;
+            return new Vector3(x, y, Cornea(side, x, y));
         }
     }
 
@@ -83,21 +92,23 @@ namespace Labyrinth.Motion
         };
 
         const int Midline = 11, Occiput = 6, Around = 2 * Midline + Occiput;
-        int skull;
+        int skull, skullRows;
         float Unit => 0.001f * h;
 
         void Face(ulong id, Wardrobe cloth)
         {
             var rig = new FaceRig(id);
             float age = Rules.Ease((cloth.Age - 24) / 51f);
-            Skull(id, cloth, rig, age);
-            Mouth(id, cloth);
+            float descent = 2.14f * (Rules.Unit(id, 0x7b) - 0.5f) + 0.84f * age;
+            float wing = 4.4f * (Rules.Unit(id, 0x6b) - 0.5f) + Rules.Unit(cloth.People, 0x90) - 0.5f;
+            Skull(id, cloth, rig, age, descent, wing);
+            Mouth(id, cloth, age);
             for (int side = -1; side <= 1; side += 2)
             {
                 Eye(id, cloth, rig, age, side);
-                Ear(cloth.Skin, rig.Breadth, side);
-                Nostril(cloth.Skin, side);
-                Folds(cloth.Skin, side, age, rig.Breadth);
+                Ear(id, cloth.Skin, rig.Breadth, age, side);
+                Nostril(cloth.Skin, rig.Breadth, descent, wing, side);
+                Folds(id, cloth.Skin, side, age, rig.Breadth, descent, wing);
             }
             Hair(id, cloth, rig.Breadth);
         }
@@ -120,33 +131,44 @@ namespace Labyrinth.Motion
                 C((color & 255) * (level - flush * 0.27f));
         }
 
-        void Skull(ulong id, Wardrobe cloth, FaceRig rig, float age)
+        void Skull(ulong id, Wardrobe cloth, FaceRig rig, float age, float descent, float ala)
         {
-            bool beard = Whiskers(id, cloth.Age);
+            int beard = Whiskers(id, cloth.Age) ? BeardEdge(id) : 0;
+            var eyeCenter = rig.Eye(1);
             float lineage = Rules.Unit(cloth.People, 0x90) - 0.5f;
-            float jaw = (Rules.Unit(id, 0x56) - 0.5f) * 12.6f + 1.9f * age;
-            float chinWidth = 4 + 2.4f * (Rules.Unit(id, 0x78) - 0.5f);
-            float chin = (Rules.Unit(id, 0x57) - 0.5f) * 8;
+            float jaw = (Rules.Unit(id, 0x56) - 0.5f) * 13.4f + 1.7f * age;
+            float chinWidth = 1.3f + 6.8f * (Rules.Unit(id, 0x78) - 0.5f);
+            float chin = (Rules.Unit(id, 0x57) - 0.5f) * 9.3f;
+            float projection = 6.6f * (Rules.Unit(id, 0x7e) - 0.5f);
+            float cleft = Rules.Ease((Rules.Unit(id, 0xface0001) - 0.49f) / 0.51f);
+            float ridgeDepth = 1.21f + 1.74f * Rules.Unit(id, 0xface0002);
+            float fullness = 4.1f * (Rules.Unit(id, 0x7f) - 0.5f);
             float bridge = (Rules.Unit(id, 0x58) - 0.5f) * 3 + lineage * 2.5f;
             float tip = (Rules.Unit(id, 0x59) - 0.5f) * 5 + age - 0.4f;
-            float ala = 4.4f * (Rules.Unit(id, 0x6b) - 0.5f) + lineage;
             float skew = (Rules.Unit(id, 0x60) - 0.5f) * 2;
             float apple = (Rules.Unit(id, 0x61) - 0.5f) * 6.8f;
             float bite = 4.7f * (Rules.Unit(id, 0x79) - 0.5f);
             float nasal = 4.1f * (Rules.Unit(id, 0x7a) - 0.5f);
             float temple = (Rules.Unit(id, 0x62) - 0.5f) * 4;
-            int rows = Sections.GetLength(0);
+            // The crown is enclosed by the rooted hair or hat. End the
+            // dense facial stations at the forehead and close the dome.
+            int rows = skullRows = Sections.GetLength(0) - (UnderHat(Haircut(id)) ? 4 : 2);
             skull = Vertices.Count;
             for (int r = 0; r < rows; r++)
             {
                 float y = Sections[r, 0];
                 float lower = Rules.Ease((-y - 9) / 32);
-                float w = Sections[r, 1] + lower * jaw + Rules.Ease((y - 16) / 35) * temple +
-                    Rules.Ease((-y - 39) / 18) * chinWidth;
+                // The jaw's widest point lies below the ear. Narrow the
+                // last sections towards the tip, independently of that angle.
+                float point = Rules.Ease((-y - 42) / 18);
+                float w = Sections[r, 1] + lower * jaw * (1 - 0.78f * point) +
+                    Rules.Ease((y - 16) / 35) * temple + point * chinWidth +
+                    fullness * Falloff((y + 30) / 21);
                 float level = y - chin * Rules.Ease((-y - 37) / 23);
                 float ridge = Falloff((y + 12) / 28);
-                float nose = Falloff((y + 16.5f) / 8);
-                float malar = Falloff((y + 10) / 16);
+                float nose = Falloff((y + 16.5f + descent) / 8);
+                float malar = Falloff((y + 9 + 3.8f * age) / 17);
+                float pad = Falloff((y + 50) / 13);
                 float corner = Falloff((y + 29) / 14);
                 float lips = Falloff((y + 31) / 11);
                 float eye = Falloff((y - 5) / 11);
@@ -166,8 +188,20 @@ namespace Labyrinth.Motion
                     float offset = skew * (ridge * center - lower * 0.68f);
                     float flare = Falloff((across - 8.7f) / 8.6f) * nose;
                     float x = (across * w / 43 + flare * ala) * Math.Sign(i) + offset;
-                    float z = Sections[r, 3 + j] + center * (bridge * ridge + tip * nose) +
-                        cheek * ((apple + 1.61f) * malar - age * corner * 2.4f) - smile * (0.32f + age) + 0.71f * flare;
+                    // Slide only the nasal profile along the measured
+                    // sections. Its lower rim and both nostrils travel with it.
+                    float z = Sections[r, 3 + j];
+                    if (y > -27 && y < -7 && across < 13.6f)
+                    {
+                        int next = descent > 0 ? r + 1 : r - 1;
+                        float slope = (Sections[next, 3 + j] - z) / (Sections[next, 0] - y);
+                        z += descent * slope * Falloff(across / 16) * Falloff((y + 19) / 10);
+                    }
+                    z += center * (bridge * ridge + tip * nose) + 1.14f * flare;
+                    z += cheek * ((apple + 1.37f) * malar + (fullness - age * 2.89f) * corner) -
+                        smile * (0.45f + 1.18f * age);
+                    z += pad * (projection * Falloff(across / 25) - 1.53f * cheek);
+                    z -= 1.06f * cleft * Falloff(across / 5) * Falloff((y + 52) / 8.4f);
                     float socket = Falloff((across - 17.8f) / 16) * eye;
                     // Recess the sockets and lip bed to make space for the
                     // articulated lids and vermilion over the neutral surface.
@@ -175,10 +209,19 @@ namespace Labyrinth.Motion
                     z += bite * lower * Falloff(across / 27);
                     float orbit = Falloff((across - 17.8f) / 15);
                     float wing = Falloff((across - 10) / 4.7f) * nose;
-                    z += orbit * ((1.87f + 0.94f * age) * brow - 1.08f * eyeBag);
+                    z += orbit * ((ridgeDepth + 0.94f * age) * brow - 1.08f * eyeBag);
                     z += nasal * center * Falloff((y + 7) / 11);
                     float fold = Falloff((y + 40.5f) / 4.7f) * Falloff(across / 14);
-                    z -= 1.37f * fold;
+                    z -= (1.08f + 0.13f * projection) * fold;
+                    z -= Falloff((y + 25.6f) / 4.4f) * Falloff(across / 3.9f) * 0.76f;
+                    // Raise the orbital floor to the back of the globe.
+                    // The lids slide across this tissue as the eye closes.
+                    float dx = MathF.Abs(x) * rig.Breadth - eyeCenter.X;
+                    float dy = level - eyeCenter.Y;
+                    float bed = eyeCenter.Z + FaceRig.Cornea(1, dx, dy) + 0.24f;
+                    float orbitFit = Rules.Ease((13.6f - MathF.Abs(dx)) / 4.1f) *
+                                     Rules.Ease((10 - MathF.Abs(dy)) / 6);
+                    z += orbitFit * (bed - z);
                     float philtrum = Falloff((y + 26) / 5) * Falloff(across / 4);
                     float furrow = Falloff((y + 22) / 4) * Falloff(across / 12);
                     float depression = Falloff((y + 32) / 5) * Falloff((across - 17) / 7);
@@ -187,16 +230,17 @@ namespace Labyrinth.Motion
                         0.21f * furrow + 0.13f * depression + 0.18f * eyeBag * orbit + 0.15f * shade +
                         0.14f * fold + 0.091f * smile * age + 0.083f * cheek * corner * age +
                         0.19f * underJaw + 0.16f * orbit * upperOrbit + 0.07f * beardShadow;
-                    float flush = 0.17f * cheek * malar + 0.24f * nose * center +
+                    float flush = 0.13f * cheek * malar + 0.18f * nose * center +
                         0.09f * smile + socket * 0.17f + 0.18f * wing;
                     float grain = Rules.Unit(id, (ulong)(0x280 + r * Around + i)) - 0.5f;
                     float spot = Rules.Ease((grain - 0.21f) / 0.28f) * (cheek * malar + 0.63f * beardShadow);
-                    uint color = Tone(cloth.Skin, 1 - dusk + grain * 0.056f - 0.084f * spot, flush);
-                    if (beard)
+                    uint color = Tone(cloth.Skin, 1 - dusk + grain * 0.054f - (0.071f + 0.12f * age) * spot, flush);
+                    if (beard > 0 && j < beard)
                     {
                         float sideburn = Rules.Ease((across - 16) / 23) * Rules.Ease((1 - y) / 25);
                         float whisker = Rules.Ease((-y - 35) / 11);
-                        color = Mix(color, Tone(cloth.Hair, 0.91f + grain * 0.39f), MathF.Max(whisker, sideburn));
+                        float density = MathF.Max(whisker, sideburn) * Rules.Ease((beard - j) * 0.62f);
+                        color = Mix(color, Tone(cloth.Hair, 0.78f + grain * 0.35f), density);
                     }
                     AddHead(x * rig.Breadth, level, z, color);
                 }
@@ -213,7 +257,7 @@ namespace Labyrinth.Motion
             {
                 int r = end * (rows - 1);
                 int start = skull + r * Around, cap = Vertices.Count;
-                float y = Vertices[start].At.Y + (2 * end - 1) * Unit;
+                float y = end == 0 ? Vertices[start].At.Y - Unit : 66 * Unit;
                 Vertices.Add(new Sample(new Vector3(0, y, end == 0 ? 32 * Unit : -5 * Unit),
                     end == 0 ? -Vector3.UnitY : Vector3.UnitY, Tone(cloth.Skin, 0.72f), Matte, Bone.Head));
                 for (int i = 0; i < Around; ++i)
@@ -230,42 +274,45 @@ namespace Labyrinth.Motion
 
         // Attach features to the fitted mesh. An age change to cheek depth or a
         // broader jaw thus moves the overlying folds and hair with the skin.
-        float SkinAt(float x, float y) => SkinAt(x, y, out _);
-        float SkinAt(float x, float y, out int nearest)
+        float SkinAt(float x, float y) => FaceAt(x, y, shade: false).Depth;
+
+        // Intersect the actual diagonal of the fitted quad. A bilinear
+        // patch cuts through the cheek where the nose turns or the lips bow.
+        // Rows are level and their stations run from left to right.
+        (float Depth, Vector3 Normal, uint Color) FaceAt(float x, float y, bool shade = true)
         {
-            float Depth(int r, out int column)
-            {
-                int c = skull + r * Around + Midline;
-                int step = x < Vertices[c].At.X ? -1 : 1;
-                for (int i = 1; i < Midline && (x - Vertices[c + step].At.X) * step > 0; ++i)
-                    c += step;
-                var a = Vertices[c].At;
-                var b = Vertices[c + step].At;
-                float t = (x - a.X) / (b.X - a.X);
-                column = t < 0.5f ? c : c + step;
-                return a.Z + (b.Z - a.Z) * t;
-            }
-            int row = 0;
             x *= Unit;
             y *= Unit;
-            while (row < Sections.GetLength(0) - 2 && Vertices[skull + (row + 1) * Around].At.Y < y) ++row;
-            float from = Vertices[skull + row * Around].At.Y;
-            float f = (y - from) / (Vertices[skull + (row + 1) * Around].At.Y - from);
-            float bottom = Depth(row, out int first), top = Depth(row + 1, out int second);
-            nearest = f < 0.5f ? first : second;
-            return (bottom * (1 - f) + top * f) / Unit;
+            int row = 0;
+            while (row < skullRows - 2 && Vertices[skull + (row + 1) * Around].At.Y < y) ++row;
+            int left = skull + row * Around;
+            int last = left + 2 * Midline - 1;
+            float from = Vertices[left].At.Y;
+            float f = (y - from) / (Vertices[left + Around].At.Y - from);
+            while (left < last && x > (1 - f) * Vertices[left + 1].At.X + f * Vertices[left + Around + 1].At.X)
+                ++left;
+            var a = Vertices[left];
+            var c = Vertices[left + Around + 1];
+            float distance = x - ((1 - f) * a.At.X + f * c.At.X);
+            bool upper = distance < 0;
+            var b = Vertices[left + (upper ? Around : 1)];
+            float v = upper ? -distance / (c.At.X - b.At.X) : distance / (b.At.X - a.At.X);
+            float w = upper ? f - v : f, u = 1 - v - w;
+            float z = a.At.Z * u + b.At.Z * v + c.At.Z * w;
+            if (!shade) return (z / Unit, default, 0);
+            var normal = a.Normal * u + b.Normal * v + c.Normal * w;
+            uint color = Mix(Mix(a.Dye, b.Dye, v / MathF.Max(1e-6f, u + v)), c.Dye, w);
+            return (z / Unit, normal, color);
         }
 
-        // Ease the lighting across the margins of a skin crease. The orbit
-        // wraps around the globe but meets the cheek without a hard edge.
+        // Match the shading of the supporting triangle at a skin crease.
         void Feather(int index, float weight, float pigment)
         {
             var p = Vertices[index];
             float y = p.At.Y / Unit + (p.Joint == Bone.Mouth ? FaceRig.Mouth.Y : 0);
-            SkinAt(p.At.X / Unit, y, out int nearest);
-            var basePoint = Vertices[nearest];
-            var normal = Vector3.Normalize(Vector3.Lerp(p.Normal, basePoint.Normal, weight));
-            Vertices[index] = new Sample(p.At, normal, Mix(p.Dye, basePoint.Dye, pigment), p.Kind, p.Joint);
+            var skin = FaceAt(p.At.X / Unit, y);
+            var normal = Vector3.Normalize(Vector3.Lerp(p.Normal, skin.Normal, weight));
+            Vertices[index] = new Sample(p.At, normal, Mix(p.Dye, skin.Color, pigment), p.Kind, p.Joint);
         }
 
         // Shade a grid from both of its tangents. Every row, including each

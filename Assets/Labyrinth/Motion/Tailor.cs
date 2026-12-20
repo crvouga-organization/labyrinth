@@ -25,30 +25,42 @@ namespace Labyrinth.Motion
             public readonly byte Kind;
             public readonly Bone Joint;
 
-            // The baked four-material palette groups keratin with hide. Only
-            // hair uses it on the head. Split the two for the district shader.
-            public int Surface => Joint >= Bone.EyeL && Joint <= Bone.IrisR ? 2 :
+            // The four baked materials group keratin with hide. A moving
+            // lash and its margin use the adjacent skin finish. Only the
+            // exposed globe and iris take the wet corneal reflection.
+            bool Lid => (Joint == Bone.EyeL || Joint == Bone.EyeR) && Kind == Hide;
+            public int Surface => Joint >= Bone.EyeL && Joint <= Bone.IrisR ? (Lid ? 1 : 2) :
                 Joint == Bone.Head && Kind == Hide ? 3 : Kind == Matte ? 1 : 4;
-            public byte Family => Surface == 3 ? Matte : Kind;
+            public byte Family => Kind == Hide && (Joint == Bone.Head || Lid) ? Matte : Kind;
             // Project the skin symmetrically from the front. An oblique
             // projection stretches one cheek and collapses the other.
             public Vector3 Texture(in BodyShape shape)
             {
                 var p = At + SkinBinding.Origin(shape, Joint);
-                if ((Joint == Bone.Head || Joint == Bone.Mouth) && Kind == Matte)
+                if (Lid || Kind == Matte && (Joint == Bone.Head || Joint == Bone.Mouth))
                 {
                     p -= BodyMotion.HeadRest * shape.Height;
                     return new Vector3(p.X - MathF.Sign(p.X) * MathF.Min(0, p.Z - 0.068f), p.Y, -Surface);
                 }
                 if (Surface == 3)
                 {
-                    // Comb the fibres down both sides of the head. The
-                    // breadth increases toward the ears without reversing
-                    // the grain on one cheek or crossing a cylindrical seam.
+                    // Carry the fibre direction around the temples as the
+                    // hair turns from the brow to the sides of the head.
                     float h = shape.Height;
-                    float swept = Rules.Unit(shape.Identity, 0x64) < 0.5f ? 1 : -1;
-                    float front = Rules.Clamp(At.Z / (0.058f * h), -1, 1);
-                    float u = At.X * (1.6f - 0.64f * front) + swept * MathF.Max(0, At.Y - 0.023f * h) * 0.64f;
+                    float side = Rules.Unit(shape.Identity, 0x64) < 0.5f ? 1 : -1;
+                    // Fold behind the temples. A cylindrical seam stretches
+                    // a full revolution across one short edge at the nape.
+                    float z = At.Z + 0.003f * h;
+                    const float fold = 0.61f * MathF.PI;
+                    float angle = MathF.Atan2(At.X, z);
+                    if (MathF.Abs(angle) > fold)
+                        angle = (MathF.Sign(angle) * MathF.PI - angle) * (fold / (MathF.PI - fold));
+                    float radius = MathF.Sqrt(At.X * At.X + z * z);
+                    float front = Rules.Ease((At.Z / h + 0.011f) / 0.059f);
+                    float sweep = Haircut(shape.Identity) == 3 ? 0.89f : 0.41f;
+                    float rise = MathF.Max(0, At.Y - 0.014f * h);
+                    float u = angle * MathF.Min(0.064f * h, 2.3f * radius) +
+                        side * rise * sweep * (0.33f + 0.36f * front);
                     return new Vector3(u, At.Y + 0.24f * At.Z, -Surface);
                 }
                 if (Joint == Bone.Head && Kind == Cloth)
