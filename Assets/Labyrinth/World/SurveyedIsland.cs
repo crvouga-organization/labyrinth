@@ -173,6 +173,20 @@ namespace Labyrinth.World
             Failures = failures;
         }
 
+        // Every later community receives a private copy of the cuts,
+        // surviving masonry and mechanisms. A failed municipality cannot
+        // drain the adjacent inlet or pre-grade the second attempt.
+        internal Plan Settle(Offer shore)
+        {
+            if (!shore.Frame.North.Equals(Site.Frame.North) || !shore.Frame.Origin.Equals(Site.Frame.Origin))
+                throw new InvalidOperationException("Changed ancient survey frame");
+            var next = new Plan(Land, Region, shore, Offers, Failures) { Works = Works };
+            foreach (var tile in Ground.Tiles)
+                next.Ground.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
+            next.Walls.AddRange(Walls);
+            return next;
+        }
+
         internal Surface Natural(Point p) => Land.Sample(Site.Frame, p);
         internal Surface Sample(Point p) => Ground.Apply(Natural(p), p);
 

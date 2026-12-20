@@ -37,37 +37,54 @@ namespace Labyrinth.World
                     failures.Add("Insufficient connected dry bays");
                     continue;
                 }
-                // A sounding describes navigable water and a natural approach.
-                // No resident, street, farm or municipal exit exists yet.
+                Phase("Comparing ancient access to fresh water");
                 var offers = Coast.Rank(terrain, reserve, token);
-                int attempts = Math.Min(offers.Count, 96);
-                for (int rank = 0; rank < attempts; rank++)
+                var routes = Approach.Find(offers, land, plants, animals);
+                int attempts = 0;
+                foreach (var route in routes)
                 {
-                    var plan = new Plan(terrain, reserve, offers[rank], offers.Count, failures);
+                    if (attempts == 96) break;
                     try
                     {
+                        var early = new Plan(terrain, reserve, route.Inlet, offers.Count, failures);
                         Phase("Raising the ancient works");
-                        var ancients = BeforeTime.Raise(plan, land, plants, animals, token);
+                        var ancients = BeforeTime.Raise(early, land, plants, animals, token);
                         Phase("Weathering the works");
-                        var ruins = AfterTime.Age(plan, land, plants, animals, ancients, token);
+                        var ruins = AfterTime.Age(early, land, plants, animals, ancients, token);
                         var regrowth = Succession.Grow(seed, land, plants, ruins, token);
                         var wildlife = FoodWeb.Settle(seed, land, regrowth, ruins, token);
                         Phase("Growing the settlement");
-                        var town = Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, token);
-                        plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
-                        var island = new SettledIsland(plan);
-                        Phase("Checking doors, loads and waterways");
-                        Stands.Require(island);
-                        Proof.Verify(island, token);
-                        return island;
+                        foreach (var shore in route.ForSettlement(land, regrowth, wildlife, ruins))
+                        {
+                            if (attempts == 96) break;
+                            token.ThrowIfCancellationRequested();
+                            attempts++;
+                            var plan = early.Settle(shore);
+                            try
+                            {
+                                var town = Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, token);
+                                plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
+                                var island = new SettledIsland(plan);
+                                Phase("Checking doors, loads and waterways");
+                                Stands.Require(island);
+                                Proof.Verify(island, token);
+                                return island;
+                            }
+                            catch (SiteRejected e)
+                            {
+                                failures.Add(FormattableString.Invariant(
+                                    $"Scale {scale}, bank {shore.Id} at {shore.Landing} · {e.Message}"));
+                            }
+                        }
                     }
                     catch (SiteRejected e)
                     {
                         failures.Add(FormattableString.Invariant(
-                            $"Scale {scale}, site {rank + 1} at {offers[rank].Landing} · {e.Message}"));
+                            $"Scale {scale}, inlet {route.Inlet.Id} · {e.Message}"));
+                        attempts++;
                     }
                 }
-                failures.Add($"No landing passed ({attempts} detailed fits of {offers.Count} offers)");
+                failures.Add($"No landing passed ({attempts} physical fits of {offers.Count} shores)");
             }
             throw new InvalidDataException($"Island {seed} could not be occupied. " + string.Join(Environment.NewLine, failures));
         }

@@ -106,6 +106,11 @@ namespace Labyrinth.World
                 }
             }
 
+            return DistinctBanks(offers);
+        }
+
+        internal static List<Offer> DistinctBanks(List<Offer> offers)
+        {
             offers.Sort((a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Id.CompareTo(b.Id));
             // Rank the best distinct banks before near-identical bearings
             // competing for the same stretch of coast. No disqualified site
