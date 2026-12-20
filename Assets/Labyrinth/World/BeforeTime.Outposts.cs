@@ -392,6 +392,9 @@ namespace Labyrinth.World
             for (int z = -4; z <= 4; z++)
             for (int x = -4; x <= 4; x++)
                 bed = MathF.Min(bed, Level(p + new Point(x, z) * (half / 4)));
+            // Sink one course below the low point. The rotated natural
+            // surface and metre-grid paving can meet between soundings.
+            bed -= PavingCourse;
             Record(kind, kind == Feature.Shrine ? Cause.Worship : Cause.Defense, p, face, radius,
                    top - bed, type, bed, source);
         }

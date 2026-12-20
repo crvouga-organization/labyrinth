@@ -225,7 +225,7 @@ namespace Labyrinth.Checks
                     void Seat(Point p)
                     {
                         var floor = island.Sample(p);
-                        Require(floor.Depth < 0.01f && solid.Bottom - floor.Y < 0.1f &&
+                        Require(floor.Depth < 0.01f && solid.Bottom <= floor.Y &&
                                 (solid.Pier || MathF.Abs(solid.Top - floor.Y) < 0.1f),
                                 $"Unsupported {s.Kind} on {built.Seed} at {p} ({solid.Bottom - floor.Y:F3} m)");
                     }

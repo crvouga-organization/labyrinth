@@ -86,6 +86,8 @@ namespace Labyrinth.World
             c.Traffic = Math.Max(c.Traffic, traffic);
         }
 
+        const float PavingCourse = 0.12f;
+
         internal void Pave(Point a, Point b, float halfWidth, byte traffic, Feature kind, Cause why)
         {
             Point d = b - a;
@@ -93,7 +95,7 @@ namespace Labyrinth.World
             float rise = Level(b) - Level(a);
             // Ascending direction, absolute grade in half-percent units.
             byte grade = (byte)Math.Min(255, Round(200 * MathF.Abs(rise) / d.Length));
-            float depth = kind == Feature.Stair ? 0.18f : 0.12f;
+            float depth = kind == Feature.Stair ? 0.18f : PavingCourse;
             int source = Cell(center);
             bool path = why == Cause.Access && animals[source].Trail > 0;
             Record(kind, why, center, rise < 0 ? -d.Unit : d.Unit, d.Length / 2, depth, grade,
