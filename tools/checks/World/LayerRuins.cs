@@ -28,6 +28,7 @@ namespace Labyrinth.Checks
             Require(ruins.Cells.SequenceEqual(again.Cells) && ruins.Sites.SequenceEqual(again.Sites) &&
                     plan.Walls.SequenceEqual(island.Walls), "A second pass changed the ruins or their supports");
 
+            CheckEarthworks(early, plan, ruins);
             var fitted = new Plan(island.Land, island.Region, inlet, 0, new List<string>(), island.Ground);
             Require(AfterTime.CrossingsHold(plan, ruins), $"Unstable recorded crossing on {island.Seed}");
             Require(AfterTime.CrossingsHold(fitted, ruins), $"A ground cut displaced a trunk on {island.Seed}");
@@ -106,6 +107,36 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Ruins {island.Seed} · {lost}/{wall} lowered · blockages {blocked} · {gap:F0} m detour " +
                 $"· {depth:F2} m across room ({state}) · logs {spans} · roofs {roofs} · worn runs {road} " +
                 $"· shelter saved {saved:F2} m · return {route.Long}/{route.Short} m");
+        }
+
+        // Audit the whole sparse edit bank, including rejected basin sites.
+        // Earlier headwater and pavement changes are already in the baseline.
+        static void CheckEarthworks(Plan early, Plan aged, LayerMap<RuinCell> ruins)
+        {
+            var frame = early.Site.Frame;
+            var pools = ruins.Sites.Where(s => s.Kind == Feature.Flood)
+                .Select(s => Snap(frame.ToWorld(s.At))).ToArray();
+            var logs = ruins.Sites.Where(s => s.Kind == Feature.FallenTree).Select(s =>
+                (A: frame.ToWorld(s.At - s.Direction * s.Radius),
+                 B: frame.ToWorld(s.At + s.Direction * s.Radius), R: s.Height / 2)).ToArray();
+            foreach (var tile in aged.Ground.Tiles)
+            {
+                early.Ground.Tiles.TryGetValue(tile.Key, out var before);
+                int x = ((tile.Key & 255) - 128) * Occupation.Edge;
+                int z = ((tile.Key >> 8) - 128) * Occupation.Edge;
+                for (int n = 0; n < Occupation.TileArea; n++)
+                {
+                    Change a = before == null ? default : before[n], b = tile.Value[n];
+                    if (a.Rise == b.Rise && a.WaterRise == b.WaterRise && a.Clear == b.Clear) continue;
+                    var p = new Point(x + n % Occupation.Edge, z + n / Occupation.Edge);
+                    if (pools.Any(c => MathF.Max(MathF.Abs(p.X - c.X), MathF.Abs(p.Z - c.Z)) <= Stonework.Bay / 2))
+                        Require(b.WaterRise > a.WaterRise && b.Rise <= a.Rise, "Raised floor or drained pool");
+                    else
+                        Require(b.WaterRise == a.WaterRise && b.Rise >= a.Rise &&
+                                logs.Any(log => Segment(p, log.A, log.B) <= log.R + .841f),
+                                $"Unexplained earthwork at {p}");
+                }
+            }
         }
 
         static Point SiteAxis(Geography f, SiteRecord s) =>

@@ -57,6 +57,33 @@ namespace Labyrinth.World
         int Cell(Point world) => SurveyGrid.Index(frame.ToGeographic(world));
         Point GeographicAxis(Point axis) => new Point(axis.Dot(frame.North.Right), axis.Dot(frame.North));
 
+        // Split a transect at every triangle edge of the north-up
+        // survey, rotated edits and half-metre contact mesh. Sampling at
+        // a fixed stride alone can miss a steep lip between two faces.
+        static void FaceEdges(Geography frame, Point start, Point end, List<float> cuts)
+        {
+            cuts.Clear();
+            cuts.Add(0); cuts.Add(1);
+            void Cross(float a, float b)
+            {
+                if (a == b) return;
+                int first = (int)MathF.Floor(MathF.Min(a, b)) + 1;
+                for (int i = first; i < MathF.Max(a, b); i++) cuts.Add((i - a) / (b - a));
+            }
+            void Split(Point a, Point b, bool opposite = false)
+            {
+                Cross(a.X, b.X);
+                Cross(a.Z, b.Z);
+                if (opposite) Cross(a.X + a.Z, b.X + b.Z);
+                else Cross(a.X - a.Z, b.X - b.Z);
+            }
+            Split(frame.ToGeographic(start) * (1f / SurveyGrid.Step),
+                  frame.ToGeographic(end) * (1f / SurveyGrid.Step));
+            Split(start, end);
+            Split(start * (1 / Foundations.Cell), end * (1 / Foundations.Cell), opposite: true);
+            cuts.Sort();
+        }
+
         // A shallow unconfined head, in centimetres above datum. The survey's
         // stage on dry ground can simply be sea level. Recharge and relatively
         // flat collecting ground bring the saturated zone nearer the surface.

@@ -63,9 +63,7 @@ namespace Labyrinth.World
                 // Inundating a different branch must leave the earlier fall
                 // with its own short, dry alternative in both directions.
                 if (blocked.HasValue && !Detour(blocked.Value.From, blocked.Value.To, at)) continue;
-                if (!Enclosed(at, basin.Head)) continue;
-                Settle(at, along, basin.Head, basin.Bed);
-                SiteRejected.Unless(PoolAccess(at, along), "Broken flooded threshold");
+                if (!Enclosed(at, basin.Head) || !Settle(at, along, basin.Head, basin.Bed)) continue;
                 Proof.AgedPassages(plan, token);
                 return;
             }
@@ -73,19 +71,29 @@ namespace Labyrinth.World
 
         // Test the actual interpolated floor and stage, including both
         // shoulders of the approach. A dry edge must not skirt the water.
-        bool PoolAccess(Point at, Point along)
+        bool PoolAccess(Occupation trial, Point at, Point along)
         {
-            for (int j = -20; j <= 20; j++)
-                if (Floor(at + along.Right * (j * 0.25f)).Depth < 0.05f) return false;
-            for (int side = -1; side <= 1; side++)
+            Surface Sample(Point p) => beds.Apply(p, trial.Apply(plan.Natural(p), p, levelsOnly: true));
+            var cuts = new List<float>(96);
+            // Include the last strip next to the walls, leaving less than
+            // the radius of a sailor between the water and solid stone.
+            Point side = along.Right * (HalfBay - HalfStone - .25f);
+            FaceEdges(frame, at - side, at + side, cuts);
+            foreach (float t in cuts)
+                if (Sample(at + side * (2 * t - 1)).Depth < .05f) return false;
+            for (int k = -1; k <= 1; k++)
             {
-                Point line = at + along.Right * side;
-                var last = Floor(line - along * HalfBay);
+                Point start = at + along.Right * k - along * HalfBay;
+                FaceEdges(frame, start, start + along * Bay, cuts);
+                var last = Sample(start);
                 if (last.Depth > 0) return false;
-                for (int j = 1 - HalfBay * 4; j <= HalfBay * 4; j++)
+                float previous = 0;
+                foreach (float t in cuts)
                 {
-                    var next = Floor(line + along * (j * .25f));
-                    if (MathF.Abs(next.Y - last.Y) > .16f) return false;
+                    if (t == previous) continue;
+                    var next = Sample(start + along * (Bay * t));
+                    if (MathF.Abs(next.Y - last.Y) > .62f * Bay * (t - previous) + .001f) return false;
+                    previous = t;
                     last = next;
                 }
                 if (last.Depth > 0) return false;
@@ -115,8 +123,12 @@ namespace Labyrinth.World
             return true;
         }
 
-        void Settle(Point at, Point along, float level, float floor)
+        bool Settle(Point at, Point along, float level, float floor)
         {
+            // A cut can meet an existing grade at an impassable lip.
+            // Only copy affected tiles. A failed fit leaves no water,
+            // clearing, empty tile or record in the next candidate.
+            var trial = new Occupation();
             float before = Floor(at).Y;
             short water = Cm(level - plan.Natural(at).Water);
             for (int x = -HalfBay; x <= HalfBay; x++)
@@ -127,7 +139,10 @@ namespace Labyrinth.World
                 for (int z = -HalfBay; z <= HalfBay; z++)
                 {
                     Point p = line + along * z;
-                    ref Change delta = ref plan.Ground.Edit(Round(p.X), Round(p.Z));
+                    int u = Round(p.X), v = Round(p.Z), key = Occupation.Key(u, v);
+                    if (!trial.Tiles.ContainsKey(key) && plan.Ground.Tiles.TryGetValue(key, out var old))
+                        trial.Tiles.Add(key, (Change[])old.Clone());
+                    ref Change delta = ref trial.Edit(u, v);
                     delta.WaterRise = water;
                     if (Math.Abs(x) == HalfBay || Math.Abs(z) == HalfBay) continue;
                     float slope = MathF.Max(first - Ramp * (HalfBay + z), last - Ramp * (HalfBay - z));
@@ -136,6 +151,8 @@ namespace Labyrinth.World
                     delta.Clear = 255;
                 }
             }
+            if (!PoolAccess(trial, at, along)) return false;
+            foreach (var tile in trial.Tiles) plan.Ground.Tiles[tile.Key] = tile.Value;
             var pool = Floor(at);
             int source = Cell(at);
             float reached = Saturate((before - level) / (before - floor));
@@ -158,6 +175,7 @@ namespace Labyrinth.World
                 here.FloodCm = (ushort)Round(100 * Floor(p).Depth);
                 here.Fracture = Math.Max(here.Fracture, Fraction((plan.Natural(p).Y - Floor(p).Y) / 3));
             }
+            return true;
         }
     }
 }

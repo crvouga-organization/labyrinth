@@ -174,33 +174,9 @@ namespace Labyrinth.World
             return true;
         }
 
-        // A fixed stride can miss a short steep piece just before a turn
-        // between triangles. Split the toe line at *every* triangle edge
-        // of the north-up ground, rotated edits and half-metre contact mesh.
         static bool FootLine(Plan plan, Occupation trial, Point start, Point end, float grade, List<float> cuts)
         {
-            var frame = plan.Site.Frame;
-            cuts.Clear();
-            cuts.Add(0); cuts.Add(1);
-            void Cross(float a, float b)
-            {
-                if (a == b) return;
-                int first = (int)MathF.Floor(MathF.Min(a, b)) + 1;
-                for (int i = first; i < MathF.Max(a, b); i++) cuts.Add((i - a) / (b - a));
-            }
-            void Split(Point a, Point b, bool opposite = false)
-            {
-                Cross(a.X, b.X);
-                Cross(a.Z, b.Z);
-                if (opposite) Cross(a.X + a.Z, b.X + b.Z);
-                else Cross(a.X - a.Z, b.X - b.Z);
-            }
-            Split(frame.ToGeographic(start) * (1f / SurveyGrid.Step),
-                  frame.ToGeographic(end) * (1f / SurveyGrid.Step));
-            Split(start, end);
-            Split(start * (1 / Foundations.Cell), end * (1 / Foundations.Cell), opposite: true);
-            cuts.Sort();
-
+            FaceEdges(plan.Site.Frame, start, end, cuts);
             Point run = end - start;
             float length = run.Length, last = 0, contact = 0, previous = -1;
             foreach (float distance in cuts)
