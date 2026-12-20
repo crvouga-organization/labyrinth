@@ -58,10 +58,34 @@ namespace Labyrinth.Checks
                 GuardianSweep(island, home, actor.Near, true);
                 GuardianSweep(island, home, actor.Far, false);
                 GuardianGrade(island, actor);
+                GuardianClearance(home);
                 GuardianReaction(island, actor);
                 GuardianPhrases(island, actor);
                 GuardianCost(island, actor);
             }
+        }
+
+        static void GuardianClearance(GuardianHome home)
+        {
+            var bed = new GuardianBed(home);
+            Point side = home.Forward.Right;
+            Point middle = (home.At + home.Visitor) * .5f;
+            Point plant = middle + side * (home.Radius + .25f);
+            Require(bed.Occupied(home.At, 0) && bed.Occupied(home.Visitor, 0) &&
+                    !bed.Occupied(plant, .24f) && bed.Occupied(plant, .26f) &&
+                    !bed.Occupied(home.Visitor + home.Forward * (home.Radius + .01f), 0),
+                    "guardian approach lost the spread of a plant or extended past its visitor");
+
+            // Raise one of the four corners. The NW-SE edge through the
+            // centre retains its height. The two faces have different slopes.
+            Vertex Ground(float x, float y, float z) => new Vertex(new V(x, y, z), V.UnitY, 0, 7);
+            var points = new[] { Ground(0, 0, 0), Ground(0, 0, .5f), Ground(.5f, 0, 0), Ground(.5f, .1f, .5f) };
+            var chunks = new[] { new Chunk(0, points, new[] { 0, 1, 2, 2, 1, 3 }) };
+            var ground = Workshop.GuardianSupport(new AcousticRoute(), home, chunks);
+            Require(ground(new Point(.25f, .25f)) == 0 &&
+                    Abs(ground(new Point(.375f, .375f)) - .05f) < .0001f &&
+                    Abs(ground(new Point(-.1f, .1f)) - .01f) < .0001f,
+                    "guardian missed its supporting triangle or changed the surrounding grade");
         }
 
         // Turn the home across the same ten percent slope. Only the low
@@ -240,7 +264,15 @@ namespace Labyrinth.Checks
                 try
                 {
                     var island = Chronology.Survey(seed, null, CancellationToken.None);
-                    var crew = GuardianActor.Prepare(island, CancellationToken.None);
+                    using var land = new Workshop(island).Landscape().GetEnumerator();
+                    Require(land.MoveNext() && land.Current.Vertices.Length > 0 &&
+                            land.Current.Vertices[0].Material == 7, "missing guardian bed");
+                    var district = new[] { land.Current };
+                    long mark = Stopwatch.GetTimestamp();
+                    var crew = GuardianActor.Prepare(island, CancellationToken.None, district);
+                    var elapsed = (Stopwatch.GetTimestamp() - mark) * 1000.0 / Stopwatch.Frequency;
+                    int triangles = land.Current.Indices.Length / 3;
+                    Console.WriteLine($"{seed} fitted both guardians at both detail levels in {elapsed:F2} ms on {triangles} terrain triangles");
                     Require(crew.Length == 2 && crew[0].Home.Kind != crew[1].Home.Kind, $"Missing refuge on {seed}");
                     foreach (var actor in crew)
                     {
@@ -250,8 +282,9 @@ namespace Labyrinth.Checks
                         var h = actor.Home;
                         Console.WriteLine($"{seed} {h.Kind} site {h.Site}, XZ {h.At.X:F2}/{h.At.Z:F2} m, " +
                                           $"Y {h.Y:F3} m, {h.BreathTicks} ticks per breath");
-                        GuardianSweep(island, actor.Home, actor.Near, true);
-                        GuardianSweep(island, actor.Home, actor.Far, false);
+                        var bearing = Workshop.GuardianSupport(island, h, district);
+                        GuardianSweep(island, h, actor.Near, true, bearing);
+                        GuardianSweep(island, h, actor.Far, false, bearing);
                     }
                 }
                 catch (Exception e)
@@ -266,7 +299,8 @@ namespace Labyrinth.Checks
 
         // Exercise limits separately from whether a particular chart has
         // occasion to combine them. Include full lid closure and both gusts.
-        static void GuardianSweep(IIsland island, GuardianHome home, GuardianSkin skin, bool detailed)
+        static void GuardianSweep(IIsland island, GuardianHome home, GuardianSkin skin, bool detailed,
+                                  Func<Point, float> bearing = null)
         {
             var vertices = skin.Frames;
             int[] ix = skin.Indices;
@@ -306,7 +340,7 @@ namespace Labyrinth.Checks
                             p.Finite, "guardian normal or support");
                     if (i == 0 && h <= .34f)
                     {
-                        float d = v.At.Y - island.Sample(p).Y;
+                        float d = v.At.Y - (bearing == null ? island.Sample(p).Y : bearing(p));
                         gap = Min(gap, d);
                         if (Abs(d) < .001f && p.Distance(home.At) > .20f) ++contact;
                     }

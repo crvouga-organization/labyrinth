@@ -105,6 +105,7 @@ namespace Labyrinth.Art
             if (island is ILayeredIsland { Atlas: { } })
             {
                 FitAncientBeds(Bed);
+                FitGuardianBeds(Bed);
                 FitFeedingBeds(Bed);
             }
             if (works.Lock.HalfWidth > 0)

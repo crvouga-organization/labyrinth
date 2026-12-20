@@ -142,8 +142,13 @@ namespace Labyrinth.Art
         static V Turn(V aim, float angle) => aim*Cos(angle)+V.Cross(Y,aim)*Sin(angle);
         static Point Horizontal(V point) => new Point(point.X,point.Z);
 
-        bool FreeBed(Point at, float radius)
+        bool FreeBed(Point at, float radius, bool flower = false)
         {
+            // A pollinator still needs its measured blossom. Only thin
+            // other shoots which would grow through a moving guardian.
+            if (!flower)
+                for (int k = 0; k < guardianBeds.Length; ++k)
+                    if (guardianBeds[k].Occupied(at, radius)) return false;
             float lane = LaneDistance(at,radius+2);
             if (lane < radius+PlantSupport.LaneMargin) return false;
             // Use measured wall, threshold, field and doorway extents at
@@ -198,7 +203,8 @@ namespace Labyrinth.Art
                 return;
             }
             if (species.Form == GrowthForm.Fern) radius = Max(radius,site.Height+.61f*site.Radius);
-            if (!FreeBed(at,radius+PlantSupport.BedMargin)) return;
+            bool flower = species.Form is GrowthForm.Herb or GrowthForm.Flower;
+            if (!FreeBed(at, radius + PlantSupport.BedMargin, flower)) return;
             switch (species.Form)
             {
                 case GrowthForm.Shrub: Thicket(plant,foot,outward); break;

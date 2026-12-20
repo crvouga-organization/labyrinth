@@ -48,7 +48,7 @@ namespace Labyrinth.Player
             routes ??= new WildlifeRoutes(Island, token);
             if (routes.Ranges.Count != 0)
                 Wildlife = new WildBatch(Island.Frame, routes, token);
-            Guardians = GuardianActor.Prepare(Island, token);
+            Guardians = GuardianActor.Prepare(Island, token, chunks);
             Chunks = chunks;
             Residents = residents;
         }

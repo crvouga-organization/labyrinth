@@ -26,7 +26,8 @@ namespace Labyrinth.Player
         uint run;
         ulong tick;
 
-        internal static GuardianActor[] Prepare(IIsland island, CancellationToken token)
+        internal static GuardianActor[] Prepare(IIsland island, CancellationToken token,
+                                                IReadOnlyList<Chunk> district = null)
         {
             var homes = Guardians.For(island);
             if (homes.Count == 0) return Array.Empty<GuardianActor>();
@@ -34,16 +35,15 @@ namespace Labyrinth.Player
             for (int i = 0; i < homes.Count; ++i)
             {
                 token.ThrowIfCancellationRequested();
-                actors[i] = new GuardianActor(island, homes[i]);
+                actors[i] = new GuardianActor(island, homes[i], district);
             }
             return actors;
         }
 
-        internal GuardianActor(IIsland island, GuardianHome home)
+        internal GuardianActor(IIsland island, GuardianHome home, IReadOnlyList<Chunk> district = null)
         {
             Home = home;
-            Near = new GuardianSkin(island, home, true);
-            Far = new GuardianSkin(island, home, false);
+            GuardianSkin.Bind(island, home, district, out Near, out Far);
             Bottom = Min(Near.Bottom, Far.Bottom);
             bearing = Home.Forward.Yaw;
             center = .5f * (Bottom + home.Y + home.Height);

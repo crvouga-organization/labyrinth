@@ -43,7 +43,15 @@ namespace Labyrinth.Art
         readonly M root;
         readonly AnimalForm mesh;
 
-        public GuardianSkin(IIsland island, GuardianHome home, bool detailed)
+        public static void Bind(IIsland island, GuardianHome home, IReadOnlyList<Chunk> district,
+                                out GuardianSkin near, out GuardianSkin far)
+        {
+            var bearing = Workshop.GuardianSupport(island, home, district);
+            near = new GuardianSkin(island, home, true, bearing);
+            far = new GuardianSkin(island, home, false, bearing);
+        }
+
+        internal GuardianSkin(IIsland island, GuardianHome home, bool detailed, Func<Point, float> bearing = null)
         {
             if (home.Kind != GuardianKind.Vey && home.Kind != GuardianKind.Orro)
                 throw new ArgumentException("Unknown guardian", nameof(home));
@@ -75,7 +83,8 @@ namespace Labyrinth.Art
                 {
                     Point at = home.At + home.Forward.Right * p.X + home.Forward * p.Z;
                     float weight = Rules.Ease((.42f - p.Y) / .37f);
-                    b.At.Y += weight * (island.Sample(at).Y - home.Y);
+                    float y = bearing == null ? island.Sample(at).Y : bearing(at);
+                    b.At.Y += weight * (y - home.Y);
                     b.Normal = V.Normalize(b.Normal - slope * (weight * b.Normal.Y));
                     Bottom = Min(Bottom, home.Y + b.At.Y);
                     if (p.Y <= .032f)
