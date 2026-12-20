@@ -24,6 +24,11 @@ Shader "Labyrinth/High Water Sky"
             {
                 float4 clip : SV_POSITION;
                 float3 ray : TEXCOORD0;
+                nointerpolation half4 high : TEXCOORD1;
+                nointerpolation half4 band : TEXCOORD2;
+                nointerpolation half4 shade : TEXCOORD3;
+                nointerpolation half4 white : TEXCOORD4;
+                nointerpolation half3 gold : TEXCOORD5;
             };
 
             SkyVaryings SkyVertex(float4 position : POSITION)
@@ -31,6 +36,16 @@ Shader "Labyrinth/High Water Sky"
                 SkyVaryings o;
                 o.clip = TransformObjectToHClip(position.xyz);
                 o.ray = position.xyz;
+                // The deck of clouds is a single draw. The whole sky shares
+                // these colours, even at the horizon through rain and dusk.
+                half day = _SkySun.w;
+                o.high = half4(Zenith(), day * (1 - _Weather.z));
+                o.band = half4(Horizon(), smoothstep(-0.14, 0.015, _SkySun.y));
+                o.shade = half4(lerp(half3(0.021, 0.035, 0.061), half3(0.394, 0.507, 0.629), day),
+                                1.32 - 0.33 * _Weather.z);
+                o.white = half4(lerp(half3(1.57, 1.49, 1.32), half3(1.56, 0.94, 0.55), _Air.y),
+                                day * (1 - 0.91 * _Weather.z));
+                o.gold = lerp(half3(1.0, 0.88, 0.58), half3(1.0, 0.48, 0.13), _Air.y) * (1 - 0.83 * _Weather.z);
                 return o;
             }
 
@@ -38,36 +53,42 @@ Shader "Labyrinth/High Water Sky"
             {
                 float3 ray = normalize(input.ray);
                 float facing = dot(ray, _SkySun.xyz);
-                float day = _SkySun.w;
                 float sky = smoothstep(-0.02, 0.08, ray.y);
-                // Keep the sun's shadow anchored to the broad mass. Break the
-                // silhouette at a finer scale and look a short distance toward
-                // the light to tell open rims from the undersides of banks.
+                // Blue and alpha carry the mass gradient across a cloud
+                // bank. Project it onto the live sun direction. The 3:4:5
+                // rotation at twenty times the frequency stays periodic even
+                // as accumulated wind travel wraps the deck coordinates.
                 float2 uv = CloudUV(_WorldSpaceCameraPos, ray);
                 half4 field = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, uv);
-                // The 3:4:5 rotation times five closes both integer repeats
-                // when the accumulated wind wraps the deck coordinates.
-                half4 edgeField = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, FoldField(uv) * 5.0);
-                half shade = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, uv + _SkySun.xz * 0.011).r;
-                field.r += 0.146 * (edgeField.r - 0.5) + 0.047 * (edgeField.a - 0.5);
-                field.a = edgeField.b;
-                half cover = CloudCover(field.r) * smoothstep(0.022, 0.162, ray.y);
-                half sunlight = saturate(0.26 + (field.r - shade) * 5.8 + 0.36 * _SkySun.y);
-                float discDistance = length(ray - _SkySun.xyz);
-                float edge = max(0.00025, fwidth(discDistance));
-                float sun = 1 - smoothstep(0.007 - edge, 0.007 + edge, discDistance);
-                float moon = 1 - smoothstep(0.015 - edge, 0.015 + edge, length(ray + _SkySun.xyz));
-                half3 color = Vault(ray.y, facing);
-                half3 gold = lerp(half3(1.0, 0.88, 0.58), half3(1.0, 0.48, 0.13), _Air.y);
+                half2 wisp = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, FoldField(uv) * 20).rb;
+                half detail = 0.123 * (wisp.x - 0.5) + 0.161 * (wisp.y - 0.5);
+                half cover = CloudCover(field.r + detail) * smoothstep(0.022, 0.162, ray.y);
+                half slope = dot(field.ba - 0.5, _SkySun.xz);
+                half sunlight = saturate(0.26 + (slope + detail) * 5.8 + 0.36 * _SkySun.y);
+                half3 shade = input.shade.rgb * (input.shade.w - 0.54 * field.g);
+                half rim = saturate((0.39 + 0.43 * saturate(facing)) * (1 - cover) +
+                                    0.63 * sunlight + 0.41 * field.r + 0.19 * wisp.x - 0.24);
+                half3 cloud = lerp(shade, input.white.rgb, rim * input.white.w);
+
+                half3 color = SkyGradient(input.high.rgb, input.band.rgb, input.high.w, ray.y, facing);
                 float glow = 0.55 / (1 + 46 * (1 - facing)) + 1.31 / (1 + 1610 * (1 - facing));
-                color += sky * gold * (glow * smoothstep(-0.14, 0.015, _SkySun.y) + 5.2 * sun) * (1 - 0.83 * _Weather.z);
-                color += sky * half3(0.48, 0.64, 0.94) * (moon + 0.12 * pow(saturate(-facing), 85.0));
-                float2 star = ray.xz * 318.0 / max(0.44, ray.y + 0.34);
-                float size = CellSeed(floor(star));
-                float spark = (1 - smoothstep(0.01, 0.23, length(frac(star) - 0.5))) * smoothstep(0.991, 1, size);
-                color += spark * (1 - day) * smoothstep(0.15, 0.46, ray.y) * 0.65;
-                color = lerp(color, CloudLight(field, cover, facing, sunlight), cover * 0.965);
-                return half4(Expose(color), 1);
+                color += sky * input.gold * (glow * input.band.w);
+                // Use the visible disc for the same hemisphere as the key.
+                bool day = _SkySun.y >= 0;
+                float separation = length(ray - (day ? _SkySun.xyz : -_SkySun.xyz));
+                float radius = day ? 0.007 : 0.015;
+                float edge = max(0.00025, fwidth(separation));
+                float disc = 1 - smoothstep(radius - edge, radius + edge, separation);
+                if (day) color += sky * disc * (5.2 * input.gold);
+                else
+                {
+                    color += sky * half3(0.48, 0.64, 0.94) * (disc + 0.12 * exp2(-123.0 * (1 + facing)));
+                    float2 star = ray.xz * 318.0 / max(0.44, ray.y + 0.34);
+                    float size = CellSeed(floor(star));
+                    float spark = (1 - smoothstep(0.01, 0.23, length(frac(star) - 0.5))) * smoothstep(0.991, 1, size);
+                    color += spark * saturate(-10 * _SkySun.y) * smoothstep(0.15, 0.46, ray.y) * 0.65;
+                }
+                return half4(Expose(lerp(color, cloud, cover * 0.965)), 1);
             }
             ENDHLSL
         }

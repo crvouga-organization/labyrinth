@@ -52,19 +52,6 @@ half3 Expose(half3 color)
     return color * (1 - bright * bright / max(0.01, peak * (bright + 0.41)));
 }
 
-// Green tracks the broad bank, blue the rolled edge, alpha its fine structure.
-half3 CloudLight(half4 field, half cover, half facing, half sunlight)
-{
-    half day = _SkySun.w;
-    half3 shade = lerp(half3(0.021, 0.035, 0.061), half3(0.394, 0.507, 0.629), day);
-    shade *= 1.32 - 0.54 * field.g - 0.33 * _Weather.z;
-    half3 white = lerp(half3(1.57, 1.49, 1.32), half3(1.56, 0.94, 0.55), _Air.y);
-    half silver = saturate(facing) * (1 - cover);
-    half edge = saturate(0.06 + 0.63 * sunlight + 0.39 * (1 - cover) +
-                         0.43 * silver + 0.41 * (field.b - 0.5) + 0.19 * (field.a - 0.5));
-    return lerp(shade, white, edge * day * (1 - 0.91 * _Weather.z));
-}
-
 half3 Horizon()
 {
     half3 color = lerp(half3(0.032, 0.055, 0.104), half3(0.68, 0.806, 0.879), _SkySun.w);
@@ -72,15 +59,25 @@ half3 Horizon()
     return lerp(color, half3(0.38, 0.47, 0.55) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
 }
 
-half3 Vault(float rise, float facing)
+half3 Zenith()
 {
     half3 high = lerp(half3(0.0034, 0.009, 0.028), half3(0.025, 0.171, 0.456), _SkySun.w);
     high = lerp(high, half3(0.143, 0.202, 0.285) * (0.11 + _SkySun.w * 0.89), _Weather.z);
+    return high;
+}
+
+half3 SkyGradient(half3 high, half3 band, half daylight, float rise, float facing)
+{
     half air = exp2(-5.2 * saturate(rise));
     half forward = saturate(facing);
-    half3 color = lerp(high, Horizon(), air);
-    color += half3(0.41, 0.35, 0.257) * forward * forward * _SkySun.w * (0.35 + 0.65 * air) * (1 - _Weather.z);
+    half3 color = lerp(high, band, air);
+    color += half3(0.41, 0.35, 0.257) * forward * forward * daylight * (0.35 + 0.65 * air);
     return color;
+}
+
+half3 Vault(float rise, float facing)
+{
+    return SkyGradient(Zenith(), Horizon(), _SkySun.w * (1 - _Weather.z), rise, facing);
 }
 
 half3 Haze(half3 color, float3 p, float3 view)

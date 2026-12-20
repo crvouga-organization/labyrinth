@@ -45,8 +45,17 @@ namespace Labyrinth.Art
                 int at = (x + y * n) * 4;
                 rgba[at] = UNorm(.21f * bank + .42f * mass + .19f * fold + .12f * billow + .06f * wisp);
                 rgba[at + 1] = UNorm(.35f * bank + .65f * mass);
-                rgba[at + 2] = UNorm(.47f * fold + .53f * billow);
-                rgba[at + 3] = UNorm(wisp);
+            }
+            // Shade each moving bank from the live sun angle. Store its
+            // central differences on the same periodic field. Six texels
+            // are about 23 m at the usual cloud deck scale.
+            int Mass(int x, int y) => rgba[4 * ((x & (n - 1)) + n * (y & (n - 1)))];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                int at = (x + y * n) * 4;
+                rgba[at + 2] = (byte)((256 + Mass(x - 6, y) - Mass(x + 6, y)) / 2);
+                rgba[at + 3] = (byte)((256 + Mass(x, y - 6) - Mass(x, y + 6)) / 2);
             }
             return new IngredientFamily(tiles: new[] { new IngredientTile("clouds", n, n, true, rgba) });
         }

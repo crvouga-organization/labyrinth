@@ -137,5 +137,7 @@ and mechanisms never enter the map. The green channel of the depth-tinted
 water mesh supplies the shoal fraction. Foam follows the bank and
 does not track individual object contacts. The periodic cloud bank and
 fine erosion layers draw on the [SIGGRAPH 2015 cloudscape course](https://advances.realtimerendering.com/s2015/).
-This sky approximates cloud thickness with a neighbouring light sample on
-one advected deck. It performs no volumetric ray marching.
+The sky lights the edges by projecting the central differences of cloud
+mass onto the sun direction. Six texels span about 23 metres on the
+advected deck. A second, rotated sample breaks up the edges with smaller
+wisps. This approximates cloud thickness on a single layer.

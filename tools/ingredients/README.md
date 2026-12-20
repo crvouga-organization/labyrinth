@@ -80,7 +80,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
-| cumulus | `clouds` stores a periodic 512² bank, coarse cover, billows and wisps in linear RGBA. The weather advances one deck for cast shade, sky and water. |
+| cumulus | `clouds` holds a periodic 512² cloud bank, coarse cover and two signed mass differences in linear RGBA. One moving deck supplies cast shade, water and sky. The sky uses the mass differences to light the rims facing the sun. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
 | glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. `plaster` packs normal XY, shaded luminance and roughness in one layer. All tiles are 256² linear RGBA. |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |

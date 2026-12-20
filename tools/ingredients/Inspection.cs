@@ -98,6 +98,19 @@ namespace Labyrinth.Baking
                     Check(products == 9);
                     foreach (string part in new[] { "casement", "shutter", "loft", "awning", "fishmonger", "inn" })
                         Check(family.Model(part).Max.Length() < 3);
+                    // A shutter changes the space needed on each side, but
+                    // shares the same sill, drip and lintel as an open sash.
+                    var sash = family.Model("casement");
+                    var shutter = family.Model("shutter");
+                    var loft = family.Model("loft");
+                    Check(sash.Min.X < shutter.Min.X && shutter.Min.X < loft.Min.X &&
+                          sash.Min.Y == shutter.Min.Y && shutter.Min.Y == loft.Min.Y &&
+                          sash.Max.Y == shutter.Max.Y && shutter.Max.Y == loft.Max.Y &&
+                          sash.Max.Z == shutter.Max.Z && shutter.Max.Z == loft.Max.Z);
+                    var canopy = family.Model("awning");
+                    Check(canopy.Min.Y > -.5f && canopy.Min.Y < -.44f &&
+                          canopy.Max.X > 1.2f && canopy.Max.X < 1.25f &&
+                          canopy.Max.Z > 1.3f && canopy.Max.Z < 1.33f);
                     foreach (string part in new[] { "russets", "pears", "greens" })
                     {
                         var tray = family.Model(part);
@@ -232,6 +245,7 @@ namespace Labyrinth.Baking
                     }
                     var waves = family.Tile("ripples");
                     Check(waves.Linear && waves.Width == 256 && waves.Height == 256);
+                    int Crest(int x, int y) => waves.Rgba[4 * ((x & 255) + (y & 255) * 256) + 2];
                     for (int c = 0; c < 2; c++)
                     {
                         int net = 0, energy = 0;
@@ -239,6 +253,9 @@ namespace Labyrinth.Baking
                         {
                             net += waves.Rgba[j] - 128;
                             energy += Math.Abs(waves.Rgba[j] - 128);
+                            int x = j / 4 % waves.Width, y = j / 4 / waves.Width;
+                            int rise = c == 0 ? Crest(x+1,y) - Crest(x-1,y) : Crest(x,y+1) - Crest(x,y-1);
+                            Check(rise * (waves.Rgba[j] - 128) >= 0);
                         }
                         Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
                     }
@@ -250,11 +267,20 @@ namespace Labyrinth.Baking
                 case "cumulus":
                     var sky = family.Tile("clouds");
                     Check(products == 1 && sky.Linear && sky.Width == 512 && sky.Height == 512);
+                    int Mass(int x, int y) => sky.Rgba[4 * ((x & 511) + (y & 511) * 512)];
                     for (int i = 0; i < sky.Width; i++)
                     {
                         int row = i * sky.Width;
                         Check(Math.Abs(sky.Rgba[4 * row] - sky.Rgba[4 * (row + sky.Width - 1)]) < 40);
                         Check(Math.Abs(sky.Rgba[4 * i] - sky.Rgba[4 * (i + sky.Width * (sky.Height - 1))]) < 40);
+                        for (int x = 0; x < sky.Width; x++)
+                        {
+                            int at = (row + x) * 4;
+                            int east = Mass(x+6, i) - Mass(x-6, i);
+                            int north = Mass(x, i+6) - Mass(x, i-6);
+                            Check(Math.Abs(2 * sky.Rgba[at+2] - 255 + east) <= 1 &&
+                                  Math.Abs(2 * sky.Rgba[at+3] - 255 + north) <= 1);
+                        }
                     }
                     break;
                 case "timbres":
