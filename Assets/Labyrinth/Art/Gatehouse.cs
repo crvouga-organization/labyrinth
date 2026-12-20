@@ -7,6 +7,24 @@ namespace Labyrinth.Art
     public static partial class District
     {
         public const float LeverPivot = .126f;
+
+        public const float TransferInset = .65f, TransferHeight = 1.45f, TransferBack = .55f;
+        public const float TransferRadius = .322f, TransferAxle = .054f;
+
+        // The release faces the weighing bed. Its mate faces the loaded
+        // return on the jamb nearer the lock. Signs are in portal space.
+        public static bool TransferSeat(in Works works, Portal gate, out int side, out int face)
+        {
+            side = face = 0;
+            if (gate.HalfWidth <= 0 || works.Lock.HalfWidth <= 0 || works.Shortcut.HalfWidth <= 0)
+                return false;
+            if (gate.Center.Equals(works.Lock.Center)) face = -1;
+            else if (gate.Center.Equals(works.Shortcut.Center)) face = 1;
+            else return false;
+            Point toward = face < 0 ? works.Pan : works.Lock.Center;
+            side = (toward - gate.Center).Dot(gate.Outward.Right) < 0 ? -1 : 1;
+            return true;
+        }
     }
 
     internal sealed partial class Workshop
