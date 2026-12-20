@@ -35,6 +35,11 @@ namespace Labyrinth.Checks
             // A port may be rotated away from north. A world-space query
             // still retrieves the original survey, before any earthworks.
             IRockSurvey chart = island;
+            var drift = chart.PrevailingWind;
+            var north = island.Frame.North;
+            Require(MathF.Abs(drift.Length-1) < .0002f && MathF.Abs(north.X) > .05f &&
+                    new Point(drift.Dot(north.Right),drift.Dot(north)).Distance(island.Land.Wind) < .0002f,
+                    "wind lost the survey bearing or included port translation");
             int at = Terrain.Index(island.Frame.ToGeographic(island.Port.Center));
             ref readonly var raw = ref island.Land.Cells[at];
             var mounted = chart.RockAt(island.Frame.ToWorld(Terrain.At(at)));
@@ -50,10 +55,13 @@ namespace Labyrinth.Checks
         sealed class Bank : Yard, IRockSurvey
         {
             readonly float strength, wind;
-            internal Bank(float strength, float wind = 0)
+            public Point PrevailingWind { get; }
+            internal Bank(float strength, float wind = 0, float east = 1, Block[] walls = null)
+                : base(walls:walls)
             {
                 this.strength = strength;
                 this.wind = wind;
+                PrevailingWind = new Point(east,0);
             }
 
             public Bedrock RockAt(Point p)
@@ -61,6 +69,68 @@ namespace Labyrinth.Checks
                 if (p.X > 65 && p.Z > 24 && p.Z < 88) return new Bedrock(strength,.61f,.85f);
                 return new Bedrock(.4f,p.Distance(Trees[1].At) < 7 ? wind : .5f,0);
             }
+        }
+
+        // Compare the same trunks under a reversed historical bearing.
+        // Fit the wood alone to keep the crowns separate from bushes.
+        static void CheckGrowth(IngredientLibrary library)
+        {
+            var parts = new DistrictParts(library);
+            var grove = new Bank(1);
+            // A pair straddles a grid boundary. The shorter tree gives
+            // more ground. A third, outside their reach, stays vertical.
+            var gap = Workshop.ClearSky(new[] {
+                new Stem(new Point(-1,1),6,23), new Stem(new Point(1,1),9,47), grove.Trees[0]
+            });
+            Require(gap[0].X < -gap[1].X && gap[1].X > 0 && gap[0].Z == 0 && gap[2].Squared == 0,
+                    "crown competition crossed open ground or missed a neighbour");
+            var stem = grove.Trees[1];
+            var bed = grove.Sample(stem.At);
+            (Chunk wood, Chunk crown) Stand(float exposure, float bearing)
+            {
+                var shop = new Workshop(new Bank(1,exposure,bearing),parts);
+                shop.SurveyWalls();
+                var wood = shop.Woodland().ToArray();
+                var trunk = Array.FindIndex(wood,c => c.Bark && c.Vertices[0].X < 0);
+                Require(trunk >= 0 && wood[trunk+1].LeafCorners.Length > 0,"missing test crown");
+                var crown = wood[trunk+1];
+                CheckMesh(wood[trunk]);
+                CheckMesh(crown);
+                Require(MathF.Abs(crown.Vertices.Max(p => p.Y)-bed.Y-stem.Height) < .0001f,
+                        "a wind-shaped tree lost its survey height");
+                return (wood[trunk],crown);
+            }
+            var calm = Stand(0,1);
+            var lee = Stand(0,-1);
+            var east = Stand(1,1);
+            var west = Stand(1,-1);
+            Require(Same(calm.wood,lee.wood) && Same(calm.crown,lee.crown),
+                    "the prevailing wind reached a sheltered tree");
+            float Centroid(Chunk part) => part.Vertices.Average(p => p.X);
+            float sway = Centroid(east.crown)-Centroid(west.crown);
+            Require(sway > .53f && Centroid(east.wood) > Centroid(west.wood)+.24f,
+                    "an exposed wood did not grow leeward");
+            // The low ring stays registered even as the crown changes.
+            foreach (var trunk in new[] { east.wood,west.wood })
+                Require(calm.wood.Vertices.Take(4).SequenceEqual(trunk.Vertices.Take(4)),
+                        "wind shifted the root collar");
+            var wall = new Block(stem.At+new Point(1.88f,0),new Point(.42f,4),11);
+            var packed = new Workshop(new Bank(1,1,1,new[] { wall }),parts);
+            packed.SurveyWalls();
+            var fitted = packed.Woodland().ToArray();
+            Require(east.crown.Vertices.Any(v => wall.Contains(new Point(v.X,v.Z))),
+                    "the exposed control does not reach the wall");
+            foreach (var chunk in fitted)
+            {
+                CheckMesh(chunk);
+                for (int i = 0; i < chunk.Vertices.Length; ++i)
+                {
+                    var v = chunk.Vertices[i];
+                    float travel = chunk.Bark ? 0 : chunk.LeafFlex[i]*.111f/255;
+                    Require(!wall.Contains(new Point(v.X,v.Z),travel),"wood or foliage grew through stone");
+                }
+            }
+            Console.WriteLine($"Reversing the prevailing wind shifted exposed foliage {sway:F2} m.");
         }
 
         static void CheckBeds(IngredientLibrary library)
@@ -127,7 +197,8 @@ namespace Labyrinth.Checks
             var sheltered = Grove(hard);
             var exposed = Grove(wind);
             var shared = sheltered.Keys.Intersect(exposed.Keys).ToArray();
-            Require(Same(hard.First(c => c.Bark),wind.First(c => c.Bark)),"wind moved a trunk");
+            Require(Same(hard.Last(c => c.Bark),wind.Last(c => c.Bark)),"wind changed the distant grove");
+            CheckGrowth(library);
             Require(shared.Length > 0 && shared.All(p => sheltered[p] > exposed[p]+.01f),
                     $"lost shelter response at {shared.Length} common roots");
             Console.WriteLine($"Bank corners over 62 cm {weak} to {caps}, growth " +

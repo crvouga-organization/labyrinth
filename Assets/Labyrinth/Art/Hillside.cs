@@ -42,8 +42,8 @@ namespace Labyrinth.Art
 
         // The opaque load-bearing wood and the porous shoots share tile
         // bounds. Only the latter ask the GPU to sample the cutout texture.
-        readonly List<(V Base,float Radius,float Rise,int Leaf,ulong Key,bool Close,float Moisture)> shoots =
-            new List<(V,float,float,int,ulong,bool,float)>();
+        readonly List<(V Base,float Radius,float Rise,int Leaf,ulong Key,bool Close,float Moisture,V Sweep)> shoots =
+            new List<(V,float,float,int,ulong,bool,float,V)>();
         readonly List<(V Foot,V Normal,ulong Key,float Green,float Height)> shelter =
             new List<(V,V,ulong,float,float)>();
         int[] shrubEnds;
@@ -94,6 +94,7 @@ namespace Labyrinth.Art
         {
             int count = island.Trees.Count;
             var order = new int[count];
+            Point[] gap = ClearSky(island.Trees);
             for (int i = 0; i < count; i++) order[i] = i;
             Array.Sort(order, (a, b) =>
             {
@@ -108,7 +109,7 @@ namespace Labyrinth.Art
             {
                 int index = order[n];
                 Stem tree = island.Trees[index];
-                Tree(index,tree);
+                Tree(index,tree,gap[index]);
                 if (n+1 < count && vertices.Count < 16000)
                 {
                     Point next = island.Trees[order[n+1]].At;
@@ -116,7 +117,7 @@ namespace Labyrinth.Art
                 }
                 yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
                 foreach (var site in shoots)
-                    Shoot(site.Base,site.Radius,site.Rise,site.Leaf,site.Key,site.Close,site.Moisture);
+                    Shoot(site.Base,site.Radius,site.Rise,site.Leaf,site.Key,site.Close,site.Moisture,site.Sweep);
                 shoots.Clear();
                 if (shrubEnds != null)
                     for (; start <= n; start++)
@@ -182,27 +183,62 @@ namespace Labyrinth.Art
             int first = vertices.Count;
             void Flare(V center, float breadth, float lift)
             {
-                V basePoint = center-Y*(h*.026f);
+                V basePoint = center-Y*(h*.032f);
                 V ridge = center+Y*lift;
                 Add(basePoint-side*breadth,-side,Tint(bark,.42f),Wood);
-                Add(ridge-side*(.19f*breadth),V.Normalize(Y-side*.53f),Tint(bark,.77f),Wood);
-                Add(ridge+side*(.19f*breadth),V.Normalize(Y+side*.53f),Tint(bark,.84f),Wood);
+                Add(ridge,Y,Tint(bark,.84f),Wood);
                 Add(basePoint+side*breadth,side,Tint(bark,.49f),Wood);
             }
             Flare(foot,width,rise);
             Flare(V.Lerp(foot,toe,.56f),width*.73f,rise*.29f+.033f);
             Flare(toe,width*.23f,.024f);
             for (int k = 0; k < 2; k++)
-            for (int i = first+k*4; i < first+k*4+3; i++)
+            for (int i = first+k*3; i < first+k*3+2; i++)
             {
-                Face(i,i+4,i+5); Face(i,i+5,i+1);
+                Face(i,i+3,i+4); Face(i,i+4,i+1);
             }
         }
 
-        // The survey owns stem, height, fertility and cover. A short,
-        // sheltered stem spreads, exposed trees turn towards the light and
-        // crowded trees retain a taller clear bole before the first fork.
-        void Tree(int index, Stem tree)
+        // Accumulate the direction away from neighbouring crowns. Each
+        // pair of overlapping crowns within 12 m contributes once. A tall
+        // tree casts more shade than its smaller neighbour. Opposing stems
+        // can cancel, retaining a vertical leader in the middle of a grove.
+        internal static Point[] ClearSky(IReadOnlyList<Stem> trees)
+        {
+            var gap = new Point[trees.Count];
+            var heads = new Dictionary<(int,int),int>();
+            var next = new int[trees.Count];
+            for (int a = 0; a < trees.Count; ++a)
+            {
+                Stem t = trees[a];
+                int x = (int)Floor(t.At.X/12), z = (int)Floor(t.At.Z/12);
+                for (int i = x-1; i <= x+1; ++i)
+                for (int j = z-1; j <= z+1; ++j)
+                {
+                    if (!heads.TryGetValue((i,j),out int link)) continue;
+                    for (int b = link-1; b >= 0; b = next[b]-1)
+                    {
+                        Stem other = trees[b];
+                        Point ray = t.At-other.At;
+                        float span = Min(12,.53f*(t.Height+other.Height));
+                        if (ray.Squared >= span*span) continue;
+                        float distance = ray.Length;
+                        Point shade = ray*(Rules.Ease(1-distance/span)/Max(distance,.01f));
+                        float split = Rules.Clamp(.5f+(other.Height-t.Height)/span,.12f,.88f);
+                        gap[a] += shade*(2*split);
+                        gap[b] -= shade*(2-2*split);
+                    }
+                }
+                heads.TryGetValue((x,z),out next[a]);
+                heads[(x,z)] = a+1;
+            }
+            return gap;
+        }
+
+        // Apical dominance is strongest in cooler, crowded stands. Buds
+        // pointing into wind or shade lose reach and light. The root centre,
+        // first collar and the height reached by the leader remain surveyed.
+        void Tree(int index, Stem tree, Point open)
         {
             Surface soil = island.Sample(tree.At);
             V root = At(tree.At,soil.Y);
@@ -210,30 +246,48 @@ namespace Labyrinth.Art
             ulong id = tree.Identity;
             float twist = Rules.Unit(id,3)*Tau;
             bool close = Near(tree.At);
-            float upright = Rules.Ease(.42f*soil.Cover+1.1f*Rules.Unit(id,11)-.325f);
-            float broad = 1-.45f*upright;
+            float cold = Rules.Ease((21-island.Climate.HeatC)/12);
+            float upright = Rules.Ease(1.54f*Rules.Unit(id,11)+.22f*cold+.36f*soil.Cover-.59f);
+            float broad = 1-.47f*upright;
             float damp = Rules.Clamp(.74f*soil.Moisture+.26f*soil.Fertility,0,1);
-            float exposed = (1-soil.Cover)*(.37f+.63f*Rules.Unit(id,19));
+            V lee = default;
+            if (island is IRockSurvey survey)
+            {
+                float exposed = Rules.Ease((survey.RockAt(tree.At).Exposure-.16f)*1.43f);
+                lee = At(survey.PrevailingWind,0)*(exposed*(1-.41f*soil.Cover));
+            }
+            // Shorten only the boughs reaching the ruin. Leave room for
+            // the thickest wood. Shoots check their own sweep at the tip.
+            float room = Max(0,Min(WallDistance(tree.At),GateDistance(tree.At))-TrunkRadius(h));
+            V Reach(V p)
+            {
+                V d = new V(p.X-root.X,0,p.Z-root.Z);
+                return d.LengthSquared() <= room*room ? p : p+d*(room/d.Length()-1);
+            }
+            V gap = At(open,0)/Max(1,open.Length);
+            V force = lee+.91f*gap;
+            force /= Max(1,force.Length());
             V light = Rad(twist);
             V curl = V.Cross(Y,light);
-            V lean = light*(h*broad*(.046f+.152f*exposed));
-            V kink = curl*(h*(Rules.Unit(id,9)-.5f)*(.059f+.086f*exposed));
-            float divide = Min(.49f,Max(2.14f/h,.214f+.147f*upright+.12f*Rules.Unit(id,10)));
-            V fork = root+Y*(h*divide)+lean*.18f+kink*.41f;
-            V shoulder = root+Y*(h*(divide+.14f))+lean*.51f-kink*.78f;
-            float topSize = h*(.154f+.138f*broad);
-            float topRise = h*(.245f+.102f*upright);
-            V leader = root+Y*(h-topRise)+lean;
-            int bark = Mix(0x847465,0x423b31,.73f*damp+.27f*Rules.Unit(id,12));
+            V lean = (light*(.038f+.062f*Rules.Unit(id,19))+force*.17f)*broad;
+            lean *= h*Min(1,.212f/Max(.001f,lean.Length()));
+            V kink = curl*(h*(Rules.Unit(id,9)-.5f)*(.062f+.098f*broad));
+            float divide = Min(.47f,Max(2.14f/h,.156f+.061f*upright+.28f*Rules.Unit(id,10)));
+            V fork = Reach(root+Y*(h*divide)+lean*.26f+kink*.63f);
+            V shoulder = Reach(root+Y*(h*(divide+.14f))+lean*.56f-kink*.82f);
+            float topSize = h*(.084f+.242f*broad);
+            float topRise = h*(.245f+.105f*upright);
+            V leader = Reach(root+Y*(h-topRise)+lean);
+            int bark = Mix(0x917d68,0x443d33,.73f*damp+.27f*Rules.Unit(id,12));
             if (Rules.Unit(id,15) < .19f) bark = Mix(bark,0xb9b4a5,.51f);
-            int leaf = Mix(0xa5a141,0x256447,.46f*damp+.54f*Rules.Unit(id,13));
-            leaf = Mix(leaf,0x1b4939,.57f*upright);
+            int leaf = Mix(0xb2a33d,0x22643c,.46f*damp+.54f*Rules.Unit(id,13));
+            leaf = Mix(leaf,0x183b2f,.7f*upright);
             V foot = root-Y*(h*.049f);
             if (seats != null) foot.Y = Min(foot.Y,seats[5*index]);
 
             // Horizontal sections preserve the root centre. Independent
             // longitudinal ridges carry the same furrows around each bend.
-            int sides = close ? 7 : 5;
+            int sides = close ? 7 : 4;
             int previous = -1;
             void Ring(V pivot, float radius, float lightness)
             {
@@ -256,10 +310,12 @@ namespace Labyrinth.Art
                 previous = row;
             }
             Ring(foot,TrunkRadius(h),.57f);
-            float girth = .73f+.33f*Rules.Unit(id,16);
-            if (close) Ring(root+Y*(h*.075f)-kink*.14f,h*(.019f+.012f*girth),.75f);
-            Ring(fork,h*.0245f*girth,1);
-            Ring(shoulder,h*.016f*girth,.94f);
+            float girth = .74f+.36f*Rules.Unit(id,16);
+            Ring(root+Y*(h*.075f)-kink*.16f,h*(.014f+.016f*girth),.78f);
+            if (close) Ring(V.Lerp(root,fork,.58f)+light*(h*.012f),h*.0255f*girth,.89f);
+            Ring(fork,h*.024f*girth,1);
+            if (close) Ring(shoulder,h*.016f*girth,.94f);
+            else shoulder = V.Lerp(fork,leader,.41f);
             Ring(leader,h*.006f,1.03f);
 
             if (close)
@@ -273,45 +329,61 @@ namespace Labyrinth.Art
                     Buttress(basePoint+direction*(h*.021f),heel,h,Rules.Stream(id,(ulong)i+901),bark);
                 }
 
-            int count = (close ? 5 : 3)+(Rules.Unit(id,6) < .47f ? 1 : 0);
+            int count = (close ? 5 : 3)+(Rules.Unit(id,6) < .39f ? 1 : 0);
             for (int j = 0; j < count; j++)
             {
                 ulong key = Rules.Stream(id,(ulong)j+33);
-                V ray = Rad(twist+2.39996f*j+.93f*Rules.Unit(key,3));
+                V ray = Rad(twist+2.39996f*j+1.08f*Rules.Unit(key,3));
                 float tier = j/(float)count;
-                float reach = (.22f+.129f*Rules.Unit(key,1))*(1-.45f*tier)*broad;
-                V origin = tier < .49f ? V.Lerp(fork,shoulder,tier*2) :
-                                         V.Lerp(shoulder,leader,(tier-.49f)*1.34f);
-                float size = h*(.164f+.119f*Rules.Unit(key,2))*(1.02f-.32f*upright);
-                float rise = h*(.15f+.15f*Rules.Unit(key,6)+.074f*upright);
-                float lift = .035f+.142f*Rules.Unit(key,4)+.081f*tier;
-                V tip = origin+ray*(h*reach)+lean*(.24f+.25f*exposed)+
-                        Y*Min(h*lift,Max(h*.026f,root.Y+h-origin.Y-rise));
+                float shade = Max(0,-V.Dot(ray,force));
+                float vigour = 1-.62f*shade;
+                float reach = (.13f+.158f*Rules.Unit(key,1))*(1-(.31f+.45f*upright)*tier)*broad*vigour;
+                V origin = tier < .5f ? V.Lerp(fork,shoulder,tier*2) :
+                                        V.Lerp(shoulder,leader,(tier-.5f)*1.43f);
+                float size = h*(.237f+.127f*Rules.Unit(key,2))*(1-(.19f+.226f*tier)*upright)*vigour;
+                float rise = h*(.154f+.146f*Rules.Unit(key,6)+.032f*upright)*vigour;
+                float lift = .039f+.167f*broad*Rules.Unit(key,4)+.058f*tier;
+                V tip = Reach(origin+ray*(h*reach)+lean*.34f+
+                              Y*Min(h*lift,Max(h*.026f,root.Y+h-origin.Y-rise)));
                 rise = Min(rise,root.Y+h-tip.Y);
-                float r = h*.028f*(1-.4f*tier)/Sqrt(count+1);
-                if (close)
+                float r = h*.027f*(1-.49f*tier)*Sqrt(vigour/(count+1));
+                V sweep = ray*(.119f+.17f*upright)+force*.15f;
+                V bud = Reach(tip+(Y*rise+sweep*size)*.16f);
+                if (close || j == 0)
                 {
-                    V axis = V.Normalize(tip-origin);
+                    V axis = V.Normalize(bud-origin);
                     V away = Across(axis);
                     float spin = Tau*Rules.Unit(key,7);
                     V arc = away*Cos(spin)+V.Cross(axis,away)*Sin(spin);
-                    V bend = V.Lerp(origin,tip,.51f)+arc*(V.Distance(origin,tip)*.124f);
-                    Limb(origin,tip,r*1.31f,h*.003f,bark,4,bend);
-                    if (j%2 == 0)
+                    V bend = Reach(V.Lerp(origin,bud,.39f+.18f*Rules.Unit(key,15))+
+                                   arc*(V.Distance(origin,bud)*.162f));
+                    Limb(origin,bud,r*1.39f,h*.0026f,bark,close && j == 0 ? 4 : 3,bend);
+                    if (close && j%2 == 0)
                     {
-                        float shootLift = Min(h*.04f,root.Y+h-bend.Y-rise*.68f);
-                        V secondary = bend+ray*(reach*h*.22f)+V.Cross(ray,Y)*(h*.095f)+Y*shootLift;
-                        Limb(bend,secondary,r*.59f,h*.002f,bark,3);
-                        shoots.Add((secondary,size*.74f,rise*.68f,Tint(leaf,.79f),Rules.Stream(key,14),false,damp));
+                        float shootLift = Min(h*(.024f+.07f*Rules.Unit(key,12)),root.Y+h-bend.Y-rise*.71f);
+                        V side = V.Cross(ray,Y)*(Rules.Unit(key,8) < .5f ? -1 : 1);
+                        V secondary = Reach(bend+ray*(reach*h*.25f)+side*(h*.129f*vigour)+Y*shootLift);
+                        Limb(bend,secondary+Y*(.11f*rise),r*.68f,h*.002f,bark,3);
+                        shoots.Add((secondary,size*.7f,rise*.71f,Tint(leaf,.81f),Rules.Stream(key,14),
+                                    false,damp,side*.22f+force*.18f));
+                        // Keep an older spur on a shaded fork.
+                        if (j == 0 || j == 2 && shade > .37f)
+                        {
+                            V spur = V.Lerp(origin,bend,.36f+.38f*Rules.Unit(key,10));
+                            V twig = Reach(spur+Y*(h*(.056f+.052f*Rules.Unit(key,13)))-side*(h*.079f));
+                            Limb(spur,twig+Y*(.085f*rise),r*.66f,h*.0018f,bark,3);
+                            shoots.Add((twig,size*.59f,rise*.54f,Tint(leaf,.83f),Rules.Stream(key,43),
+                                        false,damp,ray*.21f));
+                        }
                     }
                 }
-                else Limb(origin,tip,r*1.23f,h*.003f,bark,3);
-                shoots.Add((tip,size,rise,Tint(leaf,.79f+.27f*tier),key,close,damp));
+                else Limb(origin,bud,r*1.29f,h*.0026f,bark,3);
+                shoots.Add((tip,size,rise,Tint(leaf,.73f+.34f*tier),key,close,damp,sweep));
             }
-            shoots.Add((leader,topSize,topRise,Tint(leaf,1.1f),id,close,damp));
+            shoots.Add((leader,topSize,topRise,Tint(leaf,1.13f),id,close,damp,force*.26f));
         }
 
-        void Shoot(V stem, float radius, float rise, int leaf, ulong key, bool close, float moisture)
+        void Shoot(V stem, float radius, float rise, int leaf, ulong key, bool close, float moisture, V sweep)
         {
             int first = vertices.Count;
             if (parts == null)
@@ -324,11 +396,11 @@ namespace Labyrinth.Art
                 var at = new Point(stem.X,stem.Z);
                 float space = Min(WallDistance(at),GateDistance(at));
                 float x = Max(-crown.Min.X,crown.Max.X), z = Max(-crown.Min.Z,crown.Max.Z);
-                radius = Min(radius,(space-WindReach(radius))/Sqrt(x*x+z*z));
+                radius = Min(radius,(space-WindReach(radius))/(.89f*Sqrt(x*x+z*z)+sweep.Length()));
                 if (radius <= .04f) return;
-                V forward = Rad(Tau*Rules.Unit(key,82))*radius;
-                float scale = rise/(crown.Max.Y-crown.Min.Y);
-                Place(crown,stem-Y*(crown.Min.Y*scale),V.Cross(Y,forward),Y*scale,forward,leaf,.57f);
+                V forward = Rad(Tau*Rules.Unit(key,82))*(radius*.89f);
+                V axis = (Y*rise+sweep*radius)/(crown.Max.Y-crown.Min.Y);
+                Place(crown,stem-axis*crown.Min.Y,V.Cross(Y,forward),axis,forward,leaf,.57f);
             }
             WeightCards(first,1,Min(1,radius*.78f));
         }
@@ -345,15 +417,16 @@ namespace Labyrinth.Art
                 V ray = Rad(turn+2.4f*i+.37f*Rules.Unit(shoot,0));
                 float span = (i < 3 ? .751f : .49f)+.275f*Rules.Unit(shoot,1);
                 float rise = i == 0 ? 1.374f : i < 3 ? 1.05f+.286f*Rules.Unit(shoot,2) : .52f+.34f*Rules.Unit(shoot,2);
-                float spread = i == 0 ? .125f : i < 3 ? .48f : .84f;
+                float spread = i == 0 ? .184f : i < 3 ? .59f : .87f;
                 V tip = basePoint+Y*(rise*height)+ray*(spread*radius);
                 V half = V.Cross(ray,Y)*(radius*span);
+                V tail = half*(.72f+.28f*Rules.Unit(shoot,3));
                 V normal = V.Normalize(V.Cross(half,tip-basePoint));
-                int shade = Mix(leaf,0x1c3429,i < 3 ? .56f : .68f);
-                int light = Tint(Mix(leaf,0xc3c470,.12f+.26f*Rules.Unit(shoot,4)),i < 3 ? 1.13f : .89f);
+                int shade = Mix(leaf,0x1c3429,i < 3 ? .48f : .51f);
+                int light = Tint(Mix(leaf,0xc3c470,.12f+.26f*Rules.Unit(shoot,4)),i < 3 ? 1.23f : 1.02f);
                 V across = V.Normalize(half)*.44f;
-                int a = Add(basePoint-half,V.Normalize(normal-across),shade,Leaf);
-                Add(basePoint+half,V.Normalize(normal+across),shade,Leaf);
+                int a = Add(basePoint-tail,V.Normalize(normal-across),shade,Leaf);
+                Add(basePoint+tail,V.Normalize(normal+across),shade,Leaf);
                 Add(tip+half,V.Normalize(normal+across+Y*.74f),light,Leaf);
                 Add(tip-half,V.Normalize(normal-across+Y*.74f),Tint(light,.91f),Leaf);
                 Face(a,a+1,a+2); Face(a,a+2,a+3);

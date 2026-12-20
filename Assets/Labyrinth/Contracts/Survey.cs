@@ -99,6 +99,9 @@ namespace Labyrinth.Contracts
     public interface IRockSurvey
     {
         Bedrock RockAt(Point at);
+        // Direction of the long-term wind in game XZ. A unit vector
+        // pointing downwind, independent of the live velocity in m/s.
+        Point PrevailingWind { get; }
     }
 
     // Stable facts only. A guest mounts identical bytes before joining the crew.

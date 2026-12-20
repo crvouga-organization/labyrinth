@@ -17,7 +17,7 @@ namespace Labyrinth.Art
                 float moisture = (i + .5f) / variants;
                 int leaf = Mix(0x9c9d53, 0x30684b, .74f * moisture + .26f * Rules.Unit(key, 2));
                 // Use the same terminal shoot and radius for both distances.
-                // The stem supplies the position and uniform scale at placement.
+                // The host branch supplies the position, lean, spread and rise.
                 Crown(V.Zero, 1, leaf, key, true);
                 pieces.Add(new IngredientModel("near-" + i, key, Take()));
                 Crown(V.Zero, 1, leaf, key, false);
@@ -73,14 +73,14 @@ namespace Labyrinth.Art
             // Spreading crown. The narrowest twigs terminate in a fan of
             // alternate leaves that break up the outline at walking height.
             var origin = new P(256, 0);
-            var hub = new P(255, 83);
+            var hub = new P(255, 90);
             Stroke(origin, hub, 6.8f, 5, 190);
             for (int i = 0; i < 11; i++)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 1003);
-                float a = (i - 5) * .305f + .14f * (Rules.Unit(k, 0) - .5f);
+                float a = (i - 5) * .282f + .29f * (Rules.Unit(k, 0) - .5f);
                 P dir = Ray(a), side = Perp(dir);
-                float length = 168 + 209 * dir.Y * dir.Y + 42 * Rules.Unit(k, 1);
+                float length = 152 + 191 * dir.Y * dir.Y + 61 * Rules.Unit(k, 1);
                 P end = hub + dir * length;
                 P elbow = P.Lerp(hub, end, .49f) + side * (54 * Rules.Unit(k, 2) - 27);
                 Stroke(hub, elbow, 4.5f, 2.9f, 187);
@@ -91,8 +91,8 @@ namespace Labyrinth.Art
                     float t = (j + 1) * .099f;
                     P stem = t < .5f ? P.Lerp(hub, elbow, 2 * t) : P.Lerp(elbow, end, 2 * t - 1);
                     float outwards = (j % 2 == 0 ? -1 : 1) * (.46f + Rules.Unit(twig, 0));
-                    P tip = stem + Ray(a + outwards) * (40 + 64 * Rules.Unit(twig, 1));
-                    tip = P.Clamp(tip, new P(22), new P(490));
+                    P tip = stem + Ray(a + outwards) * (44 + 62 * Rules.Unit(twig, 1));
+                    tip = P.Clamp(tip, new P(23,41), new P(489));
                     Stroke(stem, tip, 1.8f, .72f, 206);
                     for (int n = 0; n < 8; n++)
                     {

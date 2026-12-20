@@ -87,6 +87,8 @@ namespace Labyrinth.World
         Bedrock IRockSurvey.RockAt(Point at) => at.Finite ? Land.RockAt(Frame.ToGeographic(at)) :
             throw new ArgumentException("Invalid bedrock position", nameof(at));
 
+        Point IRockSurvey.PrevailingWind => Frame.North.Right * Land.Wind.X + Frame.North * Land.Wind.Z;
+
         public Habitat HabitatAt(Point p)
         {
             Surface s = Sample(p);

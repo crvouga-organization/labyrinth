@@ -45,6 +45,24 @@ Loose fragments and colour follow the same weathered banks. The contact
 height, sound, routes, archived chart and fitted walls stay fixed. These
 small features have no separate collision or acoustic screen.
 
+Where the optional survey is present, the stored prevailing wind points
+downwind. Resolve its geographic east and north components along
+`Frame.North.Right` and `Frame.North` to recover a unit vector in the
+boat's frame. No origin offset applies to a direction. Live weather owns
+the current breeze in metres per second. The trunk records persistent
+exposure and prevailing direction. The fixture reverses the wind on
+an exposed stem and its sheltered twin and checks the same root ring
+and height in metres.
+
+Neighbouring canopies compete once during fitting. The shorter member of
+each overlapping pair bends farther toward open sky. Their combined reach
+is capped at 12 m. Windward shoots shorten and the leader bends leeward,
+constrained by the distance to stone. This approximates the response to
+light described by [Pałubicki and colleagues](https://www.algorithmicbotany.org/papers/selforg.sig2009.html)
+and the loss of windward growth described by the [National Park Service](https://www.nps.gov/romo/bora_winds.htm).
+The checks cover an unequal pair, a distant control and a wall close
+enough to catch the unconstrained branch.
+
 Under each surviving stem, lower wind exposure favours taller shoots.
 The test compares the same roots within a centimetre. Check the growth
 of individual shrubs because a taller shoot can lose a planting site
