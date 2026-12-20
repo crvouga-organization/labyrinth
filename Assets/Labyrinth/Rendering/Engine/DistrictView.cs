@@ -77,7 +77,7 @@ namespace Labyrinth.Rendering
                 SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
                 sky = MakeMaterial("LabyrinthSky");
                 textures = new DistrictTextures(tiles, SurfaceMaterial, sky, island, prepared);
-                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor));
+                meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland);
                 key = Group("Sun and moon").gameObject.AddComponent<Light>();
                 key.type = LightType.Directional;
                 key.shadows = LightShadows.Soft;

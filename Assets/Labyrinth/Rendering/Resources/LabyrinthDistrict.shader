@@ -47,6 +47,7 @@ Shader "Labyrinth/Tide and Timber"
             float4 position : POSITION;
             float3 normal : NORMAL;
             float4 tint : COLOR;
+            // Water: current X, Z, wind fetch and energy at the drop.
             // District: leaf flex, dye row, wheel, card corner or panel.
             // Tailored actors: bind-space metres and negative surface ID.
             float4 surface : TEXCOORD0;
@@ -92,7 +93,8 @@ Shader "Labyrinth/Tide and Timber"
             if (family == 6)
             {
                 float3 wave = SurfaceWaves(p.xz);
-                p.y += wave.z;
+                float fetch = v.surface.x == 0 ? 1 : v.surface.z;
+                p.y += wave.z * fetch * fetch;
                 waveDirection = wave.xy;
             }
             if (family == 4 && v.surface.x > 0)
@@ -151,7 +153,19 @@ Shader "Labyrinth/Tide and Timber"
             uint family = MaterialId(v);
             float2 waveDirection;
             o.world = Displaced(v, family, waveDirection);
-            o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
+            o.normal = TransformObjectToWorldNormal(v.normal);
+            // Recover the measured bank from the signed red byte. Both
+            // shallow palettes have a one-to-one red/green relationship.
+            float3 dye = v.tint.rgb;
+            if (family == 6u && v.surface.x > 0)
+            {
+                float g = v.tint.g * 255;
+                float r = v.position.y > _Air.w + .025
+                        ? 22 + (g - 63) * (80.0 / 72)
+                        : 21 + (g - 85) * (78.0 / 103);
+                dye.r = r / 255;
+            }
+            o.albedo = half4(SRGBToLinear(dye), 0);
             uint row = (uint)round(255.0 * saturate(v.surface.y));
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, o.world);
@@ -167,14 +181,25 @@ Shader "Labyrinth/Tide and Timber"
                 o.coating = family | (row << 3u) | (v.surface.z > 0 ? 128u : 0u) |
                             (plane << 8u) | (body << 10u) | ((detail >> 2u) << 13u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
-                if (family == 6u) o.local = float4(waveDirection, 0, 0);
                 // Reuse the spare fourth components for distances to joints.
                 uint corner = detail & 3u;
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
+                if (family == 6u)
+                {
+                    // The undisturbed water normal always points up.
+                    // Reuse XZ and spare alpha for agitation, sounding
+                    // and wind fetch. Old charts have four zero bytes.
+                    bool mapped = v.surface.x > 0;
+                    float2 current = (round(v.surface.xy * 255) - 128) * .025;
+                    o.local = float4(waveDirection, mapped ? current : 0);
+                    o.normal.x = v.surface.w;
+                    o.normal.z = mapped ? (round(v.tint.r * 255) - 128) / 64 : 2;
+                    o.albedo.a = mapped ? v.surface.z : 1;
+                    o.coating = 6u;
+                }
             #endif
             o.clip = TransformWorldToHClip(o.world);
-            o.normal = TransformObjectToWorldNormal(v.normal);
             return o;
         }
 
@@ -579,26 +604,57 @@ Shader "Labyrinth/Tide and Timber"
             return lerp(sky, coast, max(intercept.x, intercept.y));
         }
 
-        half3 Water(float3 p, float2 dir, float3 eye, half3 pigment, Light sun, float direct,
+        half3 Water(float3 p, float4 motion, half fetch, half drop, float depth, float3 eye, half3 pigment, Light sun, float direct,
                     float3 dx, float3 dy)
         {
             // Offshore triangles span many wave crests. Interpolating their
             // slopes draws spokes across the sea. Keep swell in the geometry
             // and derive the optical slope from both filtered wave trains.
+            float2 dir = motion.xy;
             float2x2 wind = float2x2(dir.x, dir.y, -dir.y, dir.x);
             float2 uv = mul(wind, p.xz), du = mul(wind, dx.xz), dv = mul(wind, dy.xz);
+            // In a channel the same two samples travel downstream. Use
+            // overlapping, finite time spans so a shear cannot stretch
+            // their coordinates indefinitely. Reset each at zero weight.
+            float2 current = motion.zw;
+            bool running = dot(current, current) > .0001;
+            float2 large, fine;
+            float phaseWeight = 0;
+            float rate = 1.0 / 10.8;
+            float grain = running ? .935 : .472;
+            if (running)
+            {
+                float2 velocity = mul(wind, current);
+                float2 age = frac(_Weather.w * .625 + dot(uv, float2(.045, .038)) + float2(0, .5)) - .5;
+                rate = .834;
+                large = (uv - velocity * (age.x * 1.6)) * rate;
+                fine = FoldField(uv - velocity * (age.y * 1.6)) * grain;
+                phaseWeight = abs(age.x) * 2;
+            }
+            else
+            {
+                large = uv * rate - float2(.142, .006) * _Weather.w;
+                fine = FoldField(uv) * grain - float2(.295, -.026) * _Weather.w;
+            }
             half4 chop = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                uv / 10.8 - float2(0.142, 0.006) * _Weather.w, 7, du / 10.8, dv / 10.8);
-            // The larger wave displaces the capillaries. Return the second
-            // gradient from its rotated coordinates to the wind frame.
-            float2 flow = (chop.ba - 0.5) * float2(0.19, 0.16);
+                large, 7, du * rate, dv * rate);
+            if (!running) fine += (chop.ba - .5) * float2(.19, .16);
             half4 ripple = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                FoldField(uv) * 0.472 + flow - float2(0.295, -0.026) * _Weather.w, 7,
-                FoldField(du) * 0.472, FoldField(dv) * 0.472);
-            float gust = saturate(length(_Weather.xy) / 8);
-            float2 slope = (chop.rg - 0.5) * (0.25 + 0.35 * gust);
-            float2 fine = mul(ripple.rg - 0.5, float2x2(.8, .6, -.6, .8));
-            slope += fine * (0.27 + 0.17 * _Weather.z);
+                fine, 7, FoldField(du) * grain, FoldField(dv) * grain);
+            float2 slope;
+            float2 capillary = mul(ripple.rg - .5, float2x2(.8, .6, -.6, .8));
+            if (running)
+            {
+                slope = lerp(chop.rg - .5, capillary, phaseWeight) * (.17 + .62 * drop + .13 * _Weather.z);
+                chop = lerp(chop, ripple, phaseWeight);
+                ripple = chop;
+            }
+            else
+            {
+                float gust = saturate(length(_Weather.xy) / 8);
+                slope = (chop.rg - .5) * (.25 + .35 * gust) * fetch;
+                slope += capillary * (.27 * fetch + .17 * _Weather.z);
+            }
             slope = mul(slope, wind);
             // Grazing rays cover several crests across a single pixel.
             slope *= saturate(0.65 + 1.51 * eye.y);
@@ -613,11 +669,12 @@ Shader "Labyrinth/Tide and Timber"
             reflected = ShoreReflection(p, ray, eye.y, lerp(reflected, cloud, cover * 0.72));
             // The water mesh encodes shoaling from the surveyed bed in its
             // green channel. Deep water absorbs red, foam forms at the dry edge.
-            half shoal = saturate((sqrt(pigment.g) - 0.301) * 2.45);
-            half inland = smoothstep(0.1, 0.95, p.y - _Air.w);
+            half inland = smoothstep(.1, .95, p.y - _Air.w);
+            half shoal = saturate((sqrt(pigment.g) - lerp(.301, .222, inland)) * lerp(2.45, 3.69, inland));
             half3 volume = pigment * lerp(half3(0.27, 0.67, 0.86), half3(0.86, 0.88, 0.73), shoal);
             // Beyond the mouth the shallow, silty race admits little swell.
-            volume *= lerp(half3(1, 1, 1), half3(.87, .64, .52), inland);
+            half3 fines = lerp(half3(.62, .86, .83), half3(1.3, .69, .46), shoal * shoal);
+            volume *= lerp(half3(1, 1, 1), fines, inland);
             volume *= (0.059 + 0.70 * _SkySun.w) * (0.52 + 0.48 * direct) * (1 - 0.43 * _Weather.z);
             half grazing = 1 - saturate(dot(eye, n));
             half fresnel = 0.022 + 0.557 * grazing * grazing * grazing * grazing * grazing;
@@ -630,8 +687,17 @@ Shader "Labyrinth/Tide and Timber"
             water += glitter * sun.color * direct * (1 - .74 * _Weather.z);
             float wash = shoal + 0.27 * (chop.b - 0.5) + 0.51 * (chop.a - 0.5) - 0.19 * inland;
             half froth = smoothstep(0.804, 1.03, wash) * smoothstep(0.426, 0.65, ripple.a + 0.47 * (ripple.b - 0.5));
+            half white = smoothstep(.596, .764, chop.a + .24 * (chop.b - .5));
+            froth = max(froth * fetch, white * drop * (.31 + .25 * shoal));
             half3 foam = half3(0.78, 0.89, 0.91) * (0.064 + 0.45 * _SkySun.w + 0.43 * direct * sun.color);
-            return lerp(water, foam, froth);
+            // Line the water's edge with the sediment showing through
+            // the first few centimetres. The contact stays attached to
+            // the signed depth as moving crests expose or cover it.
+            float reach = depth + .075 * (chop.b - .5) + .048 * (ripple.a - .5);
+            half margin = inland * .79 * (1 - smoothstep(.012, .12, reach));
+            half3 silt = half3(.061, .068, .052) * (.084 + .58 * _SkySun.w + .34 * direct * sun.color);
+            silt *= .64 + .65 * ripple.b;
+            return lerp(lerp(water, foam, froth), silt, margin);
         }
 
         // Roughness controls both the width and the energy of the highlight.
@@ -749,8 +815,8 @@ Shader "Labyrinth/Tide and Timber"
             #if !defined(_FOLIAGE)
                 if (family == 6u)
                 {
-                    half3 sea = Water(p, i.local.xy, eye, baseColor, sun, direct, dx, dy);
-                    return half4(Haze(sea + 0.13 * LanternLight(p, i.clip, n, eye), p, eye), 1);
+                    half3 sea = Water(p, i.local, i.albedo.a, i.normal.x, i.normal.z, eye, baseColor, sun, direct, dx, dy);
+                    return half4(Haze(sea + 0.13 * LanternLight(p, i.clip, float3(0, 1, 0), eye), p, eye), 1);
                 }
                 if (body != 0u)
                     roughness = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, occlusion);

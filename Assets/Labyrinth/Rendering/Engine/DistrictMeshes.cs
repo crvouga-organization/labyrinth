@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -23,6 +24,7 @@ namespace Labyrinth.Rendering
         readonly List<Mesh> owned = new List<Mesh>();
         readonly Material material;
         readonly Pennants pennants;
+        readonly ILayeredIsland water;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
@@ -36,10 +38,12 @@ namespace Labyrinth.Rendering
         public int Count => owned.Count;
         public long Triangles { get; private set; }
 
-        public DistrictMeshes(Material material, in DistrictTiles tiles, in Pennants pennants)
+        public DistrictMeshes(Material material, in DistrictTiles tiles, in Pennants pennants,
+                              ILayeredIsland water = null)
         {
             this.material = material;
             this.pennants = pennants;
+            this.water = water;
             // Keep alpha testing out of the opaque shader variant, especially
             // in the depth and shadow passes on tile-based GPUs.
             if (material)
@@ -74,7 +78,7 @@ namespace Labyrinth.Rendering
                     ref readonly var source = ref chunk.Vertices[index];
                     byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
                     page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem);
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem, water);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))

@@ -76,6 +76,14 @@ namespace Labyrinth.Art
             float mud = bed.Area(Landform.Marsh | Landform.Pond | Landform.Lake);
             earth = Mix(earth,Mix(0x725941,0x394235,s.Moisture),mud*(.55f+.36f*s.Flood));
             earth = Mix(earth,Mix(face,0x504936,.56f),channel*(.48f+.4f*s.Flood));
+            // Follow the measured margin onto soil above the water. A
+            // saturated bank darkens where the cut exposes fine sediment,
+            // even if the nearest grid point is high and dry.
+            float wash = Rules.Ease(2.72f*(mud+channel)+.35f*s.Flood);
+            float head = s.Water-s.Y+.68f+.44f*(grit-.5f);
+            float wet = wash*Rules.Ease(head*1.65f);
+            int silt = Mix(0x534632,0x313a32,.77f*s.Moisture+.15f*patch);
+            earth = Mix(earth,Mix(silt,face,.28f*bare),wet);
             float beach = bed.Area(Landform.Beach);
             if (beach > 0)
             {

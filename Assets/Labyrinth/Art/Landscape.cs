@@ -308,6 +308,9 @@ namespace Labyrinth.Art
                 int c = Mix(0x155566,0x63bca0,shoal);
                 if (stage > Harbor.Sea+.025f)
                     c = rivers == null ? Mix(c,0x69a992,.45f) : Mix(0x163f45,0x668775,shoal);
+                // The two end colours lie on one line, so green also
+                // determines red. Use that byte for the signed sounding.
+                if (rivers != null) c = (WaterFlow.Sounding(sounding)<<16) | (c&0xffff);
                 int v = Add(At(p,stage),Y,c,Water);
                 corners?.Add(p,v);
                 return v;

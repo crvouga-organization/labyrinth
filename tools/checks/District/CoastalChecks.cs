@@ -109,6 +109,22 @@ namespace Labyrinth.Checks
             CheckMesh(soil);
             CheckMesh(sheet);
             CheckWater(island,sheet);
+            float depthError = 0, speedError = 0;
+            int moving = 0;
+            foreach (ref readonly var v in sheet.Vertices.AsSpan())
+            {
+                var p = new Point(v.X,v.Z);
+                var here = island.Sample(p);
+                var encoded = new WaterFlow(island,p,v.Y);
+                var current = new Point(encoded.X-128,encoded.Z-128)*.025f;
+                float sounding = (Round(v.R*255)-128)/64f;
+                float actual = Max(Harbor.Sea,here.Water)-here.Y;
+                depthError = Max(depthError,Abs(sounding-Max(-2,Min(127/64f,actual))));
+                speedError = Max(speedError,current.Distance(here.Flow));
+                if (encoded.Agitation > 0) moving++;
+            }
+            Require(depthError < .008f && speedError <= .018f,
+                    $"seed {island.Seed}, water encoding error {depthError:F5} m or {speedError:F5} m/s");
             if (rock != null) CheckMesh(rock);
             var atlas = island.Atlas;
             int blocks = 0;
@@ -142,7 +158,8 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"Coast {island.Seed} in {clock.ElapsedMilliseconds} ms, " +
                 $"{soil.Indices.Length/3} bed and {sheet.Indices.Length/3} water triangles, " +
-                $"{blocks} exposed blocks, {count} held pools, {worst*1000:F3} mm worst stage or depth error.");
+                $"{blocks} exposed blocks, {count} held pools, {worst*1000:F3} mm worst stage or depth error, " +
+                $"{moving} agitated samples, encoding within {depthError*1000:F2} mm and {speedError*1000:F2} mm/s.");
         }
     }
 }

@@ -57,6 +57,25 @@ can end at the wall, but a wet edge always needs its opposite. Both
 a plant and the displayed sheet use that triangle's interpolated mean
 stage. Distant open water retains the eight-cell fans.
 
+The same four attachment bytes used by a dry vertex carry velocity X
+and Z, wind fetch and agitation on a water vertex. X and Z retain
+0.025 m/s steps after turning to the boat frame. Flowing water carries
+the existing ripple pair downstream, overlapping two 1.6 second intervals
+so that each can restart at zero weight. This follows the two-phase
+advection in [Alex Vlachos's SIGGRAPH 2010 presentation](https://advances.realtimerendering.com/s2010/Vlachos-Waterflow%28SIGGRAPH%202010%20Advanced%20RealTime%20Rendering%20Course%29.pdf#page=39).
+Agitation follows speed and the square root of the fall to the receiver.
+It approximates whitewater, with no new simulation of turbulence.
+Lakes retain wind ripples. Inland fetch limits heave to 5 mm and a
+raised stage beyond 3 cm further shelters an occupied pool.
+
+The two water palettes each determine red from green. A surveyed corner
+uses the redundant red byte for signed bed depth at 1/64 m per step,
+clamped from −2 to 127/64 m. Interpolating through zero keeps a thin
+sediment wash against the actual bank. The original water and movement
+levels remain full precision. Flow, drop and depth require no additional
+textures, vertex storage or wave samples. Charts predating these layers
+retain their original water colour bytes and wind motion.
+
 For each outcrop or boulder, read lithology from the land cell at
 `site.Source`, including after a fall or transport. Its parent determines
 the break. `RockProfile(site, frame, rock)` maps geography to world metres.
@@ -116,5 +135,7 @@ Reproduce the measured bank survey with
 check fits the bare bank, water and exposed rock on each island after
 occupation. It rejects reversed faces, a wet edge without a neighbour,
 an omitted block and more than 1 mm of stage or depth error at a wet
-canal, cistern or flood root. The reported time covers the offline fit.
+canal, cistern or flood root. Check every signed sounding within 8 mm
+of the clamped depth and each drift vector within 18 mm/s of the
+occupied surface. The reported time covers the offline fit.
 It omits gameplay, foliage, uploading and rendering.

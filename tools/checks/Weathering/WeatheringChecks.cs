@@ -39,6 +39,7 @@ namespace Labyrinth.Checks
             var ship = library.Load("flagship").Model("schooner").Geometry;
             var frond = library.Load("leafage").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
+            Currents(dyes);
             Hoists(library, dyes);
             Lamp(dyes, ship);
             Panels(dyes, library.Load("houses"));
@@ -119,6 +120,68 @@ namespace Labyrinth.Checks
                 Require(count > 40 && count <= (group == 1 ? 224 : 448), "missing or oversize pennant");
             }
             Require(!moved.MoveNext() && tips >= 6 && panels > 80, "pennant tips or folds");
+        }
+
+        sealed class Reach : ILayeredIsland
+        {
+            internal readonly LandCell[] Cells = new LandCell[SurveyGrid.Count];
+            public IslandAtlas Atlas { get; }
+            public Geography Frame { get; set; } = new Geography(new Point(52,-144),new Point(0,1));
+            public Reach()
+            {
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(Cells),null,null,
+                    new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),null,null,null,
+                    new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
+            }
+        }
+
+        static void Currents(PigmentRows dyes)
+        {
+            var map = new Reach();
+            int source = SurveyGrid.Index(default), next = source+1;
+            var cells = map.Cells;
+            cells[source] = new LandCell { Form = Landform.Channel, WaterCm = 445, BedCm = 358,
+                Vx = 68, Vz = -17, Wind = 205, Downstream = next };
+            cells[next].WaterCm = 335;
+
+            DistrictCorner Reading(float stage = 4.45f)
+            {
+                Point p = map.Frame.ToWorld(default);
+                var sample = new Vertex(new V(p.X,stage,p.Z), V.UnitY,0xb87f59,6);
+                return new DistrictCorner(sample,dyes,0,false,water:map);
+            }
+            var channel = Reading();
+            Require(channel.Material == 6 && channel.LeafFlex == 196 && channel.Pigment == 111 &&
+                    channel.Detail > 128,"running water lost its downstream drop or velocity");
+            map.Frame = new Geography(map.Frame.Origin,new Point(1,0));
+            var rotated = Reading();
+            Require(rotated.LeafFlex == 111 && rotated.Pigment == 60 &&
+                    rotated.Detail == channel.Detail && rotated.Wheel == channel.Wheel &&
+                    rotated.Position.Y == channel.Position.Y,"current did not turn with the world");
+
+            // Half of this point's support belongs to the wet source,
+            // the other half to a still receiver and a dry shoulder.
+            Point between = map.Frame.ToWorld(new Point(2,1));
+            var bank = new WaterFlow(map,between,2);
+            Require(bank.X == 120 && bank.Z == 94,"drift did not decay toward the fitted bank");
+            cells[next].WaterCm = 441;
+            var calm = Reading();
+            Require(calm.Detail < rotated.Detail && calm.Wheel == rotated.Wheel &&
+                    calm.Position == rotated.Position && calm.LeafFlex == rotated.LeafFlex &&
+                    calm.Pigment == rotated.Pigment,"the receiver did not control white water independently");
+            cells[source].Form = Landform.Lake;
+            cells[source].Vx = cells[source].Vz = 0;
+            var lake = Reading();
+            cells[source].Wind = 32;
+            var lee = Reading();
+            var tank = Reading(5);
+            Require(lake.LeafFlex == 128 && lake.Pigment == 128 && lake.Detail == 0 &&
+                    lee.Wheel < lake.Wheel && tank.Wheel < lee.Wheel &&
+                    lee.Detail == 0 && lee.Position == lake.Position,
+                    "a quiet pool inherited a current or ignored its wind shelter");
+            var legacy = new DistrictCorner(new Vertex(lee.Position,V.UnitY,0x559068,6),dyes,0,false);
+            Require(legacy.LeafFlex == 0 && legacy.Pigment == 0 && legacy.Wheel == 0 &&
+                    legacy.Detail == 0 && legacy.Material == 6,"invented currents for an archived chart");
         }
 
         static void Upload(PigmentRows dyes, Chunk ship, Chunk frond)
