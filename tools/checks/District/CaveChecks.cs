@@ -33,7 +33,10 @@ namespace Labyrinth.Checks
                         Walls += face.Length()*.5f;
                         break;
                     case CaveFace.Ceiling:
-                        Require(face.Y < 0,"vault faces into solid stone");
+                        Point centre = (a.At+b.At+c.At)*(1/3f);
+                        float roof = Cave.Roof(centre);
+                        Require(face.Y < 0 && Abs(roof-(a.Y+b.Y+c.Y)/3) < .001f,
+                                "vault winding or clearance disagreed with the shared section");
                         Arch -= face.Y*.5f;
                         break;
                 }
@@ -52,6 +55,34 @@ namespace Labyrinth.Checks
                 var frame = new Geography(new Point(-460,480),Point.Forward(.25f*PI*turn/3));
                 var cave = new Cavern(section,frame);
                 var probe = new SectionCheck { Cave = cave };
+                Point step = cave.Mouth-cave.Inward*.15f;
+                Require(cave.Roof(step,.31f) <= cave.Roof(cave.Mouth+cave.Inward*.16f) &&
+                        !cave.Open(step,cave.Floor,.31f,cave.Height+.1f) &&
+                        float.IsPositiveInfinity(cave.Roof(step,.12f)),
+                        "head clearance missed the lip while crossing");
+                for (float z = .4f; z < cave.Depth-.32f; z += .15f)
+                {
+                    Point mid = cave.Mouth+cave.Inward*z;
+                    Require(cave.Open(mid,cave.Floor,.31f,1.76f),"carrier blocked below a folded shoulder");
+                    foreach (int side in new[] { -1,1 })
+                    {
+                        float reach = cave.Reach(z,side > 0);
+                        Point rim = mid+cave.Inward.Right*(reach*side);
+                        Require(reach <= cave.Radius && cave.Contains(rim,-.0002f) && !cave.Contains(rim,.0002f),
+                                "cave wall lost its projected footprint");
+                        Point test = mid+cave.Inward.Right*((reach-.35f)*side);
+                        float height = cave.Roof(test,.31f);
+                        for (int i = 0; i < 20; i++)
+                        {
+                            Point edge = test+Point.Forward(i*PI*.1f)*.31f;
+                            Require(height <= cave.Roof(edge)+.0002f,"roof let the carrier clip a low seam");
+                        }
+                        float head = cave.Roof(test);
+                        Require(cave.Clip(test,cave.Floor,test,cave.Floor+cave.Height+1,out _,out float end) &&
+                                Abs(cave.Floor+end*(cave.Height+1)-head) <= .0005f,
+                                "sight disagrees with a sloping roof face");
+                    }
+                }
                 float Surface(Point point) => cave.Floor+1.15f*Max(0,cave.Along(point))+.08f*cave.Across(point);
                 var east = new Point(.5f,0);
                 var north = east.Right*-1;
@@ -59,8 +90,8 @@ namespace Labyrinth.Checks
                 for (int x = -10; x < 10; x++)
                 {
                     Point a = cave.Mouth+east*x+north*z, b = a+north, c = b+east, d = a+east;
-                    cave.Cut(a,Surface(a),b,Surface(b),c,Surface(c),probe);
-                    cave.Cut(a,Surface(a),c,Surface(c),d,Surface(d),probe);
+                    cave.Cut(a,Surface(a),b,Surface(b),d,Surface(d),probe);
+                    cave.Cut(d,Surface(d),b,Surface(b),c,Surface(c),probe);
                 }
                 Require(Abs(probe.Bank-100) < .007f && probe.Arch > 4 &&
                         Abs(probe.Arch-probe.Floor) < .001f && probe.Walls > 14,

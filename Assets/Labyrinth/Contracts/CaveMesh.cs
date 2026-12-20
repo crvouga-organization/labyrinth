@@ -35,24 +35,39 @@ namespace Labyrinth.Contracts
             Split(new CavePoint(a, ay, 0, 0), new CavePoint(b, by, 1, 0),
                   new CavePoint(c, cy, 0, 1), 0, mesh);
 
-        float Vault(float across) => Floor + Height - Max(0, across - Crown) * Bevel;
-        float Cap(Point p) => Vault(Abs(Across(p)));
-
-        // Peel away stock terrain on the four plan boundaries. Partition
-        // the inside at the mouth and both shoulders, then on the two
-        // intersections with the bed. Every plane cuts each piece once.
-        float Offset(CavePoint v, int plane) => plane switch
+        float Cap(Point p, float radius = 0)
         {
-            0 => Across(v.At) + Radius,
-            1 => Radius - Across(v.At),
-            2 => Along(v.At) + Apron,
-            3 => Depth - Along(v.At),
-            4 => Along(v.At),
-            5 => Crown + Across(v.At),
-            6 => Crown - Across(v.At),
-            7 => v.Y - Floor,
-            _ => v.Y - Cap(v.At)
-        };
+            float x = Across(p), u = Joint(Along(p),x);
+            float r = radius * Sqrt(1 + dip*dip);
+            float l = x-radius, h = x+radius;
+            return Min(Min(Crest(l,false),Crest(h,true)),
+                       Min(Min(Limit(l,u-r,0),Limit(l,u-r,1)), Min(Limit(h,u+r,2),Limit(h,u+r,3))));
+        }
+
+        // Peel away stock terrain at the six edges of the plan. Partition
+        // the interior at the mouth and along the changes of roof slope
+        // before testing against the actual bank. Each cut is planar.
+        const int MouthPlane = 6, RoofPlane = 13;
+
+        float Offset(CavePoint v, int plane)
+        {
+            float z = Along(v.At), x = Across(v.At);
+            if (plane < 4) return Side(z,plane) + (plane < 2 ? x : -x);
+            float u = Joint(z,x);
+            return plane switch
+            {
+                4 => z + Apron,
+                5 => Depth - z,
+                MouthPlane => z,
+                7 => u + throwLeft,
+                8 => u + throwLeft + Radius * (.36f / (1.66f - .31f)),
+                9 => throwRight - u,
+                10 => throwRight - u + Radius * (.18f / (1.20f - .64f)),
+                11 => x,
+                12 => v.Y - Floor,
+                _ => v.Y - Cap(v.At)
+            };
+        }
 
         // One or two float steps at the outer survey boundary. Visit a
         // shared edge in the same direction from either of its two faces.
@@ -83,10 +98,10 @@ namespace Labyrinth.Contracts
 
         void Split(CavePoint a, CavePoint b, CavePoint c, int plane, ICaveMesh mesh)
         {
-            for (; plane <= 8; plane++)
+            for (; plane <= RoofPlane; plane++)
             {
                 float x = Offset(a,plane), y = Offset(b,plane), z = Offset(c,plane);
-                if (plane < 4 && Max(x,Max(y,z)) <= Epsilon)
+                if (plane < MouthPlane && Max(x,Max(y,z)) <= Epsilon)
                 {
                     mesh.Face(CaveFace.Bank,a,b,c);
                     return;
@@ -97,14 +112,14 @@ namespace Labyrinth.Contracts
                 else if ((x < 0) == (z < 0)) { (a,b,c) = (b,c,a); (x,y,z) = (y,z,x); }
                 var ab = Crossing(a,b,x,y);
                 var ac = Crossing(a,c,x,z);
-                Piece(a,ab,ac,plane+1,plane < 4 && x < 0,mesh);
-                Piece(ab,b,c,plane+1,plane < 4 && x >= 0,mesh);
-                Piece(ab,c,ac,plane+1,plane < 4 && x >= 0,mesh);
+                Piece(a,ab,ac,plane+1,plane < MouthPlane && x < 0,mesh);
+                Piece(ab,b,c,plane+1,plane < MouthPlane && x >= 0,mesh);
+                Piece(ab,c,ac,plane+1,plane < MouthPlane && x >= 0,mesh);
                 return;
             }
 
-            bool covered = Offset(a,4) + Offset(b,4) + Offset(c,4) > 0 &&
-                           Offset(a,8) + Offset(b,8) + Offset(c,8) > 0;
+            bool covered = Offset(a,MouthPlane) + Offset(b,MouthPlane) + Offset(c,MouthPlane) > 0 &&
+                           Offset(a,RoofPlane) + Offset(b,RoofPlane) + Offset(c,RoofPlane) > 0;
             if (covered)
             {
                 mesh.Face(CaveFace.Bank,a,b,c);
@@ -130,14 +145,14 @@ namespace Labyrinth.Contracts
 
         void Edge(CavePoint a, CavePoint b, bool covered, ICaveMesh mesh)
         {
-            if (On(a,b,0) || On(a,b,1) || On(a,b,3))
+            if (On(a,b,0) || On(a,b,1) || On(a,b,2) || On(a,b,3) || On(a,b,5))
             {
                 var left = covered ? a.Level(Cap(a.At)) : a;
                 var right = covered ? b.Level(Cap(b.At)) : b;
                 Jamb(Pad(a),left,right,mesh);
                 Jamb(Pad(a),right,Pad(b),mesh);
             }
-            else if (covered && On(a,b,4))
+            else if (covered && On(a,b,MouthPlane))
             {
                 // Exposed stone above the throat faces daylight.
                 Jamb(a.Level(Cap(a.At)),b,a,mesh);

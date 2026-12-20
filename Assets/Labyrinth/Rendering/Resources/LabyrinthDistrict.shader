@@ -246,7 +246,16 @@ Shader "Labyrinth/Tide and Timber"
             return float2(0.8 * p.x + 0.6 * p.z, p.y + 0.117 * p.x - 0.156 * p.z);
         }
 
-        Finish GroundFinish(float3 p, float3 gx, float3 gy, float up, inout half3 tint)
+        // Keep a metre of height in a metre of the rock scan. A fixed
+        // horizontal projection becomes edge-on at the sides of a ridge.
+        // Use the longer contour direction with a gentle measured dip.
+        float2 RockAxis(float3 p, bool across)
+        {
+            float u = across ? p.z : p.x;
+            return float2(u + p.y * .083, p.y + p.x * .095 - p.z * .061);
+        }
+
+        Finish GroundFinish(float3 p, float3 gx, float3 gy, float3 n, inout half3 tint)
         {
             float2 uv = p.xz, dx = gx.xz, dy = gy.xz;
             // Ground vertices and the one-byte shelter map share the
@@ -260,7 +269,7 @@ Shader "Labyrinth/Tide and Timber"
             uv += variation * float2(0.14, -0.09) + field.xy * 0.04;
             half green = (tint.g - tint.r) / max(0.02, tint.g + tint.r);
             half turf = smoothstep(-0.193, 0.067, green + variation * 0.39 + 0.071 * cover);
-            half cliff = 1 - smoothstep(0.72, 0.934, up + variation * 0.093);
+            half cliff = 1 - smoothstep(0.72, 0.934, n.y + variation * 0.093);
             half scatter = variation * 0.73 + field.x * 0.23;
             tint *= (0.91 + scatter) * (1 - 0.54 * cover);
             Finish tile = (Finish)0;
@@ -284,10 +293,11 @@ Shader "Labyrinth/Tide and Timber"
             }
             if (cliff > 0)
             {
-                float2 scale = float2(0.112, 0.174);
-                float2 veins = Bedding(p) * scale + variation * float2(.21, .13);
-                Finish rock = SampleFinish(veins, Bedding(gx) * scale, Bedding(gy) * scale, 0u);
-                rock.dye.rgb = max(0.043, rock.dye.rgb * 1.35 - .117);
+                bool across = abs(n.x) > abs(n.z);
+                float2 scale = float2(.414, .582);
+                float2 veins = RockAxis(p, across) * scale + variation * float2(.024, .013);
+                Finish rock = SampleFinish(veins, RockAxis(gx, across) * scale, RockAxis(gy, across) * scale, 0u);
+                rock.dye.rgb = max(0.043, rock.dye.rgb * 1.47 - .155);
                 if (cliff < 1) BlendFinish(tile, rock, cliff);
                 else tile = rock;
             }
@@ -318,7 +328,7 @@ Shader "Labyrinth/Tide and Timber"
             Finish tile;
             if (family == 7u)
             {
-                tile = GroundFinish(local, dx, dy, normal.y, tint);
+                tile = GroundFinish(local, dx, dy, normal, tint);
             }
             else
             {

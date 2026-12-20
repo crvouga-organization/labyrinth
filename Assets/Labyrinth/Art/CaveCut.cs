@@ -25,6 +25,7 @@ namespace Labyrinth.Art
                 Point center = cave.Rear-cave.Inward*span;
                 Point half = new Point(Abs(cave.Inward.X),Abs(cave.Inward.Z));
                 half = half*span+new Point(half.Z,half.X)*cave.Radius;
+                half += new Point(1.75f,1.75f);
                 bed(center,half);
                 int west = Cell(x,center.X-half.X), east = Cell(x,center.X+half.X);
                 int south = Cell(z,center.Z-half.Z), north = Cell(z,center.Z+half.Z);
@@ -62,12 +63,51 @@ namespace Labyrinth.Art
                 return art.vertices.Count-1;
             }
 
+            readonly HashSet<int> stained = new HashSet<int>();
+            readonly List<(int vertex, Vertex colour)> weather = new List<(int,Vertex)>();
+
+            internal void Stain()
+            {
+                // Apply once the bank cuts have finished interpolating the
+                // original corners. A diagonal must not stain its neighbour.
+                foreach (var item in weather) art.vertices[item.vertex] = item.colour;
+            }
+
+            // Weather the exposed rim on the actual clipped bank. The
+            // dark band follows its distances to the wall and roof. One
+            // shared corner receives at most one deposit.
+            int Rim(CavePoint p)
+            {
+                int id = Bank(p);
+                if (!stained.Add(id)) return id;
+                Cavern cave = active[index];
+                float z = cave.Along(p.At), x = cave.Across(p.At);
+                float beyond = Max(0,Max(-cave.Apron-z,z-cave.Depth));
+                float side = Max(0,Abs(x)-cave.Reach(z,x>0));
+                float cover = Max(0,p.Y-cave.Roof(p.At));
+                float crest = .11f*Sin(4.31f*z-6.8f*x)+.1f*Cos(13.7f*p.Y+2.7f*x);
+                float distance = Sqrt(side*side+cover*cover+beyond*beyond);
+                float edge = Rules.Ease(.92f-.78f*distance+crest);
+                if (edge <= 0) return id;
+                float vein = Cos(12.7f*(p.Y+.093f*x-.111f*z)+.37f*crest);
+                float line = Rules.Ease(.5f+3.9f*(vein-.75f));
+                var v = art.vertices[id];
+                V where = new V(v.X,v.Y,v.Z);
+                int baseTint = Byte(v.R*255)<<16 | Byte(v.G*255)<<8 | Byte(v.B*255);
+                int salt = Tint(Pigment(cave,where),1.03f-.25f*line-.18f*edge);
+                float turn = x < 0 ? 1 : -1;
+                Point up = cave.Inward.Right*(turn*(.47f+.12f*vein))-cave.Inward*.18f;
+                var n = V.Normalize(new V(v.NX,v.NY,v.NZ)+At(up,Max(-v.NY*.43f,.16f*vein))*edge);
+                weather.Add((id,new Vertex(where,n,Mix(baseTint,salt,edge),Earth)));
+                return id;
+            }
+
             public void Face(CaveFace kind, CavePoint a, CavePoint b, CavePoint c)
             {
                 if (kind == CaveFace.Bank)
                 {
                     var state = (first,second,third,index);
-                    Split(Bank(a),Bank(b),Bank(c),index+1);
+                    Split(Rim(a),Rim(b),Rim(c),index+1);
                     (first,second,third,index) = state;
                     return;
                 }
@@ -78,26 +118,95 @@ namespace Labyrinth.Art
                     int Floor(V here) => art.Add(here,Y,Pigment(cave,here),Earth);
                     art.Face(Floor(u),Floor(v),Floor(w));
                 }
+                else if (kind == CaveFace.Wall) Fractures(cave,u,v,w);
                 else Lining(cave,u,v,w);
             }
 
             static int Pigment(Cavern cave, V p)
             {
                 Point pos = new Point(p.X,p.Z);
-                float sheltered = Rules.Ease((cave.Along(pos)+.26f*cave.Apron)/cave.Depth);
-                float wet = Rules.Ease(1-(p.Y-cave.Floor)*1.85f);
-                float calcium = .5f+.5f*Cos(9.2f*p.Y+.14f*p.X-.31f*p.Z);
-                return Tint(Mix(0x8e806d,0x686b60,wet),(.97f+.077f*calcium)*(1-.72f*sheltered));
+                float x = cave.Across(pos), z = cave.Along(pos), y = p.Y-cave.Floor;
+                float shoulder = Cos(3.8f*z+.7f*x) + .48f*Cos(6.5f*x-.54f*z);
+                float seam = y+.089f*x-.113f*z+.047f*shoulder;
+                float mineral = .5f+.5f*Cos(16.8f*seam);
+                float stain = Rules.Ease(1.9f*(.45f-y+.26f*shoulder));
+                float exposure = Rules.Ease((z+.22f*cave.Apron+.23f*shoulder)/cave.Depth);
+                float fluvial = Rules.Ease(.52f+.21f*Cos(5.75f*z+.23f*y)+.33f*shoulder);
+                int stone = Mix(0x988a71,0x726959,mineral);
+                stone = Mix(stone,0x43514b,.33f*fluvial+.47f*stain);
+                float corner = Max(0,Abs(x)-cave.Reach(z,x>0)+.25f);
+                float occlusion = .47f*Rules.Ease(1.65f*(corner*2.2f-y));
+                return Tint(stone,(1.24f-.31f*fluvial)*(1-.48f*exposure)*(1-occlusion));
             }
 
-            void Lining(Cavern cave, V a, V b, V c)
+            // Split coplanar faces at bedding contacts. The dark, wet
+            // edge and the bright facet above it are cuts in the surface
+            // itself so there is no floating shell or depth fighting.
+            readonly V[] bankA = new V[6], bankB = new V[6], band = new V[6];
+            static readonly float[] layers = { .17f, .59f, .71f, 1.13f, 1.67f, 1.86f, 2.37f };
+            static float Course(Cavern cave, V p)
+            {
+                Point at = new Point(p.X,p.Z);
+                return p.Y-cave.Floor+.079f*cave.Across(at)-.126f*cave.Along(at);
+            }
+            // Clip one band at a time. Both pieces reuse exactly the
+            // same corner. Visiting a common edge from opposite directions
+            // still starts the interpolation at the lower elevation.
+            void Fractures(Cavern cave, V a, V b, V c)
+            {
+                V[] stock = bankA, next = bankB;
+                stock[0] = a; stock[1] = b; stock[2] = c;
+                int count = 3;
+                float prev = -1024, gauge = .8f+.16f*cave.Radius;
+                for (int i = 0; i <= layers.Length; i++)
+                {
+                    float stop = i < layers.Length ? layers[i]*gauge : 1024;
+                    int kept = 0, used = 0;
+                    V p = stock[count-1];
+                    float prior = Course(cave,p)-stop;
+                    for (int j = 0; j < count; j++)
+                    {
+                        V q = stock[j];
+                        float h = Course(cave,q)-stop;
+                        if ((prior < 0 && h > 0) || (prior > 0 && h < 0))
+                        {
+                            V cut = prior < 0 ? V.Lerp(p,q,prior/(prior-h)) : V.Lerp(q,p,h/(h-prior));
+                            band[used++] = next[kept++] = cut;
+                        }
+                        if (h <= 0) band[used++] = q;
+                        if (h >= 0) next[kept++] = q;
+                        p = q;
+                        prior = h;
+                    }
+                    for (int k = 2; k < used; k++) Lining(cave,band[0],band[k-1],band[k],prev,stop);
+                    if (kept < 3) break;
+                    count = kept;
+                    (stock,next) = (next,stock);
+                    prev = stop;
+                }
+            }
+
+            void Lining(Cavern cave, V a, V b, V c, float low = -10, float high = 10)
             {
                 V n = V.Cross(b-a,c-a);
                 if (n.LengthSquared() < 1e-14f) return;
                 n = V.Normalize(n);
-                lining.Add(new Vertex(a,n,Pigment(cave,a),Matte));
-                lining.Add(new Vertex(b,n,Pigment(cave,b),Matte));
-                lining.Add(new Vertex(c,n,Pigment(cave,c),Matte));
+                void Corner(V p)
+                {
+                    var at = new Point(p.X,p.Z);
+                    float x = cave.Across(at), z = cave.Along(at), y = p.Y-cave.Floor;
+                    float phase = 4.83f*z-3.1f*x+.44f*y;
+                    float fold = 8.7f*y+.59f*x-1.05f*z;
+                    V crease = At(cave.Inward*(.29f*Cos(phase)+.11f*Sin(fold)),
+                                  .37f*Cos(fold)+.12f*Cos(phase*2));
+                    float layer = Course(cave,p);
+                    float bottom = Rules.Ease(1-18f*(layer-low)), top = Rules.Ease(1-25f*(high-layer));
+                    float joint = Rules.Ease(.43f+.63f*Cos(phase+fold*.56f)+.23f*Sin(5*x+9*z));
+                    V up = V.Normalize(n+crease+Y*(top-bottom)*.23f*joint);
+                    int tint = Tint(Pigment(cave,p),1+joint*(.076f*top-.17f*bottom));
+                    lining.Add(new Vertex(p,up,tint,Matte));
+                }
+                Corner(a); Corner(b); Corner(c);
             }
 
             internal void Finish()

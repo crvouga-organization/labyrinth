@@ -13,9 +13,9 @@ namespace Labyrinth.Contracts
         public readonly float Radius, Depth, Height, Floor;
         public Point Rear => Mouth + Inward * Depth;
         public float Apron => Min(Depth * .5f, Radius * 1.3f);
-        public float Crown => Radius * .49f;
-        public float Spring => Floor + Height * .69f;
-        float Bevel => (Floor + Height - Spring) / (Radius - Crown);
+        // Fracture dip and the bearing of the eroded channel set the
+        // two bends, offset shoulders and joint across the roof.
+        readonly float left, right, dip, throwLeft, throwRight, span;
 
         public Cavern(SiteRecord site, Geography frame)
         {
@@ -32,14 +32,56 @@ namespace Labyrinth.Contracts
             Radius = site.Radius;
             Height = site.Height;
             Floor = site.Y;
+            float strike = site.Direction.Unit.Dot(new Point(.8f,.6f));
+            span = Depth + Min(Depth * .5f, Radius * 1.3f);
+            left = .57f + .11f * strike;
+            right = .38f - .13f * strike;
+            dip = Radius * (.16f * strike - .04f) / Depth;
+            throwLeft = Radius * .39f + Max(0, -dip * Depth);
+            throwRight = Radius * .365f + Max(0, dip * Depth);
         }
 
         public float Along(Point p) => (p - Mouth).Dot(Inward);
         public float Across(Point p) => (p - Mouth).Dot(Inward.Right);
+        // Distance to each side is the smaller of two straight cuts.
+        // The two cuts must meet at the measured half-span. The margin
+        // offsets the entire inclined plane, including the fore-aft slope.
+        float Side(float z, int i, float margin = 0)
+        {
+            float tilt = i switch { 0 => .31f, 1 => -.63f, 2 => .67f, _ => -.27f };
+            float gradient = Radius * tilt / span;
+            float along = z + Apron - span * (i < 2 ? left : right);
+            float distance = Radius + gradient * along;
+            return margin == 0 ? distance : distance - margin * Sqrt(1 + gradient * gradient);
+        }
+
+        public float Reach(float z, bool positive, float margin = 0)
+        {
+            int first = positive ? 2 : 0;
+            return Min(Side(z,first,margin),Side(z,first+1,margin));
+        }
+
         public bool Contains(Point p, float margin = 0)
         {
-            float z = Along(p);
-            return z >= -Apron && z <= Depth - margin && Abs(Across(p)) <= Radius - margin;
+            float z = Along(p), x = Across(p);
+            return z >= -Apron && z <= Depth - margin && x <= Reach(z,true,margin) && -x <= Reach(z,false,margin);
+        }
+
+        // Two inclined layers on either flank. The inner width leaves an
+        // unobstructed centre for a laden sailor. A foot or sight ray uses
+        // exactly the same support planes as each triangle of the cut.
+        float Joint(float z, float x) => x + dip * z;
+        float Crest(float x, bool rightHand) =>
+            Floor + Height - (rightHand ? .097f : -.061f) * x * (Height / Radius);
+        float Limit(float x, float u, int i)
+        {
+            float w = i < 2 ? -u - throwLeft : u - throwRight;
+            float cut = i switch
+            {
+                0 => .31f * w, 1 => 1.66f * w - Radius * .36f,
+                2 => .64f * w, _ => 1.20f * w - Radius * .18f
+            };
+            return Crest(x,i >= 2) - cut * (Height / Radius);
         }
 
         // Inside the headwall the lip stays level. Outside, follow the
@@ -48,12 +90,11 @@ namespace Labyrinth.Contracts
         public float FloorAt(Point p, float terrainY) =>
             Floor + (terrainY - Floor) * Max(0, Min(1, -Along(p) / Apron));
 
-        public float Roof(Point p, float radius = 0) => Along(p) < 0
-            ? float.PositiveInfinity
-            : Vault(Abs(Across(p)) + radius);
+        public float Roof(Point p, float radius = 0) =>
+            Along(p) < -radius ? float.PositiveInfinity : Cap(p,radius);
 
         public bool Open(Point p, float y, float radius = 0, float height = 0) =>
-            Contains(p, radius) && (Along(p) < 0 || y >= Floor && y + height <= Roof(p, radius));
+            Contains(p, radius) && (Along(p) < 0 || y >= Floor) && y + height <= Roof(p, radius);
 
         // Parameter interval of a sight segment passing through the void
         // under the bank. Test the daylight approach separately against its
@@ -63,15 +104,19 @@ namespace Labyrinth.Contracts
             enter = 0;
             exit = 1;
             float az = Along(a), bz = Along(b), ax = Across(a), bx = Across(b);
-            float slope = Bevel, cap = Floor + Height + Crown * slope;
-            return Trim(az, bz, ref enter, ref exit) &&
-                   Trim(Depth - az, Depth - bz, ref enter, ref exit) &&
-                   Trim(Radius + ax, Radius + bx, ref enter, ref exit) &&
-                   Trim(Radius - ax, Radius - bx, ref enter, ref exit) &&
-                   Trim(ay - Floor, by - Floor, ref enter, ref exit) &&
-                   Trim(Floor + Height - ay, Floor + Height - by, ref enter, ref exit) &&
-                   Trim(cap - ay + ax * slope, cap - by + bx * slope, ref enter, ref exit) &&
-                   Trim(cap - ay - ax * slope, cap - by - bx * slope, ref enter, ref exit);
+            if (!Trim(az, bz, ref enter, ref exit) ||
+                !Trim(Depth-az, Depth-bz, ref enter, ref exit) ||
+                !Trim(ay-Floor, by-Floor, ref enter, ref exit) ||
+                !Trim(Crest(ax,true)-ay, Crest(bx,true)-by, ref enter,ref exit) ||
+                !Trim(Crest(ax,false)-ay, Crest(bx,false)-by, ref enter,ref exit)) return false;
+            float au = Joint(az,ax), bu = Joint(bz,bx);
+            for (int i = 0; i < 4; i++)
+            {
+                if (!Trim(Side(az,i)+(i < 2 ? ax : -ax), Side(bz,i)+(i < 2 ? bx : -bx),
+                          ref enter,ref exit) ||
+                    !Trim(Limit(ax,au,i)-ay, Limit(bx,bu,i)-by, ref enter,ref exit)) return false;
+            }
+            return true;
         }
 
         static bool Trim(float a, float b, ref float enter, ref float exit)

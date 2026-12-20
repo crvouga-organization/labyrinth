@@ -143,7 +143,8 @@ namespace Labyrinth.Checks
             Require(Abs(Cast(PointAt(0,1.55f,-.33f),along)-cave.Depth-.33f) < .001f &&
                     Cast(eye,-along) > cave.Depth && Abs(Cast(eye,-V.UnitY)-1.55f) < .001f &&
                     Abs(Cast(eye,V.UnitY)-(cave.Height-1.55f)) < .001f &&
-                    Abs(Cast(eye,across)-cave.Radius) < .001f && Abs(Cast(eye,-across)-cave.Radius) < .001f,
+                    Abs(Cast(eye,across)-cave.Reach(cave.Depth-.35f,true)) < .001f &&
+                    Abs(Cast(eye,-across)-cave.Reach(cave.Depth-.35f,false)) < .001f,
                     "hidden face, unsupported section or missing stop in the cave");
         }
     }

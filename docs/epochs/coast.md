@@ -86,6 +86,16 @@ the same projected area. The orientation check compares twelve rotations
 near the survey boundary. The fitted fixture casts rays into the mouth,
 back toward daylight, up, down and against both shoulders.
 
+Each shoulder meets its measured span at a different depth. A folded
+roof follows two inclined crowns and four flank planes. The outward
+bearing relative to a common geographic strike controls their offset.
+This is a section model for solution weathering. The survey does not
+record individual fracture planes. A moving body's radius offsets each
+plane conservatively and counts while its leading edge crosses the lip.
+Rock bands divide the lining along its pitch with no change to clearance.
+Weather stains on the intact bank depend on distance to the cut, seepage
+height and daylight at the mouth. Neither effect adds a second skin.
+
 ## Falsifiable comparisons
 
 Hold the geography, water stage and road fixed. Turn the surveyed current

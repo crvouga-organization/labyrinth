@@ -215,6 +215,7 @@ namespace Labyrinth.Art
                 Patch(a,b,b+1,a+1,false);
                 if (cells != null) cells[a+1] = indices.Count;
             }
+            hollows?.Stain();
             SeatTimber();
             FinishGround();
             stages = null;
