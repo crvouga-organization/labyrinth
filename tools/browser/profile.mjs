@@ -212,7 +212,7 @@ try {
   await Promise.all(peers.map(p => p.until("connected until finish", s => s.tick >= finalTick && s.captain)));
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
-    chart: createHash("sha256").update(host.chart()).digest("hex"), viewport, mode,
+    chart: createHash("sha256").update(host.chart()).digest("hex"), survey: host.survey, viewport, mode,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

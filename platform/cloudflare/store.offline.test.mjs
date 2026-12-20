@@ -101,7 +101,11 @@ test("the loopback callback forwards one writer and observes the final four-seat
   const room = { chart, history, seed: maxSeed, accounts: crew };
   assert.equal((await first.call("/checkpoint"))[0], 204);
   assert.equal((await first.call("/chart"))[0], 204);
+  assert.equal(first.store.survey, undefined);
   assert.equal((await first.call("/chart", chart))[0], 204);
+  const survey = first.store.survey;
+  assert.ok(survey.createMs > 0 && survey.publishMs > 0);
+  assert.equal(survey.bytes, chart.length);
   assert.ok(first.store.chart.equals(chart));
   const connected = checkpoint({ ...room, accounts: crew.map(seat => ({ ...seat, left: 0n })) });
   assert.equal((await first.call("/checkpoint", connected))[0], 204);
@@ -126,6 +130,8 @@ test("the loopback callback forwards one writer and observes the final four-seat
   assert.ok((await next.call("/checkpoint"))[1].equals(final));
   assert.ok((await next.call("/chart"))[1].equals(chart));
   assert.ok(next.store.loadedChart.equals(chart));
+  assert.equal(next.store.survey, undefined);
+  assert.equal(first.store.survey, survey);
   assert.ok(next.store.restored.equals(final));
   assert.deepEqual(next.store.calls, [["GET", "/checkpoint", 200], ["GET", "/chart", 200]]);
   next.socket.close();
