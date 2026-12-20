@@ -6,6 +6,31 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        void Limewall(V foot, V n, float width, float height, int paint, float wet, bool atGround = true)
+        {
+            // Each face meets a different part of the graded bank. Keep the
+            // same outer plane and thickness as the structural timber.
+            V u = V.Cross(Y,n)*(width*.5f), rise = Y*height;
+            V a = foot-n*.0205f, b = foot-n*.1555f;
+            // Let runoff clear the plinth. Keep the foot behind the framing
+            // and the top flush with the original reveal.
+            V drip = n*Min(.018f,.004f*height);
+            int baseColor = Tint(paint,.93f);
+            if (atGround)
+            {
+                V site = foot+n*.17f;
+                Surface bank = island.Sample(new Point(site.X,site.Z));
+                float soil = Rules.Ease(bank.Flood*.6f+bank.Moisture*.5f+.34f*wet);
+                baseColor = Mix(Tint(paint,.79f),0x665e49,.53f*soil);
+            }
+            Panel(a-u+drip,a+u+drip,a+u+rise,a-u+rise,n,baseColor,Matte,paint);
+            Panel(b-u,b+u,b+u+rise,b-u+rise,-n,baseColor,Matte,Tint(paint,.84f));
+            foreach (int s in Sides)
+                Panel(a+u*s+drip,b+u*s,b+u*s+rise,a+u*s+rise,u*s,baseColor,Matte,paint);
+            Panel(a-u+drip,a+u+drip,b+u,b-u,-Y,baseColor);
+            Panel(a-u+rise,a+u+rise,b+u+rise,b-u+rise,Y,paint);
+        }
+
         void Lining(V p, V n, float width, float eave)
         {
             V u = V.Cross(Y,n)*width;
@@ -66,7 +91,7 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 if (hip)
-                    HipEnd(summit+run*(s*length),heel,summit,run*s,across*w,d,roof);
+                    HipEnd(summit+run*(s*length),heel,summit,run*s,across*w,d,roof,Rules.Stream(key,(ulong)(s+51)));
                 else
                     Loft(heel+run*(s*d),summit+run*(s*d),run*s,w,plaster,trim,trade);
                 RoofSide(summit,heel+across*(s*w),run,d,length,roof,Rules.Stream(key,(ulong)(s+15)));
@@ -80,7 +105,22 @@ namespace Labyrinth.Art
                     Hoop(tip-Y*.242f,across,Y,.14f,.021f,Hemp,Cloth,10);
                 }
             }
-            Beam(summit-run*length,summit+run*length,.177f,Tint(roof,1.15f));
+            Beam(summit-run*length,summit+run*length,.154f,Umber);
+            int caps = (int)Rules.Clamp(Ceiling(2*length/.45f),3,22);
+            for (int i = 0; i < caps; i++)
+            {
+                V a = summit+run*(length*(2f*i/caps-1));
+                V b = summit+run*(length*(2f*(i+1)/caps-1));
+                int clay = Tint(roof,.92f+.23f*Rules.Unit(key,(ulong)(208+i)));
+                V Bend(int k) => across*Cos(PI*k/5f)+Y*Sin(PI*k/5f);
+                for (int j = 0; j < 5; j++)
+                {
+                    V l = Bend(j), r = Bend(j+1);
+                    Panel(a+l*.14f,b+l*.155f,b+r*.155f,a+r*.14f,l+r,clay,Matte);
+                    if (i == 0) Tri(a,a+l*.14f,a+r*.14f,-run,Tint(clay,.66f));
+                    if (i == caps-1) Tri(b,b+l*.155f,b+r*.155f,run,Tint(clay,.66f));
+                }
+            }
             if (trade == Trade.Grain) return;
             float side = Rules.Unit(key,24) > .5f ? 1 : -1;
             V chimney = summit+across*(w*.398f*side)-run*(d*(Rules.Unit(key,29)-.5f));
@@ -121,17 +161,17 @@ namespace Labyrinth.Art
             float h = ridge.Y-foot.Y;
             bool boarded = trade == Trade.Grain || trade == Trade.Mill || trade == Trade.Fish;
             int c = boarded ? Tint(trim,.72f) : plaster;
-            Tri(a,b,ridge,n,c,Matte,Tint(c,.69f));
-            if (boarded)
+            Tri(a,b,ridge,n,c,Wood,Tint(c,.69f));
+            int count = (int)Rules.Clamp(Ceiling(h/(boarded ? .178f : .249f)),3,16);
+            for (int i = 0; i < count; i++)
             {
-                // Taper the net loft's laps back to both roof pitches.
-                int count = (int)Rules.Clamp(Ceiling(h/.184f),3,16);
-                for (int i = 1; i < count; i++)
-                {
-                    float t = i/(float)count;
-                    V l = V.Lerp(a,ridge,t)+n*.021f, r = V.Lerp(b,ridge,t)+n*.021f;
-                    Panel(l,r,r+Y*.036f,l+Y*.036f,n,Tint(c,.67f),Wood,Tint(c,1.24f));
-                }
+                // Overlapped weatherboards follow both pitches of the loft.
+                float t = i/(float)count, next = (i+.989f)/count;
+                V l = V.Lerp(a,ridge,t)+n*.037f, r = V.Lerp(b,ridge,t)+n*.037f;
+                V lt = V.Lerp(a,ridge,next)+n*.007f, rt = V.Lerp(b,ridge,next)+n*.007f;
+                int board = Tint(c,(i%2 == 0 ? 1.04f : .96f)*(1-.21f*t));
+                Panel(l,r,rt,lt,n,board,Wood,Tint(board,.72f));
+                Panel(l-n*.036f,r-n*.036f,r,l,-Y,Tint(board,.61f),Wood);
             }
             foreach (int s in Sides)
             {
@@ -166,21 +206,31 @@ namespace Labyrinth.Art
             }
         }
 
-        void HipEnd(V ridge, V heel, V summit, V n, V half, float depth, int tile)
+        void HipEnd(V ridge, V heel, V summit, V n, V half, float depth, int tile, ulong key)
         {
             V shift = n*(depth+.376f)+Y*.066f;
             V a = RoofEdge(summit,heel-half)+shift, b = RoofEdge(summit,heel+half)+shift;
             Tri(a-Y*.07f,b-Y*.07f,ridge-Y*.07f,-n,Umber,Wood);
-            for (int i = 0; i < 7; i++)
+            int rows = (int)Rules.Clamp(Ceiling(((a+b)*.5f-ridge).Length()/.386f),5,13);
+            for (int i = 0; i < rows; i++)
             {
-                float t = i/7f, w = (i+1f)/7;
+                float t = i/(float)rows, w = (i+1f)/rows;
                 V lo = V.Lerp(ridge,a,t), hi = V.Lerp(ridge,b,t);
                 V l = V.Lerp(ridge,a,w), r = V.Lerp(ridge,b,w);
-                V lip = Y*.045f;
-                int c = Tint(tile,i%2 == 0 ? .92f : 1.06f);
-                if (i == 0) Tri(l+lip,r+lip,ridge,Y,c);
-                else Panel(lo,hi,r+lip,l+lip,Y,Tint(c,.782f),Matte,c);
-                Panel(l,r,r+lip,l+lip,n,Tint(c,.68f));
+                V lip = Y*.035f;
+                if (i == 0) Tri(l+lip,r+lip,ridge,Y,tile);
+                else
+                {
+                    int count = (int)Rules.Clamp(Ceiling((l-r).Length()/.665f),1,15);
+                    for (int j = 0; j < count; j++)
+                    {
+                        float x = (float)j/count, y = (j+1f)/count;
+                        int clay = Tint(tile,.841f+.239f*Rules.Unit(key,(ulong)(i*32+j)));
+                        Panel(V.Lerp(lo,hi,x),V.Lerp(lo,hi,y),V.Lerp(l,r,y)+lip,V.Lerp(l,r,x)+lip,
+                              Y,Tint(clay,.81f),Matte,clay);
+                    }
+                }
+                Panel(l,r,r+lip,l+lip,n,Tint(tile,.79f));
             }
             Beam(a,b,.153f,Umber);
         }

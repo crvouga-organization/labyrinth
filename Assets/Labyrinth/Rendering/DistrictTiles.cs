@@ -25,13 +25,14 @@ namespace Labyrinth.Rendering
             // Shared with LabyrinthDistrict.shader. One array and sampler for
             // seven normal/dye pairs and the periodic wind-aligned wave slopes.
             string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Glazes = new IngredientTile[15];
+            Glazes = new IngredientTile[16];
             for (int i = 0; i < names.Length; ++i)
             {
                 Glazes[i] = Check(glazes.Tile(names[i]), GlazeSize, GlazeSize, true);
                 Glazes[i + 8] = Check(glazes.Tile(names[i] + "-dye"), GlazeSize, GlazeSize, true);
             }
             Glazes[7] = Check(glazes.Tile("ripples"), GlazeSize, GlazeSize, true);
+            Glazes[15] = Check(glazes.Tile("plaster"), GlazeSize, GlazeSize, true);
             Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
             Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
             Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
@@ -112,19 +113,26 @@ namespace Labyrinth.Rendering
     // Shared, curved, split or partial faces keep their ordinary projection.
     internal static class DistrictPanels
     {
-        public const byte Stone = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40;
+        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Stone = 48;
 
         internal static byte[] Fit(Chunk chunk)
         {
             var v = chunk.Vertices;
             var f = chunk.Indices;
-            byte[] marks = null;
             if (chunk.Bark || chunk.Group == 2 || chunk.LeafCorners.Length > 0 ||
-                v.Length == 0 || v[0].Material == 7) return Array.Empty<byte>();
+                f.Length < 6 || v.Length == 0 || v[0].Material == 7) return Array.Empty<byte>();
+            // Coincident corners can be welded to a different panel, even
+            // across a doorway. Reject either panel if one corner also serves
+            // another triangle. Otherwise the provoking corner on one side of
+            // a diagonal could select a finish from an adjacent panel.
+            var marks = new byte[v.Length];
+            for (int i = 0; i < f.Length; i++)
+                if (marks[f[i]] < 3) ++marks[f[i]];
             for (int i = 0; i + 5 < f.Length; i += 3)
             {
                 int a = f[i], b = f[i + 1], c = f[i + 2], d = f[i + 5];
                 if (b != a + 1 || c != a + 2 || d != a + 3 || f[i + 3] != a || f[i + 4] != c) continue;
+                if (marks[a] != 2 || marks[b] != 1 || marks[c] != 2 || marks[d] != 1) continue;
                 ref readonly var foot = ref v[a];
                 ref readonly var head = ref v[c];
                 if (foot.Material > 1 || head.Material != foot.Material ||
@@ -138,20 +146,28 @@ namespace Labyrinth.Rendering
                     bool top = up >= MathF.Max(MathF.Abs(foot.NX), MathF.Abs(foot.NZ));
                     kind = (top ? z > x : y > MathF.Max(x, z)) ? CrossGrain : Timber;
                 }
-                else if (up < .01f && y >= 1.8f && head.R > .69f && head.G > .52f)
+                else if (up > .001f && up < .01f && y >= 1.8f && head.R > .62f && head.G > .52f)
                     kind = Plaster;
                 else if (up < .01f && foot.B > foot.R && head.B > head.R &&
                          head.G - foot.G > .24f && head.B - foot.B > .22f)
                     kind = Pane;
+                else if (foot.NY > .49f && foot.NY < .9999f && y < .42f &&
+                         head.G > foot.G && head.R > foot.R)
+                    kind = Clay;
                 else kind = Stone;
                 // Keep the same source for each of the four corners of a cut.
                 // The top two bits offset individual boards and masonry courses.
-                int shift = ((int)(foot.X * 71 + foot.Y * 83 + foot.Z * 47) & 3) << 6;
-                marks ??= new byte[v.Length];
+                int cut = (int)(foot.X * 71 + foot.Y * 83 + foot.Z * 47);
+                int shift = (cut & 3) << 6;
+                // Stone uses the last four kinds for the mirror and dip of
+                // its bedding plane. All corners share the same quarry cut.
+                if (kind == Stone) shift |= cut & 12;
                 for (int k = 0; k < 4; ++k) marks[a + k] = (byte)(shift | kind | k);
                 i += 3;
             }
-            return marks ?? Array.Empty<byte>();
+            for (int i = 0; i < marks.Length; ++i)
+                if (marks[i] < Clay) marks[i] = 0;
+            return marks;
         }
     }
 

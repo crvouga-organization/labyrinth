@@ -37,7 +37,7 @@ player's frame time, scene lighting, animated fit or live spatial mix.
 
 The checked-in C# and shader sources are original work for
 [Labyrinth](https://github.com/crvouga-organization/labyrinth).
-The surface recipe also uses six CC0 material inputs from ambientCG.
+The surface recipe also uses seven CC0 material inputs from ambientCG.
 [Surface credits and reproduction](Swatches/README.md) record the author,
 licence, exact inputs, conversion and shading methods. The tool embeds the
 reduced swatches. The game distributes only the fitted tiles and other
@@ -82,7 +82,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. |
 | cumulus | `clouds` stores a periodic 512² bank, coarse cover, billows and wisps in linear RGBA. The weather advances one deck for cast shade, sky and water. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
-| glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. All tiles are 256² linear RGBA. |
+| glazes | `stone`, `timber`, `linen`, `grass`, `soil`, `bark` and `moss` pair tangent normals and roughness with a `-dye` tile for colour and sky visibility. `ripples` carries a wind-aligned slope spectrum. `plaster` packs normal XY, shaded luminance and roughness in one layer. All tiles are 256² linear RGBA. |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | leafage | `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. `cutouts` packs original twig, seed grass, flower and fern silhouette coverage into the four linear channels of a 512 × 512 tile. |
 | people | `crew-0` through `crew-3` use Tailor and the matching individual body shape. Each vertex has one full-weight joint. Bounds describe joint-local positions. |

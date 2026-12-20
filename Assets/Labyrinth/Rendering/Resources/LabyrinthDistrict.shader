@@ -194,6 +194,8 @@ Shader "Labyrinth/Tide and Timber"
 
         // Slice 0–6 carries normal/roughness, 7 the breaking waves, and
         // 8–14 linear colour ratios with sky visibility in the last channel.
+        // 15 stores the two normal slopes, shaded luminance and roughness
+        // of chipped limewash for the painted walls.
         struct Finish
         {
             half4 relief;
@@ -288,6 +290,7 @@ Shader "Labyrinth/Tide and Timber"
             else
             {
                 float2 scale = float2(0.47, 0.69);
+                float beddingTilt = 0;
                 if (bark) scale = float2(0.89, 0.65);
                 else if (family == 1u) scale = float2(0.65, 1.34);
                 else if (family == 3u) scale = 5.1;
@@ -299,12 +302,24 @@ Shader "Labyrinth/Tide and Timber"
                     half2 rim = min(panel, 1 - panel);
                     half seam = min(rim.x, rim.y);
                     if (kind == 7u) { uv = uv.yx; du = du.yx; dv = dv.yx; }
+                    if (kind >= 12u)
+                    {
+                        // The same broad block can span several metres. Vary
+                        // its grain direction, scale and dip as a unit. Keep
+                        // mip derivatives in the same basis as the sample.
+                        float rate = float(finish >> 4u);
+                        scale = float2(.233 + .052 * rate, .291 + .071 * rate);
+                        if ((kind & 1u) != 0u) scale.x = -scale.x;
+                        beddingTilt = ((kind & 2u) != 0u ? -1 : 1) * (.093 + rate * .062);
+                        uv.y += uv.x * beddingTilt;
+                        du.y += du.x * beddingTilt;
+                        dv.y += dv.x * beddingTilt;
+                    }
                     if (kind == 8u)
                     {
                         // Lime and sand are much finer than the cut stone
                         // below. Shaded edges meet the eave and sill.
-                        scale = 1.63;
-                        slice = 4u;
+                        scale = .36;
                         shelter = 0.36 + 0.64 * smoothstep(0, 0.12, seam);
                         tint *= 0.78 + 0.22 * smoothstep(0, 0.18, seam);
                     }
@@ -315,12 +330,33 @@ Shader "Labyrinth/Tide and Timber"
                         tint *= 0.91 + 0.09 * joint;
                     }
                 }
-                tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-                if (kind == 7u) tile.relief.xy = tile.relief.yx;
                 if (kind == 8u)
                 {
-                    tile.relief.rgb = lerp(half3(.5, .5, 1), tile.relief.rgb, .37);
-                    tile.dye.rgb = lerp(half3(.333, .333, .333), tile.dye.ggg, .32);
+                    half4 lime = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * scale, 15,
+                        du * scale, dv * scale);
+                    half splash = 1 - smoothstep(.02, .61, panel.y);
+                    half chip = (1 - smoothstep(.16, .32, lime.b)) * (.27 + .73 * splash);
+                    tile.relief = half4(lerp(half2(.5,.5), lime.xy, .54 + .43 * splash), 1, lime.a);
+                    tile.dye = half4(lerp(half3(.333,.333,.333), lime.bbb, .40 + .42 * splash), 1 - .23 * chip);
+                    tint = lerp(tint, half3(.38, .29, .20), .36 * chip);
+                }
+                else tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
+                if (kind == 7u) tile.relief.xy = tile.relief.yx;
+                if (kind >= 12u)
+                {
+                    if (scale.x < 0) tile.relief.x = 1 - tile.relief.x;
+                    tile.relief.x += (tile.relief.y - .5) * beddingTilt;
+                }
+                if (kind == 5u)
+                {
+                    // Model the rounded channel on upper courses in shading.
+                    // Two ceramic pans share a panel and one pigment sample.
+                    half pan = frac(panel.x * 2) - .5;
+                    half slope = pan * (.79 - 2.25 * pan * pan);
+                    normal.xz += float2(normal.z, -normal.x) * slope;
+                    tile.relief.xy = lerp(half2(.5, .5), tile.relief.xy, .44);
+                    tile.dye.rgb = (.22 + tile.dye.g * .33) * (.79 + .83 * pan * pan);
+                    tile.dye.a *= .84 + .16 * smoothstep(.02, .23, panel.y);
                 }
                 // The district already darkens old joints and damp feet toward
                 // blue-green. Fit lichen to that wear, sparing painted plaster.
@@ -354,27 +390,35 @@ Shader "Labyrinth/Tide and Timber"
             occlusion = 1;
             if (body == 2u) return 0.18;
             if (family == 2u) return 0.31;
-            if (body == 1u)
-            {
-                half pore = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                    uv * 13, 7, du * 13, dv * 13).a - 0.5;
-                tint *= 1 + pore * half3(0.12, 0.18, 0.21);
-                return 0.51 + 0.18 * pore;
-            }
             // The textile follows the body. A long fibre runs down a lock of
             // hair, and the short worn grain of hide stays on the boots.
             bool hair = body == 3u;
-            float2 scale = hair ? float2(3.2, 17) : (family == 3u ? float2(9, 9) : float2(6, 6));
+            float2 scale = hair ? float2(3.2, 17) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
             if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
             uint slice = hair ? 1u : (family == 3u ? 2u : 4u);
             Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
-            tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
-            occlusion = lerp(1, tile.dye.a, 0.60);
+            half3 ratio = tile.dye.rgb * 3;
+            float2 relief = tile.relief.xy * 2 - 1;
+            if (body == 1u)
+            {
+                // Use the short, irregular grain for pigmentation. A second,
+                // finer noise field gives a weak pore normal and breaks the
+                // forehead glint without painting shadows into the skin.
+                half4 pore = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
+                    uv * 17, 7, du * 17, dv * 17);
+                tint *= 1 + (ratio.g - 1) * half3(.115, .16, .19) + (pore.a - .5) * .22;
+                relief = (pore.rg - .5) * .45 + relief * .18;
+            }
+            else
+            {
+                tint *= lerp(half3(1, 1, 1), ratio, family == 1u ? 0.36 : 1);
+                occlusion = lerp(1, tile.dye.a, 0.60);
+            }
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
             float gain = rsqrt(max(1e-18, max(dot(u, u), dot(v, v))));
-            float2 relief = tile.relief.xy * 2 - 1;
             normal = normalize(normal + (u * relief.x + v * relief.y) * (gain * 0.63));
+            if (body == 1u) return .58 + .12 * (ratio.g - 1);
             return family == 3u ? tile.relief.a : (hair ? 0.42 : 0.53);
         }
 
@@ -483,7 +527,7 @@ Shader "Labyrinth/Tide and Timber"
             float glitter = 0.145 / (1 + 55 * miss) + 5.7 * sunDisk * sunDisk;
             water += glitter * sun.color * direct;
             float wash = shoal + 0.23 * (chop.b - 0.5) + 0.45 * (chop.a - 0.5) - 0.17 * inland;
-            half froth = smoothstep(0.89, 1.04, wash) * smoothstep(0.45, 0.69, ripple.a + 0.31 * (ripple.b - 0.5));
+            half froth = smoothstep(0.85, 1.01, wash) * smoothstep(0.39, 0.65, ripple.a + 0.34 * (ripple.b - 0.5));
             half3 foam = half3(0.78, 0.89, 0.91) * (0.064 + 0.45 * _SkySun.w + 0.43 * direct * sun.color);
             return lerp(water, foam, froth);
         }

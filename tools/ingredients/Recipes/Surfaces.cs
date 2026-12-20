@@ -105,7 +105,16 @@ namespace Labyrinth.Art
                     V normal = V.Normalize(new V(nx * depth, ny * depth, Sqrt(Max(.06f, 1 - nx * nx - ny * ny))));
                     WriteSurface(relief, dye, i, normal, Max(.16f, roughness + (rough - .54f) * 1.3f), color, occlusion);
                 }
-                AddPair(name, relief, dye);
+                if (name == "plaster")
+                {
+                    // The limewash colour belongs to its household. Pack the
+                    // worn surface into one lookup with a neutral luminance,
+                    // the normal slopes and the roughness of the chip.
+                    for (int i = 0; i < dye.Length; i += 4)
+                        relief[i + 2] = (byte)((dye[i + 1] * dye[i + 3] + 127) / 255);
+                    tiles.Add(new IngredientTile(name, SwatchSize, SwatchSize, true, relief));
+                }
+                else AddPair(name, relief, dye);
             }
 
             Surface("stone", "Rock051", 1.18f, .76f, .93f);
@@ -114,6 +123,7 @@ namespace Labyrinth.Art
             Surface("soil", "Ground074", 1.84f, .81f, 1.21f);
             Surface("bark", "Bark007", .94f, .82f, 1.24f);
             Surface("moss", "Rock057", 1.42f, .86f, .88f);
+            Surface("plaster", "PaintedPlaster006", 1.37f, .79f, 1.06f);
 
             var linen = new byte[Pixels * 4];
             var yarn = new byte[Pixels * 4];
@@ -121,12 +131,17 @@ namespace Labyrinth.Art
             {
                 float u = (i % SwatchSize + .5f) / SwatchSize, v = (i / SwatchSize + .5f) / SwatchSize;
                 float fuzz = Field(seed ^ 0x5941, 104 * u, 104 * v, 104) - .5f;
-                float warp = Tau * 32 * u, weft = Tau * 32 * v;
+                // Uneven flax yarn takes up more dye between the slubs.
+                // Keep the coarser colour streaks after the threads minify.
+                float slub = Field(seed ^ 0x2465, 32 * u, 4 * v, 4) - .5f;
+                float fold = Field(seed ^ 0xaef1, 7 * u, 7 * v, 7) - .5f;
+                float warp = Tau * (32 * u + .42f * fold), weft = Tau * (32 * v + .28f * slub);
                 float over = .5f + .43f * Sin(warp * .5f) * Sin(weft * .5f);
-                var normal = V.Normalize(new V(.32f * over * Sin(warp), .32f * (1 - over) * Sin(weft), 1));
+                var normal = V.Normalize(new V(.49f * over * Sin(warp), .49f * (1 - over) * Sin(weft), 1));
                 float ridge = Cos(warp) * over + Cos(weft) * (1 - over);
-                WriteSurface(linen, yarn, i, normal, .83f + .13f * fuzz, new V(1 + .12f * ridge + .18f * fuzz),
-                             .93f + .07f * ridge);
+                float thread = .21f * ridge + .29f * fuzz + .19f * slub + .22f * fold;
+                WriteSurface(linen, yarn, i, normal, .76f + .19f * fuzz + .16f * slub, new V(1 + thread),
+                             .89f + .11f * ridge);
             }
             AddPair("linen", linen, yarn);
             tiles.Add(Ripples(seed));

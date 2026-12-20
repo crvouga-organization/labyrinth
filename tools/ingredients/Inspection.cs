@@ -174,7 +174,19 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "glazes":
-                    Check(products == 15);
+                    Check(products == 16);
+                    var plaster = family.Tile("plaster");
+                    Check(plaster.Linear && plaster.Width == 256 && plaster.Height == 256);
+                    int flakes = 0, whitewash = 0;
+                    for (int j = 0; j < plaster.Rgba.Length; j += 4)
+                    {
+                        var rgba = plaster.Rgba;
+                        float x = rgba[j] / 127.5f - 1, y = rgba[j + 1] / 127.5f - 1;
+                        Check(x*x + y*y < 1.02f && rgba[j + 3] > 0);
+                        if (rgba[j + 2] < 65) ++flakes;
+                        if (rgba[j + 2] > 85) ++whitewash;
+                    }
+                    Check(flakes > 512 && whitewash > 12000 && flakes < whitewash);
                     foreach (string name in new[] { "timber", "stone", "linen", "grass", "soil", "bark", "moss" })
                     {
                         var tile = family.Tile(name);

@@ -8,7 +8,7 @@ namespace Labyrinth.Art
     {
         static readonly int[] Limewash = { 0xe9c694,0xe6bc81,0xc4d0af,0xefd8ac,0xd6a275,0xe8ca8b };
         static readonly int[] Paint = { 0x337e72,0xaf4b31,0x2c6073,0x38857b,0x6b834c,0x965032 };
-        static readonly int[] Tile = { 0x96503a,0xb75b39,0x586877,0x40736e,0x914331,0x975e42 };
+        static readonly int[] Tile = { 0x96503a,0xb75b39,0x5f6267,0x5b6960,0x914331,0x975e42 };
 
         internal void Village(WheelMount mount)
         {
@@ -51,12 +51,20 @@ namespace Labyrinth.Art
             V across = V.Cross(Y,outwards);
             int use = (int)plot.Use;
             ulong key = Rules.Stream(island.Seed^0x486f757365UL,(ulong)index);
-            int finish = Tint(Limewash[(use+index)%6],.945f+.082f*Rules.Unit(key,2));
+            int finish = Tint(Limewash[(use+index)%6],.93f+.087f*Rules.Unit(key,2));
             Surface yard = island.Sample(plot.Door);
             int trim = Mix(Paint[use],Paint[(int)(Rules.Stream(key,3)%6)],.215f);
             int roof = Tile[(int)(Rules.Stream(key,4)%6)];
             bool faded = island.Port.Abandoned || parts != null && island is ISettlement && !home.HasValue;
-            if (faded) { trim = Mix(trim,0x706556,.6f); roof = Mix(roof,0x756459,.49f); }
+            if (faded)
+            {
+                trim = Mix(trim,0x706556,.6f);
+                roof = Mix(roof,0x756459,.49f);
+                finish = Mix(finish,0xbbb097,.57f);
+            }
+            var air = island.Climate;
+            float wet = Rules.Ease((air.RainMm-36)/182)*air.Humidity;
+            roof = Mix(roof,0x55513d,.22f*wet);
             const float halfOpening = .566f;
             Point along = new Point(across.X,across.Z);
             float shift = Rules.Clamp((home?.Door ?? plot.Door).Dot(along)-wall.Center.Dot(along),
@@ -76,11 +84,45 @@ namespace Labyrinth.Art
             Slab(basePoint-Y*1.548f,across*(2*w),Y*3.096f,outwards*(2*d),0x877665,Matte);
             Slab(At(wall.Center,floor)-Y*.026f-outwards*.1f,across*(2*w-.124f),Y*.052f,
                  outwards*(2*d-.2f),Teak);
-            Slab(basePoint-outwards*(d-.088f)+Y*(eave*.5f),across*(2*w-.042f),Y*eave,
-                 outwards*.135f,finish,Matte);
+            Limewall(basePoint-outwards*d,-outwards,2*w-.042f,eave,finish,wet);
             Lining(basePoint-outwards*(d-.16f),outwards,w-.159f,eave);
-            Slab(door+Y*((eave+2.18f)*.5f)-outwards*.088f,across*(2*halfOpening),
-                 Y*(eave-2.18f),outwards*.135f,finish,Matte);
+            // A recessed transom over the clear passage separates the two
+            // painted bays. It has a timber face on one-storey houses.
+            float header = eave-2.18f;
+            if (header < 1.8f)
+                Slab(door+Y*(2.18f+header*.5f)-outwards*.103f,across*(2*halfOpening),
+                     Y*header,outwards*.105f,Tint(trim,.78f),Wood);
+            else Limewall(door+Y*2.18f-outwards*.026f,outwards,2*halfOpening,header,finish,wet,false);
+            if (header > .41f)
+            {
+                // Continue the door jambs over the lintel to support the
+                // upper plate and cover the step in the transom reveal.
+                foreach (int s in Sides)
+                {
+                    V post = door+across*(s*halfOpening)-outwards*.015f;
+                    Beam(post+Y*2.344f,post+Y*eave,.101f,Umber);
+                }
+            }
+            if (header > 1.12f)
+            {
+                float level = 2.345f;
+                foreach (int s in Sides)
+                {
+                    V corner = basePoint+Y*level+(across*w+outwards*d)*s;
+                    Beam(corner,corner-across*(2*w*s),.113f,Teak);
+                    Beam(corner,corner-outwards*(2*d*s),.113f,Teak);
+                }
+                if (!upperFloor)
+                {
+                    foreach (int s in Sides)
+                    {
+                        V foot = door+across*(s*halfOpening);
+                        float brace = Min((eave-level)*.77f,w-halfOpening-s*shift);
+                        if (brace > .46f)
+                            Beam(foot+Y*level,foot+Y*eave+across*(s*brace),.095f,Teak);
+                    }
+                }
+            }
             Slab(basePoint+Y*eave,across*(2*w),Y*.128f,outwards*(2*d),Umber);
             foreach (int s in Sides)
             {
@@ -88,13 +130,12 @@ namespace Labyrinth.Art
                 V side = basePoint+across*(s*w);
                 V gable = end+Y*eave;
                 float bay = w-halfOpening-s*shift;
-                Slab(side-across*(s*.088f)+Y*(eave*.5f),across*.135f,Y*eave,
-                     outwards*(2*d-.308f),finish,Matte);
+                Limewall(side,across*s,2*d-.308f,eave,finish,wet);
                 Lining(side-across*(s*.16f),-across*s,d-.159f,eave);
                 if (bay > .001f)
                 {
                     V panel = front+across*(s*(w-bay*.5f));
-                    Slab(panel+Y*(eave*.5f)-outwards*.088f,across*bay,Y*eave,outwards*.135f,finish,Matte);
+                    Limewall(panel,outwards,bay,eave,finish,wet);
                     Footing(panel,outwards,bay*.5f,Rules.Stream(key,(ulong)(28+s)),yard.Flood,false);
                     Beam(panel+Y*.244f-across*(bay*.5f),panel+Y*.244f+across*(bay*.5f),.127f,Umber);
                     if (bay > .97f)
@@ -182,7 +223,7 @@ namespace Labyrinth.Art
             V edge = heel-ridge;
             V end = RoofEdge(ridge,heel);
             int rows = (int)Rules.Clamp(Ceiling((end-ridge).Length()/.386f),5,14);
-            int cols = (int)Rules.Clamp(Ceiling((halfDepth*2+.7f)/.652f),6,15);
+            int cols = (int)Rules.Clamp(Ceiling((halfDepth*2+.7f)/.665f),6,15);
             V Corner(float t,float u) => V.Lerp(ridge,end,t)+run*((u*2-1)*(length+(halfDepth+.376f-length)*t))+
                 Y*(.066f*Pow(2*u-1,4)*t);
             V sink = Y*.083f;
@@ -193,10 +234,27 @@ namespace Labyrinth.Art
                 for (int j = 0; j < cols; j++)
                 {
                     float l = j/(float)cols, r = (j+1f)/cols;
-                    int c = Tint(tile,.855f+.254f*Rules.Unit(key,(ulong)(i*32+j)));
+                    float firing = Rules.Unit(key,(ulong)(i*32+j));
+                    int c = Tint(tile,.841f+.239f*firing);
+                    V left = Corner(a,l), right = Corner(a,r);
                     V near = Corner(b,l), far = Corner(b,r);
-                    Panel(Corner(a,l),Corner(a,r),far+Y*.054f,near+Y*.054f,Y,Tint(c,.77f),Matte,c);
-                    Panel(near,far,far+Y*.054f,near+Y*.054f,edge,Tint(c,.65f),Matte);
+                    // Two pans to each cut. Only the projecting eaves need
+                    // the full rolled silhouette. Further up, the same
+                    // shoulder is shaded on the uninterrupted overlap.
+                    if (i+1 < rows)
+                    {
+                        V lip = Y*.042f;
+                        Panel(left,right,far+lip,near+lip,Y,Tint(c,.81f),Matte,c);
+                        Panel(near,far,far+lip,near+lip,edge,Tint(c,.61f),Matte);
+                        continue;
+                    }
+                    V roll = Y*.032f;
+                    V drop = Y*(.038f+.007f*firing);
+                    V crown = V.Lerp(left,right,.191f)+roll, rim = V.Lerp(near,far,.191f)+roll;
+                    Panel(left,crown,rim+drop,near+drop,Y,Tint(c,.78f),Matte,Tint(c,1.04f));
+                    Panel(crown,right,far+drop,rim+drop,Y,Tint(c,.83f),Matte,c);
+                    Panel(near,rim,rim+drop,near+drop,edge,Tint(c,.55f),Matte);
+                    Panel(rim,far,far+drop,rim+drop,edge,Tint(c,.58f),Matte);
                 }
             }
             foreach (int s in Sides)

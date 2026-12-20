@@ -1,6 +1,6 @@
 # Material inputs
 
-Created using six assets by [Lennart Demes, ambientCG](https://docs.ambientcg.com/legal/).
+Created using seven assets by [Lennart Demes, ambientCG](https://docs.ambientcg.com/legal/).
 The [ambientCG licence](https://docs.ambientcg.com/license/) places these
 materials under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 Modification and redistribution, including commercial game use, are permitted.
@@ -14,11 +14,12 @@ Credit is voluntary. The source archives stay outside the game and repository.
 | [Ground074](https://ambientcg.com/a/Ground074) | Compacted gravel and short grain on worn hide | 1.80 m on the road |
 | [Bark007](https://ambientcg.com/a/Bark007) | Vertical furrows of standing wood | 1.12 × 1.54 m |
 | [Rock057](https://ambientcg.com/a/Rock057) | Lichen in damp, weathered joints | 1.82 × 0.91 m |
+| [PaintedPlaster006](https://ambientcg.com/a/PaintedPlaster006) | Exposed aggregate and worn limewash | 2.78 m |
 
 The road and turf repeats follow the published patch dimensions. The other
 scales are art decisions. The 2∶1 rock input is stored in a square tile and
 projected back at 2∶1. The loom, weather deck and wind spectrum are local
-recipes. The baked linen repeat contains 32 threads and spans 11 cm on clothing.
+recipes. The baked linen repeat contains 32 threads and spans 14.5 cm on clothing.
 
 ## Reproduce the inputs
 
@@ -29,7 +30,7 @@ From the repository root run the following in Bash.
 
 ```sh
 work="$(mktemp -d)"
-for asset in Bark007 Grass001 Ground074 Rock051 Rock057 Wood049; do
+for asset in Bark007 Grass001 Ground074 PaintedPlaster006 Rock051 Rock057 Wood049; do
   file="${asset}_1K-JPG.zip"
   curl --fail --location --proto '=https' --max-time 60 --max-filesize 16777216 \
     "https://ambientcg.com/get?file=$file" --output "$work/$file" || exit 1
@@ -80,9 +81,15 @@ plant widths on the survey plane. A 1024² byte field is built once per landing.
 Maximum coverage keeps an overlapping pair of sprays from doubling the shade.
 The effect applies only to ground. It leaves the moving sun shadow independent.
 
-At mesh upload each complete four-corner panel gets its local cut direction
+At mesh upload each isolated four-corner panel gets its local cut direction
 and a small texture offset. Narrow timbers keep grain along the long edge.
-Finer plaster meets ashlar near the sill. Open casements catch the reflected
+An upright block takes one of sixteen quarry cuts, which vary the grain
+scale, dip and direction. Finer limewash meets ashlar near the sill. Its
+slight batter distinguishes the face from pale stone. The lower part of the
+wall takes more damage where the wet bank rises toward it. Overlapping clay
+courses follow the [SPAB account of pantiled roofs](https://www.spab.org.uk/advice/clay-pantiled-roofs).
+The rolled lip breaks the eaves' silhouette while the pans higher on the
+slope use shaded curvature to keep the mesh small. Open casements catch the reflected
 sky. The workshop keeps the gaff, boom and outer sail edges under tension,
 curving the normal with the cut of the cloth. The bearing braces meet the
 sampled bed and clear the turning paddles. The lamp glass uses the same

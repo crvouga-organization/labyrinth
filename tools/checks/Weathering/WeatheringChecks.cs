@@ -17,12 +17,13 @@ namespace Labyrinth.Checks
             Require(ReferenceEquals(tiles.Stone, glazes.Tile("stone")) &&
                     ReferenceEquals(tiles.Timber, glazes.Tile("timber")) &&
                     ReferenceEquals(tiles.Linen, glazes.Tile("linen")) &&
+                    ReferenceEquals(tiles.Glazes[15], glazes.Tile("plaster")) &&
                     ReferenceEquals(tiles.Clouds, library.Load("cumulus").Tile("clouds")) &&
                     ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
                     ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
                     "district replaced a mounted tile");
             string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Require(tiles.Glazes.Length == 15 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
+            Require(tiles.Glazes.Length == 16 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
                     "missing wave spectrum");
             for (int i = 0; i < names.Length; ++i)
                 Require(ReferenceEquals(tiles.Glazes[i], glazes.Tile(names[i])) &&
@@ -170,21 +171,34 @@ namespace Labyrinth.Checks
 
         static void Panels(PigmentRows dyes, IngredientFamily houses)
         {
-            static Chunk Board(float width, float height, int material = 1)
+            static Chunk Board(float width, float height, int material = 1, bool runoff = false, float x0 = 0)
             {
-                Vertex At(float x, float y) => new Vertex(new V(x, y, 5.25f), V.UnitZ, 0xefd8ac, material);
+                float drip = runoff ? .004f : 0;
+                var normal = V.Normalize(new V(0, drip, 1));
+                Vertex At(float x, float y) => new Vertex(new V(x0+x, y, 5.25f - drip*y), normal, 0xefd8ac, material);
                 var vertices = new[] { At(0, 0), At(width, 0), At(width, height), At(0, height) };
                 return new Chunk(0, vertices, new[] { 0, 1, 2, 0, 2, 3 });
             }
             static int Kind(byte detail) => detail & 60;
             var beam = Board(3, .15f);
             var post = Board(.15f, 3);
-            var wall = Board(3, 3, 0);
+            var wall = Board(3, 3, 0, true);
             var board = DistrictPanels.Fit(beam);
             var pole = DistrictPanels.Fit(post);
             var plaster = DistrictPanels.Fit(wall);
-            Require(Kind(DistrictPanels.Fit(Board(.65f, 1.12f, 0))[0]) == DistrictPanels.Stone,
+            Require(Kind(DistrictPanels.Fit(Board(.65f, 1.12f, 0))[0]) >= DistrictPanels.Stone &&
+                    Kind(DistrictPanels.Fit(Board(3, 3, 0))[0]) >= DistrictPanels.Stone,
                     "a pale gate block received wall plaster");
+            var cuts = new bool[256];
+            for (int x = 0; x < 16; x++)
+            {
+                byte[] stone = DistrictPanels.Fit(Board(3.7f, 2.3f, 0, x0: 5*x));
+                Require(!cuts[stone[0]] && Kind(stone[0]) >= DistrictPanels.Stone,
+                        "adjacent gate blocks repeat the same quarry cut");
+                cuts[stone[0]] = true;
+                for (int k = 1; k < 4; k++)
+                    Require(stone[k] == stone[0]+k, "a quarry cut varied across one block");
+            }
             for (int i = 0; i < 4; ++i)
             {
                 Require(Kind(board[i]) == DistrictPanels.Timber && Kind(pole[i]) == DistrictPanels.CrossGrain &&
@@ -203,6 +217,9 @@ namespace Labyrinth.Checks
                     "painted shutters confused with glazing");
             Require(DistrictPanels.Fit(new Chunk(0, post.Vertices, new[] { 0, 1, 2 })).Length == 0,
                     "a split panel invented a fourth corner");
+            var shared = new Chunk(0, wall.Vertices, new[] { 0, 1, 2, 0, 2, 3, 3, 1, 2 });
+            Require(!Array.Exists(DistrictPanels.Fit(shared), detail => detail != 0),
+                    "a welded corner carried the neighbouring finish across a diagonal");
         }
 
         static void GroundCover()

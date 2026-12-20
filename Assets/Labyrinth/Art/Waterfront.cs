@@ -192,7 +192,7 @@ namespace Labyrinth.Art
             float Radius(float y) => 1.846f-y*.033f;
             Surface bank = island.Sample(island.Port.Beacon);
             float damp = Rules.Clamp(bank.Moisture*.47f+bank.Flood*.69f,0,1);
-            Spar(p,p+Y*13.6f,Radius(0)-.022f,Radius(13.6f)-.022f,0x715d4b,Matte,count,false);
+            Spar(p,p+Y*13.6f,Radius(0)-.086f,Radius(13.6f)-.086f,0x715d4b,Matte,count,false);
             for (int k = 0; k < 32; k++)
             {
                 float h = k*.425f, t = h+.418f;
