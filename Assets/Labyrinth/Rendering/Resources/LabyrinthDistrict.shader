@@ -261,11 +261,14 @@ Shader "Labyrinth/Tide and Timber"
             half4 dye;
         };
 
-        Finish SampleFinish(float2 uv, float2 dx, float2 dy, uint slice)
+        // Texture coordinates are numeric. Selecting small uint constants
+        // beside float UVs can turn them into subnormal bit patterns in
+        // translated WebGL shaders. A driver may flush those to layer zero.
+        Finish SampleFinish(float2 uv, float2 dx, float2 dy, float slice)
         {
             Finish tile;
             tile.relief = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice, dx, dy);
-            tile.dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice + 8u, dx, dy);
+            tile.dye = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv, slice + 8.0, dx, dy);
             return tile;
         }
 
@@ -371,12 +374,12 @@ Shader "Labyrinth/Tide and Timber"
             uint kind = finish & 15u;
             bool bark = kind == 4u;
             bool drum = kind == 11u;
-            uint slice = bark ? 5u : (family == 3u ? 2u : family);
+            float slice = bark ? 5.0 : (family == 3u ? 2.0 : float(family));
             // A variable vector index becomes a per-fragment lookup into a
             // temporary matrix in WebGL. Select the same three means directly.
             half mean = family == 7u || bark ? 0.82 : family == 2u ? 0.44 :
-                         (slice == 0u ? _GlazeRoughness.x :
-                         (slice == 1u ? _GlazeRoughness.y : _GlazeRoughness.z));
+                         (slice == 0.0 ? _GlazeRoughness.x :
+                         (slice == 1.0 ? _GlazeRoughness.y : _GlazeRoughness.z));
             occlusion = 1;
             if (footprint > 0.42 && family != 7u) return mean;
             float2 uv = Plane(local, plane), du = Plane(dx, plane), dv = Plane(dy, plane);
@@ -539,7 +542,7 @@ Shader "Labyrinth/Tide and Timber"
                 bool hair = body == 3u;
                 float2 scale = hair ? float2(2.4, 25) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
                 if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
-                uint slice = hair ? 1u : (family == 3u ? 2u : 4u);
+                float slice = hair ? 1.0 : (family == 3u ? 2.0 : 4.0);
                 Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
                 tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
                 occlusion = lerp(1, tile.dye.a, 0.60);
@@ -573,7 +576,7 @@ Shader "Labyrinth/Tide and Timber"
             return max(rain, 1 - smoothstep(0.02, 0.46, height));
         }
 
-        half3 DampDye(half3 color, uint row, half wet)
+        half3 DampDye(half3 color, float row, half wet)
         {
             // Resolve the relative change in linear light, preserving every
             // dry tint and the history of a worn plank or a stained joint.
@@ -835,7 +838,7 @@ Shader "Labyrinth/Tide and Timber"
             float3 p = i.world;
             float3 eye = SafeNormalize(_WorldSpaceCameraPos - p);
             float3 n = normalize(i.normal);
-            uint row = (i.coating >> 3u) & 15u;
+            float row = float((i.coating >> 3u) & 15u);
             half3 baseColor = i.albedo.rgb;
             half roughness = 0.73;
             half occlusion = 1;
@@ -883,7 +886,7 @@ Shader "Labyrinth/Tide and Timber"
                     baseColor += glass * (0.038 + 0.17 * saturate(ray.y));
                     roughness = 0.18;
                 }
-                else if (row != 0u && (family <= 3u || family == 7u))
+                else if (row != 0.0 && (family <= 3u || family == 7u))
                     roughness = RigidFinish(i.local.xyz, du, dv, footprint, family, (i.coating >> 8u) & 3u,
                                             i.coating >> 13u, half2(i.local.w, i.albedo.a), n, baseColor, occlusion);
                 else if (family == 4u)
@@ -904,9 +907,9 @@ Shader "Labyrinth/Tide and Timber"
             half metal = family == 2u ? 1 : 0;
             half cloth = family == 3u ? 1 : 0;
             half leaf = family == 4u ? 1 : 0;
-            if (row == 0u)
+            if (row == 0.0)
             {
-                row = family == 3u ? 9u : 10u;
+                row = family == 3u ? 9.0 : 10.0;
                 wet *= family == 0u ? 0.14 : 0.68;
             }
             half uptake = family == 5u ? 0 : (0.77 - 0.56 * metal - 0.39 * leaf + 0.16 * cloth);
