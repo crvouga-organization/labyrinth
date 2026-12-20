@@ -53,6 +53,48 @@ recordings or code from these references enter the build.
    The room's offer authorizes the prompt. No camera, path, party size,
    special seed, unlocked destination or second persistent timer is needed.
 
+## Visiting and listening
+
+Press **F** to call. Vey can answer within 9 m of the hollow. Orro hears
+up to `13 − 4 × wind − 3 × rain` metres, with both weather inputs in
+[0, 1]. The nearest audible caller gets a reply through a clear path from
+head to mouth. A wall or a closed shutter can cut the call off. Other
+crew can hear the same voice. The offer appears at arm's length, facing
+the speaker with clear paths for the hand and eyes. The largest horizontal
+distance is 1.1 m plus the creature's radius. The ordinary 2.05 m reach
+also limits the vertical difference.
+
+With any of the first three slots selected, **E** asks a free question.
+Vey describes sharing the pan with the sliding stone. Orro warns how the
+hunter finds moving prey. Select **4** for a quote. Check the displayed
+terms, then press **E** to accept. The authority checks the previous and
+current offers. A single turn, selection and press cannot pay. A thrust
+must finish first. Choose a different slot or leave to keep what you
+have. If two people ask together, one reply can sound per home per tick.
+
+| Site fact | Derived terms | Consequence |
+| --- | --- | --- |
+| Vey's gallery retains `Damp` in [0, 255]. The shell vents every `104 + floor(Damp / 6)` ticks. | One spear buys `45 + 10 × floor(Damp / 64)` seconds of provisions. An existing pack stays intact. | The crew member loses a weapon. A loaded walking step uses 3.88 m/s while fed and 3.45 m/s otherwise. Only moving with the load consumes food. |
+| Orro's hillside has `Wind` in [0, 255]. The fibres pulse every `142 − floor(Wind / 5)` ticks. | One pair of wraps costs `30 + 5 × floor(Wind / 64)` seconds of provisions. Already spent fractions cannot pay. | Footfall level and hearing radius halve. Sight, direct contact and travel speed stay the same. |
+
+The first choice of bearing is the ancient opening. The fit can shift
+the base within the original circle, then turn the visitor's stance up
+to 90 degrees either way. Check the centre and eight rim samples for
+dry ground, rejecting a rim height difference over 0.48 times the radius.
+The visitor stands 1.25 m away on ground within 0.58 m of the base. Check
+both envelopes and the space between them against surviving stone, timber
+and rock. These are soft rooted forms. Only the existing solids carry load.
+
+At 30 Hz a quiet breath peaks halfway through a cycle. Vey sounds every
+third cycle after dusk. Orro does so in daylight below 0.6 rain. Otherwise
+each sounds every seventh cycle. Voice 194 belongs to Vey and 195 to Orro.
+Use the contact's original loudness for expression before attenuation.
+Below 0.5 is a breath, below 0.85 is an answer, and the remainder means
+an exchange. `GuardianHome.Observe` returns the fraction of a breath in
+`Phase`, the visible opening fraction in `Open`, and the world point of
+attention. Only a sailor inside the clear half-metre visitor circle can
+draw a silent look. See the [art and sound study](guardian-art.md).
+
 ## What would disprove it
 
 Run `./lab check world --epochs --guardians --seed 0 --count 20`. Compare
@@ -66,3 +108,37 @@ and an unchanged reward account. Compare a quiet interval with a deliberate
 answer and a full voyage using `./lab check journey --seed 7 --actions
 --replay --overnight`. These portable tests approximate contacts. They
 cannot establish in-game appearance, sound or the M5 frame budget.
+
+## Portable observations
+
+The 0–19 run used survey `ec4a492` and the paired walk in `6245cf0`.
+All 40 approaches succeeded after sailing ashore, buying from the
+outfitter and walking from the counter. Vey's walks ranged from 406.9
+to 1,625.5 m. Orro's ranged from 377.8 to 1,351.6 m. Both longest
+walks were on island 17. These are measured journeys via the existing
+road, including approaches and turns. Other paths may be shorter.
+
+All 20 gallery centres were clear. The outer records came from 16 grazing
+sites and four sheltered sites. Six outer supports needed a shift inside
+the original footprint. The largest was 0.96 m on island 9. On island 5,
+lowering just the gallery's dampness from 131 to 3 shortened the breath
+from 125 to 104 ticks and reduced the offer from 65 to 45 seconds. The
+base, visitor and entire other home matched the unchanged survey.
+
+On island 7 the first player could give Vey a spear for 55 seconds of
+food. Starting from that offer, both runs pushed the stone, fed the
+grazer, worked the sluice, opened the chest and carried the Tideglass
+through the shortcut. From clear of the coffer to outside the entrance,
+the fed carrier took 1,272 ticks. Keeping the spear took 1,425 ticks.
+Across 20 runs the saving ranged from 93 to 180 ticks with a median of
+137 ticks (4.57 s). It excludes time spent visiting, so choosing the
+detour still has a cost. In a separate approach on island 7, Orro took
+30 seconds from a full pack. With 90 seconds left and wraps on, the
+same first step travelled just as far at half the footfall level.
+
+The first walking survey could run into the outfitter's table, an
+outlying tower or a steep bridge lip. The terrain walk now accounts for
+the counter and posts, tests the actual height of masonry and outcrops,
+and shortens the first step onto a high bank. The unladen return from the
+port exit to the counter on island 5 exposed the last issue. The ordinary
+22 cm contact limit and the permissive test for a bypass are unchanged.
