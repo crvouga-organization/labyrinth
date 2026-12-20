@@ -5,6 +5,18 @@ import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { mixTiming } from "./metrics.mjs";
 
+// A remote Mac can report "running" while its physical device has
+// stopped requesting audio buffers. Let Chromium clock the graph itself.
+// This is installed before page load only for the offscreen movie rig.
+export function offscreenAudio() {
+  window.AudioContext = class Offscreen extends window.AudioContext {
+    constructor(options = {}) {
+      super({ ...options, sinkId: { type: "none" } });
+      if (this.sinkId?.type !== "none") throw new Error("No silent Web Audio output");
+    }
+  };
+}
+
 // This module is installed in the private test page only. The worklet is a
 // second connection on the final gain, with silent output. No microphone,
 // rescheduling, replayed samples or modifications to the running game.
@@ -110,7 +122,8 @@ export function instrumentMix() {
           deadline = setTimeout(() => reject(new Error("Timed out draining game audio")), 30_000);
         });
         await Promise.race([finished, timeout]);
-        return { startMs, endMs, origin, rate: ctx.sampleRate, scheduled: scheduled.get(ctx) ?? [] };
+        return { startMs, endMs, origin, rate: ctx.sampleRate, scheduled: scheduled.get(ctx) ?? [],
+          silentOutput: ctx.sinkId?.type === "none" };
       } finally {
         clearTimeout(deadline);
         tap.port.close();
@@ -163,12 +176,12 @@ export function stereo(write) {
       }
       write(bytes);
     },
-    summary({ startMs, endMs, origin, rate, scheduled }) {
+    summary({ startMs, endMs, origin, rate, scheduled, silentOutput = false }) {
       assert.ok(next > first, "No stereo samples");
       const firstMs = startMs + 1000 * (first / rate - origin);
       const timing = mixTiming(firstMs, endMs, 1000 * samples / rate);
       const gaps = coverage(scheduled, first / rate, next / rate);
-      return { startMs: firstMs, endMs, rate, samples,
+      return { startMs: firstMs, endMs, rate, samples, silentOutput,
         peak: peak / 32767, rms: Math.sqrt(energy / (2 * samples)) / 32767,
         longestSilentMs: 1000 * longest / rate, ...timing, ...gaps,
         clockForwardFrames: ahead, clockBackwardFrames: behind, maxClockStepMs: 1000 * maxStep / rate,

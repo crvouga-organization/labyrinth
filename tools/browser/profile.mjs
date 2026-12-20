@@ -16,7 +16,7 @@ import { approach, visitMarket, visitRuins } from "./market.mjs";
 import { bringHome, clearDeck } from "./home.mjs";
 import { instrument, summarize } from "./metrics.mjs";
 import { instrumentDetail, detail, legs } from "./probe.mjs";
-import { instrumentMix, record, encode } from "./record.mjs";
+import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 
 const [work, source, digits, scenario, dir, count, mode, width, height, scale] = process.argv.slice(2);
@@ -93,7 +93,10 @@ try {
   console.log("Connected to clean browser", viewer.version());
   const context = await viewer.newContext({ viewport, deviceScaleFactor: dpr });
   await context.addInitScript(mode === "detail" ? instrumentDetail : instrument);
-  if (movie) await context.addInitScript(instrumentMix);
+  if (movie) {
+    await context.addInitScript(offscreenAudio);
+    await context.addInitScript(instrumentMix);
+  }
   if (survey) await context.addInitScript(observeReview);
   const page = game = await context.newPage();
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));

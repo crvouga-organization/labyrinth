@@ -4,7 +4,24 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { coverage, record, stereo } from "./record.mjs";
+import { coverage, offscreenAudio, record, stereo } from "./record.mjs";
+
+test("the offscreen rig clocks the live graph without selecting a speaker", t => {
+  const device = class {
+    constructor(options) { Object.assign(this, options); }
+  };
+  const saved = globalThis.window;
+  globalThis.window = { AudioContext: device };
+  t.after(() => { if (saved === undefined) delete globalThis.window; else globalThis.window = saved; });
+  offscreenAudio();
+  const options = Object.freeze({ sampleRate: 48000, latencyHint: "interactive" });
+  const output = new window.AudioContext(options);
+  assert.ok(output instanceof device);
+  assert.deepEqual(output.sinkId, { type: "none" });
+  assert.equal(output.sampleRate, 48000);
+  assert.equal(output.latencyHint, "interactive");
+  assert.deepEqual(new window.AudioContext().sinkId, { type: "none" });
+});
 
 test("a requested still uses the first new timestamped picture, without pausing the page", async t => {
   const dir = mkdtempSync(join(tmpdir(), "labyrinth-capture-"));

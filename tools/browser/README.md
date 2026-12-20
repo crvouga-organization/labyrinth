@@ -175,8 +175,13 @@ mode on both sides. Keep raw evidence private.
 Use a private [matching pair](../headless/README.md#private-server-and-web-validation)
 and the Linux test setup above. This test expects an already configured,
 host-key-verified SSH alias for an authorized Mac with Google Chrome and an
-Apple M5. Chrome is headless, offscreen and muted at output. The game mixer
-runs normally. The runner creates a disposable profile and pins the local
+Apple M5. Chrome is headless, offscreen and muted at output. Movie mode uses
+[Chrome's silent output device](https://developer.chrome.com/blog/audiocontext-setsinkid)
+so the real-time audio graph advances even if the Mac stops pulling speaker
+buffers. The recorder still samples the final game gain in stereo and reports
+`silentOutput` in the mix measurements. This tests the mix up to the output
+bus. It cannot measure the speaker path. Timing and detail runs keep the
+normal output selection. The runner creates a disposable profile and pins the local
 test certificate. The tunnel forwards only the loopback test origin. Chrome
 control runs over a separate pipe. No existing profile, service login,
 microphone or desktop capture is needed. Keep timing runs exclusive on the
