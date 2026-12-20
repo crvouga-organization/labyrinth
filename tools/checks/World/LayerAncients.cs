@@ -69,12 +69,16 @@ namespace Labyrinth.Checks
             var climate = new Climate(c.RainMm / 2, c.Latitude, c.DaylightHours, c.Humidity, c.HeatC);
             var drought = new Terrain(island.Seed, island.Land.Scale, climate, island.Land.Wind);
             Array.Copy(island.Land.Cells, drought.Cells, Terrain.Length);
+            // The bank diagonal is part of the bearing under the wall.
+            // Copy the receiver map too, or the control changes its footing.
+            if (island.Land.ChannelBanks) drought.FitBanks(atlas.Land.Cells.ToArray());
             var dry = Blank(drought);
             var reduced = BeforeTime.Raise(dry, atlas.Land, atlas.Plants, atlas.Animals, CancellationToken.None);
             float depth = CheckAncientSupply(built, intact, atlas.Land);
             float less = CheckAncientSupply(new SurveyedIsland(dry), reduced, atlas.Land);
-            Require(less < depth && plan.Walls.SequenceEqual(dry.Walls) && plan.Works.Equals(dry.Works),
-                    "Supply insensitive to rain or independent aperture moved");
+            Require(less < depth, $"Rainfall did not reduce stored water on {island.Seed} ({depth} to {less} m)");
+            Require(plan.Walls.SequenceEqual(dry.Walls) && plan.Works.Equals(dry.Works),
+                    $"Changing catchment rainfall moved a wall or mechanism on {island.Seed}");
 
             // Check the actual occupied and weathered collision map separately.
             var walk = Proof.Verify(island, CancellationToken.None);
