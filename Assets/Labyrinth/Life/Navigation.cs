@@ -79,7 +79,7 @@ namespace Labyrinth.Life
         readonly Ground ground;
         readonly IIsland island;
         readonly Dictionary<int, int> byCell = new Dictionary<int, int>(Limit);
-        readonly Footpath forecast = new Footpath();
+        readonly Footpath forecast = new Footpath(), crossing = new Footpath();
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
@@ -373,6 +373,19 @@ namespace Labyrinth.Life
                                                  roadAfter: crowd.IsEmpty && distance > 48 ? localBudget : Limit)
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
+            // A ford can lie entirely between two half-metre rows. Before
+            // taking a long way round on a short walk, try a bounded finer
+            // search. Keep the original crossing if the ford is inundated.
+            if (routed && crowd.IsEmpty && distance <= 18 && Length(path, from) > distance + 7)
+            {
+                crossing.Reset();
+                if (Search(crossing, from, goal, reach, radius, default, .125f, 640, distance + 7) &&
+                    Length(crossing, from) <= distance + 7)
+                {
+                    path.Count = crossing.Count;
+                    Array.Copy(crossing.Points, path.Points, path.Count);
+                }
+            }
             if (!routed && distance <= Near && !crowd.IsEmpty)
                 routed = RefinePass(path, from, goal, reach, radius, crowd, path.Stalled, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
