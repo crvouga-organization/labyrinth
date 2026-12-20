@@ -72,6 +72,9 @@ namespace Labyrinth.Checks
             Require(records.Length == town.Homes.Count && people == records.Length, "Missing residents");
             var ground = new Ground(town, people > 0);
             var village = new Village(town);
+            foreach (var patch in town.Grazing)
+                Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&
+                        ground.Clear(patch, town.Farm.Pasture, .32f), "Flock grazing on the hay track");
             DutyWalk(town);
             Turning(town);
             int metres = 0, longest = 0;

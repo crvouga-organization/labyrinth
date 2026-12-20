@@ -108,7 +108,7 @@ and vacancies. Follow the resident's parent to select a workplace.
 | 2 | Fisher | Fish | Landing and productive seawater |
 | 3 | Shopkeeper | Market | Seller's side of the stand and incoming shipping |
 | 4 | Gardener | Garden | Kitchen plot and soil |
-| 5 | Farmer | Grain | Field gate and soil under the crop |
+| 5 | Farmer | Grain | Crop via the field gate and cultivated soil |
 | 6 | Sailor | Fish | Landing and ship berth |
 | 7 | Hunter | Grain | Camp, grazing range and a huntable colony |
 | 8 | Forester | Grain | Camp, woodland and an individual tree |
@@ -144,6 +144,13 @@ and vacancies. Follow the resident's parent to select a workplace.
   pressure at an abandoned port is 12% of peak. Seasonal stock, habitat
   pressure and the short timber haul are approximations. Live population,
   deliveries, purchases and reactions remain separate state.
+
+The flock browses on discrete patches. A 2.2 m strip from the fold to
+the drinking bank stays free of grazing stations. The centre of that
+strip is also the farmer's hay pickup. Without room to pass an ewe there,
+a farmer on an otherwise open route can miss the delivery. The checks
+sweep from each patch back to the pickup. Live sheep still cross the
+strip and can delay a worker.
 
 The offline comparison replays the original inlet and aging, then sets the
 accepted shore's shelter to zero. It checks a loss of maritime supply while

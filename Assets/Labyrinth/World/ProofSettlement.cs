@@ -51,7 +51,8 @@ namespace Labyrinth.World
             {
                 Point at = town.Grazing[i];
                 Unless(at.Distance(f.Pasture) <= 4.61f && at.Distance(f.Shelter) >= 3.59f &&
-                       town.Sample(at).Depth == 0, "Lost grazing bank");
+                       town.Sample(at).Depth == 0 && (island.Atlas == null ||
+                           Segment(at, f.Shelter, f.Drink) >= Holding.DroveHalfWidth), "Lost grazing bank");
                 for (int j = 0; j < i; j++)
                     Unless(town.Grazing[j].Distance(at) >= 1.59f, "Crowded grazing");
             }

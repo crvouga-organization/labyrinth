@@ -127,6 +127,9 @@ namespace Labyrinth.World
         }
 
         internal const int Flock = 6;
+        // The armful is gathered at the centre of the pasture. Leave a
+        // loaded shoulder and a passing ewe between the fold and the bank.
+        internal const float DroveHalfWidth = 1.1f;
         internal static void Graze(Plan plan, TownSurvey town = null)
         {
             var farm = plan.Farm;
@@ -135,6 +138,8 @@ namespace Labyrinth.World
             for (int z = -6; z <= 6; z++)
             {
                 Point p = farm.Pasture + (farm.Outward.Right * x + farm.Outward * z) * 0.75f;
+                if (town != null && (Segment(p, farm.Shelter, farm.Drink) < DroveHalfWidth ||
+                    !town.Free(p, 0.55f))) continue;
                 if (p.Distance(farm.Pasture) > 4.6f || p.Distance(farm.Shelter) < 3.6f ||
                     p.Distance(farm.Drink) < 2 || Segment(p, farm.Gate, farm.Far) < 4.5f ||
                     !GrazingWalk(plan, p)) continue;
