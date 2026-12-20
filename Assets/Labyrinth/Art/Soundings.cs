@@ -192,9 +192,10 @@ namespace Labyrinth.Art
             // two metres around each measurement for the enclosing patch.
             const float PinGrid = 1024, Margin = .0009f;
             // A sharp toe can sit only millimetres from a surveyed
-            // crease. Halve the rounding step for the whole perimeter
-            // so its endpoints and crossings still agree.
-            internal const float Toe = 2*PinGrid;
+            // crease. Keep the perimeter at quarter-millimetre
+            // spacing so endpoints and crossings share a lattice
+            // with spare intervals for cuts on both sides of a pin.
+            internal const float Toe = 4*PinGrid;
             float grid = 16384;
             static Point Fixed(Point p, float pitch) => new Point(Round(p.X*pitch)/pitch, Round(p.Z*pitch)/pitch);
             internal void Add(Point p, bool fixedPoint = true, float pitch = PinGrid, float tolerance = Dry) =>
