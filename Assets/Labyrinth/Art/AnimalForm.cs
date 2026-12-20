@@ -32,11 +32,9 @@ namespace Labyrinth.Art
     {
         readonly List<Binding> points = new List<Binding>();
         readonly List<int> faces = new List<int>();
-        readonly List<int> bends = new List<int>();
 
         internal Binding[] Bindings() => points.ToArray();
         internal int[] Indices() => faces.ToArray();
-        internal int[] Bends() => bends.ToArray();
 
         int Add(Section s, V p, int color, int material)
         {
@@ -65,20 +63,18 @@ namespace Labyrinth.Art
             Contribute(a, n); Contribute(b, n); Contribute(c, n);
         }
 
-        // Break the normal across sharp rims. Only triangles spanning a joint
-        // need their geometric normals updated as the joint closes.
+        // A change in bone weights is not a crease. Keep the smooth pelt
+        // shared over the ribs, tails and legs. Split sharp rims only.
         void Crease(int firstFace)
         {
             for (int i = firstFace; i < faces.Count; i += 3)
             {
                 Binding a = points[faces[i]], b = points[faces[i + 1]], c = points[faces[i + 2]];
                 V normal = V.Normalize(V.Cross(b.At - a.At, c.At - a.At));
-                bool bendsHere = a.Weight != b.Weight || b.Weight != c.Weight;
-                if (bendsHere) bends.Add(i);
                 for (int j = i; j < i + 3; j++)
                 {
                     Binding v = points[faces[j]];
-                    if (!bendsHere && V.Dot(normal, v.Normal) > .115f) continue;
+                    if (V.Dot(normal, v.Normal) > .115f) continue;
                     v.Normal = normal;
                     faces[j] = points.Count;
                     points.Add(v);

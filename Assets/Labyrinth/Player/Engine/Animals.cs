@@ -17,8 +17,13 @@ namespace Labyrinth.Player
             readonly AnimalSkin skin;
             readonly GameObject node;
             readonly Mesh mesh;
-            readonly Vector3[] positions, normals;
-            bool uploaded;
+            static readonly VertexAttributeDescriptor[] Layout =
+            {
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4, 1),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3, 1)
+            };
             public bool Seen;
 
             public Animal(ulong identity, ActorPose actor, Material surface)
@@ -30,11 +35,13 @@ namespace Labyrinth.Player
                     ActorKind.Hunter => Wildlife.Hunter(identity),
                     _ => throw new ArgumentOutOfRangeException(nameof(actor))
                 };
-                positions = new Vector3[skin.Mesh.Vertices.Length];
-                normals = new Vector3[positions.Length];
+                int count = skin.Pose.Length;
                 mesh = new Mesh { name = actor.Kind.ToString(),
-                    indexFormat = positions.Length > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                    indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 mesh.MarkDynamic();
+                mesh.SetVertexBufferParams(count, Layout);
+                mesh.SetVertexBufferData(skin.Coat, 0, 0, count, 1);
+                mesh.SetIndices(skin.Indices, MeshTopology.Triangles, 0, false);
                 node = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
                 node.GetComponent<MeshFilter>().sharedMesh = mesh;
                 node.GetComponent<MeshRenderer>().sharedMaterial = surface;
@@ -61,27 +68,7 @@ namespace Labyrinth.Player
                         break;
                 }
 
-                var vertices = skin.Mesh.Vertices;
-                for (int i = 0; i < vertices.Length; ++i)
-                {
-                    var p = vertices[i];
-                    positions[i] = new Vector3(p.X, p.Y, p.Z);
-                    normals[i] = new Vector3(p.NX, p.NY, p.NZ);
-                }
-                mesh.SetVertices(positions);
-                mesh.SetNormals(normals);
-                if (!uploaded)
-                {
-                    var colors = new Color32[vertices.Length];
-                    for (int i = 0; i < vertices.Length; ++i)
-                    {
-                        var p = vertices[i];
-                        colors[i] = new Color32(Channel(p.R), Channel(p.G), Channel(p.B), (byte)p.Material);
-                    }
-                    mesh.SetColors(colors);
-                    mesh.SetIndices(skin.Mesh.Indices, MeshTopology.Triangles, 0);
-                    uploaded = true;
-                }
+                mesh.SetVertexBufferData(skin.Pose, 0, 0, skin.Pose.Length, 0, MeshUpdateFlags.DontRecalculateBounds);
                 mesh.bounds = new Bounds(new Vector3(pose.At.X, pose.Bottom + 0.6f, pose.At.Z), Vector3.one * 4f);
             }
 
@@ -90,8 +77,6 @@ namespace Labyrinth.Player
                 Seen = true;
                 if (node.activeSelf) node.SetActive(false);
             }
-
-            static byte Channel(float v) => (byte)(Rules.Clamp(v, 0, 1) * 255 + 0.5f);
 
             public void Dispose()
             {

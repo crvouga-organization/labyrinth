@@ -70,6 +70,10 @@ namespace Labyrinth.Art
             joints[Jaw] = Place(JawHinge, open, .059f * Sin(12 * seconds + offset) * feeding) * joints[Head];
             foreach (int s in Sides)
             {
+                // Ocular counter-roll holds the slit near the pasture horizon
+                // as the head lowers. Banks et al. doi:10.1126/sciadv.1500391.
+                float counter = -s * (pitch + tilt) * Sin(Lateral);
+                joints[Pupil + (s + 1) / 2] = Place(SheepEye(s), 0, Lateral * s, counter) * joints[Head];
                 float flick = Pow(Pulse(seconds * (s < 0 ? 2.4f : 1.83f) + offset), 19);
                 V root = new V(.107f * s, .087f, -.015f);
                 float roll = -.404f + .672f * listening + .36f * calling - .264f * resting + .447f * flick;

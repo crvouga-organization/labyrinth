@@ -7,22 +7,24 @@ namespace Labyrinth.Art
     public sealed partial class AnimalSkin
     {
         const int Breast = 0, Crown = 1, Bill = 2, Feet = 3, Fork = 4, Wing = 6;
-        const int Midnight = 0x18213b, Blue = 0x27577a, Ivory = 0xffefce;
+        const int Midnight = 0x242833, Blue = 0x32566e, Ivory = 0xece7dc;
         const float Wrist = .089f;
 
         internal static AnimalSkin Martin(ulong identity)
         {
             var form = new AnimalForm();
-            int bib = Rules.Unit(identity, 7) < .59f ? 0xde6031 : 0xc74f2a;
-            int mantle = Rules.Unit(identity, 8) < .4f ? 0x335489 : 0x256780;
+            int bib = Rules.Unit(identity, 7) < .59f ? 0xab4931 : 0xb6663e;
+            int mantle = Rules.Unit(identity, 8) < .4f ? 0x2c445e : 0x336467;
             int flight = Blue, back = Midnight;
             if (Rules.Unit(identity, 6) < .34f)
             {
                 bib = 0xe7d2b0;
-                mantle = 0x8b6244;
-                flight = 0x8d6a45;
-                back = 0x6e5340;
+                mantle = 0x85684c;
+                flight = 0x7c6351;
+                back = 0x58493e;
             }
+            // A short, broad gape, dark eye stripe and pointed primaries.
+            // Shape reference: allaboutbirds.org/guide/Tree_Swallow/id
             Section Plume(int joint, float z, float y, float w, float h, int top, int low) =>
                 new Section(joint, new V(0, y, z), X * w, Y * h, top, low);
             form.Loft(12, Fibre, -Z * .104f, Z * .081f + Y * .011f,
@@ -35,25 +37,25 @@ namespace Labyrinth.Art
                 Plume(Breast, .063f, .011f, .025f, .029f, back, bib));
             form.Loft(12, Fibre, -Z * .041f, Z * .035f,
                 Plume(Crown, -.028f, .002f, .024f, .024f, flight, back),
-                Plume(Crown, -.008f, .002f, .035f, .034f, mantle, bib),
-                Plume(Crown, .012f, 0, .032f, .032f, back, bib),
-                Plume(Crown, .024f, .002f, .022f, .022f, bib, 0xff9552));
-            form.Loft(7, Hide, Z * .017f, new V(0, -.006f, .058f),
-                Plume(Crown, .024f, -.002f, .015f, .006f, back, Ink),
-                Plume(Crown, .041f, -.003f, .008f, .004f, back, Ink));
-            form.Loft(7, Hide, -Z * .003f, Z * .032f,
-                Plume(Bill, .002f, 0, .014f, .004f, 0xb96436, Honey),
-                Plume(Bill, .022f, 0, .007f, .0024f, 0xffbc57, 0xdd7738));
+                Plume(Crown, -.008f, .002f, .033f, .031f, mantle, bib),
+                Plume(Crown, .012f, 0, .031f, .028f, back, bib),
+                Plume(Crown, .024f, .002f, .022f, .018f, back, bib));
+            form.Loft(8, Hide, Z * .015f, new V(0, -.006f, .049f),
+                Plume(Crown, .024f, -.002f, .019f, .006f, 0x352f27, Ink),
+                Plume(Crown, .039f, -.003f, .011f, .0042f, 0x302821, Ink));
+            form.Loft(8, Hide, -Z * .004f, Z * .023f,
+                Plume(Bill, .002f, 0, .018f, .004f, 0xc3915a, 0x7b573e),
+                Plume(Bill, .015f, 0, .008f, .0024f, 0x92653b, 0x413126));
 
             foreach (int s in Sides)
             {
-                V eye = new V(.031f * s, .005f, .011f);
-                form.Oval(Crown, eye, new V(.0056f, .008f, .008f), 0x100e1e, Hide, 8);
-                form.Oval(Crown, eye + new V(.0046f * s, .0021f, .0028f),
-                          new V(.0017f, .0021f, .0021f), Ivory, Hide, 5);
-                form.Loft(5, Fibre, eye - Z * .037f, eye - Z * .005f,
-                    new Section(Crown, eye - Z * .023f + X * (.0024f * s), X * .0018f, Y * .004f, Ivory),
-                    new Section(Crown, eye - Z * .012f + X * (.003f * s), X * .0017f, Y * .005f, 0xffc595));
+                V eye = new V(.029f * s, .004f, .011f);
+                form.Loft(8, Fibre, eye - Z * .035f - X * (.011f * s), eye + Z * .016f - X * (.008f * s),
+                    new Section(Crown, eye - Z * .023f, X * .003f, Y * .005f, back, mantle),
+                    new Section(Crown, eye - Z * .009f, X * .0048f, Y * .0076f, Midnight, back),
+                    new Section(Crown, eye, X * .0027f, Y * .0083f, Midnight, Ink));
+                form.Oval(Crown, eye, new V(.0043f, .0063f, .0065f), 0x936846, Fibre, 8);
+                form.Oval(Crown, eye + X * (.0013f * s), new V(.0041f, .0058f, .006f), 0x191714, Cornea, 9);
                 V upper = X * (.015f * s), heel = upper - Y * .031f - Z * .008f;
                 form.Reed(Feet, upper + Y * .01f, heel, .0037f, .0023f, 0x8d4537);
                 for (int j = -1; j <= 1; j++)
@@ -81,9 +83,9 @@ namespace Labyrinth.Art
         {
             V edge = V.Normalize(V.Cross(Y, tip - a)) * width;
             form.Loft(6, Fibre, a, tip,
-                new Section(joint, V.Lerp(a, tip, .21f), edge * .84f, Y * .002f, c, Midnight),
-                new Section(joint, V.Lerp(a, tip, .51f) + Y * .0018f, edge, Y * .0021f, c, 0x425170),
-                new Section(joint, V.Lerp(a, tip, .84f), edge * .51f, Y * .001f, c, Midnight));
+                new Section(joint, V.Lerp(a, tip, .21f), edge * .87f, Y * .0016f, c, Ink),
+                new Section(joint, V.Lerp(a, tip, .51f) + Y * .0018f, edge, Y * .0017f, c, 0x433f3c),
+                new Section(joint, V.Lerp(a, tip, .84f), edge * .60f, Y * .0008f, Workshop.Tint(c, 1.23f), 0x594f49));
         }
 
         static void MartinWing(AnimalForm form, int arm, int s, int mantle, int flight = Blue, int back = Midnight)
@@ -102,11 +104,11 @@ namespace Labyrinth.Art
             {
                 float u = j / 4f;
                 V shoulder = wrist * (.13f + .72f * u) - Z * .008f;
-                V tip = shoulder + new V(.022f * s, .001f, -.076f + u * .023f);
+                V tip = shoulder + new V(.022f * s, .001f, -.066f + u * .017f);
                 Feather(form, arm, shoulder, tip, .014f, j % 2 == 0 ? flight : back);
             }
             Feather(form, arm, Y * .009f - Z * .012f,
-                    wrist * .69f + Y * .011f - Z * .033f, .005f, Ivory);
+                    wrist * .69f + Y * .011f - Z * .033f, .0033f, 0xb8ae93);
             for (int i = 0; i < 7; i++)
             {
                 float t = i / 6f;

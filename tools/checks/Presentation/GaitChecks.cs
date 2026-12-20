@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
         {
             CheckTailoring();
             CheckPortraits();
+            CheckAnimalSkins();
             CheckFastTravel();
             CheckRestingPosture();
             CheckResolvedFootfalls();
