@@ -153,12 +153,57 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        void CheckPavingEdges()
+        {
+            // Keep the two shoulders fixed while changing the underlying
+            // bed and then closing the passage between them.
+            V a = new V(1,-3,1), b = a+Z*.16f;
+            Point at = Horizontal((a+b)*.5f), across = new Point(1,0);
+            void Bevel(V rise, bool walked = false)
+            {
+                RegisterFlag(a,b,b+rise,walked);
+                RegisterFlag(b+rise,a+rise,a,walked);
+            }
+            Bevel(X*.026f+Y*.011f);
+            Require(!Groove(at,across,-3.003f,out _),"Herb anchored on one lip");
+            Bevel(-X*.026f+Y*.011f);
+            Require(Groove(at,across,-3.003f,out float bed) && bed > -3 && bed < -2.997f &&
+                    !Groove(at,across,-3.014f,out _),"Joint ignored the soil beneath it");
+            Bevel(X*.026f+Y*.011f,true);
+            Require(!Groove(at,across,-3.003f,out _),"Herb in a walked joint");
+
+            // A sheet of paving to one side of the groove. On the
+            // outside a frond can brush the lip under wind. A tilted
+            // petiole in the pool must touch the silt on all flanks.
+            a = new V(-.3f,-3,-.3f);
+            b = a+Z*.6f;
+            Bevel(X*.6f);
+            Require(!Groove(default,across,-3.003f,out _),"Herb on sealed lining");
+            V heel = new V(.44f,-3.6f,0), tip = new V(.36f,-2.99f,0);
+            Require(ClearSpray(heel,Z*.04f,tip,Z*.08f,0) &&
+                    !ClearSpray(heel,Z*.04f,tip,Z*.08f,1) &&
+                    ClearSpray(heel+Y,Z*.04f,tip+Y,Z*.08f,1),"Frond ignored height or wind at a lining");
+            V bloom = new V(.077f,-2.837f,0);
+            WaterFlower(-Y*3.07f,bloom,X,.1f,Corolla(63),0x668144);
+            var flower = Take();
+            int landed = 0;
+            foreach (var v in flower.Vertices)
+            {
+                Require(v.Y > -3,"Petiole flange through the lining");
+                if (v.Y < -2.999f) ++landed;
+            }
+            Require(landed == 3 && flower.Vertices.Any(v => v.X == bloom.X && v.Y == bloom.Y && v.Z == bloom.Z),
+                    "Detached petiole or displaced lily");
+        }
+
         // Fit each court in isolation. Its eroded sides and holes may
         // differ from the nominal half-metre seats. Challenge the actual
         // interiors, then release them before building the full district.
         internal void CheckPaving()
         {
             Require(!HasMesh && flags.Count == 0,"Occupied paving control");
+            CheckPavingEdges();
+            flags.Clear();
             // A single sloping face at negative world Y. Test an
             // interior disc, a rounded corner miss, the straight flank
             // between two distant endcaps and a clear vertical passage.
@@ -385,6 +430,7 @@ namespace Labyrinth.Art
             switch (island.Seed)
             {
                 case 0:
+                    CheckOpening(47807,52,PlantTier.Herb,visited);
                     CheckOpening(69656,52,PlantTier.Herb,visited);
                     CheckOpening(69656,24,PlantTier.Shrub,visited);
                     break;
@@ -444,9 +490,17 @@ namespace Labyrinth.Art
                 V v = Corner(i);
                 if (v == head) touches = true;
                 Point at = Horizontal(v);
-                if (!roots.Bearing(at,out V bed,out _) || v.Y > bed.Y+.001f) continue;
-                Require(!OnStone(at,at,0),"Stalk emerges through stone");
-                grounded = true;
+                if (!roots.Bearing(at,out V bed,out _)) continue;
+                if (v.Y <= bed.Y+.001f)
+                {
+                    Require(!OnStone(at,at,0),"Stalk emerges through stone");
+                    grounded = true;
+                }
+                else if (v.Y < bed.Y+.024f && PavingTop(at,at,.0001f,bed.Y-.001f,bed.Y+.024f,out float seat))
+                {
+                    Require(v.Y > seat,"Collar below paving");
+                    if (v.Y < seat+.0015f) grounded = true;
+                }
             }
             Require(grounded && touches == exposed,
                     $"Missing stem or buried blossom on {island.Seed} at {cell}");

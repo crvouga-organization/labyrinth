@@ -261,6 +261,22 @@ namespace Labyrinth.Art
             return high < Soffit(at,radius,low);
         }
 
+        // Unlike a rooted line of grass, an arching frond can reach a
+        // higher course on the opposite bank. Its heel is fixed. At
+        // fraction t up either triangle the furthest the leaf can stray
+        // from that line is t times its full travel, wind included.
+        bool ClearSpray(V heel, V half, V tip, V wing, float response)
+        {
+            Point a = Horizontal(heel-half), b = Horizontal(heel+half);
+            float travel = Max(a.Distance(Horizontal(tip-wing)),b.Distance(Horizontal(tip+wing)))+
+                           WindReach(Max(.012f,response));
+            float low = heel.Y-Abs(half.Y);
+            float high = Max(tip.Y+Abs(wing.Y),heel.Y+Abs(half.Y));
+            if (!PavingTop(a,b,travel,Min(low,tip.Y-Abs(wing.Y)),high,out float level)) return true;
+            float rise = tip.Y-Abs(wing.Y)-low;
+            return rise > 0 && !OnStone(a,b,travel*Min(1,(level-low)/rise));
+        }
+
         readonly Dictionary<int,Foothold> rimSeats = new Dictionary<int,Foothold>();
 
         // A worn surface can be the only remaining stone in a quadrat.
@@ -317,6 +333,71 @@ namespace Labyrinth.Art
             }
             seat = winner;
             return !float.IsPositiveInfinity(best);
+        }
+
+        // A narrow collar can sit between two bevels without piercing
+        // either slab. Measure both shoulders and the whole footprint.
+        // A horizontal face, internal diagonal or lone lip has no pocket.
+        const float HerbCollar = .006f;
+        bool Groove(Point at, Point across, float soil, out float bed)
+        {
+            bed = default;
+            Point reach = across*(3.5f*HerbCollar);
+            bool Height(Point p, float width, out float h) =>
+                PavingTop(p,p,width,soil-.001f,soil+.035f,out h);
+            return Height(at,.00025f,out float bottom) && bottom <= soil+.004f &&
+                   Height(at,HerbCollar,out bed) &&
+                   Height(at+reach,.00025f,out float left) &&
+                   Height(at-reach,.00025f,out float right) &&
+                   Min(left,right) >= Max(bottom+HerbCollar,bed+.002f) &&
+                   !OnTread(At(at,bed),.04f,.024f);
+        }
+
+        // Only a fractured, untrafficked joint with soil against the
+        // underside and enough damp earth for this species can support
+        // a low herb. Preserve the exact surveyed head above the seam.
+        bool Crevice(PlantObservation plant, PlantSpecies type, Point centre, V bloom, out V root)
+        {
+            root = default;
+            if (type.Form != GrowthForm.Herb || plant.Support != Rooting.Soil ||
+                habitat.Ruins[plant.Sample].Fracture == 0 || habitat.Ruins[plant.Sample].Road > 0 ||
+                habitat.Town[plant.Sample].Traffic > 0 ||
+                !type.Soil.Allows(habitat.Land[plant.Sample].SoilCm*.01f) ||
+                !type.Moisture.Allows(plant.Moisture/255f)) return false;
+            float reach = plant.Site.Radius;
+            float best = reach*reach;
+            V winner = default;
+            void Check(Point a, Point b)
+            {
+                Point edge = b-a;
+                float length = edge.Length;
+                if (length < .048f) return;
+                Point along = edge*(1/length);
+                Point at = a+along*Rules.Clamp((centre-a).Dot(along),.024f,length-.024f);
+                float d = (at-centre).Squared;
+                if (d >= best || SurveyGrid.Index(island.Frame.ToGeographic(at)) != plant.Sample ||
+                    !roots.Bearing(at,out V foot,out _,out float water) || !type.Depth.Allows(water) ||
+                    !type.Depth.Allows(island.Sample(at).Depth) || !Groove(at,along.Right,foot.Y,out float bed)) return;
+                V seat = At(at,bed+.0004f);
+                if (seat.Y+.038f >= bloom.Y || !ClearStalk(seat,bloom) ||
+                    !AmongRoots(at,.035f,bloom.Y) || !FreeBed(at,.035f,true)) return;
+                best = d;
+                winner = seat;
+            }
+            for (int j = Bin(centre.Z-reach); j <= Bin(centre.Z+reach); ++j)
+            for (int i = Bin(centre.X-reach); i <= Bin(centre.X+reach); ++i)
+            {
+                if (!flags.TryGetValue((i,j),out var list)) continue;
+                foreach (var face in list)
+                {
+                    if (face.Walked) continue;
+                    Check(face.A,face.B);
+                    Check(face.B,face.C);
+                    Check(face.C,face.A);
+                }
+            }
+            root = winner;
+            return best < reach*reach;
         }
 
         // Choose a real joint to one side of the surveyed flowering head.
@@ -505,7 +586,10 @@ namespace Labyrinth.Art
             float crown = site.Height*1.26f+site.Radius*.32f+.12f;
             float roof = Soffit(root,room,site.Y-.13f);
             bool open = !OnStone(root,root,pad) && AmongRoots(root,room,site.Y+height);
-            if (open && roof > site.Y+crown)
+            // The full arch of a fern also has to clear lanes and
+            // masonry. A freshly exposed foot beside a broken tread
+            // can be open while the mature fronds would block the way.
+            if (open && roof > site.Y+crown && (!fern || FreeBed(root,reach)))
             {
                 if (type.Form == GrowthForm.Reed || type.Form == GrowthForm.Sedge)
                     return Rhizome(plant,type,room,crown);

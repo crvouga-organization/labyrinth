@@ -92,14 +92,18 @@ namespace Labyrinth.Art
             Face(root,root+2,root+3);
         }
 
-        void Pedicel(V foot, V tip, float width, int leaf)
+        void Pedicel(V foot, V tip, float width, int leaf, bool levelFoot = false)
         {
             V axis = V.Normalize(tip-foot), a = Across(axis), b = V.Cross(axis,a);
             int first = vertices.Count;
             for (int i = 0; i < 3; ++i)
             {
                 V radial = i == 0 ? a : a*(-.5f)+b*(i == 1 ? .8660254f : -.8660254f);
-                Add(foot+radial*width,radial,Tint(leaf,.63f),Leaf);
+                V basePoint = foot+radial*width;
+                // A tilted section would dip through a hard lining even
+                // when the centre of its collar sits just above the silt.
+                if (levelFoot) basePoint.Y = foot.Y;
+                Add(basePoint,radial,Tint(leaf,.63f),Leaf);
                 Add(tip+radial*(width*.67f),radial,Tint(leaf,1.11f),Leaf);
             }
             for (int i = 0; i < 3; ++i)
@@ -222,8 +226,18 @@ namespace Labyrinth.Art
                 V heel = (across-Y*slope*.45f)*(radius*width*(j == 0 || newShoot ? .22f : .39f));
                 int shade = Tint(Mix(leaf,0x574026,.24f),.73f+.11f*sun);
                 int top = Tint(Mix(leaf,0xc09c4e,.32f*sun),1.11f+.11f*shelter-.19f*age);
-                var blade = new FieldBlade(start-heel,start+heel,end+side,end-side,ray*.31f,
-                                           shade,top,.29f+.24f*exposure+.11f*age,1);
+                float sway = .29f+.24f*exposure+.11f*age;
+                // A briar beside a high lining can turn upward at the
+                // branch. Keep the same node, height and fruit.
+                for (int k = 0; k < 6 && !ClearSpray(start,heel,end,side,sway); ++k)
+                {
+                    end.X = start.X+(end.X-start.X)*.67f;
+                    end.Z = start.Z+(end.Z-start.Z)*.67f;
+                    side *= .78f;
+                    heel *= .78f;
+                    sway *= .78f;
+                }
+                var blade = new FieldBlade(start-heel,start+heel,end+side,end-side,ray*.31f,shade,top,sway,1);
                 if (j == 0 || j == 1 && h > 1.38f && cover > .56f) leaders.Add(blade);
                 else fieldBlades.Add(blade);
             }

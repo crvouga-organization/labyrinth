@@ -358,6 +358,7 @@ namespace Labyrinth.Art
                 side *= 1.23f;
                 side += Y*(site.Radius*.038f*Sin(age*Tau+fertility));
                 float sway = Min(.45f,site.Height*.41f);
+                V basePoint = foot-Y*Min(.037f,.14f*spine.Y);
                 for (int k = 0; k < 6; ++k)
                 {
                     Point axis = Horizontal(spine);
@@ -365,17 +366,18 @@ namespace Labyrinth.Art
                     float radius = axis.Length*.5f+Horizontal(side).Length+WindReach(sway);
                     float high = foot.Y+spine.Y+Abs(side.Y);
                     if (high+WindReach(sway) < Soffit(centre,radius,foot.Y-.12f) &&
-                        AmongRoots(centre,radius,high)) break;
+                        AmongRoots(centre,radius,high) &&
+                        ClearSpray(basePoint,side*Spray.Breadth(13),foot+spine,side,sway)) break;
                     spine.X *= .66f;
                     spine.Z *= .66f;
                     spine.Y *= k < 2 ? .86f : .74f;
                     side *= .79f;
                     sway *= .72f;
+                    basePoint = foot-Y*Min(.037f,.14f*spine.Y);
                 }
                 // The rachises meet in the centre of the
                 // cutout at the base. Keep the basal width through
                 // this joint so the thin stems survive projection.
-                V basePoint = foot-Y*Min(.037f,.14f*spine.Y);
                 int tip = Tint(Mix(leaf,0x8e9b45,.17f*fertility),1.23f-.31f*age);
                 smallLeaves.Add(new Spray(basePoint,foot+spine,side,Tint(leaf,.68f),tip,sway,13));
             }
@@ -415,9 +417,10 @@ namespace Labyrinth.Art
             // carries fine silt. The petiole starts on that bed.
             Point at = Horizontal(foot);
             V petiole = foot-Y*.014f;
-            if (PavingTop(at,at,.021f,petiole.Y,bloom.Y,out float bed))
-                petiole.Y = bed+.003f;
-            Pedicel(petiole,bloom,r*.13f,leaf);
+            float width = r*.13f;
+            bool lined = PavingTop(at,at,Max(.021f,width),petiole.Y,bloom.Y,out float bed);
+            if (lined) petiole.Y = bed+.0005f;
+            Pedicel(petiole,bloom,width,leaf,lined);
             int centre = Add(bloom+Y*(r*.53f),Y,0xffc750,Leaf);
             int petals = 10, previous = 0, first = 0;
             for (int j = 0; j < petals; ++j)

@@ -71,6 +71,16 @@ of a particular animal through the grass.
   18 mm of headroom above the fitted soil can still carry basal leaves.
   A short unvisited flower covered by a flag must bloom in an open
   joint if there is one. The joint cannot move a visitor's destination.
+  A fractured, unwalked rain apron can carry a low herb between its
+  opposing bevels. Test the surveyed soil depth and moisture against the
+  same species bands, then measure the groove above that soil. Allow up
+  to 4 mm of contact fill and a collar 6 mm in radius. Both shoulders
+  must rise 6 mm above the middle and leave 2 mm above the seated collar.
+  On a sealed or walked slab an unsupported herb must find exposed soil
+  in its own survey square. Only an unvisited head can move with it.
+  These are fitting allowances. Soil continuity through a weathered joint
+  is inferred from the two fitted surfaces and the measured fracture.
+  A sealed plate or a single raised edge does not qualify.
 * `FieldReeds` chooses the strongest viable bud on the bank from
   neighbouring growth, depth and soil. Check its position after the
   conversion back to the storage frame, with the same 13 cm bed margin
@@ -117,7 +127,12 @@ highest point relative to its own plane. A fern starts along the face
 normal. A cushion can hold an exposed lip beside a worn tread, even
 downhill of a buried corner. Check the bed and water level at the lip.
 A lily above a submerged lining keeps its pads at the resting stage and
-grows from silt on the stone. When a pool has no open soil, a rush
+grows from silt on the stone. Level the entire basal ring against the
+lining so an oblique stem still meets the silt across its width. Test
+the full sideways reach of a shrub or fern only up to the height of the
+opposite course. A shoot can fold upright beside the course and still
+grow out over it.
+When a pool has no open soil, a rush
 can still root over the lining if the water above the raised collar is
 deep enough for its species. Its shorter basal leaves rise more steeply.
 A low flower beside the end of a bridge

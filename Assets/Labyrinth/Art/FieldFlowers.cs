@@ -47,7 +47,7 @@ namespace Labyrinth.Art
         // grow from one set of radial insertions. The pollen vertex
         // belongs to the rigid stem, outside the moving leaf batches.
         void WildHead(V root, V bloom, V forward, byte species, float radius, int petals, int leaf,
-                      bool joint, float opening)
+                      bool joint, float opening, bool raised)
         {
             float r = Min(.102f,radius*(species == 31 ? .286f : .235f))*(.59f+.51f*opening);
             float lean = species == 31 ? 1.46f-1.36f*opening : .56f-.37f*opening;
@@ -61,7 +61,19 @@ namespace Labyrinth.Art
             // flower must keep the calyx on the same axis as the rim.
             bool bell = species == 31 || species == 27 || species == 32;
             V neck = bell ? bloom-axis*(r*.31f) : bloom;
-            if (joint)
+            if (raised)
+            {
+                // The seedling leaves the recess upright before it
+                // turns towards the light. The basal ring sits flush
+                // with the raised bed and carries two opposite leaves.
+                V knee = root+Y*Min(.031f,height*.47f);
+                stem = Min(stem,HerbCollar);
+                Pedicel(root,knee,stem,leaf,true);
+                Stalk(knee,neck,stem,leaf,Leaf);
+                LeafPair(knee,forward,radius*.34f,radius*.094f,.021f,leaf);
+                LeafPair(knee,-forward,radius*.28f,radius*.082f,.028f,Tint(leaf,.92f));
+            }
+            else if (joint)
             {
                 V knee = FlowerKnee(root,bloom);
                 Pedicel(root-Y*.014f,knee,stem,leaf);
@@ -149,17 +161,22 @@ namespace Labyrinth.Art
         // Only a surveyed food destination owns an absolute landing
         // point. A low shoot buried by a surviving flag can flower at
         // its joint instead. Never detach an insect from its target.
-        bool BuriedHead(int sample, V bloom)
+        bool RoutedFlower(int sample)
+        {
+            if (habitat.Wildlife != null)
+                foreach (var home in habitat.Wildlife.Homes)
+                    if (home.Food == sample && FieldGuide.Animal(home.Species).Activity == Behaviour.Pollinate)
+                        return true;
+            return false;
+        }
+
+        bool BuriedHead(V bloom)
         {
             Point at = Horizontal(bloom);
             if (!flags.TryGetValue((Bin(at.X),Bin(at.Z)),out var slabs)) return false;
             foreach (var slab in slabs)
             {
                 if (slab.Level(at) < bloom.Y || !slab.Crosses(at,at,0)) continue;
-                if (habitat.Wildlife != null)
-                    foreach (var home in habitat.Wildlife.Homes)
-                        if (home.Food == sample && FieldGuide.Animal(home.Species).Activity == Behaviour.Pollinate)
-                            return false;
                 return true;
             }
             return false;
@@ -200,12 +217,29 @@ namespace Labyrinth.Art
             if (exposed)
             {
                 root = FlowerRoot(type,foot,bloom,Turn(forward,turn),site.Radius,out bool joint);
-                if (joint && BuriedHead(plant.Sample,bloom))
+                bool raised = false, displaced = false;
+                Point at = Horizontal(foot);
+                if (!joint && root == foot &&
+                    PavingTop(at,at,HerbCollar,foot.Y-.014f,bloom.Y+.019f,out _))
+                {
+                    // If neither a shoulder nor a weathered joint can
+                    // support this stem, seek a real opening in its own
+                    // bed. A closed slab cannot carry a buried root.
+                    raised = Crevice(plant,type,at,bloom,out root);
+                    if (!raised)
+                    {
+                        var basal = SoilRoot(plant,type);
+                        if (!basal.HasValue || !roots.Bearing(World(basal.Value.Site.At),out root,out up,out _)) return;
+                        displaced = true;
+                    }
+                    joint = true;
+                }
+                if (joint && (displaced || BuriedHead(bloom)) && !RoutedFlower(plant.Sample))
                 {
                     bloom = root+Y*Max(site.Height,.11f);
                     joint = false;
                 }
-                WildHead(root,bloom,Turn(forward,turn+.6f),site.Subtype,site.Radius,petals,leaf,joint,opening);
+                WildHead(root,bloom,Turn(forward,turn+.6f),site.Subtype,site.Radius,petals,leaf,joint,opening,raised);
             }
 
             var neighbours = new Neighbours(habitat,plant.Sample,site.Subtype);
