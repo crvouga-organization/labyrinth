@@ -218,6 +218,15 @@ namespace Labyrinth.World
 
         internal LayerMap<TownCell> Finish(CancellationToken token)
         {
+            // Earthworks at the mill can change clearance under the outer
+            // paddles. Keep the original commission and references, but
+            // issue the dimensions of the wheel actually fitted there.
+            int commission = Sites.FindIndex(s => s.Kind == Feature.Mill);
+            var wheel = Sites[commission];
+            wheel.Y = Plan.Drive.Axle;
+            wheel.Radius = Plan.Drive.Radius;
+            wheel.Height = 2 * wheel.Radius;
+            Sites[commission] = wheel;
             Port p = Plan.Port;
             var harbor = new Harbor(p.Landing);
             int sea = Cell(harbor.Ship);

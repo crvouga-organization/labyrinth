@@ -162,7 +162,7 @@ namespace Labyrinth.World
             Grounds(town);
             // Only a few dry banks carry an axle to the stream. Leave the
             // best intact until there is grain to mill, without grading it.
-            town.MillSeat = Mill(plan, town);
+            town.MillSeat = Mill(plan, town, out var drive);
             plan.Level(pier + North, new Point(1.7f, 1.1f), Harbor.Deck, 2.8f);
             town.Record(Feature.Landing, pier, 1, Cause.Shelter, town.Cell(harbor.Berth),
                         Harbor.PierHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Deck);
@@ -199,9 +199,9 @@ namespace Labyrinth.World
             Plot farmstead = Build(town, farmer, token);
             Journey(farmstead.Door, farm.Gate, 7, 0.58f);
 
-            plan.Drive = Millrace.Fit(site.Wheel, pier, plan.Sample);
+            plan.Drive = drive;
             Plot mill = town.MillSeat;
-            Foundation(plan, mill.Walls);
+            Foundation(plan, mill);
             Point loading = mill.Door + East * (2 * Math.Sign(site.Wheel.X - mill.Walls.Center.X));
             var miller = new Calling(Livelihood.Miller, loading, town.Cell(site.Wheel), 9);
             Add(town, mill, miller);
@@ -485,7 +485,7 @@ namespace Labyrinth.World
                                     lane * (frontage ? 18 : 4);
                         if (work.Guild == Trade.Garden) bid -= town.Crop(door) * 10;
                         int rank = Round(bid * 100);
-                        if (rank >= best) continue;
+                        if (rank >= best || !DryFloor(plan, p, half)) continue;
                         float roof = frontage ? 5.65f : 4.25f + 0.65f * (1 - town.Land[town.Cell(p)].Wind / 255f);
                         result = new Plot(new Block(p, half, plan.Natural(p).Y + roof), door, work.Guild);
                         best = rank;
@@ -493,7 +493,7 @@ namespace Labyrinth.World
                 }
             }
             Unless(best < int.MaxValue, "No eligible frontage for " + work.Job);
-            Foundation(plan, result.Walls);
+            Foundation(plan, result);
             Add(town, result, work);
             return result;
         }

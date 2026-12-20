@@ -179,3 +179,55 @@ grain yield, the first six plots, water source, field and ancient walls stay
 fixed. The full checks also compare each ordered walk against the mounted
 collision query in both directions, the swept shop approach, the light from
 three positions at sea, and every timber cut against surviving stems.
+
+## Dry floors and transmitted power
+
+The candidate bank and the finished sill describe different surfaces.
+A dry, sloping lot can admit water when cut flat. Compare the river stage
+with the proposed pad before bidding, then check the fitted surface after
+the market and last house have graded their margins. A sound pad stays as
+built. For a disturbed one, restore only the dry metre samples supporting
+the building. The rotated terrain and those metre triangles can leave a
+crease between level corners. Trim at most 8 cm on the three contributing
+supports, in proportion to their interpolation weights. This allowance
+explains why a 6 cm difference from the centre does not by itself rule
+out a lot. Neither the river stage nor a submerged vertex is changed.
+
+Keep the lower surface of the 18.8 cm slab in the ground and turf below
+the boards, 2.8 cm above the sill. Sample all occupied and vacant floors
+at intervals of at most 17 cm before chart approval. An independent 6 cm
+grid checks the installed result. Both are finite measurements. They
+cannot certify every point between probes.
+
+The mill competes on both sides of the measured current. A candidate
+requires a dry bank, room for a bearing on a long wall and a reachable
+loading door. Reserve 64 cm from the prepared pad to the axle, allowing
+for the sill, floor, 49.3 cm bearing clearance and uneven terrain. Relative
+to the centre, lower the grade at most 80 cm or raise it at most 45 cm.
+Keep 9 cm above the highest stage measured under the proposed mill.
+Fit the wheel to the finished paddle sweep. Its year 9 site retains the
+commission and source cell, with the final axle and wheel dimensions.
+
+Measure the full rotating envelope from the outboard bearing to the near
+wall, including the 14.3 cm shaft radius and the wider 24.1 cm sleeve.
+The independent check also builds the bearing for an occupied mill and
+measures where its feet meet the floor. These checks cover ground and
+water clearance. Moving bodies require their own collision tests.
+
+### Paired bank studies
+
+On the same unoccupied survey as revision `a3405c2`, the seed 43 mill
+needed a 35 cm lift. An initial bid rule also discarded a dry garden by
+comparing its upstream corner with its centre. The changed garden shifted
+traffic and lost a freight approach, taking the shore search from 94 to 95
+rejections. Measuring the actual support retained the first inlet, all
+16 addresses and 353 m of one-way work travel. Seed 5 had a submerged
+vertex beyond a mill corner. Uniform fill raised a neighbouring ridge
+and cost ten further rejected shores. Weighting just the contributing
+supports retained the first usable fit with three rejections.
+
+On seed 15 the original shaft passed 10 cm below the bank. Lowering the
+foundation by 60 cm retained the current and 34 cm of paddle immersion.
+The nearest ground was then more than 47 cm below the bounding box of
+the shaft. These are portable chart and mesh studies. No camera or seed
+participates in the placement rule.

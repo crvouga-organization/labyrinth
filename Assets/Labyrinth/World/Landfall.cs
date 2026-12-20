@@ -46,7 +46,9 @@ namespace Labyrinth.World
             token.ThrowIfCancellationRequested();
             var town = new TownSurvey(plan, land, regrowth, wildlife, ancients, ruins);
             Settlement.Found(town, token);
+            Settlement.SeatBuildings(plan);
             plan.Drive = Millrace.Fit(plan);
+            Settlement.CheckShaft(plan);
             Holding.Graze(plan, town);
             Travel.Connect(plan, token, town);
             Woodland.Plant(plan, regrowth, token);

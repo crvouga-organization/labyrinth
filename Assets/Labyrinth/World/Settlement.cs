@@ -9,10 +9,11 @@ namespace Labyrinth.World
         internal const int Generations = 8, MaxPlots = 32;
         static readonly Trade[] Charter = { Trade.Mill, Trade.Inn, Trade.Fish, Trade.Market, Trade.Grain, Trade.Garden };
 
-        static Plot Mill(Plan plan, TownSurvey town)
+        static Plot Mill(Plan plan, TownSurvey town, out MillDrive drive)
         {
             Point wheel = plan.Site.Wheel;
             float best = float.MaxValue;
+            drive = default;
             Plot result = default;
             foreach (int sign in new[] { -1, 1 })
             for (int d = 6; d <= 9; d++)
@@ -27,6 +28,8 @@ namespace Labyrinth.World
                     plan.Site.Bridge.Contains(p, 5.5f) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1) continue;
                 float price = relief + 0.38f * d + town.Cost(p) + Math.Abs(offset) * 0.20f;
                 if (price >= best) continue;
+                if (drive.Radius == 0) drive = Millrace.Fit(wheel, plan.Site.Landing, plan.Sample);
+                if (!MillFloor(plan, p, half, drive, out float level)) continue;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var door = p + North * (side * (half.Z + 1));
@@ -35,7 +38,7 @@ namespace Labyrinth.World
                     if (plan.Natural(load).Depth > 0 || plan.Site.Bridge.Contains(load, 1)) continue;
                     float bid = price + 0.05f * load.Distance(plan.Site.Landing);
                     if (bid >= best) continue;
-                    result = new Plot(new Block(p, half, plan.Natural(p).Y + 6.4f), door, Trade.Mill);
+                    result = new Plot(new Block(p, half, level + MillHeight), door, Trade.Mill);
                     best = bid;
                 }
             }
@@ -59,7 +62,7 @@ namespace Labyrinth.World
             return relief <= 2.45f;
         }
 
-        static void Foundation(Plan plan, Block b) =>
-            plan.Level(b.Center, b.Half + new Point(0.8f, 0.8f), plan.Natural(b.Center).Y, 3.5f);
+        static void Foundation(Plan plan, Plot plot) =>
+            plan.Level(plot.Walls.Center, plot.Walls.Half + new Point(0.8f, 0.8f), Level(plan, plot), 3.5f);
     }
 }

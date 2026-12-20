@@ -78,6 +78,7 @@ namespace Labyrinth.Checks
             Require(World(span).Distance(deck.Center) < .001f && span.Y == deck.Top && span.Radius == deck.Half.X &&
                     span.Subtype == Round(deck.Half.Z * 20), "Bridge record differs from the working deck");
             CheckDeck(island, ground, deck);
+            CheckFoundations(island);
             foreach (var patch in town.Grazing)
                 Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&
                         ground.Clear(patch, town.Farm.Pasture, .32f), "Flock grazing on the hay track");
