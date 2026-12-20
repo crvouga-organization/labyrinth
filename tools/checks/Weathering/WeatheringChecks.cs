@@ -334,6 +334,25 @@ namespace Labyrinth.Checks
             field.Undergrowth(Plant(false));
             Require(At(field, contact) > 90 && At(field, tree.At) == rooted && At(field, wall.Center) == 188,
                     "moving the same branch to the ground lost its own contact or moved unrelated cover");
+            var rock = new Point(-53, 299);
+            static Chunk Riser(Point p, float level, float rise, bool casts = false)
+            {
+                var side = new[] {
+                    new Vertex(new V(p.X - .6f, level, p.Z), V.UnitZ, 0x998672, 0),
+                    new Vertex(new V(p.X + .6f, level, p.Z), V.UnitZ, 0x998672, 0),
+                    new Vertex(new V(p.X, level + rise, p.Z), V.UnitZ, 0xb5a496, 0)
+                };
+                return new Chunk(0, side, new[] { 0, 1, 2 }, castsShadow: casts);
+            }
+            int rootCover = At(field, contact);
+            field.Ledges(Riser(rock, Harbor.Sea - 1, .84f));
+            field.Ledges(Riser(rock, 17, .14f));
+            field.Ledges(Riser(rock, 17, .84f, true));
+            Require(At(field, rock) == 0, "a submerged ledge, path chip or shadow caster obscured open ground");
+            field.Ledges(Riser(rock, 17, .84f));
+            Require(At(field, rock) > 100 && At(field, rock + new Point(0, 2)) == 0 &&
+                    At(field, contact) == rootCover && At(field, tree.At) == rooted && At(field, wall.Center) == 188,
+                    "a scarp lost its contact or darkened another footing");
             Require(field.Cover.Length == 1024 * 1024 && field.Cover[0] == 0 &&
                     field.Cover[field.Cover.Length - 1] == 0, "ground shelter escaped its one-MiB border");
         }

@@ -48,7 +48,11 @@ namespace Labyrinth.Rendering
             foreach (var plot in island.Plots) field.Shelter(plot.Walls);
             foreach (var block in island.Walls) field.Shelter(block);
             foreach (var tree in island.Trees) field.Shelter(tree);
-            foreach (var chunk in prepared) field.Undergrowth(chunk);
+            foreach (var chunk in prepared)
+            {
+                field.Undergrowth(chunk);
+                field.Ledges(chunk);
+            }
             return field;
         }
 
@@ -74,6 +78,34 @@ namespace Labyrinth.Rendering
                 float x = b.X - a.X, z = b.Z - a.Z;
                 int weight = chunk.LeafCorners[i] == 5 ? 76 : 119;
                 Paint(root, default, Min(1.8f, .16f + Sqrt(x * x + z * z) * .89f), weight);
+            }
+        }
+
+        internal void Ledges(Chunk chunk)
+        {
+            // WildGround keeps the hard, unshadowed fragments separate
+            // from meadow cards, crown, and surveyed ground. Fit only the
+            // lowest edge of each exposed riser. Reuse the same footprint
+            // and scale as nearby brush, even at a culling boundary.
+            if (chunk.CastsShadow || chunk.Group != 0 || chunk.LeafCorners.Length != 0) return;
+            var f = chunk.Indices;
+            var v = chunk.Vertices;
+            for (int i = 0; i < f.Length; i += 3)
+            {
+                int a = f[i], b = f[i + 1], c = f[i + 2];
+                if (v[a].Material != 0 || v[b].Material != 0 || v[c].Material != 0 ||
+                    v[a].NY + v[b].NY + v[c].NY > 1.98f) continue;
+                if (v[b].Y < v[a].Y) (a, b) = (b, a);
+                if (v[c].Y < v[b].Y) (b, c) = (c, b);
+                if (v[b].Y < v[a].Y) (a, b) = (b, a);
+                float rise = v[c].Y - v[a].Y;
+                if (v[a].Y < Harbor.Sea || rise < .23f) continue;
+                // A low, almost level edge shelters its full width. If two
+                // ends are high, draw the sample closer to the buried toe.
+                float weight = .5f * (v[c].Y - v[b].Y) / rise;
+                var foot = new Point(v[a].X + weight * (v[b].X - v[a].X),
+                                     v[a].Z + weight * (v[b].Z - v[a].Z));
+                Paint(foot, default, Min(1.66f, .67f + .73f * rise), (int)Min(153, 36 + 116 * rise));
             }
         }
 
