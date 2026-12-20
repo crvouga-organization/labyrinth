@@ -159,15 +159,20 @@ namespace Labyrinth.World
             return Axes[direction];
         }
 
-        void Cover(Point p, Point through)
+        float HallFloor(Point p)
         {
-            // The level soffit must clear the highest corner and be carried
-            // by two continuous wall plates. A guide opening breaks a plate.
             float high = float.MinValue;
             for (int x = -5; x <= 5; x += 2)
             for (int z = -5; z <= 5; z += 2)
                 high = MathF.Max(high, plan.Sample(p + new Point(x, z)).Y);
-            float soffit = Quantize(high + 3.2f, 100);
+            return high;
+        }
+
+        void Cover(Point p, Point through)
+        {
+            // The level soffit must clear the highest corner and be carried
+            // by two continuous wall plates. A guide opening breaks a plate.
+            float soffit = Quantize(HallFloor(p) + 3.2f, 100);
             int supports = 0;
             foreach (var wall in plan.Walls)
             {
@@ -211,9 +216,6 @@ namespace Labyrinth.World
             Point face = Facing(shrine), center = At(shrine);
             OfferingBed(center, face);
 
-            // The paired bays not bearing the latch and coffer are free to
-            // collect and hold water. No wall is breached to feed the tank.
-            int a = -1, b = -1;
             for (int i = 0; i < Count; i++)
             {
                 if (zone[i] == 0) continue;
@@ -221,20 +223,13 @@ namespace Labyrinth.World
                 int exits = Degree(i);
                 bool yard = i == gate.From || i == sluice.From || i == entry.To || i == shortcut.To;
                 bool inner = zone[i] == Cistern;
-                bool reserve = inner && i != sluice.To && !p.Equals(plan.Works.Chest);
-                if (reserve)
-                {
-                    if (a < 0) a = i;
-                    else b = i;
-                }
                 Precinct type = inner ? Precinct.Sanctuary : yard || exits >= 3 ? Precinct.Court :
                     exits == 1 || cut[i] > 0.72f ? Precinct.Terrace : Precinct.Gallery;
                 Feature kind = type == Precinct.Terrace ? Feature.Terrace :
                     type == Precinct.Gallery ? Feature.Gallery : Feature.Court;
                 float clear = (Pitch - Thickness) / 2;
-                if (!reserve)
-                    survey.Record(kind, inner ? Cause.Storage : Cause.Foundation, p, d, clear,
-                                  MathF.Max(0.2f, cut[i]), zone[i]);
+                survey.Record(kind, inner ? Cause.Storage : Cause.Foundation, p, d, clear,
+                              MathF.Max(0.2f, cut[i]), zone[i]);
                 for (int z = -5; z <= 5; z += 2)
                 for (int x = -5; x <= 5; x += 2)
                     survey.Mark(p + new Point(x, z), type, (byte)(20 + exits * 15));
@@ -259,10 +254,7 @@ namespace Labyrinth.World
                                 grade > 0.16f ? Cause.Foundation : Cause.Traffic);
                 }
             }
-            Unless(b >= 0, "Cistern catchment lost its free bays");
-            int store = survey.Collect(At(a), At(b)).Equals(At(a)) ? b : a;
-            survey.Record(Feature.Court, Cause.Storage, At(store), Facing(store), (Pitch - Thickness) / 2,
-                          MathF.Max(0.2f, cut[store]), Cistern);
+            waterCourt.Pave();
 
             // A short transverse wall screens an offering stone. Both ends
             // have real turning space, and neither pretends to be a door.

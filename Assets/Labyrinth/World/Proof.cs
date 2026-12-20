@@ -36,8 +36,8 @@ namespace Labyrinth.World
                 }
             }
             Unless(w.Lock.Center.Distance(w.Shortcut.Center) >= 24, "Return crossing too close");
-            Runway(island, w.Lock, w.Pan, w.Ballast, 6);
-            Runway(island, w.Sluice, w.Plate, w.Barrel, 4.2f);
+            Runway(island, w.Lock, w.Pan, w.Ballast, true);
+            Runway(island, w.Sluice, w.Plate, w.Barrel, false);
             Unless((w.Latch - w.Sluice.Center).Dot(w.Sluice.Outward) > 0 &&
                    (w.Chest - w.Sluice.Center).Dot(w.Sluice.Outward) > Harbor.Reach, "Wrong side of sluice");
             token.ThrowIfCancellationRequested();
@@ -180,12 +180,15 @@ namespace Labyrinth.World
             return false;
         }
 
-        static void Runway(IIsland island, Portal gate, Point pan, Point load, float length)
+        static void Runway(IIsland island, Portal gate, Point pan, Point load, bool sled)
         {
-            Unless((load + gate.Outward * length).Distance(pan) < 0.01f, "Wrong stroke");
+            bool seated = false;
+            foreach (Point start in Masonry.Berths(gate, pan, sled))
+                if (start.Distance(load) < .01f) seated = true;
+            Unless(seated, "Wrong stroke");
             for (int j = 0; j <= 32; j++)
             {
-                Point p = pan - gate.Outward * (length * j / 32);
+                Point p = pan + (load - pan) * (j / 32f);
                 Unless(!Blocked(island, p, 1.2f) && MathF.Abs(island.Sample(p).Y - gate.Base) < 0.08f,
                        "Obstructed load path");
             }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Beds = Labyrinth.Contracts.Foundations;
 using Labyrinth.Contracts;
 using static Labyrinth.World.Geometry;
 
@@ -114,6 +116,62 @@ namespace Labyrinth.World
             return distance;
         }
 
+        // A crew backs the load in along the gate axis, or brings it
+        // across the court from the unoccupied side. Keep the gate-facing
+        // edge of the pan clear for its rod in every arrangement.
+        internal static IEnumerable<Point> Berths(Portal gate, Point pan, bool sled)
+        {
+            Point right = gate.Outward.Right;
+            Point across = right * MathF.Sign((pan - gate.Center).Dot(right));
+            for (int n = 0; n < 3; n++)
+            {
+                float stroke = sled ? 6 - n * .75f : 4.2f - n * .6f;
+                yield return pan - gate.Outward * stroke;
+                // Reserve the turning circle of a laden carrier down the
+                // centre even if a crew never moves the sled or cask.
+                Point berth = pan - across * stroke;
+                float clear = (gate.Center - berth).Dot(across);
+                float half = sled ? Beds.RunnerHalf : Beds.CaskRadius;
+                if (clear - half < Rules.FreightRadius) continue;
+                // Keep room behind a resting load to step onto the run.
+                if (clear + half + 2 <= (Pitch - Thickness) / 2) yield return berth;
+            }
+        }
+
+        Point Berth(Edge opening, Portal gate, Point pan, bool sled)
+        {
+            int best = int.MaxValue;
+            Point rest = default;
+            foreach (Point berth in Berths(gate, pan, sled))
+            {
+                Point travel = pan - berth;
+                Point along = travel.Unit;
+                // From an existing supply opening, carrying an unmounted
+                // weight costs more per metre than sliding it on runners.
+                float carry = float.MaxValue;
+                for (int d = 0; d < 4; d++)
+                    if ((links[opening.From] & (1 << d)) != 0)
+                        carry = MathF.Min(carry, berth.Distance(new Edge(opening.From, d).Center));
+                float cost = .12f * travel.Length + .72f * carry;
+                // Compare the packing under a resting load, the strip it
+                // travels on and the crew stance behind it. Earthworks are
+                // still measured against the unoccupied slope.
+                for (int j = -1; j <= 2; j++)
+                for (int side = -1; side <= 1; side++)
+                {
+                    Point at = berth + (j < 0 ? -along * 1.5f : travel * (j / 3f)) + along.Right * side;
+                    var soil = survey.Ground(at);
+                    cost += MathF.Abs(plan.Natural(at).Y - gate.Base) +
+                        1 - BeforeTime.Bearing(soil) + soil.Flood / 255f + survey.Roots(at);
+                }
+                int work = Round(cost * 100);
+                if (work >= best) continue;
+                best = work;
+                rest = berth;
+            }
+            return rest;
+        }
+
         // Both paths fit the actual swept dimensions, aperture blocks and
         // moveable equipment once. No graph or solution enters the chart.
         void Finish(Edge entry, Edge gate, Edge shortcut, Edge sluice, int side, int arm)
@@ -132,19 +190,12 @@ namespace Labyrinth.World
             var inner = PortalAt(sluice);
             Point pan = door.Along(-4.8f) + door.Outward.Right * (2.6f * side);
             Point plate = inner.Along(-5) + inner.Outward.Right * (2.25f * arm);
-            Point chest = default;
-            float farthest = -1;
-            for (int i = 0; i < Count; i++)
-                if (zone[i] == Cistern && At(i).Distance(inner.Center) > farthest)
-                {
-                    chest = At(i);
-                    farthest = chest.Distance(inner.Center);
-                }
-            plan.Works = new Works(PortalAt(entry), door, PortalAt(shortcut), pan, pan - door.Outward * 6,
-                inner, plate, plate - inner.Outward * 4.2f, inner.Along(-9.8f) - inner.Outward.Right * (arm * 2),
+            waterCourt = new WaterCourt(this, sluice, inner);
+            plan.Works = new Works(PortalAt(entry), door, PortalAt(shortcut), pan, Berth(gate, door, pan, true),
+                inner, plate, Berth(sluice, inner, plate, false), inner.Along(-9.8f) - inner.Outward.Right * (arm * 2),
                 inner.Along(-6.4f) + inner.Outward.Right * (arm * 4.1f),
                 inner.Along(-3) - inner.Outward.Right * (arm * 3.6f), inner.Along(1.7f) + inner.Outward.Right * 1.2f,
-                chest);
+                waterCourt.Chest);
             const float end = (Pitch + Thickness) * 0.5f;
             for (int i = 0; i < Count; i++)
             {
@@ -154,10 +205,35 @@ namespace Labyrinth.World
                     var edge = new Edge(i, d);
                     if ((zone[edge.To] != 0 && edge.To < i) || (links[i] & (1 << d)) != 0) continue;
                     bool opening = edge.Same(entry) || edge.Same(gate) || edge.Same(shortcut) || edge.Same(sluice);
-                    if (!opening) Wall(edge, -end, end);
+                    if (edge.Same(sluice)) SluiceReturn(sluice, end);
+                    else if (!opening) Wall(edge, -end, end);
                     else { Wall(edge, -end, -2); Wall(edge, 2, end); }
                 }
             }
+        }
+
+        // Recess a pair of thin stone screens into the two side walls.
+        // The short, narrow throat lets a standing keeper see across the
+        // width of the tank. Even an apple cannot pass through the throat.
+        int WaterSide(Edge e) => zone[e.To + Step[(e.Dir + 3) % 4]] == Cistern ? 1 : -1;
+
+        void SluiceReturn(Edge e, float end)
+        {
+            const float shoulder = 3.5f, opening = 1.7f, throat = .14f, depth = .32f;
+            int side = WaterSide(e);
+            Point Run(float a, float b) => Wall(e, side > 0 ? a : -b, side > 0 ? b : -a);
+            Run(-end, -2);
+            Point jamb = Run(2, shoulder);
+            Point pier = Run(shoulder + opening, end);
+            Point axis = e.Normal.Right * side;
+            Point mid = e.Center + axis * (shoulder + opening / 2);
+            Point half = e.Normal.X == 0 ? new Point(Thickness / 2, depth / 2) : new Point(depth / 2, Thickness / 2);
+            // Leave a quarter metre of bearing above both sockets even
+            // after the outer courses of either wall have fallen.
+            float low = MathF.Min(plan.Sample(jamb).Y, plan.Sample(pier).Y);
+            float cap = Quantize(low + 5.75f, 100);
+            for (int i = -1; i <= 1; i += 2)
+                plan.Walls.Add(new Block(mid + axis * (i * (Thickness + throat) / 2), half, cap));
         }
 
         void Fit(Edge e, bool load)
@@ -168,7 +244,7 @@ namespace Labyrinth.World
             plan.Level(center, half, y, load ? 9 : 5);
         }
 
-        void Wall(Edge e, float left, float right)
+        Point Wall(Edge e, float left, float right)
         {
             Point across = e.Normal.Right;
             Point middle = e.Center + across * ((left + right) * 0.5f);
@@ -176,8 +252,16 @@ namespace Labyrinth.World
             float rise = MathF.Max(plan.Sample(middle).Y, MathF.Max(
                 plan.Sample(middle - across * half).Y, plan.Sample(middle + across * half).Y));
             float height = BuiltHeight(e, middle, left, right);
+            if (waterCourt.BearsRoof(e.Center))
+            {
+                // A retaining plate must clear the finished landing even
+                // when its own footing is several metres below it.
+                rise = MathF.Max(rise, waterCourt.High);
+                height = 5.75f + BeforeTime.Bearing(survey.Ground(middle));
+            }
             var size = across.X == 0 ? new Point(Thickness / 2, half) : new Point(half, Thickness / 2);
             plan.Walls.Add(new Block(middle, size, Quantize(rise + height, 100)));
+            return middle;
         }
 
         int Returns(Edge e, float left, float right)

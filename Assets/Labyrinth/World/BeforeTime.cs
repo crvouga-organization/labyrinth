@@ -137,9 +137,9 @@ namespace Labyrinth.World
             void Control(Point p, Point d, byte type, float half, float height) =>
                 Record(Feature.Mechanism, Cause.Control, p, d, half, height, type);
             Control(w.Pan, w.Lock.Outward, 1, Foundations.PanHalf, Foundations.Lip);
-            Control(w.Ballast, w.Lock.Outward, 2, Foundations.BallastHalf, 2 * Foundations.BallastHalf);
+            Control(w.Ballast, (w.Pan - w.Ballast).Unit, 2, Foundations.BallastHalf, 2 * Foundations.BallastHalf);
             Control(w.Plate, w.Sluice.Outward, 3, Foundations.PlateHalf, Foundations.Lip);
-            Control(w.Barrel, w.Sluice.Outward, 4, Foundations.CaskRadius, Foundations.CaskHeight);
+            Control(w.Barrel, (w.Plate - w.Barrel).Unit, 4, Foundations.CaskRadius, Foundations.CaskHeight);
             Control(w.Latch, w.Sluice.Outward, 5, 0.275f, 0.126f);
             Record(Feature.Treasure, Cause.Storage, w.Chest, w.Sluice.Outward, Chest.Half.X, Chest.Crown);
             Mark(w.Chest, Precinct.Sanctuary);

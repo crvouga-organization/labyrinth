@@ -58,6 +58,7 @@ namespace Labyrinth.Checks
                 Require(MathF.Abs(site.Y - ground.Y) < 0.015f, $"Floating {site.Kind} at {site.At} on {island.Seed}");
             }
             CheckAncientFabric(built, intact);
+            CheckWaterCourt(island);
             CheckAncientContacts(island, built, intact);
             CheckOffering(island, intact);
             CheckAncientQuarry(Blank(island.Land), atlas, intact);

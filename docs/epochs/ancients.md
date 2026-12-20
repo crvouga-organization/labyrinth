@@ -122,8 +122,10 @@ stay under a bridge when its crown clears the underside. Record each
 cut once with the original position, dimensions and lithology, the
 one-based geological parent and the rock's cell.
 
-The six-by-four-metre collector drains toward a two-metre rill with a
-six-percent fall. The nine-square-metre cistern stores up to 0.85 m.
+In the [water court](water-court.md) the six-by-four-metre collector
+feeds a two-metre rill. The builder adapts its fall to the bank, from
+4 to 14 percent. A nominal nine-square-metre tank sets a design depth
+up to 0.85 m.
 For the surveyed month, multiply rain in metres by 24 m² and a runoff
 coefficient between 0.55 and 0.80 set by stone resistance. Divide that
 volume by the nominal tank area. The metre grid approximates the rim and
