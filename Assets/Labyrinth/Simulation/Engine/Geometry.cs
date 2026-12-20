@@ -89,6 +89,11 @@ namespace Labyrinth.Simulation
         void House(Plot plot)
         {
             Block b = plot.Walls;
+            if (Interior.AtPlot(island, b, out var room))
+            {
+                OccupiedHouse(plot, room);
+                return;
+            }
             Point door = plot.Door - b.Center;
             bool end = MathF.Abs(MathF.Abs(door.Z) - b.Half.Z) <= MathF.Abs(MathF.Abs(door.X) - b.Half.X);
             const float wall = 0.09f, halfDoor = 0.72f;

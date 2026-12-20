@@ -33,6 +33,10 @@ namespace Labyrinth.Life
                 underside = bottom; addedAtQuay = quay;
             }
 
+            const int Room = -2;
+            public Solid(Block part, float low = float.NegativeInfinity)
+                : this(part.Center, part.Half, part.Top, new Point(0, 1), Room, bottom: low) { }
+
             public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN, bool walking = false)
             {
                 if (walking && addedAtQuay)
@@ -46,7 +50,15 @@ namespace Labyrinth.Life
                     if (delta.Squared < radius * radius && delta.Dot(b - a) >= 0 &&
                         (b - centre).Squared > delta.Squared) return false;
                 }
-                if (underside > float.NegativeInfinity)
+                if (house == Room)
+                {
+                    // Clip sloping sight to the top and underside of
+                    // each piece. A walking adult fits below the lintel.
+                    if (!float.IsNaN(to))
+                        return new MillPart(new Block(centre, half, top), underside).Crosses(a, level, b, to, pad, 0);
+                    if (level < underside) return false;
+                }
+                else if (underside > float.NegativeInfinity)
                 {
                     var drive = new MillPart(new Block(centre, half, top), underside);
                     if (!float.IsNaN(to)) return drive.Crosses(a, level, b, to, pad, 0);
@@ -154,7 +166,17 @@ namespace Labyrinth.Life
             for (int i = 0; i < map.Plots.Count; i++)
             {
                 Block plot = map.Plots[i].Walls;
-                Add(new Solid(plot.Center, plot.Half, plot.Top, north, i), plot.Center, plot.Half);
+                bool fitted = Interior.AtPlot(map, plot, out var room);
+                // Keep the lot reserved for public navigation (level -∞).
+                // For sight and private steps use the actual opening, door
+                // and furniture instead of an opaque box over the whole lot.
+                float barrier = fitted ? float.NegativeInfinity : plot.Top;
+                Add(new Solid(plot.Center, plot.Half, barrier, north, i), plot.Center, plot.Half);
+                if (!fitted) continue;
+                foreach (Block part in room.Solids(plot))
+                    Add(new Solid(part), part.Center, part.Half);
+                foreach (var (part, low) in room.Headers(plot.Top))
+                    Add(new Solid(part, low), part.Center, part.Half);
             }
             foreach (Block wall in map.FittedWalls())
             {
@@ -272,11 +294,21 @@ namespace Labyrinth.Life
 
         public float Floor(Point p, Surface s, Home home, out Footing footing)
         {
-            if (home.Outward.Squared > 0 && home.Passage(p, 0))
+            if (home.Fitted)
+            {
+                const float margin = Interior.SupportTolerance;
+                if (home.Boards.Contains(p, margin))
+                {
+                    footing = Footing.Indoors;
+                    return home.Bedding.Contains(p, margin) ? home.Bedding.Top : home.Floor;
+                }
+                if (home.Threshold.Contains(p, margin)) { footing = Footing.Threshold; return home.Sill; }
+            }
+            else if (home.Outward.Squared > 0 && home.Passage(p, 0))
             {
                 float d = home.Depth(p);
-                if (d >= 0.20f) { footing = Footing.Indoors; return home.Floor; }
-                if (d >= -0.234f) { footing = Footing.Threshold; return home.Sill; }
+                if (d >= .20f) { footing = Footing.Indoors; return home.Floor; }
+                if (d >= -.234f) { footing = Footing.Threshold; return home.Sill; }
             }
             return Support(p, s, out footing);
         }
@@ -292,9 +324,9 @@ namespace Labyrinth.Life
             return Level(p, default, out float water, out _) >= water && !Blocked(p, p, pad);
         }
 
-        bool Supported(Point p)
+        bool Supported(Point p, Home home)
         {
-            return Level(p, default, out float water, out _) >= water - 0.055f;
+            return Level(p, home, out float water, out _) >= water - 0.055f;
         }
 
         // A walking slope may span several samples. A plank lip must be
@@ -368,7 +400,7 @@ namespace Labyrinth.Life
                 // these a long chord past a river corner can look clear while
                 // the first short step along it would land in the water.
                 if (previous.X != p.X && previous.Z != p.Z &&
-                    (!Supported(new Point(previous.X, p.Z)) || !Supported(new Point(p.X, previous.Z))))
+                    (!Supported(new Point(previous.X, p.Z), home) || !Supported(new Point(p.X, previous.Z), home)))
                     return false;
                 previous = p;
                 previousDeck = deck;

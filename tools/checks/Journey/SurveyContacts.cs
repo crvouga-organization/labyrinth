@@ -13,6 +13,8 @@ namespace Labyrinth.Checks.Journey
     internal sealed class SurveyContacts : IVoyageContacts
     {
         readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
+        readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
+        readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
         readonly List<QuayFitting> quay = new List<QuayFitting>(2);
@@ -59,8 +61,25 @@ namespace Labyrinth.Checks.Journey
                     deferred.InstallWhenClear(start, f => f.Occupied(table.Center, table.Half, baseY - .5f, top, squarePad: true), Install);
                 else Install();
             }
-            foreach (var wall in site.FittedWalls()) Add(wall);
-            foreach (var plot in site.Plots) Add(plot.Walls);
+            boards.Clear();
+            headers.Clear();
+            var plots = new HashSet<Block>();
+            foreach (var plot in site.Plots)
+            {
+                if (!plots.Add(plot.Walls)) continue;
+                if (!Interior.AtPlot(site, plot.Walls, out var room)) { Add(plot.Walls); continue; }
+                foreach (var part in room.Solids(plot.Walls))
+                    Add(part);
+                foreach (var (header, low) in room.Headers(plot.Walls.Top))
+                {
+                    Add(header);
+                    headers.Add(header, low);
+                }
+                Add(room.Boards, boards);
+                Add(room.Threshold, boards);
+                Add(room.Bedding, boards);
+            }
+            foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
             foreach (var tree in site.Trees)
             {
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
@@ -77,14 +96,17 @@ namespace Labyrinth.Checks.Journey
         }
 
         static int Tile(float n) => (int)MathF.Floor(n / 8);
-        void Add(Block block)
+        void Add(Block block, Dictionary<(int, int), List<Block>> index = null)
         {
-            Point low = block.Center - block.Half, high = block.Center + block.Half;
+            index ??= solids;
+            Point half = block.Half;
+            if (index == boards) half += new Point(Interior.SupportTolerance, Interior.SupportTolerance);
+            Point low = block.Center - half, high = block.Center + half;
             for (int z = Tile(low.Z); z <= Tile(high.Z); z++)
             for (int x = Tile(low.X); x <= Tile(high.X); x++)
             {
-                if (!solids.TryGetValue((x, z), out var list))
-                    solids.Add((x, z), list = new List<Block>());
+                if (!index.TryGetValue((x, z), out var list))
+                    index.Add((x, z), list = new List<Block>());
                 list.Add(block);
             }
         }
@@ -137,7 +159,19 @@ namespace Labyrinth.Checks.Journey
                         Point cut = a + (b - a) * t;
                         if (sightFrom.Value > s.Top) start = cut; else end = cut;
                     }
-                    if (Hit(start - s.Center, end - s.Center, s.Half + extra)) return true;
+                    if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                    if (headers.TryGetValue(s, out float underside))
+                    {
+                        if (high <= underside) continue;
+                        if (sightFrom.HasValue && low + 2 * pad < underside)
+                        {
+                            float t = (underside - 2 * pad - sightFrom.Value) / (sightTo.Value - sightFrom.Value);
+                            Point cut = a + (b - a) * t;
+                            if (sightFrom.Value < sightTo.Value) start = cut; else end = cut;
+                            if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                        }
+                    }
+                    return true;
                 }
             }
             return false;
@@ -203,6 +237,17 @@ namespace Labyrinth.Checks.Journey
             {
                 surface = Support.Chest;
                 return site.Sample(works.Chest).Y + Chest.Rest;
+            }
+            if (boards.TryGetValue((Tile(p.X), Tile(p.Z)), out var room))
+            {
+                float bearing = float.NegativeInfinity;
+                foreach (var step in room)
+                    if (step.Contains(p, Interior.SupportTolerance)) bearing = MathF.Max(step.Top, bearing);
+                if (bearing > float.NegativeInfinity)
+                {
+                    surface = Support.Other;
+                    return bearing;
+                }
             }
             surface = Support.Ground;
             float floor = relief.Bed(p, y, site.Sample(p).Y);
@@ -371,6 +416,8 @@ namespace Labyrinth.Checks.Journey
             deferred.Clear();
             machinery.Clear();
             solids.Clear();
+            boards.Clear();
+            headers.Clear();
         }
     }
 }

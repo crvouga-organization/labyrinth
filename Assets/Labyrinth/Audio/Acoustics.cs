@@ -125,8 +125,16 @@ namespace Labyrinth.Audio
             }
             var plots = island.Plots;
             for (int i = 0; i < plots.Count && blocked < 0.98f; ++i)
-                if (Crosses(plots[i].Walls, scene.Listener, scene.Y, path, Y))
-                    blocked += (1 - blocked) * 0.63f;
+            {
+                var wall = plots[i].Walls;
+                if (!Crosses(wall, scene.Listener, scene.Y, path, Y)) continue;
+                // The charter gives occupied plots the resident's index.
+                // A ray through the entire lot must clear both faces.
+                if (Interior.TryGet(island, i, out var room) &&
+                    Open(room, wall, scene.Listener, scene.Y, At, Y) &&
+                    Open(room, wall, At, Y, scene.Listener, scene.Y)) continue;
+                blocked += (1 - blocked) * 0.63f;
+            }
             int steps = Math.Min(32, (int)(path.Length * 0.5f));
             for (int i = 1; i < steps; ++i)
             {
@@ -138,6 +146,35 @@ namespace Labyrinth.Audio
                 }
             }
             return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian);
+        }
+
+        // Check both edges of a reveal. A grazing ray through the
+        // centre can still cross a jamb, sill or the underside of a beam.
+        static bool Open(in Interior room, Block wall, Point from, float y, Point to, float endY)
+        {
+            if (wall.Contains(from)) return true;
+            bool Through(Point at, Point normal, float half, float front, float rear, float low, float high)
+            {
+                float distance = (from - at).Dot(normal);
+                float run = (from - to).Dot(normal);
+                bool Clear(float t)
+                {
+                    float h = y + (endY - y) * t;
+                    return h > low && h < high &&
+                        MathF.Abs((from - at + (to - from) * t).Dot(normal.Right)) < half;
+                }
+                // A footstep can originate exactly on the sill. At
+                // survey coordinates float rounding is below .1 mm.
+                if (distance < -.0001f) return false;
+                if (run <= 0) return distance <= .0001f && Clear(0);
+                if (distance > run + .0001f) return false;
+                return Clear(MathF.Max(0, (distance - front) / run)) &&
+                       Clear(MathF.Min(1, (distance + rear) / run));
+            }
+            return Through(room.Door, room.Outward, Interior.HalfOpening, Interior.HalfJambDepth,
+                           Interior.HalfJambDepth, room.Sill, room.Lintel) ||
+                   Through(room.Window, -room.Bench.Face, Interior.WindowWidth * .5f, 0,
+                           Interior.WallThickness, room.WindowFoot, room.WindowHead);
         }
 
         // One partial screen, even at a joint. The open wheel screens

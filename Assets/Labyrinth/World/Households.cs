@@ -39,7 +39,8 @@ namespace Labyrinth.World
 
                 Point outward = Cardinal(plot.Door - plot.Walls.Center);
                 Point door = plot.Door - outward, across = outward.Right * 0.5f;
-                Point bed = door - outward * 2;
+                var room = new RoomSurvey(plan.Land, plan.Site.Frame, plan.Plots, plot, door, outward, plan.Drive.Center);
+                Point bed = room.Bed(residents, trips);
                 float sill = 0.065f + MathF.Max(plan.Sample(door).Y,
                     MathF.Max(plan.Sample(door + across).Y, plan.Sample(door - across).Y));
                 float length = 0;
@@ -47,6 +48,8 @@ namespace Labyrinth.World
                 plan.Homes.Add(new Residence(id, walk[0], door, outward, bed, sill, sill + 0.028f, plot.Use,
                     walk[walk.Count - 1], founded, (byte)residents, checked((ushort)Round(length)),
                     (ushort)income, (byte)shortfall, (ushort)stores, (ushort)trips));
+                SiteRejected.Unless(RoomSurvey.Clear(plan.Homes[id], plan.Plots, plan.Drive),
+                                    "Fittings block the sleeping place or a loaded return");
                 SiteRejected.Unless(walk.Count > 1 && length <= 200, "Work beyond a day's return journey");
                 town.Walk(walk, TownSurvey.Present, 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
                 town.Resident(plan.Homes[id], walk);
@@ -56,6 +59,20 @@ namespace Labyrinth.World
                     plan.ToCounter.AddRange(walk);
                 }
             }
+        }
+
+        // Earlier banks contain one centred mat at every occupied lot.
+        // A mixture of the two plans is never a valid town. Recheck the
+        // fitted centre against the same ungraded soil and complete plots.
+        internal static bool ValidBed(SurveyedIsland island, ISettlement town, Residence h, Plot plot)
+        {
+            bool issued = Interior.Issued(h);
+            if (issued != Interior.Issued(town.Homes[0])) return false;
+            if (issued) return plot.Walls.Contains(h.Bed, -.95f);
+            if (island.Atlas == null) return false;
+            var survey = new RoomSurvey(island.Land, island.Frame, town.Plots, plot, h.Door, h.Outward, town.Drive.Center);
+            if (!survey.Bed(h.Residents, h.Trips).Equals(h.Bed)) return false;
+            return RoomSurvey.Clear(h, town.Plots, town.Drive);
         }
 
         // Half the catch, grain and imports pay their producers. The rest

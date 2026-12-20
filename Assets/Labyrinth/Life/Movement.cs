@@ -98,7 +98,16 @@ namespace Labyrinth.Life
             if (path.Retry > 0) path.Retry--;
             if (privateWay)
             {
-                path.Index = 0; path.Count = 1; path.Points[0] = goal;
+                // The measured turn also lives in the saved path. Keep the
+                // completed leg on reload and while waiting for company.
+                if (path.Waiting)
+                {
+                    path.Index = path.Count = 0;
+                    if (home.Fitted) path.Points[path.Count++] = home.Turn;
+                    path.Points[path.Count++] = goal;
+                }
+                if (path.Index + 1 < path.Count && m.Position.Distance(home.Turn) < .065f)
+                    path.Index++;
             }
             else
             {

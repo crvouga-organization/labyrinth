@@ -136,8 +136,10 @@ namespace Labyrinth.Checks
                     default: throw new InvalidOperationException("Unknown livelihood");
                 }
                 var h = villager.Home;
-                Require(ground.Clear(h.Bed, h.Approach, .3149f, id, h) &&
-                        ground.Clear(h.Approach, h.Bed, .3149f, id, h), $"Blocked sill at {island.Seed}/{id}");
+                bool BothWays(Point a, Point b) =>
+                    ground.Clear(a, b, .3149f, id, h) && ground.Clear(b, a, .3149f, id, h);
+                Require(BothWays(h.Approach, h.Turn) && BothWays(h.Turn, h.Bed),
+                        $"Blocked sill or bedside at {island.Seed}/{id}");
                 var path = sites.Where(s => s.Kind == Feature.Trail && s.Why == Cause.Occupation &&
                                       s.Subtype == id + 1).Select(World).ToArray();
                 float length = 0;

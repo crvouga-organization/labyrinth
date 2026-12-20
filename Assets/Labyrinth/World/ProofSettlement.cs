@@ -33,8 +33,7 @@ namespace Labyrinth.World
                 Unless(h.Outward.Equals(Cardinal(plot.Door - plot.Walls.Center)) &&
                        (h.Door + h.Outward).Distance(plot.Door) < 0.001f &&
                        (h.Door + h.Outward * 0.78f).Distance(h.Approach) < 0.001f &&
-                       (h.Door - h.Outward * 2).Distance(h.Bed) < 0.001f &&
-                       plot.Walls.Contains(h.Bed, -0.95f) && !plot.Walls.Contains(h.Approach, 0.33f) &&
+                       Households.ValidBed(island, town, h, plot) && !plot.Walls.Contains(h.Approach, 0.33f) &&
                        MathF.Abs(h.Sill - sill) < 0.001f && MathF.Abs(h.Floor - h.Sill - 0.028f) < 0.001f &&
                        h.Floor + 2.1f < plot.Walls.Top &&
                        MathF.Abs(Support(town, h.Approach) - h.Sill) <= 0.28f,

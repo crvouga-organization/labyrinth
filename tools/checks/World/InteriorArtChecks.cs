@@ -1,0 +1,140 @@
+using System;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class DistrictChecks
+    {
+        // Include an empty mill. A shutter on a vacant wall can foul the
+        // drive just as easily as a window in a newly occupied one.
+        internal static void DriveWall(ISettlement town, Workshop workshop)
+        {
+            var shaft = MillShaft.For(town);
+            if (!shaft.Connected) return;
+            for (int i = 0; i < town.Plots.Count; i++)
+            {
+                var plot = town.Plots[i];
+                if (plot.Use != Trade.Mill) continue;
+                workshop.House(plot, i);
+                var house = workshop.Take();
+                CheckMesh(house);
+                // Project each face of the mill onto the cross section.
+                // A whole panel can span the spindle without a single
+                // vertex inside it. Check the triangle and its edges.
+                const float radius = MillShaft.SleeveRadius * .965f; // inside the twelve flats
+                float Depth(Vertex v) => (v.X - shaft.Wall.X) * shaft.Axis.X;
+                Point End(Vertex v) => new Point(v.Z - shaft.Wall.Z, v.Y - shaft.Axle);
+                static bool Hits(Point a, Point b)
+                {
+                    Point d = b - a;
+                    float t = d.Squared == 0 ? 0 : Rules.Clamp(-a.Dot(d) / d.Squared, 0, 1);
+                    return (a + d * t).Squared < radius * radius;
+                }
+                var f = house.Indices;
+                var v = house.Vertices;
+                for (int k = 0; k < f.Length; k += 3)
+                {
+                    Vertex p = v[f[k]], q = v[f[k + 1]], r = v[f[k + 2]];
+                    float start = MathF.Min(Depth(p), MathF.Min(Depth(q), Depth(r)));
+                    float end = MathF.Max(Depth(p), MathF.Max(Depth(q), Depth(r)));
+                    if (start > (shaft.Bearing ? MillShaft.Front : shaft.Inset) || end < -.6f) continue;
+                    Point a = End(p), b = End(q), c = End(r);
+                    float e = a.Right.Dot(b), g = b.Right.Dot(c), h = c.Right.Dot(a);
+                    bool covers = e > 0 && g > 0 && h > 0 || e < 0 && g < 0 && h < 0;
+                    if (covers || Hits(a, b) || Hits(b, c) || Hits(c, a))
+                        Require(false, $"Drive occluded on {town.Seed} at {a} {b} {c}, depth {start}..{end}");
+                }
+                foreach (ref readonly var vertex in house.Vertices.AsSpan())
+                {
+                    float projection = (shaft.Wall.X - vertex.X) * shaft.Axis.X;
+                    float height = vertex.Y - shaft.Floor;
+                    if (height < .76f || height > 2.04f || projection < .1f || projection > .56f) continue;
+                    Require(MathF.Abs(vertex.Z - shaft.Wall.Z) > MillShaft.HalfWidth,
+                            $"Window projects into the drive at {town.Seed}, mill {i}");
+                }
+            }
+        }
+
+        internal static int Fittings(ISettlement town)
+        {
+            var workshop = new Workshop(town);
+            DriveWall(town, workshop);
+            var market = Market.For(town);
+            int most = 0;
+            for (int i = 0; i < town.Homes.Count; ++i)
+            {
+                if (!Interior.TryGet(town, i, out Interior room)) continue;
+                var home = town.Homes[i];
+                var role = market.Role(i);
+                Block shell = town.Plots[home.Plot].Walls;
+                string tag = $"seed {town.Seed} home {i} {role}";
+                const float height = 2.395f;
+                Chunk Fit(Residence h)
+                {
+                    workshop.Furnish(h, room, role, height, 0xe2b782, 0x348387);
+                    return workshop.Take();
+                }
+                Chunk batch = Fit(home);
+                CheckMesh(batch);
+                var surfaces = DistrictPanels.Fit(batch);
+                int panes = 0;
+                foreach (byte corner in surfaces)
+                    if ((corner & 60) == DistrictPanels.Pane) panes++;
+                Require(panes >= 24 && panes % 8 == 0 && Lamps(new[] { batch }).Length == 1,
+                        $"Missing glazing or a light split at {tag}");
+                int cost = batch.Indices.Length / 3;
+                most = Math.Max(cost, most);
+                Require(cost <= 3600 && batch.Vertices.Length <= 7400 && batch.LeafFlex.Length == 0,
+                        $"Room budget exceeded at {tag} with {cost} triangles, {batch.Vertices.Length} vertices");
+                bool pillow = false, glass = false;
+                foreach (ref readonly var vertex in batch.Vertices.AsSpan())
+                {
+                    Point p = new Point(vertex.X, vertex.Z);
+                    if (!shell.Contains(p, .001f) || vertex.Y < room.Sill || vertex.Y > room.Sill + height + .001f)
+                        throw new InvalidOperationException($"Furnishing outside shell at {p} {vertex.Y} for {tag}");
+                    if (p.Distance(room.Pillow) < .001f && MathF.Abs(vertex.Y - room.PillowY) < .001f)
+                        pillow = true;
+                    if (vertex.Material == 5) glass = true;
+                    float d = (p - home.Door).Dot(-home.Outward);
+                    float x = MathF.Abs((p - home.Door).Dot(home.Outward.Right));
+                    if (d > 0 && d < 1.9f && x < Interior.HalfOpening &&
+                        vertex.Y > room.Floor + .025f && vertex.Y < room.Floor + 1.78f)
+                        throw new InvalidOperationException($"Obstructed entrance at {p} for {tag}");
+                }
+                Require(glass && pillow && Same(batch, Fit(home)), $"Missing light, pillow, or unstable room at {tag}");
+
+                // A sailor can share a fisher's old charter. Change only
+                // the workshop record and check for a different set of
+                // tools without disturbing the aperture or the mattress.
+                if (role == MarketRole.Fisher)
+                {
+                    workshop.Furnish(home, room, MarketRole.Sailor, height, 0xe2b782, 0x348387);
+                    var sail = workshop.Take();
+                    Require(sail.Indices.Length != batch.Indices.Length && Same(batch, Fit(home)),
+                            $"Identical sail loft and net frame at {tag}");
+                }
+
+                // Empty both shelves. Change only the stocks. Also test
+                // maximum storage with the same household in a good year.
+                Residence Stock(ushort sacks, byte shortfall = 0) => new Residence(home.Plot, home.Approach, home.Door, home.Outward, home.Bed,
+                    home.Sill, home.Floor, home.Work, home.Workplace, home.Founded, home.Residents,
+                    home.WorkMetres, home.Income, shortfall, sacks, home.Trips);
+                var bare = Stock(0, home.Shortfall);
+                var empty = Fit(bare);
+                var enough = home.Shortfall == 0 ? empty : Fit(Stock(0));
+                var full = Fit(Stock((ushort)(2 * home.Residents)));
+                const int sackFaces = 54;
+                Require(batch.Indices.Length - empty.Indices.Length == home.Stores * sackFaces * 3 &&
+                        full.Indices.Length - enough.Indices.Length == 2 * home.Residents * sackFaces * 3 &&
+                        empty.Vertices.Length > 0 && new Interior(bare, shell).Cupboard.Equals(room.Cupboard),
+                        $"Store balance or supports changed at {tag}");
+                Require(full.Indices.Length <= 3600 * 3 && full.Vertices.Length <= 7400,
+                        $"Full shelves exceed room budget at {tag} with {full.Indices.Length / 3} triangles");
+            }
+            return most;
+        }
+    }
+}

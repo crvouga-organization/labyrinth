@@ -130,7 +130,7 @@ namespace Labyrinth.Life
                     Patience = 0.65f + 0.7f * Rules.Unit(random, 79),
                     Motion = new Motion
                     {
-                        Position = home.Bed, Y = home.Floor, Yaw = home.Outward.Right.Yaw,
+                        Position = home.Bed, Y = home.Fitted ? home.Bedding.Top : home.Floor, Yaw = home.Outward.Right.Yaw,
                         Phase = (Rules.Stream(island.Seed, 72 + (ulong)i) % 500) / 500f,
                         Gaze = home.Door, Surface = Footing.Indoors, Pressure = 1
                     }

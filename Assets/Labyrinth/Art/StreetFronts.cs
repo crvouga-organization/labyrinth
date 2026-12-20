@@ -51,6 +51,44 @@ namespace Labyrinth.Art
             }
         }
 
+        // Some old, unoccupied shells sit over an uncut bank. Retain
+        // the projecting ground under a course of stone, leaving the
+        // original floor, shuttered house contact and terrain in place.
+        void BankCourse(V floor, V u, V n, float w, float d, float wet)
+        {
+            const float step = .25f;
+            int cols = (int)Ceiling(2*w/step), rows = (int)Ceiling(2*d/step);
+            float left = w, right = -w, back = d, front = -d, rise = 0;
+            for (int i = 0; i <= rows; i++)
+            for (int j = 0; j <= cols; j++)
+            {
+                float x = w*(2f*j/cols-1), z = d*(2f*i/rows-1);
+                float height = HouseBed(floor+u*x+n*z)-floor.Y;
+                if (height < -.004f) continue;
+                rise = Max(rise,height);
+                left = Min(left,x-step);
+                right = Max(right,x+step);
+                back = Min(back,z-step);
+                front = Max(front,z+step);
+            }
+            if (right < left) return;
+            left = Max(-w,left); right = Min(w,right);
+            back = Max(-d,back); front = Min(d,front);
+            V mid = floor+u*((right+left)*.5f)+n*((front+back)*.5f);
+            float width = right-left, depth = front-back;
+            float baseHeight = Max(.045f,rise+.024f);
+            Slab(mid+Y*(baseHeight*.5f),u*width,Y*baseHeight,n*depth,0x594d40,Matte);
+            int count = (int)Ceiling(Max(width,depth)/.71f);
+            V run = width > depth ? u : n, across = width > depth ? n : u;
+            float length = Max(width,depth)/count;
+            int stone = Mix(0xac967b,0x706c54,.32f+.48f*wet);
+            for (int i = 0; i < count; i++)
+            {
+                V at = mid+run*((i+.5f-count*.5f)*length)+Y*(baseHeight+.027f);
+                Slab(at,run*(length-.008f),Y*.056f,across*(Min(width,depth)+.024f),stone,Matte);
+            }
+        }
+
         void Lining(V p, V n, float width, float eave)
         {
             V u = V.Cross(Y,n)*width;
@@ -105,7 +143,7 @@ namespace Labyrinth.Art
             Slab(sill+n*.053f+Y*.011f,u*1.139f,Y*.022f,n*.023f,Mix(Iron,Brass,traffic),Metal);
         }
 
-        void Entry(V door, V u, V n, V bed, float depth, int trim, ulong key, float traffic)
+        void Entry(V door, V u, V n, int trim, ulong key, float traffic)
         {
             V lintel = door+Y*2.263f;
             Slab(lintel,u*1.546f,Y*.166f,n*.349f,Umber);
@@ -170,9 +208,11 @@ namespace Labyrinth.Art
             Slab(keeper,u*.078f,Y*.192f,n*.052f,Iron,Metal);
             Slab(keeper-n*.056f-Y*.016f,u*.037f,Y*.049f,n*.096f,Brass,Metal);
             Slab(keeper-n*.096f+Y*.013f,u*.042f,Y*.058f,n*.029f,Iron,Metal);
+        }
 
-            // The sleeping mat follows the household's measured bed. Round
-            // its rolled edges and drape the cover over the foot.
+        // Retain the shape of the short mat on issued central-bed charts.
+        void IssuedMat(V bed, V u, V n, float depth, int trim)
+        {
             float length = Min(1.9f,2*depth-.67f);
             Slab(bed+Y*.009f,u*.836f,Y*.018f,n*length,0x6b4231,Cloth);
             V pad = bed+Y*.018f;
