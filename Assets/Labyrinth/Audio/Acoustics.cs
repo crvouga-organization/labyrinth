@@ -235,31 +235,186 @@ namespace Labyrinth.Audio
         }
     }
 
-    // Each value is kept per source. Observe only new published snapshots.
-    // A join, reload, correction, duplicate or long gap cannot replay old work.
+    // The workshop also builds the audio recipes. Pass only the measured
+    // inputs here so it need not depend on the player's snapshot types.
+    public readonly struct MechanismHit
+    {
+        public readonly ulong Tick, Sequence;
+        public readonly int Source;
+        public readonly Point At;
+        public readonly float Loudness;
+
+        public MechanismHit(ulong tick, ulong sequence, int source, Point at, float loudness)
+        {
+            Tick = tick; Sequence = sequence; Source = source; At = at; Loudness = loudness;
+        }
+    }
+
+    // PlayContact preserves site, seat, tick and sequence, but folds the
+    // different stop and motion events into Mechanism. Only a strike at this
+    // exact opening counts. There is no "caught" state in PlaySnapshot.
     public struct GateSound
     {
-        bool ready, caught;
-        ulong previous;
+        readonly float travel, tie, depth;
+        bool ready, caught, struck;
+        ulong previous, lastStrike;
         float height;
         int direction;
 
-        public bool Observe(ulong tick, Portal gate, float lift, bool latched, out SoundContact sound)
+        public GateSound(float drumRadius, float lowerTie, float sillDepth)
+        {
+            this = default;
+            travel = MathF.PI * drumRadius;
+            tie = lowerTie;
+            depth = sillDepth;
+        }
+
+        public bool Strike(in MechanismHit cause, Portal gate, float lift, out SoundContact sound)
+        {
+            sound = default;
+            if (cause.Source >= 0 || !cause.At.Equals(gate.Center)) return false;
+            // Two contacts on one tick (e.g. catch and stop) excite the
+            // iron over the body. Reduce overlapping blows on a running rack.
+            bool pair = struck && cause.Tick == lastStrike;
+            bool close = struck && cause.Tick > lastStrike && cause.Tick - lastStrike <= Hz / 8;
+            struck = true;
+            lastStrike = cause.Tick;
+            sound = new SoundContact(pair ? Cue.Latch : Cue.Mechanism, cause.At, gate.Base + lift + tie,
+                cause.Loudness * (pair ? .89f : close ? .38f : 1), cause.Sequence);
+            return true;
+        }
+
+        public bool Observe(ulong tick, Portal gate, float lift, bool latched, out SoundContact sound) =>
+            Observe(tick, gate, lift, latched, out sound, out _);
+
+        // The two live parts of a line wind one full turn per pi radii
+        // of lift. The keyed shaft loads the same bearing once per turn.
+        public bool Observe(ulong tick, Portal gate, float lift, bool latched,
+                            out SoundContact sound, out SoundContact splash)
+        {
+            sound = splash = default;
+            if (ready && tick == previous) return false;
+            bool linked = ready && tick > previous && tick - previous <= Hz / 4;
+            if (ready && tick < previous) struck = false;
+            // A guest update may include several ticks. An ordered hit
+            // inside that interval already accounts for the motion onset.
+            bool audible = struck && lastStrike > previous && lastStrike <= tick;
+            float change = lift - height;
+            float speed = linked ? MathF.Abs(change) * Hz / (tick - previous) : 0;
+            int sign = speed > .03f && speed < 9 ? Math.Sign(change) : 0;
+            bool latch = latched && !caught;
+            bool roll = sign != 0 && (sign != direction || travel > 0 &&
+                MathF.Floor(lift / travel) != MathF.Floor(height / travel));
+            // One entry or exit of the shoe through the charted surface.
+            // Use the timber paddle strike, with less spray on lifting.
+            if (sign != 0 && depth > 0 && (height < depth) != (lift < depth))
+                splash = new SoundContact(Cue.Wheel, gate.Center, gate.Base + depth,
+                    Clamp(speed * (sign > 0 ? .16f : .26f), .12f, .63f), tick);
+            direction = sign;
+            previous = tick; height = lift; caught = latched; ready = true;
+            if (!linked || !(latch || roll) || audible) return false;
+            sound = new SoundContact(latch ? Cue.Latch : Cue.Mechanism, gate.Center,
+                gate.Base + lift + tie, latch ? 1 : Clamp(.12f + speed * .2f, .16f, .65f), tick);
+            return true;
+        }
+    }
+
+    // The opposed keys come under load at the vertical. Both ends of
+    // the line see the same travel. Their sounds take different paths.
+    public struct TransferSound
+    {
+        bool ready;
+        ulong previous;
+        float length;
+
+        public bool Observe(ulong tick, float payout, float radius, out float strength)
+        {
+            strength = 0;
+            if (ready && tick == previous) return false;
+            bool linked = ready && tick > previous && tick - previous <= Hz / 4;
+            float speed = linked ? MathF.Abs(payout - length) * Hz / (tick - previous) : 0;
+            float pitch = radius * MathF.PI;
+            bool crossed = pitch > 0 && MathF.Floor(payout / pitch + .5f) != MathF.Floor(length / pitch + .5f);
+            previous = tick; length = payout; ready = true;
+            if (!crossed || speed < .03f || speed > 9) return false;
+            strength = Clamp(.24f + speed * .23f, .26f, .85f);
+            return true;
+        }
+    }
+
+    // The plates stay level. A change of support strikes the timber there,
+    // while a sliding sole loads the cross ties along the actual runner.
+    public struct BearingSound
+    {
+        readonly Works works;
+        readonly Point axis;
+        readonly float panY, plateY, pivotY, length, pitch;
+        bool ready;
+        ulong previous;
+        float position;
+        int direction;
+
+        public BearingSound(in Works site, float plateBed, float pivot, int sleepers)
+        {
+            this = default;
+            works = site;
+            panY = site.Lock.Base + Foundations.Lip;
+            plateY = plateBed + Foundations.Lip;
+            pivotY = pivot;
+            Point rail = site.Pan - site.Ballast;
+            axis = rail.Unit;
+            length = Foundations.RunnerLength(rail.Length);
+            pitch = length > 0 && sleepers > 0 ? length / sleepers : 0;
+        }
+
+        static bool On(Point p, float half) => MathF.Abs(p.X) <= half && MathF.Abs(p.Z) <= half;
+
+        public bool Timber(Point at, float y)
+        {
+            if (MathF.Abs(y - plateY) < .03f && On(at - works.Plate, Foundations.PlateHalf)) return true;
+            if (MathF.Abs(y - panY) >= .03f) return false;
+            Point span = works.Pan - at;
+            float along = span.Dot(axis) - Foundations.PanHalf;
+            return On(span, Foundations.PanHalf) ||
+                along >= 0 && along <= length && MathF.Abs(span.Dot(axis.Right)) <= Foundations.RunnerHalf;
+        }
+
+        public bool Strike(in MechanismHit cause, out SoundContact sound)
+        {
+            sound = default;
+            bool pivot = cause.Source >= 0 && cause.At.Equals(works.Latch);
+            bool pan = cause.Source < 0 && cause.At.Equals(works.Pan);
+            if (!pivot && !pan && !(cause.Source < 0 && cause.At.Equals(works.Plate))) return false;
+            // Thrust is the short wood-and-load transient in ContactTimbres.
+            sound = new SoundContact(pivot ? Cue.Latch : Cue.Thrust, cause.At,
+                pivot ? pivotY : pan ? panY : plateY, cause.Loudness, cause.Sequence);
+            return true;
+        }
+
+        public bool Slide(ulong tick, Point center, float bottom, bool visible, out SoundContact sound)
         {
             sound = default;
             if (ready && tick == previous) return false;
-            bool linked = ready && tick > previous && tick - previous <= Hz / 4;
-            bool latch = latched && !caught;
-            float change = lift - height;
-            bool tooth = MathF.Floor(lift * 4) != MathF.Floor(height * 4);
-            float speed = linked ? MathF.Abs(change) * Hz / (tick - previous) : 0;
-            int sign = speed > 0.03f ? Math.Sign(change) : 0;
-            bool started = sign != 0 && sign != direction;
-            direction = sign;
-            previous = tick; height = lift; caught = latched; ready = true;
-            if (!linked || !(latch || started || (tooth && speed > 0.015f))) return false;
-            sound = new SoundContact(latch ? Cue.Latch : Cue.Mechanism, gate.Center,
-                gate.Base + lift + 0.27f, latch ? 1 : Clamp(speed * 0.45f, 0.18f, 1), tick);
+            Point to = works.Pan - center;
+            bool seated = visible && MathF.Abs(bottom - panY) < .018f &&
+                MathF.Abs(to.Dot(axis.Right)) <= Foundations.RunnerHalf - Foundations.BallastHalf;
+            float along = length + Foundations.PanHalf - to.Dot(axis);
+            bool linked = ready && seated && tick > previous && tick - previous <= Hz / 4;
+            float speed = linked ? (along - position) * Hz / (tick - previous) : 0;
+            int sign = MathF.Abs(speed) > .05f && MathF.Abs(speed) < 9 ? Math.Sign(speed) : 0;
+            // A sleeper is unloaded when the trailing end passes its centre.
+            // The pan carries the whole load after the last tie clears.
+            float edge = sign * Foundations.BallastHalf;
+            float index = pitch > 0 ? MathF.Floor((along - edge) / pitch + .5f) : 0;
+            bool crossed = pitch > 0 && index != MathF.Floor((position - edge) / pitch + .5f);
+            float tie = (index - sign * .5f) * pitch;
+            bool onRail = along >= 0 && along - Foundations.BallastHalf < length;
+            bool start = onRail && sign != direction;
+            previous = tick; ready = seated; position = along; direction = sign;
+            if (sign == 0 || pitch <= 0 || !start && (!crossed || tie < 0 || tie > length)) return false;
+            float distance = start ? MathF.Min(along, length) : tie;
+            Point at = works.Pan - axis * (Foundations.PanHalf + length - distance);
+            sound = new SoundContact(Cue.Mechanism, at, panY, Clamp(MathF.Abs(speed)*.1f, .13f, .43f), tick);
             return true;
         }
     }

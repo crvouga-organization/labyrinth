@@ -164,7 +164,7 @@ namespace Labyrinth.Checks
             CheckPollination(island,chunks);
             CheckSections(chunks,island,library);
             var bearings = new Workshop(island);
-            bearings.Bearings(island.Works);
+            bearings.BearingBeds(island.Works);
             var runner = bearings.Take();
             CheckMesh(runner);
             var works = island.Works;
@@ -183,9 +183,81 @@ namespace Labyrinth.Checks
                 if (v.Material == 2 && MathF.Abs(v.Y - works.Lock.Base - Foundations.Lip) < .001f) polished++;
             }
             Require(polished > 0 && runner.Indices.Length < 900, "missing or over-budget runners");
+            CheckRodCovers(island);
             observe?.Invoke(island,chunks);
             Require(original.AsSpan().SequenceEqual(Contents(library)),"placements mutated shared ingredients");
             Console.WriteLine($"Surveyed district {island.Seed}, {chunks.Sum(c => c.Indices.Length)/3} triangles.");
+        }
+
+        // A top at the right elevation on flat ground can cut across a
+        // slope, or stop short of the cheek. Measure the finished covers
+        // separately from the original runner and crank footprint.
+        internal static void CheckRodCovers(IIsland island)
+        {
+            var w = island.Works;
+            var shop = new Workshop(island);
+            var bed = new CoastProbe(shop.Landscape().First(),w.Lock.Center);
+            shop.LinkCovers(w);
+            var covers = shop.Take();
+            CheckMesh(covers);
+            Require(covers.Indices.Length <= 900*3, "linkage cover budget");
+            var skin = new CoastProbe(covers,w.Lock.Center);
+            void Flush(V p)
+            {
+                float rise = p.Y - bed.Height(new Point(p.X,p.Z));
+                Require(rise >= .0003f && rise <= Foundations.Lip + .0001f,
+                        $"cover on {island.Seed} at {p} stands {rise*1000:F2} mm above its bed");
+            }
+            V Corner(int i) => At(covers.Vertices[covers.Indices[i]]);
+            for (int i = 0; i < covers.Indices.Length; i += 3)
+            {
+                V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                Flush(a); Flush(b); Flush(c); Flush((a+b+c)/3);
+                Flush((a+b)*.5f); Flush((b+c)*.5f); Flush((c+a)*.5f);
+            }
+
+            // Sweep the middle and both shoulders every 25 mm. Include
+            // the sockets, but count only the run exposed on the slope.
+            float length = 0;
+            void Run(Point a, Point b, bool exposed = true)
+            {
+                Point delta = b-a;
+                int n = (int)MathF.Ceiling(delta.Length/.025f);
+                V previous = default;
+                for (int i = 0; i <= n; ++i)
+                for (int side = -1; side <= 1; ++side)
+                {
+                    Point p = a + delta*(i/(float)n) + delta.Unit.Right*(side*.12f);
+                    Flush(new V(p.X,skin.Height(p),p.Z));
+                    if (side != 0 || !exposed) continue;
+                    V sample = new V(p.X,bed.Height(p),p.Z);
+                    if (i > 0) length += V.Distance(previous,sample);
+                    previous = sample;
+                }
+            }
+            Point Cheek(Portal g, Point source)
+            {
+                Point u = g.Outward.Right;
+                float side = (source-g.Center).Dot(u) < 0 ? -1 : 1;
+                return g.Center + u*(side*(g.HalfWidth+.35f));
+            }
+            void Jamb(Point a, Point toe, Point normal)
+            {
+                Point face = toe+normal*(Stonework.Thickness*.5f);
+                Run(a,face);
+                Run(face,face-normal*.04f,exposed:false);
+            }
+            Jamb(w.Pan+w.Lock.Outward*Foundations.PanHalf,Cheek(w.Lock,w.Pan),-w.Lock.Outward);
+            Point d = w.Sluice.Outward;
+            Jamb(w.Plate+d*Foundations.PlateHalf,Cheek(w.Sluice,w.Plate),-d);
+            Point toe = Cheek(w.Sluice,w.Latch);
+            Point pivot = w.Latch-d*.14f;
+            Point elbow = toe+d*(pivot-w.Sluice.Center).Dot(d);
+            Point edge = pivot+(elbow-pivot).Unit*.279f;
+            Run(pivot+(elbow-pivot).Unit*.002f,edge,exposed:false);
+            Run(edge,elbow);
+            Jamb(elbow,toe,d);
+            Console.WriteLine($"Link covers {covers.Indices.Length/3} triangles, {length:F3} m exposed on three beds.");
         }
 
         static void YardChecks(IngredientLibrary library)

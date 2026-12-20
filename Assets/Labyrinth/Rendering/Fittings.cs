@@ -82,7 +82,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        void Rod(Vector3 bottom, Vector3 top, float start, float end, uint color, byte kind = Metal, int sides = 10)
+        void Rod(Vector3 bottom, Vector3 top, float start, float end, uint color, byte kind = Metal, int sides = 10,
+                 bool bottomCap = true, bool topCap = true)
         {
             Vector3 up = Vector3.Normalize(top - bottom);
             var across = Vector3.Normalize(Vector3.Cross(up, Abs(up.Z) > 0.95f ? -Y : Z));
@@ -92,8 +93,8 @@ namespace Labyrinth.Rendering
             {
                 var a = Direction(i); var b = Direction((i + 1) % sides);
                 Face(bottom + a * start, bottom + b * start, top + b * end, color, kind, top + a * end);
-                Face(top, top + a * end, top + b * end, color, kind);
-                Face(bottom, bottom + b * start, bottom + a * start, color, kind);
+                if (topCap) Face(top, top + a * end, top + b * end, color, kind);
+                if (bottomCap) Face(bottom, bottom + b * start, bottom + a * start, color, kind);
             }
         }
 
@@ -275,86 +276,8 @@ namespace Labyrinth.Rendering
             Face(c, e, at - w - d, 0x536362, Metal, at + w - d);
             Face(e, a, at - w + d, 0x674935, Metal, at - w - d);
             Face(a, e, c, Iron, Metal, b);
-            Block(at + Y * .06f, pitch * .607f, .137f, 2 * depth - .127f, 0x684636, Metal);
-            Block(p + Y * .37f, pitch * .56f, .037f, 2 * depth - .113f, 0xb67743, Metal);
-        }
-
-        public static Fittings Leaf(float halfWidth, GateSize size, Inlay seal)
-        {
-            float height = size.Height, depth = size.HalfDepth;
-            if (halfWidth <= 0.06f || height < 1) throw new ArgumentException("No room for a shutter");
-            var f = new Fittings();
-            bool stone = !size.Grated;
-            float half = halfWidth - 0.01f;
-            int bars = Math.Max(3, (int)Round(2 * half / (stone ? 0.52f : 0.275f)));
-            float pitch = 2 * half / bars;
-            for (int i = 0; i < bars; ++i)
-            {
-                float x = (i + 0.5f) * pitch - half;
-                if (stone)
-                {
-                    f.Block(X * x + Y * (height / 2), pitch * 0.985f, height - 0.012f, 2 * depth - .09f,
-                            i % 3 == 1 ? 0x77766bu : 0x74786eu, Matte, 0.037f);
-                }
-                else
-                {
-                    f.Block(X * x + Y * ((height + .22f) / 2), pitch * .43f, height - .22f, 2 * depth - .13f,
-                            i % 2 == 1 ? 0x4b5253u : 0x60422cu, i % 2 == 1 ? Metal : Wood, .023f);
-                    f.Shoe(X * x, pitch, depth);
-                }
-            }
-            foreach (int s in Sides)
-            {
-                f.Block(X * (s * (half - 0.057f)) + Y * (height / 2),
-                        0.114f, height, 2 * depth - .052f, Iron, Metal, 0.022f);
-                if (seal != Inlay.None)
-                    f.Medallion(Z * (s * (depth - .087f)) + Y * Min(1.23f, height * 0.34f), Z * s, Y,
-                                Min(0.59f, Min(half * 0.77f, height * 0.17f)), 0.081f, seal);
-                foreach (float y in new[] { 0.29f, height * 0.57f, height - 0.23f })
-                {
-                    var tie = Z * (s * (depth - .044f)) + Y * y;
-                    f.Block(tie, half * 2, 0.143f, 0.06f, stone ? 0x35474bu : 0x613d27u, stone ? Metal : Wood);
-                    for (int i = 0; i < bars; i += 2)
-                    {
-                        var p = tie + X * ((i + 0.5f) * pitch - half);
-                        f.Rod(p, p + Z * (s * 0.044f), 0.036f, 0.024f, 0xaa7140, Metal, 7);
-                    }
-                }
-            }
-            return f;
-        }
-
-        public static Fittings Pan(Inlay seal)
-        {
-            float half = seal == Inlay.Pair ? PanHalf : PlateHalf;
-            var f = new Fittings();
-            f.Block(-Y * 0.082f, half * 2, 0.151f, half * 2, Iron, Metal, 0.11f);
-            for (int i = -3; i <= 3; ++i)
-                f.Block(X * (i * half * 0.27f) - Y * 0.007f, half * 0.263f, 0.014f,
-                        half * 1.88f, i % 2 == 0 ? Cedar : Dark, Wood);
-            foreach (int s in Sides)
-            {
-                uint edge = seal == Inlay.Pair ? Brass : Jade;
-                f.Block(Z * (s * (half - 0.042f)) - Y * 0.009f, half * 1.88f, 0.018f, 0.08f, edge, Metal);
-                f.Block(X * (s * (half - 0.042f)) - Y * 0.009f, 0.08f, 0.018f, half * 1.88f, edge, Metal);
-            }
-            f.Medallion(default, Y, Z, half * 0.66f, 0.003f, seal);
-            return f;
-        }
-
-        public static Fittings Ballast()
-        {
-            var f = new Fittings();
-            float half = Foundations.BallastHalf;
-            f.Block(Y * half, 2 * half - .03f, 2 * half, 2 * half - .03f, 0x817f71, Matte, 0.054f);
-            foreach (float y in new[] { 0.16f, 0.91f })
-                f.Block(Y * y, 2 * half, 0.109f, 2 * half, Iron, Metal, 0.06f);
-            foreach (int s in Sides)
-            {
-                foreach (Vector3 normal in new[] { X * s, Z * s })
-                    f.Medallion(normal * (half - .015f) + Y * 0.54f, normal, Y, 0.302f, 0.015f, Inlay.Pair);
-            }
-            return f;
+            Stock(at + Y*.06f, X*(pitch*.607f), Y*.137f, Z*(2*depth-.127f), 0x684636, Metal);
+            Stock(p + Y*.37f, X*(pitch*.56f), Y*.037f, Z*(2*depth-.113f), 0xb67743, Metal);
         }
 
         // The physics cylinder is the outside of a bound cask. Form the
@@ -428,9 +351,17 @@ namespace Labyrinth.Rendering
                 Hoop(h - .252f, .055f, 0x366867, 3);
                 Hoop(h - .047f, .047f, Iron, 16);
             }
-            f.Medallion(Y * head, Y, Z, .197f, .023f, Inlay.Drop);
-            var bung = Y * head + X * .231f;
-            f.Rod(bung, bung + Y * .009f, .027f, .024f, Dark, Wood, 10);
+            // End boards butt against the croze. The bung is off-centre,
+            // leaving the clear heel of the adze on the opposing side.
+            for (int row = -2; row <= 2; ++row)
+            {
+                float x = (row + .5f)*.092f;
+                float z = Sqrt(.264f*.264f-x*x);
+                f.Stock(Y*(head+.003f)+X*x, X*.005f, Y*.006f, Z*(2*z), Dark, Wood);
+            }
+            var bung = Y * head + X * .186f;
+            f.Rod(bung, bung + Y * .012f, .041f, .038f, Scale, Metal, 10);
+            f.Rod(bung + Y * .011f, bung + Y * .021f, .031f, .029f, Ash, Wood, 10);
             return f;
         }
     }

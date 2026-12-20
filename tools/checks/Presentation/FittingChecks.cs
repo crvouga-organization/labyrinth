@@ -67,6 +67,13 @@ namespace Labyrinth.Checks
                 Require(map.Rgba[(n * (n - 1) + j) * 4 + 3] == 0, "stretched shadow outside the field");
         }
 
+        // Issued charts still implement ILayeredIsland when no atlas was baked.
+        sealed class IssuedArch : TrailIsland, ILayeredIsland
+        {
+            public IssuedArch() : base(GuideForm(Creature.Ant)) { }
+            IslandAtlas ILayeredIsland.Atlas => null;
+        }
+
         static void CheckFittings()
         {
             CheckContactShade();
@@ -168,11 +175,13 @@ namespace Labyrinth.Checks
                 Require(open == clear, "approach changed clearance time");
             }
             Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
-            var outer = Fittings.Pan(Fittings.Inlay.Pair);
-            var inner = Fittings.Pan(Fittings.Inlay.Drop);
-            var ballast = Fittings.Ballast();
+            var outer = Fittings.Pan(true, .3f);
+            var inner = Fittings.Pan(false, .3f);
+            var ballast = Fittings.Ballast(.3f);
             var barrel = Fittings.Barrel();
             var lever = Fittings.Lever();
+            var rack = Fittings.Drawbar();
+            Mesh(rack);
             Mesh(outer); Mesh(inner); Mesh(ballast); Mesh(barrel); Mesh(lever); Mesh(Fittings.Apple());
             float belly = 0, foot = 1, chime = 0, recess = 0;
             int hoops = 0, staves = 0;
@@ -215,6 +224,14 @@ namespace Labyrinth.Checks
                 Require(stroke.Degrees(i, latch, i == 101 ? new[] { pump } : empty) == Angle(i),
                         "lever snapped back when a guest received no new contact");
                 var q = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Angle(i) * MathF.PI / 180);
+                var drivePin = Vector3.Transform(-Vector3.UnitY * Fittings.Crank, q);
+                float slide = Fittings.Throw(Angle(i));
+                Require(MathF.Abs(drivePin.Z - slide) < .00001f && drivePin.Y >= -.081f && drivePin.Y <= -.067f,
+                        "drive pin missed the yoke");
+                foreach (var v in rack.Vertices)
+                    Require(v.Position.Y + Art.District.LeverPivot > .011f &&
+                            v.Position.Z + slide >= -.183f && v.Position.Z + slide <= .268f,
+                            "drawbar broke out of the foot");
                 foreach (var v in lever.Vertices)
                     Require(Vector3.Transform(v.Position, q).Y + Art.District.LeverPivot > .03f, "lever strikes socket");
             }
@@ -226,13 +243,69 @@ namespace Labyrinth.Checks
                     GateSize.Grille.HalfDepth == .19f && GateSize.Grille.Height == 4.4f &&
                     GateSize.Sluice.HalfDepth == .19f && GateSize.Sluice.Height == 3.6f,
                     "existing portal section changed");
-            int pairs = 0, drops = 0;
-            foreach (var (size, symbol, halfWidth) in new[] {
-                (GateSize.Outer, Fittings.Inlay.None, 2f), (GateSize.Grille, Fittings.Inlay.Pair, 2f),
-                (GateSize.Sluice, Fittings.Inlay.Drop, 1.8f) })
+            Require(Fittings.RailStop == Simulation.Mechanics.RailStop && Fittings.Tooth == Simulation.Mechanics.Tooth &&
+                    Hoist.Gap == Simulation.Mechanics.Jamb, "runner stop or jamb clearance");
+            var driveWheel = Fittings.TransferWheel();
+            var roller = Fittings.Follower();
+            Mesh(driveWheel); Mesh(roller);
+            foreach (var v in driveWheel.Vertices)
             {
-                var leaf = Fittings.Leaf(halfWidth, size, symbol);
-                Mesh(leaf);
+                float r = new Point(v.Position.X, v.Position.Y).Length;
+                Require(r <= Art.District.TransferRadius + .00001f && v.Position.Z >= 0 &&
+                        (r <= Art.District.TransferAxle + .00001f ||
+                            v.Position.Z >= .01399f && v.Position.Z <= .08201f) &&
+                        v.Position.Z + Art.District.TransferBack <= Stonework.Thickness * .5f,
+                        "release wheel struck the socket or overhung the jamb");
+            }
+            foreach (float turn in new[] { 0f, 1.172f, -1.172f, MathF.PI })
+            {
+                var forward = new Point(MathF.Sin(turn), MathF.Cos(turn));
+                var near = new Portal(forward * 20, forward, 4);
+                var far = new Portal(near.Center + forward * 83 + forward.Right * 31, forward.Right, 10);
+                var pair = new Works(default, near, far, near.Along(-4) - forward.Right * 2,
+                    default, default, default, default, default, default, default, default, default);
+                foreach (var opening in new[] { near, far })
+                {
+                    int expected = opening.Center.Equals(near.Center) ? -1 : 1;
+                    Require(Art.District.TransferSeat(pair, opening, out int bankSide, out int face) &&
+                            face == expected && bankSide == expected, "release on the wrong bank");
+                    Point offset = Art.District.TransferPin(opening, bankSide, face) - opening.Center;
+                    float x = offset.Dot(opening.Outward.Right) * bankSide - opening.HalfWidth;
+                    float z = offset.Dot(opening.Outward) * face;
+                    Require(MathF.Abs(x - .65f) < .00002f && MathF.Abs(z - .55f) < .00002f &&
+                            MathF.Abs(Art.District.TransferAngle(3.28f, bankSide) * Art.District.TransferDrum *
+                                face * bankSide - (-face * 3.28f)) < .00001f, "lost a turn between banks");
+                }
+                Require(!Art.District.TransferSeat(pair, new Portal(default, forward, 7), out _, out _),
+                        "a third wheel followed the return");
+            }
+            var socketed = new TrailIsland(GuideForm(Creature.Ant));
+            Require(Art.District.HasGuideSockets(socketed), "layered guide lost its wheel sockets");
+            var solid = new IssuedArch();
+            Require(!Art.District.HasGuideSockets(solid) &&
+                    !new Hoist(solid, new Portal(default, new Point(0, 1), 0, 2), GateSize.Sluice).Follower,
+                    "a chart with no atlas recessed a wheel into a solid arch");
+            foreach (var (size, halfWidth, travel) in new[] {
+                (GateSize.Outer, 2f, Simulation.Mechanics.EntranceTravel),
+                (GateSize.Grille, 2f, Simulation.Mechanics.LockTravel),
+                (GateSize.Sluice, 2f, Simulation.Mechanics.SluiceTravel) })
+            {
+                var portal = new Portal(default, new Point(0, 1), 0, halfWidth);
+                var island = new AcousticRoute { Walls = new[] {
+                    new Block(new Point(-halfWidth - .5f, 0), new Point(.5f, .65f), 6),
+                    new Block(new Point(halfWidth + .5f, 0), new Point(.5f, .65f), 18) } };
+                var issued = new Hoist(island, portal, size);
+                Require(issued.Left == 6 && issued.Right == 18, "hoist ignored a surviving bank");
+                Require(!Art.District.HasGuideSockets(island) && !issued.Follower,
+                        "external wheels buried in an issued arch");
+                var h = size.Equals(GateSize.Sluice) ? new Hoist(socketed, portal, size) : issued;
+                Require(h.Follower == size.Equals(GateSize.Sluice), "missing follower on the open guide");
+                var leaf = Fittings.Leaf(h);
+                var crowns = Fittings.Bearings(h);
+                var shaft = Fittings.Windlass(h);
+                var wheel = Fittings.Sheave(h);
+                var lines = Fittings.Lines(h);
+                Mesh(leaf); Mesh(crowns); Mesh(shaft); Mesh(wheel); Mesh(lines);
                 Vector3 lo = new Vector3(float.MaxValue), hi = -lo;
                 foreach (var v in leaf.Vertices)
                 {
@@ -243,19 +316,67 @@ namespace Labyrinth.Checks
                 Require(Vector3.Distance(hi, extent) < .0001f &&
                         Vector3.Distance(lo, new Vector3(-extent.X, 0, -extent.Z)) < .0001f,
                         "shutter does not fill its guide or overhangs the sill");
-                static bool Uses(Fittings f, uint colour) => f.Vertices.Exists(v => v.Color == colour);
-                bool pair = Uses(leaf, 0xffc360), drop = Uses(leaf, 0x84ddca);
-                if (pair || drop)
+                // At the guide face both lands must see a continuous
+                // flat from foot to head, including the racked stile.
+                float land = h.Outer ? .353f : .080f;
+                foreach (int side in new[] { -1, 1 })
+                foreach (int face in new[] { -1, 1 })
                 {
-                    if (pair) pairs++;
-                    if (drop) drops++;
-                    uint tint = pair ? 0xffc360u : 0x84ddcau;
-                    Require(pair != drop && Uses(outer, tint) == pair && Uses(ballast, tint) == pair &&
-                            Uses(inner, tint) == drop && Uses(barrel, tint) == drop, "misleading weight or plate");
+                    bool Flat(Fittings.Vertex v) => MathF.Abs(v.Position.X - side*h.Half) < .0001f &&
+                        v.Normal.X * side > .999f && v.Position.Z * face >= land + .051f;
+                    Require(leaf.Vertices.Exists(v => Flat(v) && v.Position.Y == 0) &&
+                            leaf.Vertices.Exists(v => Flat(v) && v.Position.Y == size.Height),
+                            "lost a rubbing land");
+                }
+                foreach (var v in crowns.Vertices)
+                    Require((MathF.Abs(v.Position.X) > halfWidth || v.Position.Y > size.Height + travel ||
+                            h.Follower && v.Position.Y >= travel && v.Position.Z > size.HalfDepth) &&
+                            MathF.Abs(v.Position.X) <= halfWidth + 1.2f && MathF.Abs(v.Position.Z) <= .65f,
+                            "fixed tackle entered the swept opening or overran its jamb");
+                if (h.Follower)
+                {
+                    var pin = h.Spindle;
+                    Require(MathF.Abs(Hoist.Roller * 2 * MathF.PI - 4 * Fittings.Tooth) < .00001f &&
+                            pin.Y <= size.Height && pin.Y >= travel + Hoist.Roller &&
+                            MathF.Abs(pin.Z - Hoist.Roller - size.HalfDepth) < .00001f &&
+                            crowns.Vertices.Exists(v => MathF.Abs(v.Position.X * h.ReturnSide -
+                                halfWidth - .084f) < .00001f && v.Position.Z >= .220f && v.Position.Z <= .502f &&
+                                v.Position.Y >= travel && v.Position.Y < travel+.50f),
+                            "return follower missed the track or the stepped jamb");
+                    foreach (var v in roller.Vertices)
+                        Require(new Point(v.Position.Y, v.Position.Z).Length <= Hoist.Roller + .00001f,
+                                "spinning follower struck the rack");
+                }
+                foreach (var v in shaft.Vertices)
+                    Require(v.Position.Y * v.Position.Y + v.Position.Z * v.Position.Z <
+                            MathF.Pow(h.Axle - (size.Height + travel), 2), "axle below upper stop");
+                float fullTurns = h.Turn(travel) / (2 * MathF.PI);
+                Require(fullTurns * (2 * Hoist.Cord) <= Hoist.SpoolWidth,
+                        "insufficient room for the wound line between flanges");
+                foreach (float lift in new[] { 0, travel*.5f, travel, travel-.10f })
+                {
+                    float free = h.Free(lift);
+                    Require(free > 0 && MathF.Abs(free + lift + h.Pin - h.Axle) < .00001f &&
+                            MathF.Abs(2*free + h.Turn(lift)*Hoist.Drum - 2*h.Free(0)) < .00001f,
+                            "line went slack at the travel limit");
+                    foreach (int side in new[] { -1, 1 })
+                        Require(MathF.Abs(h.Roll(lift,side)*side*h.Radius + lift) < .00001f,
+                                "stationary side paid out rope");
                 }
             }
-            Require(pairs == 1 && drops == 1, "missing or duplicate gate inlay");
-            Require(total < 25000 && Fittings.FirstTrophy(6, true) == 1 &&
+            var bank = new AcousticRoute();
+            var lowSill = new Portal(new Point(0, -70), new Point(0, 1), -7);
+            var wet = new Hoist(bank, lowSill, GateSize.Sluice);
+            bank.Ridge = true;
+            var dry = new Hoist(bank, lowSill, GateSize.Sluice);
+            Require(MathF.Abs(wet.Depth - .6f) < .0001f && dry.Depth == 0 &&
+                    wet.Moisture == dry.Moisture && wet.Free(2) == dry.Free(2) &&
+                    Fittings.Leaf(wet).Vertices.Exists(v => v.Material == 1 && v.Position.Y == wet.Depth) &&
+                    !Fittings.Leaf(dry).Vertices.Exists(v => v.Material == 1 && v.Position.Y == wet.Depth),
+                    "immersion confused with damp or buried water, or changed the travel");
+            Console.WriteLine($"Complete fitting library {total} triangles");
+            Require(total < 25000, "fitting triangle budget");
+            Require(Fittings.FirstTrophy(6, true) == 1 &&
                     Fittings.FirstTrophy(6, false) == 2 && Fittings.FirstTrophy(0, false) == 0, "gallery order");
             for (int i = 0; i < Fittings.Mounts; ++i)
             {

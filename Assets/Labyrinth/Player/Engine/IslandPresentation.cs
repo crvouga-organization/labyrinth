@@ -21,6 +21,8 @@ namespace Labyrinth.Player
         readonly Footing[] sole = new Footing[Rules.Crew];
         readonly bool[] soleKnown = new bool[Rules.Crew];
         WheelSound paddles;
+        BearingSound bearings;
+        TransferSound transfer;
         AcousticScene scene;
 
         public readonly IIsland Island;
@@ -44,6 +46,12 @@ namespace Labyrinth.Player
                 if (!silent)
                 {
                     wheel = district.Wheel;
+                    Works w = Island.Works;
+                    for (int i = 0; i < gates.Length; i++)
+                        gates[i] = new GateSound(District.LiftDrum, District.LowerTie, district.SillDepth(i));
+                    float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
+                    bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
+                        Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
                     sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
                 }
             }
@@ -91,6 +99,7 @@ namespace Labyrinth.Player
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
                 view.Grip != Grip.Free || view.Won, shelter);
             sound.SetScene(scene);
+            var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)
             {
                 var e = contacts[i];
@@ -102,6 +111,19 @@ namespace Labyrinth.Player
                     continue;
                 }
                 if (e.Kind == ContactKind.Secure && !view.Won) continue;
+                if (e.Kind == ContactKind.Mechanism)
+                {
+                    var hit = new MechanismHit(e.Tick, e.Sequence, e.Source, e.At, e.Loudness);
+                    if (bearings.Strike(hit, out var impact) ||
+                        gates[0].Strike(hit, works.Entrance, view.Entrance, out impact) ||
+                        gates[1].Strike(hit, works.Lock, view.Gate, out impact) ||
+                        gates[2].Strike(hit, works.Shortcut, view.Shortcut, out impact) ||
+                        gates[3].Strike(hit, works.Sluice, view.Sluice, out impact))
+                    {
+                        Emit(impact);
+                        continue;
+                    }
+                }
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice && Guardians.KindOf(e.Source) != GuardianKind.None) continue;
                 Cue cue = e.Kind switch
@@ -118,25 +140,35 @@ namespace Labyrinth.Player
                 Emit(new SoundContact(cue, e.At, e.Y, e.Loudness, e.Sequence));
             }
 
-            var works = Island.Works;
-            Gate(0, view.Tick, works.Entrance, view.Entrance, contacts);
-            Gate(1, view.Tick, works.Lock, view.Gate, contacts);
-            Gate(2, view.Tick, works.Shortcut, view.Shortcut, contacts);
-            Gate(3, view.Tick, works.Sluice, view.Sluice, contacts);
+            var load = view.Ballast;
+            if (bearings.Slide(view.Tick, load.At, load.Bottom, load.Visible, out var skid)) Emit(skid);
+            Gate(0, view.Tick, works.Entrance, view.Entrance);
+            Gate(1, view.Tick, works.Lock, view.Gate);
+            Gate(2, view.Tick, works.Shortcut, view.Shortcut);
+            Gate(3, view.Tick, works.Sluice, view.Sluice);
+            if (transfer.Observe(view.Tick, view.Shortcut, District.TransferDrum, out float knock) &&
+                District.HasGuideSockets(Island))
+            {
+                Knock(works.Lock, view.Tick, knock);
+                Knock(works.Shortcut, view.Tick, knock);
+            }
             if (paddles.Observe(view.Tick, wheel.Center, wheel.Axle, wheel.Axis, wheel.Radius, wheel.Immersion,
                 wheel.Paddles, wheel.Angle(f.Seconds), wheel.Entry, out var contact)) Emit(contact);
         }
 
-        void Gate(int index, ulong tick, Portal portal, float lift, IReadOnlyList<PlayContact> heard)
+        void Knock(Portal portal, ulong tick, float strength)
         {
-            // No latch is inferred from the height of a leaf.
-            if (!gates[index].Observe(tick, portal, lift, false, out var contact)) return;
-            // A strike on this leaf takes priority over its travel sound.
-            // A simultaneous grind in the port or a second leaf must not mute it.
-            for (int i = 0; i < heard.Count; ++i)
-                if (heard[i].Kind == ContactKind.Mechanism &&
-                    (heard[i].At - portal.Center).Squared <= portal.HalfWidth * portal.HalfWidth) return;
-            Emit(contact);
+            if (!District.TransferSeat(Island.Works, portal, out int side, out int face)) return;
+            Emit(new SoundContact(Cue.Mechanism, District.TransferPin(portal, side, face),
+                portal.Base + District.TransferHeight, strength, tick));
+        }
+
+        void Gate(int index, ulong tick, Portal portal, float lift)
+        {
+            // A confirmed strike on this leaf takes precedence over travel.
+            // No latch is inferred from the height of the leaf.
+            if (gates[index].Observe(tick, portal, lift, false, out var hit, out var splash)) Emit(hit);
+            if (splash.Energy > 0) Emit(splash);
         }
 
         void Step(Point at, float y, int phase, float pressure, ulong id, bool splash, int source)
@@ -148,7 +180,8 @@ namespace Labyrinth.Player
             // timbre on every plant and stack two samples into a crunch.
             bool wood = IslandRelief.For(Island).OnTimber(at, out float top) && top > ground.Y &&
                         MathF.Abs(y - top) < .08f;
-            Footing raw = deck || wood || Island.Port.Bridge.Contains(at) ? Footing.Timber :
+            bool planks = !splash && ground.Water <= y + .025f && bearings.Timber(at, y);
+            Footing raw = deck || wood || planks || Island.Port.Bridge.Contains(at) ? Footing.Timber :
                 splash || ground.Water > y + 0.025f ? Footing.Water :
                 ground.Wear > 0.82f ? Footing.Stone : ground.Cover > 0.28f ? Footing.Grass : Footing.Earth;
             bool decisive = raw == Footing.Timber || raw == Footing.Water ||

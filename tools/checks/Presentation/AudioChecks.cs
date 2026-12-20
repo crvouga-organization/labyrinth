@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using Labyrinth.Audio;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Checks
@@ -88,18 +89,143 @@ namespace Labyrinth.Checks
         static string AudioHash(float[] samples) =>
             Convert.ToHexString(SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan())));
 
+        // The runner can meet the weighing deck from either side. The
+        // free cask has no timber track. Test every sleeper at actual pitch.
+        static void CheckRunner(Portal site, Portal sluice, Point pan)
+        {
+            foreach (var axis in new[] { site.Outward, site.Outward.Right, -site.Outward.Right })
+            foreach (var (travel, roll, count) in new[] { (4.5f, 3f, 7), (5.25f, 3.6f, 8), (6f, 4.2f, 10) })
+            {
+                Point plate = sluice.Along(-5);
+                var w = new Works(default, site, default, pan, pan - axis * travel,
+                    sluice, plate, plate - axis * roll, default, default, default, sluice.Along(1.6f), default);
+                float length = Foundations.RunnerLength(travel), top = site.Base + Foundations.Lip;
+                var bed = new BearingSound(w, sluice.Base, 6.3f, District.Sleepers(length));
+                Require(District.Sleepers(length) == count && bed.Timber(w.Ballast, top) &&
+                        !bed.Timber(w.Ballast - axis * (Foundations.BallastHalf + .01f), top) &&
+                        !bed.Timber(w.Barrel, sluice.Base + Foundations.Lip),
+                        "runner overran the shoe or followed the barrel");
+                int hits = 0;
+                for (int i = 0; i <= 120; i++)
+                {
+                    Point load = w.Ballast + axis * (travel * i / 120);
+                    if (!bed.Slide((ulong)i, load, top, true, out var hit)) continue;
+                    if (hits++ == 0) { Require(i == 1, "missing first push"); continue; }
+                    float at = (hits - 1.5f) * length / count - Foundations.BallastHalf;
+                    Require(hit.At.Distance(w.Ballast + axis * at) < .0001f && hit.Y == top,
+                            "wrong sleeper took the load");
+                }
+                Require(hits == count + 1, "a tie went silent or the pan continued to slide");
+            }
+        }
+
+        static void CheckBearingSound(Portal site)
+        {
+            var forward = site.Outward;
+            var side = forward.Right;
+            Point pan = site.Along(-5) + side * 2;
+            var sluice = new Portal(new Point(43, 8), side, 6);
+            CheckRunner(site, sluice, pan);
+            var works = new Works(default, site, default, pan, pan - forward * 6, sluice,
+                sluice.Along(-4), default, default, default, default, sluice.Along(1.6f), default);
+            float length = Foundations.RunnerLength(works.Pan.Distance(works.Ballast));
+            int count = District.Sleepers(length);
+            float handle = 6.3f + District.LeverPivot;
+            var bed = new BearingSound(works, 5.9f, handle, count);
+            float deck = site.Base + Foundations.Lip;
+            Require(bed.Timber(pan, deck) && bed.Timber(works.Plate, 5.9f + Foundations.Lip) &&
+                    bed.Timber(works.Ballast, deck) && !bed.Timber(works.Ballast + side, deck) &&
+                    !bed.Timber(pan, deck + .08f) && !bed.Timber(works.Plate, deck),
+                    "the plates, their levels and the runner need separate tests");
+
+            MechanismHit At(Point at, ulong tick, ulong id, int seat = -1) =>
+                new MechanismHit(tick, id, seat, at, .7f);
+            Require(bed.Strike(At(pan, 1, 11), out var weight) &&
+                    weight.Kind == Cue.Thrust && weight.Y == deck && weight.Id == 11 &&
+                    bed.Strike(At(works.Plate, 2, 12), out var plate) && plate.Y == 5.9f + Foundations.Lip &&
+                    bed.Strike(At(works.Latch, 3, 13, 0), out var lever) &&
+                    lever.Kind == Cue.Latch && lever.Y == handle && lever.Id == 13 &&
+                    !bed.Strike(At(works.Latch, 3, 13), out _) &&
+                    !bed.Strike(At(works.Latch + side * .1f, 3, 14, 0), out _),
+                    "a load or lever moved away from its physical source");
+
+            bool Slide(ulong tick, float travel, float up = 0) =>
+                bed.Slide(tick, works.Ballast + forward * travel, deck + up, true, out _);
+            Require(!Slide(10, 0) && Slide(11, .07f) && !Slide(11, .07f) &&
+                    !Slide(12, .09f) && Slide(15, .44f) && !Slide(16, .44f) &&
+                    Slide(17, .35f) && !Slide(18, .30f, .09f) && !Slide(19, .2f) &&
+                    !Slide(70, 5.7f) && !Slide(71, 5.83f) && !Slide(0, 0) &&
+                    !Slide(1, 4.8f) && !bed.Slide(2, works.Ballast, deck, false, out _) &&
+                    !Slide(3, .025f), "an unsupported, stale or stationary ballast sounded");
+
+            var line = new TransferSound();
+            bool Runs(ulong tick, float travelled) => line.Observe(tick, travelled, District.TransferDrum, out _);
+            float pitch = MathF.PI * District.TransferDrum;
+            Require(!Runs(1, .47f * pitch) && Runs(2, .51f * pitch) && !Runs(2, .51f * pitch) &&
+                    !Runs(3, .51f * pitch) && !Runs(7, 1.49f * pitch) && Runs(8, 1.51f * pitch) &&
+                    Runs(9, 1.48f * pitch) && !Runs(50, 2) && !Runs(1, 1) && !Runs(2, 3.2f),
+                    "stalled, reversed or corrected return line struck the wrong key");
+            var test = new BearingSound(works, 5.9f, handle, count);
+            bool OnTie(ulong tick, float d, out SoundContact hit) =>
+                test.Slide(tick, works.Ballast + forward * d, deck, true, out hit);
+            float centre = length / (2 * count);
+            Require(!OnTie(5, 0, out _) && OnTie(6, .06f, out _) &&
+                    !OnTie(8, centre-.025f, out _) &&
+                    OnTie(9, centre+.025f, out var tap) &&
+                    tap.At.Distance(works.Ballast + forward * (centre - Foundations.BallastHalf)) < .0001f &&
+                    tap.Y == deck, "trailing shoe missed the first sleeper");
+
+            var drive = new GateSound(District.LiftDrum, District.LowerTie, 0);
+            bool Travel(ulong tick, float lift) =>
+                drive.Observe(tick, sluice, lift, false, out _, out _);
+            float turn = MathF.PI * District.LiftDrum;
+            Require(!Travel(1, 0) && !drive.Strike(At(works.Latch, 2, 15, 0), sluice, .01f, out _) &&
+                    Travel(2, .01f) && !Travel(3, .06f) &&
+                    drive.Strike(At(sluice.Center, 4, 16), sluice, .12f, out var first) &&
+                    drive.Strike(At(sluice.Center, 4, 17), sluice, .12f, out var extra) &&
+                    first.Y == sluice.Base + .12f + District.LowerTie && first.Kind == Cue.Mechanism &&
+                    extra.Kind == Cue.Latch && extra.Id == 17 && extra.Energy < first.Energy &&
+                    !Travel(4, .12f) && !Travel(9, turn - .02f) && Travel(10, turn + .01f) &&
+                    !Travel(11, turn + .01f) && Travel(12, turn - .01f),
+                    "a different bearing silenced the drum, or a turn or paired strike lost its cause");
+
+            var guest = new GateSound(District.LiftDrum, District.LowerTie, 0);
+            Require(!guest.Observe(5, sluice, 0, false, out _) &&
+                    guest.Strike(At(sluice.Center, 6, 18), sluice, .08f, out _) &&
+                    !guest.Observe(8, sluice, .08f, false, out _) &&
+                    !guest.Observe(11, sluice, .37f, false, out _) &&
+                    guest.Observe(14, sluice, turn + .01f, false, out _),
+                    "a between-snapshot contact doubled the onset or suppressed a later turn");
+
+            var wet = new GateSound(District.LiftDrum, District.LowerTie, .25f);
+            var dry = new GateSound(District.LiftDrum, District.LowerTie, 0);
+            int splashes = 0;
+            foreach (var (tick, lift) in new[] { (1, .22f), (2, .28f), (2, .28f), (3, .28f),
+                                                  (4, .22f), (40, .28f), (0, .22f) })
+            {
+                bool a = wet.Observe((ulong)tick, sluice, lift, false, out var wa, out var spray);
+                bool b = dry.Observe((ulong)tick, sluice, lift, false, out var da, out var none);
+                Require(a == b && wa.Equals(da) && none.Energy == 0, "water changed dry running gear");
+                if (spray.Energy == 0) continue;
+                Require(spray.Kind == Cue.Wheel && spray.Y == sluice.Base + .25f, "spray missed surface");
+                splashes++;
+            }
+            Require(splashes == 2, "a stall, rewind or stale crossing disturbed the water");
+        }
+
         static void CheckMechanicalContacts()
         {
-            var gate = new GateSound();
+            var gate = new GateSound(District.LiftDrum, District.LowerTie, 0);
             var site = new Portal(new Point(4, 0), new Point(0, 1), 3);
-            Require(!gate.Observe(10, site, 0.21f, false, out _) &&
-                    gate.Observe(11, site, 0.28f, false, out var moving) &&
+            bool Roll(ulong tick, float lift, bool latch, out SoundContact hit) =>
+                gate.Observe(tick, site, lift, latch, out hit, out _);
+            Require(!Roll(10, .21f, false, out _) && Roll(11, .28f, false, out var moving) &&
                     moving.Kind == Cue.Mechanism && moving.At.Equals(site.Center) &&
-                    !gate.Observe(11, site, 0.28f, false, out _) &&
-                    !gate.Observe(12, site, 0.28f, false, out _) &&
-                    gate.Observe(13, site, 0.28f, true, out var caught) && caught.Kind == Cue.Latch &&
-                    !gate.Observe(100, site, 4, true, out _) && !gate.Observe(0, site, 0, false, out _),
+                    !Roll(11, .28f, false, out _) && !Roll(12, .28f, false, out _) &&
+                    Roll(13, .28f, true, out var caught) && caught.Kind == Cue.Latch &&
+                    !Roll(100, 4, true, out _) && !Roll(0, 0, false, out _),
                     "duplicated gate, stall, latch or reload contact");
+            CheckBearingSound(site);
             int Splashes(float immersion)
             {
                 var wheel = new WheelSound();
