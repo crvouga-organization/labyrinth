@@ -448,6 +448,7 @@ namespace Labyrinth.Checks
                 var (mass, radius, height) = id switch
                 {
                     BodyId.Tideglass => (Harbor.CargoKg, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight),
+                    BodyId.Barrel => (VoyageTuning.Default.BarrelKg, Foundations.CaskRadius, Foundations.CaskHeight),
                     BodyId.Grazer => (VoyageTuning.Default.GrazerKg, .31f, .90f),
                     BodyId.Hunter => (85f, .38f, 1.36f),
                     _ => (Mechanics.SailorKg, Mechanics.SailorRadius, Mechanics.SailorHeight)
@@ -498,8 +499,61 @@ namespace Labyrinth.Checks
             var ear = new Audio.AcousticScene(channel + across * 2, crest + 1.6f, 0);
             Require(Screen(middle) > 0 && Screen(keel - .04f) == 0 &&
                     foot.Screened(island, ear).Obstruction == 0, "Timber screened the wrong sound path");
-            var load = Drive(BodyId.Tideglass, new Body(channel, crest + .006f), default);
-            Require(load.On(Support.Bridge) && MathF.Abs(load.Y - crest) < .001f, "Loose load missed the trunk");
+            Drop(BodyId.Tideglass, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight);
+            Drop(BodyId.Barrel, Foundations.CaskRadius, Foundations.CaskHeight);
+
+            void Drop(BodyId id, float radius, float height)
+            {
+                Body Fall(Point p, float y)
+                {
+                    var load = new Body(p, y);
+                    for (int i = 0; i < 36 && load.Support == Support.None; ++i)
+                        load = Drive(id, load, default);
+                    return load;
+                }
+                // In addition to a centred landing, put the centre clear
+                // of the side, with just the rim still over the tread.
+                for (int n = -1; n <= 1; ++n)
+                {
+                    Point edge = log.Corner(LogCrossing.Runs / 2, n < 0 ? 0 : 1, out _);
+                    Point p = n == 0 ? channel : edge + log.Along.Right * (n * .65f * radius);
+                    Body rest = Fall(p, high + .7f);
+                    float bearing = n == 0 ? crest : high;
+                    for (int j = 0; j < 64; ++j)
+                    {
+                        Point rim = p + Point.Forward(MathF.PI * j / 32) * radius;
+                        if (log.Supports(rim, out float y)) bearing = MathF.Max(bearing, y);
+                    }
+                    Require(rest.On(Support.Bridge) && rest.Y >= bearing - .0001f &&
+                            rest.Y <= bearing + .02f && rest.Position.Equals(p),
+                            $"{id} missed a timber bearing on {island.Seed}");
+                }
+                Point bank = centre + log.Along.Right * (log.Diameter + radius);
+                float bed = island.Sample(bank).Y;
+                Body clear = Fall(bank, MathF.Max(high, bed) + .7f);
+                Require(clear.On(Support.Ground) && MathF.Abs(clear.Y - bed) < .001f,
+                        $"{id} hung beyond the log on {island.Seed}");
+
+                // In a deep cut, lift it from the bed into the underside.
+                // There must be a way back down without crossing the wood.
+                bed = island.Sample(channel).Y;
+                if (!Journey.LogBearing.Range(log, channel, radius, out float low, out _) ||
+                    low < bed + height + .04f) return;
+                var lift = new Body(channel, low - height - .04f, vertical: 3);
+                Body under = Drive(id, lift, default);
+                Require(under.Support == Support.None && under.Vertical == 0 &&
+                        MathF.Abs(under.Y + height - low) < .001f &&
+                        Fall(channel, under.Y).On(Support.Ground),
+                        $"{id} entered the lower face on {island.Seed}");
+
+                // An issued pose may already have the lip in the wood.
+                // It may descend, but must not climb through the trunk.
+                var stuck = new Body(channel, low - height + .025f, vertical: 3);
+                Body stop = Drive(id, stuck, default);
+                Require(stop.Y == stuck.Y && stop.Vertical == 0 &&
+                        Fall(channel, stop.Y).On(Support.Ground),
+                        $"{id} carried an embedded lip through timber on {island.Seed}");
+            }
 
             // A step off the side must clear the shoulder, fall to the
             // water and encounter the flank on trying to return below it.

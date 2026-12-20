@@ -217,6 +217,19 @@ namespace Labyrinth.Simulation
             return Grip != Grip.Player || !braced || CanGrip(Carrier, who, item);
         }
 
+        // A rail already above the hands can be gripped while the load
+        // is still braced. Draw it with the carrier until the rim clears
+        // the high shoulder. Reaching for the ordinary carry offset first
+        // pushes it farther over the wood just as the sailor backs away.
+        bool BracedOnTimber(Body item, float target)
+        {
+            if (item.Y <= target || !item.On(Support.Bridge)) return false;
+            var logs = IslandRelief.For(Island).Timber;
+            for (int i = 0; i < logs.Count; ++i)
+                if (logs[i].Covers(item.Position, Harbor.CargoRadius)) return true;
+            return false;
+        }
+
         BodyDrive CargoDrive(bool advance)
         {
             Body item = this[BodyId.Tideglass];
@@ -244,7 +257,8 @@ namespace Labyrinth.Simulation
                         liftSpeed = MathF.Min(liftSpeed, MathF.Max(item.Vertical, rise));
                         lowerSpeed = MathF.Min(lowerSpeed, MathF.Max(-item.Vertical, rise));
                     }
-                    velocity = Towards(goal - item.Position, 16, speed);
+                    velocity = Grip == Grip.Player && BracedOnTimber(item, y)
+                        ? frame[(BodyId)Carrier].Velocity : Towards(goal - item.Position, 16, speed);
                     vertical = Rules.Clamp((y - item.Y) * 15, -lowerSpeed, liftSpeed) + 0.19f;
                 }
                 else

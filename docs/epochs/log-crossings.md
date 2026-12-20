@@ -88,6 +88,41 @@ clear the wood, subject to the water, bank and other obstacles.
 The journal tests the point actually struck. No crossing owns a
 new kind of saved contact, path marker or dedicated movement mode.
 
+### Letting go at a shoulder
+
+A foot can miss the tread while a cargo rim still overlaps it. For the
+portable test, project the upright glass or cask over the actual runs.
+[LogBearing](../../tools/checks/Journey/SurveyContacts.cs) clips each edge
+to that disk and also checks where the rim can touch a face between
+edges. This gives the highest and lowest wood under the entire load,
+including uphill of its centre. A descending base bears on the upper
+face. The existing 22 cm step limit still applies when moving sideways.
+Lift a load underneath and its head meets the lower face. If the rim
+misses completely, it falls into the stream or onto the bank.
+
+A sailor standing lower in the stream may reach both handles before
+the glass will fit at ordinary carrying height. Keep testing both
+arms and the line of sight. While the load rests on a high shoulder,
+move it with the carrier's step. Pulling straight to the usual forward
+offset first would force it farther over the timber as the sailor
+backs away. Once the rim clears, the ordinary carry resumes. If an
+earlier checkpoint already has the glass embedded from below, keep
+its position on restore. It can be drawn out sideways or lowered.
+Resist an upward pull through the wood.
+
+The portable fixture keeps the flat circular ends of each cylinder,
+with 0.1 mm clearance. It cannot roll a load off a precarious edge or
+resolve bevels and torque. The engine uses the closed mesh and its
+own body contacts. Try a fall on both shoulders and clear of the side
+with each load, then a lift and release underneath wherever it fits.
+Replay a set-down and a reach from the water, with and without a restart.
+Check the actual gear vertices against the wood throughout the reach.
+Try the same lift after stepping just out of range. With the handles
+in reach, try five times without moving, then back away twelve steps.
+Check that there is one transfer to the hands, no involuntary loss and
+no reward. Repeat after a save partway through the lift and again after
+a pause holding the handles. Check the lower exit in an older save.
+
 ### Two banks and a standing tree
 
 A standing root can move the entrance within its four-metre sample

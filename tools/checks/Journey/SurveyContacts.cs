@@ -276,7 +276,8 @@ namespace Labyrinth.Checks.Journey
             }
             surface = Support.Ground;
             float floor = relief.Bed(p, y, site.Sample(p).Y);
-            if (relief.OnTimber(p, out float top) && y >= top - .22f && top > floor)
+            if (id != BodyId.Tideglass && id != BodyId.Barrel &&
+                relief.OnTimber(p, out float top) && y >= top - .22f && top > floor)
             {
                 surface = Support.Bridge;
                 floor = top;
@@ -420,6 +421,48 @@ namespace Labyrinth.Checks.Journey
                         else { y = clear; vertical = 0; }
                     }
                 }
+                if (id == BodyId.Tideglass || id == BodyId.Barrel)
+                for (int w = 0; w < relief.Timber.Count; ++w)
+                {
+                    var log = relief.Timber[w];
+                    if (!LogBearing.Range(log, q, d.Radius, out float low, out float high)) continue;
+                    // Keep the lip above the wood even when the centre has
+                    // cleared the tread. A load below it cannot step through.
+                    const float gap = .0001f;
+                    if (high + gap - b.Y > .22f && MathF.Max(floor, b.Y) + d.Height > low)
+                    {
+                        // Reject lateral entry, allowing an old overlap to
+                        // withdraw under the same rule as a slipping walker.
+                        if (LogBearing.Range(log, b.Position, d.Radius, out float under, out float over) &&
+                            b.Y < over && b.Y + d.Height > under)
+                        {
+                            // Do not lift an already embedded base through
+                            // the timber. The lower exit stays available.
+                            if (b.Y + d.Height * .5f < (under + over) * .5f && y > b.Y)
+                            {
+                                y = b.Y;
+                                vertical = 0;
+                            }
+                            continue;
+                        }
+                        q = b.Position;
+                        floor = Floor(id, q, b.Y, out surface);
+                        if (!LogBearing.Range(log, q, d.Radius, out low, out high)) continue;
+                    }
+                    if (b.Y + d.Height <= low)
+                    {
+                        if (y + d.Height > low - gap)
+                        {
+                            y = low - gap - d.Height;
+                            vertical = MathF.Min(0, vertical);
+                        }
+                    }
+                    else if (high + gap > floor)
+                    {
+                        surface = Support.Bridge;
+                        floor = high + gap;
+                    }
+                }
                 if (id == BodyId.Tideglass && fold.Bears(q, b.Y, d.Radius, out float lip) && lip > floor)
                 {
                     surface = Support.Other;
@@ -475,6 +518,74 @@ namespace Labyrinth.Checks.Journey
             solids.Clear();
             boards.Clear();
             headers.Clear();
+        }
+    }
+
+    // Vertical range of a lodged stem inside a load's circular footprint.
+    // The portable contact uses an upright cylinder with a flat bottom.
+    internal static class LogBearing
+    {
+        public static bool Range(LogCrossing log, Point center, float radius, out float bottom, out float top)
+        {
+            float high = float.NegativeInfinity, low = float.PositiveInfinity;
+            Point offset = center - log.Center;
+            float station = offset.Dot(log.Along);
+            float rr = radius * radius;
+            Point bounds = log.Bounds;
+            if (MathF.Abs(offset.X) <= bounds.X + radius && MathF.Abs(offset.Z) <= bounds.Z + radius)
+            for (int i = 0; i < LogCrossing.Runs; ++i)
+            {
+                float x = log.Station(i) - station, u = log.Station(i + 1) - station;
+                if (x > radius || u < -radius) continue;
+                for (int j = 0; j < LogCrossing.Sides; ++j)
+                {
+                    int k = (j + 1) % LogCrossing.Sides;
+                    Point a = Corner(i, j, x, out float ay);
+                    Point b = Corner(i + 1, j, u, out float by);
+                    Point c = Corner(i, k, x, out float cy);
+                    Point d = Corner(i + 1, k, u, out float dy);
+                    Edge(a, ay, b, by);
+                    Edge(a, ay, c, cy);
+                    Edge(b, by, d, dy);
+
+                    // A plane can also meet the rim between its edges.
+                    // Follow its gradient up on the crown or down below.
+                    float across = (cy - ay) / (c.Z - a.Z);
+                    float along = (by - ay - (b.Z - a.Z) * across) / (u - x);
+                    Point slope = new Point(along, across);
+                    Point p = slope.Unit * (c.Z > a.Z ? radius : -radius);
+                    if (p.X < x || p.X > u) continue;
+                    float t = (p.X - x) / (u - x);
+                    float z1 = a.Z + (b.Z - a.Z) * t, z2 = c.Z + (d.Z - c.Z) * t;
+                    if (p.Z >= MathF.Min(z1, z2) && p.Z <= MathF.Max(z1, z2)) Include(ay + slope.Dot(p - a));
+                }
+            }
+            bottom = low;
+            top = high;
+            return low <= high;
+
+            Point Corner(int section, int edge, float x, out float y) =>
+                new Point(x, (log.Corner(section, edge, out y) - center).Dot(log.Along.Right));
+
+            void Include(float y)
+            {
+                low = MathF.Min(low, y);
+                high = MathF.Max(high, y);
+            }
+
+            // Clip the projected edge to the disk. Height varies linearly
+            // between the two surviving ends, even on a pitched shoulder.
+            void Edge(Point a, float ay, Point b, float by)
+            {
+                Point d = b - a;
+                float t = -a.Dot(d) / d.Squared;
+                float room = rr - (a + d * t).Squared;
+                if (room < 0) return;
+                float reach = MathF.Sqrt(room / d.Squared);
+                if (t + reach < 0 || t - reach > 1) return;
+                Include(ay + (by - ay) * MathF.Max(0, t - reach));
+                Include(ay + (by - ay) * MathF.Min(1, t + reach));
+            }
         }
     }
 }
