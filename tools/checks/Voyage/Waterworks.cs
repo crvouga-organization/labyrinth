@@ -39,12 +39,43 @@ namespace Labyrinth.Checks
             CheckSupport();
         }
 
+        static void AppleByWeight(Walk w)
+        {
+            using var attempt = w.Fork();
+            var game = attempt.Game;
+            Point barrel = game[BodyId.Barrel].Position, side = attempt.Site.Side(1);
+            attempt.Go(barrel - side * Mechanics.FruitDrop, look: side);
+            attempt.Press(Verb.None, look: side);
+            byte items = game[0].Items;
+            Require(items != 0 && !game.Fruit.HasValue &&
+                    (game[0].Position + Point.Forward(game[0].Yaw) * Mechanics.FruitDrop).Distance(barrel) < .05f,
+                "apple approach missed the weight");
+            using var control = attempt.Fork();
+            Require(!game.CanDrop(0), "apple offered inside the closed weight");
+            attempt.Press(Verb.Drop);
+            control.Press(Verb.None);
+            Require(!game.Fruit.HasValue && game[0].Items == items &&
+                    game.Checkpoint().AsSpan().SequenceEqual(control.Game.Checkpoint()), "rejected drop changed play");
+            attempt.Reload();
+            Require(!attempt.Game.CanDrop(0), "reload opened the closed weight");
+            attempt.Press(Verb.None, look: Point.Forward(side.Yaw + .725f));
+            Require(attempt.Game.CanDrop(0), "weight blocked neighbouring ground");
+            attempt.Press(Verb.Drop);
+            attempt.Reload();
+            Require(attempt.Game.Fruit is Point fruit &&
+                    fruit.Distance(barrel) >= Foundations.CaskRadius + Mechanics.FruitRadius &&
+                    attempt.Game[0].Items == 0, "apple beside the weight did not persist");
+            attempt.Use(UseAction.TakeFruit);
+            Require(attempt.Game[0].Items == items, "apple beside the weight was lost");
+        }
+
         static void Waterworks()
         {
             FruitOnLaunch();
             using var w = new Walk();
             w.Yard();
             w.TakeFruit();
+            AppleByWeight(w);
             using var kept = w.Fork();
             w.Offer();
             kept.Press(Verb.None, look: kept.Site.Side(1));
@@ -68,6 +99,20 @@ namespace Labyrinth.Checks
             w.Use(UseAction.TakeFruit);
             w.Go(w.At(0, 149));
             w.MoveBarrel();
+            using (var socket = w.Fork())
+            {
+                Point spot = socket.Site.Works.Barrel;
+                socket.Go(spot - socket.Site.Side(Mechanics.FruitDrop));
+                socket.Press(Verb.Drop, look: socket.Site.Side(1));
+                socket.Reload();
+                Require(socket.Game.Fruit is Point apple && apple.Distance(spot) < .05f &&
+                    !socket.Game.CanResetWeight(0), "occupied cask socket accepted a reset");
+                socket.Press(Verb.ResetWeight);
+                Require(socket.Game[BodyId.Barrel].On(Support.Plate) && socket.Game.Fruit.HasValue,
+                    "blocked reset displaced the weight or the apple");
+                socket.Use(UseAction.TakeFruit);
+                Require(socket.Game.CanResetWeight(0), "clearing the cask socket did not restore reset");
+            }
             w.Go(w.Site.Works.Barrel - w.Site.Side(1.5f));
             Require(w.Game.CanResetWeight(0), "weight recovery unavailable at the original cradle");
             w.Press(Verb.ResetWeight);

@@ -1,6 +1,7 @@
 using System;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
+using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
 {
@@ -30,6 +31,8 @@ namespace Labyrinth.Checks
             foreach (var v in apple.Vertices)
             {
                 var p = v.Position;
+                Require(p.Y <= Mechanics.FruitHeight && new Point(p.X, p.Z).Length <= Mechanics.FruitRadius,
+                    "apple extends outside drop clearance");
                 low = MathF.Min(low, p.Y);
                 high = MathF.Max(high, p.Y);
                 if (p.Y == 0 && new Point(p.X, p.Z).Length > 0.015f) resting++;

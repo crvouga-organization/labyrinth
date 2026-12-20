@@ -15,7 +15,8 @@ namespace Labyrinth.Simulation
         public const float Tooth = 0.125f, Bevel = 0.005f, Jamb = 0.01f;
         public const float CradleRadius = 0.47f, SeatTolerance = 0.14f;
         public const float SwimDraft = 1.12f, CargoDraft = 0.26f;
-        public const float FruitDrop = 1.22f;
+        // Resting footprint and full height include the stem and leaf.
+        public const float FruitDrop = 1.22f, FruitRadius = .09f, FruitHeight = .18f;
 
         const float Slab = 90, Weight = 18, Inertia = Slab + Weight, Imbalance = Slab - Weight;
         const float Preload = 60, Spring = 12, Balance = 36;

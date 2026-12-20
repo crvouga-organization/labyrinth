@@ -22,11 +22,12 @@ namespace Labyrinth.Simulation
             if (!crew[seat].Active || Won || Wipe || Holder != -1 || HeldBy(seat)) return false;
             Point at = Island.Works.Barrel;
             if (!Near(crew[seat], at)) return false;
+            if (Fruit is Point fruit && FruitTouches(fruit, FruitBottom, BodyId.Barrel, Rest(at))) return false;
             for (int i = 0; i < bodies.Length; i++)
             {
                 if (i == (int)BodyId.Barrel) continue;
                 Body body = this[(BodyId)i];
-                if (body.Active && body.Position.Distance(at) < 0.38f + frame.Bodies[i].Radius) return false;
+                if (body.Active && body.Position.Distance(at) < Foundations.CaskRadius + frame.Bodies[i].Radius) return false;
             }
             return true;
         }
@@ -40,8 +41,31 @@ namespace Labyrinth.Simulation
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
             float y = Floor(q);
-            return MathF.Abs(p.Y - y) < 1.25f &&
-                contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f);
+            if (MathF.Abs(p.Y - y) >= 1.25f ||
+                !contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f)) return false;
+
+            // Sight covers the fixed world. Reserve the whole resting apple
+            // against bodies at their current positions after the last solve.
+            float bottom = FruitSeat(q, y);
+            for (BodyId id = 0; id < BodyId.Count; id++)
+                if (FruitTouches(q, bottom, id, this[id])) return false;
+            return true;
+        }
+
+        bool FruitTouches(Point at, float bottom, BodyId id, Body body)
+        {
+            BodyDrive drive = frame[id];
+            if (!body.Active || bottom >= body.Y + drive.Height ||
+                bottom + Mechanics.FruitHeight <= body.Y) return false;
+            // The ballast slides on fixed axes. Use its square footprint
+            // and the full radius of upright bodies down to their soles.
+            Point d = at - body.Position;
+            float reach = Mechanics.FruitRadius;
+            if (id == BodyId.Ballast)
+                d = new Point(MathF.Max(0, MathF.Abs(d.X) - drive.Radius),
+                              MathF.Max(0, MathF.Abs(d.Z) - drive.Radius));
+            else reach += drive.Radius;
+            return d.Squared < reach * reach;
         }
 
         public bool CanBuy(int seat) =>
