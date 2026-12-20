@@ -24,6 +24,7 @@ namespace Labyrinth.Checks
             {
                 readonly HttpListener listener = new HttpListener();
                 readonly Task responder;
+                volatile bool closing;
                 internal readonly string Origin;
                 internal byte[] Chart, Checkpoint;
                 internal readonly HashSet<(uint, string)> Ledger = new HashSet<(uint, string)>();
@@ -43,11 +44,11 @@ namespace Labyrinth.Checks
 
                 async Task Run()
                 {
-                    while (listener.IsListening)
+                    while (!closing)
                     {
                         HttpListenerContext context;
                         try { context = await listener.GetContextAsync(); }
-                        catch (Exception e) when (!listener.IsListening &&
+                        catch (Exception e) when (closing &&
                             (e is HttpListenerException || e is ObjectDisposedException)) { return; }
                         using var response = context.Response;
                         // Count only the scripted acknowledgement losses. Reusing a
@@ -130,6 +131,9 @@ namespace Labyrinth.Checks
 
                 public void Dispose()
                 {
+                    // Close can fault the pending accept before IsListening
+                    // changes. Publish the shutdown before waking the waiter.
+                    closing = true;
                     listener.Close();
                     responder.GetAwaiter().GetResult();
                 }
