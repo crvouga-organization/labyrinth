@@ -37,6 +37,7 @@ namespace Labyrinth.Checks
             var ship = library.Load("flagship").Model("schooner").Geometry;
             var frond = library.Load("leafage").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
+            Hoists(library, dyes);
             Lamp(dyes, ship);
             Panels(dyes, library.Load("houses"));
             GroundCover();
@@ -78,6 +79,41 @@ namespace Labyrinth.Checks
                 Require(rgba[wet] + rgba[wet + 1] + rgba[wet + 2] < rgba[dry] + rgba[dry + 1] + rgba[dry + 2],
                     "soaked pigment did not darken");
             }
+        }
+
+        static void Hoists(IngredientLibrary library, PigmentRows dyes)
+        {
+            // Move the landing by several kilometres. The local launch
+            // carries the same free cloth and the world-space ship follows it.
+            var near = new Harbor(new Point(4, 91));
+            var far = new Harbor(new Point(-1549, 1931));
+            var a = new Pennants(near);
+            var b = new Pennants(far);
+            using var moved = library.Fleet(far).GetEnumerator();
+            int tips = 0, panels = 0;
+            foreach (var piece in library.Fleet(near))
+            {
+                Require(moved.MoveNext(), "missing second vessel");
+                byte group = piece.Group;
+                int count = 0;
+                for (int i = 0; i < piece.Vertices.Length; i++)
+                {
+                    ref readonly var v = ref piece.Vertices[i];
+                    byte reach = a.Flex(v, group);
+                    byte translated = b.Flex(moved.Current.Vertices[i], group);
+                    Require(Math.Abs(translated - reach) <= 1, "moved hoist");
+                    if (reach == 0) continue;
+                    var packed = new DistrictCorner(v, dyes, 0, false, hem: reach);
+                    Require(packed.LeafFlex == reach && packed.Material == 3 && v.Y > Harbor.Deck + 5.4f,
+                        "wind detached the rigging");
+                    Require(group == 1 || b.Flex(v, group) == 0, "rig moved without its ship");
+                    if (reach == 255) tips++;
+                    if (reach > 48 && reach < 192) panels++;
+                    count++;
+                }
+                Require(count > 40 && count <= (group == 1 ? 224 : 448), "missing or oversize pennant");
+            }
+            Require(!moved.MoveNext() && tips >= 6 && panels > 80, "pennant tips or folds");
         }
 
         static void Upload(PigmentRows dyes, Chunk ship, Chunk frond)

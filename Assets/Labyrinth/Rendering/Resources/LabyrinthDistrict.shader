@@ -97,6 +97,17 @@ Shader "Labyrinth/Tide and Timber"
                 float flex = 0.085 * sin(phase + p.y * 0.4) + 0.026 * sin(3.11 * phase + p.y * 1.8);
                 p.xz += SwellDirection() * flex * v.surface.x * saturate(length(_Weather.xy) / 8);
             }
+            // A travelling ripple grows towards the pennant points. The hoist
+            // stays fixed. Body vertices carry bind UVs and a negative tag.
+            if (family == 3 && v.surface.z == 0 && v.surface.x > 0)
+            {
+                float reach = v.surface.x;
+                float speed = saturate(length(_Weather.xy) * .1);
+                float phase = reach * 10.7 + p.y * .54 - _Weather.w * (3.8 + 4.7 * speed);
+                float billow = .126 * sin(phase) + .033 * sin(2.37 * phase);
+                p.z += reach * (.073 * clamp(_Weather.y * .1, -1, 1) + billow * speed);
+                p.y += reach * (.053 * sin(phase * .83) * speed - .19 * (1 - speed));
+            }
             return p;
         }
 

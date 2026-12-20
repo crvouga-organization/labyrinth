@@ -182,7 +182,7 @@ namespace Labyrinth.Rendering
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
-                              bool bark = false, bool meadow = false, byte panel = 0)
+                              bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
@@ -190,7 +190,7 @@ namespace Labyrinth.Rendering
             G = MeshPolicy.Channel(v.G);
             B = MeshPolicy.Channel(v.B);
             Material = (byte)v.Material;
-            LeafFlex = Material == 4 ? flex : (byte)0;
+            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : (byte)0;
             Pigment = Material == 6 ? (byte)0 : dyes.Row(R, G, B);
             Wheel = wheel ? byte.MaxValue : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks

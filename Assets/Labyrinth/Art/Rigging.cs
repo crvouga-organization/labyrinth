@@ -4,11 +4,50 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // The schooner is baked in world space. The launch moves as one local
+    // frame. Locate the free cloth from the same hoists in those two frames.
+    public readonly struct Pennants
+    {
+        internal static readonly V Fore = new V(0,0,.85f), Main = new V(0,0,-4.65f);
+        internal static readonly V Boat = new V(-1.12f,0,-3.15f);
+        internal const float ForeHeight = 11.95f, MainHeight = 14.15f;
+        internal const float BoatHeight = 6.07f, BoatScale = .68f;
+        internal static V Rake(float h) => new V(0,h,-Max(0,h-1.9f)*.052f);
+
+        internal static V Hem(float t, float h) =>
+            new V(2.26f*t,-.56f*h-.28f*t+.073f*Sin(t*2*PI),.18f*Sin(8*t)-.34f*t);
+
+        readonly V fore, main, boat;
+        public Pennants(Harbor harbor)
+        {
+            var hull = new V(harbor.Ship.X,Harbor.Deck,harbor.Ship.Z);
+            fore = hull+Fore+Rake(ForeHeight);
+            main = hull+Main+Rake(MainHeight);
+            boat = Boat+V.UnitY*(Harbor.Deck+BoatHeight);
+        }
+
+        // Recover the distance along a hem once during upload. Check the
+        // actual folds so a stay, yard lashing or coil cannot move with it.
+        public byte Flex(in Vertex v, byte group)
+        {
+            if (v.Material != 3 || group > 1) return 0;
+            V p = new V(v.X,v.Y,v.Z);
+            V d = group == 1 ? (p-boat)/BoatScale : p-(p.Y > main.Y-1 ? main : fore);
+            if (d.X <= .001f || d.X > 2.261f || d.Y < -.95f || d.Y > .1f) return 0;
+            float t = Min(1,d.X/2.26f);
+            V top = Hem(t,0);
+            if (Abs(d.Z-top.Z) > .001f) return 0;
+            float row = (top.Y-d.Y)/.28f;
+            if (row < -.005f || row > 2.005f || Abs(row-Round(row)) > .005f) return 0;
+            return (byte)Round(t*255);
+        }
+    }
+
     internal sealed partial class Workshop
     {
         void Rig(V foot, float height, int dye, float stay)
         {
-            V mast(float h) => foot+Y*h-Z*Max(0,h-1.9f)*.052f;
+            V mast(float h) => foot+Pennants.Rake(h);
             V head = mast(height), collar = mast(.754f*height);
             Spar(foot,collar,.213f,.126f,Oak,Wood,12);
             Spar(collar,head,.127f,.061f,Teak,Wood,10);
@@ -124,7 +163,7 @@ namespace Labyrinth.Art
             V Hem(int i, float h)
             {
                 float t = (i/14f)*(1-.29f*(1-Abs(2*h-1)));
-                return top+new V(2.26f*t,-.56f*h-.28f*t+.073f*Sin(t*Tau),.18f*Sin(8*t)-.34f*t)*size;
+                return top+Pennants.Hem(t,h)*size;
             }
             for (int i = 0; i < 14; i++)
             for (int j = 0; j < 2; j++)

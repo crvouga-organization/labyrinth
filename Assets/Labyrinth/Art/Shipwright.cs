@@ -17,8 +17,8 @@ namespace Labyrinth.Art
         {
             V hull = At(harbor.Ship, Harbor.Deck);
             Vessel(hull, false);
-            Rig(hull+Z*.85f, 11.95f, Red, 6.42f);
-            Rig(hull-Z*4.65f, 14.15f, Jade, -8.49f);
+            Rig(hull+Pennants.Fore, Pennants.ForeHeight, Red, 6.42f);
+            Rig(hull+Pennants.Main, Pennants.MainHeight, Jade, -8.49f);
             Cord(hull+new V(0,11.58f,.33f), hull+new V(0,13.78f,-5.27f), .29f, .024f);
             Cradle(At(harbor.Cradle, Harbor.Deck));
             Gallery(hull+new V(-2.46f,0,3.35f));
@@ -287,7 +287,7 @@ namespace Labyrinth.Art
         {
             V deck = Y*Harbor.Deck;
             Vessel(deck,true);
-            V mast = deck+new V(-1.12f,0,-3.15f);
+            V mast = deck+Pennants.Boat;
             Spar(mast,mast+Y*6.1f,.158f,.065f,Oak,Wood,12);
             for (int i = 0; i < 4; i++)
             {
@@ -315,7 +315,7 @@ namespace Labyrinth.Art
             Cord(peak,yard+X*2.66f,.06f,.021f);
             Cord(peak,deck+new V(-1.79f,.59f,3),.12f,.019f,Tar);
             Cord(peak,deck+new V(1.81f,.59f,-3),.09f,.019f,Tar);
-            Pennant(mast+Y*6.07f,.68f,Red);
+            Pennant(mast+Y*Pennants.BoatHeight,Pennants.BoatScale,Red);
             Coil(deck+new V(1.39f,0,-1.98f),.298f);
             foreach (int s in Sides)
             {

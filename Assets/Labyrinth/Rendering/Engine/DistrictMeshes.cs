@@ -22,6 +22,7 @@ namespace Labyrinth.Rendering
 
         readonly List<Mesh> owned = new List<Mesh>();
         readonly Material material;
+        readonly Pennants pennants;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Bounds Bounds)> meadow = new List<(MeshRenderer, Bounds)>();
         public Material Foliage { get; }
@@ -33,14 +34,18 @@ namespace Labyrinth.Rendering
         public int Count => owned.Count;
         public long Triangles { get; private set; }
 
-        public DistrictMeshes(Material material, in DistrictTiles tiles)
+        public DistrictMeshes(Material material, in DistrictTiles tiles, in Pennants pennants)
         {
             this.material = material;
+            this.pennants = pennants;
             // Keep alpha testing out of the opaque shader variant, especially
             // in the depth and shadow passes on tile-based GPUs.
-            Foliage = new Material(material) { name = "Leaves and seed heads" };
-            Foliage.EnableKeyword("_FOLIAGE");
-            Foliage.SetInt("_Cull", (int)CullMode.Off);
+            if (material)
+            {
+                Foliage = new Material(material) { name = "Leaves and seed heads" };
+                Foliage.EnableKeyword("_FOLIAGE");
+                Foliage.SetInt("_Cull", (int)CullMode.Off);
+            }
             pigments = new PigmentRows(tiles);
         }
 
@@ -63,8 +68,10 @@ namespace Labyrinth.Rendering
                     int index = start + i;
                     byte bend = flex.Length == 0 ? (byte)0 : flex[index];
                     byte tip = corners.Length == 0 ? (byte)0 : corners[index];
-                    page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index]);
+                    ref readonly var source = ref chunk.Vertices[index];
+                    byte hem = source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0;
+                    page[i] = new DistrictCorner(source, pigments, bend, chunk.Group == 3, tip,
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index], hem);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))
