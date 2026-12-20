@@ -129,9 +129,13 @@ namespace Labyrinth.Art
                 roof = Mix(roof,0x756459,.49f);
                 finish = Mix(finish,0xbbb097,.57f);
             }
+            var job = Market.For(island).Role(resident);
+            int dye = home.HasValue && job != MarketRole.None ? Homespun(job,home.Value,trim) : trim;
+            var face = new Frontage(island,plot,job,faded,finish,dye,worn,home);
             var air = island.Climate;
             float wet = Rules.Ease((air.RainMm-36)/182)*air.Humidity;
-            roof = Mix(roof,0x55513d,.22f*wet);
+            int kiln = Mix(0xb85e3a,0x715445,face.Exposure);
+            roof = Mix(Mix(roof,kiln,.42f),0x4c4c37,.29f*wet);
             const float halfOpening = Interior.HalfOpening;
             Point along = new Point(across.X,across.Z);
             float shift = Rules.Clamp((home?.Door ?? plot.Door).Dot(along)-wall.Center.Dot(along),
@@ -144,20 +148,27 @@ namespace Labyrinth.Art
             V basePoint = At(wall.Center,sill);
             float height = Max(3.05f,wall.Top-sill);
             bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
-            float eave = Rules.Clamp((upperFloor ? .76f : .55f+.17f*Rules.Unit(key,61))*height,2.395f,height-.49f);
+            float eave = face.Plate(height,Min(w,d),upperFloor);
             if (shaft.Bearing) eave = Max(eave,shaft.Axle-sill+Cheek+.15f);
             V front = basePoint+outwards*d;
             V door = At(at,sill);
+            int hand = drive == outwards ? (V.Dot(At(shaft.Wall,sill)-door,across) > 0 ? -1 : 1) :
+                face.WorkingSide(across,shift);
             // The door and room share the resident's clear passage, sill and floor.
             Slab(basePoint-Y*.094f,across*(2*w-.146f),Y*.188f,outwards*(2*d-.146f),0x5c4d3e,Matte);
             if (!occupied) Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
             if (!home.HasValue && island is ILayeredIsland { Atlas: { } })
                 BankCourse(At(wall.Center,floor),across,outwards,w-.154f,d-.154f,wet);
             V back = basePoint-outwards*d;
+            bool backLight = occupied && room.Bench.Face.Equals(room.Outward);
+            V rear = backLight ? At(room.Window,room.Sill) : back;
             if (drive == -outwards) DriveWall(shaft,back,w,eave,finish,wet,Rules.Stream(key,20),.021f);
             else
             {
-                WindowWall(back,-outwards,2*w-.042f,eave,finish,wet,room);
+                WindowWall(back,-outwards,2*w-.042f,eave,face.Lime,wet,room);
+                Apron(back,-outwards,2*w,face,wet);
+                EndBays(back,-outwards,w,eave,face,backLight ? -shift : 0);
+                if (upperFloor) UpperBay(back,-outwards,w,eave,true,face);
                 if (!occupied) Lining(back+outwards*.16f,outwards,w-.159f,eave);
                 Footing(back,-outwards,w,Rules.Stream(key,20),wet);
             }
@@ -178,25 +189,34 @@ namespace Labyrinth.Art
                     Beam(post+Y*2.344f,post+Y*eave,.101f,Umber);
                 }
             }
+            float transom = plot.Use == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
             if (header > 1.12f)
             {
                 float level = 2.345f;
                 foreach (int s in Sides)
                 {
                     V corner = basePoint+Y*level+(across*w+outwards*d)*s;
-                    if (drive != outwards*s) Beam(corner,corner-across*(2*w*s),.113f,Teak);
-                    if (drive != across*s) Beam(corner,corner-outwards*(2*d*s),.113f,Teak);
+                    if (drive != outwards*s)
+                        Beam(corner-across*(CornerWidth*s),corner-across*((2*w-CornerWidth)*s),.113f,Teak);
+                    if (drive != across*s)
+                        Beam(corner-outwards*(CornerWidth*s),corner-outwards*((2*d-CornerWidth)*s),.113f,Teak);
                 }
-                if (!upperFloor)
+                if (!upperFloor && plot.Use != Trade.Mill)
                 {
+                    float rail = face.Job == MarketRole.Shopkeeper ? transom : eave;
                     foreach (int s in Sides)
                     {
                         V foot = door+across*(s*halfOpening);
-                        float brace = Min((eave-level)*.77f,w-halfOpening-s*shift);
+                        float brace = Min((rail-level)*.77f,w-halfOpening-s*shift);
                         if (brace > .46f)
-                            Beam(foot+Y*level,foot+Y*eave+across*(s*brace),.095f,Teak);
+                            Beam(foot+Y*level,foot+Y*rail+across*(s*brace),.095f,Teak);
                     }
                 }
+            }
+            if (drive != outwards)
+            {
+                UpperBay(front,outwards,w,eave,upperFloor,face,true);
+                if (transom < eave) ShopLights(front,outwards,w,shift,transom,eave,face);
             }
             Slab(basePoint+Y*eave,across*(2*w),Y*.128f,outwards*(2*d),Umber);
             foreach (int s in Sides)
@@ -209,7 +229,9 @@ namespace Labyrinth.Art
                 if (drive == across*s) DriveWall(shaft,side,d,eave,finish,wet,baseKey,.154f);
                 else
                 {
-                    WindowWall(side,across*s,2*d-.308f,eave,finish,wet,room);
+                    WindowWall(side,across*s,2*d-.13f,eave,face.Lime,wet,room);
+                    Apron(side,across*s,2*d,face,wet);
+                    UpperBay(side,across*s,d,eave,upperFloor,face);
                     if (!occupied) Lining(side-across*(s*.16f),-across*s,d-.159f,eave);
                     Footing(side,across*s,d,baseKey,wet);
                 }
@@ -221,20 +243,13 @@ namespace Labyrinth.Art
                         DriveWall(shaft,panel,bay*.5f,eave,finish,wet,panelKey,.0215f);
                     else
                     {
-                        Limewall(panel,outwards,Max(.001f,bay-.043f),eave,finish,wet);
+                        Limewall(panel,outwards,Max(.001f,bay-.043f),eave,face.Lime,wet);
+                        if (drive != outwards)
+                            Apron(panel,outwards,bay,face,wet,s);
                         Footing(panel,outwards,bay*.5f,panelKey,wet);
                     }
                     if (bay > .97f && drive != outwards)
-                    {
-                        V pane = panel+Y*1.412f;
-                        // Reserve the door post and the corner timber on this bay.
-                        float clear = bay-.30f;
-                        Window(pane,outwards,trim,faded,bay < 1.86f,clear);
-                        if (!faded && s < 0 && (plot.Use == Trade.Inn || plot.Use == Trade.Market) &&
-                            (parts == null || clear >= 1.161f))
-                            WindowBox(pane,outwards,key);
-                        if (upperFloor) Window(panel+Y*3.12f,outwards,trim,faded,true,clear);
-                    }
+                        StreetBay(panel,outwards,bay,s,s == hand,face.HasTools(w,d),upperFloor,face,room,key);
                 }
                 Beam(gable-across*w,gable+across*w,.165f,Umber);
                 Beam(side+Y*eave-outwards*d,side+Y*eave+outwards*d,.15f,Teak);
@@ -242,19 +257,28 @@ namespace Labyrinth.Art
                 {
                     V post = end+across*(r*w);
                     Shoe(post,Mix(0x867664,0x645d47,yard.Flood));
-                    Beam(post+Y*.316f,post+Y*eave,.142f,Umber);
-                    Beam(post+Y*(eave-.673f),post+Y*eave-across*(r*.61f),.104f,Teak);
+                    CornerPost(post,outwards*s,across*r,eave,face,wet);
+                    float knee = Min(.744f,eave-2.106f);
+                    Beam(post+Y*(eave-knee),post+Y*eave-across*(r*knee),.111f,face.Frame);
                 }
                 if (drive == across*s) continue;
                 int bays = d > 2.5f ? 2 : 1;
                 for (int i = 0; i < bays; i++)
                 {
                     V casement = side+outwards*(d*((i+.5f)*2/bays-1))+Y*1.448f;
-                    if (occupied && WorkBay(room,casement)) OpenLight(casement,across*s,trim);
-                    else Window(casement,across*s,trim,faded,false,2*d/bays-.15f);
-                    if (upperFloor) Window(casement+Y*1.67f,across*s,trim,faded,true,2*d/bays-.15f);
-                    if (!faded && (plot.Use == Trade.Garden || plot.Use == Trade.Inn && i == 0))
-                        WindowBox(casement,across*s,key);
+                    // The room and its bench are measured from the door.
+                    // Keep both jambs on the wall that contains the opening.
+                    V work = casement+across*shift;
+                    if (occupied && WorkBay(room,work)) OpenLight(work,across*s,face.Paint);
+                    else
+                    {
+                        bool narrow = !face.Weather(across*s) && i == 0 && plot.Use != Trade.Garden;
+                        bool plant = i == 0 && (plot.Use == Trade.Inn ||
+                            plot.Use == Trade.Garden && s != hand && !face.Weather(across*s));
+                        HouseLight(casement,across*s,narrow,2*d/bays-.15f,face,room,
+                                   flowers:plant ? Rules.Stream(baseKey,18) : null);
+                    }
+                    if (upperFloor) HouseLight(casement+Y*1.67f,across*s,true,2*d/bays-.15f,face,room,true);
                 }
                 if (bays > 1)
                     Beam(side+Y*.26f,side+Y*eave,.136f,Umber);
@@ -263,41 +287,27 @@ namespace Labyrinth.Art
                         Beam(side+outwards*(r*d)+Y*(eave-.764f),
                              side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
-            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,finish,trim,roof,key);
-            if (occupied && WorkBay(room,back)) OpenLight(back+Y*1.454f,-outwards,trim);
-            else if (drive != -outwards) Window(back+Y*1.454f,-outwards,trim,faded,false,2*w-.15f);
-            if (plot.Use == Trade.Garden && !faded) WindowBox(back+Y*1.454f,-outwards,key);
-            Entry(door,across,outwards,trim,key,Traffic(home,yard));
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,roof,key);
+            if (backLight && drive != -outwards) OpenLight(rear+Y*1.454f,-outwards,face.Paint);
+            else if (drive != -outwards)
+                HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
+            Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
             if (occupied)
-                Furnish(home.Value,room,Market.For(island).Role(resident),eave,finish,trim);
+                Furnish(home.Value,room,job,eave,finish,trim);
             else if (home.HasValue || !(island is ILayeredIsland { Atlas: { } }))
             {
                 V bed = home.HasValue ? At(home.Value.Bed,floor) : At(at,floor)-outwards*Min(2,2*d-.45f);
                 IssuedMat(bed,across,outwards,d,trim);
             }
-            if (!faded)
-            {
-                V hook = door+across*.812f+Y*2.173f;
-                Beam(hook,hook+outwards*.389f,.083f,Umber);
-                Lantern(hook+outwards*.284f-Y*.448f,.734f);
-            }
-            if (plot.Use == Trade.Fish || plot.Use == Trade.Market || plot.Use == Trade.Inn)
-            {
-                if (parts != null) Shopfront(front,across,outwards,w,shift,eave,trim,plot.Use);
-                else Awning(front+Y*2.659f,outwards,w*1.892f,.984f,trim);
-            }
-            if (plot.Use == Trade.Fish)
-            {
-                V rack = basePoint-across*(w+.238f)+Y*1.932f;
-                DryingRack(rack,outwards,d*.74f,-across,!faded);
-                if (w-shift > 1.74f) FishBoard(front+across*((w+shift+halfOpening)*.5f),outwards,!faded);
-            }
-            else if (parts == null && (plot.Use == Trade.Inn || plot.Use == Trade.Market))
-            {
-                Sign(front+across*(w-.274f)+Y*2.675f,outwards,plot.Use == Trade.Inn);
-            }
+            if (drive != outwards)
+                StreetWork(front,across,outwards,w,shift,hand,eave,face,roof);
+            else if (!faded)
+                EntranceLamp(door,across*hand,outwards,w-hand*shift,eave,face);
         }
 
+        // The top of the tile and underside of the fascia have to agree
+        // with the gutter mouth. The lowest timber sits 26 cm below the
+        // plate even on the steepest roof.
         static V RoofEdge(V ridge, V heel)
         {
             V edge = ridge+(heel-ridge)*1.153f+Y*.089f;
@@ -305,48 +315,20 @@ namespace Labyrinth.Art
             return edge;
         }
 
-        void RoofSide(V ridge, V heel, V run, float halfDepth, float length, int tile, ulong key, bool collect)
+        void RoofSide(V ridge, V heel, V run, float depth, float back, float front, int tile, ulong key, bool collect)
         {
-            V edge = heel-ridge;
             V end = RoofEdge(ridge,heel);
-            int rows = (int)Rules.Clamp(Ceiling((end-ridge).Length()/.386f),5,14);
-            int cols = (int)Rules.Clamp(Ceiling((halfDepth*2+.7f)/.665f),6,15);
-            V Corner(float t,float u) => V.Lerp(ridge,end,t)+run*((u*2-1)*(length+(halfDepth+.376f-length)*t))+
-                Y*(.066f*Pow(2*u-1,4)*t);
-            V sink = Y*.083f;
-            Panel(Corner(0,0)-sink,Corner(0,1)-sink,Corner(1,1)-sink,Corner(1,0)-sink,-Y,Umber,Wood);
-            for (int i = 0; i < rows; i++)
-            {
-                float a = (float)i/rows, b = (i+1f)/rows;
-                for (int j = 0; j < cols; j++)
-                {
-                    float l = j/(float)cols, r = (j+1f)/cols;
-                    float firing = Rules.Unit(key,(ulong)(i*32+j));
-                    int c = Tint(tile,.841f+.239f*firing);
-                    V left = Corner(a,l), right = Corner(a,r);
-                    V near = Corner(b,l), far = Corner(b,r);
-                    // Two pans to each cut. Only the projecting eaves need
-                    // the full rolled silhouette. Further up, the same
-                    // shoulder is shaded on the uninterrupted overlap.
-                    if (i+1 < rows)
-                    {
-                        V lip = Y*.042f;
-                        Panel(left,right,far+lip,near+lip,Y,Tint(c,.81f),Matte,c);
-                        Panel(near,far,far+lip,near+lip,edge,Tint(c,.61f),Matte);
-                        continue;
-                    }
-                    V roll = Y*.032f;
-                    V drop = Y*(.038f+.007f*firing);
-                    V crown = V.Lerp(left,right,.191f)+roll, rim = V.Lerp(near,far,.191f)+roll;
-                    Panel(left,crown,rim+drop,near+drop,Y,Tint(c,.78f),Matte,Tint(c,1.04f));
-                    Panel(crown,right,far+drop,rim+drop,Y,Tint(c,.83f),Matte,c);
-                    Panel(near,rim,rim+drop,near+drop,edge,Tint(c,.55f),Matte);
-                    Panel(rim,far,far+drop,rim+drop,edge,Tint(c,.58f),Matte);
-                }
-            }
-            foreach (int s in Sides)
-                Beam(ridge+run*(s*length),end+run*(s*(halfDepth+.376f))+Y*.081f,.154f,Teak);
-            Eaves(ridge,heel,end,run,halfDepth,collect);
+            V edge = end-ridge;
+            V down = V.Normalize(new V(edge.X,0,edge.Z));
+            float full = depth+RoofVerge;
+            V a = ridge-run*back, b = ridge+run*front;
+            V l = end-run*full, r = end+run*full;
+            V sink = Y*.073f;
+            Panel(a-sink,b-sink,r-sink,l-sink,-Y,Umber,Wood);
+            // Match the exposed end grain to the underside. House the
+            // lower edge of each pan inside the rolled lip of the next.
+            TilePlane(a,b,l,r,down,tile,key);
+            Eaves(ridge,heel,end,run,depth,collect);
         }
 
         // Thin boards set over a backing need only their face, drip and
@@ -365,8 +347,8 @@ namespace Labyrinth.Art
 
         // On sunny elevations the shutters are propped further from the
         // wall. Vary the individual stays by the house and bay, within the
-        // same clearance. Even at full projection the tip stays inside the
-        // envelope of a window box. These fittings are static at load.
+        // same clearance. The fit below also limits the projection of
+        // their tips into the lane. These fittings are static at load.
         internal float ShutterAngle(V pane, V n, int s)
         {
             var air = island.Climate;
@@ -380,9 +362,12 @@ namespace Labyrinth.Art
         }
 
         void Window(V p, V n, int trim, bool closed, bool narrow = false, float clear = float.PositiveInfinity,
-                    bool frameOnly = false)
+                    bool frameOnly = false, float depth = 1)
         {
-            V u = V.Cross(Y,n);
+            V u = V.Cross(Y,n), bearing = n;
+            // Shorten the projection into the lane after rotating the
+            // shutter. Keep the same aperture and catch both hinges.
+            n *= depth;
             if (parts != null)
             {
                 var frame = closed ? parts.Shutter : narrow ? parts.Loft : parts.Casement;
@@ -395,7 +380,7 @@ namespace Labyrinth.Art
                 if (!open) return;
                 foreach (int s in Sides)
                 {
-                    float angle = ShutterAngle(p,n,s);
+                    float angle = ShutterAngle(p,bearing,s);
                     float ca = Cos(angle), sa = Sin(angle)*s;
                     var shutter = s < 0 ? parts.LeftLeaf : parts.RightLeaf;
                     V pin = p+u*(s*Pintle*fit)+n*.129f;
@@ -409,7 +394,13 @@ namespace Labyrinth.Art
             float w = narrow ? .589f : .844f;
             const float top = .501f;
             float edge = w*.5f;
-            Batten(p,u*(w+.15f),Y*1.147f,n*.062f,0x44352c);
+            // Bed the glass clear of its dark backing. A full-depth
+            // rebate of 54 mm keeps 13 mm even at a planted window.
+            // Run the case into the plaster at the shallowest fit
+            // (143 × .24 = 34 mm). Stop short of the inside face at
+            // full depth, 155.5 mm back from the survey line.
+            V back = closed ? p : p-n*.080f;
+            Batten(back,u*(w+.13f),Y*1.147f,n*(closed ? .062f : .126f),0x44352c);
             V glass = p+n*.037f;
             foreach (int s in Sides)
             {
@@ -419,13 +410,19 @@ namespace Labyrinth.Art
                 Panel(face-Y*.544f,face+u*(s*.065f)-Y*.544f,
                       face+u*(s*.065f)+Y*.562f,face+Y*.562f,n,Umber,Wood,Teak);
                 V arris = face+u*(s*.065f);
-                Panel(arris-Y*.544f,arris-n*.09f-Y*.544f,arris-n*.09f+Y*.552f,arris+Y*.552f,
+                V bed = arris-n*.248f;
+                Panel(arris-Y*.544f,bed-Y*.544f,bed+Y*.552f,arris+Y*.552f,
                       u*s,0x5b4032,Wood,Umber);
 
                 V bracket = p+u*(s*(edge-.041f))-Y*.669f;
-                V root = bracket-Y*.159f, tip = bracket+n*.164f+Y*.048f;
-                V brace = tip-root;
-                Batten(root+brace*.5f,brace,u*.062f,V.Normalize(V.Cross(u,brace))*.059f,Umber);
+                V root = bracket-n*.125f-Y*.159f;
+                V lift = Y*.207f;
+                V brace = n*.289f+lift;
+                V section = V.Normalize(V.Cross(u,bearing*.289f+lift))*.059f;
+                // A short sill also has a correspondingly shallow
+                // corbel, including its sloping cross section.
+                if (depth < 1) section += (n-bearing)*V.Dot(section,bearing);
+                Batten(root+brace*.5f,brace,u*.062f,section,Umber);
                 if (closed) continue;
                 for (int j = 0; j < 3; j++)
                 {

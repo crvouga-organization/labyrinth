@@ -76,19 +76,24 @@ namespace Labyrinth.Art
                 Slab(knee+n*.073f+Y*.049f,run*.042f,Y*.116f,n*.022f,Iron,Metal);
             }
             V throat = bed-Y*.108f;
-            V elbow = new V(bottom.X,throat.Y-.231f,bottom.Z);
-            V toe = new V(bottom.X,low+.274f,bottom.Z);
-            V mouth = toe+n*.093f-Y*.109f;
+            // Let the round upright into a chase in the corner post.
+            // Leave 4 mm proud of the wall line and 7 mm at the straps.
+            // Discharge onto the same patch of measured ground.
+            const float setback = .169f;
+            V pipe = bottom-n*setback;
+            V elbow = new V(pipe.X,throat.Y-.231f,pipe.Z);
+            V toe = new V(pipe.X,low+.258f,pipe.Z);
+            V mouth = toe+n*setback-Y*.116f;
             Spar(bed+Y*.042f,throat,.083f,.057f,zinc,Metal,7,false);
-            Spar(throat+Y*.038f,elbow-Y*.026f,.058f,.058f,zinc,Metal,7);
-            Spar(elbow+Y*.025f,toe,.056f,.056f,zinc,Metal,7,false);
-            Spar(toe+Y*.025f,mouth,.059f,.064f,zinc,Metal,7);
-            Spar(mouth,mouth+n*.005f-Y*.007f,.053f,.052f,0x272727,Matte,7);
+            Spar(throat+Y*.038f,elbow-Y*.026f,.058f,.036f,zinc,Metal,7);
+            Spar(elbow+Y*.025f,toe,.035f,.035f,zinc,Metal,7,false);
+            Spar(toe+Y*.025f,mouth,.037f,.051f,zinc,Metal,7);
+            Spar(mouth,mouth+n*.005f-Y*.007f,.042f,.041f,0x272727,Matte,7);
             for (int i = 0; i < 2; ++i)
             {
                 V band = V.Lerp(toe,elbow,.146f+.729f*i);
-                Spar(band-Y*.024f,band+Y*.024f,.065f,.065f,0x765237,Metal,7,false);
-                Slab(band-n*.098f,run*.045f,Y*.038f,n*.156f,Iron,Metal);
+                Spar(band-Y*.024f,band+Y*.024f,.038f,.038f,0x765237,Metal,7,false);
+                Slab(band-n*.056f,run*.045f,Y*.038f,n*.084f,Iron,Metal);
             }
         }
     }

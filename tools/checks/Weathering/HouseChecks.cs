@@ -57,6 +57,7 @@ namespace Labyrinth.Checks
             var north = new V(site.Frame.North.X,0,site.Frame.North.Z);
             float sunny = art.ShutterAngle(shoe,-north,1), dark = art.ShutterAngle(shoe,north,1);
             Require(dark >= 0 && sunny > dark && sunny <= .472f,"the shutter stay ignored its exposure");
+            Frontages(site,stock);
             MillSeat(site);
         }
 
