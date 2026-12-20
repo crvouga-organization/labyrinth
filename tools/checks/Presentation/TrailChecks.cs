@@ -53,7 +53,8 @@ namespace Labyrinth.Checks
             internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
                                  bool felled = false, bool bloom = true, ushort population = 3,
                                  bool buried = false, bool shrine = false, bool tent = false,
-                                 bool shallows = false, Point? landing = null, float? pool = null)
+                                 bool shallows = false, Point? landing = null, float? pool = null,
+                                 bool ledge = false)
             {
                 this.shallows = shallows;
                 this.pool = pool;
@@ -106,7 +107,11 @@ namespace Labyrinth.Checks
                 var ancient = new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count], shrine ? new[] { stone } : null);
                 var ruins = new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count]);
                 var town = new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, ancient, ruins,
+                var outcrop = new SiteRecord { Kind = Feature.Outcrop, At = Frame.ToGeographic(new Point(4, 1.25f)),
+                    Direction = Point.Forward(.89f), Radius = .8f, Y = 2.23f, Height = 1.48f };
+                outcrop.Source = outcrop.Cell;
+                var ground = new LayerMap<LandCell>(land, ledge ? new[] { outcrop } : null);
+                Atlas = new IslandAtlas(ground, null, null, ancient, ruins,
                     new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town);
                 Relief = new IslandRelief(Atlas, Frame);
             }
@@ -281,6 +286,19 @@ namespace Labyrinth.Checks
                     obstructed.Food[0].At.Equals(route.Food[0].At) &&
                     Tip(obstructed.Water).At.Equals(Tip(route.Water).At) &&
                     obstructed.Water.Length == route.Water.Length, "an obstructed trail crossed masonry or lost its water");
+            // The path misses the centre of the tilted slab, but its
+            // upper shoulder reaches the deer between two samples.
+            var ledge = new TrailIsland(deer, ledge: true);
+            var stone = ledge.Relief.Rocks[0];
+            var hare = GuideForm(Creature.Hare);
+            float gap = float.PositiveInfinity;
+            for (int j = 0; j < stone.Sides; ++j) gap = Min(gap, stone.Edge(j).Z);
+            var broad = new WildlifeRoutes(ledge).Ranges[0];
+            var narrow = new WildlifeRoutes(new TrailIsland(hare, ledge: true)).Ranges[0];
+            Require(gap > .52f * hare.Length && gap < .52f * deer.Length &&
+                    broad.Food.End == TrailEnd.Obstacle && narrow.Food.End == TrailEnd.Resource &&
+                    broad.Water.Length == route.Water.Length && broad.Food[0].At.Equals(route.Food[0].At),
+                    "missed a ledge between samples or closed the drinking trail");
             var back = route.Food.Inbound;
             Require(back.Length > route.Food.Length && back[0].At.Equals(route.Food[0].At) &&
                     Tip(back).At.Equals(Tip(route.Food).At) &&
