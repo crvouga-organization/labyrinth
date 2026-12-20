@@ -29,6 +29,7 @@ namespace Labyrinth.World
         internal static readonly short Tide = Cm(Harbor.Sea);
         internal static readonly int[] Adjacent = { 1, Size, -1, -Size, Size+1, Size-1, -Size-1, 1-Size };
         internal readonly Earth[] Cells = new Earth[Length];
+        internal LayerMap<LandCell> Survey { get; set; }
         internal readonly ulong Seed;
         internal readonly int Scale;
         internal readonly Climate Climate;
