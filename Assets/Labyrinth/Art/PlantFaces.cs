@@ -8,7 +8,7 @@ namespace Labyrinth.Art
     internal sealed partial class Workshop
     {
         // A pollinator approaches an actual feeding head. Keep the
-        // terrain under its occupied footprint at the same half-metre
+        // terrain under its stem and feeding point at the same half-metre
         // spacing as the other contacts, even on a remote mountain.
         void FitFeedingBeds(System.Action<Point,Point> bed)
         {
@@ -20,8 +20,11 @@ namespace Labyrinth.Art
                 var home = homes[i];
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate ||
                     !PlantSupport.VisibleFlower(island,atlas,home.Food,out var head)) continue;
-                float reach = head.Radius+PlantSupport.BedMargin;
-                bed(island.Frame.ToWorld(head.At),new Point(reach,reach));
+                PlantSupport.Bloom(head,out var tip,out _);
+                Point root = island.Frame.ToWorld(head.At), top = island.Frame.ToWorld(tip);
+                Point size = top-root;
+                const float pad = PlantSupport.BudClearance;
+                bed((root+top)*.5f,new Point(Abs(size.X)*.5f+pad,Abs(size.Z)*.5f+pad));
             }
         }
 
