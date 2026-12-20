@@ -54,6 +54,10 @@ namespace Labyrinth.Contracts
 
     public sealed class WildTrail
     {
+        // Clearance above open water, in adult lengths, for a hovering
+        // animal whose feet have no solid or buoyant support.
+        public const float Hover = .16f;
+
         readonly TrailPoint[] way;
         readonly float draft;
 

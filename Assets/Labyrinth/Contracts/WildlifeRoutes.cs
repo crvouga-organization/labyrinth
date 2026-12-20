@@ -236,7 +236,7 @@ namespace Labyrinth.Contracts
                 }
                 else if (tree && (s.Habitat == Rooting.Tree || site.Parent > 0)) status = TrailEnd.Cleared;
                 else if (WildRange.Flies(s.Form) && home.Support == WildSupport.Ground && water > bed)
-                    home = new TrailPoint(root, water + .16f * s.Length, WildSupport.Air);
+                    home = new TrailPoint(root, water + WildTrail.Hover * s.Length, WildSupport.Air);
                 else if (s.Form == Creature.Fish && water - bed < .29f * s.Length) status = TrailEnd.Dry;
                 else if (home.Support == WildSupport.Ground && water - bed > Max(.07f, .26f * s.Length) &&
                          s.Form != Creature.Crab) status = TrailEnd.Flooded;
@@ -412,7 +412,7 @@ namespace Labyrinth.Contracts
                             {
                                 if (bloom) next = new TrailPoint(p, head, WildSupport.Perch);
                                 else if (water > bed && next.Support != WildSupport.Water)
-                                    next = new TrailPoint(p, water + .16f * length, WildSupport.Air);
+                                    next = new TrailPoint(p, water + WildTrail.Hover * length, WildSupport.Air);
                             }
                             else next = new TrailPoint(p, y, WildSupport.Air);
                         }
