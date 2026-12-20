@@ -200,8 +200,10 @@ namespace Labyrinth.Tests.Journey
             Check(provisioned < unassisted && fed.game[0].Provisions < game[0].Provisions &&
                 armed.game[0].Provisions == 0 && armed.game[0].Gear == Gear.Spear,
                 "food did not help the loaded return");
+            fed.SailHome();
+            fed.Secure();
             Console.WriteLine($"  Carry from the chest to the entrance in {provisioned} ticks with Vey's food, " +
-                $"{unassisted} keeping the spear.");
+                $"{unassisted} keeping the spear. Banked after the trade at tick {fed.report.BankTick}.");
         }
 
         void CompareSteps(JourneyDriver bare, Point root)

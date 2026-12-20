@@ -132,7 +132,11 @@ through the shortcut. From clear of the coffer to outside the entrance,
 the fed carrier took 1,272 ticks. Keeping the spear took 1,425 ticks.
 Across 20 runs the saving ranged from 93 to 180 ticks with a median of
 137 ticks (4.57 s). It excludes time spent visiting, so choosing the
-detour still has a cost. In a separate approach on island 7, Orro took
+detour still has a cost. On the follow-up survey at `161737e` the fed
+crew on island 7 passed the Tideglass at the pier, recovered it on a
+disconnect branch and sailed back. Only lowering it into the ship's
+cradle paid both players, once, at tick 15,745. In a separate approach
+on island 7, Orro took
 30 seconds from a full pack. With 90 seconds left and wraps on, the
 same first step travelled just as far at half the footfall level.
 
