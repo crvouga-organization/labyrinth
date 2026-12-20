@@ -235,6 +235,11 @@ namespace Labyrinth.Art
                 foreach (var span in spans)
                     Require(!span.Blocks(World(flower.At),flower.Y,at,pollen,.013f,.04f),
                             $"Feeding contact in a span on {island.Seed} at {home.Food}");
+                // Test the actual occupants of the road edge. A new
+                // channel can move the route and put moss in a former
+                // feeding cell without changing the pollinator rule.
+                if (OnStone(at,at,flower.Radius+.06f))
+                    CheckStandingFlower(home.Food,flower,true,false);
                 if (!flags.TryGetValue((Bin(at.X),Bin(at.Z)),out var slabs)) continue;
                 foreach (var slab in slabs)
                     Require(!slab.Crosses(at,at,0) || pollen > slab.Level(at),
@@ -320,14 +325,19 @@ namespace Labyrinth.Art
             int cell = island.Seed switch
             {
                 3 => 50992, 5 when habitat.Regrowth[54547].Herb == 70 => 54547,
-                14 => 46792, 17 => 49640, _ => -1
+                _ => -1
             };
             if (cell < 0) return;
             Require(PlantSupport.VisibleFlower(island,habitat,cell,out var offer),
                     $"Missing root pocket on {island.Seed} at {cell}");
             bool routed = habitat.Wildlife.Homes.Any(h => h.Food == cell &&
                           FieldGuide.Animal(h.Species).Activity == Behaviour.Pollinate);
-            Require(routed == (island.Seed == 14 || island.Seed == 17),"Changed feeding route");
+            Require(!routed,"A flower without visitors gained a feeding route");
+            CheckStandingFlower(cell,offer,island.Seed != 5,island.Seed == 3);
+        }
+
+        void CheckStandingFlower(int cell, SiteRecord offer, bool exposed, bool besideBark)
+        {
             patch.Clear();
             stand.Read(SurveyGrid.Owner(offer.At),patch,FitShoot);
             var plant = patch.Single(p => p.Tier == PlantTier.Herb && p.Sample == cell);
@@ -347,8 +357,9 @@ namespace Labyrinth.Art
                 Require(!OnStone(at,at,0),"Stalk emerges through stone");
                 grounded = true;
             }
-            Require(grounded && touches == (island.Seed != 5),"Missing stem or buried blossom");
-            if (island.Seed == 3)
+            Require(grounded && touches == exposed,
+                    $"Missing stem or buried blossom on {island.Seed} at {cell}");
+            if (besideBark)
             {
                 Require(stand.TryTree(cell,out _) && fieldBlades.Count > 0,"Lost the bark neighbour");
                 foreach (var blade in fieldBlades) blade.Open(this);
