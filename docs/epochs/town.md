@@ -81,8 +81,17 @@ Imports depend on exposure, crew labour and exchangeable goods. Households
 can spend the **previous** surplus. A repair uses one load of timber and a
 new dwelling uses three. Cargo carries some loads. Local cutting needs a
 real, uncut stem at least 3 m tall and a short dry haul to the yard. A cut
-is recorded against that tree and the inventory loses it. The seed tree
-is reserved. The founding expedition carries its first house frames.
+is recorded against that tree and the inventory loses it. The founding
+expedition carries its first house frames.
+
+A timber haul can turn once around the seed tree. Both the direct route
+and a detour have to fit the same 28 m dry haul, with at most 23 cm of
+rise per half metre. Keep the worn strip and the adjacent metre samples
+off the reserved root. A `Trail` with cause `Timber` follows the cut.
+Each segment names the founding grove by source cell and the felled tree
+by parent record. Later journeys pay for crossing the grove. A road can
+still consume the last standing tree when no other route is affordable.
+A depleted camp supplies no local shafts, even if the lease survives.
 
 An occupied town keeps at least the six charter trades. Losses empty the
 most recent addresses first. Repairs precede new construction. Repeated

@@ -202,13 +202,32 @@ namespace Labyrinth.Checks
             var a = island.Atlas;
             var standing = new HashSet<int>(island.Trees.Select(s => (int)(s.Identity >> 8)));
             var stumps = new HashSet<int>();
-            foreach (var cut in a.Town.Sites.Where(s => s.Kind == Feature.FallenTree))
+            var sites = a.Town.Sites;
+            var roots = a.Regrowth.Sites.Where(s => s.Kind == Feature.Tree).ToDictionary(s => s.Cell);
+            for (int index = 0; index < sites.Count; index++)
             {
+                var cut = sites[index];
+                if (cut.Kind != Feature.FallenTree) continue;
                 Require(cut.From == Epoch.Plants && cut.Why == Cause.Timber && cut.Parent > 0 &&
                         stumps.Add(cut.Source) && !standing.Contains(cut.Source), "Double-counted cargo");
                 var stem = a.Regrowth.Sites[cut.Parent - 1];
                 Require(stem.Kind == Feature.Tree && stem.Cell == cut.Source && stem.Subtype == cut.Subtype &&
                         a.Town[cut.Source].Clearing > 0, "Timber without a felled stem");
+                Point at = stem.At;
+                float haul = 0;
+                for (int k = index + 1; k < sites.Count; k++)
+                {
+                    var leg = sites[k];
+                    if (leg.Kind != Feature.Trail || leg.Why != Cause.Timber) break;
+                    Point from = leg.At - leg.Direction * leg.Radius, to = leg.At + leg.Direction * leg.Radius;
+                    Require(leg.From == Epoch.Town && leg.Parent == index + 1 && leg.Year == cut.Year &&
+                            from.Distance(at) < .001f && roots.TryGetValue(leg.Source, out var seed) &&
+                            Segment(seed.At, from, to) >= 3.36f, "Timber haul lost its stump or struck the seed tree");
+                    at = to;
+                    haul += 2 * leg.Radius;
+                }
+                Require(haul > 0 && haul <= 28.001f && (at - cut.At).Unit.Dot(cut.Direction) > .999f,
+                        "Timber never reached the yard");
             }
             for (int i = 0; i < SurveyGrid.Count; i++)
             {

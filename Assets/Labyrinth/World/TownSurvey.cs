@@ -144,6 +144,11 @@ namespace Labyrinth.World
             float open = MathF.Max(wear, MathF.Max(r.Road, a.Trail * 0.35f) / 255f);
             float effort = 0.18f + (Plants[i].Cover * 0.67f + s.Flood * 1.6f + r.Debris) / 255f +
                            MathF.Min(1, r.WallCm / 100f + r.FloodCm / 25f);
+            // Charge for disturbing the ground around a working camp's
+            // seed tree. A route can still use the grove if the banks
+            // leave no better option, at the cost of future timber.
+            if (SeedTree is Point root)
+                effort += 0.5f * MathF.Max(0, 16 - (root - p).Squared);
             return 1 + (1 - open) * (effort + Danger(s, a, r));
         }
     }

@@ -22,17 +22,19 @@ namespace Labyrinth.World
                 ? Game(exposure) : 0;
         }
 
+        int TimberRoot(int cell)
+        {
+            for (int k = 0; k < Plants.Sites.Count; k++)
+            {
+                var s = Plants.Sites[k];
+                if (s.Cell == cell && s.Kind == Feature.Tree) return k + 1;
+            }
+            throw new SiteRejected("Timber without a surveyed root");
+        }
+
         int Witness(Calling work)
         {
-            if (work.Job == Livelihood.Forester)
-            {
-                for (int k = 0; k < Plants.Sites.Count; k++)
-                {
-                    var s = Plants.Sites[k];
-                    if (s.Cell == work.Resource && s.Kind == Feature.Tree) return k + 1;
-                }
-                throw new SiteRejected("Timber without a surveyed root");
-            }
+            if (work.Job == Livelihood.Forester) return TimberRoot(work.Resource);
             if (work.Job == Livelihood.Hunter)
             {
                 var herd = Wildlife.Homes[Wildlife.Map[work.Resource].Home - 1];
@@ -54,6 +56,8 @@ namespace Labyrinth.World
         internal int Hew(int grove, Point yard, int wanted, int year)
         {
             if (wanted <= 0) return 0;
+            int mother = TimberRoot(grove);
+            Point reserved = Plan.Site.Frame.ToWorld(Plants.Sites[mother - 1].At);
             var timber = new List<(float cost, int item)>();
             for (int i = 0; i < Plants.Sites.Count; i++)
             {
@@ -72,20 +76,59 @@ namespace Labyrinth.World
                 if (logs == wanted || !Rules.Finite(choice.cost)) break;
                 SiteRecord stem = Plants.Sites[choice.item];
                 Point root = Plan.Site.Frame.ToWorld(stem.At);
-                if (cells[stem.Cell].Clearing > 0 || !Skid(root, yard)) continue;
+                if (cells[stem.Cell].Clearing > 0 || !SkidTrail(root, yard, reserved, out Point[] path)) continue;
                 Record(Feature.FallenTree, root, year, Cause.Timber, stem.Cell, stem.Radius,
                        0.18f, yard - root, stem.Subtype, Epoch.Plants, parent: choice.item + 1);
                 Clear(root, root, 1.5f, 1);
                 Stamp(root, root, year, 1.5f, 1);
-                Walk(new[] { root, yard }, year, 0.95f, 0.4f);
+                int cut = Sites.Count;
+                for (int k = 1; k < path.Length; k++)
+                {
+                    Point a = path[k - 1], b = path[k];
+                    Record(Feature.Trail, (a + b) * 0.5f, year, Cause.Timber, grove, a.Distance(b) * 0.5f,
+                           0, b - a, 0, Epoch.Town, parent: cut);
+                }
+                Walk(path, year, SkidWidth, 0.4f);
                 logs++;
             }
             return logs;
         }
 
+        // A skid clears a worn strip, including the metre interpolation
+        // corners that support the seed tree and its four neighbours.
+        const float SkidWidth = 0.95f;
+        const float RootSpace = SkidWidth + 1 + 1.415f;
+        bool SkidTrail(Point root, Point yard, Point reserved, out Point[] path)
+        {
+            path = null;
+            if (Segment(reserved, root, yard) >= RootSpace)
+            {
+                if (!Skid(root, yard)) return false;
+                path = new[] { root, yard };
+                return true;
+            }
+            // Try one turn on either side of the bole. Keep the same
+            // distance budget, bank, contact and slope as a direct haul.
+            Point along = (yard - root).Unit, best = default;
+            float length = float.MaxValue;
+            for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < 5; k++)
+            {
+                Point turn = reserved + along.Right * (side * (RootSpace + 0.5f * k)) + along * 1.5f;
+                float run = root.Distance(turn) + turn.Distance(yard);
+                if (run > 28 || run >= length || Segment(reserved, root, turn) < RootSpace ||
+                    Segment(reserved, turn, yard) < RootSpace || !Skid(root, turn) || !Skid(turn, yard)) continue;
+                best = turn;
+                length = run;
+            }
+            if (length == float.MaxValue) return false;
+            path = new[] { root, best, yard };
+            return true;
+        }
+
         bool Skid(Point root, Point yard)
         {
-            int n = (int)MathF.Ceiling(root.Distance(yard) * 2);
+            int n = Math.Max(1, (int)MathF.Ceiling(root.Distance(yard) * 2));
             float y = Plan.Sample(root).Y;
             for (int k = 0; k <= n; k++)
             {
