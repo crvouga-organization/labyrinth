@@ -109,16 +109,14 @@ namespace Labyrinth.Player
                     Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg,
                     Speaking = person.Voice.Observe(current, actor, frame.Seconds, contacts)
                 };
+                WorkObservation.Bedroom(current.Island, actor, ref input);
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
                                       before[prior].Velocity.Squared > 0
                         ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
                 else
-                {
-                    input.Bed = WorkObservation.Rest(current.Island, actor);
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
-                }
                 person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
             }
             foreach (var pair in residents)

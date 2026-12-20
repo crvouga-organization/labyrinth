@@ -103,7 +103,13 @@ namespace Labyrinth.Checks
             ActorPose Pose(Job job, Point at, float kg = 0) =>
                 new ActorPose(r.Id, ActorKind.Resident, new PropPose(at, r.Y, r.Yaw),
                               r.Velocity, r.Gaze, kg, r.Phase, pose: (byte)job);
-            var bed = WorkObservation.Rest(town, Pose(r.Job, r.Position));
+            BodyInput At(ActorPose actor)
+            {
+                var input = new BodyInput(actor.Body.At, actor.Body.Bottom, actor.Body.Yaw, actor.Velocity, default, default);
+                WorkObservation.Bedroom(town, actor, ref input);
+                return input;
+            }
+            var bed = At(Pose(r.Job, r.Position)).Bed;
             var home = town.Homes[r.Id];
             Require(r.InBed && bed.Active && bed.Bed.Equals(home.Bed), $"lost sleeping resident {r.Id}");
             if (Interior.TryGet(town, r.Id, out var room))
@@ -112,22 +118,28 @@ namespace Labyrinth.Checks
             else
                 Require(bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
                         bed.PillowY == home.Floor + 0.153f, "changed the issued sleeping place");
+            var standing = At(Pose(Job.Rest, home.Bed));
+            Require(standing.Bottom == bed.MatY && standing.Left.Y == bed.MatY && standing.Right.Y == bed.MatY &&
+                    At(Pose(Job.Walk, home.Door)).Bottom == home.Floor, "wrong mat or threshold support");
             foreach (var other in new[] { Pose(Job.Rest, home.Bed), Pose(Job.Startled, home.Bed),
                          Pose(Job.Walk, home.Bed), Pose(Job.Sleep, home.Door), Pose(Job.Sleep, home.Bed, 1) })
-                Require(!WorkObservation.Rest(town, other).Active, "resident lay down without a confirmed sleep");
+                Require(!At(other).Bed.Active, "resident lay down without a confirmed sleep");
         }
 
-        static BodyPose SleepStep(BodyMotion motion, ref BodyInput input, Point axis, int n, int hz)
+        static BodyPose SleepStep(BodyMotion motion, ref BodyInput input, in BedSupport bed, int n, int hz)
         {
             float dt = 1f / hz;
             if (n > 6 * hz)
             {
+                var axis = bed.Headward;
                 input.Bed = default;
                 input.Velocity = axis.Right * Min(2.35f * (n * dt - 6), 1.02f);
                 input.Position += input.Velocity * dt;
                 input.Yaw = axis.Right.Yaw;
             }
-            return motion.Step(input, dt);
+            var supported = input;
+            WorkObservation.OnMat(bed, ref supported);
+            return motion.Step(supported, dt);
         }
 
         static void CheckSleep()
@@ -156,14 +168,15 @@ namespace Labyrinth.Checks
                 var feet = new FootSupport(at, y);
                 float yaw = id % 4 == 0 ? axis.Yaw : (Rules.Unit(face, 7) - 0.5f) * 2 * PI;
                 var input = new BodyInput(at, y, yaw, default, feet, feet) { Bed = bed };
-                var direct = motion.Step(input, dt);
+                var direct = SleepStep(motion, ref input, bed, 0, hz);
                 Require(direct.Life == Condition.Asleep && direct.Blink == 1 && direct.Mouth == 0 &&
                         direct.HeadPitch > 1.4f && direct.Head.Y > bed.PillowY,
                         "a restored resident stood on the pillow");
                 fit.Observe(cut, direct, bed);
                 motion.Reset();
                 input.Bed = default;
-                var last = motion.Step(input, dt);
+                var last = SleepStep(motion, ref input, bed, 0, hz);
+                fit.Observe(cut, last, bed, false);
                 input.Bed = bed;
                 trials[id] = (motion.Copy(), input, hz, default);
                 frames += 8 * hz;
@@ -182,14 +195,14 @@ namespace Labyrinth.Checks
                                 paused.Step(input, 0.3f).Life == Condition.Asleep,
                                 "interrupted turn or a cut replayed a stale pose");
                     }
-                    var p = SleepStep(motion, ref input, axis, n, hz);
+                    var p = SleepStep(motion, ref input, bed, n, hz);
                     if (copy != null && n <= hz * 3)
                     {
-                        var repeated = copy.Step(input, dt);
+                        var repeated = SleepStep(copy, ref input, bed, n, hz);
                         if (n % (hz / 3) == 0) Require(p.Equals(repeated), "changed posture on presentation replay");
                     }
                     if (n == 3 * hz || n == 6 * hz) fit.Observe(cut, p, bed);
-                    if (n == hz || n == hz * 3 / 2) fit.Observe(cut, p, bed, false);
+                    if (n == 1 || n == hz / 4 || n == hz || n == hz * 3 / 2) fit.Observe(cut, p, bed, false);
                     if (n >= hz * 3 && n <= hz * 6)
                     {
                         Require(p.Life == Condition.Asleep && p.Blink == 1 &&
@@ -230,9 +243,9 @@ namespace Labyrinth.Checks
                 for (int id = 0; id < trials.Length; id++)
                 {
                     var (motion, input, hz, _) = trials[id];
-                    var axis = input.Bed.Headward;
+                    var bed = input.Bed;
                     for (int n = 1; n <= 8 * hz; n++)
-                        results[id] = SleepStep(motion, ref input, axis, n, hz);
+                        results[id] = SleepStep(motion, ref input, bed, n, hz);
                 }
             });
             for (int id = 0; id < trials.Length; id++)
