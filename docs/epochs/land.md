@@ -170,3 +170,43 @@ twenty consecutive epoch checks and the five archive cases above,
 including seed 82 after measured failures at the smaller scales. The
 original 7/8 chart mounted with its original digest. These are offline
 measurements. They do not measure player frame time or live contacts.
+
+## Bank facets and the quay
+
+A stream links elevations across the landscape. Connecting survey points
+by a single diagonal everywhere can turn a diagonal channel into a row of
+right angles. Use the surveyed thalweg as a line of constraint. This is a
+small fixed-grid adaptation of the use of terrain breaklines in the
+[HEC-GeoRAS terrain guidance](https://www.hec.usace.army.mil/software/hec-georas/documentation/HEC-GeoRAS42_UsersManual.pdf#page=49).
+There is no new fluid simulation when a player joins.
+
+A reach may follow the other diagonal if two consecutive wet receiver
+edges cross a tile by one corner. Preserve those two edges. Require a dry
+catchment on the far bank. Let the adjacent dry shoulders meet across
+the same diagonal where the previous split would introduce a new kink.
+A zero-depth tidal outlet still belongs to the sea. Without a measured
+reach keep the old division. Terrain, light, currents and roots must
+read the same three vertices. Every survey height, water stage and
+downstream pointer is unchanged.
+
+The field test for seed 3 follows geographic cells 39378 to 37617. Across
+401 sections in the middle 16 metres, the earlier shore oscillated by up
+to 1.41 m from the reach axis. In the fitted trial the midpoint stayed
+within 1 cm and the wet width was 5.42–5.46 m. This smooths small bends
+with little space for lateral erosion. The rule does not predict meanders.
+Changing just the second receiver in the synthetic test removes the new
+connection and preserves all four measured elevations.
+
+Before accepting a berth, compare the entire rotated pier with the water
+sheet. A plane over a clipped triangle reaches its high point at a vertex.
+Check the corners, interior soundings and intersections of the four edges
+with both families of survey diagonals and the grid lines. Allow 17 cm
+for the timber plus 1 cm for tolerance. A second check in boat coordinates
+samples the occupied pier at 10 cm spacing. On 45, 0.139 square metres
+of quay had sat under water. Rejecting the exposed head of the pier moved
+the landing within the bay.
+
+Run `./lab check world --epochs --seed 0 --count 40 --archive`. The
+cross-bank bits are derived when the new recipe reads the same receiver
+bank. The check compares all of them in each pair. Earlier charts keep
+their archived split, wall validation and clearance rules.

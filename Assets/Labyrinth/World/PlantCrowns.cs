@@ -47,17 +47,17 @@ namespace Labyrinth.World
             return water > y || !s.Elevation.Allows(y - Harbor.Sea) ? at : root;
         }
 
-        // Match Terrain.Sample's southwest to northeast split, including the
-        // triangles west and south of zero. A discrete site stores datum Y.
+        // Read the same bank facet that holds the root, in game datum.
         float Ground(Point p, out float stage)
         {
             float x = p.X / Step, z = p.Z / Step;
             int left = (int)MathF.Floor(x), bottom = (int)MathF.Floor(z);
-            Triangle(x - left, z - bottom, Side, out int side, out float u, out float v, out float w);
             int i = (bottom + SurveyGrid.Half) * Side + left + SurveyGrid.Half;
-            var a = land[i];
-            var b = land[i + side];
-            var c = land[i + Side + 1];
+            Facet(i, x - left, z - bottom, land[i].CrossBank, out int ia, out int ib, out int ic,
+                  out float u, out float v, out float w);
+            var a = land[ia];
+            var b = land[ib];
+            var c = land[ic];
             stage = (a.WaterCm * u + b.WaterCm * v + c.WaterCm * w) * .01f;
             return (a.BedCm * u + b.BedCm * v + c.BedCm * w) * .01f;
         }

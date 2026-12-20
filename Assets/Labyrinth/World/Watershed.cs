@@ -33,6 +33,7 @@ namespace Labyrinth.World
             report("Tracing catchments and flood plains");
             drainage.Route(token);
             drainage.Inundate(survey, rain);
+            land.FitBanks(survey);
             report("Surveying soil and habitats");
             land.Survey = Geology.Finish(land, survey, token);
             return land;

@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
             CheckSpecies();
             CheckGridEdges();
             CheckRouteFrontier();
+            CheckBankSections();
             int first = Array.IndexOf(args, "--seed"), count = Array.IndexOf(args, "--count");
             ulong seed = first < 0 ? 0 : Rules.ParseSeed(args[first + 1]);
             int total = count < 0 ? 1 : int.Parse(args[count + 1]);
@@ -44,6 +45,7 @@ namespace Labyrinth.Checks
                     }
                 }
                 CheckLand(island);
+                CheckQuay(island);
                 CheckOutcrops(island);
                 CheckPlants(island);
                 CheckAnimals(island);
@@ -51,6 +53,7 @@ namespace Labyrinth.Checks
                 CheckRuins(island);
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
+                CheckWell(island);
                 CheckInteriors(island);
                 if (args.Contains("--farm-art")) CheckFarmArt(island);
                 if (args.Contains("--day"))
@@ -77,6 +80,8 @@ namespace Labyrinth.Checks
             var b = (SurveyedIsland)guest.Second;
             Require(a.Atlas != null && b.Atlas != null &&
                     ChartCodec.Encode(a, b).SequenceEqual(bytes), "A mounted survey lost layer data");
+            CheckBankCopy(first, a);
+            CheckBankCopy(second, b);
             if (damage) Damage(original);
             int save = Array.IndexOf(args, "--export");
             if (save >= 0)
@@ -128,6 +133,7 @@ namespace Labyrinth.Checks
         static partial void CheckInteriors(SurveyedIsland island);
         static partial void CheckBoatExchange(SurveyedIsland island);
         static partial void CheckFarmArt(SurveyedIsland island);
+        static partial void CheckWell(SurveyedIsland island);
         static partial void CheckRouteFrontier();
         static partial void CheckGuardians(SurveyedIsland island);
         static partial void CheckMarket(SurveyedIsland island);

@@ -77,8 +77,10 @@ namespace Labyrinth.World
                 if (opposite) Cross(a.X + a.Z, b.X + b.Z);
                 else Cross(a.X - a.Z, b.X - b.Z);
             }
-            Split(frame.ToGeographic(start) * (1f / SurveyGrid.Step),
-                  frame.ToGeographic(end) * (1f / SurveyGrid.Step));
+            Point a = frame.ToGeographic(start) * (1f / SurveyGrid.Step);
+            Point b = frame.ToGeographic(end) * (1f / SurveyGrid.Step);
+            Split(a, b);
+            Cross(a.X + a.Z, b.X + b.Z); // alternate bank diagonal
             Split(start, end);
             Split(start * (1 / Foundations.Cell), end * (1 / Foundations.Cell), opposite: true);
             cuts.Sort();

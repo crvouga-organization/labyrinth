@@ -50,12 +50,55 @@ namespace Labyrinth.World
 
         static readonly Surface Offshore = new Surface(Harbor.Sea - 36, Harbor.Sea, 1, 0, 1, 0, 0, default);
 
-        static int Facet(Point p, out int side, out float u, out float v, out float w)
+        // A moving reach is sampled on the edges of a north-up grid. Two
+        // successive steps can cross the other diagonal by a common wet
+        // corner. Connect the measured banks along that reach instead of
+        // drawing a new kink in the waterline at every four-metre vertex.
+        // The original samples and every flowing edge stay intact.
+        LandCell[] banks;
+        internal bool ChannelBanks => banks != null;
+        internal void FitBanks(LandCell[] cells)
+        {
+            banks = cells;
+            for (int p = 0; p < Length; p++)
+            {
+                if (!Cells[p].Running) continue;
+                int bend = cells[p].Downstream;
+                if ((uint)bend >= Length || !Cells[bend].Running) continue;
+                int q = cells[bend].Downstream;
+                if ((uint)q >= Length || !Cells[q].Running || Math.Abs(q - p) != Size - 1) continue;
+                int tile = Math.Min(p, q) - 1;
+                if (!Interior(tile)) continue;
+                int opposite = tile + Size + 1;
+                if (bend != tile && bend != opposite) continue;
+                if (!Bank(bend == tile ? opposite : tile)) continue;
+                cells[tile].CrossBank = true;
+                // Keep the rest of this bank between its two dry shoulders.
+                // Do not join two separate pools or cut a flowing diagonal.
+                int direction = bend == tile ? 1 : -1;
+                FitShoulder(tile + direction);
+                FitShoulder(tile + direction * Size);
+            }
+
+            // A zero-depth tidal vertex is still an outlet. In particular,
+            // never replace a receiver edge leading to the sea.
+            bool Bank(int i) => Cells[i].Catchment > 0 && !Cells[i].Wet;
+            bool Interior(int i) => (uint)i < Length - Size - 1 && i % Size < Size - 1;
+            void FitShoulder(int a)
+            {
+                if (!Interior(a) || !Bank(a + 1) || !Bank(a + Size)) return;
+                int b = a + Size + 1;
+                if (Cells[a].Running && Bank(b) || Cells[b].Running && Bank(a)) cells[a].CrossBank = true;
+            }
+        }
+
+        void Facet(Point p, out int a, out int b, out int c, out float u, out float v, out float w)
         {
             float x = p.X / Step, z = p.Z / Step;
             int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
-            Triangle(x - ix, z - iz, Size, out side, out u, out v, out w);
-            return (iz + Half) * Size + ix + Half;
+            int i = (iz + Half) * Size + ix + Half;
+            SurveyGrid.Facet(i, x - ix, z - iz, banks != null && banks[i].CrossBank,
+                             out a, out b, out c, out u, out v, out w);
         }
 
         // Read the same north-up triangle as the natural surface. Both
@@ -63,10 +106,10 @@ namespace Labyrinth.World
         internal Bedrock RockAt(Point p)
         {
             if (!Inside(p)) return new Bedrock(0, 1, 0);
-            int i = Facet(p, out int side, out float u, out float v, out float w);
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
             ref readonly Earth a = ref Cells[i];
-            ref readonly Earth b = ref Cells[i + side];
-            ref readonly Earth c = ref Cells[i + Size + 1];
+            ref readonly Earth b = ref Cells[j];
+            ref readonly Earth c = ref Cells[k];
             return new Bedrock((a.Resistance * u + b.Resistance * v + c.Resistance * w) / 255,
                 (a.Exposure * u + b.Exposure * v + c.Exposure * w) / 255,
                 ((a.Rock - a.Bed) * u + (b.Rock - b.Bed) * v + (c.Rock - c.Bed) * w) * 0.01f);
@@ -75,10 +118,10 @@ namespace Labyrinth.World
         internal Surface Sample(Point p, bool levelsOnly = false)
         {
             if (!Inside(p)) return Offshore;
-            int i = Facet(p, out int side, out float u, out float v, out float w);
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
             ref readonly Earth a = ref Cells[i];
-            ref readonly Earth b = ref Cells[i + side];
-            ref readonly Earth c = ref Cells[i + Size + 1];
+            ref readonly Earth b = ref Cells[j];
+            ref readonly Earth c = ref Cells[k];
             float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
             float water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);

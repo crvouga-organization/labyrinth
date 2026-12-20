@@ -41,7 +41,7 @@ namespace Labyrinth.World
             WriteGrid(w, map.Town, SameTown, WriteTown);
         }
 
-        static IslandAtlas ReadAtlas(BinaryReader r, Terrain terrain, bool jointedRock)
+        static IslandAtlas ReadAtlas(BinaryReader r, Terrain terrain, bool jointedRock, bool channels)
         {
             Check(r.ReadInt32() == SurveyGrid.Count && r.ReadInt32() == SurveyGrid.Step &&
                   r.ReadInt32() == SurveyGrid.Chunk, "Invalid geographic survey");
@@ -60,6 +60,7 @@ namespace Labyrinth.World
                       (uint)c.Form < (uint)Landform.Pond * 2 && c.Downstream >= -1 &&
                       c.Downstream < soil.Length, "Invalid watershed cell");
             }
+            if (channels) terrain.FitBanks(soil);
             var land = new LayerMap<LandCell>(soil, ReadSites(r, Epoch.Land));
             terrain.Survey = land;
             var plants = ReadGrid(r, Epoch.Plants, ReadPlant);

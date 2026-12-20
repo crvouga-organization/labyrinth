@@ -164,6 +164,10 @@ namespace Labyrinth.World
 
         internal static bool Sound(Terrain land, Point p, Point forward, float step)
         {
+            // The coarse sailing search stops at the toe of the quay. During
+            // the detailed sounding, also keep the bearers out of a freshet
+            // crossing the shore end from one side.
+            if (land.ChannelBanks && step <= .5f && !PierClear(land, p, forward)) return false;
             var harbor = new Harbor(default);
             float bow = -harbor.Ship.Z - Harbor.ShipHalfLength;
             float stern = -harbor.Ship.Z + Harbor.ShipHalfLength;
@@ -182,6 +186,52 @@ namespace Labyrinth.World
                 }
             }
             return true;
+        }
+
+        // Water height is linear over a survey facet. On its intersection
+        // with a rotated pier the highest stage must be at a pier corner, an
+        // enclosed survey vertex, or a crossing of a side and a facet edge.
+        internal static bool PierClear(Terrain land, Point landing, Point forward)
+        {
+            const float limit = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
+            const float length = Harbor.PierLength, half = Harbor.PierHalfWidth;
+            Point toe = landing - forward * length;
+            Point side = forward.Right * half;
+            if (!Edge(landing - side, landing + side) || !Edge(toe + side, toe - side) ||
+                !Edge(landing + side, toe + side) || !Edge(toe - side, landing - side)) return false;
+
+            Point mid = (landing + toe) * .5f;
+            int x0 = (int)MathF.Floor(mid.X / Terrain.Step);
+            int z0 = (int)MathF.Floor(mid.Z / Terrain.Step);
+            int radius = (int)MathF.Ceiling((length * .5f + half) / Terrain.Step);
+            for (int z = z0 - radius; z <= z0 + radius; z++)
+            for (int x = x0 - radius; x <= x0 + radius; x++)
+            {
+                Point v = new Point(x * Terrain.Step, z * Terrain.Step);
+                Point d = v - mid;
+                if (MathF.Abs(d.Dot(forward)) <= length * .5f && MathF.Abs(d.Dot(forward.Right)) <= half &&
+                    land.Sample(v, true).Water > limit) return false;
+            }
+            return true;
+
+            bool Edge(Point a, Point b)
+            {
+                if (land.Sample(a, true).Water > limit) return false;
+                return Crossings(a.X, b.X) && Crossings(a.Z, b.Z) &&
+                       Crossings(a.X - a.Z, b.X - b.Z) && Crossings(a.X + a.Z, b.X + b.Z);
+
+                bool Crossings(float first, float last)
+                {
+                    float min = MathF.Min(first, last), max = MathF.Max(first, last);
+                    int start = (int)MathF.Floor(min / Terrain.Step) + 1;
+                    for (int m = start * Terrain.Step; m < max; m += Terrain.Step)
+                    {
+                        Point v = a + (b - a) * ((m - first) / (last - first));
+                        if (land.Sample(v, true).Water > limit) return false;
+                    }
+                    return true;
+                }
+            }
         }
 
         static bool Mill(Terrain land, List<int> rivers, Geography frame, Point landing,

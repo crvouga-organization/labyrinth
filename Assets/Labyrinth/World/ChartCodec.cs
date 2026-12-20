@@ -32,6 +32,10 @@ namespace Labyrinth.World
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-1;delta-water-1;chunks-64m-1;ecology-1");
         static readonly byte[] JointedRecipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-1;delta-water-1;chunks-64m-1;ecology-1;joints-1");
+        static readonly byte[] BankRecipe = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1");
+        static readonly byte[] JointedBanks = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -63,7 +67,13 @@ namespace Labyrinth.World
             w.Write(first.Seed);
             w.Write(second.Seed);
             Check(first.Atlas?.JointedRock == second.Atlas?.JointedRock, "Mismatched rock surfaces");
-            w.Write(sha.ComputeHash(!layered ? Recipe : first.Atlas.JointedRock ? JointedRecipe : LayerRecipe));
+            Check(first.Land.ChannelBanks == second.Land.ChannelBanks, "Mismatched bank surfaces");
+            byte[] recipe = Recipe;
+            if (layered)
+                recipe = first.Land.ChannelBanks
+                    ? (first.Atlas.JointedRock ? JointedBanks : BankRecipe)
+                    : (first.Atlas.JointedRock ? JointedRecipe : LayerRecipe);
+            w.Write(sha.ComputeHash(recipe));
             foreach (var island in new[] { first, second })
             {
                 void Bank(uint kind, int budget, Action write)
@@ -116,8 +126,11 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                bool jointed = Equal(bytes, (int)stream.Position, sha.ComputeHash(JointedRecipe));
-                bool layered = jointed || Equal(bytes, (int)stream.Position, sha.ComputeHash(LayerRecipe));
+                bool Match(byte[] recipe) => Equal(bytes, (int)stream.Position, sha.ComputeHash(recipe));
+                bool both = Match(JointedBanks);
+                bool jointed = both || Match(JointedRecipe);
+                bool channels = both || Match(BankRecipe);
+                bool layered = jointed || channels || Match(LayerRecipe);
                 bool households = layered || Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)) ||
                                   Equal(bytes, (int)stream.Position, RetainingCourses) ||
                                   Equal(bytes, (int)stream.Position, MillSettlements);
@@ -144,7 +157,11 @@ namespace Labyrinth.World
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
-                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land, jointed));
+                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land, jointed, channels));
+                    // The receiver graph selects the bank triangles. Wait for it
+                    // before checking any clearance above the mounted surface.
+                    foreach (var wall in plan.Walls)
+                        Check(wall.Top > plan.Sample(wall.Center).Y + 3, "Invalid stone height");
                     SurveyedIsland island = households
                         ? Bank(Homes, id, HouseholdBytes, r => ReadHouseholds(r, plan))
                         : new SurveyedIsland(plan);
