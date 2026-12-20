@@ -48,6 +48,7 @@ namespace Labyrinth.Checks
                 CheckQuay(island);
                 CheckShoreFittings(island);
                 CheckOutcrops(island);
+                CheckCaveRecovery(island);
                 CheckPlants(island);
                 if (args.Contains("--canopy")) CheckCanopy(island);
                 if (args.Contains("--meadow")) CheckMeadow(island);

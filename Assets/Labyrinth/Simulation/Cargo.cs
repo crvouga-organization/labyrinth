@@ -282,7 +282,9 @@ namespace Labyrinth.Simulation
             Body item = this[BodyId.Tideglass];
             // A misplaced or floating vessel stays put. Only a numerical escape under
             // the surveyed bed warrants recovering the same body at the coffer.
-            if (item.Y < Island.Sample(item.Position).Y - 1.5f)
+            float bank = Island.Sample(item.Position).Y;
+            float bed = IslandRelief.For(Island).Bed(item.Position, item.Y, bank);
+            if (item.Y < bed - 1.5f)
             {
                 Point q = Island.Works.Chest;
                 bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Chest.Rest + 0.05f);
