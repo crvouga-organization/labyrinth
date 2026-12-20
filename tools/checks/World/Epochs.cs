@@ -54,6 +54,7 @@ namespace Labyrinth.Checks
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
                 CheckWell(island);
+                CheckDrive(island);
                 CheckInteriors(island);
                 if (args.Contains("--farm-art")) CheckFarmArt(island);
                 if (args.Contains("--day"))
@@ -134,6 +135,7 @@ namespace Labyrinth.Checks
         static partial void CheckBoatExchange(SurveyedIsland island);
         static partial void CheckFarmArt(SurveyedIsland island);
         static partial void CheckWell(SurveyedIsland island);
+        static partial void CheckDrive(SurveyedIsland island);
         static partial void CheckRouteFrontier();
         static partial void CheckGuardians(SurveyedIsland island);
         static partial void CheckMarket(SurveyedIsland island);
