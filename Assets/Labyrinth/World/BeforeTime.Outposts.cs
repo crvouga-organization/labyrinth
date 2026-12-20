@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Labyrinth.Contracts;
 using static Labyrinth.World.Geometry;
@@ -20,24 +21,91 @@ namespace Labyrinth.World
             internal float Height, Friction;
         }
 
+        const float TowerRadius = 2.2f, ShrineRadius = 1.6f;
         readonly Stop[] field = new Stop[Nodes];
+        readonly List<(Point A, Point B, byte Traffic)> roads = new List<(Point, Point, byte)>();
         Point At(int j) => Frame.ToWorld(SurveyGrid.At(field[j].Cell));
 
         void Approach(CancellationToken token)
         {
             var entrance = Plan.Works.Entrance;
-            Point apron = entrance.Along(-6);
+            Point apron = entrance.Along(-8);
             Search(Cell(apron), token);
             int tower = Lookout(entrance);
-            int shrine = Crossing(apron, At(tower), out int bridge);
             var loads = new byte[Nodes];
-            for (int j = tower; j != Root; j = field[j].Previous) loads[j] += 120;
+            for (int j = tower; j != Root; j = field[j].Previous) loads[j] = 120;
+            int shrine = Crossing(apron, At(tower), loads, out int bridge);
             for (int j = bridge >= 0 ? bridge : shrine; j != Root; j = field[j].Previous) loads[j] += 105;
             for (int j = 0; j < loads.Length; j++)
-                if (loads[j] != 0) Pave(At(j), At(field[j].Previous), 1.6f, loads[j], Feature.Road, Cause.Access);
-            Pave(entrance.Center, apron, 1.6f, 225, Feature.Road, Cause.Access);
-            if (apron.Distance(At(Root)) > 0.01f) Pave(apron, At(Root), 1.6f, 225, Feature.Road, Cause.Access);
+            {
+                if (loads[j] == 0) continue;
+                Point p = At(j), q = At(field[j].Previous);
+                if (j == tower) p = ApproachEnd(p, q, TowerRadius);
+                if (j == shrine && bridge < 0) p = ApproachEnd(p, q, ShrineRadius);
+                roads.Add((p, q, loads[j]));
+            }
+            roads.Add((entrance.Center, apron, 225));
+            if (apron.Distance(At(Root)) > 0.01f) roads.Add((apron, At(Root), 225));
+            Roadbed(At(tower), At(shrine), entrance);
+            foreach (var road in roads) Pave(road.A, road.B, 1.6f, road.Traffic, Feature.Road, Cause.Access);
             Retreat(At(tower), At(shrine));
+        }
+
+        static Point ApproachEnd(Point p, Point previous, float radius) =>
+            p + (previous - p).Unit * (radius + 1.20f);
+
+        // The nearest end of a 4 m diagonal link can be 2.83 m from
+        // its midpoint. Inflate a wall by that distance plus the carried
+        // half-width, so no line between dry stations can clip a return.
+        void ClearWalls(int start)
+        {
+            foreach (var wall in Plan.Walls)
+            {
+                Point delta = (Frame.ToGeographic(wall.Center) - SurveyGrid.At(start)) * (1f / SurveyGrid.Step);
+                int x = Reach + Round(delta.X), z = Reach + Round(delta.Z);
+                for (int v = Math.Max(z - 4, 0); v <= Math.Min(z + 4, Width - 1); v++)
+                for (int u = Math.Max(x - 4, 0); u <= Math.Min(x + 4, Width - 1); u++)
+                {
+                    int j = u + v * Width;
+                    if (field[j].Dry && wall.Contains(At(j), 3.80f)) field[j].Dry = false;
+                }
+            }
+        }
+
+        // Grade intersecting tracks together. At a bend weight both links
+        // by distance so the order of dressing cannot leave a step. Preserve
+        // the watercourse, the aperture and each rigid footing.
+        void Roadbed(Point watch, Point altar, Portal entrance)
+        {
+            var levels = new Dictionary<Point, (float Weight, float Sum)>();
+            foreach (var road in roads)
+            {
+                Point a = road.A, b = road.B, axis = b - a;
+                float start = Level(a), rise = Level(b) - start;
+                int x0 = (int)MathF.Floor(MathF.Min(a.X, b.X) - 3);
+                int z0 = (int)MathF.Floor(MathF.Min(a.Z, b.Z) - 3);
+                for (int x = x0; x <= MathF.Max(a.X, b.X) + 3; x++)
+                for (int z = z0; z <= MathF.Max(a.Z, b.Z) + 3; z++)
+                {
+                    Point p = new Point(x, z);
+                    float t = Saturate((p - a).Dot(axis) / axis.Squared);
+                    float weight = Rules.Ease((3 - p.Distance(a + axis * t)) / 2);
+                    if (weight == 0 || p.Distance(entrance.Center) < 3 || p.Distance(watch) < TowerRadius + 1.42f ||
+                        p.Distance(altar) < ShrineRadius + 1.42f || PierSeat(p)) continue;
+                    levels.TryGetValue(p, out var sum);
+                    levels[p] = (sum.Weight + weight, sum.Sum + weight * (start + t * rise));
+                }
+            }
+            foreach (var pair in levels)
+            {
+                Point p = pair.Key;
+                var ground = Plan.Natural(p);
+                if (ground.Depth > 0) continue;
+                ref var change = ref Plan.Ground.Edit((int)p.X, (int)p.Z);
+                float k = MathF.Min(1, pair.Value.Weight);
+                float y = MathF.Max(ground.Water + 0.05f, pair.Value.Sum / pair.Value.Weight);
+                change.Rise = Cm(change.Rise * (1 - k) * 0.01f + (y - ground.Y) * k);
+            }
         }
 
         void Search(int start, CancellationToken token)
@@ -59,6 +127,7 @@ namespace Labyrinth.World
                                animals[k].Trail / 510f
                 };
             }
+            ClearWalls(start);
             Unless(field[Root].Dry, "No dry shoulder outside the gate");
             var queue = new Frontier(Nodes);
             field[Root].Cost = 1;
@@ -119,8 +188,8 @@ namespace Labyrinth.World
             }
             Unless(tower >= 0, "No supported watch site overlooking the approach");
             Point watch = At(tower);
-            Plan.Level(watch, new Point(1.9f, 1.9f), field[tower].Height, 3);
-            Record(Feature.Watchtower, Cause.Defense, watch, (entrance.Center - watch).Unit, 2.2f, height);
+            Plan.Level(watch, new Point(2.6f, 2.6f), field[tower].Height, 4);
+            Pier(Feature.Watchtower, watch, (entrance.Center - watch).Unit, TowerRadius, height, 0);
             Mark(watch, Precinct.Tower, 115);
 
             return tower;
@@ -128,7 +197,7 @@ namespace Labyrinth.World
 
         // Prefer a water shrine on the far bank of an actual crossing.
         // Where no gap warrants a span, compare firm banks and exposed rock.
-        int Crossing(Point apron, Point watch, out int bridge)
+        int Crossing(Point apron, Point watch, byte[] towerTrail, out int bridge)
         {
             int shrine = -1, step = 0, source = -1;
             bridge = -1;
@@ -143,7 +212,7 @@ namespace Labyrinth.World
                 var bank = land[i];
                 float merit = 10 * Bearing(bank) + bank.Moisture / 64f + animals[i].Trail / 50f -
                               stop.Cost * 0.00023f - bank.Slope * 16;
-                if (merit > best && Foundation(p, 2))
+                if (towerTrail[j] == 0 && merit > best && Foundation(p, 2) && ClearsLookout(j, watch))
                 {
                     best = merit;
                     shrine = j;
@@ -159,6 +228,11 @@ namespace Labyrinth.World
                         int end = j + delta * (2 * half), far = end + delta * 2;
                         if ((uint)far >= Nodes || Math.Abs(far % Width - j % Width) > 8 ||
                             !field[end].Dry || !field[end + delta].Dry || !field[far].Dry) continue;
+                        // A span must save a detour or open an otherwise
+                        // inaccessible bank. Never build past the shrine
+                        // and turn back across the river to serve it.
+                        int spanCost = (2 * half + 2) * SurveyGrid.Step * 100 + half * 400;
+                        if (field[far].Cost > 0 && field[far].Cost <= stop.Cost + spanCost) continue;
                         int middle = i + across * half;
                         var gap = land[middle];
                         if (gap.Depth < 0.15f && (gap.Form & (Landform.Ravine | Landform.Canyon)) == 0) continue;
@@ -170,7 +244,8 @@ namespace Labyrinth.World
                             MathF.Abs(field[end + delta].Height - field[end].Height) > 1.5f) continue;
                         float bid = 25 + 5 * (Bearing(bank) + Bearing(other)) + MathF.Min(5, sag) -
                                     2 * half - stop.Cost * 0.00023f;
-                        if (bid <= best || Segment(watch, p, At(far)) < 8 || !Foundation(At(far), 2)) continue;
+                        if (bid <= best || towerTrail[far] != 0 || Segment(watch, p, At(far)) < 8 ||
+                            !Foundation(At(far), 2) || !ClearsLookout(j, watch)) continue;
                         bool clear = true;
                         for (int n = 1; n < 2 * half; n++)
                         {
@@ -190,14 +265,19 @@ namespace Labyrinth.World
             }
             Unless(shrine >= 0, "No accessible outlying service route");
             Point altar = At(shrine);
-            Plan.Level(altar, new Point(1.4f, 1.4f), field[shrine].Height, 2.5f);
+            Plan.Level(altar, new Point(2.15f, 2.15f), field[shrine].Height, 3.25f);
             Point approach = bridge >= 0 ? At(shrine - step) : At(field[shrine].Previous);
-            Record(Feature.Shrine, Cause.Worship, altar, (approach - altar).Unit, 1.6f, 2.6f, 2, source: source);
+            Pier(Feature.Shrine, altar, (approach - altar).Unit, ShrineRadius, 2.6f, 2, source);
             Mark(altar, Precinct.Shrine, 100);
             if (bridge >= 0)
             {
                 int end = shrine - 2 * step;
                 Point a = At(bridge), b = At(end);
+                bearingA = a;
+                bearingB = b;
+                spanAxis = (b - a).Unit;
+                Plan.Level(a, new Point(2.1f, 2.1f), deck, 2.45f);
+                Plan.Level(b, new Point(2.1f, 2.1f), deck, 2.45f);
                 Record(Feature.Bridge, Cause.Crossing, (a + b) * 0.5f, (b - a).Unit,
                        a.Distance(b) / 2, 0.28f, 30, deck, source);
                 for (int n = bridge + step; n != end; n += step)
@@ -207,11 +287,39 @@ namespace Labyrinth.World
                     cells[k].Traffic = 160;
                     cells[k].LevelCm = Cm(deck);
                 }
-                Pave(b, approach, 1.6f, 120, Feature.Road, Cause.Access);
-                Pave(approach, altar, 1.6f, 120, Feature.Road, Cause.Access);
+                roads.Add((b, approach, 120));
+                roads.Add((approach, ApproachEnd(altar, approach, ShrineRadius), 120));
             }
 
             return shrine;
+        }
+
+        Point bearingA, bearingB, spanAxis;
+        bool PierSeat(Point p) => spanAxis.Squared > 0 &&
+            (p.Distance(bearingA) < 2.92f || p.Distance(bearingB) < 2.92f);
+
+        // A square pier needs its corner stones on solid ground. Keep the
+        // intended crown height, extending the toe into the cut below it.
+        internal void Pier(Feature kind, Point p, Point face, float radius, float height, byte type, int source = -1)
+        {
+            float top = Level(p) + height, bed = Level(p);
+            float half = radius / MathF.Sqrt(2);
+            for (int z = -4; z <= 4; z++)
+            for (int x = -4; x <= 4; x++)
+                bed = MathF.Min(bed, Level(p + new Point(x, z) * (half / 4)));
+            Record(kind, kind == Feature.Shrine ? Cause.Worship : Cause.Defense, p, face, radius,
+                   top - bed, type, bed, source);
+        }
+
+        bool ClearsLookout(int j, Point watch)
+        {
+            while (j != Root)
+            {
+                int next = field[j].Previous;
+                if (Segment(watch, At(j), At(next)) < TowerRadius + 1.2f) return false;
+                j = next;
+            }
+            return true;
         }
 
         // Beyond the built footprint a sheltered approach to feeding ground

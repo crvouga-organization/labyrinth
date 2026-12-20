@@ -61,7 +61,7 @@ namespace Labyrinth.World
                 var bank = survey.Ground(p);
                 // Bids in equivalent centimetres of level haul. Deep soil
                 // and weak foundations need more work, old trails less.
-                earthwork[i] = Round(100 * (4 * cut[i] + 3 * clearing + 4 * (1 - BeforeTime.Bearing(bank)) +
+                earthwork[i] = Round(100 * (survey.Dressing(p) + 4 * cut[i] + 3 * clearing + 4 * (1 - BeforeTime.Bearing(bank)) +
                                             bank.Flood / 51f + 2 * (1 - track)));
             }
 

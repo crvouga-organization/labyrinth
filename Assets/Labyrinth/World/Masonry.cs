@@ -291,6 +291,7 @@ namespace Labyrinth.World
         {
             // Pushing room behind the ballast is part of its physical court.
             Open(new Edge(gate.From, (gate.Dir + 2) % 4));
+            if (survey != null) GradeCrossings();
             Fit(entry, false);
             Fit(gate, true);
             Fit(sluice, true);

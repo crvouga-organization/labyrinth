@@ -32,8 +32,10 @@ namespace Labyrinth.World
         {
             token.ThrowIfCancellationRequested();
             var builders = new BeforeTime(plan, land, plants, animals);
+            builders.SurveyStone();
             new Masonry(builders).RaiseDistrict(token);
             builders.Approach(token);
+            builders.Excavate();
             builders.Inventory();
             return builders.Seal(token);
         }

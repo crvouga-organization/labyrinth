@@ -15,6 +15,7 @@ namespace Labyrinth.World
             {
                 if (zone[i] == 0) continue;
                 Point center = At(i);
+                survey.Bench(center);
                 for (int z = -5; z <= 5; z++)
                 for (int x = -5; x <= 5; x++)
                 {
@@ -25,6 +26,36 @@ namespace Labyrinth.World
                     ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
                     change.Rise = Cm(MathF.Max(soil.Water + 0.05f - soil.Y, bed * MathF.Min(1, margin / 4)));
                     change.Clear = Fraction(MathF.Min(1, margin / 3));
+                }
+            }
+        }
+
+        // A level bench alone can leave a sharp step at the boundary.
+        // Dress the intervening strip from one landing to the next *before*
+        // fitting the level sled and shutter beds. At intersections each
+        // arm owns the wedge nearest its centreline. Keep a smooth ramp
+        // under the rising treads for the load and for all contact meshes.
+        void GradeCrossings()
+        {
+            for (int i = 0; i < Count; i++)
+            for (int k = 0; k < 2; k++)
+            {
+                if (zone[i] == Cistern || (links[i] & (1 << k)) == 0) continue;
+                Point origin = At(i), axis = Axes[k];
+                float start = plan.Sample(origin).Y;
+                float rise = plan.Sample(origin + axis * Pitch).Y - start;
+                for (int m = 1; m < Pitch; m++)
+                for (int across = -3; across <= 3; across++)
+                {
+                    int offset = Math.Abs(across);
+                    if (offset > Math.Min(m, Pitch - m)) continue;
+                    Point p = origin + axis * m + axis.Right * across;
+                    float level = start + rise * ((m - 1f) / (Pitch - 2));
+                    var soil = plan.Natural(p);
+                    float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
+                    ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
+                    float blend = offset < 2 ? 1 : (4 - offset) / 3f;
+                    change.Rise = Cm(change.Rise * 0.01f * (1 - blend) + cut * blend);
                 }
             }
         }
@@ -160,7 +191,8 @@ namespace Labyrinth.World
             Point half = face.X == 0 ? new Point(2.45f, Thickness / 2) : new Point(Thickness / 2, 2.45f);
             plan.Walls.Add(new Block(center, half, Quantize(plan.Sample(center).Y + 3.85f, 100)));
             Point altar = center - face * 3;
-            survey.Record(Feature.Shrine, Cause.Worship, altar, face, 1.1f, 1.45f, 1);
+            plan.Level(altar, new Point(1, 1), plan.Sample(altar).Y, 1.95f);
+            survey.Pier(Feature.Shrine, altar, face, 1.1f, 1.45f, 1);
             survey.Mark(altar, Precinct.Shrine);
             Point refuge = At(lair) - Facing(lair) * 2;
             survey.Record(Feature.Guardian, Cause.Shelter, refuge, Facing(lair), 1.25f, 2.35f, 1);
