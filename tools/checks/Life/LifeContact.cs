@@ -45,32 +45,35 @@ namespace Labyrinth.Checks
         {
             var v = new Village(map);
             var noSeats = Array.Empty<Sailor>();
-            Resident carrier = default;
-            Point cargo = default;
-            while (v.Tick < Rules.Dusk && v.Claimant < 0)
+            // Offer the weight on a homeward step. Fork each offer from
+            // the quiet day so a different passer-by who sees it first
+            // cannot be mistaken for the worker on the measured return.
+            int id = -1;
+            while (v.Tick < Rules.Dusk && id < 0)
             {
                 ulong next = v.Tick + 1;
-                if (cargo.Equals(default))
+                foreach (var worker in v.Residents)
                 {
-                    foreach (var worker in v.Residents)
-                    {
-                        if (worker.Errand != Errand.Return || worker.Job != Job.Walk || worker.Curiosity < 8 ||
-                            worker.Position.Distance(worker.Home.Approach) < 8 || (next + (ulong)worker.Id * 3) % 7 != 0)
-                            continue;
-                        carrier = worker;
-                        cargo = worker.Position + Point.Forward(worker.Yaw) * 0.50f;
-                        break;
-                    }
+                    if (worker.Errand != Errand.Return || worker.Job != Job.Walk || worker.Curiosity < 8 ||
+                        worker.Position.Distance(worker.Home.Approach) < 8 || (next + (ulong)worker.Id * 3) % 7 != 0)
+                        continue;
+                    Point cargo = worker.Position + Point.Forward(worker.Yaw) * 0.50f;
+                    var sight = new CargoObservation(cargo, map.Sample(cargo).Y + Harbor.CargoHalfHeight, Grip.Free);
+                    var offer = Reload(map, v);
+                    offer.Step(next, Crew.NextClock(v.Clock, next, map.Climate.DaylightHours), noSeats, default, sight);
+                    if (offer.Claimant < 0) continue;
+                    var taker = offer.Residents[offer.Claimant];
+                    Require(taker.Load == Goods.None && taker.Position.Distance(cargo) <= 0.56f,
+                            "remote or occupied cargo claim");
+                    if (taker.Id != worker.Id) continue;
+                    v = offer;
+                    id = taker.Id;
+                    break;
                 }
-                if (cargo.Equals(default)) { LifeTick(map, v, noSeats); continue; }
-                int clock = Crew.NextClock(v.Clock, next, map.Climate.DaylightHours);
-                var sight = new CargoObservation(cargo, map.Sample(cargo).Y + Harbor.CargoHalfHeight, Grip.Free);
-                v.Step(next, clock, noSeats, default, sight);
-                if (carrier.Position.Distance(v.Residents[carrier.Id].Position) > 1.5f && v.Claimant < 0) cargo = default;
+                if (id < 0) LifeTick(map, v, noSeats);
             }
-            Require(v.Claimant == carrier.Id && v.Residents[carrier.Id].Load == Goods.None &&
-                    v.Residents[carrier.Id].Position.Distance(cargo) <= 0.56f, "no local, in-reach cargo claim");
-            int id = carrier.Id;
+            Require(id >= 0, "no local, in-reach cargo claim");
+            var carrier = v.Residents[id];
             var light = Reload(map, v);
             var heavy = Reload(map, v);
             int lightArrival = 0, heavyArrival = 0, strokes = 0, loadedStrokes = 0;
