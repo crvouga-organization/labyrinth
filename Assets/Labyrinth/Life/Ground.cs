@@ -9,6 +9,7 @@ namespace Labyrinth.Life
     internal sealed class Ground
     {
         readonly IIsland map;
+        readonly IslandRelief relief;
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
@@ -74,11 +75,20 @@ namespace Labyrinth.Life
         public Ground(IIsland island, bool workingFarm)
         {
             map = island;
+            relief = IslandRelief.For(island);
             levels = island as IIslandLevels;
             Port port = island.Port;
             harbor = new Harbor(port.Landing);
             bridge = port.Bridge;
             var north = new Point(0, 1);
+            foreach (var slab in relief.Masonry)
+                if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);
+            foreach (var rock in relief.Rocks)
+            {
+                var extent = new Point(rock.Radius * 1.42f, rock.Radius * 1.42f);
+                Add(new Solid(rock.Center, new Point(rock.Width, rock.Radius), rock.Top, rock.Axis),
+                    rock.Center, extent);
+            }
             // Keep a full foot on the span. A centre point can be dry on
             // the deck while the outside shoulder hangs over the channel.
             // Only the two abutments connect pedestrians to land.
@@ -149,6 +159,11 @@ namespace Labyrinth.Life
         {
             if (bridge.Contains(p)) { y = bridge.Top; return true; }
             if (harbor.OnPier(p)) { y = Harbor.Deck; return true; }
+            for (int i = 0; i < relief.Masonry.Count; i++)
+            {
+                var slab = relief.Masonry[i];
+                if (slab.Kind == Feature.Bridge && slab.Contains(p)) { y = slab.Top; return true; }
+            }
             y = 0;
             return false;
         }
@@ -290,11 +305,15 @@ namespace Labyrinth.Life
         public bool Visible(Point a, float eye, Point b, float target)
         {
             if (Blocked(a, b, 0, MathF.Min(eye, target))) return false;
+            if (relief.Blocked(a, eye, b, target, 0, 0)) return false;
             int samples = (int)MathF.Ceiling(a.Distance(b) * 4);
             for (int i = 1; i < samples; i++)
             {
                 float t = (float)i / samples;
-                if (AirFloor(a + (b - a) * t) > eye + (target - eye) * t) return false;
+                Point p = a + (b - a) * t;
+                float y = eye + (target - eye) * t;
+                float floor = AirFloor(p);
+                if (floor > y && relief.Obscures(p, y, floor, 0)) return false;
             }
             return true;
         }

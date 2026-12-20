@@ -29,6 +29,7 @@ namespace Labyrinth.Simulation
 
         void InstallShore()
         {
+            InstallRelief();
             // A plot is an envelope with a surveyed doorway. If a chart also lists
             // that exact envelope among static solids, install its perimeter only once.
             var plots = new HashSet<Block>();

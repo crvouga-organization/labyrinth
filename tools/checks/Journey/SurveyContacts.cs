@@ -18,6 +18,7 @@ namespace Labyrinth.Checks.Journey
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         IIsland site;
+        IslandRelief relief;
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
@@ -25,6 +26,7 @@ namespace Labyrinth.Checks.Journey
         public void Bind(IIsland island, MotionFrame start)
         {
             site = island;
+            relief = IslandRelief.For(island);
             works = island.Works;
             chestHalf = Chest.WorldHalf(works);
             harbor = new Harbor(island.Port.Landing);
@@ -109,6 +111,7 @@ namespace Labyrinth.Checks.Journey
 
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            if (relief.Blocked(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             if (Blocked(a, b, MathF.Min(yA, yB) - radius, MathF.Max(yA, yB) + radius, radius,
                 sightFrom: yA - radius, sightTo: yB - radius)) return false;
             int n = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) * 2));
@@ -116,7 +119,8 @@ namespace Labyrinth.Checks.Journey
             for (int j = 0; j <= n; j++)
             {
                 float t = j / (float)n;
-                if (site.Sample(a + (b - a) * t).Y > yA + (yB - yA) * t - radius) return false;
+                Point p = a + (b - a) * t;
+                if (relief.Obscures(p, yA + (yB - yA) * t, site.Sample(p).Y, radius)) return false;
             }
             return true;
         }
@@ -124,7 +128,7 @@ namespace Labyrinth.Checks.Journey
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
 
-        float Floor(BodyId id, Point p, out Support surface)
+        float Floor(BodyId id, Point p, float y, out Support surface)
         {
             if (harbor.OnShip(p))
             {
@@ -165,7 +169,17 @@ namespace Labyrinth.Checks.Journey
                 return site.Sample(works.Chest).Y + Chest.Rest;
             }
             surface = Support.Ground;
-            return site.Sample(p).Y;
+            float floor = relief.Bed(p, y, site.Sample(p).Y);
+            for (int j = 0; j < relief.Masonry.Count; j++)
+            {
+                var slab = relief.Masonry[j];
+                if (slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
+                {
+                    surface = slab.Kind == Feature.Bridge ? Support.Bridge : Support.Other;
+                    floor = slab.Top;
+                }
+            }
+            return floor;
         }
 
         void Push(Point start, ref Point end, ref Point stone)
@@ -203,7 +217,10 @@ namespace Labyrinth.Checks.Journey
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
-                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass))
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass) ||
+                    relief.InsideRock(q, b.Y, d.Radius) ||
+                    relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
+                    relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius, MathF.Max(0, d.Height - .22f)))
                     q = b.Position;
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;
@@ -224,7 +241,7 @@ namespace Labyrinth.Checks.Journey
                     else rim = b.Y >= top && Inside(u, half.X + d.Radius, half.Z + d.Radius)
                                          && !Inside(u, half.X - allowance, half.Z - allowance);
                 }
-                float floor = Floor(id, q, out Support surface);
+                float floor = Floor(id, q, b.Y, out Support surface);
                 if (rim)
                 {
                     surface = Support.Chest;

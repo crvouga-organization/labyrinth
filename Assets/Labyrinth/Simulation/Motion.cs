@@ -80,8 +80,10 @@ namespace Labyrinth.Simulation
         float WalkingRise(Body b, Point v)
         {
             if (!b.On(Support.Ground) || v.Squared < 0.0001f) return b.Vertical;
-            float h = Island.Sample(b.Position).Y;
-            float dh = Island.Sample(b.Position + v * Rules.Seconds).Y - h;
+            var relief = IslandRelief.For(Island);
+            Point q = b.Position + v * Rules.Seconds;
+            float h = relief.Bed(b.Position, b.Y, Island.Sample(b.Position).Y);
+            float dh = relief.Bed(q, b.Y, Island.Sample(q).Y) - h;
             if (MathF.Abs(h - b.Y) > 0.22f || MathF.Abs(dh) > 0.65f * v.Length * Rules.Seconds)
                 return b.Vertical;
             return dh * Rules.Hz;
@@ -150,7 +152,7 @@ namespace Labyrinth.Simulation
                 bodies[i] = result;
             }
             Body barrel = this[BodyId.Barrel];
-            if (barrel.Y < Island.Sample(barrel.Position).Y - 3)
+            if (barrel.Y < IslandRelief.For(Island).Bed(barrel.Position, barrel.Y, Island.Sample(barrel.Position).Y) - 3)
             {
                 ReleaseBarrel();
                 ResetWeight(-1);
