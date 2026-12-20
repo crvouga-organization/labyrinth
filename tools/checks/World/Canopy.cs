@@ -258,20 +258,59 @@ namespace Labyrinth.Art
             RootFlare(g,form);
             if (!HasMesh) return;
             var ribs = vertices.Take();
-            indices.Take();
+            var faces = indices.Take();
             bool stilt = form == GrowthForm.Mangrove;
             float reach = PlantSupport.RootReach(site);
             Point At(int i) => new Point(ribs[i].X,ribs[i].Z);
-            Point Mid(int i) => stilt ? (At(i)+At(i+1)+At(i+2))*(1f/3) : (At(i)+At(i+3))*.5f;
+            Point Mid(int i) => stilt ? (At(i)+At(i+1)+At(i+2))*(1f/3) : (At(i)+At(i+2))*.5f;
+            V Read(Vertex v) => new V(v.X,v.Y,v.Z);
+            if (!stilt)
+                for (int i = 0; i < faces.Length; i += 3)
+                {
+                    V p = Read(ribs[faces[i]]);
+                    V normal = V.Cross(Read(ribs[faces[i+1]])-p,Read(ribs[faces[i+2]])-p);
+                    Require(normal.Y > 0,name+" folded root");
+                }
             for (int i = 0; i < ribs.Length; ++i)
                 Require(At(i).Distance(fan.Origin) <= reach+.0003f,name+" flared root");
-            int step = stilt ? 3 : 4, row = 0;
+            int step = stilt ? 3 : 6, row = 0;
             for (int i = 0; i < fan.Count && row < ribs.Length; ++i)
             {
                 var arm = fan[i];
                 if (arm.Bend.Distance(Mid(row+step)) > .0003f) continue;
-                Point tip = stilt ? Mid(row+6) : (At(row+8)+At(row+9))*.5f;
+                Point tip = stilt ? Mid(row+6) : At(row+9);
                 Require(arm.Toe.Distance(tip) <= .0003f,name+" root tip");
+                if (!stilt)
+                {
+                    Require(roots.Bearing(arm.Toe,out V toe,out _,out _) &&
+                            Abs(toe.Y-ribs[row+9].Y-.025f-arm.TipRadius*.56f) < .0003f,
+                            name+" root tip depth");
+                    Require(roots.Bearing(arm.Bend,out V ankle,out _,out _),name+" missing root bend");
+                    Point axis = arm.Bend-fan.Origin;
+                    float t = (Mid(row+3)-fan.Origin).Dot(axis)/axis.Squared;
+                    Require(t > .4f && t < .7f,name+" missing knee");
+                    float knee = foot+(ankle.Y-foot)*t;
+                    Rib(row,fan.Origin,arm.HeelRadius,foot);
+                    Rib(row+3,fan.Origin+axis*t,arm.HeelRadius+(arm.Radius-arm.HeelRadius)*t,knee);
+                    Rib(row+6,arm.Bend,arm.Radius,ankle.Y);
+
+                    V top = Read(ribs[row+1]);
+                    Require(top.Y > g.Stem.Start.Y && top.Y <= foot+arm.Rise+.0003f &&
+                            At(row+1).Distance(fan.Origin) <= arm.HeelRadius+.0003f,name+" high root");
+                    // A tilted bole cuts the support obliquely. Check
+                    // each side of the actual segment containing the top.
+                    int sides = g.Stem.Sides;
+                    int first = V.Dot(top-g.Stem.Waist,g.Stem.Fork-g.Stem.Start) < 0 ? 0 : sides;
+                    for (int j = 0; j < sides; ++j)
+                    {
+                        V a = Read(bark.Vertices[first+j]);
+                        V b = Read(bark.Vertices[first+(j+1)%sides]);
+                        V c = Read(bark.Vertices[first+j+sides]);
+                        Require(V.Dot(V.Cross(b-a,c-a),top-a) < 0,name+" detached root shoulder");
+                    }
+                    Require(ribs[row+4].Y <= knee+arm.Rise*.46f+.0003f &&
+                            ribs[row+7].Y <= ankle.Y+arm.Rise*.22f+.0003f,name+" raised root ridge");
+                }
                 row += stilt ? 9 : 10;
                 if (arm.HasSpur && row < ribs.Length && arm.Bend.Distance(Mid(row)) <= .0003f)
                 {
@@ -280,6 +319,24 @@ namespace Labyrinth.Art
                 }
             }
             Require(row == ribs.Length,name+" root bend");
+
+            // The middle projection is an interpolation of the two
+            // shared widths. Check both sides against their own soil.
+            void Rib(int i, Point centre, float width, float level)
+            {
+                Require(Mid(i).Distance(centre) < .0003f,name+" shifted root");
+                if (i != row)
+                    Require(At(i+1).Distance(centre) <= width+.0003f,name+" wide root ridge");
+                for (int j = i; j <= i+2; j += 2)
+                {
+                    Require(Abs(At(j).Distance(centre)-width) < .0003f,name+" root width");
+                    if (roots.Bearing(At(j),out V ground,out _,out _))
+                    {
+                        float depth = Min(ground.Y,level)-ribs[j].Y;
+                        Require(depth >= .0155f && depth <= .0475f,name+" root edge depth");
+                    }
+                }
+            }
         }
 
         internal Chunk SampleRunner(PlantObservation vine)

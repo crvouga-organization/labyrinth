@@ -228,3 +228,49 @@ of adjacent buds can fill a side opening, older sprays trailing below
 the younger ones. Vary moisture on a fixed face, then shift the assumed
 grade beneath it. The side growth should change while all original
 stem vertices remain in place.
+
+## Folding a root into the bank
+
+The broad roots on the bank in chart 45 showed long straight edges
+through a walk around the tree. Give a solid buttress three transverse
+sections. On the downhill side catch the leaning bole higher up. Let
+the measured bend roll the next two crests in opposite directions.
+Place the middle section 49 to 67 percent of the way to the bend and
+interpolate the two widths. At each section bury both edges 16 to 47 mm
+below the lower of the local ground triangle and the section centre.
+Where a survey triangle is missing use the width plus 50 mm. End the
+taper at one buried point at the measured toe. A mangrove keeps its
+arch and second foot where supported.
+
+An early trial carried trunk lean out into the skirts. A spider on
+chart 2 brushed through one 7 mm above grade. Anchor the skirt centres
+on the shared [RootFan](../../Assets/Labyrinth/Contracts/RootFan.cs)
+segments. In a second trial the shoulder on a leaning tree in cell
+37907 of chart 0 folded over the heel. Keep the shoulder within 53
+percent of the heel radius and 10.5 percent of the reach. Where that
+would leave the wood, join the same bole lower down. A root on a steep
+ledge can enter the bole underground. Round its shading as its shoulder
+emerges.
+
+Check the shoulder against all the facets of the actual bole segment.
+Check that every face points up. Check each section against its
+measured width and ground, both crests against this arm's rise and the
+tip against the planned toe. The footprint, root count, travel rules
+and mesh budget remain the same. Each solid buttress still takes ten
+vertices and ten triangles.
+
+The six new edge samples need soil height. Keep the first eight
+support triangles hit by this tree on the stack. Use the same
+signed-area test on a later query and fall back to the measured
+cell if it misses. No cache survives into another tree or frame.
+The independent check still uses the full ground query.
+
+On 36 mounted charts the middle trial folded 448 faces under leaning
+trunks. The final fit left none folded on 150,408 solid buttresses.
+The thinnest measured cover over a shoulder was 20.8 mm. On the bank
+walk in chart 45, samples along all 24 skirt segments stayed at least
+28 mm below grade. The full district remained at 574 batches and
+1,475,766 triangles. In a separate alternating Linux check of the 36
+charts, the median CPU time to fit all roots rose from 19.32 to
+24.99 ms per island. This is offline fitting time. The browser frame
+cost still needs a player measurement.
