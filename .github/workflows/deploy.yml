@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       delivery:
-        description: Select a native browser reservation, private browser rehearsal, verified publication or labyrinth-web retirement
+        description: Select a browser reservation, a homelab build, a private rehearsal, publication or retirement
         required: true
         type: choice
         default: reserve-web
-        options: [reserve-web, browser, publish-web, retire-web]
+        options: [reserve-web, browser-ci, browser, publish-web, retire-web]
       homelab:
         description: Run reserve-web preparation on the approved homelab runner
         type: boolean
@@ -38,7 +38,7 @@ env:
   # Browser builds only advance. The operator raises this floor to the
   # published build after each publish-web; unset means 0.
   LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID || '0' }}
-  PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'publish-web' }}
+  PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'browser-ci' || inputs.delivery == 'publish-web' }}
 
 jobs:
   preflight:
@@ -70,6 +70,8 @@ jobs:
       - name: Check isolation before scheduling a licensed build
         env:
           PRIVATE: ${{ github.event.repository.private }}
+          CI_BUILD: ${{ inputs.delivery == 'browser-ci' }}
+          RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
           HAS_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP != '' }}
         run: |
           blocked=0
@@ -77,7 +79,14 @@ jobs:
             echo "::error::The release requires a protected main branch."
             blocked=1
           fi
-          # The signed-in host never joins Actions or uses its public artifacts.
+          if [ "$CI_BUILD" = true ]; then
+            if [[ ! "$RELEASE_GROUP" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ || "${RELEASE_GROUP,,}" == default ]]; then
+              echo "::error::Configure the dedicated, workflow-restricted LABYRINTH_UNITY_RELEASE_GROUP."
+              blocked=1
+            fi
+            exit "$blocked"
+          fi
+          # The manual signed-in host never joins Actions or uses its public artifacts.
           if [ "$PERSONAL_PAIR" = true ]; then exit "$blocked"; fi
           if [ "$PRIVATE" != true ]; then
             echo "::error::The licensed jobs require isolated private artifact storage. Public Actions artifacts are not eligible."
@@ -94,7 +103,7 @@ jobs:
     if: >-
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
       github.ref_protected && !github.event.repository.fork && inputs.delivery != 'publish-web' &&
-      (github.event.repository.private || github.event_name == 'push' || inputs.delivery == 'reserve-web')
+      (github.event.repository.private || github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'browser-ci')
     runs-on: ${{ fromJSON(needs.preflight.outputs.runner) }}
     timeout-minutes: 15
     outputs:
@@ -298,6 +307,42 @@ jobs:
             echo "Server package $SERVER"
             echo "Private review only. No room data or public traffic changed."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  browser-ci:
+    name: Build and verify the browser release packages on homelab
+    needs: [preflight, prepare]
+    if: >-
+      github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && !github.event.repository.fork &&
+      github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser-ci'
+    runs-on:
+      group: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
+      labels: [self-hosted, linux, x64, unity-6000.7]
+    timeout-minutes: 90
+    env:
+      BUILD: ${{ needs.prepare.outputs.id }}
+      EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
+      LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.403
+      - name: Build and freeze matching Linux and Web products in private runner storage
+        id: build
+        run: python3 -IB tools/headless/browser_release.py build-ci
+      - name: Reopen both products against the build digest
+        env:
+          HANDOFF: ${{ steps.build.outputs.handoff }}
+        run: |
+          python3 -IB tools/headless/browser_release.py restore-ci
+          printf 'Verified browser build %s\n\nContent digest %s\n\nHandoff digest %s\n' \
+            "$BUILD" "$EXPECTED_CONTENT" "$HANDOFF" >> "$GITHUB_STEP_SUMMARY"
 
   access:
     name: Check the existing domain and room store without changing them

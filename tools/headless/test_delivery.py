@@ -90,6 +90,20 @@ class Delivery(unittest.TestCase):
                     side_effect=[branch, run, dict(jobs=[job])]), self.assertRaises(ValueError):
                 browser_release.reservation(self.source, "721")
 
+    def test_homelab_build_requires_the_protected_workflow_and_attempt(self):
+        with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_REPOSITORY=browser_release.REPO,
+                        GITHUB_EVENT_NAME="workflow_dispatch", RUNNER_ENVIRONMENT="self-hosted",
+                        RUNNER_ARCH="X64"):
+            plan = browser_release.ci_plan(self.source)
+            self.assertEqual(plan, dict(id=721002, content=self.recipe["content"],
+                                        revision=self.source.revision))
+            for key, value in (("GITHUB_REF", "refs/heads/feature"), ("GITHUB_REF_PROTECTED", "false"),
+                               ("GITHUB_WORKFLOW_SHA", "d" * 40), ("GITHUB_EVENT_NAME", "pull_request"),
+                               ("RUNNER_ENVIRONMENT", "github-hosted"), ("RUNNER_ARCH", "ARM64"),
+                               ("GITHUB_RUN_ATTEMPT", "1"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002")):
+                with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
+                    browser_release.ci_plan(self.source)
+
     def test_browser_host_handoff_binds_all_four_private_files(self):
         self.browser_handoff(True)
 

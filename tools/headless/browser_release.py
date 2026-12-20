@@ -89,7 +89,13 @@ def inventory(directory):
 def build(initial, run_id):
     native.host()
     plan = reservation(initial, run_id)
-    base = local(ROOT / ".local/browser-release" / str(plan["id"]))
+    result = compile_pair(initial, plan, local(ROOT / ".local/browser-release" / str(plan["id"])))
+    require(reservation(initial, run_id) == plan, "Release preparation changed")
+    return result
+
+
+def compile_pair(initial, plan, base):
+    native.host()
     base.mkdir(mode=0o700, parents=True)
     print(f"Compiling {plan['id']} at {initial.revision}", file=sys.stderr, flush=True)
     source = native.export(initial, base / "Source")
@@ -112,10 +118,46 @@ def build(initial, run_id):
             (base / "candidate").rename(handoff / target)
         native.pristine(source)
         require(native.check_bake(source, work, runner) == record, "Changed bake")
-        require(reservation(initial, run_id) == plan, "Release preparation changed")
         return dict(plan, handoff=inventory(handoff)[1])
     finally:
         runner.doctor.PROJECT = previous
+
+
+def ci_plan(source):
+    protected(source)
+    env = os.environ
+    require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch" and
+            env["RUNNER_ENVIRONMENT"] == "self-hosted" and env["RUNNER_ARCH"] == "X64",
+            "Expected the protected homelab build")
+    build = number(env["BUILD"])
+    require(build == number(env["GITHUB_RUN_ID"]) * 1000 + number(env["GITHUB_RUN_ATTEMPT"]) and
+            int(env["LABYRINTH_PREVIOUS_RELEASE_ID"]) < build < 2**63 and
+            re.fullmatch(r"[0-9a-f]{64}", env["EXPECTED_CONTENT"]),
+            "Invalid prepared homelab release")
+    return dict(id=build, revision=source.revision, content=env["EXPECTED_CONTENT"])
+
+
+def ci_build(source, directory, plan):
+    # Only the protected workflow admits a build. Its editor subprocess
+    # inherits the local Unity session and SDK path, without Actions inputs.
+    env = native.environment()
+    command = [sys.executable, "-IB", "-c",
+               "import sys; sys.path.insert(0, sys.argv[1]); "
+               "import browser_release as release; "
+               "print(release.json.dumps(release.compile_pair(release.Checkout.inspect(release.ROOT), "
+               "release.json.loads(sys.argv[2]), release.Path(sys.argv[3]))))",
+               str(ROOT / "tools/headless"), json.dumps(plan), str(directory)]
+    output = subprocess.check_output(command, env=env, text=True)
+    return json.loads(output.splitlines()[-1])
+
+
+def ci_restore(source, directory, plan):
+    handoff = directory / "handoff"
+    pins, digest = inventory(handoff)
+    require(digest == os.environ["HANDOFF"], "Different homelab handoff")
+    local(ROOT / ".local").mkdir(mode=0o700, exist_ok=True)
+    delivery.restore_browser(source, handoff, reservation=plan, digests=pins)
+    return plan
 
 
 def download(plan, draft_id, destination, expected):
@@ -160,6 +202,8 @@ def main(argv):
     commands = parser.add_subparsers(required=True, dest="step")
     commands.add_parser("reserve")
     commands.add_parser("restore")
+    commands.add_parser("build-ci")
+    commands.add_parser("restore-ci")
     commands.add_parser("build").add_argument("--run", required=True)
     args = parser.parse_args(argv)
     os.umask(0o077)
@@ -167,7 +211,14 @@ def main(argv):
     if args.step == "build":
         return build(source, args.run)
     temp = local(Path(os.environ["RUNNER_TEMP"]))
-    result = reserve(source, read_json(temp / "content/receipt.json")) if args.step == "reserve" else restore(source, temp)
+    if args.step == "reserve":
+        result = reserve(source, read_json(temp / "content/receipt.json"))
+    elif args.step == "restore":
+        result = restore(source, temp)
+    else:
+        plan = ci_plan(source)
+        operation = ci_build if args.step == "build-ci" else ci_restore
+        result = operation(source, temp / f"browser-{plan['id']}", plan)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="ascii") as output:
         for key, value in result.items():
             print(f"{key}={value}", file=output)
@@ -177,5 +228,7 @@ def main(argv):
 if __name__ == "__main__":
     try:
         print(json.dumps(main(sys.argv[1:]), sort_keys=True))
+    except (OSError, KeyError, ValueError, delivery.policy.Blocked) as error:
+        raise SystemExit(f"Browser release stopped. {error}") from None
     except subprocess.SubprocessError:
         raise SystemExit("Failed to verify GitHub metadata, retrieve products or run a build step.") from None

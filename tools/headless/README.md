@@ -123,7 +123,11 @@ and WebGL support. It verifies the binary hashes, the install receipt at
 WebGL module files before use. The user manages enrollment and sign-in.
 The wrapper uses the CLI's `run` and `test` commands with display variables
 removed. Unity handles its existing session and package restore.
-The offline content compilers require .NET 10.
+The offline content compilers require .NET 10. The protected
+[homelab release build](../../docs/deployment.md#homelab-browser-build) uses
+the same verified installation under the runner account. If Package Manager
+reports `ERR_UPM_UNAUTHORIZED`, refresh that account's standalone Unity
+sign-in before starting a fresh run.
 
 Each run exports the current commit locally under
 `.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. One
