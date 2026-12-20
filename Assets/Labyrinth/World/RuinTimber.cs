@@ -121,28 +121,19 @@ namespace Labyrinth.World
                 float d = (p - a).Dot(axis);
                 var support = plan.Natural(p);
                 float y = low + (high - low) * Saturate(d / length) + MathF.Min(0.28f, radius);
+                var existing = plan.Sample(p);
                 if (support.Water >= y || support.Y > y + 0.25f || y - support.Y > 4 ||
-                    plan.Sample(p).Y != support.Y) return false;
+                    existing.Y != support.Y || existing.Water != support.Water || existing.Wear > 0) return false;
                 ref var change = ref trial.Edit(x, z);
                 change.Rise = Cm(MathF.Max(0, y - support.Y));
                 change.Clear = 255;
                 changes.Add((x, z, change));
             }
 
-            // Check the interpolated toe line in both directions, including
-            // both transfers onto dry banks, before committing a single edit.
-            int steps = (int)MathF.Ceiling(length * 4);
-            for (int side = -1; side <= 1; side++)
-            {
-                float last = 0;
-                for (int j = -3; j <= steps + 3; j++)
-                {
-                    Point p = a + (b - a) * (j / (float)steps) + axis.Right * (0.16f * side);
-                    var s = trial.Apply(plan.Natural(p), p);
-                    if (s.Depth > 0 || j > -3 && MathF.Abs(s.Y - last) > 0.58f * length / steps) return false;
-                    last = s.Y;
-                }
-            }
+            // Include the transfers onto the banks and both sides of the
+            // foot line before committing a single edit. Absolute grades
+            // apply in either direction.
+            if (!Walkable(plan, trial, a, b, .58f)) return false;
             foreach (var edit in changes)
             {
                 ref var change = ref plan.Ground.Edit(edit.X, edit.Z);
@@ -150,6 +141,110 @@ namespace Labyrinth.World
                 change.Clear = edit.Change.Clear;
             }
             return true;
+        }
+
+        // Recheck on the fitted ground after any further cuts. Allow for
+        // a sub-millimetre round trip through the geographic record. The
+        // material at the middle of the span must still meet its tread.
+        internal static bool CrossingsHold(Plan plan, LayerMap<RuinCell> ruins)
+        {
+            var frame = plan.Site.Frame;
+            foreach (var site in ruins.Sites)
+            {
+                if (site.Kind != Feature.FallenTree) continue;
+                Point half = site.Direction * site.Radius;
+                Point a = frame.ToWorld(site.At - half), b = frame.ToWorld(site.At + half);
+                float y = plan.Sample(frame.ToWorld(site.At)).Y;
+                if (MathF.Abs(y - site.Y - site.Height) > .002f ||
+                    !Walkable(plan, null, a, b, .60f)) return false;
+            }
+            return true;
+        }
+
+        static bool Walkable(Plan plan, Occupation trial, Point a, Point b, float grade)
+        {
+            var cuts = new List<float>(96);
+            Point axis = (b - a).Unit;
+            for (int side = -1; side <= 1; side++)
+            {
+                Point offset = axis.Right * (.16f * side);
+                if (!FootLine(plan, trial, a + offset - axis * .75f, b + offset + axis * .75f,
+                              grade, cuts)) return false;
+            }
+            return true;
+        }
+
+        // A fixed stride can miss a short steep piece just before a turn
+        // between triangles. Split the toe line at *every* triangle edge
+        // of the north-up ground, rotated edits and half-metre contact mesh.
+        static bool FootLine(Plan plan, Occupation trial, Point start, Point end, float grade, List<float> cuts)
+        {
+            var frame = plan.Site.Frame;
+            cuts.Clear();
+            cuts.Add(0); cuts.Add(1);
+            void Cross(float a, float b)
+            {
+                if (a == b) return;
+                int first = (int)MathF.Floor(MathF.Min(a, b)) + 1;
+                for (int i = first; i < MathF.Max(a, b); i++) cuts.Add((i - a) / (b - a));
+            }
+            void Split(Point a, Point b, bool opposite = false)
+            {
+                Cross(a.X, b.X);
+                Cross(a.Z, b.Z);
+                if (opposite) Cross(a.X + a.Z, b.X + b.Z);
+                else Cross(a.X - a.Z, b.X - b.Z);
+            }
+            Split(frame.ToGeographic(start) * (1f / SurveyGrid.Step),
+                  frame.ToGeographic(end) * (1f / SurveyGrid.Step));
+            Split(start, end);
+            Split(start * (1 / Foundations.Cell), end * (1 / Foundations.Cell), opposite: true);
+            cuts.Sort();
+
+            Point run = end - start;
+            float length = run.Length, last = 0, contact = 0, previous = -1;
+            foreach (float distance in cuts)
+            {
+                if (distance == previous) continue;
+                Point p = start + run * distance;
+                var s = Tread(plan, trial, p);
+                float mesh = Footing(plan, trial, p);
+                float rise = grade * length * (distance - previous) + .001f;
+                if (s.Depth > 0 || mesh < s.Water || MathF.Abs(s.Y - mesh) > .15f ||
+                    previous >= 0 && (MathF.Abs(s.Y - last) > rise || MathF.Abs(mesh - contact) > rise)) return false;
+                last = s.Y;
+                contact = mesh;
+                previous = distance;
+            }
+            return true;
+        }
+
+        // Spans are restricted to open ground outside the fitted works.
+        static Surface Tread(Plan plan, Occupation trial, Point p)
+        {
+            var surface = plan.Sample(p);
+            return trial == null ? surface : trial.Apply(surface, p, levelsOnly: true);
+        }
+
+        // Faces in the physical terrain join the north-west and south-east
+        // corners. The occupied surface beneath is a sum of two other grids.
+        static float Footing(Plan plan, Occupation trial, Point p)
+        {
+            float Height(Point q) => Tread(plan, trial, q).Y;
+            float step = Foundations.Cell;
+            Point scaled = p * (1 / step);
+            Point origin = new Point(MathF.Floor(scaled.X), MathF.Floor(scaled.Z));
+            float x = scaled.X - origin.X, z = scaled.Z - origin.Z;
+            Point corner = origin * step;
+            if (x + z > 1)
+            {
+                corner += new Point(step, step);
+                x = 1 - x;
+                z = 1 - z;
+                step = -step;
+            }
+            return Height(corner) * (1 - x - z) + Height(corner + East * step) * x +
+                   Height(corner + North * step) * z;
         }
     }
 }

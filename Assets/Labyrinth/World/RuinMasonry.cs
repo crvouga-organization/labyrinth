@@ -16,7 +16,8 @@ namespace Labyrinth.World
             internal float Half, Base, Bearing, Bond, SeedRoots, Wet, Slender;
             internal int Source, Parent;
             internal List<Run> Left, Right;
-            internal float Weather, Seepage, Settlement, Growth, Unbraced;
+            internal float Weather, Seepage, Settlement;
+            float exposure, roots, unbraced;
             internal float Damage, Intrusion, Remaining, Next;
             internal ushort Failure;
 
@@ -37,12 +38,22 @@ namespace Labyrinth.World
                 // An initially tight joint resists root entry. Later cohorts
                 // exploit open joints and exert pressure while thickening.
                 Intrusion += (SeedRoots - Intrusion) * (0.045f + 0.29f * Damage) * Wet;
-                Growth = 0.62f * Intrusion;
-                Unbraced = 0.31f * Slender * (1 - support);
-                float load = Weather + Seepage + Settlement + Growth + Unbraced;
-                float fatigue = load * (0.56f + 0.62f * Slender) * (1.14f - 0.55f * Bond);
-                Damage = Saturate(Damage + fatigue * (1 + 0.24f * Damage) / Steps);
-                if (Damage == 1 && Failure == 0) Failure = (ushort)(step * Interval);
+                if (Failure == 0)
+                {
+                    float growth = 0.62f * Intrusion;
+                    float loose = 0.31f * Slender * (1 - support);
+                    float load = Weather + Seepage + Settlement + growth + loose;
+                    float fatigue = load * (0.56f + 0.62f * Slender) * (1.14f - 0.55f * Bond);
+                    float previous = Damage;
+                    Damage = Saturate(Damage + fatigue * (1 + 0.24f * Damage) / Steps);
+                    // Attribute only the increment that actually occurred.
+                    // Colonisation after failure cannot become its cause.
+                    float duration = (Damage - previous) / load;
+                    exposure += duration;
+                    roots += growth * duration;
+                    unbraced += loose * duration;
+                    if (Damage == 1) Failure = (ushort)(step * Interval);
+                }
                 float fraction = Damage * (0.05f + 0.29f * Damage);
                 if (Failure != 0) fraction += 0.37f + 0.13f * (1 - support);
                 // The bonded footing and the bearing of working lintels
@@ -56,8 +67,9 @@ namespace Labyrinth.World
                 Cause why = Cause.Weather;
                 if (Seepage > largest) { largest = Seepage; why = Cause.Seepage; }
                 if (Settlement > largest) { largest = Settlement; why = Cause.Foundation; }
-                if (Growth > largest) { largest = Growth; why = Cause.Roots; }
-                if (Unbraced > largest) why = Cause.Collapse;
+                largest *= exposure;
+                if (roots > largest) { largest = roots; why = Cause.Roots; }
+                if (unbraced > largest) why = Cause.Collapse;
                 return why;
             }
         }
