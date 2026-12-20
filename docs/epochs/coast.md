@@ -97,18 +97,35 @@ levels remain full precision. Flow, drop and depth require no additional
 textures, vertex storage or wave samples. Charts predating these layers
 retain their original water colour bytes and wind motion.
 
-For each outcrop or boulder, read lithology from the land cell at
-`site.Source`, including after a fall or transport. Its parent determines
-the break. `RockProfile(site, frame, rock)` maps geography to world metres.
-The longitudinal radius, support elevation and centre height come from the
-record. Material and transport set the cross-section. `Contains(p, pad)`
-offsets each of the eight planes by the caller’s clearance in metres.
-Within the footprint, `Roof(p)` is the top world elevation. It follows
-the same facets as the centre, crown, shoulder and rim rings. A foot that
-misses the footprint remains on its original supporting bed. An exposed
-block extends 43 mm below the lowest intersecting bed triangle. At
-fitting time, `Atlas.Exposed(i)` excludes a block consumed by a recorded
-quarry from both the contact and the render batches.
+Each outcrop or boulder keeps the lithology of its parent at
+`site.Source`, including after fall or transport. [Jointed rock](outcrops.md)
+uses one set of support planes for sight, footsteps and the visible block.
+`Atlas.Exposed(i)` excludes stone removed by a recorded quarry. Older
+charts retain the eight-sided profile, its shoulders and buried ring.
+
+For a jointed block, fit the occupied bed at its centre, corners and
+each crossing of a four-metre survey facet along a skirt. A bend can
+change the diagonal. Check both directions. Each supporting ground
+vertex receives a small shade from the exposed joint above its tangent
+plane. [Bunnell’s treatment of ambient occlusion](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-14-dynamic-ambient-occlusion-and)
+informs the use of orientation and distance. This approximation reduces
+the static ground tint by at most 44%. It fades over 15 to 26 cm of
+clearance depending on rock height. At adjacent blocks use only the
+stronger shade. Daylight, rain and lanterns still light this ground.
+
+A moving reach can break against a protruding crest. Measure the
+waterline along each joint from crest to shoulder. Keep a second
+sample 135 mm beyond it and join the samples around the block so
+interpolation stops at this ring. At the crest and the
+contact require water over the bed, current above 0.08 m/s and a
+crest higher than the water. Weight the upstream side more strongly.
+Reach full strength at 0.70 m/s and 120 mm emergence, fading out at
+74 mm clearance from the block. These thresholds control appearance
+only. The shader reuses the moving ripples to break up the foam.
+Water pigment blue starts at 69. Reserve 0 through 63 for these
+measurements, recovering blue from green only there. Preserve the
+signed sounding, fetch, velocity and agitation. This optical response
+does not deflect the current or change swimming.
 
 [Solution caves](https://www.nps.gov/subjects/caves/solution-caves.htm)
 require a soluble formation and a water path. A survey flag can describe
@@ -158,7 +175,12 @@ occupation. It rejects reversed faces, a wet edge without a neighbour,
 an omitted block and more than 1 mm of stage or depth error at a wet
 canal, cistern or flood root. Check every signed sounding within 8 mm
 of the clamped depth and each drift vector within 18 mm/s of the
-occupied surface. An independent vertical projection checks wet reaches
+occupied surface. At each jointed skirt require a buried heel, no
+more than 10 mm of support error at its corners and less than 50 mm
+along the edge. Check every coded break against the occupied stage,
+current and exposed roof. At quarter intervals on each edge a break
+with at least one eighth of full intensity must stay within 200 mm of a
+joint. An independent vertical projection checks wet reaches
 with at least 30 mm of occupied depth. Require the stage to remain
 above the bed and both heights to agree within 50 mm. Test the same
 limit on dry foot height and on escape from the water column at every

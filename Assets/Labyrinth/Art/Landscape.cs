@@ -211,7 +211,12 @@ namespace Labyrinth.Art
             var rivers = FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
-            if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } }) SetStoneGrid(grid);
+            Dictionary<Point,JointBlock> rocks = null;
+            if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } atlas })
+            {
+                SetStoneGrid(grid);
+                if (atlas.JointedRock) rocks = grid.RockContacts(island,IslandRelief.For(island).Rocks);
+            }
             if (ground != null && parts != null)
             {
                 SeatTrees(grid);
@@ -219,7 +224,7 @@ namespace Labyrinth.Art
             }
             if (ground != null) yield return ground;
 
-            WaterSheet(grid,x,z,samples,wet,depth,rivers);
+            WaterSheet(grid,x,z,samples,wet,depth,rivers,rocks);
             if (HasMesh) yield return Take(2);
             bool communities = false;
             if (geology != null && ground != null) FitRock(grid);
@@ -294,7 +299,7 @@ namespace Labyrinth.Art
         }
 
         void WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth,
-                        RiverBed rivers)
+                        RiverBed rivers, Dictionary<Point,JointBlock> rocks)
         {
             int stride = x.Length;
             // One connected water sheet for the sea and the mouth. Never stretch
@@ -308,6 +313,8 @@ namespace Labyrinth.Art
                 int c = Mix(0x155566,0x63bca0,shoal);
                 if (stage > Harbor.Sea+.025f)
                     c = rivers == null ? Mix(c,0x69a992,.45f) : Mix(0x163f45,0x668775,shoal);
+                if (rocks != null && sounding > .001f && rocks.TryGetValue(p,out var joint))
+                    c = WaterContact(joint,p,stage,island.Sample(p).Flow,c);
                 // The two end colours lie on one line, so green also
                 // determines red. Use that byte for the signed sounding.
                 if (rivers != null) c = (WaterFlow.Sounding(sounding)<<16) | (c&0xffff);

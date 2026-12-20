@@ -4,6 +4,8 @@ using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static System.MathF;
+using static Labyrinth.Checks.Program;
+using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Checks
 {
@@ -60,12 +62,126 @@ namespace Labyrinth.Checks
             }
         }
 
+        // One block above a receiver. Reverse the current without
+        // changing the rock or sounding, then drown the strike point.
+        static void RockShelter()
+        {
+            var bank = new GravelBank(Lithology.Granite,false);
+            var rock = new RockProfile(bank.Block,bank.Frame,bank.Atlas.Land,true,((IIsland)bank).Sample);
+            var old = new RockProfile(bank.Block,bank.Frame,bank.Atlas.Land,false);
+            const int silt = 0x975876;
+            static Vertex Bed(Point p, float y) => new Vertex(new V(p.X,y,p.Z),V.UnitY,0x776655,7);
+            var here = Bed(rock.Center,rock.Base);
+            float loss = Workshop.RockShade(rock,here);
+            Require(loss > .32f && loss <= .44f && Workshop.RockShade(old,here) == 0 &&
+                    Workshop.RockShade(rock,Bed(rock.Center,rock.Top)) == 0 &&
+                    Workshop.RockShade(rock,Bed(rock.Center+rock.Axis*3,rock.Base)) == 0,
+                    "buried, distant or historic rock shaded the occupied bank");
+            var joint = rock.Joints;
+            var peak = joint[joint.Sides];
+            Point p = peak.At-rock.Axis*.08f;
+            int Break(float speed, float emerged) =>
+                Workshop.WaterContact(joint,p,peak.Y-emerged,rock.Axis*speed,silt);
+            int front = Break(.75f,.25f);
+            Require((front & 0xffff00) == (silt & 0xffff00) && (front & 255) < 3 &&
+                    front < Break(-.75f,.25f) && front < Break(.25f,.25f) && front < Break(.75f,.05f) &&
+                    Break(.07f,.25f) == silt && Break(.75f,0) == silt && Break(.75f,-.1f) == silt &&
+                    Workshop.WaterContact(joint,p+rock.Axis*3,rock.Base,rock.Axis,silt) == silt,
+                    "strike escaped the contact or ignored current, emergence or direction");
+        }
+
+        static void RockBeds(SurveyedIsland island, CoastProbe bed, Chunk water)
+        {
+            float gap = float.PositiveInfinity, high = 0, touch = 0;
+            int count = 0;
+            foreach (var rock in island.Relief.Rocks)
+            {
+                JointBlock joints = rock.Joints;
+                if (joints == null) continue;
+                for (int side = 0; side < joints.Sides; side++)
+                {
+                    int toe = joints.Count-joints.Sides;
+                    var a = joints[toe+side];
+                    var b = joints[toe+(side+1)%joints.Sides];
+                    for (int k = 0; k < 17; k++)
+                    {
+                        float t = k/17f;
+                        Point p = a.At+(b.At-a.At)*t;
+                        float support = bed.Height(p);
+                        float heel = a.Y+(b.Y-a.Y)*t;
+                        float expected = island.Sample(p).Y;
+                        float error = Abs(support-expected);
+                        if (k == 0) touch = Max(touch,error);
+                        gap = Min(gap,support-heel);
+                        high = Max(high,error);
+                        count++;
+                        if (support-heel < .01f || error >= (k == 0 ? .01f : .05f))
+                            throw new InvalidOperationException(
+                                $"rock profile {island.Seed} {rock.Center} at {p}, bed {support:F4}/{expected:F4}, heel {heel:F4}");
+                    }
+                }
+            }
+            int breaks = 0;
+            foreach (var v in water.Vertices)
+            {
+                if (v.B*255 >= 64) continue;
+                var p = new Point(v.X,v.Z);
+                var s = island.Sample(p);
+                bool strike = false;
+                foreach (var rock in island.Relief.Rocks)
+                {
+                    var joint = rock.Joints;
+                    if (joint == null || rock.Center.Distance(p) > rock.Radius+.5f) continue;
+                    var peak = joint[joint.Sides];
+                    var crest = island.Sample(peak.At);
+                    if (peak.Y > Max(v.Y,crest.Water) && crest.Depth > 0 && crest.Flow.Length > .08f &&
+                        v.Y > s.Y && s.Flow.Length > .08f && joint.Clearance(p,v.Y) < .075f)
+                        strike = true;
+                }
+                if (!strike) throw new InvalidOperationException($"seed {island.Seed}, unsupported breaking water at {p}");
+                breaks++;
+            }
+            // Without a ring of fitted edges, one corner on the lip
+            // can light an unrelated face far downstream. Test both
+            // directions at quarter intervals on actual wet edges.
+            if (breaks > 0)
+            for (int i = 0; i < water.Indices.Length; i += 3)
+            {
+                var a = water.Vertices[water.Indices[i]];
+                var b = water.Vertices[water.Indices[i+1]];
+                var c = water.Vertices[water.Indices[i+2]];
+                Margin(a,b); Margin(b,c); Margin(c,a);
+            }
+            void Margin(Vertex a, Vertex b)
+            {
+                static float Code(Vertex vertex) => Max(0,1-Round(255*vertex.B)/64);
+                if (a.B*255 >= 64 && b.B*255 >= 64) return;
+                for (int k = 1; k < 4; k++)
+                {
+                    float t = k*.25f;
+                    if (Code(a)*(1-t)+Code(b)*t < .125f) continue;
+                    Point p = new Point(a.X+t*(b.X-a.X),a.Z+t*(b.Z-a.Z));
+                    float y = a.Y+t*(b.Y-a.Y);
+                    float clearance = float.PositiveInfinity;
+                    foreach (var rock in island.Relief.Rocks)
+                        if (rock.Joints != null && rock.Center.Distance(p) <= rock.Radius+.5f)
+                            clearance = Min(clearance,rock.Joints.Clearance(p,y));
+                    if (clearance > .20f)
+                        throw new InvalidOperationException($"seed {island.Seed}, wake escaped the joint at {p}");
+                }
+            }
+            if (count == 0) return;
+            Console.WriteLine($"Bedrock {island.Seed}, {count} samples, toe within {1000*touch:F3} mm, " +
+                              $"edge within {1000*high:F3} mm, heel depth {gap:F3} m, {breaks} wake pins.");
+        }
+
         static void Soundings(SurveyedIsland island, WildlifeRoutes routes, Chunk ground, Chunk water)
         {
             Point middle = island.Frame.ToWorld(default);
             var bed = new CoastProbe(ground,middle);
             var stage = new CoastProbe(water,middle);
             var land = island.Atlas.Land;
+            RockBeds(island,bed,water);
             int wet = 0, contacts = 0;
             float greatest = 0, gap = 0;
             void River(Point p)

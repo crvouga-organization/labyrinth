@@ -107,6 +107,12 @@ namespace Labyrinth.Art
                 FitAncientBeds(Bed);
                 FitGuardianBeds(Bed);
                 FitFeedingBeds(Bed);
+                foreach (var rock in IslandRelief.For(island).Rocks)
+                {
+                    if (rock.Joints == null) continue;
+                    float width = rock.Radius+.25f;
+                    Bed(rock.Center,new Point(width,width));
+                }
             }
             if (works.Lock.HalfWidth > 0)
             {

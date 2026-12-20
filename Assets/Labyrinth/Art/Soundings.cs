@@ -29,6 +29,34 @@ namespace Labyrinth.Art
                 sites.Add(q);
                 for (int k = 1; k < 16; k++) sites.Add(p+(q-p)*(k/16f),false);
             }
+            foreach (var rock in IslandRelief.For(island).Rocks)
+            {
+                if (rock.Joints == null) continue;
+                // Sample each support and every possible crease of the
+                // rotated survey it crosses. The active diagonal can
+                // change at a bend in a stream.
+                sites.Add(rock.Center);
+                sites.Wake(rock);
+                for (int side = 0; side < rock.Sides; side++)
+                {
+                    Point edge = rock.Edge(side);
+                    sites.Add(edge);
+                    Point next = rock.Edge(side+1);
+                    sites.Link(edge,next);
+                    Point a = island.Frame.ToGeographic(edge);
+                    Point b = island.Frame.ToGeographic(next);
+                    Bend(a.X,b.X);
+                    Bend(a.Z,b.Z);
+                    Bend(a.X-a.Z,b.X-b.Z);
+                    Bend(a.X+a.Z,b.X+b.Z);
+                    void Bend(float from, float to)
+                    {
+                        float station = (Floor(Min(from,to)/SurveyGrid.Step)+1)*SurveyGrid.Step;
+                        for (; station < Max(from,to); station += SurveyGrid.Step)
+                            sites.Add(edge+(next-edge)*((station-from)/(to-from)));
+                    }
+                }
+            }
             foreach (var tree in island.Trees) sites.Add(tree.At);
             // A plant-only survey can contain pollinator homes without
             // the travel records needed to resolve occupied wildlife routes.
@@ -71,15 +99,16 @@ namespace Labyrinth.Art
                 public readonly Point At, To;
                 public readonly float Y, Water, Error;
                 public bool Segment => !At.Equals(To);
-                public Spot(Point p, Point q, IIsland chart, bool fixedPoint)
+                public Spot(Point p, Point q, IIsland chart, bool fixedPoint, bool rim = false)
                 {
                     At = p; To = q;
-                    if (!p.Equals(q)) { Y = Water = Error = 0; return; }
+                    if (!p.Equals(q)) { Y = Water = 0; Error = rim ? -1 : 0; return; }
                     float water;
                     if (chart is IIslandLevels levels) Y = levels.Elevation(p,out water);
                     else { var s = chart.Sample(p); Y = s.Y; water = s.Water; }
                     Water = Max(Harbor.Sea,water);
-                    Error = fixedPoint ? Station : Water > Y ? Wet : Dry;
+                    // A contact pin carries pigment too, even on level water.
+                    Error = rim ? -1 : fixedPoint ? Station : Water > Y ? Wet : Dry;
                 }
 
                 public float Residual(float bed, float water)
@@ -120,7 +149,41 @@ namespace Labyrinth.Art
             static Point Fixed(Point p) => new Point(Round(p.X*PinGrid)/PinGrid, Round(p.Z*PinGrid)/PinGrid);
             internal void Add(Point p, bool fixedPoint = true) => Link(p,p,fixedPoint);
 
-            internal void Link(Point p, Point q, bool fixedPoint = false)
+            // Keep samples on both sides of a raised, wet joint. On flat
+            // water a height-only fit can skip the entire contact.
+            internal void Wake(in RockProfile stone)
+            {
+                var joint = stone.Joints;
+                if (!BreaksSurface(art.island,joint)) return;
+                var peak = joint[joint.Sides];
+                void Pin(Point p) => Link(p,p,rim:true);
+                Pin(peak.At);
+                Point first = default, last = default;
+                for (int i = 0; i < joint.Sides; i++)
+                {
+                    Point ray = joint[i].At-peak.At;
+                    float lo = 0, hi = 1;
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float mid = (lo+hi)*.5f;
+                        Point p = peak.At+ray*mid;
+                        if (stone.Roof(p) < art.island.Sample(p).Water) hi = mid;
+                        else lo = mid;
+                    }
+                    Point hit = peak.At+ray*lo;
+                    Pin(hit);
+                    // Connect the fringe. A long triangle from a single
+                    // active corner would carry foam far past this edge.
+                    Point fringe = hit+ray.Unit*.135f;
+                    Pin(fringe);
+                    if (i == 0) first = fringe;
+                    else Link(last,fringe,rim:true);
+                    last = fringe;
+                }
+                Link(last,first,rim:true);
+            }
+
+            internal void Link(Point p, Point q, bool fixedPoint = false, bool rim = false)
             {
                 p = Fixed(p);
                 q = Fixed(q);
@@ -136,7 +199,7 @@ namespace Labyrinth.Art
                     present[id] = inland[id] = true;
                     if (Max(x[k+1]-x[k],z[l+1]-z[l]) > 2) fine[id] = true;
                 }
-                var point = new Spot(p,q,art.island,fixedPoint);
+                var point = new Spot(p,q,art.island,fixedPoint,rim);
                 int col = (int)Floor(x1*.5f), row = (int)Floor(z1*.5f);
                 for (int k = (int)Floor(x0*.5f); k <= col; k++)
                 for (int l = (int)Floor(z0*.5f); l <= row; l++)
@@ -198,7 +261,7 @@ namespace Labyrinth.Art
                     Point pos = u + d*t;
                     if ((pos-u).Squared < 4*Margin*Margin || (pos-v).Squared < 4*Margin*Margin) continue;
                     var test = !spot.Segment && spot.At.Equals(pos) ? spot :
-                        new Spot(pos,pos,art.island,spot.Error == Station);
+                        new Spot(pos,pos,art.island,spot.Error == Station,spot.Error < 0);
                     float error = test.Residual(ya+(yb-ya)*t,wa+(wb-wa)*t);
                     if (error > worst)
                     {

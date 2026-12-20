@@ -161,6 +161,7 @@ Shader "Labyrinth/Tide and Timber"
             // Recover the measured bank from the signed red byte. Both
             // shallow palettes have a one-to-one red/green relationship.
             float3 dye = v.tint.rgb;
+            float impact = 0;
             if (family == 6u && v.surface.x > 0)
             {
                 float g = v.tint.g * 255;
@@ -168,6 +169,17 @@ Shader "Labyrinth/Tide and Timber"
                         ? 22 + (g - 63) * (80.0 / 72)
                         : 21 + (g - 85) * (78.0 / 103);
                 dye.r = r / 255;
+                // WaterContact reserves blue 0..63 only at a current
+                // breaking on a protruding rock. Restore the original
+                // palette from green, as for the red sounding.
+                if (v.tint.b < 64.0 / 255)
+                {
+                    impact = 1 - round(v.tint.b * 255) / 64;
+                    float b = v.position.y > _Air.w + .025
+                            ? 69 + (g - 63) * (48.0 / 72)
+                            : 102 + (g - 85) * (58.0 / 103);
+                    dye.b = b / 255;
+                }
             }
             o.albedo = half4(SRGBToLinear(dye), 0);
             uint row = (uint)round(255.0 * saturate(v.surface.y));
@@ -198,6 +210,7 @@ Shader "Labyrinth/Tide and Timber"
                     float2 current = (round(v.surface.xy * 255) - 128) * .025;
                     o.local = float4(waveDirection, mapped ? current : 0);
                     o.normal.x = v.surface.w;
+                    o.normal.y = 1 - impact;
                     o.normal.z = mapped ? (round(v.tint.r * 255) - 128) / 64 : 2;
                     o.albedo.a = mapped ? v.surface.z : 1;
                     o.coating = 6u;
@@ -608,7 +621,7 @@ Shader "Labyrinth/Tide and Timber"
             return lerp(sky, coast, max(intercept.x, intercept.y));
         }
 
-        half3 Water(float3 p, float4 motion, half fetch, half drop, float depth, float3 eye, half3 pigment, Light sun, float direct,
+        half3 Water(float3 p, float4 motion, half fetch, half drop, half impact, float depth, float3 eye, half3 pigment, Light sun, float direct,
                     float3 dx, float3 dy)
         {
             // Offshore triangles span many wave crests. Interpolating their
@@ -693,6 +706,13 @@ Shader "Labyrinth/Tide and Timber"
             half froth = smoothstep(0.804, 1.03, wash) * smoothstep(0.426, 0.65, ripple.a + 0.47 * (ripple.b - 0.5));
             half white = smoothstep(.596, .764, chop.a + .24 * (chop.b - .5));
             froth = max(froth * fetch, white * drop * (.31 + .25 * shoal));
+            if (running)
+            {
+                // Reuse the downstream ripples to break the bow wave.
+                water *= 1 - .47 * impact;
+                half strike = saturate(5.2 * chop.a + 3.4 * ripple.b - 4.27);
+                froth = max(froth, impact * strike * .61);
+            }
             half3 foam = half3(0.78, 0.89, 0.91) * (0.064 + 0.45 * _SkySun.w + 0.43 * direct * sun.color);
             // Line the water's edge with the sediment showing through
             // the first few centimetres. The contact stays attached to
@@ -833,7 +853,7 @@ Shader "Labyrinth/Tide and Timber"
             #if !defined(_FOLIAGE)
                 if (family == 6u)
                 {
-                    half3 sea = Water(p, i.local, i.albedo.a, i.normal.x, i.normal.z, eye, baseColor, sun, direct, dx, dy);
+                    half3 sea = Water(p, i.local, i.albedo.a, i.normal.x, 1 - i.normal.y, i.normal.z, eye, baseColor, sun, direct, dx, dy);
                     return half4(Haze(sea + 0.13 * LanternLight(p, i.clip, float3(0, 1, 0), eye), p, eye), 1);
                 }
                 if (body != 0u)
