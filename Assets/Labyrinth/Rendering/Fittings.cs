@@ -257,11 +257,34 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Leaf(float halfWidth, float height, Inlay seal)
+        // Draw the end of each iron shoe down to a worn edge. The edge
+        // bears on the sill at zero. The socket sits behind both lower ties.
+        void Shoe(Vector3 p, float pitch, float depth)
         {
+            var at = p + Y * .223f;
+            var w = X * (pitch * .303f);
+            var d = Z * (depth - .064f);
+            var heel = w * .32f;
+            var toe = d * .25f;
+            var a = p - heel + toe;
+            var b = p + heel + toe;
+            var c = p + heel - toe;
+            var e = p - heel - toe;
+            Face(a, b, at + w + d, 0x495558, Metal, at - w + d);
+            Face(b, c, at + w - d, 0x593f32, Metal, at + w + d);
+            Face(c, e, at - w - d, 0x536362, Metal, at + w - d);
+            Face(e, a, at - w + d, 0x674935, Metal, at - w - d);
+            Face(a, e, c, Iron, Metal, b);
+            Block(at + Y * .06f, pitch * .607f, .137f, 2 * depth - .127f, 0x684636, Metal);
+            Block(p + Y * .37f, pitch * .56f, .037f, 2 * depth - .113f, 0xb67743, Metal);
+        }
+
+        public static Fittings Leaf(float halfWidth, GateSize size, Inlay seal)
+        {
+            float height = size.Height, depth = size.HalfDepth;
             if (halfWidth <= 0.06f || height < 1) throw new ArgumentException("No room for a shutter");
             var f = new Fittings();
-            bool stone = seal != Inlay.Pair;
+            bool stone = !size.Grated;
             float half = halfWidth - 0.01f;
             int bars = Math.Max(3, (int)Round(2 * half / (stone ? 0.52f : 0.275f)));
             float pitch = 2 * half / bars;
@@ -270,31 +293,31 @@ namespace Labyrinth.Rendering
                 float x = (i + 0.5f) * pitch - half;
                 if (stone)
                 {
-                    f.Block(X * x + Y * (height / 2), pitch * 0.985f, height - 0.012f, 0.29f,
+                    f.Block(X * x + Y * (height / 2), pitch * 0.985f, height - 0.012f, 2 * depth - .09f,
                             i % 3 == 1 ? 0x77766bu : 0x74786eu, Matte, 0.037f);
                 }
                 else
                 {
-                    f.Block(X * x + Y * (height / 2), pitch * 0.43f, height, 0.218f,
-                            i % 2 == 1 ? Iron : Dark, i % 2 == 1 ? Metal : Wood, 0.025f);
-                    f.Block(X * x + Y * 0.18f, pitch * 0.62f, 0.36f, 0.251f, Copper, Metal);
+                    f.Block(X * x + Y * ((height + .22f) / 2), pitch * .43f, height - .22f, 2 * depth - .13f,
+                            i % 2 == 1 ? 0x4b5253u : 0x60422cu, i % 2 == 1 ? Metal : Wood, .023f);
+                    f.Shoe(X * x, pitch, depth);
                 }
             }
             foreach (int s in Sides)
             {
                 f.Block(X * (s * (half - 0.057f)) + Y * (height / 2),
-                        0.114f, height, 0.328f, Iron, Metal, 0.022f);
+                        0.114f, height, 2 * depth - .052f, Iron, Metal, 0.022f);
                 if (seal != Inlay.None)
-                    f.Medallion(Z * (s * 0.103f) + Y * Min(1.23f, height * 0.34f), Z * s, Y,
+                    f.Medallion(Z * (s * (depth - .087f)) + Y * Min(1.23f, height * 0.34f), Z * s, Y,
                                 Min(0.59f, Min(half * 0.77f, height * 0.17f)), 0.081f, seal);
                 foreach (float y in new[] { 0.29f, height * 0.57f, height - 0.23f })
                 {
-                    var tie = Z * (s * 0.146f) + Y * y;
-                    f.Block(tie, half * 2, 0.143f, 0.06f, stone ? Iron : Cedar, stone ? Metal : Wood);
+                    var tie = Z * (s * (depth - .044f)) + Y * y;
+                    f.Block(tie, half * 2, 0.143f, 0.06f, stone ? 0x35474bu : 0x613d27u, stone ? Metal : Wood);
                     for (int i = 0; i < bars; i += 2)
                     {
                         var p = tie + X * ((i + 0.5f) * pitch - half);
-                        f.Rod(p, p + Z * (s * 0.044f), 0.036f, 0.024f, Brass, Metal, 7);
+                        f.Rod(p, p + Z * (s * 0.044f), 0.036f, 0.024f, 0xaa7140, Metal, 7);
                     }
                 }
             }

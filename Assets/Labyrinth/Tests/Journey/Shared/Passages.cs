@@ -139,7 +139,8 @@ namespace Labyrinth.Tests.Journey
             return true;
         }
 
-        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? 0.8f : 0.19f;
+        internal static float HalfDepth(DoorId id) => id == DoorId.Entrance ? GateSize.Outer.HalfDepth :
+            id == DoorId.Sluice ? GateSize.Sluice.HalfDepth : GateSize.Grille.HalfDepth;
 
         void Door(Portal opening, byte mask, DoorId id)
         {

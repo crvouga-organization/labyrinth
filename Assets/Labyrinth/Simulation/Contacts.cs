@@ -65,11 +65,11 @@ namespace Labyrinth.Simulation
     {
         public readonly Portal Opening;
         public readonly float Lift, Minimum, Maximum, Height, Depth, InertiaKg, Velocity;
-        internal Guide(Portal opening, Shutter from, float maximum, float height, float depth,
+        internal Guide(Portal opening, Shutter from, float maximum, GateSize size,
                        float inertiaKg, float velocity)
         {
             Opening = opening; Lift = from.Lift; Minimum = from.Stop; Maximum = maximum;
-            Height = height; Depth = depth; InertiaKg = inertiaKg; Velocity = velocity;
+            Height = size.Height; Depth = 2 * size.HalfDepth; InertiaKg = inertiaKg; Velocity = velocity;
         }
     }
 

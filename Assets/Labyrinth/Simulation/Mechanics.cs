@@ -32,18 +32,18 @@ namespace Labyrinth.Simulation
                 case DoorId.Entrance:
                     float target = daylight ? 0.72f : -0.72f;
                     v += Rules.Clamp((target - v) * 8, -360f / 240, 360f / 240) * dt;
-                    return new Guide(w.Entrance, state, EntranceTravel, 6, 1.6f, 240, v);
+                    return new Guide(w.Entrance, state, EntranceTravel, GateSize.Outer, 240, v);
                 case DoorId.Lock:
                     float effort = state.Load - state.Lift * Spring;
                     v = Driven(v, effort, Preload, 2 * MathF.Sqrt(Rate / Inertia));
-                    return new Guide(w.Lock, state, LockTravel, 4.4f, 0.38f, Inertia, v);
+                    return new Guide(w.Lock, state, LockTravel, GateSize.Grille, Inertia, v);
                 case DoorId.Shortcut:
                     v = caught ? (v + Gravity / 3 * dt) / (1 + 1.2f * dt) : 0;
-                    return new Guide(w.Shortcut, state, caught ? LockTravel : 0, 4.4f, 0.38f, 3 * Slab, v);
+                    return new Guide(w.Shortcut, state, caught ? LockTravel : 0, GateSize.Grille, 3 * Slab, v);
                 case DoorId.Sluice:
                     if (pump) v += Rules.Clamp(3.35f - v, 0, 365f / Inertia);
                     v = Driven(v, state.Load, Balance, 2 / SluiceNominal);
-                    return new Guide(w.Sluice, state, SluiceTravel, 3.6f, 0.38f, Inertia, v);
+                    return new Guide(w.Sluice, state, SluiceTravel, GateSize.Sluice, Inertia, v);
                 default: throw new ArgumentOutOfRangeException(nameof(id));
             }
         }

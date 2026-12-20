@@ -119,10 +119,10 @@ namespace Labyrinth.Rendering
                     meshes.Place(meshes.Upload(chunk, parent, offset), parent, offset, chunk.Group == 2, chunk.CastsShadow);
                 }
 
-                leaves[0] = Leaf("Outer shutter", works.Entrance, 6, Fittings.Inlay.None);
-                leaves[1] = Leaf("Lock", works.Lock, 4.4f, Fittings.Inlay.Pair);
-                leaves[2] = Leaf("Return grille", works.Shortcut, 4.4f, Fittings.Inlay.Pair);
-                leaves[3] = Leaf("Waterworks", works.Sluice, 3.6f, Fittings.Inlay.Drop);
+                leaves[0] = Leaf("Outer shutter", works.Entrance, GateSize.Outer, Fittings.Inlay.None);
+                leaves[1] = Leaf("Lock", works.Lock, GateSize.Grille, Fittings.Inlay.Pair);
+                leaves[2] = Leaf("Return grille", works.Shortcut, GateSize.Grille, Fittings.Inlay.Pair);
+                leaves[3] = Leaf("Waterworks", works.Sluice, GateSize.Sluice, Fittings.Inlay.Drop);
                 ballast = Part("Ballast", Fittings.Ballast(), default);
                 barrel = Part("Cask", Fittings.Barrel(), default);
                 fruit = Part("Apple", Fittings.Apple(), default);
@@ -193,9 +193,9 @@ namespace Labyrinth.Rendering
         Transform Part(string name, Fittings part, Vector3 at) =>
             meshes.Place(meshes.Upload(name, part), root.transform, at);
 
-        Transform Leaf(string name, Portal site, float height, Fittings.Inlay seal)
+        Transform Leaf(string name, Portal site, GateSize size, Fittings.Inlay seal)
         {
-            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, height, seal), At(site.Center, site.Base));
+            var leaf = Part(name, Fittings.Leaf(site.HalfWidth, size, seal), At(site.Center, site.Base));
             leaf.localRotation = Yaw(site.Outward.Yaw);
             return leaf;
         }

@@ -57,7 +57,8 @@ namespace Labyrinth.Art
         {
             if (gate.HalfWidth <= 0) return;
             Point origin = gate.Center;
-            float clearance = gate.HalfWidth, slot = entrance ? .84f : .23f;
+            GateSize leaf = entrance ? GateSize.Outer : inner ? GateSize.Sluice : GateSize.Grille;
+            float clearance = gate.HalfWidth, slot = leaf.HalfDepth + .04f;
             float front = entrance ? 1.28f : .985f;
             float spring = entrance ? 3.36f : inner ? 2.62f : 2.93f;
             float arch = inner ? 1.27f : 1.48f;
@@ -98,7 +99,13 @@ namespace Labyrinth.Art
                 {
                     V n = forward*face;
                     V guide = foot + outwards*(clearance+.039f) + n*(slot+.036f);
-                    Slab(guide+Y*(spring*.5f),u*.069f,Y*spring,n*.095f,Iron,Metal);
+                    // A rubbed strip runs all the way down the channel. Back it
+                    // with iron let into the stone. The projecting fasteners
+                    // must remain outside the swept section of the shutter.
+                    Slab(guide+Y*(spring*.5f),u*.069f,Y*spring,n*.095f,0x3a433f,Metal);
+                    Slab(guide-outwards*.032f+n*.025f+Y*(spring*.5f),u*.011f,Y*spring,n*.034f,0x9f6c47,Metal);
+                    Slab(guide+outwards*.051f+Y*.131f,u*.165f,Y*.262f,n*.169f,0x65503a,Metal);
+                    Slab(guide+outwards*.057f+Y*.286f,u*.182f,Y*.049f,n*.175f,0x645c43,Metal);
                     float joint = (spring-.64f)/5;
                     for (int row = 0; row < 5; row++)
                     {
@@ -110,7 +117,9 @@ namespace Labyrinth.Art
                         if (row == 1 || row == 4)
                         {
                             V staple = guide + Y*(h+joint*.48f);
-                            Slab(staple+outwards*.019f,u*.104f,Y*.081f,n*.115f,0x7a6441,Metal);
+                            Slab(staple+outwards*.023f,u*.103f,Y*.113f,n*.179f,0x73513a,Metal);
+                            V pin = staple + n*.047f;
+                            Spar(pin-outwards*.017f,pin-outwards*.037f,.032f,.025f,0x9f7c52,Metal,6);
                         }
                     }
                     // A recessed vertical flute and worn fillets carry the thrust

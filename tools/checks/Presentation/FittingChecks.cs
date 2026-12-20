@@ -162,19 +162,27 @@ namespace Labyrinth.Checks
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
             for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
+            Require(GateSize.Outer.HalfDepth == .80f && GateSize.Outer.Height == 6 &&
+                    GateSize.Grille.HalfDepth == .19f && GateSize.Grille.Height == 4.4f &&
+                    GateSize.Sluice.HalfDepth == .19f && GateSize.Sluice.Height == 3.6f,
+                    "existing portal section changed");
             int pairs = 0, drops = 0;
-            foreach (var leaf in new[] { Fittings.Leaf(2, 6, Fittings.Inlay.None),
-                                         Fittings.Leaf(2, 4.4f, Fittings.Inlay.Pair),
-                                         Fittings.Leaf(1.8f, 3.6f, Fittings.Inlay.Drop) })
+            foreach (var (size, symbol, halfWidth) in new[] {
+                (GateSize.Outer, Fittings.Inlay.None, 2f), (GateSize.Grille, Fittings.Inlay.Pair, 2f),
+                (GateSize.Sluice, Fittings.Inlay.Drop, 1.8f) })
             {
+                var leaf = Fittings.Leaf(halfWidth, size, symbol);
                 Mesh(leaf);
-                float floor = float.MaxValue;
+                Vector3 lo = new Vector3(float.MaxValue), hi = -lo;
                 foreach (var v in leaf.Vertices)
                 {
-                    floor = MathF.Min(floor, v.Position.Y);
-                    Require(MathF.Abs(v.Position.Z) < 0.191f, "projecting shutter fitting");
+                    lo = Vector3.Min(lo, v.Position);
+                    hi = Vector3.Max(hi, v.Position);
                 }
-                Require(MathF.Abs(floor) < 0.0001f, "shutter pivot differs from lifted threshold");
+                var extent = new Vector3(halfWidth - .01f, size.Height, size.HalfDepth);
+                Require(Vector3.Distance(hi, extent) < .0001f &&
+                        Vector3.Distance(lo, new Vector3(-extent.X, 0, -extent.Z)) < .0001f,
+                        "shutter does not fill its guide or overhangs the sill");
                 static bool Uses(Fittings f, uint colour) => f.Vertices.Exists(v => v.Color == colour);
                 bool pair = Uses(leaf, 0xffc360), drop = Uses(leaf, 0x84ddca);
                 if (pair || drop)
