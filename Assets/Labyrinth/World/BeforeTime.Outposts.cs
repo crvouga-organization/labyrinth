@@ -88,10 +88,10 @@ namespace Labyrinth.World
                 for (int z = z0; z <= MathF.Max(a.Z, b.Z) + 3; z++)
                 {
                     Point p = new Point(x, z);
-                    float t = Saturate((p - a).Dot(axis) / axis.Squared);
-                    float weight = Rules.Ease((3 - p.Distance(a + axis * t)) / 2);
-                    if (weight == 0 || p.Distance(entrance.Center) < 3 || p.Distance(watch) < TowerRadius + 1.42f ||
-                        p.Distance(altar) < ShrineRadius + 1.42f || PierSeat(p)) continue;
+                    float t = (p - a).Dot(axis) / axis.Squared;
+                    float weight = Rules.Ease((3 - p.Distance(a + axis * Saturate(t))) / 2);
+                    if (weight == 0 || p.Distance(entrance.Center) < 3 ||
+                        Footing(p - watch, TowerRadius) || Footing(p - altar, ShrineRadius) || PierSeat(p)) continue;
                     levels.TryGetValue(p, out var sum);
                     levels[p] = (sum.Weight + weight, sum.Sum + weight * (start + t * rise));
                 }
@@ -103,10 +103,19 @@ namespace Labyrinth.World
                 if (ground.Depth > 0) continue;
                 ref var change = ref Plan.Ground.Edit((int)p.X, (int)p.Z);
                 float k = MathF.Min(1, pair.Value.Weight);
-                float y = MathF.Max(ground.Water + 0.05f, pair.Value.Sum / pair.Value.Weight);
+                // Balance cut and fill over the adjacent metre. The mean
+                // preserves a straight ramp but rounds a sharp grade break.
+                float total = 2 * pair.Value.Sum / pair.Value.Weight;
+                foreach (Point d in Axes)
+                    total += levels.TryGetValue(p + d, out var n) ? n.Sum / n.Weight : Plan.Sample(p + d).Y;
+                float y = MathF.Max(ground.Water + 0.05f, total / 6);
                 change.Rise = Cm(change.Rise * (1 - k) * 0.01f + (y - ground.Y) * k);
             }
         }
+
+        // Keep every one-metre vertex contributing to the rigid foot.
+        static bool Footing(Point d, float radius) =>
+            MathF.Max(MathF.Abs(d.X), MathF.Abs(d.Z)) < radius * 0.70710678f + 1;
 
         void Search(int start, CancellationToken token)
         {
@@ -240,6 +249,9 @@ namespace Labyrinth.World
                         float level = MathF.Max(bank.Height, other.Height) + 0.08f;
                         float sag = level - MathF.Max(gap.Height, gap.WaterCm * 0.01f);
                         if (sag < 0.75f || other.Slope > 0.38f || MathF.Abs(bank.Height - other.Height) > 0.50f ||
+                            // Leave a full bearing and a level altar at the
+                            // ends of the eight-metre rise behind the span.
+                            MathF.Abs(field[far].Height - level) > 1.45f ||
                             MathF.Abs(field[far].Height - field[end + delta].Height) > 1.5f ||
                             MathF.Abs(field[end + delta].Height - field[end].Height) > 1.5f) continue;
                         float bid = 25 + 5 * (Bearing(bank) + Bearing(other)) + MathF.Min(5, sag) -
@@ -295,8 +307,14 @@ namespace Labyrinth.World
         }
 
         Point bearingA, bearingB, spanAxis;
-        bool PierSeat(Point p) => spanAxis.Squared > 0 &&
-            (p.Distance(bearingA) < 2.92f || p.Distance(bearingB) < 2.92f);
+        bool PierSeat(Point p)
+        {
+            // The two bounding planes allow an oblique road to leave the
+            // deck without losing the outer corner of either bearing.
+            bool End(Point d) => MathF.Abs(d.Dot(spanAxis)) <= 1.42f &&
+                                 MathF.Abs(d.Dot(spanAxis.Right)) <= 1.5f + 1.42f;
+            return spanAxis.Squared > 0 && (End(p - bearingA) || End(p - bearingB));
+        }
 
         // A square pier needs its corner stones on solid ground. Keep the
         // intended crown height, extending the toe into the cut below it.

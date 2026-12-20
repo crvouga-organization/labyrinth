@@ -30,32 +30,50 @@ namespace Labyrinth.World
             }
         }
 
-        // A level bench alone can leave a sharp step at the boundary.
-        // Dress the intervening strip from one landing to the next *before*
-        // fitting the level sled and shutter beds. At intersections each
-        // arm owns the wedge nearest its centreline. Keep a smooth ramp
-        // under the rising treads for the load and for all contact meshes.
-        void GradeCrossings()
+        // Keep a metre of level turning room at each end. A long, rigid
+        // shutter or sled bed can interrupt that grade mid-bay. Start the
+        // next ramp at its actual edge so the transition cannot double the
+        // slope at the junction. Use the same ramps for the tread and load.
+        void GradeCrossings(Edge entry, Edge gate, Edge shortcut, Edge sluice)
         {
+            bool Fixed(Point p, Edge e, bool load)
+            {
+                Point d = p - e.Center;
+                return MathF.Abs(d.Dot(e.Normal) + (load ? 5 : 0)) <= (load ? 7.5f : 3) &&
+                       MathF.Abs(d.Dot(e.Normal.Right)) <= (load ? 5 : 3);
+            }
             for (int i = 0; i < Count; i++)
             for (int k = 0; k < 2; k++)
             {
                 if (zone[i] == Cistern || (links[i] & (1 << k)) == 0) continue;
                 Point origin = At(i), axis = Axes[k];
-                float start = plan.Sample(origin).Y;
-                float rise = plan.Sample(origin + axis * Pitch).Y - start;
-                for (int m = 1; m < Pitch; m++)
-                for (int across = -3; across <= 3; across++)
+                for (int x = -3; x <= 3; x++)
                 {
-                    int offset = Math.Abs(across);
-                    if (offset > Math.Min(m, Pitch - m)) continue;
-                    Point p = origin + axis * m + axis.Right * across;
-                    float level = start + rise * ((m - 1f) / (Pitch - 2));
-                    var soil = plan.Natural(p);
-                    float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
-                    ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
-                    float blend = offset < 2 ? 1 : (4 - offset) / 3f;
-                    change.Rise = Cm(change.Rise * 0.01f * (1 - blend) + cut * blend);
+                    int previous = 0, offset = Math.Abs(x);
+                    Point line = origin + axis.Right * x;
+                    float start = floor[i];
+                    for (int m = 1; m <= Pitch; m++)
+                    {
+                        Point q = line + axis * m;
+                        if (m < Pitch && !Fixed(q, gate, true) && !Fixed(q, sluice, true) &&
+                            !Fixed(q, entry, false) && !Fixed(q, shortcut, false)) continue;
+                        float end = m == Pitch ? floor[i + Step[k]] : plan.Sample(q).Y;
+                        int a = previous == 0 && m > 3 ? 1 : previous;
+                        int b = m == Pitch && m - a > 3 ? Pitch - 1 : m;
+                        for (int n = previous + 1; n < m; n++)
+                        {
+                            if (offset > Math.Min(n, Pitch - n)) continue;
+                            Point p = line + axis * n;
+                            float level = start + (end - start) * ((n - a) / (float)(b - a));
+                            var soil = plan.Natural(p);
+                            float cut = MathF.Max(level, soil.Water + 0.05f) - soil.Y;
+                            ref var change = ref plan.Ground.Edit((int)p.X, (int)p.Z);
+                            float blend = offset < 2 ? 1 : (4 - offset) / 3f;
+                            change.Rise = Cm(change.Rise * 0.01f * (1 - blend) + cut * blend);
+                        }
+                        previous = m;
+                        start = end;
+                    }
                 }
             }
         }

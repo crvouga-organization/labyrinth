@@ -291,14 +291,16 @@ namespace Labyrinth.World
         {
             // Pushing room behind the ballast is part of its physical court.
             Open(new Edge(gate.From, (gate.Dir + 2) % 4));
-            if (survey != null) GradeCrossings();
             Fit(entry, false);
             Fit(gate, true);
             Fit(sluice, true);
             Fit(shortcut, false);
             if (survey != null)
+            {
                 for (int i = 0; i < Count; i++)
                     if (zone[i] != 0) floor[i] = plan.Sample(At(i)).Y;
+                GradeCrossings(entry, gate, shortcut, sluice);
+            }
             Portal PortalAt(Edge e) => new Portal(e.Center, e.Normal, plan.Sample(e.Center).Y);
             var door = PortalAt(gate);
             var inner = PortalAt(sluice);
