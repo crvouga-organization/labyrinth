@@ -705,3 +705,7 @@ On a clean `7be56a1d` archive with the portable friction change, contracts, the 
 ### Provider handoff
 
 On 2026-12-20 the child agents' provider ran out of quota mid-run. I chose to resume the seven workstreams with unlanded work and not the two that had already landed or were diagnostic only. Heavy checks run serially because memory and disk were tight (about 38 GB RAM and 100 GB disk free with 66 GB under the labyrinth review folder). Each landed patch will cite its receipt here.
+
+### Open decision: hunter reach against the drawn body
+
+The authority holds the hunter as a 0.38 m disc beside a 0.31 m sailor, so contact begins 0.69 m between centres. The drawn muzzle reaches 1.019 m ahead of its position, so it is already 0.33 m past the sailor's centre at contact. In the 28 recorded bouts at `de20a8b` the hunter mesh sits inside the wearer's chest, pelvis or head in 352 of 5,456 frames within 3.5 m. The spear guard (`docs/epochs/spear-guard.md`) cut palm and gear crossings from 296 and 592 frames to 213 and 234. Two oriented-solid variants made the recording worse and were rejected. Removing the rest means choosing the hunter's reach, pounce range (`WithinPounce` below 1.05 m in `Survival.cs`) and collider together in both engines. That moves every night encounter and needs a Unity Physics run, so it waits for one.
