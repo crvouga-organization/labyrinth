@@ -87,6 +87,11 @@ namespace Labyrinth.Contracts
 
         public static float FlightRadius(AnimalSpecies s) => Max(1.42f, SemiSpan(s) + .125f);
 
+        // In adult lengths from the root to the hip and from hip to tip.
+        public const float Hip = .397f;
+        public static float CanineBrush(Creature form) =>
+            form == Creature.Wolf ? .507f : form == Creature.Fox ? .683f : 0;
+
         // Fraction of body length between the feet and the waterline
         // when afloat. The joint rig and survey use the same immersion.
         // A fish's route already measures the centre below the surface.
@@ -111,12 +116,19 @@ namespace Labyrinth.Contracts
         // where the bank or passage has no room to pass.
         public WildTrail Inbound { get; }
 
-        internal WildTrail(List<TrailPoint> points, TrailEnd end, float draft = 0, WildTrail inbound = null)
+        internal readonly bool TurnLeft;
+
+        internal static float ReturnAngle(Point outward, Point inbound) =>
+            PI + Atan2(outward.Right.Dot(inbound), outward.Dot(inbound));
+
+        internal WildTrail(List<TrailPoint> points, TrailEnd end, float draft = 0, WildTrail inbound = null,
+                           bool turnLeft = false)
         {
             way = points.ToArray();
             this.draft = draft;
             End = end;
             Inbound = inbound ?? this;
+            TurnLeft = turnLeft;
         }
 
         // Find a segment by accumulated 3D distance, retaining the true
@@ -402,9 +414,10 @@ namespace Labyrinth.Contracts
                     if (!partial && trail.Inbound != trail)
                     {
                         trail.Inbound.At(trail.Inbound.Length, out _, out var reverse, out float rise);
-                        angle += Atan2(forward.Right.Dot(reverse), forward.Dot(reverse));
+                        angle = WildTrail.ReturnAngle(forward, reverse);
                         backSlope = -rise;
                     }
+                    if (!partial && trail.TurnLeft) angle -= 2 * PI;
                     forward = Point.Forward(forward.Yaw + angle * turn);
                     slope += (backSlope - slope) * turn;
                 }

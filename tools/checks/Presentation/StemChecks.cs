@@ -65,6 +65,50 @@ namespace Labyrinth.Checks
                         around.Water.Length > clear.Water.Length && around.Food.Length == clear.Food.Length,
                         "A detour mistook another flooded hollow for the recorded drinking bank");
             }
+            // A bend fitted beside the roots can run into low branches
+            // on the uphill side. Keep the true dry bank on that slope.
+            var boar = GuideForm(Creature.Boar);
+            var hillside = Mounted(new TrailIsland(boar, crossSlope: .36f));
+            var rising = Mounted(new TrailIsland(boar, trunk: stump, crossSlope: .36f));
+            Require(rising.Food.End == TrailEnd.Resource && End(rising.Food).Equals(End(hillside.Food)) &&
+                    rising.Food.Length > hillside.Food.Length && rising.Water.End == TrailEnd.Dry &&
+                    rising.Water.Length == hillside.Water.Length, "low bough lost a meal or wetted a dry bank");
+
+            var fold = new TrailIsland(boar, sill: true);
+            var crest = Mounted(fold);
+            Require(crest.Food.End == TrailEnd.Resource && crest.Water.End == TrailEnd.Resource,
+                    "A crossable lip became a barrier");
+            foreach (var trail in new[] { crest.Food, crest.Food.Inbound })
+            for (int i = 1; i < trail.Count; ++i)
+            for (int j = 1; j <= 4; ++j)
+            {
+                float at = trail[i - 1].Along + (trail[i].Along - trail[i - 1].Along) * (.25f * j);
+                trail.At(at, out var pose, out _, out _);
+                Require(Abs(pose.Y - fold.Sample(pose.At).Y) < .0251f,
+                        "level endpoints and midpoint concealed the raised lip");
+            }
+
+            // This ground nest fits a resting bird. It needs the same
+            // open span as its first stroke to reach either target.
+            var teal = GuideForm(Creature.Waterbird);
+            var shore = new TrailIsland(teal, trunk: new Point(0, -1));
+            var launch = Mounted(shore);
+            Point takeoff = launch.Food[0].At;
+            Require(launch.Food.End == TrailEnd.Resource && launch.Water.End == TrailEnd.Resource &&
+                    takeoff.Length > 0 && takeoff.Equals(launch.Water[0].At) &&
+                    SurveyGrid.Index(shore.Frame.ToGeographic(takeoff)) == launch.Colony.Cell,
+                    "a ground nest trapped an opening wing or left its home cell");
+
+            var wolf = GuideForm(Creature.Wolf);
+            var plain = Mounted(new TrailIsland(wolf));
+            var beside = Mounted(new TrailIsland(wolf, trunk: new Point(8, 1.75f)));
+            var doorTree = Mounted(new TrailIsland(wolf, trunk: new Point(0, 1.75f)));
+            Require(!plain.Food.TurnLeft && beside.Food.TurnLeft &&
+                    beside.Food.Length == plain.Food.Length && End(beside.Food).Equals(End(plain.Food)) &&
+                    beside.Facing.Equals(plain.Facing) && !doorTree.Facing.Equals(plain.Facing) &&
+                    doorTree.Food[0].At.Equals(plain.Food[0].At) && doorTree.Food.Length == plain.Food.Length,
+                    "a turning tail lost its clear side or changed a settled contact");
+            CheckWolfTurn(plain, beside);
             // A bird can feed in its own quadrat. Opening the perch must
             // not allow it to descend through the roots of that very tree.
             var finch = GuideForm(Creature.Songbird);
@@ -90,6 +134,26 @@ namespace Labyrinth.Checks
                     final.Y == y && final.At.Distance(grove.Frame.ToWorld(tip)) < .001f &&
                     head.Cell == visit.Colony.Food && !head.At.Equals(SurveyGrid.At(head.Cell)),
                     "A pollinator entered the tree instead of meeting the relocated head in the same cell");
+        }
+
+        static void CheckWolfTurn(WildRange plain, WildRange beside)
+        {
+            // Same clock, approach and stop. Only the angular sweep
+            // changes. The first pose after the turn must reunite.
+            bool turned = false;
+            for (int tick = 0; tick < Rules.Day; tick++)
+            {
+                if (!plain.ObserveSlot(tick, 0, out var member, out var p)) continue;
+                Require(beside.ObserveSlot(tick, 0, out var other, out var q) && member == other &&
+                        p.At.Equals(q.At) && p.Action == q.Action, "a tree beside the meal changed its timing");
+                if (p.Action == WildAction.Feed && p.Forward.Z < -.8f && q.Forward.Z > .8f) turned = true;
+                if (turned && p.Action == WildAction.Return)
+                {
+                    Require(p.Forward.Equals(q.Forward), "the tail detour changed the inbound tangent");
+                    return;
+                }
+            }
+            throw new System.InvalidOperationException("No clear turn at the end of the wolf's trail");
         }
     }
 }

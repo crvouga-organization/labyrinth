@@ -38,9 +38,11 @@ namespace Labyrinth.Art
                 Creature.Hare => new Build(.286f, .163f, .186f, .45f, .333f, .136f, .496f, .321f, .108f, .043f, 0xa68360, 0xf4e2bf, 0x745338),
                 Creature.Rodent => new Build(.225f, .168f, .15f, .302f, .299f, .142f, .522f, .169f, .78f, .038f,
                                               dormouse ? 0x9e662e : 0x856b50, 0xe1cab2, 0xab765b),
-                Creature.Fox => new Build(.417f, .128f, .165f, .555f, .327f, .105f, .528f, .163f, .683f, .033f, 0xaf582c, 0xe8d7c1, 0x37241e),
+                Creature.Fox => new Build(.417f, .128f, .165f, .555f, .327f, .105f, .528f, .163f,
+                                          WildTrail.CanineBrush(form), .033f, 0xaf582c, 0xe8d7c1, 0x37241e),
                 Creature.Cat => new Build(.389f, .132f, .171f, .556f, .36f, .132f, .507f, .115f, .759f, .039f, 0x9e7b56, 0xead1ad, 0x634e39),
-                Creature.Wolf => new Build(.477f, .164f, .202f, .647f, .294f, .137f, .55f, .142f, .507f, .043f, 0x81705f, 0xd6c7af, 0x534433),
+                Creature.Wolf => new Build(.477f, .164f, .202f, .647f, .294f, .137f, .55f, .142f,
+                                           WildTrail.CanineBrush(form), .043f, 0x81705f, 0xd6c7af, 0x534433),
                 Creature.Otter => new Build(WildTrail.Immersion(form), .133f, .142f, .303f, .377f, .118f,
                                             .543f, .052f, .619f, .038f, 0x59402f, 0xb99972, 0x422e21),
                 _ => new Build(.179f, .102f, .112f, .265f, .38f, .094f, .521f, .052f, .452f, .032f, 0x8c512c, 0xf1d7ab, 0x603720)
@@ -51,7 +53,7 @@ namespace Labyrinth.Art
             int c = cut.Pelt, warm = Tint(c, 1.12f), ridge = Tint(c, .79f), under = cut.Bib;
             int sides = fine ? Girth : 5;
             float rear = y + (flanks ? d * .22f : .014f);
-            hip = new V(0, rear + .37f * d, -.397f);
+            hip = new V(0, rear + .37f * d, -WildTrail.Hip);
             collar = new V(0, y + .04f * d, .121f);
             jaw = new V(0, cut.SkullY, cut.SkullZ);
             float r = cut.Cheek;

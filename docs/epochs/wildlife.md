@@ -115,7 +115,10 @@ height. A trip with no usable destination ends in a search. A returning
 group can pass beside the trail only when both sweeps fit. The two
 polylines share both endpoints but carry separate lengths and grades.
 At the midpoint of each long step, test for a sharp change in height, a
-flooded lip or a break in the pool. Subdivide a failing step on the
+flooded lip or a break in the pool. A rise and a dip can cancel at the
+midpoint. For a ground step, also compare the chord with the surveyed
+bed one quarter and three quarters along. A difference above 25 mm
+at either station triggers another test. Subdivide a failing step on the
 outward route, down to 4.5 cm, and decline a passing lane over the same
 fault. A 7 mm ant could disappear within the usual 6 mm tolerance.
 Its walking chord now has an error target of 8.5 percent of one adult
@@ -256,6 +259,25 @@ visitor the opening at its perch. From one fifth of tree height below
 the seat the trunk and root sweep applies to the occupant too. A bird
 can pick seed on clear ground in its own quadrat.
 
+Fit an open span for the first stroke of a ground-nesting bird. Its
+clearance is the greater of 1.42 body lengths and half the wingspan
+plus one eighth of a length. A climb can run into a low bough above
+an initially clear root. Refit just those provisional bends at the
+height of the obstruction. For a flying body use the lower approach
+height. Keep the surveyed stops and walk the entire route again.
+
+A wolf or fox can sweep a root with the tip of its tail after its
+feet have stopped. The [rig](../../Assets/Labyrinth/Art/WildMammals.cs)
+and [trail](../../Assets/Labyrinth/Contracts/WildRange.cs) measure
+0.397 body lengths back to the hips, then 0.507 to the wolf's tail tip
+or 0.683 to the fox's. Approximate the turning tail at 0.30 lengths
+above the feet by rays of half-width 0.18 lengths, six per radian. Use
+the opposite arc when it alone is clear. Keep the endpoint, duration
+and return direction. At home, a snag behind the resting animal turns
+the entrance to the nearest clear bearing in 15 degree steps at the
+same site. A blocked pair of arcs retains the ordinary turn. Neither
+the samples nor the single sweep height cover every possible tail pose.
+
 A disrupted drink can stop on a neighbouring bank only within one
 sample step of the recorded shore and with continuous water between
 the two contacts. Probe this connection every 12 cm or less. A failed
@@ -294,7 +316,10 @@ damage through a renderer.
 Run `./lab check presentation` for the [tree passage checks](../../tools/checks/Presentation/StemChecks.cs).
 Put a trunk across the food route, over the burrow and beside a flooded
 inlet in turn. Verify both lanes, the bank, the original food owner, a
-separate undisturbed trip and a bee on the fitted head.
+separate undisturbed trip and a bee on the fitted head. Raise a lip
+under a quarter step and check both directions. Move a tree from beside
+the meal to beside the den. Follow the turn until the wolf sets off on
+its original return tangent.
 
 Change the resource or close a passage on the same survey. Check the route,
 feeding reach and contact. The home, geography and unrelated residents

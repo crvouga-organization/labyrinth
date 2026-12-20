@@ -55,7 +55,7 @@ namespace Labyrinth.Contracts
                     radius += pad;
                     if (gap < radius * radius)
                     {
-                        hit = new Intercept(this, At, radius, y1, y2);
+                        hit = new Intercept(this, At, radius, y1, y2, level);
                         return true;
                     }
                     if (!below || fan.Count == 0 || gap >= (Roots + pad) * (Roots + pad)) return false;
@@ -87,7 +87,7 @@ namespace Labyrinth.Contracts
                         contact = default;
                         if ((v + d * s - arm * t).Squared >= r * r ||
                             !ground && y1 + (y2 - y1) * s - pad - Site.Y > startHeight + (endHeight - startHeight) * t + width) return false;
-                        contact = new Intercept(this, from + arm * t, r, y1, y2);
+                        contact = new Intercept(this, from + arm * t, r, y1, y2, y1 + (y2 - y1) * s);
                         return true;
                     }
                 }
@@ -97,10 +97,10 @@ namespace Labyrinth.Contracts
             {
                 internal readonly Stem Stem;
                 internal readonly Point Center;
-                internal readonly float Radius, Low, High;
-                internal Intercept(Stem stem, Point center, float radius, float low, float high)
+                internal readonly float Radius, StartY, EndY, AtHit;
+                internal Intercept(Stem stem, Point center, float radius, float startY, float endY, float atHit)
                 {
-                    Stem = stem; Center = center; Radius = radius; Low = low; High = high;
+                    Stem = stem; Center = center; Radius = radius; StartY = startY; EndY = endY; AtHit = atHit;
                 }
             }
 
@@ -213,7 +213,7 @@ namespace Labyrinth.Contracts
                     if (approach.HasValue)
                     {
                         Point a = approach.Value;
-                        float y = Min(hit.Stem.Site.Y, Min(point.Y, hit.Low));
+                        float y = Min(hit.Stem.Site.Y, Min(point.Y, hit.StartY));
                         if (hit.Stem.Touches(a, p, y, y, pad, out _)) score += 6.1f;
                         score += .35f * Max(0, p.Distance(a) - from.Distance(a));
                         if (score >= best) return;
@@ -256,6 +256,25 @@ namespace Labyrinth.Contracts
             {
                 Point to = corners[k];
                 var tree = hit.Stem;
+                bool fly = WildRange.Flies(species.Form);
+                bool climbing = species.Form != Creature.Fish && hit.EndY > hit.StartY && hit.Radius > tree.Roots + pad;
+                if (fly || climbing)
+                {
+                    // Climbing can put a detour under a low branch. Refit
+                    // the obstructed bends at shoulder height, retaining
+                    // every surveyed stop and the original source.
+                    float levelAtHit = fly ? Min(hit.StartY, hit.EndY) : hit.AtHit;
+                    int a = k - 1, b = k;
+                    while (a > 0 && Inside(a)) --a;
+                    while (b + 1 < corners.Count && Inside(b)) ++b;
+                    if (b > a + 1 && Ring(hit, corners[a], corners[b], b, pad, levelAtHit, species))
+                    {
+                        corners.RemoveRange(a + 1, b - a - 1);
+                        return true;
+                    }
+                    bool Inside(int i) => !surveyed.Contains(corners[i]) &&
+                        tree.Touches(corners[i], corners[i], levelAtHit, levelAtHit, pad, out _);
+                }
                 bool last = k == corners.Count - 1;
                 if (!last || movable)
                 {
@@ -265,7 +284,7 @@ namespace Labyrinth.Contracts
                         foot = new TrailPoint(to, water + WildTrail.Hover * species.Length, WildSupport.Air);
                     if (!last && WildRange.Flies(species.Form))
                     {
-                        foot = new TrailPoint(to, Max(foot.Y, hit.High), WildSupport.Air);
+                        foot = new TrailPoint(to, Max(foot.Y, hit.EndY), WildSupport.Air);
                     }
                     if (MeetsTree(foot, foot, pad, out var stop))
                     {
@@ -281,7 +300,7 @@ namespace Labyrinth.Contracts
                     ClearFork(tree.Site, species);
                     return true;
                 }
-                float level = (hit.Low + hit.High) * .5f;
+                float level = (hit.StartY + hit.EndY) * .5f;
                 if (!WildRange.Flies(species.Form) && species.Form != Creature.Fish)
                     level = Min(level, tree.Site.Y);
 
@@ -313,6 +332,54 @@ namespace Labyrinth.Contracts
                 if (float.IsPositiveInfinity(best)) return false;
                 corners.Insert(k, aim);
                 return true;
+            }
+
+            // The hips clear a trunk before the tail does. Keep the
+            // ordinary arc unless the brush would snag on that side.
+            bool TurnLeft(AnimalSpecies s, WildTrail inbound)
+            {
+                int last = steps.Count - 1;
+                if (last < 1 || WildTrail.CanineBrush(s.Form) == 0) return false;
+                var end = steps[last];
+                Point heading = (end.At - steps[last - 1].At).Unit;
+                float arc = PI;
+                if (inbound != null)
+                    arc = WildTrail.ReturnAngle(heading, (end.At - inbound[last - 1].At).Unit);
+                return Snags(s, end, heading, arc) && !Snags(s, end, heading, arc - 2 * PI);
+            }
+
+            // When the resting tail crosses timber, turn the mouth of
+            // the den to the nearest free bearing at the same point.
+            Point HomeFacing(AnimalSpecies s, TrailPoint home, Point facing)
+            {
+                if (!Snags(s, home, facing, 0)) return facing;
+                for (int i = 1; i <= 12; ++i)
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        var next = Point.Forward(facing.Yaw + sign * (PI / 12 * i));
+                        if (!Snags(s, home, next, 0)) return next;
+                    }
+                return facing;
+            }
+
+            bool Snags(AnimalSpecies s, TrailPoint pivot, Point aim, float arc)
+            {
+                float length = s.Length;
+                float reach = (WildTrail.Hip + WildTrail.CanineBrush(s.Form)) * length;
+                float y = pivot.Y + .30f * length;
+                var basePoint = new TrailPoint(pivot.At, y, WildSupport.Air);
+                // Six samples per radian leave at most .09 lengths
+                // to a ray. The swept half-width includes the fur.
+                int samples = (int)Ceiling(Abs(arc) * 6);
+                float yaw = aim.Yaw;
+                for (int i = 0; i <= samples; ++i)
+                {
+                    Point direction = i == 0 ? aim : Point.Forward(yaw + arc * i / samples);
+                    Point tip = pivot.At - direction * reach;
+                    var end = new TrailPoint(tip, y, WildSupport.Air);
+                    if (MeetsTree(basePoint, end, .18f * length, out _)) return true;
+                }
+                return false;
             }
 
             // Several failed turns past a root can leave a needless

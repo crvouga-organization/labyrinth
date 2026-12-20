@@ -290,7 +290,7 @@ namespace Labyrinth.Contracts
                          s.Form != Creature.Crab) status = TrailEnd.Flooded;
                 if (Blocked(home, home, .52f * s.Length)) status = TrailEnd.Obstacle;
                 bearing = home.Support == WildSupport.Perch ? c.Cell : -1;
-                float room = Max(site.Radius, .52f * s.Length);
+                float room = Max(site.Radius, (WildRange.Flies(s.Form) ? WildTrail.FlightRadius(s) : .52f) * s.Length);
                 if (status == TrailEnd.Resource && bearing < 0 &&
                     MeetsTree(home, home, room, out var obstruction) &&
                     !Entrance(s, c.Cell, facing, room, obstruction, ref home))
@@ -298,6 +298,8 @@ namespace Labyrinth.Contracts
 
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
+                if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
+                    facing = HomeFacing(s, home, facing);
                 return new WildRange(i, c, site, s, facing, food, drink, status);
 
                 WildTrail Fit(int cell, bool drinking, bool dry = false)
@@ -375,7 +377,8 @@ namespace Labyrinth.Contracts
                             Shorten(s, drinking, bloom, head, outward, throat, root, cell);
                     }
                     var inbound = c.Population > 1 ? Passing(s, end, throat > 0) : null;
-                    return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound);
+                    return new WildTrail(steps, end, WildTrail.Immersion(s.Form) * s.Length, inbound,
+                                         TurnLeft(s, inbound));
                 }
             }
 
@@ -459,7 +462,17 @@ namespace Labyrinth.Contracts
                 // On a short insect step the usual 6 mm floor would
                 // let the body vanish below the curve between contacts.
                 float gap = Rules.Clamp(s.Length * .052f, .006f, .017f);
-                return Abs(mid.Y - (a.Y + b.Y) * .5f) > Min(gap, s.Length * .085f);
+                if (Abs(mid.Y - (a.Y + b.Y) * .5f) > Min(gap, s.Length * .085f)) return true;
+                if (mid.Support != WildSupport.Ground) return false;
+                // A crossing ridge and hollow can cancel at the middle.
+                // Compare both shoulders before accepting the chord.
+                return OffGrade(.25f) || OffGrade(.75f);
+
+                bool OffGrade(float t)
+                {
+                    Point p = a.At + (b.At - a.At) * t;
+                    return Abs(TrailLevel(s, p, out _) - (a.Y + (b.Y - a.Y) * t)) > .025f;
+                }
             }
 
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,

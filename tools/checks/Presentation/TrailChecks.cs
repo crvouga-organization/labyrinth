@@ -25,11 +25,14 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => default;
             public IslandAtlas Atlas { get; }
-            readonly bool shallows, shore, inlet;
+            readonly bool shallows, shore, inlet, sill;
+            readonly float crossSlope;
             readonly float? pool;
             public Surface Sample(Point p)
             {
-                float bed = 2 + .08f * p.X;
+                float bed = 2 + .08f * p.X + crossSlope * p.Z;
+                // Centred on a quarter station of the 8 m test leg.
+                if (sill) bed += Max(0, .06f - .49f * Abs(p.X - 3));
                 bool hollow = inlet && p.X < -.12f && p.Z > 3f && p.Z < 5.9f;
                 float water = p.Z > 6.45f || hollow ? 3 : 0;
                 if (shore)
@@ -57,10 +60,12 @@ namespace Labyrinth.Checks
                                  bool shallows = false, Point? landing = null, float? pool = null,
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
                                  bool offCentre = false, bool cellAddress = false, Point? well = null,
-                                 Point? trunk = null, bool inlet = false)
+                                 Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.inlet = inlet;
+                this.crossSlope = crossSlope;
+                this.sill = sill;
                 this.shallows = shallows;
                 this.pool = pool;
                 shore = landing.HasValue;
