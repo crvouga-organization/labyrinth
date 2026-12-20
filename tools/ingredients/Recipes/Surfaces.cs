@@ -53,6 +53,24 @@ namespace Labyrinth.Art
 
         const int SwatchSize = 256, Pixels = SwatchSize * SwatchSize;
 
+        static int Pixel(int x, int y) => (x & (SwatchSize - 1)) + SwatchSize * (y & (SwatchSize - 1));
+
+        // Finer grains release first in small pockets of weathered stone.
+        // Use one continuous field for the depth, occlusion and chipped rim.
+        static float[] Pits(ulong seed)
+        {
+            var pit = new float[Pixels];
+            for (int i = 0; i < Pixels; i++)
+            {
+                float u = (i % SwatchSize + .5f) / SwatchSize, v = (i / SwatchSize + .5f) / SwatchSize;
+                float binder = Field(seed, 13 * u, 13 * v, 13);
+                float grain = Field(seed ^ 0x6869, 103 * u, 103 * v, 103);
+                float breakage = .65f * grain + .17f * binder + .18f * Rules.Unit(seed ^ 0x94cb, (ulong)i);
+                pit[i] = Rules.Ease((breakage - .625f) * 4.4f);
+            }
+            return pit;
+        }
+
         // Each normal + roughness tile is paired with a *linear* colour ratio
         // and the fraction of diffuse sky visible from the same surface point.
         // 85/255 is neutral. Mips retain the island's dye and measured wear.
@@ -84,6 +102,7 @@ namespace Labyrinth.Art
                 mean /= Pixels;
                 var relief = new byte[4 * Pixels];
                 var dye = new byte[4 * Pixels];
+                var pits = name == "stone" ? Pits(seed ^ 0x7104) : null;
                 for (int i = 0; i < Pixels; ++i)
                 {
                     float nx = data[3 * Pixels + i] / 127.5f - 1;
@@ -91,7 +110,25 @@ namespace Labyrinth.Art
                     float rough = data[5 * Pixels + i] / 255f;
                     float occlusion = data[6 * Pixels + i] / 255f;
                     V color = V.One + (Color(i) / mean - V.One) * contrast;
-                    if (name == "timber")
+                    if (pits != null)
+                    {
+                        // Retain the scan's chips and fine bedding. Compress
+                        // the broad veins, which would otherwise read as deep
+                        // fissures through every dressed course of a wall.
+                        int x = i % SwatchSize, y = i / SwatchSize;
+                        V broad = V.Zero;
+                        for (int row = -3; row <= 3; ++row)
+                        for (int col = -3; col <= 3; ++col)
+                            broad += Color(Pixel(x+col, y+row));
+                        color -= (broad / (49 * mean) - V.One) * .55f;
+                        float cavity = pits[i];
+                        color *= 1.032f - .38f * cavity;
+                        occlusion = .71f + .29f * occlusion - .405f * cavity;
+                        nx = nx * .57f + .35f * (pits[Pixel(x+1, y)] - pits[Pixel(x-1, y)]);
+                        ny = ny * .57f + .35f * (pits[Pixel(x, y+1)] - pits[Pixel(x, y-1)]);
+                        rough += .13f * cavity;
+                    }
+                    else if (name == "timber")
                     {
                         // The scanned fibres run along U. Restore fine growth
                         // rings underneath abrasion with the study's grain pitch.

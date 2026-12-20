@@ -197,13 +197,23 @@ namespace Labyrinth.Baking
                         int countTexels = tile.Width * tile.Height;
                         var sum = new long[4];
                         int detail = 0;
+                        int pores = 0, poreDye = 0, poreRoughness = 0;
                         for (int j = 0; j < rgba.Length; j += 4)
                         {
                             var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
                             Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .015f && rgba[j + 3] > 0);
                             for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
                             detail += Math.Abs(dye.Rgba[j + 1] - 85);
+                            if (name == "stone" && dye.Rgba[j + 3] < 170)
+                            {
+                                ++pores;
+                                poreDye += dye.Rgba[j + 1];
+                                poreRoughness += rgba[j + 3];
+                            }
                         }
+                        if (name == "stone")
+                            Check(pores > countTexels/100 && pores < countTexels/8 &&
+                                  poreDye < 68*pores && poreRoughness > 220*pores);
                         // A coarser mip must retain the measured dry colour.
                         Check(detail > 4 * countTexels && sum[3] > 180 * countTexels);
                         for (int c = 0; c < 3; ++c) Check(Math.Abs(sum[c] - 85 * countTexels) < 7 * countTexels);

@@ -8,7 +8,7 @@ Credit is voluntary. The source archives stay outside the game and repository.
 
 | Source | Use | Fitted repeat |
 | --- | --- | --- |
-| [Rock051](https://ambientcg.com/a/Rock051) | Bedding and fractures on masonry and exposed slopes | 2.13 × 1.45 m on masonry and 8.93 × 5.75 m on slopes |
+| [Rock051](https://ambientcg.com/a/Rock051) | Bedding and fractures on masonry and exposed slopes | 2.57–4.29 m across each cut, 2.13 × 1.45 m on unfitted stone and 8.93 × 5.75 m on slopes |
 | [Wood049](https://ambientcg.com/a/Wood049) | Timber fibres and a narrow strand texture for hair | 1.54 × 0.75 m on timber |
 | [Grass001](https://ambientcg.com/a/Grass001) | Turf | 1.40 m |
 | [Ground074](https://ambientcg.com/a/Ground074) | Compacted gravel and short grain on worn hide | 1.80 m on the road |
@@ -84,7 +84,10 @@ The effect applies only to ground. It leaves the moving sun shadow independent.
 At mesh upload each isolated four-corner panel gets its local cut direction
 and a small texture offset. Narrow timbers keep grain along the long edge.
 An upright block takes one of sixteen quarry cuts, which vary the grain
-scale, dip and direction. Finer limewash meets ashlar near the sill. Its
+scale, dip and direction. A wrapped 7 × 7 filter attenuates the broadest
+veins. The bake uses one depth field for the darkening, normal and roughness
+of the small weather pits. The workshop checks their coverage, diffuse shade
+and roughness. Finer limewash meets ashlar near the sill. Its
 slight batter distinguishes the face from pale stone. The lower part of the
 wall takes more damage where the wet bank rises toward it. Overlapping clay
 courses follow the [SPAB account of pantiled roofs](https://www.spab.org.uk/advice/clay-pantiled-roofs).
