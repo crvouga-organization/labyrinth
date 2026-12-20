@@ -24,11 +24,11 @@ namespace Labyrinth.Rendering
         {
             public readonly Vector3 Position, Normal;
             public readonly uint Color;
-            public readonly byte Material;
+            public readonly byte Material, Detail;
 
-            public Vertex(Vector3 position, Vector3 normal, uint color, byte material)
+            public Vertex(Vector3 position, Vector3 normal, uint color, byte material, byte detail = 0)
             {
-                Position = position; Normal = normal; Color = color; Material = material;
+                Position = position; Normal = normal; Color = color; Material = material; Detail = detail;
             }
         }
 
@@ -40,16 +40,19 @@ namespace Labyrinth.Rendering
         public readonly List<Vertex> Vertices = new List<Vertex>();
         public readonly List<int> Indices = new List<int>();
 
-        void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null)
+        void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null,
+                  byte panel = 0)
         {
             var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
             int start = Vertices.Count;
-            Vertices.Add(new Vertex(a, normal, color, kind));
-            Vertices.Add(new Vertex(b, normal, color, kind));
-            Vertices.Add(new Vertex(c, normal, color, kind));
+            Vertex Corner(Vector3 p, int i) => new Vertex(p, normal, color, kind,
+                panel == 0 ? (byte)0 : (byte)(panel | i));
+            Vertices.Add(Corner(a, 0));
+            Vertices.Add(Corner(b, 1));
+            Vertices.Add(Corner(c, 2));
             Indices.Add(start); Indices.Add(start + 1); Indices.Add(start + 2);
             if (!d.HasValue) return;
-            Vertices.Add(new Vertex(d.Value, normal, color, kind));
+            Vertices.Add(Corner(d.Value, 3));
             Indices.Add(start); Indices.Add(start + 2); Indices.Add(start + 3);
         }
 
@@ -66,10 +69,14 @@ namespace Labyrinth.Rendering
                 new Vector3(w-r,0,-d), new Vector3(-w+r,0,-d), new Vector3(-w,0,-d+r), new Vector3(-w,0,d-r)
             };
             Vector3 high = at + Y * h, low = at - Y * h;
+            // Grain follows the long bearing of the whole board.
+            int cut = (int)(at.X * 71 + at.Y * 83 + at.Z * 47) & 3;
+            byte panel = kind != Wood ? (byte)0 : (byte)((cut << 6) |
+                (h > Max(w,d) ? DistrictPanels.CrossGrain : DistrictPanels.Timber));
             for (int i = 0; i < 8; ++i)
             {
                 var a = ring[i]; var b = ring[(i + 1) % 8];
-                Face(low + a, low + b, high + b, color, kind, high + a);
+                Face(low + a, low + b, high + b, color, kind, high + a, panel);
                 Face(high, high + a, high + b, color, kind);
                 Face(low, low + b, low + a, color, kind);
             }
@@ -327,17 +334,80 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // The physics cylinder is the outside of a bound cask. Form the
+        // bilge by steaming the staves, then drive two pairs of hoops on
+        // from the ends. The top head sits in a croze below the stave tips.
         public static Fittings Barrel()
         {
             var f = new Fittings();
-            f.Rod(default, Y * 0.51f, 0.303f, 0.378f, Cedar, Wood, 16);
-            f.Rod(Y * 0.51f, Y * 1.002f, 0.378f, 0.303f, Cedar, Wood, 16);
-            f.Medallion(Y * 1.002f, Y, Z, 0.295f, 0.018f, Inlay.Drop);
-            foreach (float y in new[] { 0.062f, 0.286f, 0.734f, 0.958f })
+            const float h = Foundations.CaskHeight, r = Foundations.CaskRadius;
+            const float head = h - .048f;
+            const int count = 18;
+            float Radius(float t) => r - .003f - .079f * (2*t - 1) * (2*t - 1);
+            Vector3 Ray(int i)
             {
-                float r = 0.38f - 0.137f * Abs(0.51f - y);
-                f.Rod(Y * (y - 0.029f), Y * (y + 0.029f), r, r, y > .2f && y < .8f ? Jade : Iron, Metal, 16);
+                float a = (i % count) * (2 * PI / count);
+                return Z * Cos(a) + X * Sin(a);
             }
+
+            uint[] oak = { 0x84502b, 0x734327, 0x965833, 0x643d25, 0x884e2a };
+            for (int i = 0; i < count; ++i)
+            {
+                Vector3 a = Ray(i), b = Ray(i + 1);
+                Vector3 mid = Vector3.Normalize(a + b);
+                uint color = oak[(i * 7 + i / 3) % oak.Length];
+                byte panel = (byte)(DistrictPanels.CrossGrain | ((i & 3) << 6));
+                // A shallow groove between boards, shaded down to the join.
+                Vector3 start = Vector3.Lerp(a, b, .021f), end = Vector3.Lerp(b, a, .021f);
+                Vector3 Tip(float t, Vector3 ray) => Y * (h * t) + ray * Radius(t);
+                Vector3 lip = Tip(0, start), right = Tip(0, end);
+                Vector3 root = Tip(0, a) - a * .004f, tail = Tip(0, b) - b * .004f;
+                f.Face(default, tail, root, Dark, Wood);
+                f.Face(root, tail, right, Dark, Wood, lip);
+                for (int j = 1; j <= 8; ++j)
+                {
+                    float t = j * .125f;
+                    Vector3 x = Tip(t, start), z = Tip(t, end);
+                    Vector3 lo = Tip(t, a) - a * .004f, hi = Tip(t, b) - b * .004f;
+                    f.Face(root, lip, x, Dark, Wood, lo);
+                    f.Face(lip, right, z, color, Wood, x, panel);
+                    f.Face(right, tail, hi, 0x593622, Wood, z);
+                    root = lo; lip = x; right = z; tail = hi;
+                }
+                Vector3 innerL = Y * h + a * .265f, innerR = Y * h + b * .265f;
+                Vector3 seatL = Y * head + a * .266f, seatR = Y * head + b * .266f;
+                f.Face(innerL, lip, right, i % 2 == 0 ? Ash : 0xa76b3c, Wood, innerR);
+                f.Face(innerL, root, lip, Dark, Wood);
+                f.Face(innerR, right, tail, Dark, Wood);
+                f.Face(seatR, seatL, innerL, Dark, Wood, innerR, panel);
+                f.Face(Y * head, seatL, seatR, 0x69442a, Wood);
+
+                void Hoop(float center, float breadth, uint finish, int join)
+                {
+                    float low = center - breadth / 2, high = center + breadth / 2;
+                    float bottom = Min(r, Radius(low / h) + .008f);
+                    float top = Min(r, Radius(high / h) + .008f);
+                    var p = Y * low + a * bottom;
+                    var q = Y * low + b * bottom;
+                    var x = Y * high + a * top;
+                    var z = Y * high + b * top;
+                    f.Face(p, q, z, finish, Metal, x);
+                    f.Face(p, p - .016f*a, q - .016f*b, Iron, Metal, q);
+                    f.Face(x, z, z - .016f*b, finish, Metal, x - .016f*a);
+                    if (i == join)
+                    {
+                        Vector3 pin = (p + q + x + z) * .25f;
+                        f.Rod(pin - mid*.004f, pin + mid*.008f, .013f, .009f, Copper, Metal, 7);
+                    }
+                }
+                Hoop(.047f, .047f, Iron, 3);
+                Hoop(.252f, .055f, 0x35625b, 16);
+                Hoop(h - .252f, .055f, 0x366867, 3);
+                Hoop(h - .047f, .047f, Iron, 16);
+            }
+            f.Medallion(Y * head, Y, Z, .197f, .023f, Inlay.Drop);
+            var bung = Y * head + X * .231f;
+            f.Rod(bung, bung + Y * .009f, .027f, .024f, Dark, Wood, 10);
             return f;
         }
     }

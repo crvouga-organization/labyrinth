@@ -8,6 +8,7 @@ namespace Labyrinth.Contracts
     {
         public const float Cell = 0.5f;
         public const float PanHalf = 1.70f, PlateHalf = 1.18f, Lip = 0.012f;
+        public const float CaskRadius = .38f, CaskHeight = 1.02f;
         public const float BallastHalf = 0.56f, RunnerHalf = BallastHalf + 0.06f;
 
         public static float RunnerLength(float travel) => travel + BallastHalf - PanHalf;

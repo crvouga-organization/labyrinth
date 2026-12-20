@@ -52,7 +52,8 @@ namespace Labyrinth.Simulation
                     ReleaseBarrel();
                 else pull = Towards(goal - weight.Position, 9, 5);
             }
-            frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg, 0.38f, 1.02f,
+            frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg,
+                Foundations.CaskRadius, Foundations.CaskHeight,
                 pull, advance ? WalkingRise(weight, pull) : weight.Vertical);
 
             Body sled = this[BodyId.Ballast];

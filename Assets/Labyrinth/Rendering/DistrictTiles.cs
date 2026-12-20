@@ -227,7 +227,8 @@ namespace Labyrinth.Rendering
             B = (byte)v.Color;
             Material = v.Material;
             Pigment = dyes.Row(R, G, B);
-            LeafFlex = Wheel = Detail = 0;
+            LeafFlex = Wheel = 0;
+            Detail = v.Detail;
         }
     }
 }

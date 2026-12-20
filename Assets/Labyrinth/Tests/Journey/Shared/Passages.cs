@@ -13,7 +13,7 @@ namespace Labyrinth.Tests.Journey
         const byte Stone = 16, Temporary = 32, All = 63;
         const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
         internal const float GrazerRadius = 0.31f;
-        internal const float BarrelRadius = 0.38f;
+        internal const float BarrelRadius = Foundations.CaskRadius;
         readonly Point origin;
         readonly int width;
         readonly float spacing;

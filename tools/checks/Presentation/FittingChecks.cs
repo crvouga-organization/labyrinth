@@ -114,6 +114,23 @@ namespace Labyrinth.Checks
             var barrel = Fittings.Barrel();
             var lever = Fittings.Lever();
             Mesh(outer); Mesh(inner); Mesh(ballast); Mesh(barrel); Mesh(lever); Mesh(Fittings.Apple());
+            float belly = 0, foot = 1, chime = 0, recess = 0;
+            int hoops = 0, staves = 0;
+            foreach (var v in barrel.Vertices)
+            {
+                var p = v.Position;
+                float span = new Point(p.X, p.Z).Length;
+                belly = MathF.Max(belly, span);
+                foot = MathF.Min(foot, p.Y);
+                chime = MathF.Max(chime, p.Y);
+                if (span < .20f) recess = MathF.Max(recess, p.Y);
+                if (v.Material == 2 && span > .33f) ++hoops;
+                if (v.Material == 1 && span > .35f &&
+                    (v.Detail & 60) == DistrictPanels.CrossGrain) ++staves;
+            }
+            Require(belly <= Foundations.CaskRadius && belly > Foundations.CaskRadius - .005f &&
+                    foot == 0 && chime == Foundations.CaskHeight && chime - recess > .012f &&
+                    chime - recess < .045f && hoops > 48 && staves > 120, "cask bearing, hoops or recessed head");
             foreach (var pan in new[] { outer, inner })
                 foreach (var v in pan.Vertices)
                     Require(v.Position.Y <= .0031f, "plate relief above the walking surface");
