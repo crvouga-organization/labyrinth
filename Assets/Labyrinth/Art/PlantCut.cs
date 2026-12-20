@@ -95,7 +95,8 @@ namespace Labyrinth.Art
 
         internal SiteRecord Stem(int index) => growth.Sites[index-1];
 
-        internal void Read(int chunk, List<PlantObservation> output)
+        internal void Read(int chunk, List<PlantObservation> output,
+                           Func<PlantObservation,PlantObservation?> attach = null)
         {
             if ((uint)chunk >= SurveyGrid.Chunks*SurveyGrid.Chunks)
                 throw new ArgumentOutOfRangeException(nameof(chunk));
@@ -164,18 +165,26 @@ namespace Labyrinth.Art
                     }
                     byte moisture = renewed ? Math.Max(ruin.Damp,land.Moisture) : land.Moisture;
                     if (!fallen && form == GrowthForm.Moss && (moisture < 128 || p.Light > 127)) return;
+                    void Emit(SiteRecord record)
+                    {
+                        var patch = new PlantObservation(record,tier,support,cell,p.Source,parent,amount,p.Light,moisture);
+                        if (attach != null && (support == Rooting.Masonry || support == Rooting.Rock))
+                        {
+                            var adjusted = attach(patch);
+                            if (!adjusted.HasValue) return;
+                            patch = adjusted.Value;
+                        }
+                        if (SurveyGrid.Owner(patch.Site.At) == chunk) output.Add(patch);
+                    }
                     if (!fallen && form == GrowthForm.Vine && vines[cell] != 0)
                     {
-                        var vine = Stem(vines[cell]);
-                        if (SurveyGrid.Owner(vine.At) == chunk)
-                            output.Add(new PlantObservation(vine,tier,support,cell,p.Source,parent,amount,p.Light,moisture));
+                        Emit(Stem(vines[cell]));
                         return;
                     }
                     if (tier == PlantTier.Herb && (form == GrowthForm.Flower || form == GrowthForm.Herb) &&
                         PlantSupport.Flower(atlas,cell,out var flower,occupied ? Epoch.Town : renewed ? Epoch.Ruins : Epoch.Plants))
                     {
-                        if (SurveyGrid.Owner(flower.At) == chunk)
-                            output.Add(new PlantObservation(flower,tier,support,cell,p.Source,0,amount,p.Light,moisture));
+                        Emit(flower);
                         return;
                     }
                     Point center = SurveyGrid.At(cell);
@@ -185,7 +194,6 @@ namespace Labyrinth.Art
                         direction = (center-SurveyGrid.At(p.Source)).Unit;
                     Point at = parent != 0 ? Stem(parent).At :
                         center+pull*(1.4f/Max(1,pull.Length));
-                    if (SurveyGrid.Owner(at) != chunk) return;
                     float vigour = .51f+.29f*(amount/255f)+.20f*(moisture/255f);
                     float radius = fallen ? .21f+.63f*(amount/255f) : type.Spread*vigour;
                     var site = new SiteRecord
@@ -197,7 +205,7 @@ namespace Labyrinth.Art
                         Why = parent != 0 || support == Rooting.Masonry ? Cause.Support :
                               fallen ? Cause.Deposition : p.Source == cell ? Cause.Competition : Cause.Dispersal
                     };
-                    output.Add(new PlantObservation(site,tier,support,cell,p.Source,parent,amount,p.Light,moisture));
+                    Emit(site);
                 }
             }
         }

@@ -23,6 +23,7 @@ namespace Labyrinth.Art
 
         void SeatTrees(GroundGrid grid)
         {
+            if (island is ILayeredIsland { Atlas: { Regrowth: { } } }) return;
             float Seat(Point at)
             {
                 if (grid.Bearing(at,out V foot,out _)) return foot.Y-.054f;
@@ -92,6 +93,7 @@ namespace Labyrinth.Art
 
         internal IEnumerable<Chunk> Woodland()
         {
+            if (stand != null) yield break;
             int count = island.Trees.Count;
             var order = new int[count];
             Point[] gap = ClearSky(island.Trees);

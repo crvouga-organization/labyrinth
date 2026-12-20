@@ -22,6 +22,7 @@ namespace Labyrinth.Art
 
         void IvyRoot(V root, V u, V n, ulong key, bool high)
         {
+            if (stand != null) return;
             Point at = new Point(root.X,root.Z);
             if (WorkDistance(at) < 2.24f) return;
             Surface bed = island.Sample(at);

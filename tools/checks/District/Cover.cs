@@ -106,7 +106,7 @@ namespace Labyrinth.Checks
             for (int i = 0, j = 0; i < corners.Length; i += 4, j += 6)
             {
                 Require(corners[i] >= 1 && corners[i] <= 13 && corners[i]%4 == 1 &&
-                        (!chunk.CastsShadow || corners[i] == 1),"wrong foliage mask or tier");
+                        (!chunk.CastsShadow || corners[i] == 1 || corners[i] == 13),"wrong foliage mask or tier");
                 for (int k = 0; k < 4; k++)
                     Require(corners[i+k] == corners[i]+k && chunk.Vertices[i+k].Material == 4,
                             "leaf corner changed material or mask");

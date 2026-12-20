@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using V = System.Numerics.Vector3;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
@@ -12,14 +13,23 @@ namespace Labyrinth.Checks
     {
         // Two standing trees from the curved yard, one still pool, a
         // sheltered wall, a sparse meadow and three ownership boundaries.
-        sealed class Nursery : Yard, ILayeredIsland
+        sealed class Nursery : Yard, IIsland, ILayeredIsland
         {
             static readonly LayerMap<AncientCell> unbuilt =
                 new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
-            public Nursery(bool flow = false, bool stone = true, bool paved = false)
+            readonly bool wet;
+            Surface IIsland.Sample(Point p)
             {
+                var at = Frame.ToWorld(SurveyGrid.At(Pool));
+                if (!wet || p.Distance(at) > 3.2f) return Sample(p);
+                return new Surface(0,.56f,.99f,.69f,.8f,.4f,0,default);
+            }
+
+            public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false)
+            {
+                this.wet = wet;
                 var soil = new LandCell[SurveyGrid.Count];
                 var growth = new PlantCell[SurveyGrid.Count];
                 var wreck = new RuinCell[SurveyGrid.Count];
@@ -126,6 +136,53 @@ namespace Labyrinth.Checks
             Require(vine.Support == Rooting.Tree && vine.Stem == tree.Stem && tree.Stem > 0 &&
                     vine.Site.At.Equals(tree.Site.At), "climber detached from trunk");
             Reject(() => cut.Resolve(-1),"plant tile outside island");
+            FittedBeds(stand,library,tree.Site,flower.Site);
+        }
+
+        static void FittedBeds(Nursery stand, IngredientLibrary library, SiteRecord tree, SiteRecord flower)
+        {
+            var parts = new DistrictParts(library);
+            Workshop Fit(Nursery site)
+            {
+                var shop = new Workshop(site,parts);
+                _ = shop.Landscape().ToArray();
+                return shop;
+            }
+            var forest = Fit(stand);
+            int orchard = SurveyGrid.Owner(tree.At), pasture = SurveyGrid.Owner(flower.At);
+            int bank = SurveyGrid.Owner(SurveyGrid.At(stand.Pool));
+            int masonry = SurveyGrid.Owner(SurveyGrid.At(stand.Joint));
+            var dry = forest.PlantBed(bank).ToArray();
+            var unbuilt = forest.PlantBed(masonry).ToArray();
+            forest.Masonry();
+            var stone = forest.Take();
+            forest.PlantWalls(stone);
+
+            static bool Identical(Chunk[] a, Chunk[] b) =>
+                a.Length == b.Length && a.Zip(b,Same).All(x => x);
+            static bool Touch(Chunk[] meshes, Point p, float level) =>
+                meshes.SelectMany(c => c.Vertices).Any(v =>
+                    V.DistanceSquared(new V(v.X,v.Y,v.Z),new V(p.X,level,p.Z)) < .00000025f);
+            var tiles = new[] { orchard, pasture, bank, masonry }.Distinct().ToArray();
+            var forward = tiles.ToDictionary(i => i,i => forest.PlantBed(i).ToArray());
+            foreach (int tile in tiles.Reverse())
+            {
+                var fitted = forward[tile];
+                Require(fitted.Length <= 4 && fitted.Sum(c => c.Indices.Length)/3 < 1300 &&
+                        Identical(fitted,forest.PlantBed(tile).ToArray()),"heavy or order-sensitive stand");
+                foreach (var mesh in fitted) CheckMesh(mesh);
+            }
+            PlantSupport.Perch(tree,out var branch,out float perch,out _);
+            var wood = forward[orchard].Where(c => c.Bark).ToArray();
+            Require(Touch(wood,stand.Frame.ToWorld(branch),perch),"perch off the bark");
+            PlantSupport.Bloom(flower,out var blossom,out float pollen);
+            var stems = forward[pasture].Where(c => c.PlantDetail && c.LeafCorners.Length == 0).ToArray();
+            Require(Touch(stems,stand.Frame.ToWorld(blossom),pollen),"pollinator misses rigid flower");
+            Require(!Identical(unbuilt,forward[masonry]),"missing growth on fitted wall");
+            var pond = Fit(new Nursery(wet:true)).PlantBed(bank).ToArray();
+            var flow = Fit(new Nursery(flow:true,wet:true)).PlantBed(bank).ToArray();
+            foreach (var mesh in pond) CheckMesh(mesh);
+            Require(!Identical(pond,flow) && Identical(dry,flow),"unsupported pads or absent pool");
         }
     }
 }

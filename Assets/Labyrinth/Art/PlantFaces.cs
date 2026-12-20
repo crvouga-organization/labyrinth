@@ -1,0 +1,212 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // A moss cushion fits inside an actual exposed triangle. A vine
+        // needs the same triangle and a continuous run of reachable stone.
+        readonly struct Foothold
+        {
+            public readonly V A, B, C, Point, Up;
+            public readonly float Radius;
+
+            public Foothold(V a, V b, V c, V normal)
+            {
+                A = a; B = b; C = c;
+                float x = V.Distance(b,c), y = V.Distance(c,a), z = V.Distance(a,b);
+                Point = (a*x+b*y+c*z)/(x+y+z);
+                Up = V.Normalize(normal);
+                Radius = normal.Length()/(x+y+z);
+            }
+
+            public bool Reach(V p, V axis, out V next)
+            {
+                next = default;
+                float cosine = V.Dot(axis,Up);
+                if (cosine < .75f) return false;
+                float distance = V.Dot(Up,A-p)/cosine;
+                if (Abs(distance) > .085f) return false;
+                next = p+axis*distance;
+                return V.Dot(V.Cross(B-A,next-A),Up) >= 0 &&
+                       V.Dot(V.Cross(C-B,next-B),Up) >= 0 &&
+                       V.Dot(V.Cross(A-C,next-C),Up) >= 0;
+            }
+        }
+
+        readonly Dictionary<(Rooting,int),List<Foothold>> holds = new Dictionary<(Rooting,int),List<Foothold>>();
+
+        void PlantFaces(Chunk stone, Rooting kind)
+        {
+            if (stone == null) return;
+            V Corner(int i)
+            {
+                ref readonly var v = ref stone.Vertices[stone.Indices[i]];
+                return new V(v.X,v.Y,v.Z);
+            }
+            for (int i = 0; i < stone.Indices.Length; i += 3)
+            {
+                if (stone.Vertices[stone.Indices[i]].Material != Matte) continue;
+                V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                V normal = V.Cross(b-a,c-a);
+                if (normal.LengthSquared() < .00004f) continue;
+                var face = new Foothold(a,b,c,normal);
+                if (face.Radius < .019f || face.Up.Y < -.17f) continue;
+                Point at = Horizontal(face.Point);
+                int cell = SurveyGrid.Index(island.Frame.ToGeographic(at));
+                if (cell < 0) continue;
+                var p = habitat.Regrowth[cell];
+                if (p.Climber == 0 && (p.Herb == 0 || (FieldGuide.Plant(p.Herb).Support & kind) == 0)) continue;
+                if (WorkDistance(at) < .88f) continue;
+                if (!holds.TryGetValue((kind,cell),out var list))
+                    holds[(kind,cell)] = list = new List<Foothold>();
+                list.Add(face);
+            }
+        }
+
+        static bool NeedsFace(in PlantObservation plant)
+        {
+            if (plant.Tier == PlantTier.Tree || plant.Tier == PlantTier.Litter) return false;
+            var form = FieldGuide.Plant(plant.Site.Subtype).Form;
+            return form == GrowthForm.Vine || form == GrowthForm.Fern || form == GrowthForm.Moss ||
+                   form == GrowthForm.Succulent;
+        }
+
+        bool HasFace(in PlantObservation plant) =>
+            NeedsFace(plant) && holds.ContainsKey((plant.Support,plant.Sample));
+
+        // Move the shoot to the bearing point before calculating ownership.
+        // The original observation remains the key even across a tile edge.
+        PlantObservation? Attach(PlantObservation plant)
+        {
+            if (!HasFace(plant)) return plant.Support == Rooting.Masonry ? null : plant;
+            var s = plant.Site;
+            var faces = holds[(plant.Support,plant.Sample)];
+            V aim = At(World(s.At),s.Y);
+            bool climbing = s.Kind == Feature.Vine;
+            float best = float.NegativeInfinity;
+            V chosen = default, normal = default;
+            foreach (var face in faces)
+            {
+                if (climbing && Abs(face.Up.Y) > .48f || face.Point.Y+.09f < aim.Y) continue;
+                V d = face.Point-aim;
+                float score = Min(s.Radius,face.Radius)-.04f*d.LengthSquared();
+                if (climbing) score -= .42f*Abs(d.Y-.37f);
+                if (score <= best) continue;
+                best = score;
+                chosen = face.Point;
+                normal = face.Up;
+            }
+            if (best == float.NegativeInfinity) return null;
+            s.At = island.Frame.ToGeographic(Horizontal(chosen));
+            s.Y = chosen.Y;
+            Point n = Horizontal(normal);
+            s.Direction = new Point(n.Dot(island.Frame.North.Right),n.Dot(island.Frame.North)).Unit;
+            return new PlantObservation(s,plant.Tier,plant.Support,plant.Sample,plant.Donor,plant.Stem,
+                                        plant.Cover,plant.Light,plant.Moisture);
+        }
+
+        void Clinging(in PlantObservation plant)
+        {
+            var s = plant.Site;
+            var faces = holds[(plant.Support,plant.Sample)];
+            var selected = faces[0];
+            V root = At(World(s.At),s.Y);
+            foreach (var face in faces)
+                if (V.DistanceSquared(face.Point,root) < V.DistanceSquared(selected.Point,root)) selected = face;
+            V normal = selected.Up;
+            root = selected.Point;
+            if (s.Kind == Feature.Moss)
+            {
+                Cushion(plant,root,normal,Min(s.Radius,selected.Radius));
+                return;
+            }
+            if (s.Kind != Feature.Vine)
+            {
+                if (FieldGuide.Plant(s.Subtype).Form == GrowthForm.Fern) Fronds(plant,root,normal,Heading(s));
+                else Rosette(plant,root,normal);
+                return;
+            }
+            V n = V.Normalize(new V(normal.X,0,normal.Z));
+            V side = V.Cross(Y,n);
+            int green = LeafColour(plant);
+            V from = root;
+            for (int i = 1; i*.145f <= s.Height; i++)
+            {
+                V aim = from+Y*.145f+side*(.044f*Sin(i*.743f));
+                float best = float.PositiveInfinity;
+                V next = default;
+                foreach (var f in faces)
+                {
+                    if (!f.Reach(aim,n,out var hit)) continue;
+                    float d = V.DistanceSquared(aim,hit);
+                    if (d >= best) continue;
+                    best = d;
+                    next = hit;
+                }
+                if (best == float.PositiveInfinity) break;
+                Runner(from+n*.021f,next+n*.021f,n,side,i,green);
+                from = next;
+            }
+        }
+
+        void Epiphyte(in PlantObservation plant)
+        {
+            var s = plant.Site;
+            var tree = stand.Stem(plant.Stem);
+            var bole = new Trunk(this,tree,plant.Sample);
+            V aim = bole.Reach;
+            V fork = bole.Fork;
+            V foot = bole.Foot;
+            if (s.Kind != Feature.Vine)
+            {
+                V basePoint = bole.Grip(tree.Y+tree.Height*.27f,aim);
+                if (s.Kind == Feature.Flower)
+                {
+                    V tip = basePoint+aim*s.Radius*.44f+Y*s.Height;
+                    Pollen(basePoint,tip,aim,.056f,Corolla(s.Subtype),LeafColour(plant),6);
+                }
+                else Fronds(plant,basePoint,aim,aim);
+                return;
+            }
+            int green = LeafColour(plant);
+            V from = bole.Grip(foot.Y,aim);
+            float step = Max(.184f,s.Height/16f);
+            for (int i = 1; i*step <= s.Height && foot.Y+i*step <= fork.Y; i++)
+            {
+                V ray = Turn(aim,i*.52f);
+                V next = bole.Grip(foot.Y+i*step,ray);
+                Runner(from,next,ray,V.Cross(Y,ray),i,green);
+                from = next;
+            }
+        }
+
+        void Runner(V a, V b, V n, V side, int i, int leaf)
+        {
+            V edge = side*.009f;
+            int old = Tint(leaf,.67f);
+            Tri(a-edge,a+edge,b+edge,n,old,Leaf);
+            Tri(a-edge,b-edge,b+edge,n,old,Leaf);
+            V tip = b+side*(i%2 == 0 ? .18f : -.18f)+n*.074f+Y*.06f;
+            smallLeaves.Add(new Spray(b,tip,Y*.118f,Tint(leaf,.81f),Tint(leaf,1.18f),.23f));
+        }
+
+        void Cushion(in PlantObservation plant, V foot, V up, float radius)
+        {
+            int green = LeafColour(plant);
+            V a = Across(up), b = V.Cross(up,a);
+            V top = foot+up*Min(radius*.25f,plant.Site.Height);
+            V Rim(int i)
+            {
+                float angle = Tau*(i%8)/8;
+                V axis = a*Cos(angle)+b*Sin(angle);
+                return foot+up*.006f+axis*(radius*(i%2 == 0 ? .93f : .76f));
+            }
+            for (int i = 0; i < 8; i++)
+                Tri(Rim(i),Rim(i+1),top,up,Tint(green,.73f),Leaf,Tint(green,1.09f));
+        }
+    }
+}

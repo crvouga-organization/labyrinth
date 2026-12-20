@@ -251,6 +251,12 @@ namespace Labyrinth.Art
         internal IEnumerable<Chunk> WildGround()
         {
             if (atlasRock != null) yield return atlasRock;
+            if (stand != null)
+            {
+                for (int tile = 0; tile < SurveyGrid.Chunks*SurveyGrid.Chunks; tile++)
+                    foreach (var mesh in PlantBed(tile)) yield return mesh;
+                yield break;
+            }
             shadeMeshes = false;
             ExposedRock();
             foreach (var stone in scree)

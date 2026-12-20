@@ -122,6 +122,7 @@ namespace Labyrinth.Art
             if (art.HasMesh)
             {
                 var stone = art.Take();
+                art.PlantWalls(stone);
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;

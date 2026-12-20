@@ -108,7 +108,7 @@ namespace Labyrinth.Art
             // Secure the damp rooting sites before placing loose rubble.
             // A neighbouring chip must not bury a stem on the same face.
             static V Along(V up, ulong key) => V.Normalize(V.Cross(up,Rad(Tau*Rules.Unit(key,4))));
-            if (parts != null)
+            if (parts != null && stand == null)
                 foreach (var item in chips)
                 {
                     var at = new Point(item.Foot.X,item.Foot.Z);
@@ -205,6 +205,7 @@ namespace Labyrinth.Art
         // gates bound this cost even when an island has kilometres of walls.
         void HangingVine(V root, V u, V n, ulong key)
         {
+            if (stand != null) return;
             Surface site = island.Sample(new Point(root.X,root.Z));
             float damp = Seepage(new Point(root.X,root.Z),n,site);
             float growth = Rules.Ease((damp-.10f)*1.54f)*(1-.76f*site.Wear);
