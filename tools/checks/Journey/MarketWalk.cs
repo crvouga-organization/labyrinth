@@ -30,6 +30,7 @@ namespace Labyrinth.Tests.Journey
             var map = Passages.Port(walk.Site);
             walk.Route(port.Counter, map: map);
             walk.Face(port.Seller, -.18f);
+            using (var empty = walk.Fork()) empty.LastPack(pair);
             using (var food = walk.Fork()) food.BuyAtPort(pair, Outfitter.FoodSlot);
             using (var wraps = walk.Fork()) wraps.BuyAtPort(pair, Outfitter.WrapsSlot);
             if (market.Request == MarketRequest.Protection) walk.BuyAtPort(pair, Outfitter.SpearSlot);
@@ -39,6 +40,41 @@ namespace Labyrinth.Tests.Journey
                 spear.BuyAtPort(pair, Outfitter.SpearSlot);
             }
             walk.VisitWorks(pair, map, market.Request);
+        }
+
+        void LastPack(RoomCharts pair)
+        {
+            // The settlement is shared. Prior customers have taken all
+            // except the last pack. Keep the expedition's own purse intact.
+            var shopper = game[0];
+            while (game.Stock > 1)
+            {
+                var prior = shopper;
+                Check(life.Village.TryBuy(1, ref prior), "lost an eligible customer");
+            }
+            var saved = game.Checkpoint();
+            var offer = game.Hint(0);
+            var use = Use(UseAction.Buy);
+            ConfirmMarket(pair, saved, use, offer, Site.Port.Price);
+            // A delivery on this very step can legitimately refill the shelf.
+            if (game.Stock == 0)
+            {
+                Check(game.Hint(0, out var empty).Action == UseAction.None && empty == OfferStatus.SoldOut,
+                      "missing sold-out notice");
+                Step(Input(0, slot: Outfitter.TalkSlot));
+                Check(game.Hint(0).Action == UseAction.Talk, "an empty shelf closed the job box");
+            }
+            Step(Input(0, slot: Outfitter.SpearSlot));
+            bool affordable = game[0].Purse >= Market.Price(Site, Outfitter.SpearSlot);
+            var next = game.Hint(0, out var status);
+            Check(affordable ? next.Action == UseAction.BuySpear : status == OfferStatus.NeedCredit,
+                  "provisions overrode equipment terms");
+            if (!affordable)
+            {
+                Step(Input(0, verb: Verb.Use));
+                Check(game[0].Purse == shopper.Purse - Site.Port.Price && game[0].Gear == Gear.None,
+                      "buyer charged for unaffordable equipment");
+            }
         }
 
         // Occlude the sightline to the seller's counter on a checkpoint
@@ -138,17 +174,17 @@ namespace Labyrinth.Tests.Journey
             foot = Passages.District(Site, .5f, Mechanics.SailorRadius + .35f);
             Cross(DoorId.Entrance, Works.Entrance, true);
             RaiseLock();
-            if (request != MarketRequest.Access)
-            {
-                using var early = Fork();
-                early.BackToCounter(port);
-                early.Step(early.Input(0, verb: Verb.Use));
-                early.Check(early.game[0].Commission == Commission.Accepted && early.game[0].Credit == 0,
-                            "the weight lock alone earned this fee");
-            }
-
             stage = $"Do {request}";
-            if (request == MarketRequest.Salvage) MoveBarrel();
+            if (request == MarketRequest.Salvage)
+            {
+                MoveBarrel();
+                using var reset = Fork();
+                reset.Route(Works.Barrel - (Works.Plate - Works.Barrel).Unit * 1.3f);
+                reset.Check(reset.game.CanResetWeight(0), "weight recovery out of reach");
+                reset.Step(reset.Input(0, verb: Verb.ResetWeight));
+                reset.Check(!reset.game[BodyId.Barrel].On(Support.Plate), "weight recovery failed");
+                reset.NoReport(port, "removed barrel");
+            }
             if (request == MarketRequest.Seed)
             {
                 var sluice = Works.Sluice;
@@ -157,6 +193,10 @@ namespace Labyrinth.Tests.Journey
                 Route(Works.Fruit - side * 1.45f);
                 Face(Works.Fruit, -.65f);
                 Use(UseAction.TakeFruit);
+                using var lost = Fork();
+                lost.Step(lost.Input(0, verb: Verb.Drop));
+                lost.Check(lost.game.Fruit.HasValue, "apple still carried");
+                lost.NoReport(port, "dropped sample");
             }
             if (request == MarketRequest.Protection)
             {
@@ -167,6 +207,8 @@ namespace Labyrinth.Tests.Journey
                 Use(UseAction.Strike);
                 Check(game.HunterStun > 0 && game.HunterHealth == 1, "lost stun");
                 Reload();
+                using var stunned = Fork();
+                stunned.NoReport(port, "temporary stun");
                 Until(() => game.Hint(0).Action == UseAction.Strike, 2 * Rules.Hz, "second strike");
                 Use(UseAction.Strike);
                 Check(!game[BodyId.Hunter].Active && game.HunterHealth == 0, "cat still hunting");
@@ -192,10 +234,23 @@ namespace Labyrinth.Tests.Journey
                 Step(Input(0, slot: Outfitter.FoodSlot, verb: Verb.Drop));
                 Check(game.Fruit.HasValue, "could not set down the sample");
                 Reload();
+                Use(UseAction.TakeFruit);
+                Check(game[0].Items != 0 && game[0].Credit == Outfitter.JobCredit, "sample lost or sold twice");
             }
             Console.WriteLine($"Walked {request} on {Site.Seed} in {game.Tick} ticks, {report.Reloads} reloads, " +
                 $"fee {game[0].Credit}, hold {game.Hold.Count}");
             if (request != MarketRequest.Seed) BuyAtPort(pair, Outfitter.WrapsSlot);
+        }
+
+        void NoReport(Passages port, string reason)
+        {
+            Reload();
+            BackToCounter(port);
+            Check(game.Hint(0, out var status).Action == UseAction.None && status == OfferStatus.Working,
+                  $"offered a report after {reason}");
+            Step(Input(0, verb: Verb.Use));
+            Check(game.Caught && game[0].Commission == Commission.Accepted && game[0].Credit == 0,
+                  $"earned a fee after {reason}");
         }
 
         void BackToCounter(Passages port)
@@ -227,6 +282,8 @@ namespace Labyrinth.Tests.Journey
             var lines = new PromptLines();
             lines.Update(before, use.Slot, 0, true);
             string quote = lines.Action;
+            string speaker = offer.Target < 0 ? "Job box" : Market.For(Site).Role(offer.Target).ToString();
+            if (price == 0) Check(lines.Detail.StartsWith(speaker), "wrong occupation or borrowed voice");
             Check(quote.StartsWith("E ") && before.Offers[0].Price == price &&
                   (price == 0 ? quote.Contains("+2 credit") && before.Offers[0].Target == offer.Target :
                    quote.Contains($"for {price}") && quote.Contains(before.Offers[0].Item)), "offer terms");
@@ -249,7 +306,24 @@ namespace Labyrinth.Tests.Journey
             lines.Update(after, use.Slot, .2, true);
             Check(!lines.Action.Contains("+") && !lines.Detail.Contains("Bought") && !lines.Detail.Contains("Hired"),
                   "reconstructed receipt on rejoin");
-            Console.WriteLine($"  {quote}  ->  {response}");
+            if (price > 0)
+            {
+                var contact = after.Contacts.Single(c => c.Kind == ContactKind.Trade && c.Source == 0 &&
+                                                         c.Tick == after.Tick);
+                void NoReceipt(params PlayContact[] observed)
+                {
+                    lines.Reset();
+                    lines.Update(before, use.Slot, .3, true);
+                    after.Contacts = observed;
+                    lines.Update(after, use.Slot, .4, true);
+                    Check(!lines.Detail.Contains("Bought") && !lines.Detail.Contains("Hired"),
+                          "inferred payment from purse or another trade");
+                }
+                NoReceipt();
+                NoReceipt(new PlayContact(after.Tick, contact.Sequence, cue, 1, contact.At, contact.Y, contact.Loudness));
+                NoReceipt(new PlayContact(before.Tick, contact.Sequence, cue, 0, contact.At, contact.Y, contact.Loudness));
+            }
+            Console.WriteLine($"  {(price == 0 ? speaker + "  " : "")}{quote}  ->  {response}");
         }
     }
 }

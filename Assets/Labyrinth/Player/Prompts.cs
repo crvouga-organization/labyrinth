@@ -272,12 +272,14 @@ namespace Labyrinth.Player
             bool choices = active && (shop || remind);
             dirty |= Choices != choices || count != n || aside != context;
             selected = slot;
+            // A contact already visible on an unchanged quote cannot
+            // acknowledge a later order.
+            shownAt = view.Tick;
             if (!dirty) return;
             Choices = choices;
             seat = view.Seat;
             run = view.Run;
             previous = sailor;
-            shownAt = view.Tick;
             count = n;
             returning = view.EarlierVoyages.Count > 0;
             aside = context;

@@ -78,20 +78,38 @@ namespace Labyrinth.Checks
                         shortfall.Port.Stock == island.Port.Stock, "exhausted staple still packed");
             }
 
-            if (market.LocalShafts || market.LocalHides)
+            if (market.Request == MarketRequest.Seed)
             {
                 var cells = town.Cells.ToArray();
                 foreach (var resident in people)
                 {
                     var work = town.Sites[resident.Parent - 1];
-                    if (market.LocalShafts) cells[work.Source].Timber = 0;
+                    if (work.Subtype == (byte)Livelihood.Gardener) cells[work.Source].Cultivation = 170;
+                }
+                var thriving = new MarketHistory(island, cells);
+                Require(Market.For(thriving).Request == MarketRequest.Salvage &&
+                        Spear(thriving) == Spear(island) && Wraps(thriving) == Wraps(island),
+                        "A full kitchen garden still asks for seed or changes equipment");
+            }
+
+            foreach (var role in new[] { Livelihood.Forester, Livelihood.Hunter })
+            {
+                bool shafts = role == Livelihood.Forester;
+                if (!(shafts ? market.LocalShafts : market.LocalHides)) continue;
+                var cells = town.Cells.ToArray();
+                foreach (var resident in people)
+                {
+                    var work = town.Sites[resident.Parent - 1];
+                    if (work.Subtype != (byte)role) continue;
+                    if (shafts) cells[work.Source].Timber = 0;
                     else cells[work.Source].Game = 0;
                 }
                 var lost = new MarketHistory(island, cells);
                 bool covered = market.Request == MarketRequest.Protection;
-                Require((market.LocalShafts
-                    ? !Market.For(lost).LocalShafts && Spear(lost) == Spear(island) + (covered ? 0 : 1)
-                    : !Market.For(lost).LocalHides && Wraps(lost) == Wraps(old)) &&
+                Require((shafts
+                    ? !Market.For(lost).LocalShafts && Spear(lost) == Spear(island) + (covered ? 0 : 1) &&
+                      Wraps(lost) == Wraps(island)
+                    : !Market.For(lost).LocalHides && Wraps(lost) == Wraps(old) && Spear(lost) == Spear(island)) &&
                     Market.For(lost).Pack == market.Pack && Market.For(lost).Request == market.Request,
                     "Imported replacement has no basis or changed the staple");
             }

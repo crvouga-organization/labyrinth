@@ -8,8 +8,8 @@ namespace Labyrinth.Player
     {
         internal static string Order(MarketRequest job) => job switch
         {
-            MarketRequest.Seed => "Show the pen apple for seed",
-            MarketRequest.Protection => "Slay the cat or secure the sluice",
+            MarketRequest.Seed => "Show the apple for seed or secure the sluice",
+            MarketRequest.Protection => "Secure the sluice or slay the cat",
             MarketRequest.Salvage => "Hold the sluice up for salvage",
             _ => "Catch the weight lock for the port"
         };
@@ -17,7 +17,7 @@ namespace Labyrinth.Player
         internal static string Task(MarketRequest job) => job switch
         {
             MarketRequest.Seed => "Catch the lock. Show the pen apple in port or latch the sluice fully.",
-            MarketRequest.Protection => "Catch the lock. Slay the cat or latch the sluice fully. Tell the port.",
+            MarketRequest.Protection => "Catch the lock. Latch the sluice fully or slay the cat. Report in port.",
             MarketRequest.Salvage => "Catch the lock. Leave the barrel on the plate or latch the sluice fully.",
             _ => "Follow the road to the works. Catch the weight lock. Report in port."
         };
@@ -39,7 +39,7 @@ namespace Labyrinth.Player
                     {
                         MarketPack.DriedFish => "From the quay. Two minutes of faster Tideglass carrying.",
                         MarketPack.Flatbread => "Flour from our mill. Carry the Tideglass faster for two minutes.",
-                        _ => "From the trading boat. Two minutes of faster Tideglass carrying."
+                        _ => "From ship’s stores. Two minutes of faster Tideglass carrying."
                     };
                 case OfferKind.SoldOut:
                     return market.Pack switch
@@ -63,37 +63,39 @@ namespace Labyrinth.Player
                 case OfferKind.Talk:
                 case OfferKind.Report:
                     if (offer.Target >= 0)
-                        return Voice(market.Role(offer.Target), offer.Kind == OfferKind.Report);
+                        return Voice(market.Role(offer.Target), offer.Kind == OfferKind.Report, market.Request);
                     if (offer.Kind == OfferKind.Report) return "Job box  /  Leave your report here.";
                     return market.Request switch
                     {
-                        MarketRequest.Seed => "Job box  /  Thin garden plots. Look beyond the weight lock.",
-                        MarketRequest.Protection => "Job box  /  Predators on the road. Help beyond the weight lock.",
-                        MarketRequest.Salvage => "Job box  /  Beyond the weight lock, try the barrel on the plate.",
+                        MarketRequest.Seed => "Job box  /  Thin plots. We need seed from beyond the lock.",
+                        MarketRequest.Protection => "Job box  /  Dangerous road. We need safe passage at the works.",
+                        MarketRequest.Salvage => "Job box  /  A clear passage would let us salvage the ruins.",
                         _ => "Job box  /  Follow the road to the works. Report here."
                     };
                 case OfferKind.Working when sailor.Commission == Commission.Accepted:
                     return market.Request switch
                     {
-                        MarketRequest.Seed => "A fully raised sluice lets us gather our own. Report in port.",
-                        MarketRequest.Protection => "Give us an escape through the sluice or stop the cat at the works.",
-                        MarketRequest.Salvage => "Keep it fully raised. Report to a resident or the job box.",
+                        MarketRequest.Seed => "Take the road to the works. Set the far lever if the apple’s gone.",
+                        MarketRequest.Protection => "Take the road to the works. The far lever lets you spare the cat.",
+                        MarketRequest.Salvage => "Take the road to the works. Raise it fully and report in port.",
                         _ => "The weight lock opens a second way home. Bring word back."
                     };
                 default: return null;
             }
         }
 
-        static string Voice(MarketRole role, bool report) => (role, report) switch
+        static string Voice(MarketRole role, bool report, MarketRequest request) => (role, report) switch
         {
             (MarketRole.Miller, false) => "Miller   “Follow the road. Mind the weights in the old works.”",
             (MarketRole.Innkeeper, false) => "Innkeeper   “Come back and tell me over supper.”",
             (MarketRole.Fisher, false) => "Fisher   “I’d go myself, but I’ve nets to mend.”",
             (MarketRole.Shopkeeper, false) => "Shopkeeper   “Leave word in the box if I’ve shut up.”",
-            (MarketRole.Gardener, false) => "Gardener   “Look for fruit near the pen, past the lock.”",
+            (MarketRole.Gardener, false) when request == MarketRequest.Seed =>
+                "Gardener   “Thin beds this year. Look for fruit near the pen.”",
+            (MarketRole.Gardener, false) => "Gardener   “I can mind the beds. Can you see to the works?”",
             (MarketRole.Farmer, false) => "Farmer   “Try the road out of town. It goes to the works.”",
             (MarketRole.Sailor, false) => "Sailor   “Give us a way back with a load.”",
-            (MarketRole.Hunter, false) => "Hunter   “The cat’s dangerous at night. You can leave it be.”",
+            (MarketRole.Hunter, false) => "Hunter   “Mind the cat’s den near the pen, especially at dusk.”",
             (MarketRole.Forester, false) => "Forester   “Beyond the lock. Watch your footing.”",
             (MarketRole.Merchant, false) => "Merchant   “I travel. Anyone here can settle up.”",
             (MarketRole.Miller, true) => "Miller   “Did the old lock catch?”",
@@ -129,7 +131,7 @@ namespace Labyrinth.Player
             for (int i = 0; i < view.Contacts.Count; i++)
             {
                 var e = view.Contacts[i];
-                if (e.Kind != ContactKind.Trade || e.Source != view.Seat || e.Tick <= since) continue;
+                if (e.Kind != ContactKind.Trade || e.Source != view.Seat || e.Tick <= since || e.Tick > view.Tick) continue;
                 string cash = coins == 1 ? "1 coin" : $"{coins} coins";
                 string cost = credit == 0 ? cash : coins == 0 ? $"{credit} credit" : $"{credit} credit and {cash}";
                 return food ? $"Bought {quote.Item} for {cost}" : $"Hired {quote.Item} for {cost}";
