@@ -8,12 +8,15 @@ namespace Labyrinth.Checks
     {
         static void PresentationChecks(string[] args)
         {
+            if (GuardianStudy(args)) return;
             CheckBodyMotion();
             CheckHandWork();
             CheckHands();
             CheckFittings();
             CheckApple();
             CheckAudio(args);
+            GuardianChecks();
+            CheckGuardianSound();
             Console.WriteLine("Presentation checks passed (portable observations only)");
         }
 
