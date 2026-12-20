@@ -82,6 +82,12 @@ namespace Labyrinth.World
             {
                 SiteRecord s = sites[j];
                 Point p = island.Frame.ToWorld(s.At);
+                if (s.Kind == Feature.Bridge)
+                {
+                    Block deck = town.Port.Bridge;
+                    Unless(p.Distance(deck.Center) < .001f && deck.Top == s.Y && deck.Half.X == s.Radius &&
+                           Round(deck.Half.Z * 20) == s.Subtype, "Bridge dimensions differ from the crossing");
+                }
                 if (s.From == Epoch.Town && s.Parent != 0)
                     Unless(s.Parent <= j && sites[s.Parent - 1].Year <= s.Year, "Lost parent in the town history");
                 if (s.Kind == Feature.Door)

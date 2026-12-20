@@ -13,8 +13,10 @@ namespace Labyrinth.World
             var plan = town.Plan;
             var site = plan.Site;
             float size = MathF.Max(half.X, half.Z);
-            if (!town.Free(p, size + 2) || !town.Undisturbed(p, size + 4.3f) || p.Distance(site.Landing) < 8 + size || p.Distance(town.Well) < 4 + size ||
-                p.Distance(town.Garden) < 3 + size || site.Bridge.Contains(p, 4 + size) ||
+            var span = town.Crossing ? town.Bridge : site.Bridge;
+            if (!town.Free(p, size + 2) || !town.Undisturbed(p, size + 4.3f) ||
+                p.Distance(site.Landing) < 8 + size || p.Distance(town.Well) < 4 + size ||
+                p.Distance(town.Garden) < 3 + size || span.Contains(p, 4 + size) ||
                 town.MillSeat.Walls.Contains(p, 4 + size) ||
                 town.Light.HasValue && p.Distance(town.Light.Value) < 5 + size ||
                 plan.Farm.Outward.Squared > 0 && Holding.Contains(plan.Farm, p, 3 + size) ||
@@ -31,6 +33,74 @@ namespace Labyrinth.World
                     (job.Job == Livelihood.Forester || job.Job == Livelihood.Hunter) &&
                     p.Distance(town.World(job.Resource)) < size + 6) return false;
             return true;
+        }
+
+        // The centre sounding can miss a higher upstream arm of the
+        // channel. Probe the entire plank area, including both rails.
+        // Keep the span on its chosen banks, raising only dry approaches.
+        static Block FitBridge(TownSurvey town)
+        {
+            Plan plan = town.Plan;
+            Block offer = plan.Site.Bridge;
+            // On an oblique reach the bank can be dry at its centre and
+            // flooded under one shoulder. Extend to the first firm pair of
+            // seats on this axis, at most two metres further on each side.
+            float reach = offer.Half.X;
+            float limit = MathF.Min(8, reach + 2);
+            while (reach <= limit && !Seated(reach)) reach += 0.5f;
+            Unless(reach <= limit, "No dry load-width bridge seats");
+            Point half = new Point(reach, offer.Half.Z);
+            float stage = float.MinValue;
+            int xSteps = (int)MathF.Ceiling(8 * half.X), zSteps = (int)MathF.Ceiling(8 * half.Z);
+            for (int i = 0; i <= xSteps; i++)
+            for (int j = 0; j <= zSteps; j++)
+            {
+                Point at = offer.Center + new Point(half.X * (2f * i / xSteps - 1), half.Z * (2f * j / zSteps - 1));
+                stage = MathF.Max(stage, plan.Sample(at).Water);
+            }
+            float top = MathF.Max(offer.Top, MathF.Ceiling((stage + 0.19f) * 100) * 0.01f);
+            Unless(top - offer.Top <= 0.55f, "High water exceeds the bridge approaches");
+            foreach (int side in new[] { -1, 1 })
+            {
+                Point end = offer.Center + East * (half.X * side);
+                Unless(MathF.Abs(top - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
+                plan.Level(end, new Point(1.2f, 2), top, 3.5f);
+                for (int j = -6; j <= 6; j++)
+                {
+                    Point foot = end + North * (Travel.Load * j / 6);
+                    float last = top;
+                    for (int k = 0; k <= 4; k++)
+                    {
+                        var bank = plan.Sample(foot + East * ((0.01f + 0.25f * k) * side));
+                        Unless(bank.Depth == 0 && MathF.Abs(last - bank.Y) <= (k == 0 ? 0.25f : 0.21f),
+                               "Wet or steep bridge abutment");
+                        last = bank.Y;
+                    }
+                }
+            }
+            return new Block(offer.Center, half, top);
+
+            bool Seated(float extent)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Point end = offer.Center + East * (extent * side);
+                    if (!town.Free(end, 5.5f) ||
+                        town.MillSeat.Walls.Contains(end, 3) || Holding.Contains(plan.Farm, end, 2))
+                        return false;
+                    foreach (Plot house in plan.Plots)
+                        if (house.Walls.Contains(end, 3)) return false;
+                    // Plan.Level cannot raise submerged metre samples.
+                    // Include every lattice corner carrying either shoulder.
+                    for (int x = (int)MathF.Floor(end.X); x <= MathF.Ceiling(end.X); x++)
+                    for (int z = (int)MathF.Floor(end.Z - Travel.Load); z <= MathF.Ceiling(end.Z + Travel.Load); z++)
+                    {
+                        var foot = plan.Natural(new Point(x, z));
+                        if (foot.Depth > 0 || foot.Y < Harbor.Sea + 0.17f) return false;
+                    }
+                }
+                return true;
+            }
         }
 
         // First contacts are in actual event order. The six charter addresses
@@ -82,13 +152,7 @@ namespace Labyrinth.World
             town.Bank = null;
             plan.Farm = Holding.Find(plan, Array.IndexOf(Charter, Trade.Grain), town);
             var farm = plan.Farm;
-            var bridge = site.Bridge;
-            foreach (int side in new[] { -1, 1 })
-            {
-                Point end = bridge.Center + East * (bridge.Half.X * side);
-                plan.Level(end, new Point(1.2f, 2), bridge.Top, 3.5f);
-            }
-            town.Crossing = true;
+            town.Bridge = FitBridge(town);
             Journey(pier, farm.Gate, 6, 0.65f);
             var farmer = new Calling(Livelihood.Farmer, farm.Gate, town.Cell(farm.Crop), 7);
             Plot farmstead = Build(town, farmer, token);
@@ -138,7 +202,7 @@ namespace Labyrinth.World
             bool vacant = supplier == Supplier.TradingBoat;
             Point counter = vacant ? site.Landing + North * 3 : market - North * 1.25f;
             return new Port(market + (town.Well - market).Unit * 2.5f, site.Landing, town.Light.Value,
-                site.Wheel, town.Well, market, exit, site.Bridge, counter, counter + East * 1.35f,
+                site.Wheel, town.Well, market, exit, town.Bridge, counter, counter + East * 1.35f,
                 supplier, price, stock, vacant);
         }
 
@@ -291,7 +355,7 @@ namespace Labyrinth.World
                     traffic += 0.35f * town.Traffic(p + axis * 3);
                 if (traffic <= 0 || !town.Free(p, 6) || p.Distance(site.Wheel) < 6 || p.Distance(town.Well) < 4 ||
                     p.Distance(town.Garden) < 5 || p.Distance(town.Light.Value) < 6 ||
-                    Holding.Contains(plan.Farm, p, 3) || site.Bridge.Contains(p, 4) ||
+                    Holding.Contains(plan.Farm, p, 3) || town.Bridge.Contains(p, 4) ||
                     !Lot(plan, p, half, out float relief)) continue;
                 bool open = true;
                 foreach (var home in plan.Plots)

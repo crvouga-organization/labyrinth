@@ -159,7 +159,7 @@ namespace Labyrinth.World
             var low = new Point(MathF.Min(from.X, to.X), MathF.Min(from.Z, to.Z));
             var high = new Point(MathF.Max(from.X, to.X), MathF.Max(from.Z, to.Z));
             var room = new Point(24, 24);
-            var bridge = town.Plan.Site.Bridge.Center;
+            var bridge = town.Bridge.Center;
             if (town.Crossing)
             {
                 low = new Point(MathF.Min(bridge.X, low.X), MathF.Min(bridge.Z, low.Z));
@@ -208,7 +208,7 @@ namespace Labyrinth.World
             {
                 this.plan = plan;
                 this.town = town;
-                bridge = town == null ? plan.Port.Bridge : town.Crossing ? plan.Site.Bridge : default;
+                bridge = town == null ? plan.Port.Bridge : town.Bridge;
                 this.step = step;
                 this.radius = radius;
                 origin = new Point(MathF.Floor(min.X / step), MathF.Floor(min.Z / step)) * step;

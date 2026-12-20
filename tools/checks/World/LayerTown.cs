@@ -72,6 +72,17 @@ namespace Labyrinth.Checks
             Require(records.Length == town.Homes.Count && people == records.Length, "Missing residents");
             var ground = new Ground(town, people > 0);
             var village = new Village(town);
+            var span = Only(Feature.Bridge);
+            Block deck = p.Bridge;
+            Require(World(span).Distance(deck.Center) < .001f && span.Y == deck.Top && span.Radius == deck.Half.X &&
+                    span.Subtype == Round(deck.Half.Z * 20), "Bridge record differs from the working deck");
+            for (int j = -6; j <= 6; j++)
+            {
+                Point centre = deck.Center + North * (j * Travel.Load / 6);
+                Point run = East * (deck.Half.X + 1);
+                Require(ground.Clear(centre - run, centre + run, .3149f) &&
+                        ground.Clear(centre + run, centre - run, .3149f), "Unsupported bank or flooded load crossing");
+            }
             foreach (var patch in town.Grazing)
                 Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&
                         ground.Clear(patch, town.Farm.Pasture, .32f), "Flock grazing on the hay track");

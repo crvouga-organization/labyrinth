@@ -59,7 +59,8 @@ namespace Labyrinth.World
         internal readonly List<SiteRecord> Sites = new List<SiteRecord>();
         readonly TownCell[] cells = new TownCell[SurveyGrid.Count];
 
-        internal bool Crossing;
+        internal Block Bridge;
+        internal bool Crossing => Bridge.Half.X > 0;
         internal ushort FirstCrossing;
         internal Point? Light;
         internal Point Well, Garden;
@@ -140,7 +141,7 @@ namespace Labyrinth.World
                 Point a = path[j - 1], b = path[j];
                 if (Crossing && FirstCrossing == 0 && a.X != b.X)
                 {
-                    Block deck = Plan.Site.Bridge;
+                    Block deck = Bridge;
                     // Even a straight route can cross both abutments with
                     // no intermediate vertex on the span.
                     float t = (deck.Center.X - a.X) / (b.X - a.X);

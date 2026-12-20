@@ -129,7 +129,14 @@ and vacancies. Follow the resident's parent to select a workplace.
   nor proves any live exchange.
 * A bridge or road segment extends from `At - Direction * Radius` to
   `At + Direction * Radius`. Subtype gives width in decimetres. For a
-  bridge, Y is the top and height the deck thickness. A dry bench is a
+  bridge, Y is the top and height the deck thickness. The first sounding
+  describes a possible crossing at midstream. At construction, dry supports
+  have to carry both shoulders of a 2.6 m load. The span can grow by up
+  to 2 m per bank to reach firm metre samples, with a 16 m overall limit.
+  Stage is sampled across the entire deck at intervals of at most 25 cm.
+  Allow 19 cm above the highest measured water, raising the deck by at
+  most 55 cm and each dry approach by at most 1.35 m at its centre.
+  A wet or steep approach rules out the crossing. A dry bench is a
   `Terrace` with peak cut or fill in metres. After exhausting the ordinary
   freight field, a second field from the old entrance can identify one
   contour crossing up to 18 m long. It must retain both dry shoulders.
