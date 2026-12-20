@@ -65,6 +65,9 @@ namespace Labyrinth.World
                             try
                             {
                                 var town = Landfall.Occupy(plan, land, regrowth, wildlife, ancients, ruins, token);
+                                SiteRejected.Unless(AfterTime.CrossingsHold(plan, ruins),
+                                    "Later earthwork undermined a fallen trunk");
+                                town = Quarry.Open(plan, land, ancients, town);
                                 plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
                                 var island = new SettledIsland(plan);
                                 Phase("Checking doors, loads and waterways");

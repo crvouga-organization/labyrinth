@@ -10,7 +10,7 @@ namespace Labyrinth.World
     // registry, random state, player profile or file system in this assembly.
     public static class Surveyor
     {
-        internal const int LastScale = 2;
+        internal const int LastScale = 3;
 
         public static Chart Create(ulong seed, Action<string> progress, CancellationToken token)
         {

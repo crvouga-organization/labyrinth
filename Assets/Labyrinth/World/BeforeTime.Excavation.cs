@@ -81,7 +81,7 @@ namespace Labyrinth.World
 
         // Separating axes of an oriented bed and the eight-sided contact
         // profile. Opposite corners share a projection about the centre.
-        static bool Intersects(RockProfile rock, Point p, Point axis, float length, float width)
+        internal static bool Intersects(RockProfile rock, Point p, Point axis, float length, float width)
         {
             Point d = rock.Center - p;
             float reach = rock.Radius * 1.42f;

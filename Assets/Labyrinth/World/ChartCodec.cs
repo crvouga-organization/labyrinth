@@ -135,7 +135,7 @@ namespace Labyrinth.World
 
                 SurveyedIsland Mount(ulong id)
                 {
-                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id));
+                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
                     if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land));
@@ -171,12 +171,13 @@ namespace Labyrinth.World
             }
         }
 
-        static Terrain ReadNatural(BinaryReader r, ulong seed)
+        static Terrain ReadNatural(BinaryReader r, ulong seed, bool layered)
         {
             int scale = r.ReadByte();
             Climate climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             Point wind = PointAt(r);
-            Check(scale <= 2 && MathF.Abs(wind.Length - 1) <= 0.0001f, "Bad climate or scale");
+            Check(scale <= (layered ? Surveyor.LastScale : 2) && MathF.Abs(wind.Length - 1) <= 0.0001f,
+                  "Bad climate or scale");
             var land = new Terrain(seed, scale, climate, wind);
             for (int i = 0; i < Terrain.Length; i++)
             {
