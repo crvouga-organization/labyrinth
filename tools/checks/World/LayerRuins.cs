@@ -16,10 +16,9 @@ namespace Labyrinth.Checks
             var atlas = island.Atlas;
             var ruins = atlas.Ruins;
             var original = atlas.Ancients;
-            var offers = Coast.Rank(island.Land, island.Region, default);
-            var inlet = Labyrinth.World.Approach.Find(offers, atlas.Land, atlas.Plants, atlas.Animals)
-                .Single(r => r.Inlet.Frame.North.Equals(island.Frame.North)).Inlet;
-            var early = new Plan(island.Land, island.Region, inlet, offers.Count, new List<string>());
+            // Repeat the early fit with only the original position and compass.
+            var inlet = new Offer(island.Frame, default, default, default, 0, 0, 0, 0, 0, 0);
+            var early = new Plan(island.Land, island.Region, inlet, 0, new List<string>());
             var untouched = BeforeTime.Raise(early, atlas.Land, atlas.Plants, atlas.Animals, default);
             var asBuilt = new SurveyedIsland(early);
             var plan = early.Settle(inlet);
@@ -29,6 +28,9 @@ namespace Labyrinth.Checks
             Require(ruins.Cells.SequenceEqual(again.Cells) && ruins.Sites.SequenceEqual(again.Sites) &&
                     plan.Walls.SequenceEqual(island.Walls), "A second pass changed the ruins or their supports");
 
+            var fitted = new Plan(island.Land, island.Region, inlet, 0, new List<string>(), island.Ground);
+            Require(AfterTime.CrossingsHold(plan, ruins), $"Unstable recorded crossing on {island.Seed}");
+            Require(AfterTime.CrossingsHold(fitted, ruins), $"A ground cut displaced a trunk on {island.Seed}");
             int wall = 0, blocked = 0, spans = 0, roofs = 0, road = 0, lost = 0;
             float gap = 0, depth = 0;
             foreach (var site in ruins.Sites)
@@ -38,7 +40,8 @@ namespace Labyrinth.Checks
                         (uint)site.Source < SurveyGrid.Count, "Invalid support or date in ruins");
                 if (site.Kind == Feature.FallenTree)
                 {
-                    CheckTrunk(island, site);
+                    CheckTrunk(island, plan, site);
+                    if (spans == 0) Undercut(plan, ruins, site);
                     spans++;
                     continue;
                 }
@@ -94,10 +97,14 @@ namespace Labyrinth.Checks
                     ruins.Cells.Any(c => c.WallCm == 0 && c.Debris >= 24 && c.Debris < 192),
                     "No physical loss, surviving road metal or accessible stone apron");
             float saved = CheckExposure(early, atlas);
+            CheckRootSource(early, atlas);
+            CheckTrail(early, atlas);
+            CheckRecharge(early, atlas);
             var route = Proof.Verify(island, default);
             Walks.District(island);
-            Console.WriteLine($"Ruins {island.Seed} · {lost}/{wall} lowered · {blocked} falls · {gap:F0} m detour " +
-                $"· {depth:F2} m wet width minimum · {spans} logs · {roofs} roofs · {road} worn runs " +
+            string state = depth > Mechanics.SwimDraft ? "swim" : depth > 0 ? "wade" : "dry";
+            Console.WriteLine($"Ruins {island.Seed} · {lost}/{wall} lowered · blockages {blocked} · {gap:F0} m detour " +
+                $"· {depth:F2} m across room ({state}) · logs {spans} · roofs {roofs} · worn runs {road} " +
                 $"· shelter saved {saved:F2} m · return {route.Long}/{route.Short} m");
         }
 
@@ -125,6 +132,81 @@ namespace Labyrinth.Checks
             return sheltered.Height - exposed.Height;
         }
 
+        static void CheckRootSource(Plan early, IslandAtlas atlas)
+        {
+            // On a court where one shrub is the only local woody source,
+            // remove just that source. A barren island has no such comparison.
+            int cell = -1;
+            for (int i = 0; i < SurveyGrid.Count; i++)
+            {
+                var r = atlas.Ruins[i];
+                if (r.WallCm != 0 || r.Roots == 0 || atlas.Ancients[i].Floor == 0) continue;
+                var p = atlas.Plants[i];
+                if (p.Tree == 0 && p.Shrub != 0 && p.Climber == 0 &&
+                    (cell < 0 || r.Roots > atlas.Ruins[cell].Roots)) cell = i;
+            }
+            if (cell < 0) return;
+            var plants = atlas.Plants.Cells.ToArray();
+            plants[cell].Shrub = 0;
+            var source = new LayerMap<PlantCell>(plants, atlas.Plants.Sites.ToArray());
+            var changed = AfterTime.Age(early.Settle(early.Site), atlas.Land, source, atlas.Animals,
+                                         atlas.Ancients, default);
+            // Neighbouring wall height, shade and damp can all respond. The
+            // opposite end of the district supplies an independent control.
+            var old = atlas.Ruins[cell];
+            var remote = DistantWall(atlas, cell);
+            Require(changed[cell].Roots == 0 && changed[cell].Fracture <= old.Fracture &&
+                    changed.Sites.Contains(remote) && atlas.Plants[cell].Shrub != 0,
+                    $"Removing shrub {cell} left root damage or shifted distant masonry");
+        }
+
+        static SiteRecord DistantWall(IslandAtlas atlas, int cell) =>
+            atlas.Ruins.Sites.Where(s => s.Kind == Feature.Ruin)
+                .OrderByDescending(s => s.At.Distance(SurveyGrid.At(cell))).First();
+
+        static void CheckTrail(Plan early, IslandAtlas atlas)
+        {
+            // Hooves suppress woody regrowth in a cracked bed. Test a
+            // real track with enough pressure to resolve one byte of roots.
+            int cell = -1, strongest = 0;
+            for (int i = 0; i < SurveyGrid.Count; i++)
+            {
+                var r = atlas.Ruins[i];
+                if (r.WallCm != 0 || atlas.Ancients[i].Floor == 0) continue;
+                int pressure = atlas.Animals.Map[i].Trail * r.Roots;
+                if (pressure <= strongest) continue;
+                strongest = pressure;
+                cell = i;
+            }
+            if (strongest < 600) return;
+            var tracks = atlas.Animals.Map.Cells.ToArray();
+            tracks[cell].Trail = 0;
+            var map = new LayerMap<AnimalCell>(tracks, atlas.Animals.Map.Sites.ToArray());
+            var quiet = new AnimalMap(map, atlas.Animals.Homes.ToArray());
+            var changed = AfterTime.Age(early.Settle(early.Site), atlas.Land, atlas.Plants, quiet,
+                                         atlas.Ancients, default);
+            Require(changed[cell].Roots > atlas.Ruins[cell].Roots &&
+                    changed.Sites.Contains(DistantWall(atlas, cell)) && atlas.Animals.Map[cell].Trail > 0,
+                    $"Removing animal traffic at {cell} failed to release roots or moved distant masonry");
+        }
+
+        static void CheckRecharge(Plan early, IslandAtlas atlas)
+        {
+            foreach (var pool in atlas.Ruins.Sites)
+            {
+                if (pool.Kind != Feature.Flood) continue;
+                var ground = atlas.Land.Cells.ToArray();
+                ground[pool.Source].Moisture = 0;
+                var dry = early.Settle(early.Site);
+                AfterTime.Age(dry, new LayerMap<LandCell>(ground, atlas.Land.Sites.ToArray()), atlas.Plants,
+                              atlas.Animals, atlas.Ancients, default);
+                Point p = Snap(early.Site.Frame.ToWorld(pool.At));
+                Require(dry.Sample(p).Depth == 0 && dry.Sample(p).Y == early.Sample(p).Y &&
+                        dry.Natural(p).Y == early.Natural(p).Y && atlas.Land[pool.Source].Moisture > 0,
+                        "Removing recharge left the same inundation or changed the rock");
+            }
+        }
+
         static float CheckBasin(SurveyedIsland island, SurveyedIsland before, SiteRecord site)
         {
             Point at = Snap(island.Frame.ToWorld(site.At)), along = Cardinal(SiteAxis(island.Frame, site));
@@ -145,6 +227,7 @@ namespace Labyrinth.Checks
                 }
                 Point p = at + along * d;
                 var s = island.Sample(p);
+                if (i <= 0) CheckClearance(island, p, s.Y);
                 float bed = ((IIslandLevels)island).Elevation(p, out float water);
                 Require(MathF.Abs(water - level) < .002f && s.Y == bed && s.Water == water &&
                         (i == -24 || MathF.Abs(island.Sample(p - along * .25f).Y - bed) <= .163f),
@@ -156,7 +239,25 @@ namespace Labyrinth.Checks
             return shallow;
         }
 
-        static void CheckTrunk(SurveyedIsland island, SiteRecord site)
+        static void CheckClearance(SurveyedIsland island, Point p, float y)
+        {
+            Require(!island.Relief.InsideRock(p, y, Mechanics.SailorRadius) &&
+                    !island.Relief.Blocked(p, y, p, y, Mechanics.SailorRadius, Mechanics.SailorHeight),
+                    "Stone obstructs a water crossing");
+        }
+
+        static void Undercut(Plan plan, LayerMap<RuinCell> ruins, SiteRecord site)
+        {
+            var cut = plan.Settle(plan.Site);
+            Point p = cut.Site.Frame.ToWorld(site.At);
+            int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
+            for (int a = 0; a <= 1; a++)
+            for (int b = 0; b <= 1; b++) cut.Ground.Edit(x + a, z + b).Rise -= 80;
+            Require(!AfterTime.CrossingsHold(cut, ruins) && cut.Natural(p).Y == plan.Natural(p).Y,
+                    "An unsupported trunk passed, or a ground cut changed the stream bed");
+        }
+
+        static void CheckTrunk(SurveyedIsland island, Plan aged, SiteRecord site)
         {
             var atlas = island.Atlas;
             Require(site.From == Epoch.Plants && (uint)(site.Parent - 1) < atlas.Plants.Sites.Count,
@@ -169,23 +270,48 @@ namespace Labyrinth.Checks
                     tree.Height >= a.Distance(b) && atlas.Regrowth[site.Source].Tree == 0 &&
                     island.Natural(a).Depth == 0 && island.Natural(b).Depth == 0,
                     "Trunk has moved, outgrown its tree or lacks two banks");
+            Point centre = island.Frame.ToWorld(site.At);
+            Require(MathF.Abs(aged.Sample(centre).Y - island.Sample(centre).Y) < .002f &&
+                    MathF.Abs(island.Sample(centre).Y - site.Y - site.Height) < .002f,
+                    $"Missing log support at {centre} on {island.Seed}");
+            // Sweep the portable sailor through the actual plots, standing
+            // timber and rock, with no gaps between successive drives.
+            Point berth = new Harbor(island.Port.Landing).Berth;
+            var frame = new MotionFrame { Boat = berth, BoatTo = berth };
+            var sled = new Body(island.Works.Ballast, island.Works.Lock.Base);
+            frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,
+                Mechanics.BallastHalf, 1, default, 0, fixedBody: true);
+            for (int d = 0; d < (int)DoorId.Count; d++)
+                frame.Guides[d] = Mechanics.Drive((DoorId)d, island.Works, default, false, false, false);
+            using var contacts = new Journey.SurveyContacts();
+            contacts.Bind(island, frame);
+            var report = new ContactReport();
             float wet = 0;
-            int steps = (int)MathF.Ceiling(a.Distance(b) * 4);
+            const int stride = 16;
+            int steps = (int)MathF.Ceiling(a.Distance(b) * stride);
             for (int direction = -1; direction <= 1; direction += 2)
             {
                 Point start = direction < 0 ? b : a;
                 Point run = (b - a) * direction;
-                float last = 0;
-                for (int j = -3; j <= steps + 3; j++)
+                Body sailor = default;
+                for (int j = -12; j <= steps + 12; j++)
                 {
                     Point p = start + run * (j / (float)steps);
                     var old = island.Natural(p);
                     var s = island.Sample(p);
                     if (old.Flow.Length > .15f) wet = MathF.Max(wet, old.Depth);
-                    Require(s.Depth == 0 && s.Flow.Equals(old.Flow) &&
-                            (j == -3 || MathF.Abs(s.Y - last) <= .65f * run.Length / steps),
-                            $"Interrupted trunk at {p} on {island.Seed}");
-                    last = s.Y;
+                    if (j == -12) sailor = new Body(p, s.Y, support: Support.Ground);
+                    if (s.Depth != 0 || !s.Flow.Equals(old.Flow) ||
+                        MathF.Abs(s.Y - sailor.Y) > .65f * run.Length / steps + .001f)
+                        throw new System.IO.InvalidDataException($"Interrupted trunk at {p} on {island.Seed}");
+                    frame.Bodies[0] = new BodyDrive(sailor, Mechanics.SailorKg, Mechanics.SailorRadius,
+                        Mechanics.SailorHeight, (p - sailor.Position) * Rules.Hz, (s.Y - sailor.Y) * Rules.Hz);
+                    report.Begin();
+                    contacts.Solve(frame, report);
+                    sailor = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                    if (!sailor.On(Support.Ground) || sailor.Position.Distance(p) > .001f ||
+                        MathF.Abs(sailor.Y - s.Y) > .001f)
+                        throw new System.IO.InvalidDataException($"Blocked trunk at {p} on {island.Seed}");
                 }
             }
             Require(wet > .18f, "Spanning trunk never crossed running water");
@@ -212,9 +338,21 @@ namespace Labyrinth.Checks
                 list.Add(q);
             }
             var solids = new List<Block>(island.Walls);
+            // The diversion must work even if every shutter is down.
+            for (int d = 0; d < (int)DoorId.Count; d++)
+            {
+                Guide g = Mechanics.Drive((DoorId)d, island.Works, default, false, false, false);
+                var o = g.Opening;
+                Point half = o.Outward.X == 0 ? new Point(o.HalfWidth, g.Depth / 2) :
+                                                 new Point(g.Depth / 2, o.HalfWidth);
+                solids.Add(new Block(o.Center, half, o.Base + g.Height));
+            }
             foreach (var tree in island.Trees)
                 if (tree.At.Squared < 155 * 155)
-                    solids.Add(new Block(tree.At, new Point(.45f, .45f), tree.Height));
+                {
+                    float r = Rules.Clamp(tree.Height * .028f, .08f, .55f);
+                    solids.Add(new Block(tree.At, new Point(r, r), tree.Height));
+                }
             bool Clear(Point a, Point b)
             {
                 Point along = (b - a).Unit;
@@ -225,18 +363,22 @@ namespace Labyrinth.Checks
                     Point p = a + (b - a) * (j / (float)n);
                     foreach (var block in solids) if (block.Contains(p, .81f)) return false;
                     var s = island.Sample(p);
-                    if (s.Depth > .01f || j > 0 && MathF.Abs(s.Y - last) > .32f ||
+                    if (island.Relief.InsideRock(p, s.Y, .81f) ||
+                        island.Relief.Blocked(p, s.Y, p, s.Y, .81f, Mechanics.SailorHeight) ||
+                        s.Depth > .01f || j > 0 && MathF.Abs(s.Y - last) > .32f ||
                         island.Sample(p + along.Right * .8f).Depth > .01f ||
                         island.Sample(p - along.Right * .8f).Depth > .01f) return false;
                     last = s.Y;
                 }
                 return true;
             }
+            bool wasOpen = false;
             foreach (var path in island.Atlas.Ancients.Sites)
             {
                 if (path.Kind != Feature.Causeway && path.Kind != Feature.Stair) continue;
                 Point v = path.Direction * path.Radius;
                 Point a = Snap(island.Frame.ToWorld(path.At - v)), b = Snap(island.Frame.ToWorld(path.At + v));
+                if (a.Equals(from) && b.Equals(to) || a.Equals(to) && b.Equals(from)) wasOpen = true;
                 if (!Clear(a, b)) continue;
                 Join(a, b); Join(b, a);
             }
@@ -259,7 +401,7 @@ namespace Labyrinth.Checks
                 return -1;
             }
             int length = Distance(from, to);
-            Require(length > Stonework.Bay && length == Distance(to, from),
+            Require(wasOpen && length > Stonework.Bay && length == Distance(to, from),
                     $"No two-way loaded diversion around {at} on {island.Seed}");
             return length;
         }

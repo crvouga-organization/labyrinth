@@ -208,7 +208,16 @@ namespace Labyrinth.World
                 if (distance == previous) continue;
                 Point p = start + run * distance;
                 var s = Tread(plan, trial, p);
-                float mesh = Footing(plan, trial, p);
+                float mesh = Footing(plan, trial, p, out _);
+                // The actual face needs an upward normal above .85 to
+                // support a body. A level path along a steep bank can still
+                // have an unsafe transverse grade. Test inside each face.
+                if (previous >= 0)
+                {
+                    Point middle = start + run * ((previous + distance) * .5f);
+                    Footing(plan, trial, middle, out float slope2);
+                    if (slope2 > grade * grade) return false;
+                }
                 float rise = grade * length * (distance - previous) + .001f;
                 if (s.Depth > 0 || mesh < s.Water || MathF.Abs(s.Y - mesh) > .15f ||
                     previous >= 0 && (MathF.Abs(s.Y - last) > rise || MathF.Abs(mesh - contact) > rise)) return false;
@@ -228,7 +237,7 @@ namespace Labyrinth.World
 
         // Faces in the physical terrain join the north-west and south-east
         // corners. The occupied surface beneath is a sum of two other grids.
-        static float Footing(Plan plan, Occupation trial, Point p)
+        static float Footing(Plan plan, Occupation trial, Point p, out float slope2)
         {
             float Height(Point q) => Tread(plan, trial, q).Y;
             float step = Foundations.Cell;
@@ -243,8 +252,9 @@ namespace Labyrinth.World
                 z = 1 - z;
                 step = -step;
             }
-            return Height(corner) * (1 - x - z) + Height(corner + East * step) * x +
-                   Height(corner + North * step) * z;
+            float y = Height(corner), dx = Height(corner + East * step) - y, dz = Height(corner + North * step) - y;
+            slope2 = (dx * dx + dz * dz) / (step * step);
+            return y + dx * x + dz * z;
         }
     }
 }
