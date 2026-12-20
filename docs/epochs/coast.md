@@ -47,6 +47,16 @@ must use the actual water diagonal and the ground triangle at the same
 point. Wave motion is a small optical displacement around the mean stage.
 Retain the older survey fit on charts without these layers.
 
+For each outcrop or boulder, read lithology from the land cell at
+`site.Source`, including after a fall or transport. Its parent determines
+the break. `RockProfile(site, frame, rock)` maps geography to world metres.
+The longitudinal radius, support elevation and centre height come from the
+record. Material and transport set the cross-section. `Contains(p, pad)`
+offsets each of the eight planes by the caller’s clearance in metres.
+Within the footprint, `Roof(p)` is the top world elevation. It follows
+the same facets as the centre, crown, shoulder and rim rings. A foot that
+misses the footprint remains on its original supporting bed.
+
 [Solution caves](https://www.nps.gov/subjects/caves/solution-caves.htm)
 require a soluble formation and a water path. A survey flag can describe
 those conditions. A walkable mouth needs a surveyed lip, clear throat,
