@@ -28,6 +28,11 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 3 | Rejoin both seats after server loss in the private Worker | Lead | Done at tick 3,300 |
 | 3 | Observe the supplier undisturbed for five minutes and check recording gaps | Lead | 337 s observed, audio incomplete |
 | 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Done |
+| 4 | Restore views on both missed approaches using the same chart and fixed criteria | player | Done, 56/56 surveys and fitted mesh checks passed |
+| 4 | Verify approach poses from the road, with earlier and updated players | saves and Lead | Earlier browser reached both stations, updated walks pending |
+| 4 | Keep stereo playing on slow frames and admit new contacts promptly | session | Timing and late submission tests passed, live check pending |
+| 4 | Check the final Web Audio bus and synchronize footage to the browser clock | Lead | Old player reproduced the gaps, testing recordings |
+| 4 | Validate the new pair, repeat the wider checks and share gameplay footage in the draft | Lead | Standard portable checks passed, extended survey in progress |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.
 

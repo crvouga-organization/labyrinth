@@ -10,13 +10,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import { islandSeed } from "../../platform/lobby/invites.js";
 import { observe } from "./observe.mjs";
 import { origin, menu, menuKey, launch, look, board, seated } from "./sail.mjs";
-import { visitMarket, visitRuins, instrumentMix } from "./market.mjs";
-import { instrument, mixTiming, summarize } from "./metrics.mjs";
+import { approach, visitMarket, visitRuins } from "./market.mjs";
+import { instrumentMix, record, encode } from "./record.mjs";
+import { instrument, summarize } from "./metrics.mjs";
 
 const [source, digits, scenario, output] = process.argv.slice(2);
 const seed = islandSeed(digits);
 const market = ["market", "watch", "ruins"].includes(scenario);
-assert.ok(seed && (market || ["deck", "crossing"].includes(scenario)), "Invalid seed or capture scenario");
+const sight = scenario === "sight" || scenario === "sight-plan";
+const sound = market || scenario === "listen" || scenario === "sight";
+assert.ok(seed && (sight || sound || ["deck", "crossing"].includes(scenario)), "Invalid seed or capture scenario");
 const dir = resolve(output);
 mkdirSync(dir, { mode: 0o700 });
 const { browserHost } = await import(pathToFileURL(resolve(source, "platform/cloudflare/browser-host.mjs")));
@@ -26,10 +29,11 @@ const save = (file, bytes) => writeFileSync(join(dir, file), bytes, { flag: "wx"
 try {
   const host = await browserHost({ after(f) { cleanup = f; } });
   assert.equal(host.identity.id, 0n);
-  browser = await launch(host);
+  const mesa = process.env.LABYRINTH_CAPTURE_RENDERER === "llvmpipe";
+  browser = await launch(host, mesa);
   const context = await browser.newContext({ viewport });
   await context.addInitScript(instrument);
-  if (market) await context.addInitScript(instrumentMix);
+  if (sound) await context.addInitScript(instrumentMix);
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const clock = () => page.evaluate(() => performance.now());
@@ -45,7 +49,7 @@ try {
   const menuMs = await clock();
   const name = "Voyage";
   for (const key of [...name, "Tab", ...seed, "Tab"]) await menuKey(page, key);
-  peer = observe(page, host, seed, scenario === "ruins" ? "ruins" : market ? "market" : undefined);
+  peer = observe(page, host, seed, sight || scenario === "ruins" ? scenario : market ? "market" : undefined);
   const created = page.waitForResponse(r => r.request().method() === "POST" &&
     new URL(r.url()).pathname === "/play/api/rooms");
   const start = await clock();
@@ -62,14 +66,21 @@ try {
   };
   const startupMemory = await memory();
   await look(page, peer, async () => {});
+  if (sound) await page.evaluate(() => window.prepareMix());
   await delay(5000);
+  const renderer = await page.locator("#unity-canvas").evaluate(canvas => {
+    const gl = canvas.getContext("webgl2");
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  });
   const startMs = await clock();
+  if (mesa) assert.match(renderer, /llvmpipe/i, "Requested software renderer unavailable");
   // Record only the seated game. The screencast can be slower than rendering.
-  await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
-  const mix = {};
-  if (market) mix.startMs = await page.evaluate(() => window.startMix());
+  const finish = sound && await record(page, cdp, dir);
+  if (!sound) await page.screencast.start({ path: join(dir, "game.webm"), size: viewport });
+  let view;
   await snap("deck");
-  if (scenario !== "deck") {
+  if (scenario !== "deck" && scenario !== "listen") {
     await board(page, peer);
     await snap("launch");
     await page.keyboard.down("e");
@@ -78,6 +89,7 @@ try {
     await peer.until("arrival", s => s.landed, 60_000);
     assert.ok(Math.abs(peer.last.z - peer.first.z) > 27);
     await snap("pier");
+    if (sight) view = await approach(page, peer, snap, scenario === "sight-plan");
     if (market) await visitMarket(page, peer, snap, scenario === "watch");
     if (scenario === "ruins") await visitRuins(page, peer, snap);
   } else {
@@ -87,16 +99,8 @@ try {
   await delay(2000);
   const endMs = await clock();
   const endMemory = await memory();
-  await page.screencast.stop();
-  if (market) {
-    const { data, end, decodedMs, peak, rms } = await page.evaluate(() => window.endMix());
-    assert.ok(peak > 0.0001 && rms > 0.00001, "Missing or silent game audio");
-    save("mix.webm", Buffer.from(data, "base64"));
-    Object.assign(mix, { endMs: end, peak, rms }, mixTiming(mix.startMs, end, decodedMs));
-    if (mix.durationMismatch)
-      console.warn("Audio duration differs from the recording clock by %d ms. Check for gaps before review.",
-        Math.round(Math.abs(mix.shortfallMs)));
-  }
+  const mix = sound ? await finish() : undefined;
+  if (!sound) await page.screencast.stop();
   if (market) {
     await page.setViewportSize({ width: 480, height: 300 });
     await snap("small");
@@ -106,10 +110,10 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: createHash("sha256").update(host.chart()).digest("hex"), viewport,
-    browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer: "SwiftShader",
+    browser: browser.version(), cpu: cpus()[0].model, os: release(), renderer,
     seats: 1, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory,
-    startMs, endMs, shots, mix: market ? mix : undefined, ...summarize(measured) };
+    startMs, endMs, shots, mix, view, ...summarize(measured) };
   save("frames.json", JSON.stringify(frames));
   await context.close();
 } finally {
@@ -118,6 +122,17 @@ try {
     try { await peer?.stop(); }
     finally { await cleanup?.(); }
   }
+}
+if (report.mix) {
+  const mix = report.mix;
+  save("measurement.json", JSON.stringify(report, null, 2) + "\n");
+  save("mix.json", JSON.stringify(mix, null, 2));
+  encode(dir, mix);
+  console.log(mix);
+  assert.ok(mix.peak > 0.0001 && mix.rms > 0.00001, "Missing or silent game audio");
+  assert.ok(!mix.durationMismatch && mix.longestSilentMs < 50 && mix.longestUnscheduledMs < 50 &&
+    mix.maxClockStepMs < 50 && mix.maxClockDriftMs < 50,
+    "Audio continuity failed. Inspect mix.json and the retained recording.");
 }
 save("report.json", JSON.stringify(report, null, 2) + "\n");
 console.log(report);

@@ -4,12 +4,16 @@ import { HOST } from "../../platform/cloudflare/domain.mjs";
 
 export const origin = "https://" + HOST;
 
-export const launch = host => chromium.launch({
+export const launch = (host, mesa = false) => chromium.launch({
   headless: true,
+  ...(mesa && { env: { ...process.env, EGL_PLATFORM: "surfaceless", LP_NUM_THREADS: "4",
+    LIBGL_ALWAYS_SOFTWARE: "true", GALLIUM_DRIVER: "llvmpipe" } }),
   args: [
     "--host-resolver-rules=MAP " + HOST + " 127.0.0.1:" + host.port,
     "--ignore-certificate-errors-spki-list=" + host.spki,
-    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+    "--use-gl=angle", ...(mesa
+      ? ["--use-angle=gl-egl", "--ignore-gpu-blocklist"]
+      : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
     "--disable-renderer-backgrounding", "--disable-background-timer-throttling"
   ]
 });

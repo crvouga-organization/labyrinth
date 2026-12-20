@@ -23,8 +23,8 @@ export function instrument() {
   window.readDraws = () => rows.slice();
 }
 
-// MediaRecorder can drop blocks under load even when the resulting file
-// decodes and has a strong signal. Measure the shortfall on the page clock.
+// A throttled audio thread can produce a shorter recording even with a
+// strong signal. Measure the shortfall against the independent page clock.
 // A matching duration alone cannot prove continuity or synchronization.
 export function mixTiming(startMs, endMs, decodedMs) {
   const elapsedMs = endMs - startMs;

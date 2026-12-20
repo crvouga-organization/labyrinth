@@ -16,11 +16,11 @@ async function face(page, peer, target, pitch = -0.08) {
     Math.cos(goal - s.yaw) > 0.99999 && Math.abs(pitch - s.pitch) < 0.004);
 }
 
-// With slow software rendering a batch of eight commands can span 1.07 m.
-// Release W before the corner, let the queue drain, then correct the aim.
+// A frame can take eight commands. Another frame can pass while waiting
+// for its reply. Brake early and use brief taps for the last step.
 // A blockage fails the capture. No relocation or substitute route.
 async function walk(page, peer, target) {
-  for (let attempt = 0; attempt < 5 && distance(peer.last, target) > 0.58; ++attempt) {
+  for (let attempt = 0; attempt < 10 && distance(peer.last, target) > 0.58; ++attempt) {
     await face(page, peer, target);
     const start = peer.last;
     const length = distance(start, target);
@@ -28,7 +28,12 @@ async function walk(page, peer, target) {
       (target.z - s.z) * (target.z - start.z)) / length;
     await page.keyboard.down("w");
     try {
-      await peer.until("walking to the next waypoint", s => ahead(s) < 0.55 ||
+      if (length < 1.25) {
+        // Very slow displays may sample both edges of a quick tap at once.
+        // Let one repaint pass before releasing on a retry.
+        if (attempt >= 2) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
+        else await page.waitForTimeout(65);
+      } else await peer.until("walking to the next waypoint", s => ahead(s) < 0.85 ||
         s.ack - start.ack > 45 + 10 * length, 30_000 + 2500 * length);
     } finally { await page.keyboard.up("w"); }
     const ack = peer.last.ack;
@@ -47,9 +52,10 @@ export async function visitMarket(page, peer, snap, watch) {
   await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
   await snap("counter");
   if (watch) {
+    const start = performance.now();
     let tick = peer.last.tick;
     for (let minute = 1; minute <= 5; ++minute) {
-      await page.waitForTimeout(60_000);
+      await page.waitForTimeout(Math.max(0, start + minute * 60_000 - performance.now()));
       assert.ok(peer.last.tick > tick, "Village clock stopped");
       tick = peer.last.tick;
       await snap("minute-" + minute);
@@ -115,51 +121,25 @@ export async function visitRuins(page, peer, snap) {
   await snap("opened");
 }
 
-// Mirror only the game's final Web Audio gain bus to a second destination.
-// Never request a device, record the desktop or replace game playback.
-export function instrumentMix() {
-  const outputs = new Set();
-  const connect = GainNode.prototype.connect;
-  GainNode.prototype.connect = function (target, ...args) {
-    const result = connect.call(this, target, ...args);
-    if (target === this.context.destination) outputs.add(this);
-    return result;
-  };
-  window.startMix = () => {
-    const active = [...outputs].filter(node => node.context.state === "running");
-    if (active.length !== 1) throw new Error("Expected one active game gain bus, found " + active.length);
-    const node = active[0];
-    const dest = node.context.createMediaStreamDestination();
-    connect.call(node, dest);
-    const recorder = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
-    const chunks = [];
-    recorder.ondataavailable = e => chunks.push(e.data);
-    const start = performance.now();
-    recorder.start();
-    window.endMix = async () => {
-      const end = performance.now();
-      await new Promise((resolve, reject) => {
-        recorder.onerror = e => reject(e.error);
-        recorder.onstop = resolve;
-        recorder.stop();
-      });
-      node.disconnect(dest);
-      for (const track of dest.stream.getTracks()) track.stop();
-      const data = new Uint8Array(await new Blob(chunks).arrayBuffer());
-      const audio = await node.context.decodeAudioData(data.buffer.slice(0));
-      let peak = 0, sum = 0;
-      for (let i = 0; i < audio.numberOfChannels; ++i) {
-        for (const sample of audio.getChannelData(i)) {
-          peak = Math.max(peak, Math.abs(sample));
-          sum += sample * sample;
-        }
-      }
-      const parts = [];
-      for (let n = 0; n < data.length; n += 24576)
-        parts.push(btoa(String.fromCharCode(...data.subarray(n, n + 24576))));
-      return { data: parts.join(""), end, decodedMs: audio.duration * 1000,
-        peak, rms: Math.sqrt(sum / (audio.length * audio.numberOfChannels)) };
-    };
-    return start;
-  };
+// Both builds walk to the same point on their common road. A reference
+// build can show the old wall tops but cannot certify the new geometry.
+export async function approach(page, peer, snap, reference) {
+  const { path, street, country, look, pitch, station, beyond } = peer.first.course;
+  for (const target of [...path, ...street]) await walk(page, peer, target);
+  await snap("outskirts");
+  for (const target of country.slice(0, -1)) await walk(page, peer, target);
+  await face(page, peer, look, pitch);
+  await snap("rise");
+  await walk(page, peer, station);
+  await face(page, peer, look, pitch);
+  await snap("view");
+  const { x, z, yaw, sight } = peer.last;
+  assert.ok(distance({ x, z }, station) <= 0.58, "Drifted off the survey station");
+  console.log("Walking view", { x, z, yaw, sight });
+  if (reference) assert.equal(sight, null);
+  else assert.ok(sight?.open, "Three distinct courses did not clear the horizon");
+  await walk(page, peer, beyond);
+  await face(page, peer, look, pitch);
+  await snap("beyond");
+  return { x, z, yaw, sight, station };
 }

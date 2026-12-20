@@ -97,7 +97,7 @@ and needs the same noninteractive sudo access for unshare.
 ```sh
 ./lab verify --contracts
 npm --prefix "$PAIR_SOURCE/platform/cloudflare" ci --ignore-scripts --no-audit --no-fund
-node --test tools/browser/metrics.test.mjs
+node --test tools/browser/{metrics,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
 ./lab check browser-frames --index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
 tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
 ```
@@ -118,16 +118,38 @@ Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.
 
-The silent game.webm starts after seating, look activation and warm-up.
-Scenarios that visit the supplier record game output in mix.webm by tapping
-the final Web Audio bus with a MediaStream destination. No microphone or
-desktop recording is involved. The audio check decodes the recording
-and rejects silence. A difference over 250 ms between the decoded duration
-and the page clock sets `mix.durationMismatch` and warns about possible
-gaps. Keep the partial recording as evidence. Check packet times before
-listening review even if durations agree. The report includes audio levels, screenshot
-ticks and start and end times on the page clock. The last small PNG checks the HUD at 480 by 300 after
-measurement. Playback from the software renderer can stall or skip sound.
+Use `listen` for a short deck recording with sound. For the approach study,
+run `./lab check browser-frames --sight 17` to inspect the waypoints. Use
+`sight-plan` on the old pair to walk them without grading new geometry.
+Use `sight` on the updated pair. The observer requires the three courses
+to be visible from the player's received eye on the road. The guide is
+test-only. A missed waypoint or a failed view still fails the run.
+
+The default renderer is SwiftShader. Where Mesa is installed, a four-thread
+software renderer can leave more CPU time for the browser audio clock.
+
+```sh
+LABYRINTH_CAPTURE_RENDERER=llvmpipe tools/browser/capture.sh "$PAIR_SOURCE" 17 sight "$HOME/.local/share/labyrinth/review/approach-17"
+```
+
+Seating, look activation and warm-up precede recording. The `deck`,
+`crossing` and `sight-plan` scenarios save silent `game.webm`. The others
+require FFmpeg with libx264 and AAC. They record the final game gain through
+a silent parallel AudioWorklet connection. The raw file `mix.s16le` contains
+interleaved signed 16-bit stereo at the rate in `mix.json`. No microphone or
+desktop audio enters it. Screenshots come from the browser. The small market
+PNG checks the HUD at 480 × 300 after measurement.
+
+After browser shutdown the recorder holds each screencast image until its
+successor's page timestamp and encodes `game.mp4` at 25 Hz with that stereo
+track. It neither accelerates the walk nor pads missing sound. The recorder
+rejects a skipped or repeated packet, a silent track, a duration discrepancy
+over 250 ms or a 50 ms gap in scheduled sources or audible samples. It also
+checks both individual and accumulated worklet clock jumps against 50 ms.
+The context and page clocks can disagree under CPU throttling. Keep the raw
+evidence and `measurement.json` for a failed continuity check. Passing does
+not prove that every cue or a physical speaker played correctly.
+
 PNGs are browser screenshots. frames.json includes startup. The measured span
 uses intervals between animation callbacks that observed WebGL draws.
 Counts cover core WebGL draw calls including instancing, excluding extension
