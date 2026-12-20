@@ -247,3 +247,57 @@ The occupied shore can still sit lower under the pier. Keep this in the
 measurements. A second control in the ingredient checks visits a low
 flower. On earlier terrain only the visit refines the hollow. The new
 fit exposes its head in both cases. The distant bed must match throughout.
+
+## Where the river crosses the last bar
+
+An incised channel used to end as soon as the drainage graph reached
+connected sea. Even a one-centimetre shoal counted. Water still flowed
+downhill but could lose almost its whole cross-section in the last metre.
+[Leopold and Maddock](https://pubs.usgs.gov/publication/pp252) relate
+river geometry to discharge. [Fagherazzi and colleagues](https://agupubs.onlinelibrary.wiley.com/doi/full/10.1002/2014RG000451)
+describe the competition between mouth-bar growth and erosion around an
+outflow. We borrow the direction and spreading of the jet. This is a
+fixed formation rule. It has no sediment budget or moving tide.
+
+On the final downhill edge, use the channel depth already cut by the
+upstream catchment. Retain at least 61% of it at the receiving sea node.
+The fraction grows with the square root of the head gradient and falls
+with the receiving bed's resistance. Hard rock attenuates that increase
+by up to 64%. Keep the bed at least one centimetre below the last channel
+bed. Lower an existing bar only where it would otherwise obstruct this
+section.
+
+A jet can scour neighbouring sea nodes in the forward half-plane. Reduce depth
+by the squared alignment with the current and divide by the ratio of
+spread to original section. Allow 19 cm of spread per metre. Use the
+deepest cut where jets meet. The coefficients are modelling choices at
+a four-metre spacing. Keep inland beds, contributing area, receivers and
+the water surface fixed. The cutting rule never reads a boat, bridge,
+village or route. Plants and the navigable coast see the result through
+the usual survey. Returning crews keep their chart.
+
+Run `./lab check world --epochs --seed 0 --count 20 --archive --coast`.
+The small basin in the bank checks varies drainage area, slope and
+resistance independently, checks the wet section and leaves a cross-stream
+control and the distant bed intact. The land check follows every running
+channel into the sea.
+
+Across the first twenty scale-zero surveys we followed 211 final edges.
+At 21 stations along each edge, probe every 25 mm up to five metres each
+side until depth falls to 4 mm. The median narrowest connected width
+grew from 3.40 to 4.00 m. The worst grew from zero to 1.825 m. On 2
+the receiver at 49540 deepened from 1 to 42 cm and the minimum width
+rose from 0.15 to 2.00 m. On 3 at 37264 the equivalents were 1 to 49 cm
+and 0.325 to 3.85 m. The straight reach farther inland on 3 stayed straight.
+
+Across 37 occupied surveys on the same scales, 388 of 4,610,533
+soundings deepened, all at sea. Six began holding water. No rock,
+resistance, inland bed, stage, catchment, flow vector, survey diagonal
+or receiver changed. Of 403 final edges, 149 met a level or higher bed
+and 243 met a receiver less than five centimetres deep before the change.
+Neither condition remained. Four landings moved and five freight routes
+changed. On 20, a bank that had failed the dry crossing test became
+viable. The accepted landing moved 491 m and its
+road shortened from 858.75 to 554.13 m. The 850 rejected offers in both
+runs include changed sequences on twelve surveys. Count failures as well
+as successes when comparing later founding rules.

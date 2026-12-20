@@ -87,6 +87,9 @@ namespace Labyrinth.Checks
                         c.Depth > 0 && land.Sample(At(i) + d * 0.5f).Depth > 0 &&
                         ((outlet.Form & Landform.Sea) != 0 || outlet.Depth > 0),
                         "Broken wet reach, stagnant current or wrong heading");
+                if ((outlet.Form & Landform.Sea) != 0)
+                    Require(c.BedCm > outlet.BedCm && outlet.Depth > 0,
+                            $"Tidal bar blocks outflow at {land.Seed}/{i}");
                 if ((outlet.Form & Landform.Channel) == 0) mouths++;
                 else
                 {

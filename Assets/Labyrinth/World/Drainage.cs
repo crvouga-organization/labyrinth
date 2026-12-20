@@ -147,6 +147,7 @@ namespace Labyrinth.World
                 float fall = (level[i] - level[n]) * 0.01f;
                 if (fall <= 0) continue;
                 survey[i].Form |= Landform.Channel;
+                if (next[n] == Ocean) Outfall(i, n);
                 float speed = MathF.Min(2.9f, (0.48f + MathF.Sqrt(fall) * 0.78f +
                                  0.009f * MathF.Sqrt(area[i])) * supply);
                 var v = (At(n) - At(i)).Unit * speed;
@@ -167,6 +168,35 @@ namespace Labyrinth.World
                 }
             }
             Basins(survey);
+        }
+
+        // A sediment bar can be almost dry at low tide. Carry the last
+        // flowing section through it, then spread the current into the
+        // adjoining sea. Cuts overlap by maximum depth in any visit order.
+        void Outfall(int i, int mouth)
+        {
+            ref readonly Earth river = ref cells[i];
+            ref Earth sea = ref cells[mouth];
+            Point reach = At(mouth) - At(i);
+            int section = river.Stage - river.Bed;
+            float grade = (river.Stage - Tide) * .01f / reach.Length;
+            float scour = Saturate(MathF.Sqrt(grade) * (1 - .64f * sea.Resistance / 255f));
+            int depth = Math.Max(Tide - river.Bed + 1, Round(section * (.61f + .39f * scour)));
+            sea.Bed = (short)Math.Min(sea.Bed, Tide - depth);
+
+            Point jet = reach.Unit;
+            foreach (int step in Edges)
+            {
+                int n = mouth + step;
+                if ((uint)n >= Length || next[n] != Ocean || Math.Abs(n % Size - mouth % Size) > 1) continue;
+                Point arm = At(n) - At(mouth);
+                float forward = jet.Dot(arm.Unit);
+                if (forward <= 0) continue;
+                // The effective spread of the jet increases by 19 cm per metre.
+                float fraction = section / (section + arm.Length * 19);
+                int cut = Round(depth * fraction * forward * forward);
+                cells[n].Bed = (short)Math.Min(cells[n].Bed, Tide - cut);
+            }
         }
 
         void Basins(LandCell[] survey)

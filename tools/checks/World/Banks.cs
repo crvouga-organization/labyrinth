@@ -1,14 +1,60 @@
 using System;
+using System.Threading;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
+using static Labyrinth.World.Terrain;
 
 namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        // A narrow cut drains a sloping basin past a one-centimetre
+        // submerged bar. Only the receiving side has room to spread.
+        static void CheckOutfall()
+        {
+            int sill = Index(default), sea = sill + 1;
+            Terrain Run(int length, int head, byte resistance)
+            {
+                var t = new Terrain(0, 0, default, default);
+                var map = new LandCell[Length];
+                var g = t.Cells;
+                Array.Fill(g, new Earth { Bed = (short)(Tide - 1) });
+                for (int z = -12; z <= 12; z++)
+                for (int x = -length; x <= 0; x++)
+                {
+                    bool divide = x == -length || Math.Abs(z) == 12 || x == 0 && z != 0;
+                    g[sill + z * Size + x].Bed = (short)(Tide + (divide ? 500 : head + 9 * Math.Abs(z) - 5 * x));
+                }
+                g[sea].Resistance = resistance;
+                var drainage = new Drainage(g);
+                drainage.Route(CancellationToken.None);
+                drainage.Inundate(map, 160);
+                Require(map[sill].Downstream == sea && map[sea].Downstream < 0 &&
+                        g[sea].Stage == Tide && g[sill].Stage == (g[sill].Running ? Tide + head : Tide),
+                        "The head or outlet moved");
+                return t;
+            }
+
+            var slow = Run(20, 12, 0);
+            var fast = Run(20, 160, 0);
+            var hard = Run(20, 160, 255);
+            var trace = Run(5, 12, 0);
+            Require(slow.Cells[sill].Running && !trace.Cells[sill].Running &&
+                    slow.Cells[sill].Bed > slow.Cells[sea].Bed && slow.Cells[sill].Bed < Tide &&
+                    fast.Cells[sea].Bed < hard.Cells[sea].Bed && hard.Cells[sea].Bed < Tide - 1 &&
+                    fast.Cells[sea + 1].Bed < Tide - 1 && fast.Cells[sea + Size].Bed == Tide - 1 &&
+                    fast.Cells[sea + 2].Bed == Tide - 1 && trace.Cells[sea].Bed == Tide - 1,
+                    "Missing or detached scour at a river mouth");
+            foreach (float z in new[] { -.25f, 0, .25f })
+            for (int k = 0; k <= 16; k++)
+                Require(slow.Sample(At(sill) + new Point(k * Step / 16f, z)).Depth > 0,
+                        "Dry sill across the final flowing reach");
+        }
+
         static void CheckBankSections()
         {
+            CheckOutfall();
             var terrain = new Terrain(0, 0, default, default);
             var survey = new LandCell[Terrain.Length];
             int sw = Terrain.Index(new Point(-4, -4)), se = sw + 1, nw = sw + Terrain.Size, ne = nw + 1;
