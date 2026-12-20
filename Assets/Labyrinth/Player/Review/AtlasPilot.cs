@@ -228,9 +228,9 @@ namespace Labyrinth.Player
                     Point trail = step.Along > 0 ? (step.At - den.At).Unit : range.Facing;
                     float part = step.Along > 2.5f ? 2.5f / step.Along : 1;
                     Point approach = den.At + (step.At - den.At) * part;
-                    float height = den.Y + (step.Y - den.Y) * part;
+                    float approachHeight = den.Y + (step.Y - den.Y) * part;
                     return (new Subject(den.At, den.Y + .55f, 7, 2.9f),
-                            new Subject(approach, height + .43f, 3.8f, 1.1f), (trail.Right - trail * .7f).Unit);
+                            new Subject(approach, approachHeight + .43f, 3.8f, 1.1f), (trail.Right - trail * .7f).Unit);
                 case 4:
                     var portal = island.Works.Entrance;
                     return (new Subject(portal.Center, portal.Base + GateSize.Outer.Height, 12, 3.3f),
