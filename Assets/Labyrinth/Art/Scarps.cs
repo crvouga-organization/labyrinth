@@ -17,14 +17,23 @@ namespace Labyrinth.Art
                 Max(0,(1-up.Y)*2.49f-.27f)*(1-soil.Fertility));
         }
 
+        // Loss of the softer substrate and the local grade loosen the
+        // overlying bed. Use this fraction for both soil colour and debris.
+        static float Detachment(V up, Bedrock rock, float hard)
+        {
+            float grade = Rules.Ease((.986f-up.Y)*5.94f);
+            float loss = Rules.Ease((rock.Loss+.019f)*3.85f);
+            return grade*(.23f+.66f*loss)*(.75f+.32f*rock.Resistance+.18f*hard);
+        }
+
         int ExposedBed(Point p, Surface soil, V up, float district, float edge, out V finish)
         {
             float phase = Tau*Bedding(p,soil.Y,district);
             float hard = .5f+.5f*Cos(phase);
             Bedrock rock = Stratum(p,soil,up);
-            float loss = Rules.Ease((rock.Loss-.058f)*2.17f);
-            float strip = Rules.Ease(.79f*loss+1.44f*(1-up.Y)-.16f);
-            float steep = Rules.Ease((.94f-up.Y)*7.4f)*strip;
+            float loss = Rules.Ease((rock.Loss-.041f)*3.36f);
+            float strip = Rules.Ease(.9f*loss+1.69f*(1-up.Y)-.15f);
+            float steep = Rules.Ease((.958f-up.Y)*7.4f)*strip;
             finish = up;
             // The face above a resistant bed falls away into caprock.
             // Tilt its lit normal without shifting a single surveyed point.
@@ -39,7 +48,12 @@ namespace Labyrinth.Art
             int gravel = Mix(0xaa8f6b,0x655e4f,.48f*soil.Moisture+.34f*edge+.18f*district);
             int shale = Mix(0xbaa184,0x41403c,Rules.Ease(.84f*hard+.08f*edge+.41f*rock.Resistance-.196f));
             int weathered = Tint(shale,.79f+.38f*edge+.19f*rock.Exposure);
-            return Mix(gravel,weathered,strip*(.48f+.52f*scree));
+            int bed = Mix(gravel,weathered,strip*(.48f+.52f*scree));
+            float split = Detachment(up,rock,hard);
+            if (split <= 0) return bed;
+            float fracture = Colony(p,.441f);
+            int clay = Mix(0xbda882,0x403a31,Rules.Ease(.54f*soil.Moisture+1.46f*fracture-.43f));
+            return Mix(bed,clay,split*(.49f+.42f*edge));
         }
 
         // A ledge has two buried ends in section. Its head projects out

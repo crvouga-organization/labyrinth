@@ -337,6 +337,15 @@ namespace Labyrinth.Checks
             field.Undergrowth(Plant(false));
             Require(At(field, contact) > 90 && At(field, tree.At) == rooted && At(field, wall.Center) == 188,
                     "moving the same branch to the ground lost its own contact or moved unrelated cover");
+            // Keep both root points fixed, but widen the upper spray.
+            var fringe = contact + new Point(1.47f, 0);
+            Require(At(field, fringe) == 0, "a narrow spray covered its neighbour");
+            twig[2] = new Vertex(new V(-8.32f, 1, 320), V.UnitY, 0x53932d, 4);
+            twig[3] = new Vertex(new V(-10.68f, 1, 320), V.UnitY, 0x53932d, 4);
+            field.Undergrowth(Plant(false));
+            Require(At(field, fringe) > 0 && At(field, contact + new Point(2.2f, 0)) == 0 &&
+                    At(field, tree.At) == rooted && At(field, wall.Center) == 188,
+                    "a spreading spray failed to shade its fringe or moved another footing");
             var rock = new Point(-53, 299);
             static Chunk Riser(Point p, float level, float rise, bool casts = false)
             {

@@ -32,6 +32,28 @@ Terrain, water, quay, wheel and launch retain identical vertex and index
 bytes. The yard budget is 400,000 triangles and 24 MiB for packed vertices,
 indices, coverage masks and wind weights.
 
+### Lane and low growth
+
+Observed wear above 0.68 allows setts where the port is still in use.
+Each crown sits 11 to 30 mm above its fitted tangent plane. Chipped edges
+dip 4 to 25 mm into it. The vacancy control checks that these stones
+disappear with the fitted ground held fixed. The fragments
+beside cut slopes use the same grade, strength and measured loss that
+change the colour of exposed soil. All are surface detail.
+
+Rain and soil moisture allow short plants on the sheltered bank outside
+the wall footings. A strip 0.74 to 1.30 m from the walls approximates
+splash from the eaves. The wet yard carries more stems there than the same dry yard.
+Plant tips at full wind stay clear of doors and the gate, with a
+1.53 m margin either side of the road. Check for two distinct sprays on each stool, anchored to the
+same fitted root. The workshop paints the grass mask in the second channel
+of the leaf tile. Crossing sprays and flexible tips follow the
+[GPU Gems grass method](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass).
+The existing one-byte ground shelter field takes the greater of the root
+and head spans at load time. In the field check a wider head shades its
+fringe with the root and adjacent wall held fixed. The ground shader reads
+that field once in the fixed survey frame to blend turf and open soil.
+
 ### Exposed rock and woodland
 
 An optional `IRockSurvey` reads the existing geographic triangle. Positive

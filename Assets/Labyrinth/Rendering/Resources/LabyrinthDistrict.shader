@@ -250,23 +250,35 @@ Shader "Labyrinth/Tide and Timber"
         Finish GroundFinish(float3 p, float3 gx, float3 gy, float up, inout half3 tint)
         {
             float2 uv = p.xz, dx = gx.xz, dy = gy.xz;
-            half variation = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                uv * 0.022, 7, dx * 0.022, dy * 0.022).a - 0.5;
-            uv += variation * float2(0.35, -0.27);
+            // Ground vertices and the one-byte shelter map share the
+            // mounted survey frame. The soft fringe of an established
+            // root darkens the soil and helps the adjacent turf take hold.
+            half cover = SAMPLE_TEXTURE2D_LOD(_GroundCover, sampler_GroundCover,
+                uv * _GroundMap.xy + _GroundMap.zw, 0).r;
+            half4 field = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
+                uv * 0.114, 7, dx * 0.114, dy * 0.114) - 0.5;
+            half variation = field.a + 0.17 * field.b;
+            uv += variation * float2(0.14, -0.09) + field.xy * 0.04;
             half green = (tint.g - tint.r) / max(0.02, tint.g + tint.r);
-            half turf = smoothstep(-0.24, 0.03, green + variation * 0.25);
-            half cliff = 1 - smoothstep(0.72, 0.93, up + variation * 0.11);
-            tint *= 0.92 + 0.81 * variation;
-            // The primary 1.4/1.8 m swatches are captured at different scales.
-            // Only transition areas need both sets of samples.
+            half turf = smoothstep(-0.193, 0.067, green + variation * 0.39 + 0.071 * cover);
+            half cliff = 1 - smoothstep(0.72, 0.934, up + variation * 0.093);
+            half scatter = variation * 0.73 + field.x * 0.23;
+            tint *= (0.91 + scatter) * (1 - 0.54 * cover);
             Finish tile = (Finish)0;
             if (cliff < 1)
             {
                 if (turf > 0)
-                    tile = SampleFinish(uv * 0.714, dx * 0.714, dy * 0.714, 3u);
+                {
+                    tile = SampleFinish(uv * 0.553, dx * 0.553, dy * 0.553, 3u);
+                    half luma = dot(tile.dye.rgb, half3(.28, .62, .1));
+                    tile.dye.rgb = max(.04, .71 * tile.dye.rgb + (luma * .65 - .12));
+                    tile.dye.rgb *= half3(.98 + .42 * scatter, .99, 1.02 - .19 * scatter);
+                    tile.relief.xy = .5 + (tile.relief.xy - .5) * 1.28 + field.xy * .132;
+                }
                 if (turf < 1)
                 {
-                    Finish path = SampleFinish(uv * 0.556, dx * 0.556, dy * 0.556, 4u);
+                    Finish path = SampleFinish(uv * 0.584, dx * 0.584, dy * 0.584, 4u);
+                    path.dye.rgb = max(.04, .79 * path.dye.rgb + path.dye.g * .38 - .057);
                     if (turf > 0) BlendFinish(tile, path, 1 - turf);
                     else tile = path;
                 }
@@ -280,6 +292,7 @@ Shader "Labyrinth/Tide and Timber"
                 if (cliff < 1) BlendFinish(tile, rock, cliff);
                 else tile = rock;
             }
+            tile.dye.a *= 1 - 0.91 * cover;
             return tile;
         }
 
@@ -756,15 +769,6 @@ Shader "Labyrinth/Tide and Timber"
                     roughness = 0.38 + 0.14 * fleck;
                 }
                 else if (family == 5u) roughness = 0.21;
-                if (family == 7u)
-                {
-                    half cover = SAMPLE_TEXTURE2D_LOD(_GroundCover, sampler_GroundCover,
-                        p.xz * _GroundMap.xy + _GroundMap.zw, 0).r;
-                    occlusion *= 1 - 0.91 * cover;
-                    // The directional shadow map carries moving shadows.
-                    // A little light is lost at dim, partly covered roots.
-                    baseColor *= 1 - 0.45 * cover;
-                }
             #endif
             half wet = Wetness(p, n, (i.coating & 128u) != 0u);
             half metal = family == 2u ? 1 : 0;

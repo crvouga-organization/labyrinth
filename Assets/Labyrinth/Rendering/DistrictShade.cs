@@ -76,8 +76,12 @@ namespace Labyrinth.Rendering
                 ref readonly var b = ref v[i + 1];
                 var root = new Point((a.X + b.X) * .5f, (a.Z + b.Z) * .5f);
                 float x = b.X - a.X, z = b.Z - a.Z;
-                int weight = chunk.LeafCorners[i] == 5 ? 76 : 119;
-                Paint(root, default, Min(1.8f, .16f + Sqrt(x * x + z * z) * .89f), weight);
+                // A tussock can have a pinched base and a much wider
+                // head. Use the greater span with a softer edge for grass.
+                float u = v[i + 2].X - v[i + 3].X, w = v[i + 2].Z - v[i + 3].Z;
+                float span = Sqrt(Max(x * x + z * z, u * u + w * w));
+                int weight = chunk.LeafCorners[i] == 5 ? 151 : 139;
+                Paint(root, default, Min(1.87f, .33f + span * .99f), weight);
             }
         }
 

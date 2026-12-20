@@ -108,35 +108,41 @@ namespace Labyrinth.Art
             // Grasses emerge in small tussocks. The outer blades bow under
             // the weight of their seed heads. Short blades close the base.
             layer = 1;
-            for (int i = 0; i < 17; i++)
+            for (int i = 0; i < 14; i++)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 2003);
-                float x = 37 + 26 * i + 19 * Rules.Unit(k, 1);
-                float height = (350 + 143 * Rules.Unit(k, 2)) * (1 - .0013f * Abs(x - 251));
-                for (int j = 0; j < 15; j++)
+                float x = 49 + 29 * i + 34 * Rules.Unit(k, 1);
+                float height = (385 + 105 * Rules.Unit(k, 2)) * (1 - .00103f * Abs(x - 246));
+                float tipBias = .56f * (Rules.Unit(k, 3) - .5f);
+                int blades = 8 + (int)(8 * Rules.Unit(k, 4));
+                for (int j = 0; j < blades; j++)
                 {
                     ulong blade = Rules.Stream(k, (ulong)j + 10);
-                    float lean = Rules.Unit(blade, 0) * 2 - 1;
-                    float rise = height * (.44f + .56f * Rules.Unit(blade, 1)) * (1 - .44f * Abs(lean));
-                    float spread = Rules.Clamp(lean * (63 + 59 * Rules.Unit(blade, 2)), 9 - x, 501 - x);
-                    float width = 1.8f + 3.6f * Rules.Unit(blade, 3);
-                    float dye = 163 + 91 * Rules.Unit(blade, 4);
-                    P prev = new P(x + 14 * (Rules.Unit(blade, 5) - .5f), 0);
+                    // A few leaders set seed. Older, wider blades bend
+                    // outwards until their weight pulls the end down.
+                    bool head = j == 0 && Rules.Unit(k, 5) < .62f;
+                    float age = head ? 0 : Rules.Unit(blade, 1);
+                    float lean = Rules.Unit(blade, 0) * 2 - 1 + tipBias;
+                    float rise = height * (1 - .69f * age) * (1 - .14f * Abs(lean));
+                    float spread = Rules.Clamp(lean * (62 + 153 * age), 10 - x, 500 - x);
+                    float width = 2.32f + 2.13f * age + 2.58f * Rules.Unit(blade, 3);
+                    float dye = 162 + 87 * Rules.Unit(blade, 4);
+                    P prev = new P(x + 23 * (Rules.Unit(blade, 5) - .5f), 0);
                     for (int step = 1; step <= 5; step++)
                     {
                         float t = step / 5f;
-                        P tip = new P(x + spread * t * t, rise * t * (1 + .44f * Abs(lean) * (1 - t)));
-                        Stroke(prev, tip, width * (1.22f - t), width * (1.02f - t), dye);
+                        P tip = new P(x + spread * t * (.38f + .62f * t),
+                                      rise * t * (1 + (1 - t) * (.44f * Abs(lean) + 1.63f * age)));
+                        float girth = .73f + .39f * Sin(PI * t);
+                        Stroke(prev, tip, girth * width * (1.23f - t), girth * width * (1.03f - t), dye);
                         prev = tip;
                     }
-                    if (j == 0 || j == 4 && i % 2 == 0)
+                    if (!head) continue;
+                    P stem = Ray(lean * .43f);
+                    for (int n = 0; n < 9; n++)
                     {
-                        P stem = Ray(lean * .71f);
-                        for (int n = 0; n < 10; n++)
-                        {
-                            P seat = prev + stem * (n * 2.2f);
-                            Leaf(seat, seat + stem * 12 + Perp(stem) * (n % 2 == 0 ? 5 : -5), 2.7f, 245);
-                        }
+                        P seat = prev + stem * (n * 2.8f);
+                        Leaf(seat, seat + stem * 13 + Perp(stem) * (n % 2 == 0 ? 5 : -5), 2.5f, 245);
                     }
                 }
             }

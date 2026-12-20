@@ -227,8 +227,8 @@ namespace Labyrinth.Art
                 if (path)
                 {
                     if (s.Wear > .68f && !island.Port.Abandoned && Rules.Unit(key,19) < .77f)
-                        Paving(new Point(x[k],z[j]),key,s.Flood);
-                    else Gravel(p,key,wear);
+                        Paving(grid,p,key,s.Flood);
+                    else Gravel(grid,p,key,root.Moisture);
                     continue;
                 }
                 V foot = At(p,root.Y), up = Y;
@@ -337,52 +337,54 @@ namespace Labyrinth.Art
             }
         }
 
-        // Worn setts on the busiest ground, with open seams between clusters.
-        // Each perimeter is fitted to the terrain, including the bank gradient.
-        void Paving(Point at, ulong key, float flood)
+        // Worn setts on the busiest ground. A crown stands a few
+        // millimetres proud, with chamfered corners fading into the bank.
+        // Seat the stone on the fitted triangle, as for the verge.
+        void Paving(GroundGrid grid, Point at, ulong key, float flood)
         {
-            float w = .172f+.062f*Rules.Unit(key,42), d = .132f+.067f*Rules.Unit(key,43);
-            if (OnTimber(at,1.03f*Max(w,d))) return;
-            float angle = (Rules.Unit(key,39)-.5f)*.49f;
-            Point along = Point.Forward(angle), across = along.Right;
-            int color = Mix(0x785f4a,0xb19270,Rules.Unit(key,41));
-            color = Mix(color,0x646960,.568f*flood);
-            V center = Ground(at)+Y*(.015f+.011f*Rules.Unit(key,61));
-            V Corner(int i)
-            {
-                float a = ((i%8)+.5f)*Tau/8;
-                float r = .923f+.105f*Rules.Unit(key,(ulong)(50+i%8));
-                return Ground(at+across*(Cos(a)*w*r)+along*(Sin(a)*d*r))+Y*.006f;
-            }
-            int apex = Add(center,Y,color,Matte);
+            float w = .132f+.063f*Rules.Unit(key,42), d = .079f+.078f*Rules.Unit(key,43);
+            float reach = Sqrt(w*w+d*d);
+            if (OnTimber(at,reach) || AtDoor(at,reach)) return;
+            V foot, up;
+            if (parts == null) { foot = Ground(at); up = Gradient(at); }
+            else if (!grid.Bearing(at,out foot,out up) || up.Y < .74f) return;
+            float angle = (Rules.Unit(key,39)-.5f)*.73f;
+            V x = V.Normalize(V.Cross(up,Rad(angle))), z = V.Cross(x,up);
+            int colour = Mix(0x79634a,0xb29571,Rules.Unit(key,41));
+            colour = Mix(colour,0x656a60,.56f*flood);
+            V crest = foot+up*(.011f+.019f*Rules.Unit(key,61))+x*(w*.23f)+z*(d*.13f);
+            int apex = Add(crest,up,colour,Matte);
             for (int i = 0; i < 8; i++)
-                Add(Corner(i),Y,Tint(color,.73f+.16f*Rules.Unit(key,(ulong)(i+64))),Matte);
+            {
+                float cut = .48f+.26f*Rules.Unit(key,(ulong)i+51);
+                float r = .85f+.15f*Rules.Unit(key,(ulong)i+70);
+                // Two vertices per corner, one on each adjoining side.
+                bool end = i == 0 || i == 3 || i == 4 || i == 7;
+                float u = (i < 2 || i > 5 ? w : -w)*(end ? r : cut);
+                float v = (i < 4 ? d : -d)*(end ? cut : r);
+                V edge = x*u+z*v;
+                float depth = .004f+.021f*Rules.Unit(key,(ulong)i+82);
+                V normal = V.Normalize(up+1.97f*edge);
+                Add(foot+edge-up*depth,normal,Tint(colour,.62f+.2f*r),Matte);
+            }
             for (int i = 0; i < 8; i++) Face(apex,apex+1+(i+1)%8,apex+1+i);
         }
 
-        // Crushed shell and rounded stones settle into traffic. Keep the walk
-        // continuous by draping each small chip over its own ground samples.
-        void Gravel(Point at, ulong key, float wear)
+        // Crushed shell and small stones settle into traffic. Each chip
+        // takes its own bearing from the local slope.
+        void Gravel(GroundGrid grid, Point at, ulong key, float moisture)
         {
             int count = 1+(int)(Rules.Stream(key,88)%3);
             for (int i = 0; i < count; i++)
             {
                 ulong id = Rules.Stream(key,(ulong)i);
-                Point center = at+Point.Forward(6.28f*Rules.Unit(id,1))*(i*.119f);
+                Point center = at+Point.Forward(Tau*Rules.Unit(id,1))*(i*.119f);
                 float r = (.033f+.103f*Rules.Unit(id,2))*(1-.174f*i);
-                if (OnTimber(center,r)) continue;
-                int c = Mix(0x79634a,0xc5a985,Rules.Unit(id,4));
-                V high = Ground(center)+Y*(.012f+wear*.009f);
-                V Edge(int j)
-                {
-                    float a = (j%5)*Tau/5;
-                    Point p = center+new Point(Cos(a)*r,Sin(a)*r*.542f);
-                    return Ground(p)-Y*.005f;
-                }
-                int apex = Add(high,Y,c,Matte);
-                for (int j = 0; j < 5; j++)
-                    Add(Edge(j),Y,Tint(c,.7f+.22f*Rules.Unit(id,(ulong)(j+11))),Matte);
-                for (int j = 0; j < 5; j++) Face(apex,apex+1+(j+1)%5,apex+1+j);
+                if (OnTimber(center,r) || AtDoor(center,r)) continue;
+                V foot, up;
+                if (parts == null) { foot = Ground(center); up = Gradient(center); }
+                else if (!grid.Bearing(center,out foot,out up) || up.Y < .65f) continue;
+                Grit(foot,up,id,r,moisture);
             }
         }
 

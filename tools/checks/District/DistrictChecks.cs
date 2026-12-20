@@ -248,6 +248,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i <= masonry; i++)
                 if (i != 5 && i != 6) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
+            CheckSetts(built,vacant);
             var houses = library.Load("houses");
             foreach (string name in new[] { "russets", "pears", "greens" })
                 Require(Fitted(6, "houses", name) && !Find(vacant[6], houses.Model(name), out _, out _),

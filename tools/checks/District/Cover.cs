@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
 using static Labyrinth.Checks.Program;
 
 namespace Labyrinth.Checks
@@ -111,6 +112,41 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Eight chipped edges meet at the crown of a worn sett. Compare
+        // a live and empty port on the same ground. Loose gravel remains.
+        static void CheckSetts(Chunk[] busy, Chunk[] empty)
+        {
+            int Setts(Chunk[] batches)
+            {
+                var slab = batches[5];
+                int[] f = slab.Indices;
+                int count = 0;
+                for (int j = 0; j+23 < f.Length; j += 3)
+                {
+                    var stone = slab.Vertices[f[j]];
+                    if (stone.Material != 0 || MathF.Abs(stone.X) > 1.3f || stone.Z > 17) continue;
+                    int sides = 1;
+                    while (sides < 8 && f[j+3*sides] == f[j]) sides++;
+                    if (sides < 8) continue;
+                    var crest = At(stone);
+                    float level = crest.Y-BedHeight(batches[3],crest);
+                    Require(level > .003f && level < .056f,"unseated or raised sett");
+                    bool buried = false;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var edge = At(slab.Vertices[f[j+3*i+1]]);
+                        if (edge.Y < BedHeight(batches[3],edge)) { buried = true; break; }
+                    }
+                    Require(buried,"sett perimeter missed the lane");
+                    j += 21;
+                    count++;
+                }
+                return count;
+            }
+            Require(Setts(busy) > 0 && Setts(empty) == 0 && Same(busy[3],empty[3]),
+                    "paving ignored occupancy or changed the terrain");
+        }
+
         // Rain darkens the foot of the limewash and ages the roof tiles.
         // Compare the actual indexed corners so welding two equal colours
         // cannot hide a shift of a wall, door, window or roof.
@@ -141,6 +177,21 @@ namespace Labyrinth.Checks
         {
             static int Count(Chunk[] chunks, int mask) => chunks.Where(c => !c.CastsShadow)
                 .Sum(c => c.LeafCorners.Count(m => m == mask));
+            int Eaves(Chunk[] chunks)
+            {
+                int rooted = 0;
+                foreach (var c in chunks.Where(c => !c.CastsShadow && c.LeafCorners.Length > 0))
+                for (int i = 0; i < c.Vertices.Length; i += 4)
+                {
+                    var root = (At(c.Vertices[i])+At(c.Vertices[i+1]))*.5f;
+                    var at = new Point(root.X,root.Z);
+                    foreach (var plot in yard.Plots)
+                        if (plot.Walls.Contains(at,1.31f) && !plot.Walls.Contains(at,.73f))
+                            rooted++;
+                }
+                return rooted;
+            }
+            Require(Eaves(wet) > Eaves(dry),"wet eaves lost their sheltered herbs");
             Require(Count(wet,13) > 0 && Count(dry,13) == 0 && Count(wet,9) > 0 &&
                     Count(wet,5) > 0 && Count(dry,5) > 0,"seasonal understorey lost its cause");
             Require(wet[3].Vertices.All(v => v.Material == 7) && Same(wet[3],dry[3]),"rain moved a bearing");
@@ -151,6 +202,19 @@ namespace Labyrinth.Checks
                 var p = (At(tile.Vertices[0])+At(tile.Vertices[1]))*.5f;
                 Require(MathF.Abs(p.Y+.022f-BedHeight(wet[3],p)) < .001f,"floating field plant");
                 supports++;
+                for (int i = 0; i < tile.Vertices.Length; i += 4)
+                {
+                    if (tile.LeafCorners[i] != 5) continue;
+                    V Root(int j) => (At(tile.Vertices[j])+At(tile.Vertices[j+1]))*.5f;
+                    V Edge(int j) => V.Normalize(At(tile.Vertices[j+1])-At(tile.Vertices[j]));
+                    int next = i+4;
+                    Require(next < tile.Vertices.Length && tile.LeafCorners[next] == 5 &&
+                            V.Distance(Root(i),Root(next)) < .001f &&
+                            MathF.Abs(V.Dot(Edge(i),Edge(next))) < .89f,
+                            "a grass stool collapsed to a single plane");
+                    i = next;
+                    if (i+4 < tile.Vertices.Length && V.Distance(Root(i),Root(i+4)) < .001f) i += 4;
+                }
                 for (int i = 0; i < tile.Vertices.Length; i++)
                 {
                     var v = tile.Vertices[i];
@@ -162,6 +226,9 @@ namespace Labyrinth.Checks
                     }
                     var at = new Point(v.X,v.Z);
                     float wind = tile.LeafFlex[i]*.111f/255;
+                    foreach (var plot in yard.Plots)
+                        Require(!plot.Walls.Contains(at,wind) && at.Distance(plot.Door) >= .92f+wind,
+                                "vegetation crossed a wall or doorstep");
                     var d = at-yard.Works.Entrance.Center;
                     Require(MathF.Abs(d.Z) > 1.15f+wind || MathF.Abs(d.X) > yard.Works.Entrance.HalfWidth+wind,
                             "plant crossed a gate at full sway");
