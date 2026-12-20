@@ -73,6 +73,7 @@ namespace Labyrinth.Life
     internal sealed class PedestrianSearch
     {
         const int Limit = 12288;
+        const float Near = 6;
         internal const float Extra = 0.105f;
         const float ReachFraction = 0.72f;
         readonly Ground ground;
@@ -252,11 +253,8 @@ namespace Labyrinth.Life
                 length -= metres;
             }
             forecast.Reset();
-            // A half-metre grid can miss a shoulder-wide way past the
-            // opposite stream. After half a second still, refine just
-            // these five metres. Keep the full passing clearance.
             if (!Search(forecast, from, at, 0, radius, crowd, 0.5f, 256) &&
-                (path.Stalled < Rules.Hz / 2 || !Search(forecast, from, at, 0, radius, crowd, 0.25f, 640)))
+                !RefinePass(forecast, from, at, 0, radius, crowd, path.Stalled))
                 return false;
             int keep = path.Count - tail;
             if (forecast.Count + keep > path.Points.Length) return false;
@@ -266,6 +264,13 @@ namespace Labyrinth.Life
             path.Count = forecast.Count + keep;
             return true;
         }
+
+        // There can be space between the half-metre grid lines for two
+        // people to pass. Keep the same clearance and detour budget on
+        // the last few metres to a shelf as on a short bypass en route.
+        bool RefinePass(Footpath path, Point from, Point goal, float reach, float radius,
+                        ReadOnlySpan<Neighbour> crowd, int stalled, float maxWalk = float.PositiveInfinity) =>
+            stalled >= Rules.Hz / 2 && Search(path, from, goal, reach, radius, crowd, 0.25f, 640, maxWalk);
 
         // Before crossing open country to a distant goal, try the road the
         // walker is already standing on. Recheck every bend and the approach.
@@ -304,7 +309,7 @@ namespace Labyrinth.Life
                          ReadOnlySpan<Neighbour> crowd, float pace)
         {
             float distance = from.Distance(goal);
-            if (crowd.Length > 0 && distance > 6 && path.Stalled < 3 * Rules.Hz)
+            if (crowd.Length > 0 && distance > Near && path.Stalled < 3 * Rules.Hz)
             {
                 if ((path.Waiting || !path.Goal.Equals(goal) || !ground.Clear(from, path.Points[path.Index], radius)) &&
                     !Plan(path, from, goal, reach, radius, default, 0)) return false;
@@ -368,6 +373,8 @@ namespace Labyrinth.Life
                                                  roadAfter: crowd.IsEmpty && distance > 48 ? localBudget : Limit)
                           || Search(path, from, goal, reach, radius, crowd, 0.5f, budget, maxWalk)
                           || coarse < budget && Search(path, from, goal, reach, radius, crowd, spacing, budget, maxWalk);
+            if (!routed && distance <= Near && !crowd.IsEmpty)
+                routed = RefinePass(path, from, goal, reach, radius, crowd, path.Stalled, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
             if (!routed && stationary)
             {

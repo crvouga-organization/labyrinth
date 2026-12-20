@@ -115,36 +115,42 @@ namespace Labyrinth.Checks
 
         static void PassingPlace(JsonElement fixture)
         {
-            // A crowded strip between the mill and the water on seed 24
-            // had room to pass between two grid lines. Flood just that
-            // strip and a loaded walker must still wait.
-            Point from = new Point(170, -280), to = from + new Point(0, 9);
+            // Narrow mill lanes on seeds 24 and 42. Walk past a stopped
+            // neighbour both mid-trip and on the final approach to work.
+            // Flood just the passing space and a loaded walker must wait.
+            Point from = new Point(170, -280);
             FieldIsland Lane(float half) => new FieldIsland(fixture, channel: p => MathF.Abs(p.X - from.X) > half);
             var lane = Lane(0.85f);
-            var ground = new Ground(lane, false);
-            var path = new Footpath();
-            var crowd = new[] { new Neighbour(from + new Point(0, 2.5f), 0.64f, false) };
-            var search = new PedestrianSearch(ground, lane);
-            const float radius = 0.315f;
-            bool Pass() => search.Plan(path, from, to, 0.045f, radius, crowd, 1.2f);
-            Require(!Pass(), "the bystander did not interrupt the crossing");
-            path.Stalled = Rules.Hz / 2;
-            Require(Pass() && path.Count > 1, "missed the narrow passing place");
-            Point at = from;
-            for (int i = 0; i < path.Count; i++)
-            {
-                Point next = path.Points[i];
-                Require(ground.Clear(at, next, radius) && Neighbour.Clear(crowd, at, next, PedestrianSearch.Extra),
-                        "the passing step clipped a basket or cut across the water");
-                at = next;
-            }
-            Require(at.Distance(to) <= 0.045f, "lost the far end of the walk");
             var narrow = Lane(0.68f);
-            search = new PedestrianSearch(new Ground(narrow, false), narrow);
-            path.Reset();
-            path.Stalled = Rules.Hz / 2;
-            Require(!Pass() && search.Plan(path, from, to, 0.045f, radius, default, 1.2f) && path.Count == 1,
-                    "a flooded margin changed the centre of the lane or allowed a pass");
+            var ground = new Ground(lane, false);
+            var crowd = new[] { new Neighbour(from + new Point(0, 2.5f), 0.64f, false) };
+            const float radius = 0.315f;
+            void Walk(float distance, float reach)
+            {
+                var path = new Footpath();
+                var search = new PedestrianSearch(ground, lane);
+                Point to = from + new Point(0, distance);
+                bool Pass() => search.Plan(path, from, to, reach, radius, crowd, 1.2f);
+                Require(!Pass(), "the bystander did not interrupt the crossing");
+                path.Stalled = Rules.Hz / 2;
+                Require(Pass() && path.Count > 1, $"missed the narrow passing place on a {distance} m walk");
+                Point at = from;
+                for (int i = 0; i < path.Count; i++)
+                {
+                    Point next = path.Points[i];
+                    Require(ground.Clear(at, next, radius) && Neighbour.Clear(crowd, at, next, PedestrianSearch.Extra),
+                            "the passing step clipped a basket or cut across the water");
+                    at = next;
+                }
+                Require(at.Distance(to) <= reach, "lost the far end of the walk");
+                search = new PedestrianSearch(new Ground(narrow, false), narrow);
+                path.Reset();
+                path.Stalled = Rules.Hz / 2;
+                Require(!Pass() && search.Plan(path, from, to, reach, radius, default, 1.2f) && path.Count == 1,
+                        "a flooded margin changed the centre of the lane or allowed a pass");
+            }
+            Walk(9, 0.045f);
+            Walk(4, 0.82f);
         }
 
         static void CrossingQueue(FieldIsland site)

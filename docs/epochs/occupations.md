@@ -201,6 +201,15 @@ largest accumulated delay was 795 ticks (26.5 seconds).
   27,085 to 3,672, misses from 126 to nine and deliveries rose from 34 to
   38. The nearest pair stayed 59 cm apart. Flooding the passing space on
   a measured test lane still blocks the loaded walk.
+* On 42 at `f1c0406` a carrier with 7 kg of grain met the opposite
+  stream less than six metres from the mill. Only longer routes tried
+  the finer grid. Applying that search to the last few metres too
+  reduced the longest stop from 1,065 ticks to 510, misses from 85 to
+  25, and total delayed ticks from 22,151 to 10,275 on the same chart.
+  Deliveries went from 45 to 55 and residents fed from 13 to 12. On the
+  new shaft layout at `e0acf5a` the same change reduced the worst stop
+  from 149 to 59 ticks and misses from one to zero. All 47 deliveries
+  still arrived. The watch recorded 13 residents fed instead of ten.
 * In one line of grazing animals on seed 0, two ewes bleated but chose
   retreat points inside another animal. Screening each direction against
   local bodies let them move 1.45 and 1.88 m in the next second. A separate
