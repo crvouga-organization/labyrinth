@@ -184,12 +184,17 @@ namespace Labyrinth.Contracts
         public LayerMap<PlantCell> Regrowth { get; }
         public AnimalMap Wildlife { get; }
         public LayerMap<TownCell> Town { get; }
+        // The measured rock surface is part of the original chart. A returning
+        // sailor must meet the same faces as on the first trip.
+        public bool JointedRock { get; }
         readonly bool[] quarried;
         public bool Exposed(int landSite) => !quarried[landSite];
         public IslandAtlas(LayerMap<LandCell> land, LayerMap<PlantCell> plants, AnimalMap animals,
                            LayerMap<AncientCell> ancients, LayerMap<RuinCell> ruins,
-                           LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<TownCell> town)
+                           LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<TownCell> town,
+                           bool jointedRock = true)
         {
+            JointedRock = jointedRock;
             Land = land; Plants = plants; Animals = animals; Ancients = ancients;
             Ruins = ruins; Regrowth = regrowth; Wildlife = wildlife; Town = town;
             quarried = new bool[land.Sites.Count];

@@ -30,6 +30,8 @@ namespace Labyrinth.World
 
         static readonly byte[] LayerRecipe = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-1;delta-water-1;chunks-64m-1;ecology-1");
+        static readonly byte[] JointedRecipe = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-1;delta-water-1;chunks-64m-1;ecology-1;joints-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -58,7 +60,8 @@ namespace Labyrinth.World
             w.Write(Rules.Generator);
             w.Write(first.Seed);
             w.Write(second.Seed);
-            w.Write(sha.ComputeHash(layered ? LayerRecipe : Recipe));
+            Check(first.Atlas?.JointedRock == second.Atlas?.JointedRock, "Mismatched rock surfaces");
+            w.Write(sha.ComputeHash(!layered ? Recipe : first.Atlas.JointedRock ? JointedRecipe : LayerRecipe));
             foreach (var island in new[] { first, second })
             {
                 void Bank(uint kind, int budget, Action write)
@@ -111,7 +114,8 @@ namespace Labyrinth.World
                 ulong first = reader.ReadUInt64(), second = reader.ReadUInt64();
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
-                bool layered = Equal(bytes, (int)stream.Position, sha.ComputeHash(LayerRecipe));
+                bool jointed = Equal(bytes, (int)stream.Position, sha.ComputeHash(JointedRecipe));
+                bool layered = jointed || Equal(bytes, (int)stream.Position, sha.ComputeHash(LayerRecipe));
                 bool households = layered || Equal(bytes, (int)stream.Position, sha.ComputeHash(Recipe)) ||
                                   Equal(bytes, (int)stream.Position, RetainingCourses) ||
                                   Equal(bytes, (int)stream.Position, MillSettlements);
@@ -138,7 +142,7 @@ namespace Labyrinth.World
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
-                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land));
+                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land, jointed));
                     SurveyedIsland island = households
                         ? Bank(Homes, id, HouseholdBytes, r => ReadHouseholds(r, plan))
                         : new SurveyedIsland(plan);

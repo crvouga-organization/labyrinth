@@ -76,7 +76,8 @@ namespace Labyrinth.World
                                 SiteRejected.Unless(AfterTime.CrossingsHold(plan, ruins),
                                     "Later earthwork undermined a fallen trunk");
                                 town = Quarry.Open(plan, land, ancients, town);
-                                plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
+                                plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth,
+                                                             wildlife, town, jointedRock: false);
                                 var island = new SettledIsland(plan);
                                 Phase("Checking doors, loads and waterways");
                                 Stands.Require(island);

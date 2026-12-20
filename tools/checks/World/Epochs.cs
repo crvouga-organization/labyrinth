@@ -43,16 +43,22 @@ namespace Labyrinth.Checks
                     }
                 }
                 CheckLand(island);
+                CheckOutcrops(island);
                 CheckPlants(island);
                 CheckAnimals(island);
                 CheckAncients(island);
                 CheckRuins(island);
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
+                CheckInteriors(island);
                 if (args.Contains("--day"))
                     Require(WatchVillage(island, replayAfternoon: true), $"Village day failed on {seed}");
                 if (args.Contains("--guardians")) CheckGuardians(island);
-                if (args.Contains("--market")) CheckMarket(island);
+                if (args.Contains("--market"))
+                {
+                    CheckBoatExchange(island);
+                    CheckMarket(island);
+                }
                 if (args.Contains("--archive")) CheckLayeredChart(island, args, n == 0);
                 Console.WriteLine($"Epochs {seed} {clock.ElapsedMilliseconds}ms {island.Rejections.Count} rejections " +
                     $"{island.Walls.Count} walls, {island.Plots.Count} plots, {atlas.Wildlife.Homes.Count} homes");
@@ -116,6 +122,9 @@ namespace Labyrinth.Checks
         }
 
         static partial void CheckStoneArt(SurveyedIsland island);
+        static partial void CheckOutcrops(SurveyedIsland island);
+        static partial void CheckInteriors(SurveyedIsland island);
+        static partial void CheckBoatExchange(SurveyedIsland island);
         static partial void CheckGuardians(SurveyedIsland island);
         static partial void CheckMarket(SurveyedIsland island);
         static partial void CheckLand(SurveyedIsland island);
