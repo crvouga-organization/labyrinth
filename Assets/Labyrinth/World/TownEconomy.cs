@@ -45,7 +45,7 @@ namespace Labyrinth.World
                 foreach (var plot in plan.Plots)
                     if (plot.Walls.Contains(p, 5) || plot.Walls.Contains(root, 4)) { clear = false; break; }
                 var s = plan.Sample(p);
-                if (!clear || s.Depth > 0 || s.Y < Harbor.Deck || s.Wear > 0) continue;
+                if (!clear || !town.Free(p, 3) || s.Depth > 0 || s.Y < Harbor.Deck || s.Wear > 0) continue;
                 float value = yield / (1 + 0.02f * p.Distance(plan.Port.Market) + town.Cost(p) * 0.14f);
                 if (value > best) { best = value; camp = new Camp(i, p, yield); }
             }

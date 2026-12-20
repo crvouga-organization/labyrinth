@@ -6,7 +6,7 @@ using static Labyrinth.World.Geometry;
 
 namespace Labyrinth.World
 {
-    internal static class Travel
+    internal static partial class Travel
     {
         internal const float Load = 1.30f;
         internal const int RoadLimit = 1024, StreetLimit = 256;
@@ -143,13 +143,7 @@ namespace Labyrinth.World
             }
         }
 
-        internal static Block Stall(Port p)
-        {
-            bool shop = p.Supplier == Supplier.Shop;
-            Point axis = (p.Counter - p.Seller).Unit;
-            return new Block(p.Seller + axis * (shop ? 0.74f : 0.65f),
-                             new Point(shop ? 0.228f : 0.332f, 0.487f), 0);
-        }
+        internal static Block Stall(Port p) => new TradeStand(p).Table;
 
         static void Walk(Plan plan, IReadOnlyList<Point> points, float width, float traffic)
         {
@@ -194,7 +188,7 @@ namespace Labyrinth.World
             return field;
         }
 
-        internal sealed class Field
+        internal sealed partial class Field
         {
             readonly Plan plan;
             readonly TownSurvey town;
@@ -232,7 +226,22 @@ namespace Labyrinth.World
                 var wheel = plan.Drive;
                 if (wheel.Radius > 0)
                     Obstacle(new Block(wheel.Center, new Point(wheel.HalfSpan + 0.25f, wheel.Radius + 0.1f), 0));
-                if (plan.Port.Stock > 0 && plan.Port.Supplier != Supplier.TradingBoat) Obstacle(Stall(plan.Port));
+                if (town != null)
+                    foreach (var pier in town.Piers) Obstacle(pier);
+                if (plan.Port.Stock > 0)
+                {
+                    var stand = new TradeStand(plan.Port);
+                    if (stand.Present)
+                    {
+                        Obstacle(stand.Table);
+                        if (town != null)
+                        {
+                            Point half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                            Obstacle(new Block(stand.Post(-1), half, TradeStand.Eave));
+                            Obstacle(new Block(stand.Post(1), half, TradeStand.Eave));
+                        }
+                    }
+                }
                 if (town == null || town.Light.HasValue)
                     Obstacle(new Block(town?.Light ?? plan.Port.Beacon, new Point(2, 2), 0));
                 if (town != null && !Freight)
@@ -416,6 +425,7 @@ namespace Labyrinth.World
                 destinations = null;
                 if (town != null && Freight && destination >= 0)
                 {
+                    if (step == 2 && Terrace(token)) return;
                     float nearest = float.MaxValue;
                     Point at = default;
                     for (int k = 0; k < state.Length; k++)

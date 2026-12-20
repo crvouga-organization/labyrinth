@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static Labyrinth.World.Geometry;
 
@@ -9,6 +10,8 @@ namespace Labyrinth.World
     internal sealed partial class TownSurvey
     {
         internal readonly Plan Plan;
+        internal readonly List<Block> Piers = new List<Block>();
+        readonly List<Block> logs = new List<Block>();
         internal readonly LayerMap<LandCell> Land;
         internal readonly LayerMap<PlantCell> Plants;
         internal readonly AnimalMap Wildlife;
@@ -24,6 +27,41 @@ namespace Labyrinth.World
             Wildlife = wildlife;
             Ancients = ancients;
             Ruins = ruins;
+            foreach (var site in ancients.Sites)
+            {
+                if (site.Kind != Feature.Shrine && site.Kind != Feature.Watchtower) continue;
+                var slab = new HistoricalSlab(site, plan.Site.Frame);
+                Piers.Add(new Block(slab.Center, slab.Bounds, slab.Top));
+            }
+            foreach (var site in ruins.Sites)
+            {
+                if (site.Kind != Feature.FallenTree) continue;
+                Point a = plan.Site.Frame.ToWorld(site.At - site.Direction * site.Radius);
+                Point b = plan.Site.Frame.ToWorld(site.At + site.Direction * site.Radius);
+                // Preserve both 0.75 m bank transfers and every metre node
+                // contributing to their interpolated contact.
+                Point half = new Point(MathF.Abs(a.X - b.X), MathF.Abs(a.Z - b.Z)) * 0.5f;
+                logs.Add(new Block((a + b) * 0.5f, half + new Point(2.5f, 2.5f), site.Y + site.Height));
+            }
+        }
+
+        internal bool Undisturbed(Point p, float pad)
+        {
+            foreach (var log in logs)
+                if (log.Contains(p, pad)) return false;
+            return true;
+        }
+
+        internal bool Free(Point p, float pad)
+        {
+            if (!Undisturbed(p, pad)) return false;
+            foreach (var pier in Piers)
+                if (pier.Contains(p, pad)) return false;
+            if (Plan.Port.Stock == 0) return true;
+            var stand = new TradeStand(Plan.Port);
+            if (!stand.Present) return true;
+            return !stand.Table.Contains(p, pad) && p.Distance(stand.Post(1)) > pad + TradeStand.PostHalf &&
+                   p.Distance(stand.Post(-1)) > pad + TradeStand.PostHalf;
         }
 
         internal int Cell(Point at) => SurveyGrid.Index(Plan.Site.Frame.ToGeographic(at));

@@ -44,7 +44,7 @@ namespace Labyrinth.World
                         Segment(landing, shelter, drink) < 9) continue;
                     if (!DryStrip(plan, drink, shelter, 0) || !DryStrip(plan, pasture, shelter, 3)) continue;
                     var grass = plan.Natural(pasture);
-                    if (town != null && (town.Forage(pasture) <= 0 ||
+                    if (town != null && (town.Forage(pasture) <= 0 || !town.Free(shelter, 5) ||
                         !ClearOfHomes(town, shelter, drink, 9))) continue;
                     meadow++;
                     int spread = town == null ? 12 : 24;
@@ -119,6 +119,8 @@ namespace Labyrinth.World
         {
             if (Segment(town.Well, a, b) < 7 || Segment(town.Garden, a, b) < 7 ||
                 Segment(town.MillSeat.Walls.Center, a, b) < clearance) return false;
+            foreach (var pier in town.Piers)
+                if (Segment(pier.Center, a, b) < pier.Half.Length + 5) return false;
             foreach (var house in town.Plan.Plots)
                 if (Segment(house.Walls.Center, a, b) < clearance) return false;
             return true;

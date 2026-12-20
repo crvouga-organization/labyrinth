@@ -13,7 +13,7 @@ namespace Labyrinth.World
             var plan = town.Plan;
             var site = plan.Site;
             float size = MathF.Max(half.X, half.Z);
-            if (p.Distance(site.Landing) < 8 + size || p.Distance(town.Well) < 4 + size ||
+            if (!town.Free(p, size + 2) || !town.Undisturbed(p, size + 4.3f) || p.Distance(site.Landing) < 8 + size || p.Distance(town.Well) < 4 + size ||
                 p.Distance(town.Garden) < 3 + size || site.Bridge.Contains(p, 4 + size) ||
                 town.MillSeat.Walls.Contains(p, 4 + size) ||
                 town.Light.HasValue && p.Distance(town.Light.Value) < 5 + size ||
@@ -44,6 +44,10 @@ namespace Labyrinth.World
             Point forward = new Point(-site.Frame.North.X, site.Frame.North.Z);
             Unless(Coast.Sound(plan.Land, site.Frame.ToGeographic(pier), forward, 0.5f),
                    "Swept hull crosses a shoal");
+            Unless(town.Free(pier + North, 5) && town.Free(site.Wheel, 5) &&
+                   town.Free(site.Bridge.Center, site.Bridge.Half.Length + 1) &&
+                   town.Undisturbed(site.Bridge.Center - East * site.Bridge.Half.X, 5.5f) &&
+                   town.Undisturbed(site.Bridge.Center + East * site.Bridge.Half.X, 5.5f), "Earlier pier at the landfall");
             Grounds(town);
             // Only a few dry banks carry an axle to the stream. Leave the
             // best intact until there is grain to mill, without grading it.
@@ -177,7 +181,7 @@ namespace Labyrinth.World
                 {
                     var p = Snap(wet + Bearings[j] * step);
                     if (p.Distance(site.Landing) < 11 || p.Distance(site.Wheel) < 9 ||
-                        town.MillSeat.Walls.Contains(p, 4) || site.Bridge.Contains(p, 5) || !Lot(plan, p, new Point(2, 2), out float relief)) continue;
+                        !town.Free(p, 4) || town.MillSeat.Walls.Contains(p, 4) || site.Bridge.Contains(p, 5) || !Lot(plan, p, new Point(2, 2), out float relief)) continue;
                     var s = plan.Natural(p);
                     var soil = town.Land[town.Cell(p)];
                     if (soil.Salt >= 112) continue;
@@ -285,7 +289,7 @@ namespace Labyrinth.World
                 float traffic = town.Traffic(p);
                 foreach (Point axis in Axes)
                     traffic += 0.35f * town.Traffic(p + axis * 3);
-                if (traffic <= 0 || p.Distance(site.Wheel) < 6 || p.Distance(town.Well) < 4 ||
+                if (traffic <= 0 || !town.Free(p, 6) || p.Distance(site.Wheel) < 6 || p.Distance(town.Well) < 4 ||
                     p.Distance(town.Garden) < 5 || p.Distance(town.Light.Value) < 6 ||
                     Holding.Contains(plan.Farm, p, 3) || site.Bridge.Contains(p, 4) ||
                     !Lot(plan, p, half, out float relief)) continue;

@@ -62,7 +62,7 @@ namespace Labyrinth.World
                 Point p = Snap(wheel + East * (sign * d) + North * offset);
                 var half = new Point(3.3f, 3.2f);
                 if (!Lot(plan, p, half, out float relief)) continue;
-                if (town != null && (p.Distance(plan.Site.Landing) < 10 ||
+                if (town != null && (!town.Free(p, 7.6f) || p.Distance(plan.Site.Landing) < 10 ||
                     plan.Site.Bridge.Contains(p, 5.5f) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1)) continue;
                 float price = relief + 0.38f * d + (town?.Cost(p) ?? 0) + Math.Abs(offset) * 0.20f;
                 if (price >= best) continue;
