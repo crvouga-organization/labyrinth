@@ -14,6 +14,8 @@ namespace Labyrinth.Checks
         // sheltered wall, a sparse meadow and three ownership boundaries.
         sealed class Nursery : Yard, ILayeredIsland
         {
+            static readonly LayerMap<AncientCell> unbuilt =
+                new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
             public Nursery(bool flow = false, bool stone = true, bool paved = false)
@@ -64,7 +66,7 @@ namespace Labyrinth.Checks
                 foreach (int i in new[] { 0, SurveyGrid.Count-1 })
                     growth[i] = new PlantCell { Herb = 26, Cover = 230, Nectar = 132, Source = i };
                 var plants = new LayerMap<PlantCell>(growth,sites.ToArray());
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,null,
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,unbuilt,
                     new LayerMap<RuinCell>(wreck),plants,null,new LayerMap<TownCell>(occupation));
             }
         }
