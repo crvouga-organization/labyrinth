@@ -139,12 +139,28 @@ Shader "Labyrinth/Tide and Timber"
             half4 layers = SAMPLE_TEXTURE2D(_Cutouts, sampler_Cutouts, card.xy);
             uint kind = (uint)round(card.z);
             half opacity = layers[kind];
-            // A coarse mip converges on mean coverage. Raise the threshold
-            // before a distant spray becomes a solid sheet.
-            float2 width = fwidth(card.xy);
-            half shrink = smoothstep(0.14, 0.39, max(width.x, width.y));
-            half threshold = lerp(kind == 1u ? 0.37 : 0.34, 0.49, shrink);
-            clip(opacity - lerp(threshold, 1.02, card.w));
+            float2 dx = ddx(card.xy), dy = ddy(card.xy);
+            float2 width = abs(dx) + abs(dy);
+            half span = max(width.x, width.y);
+            if (kind == 0u || kind == 3u)
+            {
+                // Compare the projected area with the sum of edge lengths
+                // squared. A small ratio means a streak seen edge on.
+                float area = abs(dx.x * dy.y - dx.y * dy.x);
+                half roundness = 2 * area / max(1e-12, dot(dx, dx) + dot(dy, dy));
+                half taper = 1 - smoothstep(.34, .65, roundness);
+                half2 mid = card.xy - half2(.5, .51);
+                half visible = opacity - .34 - taper * (.58 + .56 * abs(mid.x) + .40 * card.y);
+                // The last mip averages the whole mask. Keep its footprint
+                // as a rounded sprig while the individual leaves disappear.
+                half patch = (kind == 0u ? .16 : .12) - dot(mid, mid);
+                clip(lerp(visible, patch, smoothstep(.085, .42, span)) - .68 * card.w);
+            }
+            else
+            {
+                half threshold = lerp(kind == 1u ? 0.37 : 0.34, 0.49, smoothstep(.14, .39, span));
+                clip(opacity - lerp(threshold, 1.02, card.w));
+            }
             return lerp(0.68, 1.23, saturate((opacity - 0.64) * 2.8));
         }
         #endif
@@ -382,6 +398,13 @@ Shader "Labyrinth/Tide and Timber"
                          (slice == 1.0 ? _GlazeRoughness.y : _GlazeRoughness.z));
             occlusion = 1;
             if (footprint > 0.42 && family != 7u) return mean;
+            if (bark)
+            {
+                // Smooth corner normals can pick opposite projections for
+                // the two halves of a horizontal limb. Use its fitted face.
+                float3 side = abs(cross(dx, dy));
+                plane = side.y >= max(side.x, side.z) ? 0u : (side.x > side.z ? 1u : 2u);
+            }
             float2 uv = Plane(local, plane), du = Plane(dx, plane), dv = Plane(dy, plane);
             half fade = family == 7u ? 1 : 1 - smoothstep(0.086, 0.42, footprint);
             half shelter = 1;
@@ -966,6 +989,16 @@ Shader "Labyrinth/Tide and Timber"
             #endif
             roughness *= 1 - 0.51 * film;
             half3 glint = SunGlint(n, sun.direction, eye, noL, noV, roughness, specular);
+            #if defined(_FOLIAGE)
+                // A spray represents many differently pitched leaves. Only
+                // those on the lit, visible side share a highlight. The
+                // undersides still transmit the colour of the leaf.
+                if (i.card.z < .5 || i.card.z > 2.5)
+                {
+                    glint *= .28 * noV * occlusion;
+                    sheen *= .36 * occlusion;
+                }
+            #endif
             half3 reflected = lerp(low, high, saturate(reflect(-eye, n).y * 0.72 + 0.46));
             sheen += reflected * specular * (1 - roughness) * (0.34 + 0.66 * occlusion);
             half3 lit = baseColor * (ambient + lamps) + sheen;
