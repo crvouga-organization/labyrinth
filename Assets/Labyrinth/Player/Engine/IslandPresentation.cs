@@ -60,8 +60,9 @@ namespace Labyrinth.Player
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
             district.ShowTrophies(b.EarlierVoyages);
             if (sound != null) Listen(f, contacts);
-            people.Show(f, contacts, dt);
-            animals.Show(f);
+            people.Show(f, contacts, dt, district.Contacts);
+            animals.Show(f, district.Contacts);
+            district.ShowContacts();
         }
 
         void Listen(in ViewFrame f, IReadOnlyList<PlayContact> contacts)

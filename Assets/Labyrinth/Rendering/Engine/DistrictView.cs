@@ -30,6 +30,8 @@ namespace Labyrinth.Rendering
         readonly Light savedSun, key;
         readonly DistrictTextures textures;
         readonly DistrictMeshes meshes;
+        public readonly ContactShade Contacts = new ContactShade();
+        readonly float chestFloor;
         readonly Harbor harbor;
         readonly Works works;
         readonly Climate climate;
@@ -137,7 +139,8 @@ namespace Labyrinth.Rendering
                 ShowBallast(works.Ballast, works.Lock.Base + Fittings.PanTop, 0);
                 ShowBarrel(works.Barrel, island.Sample(works.Barrel).Y, 0);
 
-                var basePoint = At(works.Chest, island.Sample(works.Chest).Y);
+                chestFloor = island.Sample(works.Chest).Y;
+                var basePoint = At(works.Chest, chestFloor);
                 cofferYaw = Yaw(works.Sluice.Outward.Yaw);
                 Part("Coffer", Fittings.Coffer(false), basePoint).localRotation = cofferYaw;
                 Point hinge = Chest.Hinge(works);
@@ -232,7 +235,10 @@ namespace Labyrinth.Rendering
             key.color = light.Sun.Y < 0 ? new Color(0.62f, 0.74f, 1) :
                 Color.Lerp(new Color(1, 0.968f, 0.91f), new Color(1, 0.81f, 0.61f), light.Amber);
             key.intensity = light.Strength;
-            meshes.ShowMeadow(camera.transform.position);
+            var eye = camera.transform.position;
+            Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
+            Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
+            meshes.ShowMeadow(eye);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain));
             var sun = new Vector4(light.Sun.X, light.Sun.Y, light.Sun.Z, light.Day);
             var weather = new Vector4(wind.X, wind.Z, light.Rain, (float)seconds);
@@ -271,11 +277,19 @@ namespace Labyrinth.Rendering
         public void ShowChest(int lidTicks) => lid.localRotation = cofferYaw *
             Quaternion.AngleAxis(Chest.LidAngle(lidTicks) * Mathf.Rad2Deg, Vector3.right);
 
-        public void ShowBallast(Point at, float bottom, float yaw) =>
-            ballast.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+        public void ShowContacts() => textures.ShowContacts(SurfaceMaterial, Contacts);
 
-        public void ShowBarrel(Point at, float bottom, float yaw) =>
+        public void ShowBallast(Point at, float bottom, float yaw)
+        {
+            ballast.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+            Contacts.Load(at, bottom, yaw, Foundations.BallastHalf, Foundations.BallastHalf, true);
+        }
+
+        public void ShowBarrel(Point at, float bottom, float yaw)
+        {
             barrel.SetPositionAndRotation(At(at, bottom), Yaw(yaw));
+            Contacts.Load(at, bottom, yaw, Foundations.CaskRadius, Foundations.CaskRadius, false);
+        }
 
         public void ShowFruit(in PropPose pose)
         {

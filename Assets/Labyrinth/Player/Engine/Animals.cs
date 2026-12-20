@@ -99,7 +99,7 @@ namespace Labyrinth.Player
             if (batch != null && batch.Frames.Length > 0) wildlife = new WildlifeView(batch, surface, Layout, camera);
         }
 
-        public void Show(in ViewFrame frame)
+        public void Show(in ViewFrame frame, Labyrinth.Rendering.ContactShade shade)
         {
             wildlife?.Show(frame);
             var before = frame.Previous.Actors;
@@ -137,6 +137,7 @@ namespace Labyrinth.Player
                     phase -= MathF.Floor(phase);
                 }
                 animal.Show(actor, pose, phase, (float)frame.Seconds);
+                if (!actor.Airborne) shade.Animal(actor.Kind, pose, actor.Slope);
             }
 
             foreach (var pair in active)

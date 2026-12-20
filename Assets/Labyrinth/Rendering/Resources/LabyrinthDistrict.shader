@@ -17,6 +17,8 @@ Shader "Labyrinth/Tide and Timber"
         [HideInInspector] [NoScaleOffset] _Coast ("Coastal terrain and height", 2D) = "black" {}
         [HideInInspector] _CoastMap ("Coastal projection", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Tideglass ("Tideglass dimensions", Vector) = (1, 1, 1, 1)
+        [HideInInspector] [NoScaleOffset] _Contacts ("Local bearing surfaces", 2D) = "black" {}
+        [HideInInspector] _ContactMap ("Contact field origin and scale", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -39,6 +41,8 @@ Shader "Labyrinth/Tide and Timber"
         SAMPLER(sampler_Cutouts);
         TEXTURE2D(_GroundCover);
         SAMPLER(sampler_GroundCover);
+        TEXTURE2D(_Contacts);
+        SAMPLER(sampler_Contacts);
         TEXTURE2D(_Coast);
         SAMPLER(sampler_Coast);
 
@@ -776,6 +780,20 @@ Shader "Labyrinth/Tide and Timber"
             return lerp(glass, reflected, fresnel) + reflected * (.35 + .67 * horizon) + key + lamps * dye;
         }
 
+        // The height channels are multiplied by coverage before filtering.
+        // A moving load can shadow the sill without staining the deck above
+        // or the floor below. The camera sets the extent, never the shape.
+        void ContactShadow(float3 p, float up, inout half sky, inout float direct)
+        {
+            float3 uv = (p - _ContactMap.xyz) * _ContactMap.w;
+            if (up <= .16 || _ContactMap.w == 0 || any(abs(uv.xz - .5) > .5)) return;
+            half4 shade = SAMPLE_TEXTURE2D_LOD(_Contacts, sampler_Contacts, uv.xz, 0);
+            float delta = abs(shade.r + shade.g * (1.0 / 256) - shade.a * uv.y);
+            half cover = saturate(shade.a - 31 * delta) * smoothstep(.16, .69, up);
+            sky *= 1 - .91 * cover;
+            direct *= 1 - .63 * shade.b * cover;
+        }
+
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
             UNITY_SETUP_INSTANCE_ID(i);
@@ -844,6 +862,8 @@ Shader "Labyrinth/Tide and Timber"
                     roughness = 0.38 + 0.14 * fleck;
                 }
                 else if (family == 5u) roughness = 0.21;
+                if (body == 0u && (family == 7u || family <= 2u))
+                    ContactShadow(p, i.normal.y, occlusion, direct);
             #endif
             half wet = Wetness(p, n, (i.coating & 128u) != 0u);
             half metal = family == 2u ? 1 : 0;

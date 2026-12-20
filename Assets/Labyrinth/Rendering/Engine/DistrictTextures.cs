@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 namespace Labyrinth.Rendering
 {
     // Owned by one mounted district. The sky, water and land all see the same
-    // cloud mass. Only the weather uniforms change during play.
+    // cloud mass. Only the small contact field is repainted in play.
     internal sealed class DistrictTextures : IDisposable
     {
         static readonly int Glazes = Shader.PropertyToID("_Glazes");
@@ -18,10 +18,12 @@ namespace Labyrinth.Rendering
         static readonly int Cutouts = Shader.PropertyToID("_Cutouts");
         static readonly int Cover = Shader.PropertyToID("_GroundCover");
         static readonly int Map = Shader.PropertyToID("_GroundMap");
+        static readonly int Feet = Shader.PropertyToID("_Contacts");
+        static readonly int FeetMap = Shader.PropertyToID("_ContactMap");
         static readonly int Coast = Shader.PropertyToID("_Coast");
         static readonly int Projection = Shader.PropertyToID("_CoastMap");
         readonly Texture2DArray glazes;
-        readonly Texture2D pigments, clouds, cutouts, cover, coast;
+        readonly Texture2D pigments, clouds, cutouts, cover, coast, contacts;
 
         public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky, IIsland island,
                                 IReadOnlyList<Chunk> prepared)
@@ -64,6 +66,11 @@ namespace Labyrinth.Rendering
                 coast.Apply(updateMipmaps: false, makeNoLongerReadable: true);
                 surface.SetTexture(Coast, coast);
                 surface.SetVector(Projection, new Vector4(bank.Scale.X, bank.Scale.Z, bank.Offset.X, bank.Offset.Z));
+                contacts = new Texture2D(ContactShade.Size, ContactShade.Size, TextureFormat.RGBA32, false, true)
+                {
+                    name = "Contact shade", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                };
+                surface.SetTexture(Feet, contacts);
                 var mean = tiles.MeanRoughness;
                 surface.SetVector(Roughness, new Vector4(mean.X, mean.Y, mean.Z, 0));
                 surface.SetTexture(Glazes, glazes);
@@ -77,6 +84,19 @@ namespace Labyrinth.Rendering
                 Dispose();
                 throw;
             }
+        }
+
+        public void ShowContacts(Material surface, ContactShade field)
+        {
+            if (!field.Occupied)
+            {
+                surface.SetVector(FeetMap, Vector4.zero);
+                return;
+            }
+            var low = field.Origin;
+            contacts.SetPixelData(field.Rgba, 0);
+            contacts.Apply(updateMipmaps: false);
+            surface.SetVector(FeetMap, new Vector4(low.X, low.Y, low.Z, 1 / ContactShade.Span));
         }
 
         static Texture2D Upload(IngredientTile tile, bool repeat, bool mips)
@@ -108,6 +128,7 @@ namespace Labyrinth.Rendering
             if (cutouts) Object.Destroy(cutouts);
             if (cover) Object.Destroy(cover);
             if (coast) Object.Destroy(coast);
+            if (contacts) Object.Destroy(contacts);
         }
     }
 }

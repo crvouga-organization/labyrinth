@@ -8,8 +8,68 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckContactShade()
+        {
+            const int n = ContactShade.Size;
+            const float cell = ContactShade.Cell;
+            var map = new ContactShade();
+            Vector3 eye = new Vector3(-127.5f, 12.8f, 9);
+            Vector3 p = new Vector3(eye.X + cell / 2, 11.1f, eye.Z + .5f + cell / 2);
+            int At(Vector3 point)
+            {
+                int x = (int)((point.X - map.Origin.X) / cell), z = (int)((point.Z - map.Origin.Z) / cell);
+                return 4 * (z * n + x);
+            }
+            float Read(Vector3 point)
+            {
+                int i = At(point);
+                float y = (point.Y - map.Origin.Y) / ContactShade.Span;
+                float alpha = map.Rgba[i + 3];
+                float error = MathF.Abs(map.Rgba[i] + map.Rgba[i + 1] / 256f - y * alpha);
+                return MathF.Max(0, alpha - 31 * error) / 255;
+            }
+            Vector3 f = Vector3.UnitZ, up = Vector3.UnitY;
+            Vector3 heel = p - .054f * f;
+            map.Begin(eye);
+            Require(!map.Occupied && map.Rgba.Length == 65536, "contact texture extent");
+            map.Foot(heel, f, up, 1);
+            var cross = p + Vector3.UnitX * (cell * 3);
+            float dark = Read(p);
+            Require(dark > .90f && Read(cross) < Read(p + f * (cell * 3)) && Read(p + up * .32f) == 0,
+                    "contact extends through a deck, or disregards boot yaw");
+            map.Begin(eye + Vector3.UnitX * (cell * 3));
+            Require(Read(p) == 0, "stale footprint");
+            map.Foot(heel, f, up, 1);
+            Require(dark == Read(p), "plant changed with the view");
+            map.Begin(eye);
+            map.Foot(heel, f, up, 0);
+            Require(Read(p) < dark * .6f, "load did not affect the contact");
+            map.Begin(eye);
+            map.Foot(heel + up * .36f, f, up, 1);
+            Require(Read(p) == 0, "raised foot shadows the ground");
+            map.Begin(eye);
+            map.Foot(heel, f, Vector3.Normalize(up - Vector3.UnitX * .7f), 1);
+            Require(Read(cross + up * (cell * 3 * .7f)) > Read(cross), "contact ignored the incline");
+            map.Begin(eye);
+            var pin = new Point(p.X, p.Z);
+            var animal = new PropPose(pin, p.Y);
+            map.Animal(ActorKind.Bird, animal, 0);
+            map.Load(pin + new Point(8, 0), p.Y, 0, .6f, .6f, true);
+            Require(!map.Occupied, "distant or flying creature painted a shadow");
+            map.Animal(ActorKind.Sheep, animal, .1f);
+            float sheep = Read(p);
+            map.Load(pin, p.Y, 0, .5f, .5f, true);
+            Require(sheep > .33f && Read(p) > sheep && Read(p + f * .5f) > .8f,
+                    "weights or grazer did not occlude their bearing");
+            map.Begin(eye);
+            map.Foot(heel + f * 3.4f, f, up, 1);
+            for (int j = 0; j < n; ++j)
+                Require(map.Rgba[(n * (n - 1) + j) * 4 + 3] == 0, "stretched shadow outside the field");
+        }
+
         static void CheckFittings()
         {
+            CheckContactShade();
             int total = 0;
             void Mesh(Fittings part)
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 using UnityEngine;
 
 namespace Labyrinth.Player
@@ -22,7 +23,8 @@ namespace Labyrinth.Player
                 View = new BodyView(outfit, surface, spear);
             }
 
-            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt)
+            public void Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
+                             ContactShade shade)
             {
                 if (carrying && frame.Cargo.Visible)
                 {
@@ -34,6 +36,9 @@ namespace Labyrinth.Player
                 View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
                 View.Show(pose, eye);
+                void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
+                Foot(pose.LeftFoot);
+                Foot(pose.RightFoot);
                 Seen = true;
             }
         }
@@ -58,7 +63,7 @@ namespace Labyrinth.Player
             this.spearMesh = spearMesh;
         }
 
-        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt)
+        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
         {
             var current = frame.Current;
             for (int i = 0; i < crew.Length; i++)
@@ -80,7 +85,7 @@ namespace Labyrinth.Player
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
                 person.Show(input, i == frame.EyeSeat ? camera : null,
-                            current.Grip == Grip.Player && current.Holder == i, frame, dt);
+                            current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
             }
 
             // Merge two already ID-ordered lists without allocating a per-frame map.
@@ -107,7 +112,7 @@ namespace Labyrinth.Player
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id
                         ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
-                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt);
+                person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
             }
             foreach (var pair in residents)
             {
