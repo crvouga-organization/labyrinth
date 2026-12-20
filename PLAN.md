@@ -25,9 +25,9 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 3 | Survey capture paths to the first court including trading boats | Lead | Done on 38 installed charts |
 | 3 | Bake a verified, matching Web player and server | Lead | Done at 766b8af |
 | 3 | Replay two islands, multiplayer, save and alternate choices, compare matched browser evidence including an unseen seed | Lead and independent review | Done |
-| 3 | Rejoin both seats after server loss in the private Worker | Lead | In progress |
-| 3 | Observe the supplier undisturbed for five minutes and check recording gaps | Lead | In progress |
-| 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | In progress |
+| 3 | Rejoin both seats after server loss in the private Worker | Lead | Done at tick 3,300 |
+| 3 | Observe the supplier undisturbed for five minutes and check recording gaps | Lead | 337 s observed, audio incomplete |
+| 3 | Record failures and unmeasured targets, update PR and leave draft for review | Lead | Done |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.
 
@@ -46,3 +46,5 @@ At `f8b6ad6`, contracts, assembly isolation, workshop, portable and village chec
 ## Return and browser rehearsal
 
 The new optional report walk passed on all 37 portable voyages and through Unity Physics. Seed 7's recorded main route is unchanged. Market and court routes are separate from the matched crossing benchmark. The baseline game reached the first court by sending actual browser inputs, pushed the weight and raised both gates. The first version of that gate check waited for a fixed bearing to move. [Notes](NOTES.md#physical-return-and-capture-checks) preserve the failure and the two-stage build recovery.
+
+On the paired build the same browser route accepted a job, paid for a spear and opened both passages. Two separate browser profiles recovered at the pier after server loss. See [the paired results](NOTES.md#paired-browser-results) and [the draft with clips](https://github.com/crvouga-organization/labyrinth/pull/29). The longer world survey, physical sound review and sustained performance on the target machine remain release blockers.

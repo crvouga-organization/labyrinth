@@ -110,3 +110,36 @@ One run each gives no evidence of a performance improvement. At this sample size
 The independent `ruins` walk used menu, mouse and keyboard inputs. Slot 4 took the job, slot 2 hired the spear and the purse fell from five to two. The marked stone was off the pan and both openings were checked after the push. The guest observed full lift at the lock and shortcut by tick 11,424. This browser walk ends at the first court. The two-island return evidence is from portable and Unity Physics journeys. A separate fresh room entered `18429876009814571203` through the Web menu and reached its pier with chart `8aa93ca476829d796600c140f1b86366db6d2ea8e74a8111995d6be751076f02`.
 
 The first ruins recording passed a signal check but failed continuity. The page recorded 374.99 s, the screencast encoded 369.28 s and the Opus packets contained 220.92 s of samples. There were timestamp gaps of up to 1.04 s and an Opus parser warning. The two review clips retain the game signal with silence at missing blocks. Synchronization is approximate. The capture driver now compares decoded duration against the page clock and flags a difference over 250 ms. This threshold allows for recorder start, end and packet boundaries. Matching durations alone cannot establish continuity.
+
+The private browser rehearsal passed all four tests. Two independent Chromium profiles at 480 × 300 joined through the Worker. The captain's four deck turns measured 17%, 31%, 24% and 36% edge detail. Both profiles saw the same departure, crossing and arrival. Only one snapshot tick overlapped and its public hash agreed. The guest watched the captain rejoin. With both at the pier, the test stopped the server and evicted the room. The guest came back first. Both recovered their seats, progress and positions from periodic tick 3,300. Run the [loopback rehearsal](tools/browser/README.md) from the verified pair source. This used CPUs 4–9 and a temporary home with no external network.
+
+An independent portable build of the unseen seed produced a 4,217,847-byte chart with the same SHA-256 digest as the private WebGL room. The guest replay across the two landfalls checked 27,083 frames, 16 and 14 reloads, three server restarts, four passenger returns, three purchases and two cradle contacts. The largest thirty-tick transfer was 15,367 bytes per client before WebSocket framing.
+
+### Watching the counter
+
+The first stationary study ran with CPU affinity restricted to six cores. It stopped on signal 15 after eight minutes including setup and the approach. Three samples survived, including two people passing the counter. The second run used the original crossing settings on the same chart. It reached the supplier and ran without input for 336.7 s, from tick 3,352 to 13,442. Capturing each picture added about seven seconds to the one-minute waits. All five samples showed a one-coin price, 26 provisions and five coins in hand. The first three were quiet except for birds. A resident stood beside the counter in the last two. A bird crossed very close to the eye, partly obscuring the scene. Review that clearance on a normal walk. At 480 × 300 the prompt and all four choices remained readable.
+
+The new duration check flagged 226.68 s of audio in the 440.74 s recording including the trip to the counter. The 214.06 s shortfall rules out judging timing from this recording. These measurements alone cannot distinguish a recording problem from a game playback stall. Retain both attempts in the local gallery.
+
+## Reproduction and ownership
+
+At `a44e2ee` the following local checks passed. The first shell stopped with signal 15 after compiling the overnight check. Repeating the command separately passed. No assertion was relaxed.
+
+```sh
+./lab verify --contracts
+python3 -B tools/assemblies/check.py
+./lab ingredients test
+node --test tools/browser/metrics.test.mjs
+./lab verify --portable
+./lab check journey --seed 7 --actions --replay --overnight
+./lab check journey --seed 7 --actions --replay --crew 4 --room
+./lab check bridge --seed 18429876009814571203 --voyage
+./lab check browser-frames --index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
+```
+
+| Change | Owned paths under `Assets/Labyrinth` | Offline evidence |
+|---|---|---|
+| Shared measures, progress, contacts, public bytes and saves | `Contracts`, `Simulation`, `Session/Bridge` | `tools/checks/Bridge`, `tools/checks/Voyage` |
+| Resident conversations, errands and detours | `Life`, `Session/Bridge` | `tools/checks/Life` |
+| Fittings, visible equipment, body poses, audio and interaction text | `Art`, `Rendering`, `Player`, `Motion`, `Audio` | `tools/checks/District`, `tools/checks/Presentation`, `tools/checks/Controls` |
+| Test actions and projection | `Tests/Journey/Shared`, `PlayTests` | `tools/browser`, `tools/checks/Bridge/BrowserChecks.cs`, `tools/checks/Program.cs` |
