@@ -14,8 +14,8 @@ export function instrument() {
       };
     }
   }
-  function sample() {
-    if (draws) rows.push({ ms: performance.now(), draws });
+  function sample(stamp) {
+    if (draws) rows.push({ ms: performance.now(), stamp, draws });
     draws = 0;
     requestAnimationFrame(sample);
   }

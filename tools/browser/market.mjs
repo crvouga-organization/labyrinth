@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { menuKey } from "./sail.mjs";
+import { menuKey, moveMouse } from "./sail.mjs";
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-async function face(page, peer, target, pitch = -0.08) {
+export async function face(page, peer, target, pitch = -0.08) {
   const { x, z, yaw, pitch: before } = peer.last;
   const goal = Math.atan2(target.x - x, target.z - z);
   const delta = goal - yaw;
   const dx = Math.round(Math.atan2(Math.sin(delta), Math.cos(delta)) / 0.0024);
   const dy = Math.round((before - pitch) / 0.0024);
-  await page.locator("#unity-canvas").evaluate((canvas, [movementX, movementY]) => {
-    canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX, movementY }));
-  }, [dx, dy]);
+  await moveMouse(page, dx, dy);
   await peer.until("turn along the street", s =>
     Math.cos(goal - s.yaw) > 0.99999 && Math.abs(pitch - s.pitch) < 0.004);
 }
@@ -19,29 +17,32 @@ async function face(page, peer, target, pitch = -0.08) {
 // A frame can take eight commands. Another frame can pass while waiting
 // for its reply. Brake early and use brief taps for the last step.
 // A blockage fails the capture. No relocation or substitute route.
-async function walk(page, peer, target) {
-  for (let attempt = 0; attempt < 10 && distance(peer.last, target) > 0.58; ++attempt) {
-    await face(page, peer, target);
+export async function walk(page, peer, target, tolerance = 0.58, backwards = false) {
+  const key = backwards ? "s" : "w";
+  for (let attempt = 0; attempt < 14 && distance(peer.last, target) > tolerance; ++attempt) {
+    const { x, z } = peer.last;
+    await face(page, peer, backwards ? { x: 2 * x - target.x, z: 2 * z - target.z } : target);
     const start = peer.last;
     const length = distance(start, target);
     const ahead = s => ((target.x - s.x) * (target.x - start.x) +
       (target.z - s.z) * (target.z - start.z)) / length;
-    await page.keyboard.down("w");
+    await page.keyboard.down(key);
     try {
       if (length < 1.25) {
         // Very slow displays may sample both edges of a quick tap at once.
         // Let one repaint pass before releasing on a retry.
-        if (attempt >= 2) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
+        if (tolerance < 0.58) await page.waitForTimeout(length < 0.4 ? 40 : 84);
+        else if (attempt >= 2) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
         else await page.waitForTimeout(65);
       } else await peer.until("walking to the next waypoint", s => ahead(s) < 0.85 ||
         s.ack - start.ack > 45 + 10 * length, 30_000 + 2500 * length);
-    } finally { await page.keyboard.up("w"); }
+    } finally { await page.keyboard.up(key); }
     const ack = peer.last.ack;
     await peer.until("stopped walking", s => s.ack > ack + 8);
     console.log("Walked %s m, missed waypoint by %s m",
       distance(start, peer.last).toFixed(2), distance(peer.last, target).toFixed(2));
   }
-  assert.ok(distance(peer.last, target) <= 0.58, "Street obstructed");
+  assert.ok(distance(peer.last, target) <= tolerance, "Obstructed walking to " + JSON.stringify(target));
 }
 
 export async function visitMarket(page, peer, snap, watch) {

@@ -102,16 +102,18 @@ namespace Labyrinth.Checks
         // stream for each peer, including after a reconnect.
         static void BrowserFrames(string[] args)
         {
-            if (args.Length == 3 && args[1] == "--index")
+            if (args.Length == 3 && args[1] is "--index" or "--return-index")
             {
                 int count = 0;
                 ReadPages(args[2], _ => true, (island, _) =>
                 {
                     LandingCourse(island, true);
+                    if (args[1] == "--return-index") ReturnCourse(island);
                     count++;
                 });
                 Require(count > 0, "No capture courses checked");
-                Console.WriteLine($"Planned {count} walks to market and the first lock. No browser input.");
+                string end = args[1] == "--return-index" ? "through the shortcut and back aboard" : "to market and the first lock";
+                Console.WriteLine($"Planned {count} walks {end}. No browser input.");
                 return;
             }
             if (args.Length is 3 or 4 && args[1] == "--sight")
@@ -123,9 +125,10 @@ namespace Labyrinth.Checks
                 Console.WriteLine(JsonSerializer.Serialize(LandingCourse(island, true, new WorldSuite.BrowserSight(island))));
                 return;
             }
-            bool market = args.Length == 3 && args[2] is "market" or "ruins" or "sight" or "sight-plan";
+            bool voyage = args.Length == 3 && args[2] == "voyage";
+            bool market = voyage || args.Length == 3 && args[2] is "market" or "ruins" or "sight" or "sight-plan";
             Require(args.Length == 2 || market,
-                "Expected browser-frames SEED [market|ruins|sight|sight-plan], --sight SEED [CHART] or --index ISLANDS_INDEX");
+                "Expected browser-frames SEED [market|ruins|voyage|sight|sight-plan], --sight SEED [CHART] or --[return-]index ISLANDS_INDEX");
             using var input = new BinaryReader(Console.OpenStandardInput());
             byte[] Record(int limit, bool end = false)
             {
@@ -140,6 +143,7 @@ namespace Labyrinth.Checks
             var harbor = new Harbor(charts.First.Port.Landing);
             var observer = market && args[2] is "sight" or "sight-plan" ? new WorldSuite.BrowserSight(charts.First) : null;
             object course = market ? LandingCourse(charts.First, args[2] != "market", observer) : null;
+            object trip = voyage ? ReturnCourse(charts.First) : null;
             // Walk an older player to the same point without attributing new geometry to it.
             if (market && args[2] == "sight-plan") observer = null;
             using var welcome = RoomWire.Reader(Record(RoomLimits.Message));
@@ -162,7 +166,8 @@ namespace Labyrinth.Checks
                     yaw = captain.Yaw, pitch = captain.Pitch, call = captain.Voice,
                     ahead = offset.Z, bearing = MathF.Atan2(offset.X, offset.Z),
                     aboard = harbor.OnBoat(captain.Position, view.Phase),
-                    course, sight = observer?.Read(captain), selected = captain.Selected, gear = (byte)captain.Gear,
+                    course, trip, state = voyage ? ReturnObservations(view) : null,
+                    sight = observer?.Read(captain), selected = captain.Selected, gear = (byte)captain.Gear,
                     job = (byte)captain.Commission, purse = captain.Purse,
                     offer = market && offers[0].Length > 0 ? offers[0][0].Kind.ToString() : null,
                     price = market && offers[0].Length > 0 ? offers[0][0].Price : 0,
@@ -176,6 +181,7 @@ namespace Labyrinth.Checks
                     phase = view.Phase, landed = view.Phase == Harbor.Journey
                 }));
                 course = null;
+                trip = null;
                 byte[] packet = Record(RoomLimits.Message, end: true);
                 if (packet == null) return;
                 Require(RoomDelta.TryRead(packet, frame, out var next), "Different browser baseline");

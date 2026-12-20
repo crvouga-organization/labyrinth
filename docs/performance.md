@@ -7,7 +7,35 @@ players and a complete trip out and back. Keep the busiest harbor view,
 the first turn into the works, a loaded shortcut and the homecoming in the
 measurement. A good average can hide an unplayable street.
 
-## Rehearse the measurement
+## Measure the browser game
+
+Keep the Air offscreen with speaker output muted until the player schedules
+a display test. Use the [WebGL rehearsal](../tools/browser/README.md#profile-the-web-player-on-a-linked-m5-air)
+with a matching private player and authority. Time the complete trip with
+the captain on the M5 and three guests on the controller. Verify Chrome's
+actual WebGL renderer, drawing buffer, CSS viewport, device pixel ratio,
+seat count, chart digest, admission, stow and six-second tail. Repeat the
+same seed, route and guests on both revisions. Include a separate detailed
+pass for CPU, GPU and geometry, then record pictures and the live mix.
+
+Group arrival intervals by action as well as across the whole trip. Count
+missed 60 Hz slots by rounding each difference of successive draw-bearing
+animation timestamps to the nearest number of refreshes and subtracting
+one, bounded below by zero. A callback can arrive late and still submit
+before the next refresh. Keep the raw late arrivals and the animation
+timestamps. An exact five-second window can contain 299 intervals after
+boundary jitter. Report its count and crossing time alongside the missed
+slots. Offscreen tests cannot verify display scanout or input-to-photon time.
+
+The browser's CPU span covers the animation callback that submitted draws.
+The GPU span begins at the first draw and ends when that callback finishes
+submitting work. Reject disjoint or pending results. Keep their actual
+sample counts. Triangle totals include shadow and screen passes. Inspect
+the viewport sizes carrying geometry to distinguish internal 3D resolution
+from UI and canvas dimensions. Chrome heap figures exclude GPU memory and
+do not describe the entire WebAssembly process.
+
+## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen
 testing. With a verified [validation package](../tools/player/README.md)

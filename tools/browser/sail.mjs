@@ -87,6 +87,31 @@ async function deckDetail(page, png) {
   }, png.toString("base64"));
 }
 
+// The motion study splits large mouse movements across repaints. Keep the
+// timing and still-image trials on the same discrete inputs as the control.
+const paced = new WeakSet();
+export function paceLook(page) { paced.add(page); }
+
+// DOM movement is in CSS pixels. Unity's web input reports the corresponding
+// drawing-buffer distance, including on a high-density laptop display.
+export async function moveMouse(page, dx, dy = 0) {
+  await page.locator("#unity-canvas").evaluate(async (canvas, [x, y, smooth]) => {
+    const ratio = canvas.width / canvas.getBoundingClientRect().width;
+    const duration = smooth ? 1000 * Math.hypot(x, y) * .0024 / 2.75 : 0;
+    const start = performance.now();
+    let t = 0, lastX = 0, lastY = 0;
+    do {
+      if (duration > 25) await new Promise(done => requestAnimationFrame(done));
+      t = duration <= 25 ? 1 : Math.min(1, (performance.now() - start) / duration);
+      const f = t * t * (3 - 2 * t);
+      const nextX = Math.round(x * f / ratio), nextY = Math.round(y * f / ratio);
+      canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true,
+        movementX: nextX - lastX, movementY: nextY - lastY }));
+      lastX = nextX; lastY = nextY;
+    } while (t < 1);
+  }, [dx, dy, paced.has(page)]);
+}
+
 async function turnOnDeck(page, peer) {
   const start = peer.last;
   const coverage = [];
@@ -94,9 +119,7 @@ async function turnOnDeck(page, peer) {
     const yaw = start.yaw + quarter * Math.PI / 2;
     const delta = yaw - peer.last.yaw;
     const dx = Math.round(Math.atan2(Math.sin(delta), Math.cos(delta)) / 0.0024);
-    await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
-      canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX }));
-    }, dx);
+    await moveMouse(page, dx);
     const seen = await peer.until("quarter turn " + quarter,
       s => Math.cos(s.yaw - yaw) > 0.9999 && s.pitch === start.pitch);
     assert.equal(seen.x, start.x);
@@ -132,9 +155,7 @@ export async function look(page, peer, inspect = turnOnDeck) {
   await inspect(page, peer);
   const start = peer.last;
   const dx = Math.round((start.bearing - start.yaw) / 0.0024);
-  await page.locator("#unity-canvas").evaluate((canvas, movementX) => {
-    canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, movementX, movementY: 65 }));
-  }, dx);
+  await moveMouse(page, dx, 65);
   await peer.until("turn toward the launch",
     s => Math.abs(s.yaw - start.bearing) < 0.04 && s.pitch < -0.05);
 }

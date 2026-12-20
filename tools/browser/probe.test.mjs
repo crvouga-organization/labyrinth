@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { detail, distribution, instrumentDetail, legs } from "./probe.mjs";
+import { checkBank } from "./home.mjs";
+import { moveMouse, paceLook } from "./sail.mjs";
+
+test("paced turns preserve the total CSS motion even if the display misses a repaint", async () => {
+  const events = [];
+  let now = 0;
+  const page = { locator: () => ({ evaluate: (fn, args) =>
+    runInNewContext("(" + fn.toString() + ")(canvas,args)", {
+      args, canvas: { width: 5120, getBoundingClientRect: () => ({ width: 2560 }),
+        dispatchEvent: event => events.push(event) },
+      performance: { now: () => now }, requestAnimationFrame: cb => { now += now === 17 ? 50 : 17; cb(); },
+      MouseEvent: class { constructor(key, params) { Object.assign(this, params); } }
+    }) }) };
+  await moveMouse(page, -511, 61);
+  const simple = events.pop();
+  paceLook(page);
+  await moveMouse(page, -511, 61);
+  assert.ok(events.length > 10);
+  for (const k of ["movementX", "movementY"]) assert.equal(events.reduce((n, e) => n + e[k], 0), simple[k]);
+});
+
+test("a stall overlapping two observed actions stays in the next rendered interval", () => {
+  const frames = [0, 16.67, 33.33, 100, 116.67].map(ms => ({ ms, stamp: ms, draws: 20 }));
+  const marks = { deck: { ms: 1 }, lock: { ms: 36 }, open: { ms: 42 }, exit: { ms: 101 } };
+  const parts = legs(frames, marks);
+  assert.equal(parts.lock.frames, 2);
+  assert.equal(parts.exit.stalls, 1);
+  assert.equal(parts.finish.frames, 1);
+  assert.equal(Object.values(parts).reduce((sum, p) => sum + p.frames, 0), frames.length - 1);
+  assert.equal(Object.values(parts).reduce((sum, p) => sum + p.missedRefreshes, 0), detail(frames).missedRefreshes);
+  assert.throws(() => legs(frames, { ...marks, later: { ms: 32 } }), /marker/);
+});
+
+test("missing counters stay unmeasured, and missed refreshes are distinct from callback jitter", () => {
+  assert.equal(distribution([undefined, NaN, Infinity]), null);
+  assert.deepEqual(distribution([16, 7, 8, null, 20]), { n: 4, p50: 8, p95: 20, p99: 20, max: 20 });
+  assert.equal(detail([]).missedRefreshes, null);
+  assert.equal(detail([{ ms: 3 }, { ms: 19 }]).missedRefreshes, null);
+  const report = detail([0, 16.67, 50, 66.67, 116.67].map(stamp => ({ stamp })));
+  assert.equal(report.missedRefreshes, 3);
+  assert.equal(report.animationIntervals.n, 4);
+  assert.equal(report.gpu, null);
+  assert.deepEqual(report.trianglesByViewport, {});
+});
+
+test("main callbacks and delayed timer results stay paired across disjoint periods", () => {
+  let now = 10, n = 0, current, disjoint = false;
+  const callbacks = [], disposed = [];
+  class Context {
+    TRIANGLES = 4;
+    TRIANGLE_STRIP = 5;
+    TRIANGLE_FAN = 6;
+    QUERY_RESULT_AVAILABLE = 11;
+    QUERY_RESULT = 12;
+    getExtension() { return { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 }; }
+    getParameter(key) { assert.equal(key, 2); return disjoint; }
+    createQuery() { return ++n; }
+    beginQuery(type, id) { assert.equal(type, 1); assert.ok(!current); current = id; }
+    endQuery(type) { assert.equal(type, 1); assert.ok(current); current = null; }
+    getQueryParameter(id, param) { return param === this.QUERY_RESULT_AVAILABLE ? true : id * 2e6; }
+    deleteQuery(id) { disposed.push(id); }
+    viewport() {}
+    drawArrays() { now += 1; }
+    drawRangeElements() { now += 1; }
+    drawElementsInstanced() { now += 2; }
+  }
+  const gl = new Context();
+  const window = { requestAnimationFrame(fn) { callbacks.push(fn); return callbacks.length; } };
+  class Canvas {
+    id = "unity-canvas";
+    getContext() { return gl; }
+  }
+  runInNewContext("(" + instrumentDetail.toString() + ")()", {
+    window, HTMLCanvasElement: Canvas, WebGL2RenderingContext: Context, performance: { now: () => now },
+  });
+  new Canvas().getContext("webgl2");
+  function frame(stamp) {
+    window.requestAnimationFrame(() => {
+      gl.viewport(0, 0, 512, 512);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.viewport(0, 0, 2560, 1440);
+      gl.drawRangeElements(gl.TRIANGLES, 0, 6, 6);
+      gl.drawElementsInstanced(gl.TRIANGLES, 9, 0, 0, 7);
+    });
+    callbacks.shift()(stamp);
+  }
+  frame(0);
+  frame(16.67);
+  disjoint = true;
+  frame(33.33);
+  const rows = window.readDraws();
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].gpuMs, 2);
+  assert.equal(rows[1].gpuMs, undefined);
+  assert.equal(rows[2].gpuMs, undefined);
+  assert.equal(rows[0].mainMs, 4);
+  assert.deepEqual(disposed, [1, 2]);
+  const report = detail(rows);
+  assert.equal(report.triangles.p95, 25);
+  assert.equal(report.trianglesByViewport["512x512"].p50, 2);
+  assert.equal(report.trianglesByViewport["2560x1440"].p50, 23);
+});
+
+test("the return requires exactly one transfer and payout to every crew member", () => {
+  const before = Array.from({ length: 4 }, (_, i) => ({ credit: i, trophies: 2 }));
+  const players = before.map(({ credit }) => ({ credit: credit + 4, trophies: 3 }));
+  const after = { won: true, players };
+  checkBank(before, after, 4);
+  assert.throws(() => checkBank(before, { ...after, won: false }, 4), /secured/);
+  assert.throws(() => checkBank(before, { ...after, players: players.slice(1) }, 4));
+  players[3].credit += 4;
+  assert.throws(() => checkBank(before, after, 4), /payout/);
+  players[3].credit -= 4;
+  players[2].trophies--;
+  assert.throws(() => checkBank(before, after, 4), /trophy/);
+});

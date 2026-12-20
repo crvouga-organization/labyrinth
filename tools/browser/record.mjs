@@ -178,8 +178,9 @@ export function stereo(write) {
 }
 
 // Chromium timestamps each delivered image even at very low frame rates.
-// Hold it until the next timestamp. Only the picture is quantized to 25 Hz.
-export async function record(page, cdp, dir) {
+// Hold it until the next timestamp. An optional stride limits the bandwidth
+// used to ship pictures from a high-refresh display, never the game clock.
+export async function record(page, cdp, dir, everyNthFrame = 1) {
   const frames = [];
   const folder = join(dir, "pictures");
   mkdirSync(folder, { mode: 0o700 });
@@ -196,7 +197,7 @@ export async function record(page, cdp, dir) {
     frames.push({ ms, file });
   };
   cdp.on("Page.screencastFrame", receive);
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 95 });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, everyNthFrame });
   await page.evaluate(() => window.startMix());
   // A synchronous PNG readback can itself stall a software renderer.
   // Keep the game running and use the next timestamped picture instead.
@@ -224,7 +225,7 @@ export async function record(page, cdp, dir) {
       return "file " + f.file + "\nduration " + (duration / 1000).toFixed(6) + "\n";
     });
     writeFileSync(join(folder, "capture.txt"), cuts.join("") + "file " + take.at(-1).file + "\n");
-    return mix;
+    return { ...mix, pictures: frames.length, everyNthFrame };
   }
   return { still, finish };
 }

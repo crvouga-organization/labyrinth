@@ -229,20 +229,20 @@ namespace Labyrinth.Tests.Journey
                 game[DoorId.Sluice].Load == VoyageTuning.Default.BarrelKg, "unsupported barrel");
         }
 
-        Point ChestApproach()
+        internal static Point ChestApproach(IIsland site)
         {
             // Keep the rear hinge clear. Choose a side that leaves room to
             // lift and withdraw on the local grade, even downhill of the box.
-            Point chest = Works.Chest;
-            float rim = Site.Sample(chest).Y + Chest.Rim;
+            Point chest = site.Works.Chest;
+            float rim = site.Sample(chest).Y + Chest.Rim;
             Point best = default;
             float clearance = float.NegativeInfinity;
-            Point forward = Works.Sluice.Outward;
+            Point forward = site.Works.Sluice.Outward;
             foreach (Point d in new[] { -forward, forward.Right, -forward.Right })
             {
                 float margin = float.PositiveInfinity;
                 for (float metres = 1.25f; metres <= 2.5f; metres += 0.125f)
-                    margin = MathF.Min(margin, Site.Sample(chest + d * metres).Y + Harbor.GripHeight - rim);
+                    margin = MathF.Min(margin, site.Sample(chest + d * metres).Y + Harbor.GripHeight - rim);
                 if (margin > clearance) { best = d; clearance = margin; }
                 if (clearance > 0.12f) break;
             }
@@ -258,7 +258,7 @@ namespace Labyrinth.Tests.Journey
             Use(UseAction.Lever);
             Check(game.Latched && game[DoorId.Sluice].Stop == Mechanics.SluiceTravel, "far pawl");
             stage = "Chest";
-            Point front = ChestApproach();
+            Point front = ChestApproach(Site);
             Route(Works.Chest + front * 1.25f);
             Face(Works.Chest, -0.64f);
             Use(UseAction.Unseal);

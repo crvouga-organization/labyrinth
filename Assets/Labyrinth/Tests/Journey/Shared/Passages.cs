@@ -13,7 +13,7 @@ namespace Labyrinth.Tests.Journey
         const byte Stone = 16, Temporary = 32, All = 63;
         const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
         internal const float GrazerRadius = 0.31f;
-        const float BarrelRadius = 0.38f;
+        internal const float BarrelRadius = 0.38f;
         readonly Point origin;
         readonly int width;
         readonly float spacing;
@@ -250,6 +250,16 @@ namespace Labyrinth.Tests.Journey
                 if (i != seat) Avoid(game.Seat(i).Body, Mechanics.SailorRadius);
 
             return Route(game[seat].Position, target);
+        }
+
+        internal List<Point> Around(Point from, Point target, Point obstacle, float radius)
+        {
+            Cover(obstacle, new Point(radius, radius), Temporary);
+            try { return Route(from, target); }
+            finally
+            {
+                for (int i = 0; i < barriers.Length; i++) barriers[i] &= All ^ Temporary;
+            }
         }
 
         internal List<Point> Route(Point from, Point target)

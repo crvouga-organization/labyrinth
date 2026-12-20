@@ -211,3 +211,69 @@ The first walk had no unscheduled stereo. On the other walk the rise screenshot 
 The final recorder checks include a seventeenth test that rejects repeated and missing image timestamps. Run `node --test tools/browser/{metrics,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs`. Reproduce the market recording with `LABYRINTH_CAPTURE_RENDERER=llvmpipe tools/browser/capture.sh "$PAIR_SOURCE" 7 watch NEW_DIRECTORY --stream-stills`. Keep a fresh directory for each run.
 
 The WebGL court run bought a spear for three coins after taking a job. Walking into the ballast moved it onto the pan. The browser observed both passages open by tick 6,570. It recorded 210.80 s of stereo with zero unscheduled time. Exports have H.264 video and the original stereo mix encoded as AAC. The longest difference in video and audio duration is under 40 ms. See the [footage on the draft](https://github.com/crvouga-organization/labyrinth/pull/29) and [raw measurements for all nine runs](https://github.com/crvouga-organization/labyrinth/blob/ea751d8c60abe9c294d962c814935ea0ba3a5fb8/playback-measurements.json). These files live on the evidence branch only.
+
+## M5 Air and realism pass
+
+The starting commit is `416f2a2`. The last paired build is `3444eed`. The intervening changes are to review tools and notes. Keep both chart and seed fixed for all comparisons. The requested visual direction is realistic people, geology, vegetation, light and materials. Keep the existing world, controls, browser-only delivery and the trip to the first court as a reproducible segment of the longer voyage.
+
+The reachable MacBook Air is an Apple M5 with 24 GB, on AC power at first inspection. I chose the project's 1280 × 720 rehearsal resolution and an offscreen Chrome browser with a disposable profile. Mute output while leaving game audio processing active. Keep readbacks and video encoding separate from timing. Use the verified Linux server and its matching Web player through the private test Worker. Check the actual graphics device, buffer dimensions, frame distribution, warm-up and slowest sustained window. A silent offscreen trace alone cannot confirm display cadence or listening quality.
+
+### First comparison
+
+The reference player/server pair identifies itself as `3444eed`. The later review changes through `416f2a2` affected checks and capture, so I retained those exact game bytes. The Mac is Mac17,3, 10 CPU and 10 GPU cores, macOS 27.3, Chrome 159.0.8154.113 using ANGLE Metal. The 5K display at the time of testing motivated a second 2560 × 1440 CSS viewport at device scale 2. The driver converts the chart bearing into CSS mouse movement using the measured canvas ratio. There is no camera or command injection in production. In the course of checking the Mac's toolchain, its existing mise setup provisioned the pinned .NET SDK 10.0.403. The browser runs from an ephemeral profile. No game installation was used or modified.
+
+I split large terrain, sea and masonry batches by triangle centroid once during scene preparation. Whole faces retain normals, colour, material, wind and shadow ownership. Mobile objects, glass lights and cutouts are kept together. The seeded district check compares oriented face sets and constrains the number of additional batches. No active Web shader reads camera depth, so the browser uses depth testing without explicitly requesting a camera depth texture. Yield at complete mesh boundaries after 5 ms of preparation instead of waiting a browser frame for every batch. The later upload is separate.
+
+Separate callback and GPU spans use [WebGL timer queries](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) when supported, discard disjoint samples and keep all of this instrumentation out of the product. Queries measure an interval on the rendering path. Driver concurrency, tiling and queueing make this an imperfect proxy for device utilization. The control's median timer on deck was 9.10 ms at 720p and 18.74 ms at 5K despite 60.00 submitted frames per second in both cases. Retain both measures, all over-budget intervals and the refresh slots missing from the browser's animation timestamps. Do not add overlapping CPU and GPU intervals.
+
+### Return under the control build
+
+I extended the observer through the cask, latch, chest and cradle using
+the same chest approach and loaded clearance checks as the portable voyage.
+The first solo browser run observed the lever contact but then waited for
+an offer that a fully raised, caught sluice never makes. Require the new
+contact, a raised gate and retirement of the latch offer. No game rule
+changed. The second run completed. Four independently admitted browsers
+then did the same. Three guests walked to the rails and remained aboard.
+At tick 14,637 the crew had no trophy or credit. At tick 14,651 all four
+had one trophy and three credits. Six seconds later that result held.
+
+At 1280 × 720 the control's 29,790 solo intervals averaged 60.003 FPS
+with CPU and GPU probes. The 28,631 four-seat intervals averaged 60.002
+in timing mode. Callback p50/p95/p99 were 16.310/21.580/22.805 ms and
+16.310/21.585/22.795 ms respectively. Both had zero missed animation
+slots, zero 50 ms stalls and 299 intervals in their slowest five seconds.
+There were 12,329 and 11,847 callback arrivals over 16.67 ms. The four-seat
+load to captain was 11.24 s followed by 15.48 s of admission and warm-up.
+The control's first 5K solo walk through the lock lost 25 refreshes in
+that court, reaching 276 frames in five seconds. Report that view separately.
+The first 42.9 s market capture on the Air collected 1,247 screencast frames
+and 2,059,008 stereo samples at 48 kHz. Its maximum clock drift was 2.67 ms
+with no detected scheduling gap. Keep the same turns for timing and allow
+the player to turn and read offers more slowly for the motion study.
+
+### Standing on the deck
+
+[Britannia Sailing Trust's account of timber fitting](https://britanniasailingtrust.org/nibs-and-joggles-laying-a-deck-the-good-old-fashioned-way/)
+informed the long boards, shaped ends and margin. Both decks use the
+existing hull sections and support height. Row ends use the available
+half-beam, capped by a blunt cut. The shipwright staggers butt joints
+across eight joists, covers gaps with a continuous backing 4 mm below
+the walking surface and sweeps the same rounded rail through every joint.
+The centre wear is an estimate from the usable boarding lane. The rope
+uses five turns and a 29 cm strand pitch. The bell has a hollow lip and
+a clapper. Their models are offline, and existing contacts and bell audio
+retain their own timing. The ingredient inspection decodes both hulls,
+checks the ends, confirms three continuous walking lines and guards
+16-bit indices. The ship had 54,444 vertices at `a5530ff`. The separate
+rain and vacancy controls passed on the same district. An offline Mesa
+view showed that square plank ends left visible steps along the narrowing
+bow. The shaped ends and continuous rail corrected the fit.
+
+The wildlife renderer keeps coat coordinates in the bind pose and updates
+one 24-byte pose stream. Its 16-byte colour and UV stream stays static.
+A warmed .NET 10 CPU comparison over 500 samples after 1,000 warm-ups
+measured median skinning times falling from 39.9 to 20.7 µs for the sheep,
+25.4 to 11.2 µs for the bird and 55.9 to 22.7 µs for the hunter. That
+probe excludes Unity upload, rendering and display. No sensing, pursuit,
+collision, reward or world updates depend on camera or budget.

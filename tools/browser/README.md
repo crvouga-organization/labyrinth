@@ -165,3 +165,59 @@ excluding native and GPU totals. Load sums navigation to usable menu and
 room submission to advancing seat plus two animation callbacks. Typing time
 is excluded. Use the same route, resolution, software renderer and recording
 mode on both sides. Keep raw evidence private.
+
+## Profile the Web player on a linked M5 Air
+
+Use a private [matching pair](../headless/README.md#private-server-and-web-validation)
+and the Linux test setup above. This test expects an already configured,
+host-key-verified SSH alias for an authorized Mac with Google Chrome and an
+Apple M5. Chrome is headless, offscreen and muted at output. The game mixer
+runs normally. The runner creates a disposable profile and pins the local
+test certificate. The tunnel forwards only the loopback test origin. Chrome
+control runs over a separate pipe. No existing profile, service login,
+microphone or desktop capture is needed. Keep timing runs exclusive on the
+Mac and keep the validation site off the public network.
+
+```sh
+./lab verify --contracts
+./lab check browser-frames --return-index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
+node --test tools/browser/{metrics,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+gallery="$HOME/.local/share/labyrinth/review"
+mkdir -p "$gallery"
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-crew" --crew 4
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-5k" --crew 4 --width 2560 --height 1440 --dpr 2
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 ruins "$gallery/control-detail" --mode detail
+python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 market "$gallery/control-movie" --mode movie
+```
+
+Specify CSS dimensions. The driver verifies the renderer and actual drawing
+buffer. A different scene resolution is visible in the per-viewport triangle
+counts in `detail`. A new run needs a fresh directory. The Python wrapper
+expects noninteractive sudo for the private Linux namespace and already
+installed, real binaries on PATH. The paired source provides the isolated
+Worker, Linux build and Web runtime. Use the current compatible checks
+decoder on the controller.
+
+- `deck` records 30 seconds after warm-up. `crossing`, `market`, `watch`,
+  `sight` and `ruins` use the same stops as the local review.
+- `voyage` continues through the second mechanism, chest, loaded shortcut,
+  home crossing and physical stow. Each player must remain connected.
+  The final two observations compare every crew member's trophies and
+  credit to their balance immediately before stow. Checks include a
+  six-second quiet tail. Chart planning never moves the player.
+- `--crew 4` starts three independent browser guests on the Linux controller.
+  During a voyage they walk to the rails to leave the aisle clear. The
+  captain's browser alone renders on the Air.
+- The default `timing` mode records draw-bearing callbacks with no readback.
+  `detail` wraps WebGL calls and collects separate CPU callback spans,
+  available non-disjoint GPU query results and triangle counts. The spans
+  can overlap. `stills` adds named screenshots. `movie` records the live
+  stereo mix with every second screencast frame, eases large mouse turns
+  and pauses at offers. Time the unrecorded runs separately.
+- Keep `frames.json` and `report.json`. The latter includes build and chart
+  identities, device, admission, markers, counters and whole-trip results.
+  `through` groups intervals by the next observed action. A gap crossing
+  several markers belongs to the first segment containing its ending frame.
+  Misses are 60 Hz slots inferred from animation timestamps. Preserve raw
+  callback arrivals and their over-budget count separately. Neither proves
+  scanout. Use the [performance guide](../../docs/performance.md) for review.
