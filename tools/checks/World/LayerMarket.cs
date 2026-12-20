@@ -1,0 +1,38 @@
+using System;
+using System.Linq;
+using Labyrinth.Contracts;
+using Labyrinth.World;
+using static Labyrinth.Checks.Program;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class WorldSuite
+    {
+        static partial void CheckMarket(SurveyedIsland island)
+        {
+            var market = Market.For(island);
+            var sites = island.Atlas.Town.Sites;
+            var people = sites.Where(s => s.Kind == Feature.Resident).ToArray();
+            Require(market.HasLedger && ReferenceEquals(Market.For(island), market) &&
+                    market.Role(-1) == MarketRole.None && market.Role(people.Length) == MarketRole.None,
+                    "Lost market or invented an occupied address");
+            for (int id = 0; id < people.Length; id++)
+            {
+                var job = sites[people[id].Parent - 1];
+                Require(market.Role(id).ToString() == ((Livelihood)job.Subtype).ToString(),
+                        $"Wrong market role at {island.Seed}/{id}");
+            }
+
+            byte spear = Market.Price(island, Outfitter.SpearSlot);
+            byte wraps = Market.Price(island, Outfitter.WrapsSlot);
+            var p = island.Port;
+            Require(spear > wraps && spear <= 5 && wraps > 0 && wraps <= Outfitter.BankCredit &&
+                    p.Price <= 5 && p.Stock >= Rules.Crew, "Unusable starting goods");
+            Require(!p.Abandoned || people.Length == 0 && p.Supplier == Supplier.TradingBoat &&
+                    market.Pack == MarketPack.ShipBiscuit && !market.LocalShafts && !market.LocalHides,
+                    "An empty home supplied the trading boat");
+            Console.WriteLine($"Market {island.Seed} {p.Supplier}, {p.Stock} {market.Pack} at {p.Price}, " +
+                $"spear {spear}, wraps {wraps}, shafts {market.LocalShafts}, hides {market.LocalHides}, {market.Request}");
+        }
+    }
+}
