@@ -893,7 +893,9 @@ Shader "Labyrinth/Tide and Timber"
             Light sun = DistrictSun(p);
             half mass = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, CloudUV(p, sun.direction)).r;
             half cloud = CloudCover(mass);
-            float direct = sun.shadowAttenuation * (1 - cloud * 0.54);
+            // Projected cloud also darkens the ambient term. At zero
+            // key strength its projection must be direction independent.
+            float direct = sun.shadowAttenuation * (1 - cloud * 0.54 * (1 - _HorizonFade));
             #if !defined(_FOLIAGE)
                 if (family == 6u)
                 {
