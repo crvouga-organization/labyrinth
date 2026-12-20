@@ -73,7 +73,7 @@ namespace Labyrinth.Life
     internal sealed class PedestrianSearch
     {
         const int Limit = 12288;
-        const float Extra = 0.105f;
+        internal const float Extra = 0.105f;
         const float ReachFraction = 0.72f;
         readonly Ground ground;
         readonly IIsland island;

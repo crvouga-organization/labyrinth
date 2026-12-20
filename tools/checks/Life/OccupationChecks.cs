@@ -78,6 +78,7 @@ namespace Labyrinth.Checks
             Point landing = dry.Port.Landing;
             var start = underway.Residents[id];
             var harbor = new Harbor(landing);
+            var ground = new Ground(dry, underway.Farmer >= 0);
             Require(closed.Save().AsSpan().SequenceEqual(fork) && harbor.OnPier(start.Position),
                     "changed sailor before the watch closed");
             var crew = Array.Empty<Sailor>();
@@ -93,10 +94,16 @@ namespace Labyrinth.Checks
                     SameLifeEvents(closed, replay);
                 }
                 var r = closed.Residents[id];
+                // The landing is a full-width edge. A worker bound for
+                // the inn can cross to dry ground off the centreline.
+                bool ashore = r.Position.Z > landing.Z;
                 Require(!Tending(r, post) && r.LoadKg == 0 && r.Position.Distance(last) < 1.76f / Rules.Hz &&
-                        harbor.OnPier(r.Position), "closed watch left the planks or landed a catch");
+                        ground.Clear(last, r.Position, 0.265f) && ground.Dry(r.Position, 0.265f) &&
+                        MathF.Abs(r.Y - ground.Height(r.Position)) < 0.001f &&
+                        (ashore ? MathF.Abs(r.Position.X - landing.X) <= Harbor.PierHalfWidth :
+                         harbor.OnPier(r.Position)), "closed watch left the planks or landed a catch");
                 if (n == Rules.Hz) replay = Reload(dry, closed);
-                if (r.Position.Distance(landing) < 0.9f) { returned = n; break; }
+                if (ashore) { returned = n; break; }
                 last = r.Position;
             }
             var sailor = closed.Residents[id];

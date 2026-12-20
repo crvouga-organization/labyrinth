@@ -11,6 +11,40 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void OccupiedRetreat(FieldIsland site)
+        {
+            // Collinear grazing patches can leave the preferred 2.8 m
+            // escape occupied. Hold another body there for the whole call.
+            var calm = new Village(site);
+            var called = Reload(site, calm);
+            var ewe = calm.Sheep[0];
+            var facing = Point.Forward(ewe.Yaw);
+            var front = ewe.Position + facing * 3;
+            var behind = ewe.Position - facing * 3.35f;
+            var ground = new Ground(site, true);
+            Require(ground.Dry(front, 0.34f) && ground.Dry(behind, 0.34f) &&
+                    ground.Clear(ewe.Position, behind, 0.33f), "lost escape geometry");
+            var crew = new[] { LifeWitness(site, front), LifeWitness(site, behind) };
+            var call = new[] { new Command(1, default, 0, action: Verb.Call) };
+            LifeTick(site, calm, crew);
+            LifeTick(site, called, crew, call);
+            var replay = Reload(site, called);
+            for (int i = 1; i < Rules.Hz; i++)
+            {
+                LifeTick(site, calm, crew);
+                LifeTick(site, called, crew);
+                LifeTick(site, replay, crew);
+                SameLifeEvents(called, replay);
+                Require(called.Sheep[0].Position.Distance(behind) >= 0.72f, "fled through a bystander");
+            }
+            var after = called.Sheep[0];
+            Require(calm.Sheep[0].Position.Equals(ewe.Position) &&
+                    after.Position.Distance(front) > ewe.Position.Distance(front) + 0.2f &&
+                    called.Save().AsSpan().SequenceEqual(replay.Save()) && called.Crop == calm.Crop,
+                    "blocked escape froze the flock or lost its restart");
+            Console.WriteLine($"Occupied retreat, {after.Position.Distance(ewe.Position):F2}m away with replay");
+        }
+
         static void ShallowDeparture(JsonElement fixture)
         {
             // Seed 1's return walk stopped at 54.95 mm of water. Reproduce
@@ -309,6 +343,7 @@ namespace Labyrinth.Checks
 
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
+            OccupiedRetreat(site);
             ShallowDeparture(fixture);
             PierCrossing(site);
             CrossingQueue(site);
