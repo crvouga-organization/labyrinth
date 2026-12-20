@@ -18,6 +18,7 @@ namespace Labyrinth.World
         {
             PortFacts(island);
             if (island is ISettlement town) Residents(island, town);
+            PierBeds(island);
             Road(island, token);
             var w = island.Works;
             foreach (var p in new[] { w.Entrance, w.Lock, w.Shortcut, w.Sluice })
@@ -105,9 +106,33 @@ namespace Labyrinth.World
             return ground.Depth > 0.012f ? float.NaN : ground.Y;
         }
 
+        // The occupied ground can differ from the construction bank. The
+        // full seat still needs support after weathering and later grading.
+        static void PierBeds(IIsland island)
+        {
+            foreach (var slab in IslandRelief.For(island).Masonry)
+            {
+                if (!slab.Pier && slab.Kind != Feature.Bridge) continue;
+                for (int side = -1; side <= 1; side += 2)
+                for (int k = -4; k <= 4; k++)
+                {
+                    Point seat = slab.Along * (side * slab.Half.X) + slab.Along.Right * (k * slab.Half.Z / 4);
+                    void Check(Point p)
+                    {
+                        var floor = island.Sample(p);
+                        Unless(floor.Depth <= 0.01f && slab.Bottom - floor.Y < 0.1f && (slab.Pier ||
+                               MathF.Abs(slab.Top - floor.Y) < 0.1f), "Unsupported pier or bridge bearing");
+                    }
+                    Check(slab.Center + seat);
+                    if (slab.Pier) Check(slab.Center + seat.Right);
+                }
+            }
+        }
+
         internal static void Road(IIsland island, CancellationToken token)
         {
             var road = island.Road;
+            var masonry = IslandRelief.For(island).Masonry;
             Unless(road.Count >= 3 && road.Count <= Travel.RoadLimit && road[0].Equals(island.Port.Landing) &&
                    road[road.Count - 1].Equals(island.Works.Entrance.Center), "Wrong road endpoints");
             bool exit = false;
@@ -116,6 +141,14 @@ namespace Labyrinth.World
             {
                 token.ThrowIfCancellationRequested();
                 Point a = road[k - 1], b = road[k];
+                // A tower or roadside altar can stand well beyond the
+                // 130 m wall window. Sweep the entire loaded segment.
+                for (int j = 0; j < masonry.Count; j++)
+                {
+                    var pier = masonry[j];
+                    if (pier.Pier)
+                        Unless(!pier.Blocks(a, pier.Bottom, b, pier.Bottom, 1.05f, 2), "Pier on the road");
+                }
                 if (b.Equals(island.Port.Exit)) exit = true;
                 float length = a.Distance(b);
                 distance += length;
@@ -242,6 +275,10 @@ namespace Labyrinth.World
                 // independently so the other cannot hide an obstructed return.
                 foreach (var b in world.Walls)
                     Stamp(new Block(b.Center, b.Half + new Point(0.96f, 0.96f), b.Top), Solid);
+                // Keep the no-bypass test above independent of freestanding
+                // objects. Only the loaded walk may lose floor to a pier.
+                foreach (var slab in IslandRelief.For(world).Masonry)
+                    if (slab.Pier) Stamp(new Block(slab.Center, slab.Half + new Point(0.96f, 0.96f), slab.Top), Solid);
                 foreach (var tree in world.Trees)
                     if (tree.At.Squared < 156 * 156)
                         Stamp(new Block(tree.At, new Point(1.25f, 1.25f), tree.Height), Solid);
