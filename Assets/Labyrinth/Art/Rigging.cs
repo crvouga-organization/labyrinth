@@ -231,7 +231,35 @@ namespace Labyrinth.Art
 
         void Coil(V floor, float r)
         {
-            Ring(floor+Y*.029f,X,Z,r-.252f,r,.0247f,Hemp,Cloth,112,5);
+            // Lay five turns on the deck. The three strands revolve once
+            // every 29 cm along the rope, independently of the coil radius.
+            // Equal arc steps keep the outer lay as round as the eye.
+            const int steps = 208, sides = 9;
+            const float width = .252f, turns = 5;
+            float inner = r-width, length = (inner+r)*.5f*Tau*turns;
+            int first = vertices.Count;
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i/(float)steps, radius = Sqrt(inner*inner+t*(r*r-inner*inner));
+                float a = Tau*turns*(radius-inner)/width;
+                V radial = X*Cos(a)+Z*Sin(a);
+                V center = floor+Y*.0245f+radial*radius;
+                for (int j = 0; j < sides; j++)
+                {
+                    float b = Tau*j/sides;
+                    float strand = 3*(b-Tau*t*length/.29f);
+                    V normal = radial*Cos(b)-Y*Sin(b);
+                    V tangent = -radial*Sin(b)-Y*Cos(b);
+                    V p = center+normal*(.0228f+.0018f*Cos(strand));
+                    V n = V.Normalize(normal+tangent*(.36f*Sin(strand)));
+                    float tone = (.83f+.14f*Cos(strand))*(.8f+.25f*n.Y);
+                    Add(p,n,Tint(0xcba977,tone),Cloth);
+                    if (i == 0) continue;
+                    int lo = first+(i-1)*sides, k = (j+1)%sides;
+                    Face(lo+j,lo+sides+j,lo+sides+k);
+                    Face(lo+j,lo+sides+k,lo+k);
+                }
+            }
         }
 
         void Crate(V p, float size)
@@ -296,8 +324,23 @@ namespace Labyrinth.Art
             Beam(post+Y*1.88f,post+Y*1.88f+Z*.52f,.105f,Teak);
             Beam(post+Y*1.58f,post+Y*1.879f+Z*.28f,.062f,Brass,Metal);
             V rim = post+Z*.359f+Y*1.315f;
-            Turn(rim,Metal,20,(0,.242f,Gold),(.037f,.245f,Gold),(.109f,.174f,Brass),(.287f,.136f,Brass),
-                 (.329f,.124f,Gold),(.38f,.063f,Brass),(.503f,.037f,Iron));
+            const int bronze = 0xb47e44;
+            Turn(rim,Metal,24,(0,.242f,bronze),(.014f,.248f,0xe5b475),(.035f,.24f,0xcc8c45),
+                 (.072f,.193f,bronze),(.115f,.169f,0x987448),(.18f,.151f,0xa37e4c),
+                 (.281f,.136f,0xb5874e),(.329f,.124f,0xc49a62),(.356f,.103f,0x817352),
+                 (.38f,.063f,0x576457),(.397f,.051f,bronze),(.503f,.037f,Iron));
+            // The voice of the bell comes from a hollow casting. The dark
+            // interior, struck lip and suspended clapper are visible from below.
+            for (int i = 0; i < 24; i++)
+            {
+                V a = Rad(i*Tau/24), b = Rad((i+1)*Tau/24);
+                Panel(rim+a*.242f,rim+b*.242f,rim+b*.213f,rim+a*.213f,-Y,
+                      0xd7ab6a,Metal,0x86633f);
+                Panel(rim+a*.213f,rim+b*.213f,rim+b*.098f+Y*.293f,rim+a*.098f+Y*.293f,
+                      -a-b,0x705236,Metal,0x302724);
+                Tri(rim+a*.098f+Y*.293f,rim+b*.098f+Y*.293f,rim+Y*.293f,-Y,0x302724,Metal);
+            }
+            Spar(rim,rim+Y*.299f,.019f,.013f,0x503824,Metal,8,false);
             Hoop(rim+Y*.117f,X,Z,.172f,.013f,Copper,Metal,20);
             Hoop(rim+Y*.129f,X,Z,.168f,.008f,Gold,Metal,20);
             Hoop(rim+Y*.278f,X,Z,.139f,.011f,Gold,Metal,20);
@@ -308,7 +351,8 @@ namespace Labyrinth.Art
                 V stalk = Y*.051f-n*.011f;
                 Panel(leaf-stalk,leaf-v*.023f,leaf+stalk,leaf+v*.023f,n,Copper,Metal,Gold);
             }
-            Spar(rim-Y*.078f,rim+Y*.05f,.051f,.027f,Tar,Metal);
+            Turn(rim,Metal,12,(-.078f,.036f,Tar),(-.056f,.055f,0x66452d),(-.012f,.058f,0x927351),
+                 (.023f,.041f,0x7e603a),(.045f,.017f,0x543922));
             Cord(rim-Y*.057f,rim-Y*.356f+Z*.038f,.021f,.022f,Hemp,3);
             Hoop(rim-Y*.424f+Z*.038f,Y,Z,.069f,.019f,Hemp,Cloth,10);
             for (int j = 0; j < 3; j++)

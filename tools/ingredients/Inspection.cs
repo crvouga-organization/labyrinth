@@ -37,6 +37,39 @@ namespace Labyrinth.Baking
             Check(model.Geometry.Group == group && model.Min.Y < Harbor.Sea && model.Max.Y > Harbor.Deck + 3);
             Check(model.Min.Z <= -.97f * half && model.Max.Z >= .97f * half);
             Check(v.Any(p => Math.Abs(p.Y - Harbor.Deck) <= .02f && p.NY > .95f));
+            // Inspect the decoded timber, independently of how the shipwright
+            // finds the hull ends. Every long board has two upwards triangles.
+            // Its outer corners must fit the common hull and the three tracks
+            // along the boarding lane must extend continuously to both ends.
+            Check(v.Length < 65536);
+            var floors = new System.Collections.Generic.List<(float x, float w, float a, float b)>();
+            var f = model.Geometry.Indices;
+            static bool Floor(in Vertex p) => p.Material == 1 && p.NY > .999f && Math.Abs(p.Y-Harbor.Deck) < .0001f;
+            for (int i = 0; i+5 < f.Length; i += 3)
+            {
+                if (f[i] != f[i+3] || f[i+2] != f[i+4]) continue;
+                var a = v[f[i]]; var b = v[f[i+1]]; var c = v[f[i+2]]; var d = v[f[i+5]];
+                if (!Floor(a) || !Floor(b) || !Floor(c) || !Floor(d) || Math.Abs(c.Z-a.Z) < .8f) continue;
+                float width = Math.Abs(a.X-b.X);
+                Check(width > .14f && width < .28f && Math.Abs(a.Z-b.Z) < width && Math.Abs(c.Z-d.Z) < width);
+                foreach (var corner in new[] { a,b,c,d })
+                {
+                    float beam = group == 0 ? Harbor.Beam(corner.Z) : Harbor.BoatHalfWidth;
+                    Check(Math.Abs(corner.X) <= beam && Math.Abs(corner.Z) <= half);
+                }
+                floors.Add(((a.X+b.X)*.5f,width,Math.Max(a.Z,b.Z),Math.Min(c.Z,d.Z)));
+                i += 3;
+            }
+            foreach (float x in new[] { -.7f,0,.7f })
+            {
+                float edge = -half;
+                foreach (var plank in floors.Where(p => Math.Abs(p.x-x) < .5f*p.w).OrderBy(p => p.a))
+                {
+                    Check(plank.a >= edge && plank.a-edge <= (edge == -half ? .04f : .01f));
+                    edge = plank.b;
+                }
+                Check(half-edge < .04f);
+            }
         }
 
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
