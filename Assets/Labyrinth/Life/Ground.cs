@@ -53,7 +53,7 @@ namespace Labyrinth.Life
                     // A walker already inside an axle on an older save may
                     // step away from the shared axis, including where
                     // adjacent shoulders overlap at a bearing.
-                    if (float.IsNegativeInfinity(level) && drive.Box.Contains(a, pad) && !a.Equals(b))
+                    if (walking && drive.Box.Contains(a, pad) && !a.Equals(b))
                     {
                         Point q = a - centre, delta = b - a;
                         if (delta.Z != 0 && q.Z * delta.Z >= 0 ||

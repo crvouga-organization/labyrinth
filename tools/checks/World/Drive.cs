@@ -113,13 +113,31 @@ namespace Labyrinth.Checks
             foreach (Point seam in new[] { shaft.Start, shaft.Wall - shaft.Axis * .102f })
                 Require(part.Crosses(seam - z, y, seam + z, y, 0, 0) &&
                         !ground.Visible(seam - z, y, seam + z, y), "Sight through a mill joint");
-            Require(ground.Blocked(c, c, .31f) && !ground.Blocked(c, c + z * .01f, .31f) &&
-                    ground.Blocked(c + z * .01f, c - z * .05f, .31f) &&
+            // Give the two steps equal dry footing, even on a bank where
+            // this spindle hangs over water. Only a walk may leave a save.
+            var dry = new Surface(y - .6f, y - 1, 0, 0, 0, 0, 0, default);
+            Ground.Stance Step(Point p) => new Ground.Stance(ground, p, dry);
+            Point outwards = c + z * .01f;
+            Require(ground.Blocked(c, c, .31f) && ground.Blocked(c, outwards, .31f) &&
+                    ground.Clear(Step(c), Step(outwards), .31f) &&
+                    !ground.Clear(Step(outwards), Step(c - z * .05f), .31f) &&
                     !ground.Clear(c - z, c + z, .31f) &&
                     !ground.Visible(c - z * .2f, y, c + z * .2f, y) &&
                     !part.Crosses(c, y - .15f, c + z, y - .15f, 0, 0) &&
                     part.Crosses(c - z, y - 1, c + z, y + 1, 0, 0),
                     "A walker, a low ray and a sloping ray missed the height of the shaft");
+            // Use a short ray to isolate this fitting from distant walls.
+            float Heard(Point at, float level, Cue cue = Cue.Foot) =>
+                new SoundContact(cue, at + z * .6f, level).Screened(town,
+                    new AcousticScene(at - z * .6f, level, 0)).Obstruction;
+            float screened = Heard(c, y), rotor = Heard(d.Center, y);
+            // Halfway into the one-millimetre joint both boxes are solid.
+            float joint = Heard(shaft.Wall - shaft.Axis * .1015f, y);
+            Require(screened > .1f && screened < joint && joint < rotor &&
+                    Heard(c, y + .15f) == 0 && Heard(c, y - .15f) == 0 &&
+                    Heard(d.Center, y, Cue.Wheel) == 0 && joint == Heard(shaft.Wall - shaft.Axis * .05f, y),
+                    $"A mill joint doubled the screen, hid a splash or muffled a clear ray on {town.Seed}");
+
             Point berth = new Harbor(town.Port.Landing).Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)

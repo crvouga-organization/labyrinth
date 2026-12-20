@@ -114,6 +114,7 @@ namespace Labyrinth.Audio
                 blocked += (1 - blocked) * .78f;
             if (QuayFitting.Cask(island.Port.Landing).Blocks(ear, scene.Y, At, Y, 0, 0))
                 blocked += (1 - blocked) * .43f;
+            blocked += (1 - blocked) * ShaftScreen(island, scene);
             var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count && blocked < 0.98f; ++i)
             {
@@ -137,6 +138,26 @@ namespace Labyrinth.Audio
                 }
             }
             return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian);
+        }
+
+        // One partial screen, even at a joint. The open wheel screens
+        // like a bearing, and its own paddle is audible from either bank.
+        float ShaftScreen(IIsland island, in AcousticScene scene)
+        {
+            if (Kind == Cue.Wheel || !(island is ISettlement town)) return 0;
+            var d = town.Drive;
+            Point ear = scene.Listener;
+            float left = MathF.Min(ear.Z, At.Z) - d.Center.Z;
+            float right = MathF.Max(ear.Z, At.Z) - d.Center.Z;
+            if (!(d.Radius > 0) || left > d.Radius || right < -d.Radius) return 0;
+            if (MillShaft.Wheel(d).Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
+            if (left > MillShaft.HalfWidth || right < -MillShaft.HalfWidth) return 0;
+            var shaft = MillShaft.For(town);
+            if (!shaft.Connected) return 0;
+            // Approximate coverage as diameter divided by a two-metre span.
+            if (shaft.Bearing && shaft.Pedestal.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
+            if (shaft.Sleeve.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.SleeveRadius;
+            return shaft.Timber.Crosses(ear, scene.Y, At, Y, 0, 0) ? MillShaft.Radius : 0;
         }
 
         static bool Crosses(Block wall, Point from, float y, Point path, float endY)

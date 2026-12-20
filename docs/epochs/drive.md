@@ -60,6 +60,13 @@ The brass bushings, iron shoes, posts and inside pedestal stay fixed. A
 splash still comes from the blade entering the water. The model adds no
 independent motor, sound clock or force to the water.
 
+For other sounds the direct ray can meet the wheel, the timber, the sleeve
+or the bearing. The main thread estimates partial screening as the width
+of that fitting across a two-metre span. The open wheel uses the width of
+a bearing. Only the widest crossed piece counts, even where the spindle
+and sleeve overlap. The wheel's own paddle remains audible on either side.
+This is a mixing approximation. It does not affect hearing or movement.
+
 For collision the swept wheel and frames share a conservative box down to
 the lowest of the six measured post beds or the lowest blade. The timber,
 sleeve and pedestal have separate boxes. One millimetre of the timber box
@@ -71,7 +78,9 @@ Sight and the portable visitor and cargo solver use finite vertical bounds.
 Unity uses fixed box colliders. A saved body holds off each overlapping
 piece until the sailor and the load both clear it. The portable solver
 uses square pads, Unity the existing round bodies. A resident caught by a
-retrofit can walk outwards. No step moves the actor to a repaired position.
+retrofit can walk outwards. The departure exception applies only to a walk.
+A stationary test or a sight line still meets the fitting. No step moves
+the actor to a repaired position.
 
 ## Checks
 
@@ -79,7 +88,8 @@ Run `./lab world --epochs --seed 0 --count 20` and repeat with individual
 seeds 45, 47, 56 and 85. The fixture moves one wall by 0.75 m, verifies the
 new timber and unchanged paddle timing, measures the turning mesh, both
 posts and final bearing, and sweeps the freight lane. It checks high,
-low and crossing rays, approach from both sides, an occupied bind,
+low and crossing rays, sound through the joint and past the paddle,
+approach from both sides, an occupied bind,
 departure and rebind with the remaining load. Add `--day` to include the
 village watch, interruption and replay.
 
