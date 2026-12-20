@@ -93,7 +93,8 @@ namespace Labyrinth.Motion
             {
                 var p = cut[panels == null ? i : panels.Source[i]];
                 Fingers.Relax(p, height, out var rest, out var normal);
-                points[i] = V(p.At + rest + SkinBinding.Origin(cut.Shape, p.Joint));
+                var at = panels == null ? p.At : panels.Local(i, p.At);
+                points[i] = V(at + rest + SkinBinding.Origin(cut.Shape, p.Joint));
                 normals[i] = V(p.Normal + normal);
                 colors[i] = new Color32((byte)(p.Dye >> 16), (byte)(p.Dye >> 8), (byte)p.Dye, p.Family);
                 surface[i] = V(p.Texture(cut.Shape));

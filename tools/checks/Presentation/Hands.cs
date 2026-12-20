@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -44,9 +45,8 @@ namespace Labyrinth.Checks
                 CheckLowGrip(shape, true);
                 var cut = loaded?[seat] ?? new Outfit(shape, Wardrobe.For(shape.Identity));
                 var subset = new ArmPanels(cut);
-                foreach (bool low in new[] { true, false })
-                    foreach (int frames in new[] { 1, 2, 4 })
-                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames));
+                var leftEdge = new HashSet<Vector3>();
+                var rightEdge = new HashSet<Vector3>();
                 Require(cut.IsCrew == (loaded != null), "skin origin");
                 int index = 0, parts = 0;
                 int Part(int i) => cut[cut.Indices[i]].Joint switch
@@ -64,8 +64,10 @@ namespace Labyrinth.Checks
                         if (part == 0) continue;
                         if (!complete)
                         {
-                            Require((part == 4 || part == 32) && cut[original].At.Length() <= subset.CapRadius,
-                                    "visible cut edge in first person");
+                            int local = Array.IndexOf(subset.Source, original);
+                            Require((part == 4 || part == 32) && local >= 0 &&
+                                    cut[original].At.Length() <= subset.CapRadius, "invalid local sleeve opening");
+                            (part == 4 ? leftEdge : rightEdge).Add(subset.Local(local, cut[original].At));
                             continue;
                         }
                         parts |= part;
@@ -75,6 +77,10 @@ namespace Labyrinth.Checks
                 }
                 Require(index == subset.Indices.Length && index % 3 == 0 && parts == 63,
                         "missing wrist, palm or sleeve");
+                Require(leftEdge.Count >= 8 && rightEdge.Count == leftEdge.Count, "missing shoulder seam");
+                foreach (bool low in new[] { true, false })
+                    foreach (int frames in new[] { 1, 2, 4 })
+                        peak = MathF.Max(peak, CheckApproach(cut, subset.CapRadius, low, frames, leftEdge, rightEdge));
                 triangles = Math.Max(triangles, index / 3);
                 foreach (bool deck in new[] { false, true })
                 {
@@ -188,7 +194,8 @@ namespace Labyrinth.Checks
             Require(ViewFrame.ReachProgress(before, now, 1, now.ReachingSeat) == 0, "reached for hidden cargo");
         }
 
-        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames)
+        static float CheckApproach(Outfit cut, float capRadius, bool low, int frames,
+                                   HashSet<Vector3> left, HashSet<Vector3> right)
         {
             var shape = cut.Shape;
             float dt = Rules.Seconds / frames, yaw = shape.Identity * 1.55f;
@@ -208,15 +215,17 @@ namespace Labyrinth.Checks
                 if (step == end) input.LoadKg = Harbor.CargoKg;
                 var pose = motion.Step(input, dt);
                 float opening = Fingers.Opening(pose);
-                CheckElbowArea(pose.LeftArm, new Forearm(pose, false));
-                CheckElbowArea(pose.RightArm, new Forearm(pose, true));
+                var leftWrist = new Forearm(pose, false);
+                var rightWrist = new Forearm(pose, true);
+                CheckElbowArea(pose.LeftArm, leftWrist);
+                CheckElbowArea(pose.RightArm, rightWrist);
                 Require(step == end ? opening == 0 : opening > 0, "incorrect finger opening");
                 var center = BodyMotion.XYZ(axis, y + Harbor.CargoHalfHeight);
                 CheckClearance(cut, pose, center, false);
                 CheckClearance(cut, pose, center, true);
                 var eye = BodyMotion.XYZ(at, support.Y + 1.6f);
-                CheckSeam(pose.LeftArm, eye, yaw, capRadius);
-                CheckSeam(pose.RightArm, eye, yaw, capRadius);
+                CheckSeam(pose.LeftArm, leftWrist, eye, yaw, capRadius, left);
+                CheckSeam(pose.RightArm, rightWrist, eye, yaw, capRadius, right);
                 float speed = MathF.Max(Vector3.Distance(previous.LeftArm.Hand, pose.LeftArm.Hand),
                                         Vector3.Distance(previous.RightArm.Hand, pose.RightArm.Hand)) / dt;
                 peak = MathF.Max(peak, speed);
@@ -249,7 +258,8 @@ namespace Labyrinth.Checks
             return peak;
         }
 
-        static void CheckSeam(ArmPose arm, Vector3 eye, float yaw, float radius)
+        static void CheckSeam(ArmPose arm, Forearm wrist, Vector3 eye, float yaw, float radius,
+                              HashSet<Vector3> edge)
         {
             var forward = BodyMotion.XYZ(Point.Forward(yaw));
             float length = Vector3.Distance(arm.Shoulder, arm.Elbow);
@@ -266,6 +276,14 @@ namespace Labyrinth.Checks
                             fitted < length * 4, "disconnected or overextended local seam");
                     if (Vector3.Dot(arm.Shoulder - eye, inward) < -radius - 0.001f)
                         Require(seam == arm.Shoulder, "a hidden shoulder moved");
+                    var up = Vector3.Normalize(seam - arm.Elbow);
+                    var front = Forearm.Transport(wrist.Up, up, wrist.SleeveForward);
+                    var side = Vector3.Cross(up, front);
+                    foreach (var p in edge)
+                    {
+                        var scaled = seam + p.Y * (fitted / length) * up + side * p.X + front * p.Z;
+                        Require(Vector3.Dot(scaled - eye, inward) < 0, "exposed sleeve cut in first person");
+                    }
                 }
         }
 

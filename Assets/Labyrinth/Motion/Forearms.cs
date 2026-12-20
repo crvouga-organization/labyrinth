@@ -159,6 +159,7 @@ namespace Labyrinth.Motion
     {
         public readonly int[] Source, Indices;
         public readonly float CapRadius;
+        readonly bool[] cutEdge;
 
         public ArmPanels(Outfit cut)
         {
@@ -175,6 +176,7 @@ namespace Labyrinth.Motion
                     map[i] = ++count;
             }
             Source = new int[count];
+            cutEdge = new bool[count];
             for (int i = 0; i < map.Length; ++i)
                 if (map[i] > 0) Source[map[i] - 1] = i;
 
@@ -189,7 +191,12 @@ namespace Labyrinth.Motion
                     // Bound the actual cut edge. The bottom of a set-in
                     // sleeve is lower than the top of the shoulder.
                     for (int j = i; j < i + 3; ++j)
-                        if (map[faces[j]] > 0) CapRadius = MathF.Max(CapRadius, cut[faces[j]].At.Length());
+                    {
+                        int local = map[faces[j]] - 1;
+                        if (local < 0) continue;
+                        cutEdge[local] = true;
+                        CapRadius = MathF.Max(CapRadius, cut[faces[j]].At.Length());
+                    }
                 }
             }
             Indices = new int[count];
@@ -202,6 +209,15 @@ namespace Labyrinth.Motion
         }
 
         public static bool Visible(bool firstPerson, Condition life) => firstPerson && life == Condition.Awake;
+
+        // The underarm seam sits below the shoulder pivot. Extending the
+        // upper arm towards the bottom of the screen would also scale that
+        // inset back into view. Finish just the local cut at the pivot.
+        public Vector3 Local(int panel, Vector3 at)
+        {
+            if (cutEdge[panel]) at.Y = MathF.Max(0, at.Y);
+            return at;
+        }
 
         // The eye stays on the player's support as the hips and head pitch
         // forward. Swing only the local upper sleeve around the real elbow
