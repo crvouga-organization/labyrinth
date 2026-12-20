@@ -16,6 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Budget.cs;Evidence.cs" />
-    <Compile Include="$(Game)/Contracts/*.cs;$(Game)/World/*.cs" />
+    <Compile Include="$(Game)/Contracts/**/*.cs;$(Game)/World/**/*.cs" />
   </ItemGroup>
 </Project>
