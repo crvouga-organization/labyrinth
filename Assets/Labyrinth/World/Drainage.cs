@@ -72,6 +72,13 @@ namespace Labyrinth.World
                     {
                         int slope = (level[i] - level[n]) * (k < 4 ? 1000 : 707);
                         if (slope > steepest) { steepest = slope; next[i] = n; }
+                        // A stream going across the opposite diagonal must turn
+                        // at a lower vertex. The shallower leg limits projected
+                        // grade over the two steps (2 reduced by the diagonal).
+                        if (slope <= 0 || k >= 4 || next[n] == Ocean ||
+                            Math.Abs(next[n] - i) != Size - 1 || level[n] <= level[next[n]]) continue;
+                        int diagonal = Math.Min(level[i] - level[n], level[n] - level[next[n]]) * 1414;
+                        if (diagonal > steepest) { steepest = diagonal; next[i] = n; }
                     }
                 }
             }
