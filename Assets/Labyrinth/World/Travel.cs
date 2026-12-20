@@ -8,7 +8,7 @@ namespace Labyrinth.World
 {
     internal static partial class Travel
     {
-        internal const float Load = 1.30f;
+        internal const float Load = Rules.FreightRadius;
         internal const int RoadLimit = 1024, StreetLimit = 256;
 
         // Only the twelve pile heads and the cask occupy the walking
@@ -249,6 +249,7 @@ namespace Labyrinth.World
                         Obstacle(shaft.Sleeve.Box);
                     }
                 }
+                foreach (var refuge in town.Refuges) Obstacle(refuge);
                 foreach (var pier in town.Piers) Obstacle(pier);
                 for (int i = 0; i <= QuayFitting.Piles; i++) Obstacle(PierFoot(plan.Site.Landing, i));
                 if (town.Headwall is Wellhead well) Obstacle(new Block(well.Center, Wellhead.Bounds, 0));
@@ -402,7 +403,7 @@ namespace Labyrinth.World
                     if (distance < best && Visit(i) && !shaft.Obstructs(p, PointAt(i), radius) &&
                         !AcrossPier(plan.Site.Landing, p, PointAt(i), radius) &&
                         (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
-                        !ThroughWell(p, PointAt(i)) &&
+                        !ThroughWell(p, PointAt(i)) && !town.ThroughRefuge(p, PointAt(i), radius) &&
                         (Freight || Footing(p, PointAt(i)))) { result = i; best = distance; }
                 }
                 return result;
@@ -515,6 +516,7 @@ namespace Labyrinth.World
                     SiteRejected.Unless(!AcrossPier(plan.Site.Landing, path[j - 1], path[j], radius),
                                         "Route strikes the pier fittings");
                     SiteRejected.Unless(!ThroughWell(path[j - 1], path[j]), "Route cuts the well");
+                    SiteRejected.Unless(!town.ThroughRefuge(path[j - 1], path[j], radius), "Route crosses a refuge");
                 }
                 return path;
             }

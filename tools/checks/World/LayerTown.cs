@@ -19,6 +19,18 @@ namespace Labyrinth.Checks
             var sites = atlas.Town.Sites;
             var p = island.Port;
             var harbor = new Harbor(p.Landing);
+            foreach (var home in Guardians.For(island))
+            {
+                var s = atlas.Ancients.Sites[home.Site - 1];
+                Point root = island.Frame.ToWorld(s.At);
+                for (int k = 1; k < island.Road.Count; k++)
+                {
+                    Point a = island.Road[k - 1], b = island.Road[k];
+                    Require(Segment(root, a, b) >= s.Radius + Travel.Load &&
+                            Segment(home.At, a, b) >= home.Radius + Travel.Load,
+                            $"Freight crosses the {home.Kind} refuge on {island.Seed} near {a}");
+                }
+            }
             int Cell(Point at) => SurveyGrid.Index(island.Frame.ToGeographic(at));
             Point World(SiteRecord s) => island.Frame.ToWorld(s.At);
             SiteRecord Only(Feature k) => sites.Single(s => s.Kind == k);

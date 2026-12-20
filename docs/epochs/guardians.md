@@ -85,6 +85,27 @@ The visitor stands 1.25 m away on ground within 0.58 m of the base. Check
 both envelopes and the space between them against surviving stone, timber
 and rock. These are soft rooted forms. Only the existing solids carry load.
 
+The ancient reservation predates the freight road. During occupation protect
+the whole site, including the rim, against plots and the walking field.
+Keep the 1.30 m loaded turning radius outside the rim at both the last
+connector and the straight segments remaining after route reduction.
+Check the fitted body and the original reservation independently.
+
+For earlier charts a road can run directly through the site. Preserve the
+archived survey and every road point. Test the original centre then the
+same 24 alternative footings. Use the first full clearance, or the greatest
+distance from traffic among viable seats inside the original circle. This
+does not promise a full turning radius on an old road.
+
+On an issued island 5 the ordinary outward eye came within 0.75 mm of
+Orro's axis. The best seat was 0.96 m away, still within the same refuge.
+On the original chart, 137 paired poses including halfway steps gave a
+minimum 263 mm sleeve gap outbound, 119 mm at the returning hand and
+46.9 mm at the Tideglass. Both trips banked on tick 10,095. These are
+offline measurements of the posed meshes. The focused `--guardians`
+control slides a lane across a flat copy of a real site, testing both
+shoulders, a centre cut and a clear seat with the same exchange terms.
+
 At 30 Hz a quiet breath peaks halfway through a cycle. Vey sounds every
 third cycle after dusk. Orro does so in daylight below 0.6 rain. Otherwise
 each sounds every seventh cycle. Voice 194 belongs to Vey and 195 to Orro.

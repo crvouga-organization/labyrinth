@@ -43,12 +43,18 @@ namespace Labyrinth.Contracts
             // Vey cultivates more food in damp seams. Orro needs more
             // fuel to replace the long fibres on a wind-scoured crown.
             byte ration = (byte)(gallery ? 45 + 10 * (exposure / 64) : 30 + 5 * (exposure / 64));
+            // Earlier records can have traffic over the refuge itself. Keep
+            // the surveyed site and bearing. If the lane consumes the whole
+            // plot, prefer the best clear footing within the original rim.
+            float best = -1;
             for (int ring = 0; ring <= 2; ring++)
             for (int step = 0; step < (ring == 0 ? 1 : 8 * ring); step++)
             {
                 Point at = root + Turn(forward, step, ring == 2 ? 16 : 8) * ((s.Radius - radius) * ring * .5f);
                 Surface ground = island.Sample(at);
                 if (!Standing(island, at, ground, radius, height)) continue;
+                float room = Clearance(island.Road, at);
+                if (room <= best) continue;
                 for (int side = 0; side < 5; side++)
                 {
                     Point visitor = at + Turn(forward, side, 8) * 1.25f;
@@ -58,10 +64,24 @@ namespace Labyrinth.Contracts
                     Point middle = (at + visitor) * .5f;
                     if (!Clear(island, middle, (ground.Y + under.Y) * .5f, LookRadius, 1.85f)) continue;
                     home = new GuardianHome(kind, site, at, ground.Y, forward, visitor, height, radius, period, ration);
-                    return true;
+                    if (room >= radius + Rules.FreightRadius) return true;
+                    best = room;
+                    break;
                 }
             }
-            return false;
+            return best >= 0;
+        }
+
+        static float Clearance(IReadOnlyList<Point> road, Point p)
+        {
+            float nearest = float.MaxValue;
+            for (int i = 1; i < road.Count; i++)
+            {
+                Point delta = p - road[i - 1], edge = road[i] - road[i - 1];
+                float along = Rules.Clamp(delta.Dot(edge) / Max(.0001f, edge.Squared), 0, 1);
+                nearest = Min(nearest, (delta - edge * along).Squared);
+            }
+            return Sqrt(nearest);
         }
 
         // Alternate left and right at the same angular deviation.

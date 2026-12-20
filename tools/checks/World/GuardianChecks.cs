@@ -39,7 +39,9 @@ namespace Labyrinth.Checks
                     $"exposure {exposure}/255, breath {h.BreathTicks} ticks, ration {h.RationSeconds}s, " +
                     $"root {h.At} y {h.Y:F2}m offset {shift:F3}m visitor {h.Visitor} rise {feet.Y - h.Y:F2}m");
             }
-            ChangeDamp(island, homes.Single(h => h.Kind == GuardianKind.Vey), homes.Single(h => h.Kind == GuardianKind.Orro));
+            var orro = homes.Single(h => h.Kind == GuardianKind.Orro);
+            ChangeDamp(island, homes.Single(h => h.Kind == GuardianKind.Vey), orro);
+            ChangeLane(island, orro);
             var second = Chronology.Survey(Rules.Successor(island.Seed), null, CancellationToken.None);
             JourneyDriver.VisitRefuges(new Chart(island, second));
         }
@@ -89,24 +91,55 @@ namespace Labyrinth.Checks
                 $"{other.RationSeconds}s. Same support and visitor, Orro unchanged.");
         }
 
+        // On an open bench there is a known viable seat on either side.
+        // Move only the road, keeping the actual ancient site and climate.
+        static void ChangeLane(SurveyedIsland island, GuardianHome orro)
+        {
+            var record = island.Atlas.Ancients.Sites[orro.Site - 1];
+            var root = island.Frame.ToWorld(record.At);
+            var span = orro.Forward * 4;
+            float rim = record.Radius - orro.Radius;
+            foreach (float offset in new[] { 0f, -1.1f, 1.1f, 3f })
+            {
+                Point lane = root + orro.Forward.Right * offset;
+                var road = new[] { lane - span, lane + span };
+                var bench = new RefugeView(island, island.Atlas, road);
+                var h = Guardians.For(bench).Single(x => x.Kind == GuardianKind.Orro);
+                float gap = Geometry.Segment(h.At, road[0], road[1]);
+                float needed = MathF.Min(orro.Radius + Rules.FreightRadius, MathF.Abs(offset) + rim);
+                Require(gap >= needed - .001f && h.At.Distance(root) <= rim + .001f &&
+                        (MathF.Abs(offset) < 3 || h.At.Equals(root)) && h.Site == orro.Site &&
+                        h.RationSeconds == orro.RationSeconds && h.Forward.Equals(orro.Forward) &&
+                        h.BreathTicks == orro.BreathTicks && h.Visitor.Distance(h.At) > 1.2f,
+                        $"Refuge lost its footing or crossed a {offset} m lane on {island.Seed}");
+            }
+        }
+
         sealed class RefugeView : IIsland, ILayeredIsland, IStonework, IIslandRelief
         {
             readonly SurveyedIsland island;
-            public RefugeView(SurveyedIsland island, IslandAtlas atlas) { this.island = island; Atlas = atlas; }
+            readonly bool level;
+            public RefugeView(SurveyedIsland island, IslandAtlas atlas, Point[] benchRoad = null)
+            {
+                this.island = island;
+                Atlas = atlas;
+                level = benchRoad != null;
+                Road = benchRoad ?? island.Road;
+            }
             public IslandAtlas Atlas { get; }
             public ulong Seed => island.Seed;
             public Geography Frame => island.Frame;
-            public Port Port => island.Port;
+            public Port Port => level ? default : island.Port;
             public Works Works => island.Works;
             public Farm Farm => island.Farm;
             public Climate Climate => island.Climate;
-            public IslandRelief Relief => island.Relief;
-            public IReadOnlyList<Plot> Plots => island.Plots;
-            public IReadOnlyList<Block> Walls => island.Walls;
-            public IReadOnlyList<Block> FinishedWalls => island.FinishedWalls;
-            public IReadOnlyList<Stem> Trees => island.Trees;
-            public IReadOnlyList<Point> Road => island.Road;
-            public Surface Sample(Point p) => island.Sample(p);
+            public IslandRelief Relief => level ? IslandRelief.Empty : island.Relief;
+            public IReadOnlyList<Plot> Plots => level ? Array.Empty<Plot>() : island.Plots;
+            public IReadOnlyList<Block> Walls => level ? Array.Empty<Block>() : island.Walls;
+            public IReadOnlyList<Block> FinishedWalls => level ? Array.Empty<Block>() : island.FinishedWalls;
+            public IReadOnlyList<Stem> Trees => level ? Array.Empty<Stem>() : island.Trees;
+            public IReadOnlyList<Point> Road { get; }
+            public Surface Sample(Point p) => level ? default : island.Sample(p);
         }
     }
 }

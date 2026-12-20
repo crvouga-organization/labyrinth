@@ -101,7 +101,7 @@ namespace Labyrinth.Contracts
             // fills both sides, leave the flat, walkable oilskin and hatch.
             // The width carried through the gate is the swept load
             // allowance on the road. Earlier surveys have no gate record.
-            float load = 1.30f;
+            float load = Rules.FreightRadius;
             if (site is ILayeredIsland { Atlas: { } atlas })
             {
                 var sites = atlas.Town.Sites;

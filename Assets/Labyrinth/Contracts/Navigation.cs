@@ -9,6 +9,7 @@ namespace Labyrinth.Contracts
         public const int Hz = 30, Crew = 4, Slots = 4;
         public const byte MaxCredit = 9, HunterHealth = 2, HunterStun = 36, StrikeDuration = Hz;
         public const float Seconds = 1f / Hz;
+        public const float FreightRadius = 1.30f; // metres about a carrier turning with the Tideglass
         public const int Day = 16 * 60 * Hz, Dusk = Day * 2 / 3, Night = Dusk + 30 * Hz;
         public const int ChartLimit = 64 * 1024 * 1024, SaveLimit = 1024 * 1024;
         public const int StoragePart = 512 * 1024, InputLimit = 256;

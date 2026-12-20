@@ -11,6 +11,7 @@ namespace Labyrinth.World
     {
         internal readonly Plan Plan;
         internal readonly List<Block> Piers = new List<Block>();
+        internal readonly List<Block> Refuges = new List<Block>(2);
         readonly List<Block> logs = new List<Block>();
         internal readonly LayerMap<LandCell> Land;
         internal readonly LayerMap<PlantCell> Plants;
@@ -29,6 +30,11 @@ namespace Labyrinth.World
             Ruins = ruins;
             foreach (var site in ancients.Sites)
             {
+                // The refuge predates the road. Preserve its whole footprint
+                // until we know where the occupant can stand after regrowth.
+                if (site.Kind == Feature.Guardian)
+                    Refuges.Add(new Block(plan.Site.Frame.ToWorld(site.At),
+                                          new Point(site.Radius, site.Radius), site.Y + site.Height));
                 if (site.Kind != Feature.Shrine && site.Kind != Feature.Watchtower) continue;
                 var slab = new HistoricalSlab(site, plan.Site.Frame);
                 Piers.Add(new Block(slab.Center, slab.Bounds, slab.Top));
@@ -45,6 +51,13 @@ namespace Labyrinth.World
             }
         }
 
+        internal bool ThroughRefuge(Point a, Point b, float radius)
+        {
+            foreach (var refuge in Refuges)
+                if (Segment(refuge.Center, a, b) < refuge.Half.X + radius) return true;
+            return false;
+        }
+
         internal bool Undisturbed(Point p, float pad)
         {
             foreach (var log in logs)
@@ -55,6 +68,8 @@ namespace Labyrinth.World
         internal bool Free(Point p, float pad)
         {
             if (!Undisturbed(p, pad)) return false;
+            foreach (var refuge in Refuges)
+                if (refuge.Contains(p, pad)) return false;
             foreach (var pier in Piers)
                 if (pier.Contains(p, pad)) return false;
             if (Plan.Port.Stock == 0) return true;
