@@ -5,7 +5,7 @@ namespace Labyrinth.Contracts
     // Wildlife uses the same bearing as the fitted branch or open flower.
     // XZ are geographic metres, Y is an absolute height above datum. Only
     // the lower end of a plant follows a small change in fitted grade.
-    public static class PlantSupport
+    public static partial class PlantSupport
     {
         // An upright shoot in a level, sheltered site can have no preferred
         // heading. Its primary fork then faces geographic north.
@@ -92,7 +92,7 @@ namespace Labyrinth.Contracts
             if (island == null || !Flower(atlas,cell,out var flower) || !Exposed(island,flower)) return false;
             Point root = island.Frame.ToWorld(flower.At);
             float reach = flower.Radius+BedMargin;
-            if (AtDoor(island,root,reach)) return false;
+            if (!Open(island,new Harbor(island.Port.Landing),root,reach,island.Sample(root).Wear)) return false;
             var route = island.Road;
             for (int i = 1; i < route.Count; i++)
             {
@@ -102,7 +102,12 @@ namespace Labyrinth.Contracts
             }
             var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count; i++)
-                if (walls[i].Contains(root,reach)) return false;
+            {
+                var wall = walls[i];
+                Point delta = root-wall.Center;
+                float x = Max(0,Abs(delta.X)-wall.Half.X), z = Max(0,Abs(delta.Z)-wall.Half.Z);
+                if (x*x+z*z < reach*reach) return false;
+            }
             head = flower;
             return true;
         }

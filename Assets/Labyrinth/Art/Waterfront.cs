@@ -121,19 +121,12 @@ namespace Labyrinth.Art
             Lighthouse(At(beacon,bank.Y),bank);
         }
 
-        const float ApronDepth = .38f, ApronOverlap = .012f;
+        const float ApronDepth = PlantSupport.ApronDepth, ApronOverlap = .012f;
         const int ApronBoards = 12;
         const float ApronStep = 2*Harbor.PierHalfWidth/ApronBoards;
         readonly float[] shoulders = new float[ApronBoards+1];
 
-        // Include the fitted end boards and each object's full footprint when
-        // scattering loose stones and growth near the landing.
-        bool OnTimber(Point at, float margin)
-        {
-            Point local = at-harbor.Landing;
-            return Abs(local.X) <= Harbor.PierHalfWidth+margin &&
-                local.Z >= -Harbor.PierLength-margin && local.Z <= ApronDepth+margin;
-        }
+        bool OnTimber(Point at, float margin) => PlantSupport.OnTimber(harbor,at,margin);
 
         void Apron(V landing)
         {

@@ -33,37 +33,8 @@ namespace Labyrinth.Art
             return Sqrt(nearest);
         }
 
-        float GateDistance(Point p)
-        {
-            static float Threshold(Point at, Portal gate)
-            {
-                if (gate.HalfWidth <= 0) return 10;
-                Point q = at-gate.Center;
-                return Max(Abs(q.Dot(gate.Outward))-1.15f, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
-            }
-            var w = island.Works;
-            return Min(Min(Threshold(p,w.Entrance),Threshold(p,w.Shortcut)),
-                       Min(Threshold(p,w.Lock),Threshold(p,w.Sluice)));
-        }
-
-        float WorkDistance(Point p)
-        {
-            var w = island.Works;
-            float swept = GateDistance(p);
-            if (w.Lock.HalfWidth > 0)
-            {
-                Point rail = w.Pan-w.Ballast, offset = p-w.Ballast;
-                float along = Rules.Clamp(offset.Dot(rail)/Max(rail.Squared,.001f),0,1);
-                swept = Min(swept,Min(p.Distance(w.Pan)-Foundations.PanHalf-.21f,
-                                      (offset-rail*along).Length-Foundations.RunnerHalf-.38f));
-            }
-            if (w.Sluice.HalfWidth > 0)
-            {
-                swept = Min(swept,Min(p.Distance(w.Plate)-Foundations.PlateHalf-.35f,p.Distance(w.Barrel)-.96f));
-                swept = Min(swept,p.Distance(w.Chest)-Chest.Half.Length);
-            }
-            return swept;
-        }
+        float GateDistance(Point p) => PlantSupport.GateDistance(island,p);
+        float WorkDistance(Point p) => PlantSupport.WorkDistance(island,p);
 
         // Debris gathers against the retaining walls. Handling and gate travel
         // scour those deposits out of the working beds and expose the gravel.

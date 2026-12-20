@@ -18,6 +18,8 @@ namespace Labyrinth.Checks
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
             readonly bool wet, buried;
+            readonly Works installed;
+            Works IIsland.Works => installed;
             public readonly int Hollow = SurveyGrid.Index(new Point(264,196));
             Surface IIsland.Sample(Point p)
             {
@@ -34,7 +36,8 @@ namespace Labyrinth.Checks
             }
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
-                           bool buried = false, bool visits = false) : base(walls:stone ? null : Array.Empty<Block>())
+                           bool buried = false, bool visits = false, bool shortcut = false)
+                : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
                 this.buried = buried;
@@ -62,6 +65,13 @@ namespace Labyrinth.Checks
                 Grove = sites[0].Cell;
                 growth[Grove].Climber = 59;
                 Meadow = SurveyGrid.Index(new Point(0,36));
+                installed = Works;
+                if (shortcut)
+                {
+                    var gate = new Portal(Frame.ToWorld(SurveyGrid.At(Meadow)),new Point(0,1),0);
+                    installed = new Works(Works.Entrance,default,gate,default,default,default,default,
+                                          default,default,default,default,default,default);
+                }
                 growth[Meadow] = new PlantCell { Herb = 26, Cover = 201, Nectar = 130, Light = 196, Source = Meadow-1 };
                 soil[Meadow].Moisture = 103;
                 if (paved) occupation[Meadow].Clearing = 255;
@@ -189,6 +199,11 @@ namespace Labyrinth.Checks
                     !PlantSupport.VisibleFlower(shifted,shifted.Atlas,shifted.Meadow,out _) &&
                     PlantSupport.Flower(shifted.Atlas,shifted.Meadow,out var covered) && covered.Equals(open),
                     "mounted grade failed to cover the head or rewrote the earlier stand");
+            var gated = new Nursery(shortcut:true);
+            Require(!PlantSupport.VisibleFlower(gated,gated.Atlas,gated.Meadow,out _) &&
+                    PlantSupport.Flower(gated.Atlas,gated.Meadow,out var original) && original.Equals(open) &&
+                    PlantSupport.VisibleFlower(gated,gated.Atlas,gated.Hollow,out _),
+                    "a gate kept a feeding head in the opening or disturbed a remote flower");
             var flowing = new PlantCut(new Nursery(flow:true));
             Require(!flowing.Resolve(west).Any(p => p.Sample == stand.Pool) &&
                     a.SequenceEqual(flowing.Resolve(north)), "lily in moving water or dry growth moved");

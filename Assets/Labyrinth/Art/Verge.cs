@@ -53,55 +53,8 @@ namespace Labyrinth.Art
 
         bool AtDoor(Point at, float reach) => PlantSupport.AtDoor(island,at,reach);
 
-        // Include the entire footprint and wind travel. Transport, doors
-        // and the working beds come from the mounted chart.
-        bool ClearVerge(Point at, float reach, float wear)
-        {
-            if (WallDistance(at) < reach || WorkDistance(at) < reach+.5f || OnTimber(at,reach)) return false;
-            // On the edge of a worn patch, test where the live tips can
-            // reach. The stem alone can be clear while its leaves cross a lane.
-            var port = island.Port;
-            if (wear > 0 || reach > .4f && at.Distance(port.Center) < 96)
-            {
-                if (wear > .32f) return false;
-                float diagonal = reach*.707107f;
-                foreach (int side in Sides)
-                    if (island.Sample(new Point(at.X+reach*side,at.Z)).Wear > .32f ||
-                        island.Sample(new Point(at.X,at.Z+reach*side)).Wear > .32f ||
-                        island.Sample(new Point(at.X+diagonal*side,at.Z+diagonal)).Wear > .32f ||
-                        island.Sample(new Point(at.X+diagonal*side,at.Z-diagonal)).Wear > .32f) return false;
-            }
-            var works = island.Works;
-            if (works.Sluice.HalfWidth > 0 &&
-                (at.Distance(works.Latch) < reach+.7f || at.Distance(works.Fruit) < reach+.7f)) return false;
-            var farm = island.Farm;
-            if (farm.Outward.Squared > 0)
-            {
-                var row = farm.Far-farm.Gate;
-                var d = at-farm.Gate;
-                float along = Rules.Clamp(d.Dot(row)/Max(.001f,row.Squared),0,1);
-                var pen = at-farm.Shelter;
-                if ((d-row*along).Length < 1.25f+reach || at.Distance(farm.Drink) < .7f+reach ||
-                    Abs(pen.Dot(farm.Outward)) < 2.11f+reach && Abs(pen.Dot(farm.Outward.Right)) < 1.51f+reach)
-                    return false;
-            }
-            if (island is ISettlement town)
-            {
-                var wheel = town.Drive;
-                var d = at-wheel.Center;
-                if (Abs(d.X) < wheel.HalfSpan+reach && Abs(d.Z) < wheel.Radius+reach) return false;
-            }
-            if (port.Bridge.Contains(at,reach+.25f) || at.Distance(port.Wheel) < 2.26f+reach ||
-                at.Distance(port.Well) < 1+reach || at.Distance(port.Market) < 1.58f+reach ||
-                at.Distance(port.Counter) < .65f+reach || at.Distance(port.Seller) < .65f+reach ||
-                at.Distance(port.Beacon) < 2.2f+reach) return false;
-            if (Abs(at.X-harbor.Landing.X) <= Harbor.BoatHalfWidth+reach &&
-                at.Z <= harbor.Berth.Z+Harbor.BoatHalfLength+reach &&
-                at.Z >= harbor.Boat(0).Z-Harbor.BoatHalfLength-reach) return false;
-            Point ship = at-harbor.Ship;
-            if (Abs(ship.Z) <= Harbor.ShipHalfLength+reach && Abs(ship.X) <= Harbor.Beam(0)+reach) return false;
-            return !AtDoor(at,reach);
-        }
+        bool ClearVerge(Point at, float reach, float wear) =>
+            WallDistance(at) >= reach && PlantSupport.Open(island,harbor,at,reach,wear);
 
         void Frond(V foot, V up, V forward, ulong key, Surface soil)
         {
