@@ -94,6 +94,23 @@ namespace Labyrinth.Tests.Journey
                     floor[i] = s.Y;
                 }
             }
+
+            // A watchtower or a surviving outcrop can stand well outside
+            // the district wall list. Clip only nearby cells and keep the
+            // actual clearance under high roofs and suspended spans.
+            var relief = IslandRelief.For(site);
+            foreach (var slab in relief.Masonry)
+            {
+                float extra = padding * (MathF.Abs(slab.Along.X) + MathF.Abs(slab.Along.Z) - 1);
+                Cover(slab.Center, slab.Bounds + new Point(extra, extra), Stone, (p, y) =>
+                    slab.Blocks(p, y + .22f, p, y + .22f, padding, Mechanics.SailorHeight - .22f));
+            }
+            foreach (var rock in relief.Rocks)
+            {
+                float radius = rock.Radius * 1.42f;
+                Cover(rock.Center, new Point(radius, radius), Stone, (p, y) =>
+                    rock.Contains(p, padding) && rock.Roof(p) > y);
+            }
         }
 
         static Point Min(Point a, Point b) => new Point(MathF.Min(a.X, b.X), MathF.Min(a.Z, b.Z));
@@ -122,7 +139,7 @@ namespace Labyrinth.Tests.Journey
             return new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
         }
 
-        void Cover(Point center, Point half, byte mask)
+        void Cover(Point center, Point half, byte mask, Func<Point, float, bool> occupies = null)
         {
             Point d = (center - origin) * (1 / spacing);
             Point r = (half + new Point(clearance, clearance)) * (1 / spacing);
@@ -132,7 +149,10 @@ namespace Labyrinth.Tests.Journey
             int z1 = Math.Min(barriers.Length / width - 1, (int)MathF.Floor(d.Z + r.Z));
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
-                barriers[z * width + x] |= mask;
+            {
+                int i = z * width + x;
+                if (occupies == null || occupies(At(i), floor[i])) barriers[i] |= mask;
+            }
         }
 
         // For the permissive flood omit any run that might be low enough to
