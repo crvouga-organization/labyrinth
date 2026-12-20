@@ -37,7 +37,11 @@ must never run these rules.
 ## Follow the water
 
 Survey nodes are 4 m apart. Heights and water stages are centimetres above
-the game datum. Establish the connected sea first. Flood inland in order
+the game datum. `LandCell.Height` and site `Y` are metres in that same frame.
+`Harbor.Sea` is −6.18 m. Compare every plant's elevation limits to
+`cell.Height - Harbor.Sea`, in metres **above sea level**. For example, a
+coastal plant at deck height grows 0.74 m above the sea. Establish the
+connected sea first. Flood inland in order
 of increasing spill elevation, retaining the actual bed below each pool.
 Use the steepest descent per metre and resolve ties toward an earlier
 outlet. Accumulate contributing area upstream to downstream, at 16 m² per
