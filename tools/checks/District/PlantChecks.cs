@@ -18,8 +18,14 @@ namespace Labyrinth.Checks
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
             readonly bool wet, buried;
+            public readonly int Hollow = SurveyGrid.Index(new Point(264,196));
             Surface IIsland.Sample(Point p)
             {
+                // A low flower is rooted on the floor of a hollow. The
+                // sparse distant terrain can bridge this shallow dip.
+                float gap = p.Distance(Frame.ToWorld(SurveyGrid.At(Hollow)));
+                if (gap < 42)
+                    return new Surface(MathF.Min(.72f,gap*gap*.51f),Harbor.Sea,.46f,.7f,.04f,.35f,0,default);
                 if (buried && p.Distance(Frame.ToWorld(SurveyGrid.At(Meadow))) < 1)
                     return new Surface(.74f,Harbor.Sea,.21f,.35f,.04f,.18f,0,default);
                 var at = Frame.ToWorld(SurveyGrid.At(Pool));
@@ -28,7 +34,7 @@ namespace Labyrinth.Checks
             }
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
-                           bool buried = false) : base(walls:stone ? null : Array.Empty<Block>())
+                           bool buried = false, bool visits = false) : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
                 this.buried = buried;
@@ -122,10 +128,21 @@ namespace Labyrinth.Checks
                 }
                 foreach (int i in new[] { 0, SurveyGrid.Count-1 })
                     growth[i] = new PlantCell { Herb = 26, Cover = 230, Nectar = 132, Source = i };
+                growth[Hollow] = new PlantCell { Herb = 26, Cover = 196, Nectar = 85, Source = Hollow-1 };
+                AnimalMap visitors = null;
+                if (visits)
+                {
+                    int id = Enumerable.Range(1,FieldGuide.AnimalCount)
+                        .First(i => FieldGuide.Animal(i).Activity == Behaviour.Pollinate);
+                    var colony = new Colony { Species = (byte)id, Population = 4, Cell = Hollow-1,
+                        Root = SurveyGrid.At(Hollow-1), Food = Hollow, Water = -1, Home = Refuge.Hive };
+                    visitors = new AnimalMap(new LayerMap<AnimalCell>(new AnimalCell[SurveyGrid.Count]),
+                                             new[] { colony });
+                }
                 var plants = new LayerMap<PlantCell>(growth,sites.ToArray());
                 Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,
                     new LayerMap<AncientCell>(courses,foundation),new LayerMap<RuinCell>(wreck,remnant),
-                    plants,null,new LayerMap<TownCell>(occupation));
+                    plants,visitors,new LayerMap<TownCell>(occupation));
             }
         }
 
@@ -239,6 +256,18 @@ namespace Labyrinth.Checks
             var flow = Fit(new Nursery(flow:true,wet:true)).PlantBed(bank).ToArray();
             foreach (var mesh in pond) CheckMesh(mesh);
             Require(!Identical(pond,flow) && Identical(dry,flow),"unsupported pads or absent pool");
+            var occupied = new Nursery(visits:true);
+            var busy = Fit(occupied);
+            Require(PlantSupport.VisibleFlower(occupied,occupied.Atlas,stand.Hollow,out var low) &&
+                    PlantSupport.VisibleFlower(stand,stand.Atlas,stand.Hollow,out var untouched) && low.Equals(untouched),
+                    "hollow has no pollination contact");
+            PlantSupport.Bloom(low,out var visited,out float head);
+            int flowerTile = SurveyGrid.Owner(low.At);
+            var contact = stand.Frame.ToWorld(visited);
+            Require(!Touch(forest.PlantBed(flowerTile).ToArray(),contact,head) &&
+                    Touch(busy.PlantBed(flowerTile).ToArray(),contact,head) &&
+                    Identical(busy.PlantBed(bank).ToArray(),dry),
+                    "occupied feeding head missed its ground refinement or moved a distant bed");
         }
     }
 }
