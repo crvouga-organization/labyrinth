@@ -116,7 +116,8 @@ namespace Labyrinth.Art
             foot -= .35f;
             if (fallen)
             {
-                Slump(block, along, length, width, foot, rock, wear);
+                if (along.Dot(WorkAxis(ruin.Direction)) < 0) along = -along;
+                Slump(block, along, length, width, foot, rock, wear, original);
                 return;
             }
             float lip = Min((block.Top - foot) * .22f, .43f + .56f * decay);
@@ -252,7 +253,8 @@ namespace Labyrinth.Art
         // The cross-bay fall has a solid measured footprint. Adjacent
         // fragments meet on an oblique broken lattice inside that volume.
         // The mantle narrows upward. One lodged spine reaches the full top.
-        void Slump(Block wall, Point along, float half, float width, float foot, int rock, RuinCell state)
+        void Slump(Block wall, Point along, float half, float width, float foot, int rock, RuinCell state,
+                   SiteRecord parent)
         {
             float height = wall.Top - foot;
             V u = At(along, 0), n = At(along.Right, 0);
@@ -261,16 +263,35 @@ namespace Labyrinth.Art
             V Tip(int i, int j, int side)
             {
                 float x = pitch * i - half, t = j / (float)layers;
-                Point at = island.Frame.ToGeographic(wall.Center + along * x);
-                float grain = Vein(at, foot + lift * j, .35f);
-                float cross = Vein(at, foot - lift * (.68f * j + .54f * side), .7f);
+                // Trace an overturned joint back up the parent. Broken
+                // beds shear further apart towards the far end of the fall.
+                float travel = (x + half) / (2 * half);
+                Point at = parent.At + parent.Direction * Min(parent.Radius, lift * j + width * side);
+                float source = parent.Y + parent.Height + x - half;
+                float grain = Vein(at, source + lift * ((.41f + .28f * travel) * j + .21f * side), .35f);
+                float cross = Vein(at, source * .37f - lift * ((.35f + .18f * travel) * j + .64f * grain), .71f);
                 bool fixedEnd = i == 0 || i == runs || j == layers && i == runs / 2;
-                float offset = fixedEnd ? 0 : pitch * ((j % 2 - .5f) * .39f + (grain - .5f) * .41f);
-                float slip = j == 0 ? 0 : j == layers ? -.19f - .54f * cross : (cross - .5f) * .66f;
-                float reach = width * (.693f - .26f * t * t - .18f * grain);
+                float offset = fixedEnd ? 0 : pitch * (grain - .5f) * (.43f + .31f * travel);
+                float slip = j == 0 ? 0 : j == layers ? -.19f - .48f * cross : (cross - .5f) * .55f;
+                float reach = width * (.693f - .21f * t * t - .22f * grain);
                 return At(wall.Center, foot + lift * (j + slip)) + u * (x + offset) + n * (side * reach);
             }
             int earth = Mix(0x5b4234, 0x344332, state.Damp / 255f);
+            // High shear splits the stone along its shorter diagonal.
+            // Each fragment retains one broad bedding plane. The rough
+            // planes of the two halves meet inside a dark, recessed joint.
+            void Fragment(V a, V b, V c, V outwards, V thrust, float loss, int face)
+            {
+                float heel = .044f + .16f * loss;
+                V p = V.Lerp(a, (b + c) * .5f, heel) + thrust * (.48f + .48f * loss);
+                V q = V.Lerp(b, (a + c) * .5f, .26f - heel) + thrust * .89f;
+                V r = V.Lerp(c, (b + a) * .5f, .09f + .15f * loss) + thrust * (.91f - .42f * loss);
+                int joint = Tint(face, .43f);
+                Panel(a, b, q, p, outwards, joint, Matte, face);
+                Panel(b, c, r, q, outwards, joint, Matte, Tint(face, .79f));
+                Panel(c, a, p, r, outwards, joint, Matte, Tint(face, 1.09f));
+                Tri(p, q, r, outwards, face, Matte, Tint(face, .71f));
+            }
             foreach (int side in Sides)
             for (int j = 0; j < layers; j++)
             {
@@ -281,12 +302,24 @@ namespace Labyrinth.Art
                     V c = Tip(i + 1, j + 1, side), d = Tip(i, j + 1, side);
                     float slip = Rules.Clamp((b.Y - a.Y) / lift + .5f, .15f, .83f);
                     V cut = n * side;
-                    V projection = cut * (width * (.14f + .15f * fraction));
+                    V projection = cut * (width * (.117f + .14f * fraction + .12f * slip));
+                    float breakage = Vein(parent.At, parent.Y + i * pitch * .29f +
+                        j * lift * (.78f + .41f * slip) + side * .14f, .51f);
+                    int face = Mix(earth, Tint(rock, .49f + .63f * slip + .53f * breakage),
+                                   .54f + .45f * fraction);
+                    float shear = Abs(d.Y - a.Y - (c.Y - b.Y)) / lift;
+                    if (shear + breakage * .39f > .61f)
+                    {
+                        if ((b - d).LengthSquared() < (a - c).LengthSquared())
+                            (a, b, c, d) = (b, c, d, a);
+                        Fragment(a, b, c, cut, projection, slip, face);
+                        Fragment(c, d, a, cut, projection, 1 - slip, Mix(face, rock, breakage));
+                        continue;
+                    }
                     V p = V.Lerp(a, b, .035f + slip * .19f) + (d - a) * .08f + projection;
                     V q = V.Lerp(b, c, .24f * slip) + (a - b) * .073f + projection * .81f;
                     V r = V.Lerp(c, d, .21f - slip * .17f) + (b - c) * .11f + projection * .72f;
                     V s = V.Lerp(d, a, .27f - slip * .24f) + (c - d) * .08f + projection;
-                    int face = Mix(earth, Tint(rock, .48f + .98f * slip), .61f + .36f * fraction);
                     int joint = Tint(face, .43f);
                     // A fracture changes direction across the exposed core.
                     // A separate spall shelters the darker, settling fines.
