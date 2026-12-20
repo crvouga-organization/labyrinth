@@ -22,6 +22,8 @@ namespace Labyrinth.World
         }
 
         const float TowerRadius = 2.2f, ShrineRadius = 1.6f;
+        const byte DeckWidthDm = 30;
+        const float HalfDeck = DeckWidthDm * 0.05f;
         readonly Stop[] field = new Stop[Nodes];
         readonly List<(Point A, Point B, byte Traffic)> roads = new List<(Point, Point, byte)>();
         Point At(int j) => Frame.ToWorld(SurveyGrid.At(field[j].Cell));
@@ -77,9 +79,9 @@ namespace Labyrinth.World
         // instead of putting a step at the edge of the pier.
         Dictionary<Point, float> RoadProfile(Point watch, Point altar, Point entrance)
         {
+            bool AtSpan(Point p) => spanAxis.Squared > 0 && (p.Equals(bearingA) || p.Equals(bearingB));
             bool Rigid(Point p) => p.Equals(entrance) || p.Distance(watch) <= TowerRadius + 1.21f ||
-                p.Distance(altar) <= ShrineRadius + 1.21f ||
-                (spanAxis.Squared > 0 && (p.Equals(bearingA) || p.Equals(bearingB)));
+                p.Distance(altar) <= ShrineRadius + 1.21f || AtSpan(p);
             var profile = new Dictionary<Point, float>();
             foreach (var road in roads)
             {
@@ -95,7 +97,17 @@ namespace Labyrinth.World
                 {
                     Point a = road.A, b = road.B;
                     float diff = profile[b] - profile[a];
-                    float limit = 0.30f * a.Distance(b);
+                    float run = a.Distance(b);
+                    if (AtSpan(a) || AtSpan(b))
+                    {
+                        // The deck edge and its supporting one-metre tiles
+                        // are level. Project their footprint onto the road
+                        // before deciding how much it can climb.
+                        Point along = (b - a).Unit;
+                        run -= HalfDeck * MathF.Abs(spanAxis.Right.Dot(along)) +
+                               MathF.Abs(along.X) + MathF.Abs(along.Z);
+                    }
+                    float limit = 0.30f * MathF.Max(0, run);
                     float excess = diff - Rules.Clamp(diff, -limit, limit);
                     if (MathF.Abs(excess) < 0.005f) continue;
                     bool fixedA = Rigid(a), fixedB = Rigid(b);
@@ -329,7 +341,7 @@ namespace Labyrinth.World
                 Plan.Level(a, new Point(2.1f, 2.1f), deck, 2.45f);
                 Plan.Level(b, new Point(2.1f, 2.1f), deck, 2.45f);
                 Record(Feature.Bridge, Cause.Crossing, (a + b) * 0.5f, (b - a).Unit,
-                       a.Distance(b) / 2, 0.28f, 30, deck, source);
+                       a.Distance(b) / 2, 0.28f, DeckWidthDm, deck, source);
                 for (int n = bridge + step; n != end; n += step)
                 {
                     int k = field[n].Cell;
@@ -347,11 +359,16 @@ namespace Labyrinth.World
         Point bearingA, bearingB, spanAxis;
         bool PierSeat(Point p)
         {
-            // The two bounding planes allow an oblique road to leave the
-            // deck without losing the outer corner of either bearing.
-            bool End(Point d) => MathF.Abs(d.Dot(spanAxis)) <= 1.42f &&
-                                 MathF.Abs(d.Dot(spanAxis.Right)) <= 1.5f + 1.42f;
-            return spanAxis.Squared > 0 && (End(p - bearingA) || End(p - bearingB));
+            // A vertex can only carry a bearing through its adjacent
+            // one-metre tiles. Intersect that square with each actual
+            // end line. Extruding the bank in deck coordinates alone
+            // would also freeze the uphill corner of a diagonal ramp.
+            if (spanAxis.Squared == 0) return false;
+            float x = MathF.Abs(spanAxis.X), z = MathF.Abs(spanAxis.Z);
+            bool End(Point d) => MathF.Abs(d.X) < 1 + HalfDeck * z &&
+                                 MathF.Abs(d.Z) < 1 + HalfDeck * x &&
+                                 MathF.Abs(d.Dot(spanAxis)) < x + z;
+            return End(p - bearingA) || End(p - bearingB);
         }
 
         // A square pier needs its corner stones on solid ground. Keep the

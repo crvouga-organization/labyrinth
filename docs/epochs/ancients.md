@@ -81,9 +81,11 @@ A lookout must see back to the original approach over intervening land.
 The outer shrine needs footing and a service road. A bridge needs an
 actual watercourse or ravine, two dry banks, a clear underside and a
 cost advantage over reaching the same shrine by land. The deck meets
-graded bank seats. Preserve the natural channel. A rigid plinth can take
-most of a four-metre road segment. Spread any excess rise back through
-the preceding links, aiming for at most 30 cm per metre between stations.
+graded bank seats. Preserve the natural channel. Where the road meets a
+span obliquely, deduct the projection of the deck edge and supporting
+one-metre tiles from the available climbing distance. A rigid plinth can
+also take most of a four-metre road segment. Spread excess rise back through
+the preceding links, aiming for at most 30 cm per metre of free run.
 The actual walking surface still needs a separate check at both shoulders.
 A second refuge lies outside the works where cover, wind shelter, rock
 and forage support it.
@@ -137,6 +139,6 @@ occupied approach, export a pair with
 `./lab check world --epochs --seed 12 --archive --export .local/landfalls`.
 Run `./lab check world --seed 12 --mount .local/landfalls/12.chart --sight`
 to measure both walks, then repeat in pairs. Sight and the later town
-route stay outside the builder. Keep failed sites and report the slowest adjacent pair against 20 seconds for both
-landfalls. A 1.60 m sightline in a portable check is a proxy. It cannot
+route stay outside the builder. Keep failed sites and report the slowest
+adjacent pair against 20 seconds for both landfalls. A 1.60 m sightline in a portable check is a proxy. It cannot
 establish the player's view, animation, mix or frame time.

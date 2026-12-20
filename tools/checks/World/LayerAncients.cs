@@ -22,7 +22,7 @@ namespace Labyrinth.Checks
             var intact = BeforeTime.Raise(plan, atlas.Land, atlas.Plants, atlas.Animals, CancellationToken.None);
             Require(atlas.Ancients.Sites.SequenceEqual(intact.Sites), "Ancient sites depend on later occupation");
             var built = new SurveyedIsland(plan);
-            int low = int.MaxValue, high = int.MinValue;
+            int low = int.MaxValue, high = int.MinValue, tied = 0;
             var zones = new HashSet<Precinct>();
             for (int i = 0; i < SurveyGrid.Count; i++)
             {
@@ -37,11 +37,13 @@ namespace Labyrinth.Checks
                 high = Math.Max(high, a.LevelCm);
                 var floor = built.Sample(island.Frame.ToWorld(SurveyGrid.At(i)));
                 int support = Geometry.Fraction(BeforeTime.Bearing(atlas.Land[i]));
-                Require(a.WallCm == 0 ? a.Bond == support : a.Bond >= support,
-                        "Bond disagrees with the measured foundation");
+                if (a.Bond > support) tied++;
+                Require(a.WallCm < Geometry.Round(100 * Stonework.Thickness) ?
+                        a.Bond == support : a.Bond >= support, "Bond disagrees with the measured foundation");
                 Require(a.Floor > 0 && a.Bond > 0 && (a.Zone == Precinct.Bridge ||
                         MathF.Abs(floor.Y - a.LevelCm * 0.01f) <= 0.0051f), "Unsupported ancient floor");
             }
+            Require(tied > 0, "No transverse courses carry any load");
             Require(zones.IsSupersetOf(new[] { Precinct.Road, Precinct.Gate, Precinct.Cistern, Precinct.Court,
                 Precinct.Sanctuary, Precinct.Tower, Precinct.Shrine, Precinct.Gallery }), "Missing occupied precinct");
             foreach (var site in intact.Sites)
@@ -57,6 +59,7 @@ namespace Labyrinth.Checks
             CheckAncientFabric(built, intact);
             CheckAncientContacts(island, built, intact);
             CheckOffering(island, intact);
+            CheckAncientQuarry(Blank(island.Land), atlas, intact);
             float roads = CheckAncientRoutes(built, intact, atlas.Land);
 
             // Halve the collector's rainfall on a copy. Keep river stages,
@@ -81,6 +84,29 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Ancients {island.Seed} sites={intact.Sites.Count} zones={zones.Count} " +
                 $"relief={(high - low) * 0.01f:F1}m cuts={quarried} roads={roads:F1}m spans={spans} tank={depth:F2}/{less:F2}m " +
                 $"floor={walk.Added}/{gained}m² passages={walk.Long}/{walk.Short}m eye={view.Confirmed}");
+        }
+
+        // A dry site need not naturally have a projecting block. Add
+        // one at the outlying tower on a copy. The builders must remove
+        // that particular block and leave the remote district alone.
+        static void CheckAncientQuarry(Plan copy, IslandAtlas atlas, LayerMap<AncientCell> intact)
+        {
+            var tower = intact.Sites.Single(s => s.Kind == Feature.Watchtower);
+            var block = new SiteRecord
+            {
+                At = tower.At, Y = atlas.Land[tower.Cell].Height, Direction = tower.Direction,
+                Radius = 0.45f, Height = 0.8f, Kind = Feature.Boulder, Why = Cause.Rockfall,
+                Subtype = (byte)atlas.Land[tower.Cell].Rock, Source = tower.Cell, From = Epoch.Land
+            };
+            var land = atlas.Land.AppendSites(new[] { block });
+            var revised = BeforeTime.Raise(copy, land, atlas.Plants, atlas.Animals, CancellationToken.None);
+            bool Added(SiteRecord s) => s.Kind == Feature.Quarry && s.Parent == land.Sites.Count;
+            var cut = revised.Sites.Single(Added);
+            Require(cut.Why == Cause.Foundation && cut.From == Epoch.Land && cut.Source == block.Cell &&
+                    cut.At.Equals(block.At) && cut.Direction.Equals(block.Direction) && cut.Y == block.Y &&
+                    cut.Subtype == block.Subtype && cut.Radius == block.Radius && cut.Height == block.Height &&
+                    revised.Sites.Where(s => !Added(s)).SequenceEqual(intact.Sites),
+                    "An obstruction at the tower moved the district or lost its quarry record");
         }
 
         static void CheckAncientFabric(SurveyedIsland built, LayerMap<AncientCell> map)
@@ -310,7 +336,12 @@ namespace Labyrinth.Checks
             var tank = map.Sites.Single(s => s.Kind == Feature.Cistern);
             var head = built.Sample(built.Frame.ToWorld(channel.At - channel.Direction * channel.Radius));
             var toe = built.Sample(built.Frame.ToWorld(channel.At + channel.Direction * channel.Radius));
+            var middle = built.Sample(built.Frame.ToWorld(channel.At));
             var storage = built.Sample(built.Frame.ToWorld(tank.At));
+            float fall = channel.Subtype * 0.001f * channel.Radius;
+            Require(middle.Depth > 0 && MathF.Abs(head.Water - middle.Water - fall) < 0.011f &&
+                    MathF.Abs(middle.Water - toe.Water - fall) < 0.011f,
+                    $"Broken collector gradient on {built.Seed}");
             float area = (collector.Radius * 2) * collector.Subtype;
             float yield = built.Climate.RainMm * 0.001f * area * (0.55f + 0.25f * land[tank.Source].Resistance / 255f);
             float depth = yield / (4 * tank.Radius * tank.Radius);
