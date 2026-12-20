@@ -14,14 +14,15 @@ namespace Labyrinth.Contracts
         public readonly Point At, Forward, Visitor; // game metres, unit vector, clear standing place
         public readonly float Y, Height, Radius; // supported base, fully extended envelope in m
         public readonly int BreathTicks;
+        public readonly byte RationSeconds; // seconds of provisioned carrying, given or requested
         public float Mouth => Y + Height * .74f;
 
         internal GuardianHome(GuardianKind kind, int site, Point at, float y, Point forward,
-                              Point visitor, float height, float radius, int breathTicks)
+                              Point visitor, float height, float radius, int breathTicks, byte ration)
         {
             Kind = kind; Site = site; Source = kind == GuardianKind.Vey ? Guardians.Vey : Guardians.Orro;
             At = at; Y = y; Forward = forward; Visitor = visitor;
-            Height = height; Radius = radius; BreathTicks = breathTicks;
+            Height = height; Radius = radius; BreathTicks = breathTicks; RationSeconds = ration;
         }
     }
 
@@ -42,6 +43,10 @@ namespace Labyrinth.Contracts
             Orro => GuardianKind.Orro,
             _ => GuardianKind.None
         };
+
+        // Normalized source pressure before distance and wall screening.
+        public static GuardianMood MoodOf(float loudness) => loudness < .5f ? GuardianMood.Rest :
+            loudness < .85f ? GuardianMood.Answer : GuardianMood.Exchange;
 
         public static IReadOnlyList<GuardianHome> For(IIsland island) =>
             island is ILayeredIsland { Atlas: { } } ? charts.GetValue(island, mount) : Array.Empty<GuardianHome>();

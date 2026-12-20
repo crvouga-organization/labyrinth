@@ -38,7 +38,11 @@ namespace Labyrinth.Contracts
             Point forward = (island.Frame.North.Right * s.Direction.X + island.Frame.North * s.Direction.Z).Unit;
             // A damp shell takes longer to vent. At the exposed retreat
             // foliage catches the air and speeds up the reed bellows.
-            int period = gallery ? 104 + atlas.Ruins[s.Cell].Damp / 6 : 142 - atlas.Land[s.Cell].Wind / 5;
+            int exposure = gallery ? atlas.Ruins[s.Cell].Damp : atlas.Land[s.Cell].Wind;
+            int period = gallery ? 104 + exposure / 6 : 142 - exposure / 5;
+            // Vey cultivates more food in damp seams. Orro needs more
+            // fuel to replace the long fibres on a wind-scoured crown.
+            byte ration = (byte)(gallery ? 45 + 10 * (exposure / 64) : 30 + 5 * (exposure / 64));
             for (int ring = 0; ring <= 2; ring++)
             for (int step = 0; step < (ring == 0 ? 1 : 8 * ring); step++)
             {
@@ -53,7 +57,7 @@ namespace Labyrinth.Contracts
                         !Standing(island, visitor, under, LookRadius, 1.85f)) continue;
                     Point middle = (at + visitor) * .5f;
                     if (!Clear(island, middle, (ground.Y + under.Y) * .5f, LookRadius, 1.85f)) continue;
-                    home = new GuardianHome(kind, site, at, ground.Y, forward, visitor, height, radius, period);
+                    home = new GuardianHome(kind, site, at, ground.Y, forward, visitor, height, radius, period, ration);
                     return true;
                 }
             }

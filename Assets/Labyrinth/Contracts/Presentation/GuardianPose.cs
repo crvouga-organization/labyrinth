@@ -47,9 +47,10 @@ namespace Labyrinth.Contracts
             {
                 var c = view.Contacts[i];
                 if (c.Kind != ContactKind.Voice || c.Source != Source) continue;
-                if (c.Loudness >= .5f)
+                var voice = Guardians.MoodOf(c.Loudness);
+                if (voice != GuardianMood.Rest)
                 {
-                    mood = c.Loudness >= .85f ? GuardianMood.Exchange : GuardianMood.Answer;
+                    mood = voice;
                     open = MathF.Max(open, c.Loudness);
                 }
                 break;
