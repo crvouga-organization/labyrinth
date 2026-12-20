@@ -165,6 +165,35 @@ namespace Labyrinth.Checks
             Require(pose.Observe(view, person, 1.5, silent) == 0, "old voice followed into a new landing");
         }
 
+        // Check the back silhouette below the brim, including the parts
+        // hidden from a front portrait. Cast from behind along local +Z.
+        static void CheckNape(Tailor cut, float height)
+        {
+            for (int side = -1; side <= 1; ++side)
+            for (int row = -1; row <= 1; ++row)
+            {
+                float x = 0.031f * side * height, y = (0.006f + row * 0.018f) * height;
+                float skin = 0, hair = 0;
+                for (int i = 0; i < cut.Indices.Count; i += 3)
+                {
+                    var p = cut.Vertices[cut.Indices[i]];
+                    if (p.Joint != Bone.Head || p.Surface != 1 && p.Surface != 3) continue;
+                    var a = p.At;
+                    var b = cut.Vertices[cut.Indices[i + 1]].At - a;
+                    var c = cut.Vertices[cut.Indices[i + 2]].At - a;
+                    float area = b.X * c.Y - b.Y * c.X;
+                    if (MathF.Abs(area) < 1e-14f) continue;
+                    float u = ((x - a.X) * c.Y - (y - a.Y) * c.X) / area;
+                    float v = ((y - a.Y) * b.X - (x - a.X) * b.Y) / area;
+                    if (u < -1e-5f || v < -1e-5f || u + v > 1.00001f) continue;
+                    float z = a.Z + b.Z * u + c.Z * v;
+                    if (p.Surface == 3) hair = MathF.Min(hair, z);
+                    else skin = MathF.Min(skin, z);
+                }
+                Require(skin < 0 && hair < skin, "uncovered scalp at the nape");
+            }
+        }
+
         static void CheckPortraits()
         {
             CheckGreeting();
@@ -190,6 +219,7 @@ namespace Labyrinth.Checks
                         mill.Skin == fishing.Skin, "working cut lost or changed personal pigment");
                 var a = new Tailor(shape, light);
                 var b = new Tailor(shape, dark);
+                CheckNape(a, height);
                 jaw = MathF.Max(jaw, CheckJaw(shape, a));
                 float spacing = Vector3.Distance(rig.Eye(-1), rig.Eye(1)) * height;
                 min = MathF.Min(min, spacing);

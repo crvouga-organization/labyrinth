@@ -457,14 +457,15 @@ Shader "Labyrinth/Tide and Timber"
                 // Long fibres run down a lock of hair. A shorter worn grain
                 // stays on the boots and woven linen follows the clothes.
                 bool hair = body == 3u;
-                float2 scale = hair ? float2(3.2, 17) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
+                float2 scale = hair ? float2(2.4, 25) : (family == 3u ? float2(6.9, 6.9) : float2(6, 6));
                 if (hair) { uv = uv.yx; du = du.yx; dv = dv.yx; }
                 uint slice = hair ? 1u : (family == 3u ? 2u : 4u);
                 Finish tile = SampleFinish(uv * scale, du * scale, dv * scale, slice);
                 tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, family == 1u ? 0.36 : 1);
                 occlusion = lerp(1, tile.dye.a, 0.60);
                 relief = tile.relief.xy * 2 - 1;
-                roughness = family == 3u ? tile.relief.a : (hair ? 0.42 : 0.53);
+                if (hair) relief *= half2(0.28, 0.86);
+                roughness = family == 3u ? tile.relief.a : (hair ? 0.65 : 0.53);
             }
             float3 a = cross(dy, normal), b = cross(normal, dx);
             float3 u = a * du.x + b * dv.x, v = a * du.y + b * dv.y;
@@ -744,7 +745,28 @@ Shader "Labyrinth/Tide and Timber"
                 float rise = reflect(-eye, n).y;
                 sheen += high * smoothstep(0.14, 0.67, rise) * (0.077 + 0.22 * edge);
             }
-            if (body == 3u) sheen += high * edge * 0.132;
+            #if !defined(_FOLIAGE)
+            if (body == 3u)
+            {
+                // Single Kajiya-Kay lobe along each fibre, after Scheuermann,
+                // Practical Real-Time Hair Rendering and Shading (2004).
+                // Constant U in the bind coordinates follows a strand.
+                float3 strand = dx * dv.x - dy * du.x;
+                float along = dot(strand, SafeNormalize(sun.direction + eye));
+                float gleam = saturate(1 - along * along / max(1e-20, dot(strand, strand)));
+                gleam *= gleam;
+                gleam *= gleam;
+                gleam *= gleam;
+                gleam *= gleam;
+                // The same rain catchment and spray that darken the rest
+                // of the outfit flatten the fibres and narrow the highlight.
+                baseColor *= 1 - 1.62 * wet;
+                roughness *= 1 - 1.53 * wet;
+                half highlight = gleam * (0.068 + 0.31 * wet * gleam);
+                sheen += high * (0.087 * edge) + sun.color * (highlight * noL * direct * occlusion);
+                specular *= 0.43;
+            }
+            #endif
             roughness *= 1 - 0.51 * film;
             half3 glint = SunGlint(n, sun.direction, eye, noL, noV, roughness, specular);
             half3 reflected = lerp(low, high, saturate(reflect(-eye, n).y * 0.72 + 0.46));

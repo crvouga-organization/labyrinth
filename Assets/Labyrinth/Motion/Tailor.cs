@@ -40,6 +40,17 @@ namespace Labyrinth.Motion
                     p -= BodyMotion.HeadRest * shape.Height;
                     return new Vector3(p.X - MathF.Sign(p.X) * MathF.Min(0, p.Z - 0.068f), p.Y, -Surface);
                 }
+                if (Surface == 3)
+                {
+                    // Comb the fibres down both sides of the head. The
+                    // breadth increases toward the ears without reversing
+                    // the grain on one cheek or crossing a cylindrical seam.
+                    float h = shape.Height;
+                    float swept = Rules.Unit(shape.Identity, 0x64) < 0.5f ? 1 : -1;
+                    float front = Rules.Clamp(At.Z / (0.058f * h), -1, 1);
+                    float u = At.X * (1.6f - 0.64f * front) + swept * MathF.Max(0, At.Y - 0.023f * h) * 0.64f;
+                    return new Vector3(u, At.Y + 0.24f * At.Z, -Surface);
+                }
                 // Continuous weave in the same straight bind space as the mesh.
                 return new Vector3(p.X + p.Z * 0.61f, p.Y + p.Z * 0.27f, -Surface);
             }
