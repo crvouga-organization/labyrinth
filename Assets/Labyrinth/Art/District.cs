@@ -79,13 +79,13 @@ namespace Labyrinth.Art
     {
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
-        public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients)
+        public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
             var art = new Workshop(island, new DistrictParts(ingredients));
             foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
-            foreach (var chunk in Shore(island, art)) yield return chunk;
+            foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
         }
 
 #if !UNITY_5_3_OR_NEWER
@@ -101,14 +101,13 @@ namespace Labyrinth.Art
         }
 #endif
 
-        static IEnumerable<Chunk> Shore(IIsland island, Workshop art)
+        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, bool groupByStreet = false)
         {
             art.Quay();
             yield return art.Take();
             foreach (var chunk in art.Landscape()) yield return chunk;
             var mount = Wheel(island);
-            art.Village(mount);
-            yield return art.Take();
+            foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
             yield return art.Take(3);
             foreach (var chunk in art.Woodland()) yield return chunk;

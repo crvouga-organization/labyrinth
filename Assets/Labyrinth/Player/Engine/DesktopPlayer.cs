@@ -269,7 +269,7 @@ namespace Labyrinth.Player
             var chunks = new List<Chunk>();
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble;
-            foreach (var batch in District.Build(snapshot.Island, content.Library))
+            foreach (var batch in District.Build(snapshot.Island, content.Library, groupByStreet: true))
             foreach (var chunk in District.VisibleSections(batch))
             {
                 token.ThrowIfCancellationRequested();

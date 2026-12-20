@@ -22,7 +22,7 @@ namespace Labyrinth.PlayTests
             Assert.That(pin, Is.Not.Null);
             string folder = Application.streamingAssetsPath;
             var library = IngredientLibrary.Open(path => File.ReadAllBytes(Path.Combine(folder, path)), pin.text);
-            var chunks = await Task.Run(() => District.Build(start.Island, library)
+            var chunks = await Task.Run(() => District.Build(start.Island, library, groupByStreet: true)
                 .SelectMany(District.VisibleSections).ToArray(), token);
             token.ThrowIfCancellationRequested();
             Assert.That(chunks[0].Group, Is.Zero); // Fleet starts with the schooner.

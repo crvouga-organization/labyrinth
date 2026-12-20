@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -10,11 +11,49 @@ namespace Labyrinth.Art
         static readonly int[] Paint = { 0x337e72,0xaf4b31,0x2c6073,0x38857b,0x6b834c,0x965032 };
         static readonly int[] Tile = { 0x96503a,0xb75b39,0x5f6267,0x5b6960,0x914331,0x975e42 };
 
-        internal void Village(WheelMount mount)
+        // The browser can cull whole addresses as it climbs through town.
+        // Partition before packing the vertices so the same lantern, pane,
+        // sill and plaster always remain on one renderer. Use the original
+        // address for all fittings, tints and household lookups.
+        internal IEnumerable<Chunk> Village(WheelMount mount, bool groupByStreet)
         {
-            var port = island.Port;
-            for (int i = 0; i < island.Plots.Count; i++) House(island.Plots[i],i);
+            var plots = island.Plots;
+            if (groupByStreet && plots.Count > 5)
+            {
+                var order = new int[plots.Count];
+                int Compare(int a, int b, bool east)
+                {
+                    Point p = plots[a].Walls.Center, q = plots[b].Walls.Center;
+                    int rank = east ? p.X.CompareTo(q.X) : p.Z.CompareTo(q.Z);
+                    return rank == 0 ? a.CompareTo(b) : rank;
+                }
+                for (int i = 0; i < order.Length; ++i) order[i] = i;
+                // Two bands of addresses from the landing inland. Sort each
+                // from left to right, keeping about four houses together.
+                System.Array.Sort(order,(a,b) => Compare(a,b,false));
+                var along = Comparer<int>.Create((a,b) => Compare(a,b,true));
+                int lanes = System.Math.Min(3,(order.Length+7)/8);
+                int next = 0;
+                for (int band = 0; band < 2; band++)
+                {
+                    int first = next, count = (band+1)*order.Length/2-first;
+                    System.Array.Sort(order,first,count,along);
+                    for (int lane = 1; lane <= lanes; ++lane)
+                    {
+                        int end = first+lane*count/lanes;
+                        while (next < end)
+                        {
+                            int address = order[next++];
+                            House(plots[address],address);
+                        }
+                        yield return Take();
+                    }
+                }
+            }
+            else
+                for (int i = 0; i < plots.Count; i++) House(plots[i],i);
             townGrid = null;
+            var port = island.Port;
             Bridge(port.Bridge);
             Bearings(mount);
             V well = Ground(port.Well);
@@ -33,6 +72,7 @@ namespace Labyrinth.Art
             if (face.Length < .01f) face = port.Landing-port.Market;
             face = face.Length > .01f ? face.Unit : new Point(0,-1);
             Stall(Ground(port.Market),At(face,0),!port.Abandoned);
+            yield return Take();
         }
 
         void House(Plot plot, int index)
