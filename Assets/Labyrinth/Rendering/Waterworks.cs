@@ -460,9 +460,56 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Both weighing surfaces are fixed collision beds. Leave a dark
-        // working joint around the deck, with a through pin at either end
-        // of the cross shaft. All exposed stock ends at or below the lip.
+        // A concealed four-to-one drive returns the rack's displacement
+        // to the scale. The draw irons slide on the two lands and remain
+        // under at least two keepers each, including at both end stops.
+        const float SlideAxis = PlateHalf - .296f;
+        public static float PlateDraw(float lift) => lift*.25f;
+
+        public static Fittings DrawIrons()
+        {
+            var f = new Fittings();
+            foreach (int side in Sides)
+            {
+                var centre = X*(side*SlideAxis) - Z*(Tooth*3.5f);
+                f.Stock(centre-Y*.0065f, X*.188f, Y*.003f, Z*1.14f, Oxide, Metal);
+                foreach (int end in Sides)
+                {
+                    // Shoulders rub under the straps. A square key retains
+                    // the buried cross pin that takes the return movement.
+                    var shoulder = centre+Z*(end*.441f);
+                    f.Stock(shoulder-Y*.0044f, X*.182f, Y*.0012f, Z*.224f, Rub, Metal);
+                    f.Stock(shoulder-Y*.0034f, X*.074f, Y*.0008f, Z*.083f, Scale, Metal);
+                }
+                f.Stock(centre-Y*.0044f, X*.121f, Y*.0012f, Z*.302f, Copper, Metal);
+            }
+            return f;
+        }
+
+        void SlideBed(int side, float deck, uint edge)
+        {
+            var track = X*(side*SlideAxis);
+            Stock(track-Y*.009f, X*.103f, Y*.002f, Z*(2*deck), edge, Metal);
+            foreach (int flange in Sides)
+            {
+                var rim = track + X*(flange*.129f);
+                Stock(rim-Y*.0062f, X*.052f, Y*.0076f, Z*(2*deck), Scale, Metal);
+            }
+            foreach (int end in Sides)
+                for (int i = 0; i < 2; i++)
+                {
+                    var strap = track+Z*(end*(.26f+.52f*i));
+                    Stock(strap-Y*.0016f, X*.414f, Y*.0016f, Z*.078f, edge, Metal);
+                    foreach (int flange in Sides)
+                    {
+                        var pin = strap+X*(flange*.169f);
+                        Rod(pin-Y*.01f,pin,.028f,.021f,Rub,Metal,6,false);
+                    }
+                }
+        }
+
+        // Both weighing surfaces are fixed collision beds with a dark
+        // working joint around the deck. Nothing rises above the lip.
         internal const float RailStop = .55f;
         public static Fittings Pan(bool runner, float moisture)
         {
@@ -472,19 +519,25 @@ namespace Labyrinth.Rendering
             uint edge = Wash(0x805332,0x345948,moisture);
             uint grain = Wash(0x815739,0x504333,moisture);
             f.Stock(-Y*.085f, X*(2*half), Y*.15f, Z*(2*half), 0x241e19, Matte);
+            float planks = runner ? deck : SlideAxis-.155f;
             int count = (int)Ceiling(2*deck/.303f);
             float pitch = 2*deck/count;
             for (int i = 0; i < count; i++)
             {
                 float z = (i+.5f)*pitch - deck;
                 uint oak = Wash(grain,0xad7649,.32f+.25f*Sin(i*34.64f));
-                f.Stock(Z*z-Y*.014f, X*(2*deck),Y*.023f,Z*(pitch-.009f),oak,Wood);
+                f.Stock(Z*z-Y*.014f, X*(2*planks),Y*.023f,Z*(pitch-.009f),oak,Wood);
             }
             foreach (int s in Sides)
             {
                 float rim = (half-.044f)*s;
                 f.Stock(X*rim-Y*.014f, X*.088f,Y*.025f,Z*(2*half),Scale,Metal);
                 f.Stock(Z*rim-Y*.014f, X*(2*half-.176f), Y*.025f,Z*.088f,edge,Metal);
+                if (!runner)
+                {
+                    f.SlideBed(s,deck,edge);
+                    continue;
+                }
                 var hinge = X*((deck-.119f)*s);
                 f.Stock(hinge-Y*.008f, X*.105f,Y*.015f,Z*(2*deck),edge,Metal);
                 for (int i = -1; i <= 1; i++)
@@ -496,7 +549,6 @@ namespace Labyrinth.Rendering
                 }
                 f.Stock(X*((half-.128f)*s)-Y*.011f,X*.256f,Y*.018f,Z*.347f,edge, Metal);
                 f.Rod(X*((half-.14f)*s)-Y*.011f,X*((half-.14f)*s),.092f,.085f,Rub,Metal,10);
-                if (!runner) continue;
                 // Only polish the sliding distance actually reachable by
                 // the forward end of the restrained ballast.
                 float run = half + RailStop + Foundations.BallastHalf;
@@ -511,6 +563,14 @@ namespace Labyrinth.Rendering
                 f.Stock(rail-Y*.011f, X*.126f, Y*.020f, Z*run, 0x383831, Metal);
                 f.Stock(rail-Y*.005f, X*.069f, Y*.010f, Z*run, Art.District.PolishedIron, Metal);
                 f.Stock(rail + Z*(run*.5f) - Y*.012f, X*.214f, Y*.022f, Z*.082f, edge, Metal);
+            }
+            // Collect both slides under a common shoe at the head of
+            // the actual cover. The other end of the deck stays unconnected.
+            if (!runner)
+            {
+                var shoe = Z*(half-.082f);
+                f.Stock(shoe-Y*.0013f, X*(2*SlideAxis+.284f), Y*.001f, Z*.15f, Oxide, Metal);
+                f.Stock(shoe-Y*.0004f, X*.384f, Y*.0008f, Z*.164f, Scale, Metal);
             }
             return f;
         }

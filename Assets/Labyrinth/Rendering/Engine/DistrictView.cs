@@ -37,7 +37,7 @@ namespace Labyrinth.Rendering
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, fruit, lever, drawbar;
+        readonly Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
         readonly Lift[] leaves = new Lift[4];
         readonly Quaternion runnerYaw;
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
@@ -50,7 +50,7 @@ namespace Labyrinth.Rendering
         CloudDrift clouds;
         PropPose lastFruit;
         LeverMotion handle;
-        float leverDegrees = float.NaN;
+        float leverDegrees = float.NaN, slideLift = float.NaN;
         bool disposed;
 
         public Material SurfaceMaterial { get; }
@@ -140,6 +140,7 @@ namespace Labyrinth.Rendering
                 runnerYaw = Yaw((works.Pan - works.Ballast).Yaw);
                 pan.localRotation = runnerYaw;
                 plate.localRotation = Yaw(works.Sluice.Outward.Yaw);
+                slides = meshes.Place(meshes.Upload("Scale draw irons", Fittings.DrawIrons()), plate, default);
                 plateY = bed.Y;
                 lever = Part("Return lever", Fittings.Lever(),
                              At(works.Latch, island.Sample(works.Latch).Y + District.LeverPivot));
@@ -331,6 +332,9 @@ namespace Labyrinth.Rendering
             leaves[1].Show(gate, shortcut);
             leaves[2].Show(shortcut, shortcut);
             leaves[3].Show(sluice);
+            if (slideLift == sluice) return;
+            slideLift = sluice;
+            slides.localPosition = Vector3.forward * Fittings.PlateDraw(sluice);
         }
 
         public void ShowPlates(float panDepression, float plateDepression)

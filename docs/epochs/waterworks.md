@@ -86,12 +86,19 @@ impact after admission. Keep the return handle tied to its own contact.
   The cask has no such constraint.
 * From each scale, a low inspection cover follows the ground to the closer
   cheek. Cut a cover again where it would bridge the half-metre ground
-  triangles, including their diagonals. Even the elbow must stay below
-  the 12 mm lip. On the return side, a crank pin works in a slotted yoke. The
+  triangles, including their diagonals. Even the elbow must stay below the
+  12 mm lip. Each cover is drawn 58 mm inside the nominal 0.65 m jamb face,
+  so its last strip tucks under the foot of the stone. Intersect every cover
+  triangle with the wall triangles of the finished district. Each crossing
+  must lie in that final run, within the 0.38 m band and below the lip, and
+  none may be coplanar. On A7 islands 7 and 8 there were 28 and 29 such
+  crossings, all 0 to 24 mm behind the rod end, at most 8.1 mm above the bed
+  and 190 mm from its axis. The crank beds are our own sleepers and are not
+  masonry. On the return side, a crank pin works in a slotted yoke. The
   drawbar follows its horizontal throw to the buried linkage. The check
   inside the jamb can hold while the grip recovers. A separate roller
-  follows the smooth edge of the moving rack at four tooth pitches per
-  turn. It can roll either way without implying the pawl has engaged.
+  follows the smooth edge of the moving rack at four tooth pitches per turn.
+  It can roll either way without implying the pawl has engaged.
 * On the lock, a wheel faces the pan. The other faces the loaded approach
   to the shortcut. Their opposed keys pass the vertical every half turn.
   Use **shortcut displacement** at both ends, even if the main gate has
@@ -127,6 +134,24 @@ trailing edge crosses. Walking on a bearing uses timber footfalls. The
 gate responds to ordered contacts at its own site and to measured turns.
 A pair of simultaneous contacts can excite both body and iron. This is
 a timbre choice, independent of which internal stop produced the contact.
+
+## What the person at the plate can see
+
+When a foot, a grazer or a cask first loads the plate, the shutter can
+be completely outside the view. Use the return from the sluice rack to
+draw a pair of irons under the fixed straps. The 4 to 1 reduction is a
+design choice inside the covered linkage. A 3.5 m lift draws the irons
+875 mm toward its shoe. Neither the load in kilograms nor an assumed
+opening time drives them. The reduction and the rods below the bed remain
+implicit. The guides, contact faces and polished shoulders are exposed.
+
+Check the entire sweep against the fixed timber, guide lands, keepers
+and shoe. The 12 mm lip and the deck carrying the load must stay fixed.
+Keep the contact sound when lift is still zero. Compare the real stroke
+with only the irons held at rest in the same views. Include first contact,
+opening, a stop, withdrawal and return. Record when both the plate and
+shutter leave the frame, including a foot crossing and the view after a
+turn from that same spot. Keep the three sightlines through the screen.
 
 ## Repeating the checks
 

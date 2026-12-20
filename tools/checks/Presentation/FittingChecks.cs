@@ -74,6 +74,59 @@ namespace Labyrinth.Checks
             IslandAtlas ILayeredIsland.Atlas => null;
         }
 
+        static void CheckScale(Fittings bed, Fittings irons)
+        {
+            const float travel = Simulation.Mechanics.SluiceTravel;
+            float run = Fittings.PlateDraw(travel);
+            foreach (float lift in new[] { 0, .125f, 2.4736576f, travel, travel, 1.75f, 0 })
+                Require(MathF.Abs(Fittings.PlateDraw(lift)*4-lift) < .00001f, "scale reduction or lost return");
+
+            foreach (int side in new[] { -1, 1 })
+            {
+                var lo = new Vector3(float.MaxValue);
+                var hi = new Vector3(float.MinValue);
+                foreach (var v in irons.Vertices)
+                {
+                    if (side*v.Position.X <= 0) continue;
+                    lo = Vector3.Min(lo, v.Position);
+                    hi = Vector3.Max(hi, v.Position);
+                }
+                Require(hi.X-lo.X > .16f && lo.Y >= -Foundations.Lip && hi.Y < 0 &&
+                        lo.Z > -Foundations.PlateHalf && hi.Z+run < Foundations.PlateHalf &&
+                        MathF.Abs(hi.Z+run+lo.Z) < .0001f, "unbalanced scale slide");
+
+                // Intersect the complete swept box with every fixed triangle.
+                // Allow bearing contact below and require free play overhead.
+                bool land = false;
+                var keepers = new System.Collections.Generic.List<(float, float)>();
+                Vector3 Corner(int i) => bed.Vertices[bed.Indices[i]].Position;
+                for (int i = 0; i < bed.Indices.Count; i += 3)
+                {
+                    var a = Corner(i);
+                    var b = Corner(i+1);
+                    var c = Corner(i+2);
+                    var min = Vector3.Min(a, Vector3.Min(b,c));
+                    var max = Vector3.Max(a, Vector3.Max(b,c));
+                    if (max.X < lo.X || min.X > hi.X || max.Z < lo.Z || min.Z > hi.Z+run) continue;
+                    Require(max.Y <= lo.Y + .00001f || min.Y >= hi.Y + .0004f, "scale slide fouls bed or keeper");
+                    if (min.Z <= lo.Z && max.Z >= hi.Z+run && MathF.Abs(min.Y-lo.Y) < .00001f) land = true;
+                    if (min.X <= lo.X && max.X >= hi.X && max.Z-min.Z > .05f && min.Y == max.Y &&
+                        min.Y > hi.Y && Vector3.Cross(b-a, c-a).Y < 0 && !keepers.Contains((min.Z,max.Z)))
+                        keepers.Add((min.Z,max.Z));
+                }
+                Require(land, "scale slide missing its running surface");
+                for (int i = 0; i <= 100; i++)
+                {
+                    float z = Fittings.PlateDraw(travel*i/100);
+                    int count = 0;
+                    foreach (var (start, end) in keepers)
+                        if (lo.Z+z <= start && hi.Z+z >= end) ++count;
+                    Require(count >= 2, "scale slide escapes its keepers");
+                }
+            }
+        }
+
+
         static void CheckFittings()
         {
             CheckContactShade();
@@ -177,6 +230,9 @@ namespace Labyrinth.Checks
             Require(minimum > 0.015f && open >= 2, "lid motion clips the relic or blocks retrieval");
             var outer = Fittings.Pan(true, .3f);
             var inner = Fittings.Pan(false, .3f);
+            var irons = Fittings.DrawIrons();
+            Mesh(irons);
+            CheckScale(inner, irons);
             var ballast = Fittings.Ballast(.3f);
             var barrel = Fittings.Barrel();
             var lever = Fittings.Lever();
