@@ -105,7 +105,10 @@ namespace Labyrinth.Art
             {
                 float facing = V.Dot(smooth[i],face);
                 float weight = softness * Rules.Ease(.68f + facing);
-                if (attached) weight = facing < 0 ? 0 : Max(weight,edge[i]);
+                // A common joint can have two opposing heels under a
+                // single bank. Fade the bank normal out as it becomes
+                // tangent to a face, including an exactly vertical heel.
+                if (attached) weight = Max(weight,edge[i])*Rules.Ease(5*facing);
                 V n = V.Normalize(V.Lerp(face,smooth[i],weight));
                 return Add(Position(i),n,color[i],attached ? Earth : Matte);
             }
