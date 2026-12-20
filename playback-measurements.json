@@ -1,0 +1,971 @@
+{
+  "notes": "Offscreen WebGL. Wall time and game stereo. Source timing and raw stereo are measured before encoding. Separate PNGs cause additional stalls. Earlier playback failed the audio gate.",
+  "runs": [
+    {
+      "revision": "766b8af74b529f70f4ffcbb171bc3020c6d38266",
+      "seed": "7",
+      "scenario": "watch",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3",
+      "content": "51cb1d034220066360ee94b8026d1d9a4b569bbd260e75762363fc4b3dd43142",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4474.420000016689,
+      "loadMs": 13537.005000025034,
+      "warmupMs": 7391.299999982119,
+      "shots": {
+        "deck": {
+          "ms": 21958.74500000477,
+          "tick": 329
+        },
+        "launch": {
+          "ms": 25427.835000008345,
+          "tick": 434
+        },
+        "pier": {
+          "ms": 35709.62000000477,
+          "tick": 744
+        },
+        "counter": {
+          "ms": 57679.12999999523,
+          "tick": 1402
+        },
+        "minute-1": {
+          "ms": 118498.25,
+          "tick": 3226
+        },
+        "minute-2": {
+          "ms": 178592.99000000954,
+          "tick": 5030
+        },
+        "minute-3": {
+          "ms": 238505.30000001192,
+          "tick": 6827
+        },
+        "minute-4": {
+          "ms": 298449.34999999404,
+          "tick": 8626
+        },
+        "minute-5": {
+          "ms": 358513.6899999976,
+          "tick": 10427
+        },
+        "small": {
+          "ms": 361345.50499999523,
+          "tick": 10510
+        }
+      },
+      "frames": 2500,
+      "durationMs": 339445.6899999976,
+      "fps": 7.364948425181117,
+      "p50Ms": 130.4849999845028,
+      "p95Ms": 181.87000000476837,
+      "p99Ms": 205.4050000011921,
+      "maxMs": 515.1299999952316,
+      "overBudget": 2489,
+      "drawCallsP50": 68,
+      "drawCallsP95": 137,
+      "startMs": 21534.155000001192,
+      "endMs": 361060.2199999988,
+      "streamStills": false,
+      "mix": {
+        "startMs": 21545.29500001669,
+        "endMs": 361062.1700000167,
+        "rate": 44100,
+        "samples": 14969728,
+        "peak": 0.23844111453596606,
+        "rms": 0.021739822786977166,
+        "longestSilentMs": 322.40362811791385,
+        "elapsedMs": 339516.875,
+        "decodedMs": 339449.61451247166,
+        "shortfallMs": 67.26048752834322,
+        "durationMismatch": false,
+        "unscheduledMs": 2078.2312925194956,
+        "longestUnscheduledMs": 322.4036281179128,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 23168,
+        "clockBackwardFrames": 23168,
+        "maxClockStepMs": 11.609977324263038,
+        "maxClockDriftMs": 11.609977324263038,
+        "silentIntervalsAtLeast50ms": 10
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "7",
+      "scenario": "watch",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4368.830000013113,
+      "loadMs": 13130.370000004768,
+      "warmupMs": 7056.545000016689,
+      "shots": {
+        "deck": {
+          "ms": 21181.155000001192,
+          "tick": 313
+        },
+        "launch": {
+          "ms": 24471.67500001192,
+          "tick": 412
+        },
+        "pier": {
+          "ms": 34715.534999996424,
+          "tick": 719
+        },
+        "counter": {
+          "ms": 56297.24500000477,
+          "tick": 1367
+        },
+        "minute-1": {
+          "ms": 117019.43999999762,
+          "tick": 3188
+        },
+        "minute-2": {
+          "ms": 177063.90000000596,
+          "tick": 4990
+        },
+        "minute-3": {
+          "ms": 237069.2199999988,
+          "tick": 6789
+        },
+        "minute-4": {
+          "ms": 297013.05500000715,
+          "tick": 8587
+        },
+        "minute-5": {
+          "ms": 357103.8950000107,
+          "tick": 10390
+        },
+        "small": {
+          "ms": 360004.94499999285,
+          "tick": 10474
+        }
+      },
+      "frames": 2620,
+      "durationMs": 338830.0600000024,
+      "fps": 7.7324898505167505,
+      "p50Ms": 126.06000000238419,
+      "p95Ms": 165.86499997973442,
+      "p99Ms": 180.30000001192093,
+      "maxMs": 480.28999999165535,
+      "overBudget": 2605,
+      "drawCallsP50": 67,
+      "drawCallsP95": 138,
+      "startMs": 20793.605000019073,
+      "endMs": 359663.4200000167,
+      "streamStills": false,
+      "mix": {
+        "startMs": 20808.72498867882,
+        "endMs": 359664.9200000167,
+        "rate": 44100,
+        "samples": 14943744,
+        "peak": 0.30475783562730796,
+        "rms": 0.021514769509542887,
+        "longestSilentMs": 11.020408163265307,
+        "elapsedMs": 338856.19501133787,
+        "decodedMs": 338860.4081632653,
+        "shortfallMs": -4.213151927455328,
+        "durationMismatch": false,
+        "unscheduledMs": 22.26757370294763,
+        "longestUnscheduledMs": 11.020408166473317,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 33280,
+        "clockBackwardFrames": 33280,
+        "maxClockStepMs": 8.70748299319728,
+        "maxClockDriftMs": 8.70748299319728,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "7",
+      "scenario": "watch",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4284.325000017881,
+      "loadMs": 13000.350000023842,
+      "warmupMs": 7017.905000001192,
+      "shots": {
+        "deck": {
+          "ms": 21017.17000001669,
+          "tick": 311,
+          "imageMs": 21175.8740234375
+        },
+        "launch": {
+          "ms": 24024.805000007153,
+          "tick": 401,
+          "imageMs": 24025.760009765625
+        },
+        "pier": {
+          "ms": 33683.29500001669,
+          "tick": 690,
+          "imageMs": 33858.7001953125
+        },
+        "counter": {
+          "ms": 55982.33000001311,
+          "tick": 1360,
+          "imageMs": 56107.808837890625
+        },
+        "minute-1": {
+          "ms": 116381.67000001669,
+          "tick": 3172,
+          "imageMs": 116505.39306640625
+        },
+        "minute-2": {
+          "ms": 176495.37000000477,
+          "tick": 4975,
+          "imageMs": 176619.65600585938
+        },
+        "minute-3": {
+          "ms": 236439.48000001907,
+          "tick": 6773,
+          "imageMs": 236567.25805664062
+        },
+        "minute-4": {
+          "ms": 296405.24000000954,
+          "tick": 8572,
+          "imageMs": 296531.52587890625
+        },
+        "minute-5": {
+          "ms": 356452.3300000131,
+          "tick": 10373,
+          "imageMs": 356579.1240234375
+        },
+        "small": {
+          "ms": 359085.00499999523,
+          "tick": 10453
+        }
+      },
+      "frames": 2564,
+      "durationMs": 338065.5600000024,
+      "fps": 7.584327726255173,
+      "p50Ms": 128.5,
+      "p95Ms": 167.84000000357628,
+      "p99Ms": 180.59999999403954,
+      "maxMs": 220.9500000178814,
+      "overBudget": 2563,
+      "drawCallsP50": 63,
+      "drawCallsP95": 140,
+      "startMs": 20620.80000001192,
+      "endMs": 358704.7350000143,
+      "streamStills": true,
+      "mix": {
+        "startMs": 20632.480000019073,
+        "endMs": 358705.9500000179,
+        "rate": 44100,
+        "samples": 14909312,
+        "peak": 0.2454298532059694,
+        "rms": 0.02160979980877241,
+        "longestSilentMs": 0.022675736961451247,
+        "elapsedMs": 338073.4699999988,
+        "decodedMs": 338079.63718820864,
+        "shortfallMs": -6.167188209830783,
+        "durationMismatch": false,
+        "unscheduledMs": 0,
+        "longestUnscheduledMs": 0,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 22784,
+        "clockBackwardFrames": 22784,
+        "maxClockStepMs": 8.70748299319728,
+        "maxClockDriftMs": 8.70748299319728,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    },
+    {
+      "revision": "766b8af74b529f70f4ffcbb171bc3020c6d38266",
+      "seed": "17",
+      "scenario": "sight-plan",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "e0f3346aabc9b2426aefbee10fab66b3cba4b8fe5c5341d44c123d832c04ad4f",
+      "content": "51cb1d034220066360ee94b8026d1d9a4b569bbd260e75762363fc4b3dd43142",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4334.5,
+      "loadMs": 9851.564999997616,
+      "warmupMs": 7295.960000008345,
+      "shots": {
+        "deck": {
+          "ms": 18001.594999998808,
+          "tick": 325
+        },
+        "launch": {
+          "ms": 21484.62999999523,
+          "tick": 429
+        },
+        "pier": {
+          "ms": 31790.45499998331,
+          "tick": 738
+        },
+        "outskirts": {
+          "ms": 65013.30499997735,
+          "tick": 1735
+        },
+        "rise": {
+          "ms": 153316.3599999845,
+          "tick": 4384
+        },
+        "view": {
+          "ms": 155910.1699999869,
+          "tick": 4462
+        },
+        "beyond": {
+          "ms": 158363.52499997616,
+          "tick": 4536
+        }
+      },
+      "frames": 1317,
+      "durationMs": 142906.54999998212,
+      "fps": 9.215812711174994,
+      "p50Ms": 95,
+      "p95Ms": 191.75499999523163,
+      "p99Ms": 210.87999999523163,
+      "maxMs": 509.30500000715256,
+      "overBudget": 1307,
+      "drawCallsP50": 74,
+      "drawCallsP95": 180,
+      "startMs": 17820.509999990463,
+      "endMs": 160752.1399999857,
+      "streamStills": false,
+      "view": {
+        "x": 23.959469,
+        "z": -142.62695,
+        "yaw": 0.00019998848,
+        "sight": null,
+        "station": {
+          "x": 24,
+          "z": -142.71068
+        }
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "17",
+      "scenario": "sight",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "e0f3346aabc9b2426aefbee10fab66b3cba4b8fe5c5341d44c123d832c04ad4f",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4318.655000001192,
+      "loadMs": 9824.405000001192,
+      "warmupMs": 7226.770000010729,
+      "shots": {
+        "deck": {
+          "ms": 18140.990000009537,
+          "tick": 329
+        },
+        "launch": {
+          "ms": 21633.955000013113,
+          "tick": 434
+        },
+        "pier": {
+          "ms": 31979.365000009537,
+          "tick": 744
+        },
+        "outskirts": {
+          "ms": 64908.24500000477,
+          "tick": 1732
+        },
+        "rise": {
+          "ms": 153804.19500002265,
+          "tick": 4399
+        },
+        "view": {
+          "ms": 156141.0300000012,
+          "tick": 4469
+        },
+        "beyond": {
+          "ms": 158481.00500002503,
+          "tick": 4539
+        }
+      },
+      "frames": 1488,
+      "durationMs": 143125.30500000715,
+      "fps": 10.396484395264176,
+      "p50Ms": 79.96500000357628,
+      "p95Ms": 185.44000002741814,
+      "p99Ms": 205.0799999833107,
+      "maxMs": 561.169999986887,
+      "overBudget": 1475,
+      "drawCallsP50": 73,
+      "drawCallsP95": 178,
+      "startMs": 17723.640000015497,
+      "endMs": 160892.64500001073,
+      "streamStills": false,
+      "view": {
+        "x": 23.967846,
+        "z": -142.73476,
+        "yaw": 0.00019992888,
+        "sight": {
+          "eye": 10.105171,
+          "rays": 8,
+          "adjacent": 7,
+          "open": true
+        },
+        "station": {
+          "x": 24,
+          "z": -142.71068
+        }
+      },
+      "mix": {
+        "startMs": 17734.67000001669,
+        "endMs": 160893.82500001788,
+        "rate": 44100,
+        "samples": 6313344,
+        "peak": 0.18436231574449904,
+        "rms": 0.01506272699213064,
+        "longestSilentMs": 0.022675736961451247,
+        "elapsedMs": 143159.1550000012,
+        "decodedMs": 143159.72789115645,
+        "shortfallMs": -0.5728911552578211,
+        "durationMismatch": false,
+        "unscheduledMs": 0,
+        "longestUnscheduledMs": 0,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 12160,
+        "clockBackwardFrames": 12160,
+        "maxClockStepMs": 2.9024943310657596,
+        "maxClockDriftMs": 2.9024943310657596,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    },
+    {
+      "revision": "766b8af74b529f70f4ffcbb171bc3020c6d38266",
+      "seed": "1537956816260202373",
+      "scenario": "sight-plan",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "a0e5f659f9d7b4e87b715d736853db6f272687720f027235e5cb295ae307bc97",
+      "content": "51cb1d034220066360ee94b8026d1d9a4b569bbd260e75762363fc4b3dd43142",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4250.615000009537,
+      "loadMs": 9951.910000026226,
+      "warmupMs": 7242.030000001192,
+      "shots": {
+        "deck": {
+          "ms": 19255.29500001669,
+          "tick": 325
+        },
+        "launch": {
+          "ms": 22900.755000025034,
+          "tick": 440
+        },
+        "pier": {
+          "ms": 33293.79500001669,
+          "tick": 752
+        },
+        "outskirts": {
+          "ms": 83836.99000000954,
+          "tick": 2269
+        },
+        "rise": {
+          "ms": 152267.32000002265,
+          "tick": 4322
+        },
+        "view": {
+          "ms": 154835.81500002742,
+          "tick": 4398
+        },
+        "beyond": {
+          "ms": 156699.53500002623,
+          "tick": 4454
+        }
+      },
+      "frames": 1252,
+      "durationMs": 140186.96000000834,
+      "fps": 8.930930523066664,
+      "p50Ms": 101.23000001907349,
+      "p95Ms": 190.9050000011921,
+      "p99Ms": 207.30000001192093,
+      "maxMs": 548.125,
+      "overBudget": 1239,
+      "drawCallsP50": 83,
+      "drawCallsP95": 200,
+      "startMs": 18999.635000020266,
+      "endMs": 159191.7950000167,
+      "streamStills": false,
+      "view": {
+        "x": 53.209305,
+        "z": -111.28075,
+        "yaw": -0.78459966,
+        "sight": null,
+        "station": {
+          "x": 53.30656,
+          "z": -111.306564
+        }
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "1537956816260202373",
+      "scenario": "sight",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "a0e5f659f9d7b4e87b715d736853db6f272687720f027235e5cb295ae307bc97",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4516.989999979734,
+      "loadMs": 10288.159999966621,
+      "warmupMs": 7452.335000008345,
+      "shots": {
+        "deck": {
+          "ms": 19771.95499998331,
+          "tick": 339
+        },
+        "launch": {
+          "ms": 23314.114999979734,
+          "tick": 445
+        },
+        "pier": {
+          "ms": 33626.59499999881,
+          "tick": 754
+        },
+        "outskirts": {
+          "ms": 88671.09999999404,
+          "tick": 2406
+        },
+        "rise": {
+          "ms": 157135.9699999988,
+          "tick": 4460
+        },
+        "view": {
+          "ms": 159550.9849999845,
+          "tick": 4532
+        },
+        "beyond": {
+          "ms": 161457.83499997854,
+          "tick": 4589
+        }
+      },
+      "frames": 1251,
+      "durationMs": 144731.2049999833,
+      "fps": 8.643609372285294,
+      "p50Ms": 103.00999999046326,
+      "p95Ms": 193.59000000357628,
+      "p99Ms": 213.8449999988079,
+      "maxMs": 599.8449999988079,
+      "overBudget": 1239,
+      "drawCallsP50": 83,
+      "drawCallsP95": 200,
+      "startMs": 19545.914999991655,
+      "endMs": 164364.40999999642,
+      "streamStills": false,
+      "view": {
+        "x": 53.204803,
+        "z": -111.28036,
+        "yaw": -0.7845999,
+        "sight": {
+          "eye": 32.09881,
+          "rays": 12,
+          "adjacent": 7,
+          "open": true
+        },
+        "station": {
+          "x": 53.30656,
+          "z": -111.306564
+        }
+      },
+      "mix": {
+        "startMs": 19555.069999992847,
+        "endMs": 164366.53499999642,
+        "rate": 44100,
+        "samples": 6385664,
+        "peak": 0.2633442182683798,
+        "rms": 0.015810068828550978,
+        "longestSilentMs": 20.952380952380953,
+        "elapsedMs": 144811.46500000358,
+        "decodedMs": 144799.6371882086,
+        "shortfallMs": 11.827811794966692,
+        "durationMismatch": false,
+        "unscheduledMs": 20.952380953190186,
+        "longestUnscheduledMs": 20.952380953190186,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 11392,
+        "clockBackwardFrames": 11392,
+        "maxClockStepMs": 2.9024943310657596,
+        "maxClockDriftMs": 2.9024943310657596,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "1537956816260202373",
+      "scenario": "sight",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "a0e5f659f9d7b4e87b715d736853db6f272687720f027235e5cb295ae307bc97",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4401.975000023842,
+      "loadMs": 10140.770000010729,
+      "warmupMs": 7329.340000003576,
+      "shots": {
+        "deck": {
+          "ms": 19713.225000023842,
+          "tick": 339,
+          "imageMs": 19714.360107421875
+        },
+        "launch": {
+          "ms": 22758.935000002384,
+          "tick": 432,
+          "imageMs": 22764.239013671875
+        },
+        "pier": {
+          "ms": 32595.44500002265,
+          "tick": 727,
+          "imageMs": 32597.177978515625
+        },
+        "outskirts": {
+          "ms": 82606.42000001669,
+          "tick": 2227,
+          "imageMs": 82711.83984375
+        },
+        "rise": {
+          "ms": 150074.57000002265,
+          "tick": 4251,
+          "imageMs": 150075.81176757812
+        },
+        "view": {
+          "ms": 152134.19500002265,
+          "tick": 4313,
+          "imageMs": 152242.39208984375
+        },
+        "beyond": {
+          "ms": 153751.68999999762,
+          "tick": 4362,
+          "imageMs": 153858.99389648438
+        }
+      },
+      "frames": 1197,
+      "durationMs": 136697.15999999642,
+      "fps": 8.756582799525837,
+      "p50Ms": 103.50999999046326,
+      "p95Ms": 196.6550000011921,
+      "p99Ms": 209.5799999833107,
+      "maxMs": 239.99499997496605,
+      "overBudget": 1196,
+      "drawCallsP50": 84,
+      "drawCallsP95": 200,
+      "startMs": 19278.52000001073,
+      "endMs": 155981.4050000012,
+      "streamStills": true,
+      "view": {
+        "x": 53.098854,
+        "z": -111.16587,
+        "yaw": -0.78460014,
+        "sight": {
+          "eye": 32.132168,
+          "rays": 12,
+          "adjacent": 7,
+          "open": true
+        },
+        "station": {
+          "x": 53.30656,
+          "z": -111.306564
+        }
+      },
+      "mix": {
+        "startMs": 19287.935000002384,
+        "endMs": 155982.61500000954,
+        "rate": 44100,
+        "samples": 6028544,
+        "peak": 0.21286660359508042,
+        "rms": 0.01576670042012132,
+        "longestSilentMs": 0.022675736961451247,
+        "elapsedMs": 136694.68000000715,
+        "decodedMs": 136701.67800453515,
+        "shortfallMs": -6.998004527995363,
+        "durationMismatch": false,
+        "unscheduledMs": 0,
+        "longestUnscheduledMs": 0,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 15360,
+        "clockBackwardFrames": 15360,
+        "maxClockStepMs": 8.70748299319728,
+        "maxClockDriftMs": 8.70748299319728,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    },
+    {
+      "revision": "3444eed7fe4faafde01191a7739e15a37b407a24",
+      "seed": "7",
+      "scenario": "ruins",
+      "renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+      "browser": "160.0.8195.19",
+      "seats": 1,
+      "viewport": {
+        "width": 800,
+        "height": 500
+      },
+      "chart": "6af6b3023f0e6d38730eaacdce899ca9f9e29c8f46cb8ccbebe6a0be0abe5ac3",
+      "content": "0fed0f0c8dadea732211e2eb58872e73e6bea4c5805e26de3a4724d07d8da8ca",
+      "generator": 2,
+      "protocol": 14,
+      "schema": 1,
+      "menuMs": 4454.254999995232,
+      "loadMs": 13385.379999995232,
+      "warmupMs": 7391.504999995232,
+      "shots": {
+        "deck": {
+          "ms": 21553.97499999404,
+          "tick": 320,
+          "imageMs": 21764.9609375
+        },
+        "launch": {
+          "ms": 24600.580000013113,
+          "tick": 412,
+          "imageMs": 24781.505859375
+        },
+        "pier": {
+          "ms": 34482.560000002384,
+          "tick": 708,
+          "imageMs": 34664.445068359375
+        },
+        "counter": {
+          "ms": 56361.56999999285,
+          "tick": 1365,
+          "imageMs": 56363.576904296875
+        },
+        "work": {
+          "ms": 57249.42500001192,
+          "tick": 1392,
+          "imageMs": 57380.203125
+        },
+        "accepted": {
+          "ms": 58246.35500001907,
+          "tick": 1422,
+          "imageMs": 58246.8349609375
+        },
+        "hire": {
+          "ms": 59111.965000003576,
+          "tick": 1447,
+          "imageMs": 59113.467041015625
+        },
+        "equipped": {
+          "ms": 59984.814999997616,
+          "tick": 1473,
+          "imageMs": 60113.427001953125
+        },
+        "outskirts": {
+          "ms": 74949.80000001192,
+          "tick": 1922,
+          "imageMs": 75062.82788085938
+        },
+        "country": {
+          "ms": 142835.18500000238,
+          "tick": 3960,
+          "imageMs": 142843.451171875
+        },
+        "entrance": {
+          "ms": 147376.74000000954,
+          "tick": 4096,
+          "imageMs": 147493.26391601562
+        },
+        "inside": {
+          "ms": 149550.38500002027,
+          "tick": 4161,
+          "imageMs": 149559.84912109375
+        },
+        "ballast": {
+          "ms": 220846.02000001073,
+          "tick": 6299,
+          "imageMs": 220956.99194335938
+        },
+        "opened": {
+          "ms": 229860.47499999404,
+          "tick": 6570,
+          "imageMs": 230023.296875
+        },
+        "small": {
+          "ms": 232578.21000000834,
+          "tick": 6647
+        }
+      },
+      "frames": 2109,
+      "durationMs": 210678.25499999523,
+      "fps": 10.010525291279102,
+      "p50Ms": 90.9050000011921,
+      "p95Ms": 169.9350000023842,
+      "p99Ms": 180.71000000834465,
+      "maxMs": 210.93000000715256,
+      "overBudget": 2108,
+      "drawCallsP50": 56,
+      "drawCallsP95": 151,
+      "startMs": 21385.689999997616,
+      "endMs": 232187.63500002027,
+      "streamStills": true,
+      "mix": {
+        "startMs": 21393.47499999404,
+        "endMs": 232188.8600000143,
+        "rate": 44100,
+        "samples": 9296256,
+        "peak": 0.27750480666524246,
+        "rms": 0.020250116253059378,
+        "longestSilentMs": 0.022675736961451247,
+        "elapsedMs": 210795.38500002027,
+        "decodedMs": 210799.45578231293,
+        "shortfallMs": -4.070782292663353,
+        "durationMismatch": false,
+        "unscheduledMs": 0,
+        "longestUnscheduledMs": 0,
+        "sourcesWithOffset": 0,
+        "maxOffsetMs": 0,
+        "clockForwardFrames": 24576,
+        "clockBackwardFrames": 24576,
+        "maxClockStepMs": 8.70748299319728,
+        "maxClockDriftMs": 8.70748299319728,
+        "silentIntervalsAtLeast50ms": 0
+      }
+    }
+  ],
+  "clips": {
+    "road-1537956816260202373.mp4": [
+      {
+        "codec_name": "h264",
+        "width": 800,
+        "height": 500,
+        "start_time": "0.040000",
+        "duration": "21.800000"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "44100",
+        "channels": 2,
+        "start_time": "0.000000",
+        "duration": "21.820000"
+      }
+    ],
+    "road-17.mp4": [
+      {
+        "codec_name": "h264",
+        "width": 800,
+        "height": 500,
+        "start_time": "0.040000",
+        "duration": "22.680000"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "44100",
+        "channels": 2,
+        "start_time": "0.000000",
+        "duration": "22.718005"
+      }
+    ],
+    "market-job.mp4": [
+      {
+        "codec_name": "h264",
+        "width": 800,
+        "height": 500,
+        "start_time": "0.040000",
+        "duration": "12.600000"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "44100",
+        "channels": 2,
+        "start_time": "0.000000",
+        "duration": "12.622993"
+      }
+    ],
+    "market-five-minutes.mp4": [
+      {
+        "codec_name": "h264",
+        "width": 800,
+        "height": 500,
+        "start_time": "0.000000",
+        "duration": "300.000000"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "44100",
+        "channels": 2,
+        "start_time": "0.000000",
+        "duration": "300.000000"
+      }
+    ],
+    "ballast-and-gates.mp4": [
+      {
+        "codec_name": "h264",
+        "width": 800,
+        "height": 500,
+        "start_time": "0.000000",
+        "duration": "23.320000"
+      },
+      {
+        "codec_name": "aac",
+        "sample_rate": "44100",
+        "channels": 2,
+        "start_time": "0.000000",
+        "duration": "23.297007"
+      }
+    ]
+  }
+}
