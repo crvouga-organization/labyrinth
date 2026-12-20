@@ -70,13 +70,19 @@ namespace Labyrinth.World
                 Point p = plan.Site.Frame.ToWorld(site.At);
                 // Apply the actual grading and clearing at the root. Start
                 // with full cover so a bare geological sample can also be
-                // cleared. Shallow-water trees remain in the survey only,
-                // since the voyage stem inventory requires dry contacts.
+                // cleared. Only a tidal mangrove can stand in water.
                 var bed = plan.Land.Sample(site.At, levelsOnly: true);
                 var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
-                if (ground.Depth > 0 || ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
-                    plan.Sample(p).Depth > 0 || !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
+                if (ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
+                    !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
                     !Clear(plan, p)) continue;
+                var surface = plan.Sample(p);
+                if (surface.Depth > 0)
+                {
+                    var species = FieldGuide.Plant(site.Subtype);
+                    if (species.Form != GrowthForm.Mangrove || !species.Depth.Allows(surface.Depth) ||
+                        MathF.Abs(surface.Water - Harbor.Sea) >= .01f) continue;
+                }
                 plan.Trees.Add(new Stem(p, site.Height, Identity(cell, site.Subtype)));
             }
             SiteRejected.Unless(plan.Trees.Count <= MaxTrees, "Woodland exceeds chart budget");
