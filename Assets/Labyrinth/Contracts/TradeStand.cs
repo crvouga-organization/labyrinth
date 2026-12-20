@@ -8,9 +8,10 @@ namespace Labyrinth.Contracts
     public readonly struct TradeStand
     {
         public const float PostHalf = .066f, Eave = 2.13f, Ridge = 2.84f;
-        public const float HalfWidth = 1.14f, HalfDepth = .925f;
+        public const float HalfWidth = 1.14f, HalfDepth = .925f, HalfCounter = .487f;
         public readonly Point Center, Forward;
         public readonly Block Table;
+        public readonly float TableDepth;
         public readonly bool Present;
 
         public TradeStand(Port port)
@@ -20,9 +21,9 @@ namespace Labyrinth.Contracts
             Present = port.Supplier != Supplier.TradingBoat && d.Squared > .9f * .9f;
             Forward = Present ? d.Unit : new Point(0, -1);
             bool shop = port.Supplier == Supplier.Shop;
-            float half = shop ? .228f : .332f;
+            TableDepth = shop ? .456f : .664f;
             Point u = new Point(MathF.Abs(Forward.X), MathF.Abs(Forward.Z));
-            Point size = u * half + new Point(u.Z, u.X) * .487f;
+            Point size = u * (TableDepth * .5f) + new Point(u.Z, u.X) * HalfCounter;
             Table = new Block(Center + Forward * (shop ? .74f : .65f), size, shop ? .84f : .70f);
         }
 

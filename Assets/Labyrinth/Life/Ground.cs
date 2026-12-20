@@ -127,13 +127,22 @@ namespace Labyrinth.Life
                          + f.Outward * (i < 2 ? -2 : 2), 0.11f, 2.32f);
                 Post(Manger(f), 0.38f, 0.43f);
             }
-            if (port.Supplier != Supplier.TradingBoat && port.Seller.Distance(port.Counter) > 0.9f)
+            var stand = new TradeStand(port);
+            if (stand.Present)
             {
-                bool shop = port.Supplier == Supplier.Shop;
-                Point axis = (port.Counter - port.Seller).Unit;
-                Point p = port.Seller + axis * (shop ? 0.74f : 0.65f);
-                var half = new Point(0.487f, shop ? 0.228f : 0.332f);
-                Add(new Solid(p, half, Height(p) + (shop ? 0.84f : 0.70f), axis), p, new Point(0.6f, 0.6f));
+                var table = stand.Table;
+                var size = new Point(TradeStand.HalfCounter, stand.TableDepth * .5f);
+                Add(new Solid(table.Center, size, Height(table.Center) + table.Top, stand.Forward),
+                    table.Center, table.Half);
+                if (island is ILayeredIsland { Atlas: { } })
+                {
+                    var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var post = stand.Post(side);
+                        Add(new Solid(post, half, Height(stand.Center) + TradeStand.Eave, north), post, half);
+                    }
+                }
             }
         }
 

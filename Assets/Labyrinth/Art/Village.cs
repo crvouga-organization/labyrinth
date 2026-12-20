@@ -71,7 +71,12 @@ namespace Labyrinth.Art
             Point face = port.Counter-port.Market;
             if (face.Length < .01f) face = port.Landing-port.Market;
             face = face.Length > .01f ? face.Unit : new Point(0,-1);
-            Stall(Ground(port.Market),At(face,0),!port.Abandoned);
+            var stand = new TradeStand(port);
+            if (island is ILayeredIsland { Atlas: { } atlas })
+            {
+                if (stand.Present) StreetStand(stand, atlas);
+            }
+            else Stall(Ground(port.Market),At(face,0),!port.Abandoned);
             yield return Take();
         }
 

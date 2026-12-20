@@ -32,6 +32,15 @@ namespace Labyrinth.Checks.Journey
             harbor = new Harbor(island.Port.Landing);
             boat = start.Boat;
             solids.Clear();
+            var stand = new TradeStand(site.Port);
+            if (site is ILayeredIsland { Atlas: { } } && stand.Present)
+            {
+                var top = site.Sample(stand.Center).Y + TradeStand.Eave;
+                var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                for (int i = -1; i <= 1; i += 2) Add(new Block(stand.Post(i), half, top));
+                var table = stand.Table;
+                Add(new Block(table.Center, table.Half, site.Sample(table.Center).Y + table.Top));
+            }
             foreach (var wall in site.FittedWalls()) Add(wall);
             foreach (var plot in site.Plots) Add(plot.Walls);
             foreach (var tree in site.Trees)

@@ -30,6 +30,19 @@ namespace Labyrinth.Simulation
         void InstallShore()
         {
             InstallRelief();
+            var stand = new TradeStand(island.Port);
+            if (island is ILayeredIsland { Atlas: { } } && stand.Present)
+            {
+                var table = stand.Table;
+                Slab(table.Center, table.Half, island.Sample(table.Center).Y + table.Top, table.Top + .5f, Support.Other);
+                float top = island.Sample(stand.Center).Y + TradeStand.Eave;
+                var half = new Point(TradeStand.PostHalf, TradeStand.PostHalf);
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    Point post = stand.Post(i);
+                    Slab(post, half, top, top - island.Sample(post).Y + .3f, Support.Other);
+                }
+            }
             // A plot is an envelope with a surveyed doorway. If a chart also lists
             // that exact envelope among static solids, install its perimeter only once.
             var plots = new HashSet<Block>();
