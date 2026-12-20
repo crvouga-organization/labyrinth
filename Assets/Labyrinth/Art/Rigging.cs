@@ -54,7 +54,11 @@ namespace Labyrinth.Art
                 V boom = mast(height*.246f)+new V(.64f,.37f,-4.35f)*u;
                 V gaff = mast(height*.529f)+new V(.52f,2.32f,-3.52f)*u;
                 float load = Sin(PI*u)*Sin(PI*v);
-                return V.Lerp(boom,gaff,v)+new V(.66f+.063f*Sin(5*Tau*u+v*2.5f),-.19f,0)*load;
+                // The leech and both spars hold their original four curves.
+                // Wrinkles leave the loaded corners and flatten in the belly.
+                float crease = Sin(Tau*(4*u+.31f*v))*(.059f-.038f*load) +
+                               .027f*Sin(Tau*(u+3*v))*(1-load);
+                return V.Lerp(boom,gaff,v)+new V(.66f+crease,-.19f,0)*load;
             }
             for (int edge = 0; edge <= 1; edge++)
             {
@@ -70,15 +74,47 @@ namespace Labyrinth.Art
             Cord(head-Y*.6f,Sail(1,1),.073f,.023f);
             Cord(collar,Sail(.53f,1),.047f,.017f,Tar);
             Cord(Sail(1,0),Sail(1,1),0,.026f,Hemp,1);
-            for (int j = 0; j < 24; j++)
-            for (int k = 0; k < 16; k++)
+            // Share corners within a bolt so both billow and woven light are
+            // continuous. All reef bands and seams run with the actual cloth.
+            // A pair of close samples on either side keeps the reef stripe
+            // crisp without adding another translucent layer.
+            const int cols = 28;
+            float Width(int j) => j switch
             {
-                float u = j/24f, v = k/16f;
-                V a = Sail(u,v), b = Sail(u,v+1/16f), c = Sail(u+1/24f,v+1/16f), d = Sail(u+1/24f,v);
-                int bolt = j == 0 || j == 23 || k == 0 || k == 15 || k == 3 ? dye :
-                           k == 4 ? Gold : (j/3)%2 == 0 ? 0xffe6b7 : 0xf1d29b;
-                foreach (int s in Sides)
-                    Panel(a,b,c,d,X*s,Tint(bolt,j%3 == 0 ? .83f : .977f),Cloth,bolt);
+                0 => 0, 1 => .023f, 2 => .026f, 26 => .974f, 27 => .977f, 28 => 1,
+                _ => (j-2)/24f
+            };
+            float[] cuts =
+            {
+                0,.021f,.024f,.0625f,.125f,.166f,.169f,.201f,.204f,.216f,.219f,.25f,.3125f,
+                .375f,.4375f,.5f,.5625f,.625f,.6875f,.75f,.8125f,.875f,.9375f,.976f,.979f,1
+            };
+            int rows = cuts.Length-1;
+            foreach (int side in Sides)
+            {
+                for (int j = 0; j <= cols; ++j)
+                for (int k = 0; k <= rows; ++k)
+                {
+                    float u = Width(j), v = cuts[k];
+                    V du = Sail(u+.001f,v)-Sail(u-.001f,v);
+                    V dv = Sail(u,v+.001f)-Sail(u,v-.001f);
+                    V normal = V.Normalize(V.Cross(du,dv))*side;
+                    int cloth = ((j-2)/3)%2 == 0 ? 0xe5d1a9 : 0xd9c09a;
+                    if (j < 2 || j > cols-2 || k < 2 || k > rows-2 || k == 6 || k == 7) cloth = dye;
+                    else if (k == 8 || k == 9) cloth = Mix(cloth,Gold,.72f);
+                    int color = Tint(cloth,((j-2)%3 == 0 ? .924f : 1)*(.88f+.12f*v));
+                    int a = Add(Sail(u,v),normal,color,Cloth);
+                    if (j == 0 || k == 0) continue;
+                    int b = a-1, c = a-rows-2, d = a-rows-1;
+                    if (side < 0) { Face(c,d,a); Face(c,a,b); }
+                    else { Face(c,b,a); Face(c,a,d); }
+                }
+                for (int k = 3; k < 24; k += 3)
+                {
+                    V at = Sail(k/24f,.185f)+X*(side*.002f);
+                    V tail = at-Y*.176f+Z*((k%5-2)*.018f)+X*(side*.064f);
+                    Spar(at,tail,.008f,.006f,Hemp,Cloth,4,false);
+                }
             }
             Pennant(head,1,dye);
         }
@@ -285,14 +321,37 @@ namespace Labyrinth.Art
         void Lantern(V p, float size)
         {
             V axis = Y*size;
-            Spar(p,p+axis*.083f,.105f*size,.179f*size,Iron,Metal);
-            Spar(p+axis*.083f,p+axis*.423f,.152f*size,.181f*size,Glow,Glass);
-            Spar(p+axis*.423f,p+axis*.482f,.213f*size,.211f*size,Copper,Metal);
-            Spar(p+axis*.482f,p+axis*.602f,.21f*size,.048f*size,Pine,Metal);
-            for (int i = 0; i < 4; i++)
+            V Seat(float y) => p+axis*y;
+            void Lip(float y, float top, float a, float b, int tone) =>
+                Spar(Seat(y),Seat(top),a*size,b*size,tone,Metal,8,false);
+            Spar(Seat(0),Seat(.034f),.081f*size,.094f*size,0x423832,Metal);
+            Lip(.034f,.065f,.094f,.18f,0x40635b);
+            Lip(.065f,.083f,.18f,.152f,Brass);
+            // Keep the original glass envelope and one contiguous run for
+            // the fitted point light. Soot collects at the chimney and foot.
+            void GlassBand(float y, float top, float a, float b, int low, int high)
             {
-                V r = Rad(i*PI*.5f)*size;
-                Beam(p+r*.151f+axis*.068f,p+r*.189f+axis*.441f,.025f*size,Tar,Metal);
+                for (int j = 0; j < 8; j++)
+                {
+                    V u = Rad(Tau*j/8)*size, v = Rad(Tau*(j+1)/8)*size;
+                    Panel(Seat(y)+u*a,Seat(y)+v*a,Seat(top)+v*b,Seat(top)+u*b,u+v,low,Glass,high);
+                }
+            }
+            GlassBand(.083f,.159f,.152f,.161f,0x8e5128,Glow);
+            GlassBand(.159f,.242f,.161f,.173f,Glow,0xffdf93);
+            GlassBand(.242f,.347f,.173f,.181f,0xffdf93,0xf7ad48);
+            GlassBand(.347f,.423f,.181f,.166f,0xf7ad48,0x704026);
+            Lip(.423f,.447f,.166f,.215f,Iron);
+            Lip(.447f,.465f,.215f,.215f,Brass);
+            Lip(.465f,.494f,.215f,.17f,0x497068);
+            Lip(.494f,.552f,.17f,.074f,0x2f544f);
+            Lip(.552f,.578f,.074f,.061f,Tar);
+            Spar(Seat(.578f),Seat(.602f),.091f*size,.043f*size,Copper,Metal);
+            for (int i = 0; i < 8; i++)
+            {
+                V r = Rad(i*PI*.25f)*size;
+                Spar(Seat(.076f)+r*.156f,Seat(.43f)+r*.193f,.009f*size,.012f*size,
+                     i%2 == 0 ? 0x493931 : Brass,Metal,4,false);
             }
         }
     }

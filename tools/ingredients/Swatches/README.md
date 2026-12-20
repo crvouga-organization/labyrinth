@@ -8,7 +8,7 @@ Credit is voluntary. The source archives stay outside the game and repository.
 
 | Source | Use | Fitted repeat |
 | --- | --- | --- |
-| [Rock051](https://ambientcg.com/a/Rock051) | Bedding and fractures on masonry and exposed slopes | 2.13 × 1.45 m on masonry and 4.26 × 3.23 m on slopes |
+| [Rock051](https://ambientcg.com/a/Rock051) | Bedding and fractures on masonry and exposed slopes | 2.13 × 1.45 m on masonry and 8.93 × 5.75 m on slopes |
 | [Wood049](https://ambientcg.com/a/Wood049) | Timber fibres and a narrow strand texture for hair | 1.54 × 0.75 m on timber |
 | [Grass001](https://ambientcg.com/a/Grass001) | Turf | 1.40 m |
 | [Ground074](https://ambientcg.com/a/Ground074) | Compacted gravel and short grain on worn hide | 1.80 m on the road |
@@ -70,6 +70,27 @@ use the actor's joint-space coordinates, so a moving coat keeps its weave.
 The key light, ambient sky and atmospheric extinction follow the shared day,
 humidity and storm. Material ambient occlusion represents local cavities.
 The colour and normal maps have no effect on collision or traversal.
+
+The [contact map](../../../Assets/Labyrinth/Rendering/DistrictShade.cs)
+estimates how much of the sky is hidden at the base of each fitted structure,
+tree and tuft. It follows the diffuse accessibility model in
+[GPU Gems, chapter 17](https://developer.nvidia.com/gpugems/gpugems/part-iii-materials/chapter-17-ambient-occlusion).
+The map approximates overhead cover from footprints, trunk heights and rooted
+plant widths on the survey plane. A 1024² byte field is built once per landing.
+Maximum coverage keeps an overlapping pair of sprays from doubling the shade.
+The effect applies only to ground. It leaves the moving sun shadow independent.
+
+At mesh upload each complete four-corner panel gets its local cut direction
+and a small texture offset. Narrow timbers keep grain along the long edge.
+Finer plaster meets ashlar near the sill. Open casements catch the reflected
+sky. The workshop keeps the gaff, boom and outer sail edges under tension,
+curving the normal with the cut of the cloth. The bearing braces meet the
+sampled bed and clear the turning paddles. The lamp glass uses the same
+rain and dusk response as its point light. The tower's stepped lens follows
+the [National Park Service account of lighthouse prisms](https://home.nps.gov/articles/fresnellens.htm).
+Its fixed belt approximates reflected and transmitted colour. The light still
+uses the measured glass bounds. The portable weathering check compares that
+fit on the schooner and checks the Tideglass keeps its own radiance.
 
 The rough surface highlights and fabric sheen use the GGX, Smith and
 Fresnel models described in [Physically Based Rendering in Filament](https://google.github.io/filament/main/filament.html).

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -14,13 +16,17 @@ namespace Labyrinth.Rendering
         static readonly int Pigments = Shader.PropertyToID("_Pigments");
         static readonly int Clouds = Shader.PropertyToID("_Clouds");
         static readonly int Cutouts = Shader.PropertyToID("_Cutouts");
+        static readonly int Cover = Shader.PropertyToID("_GroundCover");
+        static readonly int Map = Shader.PropertyToID("_GroundMap");
         readonly Texture2DArray glazes;
-        readonly Texture2D pigments, clouds, cutouts;
+        readonly Texture2D pigments, clouds, cutouts, cover;
 
-        public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky)
+        public DistrictTextures(in DistrictTiles tiles, Material surface, Material sky, IIsland island,
+                                IReadOnlyList<Chunk> prepared)
         {
             if (!surface.HasProperty(Glazes) || !surface.HasProperty(Roughness) || !surface.HasProperty(Pigments) ||
-                !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds) || !surface.HasProperty(Cutouts))
+                !surface.HasProperty(Clouds) || !sky.HasProperty(Clouds) || !surface.HasProperty(Cutouts) ||
+                !surface.HasProperty(Cover) || !surface.HasProperty(Map))
                 throw new InvalidOperationException("Missing district texture bindings.");
             try
             {
@@ -37,6 +43,15 @@ namespace Labyrinth.Rendering
                 pigments = Upload(tiles.Wetness, false, false);
                 clouds = Upload(tiles.Clouds, true, true);
                 cutouts = Upload(tiles.Cutouts, false, true);
+                var field = DistrictShade.Fit(island, prepared);
+                cover = new Texture2D(DistrictShade.Size, DistrictShade.Size, TextureFormat.R8, false, true);
+                cover.name = "Ground shelter";
+                cover.wrapMode = TextureWrapMode.Clamp;
+                cover.filterMode = FilterMode.Bilinear;
+                cover.SetPixelData(field.Cover, 0);
+                cover.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+                surface.SetTexture(Cover, cover);
+                surface.SetVector(Map, new Vector4(field.Scale.X, field.Scale.Z, field.Offset.X, field.Offset.Z));
                 var mean = tiles.MeanRoughness;
                 surface.SetVector(Roughness, new Vector4(mean.X, mean.Y, mean.Z, 0));
                 surface.SetTexture(Glazes, glazes);
@@ -79,6 +94,7 @@ namespace Labyrinth.Rendering
             if (pigments) Object.Destroy(pigments);
             if (clouds) Object.Destroy(clouds);
             if (cutouts) Object.Destroy(cutouts);
+            if (cover) Object.Destroy(cover);
         }
     }
 }

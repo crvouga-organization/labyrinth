@@ -4,6 +4,7 @@ using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using static Labyrinth.Checks.Program;
+using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Checks
 {
@@ -35,6 +36,9 @@ namespace Labyrinth.Checks
             var ship = library.Load("flagship").Model("schooner").Geometry;
             var frond = library.Load("leafage").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
+            Lamp(dyes, ship);
+            Panels(dyes, library.Load("houses"));
+            GroundCover();
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
@@ -125,6 +129,124 @@ namespace Labyrinth.Checks
             }
             var rotating = new DistrictCorner(ship.Vertices[0], dyes, 0, true);
             Require(rotating.Wheel == 255 && rotating.LeafFlex == 0, "wheel lost the local water level");
+        }
+
+        static void Lamp(PigmentRows dyes, Chunk ship)
+        {
+            // One brass lantern at the forward post. Each glass band remains
+            // in the same run measured by DistrictMeshes at upload.
+            Lantern globe = default;
+            int bands = 0;
+            bool glass = false;
+            float dark = 1, bright = 0;
+            foreach (ref readonly var v in ship.Vertices.AsSpan())
+            {
+                if (v.Material != 5) { glass = false; continue; }
+                var corner = new DistrictCorner(v, dyes, 0, false);
+                Require(corner.Detail == DistrictPanels.Lamp && globe.Accepts(corner.Position),
+                    "a lamp band lost the dusk response or split the fitted light");
+                if (!glass) ++bands;
+                glass = true;
+                globe.Extend(corner.Position);
+                dark = MathF.Min(dark, v.G);
+                bright = MathF.Max(bright, v.G);
+            }
+            const float size = .88f;
+            V post = new V(-1.62f, Harbor.Deck + 1.02f, 9.42f);
+            V half = new V(.181f, .17f, .181f) * size;
+            Require(bands == 1 && bright - dark > .42f &&
+                    V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f &&
+                    MathF.Abs(globe.Radius - half.Length()) < .0001f,
+                    "soot or rolled lips changed the lamp location or reach");
+            int facets = 0;
+            foreach (var v in Fittings.Tideglass().Vertices)
+                if (v.Material == 5)
+                {
+                    Require(new DistrictCorner(v, dyes).Detail == 0, "the Tideglass became a night light");
+                    ++facets;
+                }
+            Require(facets > 0, "the Tideglass lost its own light");
+        }
+
+        static void Panels(PigmentRows dyes, IngredientFamily houses)
+        {
+            static Chunk Board(float width, float height, int material = 1)
+            {
+                Vertex At(float x, float y) => new Vertex(new V(x, y, 5.25f), V.UnitZ, 0xefd8ac, material);
+                var vertices = new[] { At(0, 0), At(width, 0), At(width, height), At(0, height) };
+                return new Chunk(0, vertices, new[] { 0, 1, 2, 0, 2, 3 });
+            }
+            static int Kind(byte detail) => detail & 60;
+            var beam = Board(3, .15f);
+            var post = Board(.15f, 3);
+            var wall = Board(3, 3, 0);
+            var board = DistrictPanels.Fit(beam);
+            var pole = DistrictPanels.Fit(post);
+            var plaster = DistrictPanels.Fit(wall);
+            Require(Kind(DistrictPanels.Fit(Board(.65f, 1.12f, 0))[0]) == DistrictPanels.Stone,
+                    "a pale gate block received wall plaster");
+            for (int i = 0; i < 4; ++i)
+            {
+                Require(Kind(board[i]) == DistrictPanels.Timber && Kind(pole[i]) == DistrictPanels.CrossGrain &&
+                        Kind(plaster[i]) == DistrictPanels.Plaster, "panel size did not orient fibres or limewash");
+                Require((board[i] & 3) == i && board[i] - i == board[0] && pole[i] - i == pole[0],
+                        "adjacent corners sampled different cuts");
+                var a = new DistrictCorner(post.Vertices[i], dyes, 0, false);
+                var b = new DistrictCorner(post.Vertices[i], dyes, 0, false, panel: pole[i]);
+                Require(a.Position == b.Position && a.Normal == b.Normal && a.Pigment == b.Pigment &&
+                        a.Material == b.Material && b.Detail == pole[i], "grain changed an uploaded beam");
+            }
+            byte[] glazed = DistrictPanels.Fit(houses.Model("casement").Geometry);
+            byte[] closed = DistrictPanels.Fit(houses.Model("shutter").Geometry);
+            Require(Array.Exists(glazed, tag => Kind(tag) == DistrictPanels.Pane) &&
+                    !Array.Exists(closed, tag => Kind(tag) == DistrictPanels.Pane),
+                    "painted shutters confused with glazing");
+            Require(DistrictPanels.Fit(new Chunk(0, post.Vertices, new[] { 0, 1, 2 })).Length == 0,
+                    "a split panel invented a fourth corner");
+        }
+
+        static void GroundCover()
+        {
+            const int size = DistrictShade.Size;
+            Point low = new Point(-160, 211), high = new Point(80, 433);
+            static byte At(DistrictShade field, Point p)
+            {
+                int x = (int)((p.X * field.Scale.X + field.Offset.X) * size);
+                int z = (int)((p.Z * field.Scale.Z + field.Offset.Z) * size);
+                return field.Cover[z * size + x];
+            }
+            var tree = new Stem(new Point(-40, 322), 10, 13);
+            var wall = new Block(new Point(-67, 310), new Point(3, 1), 17);
+            var field = new DistrictShade(low, high);
+            field.Shelter(tree);
+            int rooted = At(field, tree.At), canopy = At(field, tree.At + new Point(2, 0));
+            Require(rooted > 170 && canopy > 8 && canopy < rooted && At(field, wall.Center) == 0,
+                    "a distant tree cast no local shade or obscured another site");
+            field.Shelter(wall);
+            Require(At(field, tree.At) == rooted && At(field, wall.Center) == 188 &&
+                    At(field, wall.Center + new Point(3.6f, 0)) < 188 &&
+                    At(field, wall.Center + new Point(6, 0)) == 0, "shade escaped the foundation");
+            var other = new DistrictShade(low, high);
+            other.Shelter(wall);
+            other.Shelter(tree);
+            other.Shelter(tree);
+            Require(field.Cover.AsSpan().SequenceEqual(other.Cover), "overlap or upload order changed ground cover");
+            var twig = new[] {
+                new Vertex(new V(-10, 0, 320), V.UnitY, 0x456933, 4),
+                new Vertex(new V(-9, 0, 320), V.UnitY, 0x456933, 4),
+                new Vertex(new V(-9, 1, 320), V.UnitY, 0x53932d, 4),
+                new Vertex(new V(-10, 1, 320), V.UnitY, 0x53932d, 4)
+            };
+            Chunk Plant(bool high) => new Chunk(0, twig, new[] { 0, 1, 2, 0, 2, 3 },
+                castsShadow: high, leafCorners: new byte[] { 1, 2, 3, 4 });
+            var contact = new Point(-9.5f, 320);
+            field.Undergrowth(Plant(true));
+            Require(At(field, contact) == 0, "high branches stamped the ground");
+            field.Undergrowth(Plant(false));
+            Require(At(field, contact) > 90 && At(field, tree.At) == rooted && At(field, wall.Center) == 188,
+                    "moving the same branch to the ground lost its own contact or moved unrelated cover");
+            Require(field.Cover.Length == 1024 * 1024 && field.Cover[0] == 0 &&
+                    field.Cover[field.Cover.Length - 1] == 0, "ground shelter escaped its one-MiB border");
         }
 
         static void Drift()

@@ -26,7 +26,7 @@ namespace Labyrinth.PlayTests
             Assert.That(sky.shader.name, Is.EqualTo("Labyrinth/High Water Sky"));
             Assert.That(surface.enableInstancing, Is.True);
             foreach (var property in new[] { "_Glazes", "_GlazeRoughness", "_Pigments", "_Weather", "_Clouds",
-                                            "_Cutouts", "_Cull" })
+                                            "_Cutouts", "_Cull", "_GroundCover", "_GroundMap" })
                 Assert.That(surface.HasProperty(property), Is.True, property);
             Assert.That(surface.shader.keywordSpace.FindKeyword("_FOLIAGE").isValid, Is.True);
             Assert.That(surface.IsKeywordEnabled("_FOLIAGE"), Is.False);

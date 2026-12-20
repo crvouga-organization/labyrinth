@@ -106,6 +106,55 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // A panel in the workshop is a pair of flat triangles with four distinct
+    // corners. Fit the grain to the longer edge, distinguish a tall limewash
+    // panel from rough ashlar and preserve the dark-to-light glazing gradient.
+    // Shared, curved, split or partial faces keep their ordinary projection.
+    internal static class DistrictPanels
+    {
+        public const byte Stone = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40;
+
+        internal static byte[] Fit(Chunk chunk)
+        {
+            var v = chunk.Vertices;
+            var f = chunk.Indices;
+            byte[] marks = null;
+            if (chunk.Bark || chunk.Group == 2 || chunk.LeafCorners.Length > 0 ||
+                v.Length == 0 || v[0].Material == 7) return Array.Empty<byte>();
+            for (int i = 0; i + 5 < f.Length; i += 3)
+            {
+                int a = f[i], b = f[i + 1], c = f[i + 2], d = f[i + 5];
+                if (b != a + 1 || c != a + 2 || d != a + 3 || f[i + 3] != a || f[i + 4] != c) continue;
+                ref readonly var foot = ref v[a];
+                ref readonly var head = ref v[c];
+                if (foot.Material > 1 || head.Material != foot.Material ||
+                    foot.NX != head.NX || foot.NY != head.NY || foot.NZ != head.NZ) continue;
+                float x = MathF.Abs(foot.X - head.X), y = MathF.Abs(foot.Y - head.Y);
+                float z = MathF.Abs(foot.Z - head.Z);
+                float up = MathF.Abs(foot.NY);
+                byte kind;
+                if (foot.Material == 1)
+                {
+                    bool top = up >= MathF.Max(MathF.Abs(foot.NX), MathF.Abs(foot.NZ));
+                    kind = (top ? z > x : y > MathF.Max(x, z)) ? CrossGrain : Timber;
+                }
+                else if (up < .01f && y >= 1.8f && head.R > .69f && head.G > .52f)
+                    kind = Plaster;
+                else if (up < .01f && foot.B > foot.R && head.B > head.R &&
+                         head.G - foot.G > .24f && head.B - foot.B > .22f)
+                    kind = Pane;
+                else kind = Stone;
+                // Keep the same source for each of the four corners of a cut.
+                // The top two bits offset individual boards and masonry courses.
+                int shift = ((int)(foot.X * 71 + foot.Y * 83 + foot.Z * 47) & 3) << 6;
+                marks ??= new byte[v.Length];
+                for (int k = 0; k < 4; ++k) marks[a + k] = (byte)(shift | kind | k);
+                i += 3;
+            }
+            return marks ?? Array.Empty<byte>();
+        }
+    }
+
     // The mesh uploads this 32-byte layout directly. Tint and material stay
     // in COLOR. TEXCOORD0 holds four normalized bytes, including exact zero
     // at the roots of fronds and at their attachments to masonry.
@@ -117,7 +166,7 @@ namespace Labyrinth.Rendering
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
-                              bool bark = false, bool meadow = false)
+                              bool bark = false, bool meadow = false, byte panel = 0)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
@@ -130,8 +179,8 @@ namespace Labyrinth.Rendering
             Wheel = wheel ? byte.MaxValue : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
-            Detail = bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
-                ? (byte)(leafCorner | (meadow ? 32 : 0)) : (byte)0;
+            Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+                ? (byte)(leafCorner | (meadow ? 32 : 0)) : panel;
         }
 
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)

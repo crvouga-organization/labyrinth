@@ -39,8 +39,8 @@ namespace Labyrinth.Rendering
         }
     }
 
-    // The tile spans ten weather cells. Integrate in simulation time so a
-    // new gust moves the deck from where it is, even late in a voyage.
+    // The tile spans 1.96 km. Integrate in simulation time so a new gust
+    // moves the deck from where it is, even late in a voyage.
     internal struct CloudDrift
     {
         public const float TilesPerMetre = 0.0051f / 10;

@@ -51,6 +51,7 @@ namespace Labyrinth.Rendering
                 throw new ArgumentException("Incomplete leaf attachments", nameof(chunk));
             var mesh = Begin("District " + Count, chunk.Vertices.Length, chunk.Indices.Length);
             var corners = chunk.LeafCorners;
+            var panels = DistrictPanels.Fit(chunk);
             if (corners.Length != 0) cutouts.Add(mesh);
             var extent = new DistrictExtent();
             Lantern lamp = default;
@@ -63,7 +64,7 @@ namespace Labyrinth.Rendering
                     byte bend = flex.Length == 0 ? (byte)0 : flex[index];
                     byte tip = corners.Length == 0 ? (byte)0 : corners[index];
                     page[i] = new DistrictCorner(chunk.Vertices[index], pigments, bend, chunk.Group == 3, tip,
-                        chunk.Bark, !chunk.CastsShadow);
+                        chunk.Bark, !chunk.CastsShadow, panels.Length == 0 ? (byte)0 : panels[index]);
                     ref readonly var v = ref page[i];
                     extent.Include(v.Position);
                     if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position)))

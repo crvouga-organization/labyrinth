@@ -45,7 +45,9 @@ Shader "Labyrinth/High Water Sky"
                 // the light to tell open rims from the undersides of banks.
                 float2 uv = CloudUV(_WorldSpaceCameraPos, ray);
                 half4 field = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, uv);
-                half4 edgeField = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, FoldField(uv) * 5.7);
+                // The 3:4:5 rotation times five closes both integer repeats
+                // when the accumulated wind wraps the deck coordinates.
+                half4 edgeField = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, FoldField(uv) * 5.0);
                 half shade = SAMPLE_TEXTURE2D(_Clouds, sampler_Clouds, uv + _SkySun.xz * 0.011).r;
                 field.r += 0.146 * (edgeField.r - 0.5) + 0.047 * (edgeField.a - 0.5);
                 field.a = edgeField.b;
@@ -58,7 +60,7 @@ Shader "Labyrinth/High Water Sky"
                 half3 color = Vault(ray.y, facing);
                 half3 gold = lerp(half3(1.0, 0.88, 0.58), half3(1.0, 0.48, 0.13), _Air.y);
                 float glow = 0.55 / (1 + 46 * (1 - facing)) + 1.31 / (1 + 1610 * (1 - facing));
-                color += sky * gold * (glow + 5.2 * sun) * (1 - 0.83 * _Weather.z);
+                color += sky * gold * (glow * smoothstep(-0.14, 0.015, _SkySun.y) + 5.2 * sun) * (1 - 0.83 * _Weather.z);
                 color += sky * half3(0.48, 0.64, 0.94) * (moon + 0.12 * pow(saturate(-facing), 85.0));
                 float2 star = ray.xz * 318.0 / max(0.44, ray.y + 0.34);
                 float size = CellSeed(floor(star));
