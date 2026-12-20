@@ -1,6 +1,7 @@
 using Labyrinth.Contracts;
 using V = System.Numerics.Vector3;
 using M = System.Numerics.Matrix4x4;
+using Q = System.Numerics.Quaternion;
 using static System.MathF;
 using static Labyrinth.Art.Workshop;
 
@@ -150,6 +151,12 @@ namespace Labyrinth.Art
             Eyes(count - 1, .039f, .067f, .459f, .011f, 0x936420);
         }
 
+        static M Release(V pivot, V joint, M stance, M stroke, float weight)
+        {
+            Q rotation = Q.Slerp(Q.CreateFromRotationMatrix(stance), Q.CreateFromRotationMatrix(stroke), weight);
+            return M.CreateTranslation(-pivot) * M.CreateFromQuaternion(rotation) * M.CreateTranslation(joint);
+        }
+
         float Swim(in WildPose pose, float distance, float t)
         {
             bool wet = pose.Support == WildSupport.Water;
@@ -178,7 +185,8 @@ namespace Labyrinth.Art
             }
             float beat = distance * Tau / (Frog ? 1.72f : Turtle ? .697f : .416f);
             float wave = moving * Sin(beat);
-            float jump = Frog && !wet ? .396f * Max(0, wave) : 0;
+            float paddle = pose.Buoyancy;
+            float jump = Frog ? .396f * Max(0, wave) * (1 - paddle) : 0;
             bones[Body] = Hinge(hip, Frog ? -.043f * wave : 0, Turtle ? 0 : .128f * wave);
             bones[Head] = Hinge(jaw, .228f * pose.Effort, -.181f * wave + .047f * Sin(3.11f * t)) * bones[Body];
             bones[Neck] = bones[Body];
@@ -190,20 +198,29 @@ namespace Labyrinth.Art
                 int s = Sides[i & 1], b = Leg + i * 2;
                 float sign = Frog ? (i < 2 ? -1 : 1) : (i == 0 || i == 3 ? 1 : -1);
                 float swing = wave * sign;
-                if (Marine || wet)
-                {
-                    bones[b] = Hinge(leg.Top, 0, s * .376f * swing, s * (wet ? .532f * swing : 0)) * bones[Body];
-                    if (!Marine) bones[b + 1] = Hinge(leg.Knee, -.19f * swing, -.158f * swing * s) * bones[b];
-                }
-                else
+                if (!Marine && paddle < 1)
                 {
                     float u = Foot(beat / Tau + (sign > 0 ? .5f : 0), .62f, out float lift);
                     float travel = Frog ? .388f : Turtle ? .366f : .256f;
                     V goal = leg.Ankle + moving * (Z * (travel * u) + Y * (lift * .073f));
                     Reach(b, leg, V.Transform(leg.Top, bones[Body]), goal);
+                    if (paddle <= 0) continue;
                 }
+                M upper = Hinge(leg.Top, 0, s * .376f * swing, s * paddle * .532f * swing) * bones[Body];
+                if (Marine) { bones[b] = upper; continue; }
+                M lower = Hinge(leg.Knee, -.19f * swing, -.158f * swing * s) * upper;
+                if (paddle < 1)
+                {
+                    // Carry both joint rotations through the shallows.
+                    // A change in the foot target alone would snap the
+                    // knee when leaving a planted stance.
+                    upper = Release(leg.Top, V.Transform(leg.Top, upper), bones[b], upper, paddle);
+                    lower = Release(leg.Knee, V.Transform(leg.Knee, upper), bones[b + 1], lower, paddle);
+                }
+                bones[b] = upper;
+                bones[b + 1] = lower;
             }
-            return wet ? -WildTrail.Immersion(form) : jump;
+            return jump - (wet ? WildTrail.Immersion(form) : 0);
         }
     }
 }

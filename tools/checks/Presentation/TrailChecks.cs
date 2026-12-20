@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -136,8 +138,59 @@ namespace Labyrinth.Checks
             Require(peak > 8 && visits > 0 && homeward > 0, "no concurrent return traffic");
         }
 
+        static void CheckPaddling(AnimalSpecies visitor, WildTrail route)
+        {
+            int crossing = 1;
+            while (crossing < route.Count && route[crossing].Support == WildSupport.Ground) crossing++;
+            Require(crossing < route.Count, "no amphibious contact");
+            float start = route[crossing - 1].Along;
+            float span = route[crossing].Along - start;
+            float worst = 0, change = 0;
+            foreach (var rig in new[] { new WildBody(visitor, false), new WildBody(visitor, true) })
+            {
+                var a = new AnimalSkin.Frame[rig.Coat.Length];
+                var b = new AnimalSkin.Frame[rig.Coat.Length];
+                for (int phase = 0; phase < 12; ++phase)
+                {
+                    void Fit(float u, AnimalSkin.Frame[] target)
+                    {
+                        float travel = start + span * u;
+                        route.At(travel, out var p, out var heading, out float grade);
+                        var pose = new WildPose(p.At, p.Y, heading, grade, .6f, travel,
+                                                WildAction.Outward, p.Support, 0, buoyancy: p.Buoyancy);
+                        rig.Pose(pose, phase * .11f, phase, target);
+                    }
+                    Fit(.499f, a);
+                    Fit(.501f, b);
+                    for (int j = 0; j < a.Length; j++)
+                    {
+                        worst = Max(worst, (b[j].At - a[j].At).Length());
+                        Require(Abs(b[j].Normal.LengthSquared() - 1) < .002f, "paddling bent a normal");
+                    }
+                }
+
+                // Hold the support, phase and facing fixed. Follow the
+                // change from planted feet to a completely free stroke.
+                for (int step = 0; step <= 255; ++step)
+                {
+                    var pose = new WildPose(default, 0, new Point(0, 1), .12f, .6f, .35f * visitor.Length,
+                                            WildAction.Outward, WildSupport.Ground, 0, buoyancy: (byte)step);
+                    rig.Pose(pose, .31f, 0, b);
+                    if (step > 0)
+                        for (int j = 0; j < a.Length; j++)
+                            change = Max(change, (b[j].At - a[j].At).Length() / visitor.Length);
+                    (a, b) = (b, a);
+                }
+            }
+            Console.WriteLine($"Crossing {visitor.Name} at {span * 2:F3} mm travel, vertex peak {worst * 1000:F3} mm, " +
+                              $"paddling step {change:F5} body lengths");
+            Require(worst < .002f && change < .008f, "feet snapped at the waterline");
+        }
+
         static void CheckShallows()
         {
+            Require(Marshal.SizeOf<WildPose>() == 44 && Marshal.SizeOf<TrailPoint>() == 20,
+                    "wet movement data grew the wildlife buffers");
             foreach (var form in new[] { Creature.Otter, Creature.Frog, Creature.Turtle, Creature.Hare })
             {
                 var visitor = GuideForm(form);
@@ -148,6 +201,7 @@ namespace Labyrinth.Checks
                 Require(route.Food.End == (swims ? TrailEnd.Resource : TrailEnd.Flooded) &&
                         route.Water.Length == flat.Water.Length && route.Food[0].At.Equals(flat.Food[0].At),
                         "a bank changed the independent drinking trip or let a land animal cross");
+                if (swims) CheckPaddling(visitor, route.Food);
                 float draft = (form == Creature.Otter ? .222f : .166f) * visitor.Length;
                 foreach (var way in new[] { route.Food, route.Food.Inbound })
                 {

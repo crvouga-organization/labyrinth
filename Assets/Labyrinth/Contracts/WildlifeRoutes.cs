@@ -181,9 +181,11 @@ namespace Labyrinth.Contracts
                     return new TrailPoint(at, water - Min(.45f * (water - bed), .73f * species.Length),
                                           WildSupport.Water);
                 float draft = WildTrail.Immersion(species.Form) * species.Length;
-                if (draft > 0 && water - bed > draft)
-                    return new TrailPoint(at, water, WildSupport.Water);
-                return new TrailPoint(at, bed, WildSupport.Ground);
+                if (draft <= 0) return new TrailPoint(at, bed, WildSupport.Ground);
+                float depth = water - bed;
+                byte weight = (byte)(255 * Rules.Ease((depth / draft - .4f) / 1.2f) + .5f);
+                return depth > draft ? new TrailPoint(at, water, WildSupport.Water, 0, weight) :
+                                       new TrailPoint(at, bed, WildSupport.Ground, 0, weight);
             }
 
             public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site, List<SiteRecord> records)
@@ -300,7 +302,7 @@ namespace Labyrinth.Contracts
                     }
                     float ds = point.At.Distance(from.At);
                     float dy = WildTrail.Height(point, draft) - WildTrail.Height(from, draft);
-                    from = new TrailPoint(point.At, point.Y, point.Support, from.Along + Sqrt(ds * ds + dy * dy));
+                    from = point.Travel(from.Along + Sqrt(ds * ds + dy * dy));
                     returning.Add(from);
                 }
                 return changed ? new WildTrail(returning, end, draft) : null;
@@ -420,7 +422,7 @@ namespace Labyrinth.Contracts
                         stop = TrailEnd.Obstacle;
                         return false;
                     }
-                    prev = new TrailPoint(next.At, next.Y, next.Support, prev.Along + Sqrt(run * run + dy * dy));
+                    prev = next.Travel(prev.Along + Sqrt(run * run + dy * dy));
                     steps.Add(prev);
                     return true;
                 }

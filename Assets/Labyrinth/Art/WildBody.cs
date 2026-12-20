@@ -87,13 +87,13 @@ namespace Labyrinth.Art
             float stride = pose.Travel / size;
             float time = seconds + member * .39f;
             float rise = 0;
-            bool water = pose.Support == WildSupport.Water;
             bool air = pose.Support == WildSupport.Air;
             if (Mammal) rise = Stride(pose, stride, time);
             else if (Bird) rise = Flight(pose, stride, time);
             else if (Small) rise = Crawl(pose, stride, time);
             else rise = Swim(pose, stride, time);
-            float pitch = water ? 0 : -Atan(Rules.Clamp(pose.Slope, air ? -.39f : -.73f, air ? .39f : .73f));
+            float tilt = air ? .39f : .73f;
+            float pitch = -(1 - pose.Buoyancy) * Atan(Rules.Clamp(pose.Slope, -tilt, tilt));
             float yaw = pose.Forward.Yaw + (form == Creature.Crab ? .5f * PI : 0);
             M root;
             if (Bat && pose.Roost > 0)

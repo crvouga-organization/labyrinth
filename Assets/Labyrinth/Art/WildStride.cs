@@ -178,10 +178,13 @@ namespace Labyrinth.Art
                 float offset = (i & 1) * .5f + (i < 2 ? .21f : 0);
                 if (hare || low) offset = (i < 2 ? .48f : .02f) + (i & 1) * .059f;
                 float z = Foot(gait + offset, hare ? .43f : .62f, out float lift);
-                V ankle = legs[i].Ankle;
-                if (swimming) ankle += Y * (h * .33f) + Z * (.07f * Sin((gait + offset) * Tau));
-                else ankle += (Z * (period * z) + Y * (.23f * h * lift)) * move + Y * (jump * .48f * h);
-                Plant(i, ankle);
+                var step = (Z * (period * z) + Y * (.23f * h * lift)) * move + Y * (jump * .48f * h);
+                if (pose.Buoyancy > 0)
+                {
+                    var stroke = Y * (h * .33f) + Z * (.07f * Sin((gait + offset) * Tau));
+                    step = V.Lerp(step, stroke, pose.Buoyancy);
+                }
+                Plant(i, legs[i].Ankle + step);
             }
             return swimming ? -h : 0;
         }

@@ -67,7 +67,10 @@ flooded lip or a break in the pool. Subdivide a failing step on the
 outward route, down to 4.5 cm, and decline a passing lane over the same
 fault. An otter, frog or terrapin switches to swimming when its measured
 depth reaches the rig's waterline. Distance and pose use one continuous
-body level across that change of support. The survey approximates the
+body level across that change of support. Between 40% and 160% of
+that depth the feet gradually leave the bed. Blend the rotations of
+both joints on each folding leg. A byte in each waypoint carries the
+fraction of the load borne by the water. The survey approximates the
 bed between samples and does not model waves around an individual.
 
 [WildRange](../../Assets/Labyrinth/Contracts/WildRange.cs) integrates

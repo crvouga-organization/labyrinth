@@ -16,15 +16,19 @@ namespace Labyrinth.Contracts
         public readonly float Y, Slope, Speed, Travel, Effort, Roost;
         public readonly WildAction Action;
         public readonly WildSupport Support;
+        readonly byte carried;
+        public float Buoyancy => carried / 255f;
 
         // Metres above datum, rise/run, m/s and metres travelled. Effort
         // ramps into a stationary action as the feet come to rest.
         // Roost is the fraction of a bat's inverted landing rotation.
+        // Buoyancy frees the feet gradually as the water deepens.
         public WildPose(Point at, float y, Point forward, float slope, float speed, float travel,
-                        WildAction action, WildSupport support, float effort, float roost = 0)
+                        WildAction action, WildSupport support, float effort, float roost = 0, byte? buoyancy = null)
         {
             At = at; Y = y; Forward = forward; Slope = slope; Speed = speed; Travel = travel;
             Action = action; Support = support; Effort = effort; Roost = roost;
+            carried = buoyancy ?? TrailPoint.Afloat(support);
         }
     }
 
@@ -34,10 +38,18 @@ namespace Labyrinth.Contracts
         public readonly float Y, Along;
         public readonly WildSupport Support;
 
-        internal TrailPoint(Point at, float y, WildSupport support, float along = 0)
+        // A byte in the existing alignment gap carries the fraction
+        // of the animal's weight supported by water along this bank.
+        internal readonly byte Buoyancy;
+        internal static byte Afloat(WildSupport support) => support == WildSupport.Water ? (byte)255 : (byte)0;
+
+        internal TrailPoint(Point at, float y, WildSupport support, float along = 0, byte? buoyancy = null)
         {
             At = at; Y = y; Support = support; Along = along;
+            Buoyancy = buoyancy ?? Afloat(support);
         }
+
+        internal TrailPoint Travel(float along) => new TrailPoint(At, Y, Support, along, Buoyancy);
     }
 
     public sealed class WildTrail
@@ -102,7 +114,8 @@ namespace Labyrinth.Contracts
                 from.Support == WildSupport.Air || to.Support == WildSupport.Air ? WildSupport.Air :
                 t < .5f ? from.Support : to.Support;
             if (contact == WildSupport.Water) y += draft;
-            point = new TrailPoint(from.At + leg * t, y + t * dy, contact, along);
+            byte buoyancy = (byte)(from.Buoyancy + t * (to.Buoyancy - from.Buoyancy) + .5f);
+            point = new TrailPoint(from.At + leg * t, y + t * dy, contact, along, buoyancy);
         }
     }
 
@@ -248,7 +261,7 @@ namespace Labyrinth.Contracts
         {
             var home = Food[0];
             return new WildPose(home.At, home.Y, Facing, 0, 0, 0, WildAction.Rest, home.Support, 0,
-                                hanging ? 1 : 0);
+                                hanging ? 1 : 0, home.Buoyancy);
         }
 
         // Constant work per departure interval independent of population.
@@ -284,7 +297,7 @@ namespace Labyrinth.Contracts
                 var atHome = drinking ? WildAction.Drink : Colony.Prey > 0 ? WildAction.Search : WildAction.Feed;
                 float contact = Rules.Ease(Min(t, Min(span - local, visit - t)) / .54f);
                 body = new WildPose(home.At, home.Y, Facing, 0, 0, 0, atHome, home.Support, contact,
-                                    hanging ? 1 : 0);
+                                    hanging ? 1 : 0, home.Buoyancy);
                 return true;
             }
             float available = span - start;
@@ -345,7 +358,7 @@ namespace Labyrinth.Contracts
             }
             body = new WildPose(point.At, point.Y, forward, slope, speed,
                 returning ? distance + reach - along : along, action, point.Support, effort,
-                hanging ? 1 - settle : 0);
+                hanging ? 1 - settle : 0, point.Buoyancy);
             return true;
         }
     }
