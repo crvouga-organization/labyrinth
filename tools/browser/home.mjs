@@ -28,6 +28,18 @@ export function checkBank(before, after, reward) {
   }
 }
 
+// The lever strike is a short public event. Several frames can be decoded
+// while the key is down or between two reads of the browser. Require the
+// strike after this approach, then the raised gate and retired latch offer.
+export function caught(samples, prior, latest) {
+  if (!latest.state.sluice || latest.offer === "Latch") return false;
+  for (let tick = latest.tick; tick > prior; --tick) {
+    const strike = samples.get(tick)?.state?.leverTick;
+    if (strike > prior && strike <= latest.tick) return true;
+  }
+  return false;
+}
+
 // Trace a real expedition through the far waterworks. Everything below is
 // an observation or an ordinary keyboard/mouse action at the player's canvas.
 export async function bringHome(page, peer, mark) {
@@ -78,7 +90,7 @@ export async function bringHome(page, peer, mark) {
   await use("Latch");
   // A fully raised, caught sluice no longer offers another pump stroke.
   // Observe the same lever contact that drives the handle and sound.
-  await peer.until("catch on the far side", s => s.state.leverTick > prior && s.state.sluice && s.offer !== "Latch");
+  await peer.until("catch on the far side", s => caught(peer.samples, prior, s));
   await path(trip.chestWalk);
   await face(page, peer, trip.chest, -0.64);
   await mark("coffer");

@@ -277,3 +277,44 @@ measured median skinning times falling from 39.9 to 20.7 µs for the sheep,
 25.4 to 11.2 µs for the bird and 55.9 to 22.7 µs for the hunter. That
 probe excludes Unity upload, rendering and display. No sensing, pursuit,
 collision, reward or world updates depend on camera or budget.
+
+### First web images and full-density failure
+
+The control voyage with four seats at 5120 × 2880 recorded 31,020 intervals
+in 517.82 s. The mean was 59.906 FPS. Median, p95, p99 and worst intervals
+were 16.365, 21.90, 23.18 and 40.125 ms. There were 14,342 intervals
+above 16.67 ms and 50 missing 60 Hz refreshes, 49 of them among the
+ruins. The slowest five seconds had 278 frames. A second instrumented
+pass gave main-thread median/p95/p99 of 4.59/5.96/6.65 ms and overlapping
+GPU timer intervals of 21.61/31.71/35.65 ms.
+
+The first new pair was `5a1f10a` with shared content
+`9beb14f4fb16a5479e1132916e5f061a46a214ac0e424198bd29aebaf1544096`.
+The [matched in-game pictures](https://github.com/crvouga-organization/labyrinth/tree/d41a4e72904f16c833d689225b193f775f637278)
+cover launch through the first gate. At 1280 × 720 this stills run averaged
+60.003 FPS with median/p95/p99 of 16.36/21.78/23.18 ms. Both native 5K
+four-seat attempts failed. At 6–15 FPS the first driver missed a short
+lever event and the second failed to walk into position at the cask.
+The driver now checks the lever's tick in the received history and still
+requires the raised gate and a retired latch offer. Keep the recent public
+offers on disk on failure. The player and authority have no driver logic.
+
+Use separate, temporary shader experiments on the same player to identify
+expensive work. Removing all material relief samples barely affected
+deck speed. Removing the additional light loop raised 7.7 to 20 FPS.
+Flat colour reached 60. Never count a diagnostic build towards the target.
+In parallel, bound the number of pixels in the Web 3D view on very dense
+canvases, keep interface text at full resolution and record both sizes.
+The 5.76 million pixel limit at `4664203` is provisional.
+
+The portable sweep at `487802f` covered 56 distinct islands, the 38
+bundled daily histories and 34 further day/night checks. The bundled
+chart digest remained `0e718465d4706fe63a151ae0ffd7630f656a9bea9acb0c56cef2435bc2e37e3e`.
+All three Edit Mode and four Play Mode checks passed at `4999b7a`.
+The separate 101–110 art survey found a pre-existing rejection on 104.
+The old player source also exhausted the dry-site shortlist. Trying all
+eligible origins after the final shortlist failed produced a voyage on
+the same island in a private test, with 16 and 14 reloads. On its unchanged
+successor 105 the aggregate rolling peak was 16,558 B, 174 B over the
+16 KiB bridge budget. Every snapshot in that window was 3,390 B before
+differencing. Keep this result visible and retain the budget.

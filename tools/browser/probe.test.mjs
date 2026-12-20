@@ -2,8 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { detail, distribution, instrumentDetail, legs } from "./probe.mjs";
-import { checkBank } from "./home.mjs";
+import { caught, checkBank } from "./home.mjs";
 import { moveMouse, paceLook } from "./sail.mjs";
+
+test("a short lever sound can arrive between reads, but a stale sound cannot prove the catch", () => {
+  const latest = { tick: 74, offer: null, state: { sluice: true, leverTick: 0 } };
+  const samples = new Map([[69, { state: { leverTick: 68 } }], [74, latest]]);
+  assert.equal(caught(samples, 68, latest), false);
+  samples.set(70, { state: { leverTick: 70 } });
+  assert.equal(caught(samples, 68, latest), true);
+  assert.equal(caught(samples, 68, { ...latest, offer: "Latch" }), false);
+  assert.equal(caught(samples, 68, { ...latest, state: { sluice: false } }), false);
+});
 
 test("paced turns preserve the total CSS motion even if the display misses a repaint", async () => {
   const events = [];

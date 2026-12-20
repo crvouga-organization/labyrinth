@@ -33,14 +33,15 @@ Branch `overhaul` targets `main`. [Notes and base](NOTES.md) explain decisions a
 | 4 | Keep stereo playing on slow frames and admit new contacts promptly | session | Done, timing tests and live mix checks passed |
 | 4 | Check the final Web Audio bus and synchronize footage to the browser clock | Lead | Done, full five-minute watch and both approaches passed |
 | 4 | Validate the new pair, repeat the wider checks and share gameplay footage in the draft | Lead | Done, five stereo clips, matched stills and timing data posted |
-| 5 | Profile the existing WebGL game on the M5 Air at 1280 × 720 with the live mix muted at output | Lead | Solo and four-seat returns complete, 60.00 FPS and zero missed refreshes in both. High-density control underway |
+| 5 | Profile the existing WebGL game on the M5 Air at 1280 × 720 with the live mix muted at output | Lead | Solo and four-seat returns complete, 60.00 FPS and zero missed refreshes in both. Four-seat native 5K averaged 59.91, with 50 missed refreshes |
 | 5 | Replace the rigid faces, clothes, hair and hands, check expressive motion and body budgets | people | Two passes complete, refining faces and garment joints |
 | 5 | Fit animal coats, contacts and pose upload to movement | people | 6d3706a passed layout, gait and CPU checks. Browser review pending |
-| 5 | Rework forest silhouettes, roadside cover, geology and habitat detail against the surveyed land | landscape | Woodland, strata and less offshore geometry in 25a7c3c. Shore and ruins in progress |
-| 5 | Fit physical surface textures, atmospheric light, skin and sea to the same weather and exposure | light | Surface and contact lighting in ed1af94. Revising building fronts and material seams |
-| 5 | Reduce the cost of the busiest renders and movement, verify the 16.67 ms target on the Air | Lead | In progress |
-| 5 | Check matching server and Web builds, crew speech, sea foam, timber, and terrain fidelity after the first study | Lead, people, light and landscape | First candidate 5a1f10a in Unity. Refining against offline views |
-| 5 | Fit the ship and market at eye level using existing surveyed sites | Lead | Market trays in 0dfa3f0 and marine fittings in a5530ff. Bake, geometry and offline view checked |
+| 5 | Rework forest silhouettes, roadside cover, geology and habitat detail against the surveyed land | landscape | Shore, ivy and ruins through c6e0973. Exposed outcrops in progress |
+| 5 | Fit physical surface textures, atmospheric light, skin and sea to the same weather and exposure | light | Building fronts, pores and reflected shores through 603d5c4. Sky in progress |
+| 5 | Reduce the cost of the busiest renders and movement, verify the 16.67 ms target on the Air | Lead | 5a1f10a missed badly at 5K. Testing individual shader paths. 4664203 caps dense canvases, pending verification |
+| 5 | Check matching server and Web builds, crew speech, sea foam, timber, and terrain fidelity after the first study | Lead, people, light and landscape | First matched Web images on draft. Sweep passed at 487802f, seven Unity checks at 4999b7a. Building c6e0973 |
+| 5 | Fit the ship and market at eye level using existing surveyed sites | Lead | Trays, marine fittings and wind-driven pennants complete. Awaiting combined Web footage |
+| 5 | Investigate consecutive survey rejection on 104 and the bridge budget on 105 | Lead | Reproduced in the earlier survey. Testing a last-scale fallback and measuring transfer cost separately |
 | 5 | Rehearse the combined voyage, match motion and stills, report missed frames and share evidence | Lead and independent review | Route planning passed on 38 charts. Browser control completed the round trip. M5 live stereo recording path verified |
 
 A phase is done only when its checks are recorded. Follow [owner boundaries](docs/owners.md). Each contribution identifies its causal input, owner, consumer, changed outcome and an unchanged fact. All media other than requested PR evidence stays local. No production promotion.

@@ -216,6 +216,9 @@ try {
   if (last) {
     const { tick, ack, x, z, yaw, pitch, bearing, offer, state } = last;
     console.error("Last public observation", { tick, ack, x, z, yaw, pitch, bearing, offer, state });
+    const recent = [...peers[0].samples.values()].slice(-900)
+      .map(({ tick, ack, offer, state }) => ({ tick, ack, offer, strike: state?.leverTick, raised: state?.sluice }));
+    save("failure-actions.json", JSON.stringify(recent));
     const frames = await game.evaluate(() => window.readDraws()).catch(() => []);
     save("failure-frames.json", JSON.stringify(frames));
     if (mode === "stills") await game.screenshot().then(png => save("failure.png", png)).catch(() => {});
