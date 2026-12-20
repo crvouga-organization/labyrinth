@@ -13,6 +13,10 @@ namespace Labyrinth.Simulation
         // whether the usual pending reach follows the doors.
         const uint ReachingMagic = 0x32505956;
         const uint ProgressMagic = 0x33505956;
+        // VYP4 uses the VYP3 layout for the other support at the
+        // stored XZ (beneath a solid roof or on a fallen trunk).
+        // Earlier saves used the bank or river bed respectively.
+        const uint AlternateBedMagic = 0x34505956;
         const int DigestSize = 32;
 
         // The production session supplies the verified chart SHA-256. The geometry
@@ -72,7 +76,8 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream();
             using var w = new BinaryWriter(data);
             bool progress = ValidateProgress();
-            w.Write(progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic); w.Write(chartIdentity);
+            w.Write(alternateFruitBed ? AlternateBedMagic : progress ? ProgressMagic : ReachingSeat < 0 ? Magic : ReachingMagic);
+            w.Write(chartIdentity);
             w.Write(tuning.GrazerKg); w.Write(tuning.BarrelKg);
             w.Write(Run); w.Write(Island.Seed); w.Write(Tick); w.Write(Clock); w.Write(Phase); w.Write(eventSequence);
             w.Write(Lid); w.Write(Stock); w.Write(Holder); w.Write(Carrier); w.Write((byte)Grip);
@@ -89,7 +94,7 @@ namespace Labyrinth.Simulation
                 w.Write(p.Items); w.Write(p.Purse); w.Write(p.Provisions); w.Write(p.WorkTicks);
                 w.Write(p.Trophies); w.Write(bleed[i]); w.Write(stride[i]);
             }
-            if (progress)
+            if (progress || alternateFruitBed)
             {
                 w.Write(ReachingSeat >= 0); w.Write(HunterHealth); w.Write(HunterStun);
                 for (int i = 0; i < Rules.Crew; i++)
@@ -134,7 +139,7 @@ namespace Labyrinth.Simulation
             using var data = new MemoryStream(bytes, 0, size, false);
             using var r = new BinaryReader(data);
             uint magic = r.ReadUInt32();
-            Valid((magic == Magic || magic == ReachingMagic || magic == ProgressMagic) &&
+            Valid((magic == Magic || magic == ReachingMagic || magic == ProgressMagic || magic == AlternateBedMagic) &&
                   r.ReadBytes(DigestSize).AsSpan().SequenceEqual(chartIdentity),
                   "revision or chart");
             Valid(r.ReadSingle() == tuning.GrazerKg && r.ReadSingle() == tuning.BarrelKg, "body masses");
@@ -178,8 +183,11 @@ namespace Labyrinth.Simulation
                 if (p.Items != 0) apples++;
             }
             Valid(apples == 1 && (!Fruit.HasValue || ValidPoint(Fruit.Value)), "fruit ownership");
+            alternateFruitBed = magic == AlternateBedMagic;
+            if (alternateFruitBed)
+                Valid(Fruit is Point at && FruitBed(at, null, out _, out bool changed) && changed, "missing alternate fruit bed");
             bool reaching = magic == ReachingMagic;
-            if (magic == ProgressMagic)
+            if (magic == ProgressMagic || alternateFruitBed)
             {
                 reaching = Flag(r); HunterHealth = r.ReadByte(); HunterStun = r.ReadByte();
                 for (int i = 0; i < Rules.Crew; i++)
@@ -214,7 +222,8 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < doors.Length; i++)
                 doors[i] = new Shutter(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
-            if (magic == ProgressMagic) Valid(ValidateProgress(), "empty progress record");
+            if (magic == ProgressMagic || alternateFruitBed)
+                Valid(ValidateProgress() || alternateFruitBed, "empty progress record");
             if (reaching)
             {
                 reachAction = (UseAction)r.ReadByte(); ReachingSeat = r.ReadByte(); ReachTicks = r.ReadByte();

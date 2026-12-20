@@ -150,7 +150,7 @@ namespace Labyrinth.Simulation
                 Point fruit = Fruit.GetValueOrDefault();
                 float distance = goat.Position.Distance(fruit);
                 bool eating = !evening && !Scared && Fruit.HasValue && distance <= 10 &&
-                    contacts.Clear(goat.Position, goat.Y + 0.42f, fruit, Floor(fruit) + 0.42f);
+                    contacts.Clear(goat.Position, goat.Y + 0.42f, fruit, FruitBottom + 0.42f);
                 if (!Feeding && eating && distance < 0.54f) Notify(VoyageEventKind.Feeding, goat.Position, y: goat.Y);
                 Feeding = eating && distance < 0.54f;
                 if (eating) grazer = Seek(goat, fruit, Feeding ? 0 : 1.7f);

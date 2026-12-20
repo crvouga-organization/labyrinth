@@ -32,16 +32,18 @@ namespace Labyrinth.Simulation
             return true;
         }
 
-        public bool CanDrop(int seat)
+        public bool CanDrop(int seat) => CanDrop(seat, out _);
+
+        bool CanDrop(int seat, out bool alternate)
         {
+            alternate = false;
             Sailor p = crew[seat];
             if (!p.Active || Won || Wipe) return false;
             if (ReachTicks > 0 && ReachingSeat == seat) return true;
             if (HeldBy(seat) || Holder == seat) return true;
             if ((p.Items & (1 << p.Selected)) == 0) return false;
             Point q = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
-            float y = Floor(q);
-            if (MathF.Abs(p.Y - y) >= 1.25f ||
+            if (!FruitBed(q, p.Y, out float y, out alternate) || MathF.Abs(p.Y - y) >= 1.25f ||
                 !contacts.Clear(p.Position, p.Y + 0.25f, q, y + 0.25f, 0.18f)) return false;
 
             // Sight covers the fixed world. Reserve the whole resting apple
@@ -122,7 +124,7 @@ namespace Labyrinth.Simulation
             float along = (p.Position - w.Sluice.Center).Dot(w.Sluice.Outward);
             if (along > 0.3f && this[DoorId.Sluice].Stop < Mechanics.SluiceTravel && Near(p, w.Latch))
                 return new Interaction(UseAction.Lever);
-            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && Near(p, fruit))
+            if (Fruit is Point fruit && (p.Items & (1 << p.Selected)) == 0 && Near(p, fruit, FruitBottom))
                 return new Interaction(UseAction.TakeFruit);
             Body barrel = this[BodyId.Barrel];
             if (Holder < 0 && Near(p, barrel.Position, barrel.Y)) return new Interaction(UseAction.TakeBarrel);
@@ -158,12 +160,13 @@ namespace Labyrinth.Simulation
                     // A simultaneous source drop must not discard a slot too.
                     if (seat == ReachingSeat) CancelReach();
                     break;
-                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat):
+                case Verb.Drop when carrying == (HeldBy(seat) || Holder == seat) && CanDrop(seat, out bool alternate):
                     if (HeldBy(seat) || Holder == seat) Release(seat);
                     else
                     {
                         p.Items &= (byte)~(1 << p.Selected);
                         Fruit = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
+                        alternateFruitBed = alternate;
                         Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat, y: FruitBottom);
                     }
                     break;
@@ -223,6 +226,7 @@ namespace Labyrinth.Simulation
                     p.Items |= (byte)(1 << p.Selected);
                     Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat, y: FruitBottom);
                     Fruit = null;
+                    alternateFruitBed = false;
                     break;
                 case UseAction.TakeBarrel:
                     Holder = seat;

@@ -52,7 +52,48 @@ namespace Labyrinth.Simulation
         public Point? Fruit { get; private set; }
         // The apple rests on the same surface as the drop or pickup.
         // The pressure plates stand one lip above their level foundations.
-        public float FruitBottom => Fruit is Point at ? FruitSeat(at, Floor(at)) : 0;
+        bool alternateFruitBed;
+        public float FruitBottom
+        {
+            get
+            {
+                if (!(Fruit is Point at)) return 0;
+                FruitBed(at, null, out float y, out _);
+                return FruitSeat(at, y);
+            }
+        }
+
+        // On a covered cut or a lodged log there are two possible levels
+        // at one address. Select at release, then follow that surface even
+        // when the sailor moves away. The open apron has only one floor.
+        bool FruitBed(Point at, float? feet, out float y, out bool alternate)
+        {
+            alternate = false;
+            y = Floor(at);
+            var relief = IslandRelief.For(Island);
+            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Harbor.OnShip(at) ||
+                Island.Port.Bridge.Contains(at)) return true;
+            if (!relief.Cut(at, out var cave))
+            {
+                if (relief.OnTimber(at, out float top) && top > y &&
+                    (feet.HasValue ? feet.Value >= top - .22f : alternateFruitBed))
+                {
+                    y = top;
+                    alternate = true;
+                    return true;
+                }
+                return !relief.TimberBlocks(at, y, at, y, Mechanics.FruitRadius, Mechanics.FruitHeight);
+            }
+
+            float bank = y, roof = cave.Roof(at);
+            if (cave.Along(at) >= 0 && bank > roof)
+            {
+                alternate = feet.HasValue ? feet.Value < roof : alternateFruitBed;
+                if (!alternate) return true;
+            }
+            y = cave.FloorAt(at, bank, Mechanics.FruitRadius);
+            return cave.Open(at, y, Mechanics.FruitRadius, Mechanics.FruitHeight, bank);
+        }
 
         float FruitSeat(Point at, float floor)
         {
@@ -146,6 +187,7 @@ namespace Labyrinth.Simulation
             HunterStun = 0;
             var w = Island.Works;
             Fruit = w.Fruit;
+            alternateFruitBed = false;
             bodies[(int)BodyId.Ballast] = new Body(w.Ballast, w.Lock.Base + Mechanics.PanLip);
             bodies[(int)BodyId.Barrel] = Rest(w.Barrel);
             bodies[(int)BodyId.Grazer] = tuning.GrazerKg > 0 ? Rest(w.Pen) : default;

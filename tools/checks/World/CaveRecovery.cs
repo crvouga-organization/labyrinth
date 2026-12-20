@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
         {
             public Point At;
             public float Bottom;
+            public Body? Footing;
             public void Bind(IIsland island, MotionFrame start) { }
             public void Dispose() { }
             public bool Clear(Point a, float yA, Point b, float yB, float radius = 0) => true;
@@ -24,7 +25,9 @@ namespace Labyrinth.Checks
                 for (BodyId id = 0; id < BodyId.Count; id++)
                 {
                     Body b = frame[id].Start;
-                    if (id == BodyId.Tideglass) report.Resolve(id, At, Bottom, default, 0);
+                    if (id == BodyId.Seat0 && Footing is Body feet)
+                        report.Resolve(id, feet.Position, feet.Y, default, 0);
+                    else if (id == BodyId.Tideglass && !Footing.HasValue) report.Resolve(id, At, Bottom, default, 0);
                     else report.Resolve(id, b.Position, b.Y, default, 0);
                 }
                 for (DoorId id = 0; id < DoorId.Count; id++)
@@ -32,10 +35,59 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Change only the release height at one address. A single flat
+        // floor cannot give a correct drop and regrip on both journeys.
+        static void CheckFruitSupport(SurveyedIsland island, IIsland other, Point target, Point forward)
+        {
+            float yaw = MathF.Atan2(forward.X, forward.Z);
+            Point start = target - Point.Forward(yaw) * Mechanics.FruitDrop;
+            target = start + Point.Forward(yaw) * Mechanics.FruitDrop;
+            float bank = island.Sample(target).Y;
+            if (island.Relief.Cut(target, out var cave))
+            {
+                bool roof = cave.Along(target) >= 0 && bank > cave.Roof(target);
+                Drop(cave.FloorAt(target, bank, Mechanics.FruitRadius), roof);
+                if (roof) Drop(bank, false);
+            }
+            else if (island.Relief.OnTimber(target, out float top) && top > bank)
+            {
+                Drop(top, true);
+                if (!island.Relief.TimberBlocks(target, bank, target, bank, Mechanics.FruitRadius, Mechanics.FruitHeight))
+                    Drop(bank, false);
+            }
+            else throw new InvalidOperationException("Missing raised log at " + target);
+
+            void Drop(float surface, bool alternate)
+            {
+                var input = new CargoResult();
+                using var voyage = new Expedition(island, other, input, new BenchVillage());
+                voyage.Join(0);
+                input.Footing = new Body(island.Works.Fruit, voyage.FruitBottom);
+                Require(voyage.Step(ReadOnlySpan<Command>.Empty) && voyage.Hint(0).Action == UseAction.TakeFruit,
+                        "missing provision");
+                input.Footing = new Body(start, surface);
+                Require(voyage.Step(new[] { new Command(1, default, yaw, 0, Verb.Use) }) &&
+                        voyage[0].Items == 1 && voyage.CanDrop(0), $"cannot place fruit at {target}, y={surface:F3}");
+                Require(voyage.Step(new[] { new Command(2, default, yaw, 0, Verb.Drop) }) &&
+                        voyage.Fruit is Point at && at.Equals(target) && voyage.FruitBottom == surface &&
+                        voyage[0].Items == 0, $"apple off support at {target}, y={surface:F3}");
+                byte[] saved = voyage.Checkpoint();
+                using var back = Expedition.Restore(saved, island, other, input, new BenchVillage());
+                Require((saved[3] == '4') == alternate && back.FruitBottom == surface &&
+                        saved.AsSpan().SequenceEqual(back.Checkpoint()) && back.Hint(0).Action == UseAction.TakeFruit,
+                        "fruit restored to the wrong surface");
+                Require(back.Step(new[] { new Command(3, default, yaw, 0, Verb.Use) }) &&
+                        back.Fruit == null && back[0].Items == 1 && back.Checkpoint()[3] != '4',
+                        "lost a provision on the return");
+            }
+        }
+
         static void CheckCaveRecovery(SurveyedIsland island)
         {
-            if (island.Relief.Caves.Count == 0) return;
+            if (island.Relief.Caves.Count == 0 && island.Relief.Timber.Count == 0) return;
             var other = new MeasuredIsland(Rules.Successor(island.Seed), default, Supplier.Shop);
+            foreach (var log in island.Relief.Timber)
+                CheckFruitSupport(island, other, log.Center, log.Along);
             var input = new CargoResult();
             using var game = new Expedition(island, other, input, new BenchVillage());
             game.Join(0);
@@ -47,6 +99,7 @@ namespace Labyrinth.Checks
                 float floor = cave.FloorAt(input.At, bank);
                 Require(cave.Open(input.At, floor, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight) &&
                         bank > floor + 1.5f, "Missing covered resting place for the Tideglass");
+                CheckFruitSupport(island, other, input.At, cave.Inward);
                 Trial(bank, false);
                 Trial(floor + Harbor.GripHeight, false);
                 Trial(floor, false);

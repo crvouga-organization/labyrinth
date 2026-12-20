@@ -65,6 +65,9 @@ namespace Labyrinth.Checks
                 copy[index] = value;
                 Reject(() => { using var invalid = new Walk(w.First, w.Second, saved: Seal(copy)); }, what);
             }
+            // The revision alone must never put a surface apple under a
+            // ceiling. Here the chart has no cave at the provision stand.
+            Bad("invented underground provision", 3, (byte)'4');
             Bad("unexpected pending reach", at, 1);
             Bad("non-boolean reach", at, 2);
             Bad("excess health", at + 1, Rules.HunterHealth + 1);
