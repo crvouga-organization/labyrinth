@@ -103,3 +103,19 @@ independent obstruction. One or more posts add a single light screen to
 the sound estimate. Their axes, heel depths and heights come from the same
 survey as the mesh. Removing a post from an old overlap never removes the
 suspended lamp or the deck. The next clear frame restores that post.
+
+The settlement searches reserve the walking sections before the first
+houses have addresses. Use the actual landing when the rest of the port
+is still unknown. The street and freight grids reserve the pile heads
+and cask with shoulder room. Check the unsnapped approach to each stand
+and repeat the segment checks after reducing the path. The independent
+half-metre search also has to get past the piles.
+
+On 8 the recorded walk of worker 2 cut across a pile between (499, −377)
+and (496, −380). The live worker could detour around it. On the corrected
+plan all 22 daily walks and both directions on each recorded leg passed.
+The pier fixture in `./lab check life` catches a narrower case. A crossing
+75 cm down the pier clears the nearest pile at both ends of a 24 cm step
+but sweeps 3 mm into its shoulder allowance. It must stop both ways.
+The adjacent level landings must stay open and a higher lip must still
+require a detour.

@@ -258,16 +258,33 @@ namespace Labyrinth.Checks
             var search = new PedestrianSearch(ground, site);
             Point apron = site.Port.Landing + new Point(Harbor.PierHalfWidth, 0);
             Point across = new Point(0.12f, 0);
-            bool crossed = false, detoured = false;
+            bool crossed = false, detoured = false, brushed = false;
             for (float d = 0.25f; d < Harbor.PierLength; d += 0.25f)
             {
                 Point edge = apron - new Point(0, d);
                 Point inside = edge - across, outside = edge + across;
                 if (!ground.Dry(outside, 0.315f)) continue;
+                // The right hand piles are 2 cm outboard. At a glancing
+                // crossing both foot positions can clear the timber while
+                // the shoulder sweeps through it between the two samples.
+                bool timber = false;
+                for (int bay = 0; bay <= QuayFitting.Bays; bay++)
+                {
+                    var post = QuayFitting.Station(site.Port.Landing, 1, bay);
+                    timber |= MathF.Abs(post.Z - edge.Z) < QuayFitting.PileRadius + .315f;
+                }
+                if (timber)
+                {
+                    Require(!ground.Clear(inside, outside, .315f) && !ground.Clear(outside, inside, .315f),
+                            "pier pile missed between footsteps");
+                    brushed |= ground.Dry(inside, .315f);
+                    continue;
+                }
                 float drop = MathF.Abs(Harbor.Deck - site.Sample(edge).Y);
                 if (drop < 0.15f)
                 {
-                    Require(ground.Clear(inside, outside, 0.315f), "pier blocked the level bank");
+                    Require(ground.Clear(inside, outside, .315f) && ground.Clear(outside, inside, .315f),
+                            "pier blocked the level bank");
                     crossed = true;
                 }
                 if (drop < 0.31f || drop > 0.39f) continue;
@@ -277,7 +294,7 @@ namespace Labyrinth.Checks
                 Require(Rules.Finite(metres) && metres > inside.Distance(outside), "no walk around the pier lip");
                 detoured = true;
             }
-            Require(crossed && detoured, "missing level or steep bank sample");
+            Require(crossed && detoured && brushed, "missing level, steep or grazing pier crossing");
         }
 
         static void GardenRipening(FieldIsland site)

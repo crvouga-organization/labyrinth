@@ -80,6 +80,11 @@ namespace Labyrinth.World
                     new Point(shop ? 0.228f : 0.332f, 0.487f));
             }
             Block(origin, width, rows, obstacles, port.Beacon, QuayFitting.LightHalf);
+            for (int i = 0; i <= QuayFitting.Piles; i++)
+            {
+                var foot = Travel.PierFoot(port.Landing, i);
+                Block(origin, width, rows, obstacles, foot.Center, foot.Half);
+            }
             Door(origin, width, rows, obstacles, town.Works.Lock);
             Door(origin, width, rows, obstacles, town.Works.Shortcut);
             Door(origin, width, rows, obstacles, town.Works.Sluice);
