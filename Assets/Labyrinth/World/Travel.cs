@@ -344,8 +344,7 @@ namespace Labyrinth.World
             }
             int Index(Point p) => Round((p.X - origin.X) / step) + Round((p.Z - origin.Z) / step) * width;
 
-            Surface NaturalLevels(Point p) => plan.Land.Sample(plan.Site.Frame.ToGeographic(p), levelsOnly: true);
-            Surface Levels(Point p) => plan.Ground.Apply(NaturalLevels(p), p, levelsOnly: true);
+            Surface Levels(Point p) => plan.Ground.Apply(plan.NaturalLevels(p), p, levelsOnly: true);
 
             bool Visit(int i) => state[i] != 0 ? state[i] >= 2 : Measure(i);
 
@@ -365,7 +364,7 @@ namespace Labyrinth.World
                 }
                 // Only the centre pays for wear. Shoulders and footfalls
                 // need the same bed and water, including occupation edits.
-                var ground = plan.Ground.Apply(NaturalLevels(p), p);
+                var ground = plan.Ground.Apply(plan.NaturalLevels(p), p);
                 if (ground.Depth > 0 || ground.Y < Harbor.Sea + 0.14f) return false;
                 if (!Freight && bridge.Contains(p, radius) &&
                     MathF.Abs(p.Z - bridge.Center.Z) < bridge.Half.Z &&

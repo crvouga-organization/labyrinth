@@ -194,3 +194,152 @@ trials running several alternative food webs per map exceeded 20 s on
 both 20 and 2147483648, reaching 44.504 s. Those trials measure individual
 choices on common maps. Use the single-implementation runs for the
 creation budget.
+
+## Walk only strips that can still change the choice
+
+The [holding search](../../Assets/Labyrinth/World/Holding.cs) runs
+inside each eligible [founding attempt](../../Assets/Labyrinth/World/Founding.cs).
+Keep the landing, household order, well apron, water cells, bearings,
+offsets, field axes and ties fixed. Apply Hellerstein and Stonebraker’s
+rule for [ordering expensive predicates](https://db.cs.berkeley.edu/jmh/miscpapers/sigmod93.pdf#page=1)
+only to pure tests on the same input.
+
+* Measure pasture forage and check shelter clearance before walking the
+  strips to the drinking place and fold. Either order rejects the same
+  meadow before it is counted.
+* For a candidate field, measure [five crop rows and gate cost](../../Assets/Labyrinth/World/TownSurvey.cs)
+  in the original order. Include the same distances to the landing and
+  pasture. These reads have no side effects. Outside the survey a row
+  has zero yield and a gate has infinite cost, so a previously unpriced
+  candidate is safe to measure. Round in hundredths before comparing.
+  Clearance and grade can only disqualify a bid. Once a dry field wins,
+  skip them for an equal or worse bid. Every new winner must still pass
+  the full walk on the centre line and both shoulders.
+* Without a winner the failure message counts **all** physically dry
+  fields, including barren ones. Keep testing and counting until the
+  first winner. The tally can stop being exhaustive only then. No
+  winning score ever becomes vacant. Only the final choice can grade
+  the shelter, add to the harvest, stamp the field or alter a later route.
+
+The [plan](../../Assets/Labyrinth/World/SurveyedIsland.cs) owns the
+bare level query previously local to [travel](../../Assets/Labyrinth/World/Travel.cs).
+Apply the same geographic transform and request bed and water from
+the same [terrain facet](../../Assets/Labyrinth/World/Terrain.cs).
+The bank search and strip tests read only those levels and their
+difference. Their quarter-metre outward steps, five bisections, metre
+grade samples and endpoints stay fixed. Walking and [freight](../../Assets/Labyrinth/World/Freight.cs)
+still apply the existing occupation changes where required.
+
+For a private disproof, rotate the original and revised searches on
+each unmodified attempt. Compare the water cell, integer score, farm
+bits and all counters used in a failure. On a copy of the land layer
+remove only the rooting soil. Keep the well, plans, water, regrowth
+and animals. Forage can still support pasture, but crop yield is zero.
+Compare the complete refusal text and require a nonzero dry-field
+count. Separately compare the bits of bed, water and depth at every
+bare level query against the full sampler.
+
+## Repeat after the well and lantern moved
+
+Freeze `919b173` as the common base. Build the original, the animal
+change alone (`f75fb73` on that base) and both changes. Use the same
+starts above and add 10000000000000016 at the end. Rotate which
+build goes first after each group. In that sample every build had
+82 observations, 37 distinct starts and 50 distinct islands. All
+matched on 3,512 ordered rejection entries, 2,132 bank records and
+the digest of every sealed chart, including repeat passes.
+
+| Ordinary authority run | Original | Animal paths | Both |
+| --- | ---: | ---: | ---: |
+| Total elapsed, s | 215.939 | 201.451 | 182.425 |
+| Median, ms | 2,229.244 | 1,921.461 | 1,841.229 |
+| p95, ms | 6,033.360 | 6,047.523 | 5,060.313 |
+| Median of 15 cold starts, ms | 3,570.827 | 3,750.723 | 3,620.403 |
+| Cold 20, ms | 6,033.360 | 9,491.218 | 5,060.313 |
+| Slowest, cold 2147483648, ms | 10,645.655 | 9,508.378 | 8,154.191 |
+| Warm 2147483648, ms | 8,801.044 | 8,239.435 | 7,079.256 |
+| Creator allocation, decimal GB | 37.414 | 32.438 | 32.437 |
+
+No ordinary pair exceeded 20 s in this comparison. With both changes,
+71 of 82 finished earlier than the original, 61 earlier than animal
+paths alone. Over 0 through 19 in both directions the p95 rose from
+3,037.846 ms with animal paths alone to 3,187.814 ms with both.
+The cold median stayed above the original. Avoid extrapolating these
+elapsed times to another host or to every possible island.
+
+To isolate the cause, rotate the search implementations on the same
+input before committing a winning farm. Across 287 attempts from the
+six hard starts and 10000000000000016, the old search took 3.071 s
+of thread CPU. Changing only the sampler took 2.454 s. Moving only
+the bid before the field walk took 0.975 s. Combining the level
+sampler, earlier pasture checks and the bid before clearance took
+0.738 s. Strip walks fell from 789,549 to 184,352. These comparisons
+exclude applying the winner. The private trial that skipped barren
+fields from the start lost all 1,169 dry fields from the refusal on 8.
+
+Instrument three independent builds again. Include both sides of
+`Holding.Find` in a `try` and `finally` so a refused holding counts too.
+Compare 715,093,935 distinct chart bytes directly. All matched, as did
+4,308 callback intervals, 802 population builds and 1,908 holding calls
+by start and ordinal. The instrumented charts matched the ordinary
+digests. No timed pair missed. All three builds stopped and retried
+correctly at 97 interruption points on 4 and 5.
+
+| CPU seconds in those builds | Original | Animal paths | Both |
+| --- | ---: | ---: | ---: |
+| Whole process during creation | 247.292 | 246.534 | 225.698 |
+| Creation thread | 227.739 | 228.279 | 206.696 |
+| Population construction | 73.777 | 61.337 | 59.569 |
+| Settlement phase | 64.436 | 70.616 | 53.368 |
+| Holding inside settlement | 21.446 | 23.301 | 6.208 |
+
+The animal change alone saved CPU in its own phase but whole creator
+CPU rose slightly in this run. Even the unchanged holding search varied
+by 1.855 s. Adding the holding change saved 17.093 s inside a settlement
+phase that fell by 17.248 s. The holding call includes grading and
+recording the winner here. Compare each cause on the same input before
+attributing the whole difference in elapsed time to it.
+
+## Retest each new road constraint on both builds
+
+Use two fresh builds and the same 82 observations on each layout.
+The control already has the animal change. Add only the holding bid
+and level sampler to its partner. Compare chart bytes within each
+layout, since new reservations can change routes and which port wins.
+For the trunk layout, include the [budget caller correction](../../tools/budget/Evidence.cs)
+from `f694e4e` in both archives of `6bf98b0`. Its unmodified build
+failed with CS7036. A lodged trunk refers to its parent in the first
+plant bank. Replay must check both supports with that same bank.
+
+| Layout | Elapsed s, before → after | p95 ms, before → after | Faster pairs |
+| --- | ---: | ---: | ---: |
+| Guardian refuges, `82988cc` | 256.925 → 249.194 | 8,810.531 → 6,759.996 | 43 |
+| Lodged trunks, `6bf98b0` | 303.616 → 313.215 | 10,901.567 → 8,526.203 | 37 |
+| Bridge rails, `7e1d426` | 241.189 → 223.069 | 6,222.689 → 5,621.514 | 55 |
+
+None exceeded 20 s in these ordinary runs. The median rose on the
+first two layouts. With trunks, settlement fell from 98.037 to 83.766 s
+but total elapsed time rose. Weathering alone took 12.191 s longer.
+On the bridge layout, cold 2147483648 fell from 11,468.042 to 9,755.827 ms
+but its repeat rose from 9,109.690 to **11,831.690 ms**, the slowest
+observation for that layout. The p95 on 0 through 19 also rose from
+4,415.084 to 4,738.210 ms. Keep the full distribution.
+
+On the first two layouts, compare 715,056,099 and 715,027,752 distinct
+bytes respectively. Every byte matched. Both pairs of builds passed
+97 cancellation points apiece on 4 and 5. Holding calls used less
+creator CPU in **all 82** measurements on each layout.
+
+| Creator CPU, seconds | Refuges | Refuges + bid | Trunks | Trunks + bid |
+| --- | ---: | ---: | ---: | ---: |
+| Complete pair builds | 221.970 | 206.665 | 232.954 | 228.147 |
+| Settlement | 68.882 | 52.299 | 71.568 | 57.669 |
+| Holdings alone | 22.678 | 6.221 | 23.398 | 7.064 |
+
+On the bridge layout the 82 ordinary pairs matched on 3,512 ordered
+entries, 2,132 bank records and the hashes of all 37 distinct charts.
+Two later instrumented runs stopped with process status 143. Keep the
+unfinished groups and compare their completed traces before repeating
+each whole group. The first 27 distinct files already matched directly
+across 521,789,876 bytes, including the unsigned wrap. A completed
+chart without its subsequent audit does not count as a budget pass.

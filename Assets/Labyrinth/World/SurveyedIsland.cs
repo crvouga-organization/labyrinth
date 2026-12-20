@@ -190,6 +190,7 @@ namespace Labyrinth.World
         }
 
         internal Surface Natural(Point p) => Land.Sample(Site.Frame, p);
+        internal Surface NaturalLevels(Point p) => Land.Sample(Site.Frame.ToGeographic(p), levelsOnly: true);
         internal Surface Sample(Point p) => Ground.Apply(Natural(p), p);
 
         internal void Level(Point center, Point half, float y, float verge)

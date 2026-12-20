@@ -78,7 +78,7 @@ namespace Labyrinth.World
                     float offset = MathF.Abs((p - a).Dot(axis.Right));
                     float weight = Saturate(2.55f - offset) * Saturate((0.9f + MathF.Min(run, length - run)) / 2);
                     if (weight <= 0) continue;
-                    Surface s = NaturalLevels(p);
+                    Surface s = plan.NaturalLevels(p);
                     if (s.Depth > 0 || s.Y < Harbor.Sea + 0.4f || p.Distance(plan.Port.Landing) < 125 ||
                         !town.Free(p, 1) || plan.Region.Contains(plan.Site.Frame.ToGeographic(p))) return false;
                     float rise = (start + run * grade - s.Y) * weight;

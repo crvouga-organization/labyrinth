@@ -34,10 +34,10 @@ namespace Labyrinth.World
                         bridge.Contains(pasture, 5) || bridge.Contains(shelter, 4) ||
                         Segment(plan.Site.Wheel, shelter, drink) < 4 || pasture.Distance(plan.Site.Wheel) < 7 ||
                         Segment(landing, shelter, drink) < 9) continue;
-                    if (!DryStrip(plan, drink, shelter, 0) || !DryStrip(plan, pasture, shelter, 3)) continue;
                     float forage = town.Forage(pasture);
                     if (forage <= 0 || !town.Free(shelter, 5) || town.GradesWell(shelter, new Point(2, 2), 3) ||
                         !ClearOfHomes(town, shelter, drink, 9)) continue;
+                    if (!DryStrip(plan, drink, shelter, 0) || !DryStrip(plan, pasture, shelter, 3)) continue;
                     meadow++;
                     for (int offset = -24; offset <= 24; offset += 12)
                     foreach (Point axis in Axes)
@@ -50,24 +50,16 @@ namespace Labyrinth.World
                         Point along = (crop - landing).Dot(axis) > 0 ? axis : -axis;
                         Point near = crop - along * 11, far = crop + along * 11;
                         Point gate = near - along * 3;
+                        int merit = Bid(town, landing, crop, along, gate, pasture, forage);
+                        // A failed search reports every dry strip, even a barren one.
+                        // Once a strip wins, only a higher bid needs the full walk.
+                        if (score != int.MinValue && merit <= score) continue;
                         if (Segment(shelter, gate, far) < 7 || Segment(pasture, gate, far) < 7 ||
                             Segment(plan.Site.Wheel, gate, far) < 14 ||
                             !ClearOfHomes(town, gate, far, 9) || bridge.Contains(crop, 16) ||
                             !DryStrip(plan, gate, far, 4)) continue;
                         tillage++;
-                        float yield = 0;
-                        for (int j = -10; j <= 10; j += 5)
-                        {
-                            float row = town.Crop(crop + along * j);
-                            if (row <= 0) { yield = 0; break; }
-                            yield += row;
-                        }
-                        if (yield <= 0) continue;
-                        float grazing = 8 * forage - town.Cost(gate);
-                        if (!Rules.Finite(grazing)) continue;
-                        int merit = Round(100 * (yield * 11 + grazing - gate.Distance(landing) * 0.1f -
-                                                gate.Distance(pasture) * 0.13f));
-                        if (merit <= score) continue;
+                        if (merit == int.MinValue) continue;
                         score = merit;
                         waterCell = i;
                         best = new Farm(farmer, gate, near, crop, far, pasture, shelter, drink, water, -outward);
@@ -91,6 +83,22 @@ namespace Labyrinth.World
             town.Stamp(best.Near, best.Far, 5, 4, 1, cultivation: 1);
             town.Stamp(best.Shelter, best.Drink, 5, 4, 0.65f, cultivation: 0.4f);
             return best;
+        }
+
+        static int Bid(TownSurvey town, Point landing, Point crop, Point along,
+                       Point gate, Point pasture, float forage)
+        {
+            float yield = 0;
+            for (int j = -10; j <= 10; j += 5)
+            {
+                float row = town.Crop(crop + along * j);
+                if (row <= 0) return int.MinValue;
+                yield += row;
+            }
+            float grazing = 8 * forage - town.Cost(gate);
+            if (!Rules.Finite(grazing)) return int.MinValue;
+            return Round(100 * (yield * 11 + grazing - gate.Distance(landing) * 0.1f -
+                                gate.Distance(pasture) * 0.13f));
         }
 
         static bool ClearOfHomes(TownSurvey town, Point a, Point b, float clearance)
@@ -168,19 +176,19 @@ namespace Labyrinth.World
             for (float delta = 0.25f; delta <= 6; delta += 0.25f)
             {
                 Point p = wet + outwards * delta;
-                if (plan.Natural(p).Depth > 0) continue;
+                if (plan.NaturalLevels(p).Depth > 0) continue;
                 // Resolve the shoreline on the same triangles as contact.
                 float a = delta - 0.25f, b = delta;
                 for (int j = 0; j < 5; j++)
                 {
                     float mid = (a + b) * 0.5f;
-                    if (plan.Natural(wet + outwards * mid).Depth > 0) a = mid;
+                    if (plan.NaturalLevels(wet + outwards * mid).Depth > 0) a = mid;
                     else b = mid;
                 }
                 feet = wet + outwards * (b + 0.13f);
                 water = wet + outwards * (a - 0.39f);
-                var support = plan.Natural(feet);
-                var drink = plan.Natural(water);
+                var support = plan.NaturalLevels(feet);
+                var drink = plan.NaturalLevels(water);
                 return support.Depth == 0 && drink.Depth >= 0.025f && drink.Water > Harbor.Sea + 0.4f &&
                        MathF.Abs(support.Y - drink.Water) <= 0.14f;
             }
@@ -195,10 +203,10 @@ namespace Labyrinth.World
                 if (side != 0 && half == 0) continue;
                 var p = a + direction.Right * (side * half);
                 float length = a.Distance(b);
-                float previous = plan.Natural(p).Y;
+                float previous = plan.NaturalLevels(p).Y;
                 for (int i = 0; i <= (int)MathF.Ceiling(length); i++)
                 {
-                    var sample = plan.Natural(p + direction * MathF.Min(i, length));
+                    var sample = plan.NaturalLevels(p + direction * MathF.Min(i, length));
                     if (sample.Y < Harbor.Deck || sample.Depth > 0 ||
                         MathF.Abs(sample.Y - previous) > 0.37f) return false;
                     previous = sample.Y;
