@@ -141,10 +141,14 @@ namespace Labyrinth.Tests.Journey
             Quay(QuayFitting.Cask(site.Port.Landing));
             for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
 
+            // A rising bank can bring a sailor's head into the eaves
+            // even when both feet clear the shaft and coping.
+            Cover(well.Center, Wellhead.Bounds, Stone, (p, y) =>
+                well.Crosses(p, p, clearance) || well.Blocks(p, y, p, y, clearance, Mechanics.SailorHeight));
+
             // A watchtower or a surviving outcrop can stand well outside
             // the district wall list. Clip only nearby cells and keep the
             // actual clearance under high roofs and suspended spans.
-            Cover(well.Center, Wellhead.Bounds, Stone, (p, _) => well.Crosses(p, p, clearance));
             var relief = IslandRelief.For(site);
             foreach (var slab in relief.Masonry)
             {
