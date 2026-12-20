@@ -1,0 +1,349 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using static System.MathF;
+
+namespace Labyrinth.Player
+{
+    // A presentation query, in world metres. Build the stationary index
+    // once per island. Borrow the nearby list only until this sailor's Step.
+    internal sealed class SpearSpace : ISpearSpace
+    {
+        // A standing shoulder, a fully extended arm, the weapon and room
+        // to begin the fold all fit within this distance of the sailor.
+        const float Range = 3;
+        static int Cell(float v) => (int)Floor(v / (2 * Range));
+        static Vector3 At(Point p, float y) => new Vector3(p.X, y, p.Z);
+        static Point Plan(Vector3 p) => new Point(p.X, p.Z);
+
+        readonly struct Solid
+        {
+            readonly Vector3 center, half;
+            readonly Quaternion inverse;
+            readonly bool round;
+            readonly float descent;
+            public readonly Point Travel;
+            public readonly Point Bounds;
+            public Point Position => Plan(center);
+
+            public Solid(Vector3 center, Vector3 half, float yaw = 0, float pitch = 0, bool round = false,
+                         float descent = 0, Point travel = default)
+            {
+                this.center = center;
+                this.half = half;
+                this.round = round;
+                this.descent = descent;
+                Travel = travel;
+                var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+                inverse = Quaternion.Conjugate(rotation);
+                if (yaw == 0 && pitch == 0) Bounds = Plan(half);
+                else
+                {
+                    var width = Vector3.Abs(Vector3.Transform(Vector3.UnitX, rotation)) * half.X;
+                    var height = Vector3.Abs(Vector3.Transform(Vector3.UnitY, rotation)) * half.Y;
+                    var depth = Vector3.Abs(Vector3.Transform(Vector3.UnitZ, rotation)) * half.Z;
+                    Bounds = Plan(width + height + depth);
+                }
+            }
+
+            public bool Near(Point p) => Abs(p.X - center.X) <= Range + Bounds.X &&
+                                         Abs(p.Z - center.Z) <= Range + Bounds.Z;
+
+            public bool Overlaps(Point low, Point high) =>
+                center.X + Bounds.X >= low.X && center.X - Bounds.X <= high.X &&
+                center.Z + Bounds.Z >= low.Z && center.Z - Bounds.Z <= high.Z;
+
+            static bool Clip(float a, float d, float extent, ref float lo, ref float hi)
+            {
+                if (d == 0) return Abs(a) <= extent;
+                float x = (-extent - a) / d, y = (extent - a) / d;
+                lo = Max(lo, Min(x, y));
+                hi = Min(hi, Max(x, y));
+                return lo <= hi;
+            }
+
+            public bool Crosses(Vector3 a, Vector3 b, float r, float extra)
+            {
+                float across = r + extra;
+                r += Min(.05f, extra);
+                if (round)
+                    return QuayFitting.Crosses(Position, half.X, center.Y - half.Y, center.Y + half.Y,
+                                               Plan(a), a.Y - r, Plan(b), b.Y - r, across, r * 2);
+                Vector3 p = Vector3.Transform(a - center, inverse);
+                Vector3 d = Vector3.Transform(b - a, inverse);
+                float lo = 0, hi = 1;
+                if (!Clip(p.X, d.X, half.X + across, ref lo, ref hi) ||
+                    !Clip(p.Z, d.Z, half.Z + across, ref lo, ref hi)) return false;
+                float sweep = extra > 0 ? descent * .5f : 0;
+                // Blocks with no lower face continue down into the ground.
+                return half.Y == 0 ? p.Y + Min(lo * d.Y, hi * d.Y) <= r :
+                    Clip(p.Y + sweep, d.Y, half.Y + sweep + r, ref lo, ref hi);
+            }
+        }
+
+        readonly Dictionary<(int, int), List<int>> fixedParts = new Dictionary<(int, int), List<int>>();
+        readonly List<Solid> parts = new List<Solid>();
+        readonly List<Solid> nearby = new List<Solid>(64);
+        readonly IIsland island;
+        readonly IslandRelief relief;
+        readonly Farmstead farm;
+        readonly Wellhead well;
+        readonly Works works;
+        readonly float rim;
+        Point origin, travel;
+        float ahead, feet;
+
+        void Install(Solid part)
+        {
+            int index = parts.Count;
+            parts.Add(part);
+            var p = part.Position;
+            var half = part.Bounds;
+            for (int x = Cell(p.X - half.X - Range); x <= Cell(p.X + half.X + Range); ++x)
+            for (int z = Cell(p.Z - half.Z - Range); z <= Cell(p.Z + half.Z + Range); ++z)
+            {
+                if (!fixedParts.TryGetValue((x, z), out var cell)) fixedParts.Add((x, z), cell = new List<int>());
+                cell.Add(index);
+            }
+        }
+
+        static Solid Post(Point at, float bottom, float top, float radius, Point travel = default) =>
+            new Solid(At(at, (bottom + top) * .5f), new Vector3(radius, (top - bottom) * .5f, radius), round: true, travel: travel);
+
+        public SpearSpace(IIsland island, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            this.island = island;
+            works = island.Works;
+            rim = island.Sample(works.Chest).Y + Chest.Rim;
+            Install(new Solid(At(works.Chest, rim - Chest.Rim * .5f),
+                              At(Chest.Half, Chest.Rim * .5f), works.Sluice.Outward.Yaw));
+            void Wall(Block wall, float? low = null)
+            {
+                float h = low.HasValue ? (wall.Top - low.Value) * .5f : 0;
+                Install(new Solid(At(wall.Center, wall.Top - h), At(wall.Half, h)));
+            }
+
+            var plots = new HashSet<Block>();
+            foreach (var plot in island.Plots)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!plots.Add(plot.Walls)) continue;
+                if (!Interior.AtPlot(island, plot.Walls, out var room)) { Wall(plot.Walls); continue; }
+                foreach (var part in room.Solids(plot.Walls)) Wall(part);
+                foreach (var (header, low) in room.Headers(plot.Walls.Top)) Wall(header, low);
+                Wall(room.Bedding);
+            }
+            foreach (var wall in island.FittedWalls()) if (!plots.Contains(wall)) Wall(wall);
+            foreach (var tree in island.Trees)
+            {
+                token.ThrowIfCancellationRequested();
+                float y = island.Sample(tree.At).Y;
+                Install(Post(tree.At, y, y + tree.Height, Rules.Clamp(tree.Height * .028f, .08f, .55f)));
+            }
+            foreach (var g in Guardians.For(island)) Install(Post(g.At, g.Y, g.Y + g.Height, g.Radius));
+            relief = IslandRelief.For(island);
+            foreach (var part in relief.Masonry)
+            {
+                float h = (part.Top - part.Bottom) * .5f;
+                Install(new Solid(At(part.Center, part.Top - h), At(part.Half, h), part.Along.Yaw - PI / 2));
+            }
+            foreach (var rock in relief.Rocks)
+                Install(new Solid(At(rock.Center, (rock.Base + rock.Top) * .5f),
+                    new Vector3(rock.Width, (rock.Top - rock.Base) * .5f, rock.Radius), rock.Axis.Yaw));
+            var stand = TradeStand.Fit(island);
+            if (stand.Installed(island))
+            {
+                var table = stand.Table;
+                float bottom = stand.Floor(island, table.Center);
+                Wall(new Block(table.Center, table.Half, bottom + table.Top), bottom);
+                for (int side = -1; side <= 1; side += 2)
+                    Install(Post(stand.Post(side), bottom, stand.Level(island) + TradeStand.Eave, TradeStand.PostHalf));
+            }
+            well = new Wellhead(island);
+            farm = new Farmstead(island);
+            for (int i = 0; i < farm.Count; ++i)
+            {
+                var foot = farm[i];
+                Install(Post(foot.At, foot.Bottom, foot.Top, foot.Radius));
+            }
+            var field = farm.Field;
+            if (field != null && field.Raised)
+                Install(new Solid(At(field.Center, (field.Top + field.Bottom) * .5f),
+                    At(FieldMargin.Half, (field.Top - field.Bottom) * .5f), field.Row.Yaw));
+            foreach (var part in MillShaft.Contacts(island)) Wall(part.Box, part.Bottom);
+            var rails = new BridgeRails(island.Port.Bridge);
+            for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < BridgeRails.Pieces; ++i)
+            {
+                var t = rails.Piece(island, side, i);
+                Install(new Solid(At(t.Center, (t.Bottom + t.Top) * .5f), At(t.Size, t.Top - t.Bottom) * .5f));
+            }
+            void Quay(QuayFitting part)
+            {
+                for (int i = 0; i < part.Count; ++i)
+                {
+                    var s = part.Section(i);
+                    Install(Post(part.Center, s.Bottom, s.Top, s.Radius));
+                }
+            }
+            Quay(QuayFitting.Light(island));
+            Quay(QuayFitting.Cask(island.Port.Landing));
+            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            token.ThrowIfCancellationRequested();
+        }
+
+        void Add(Solid part)
+        {
+            if (part.Near(origin)) nearby.Add(part);
+        }
+
+        // Folding an extended guard takes about a fifth of a second. A
+        // running sailor can cross more than a metre in that time. Ignore
+        // cuts and cap the lookahead at about one sprint's worth of travel.
+        Point Travel(Point before, Point current)
+        {
+            var d = current - before;
+            if (ahead == 0 || d.Squared > 1) return default;
+            d *= ahead;
+            return d.Squared > 1.2f * 1.2f ? d.Unit * 1.2f : d;
+        }
+
+        void Gate(Portal site, GateSize size, float from, float to, float alpha)
+        {
+            float lift = from + (to - from) * alpha;
+            float h = size.Height * .5f;
+            // On the way down the leaf can close off the entire raise.
+            // Anticipate its sweep while there is still room in front of it.
+            float sweep = from > to && Abs((origin - site.Center).Dot(site.Outward)) > size.HalfDepth + .25f ? lift : 0;
+            Add(new Solid(At(site.Center, site.Base + lift + h),
+                new Vector3(site.HalfWidth, h, size.HalfDepth), site.Outward.Yaw, descent: sweep));
+        }
+
+        public SpearSpace Around(in ViewFrame frame, int seat, Point at)
+        {
+            origin = at;
+            nearby.Clear();
+            if (fixedParts.TryGetValue((Cell(at.X), Cell(at.Z)), out var cell))
+                for (int i = 0; i < cell.Count; ++i) Add(parts[cell[i]]);
+
+            var a = frame.Previous;
+            var b = frame.Current;
+            feet = frame.Blend(a.Crew[seat].Y, b.Crew[seat].Y);
+            ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
+            travel = Travel(a.Crew[seat].Position, b.Crew[seat].Position);
+            Gate(works.Entrance, GateSize.Outer, a.Entrance, b.Entrance, frame.Alpha);
+            Gate(works.Lock, GateSize.Grille, a.Gate, b.Gate, frame.Alpha);
+            Gate(works.Shortcut, GateSize.Grille, a.Shortcut, b.Shortcut, frame.Alpha);
+            Gate(works.Sluice, GateSize.Sluice, a.Sluice, b.Sluice, frame.Alpha);
+            if ((at - works.Chest).Squared < (Range + 2) * (Range + 2))
+            {
+                // Match DistrictView's displayed tick and back-rim hinge.
+                float pitch = Chest.LidAngle(b.LidTicks), yaw = works.Sluice.Outward.Yaw;
+                float h = (Chest.Crown - Chest.Rim) * .5f;
+                var center = At(Chest.Hinge(works), rim) + Vector3.Transform(new Vector3(0, h, -Chest.Half.Z),
+                                                                           Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0));
+                Add(new Solid(center, At(Chest.Half, h) + new Vector3(Chest.Wall), yaw, pitch));
+            }
+            var block = frame.Ballast;
+            if (block.Visible) Add(new Solid(At(block.At, block.Bottom + Foundations.BallastHalf),
+                                              new Vector3(Foundations.BallastHalf), block.Yaw,
+                                              travel: Travel(a.Ballast.At, b.Ballast.At)));
+            var barrel = frame.Barrel;
+            if (barrel.Visible) Add(Post(barrel.At, barrel.Bottom, barrel.Bottom + Foundations.CaskHeight,
+                                         Foundations.CaskRadius, Travel(a.Barrel.At, b.Barrel.At)));
+            var glass = frame.Cargo;
+            if (glass.Visible) Add(Post(glass.At, glass.Bottom, glass.Bottom + 2 * Harbor.CargoHalfHeight,
+                                        Harbor.CargoRadius, Travel(a.Cargo.At, b.Cargo.At)));
+
+            for (int i = 0; i < b.Crew.Count; ++i)
+            {
+                if (i == seat || !b.Crew[i].Online || b.Crew[i].Life == Condition.Dead) continue;
+                var p = frame.SailorAt(i, out _);
+                float height = new CrewReach((ulong)i).Height;
+                if (p.Life == Condition.Down)
+                    Add(new Solid(At(p.Position, p.Y + .2f), new Vector3(.32f, .2f, height * .5f), p.Yaw));
+                else Add(Post(p.Position, p.Y, p.Y + height, .32f, Travel(a.Crew[i].Position, b.Crew[i].Position)));
+            }
+            int previous = 0;
+            for (int i = 0; i < b.Actors.Count; ++i)
+            {
+                var actor = b.Actors[i];
+                if (!actor.Body.Visible || actor.Kind == ActorKind.Bird ||
+                    (actor.Body.At - at).Squared > (Range + 2) * (Range + 2)) continue;
+                while (previous < a.Actors.Count && a.Actors[previous].Id < actor.Id) ++previous;
+                var from = previous < a.Actors.Count && a.Actors[previous].Id == actor.Id ?
+                    a.Actors[previous].Body : actor.Body;
+                var body = ViewFrame.Interpolate(from, actor.Body, frame.Alpha);
+                var move = Travel(from.At, actor.Body.At);
+                if (actor.Kind == ActorKind.Resident)
+                {
+                    var input = new BodyInput { Position = body.At, Bottom = body.Bottom };
+                    WorkObservation.Bedroom(island, actor, ref input);
+                    var bed = input.Bed;
+                    if (bed.Active)
+                        Add(new Solid(At(bed.Bed, bed.MatY + .24f),
+                                      new Vector3(bed.HalfWidth, .24f, bed.HalfLength), bed.Headward.Yaw));
+                    else Add(Post(body.At, body.Bottom, body.Bottom + (actor.Appearance?.Height ?? 1.8f), .32f, move));
+                }
+                else
+                    Add(Post(body.At, body.Bottom, body.Bottom + (actor.Kind == ActorKind.Hunter ? 1.35f : 1), .57f, move));
+            }
+            return this;
+        }
+
+        public bool AtElbow(Vector3 elbow, float radius)
+        {
+            for (int i = 0; i < nearby.Count; ++i)
+                if (nearby[i].Crosses(elbow, elbow, radius, 0)) return true;
+            return false;
+        }
+
+        bool Ground(Vector3 p, float radius)
+        {
+            var at = Plan(p);
+            float y = island is IIslandLevels levels ? levels.Elevation(at, out _) : island.Sample(at).Y;
+            return p.Y < y + radius && relief.Obscures(at, p.Y, y, radius);
+        }
+
+        public bool Blocked(Vector3 hand, Vector3 axis, float reserve)
+        {
+            var start = hand - axis * .081f;
+            var tip = hand + axis * Outfitter.SpearLength;
+            var pad = new Point(1, 1) * (.09f + reserve);
+            var lo = Plan(Vector3.Min(start, tip)) - pad;
+            var hi = Plan(Vector3.Max(start, tip)) + pad;
+            for (int i = 0; i < nearby.Count; ++i)
+            {
+                var part = nearby[i];
+                if (part.Overlaps(lo, hi) && (part.Crosses(start, tip, .057f, reserve) ||
+                    part.Crosses(hand, hand, .09f, Min(.04f, reserve)))) return true;
+                if (reserve > 0)
+                {
+                    var relative = travel - part.Travel;
+                    if (relative.Squared < .04f * .04f) continue;
+                    int samples = relative.Squared <= .6f * .6f ? 1 : relative.Squared <= 1.2f * 1.2f ? 2 : 4;
+                    for (int step = 1; step <= samples; ++step)
+                    {
+                        var d = relative * (step / (float)samples);
+                        if (!part.Overlaps(lo + d, hi + d)) continue;
+                        var shift = At(d, 0);
+                        if (part.Crosses(start + shift, tip + shift, .057f, reserve)) return true;
+                    }
+                }
+            }
+            float radius = .057f + Min(reserve, .05f);
+            Point a = Plan(start), b = Plan(tip);
+            if (well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+                farm.Roof(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+                relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2)) return true;
+            // A low point can meet a rising bank before reaching the wall.
+            // Use the occupied ground, including open cuts below the bank.
+            return tip.Y < feet + 1.45f &&
+                (Ground(tip, radius) || Ground(Vector3.Lerp(start, tip, .6f), radius));
+        }
+    }
+}

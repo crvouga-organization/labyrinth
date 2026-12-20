@@ -45,6 +45,7 @@ namespace Labyrinth.Player
 
         readonly Material surface;
         readonly Mesh spearMesh;
+        readonly SpearSpace space;
         readonly Camera camera;
         readonly Harbor harbor;
         readonly Outfit[] crewOutfits;
@@ -56,6 +57,7 @@ namespace Labyrinth.Player
         public People(SceneAssets assets, Material surface, Camera camera, Mesh spearMesh)
         {
             harbor = new Harbor(assets.Island.Port.Landing);
+            space = assets.SpearSpace;
             crewOutfits = assets.Game.Crew;
             residentOutfits = assets.Residents;
             this.surface = surface;
@@ -79,7 +81,7 @@ namespace Labyrinth.Player
                 var person = crew[i] ??= new Person(crewOutfits[i], surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
-                input.Spear = person.Spear.Observe(frame.Previous, current, i, frame.Alpha, contacts);
+                input.Spear = person.Spear.Observe(frame, i, sailor.Position, contacts, space);
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)

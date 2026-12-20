@@ -63,7 +63,14 @@ The title screen shows launcher status and offers retry and previous-build recov
 
 Deck balance is a camera-only approximation based on hull footprint, resolved foot height and wind. It never changes aim sent to the room. Ground gradients approximate underfoot slope where there is no raised support. Roof cover and surface sound use the occupied chart. Fine bone poses have no authority over contact.
 
-The spear uses the existing grip radius and district wood and metal finishes. A short butt limits overlap with the sleeve during extension. In a close strike the shaft can pass through the recorded contact. After a restore with no surviving impact record, motion uses the stunned hunter’s shoulder if present and the sailor’s facing otherwise. The room checks wall clearance for a strike. The resting pose has no independent collision body.
+The spear uses the existing grip radius and district wood and metal finishes. A short butt limits overlap with the sleeve during extension. In a close strike the shaft can pass through the recorded contact. After a restore with no surviving impact record, motion uses the stunned hunter’s shoulder if present and the sailor’s facing otherwise. The room checks wall clearance for a strike.
+
+For the resting hold, `SceneAssets` indexes fixed work on the island load thread.
+`SpearSpace` adds the displayed gates, lid, loads and nearby bodies immediately before each armed sailor’s pose.
+`BodyMotion` borrows that query for one step, folding the arm and raising the rigid shaft into clear space.
+The right palm still owns the grip in both views. A confirmed thrust takes precedence.
+The guard has no authority over movement, offers or impact. See [Room for the spear](../../../docs/epochs/spear-guard.md)
+for approximations and controls.
 
 ## Review
 

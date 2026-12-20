@@ -54,6 +54,7 @@ namespace Labyrinth.Motion
             reachDrop = railTime = 0;
             workTime = work = stoop = 0;
             settling = 0;
+            spearLift = elbowTurn = 0;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -362,6 +363,7 @@ namespace Labyrinth.Motion
                          !input.Handles.OnRail && !input.Handles.Active && input.LoadKg == 0;
             // Give the wrist a quarter second to raise or lower the guard.
             // A restored pose and a confirmed impact use the observed phase.
+            bool draw = armed && guardTime == 0;
             if (cut || armed && input.Spear.Drive > 0) guardTime = armed ? 1 : 0;
             else guardTime = Clamp(guardTime + (armed ? 4 : -4) * dt, 0, 1);
             if (armed && input.Spear.Drive > 0)
@@ -391,12 +393,13 @@ namespace Labyrinth.Motion
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
-            if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed);
+            if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed, cut || draw, dt);
+            else spearLift = elbowTurn = 0;
             if (input.Bed.Active || settling > 0) Settle(ref pose, input, dt, cut);
             return pose;
         }
 
-        void SpearArm(ref BodyPose pose, in BodyInput input, float swing, bool armed)
+        void SpearArm(ref BodyPose pose, in BodyInput input, float swing, bool armed, bool cut, float dt)
         {
             var up = Vector3.UnitY;
             var across = XYZ(Point.Forward(pose.ChestYaw).Right);
@@ -413,9 +416,14 @@ namespace Labyrinth.Motion
                         + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
             float drive = armed ? input.Spear.Drive : 0;
-            var hand = Vector3.Lerp(free.Hand, shoulder + Vector3.Lerp(loose * reach, aim * distance, drive), blend);
+            var hand = Vector3.Lerp(free.Hand, shoulder + loose * reach, blend);
             var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * 0.47f - up - forward * 0.48f, blend);
+            Guard(input, shoulder, forward, armed, cut, dt, blend, drive, ref hand, ref guard);
+            if (drive > 0)
+                hand = Vector3.Lerp(hand, Vector3.Lerp(free.Hand, shoulder + aim * distance, blend), drive);
+            pole -= across * (.39f * spearLift * blend * (1 - drive));
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            elbow = Bend(input.Spear.Space, shoulder, elbow, hand, across, blend, drive, cut, dt);
             pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
             if (armed) pose.SpearAxis = Vector3.Normalize(Vector3.Lerp(guard, aim, drive));
         }

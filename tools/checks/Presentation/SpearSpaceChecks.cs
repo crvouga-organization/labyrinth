@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using Labyrinth.Player;
+using Labyrinth.Rendering;
+using V = System.Numerics.Vector3;
+using static System.MathF;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        sealed class GuardCourt : IIsland
+        {
+            public ulong Seed => 4;
+            public Geography Frame => new Geography(default, new Point(0, 1));
+            public Port Port => new Port(default, new Point(-32, -24), default, default, default,
+                default, default, default, default, default, Supplier.Shop, 1, 1, true);
+            public IReadOnlyList<Block> Walls { get; } = new[] { new Block(new Point(12, 12), new Point(.1f, 3), 4) };
+            public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
+            public IReadOnlyList<Stem> Trees => Array.Empty<Stem>();
+            public IReadOnlyList<Point> Road => Array.Empty<Point>();
+            public Farm Farm => default;
+            public Climate Climate => default;
+            public Surface Sample(Point p) => new Surface(2, 0, .3f, .2f, 0, .5f, .1f, default);
+            public Works Works { get; }
+
+            public GuardCourt(Point forward)
+            {
+                var sluice = new Portal(new Point(-10, 14), forward, 2);
+                Works = new Works(default, default, default, default, default, sluice, default, default,
+                                  default, default, default, default, new Point(4, 15));
+            }
+        }
+
+        // Independent of the guard's solid queries. Follow the indexed edges
+        // of the actual gear in the right palm and both sides of the lid.
+        static bool SpearCuts(Fittings gear, BodyPose pose, Fittings part, V origin, float yaw, float pitch)
+        {
+            var palm = new Forearm(pose, true);
+            var right = V.Cross(palm.PalmUp, palm.PalmForward);
+            var points = new V[gear.Vertices.Count];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var v = gear.Vertices[i].Position;
+                points[i] = pose.RightArm.Hand + right * v.X + palm.PalmUp * v.Y + palm.PalmForward * v.Z;
+            }
+            var panel = new V[part.Vertices.Count];
+            var rotation = System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+            for (int i = 0; i < panel.Length; i++) panel[i] = origin + V.Transform(part.Vertices[i].Position, rotation);
+            static bool Cuts(V a, V b, V x, V y, V z)
+            {
+                V axis = V.Cross(y - x, z - x);
+                float start = V.Dot(a - x, axis), end = V.Dot(b - x, axis);
+                if (start * end >= 0) return false;
+                V p = a + (b - a) * (start / (start - end));
+                return V.Dot(V.Cross(y - x, p - x), axis) >= 0 && V.Dot(V.Cross(z - y, p - y), axis) >= 0 &&
+                       V.Dot(V.Cross(x - z, p - z), axis) >= 0;
+            }
+            for (int i = 0; i < gear.Indices.Count; i += 3)
+            {
+                V a = points[gear.Indices[i]], b = points[gear.Indices[i + 1]], c = points[gear.Indices[i + 2]];
+                V lo = V.Min(a, V.Min(b, c)), hi = V.Max(a, V.Max(b, c));
+                for (int j = 0; j < part.Indices.Count; j += 3)
+                {
+                    V x = panel[part.Indices[j]], y = panel[part.Indices[j + 1]], z = panel[part.Indices[j + 2]];
+                    V d = V.Max(lo - V.Max(x, V.Max(y, z)), V.Min(x, V.Min(y, z)) - hi);
+                    if (d.X > 0 || d.Y > 0 || d.Z > 0) continue;
+                    if (Cuts(a, b, x, y, z) || Cuts(b, c, x, y, z) || Cuts(c, a, x, y, z) ||
+                        Cuts(x, y, a, b, c) || Cuts(y, z, a, b, c) || Cuts(z, x, a, b, c)) return true;
+                }
+            }
+            return false;
+        }
+
+        static void CheckSpearSpace()
+        {
+            var gear = Fittings.Spear();
+            var weight = Fittings.Ballast(.3f);
+            var hood = Fittings.Coffer(true);
+            bool cancelled = false;
+            var token = new CancellationToken(true);
+            try { _ = new SpearSpace(new GuardCourt(new Point(0, 1)), token); }
+            catch (OperationCanceledException e) { cancelled = e.CancellationToken == token; }
+            Require(cancelled, "cancelled mount built a spear index");
+            int witnesses = 0;
+            for (int seat = 0; seat < Rules.Crew; ++seat)
+            {
+                var shape = BodyShape.For((ulong)seat);
+                var ahead = Point.Forward(.33f + seat * PI / 2);
+                var island = new GuardCourt(ahead);
+                var space = new SpearSpace(island);
+                var motion = new BodyMotion(shape);
+                var observed = new SpearObservation();
+                var view = OnDeck(island, 100);
+                view.Seat = seat;
+                var crew = (Sailor[])view.Crew;
+                crew[0] = default;
+                ref var p = ref crew[seat];
+                p = new Sailor { Online = true, Occupied = true, Y = 2, Yaw = ahead.Yaw, Pitch = -.5f,
+                                 Gear = Gear.Spear, Selected = Outfitter.SpearSlot };
+                var look = new Controls();
+                var prefs = new Preferences();
+                BodyPose Pose(bool guard = true, PlaySnapshot from = null, float alpha = 1)
+                {
+                    var player = crew[seat];
+                    var floor = new FootSupport(player.Position, player.Y);
+                    var input = BodyInput.Crew(player, default, floor, floor);
+                    var frame = new ViewFrame(from ?? view, view, alpha, look, prefs);
+                    input.Spear = guard ? observed.Observe(frame, seat, player.Position, view.Contacts, space) :
+                                          observed.Observe(view, view, seat, 1, view.Contacts);
+                    var pose = motion.Step(input, 1f / 60);
+                    var arm = pose.RightArm;
+                    var palm = new Forearm(pose, true);
+                    Require(Abs(pose.SpearAxis.Length() - 1) < .0001f && palm.PalmForward == pose.SpearAxis &&
+                            Abs(V.Dot(palm.PalmForward, palm.PalmUp)) < .0001f &&
+                            Abs(V.Distance(arm.Shoulder, arm.Elbow) - shape.Arm) < .0001f &&
+                            Abs(V.Distance(arm.Elbow, arm.Hand) - shape.Forearm) < .0001f,
+                            $"rig {seat} lost the shaft or stretched an arm");
+                    return pose;
+                }
+                p.Position = new Point(16, -10);
+                var open = Pose(false);
+                motion.Reset();
+                var clear = Pose();
+                Require(clear.SpearAxis == open.SpearAxis && clear.RightArm.Hand == open.RightArm.Hand &&
+                        clear.RightArm.Elbow == open.RightArm.Elbow, "free swing changed");
+                var at = p.Position + ahead * 1.48f;
+                var block = BodyMotion.XYZ(at, p.Y);
+                Require(SpearCuts(gear, open, weight, block, p.Yaw, 0), "missed positive control on the weight");
+                var before = OnDeck(island, 99);
+                before.Ballast = new PropPose(at - ahead.Right * .5f, p.Y, p.Yaw);
+                view.Ballast = new PropPose(at + ahead.Right * .5f, p.Y, p.Yaw);
+                var tucked = Pose(true, before, .5f);
+                Require(!SpearCuts(gear, tucked, weight, block, p.Yaw, 0) &&
+                        tucked.RightArm.Hand != clear.RightArm.Hand && tucked.LeftFoot.Sole == clear.LeftFoot.Sole,
+                        "interpolated weight pierced the guard or moved a foot");
+                view.Ballast = default;
+                BodyPose back = tucked;
+                for (int i = 0; i < 75; ++i)
+                {
+                    var next = Pose();
+                    Require(V.Distance(back.RightArm.Hand, next.RightArm.Hand) < .09f, "jump on withdrawal");
+                    back = next;
+                }
+                Require(V.Dot(open.SpearAxis, back.SpearAxis) > .999f, "guard did not relax in open space");
+
+                p.Position = island.Works.Chest - ahead * 1.48f;
+                var hinge = BodyMotion.XYZ(Chest.Hinge(island.Works), p.Y + Chest.Rim);
+                motion.Reset();
+                if (SpearCuts(gear, Pose(false), hood, hinge, p.Yaw, 0)) ++witnesses;
+                motion.Reset();
+                for (int i = 0; i <= Harbor.Open; ++i)
+                {
+                    view.LidTicks = i;
+                    var arm = Pose();
+                    Require(!space.Blocked(arm.RightArm.Hand, arm.SpearAxis, 0), "contact during lid rotation");
+                    if (i == 0 || i == Harbor.Open / 2 || i == Harbor.Open)
+                        Require(!SpearCuts(gear, arm, hood, hinge, p.Yaw, Chest.LidAngle(i)), "lid crossed the shaft");
+                }
+
+                var leaf = island.Works.Sluice;
+                p.Position = leaf.Center - ahead * 1.4f;
+                motion.Reset();
+                var shut = Pose();
+                Require(shut.SpearAxis.Y > .5f, "guard missed the closed leaf");
+                view.Sluice = 3;
+                motion.Reset();
+                var pass = Pose();
+                Require(pass.SpearAxis.Y < 0 && !space.Blocked(pass.RightArm.Hand, pass.SpearAxis, 0),
+                        "raised leaf blocked the opening");
+
+                p.Position = new Point(11.5f, 12);
+                p.Pitch = 0;
+                p.Yaw = PI / 2;
+                motion.Reset();
+                var wall = Pose();
+                Require(wall.RightArm.Hand.X < 11.81f && wall.RightArm.Hand.X +
+                    wall.SpearAxis.X * Outfitter.SpearLength < 11.9f, "drawn point or fist inside a wall");
+                p.Yaw = -PI / 2;
+                motion.Reset();
+                var away = Pose();
+                Require(away.SpearAxis.X < -.95f, "wall behind sailor blocked the real facing");
+
+                p.Position = new Point(14, -8);
+                p.Yaw = ahead.Yaw;
+                var target = p.Position + ahead * 1.4f;
+                int other = (seat + 1) % Rules.Crew;
+                crew[other] = new Sailor { Online = true, Occupied = true, Position = target, Y = p.Y };
+                motion.Reset();
+                Require(Pose().SpearAxis.Y > .3f, "crew member did not displace the shaft");
+                // Pass the standing sailor at 4 m/s. The hand should be in
+                // motion before the crossing, even on a near-side approach.
+                motion.Reset();
+                var last = default(BodyPose);
+                float lift = 0;
+                var past = (Sailor[])before.Crew;
+                past[seat] = p;
+                for (int i = -30; i <= 30; ++i)
+                {
+                    crew[other].Position = target + ahead.Right * (i * 4f / 60);
+                    past[other] = crew[other];
+                    past[other].Position -= ahead.Right * (4f / Rules.Hz);
+                    var cross = Pose(true, before);
+                    var fist = cross.RightArm.Hand;
+                    Require(!space.Blocked(fist, cross.SpearAxis, 0), "side crossing reached the shaft or fist");
+                    if (i > -30)
+                        Require(V.Dot(cross.SpearAxis, last.SpearAxis) > Cos(12 * PI / 180) &&
+                                V.Distance(fist, last.RightArm.Hand) < .09f, "guard snapped during a crossing");
+                    lift = Max(lift, cross.SpearAxis.Y);
+                    last = cross;
+                }
+                crew[other] = default;
+                for (int i = 0; i < 30; ++i) last = Pose();
+                Require(lift > .3f && last.SpearAxis.Y < .15f, "guard failed to rise and return");
+                view.Actors = new[] { new ActorPose(1, ActorKind.Resident, new PropPose(target, p.Y), default, default) };
+                motion.Reset();
+                Require(Pose().SpearAxis.Y > .3f, "resident did not displace the shaft");
+                var shoulder = shape.Crew.StandingShoulder(p.Position, p.Y, ahead, 1, out float height);
+                var hit = BodyMotion.XYZ(shoulder, height) + BodyMotion.XYZ(ahead) *
+                          (Outfitter.SpearLength + shape.Crew.ArmReach);
+                var hunter = new PropPose(new Point(hit.X, hit.Z), hit.Y - Outfitter.HunterShoulder);
+                view.Actors = new[] { new ActorPose(2, ActorKind.Hunter, hunter, default, default) };
+                p.StrikeTicks = Rules.StrikeDuration;
+                view.Contacts = new[] { new PlayContact(view.Tick, 1, ContactKind.Thrust, seat, hunter.At, hit.Y, .5f) };
+                var thrust = Pose();
+                Require(V.Distance(thrust.RightArm.Hand + thrust.SpearAxis * Outfitter.SpearLength, hit) < .0005f,
+                        "guard shortened a confirmed thrust");
+            }
+            Require(witnesses > 0, "no positive control pierced the lid");
+            CheckHunterReach();
+            Console.WriteLine($"Guard cleared weight and moving lid on all rigs, {witnesses} bare lid crossings.");
+        }
+
+        // The guard cannot give a pounce room the authority does not. Measure
+        // how far the drawn muzzle reaches past the resolved body against the
+        // separation at which the 0.38 m contact disc of Simulation/Motion.cs
+        // meets a sailor. The result is reported, not tuned: the owner of
+        // the hunter's reach and collider decides what to change.
+        static void CheckHunterReach()
+        {
+            float muzzle = 0, ears = 0;
+            for (ulong id = 1; id <= 24; ++id)
+            foreach (float speed in new[] { 0f, 2.6f })
+            {
+                var skin = Labyrinth.Art.Wildlife.Hunter(Rules.Stream(77, id));
+                float yaw0 = 1.1f * id, yaw = yaw0;
+                var at = new Point(3, 4);
+                for (int frame = 0; frame < 240; ++frame)
+                {
+                    float t = frame / 60f;
+                    if (id % 3 == 0) yaw = yaw0 + 1.5f * t;
+                    var heading = Point.Forward(yaw);
+                    if (frame > 0) at += heading * (speed / 60);
+                    skin.PoseHunter(at, 0, yaw, heading * speed, 0, at + heading * 3 + heading.Right * (2.5f * Sin(t * 1.3f)), t);
+                    if (frame < 30) continue;
+                    foreach (var vertex in skin.Pose)
+                    {
+                        var p = vertex.At;
+                        if (p.Y < .25f) continue;
+                        muzzle = Max(muzzle, new Point(p.X - at.X, p.Z - at.Z).Dot(heading));
+                        ears = Max(ears, p.Y);
+                    }
+                }
+            }
+            const float disc = .38f; // BodyDrive radius of the hunter in Simulation/Motion.cs
+            float contact = Simulation.Mechanics.SailorRadius + disc;
+            Require(muzzle > .5f && muzzle < 1.5f && ears > 1 && ears < 1.5f, "hunter skin outside its measured envelope");
+            Console.WriteLine($"Hunter reach: muzzle {muzzle:F3} m and ears {ears:F3} m from the resolved body; contact begins at " +
+                              $"{contact:F2} m between centres, so the muzzle passes {muzzle - contact:F2} m beyond the sailor's centre.");
+        }
+    }
+}

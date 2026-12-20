@@ -13,8 +13,15 @@ namespace Labyrinth.Player
         ulong strike;
         Vector3? impact;
 
+        public SpearMotion Observe(in ViewFrame frame, int seat, Point at, IReadOnlyList<PlayContact> contacts,
+                                   SpearSpace space)
+        {
+            var motion = Observe(frame.Previous, frame.Current, seat, frame.Alpha, contacts);
+            return motion.Drawn ? motion.WithClearance(space.Around(frame, seat, at)) : motion;
+        }
+
         public SpearMotion Observe(PlaySnapshot before, PlaySnapshot view, int seat, float alpha,
-                            IReadOnlyList<PlayContact> contacts)
+                                   IReadOnlyList<PlayContact> contacts)
         {
             var p = view.Crew[seat];
             bool drawn = p.Active && (p.Gear & Gear.Spear) != 0 && p.Selected == Outfitter.SpearSlot &&

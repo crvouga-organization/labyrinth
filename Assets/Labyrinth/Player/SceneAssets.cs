@@ -19,6 +19,7 @@ namespace Labyrinth.Player
         public readonly WildBatch Wildlife;
         public readonly AtlasWildlife Inspector;
         public readonly GuardianActor[] Guardians;
+        public readonly SpearSpace SpearSpace;
         public readonly IReadOnlyDictionary<int, Outfit> Residents;
 
         public SceneAssets(PlaySnapshot snapshot, PlayerAssets game, IEnumerable<Chunk> district, CancellationToken token,
@@ -53,6 +54,7 @@ namespace Labyrinth.Player
             if (routes.Ranges.Count != 0)
                 Wildlife = new WildBatch(Island.Frame, routes, token, supports);
             Guardians = GuardianActor.Prepare(Island, token, chunks);
+            SpearSpace = new SpearSpace(Island, token);
             Chunks = chunks;
             Residents = residents;
         }

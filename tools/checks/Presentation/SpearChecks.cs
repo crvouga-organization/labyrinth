@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
     {
         static void CheckSpear()
         {
+            CheckSpearSpace();
             var mesh = Fittings.Spear();
             float end = 0, grip = 0, worst = 0, minEdge = 1;
             bool binding = false, steel = false, wood = false;
