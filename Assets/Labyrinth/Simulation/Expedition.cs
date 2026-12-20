@@ -161,6 +161,7 @@ namespace Labyrinth.Simulation
 
         void BindContacts()
         {
+            guardians = Guardians.For(Island);
             Prepare(Phase, Lid, default, default, false);
             contacts.Bind(Island, frame);
         }
@@ -227,6 +228,7 @@ namespace Labyrinth.Simulation
             int speaking = 0;
             for (int i = 0; i < Rules.Crew; i++)
                 if (crew[i].Voice > 0) speaking |= 1 << i;
+            int quotes = GuardianQuotes(inputs);
             if (!crew.Observe(inputs)) return false;
             if (Wipe || Won)
             {
@@ -257,6 +259,8 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < Rules.Crew; i++)
             {
                 offers[i] = crew.Intent(i).Action == Verb.Use ? Hint(i) : default;
+                if (offers[i].Action == UseAction.Guardian && (quotes & (1 << i)) == 0 &&
+                    guardians[offers[i].Target].CanTrade(crew[i])) offers[i] = default;
                 if (HeldBy(i) || Holder == i) carrying |= 1 << i;
             }
             for (int i = 0; i < Rules.Crew; i++)
@@ -266,6 +270,7 @@ namespace Labyrinth.Simulation
                     Notify(VoyageEventKind.Voice, crew[i].Position, i, value: crew[i].Voice, y: crew[i].Y + 1.5f);
                 Act(i, offers[i], (carrying & (1 << i)) != 0, receiving == i, ref castOff);
             }
+            ListenAtRefuges();
 
             if (Lid > 0 && Lid < Harbor.Open && ++Lid == Harbor.Open)
                 Notify(VoyageEventKind.Opened, Island.Works.Chest);

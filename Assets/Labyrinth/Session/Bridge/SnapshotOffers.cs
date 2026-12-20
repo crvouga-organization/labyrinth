@@ -34,6 +34,7 @@ namespace Labyrinth.Session
                     UseAction.BuySpear => OfferKind.BuySpear, UseAction.BuyWraps => OfferKind.BuyWraps,
                     UseAction.Talk => OfferKind.Talk, UseAction.Report => OfferKind.Report,
                     UseAction.Strike => OfferKind.Strike,
+                    UseAction.Guardian => OfferKind.Use,
                     UseAction.Rescue => OfferKind.Rescue, UseAction.TakeFruit => OfferKind.TakeFruit,
                     UseAction.TakeBarrel => OfferKind.GripWeight, UseAction.ReleaseBarrel => OfferKind.ReleaseWeight,
                     UseAction.Lever => game.Latched ? OfferKind.Pump : OfferKind.Latch,
@@ -90,6 +91,11 @@ namespace Labyrinth.Session
                 {
                     target = r.ReadSByte();
                     Check(target == -1 || (uint)target < view.Actors.Count && view.Actors[target].Kind == ActorKind.Resident);
+                }
+                else if (kind == OfferKind.Use)
+                {
+                    item = Guardians.Prompt(view.Island, sailor, out target);
+                    Check(item != null);
                 }
                 else if (Supply(kind))
                 {

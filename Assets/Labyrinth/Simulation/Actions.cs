@@ -86,7 +86,7 @@ namespace Labyrinth.Simulation
                 return new Interaction(UseAction.TakeFruit);
             Body barrel = this[BodyId.Barrel];
             if (Holder < 0 && Near(p, barrel.Position, barrel.Y)) return new Interaction(UseAction.TakeBarrel);
-            return default;
+            return GuardianOffer(p);
         }
 
         void Act(int seat, Interaction requested, bool carrying, bool receiving, ref bool castOff)
@@ -150,6 +150,9 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.Strike:
                     Strike(seat);
+                    break;
+                case UseAction.Guardian:
+                    AnswerGuardian(seat, use.Target);
                     break;
                 case UseAction.BuySpear:
                 case UseAction.BuyWraps:

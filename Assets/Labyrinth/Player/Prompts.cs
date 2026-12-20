@@ -10,7 +10,7 @@ namespace Labyrinth.Player
         internal static bool Service(OfferKind kind) => kind is
             OfferKind.Buy or OfferKind.Packed or OfferKind.SoldOut or OfferKind.TooDear or
             OfferKind.BuySpear or OfferKind.BuyWraps or OfferKind.NeedCredit or
-            OfferKind.Equipped or OfferKind.Talk or OfferKind.Report or OfferKind.Working;
+            OfferKind.Equipped or OfferKind.Talk or OfferKind.Report or OfferKind.Working or OfferKind.Use;
 
         public static string Status(PlaySnapshot view)
         {
@@ -187,6 +187,7 @@ namespace Labyrinth.Player
         double remindUntil;
         bool returning;
         string aside, receipt;
+        GuardianReply reply;
 
         public string Action { get; private set; } = "";
         public string Detail { get; private set; } = "";
@@ -198,7 +199,7 @@ namespace Labyrinth.Player
         {
             var sailor = view.Crew[view.Seat];
             bool cut = seat != view.Seat || run != view.Run;
-            if (cut) remindUntil = 0;
+            if (cut) { remindUntil = 0; reply = default; }
             else if (selected != slot || previous.Commission != sailor.Commission) remindUntil = now + 3;
             bool active = prompts && sailor.Active && !view.Won && !view.Wipe;
             bool pending = active && sailor.Selected != slot;
@@ -227,7 +228,8 @@ namespace Labyrinth.Player
                 shop |= service && offer.Target < 0;
                 if (pending && (service || offer.Kind is OfferKind.Strike or OfferKind.TakeFruit or OfferKind.DropFruit))
                     continue;
-                if (service) context = Prompts.Aside(view, offer);
+                if (offer.Kind == OfferKind.Use) context = reply.Read(view, offer.Target);
+                else if (service) context = Prompts.Aside(view, offer);
                 else if (job && remind)
                 {
                     // Cargo keeps priority over speaking. A pocketed apple leaves both hands free.

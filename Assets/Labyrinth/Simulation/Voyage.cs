@@ -68,7 +68,7 @@ namespace Labyrinth.Simulation
     public enum UseAction : byte
     {
         None, Ashore, Home, Recall, Buy, Rescue, TakeFruit, TakeBarrel, ReleaseBarrel,
-        Lever, Unseal, Lift, Reclaim, Pass, Stow, BuySpear, BuyWraps, Talk, Report, Strike
+        Lever, Unseal, Lift, Reclaim, Pass, Stow, BuySpear, BuyWraps, Talk, Report, Strike, Guardian
     }
 
     public enum OfferStatus : byte { None, Opening, SoldOut, Packed, TooDear, Lowering, Equipped, NeedCredit, Working }
