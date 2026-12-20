@@ -42,8 +42,8 @@ namespace Labyrinth.World
         {
             float left = p.X - half.X - verge, right = p.X + half.X + verge;
             float behind = p.Z - half.Z - verge, ahead = p.Z + half.Z + verge;
-            if (behind >= MathF.Ceiling(span.Center.Z + Travel.Load) ||
-                ahead <= MathF.Floor(span.Center.Z - Travel.Load)) return false;
+            if (behind >= MathF.Ceiling(span.Center.Z + span.Half.Z) ||
+                ahead <= MathF.Floor(span.Center.Z - span.Half.Z)) return false;
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = span.Center.X + span.Half.X * side;
@@ -68,22 +68,22 @@ namespace Labyrinth.World
             while (reach <= limit && !Seated(reach)) reach += 0.5f;
             Unless(reach <= limit, "No dry load-width bridge seats");
             Point half = new Point(reach, offer.Half.Z);
-            float stage = float.MinValue;
-            int xSteps = (int)MathF.Ceiling(8 * half.X), zSteps = (int)MathF.Ceiling(8 * half.Z);
-            for (int i = 0; i <= xSteps; i++)
-            for (int j = 0; j <= zSteps; j++)
-            {
-                Point at = offer.Center + new Point(half.X * (2f * i / xSteps - 1), half.Z * (2f * j / zSteps - 1));
-                stage = MathF.Max(stage, plan.Sample(at).Water);
-            }
+            float stage = SurveyDeck(offer.Center, half, plan.Sample).Water;
             float top = MathF.Max(offer.Top, MathF.Ceiling((stage + 0.19f) * 100) * 0.01f);
             Unless(top - offer.Top <= 0.55f, "High water exceeds the bridge approaches");
+            // A flush seat produces intersecting triangles when the bank
+            // and the metre cuts have different bearings. Bed the planks
+            // above the dry seat, then measure both shoulders and the bed.
+            float seat = top - 0.08f;
             foreach (int side in new[] { -1, 1 })
             {
                 Point end = offer.Center + East * (half.X * side);
-                Unless(MathF.Abs(top - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
-                plan.Level(end, new Point(1.2f, 2), top, 3.5f);
+                Unless(MathF.Abs(seat - plan.Natural(end).Y) <= 1.35f, "Unsupported bridge seat");
+                plan.Level(end, new Point(1.2f, 2), seat, 3.5f);
             }
+            float crest = SurveyDeck(offer.Center, half, plan.Sample).Bed;
+            top = MathF.Max(top, MathF.Ceiling((crest + 0.04f) * 100) * 0.01f);
+            Unless(top - offer.Top <= 0.55f, "High bank under the crossing");
             var deck = new Block(offer.Center, half, top);
             Unless(DrySeats(deck, plan.Sample), "Wet or steep bridge abutment");
             return deck;
@@ -99,9 +99,9 @@ namespace Labyrinth.World
                     foreach (Plot house in plan.Plots)
                         if (house.Walls.Contains(end, 3)) return false;
                     // Plan.Level cannot raise submerged metre samples.
-                    // Include every lattice corner carrying either shoulder.
+                    // Seat both guards, even when the carrying lane is dry.
                     for (int x = (int)MathF.Floor(end.X); x <= MathF.Ceiling(end.X); x++)
-                    for (int z = (int)MathF.Floor(end.Z - Travel.Load); z <= MathF.Ceiling(end.Z + Travel.Load); z++)
+                    for (int z = (int)MathF.Floor(end.Z - offer.Half.Z); z <= MathF.Ceiling(end.Z + offer.Half.Z); z++)
                     {
                         var foot = plan.Natural(new Point(x, z));
                         if (foot.Depth > 0 || foot.Y < Harbor.Sea + 0.17f) return false;
@@ -111,19 +111,33 @@ namespace Labyrinth.World
             }
         }
 
+        internal static (float Bed, float Water) SurveyDeck(Point center, Point half, Func<Point, Surface> sample)
+        {
+            float bed = float.MinValue, water = float.MinValue;
+            int xs = (int)MathF.Ceiling(16 * half.X), zs = (int)MathF.Ceiling(16 * half.Z);
+            for (int x = 0; x <= xs; x++)
+            for (int z = 0; z <= zs; z++)
+            {
+                var s = sample(center + new Point(half.X * (2f * x / xs - 1), half.Z * (2f * z / zs - 1)));
+                bed = MathF.Max(bed, s.Y);
+                water = MathF.Max(water, s.Water);
+            }
+            return (bed, water);
+        }
+
         // The finished port must still meet the construction survey
         // after later grading, including mill, market and seller's home.
         internal static bool DrySeats(Block deck, Func<Point, Surface> sample)
         {
             for (int side = -1; side <= 1; side += 2)
-            for (int j = -6; j <= 6; j++)
+            for (int j = -10; j <= 10; j++)
             {
-                Point end = deck.Center + East * (deck.Half.X * side) + North * (Travel.Load * j / 6);
+                Point end = deck.Center + East * (deck.Half.X * side) + North * (deck.Half.Z * j / 10);
                 float last = deck.Top;
                 for (int k = 0; k <= 4; k++)
                 {
                     var bank = sample(end + East * ((0.01f + 0.25f * k) * side));
-                    if (bank.Depth > 0 || MathF.Abs(last - bank.Y) > (k == 0 ? 0.25f : 0.21f)) return false;
+                    if (bank.Depth > 0 || MathF.Abs(last - bank.Y) > (k == 0 ? 0.2f : 0.21f)) return false;
                     last = bank.Y;
                 }
             }

@@ -68,7 +68,10 @@ namespace Labyrinth.World
         {
             var atlas = island.Atlas;
             var sites = atlas.Town.Sites;
-            Unless(Settlement.DrySeats(town.Port.Bridge, island.Sample), "Later grading broke a bridge abutment");
+            Block span = town.Port.Bridge;
+            var high = Settlement.SurveyDeck(span.Center, span.Half, island.Sample);
+            Unless(span.Top > high.Bed + 0.02f && span.Top > high.Water + 0.15f &&
+                   Settlement.DrySeats(span, island.Sample), "Later grading broke a bridge abutment");
             int beds = 0, doors = 0, walk = -1;
             float length = 0;
             Point at = default;

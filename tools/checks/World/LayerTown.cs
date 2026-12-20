@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
+using Labyrinth.Simulation;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
 using static Labyrinth.World.Geometry;
@@ -76,13 +77,7 @@ namespace Labyrinth.Checks
             Block deck = p.Bridge;
             Require(World(span).Distance(deck.Center) < .001f && span.Y == deck.Top && span.Radius == deck.Half.X &&
                     span.Subtype == Round(deck.Half.Z * 20), "Bridge record differs from the working deck");
-            for (int j = -6; j <= 6; j++)
-            {
-                Point centre = deck.Center + North * (j * Travel.Load / 6);
-                Point run = East * (deck.Half.X + 1);
-                Require(ground.Clear(centre - run, centre + run, .3149f) &&
-                        ground.Clear(centre + run, centre - run, .3149f), "Unsupported bank or flooded load crossing");
-            }
+            CheckDeck(island, ground, deck);
             foreach (var patch in town.Grazing)
                 Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&
                         ground.Clear(patch, town.Farm.Pasture, .32f), "Flock grazing on the hay track");
@@ -163,6 +158,43 @@ namespace Labyrinth.Checks
             string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());
             Console.WriteLine($"Town {island.Seed} {p.Supplier} {people}/{housesBuilt} occupied, {metres} m to work, " +
                 $"longest {longest} m, {p.Stock} provisions, {fell} stems cut, {exposed} households on exposed coast, {jobs}");
+        }
+
+        static void CheckDeck(SurveyedIsland island, Ground ground, Block deck)
+        {
+            // A sailor beside either guard, with 1 cm beyond the rail.
+            float lane = deck.Half.Z - Mechanics.SailorRadius - .015f;
+            Point run = East * (deck.Half.X + 1);
+            for (int j = -10; j <= 10; j++)
+            {
+                Point centre = deck.Center + North * (j * lane / 10);
+                Require(ground.Clear(centre - run, centre + run, Mechanics.SailorRadius) &&
+                        ground.Clear(centre + run, centre - run, Mechanics.SailorRadius),
+                        $"Unsupported bank or flooded load crossing at {centre}");
+            }
+            // A denser independent grid catches grass intruding on the
+            // boards and a wet corner just beyond either dry support.
+            int length = (int)MathF.Ceiling(40 * deck.Half.X);
+            int width = (int)MathF.Ceiling(40 * deck.Half.Z);
+            for (int z = 0; z <= width; z++)
+            {
+                Point centre = deck.Center + North * (deck.Half.Z * (2f * z / width - 1));
+                for (int x = 0; x <= length; x++)
+                {
+                    Point at = centre + East * (deck.Half.X * (2f * x / length - 1));
+                    Surface bank = island.Sample(at);
+                    Require(bank.Y + .01f < deck.Top && bank.Water + .14f < deck.Top,
+                            "Terrain or high water reaches the bridge planks");
+                }
+                for (int side = -1; side <= 1; side += 2)
+                for (int x = 0; x <= 20; x++)
+                {
+                    Point at = centre + East * (side * (deck.Half.X + .005f + .05f * x));
+                    Surface foot = island.Sample(at);
+                    Require(foot.Depth == 0 && (x != 0 || MathF.Abs(foot.Y - deck.Top) <= .21f),
+                            "Lost a dry step beside the guard");
+                }
+            }
         }
 
         static int ForestUse(SurveyedIsland island)

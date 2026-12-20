@@ -131,11 +131,16 @@ and vacancies. Follow the resident's parent to select a workplace.
   `At + Direction * Radius`. Subtype gives width in decimetres. For a
   bridge, Y is the top and height the deck thickness. The first sounding
   describes a possible crossing at midstream. At construction, dry supports
-  have to carry both shoulders of a 2.6 m load. The span can grow by up
+  must carry the entire 3.8 m width between guards. Extend by up
   to 2 m per bank to reach firm metre samples, with a 16 m overall limit.
-  Stage is sampled across the entire deck at intervals of at most 25 cm.
-  Allow 19 cm above the highest measured water, raising the deck by at
-  most 55 cm and each dry approach by at most 1.35 m at its centre.
+  Measure stage across the entire deck at intervals of at most 12.5 cm.
+  Allow 19 cm above the highest measured water. Grade the dry seats 8 cm
+  below this level and measure the ground again. If a ridge intrudes, lift
+  the boards to leave 4 cm over the crest. The deck can rise by at most
+  55 cm and the centre of each dry seat can change by at most 1.35 m.
+  Allow a step of up to 20 cm. Keep the metre of land beyond both ends
+  dry through to each guard, reserving its supporting grid corners
+  against later grading. Recheck the finished crossing after construction.
   A wet or steep approach rules out the crossing. A dry bench is a
   `Terrace` with peak cut or fill in metres. After exhausting the ordinary
   freight field, a second field from the old entrance can identify one

@@ -92,7 +92,7 @@ namespace Labyrinth.World
                 Point p = root + (yard - root) * (k / (float)n);
                 Surface s = Plan.Sample(p);
                 if (s.Depth > 0 || MathF.Abs(y - s.Y) > 0.23f || !Free(p, 1) ||
-                    Holding.Contains(Plan.Farm, p, 2) || Plan.Site.Bridge.Contains(p, 1) ||
+                    Holding.Contains(Plan.Farm, p, 2) || Bridge.Contains(p, 1) ||
                     Plan.Port.Wheel.Distance(p) < 5 || Plan.Port.Beacon.Distance(p) < 4) return false;
                 foreach (Plot home in Plan.Plots)
                     if (home.Walls.Contains(p, 1)) return false;
