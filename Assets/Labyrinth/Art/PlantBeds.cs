@@ -109,6 +109,8 @@ namespace Labyrinth.Art
                 this.low = low; this.high = high; this.wind = wind; this.mask = mask;
             }
 
+            public static float Breadth(byte mask) => mask == 5 ? .79f : mask == 13 ? .72f : .58f;
+
             public void Open(Workshop bed)
             {
                 V cross = V.Cross(edge,end-origin);
@@ -119,7 +121,7 @@ namespace Labyrinth.Art
                 V side = cross.Y < 0 ? -edge : edge;
                 // Roots are narrower than the sprays above them. Keep
                 // broader tillering at soil level for true grass.
-                V baseEdge = side*(mask == 5 ? .79f : mask == 13 ? .72f : .58f);
+                V baseEdge = side*Breadth(mask);
                 int a = bed.Add(origin-baseEdge,normal,low,Leaf);
                 bed.Add(origin+baseEdge,normal,low,Leaf);
                 bed.Add(end+side,normal,high,Leaf);

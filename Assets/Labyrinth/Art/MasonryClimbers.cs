@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         // A four-metre sample owns a root. The way up belongs to the
         // fitted wall. Keep thin, sloping bevels even where no plant
         // can start, and test obstructions in all materials.
-        sealed class WallSurface
+        sealed partial class WallSurface
         {
             readonly Chunk stone;
             readonly Dictionary<(int,int),List<int>> bays = new Dictionary<(int,int),List<int>>();
@@ -23,6 +23,7 @@ namespace Labyrinth.Art
             // One section between consecutive leaves, metres.
             public const float Rise = .145f, Offset = .021f, Half = .009f;
             const float Reach = .085f, Join = .0002f;
+            const float Pad = .044f+Reach+Offset+Half;
             static int BayAt(float x) => (int)Floor(x/1.5f);
 
             V Corner(int i)
@@ -36,13 +37,12 @@ namespace Labyrinth.Art
                 this.stone = stone;
                 // Query one bucket at the start of each section. Extend
                 // bounds by a full step sideways and out from the face.
-                const float pad = .044f+Reach+Offset+Half;
                 for (int i = 0; i < stone.Indices.Length; i += 3)
                 {
                     V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
                     V lo = V.Min(a,V.Min(b,c)), hi = V.Max(a,V.Max(b,c));
-                    for (int z = BayAt(lo.Z-pad); z <= BayAt(hi.Z+pad); z++)
-                    for (int x = BayAt(lo.X-pad); x <= BayAt(hi.X+pad); x++)
+                    for (int z = BayAt(lo.Z-Pad); z <= BayAt(hi.Z+Pad); z++)
+                    for (int x = BayAt(lo.X-Pad); x <= BayAt(hi.X+Pad); x++)
                     {
                         if (!bays.TryGetValue((x,z),out var list))
                             bays[(x,z)] = list = new List<int>();
@@ -142,7 +142,8 @@ namespace Labyrinth.Art
             }
         }
 
-        void WallVine(V root, V n, float height, float spread, float light, int leaf)
+        void WallVine(V root, V n, float height, float spread, float light, int leaf,
+                      float damp, float lateral, float rise)
         {
             V side = V.Cross(Y,n), edge = side*WallSurface.Half;
             V offset = n*WallSurface.Offset;
@@ -151,6 +152,13 @@ namespace Labyrinth.Art
             int pair = -1;
             int old = Tint(leaf,.54f);
             float bearing = Atan2(n.X,n.Z)+Tau*(1-light);
+            float richness = damp*(.32f+.68f*light);
+            // Approximate the internodes spent reaching the first grip
+            // above local grade. Branches continue around that spiral.
+            float phase = Tau*lateral+Divergence*rise/WallSurface.Rise;
+            float interval = 1.43f-.71f*richness;
+            int shoot = 0, buds = 0;
+            float branch = .65f+.51f*(1+Cos(phase));
             for (int i = 1; i*WallSurface.Rise <= height; i++)
             {
                 // On a dark wall favour a steeper ascent to open light.
@@ -164,6 +172,7 @@ namespace Labyrinth.Art
                 }
                 float growth = i*WallSurface.Rise/height;
                 int fresh = Tint(leaf,.54f+.19f*growth);
+                V previous = root;
                 foreach (V next in wallSurface.Path)
                 {
                     V width = edge*(1-.37f*growth*growth);
@@ -171,6 +180,7 @@ namespace Labyrinth.Art
                     Add(next+offset+width,n,fresh,Leaf);
                     Face(pair,pair+1,pair+3); Face(pair,pair+3,pair+2);
                     pair += 2;
+                    previous = root;
                     root = next;
                 }
 
@@ -186,7 +196,33 @@ namespace Labyrinth.Art
                 V across = (Y-along*pitch)*(.47f*reach+.037f);
                 int baseColour = Tint(leaf,.62f+.22f*growth);
                 int rim = Tint(leaf,.82f+.19f*growth+.12f*Cos(angle));
-                smallLeaves.Add(new Spray(bud,tip,across,baseColour,rim,.19f));
+                V back = V.Normalize(previous-root);
+                if (wallSurface.Fit(bud,n,back,ref tip,ref across,out float flex))
+                    smallLeaves.Add(new Spray(bud,tip,across,baseColour,rim,flex));
+
+                // Where the vine established to one side of its patch,
+                // early side shoots reach back into the open space.
+                // A damp, well-lit vine can carry more of them.
+                if (i*WallSurface.Rise < branch || growth > .91f) continue;
+                if (shoot == 0)
+                    buds = 2+(int)Round(1.72f*damp+Sin(phase*2));
+                // Several consecutive buds share a lateral opening.
+                // The lower and upper sprays droop and lift respectively.
+                float fan = buds == 1 ? 0 : 2f*shoot/(buds-1)-1;
+                float lift = .41f*Cos(phase)-.42f+.71f*growth;
+                V direction = Sin(phase)+lateral*.7f > 0 ? side : -side;
+                float length = Min(1.09f,spread*(.81f+.17f*richness+.13f*Cos(phase*2)));
+                float tilt = lift+.39f*fan;
+                float size = length*(1-.27f*fan*fan);
+                V end = bud+V.Normalize(direction+Y*tilt)*size+n*(.147f+.036f*fan);
+                V branchEdge = V.Normalize(Y-direction*tilt)*(.31f*size+.023f);
+                if (wallSurface.Fit(bud,n,back,ref end,ref branchEdge,out flex) &&
+                    V.DistanceSquared(end,bud) > .12f*.12f)
+                    smallLeaves.Add(new Spray(bud,end,branchEdge,baseColour,rim,flex));
+                if (++shoot < buds) continue;
+                shoot = 0;
+                branch += interval*(1+.37f*Sin(phase));
+                phase += Divergence;
             }
         }
     }

@@ -191,3 +191,40 @@ axis minus a linear allowance is convex on a straight segment, so these
 checks cover the interior. Over 36 mounted and 27 fresh charts the
 largest excess above 1.24 basal radii plus 0.25 m per metre of height
 was 0.159 m. Allow 0.17 m and retain the full bole limit as a cap.
+
+## Leaves under timber
+
+A stem can stop just under a lintel and still put its last leaf
+through the board. On chart 17, cell 51405, the longest intersection
+with opaque foliage on that spray measured 50.45 mm. Keep the existing
+root and every turn of the runner. Fit the full shape of each spray
+against nearby stone, wood and metal, even where the texture is clear.
+A bud pressed into a horizontal mortar joint can open along the seam.
+
+[WallSprays](../../Assets/Labyrinth/Art/WallSprays.cs) uses repeated
+half-space clipping as described by Sutherland and Hodgman in
+[Reentrant polygon clipping](https://doi.org/10.1145/360767.360802).
+In the local plane the blade grows from a narrow heel at zero to full
+width at one. The two free corners can swing independently by up to
+111 mm times their encoded flex. Movement at a point halfway up the
+blade is bounded by half that amount. Project that growing allowance
+onto both axes of the plane and its normal. Clip each triangle to the
+resulting six planes. The test is conservative around the moving tip.
+Reduce flex first, then turn or shorten a blade that still interferes.
+The wind remains live. There are no per-frame contact probes.
+
+Add lateral shoots at existing buds according to species spread,
+moisture, available light and the direction back into the parent patch.
+Check both triangles of each emitted spray at rest and with the tip
+edge displaced towards and away from the supporting wall. Move one
+bud's growing tip closer to a test beam. The first change should limit
+movement while preserving the leaf, then the leaf itself should turn.
+
+On the 51405 wall, adjacent vines with nearly the same moisture and
+light reached their first grip about 0.19 m and 0.98 m above the local
+land sample. Approximate the rotation accumulated on that climb with
+the same 145 mm internode and phyllotaxis used for the leaves. A group
+of adjacent buds can fill a side opening, older sprays trailing below
+the younger ones. Vary moisture on a fixed face, then shift the assumed
+grade beneath it. The side growth should change while all original
+stem vertices remain in place.

@@ -206,8 +206,12 @@ namespace Labyrinth.Art
                 return;
             }
             wallSurface ??= new WallSurface(climbingStone);
-            WallVine(root,V.Normalize(new V(normal.X,0,normal.Z)),s.Height,
-                     FieldGuide.Plant(s.Subtype).Spread,plant.Light/255f,LeafColour(plant));
+            V faceNormal = V.Normalize(new V(normal.X,0,normal.Z));
+            V into = At(World(SurveyGrid.At(plant.Sample)),0)-root;
+            float lateral = V.Dot(into,V.Cross(Y,faceNormal))/SurveyGrid.Step;
+            float rise = Max(0,root.Y-habitat.Land[plant.Sample].Height);
+            WallVine(root,faceNormal,s.Height,FieldGuide.Plant(s.Subtype).Spread,
+                     plant.Light/255f,LeafColour(plant),plant.Moisture/255f,lateral,rise);
         }
 
         void Epiphyte(in PlantObservation plant)
