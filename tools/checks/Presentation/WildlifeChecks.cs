@@ -10,6 +10,7 @@ namespace Labyrinth.Checks
     {
         static void CheckAnimalSkins()
         {
+            CheckWildRoutes();
             Require(Marshal.SizeOf<AnimalSkin.Frame>() == 24 &&
                     Marshal.OffsetOf<AnimalSkin.Frame>("Normal").ToInt32() == 12 &&
                     Marshal.SizeOf<AnimalSkin.Coating>() == 16 &&

@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using static System.MathF;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Synthetic measured cause. North is to the right in the game,
+        // and the water source is deeper than the bank where the feet stop.
+        sealed class TrailIsland : IIsland, ILayeredIsland
+        {
+            public ulong Seed => 17;
+            public Geography Frame => new Geography(new Point(88, -132), new Point(1, 0));
+            public Port Port => default;
+            public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
+            public IReadOnlyList<Block> Walls { get; }
+            public IReadOnlyList<Stem> Trees { get; }
+            public IReadOnlyList<Point> Road => Array.Empty<Point>();
+            public Works Works => default;
+            public Farm Farm => default;
+            public Climate Climate => default;
+            public IslandAtlas Atlas { get; }
+            public Surface Sample(Point p)
+            {
+                float bed = 2 + .08f * p.X;
+                return new Surface(bed, p.Z > 6.45f ? 3 : 0, .3f, .5f, 0, .8f, 0, default);
+            }
+
+            internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
+                                 bool felled = false, bool bloom = true)
+            {
+                Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
+                        Array.Empty<Block>();
+                bool wing = WildRange.Flies(s.Form);
+                Point origin = Frame.Origin;
+                var food = Frame.ToGeographic(new Point(local ? 0 : 8, 0));
+                var water = Frame.ToGeographic(new Point(0, 8));
+                var colony = new Colony
+                {
+                    Species = s.Id, Home = wing ? Refuge.Nest : Refuge.Burrow, Population = 3,
+                    Cell = SurveyGrid.Index(origin), Food = SurveyGrid.Index(food), Water = SurveyGrid.Index(water),
+                    Root = origin, RangeMetres = 20
+                };
+                var history = new List<SiteRecord>
+                {
+                    new SiteRecord { Kind = Feature.Colony, Subtype = s.Id, At = origin,
+                                     Direction = Frame.North, Y = 2, Radius = .25f, Height = .18f }
+                };
+                void Corner(byte leg, Point p)
+                {
+                    history.Add(new SiteRecord { Kind = Feature.Trail, Subtype = leg, Parent = 1,
+                                                  At = p, Source = leg == 1 ? colony.Food : colony.Water });
+                }
+                Corner(1, origin);
+                Corner(2, origin);
+                if (!local) Corner(1, food);
+                Corner(2, Frame.ToGeographic(new Point(0, 6.4f)));
+                var animals = new AnimalMap(new LayerMap<AnimalCell>(new AnimalCell[SurveyGrid.Count],
+                                            history.ToArray()), new[] { colony });
+                var plants = new PlantCell[SurveyGrid.Count];
+                var vegetation = new List<SiteRecord>();
+                Trees = wing && !felled ? new[] { new Stem(default, 6, 27) } : Array.Empty<Stem>();
+                if (wing)
+                    vegetation.Add(new SiteRecord { Kind = Feature.Tree, At = origin, Y = 2, Radius = 2, Height = 6 });
+                var land = new LandCell[SurveyGrid.Count];
+                if (bloom)
+                {
+                    land[colony.Food] = new LandCell { BedCm = 264, Moisture = 190 };
+                    plants[colony.Food] = new PlantCell
+                        { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
+                }
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, null, null,
+                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, null);
+            }
+        }
+
+        static AnimalSpecies GuideForm(Creature form)
+        {
+            for (int i = 1; i <= FieldGuide.AnimalCount; i++)
+                if (FieldGuide.Animal(i).Form == form) return FieldGuide.Animal(i);
+            throw new InvalidOperationException("No guide entry for " + form);
+        }
+
+        static void CheckWildRoutes()
+        {
+            var deer = GuideForm(Creature.Deer);
+            var island = new TrailIsland(deer);
+            var route = new WildlifeRoutes(island).Ranges[0];
+            var repeat = new WildlifeRoutes(island).Ranges[0];
+            var obstructed = new WildlifeRoutes(new TrailIsland(deer, wall: true)).Ranges[0];
+            var local = new WildlifeRoutes(new TrailIsland(deer, local: true)).Ranges[0];
+            static TrailPoint Tip(WildTrail trail) => trail[trail.Count - 1];
+            Require(route.Food.End == TrailEnd.Resource && route.Water.End == TrailEnd.Resource &&
+                    Tip(route.Food).At.Distance(new Point(8, 0)) < .001f &&
+                    Tip(route.Water).At.Distance(new Point(0, 6.4f)) < .001f, "lost the rotated feeding site or bank");
+            Require(obstructed.Food.End == TrailEnd.Obstacle &&
+                    Tip(obstructed.Food).At.X < 4 - .5f * deer.Length &&
+                    obstructed.Food[0].At.Equals(route.Food[0].At) &&
+                    Tip(obstructed.Water).At.Equals(Tip(route.Water).At) &&
+                    obstructed.Water.Length == route.Water.Length, "an obstructed trail crossed masonry or lost its water");
+            int meals = 0, drink = 0, searches = 0, same = 0;
+            Point previous = default;
+            bool prior = false;
+            for (int i = 0; i < Rules.Day; i++)
+            {
+                bool seen = route.Observe(i, 0, out var step);
+                if ((i % 137) == 0)
+                {
+                    // A fresh observer never sees the intervening frames.
+                    bool replayed = repeat.Observe(i, 0, out var other);
+                    Require(seen == replayed && step.At.Equals(other.At) && step.Forward.Equals(other.Forward) &&
+                            step.Travel == other.Travel && step.Action == other.Action && step.Y == other.Y,
+                            "a resumed journey moved");
+                }
+                if (i > 0 && seen && prior && step.At.Distance(previous) > route.Pace * Rules.Seconds * 1.04f)
+                    throw new InvalidOperationException($"wildlife skipped a trail section at {i}, {previous} to {step.At}");
+                prior = seen;
+                previous = step.At;
+                Require(Abs(step.Y - island.Sample(step.At).Y) < .0001f, "unplanted route");
+                if (step.Action == WildAction.Feed && step.At.X > 7.99f) meals++;
+                if (step.Action == WildAction.Drink && step.At.Z > 6.39f) drink++;
+                obstructed.Observe(i, 0, out var stopped);
+                Require(stopped.At.X < 4 && stopped.Action != WildAction.Feed, "a wall supplied food");
+                if (stopped.Action == WildAction.Search) searches++;
+                local.Observe(i, 0, out var there);
+                if (there.Action == WildAction.Feed && there.At.Squared == 0) same++;
+            }
+            Require(meals > 0 && drink > 0 && searches > 0 && same > 0, "missing a feeding, interruption or drinking state");
+
+            var bee = GuideForm(Creature.Bee);
+            var visiting = new TrailIsland(bee);
+            var airborne = new WildlifeRoutes(visiting).Ranges[0];
+            var lost = new WildlifeRoutes(new TrailIsland(bee, bloom: false)).Ranges[0];
+            var sites = visiting.Atlas.Regrowth.Sites;
+            PlantSupport.Perch(sites[0], out var wood, out float tree, out _);
+            Require(PlantSupport.Flower(visiting.Atlas, airborne.Colony.Food, out var flower),
+                    "missing pollination fixture");
+            PlantSupport.Bloom(flower, out var stem, out float petal);
+            var tip = Tip(airborne.Food);
+            Require(airborne.Food[0].At.Equals(visiting.Frame.ToWorld(wood)) && airborne.Food[0].Y == tree &&
+                    tip.At.Distance(visiting.Frame.ToWorld(stem)) < .0001f && tip.Y == petal &&
+                    airborne.Food[1].Support == WildSupport.Air && tip.Support == WildSupport.Perch &&
+                    lost.Food.End == TrailEnd.Missing && lost.Food[0].Y == tree,
+                    "a pollinator missed its flower or left from a different stem");
+            var cleared = new WildlifeRoutes(new TrailIsland(bee, felled: true)).Ranges[0];
+            Require(cleared.HomeStatus == TrailEnd.Cleared && !cleared.Observe(Rules.Dusk / 2, 0, out _),
+                    "a felled tree supported a floating colony");
+            var nocturnal = new WildlifeRoutes(new TrailIsland(GuideForm(Creature.Bat))).Ranges[0];
+            bool night = false;
+            for (int i = 0; i < Rules.Day; i += 3)
+            {
+                nocturnal.Observe(i, 0, out var bat);
+                if (i >= Rules.Night && bat.Action == WildAction.Outward) night = true;
+                if (i > 5 * Rules.Hz && i < Rules.Dusk)
+                    Require(bat.Action == WildAction.Rest, "nocturnal bat awake in daylight");
+            }
+            Require(night, "bat never left its roost");
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Rules.Day; ++i) route.Observe(i + .5f, i % 3, out _);
+            Require(GC.GetAllocatedBytesForCurrentThread() == before, "wildlife route observation allocated");
+            Console.WriteLine($"Wildlife day, feeding {route.Food.Length:F2} m, wall stop {obstructed.Food.Length:F2} m, " +
+                              $"unchanged bank {route.Water.Length:F2} m, resumed poses equal, 0 B");
+        }
+    }
+}

@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using static System.MathF;
+
+namespace Labyrinth.Contracts
+{
+    // Fit the ordered geographic trails against the occupied ground once.
+    // No placement, resource search or simulation state belongs to a view.
+    public sealed class WildlifeRoutes
+    {
+        public IReadOnlyList<WildRange> Ranges { get; }
+
+        public WildlifeRoutes(IIsland island, CancellationToken token = default)
+        {
+            if (island == null) throw new ArgumentNullException(nameof(island));
+            var atlas = (island as ILayeredIsland)?.Atlas;
+            var map = atlas?.Wildlife;
+            if (map == null || map.Homes.Count == 0)
+            {
+                Ranges = Array.Empty<WildRange>();
+                return;
+            }
+            token.ThrowIfCancellationRequested();
+            var fit = new Fitting(island, atlas, map.Homes);
+            var sites = map.Map.Sites;
+            var paths = new Dictionary<int, List<SiteRecord>>();
+            var roots = new Dictionary<(Point, byte), int>();
+            for (int i = 0; i < sites.Count; ++i)
+            {
+                var site = sites[i];
+                if (site.Kind == Feature.Colony) roots.Add((site.At, site.Subtype), i + 1);
+                if (site.Kind != Feature.Trail) continue;
+                if (!paths.TryGetValue(site.Parent, out var path))
+                    paths.Add(site.Parent, path = new List<SiteRecord>());
+                path.Add(site);
+            }
+
+            var result = new WildRange[map.Homes.Count];
+            for (int i = 0; i < result.Length; ++i)
+            {
+                token.ThrowIfCancellationRequested();
+                var c = map.Homes[i];
+                int id = roots[(c.Root, c.Species)];
+                paths.TryGetValue(id, out var records);
+                result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records);
+            }
+            Ranges = Array.AsReadOnly(result);
+        }
+
+        sealed class Fitting
+        {
+            readonly IIsland island;
+            readonly Geography frame;
+            readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
+            readonly IslandAtlas atlas;
+            readonly Dictionary<(int, int), List<Block>> blocks = new Dictionary<(int, int), List<Block>>();
+            readonly List<TrailPoint> steps = new List<TrailPoint>();
+            readonly List<Point> corners = new List<Point>();
+
+            public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
+            {
+                this.island = island;
+                frame = island.Frame;
+                this.atlas = atlas;
+                var plants = atlas.Regrowth;
+                foreach (var b in island.FittedWalls()) Index(b);
+                foreach (var p in island.Plots) Index(p.Walls);
+                if (plants == null) return;
+                // Only a surviving stem can support an arboreal home.
+                var stems = new HashSet<Point>();
+                foreach (var stem in island.Trees) stems.Add(stem.At);
+                var needed = new HashSet<int>();
+                for (int i = 0; i < colonies.Count; ++i)
+                {
+                    needed.Add(colonies[i].Cell);
+                }
+                for (int i = 0; i < plants.Sites.Count; ++i)
+                {
+                    var site = plants.Sites[i];
+                    if (site.Kind == Feature.Tree && needed.Contains(site.Cell) && stems.Contains(frame.ToWorld(site.At)))
+                        trees[site.Cell] = site;
+                }
+            }
+
+            static int Bin(float n) => (int)Floor(n / 16);
+            void Index(Block block)
+            {
+                Point a = block.Center - block.Half, b = block.Center + block.Half;
+                for (int z = Bin(a.Z); z <= Bin(b.Z); ++z)
+                for (int x = Bin(a.X); x <= Bin(b.X); ++x)
+                {
+                    if (!blocks.TryGetValue((x, z), out var list)) blocks.Add((x, z), list = new List<Block>());
+                    list.Add(block);
+                }
+            }
+
+            // Continuous swept test, including a thin corner between two
+            // height samples. High flight can clear a low wall.
+            bool Blocked(Point a, Point b, float y, float pad)
+            {
+                Point d = (b - a) * .5f, mid = (a + b) * .5f;
+                for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
+                for (int x = Bin(Min(a.X, b.X) - pad); x <= Bin(Max(a.X, b.X) + pad); ++x)
+                {
+                    if (!blocks.TryGetValue((x, z), out var list)) continue;
+                    for (int i = 0; i < list.Count; ++i)
+                    {
+                        var block = list[i];
+                        if (block.Top < y) continue;
+                        var p = mid - block.Center;
+                        float w = block.Half.X + pad, h = block.Half.Z + pad;
+                        if (Abs(p.X) < w + Abs(d.X) && Abs(p.Z) < h + Abs(d.Z) &&
+                            Abs(p.X * d.Z - p.Z * d.X) <= w * Abs(d.Z) + h * Abs(d.X)) return true;
+                    }
+                }
+                return false;
+            }
+
+            float Level(Point at, out float water)
+            {
+                if (island is IIslandLevels levels) return levels.Elevation(at, out water);
+                var surface = island.Sample(at);
+                water = surface.Water;
+                return surface.Y;
+            }
+
+            static bool Swims(Creature f) => f == Creature.Fish || f == Creature.Otter ||
+                f == Creature.Turtle || f == Creature.Frog || f == Creature.Waterbird || f == Creature.Gull;
+
+            static TrailPoint Footing(AnimalSpecies species, Point at, float bed, float water)
+            {
+                if (species.Form == Creature.Fish)
+                    return new TrailPoint(at, water - Min(.45f * (water - bed), .73f * species.Length),
+                                          WildSupport.Water);
+                if (Swims(species.Form) && water - bed > .18f * species.Length)
+                    return new TrailPoint(at, water, WildSupport.Water);
+                return new TrailPoint(at, bed, WildSupport.Ground);
+            }
+
+            public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site, List<SiteRecord> records)
+            {
+                Point dir = PlantSupport.Outward(site);
+                Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
+                Point root = frame.ToWorld(c.Root);
+                float bed = Level(root, out float water);
+                var home = Footing(s, root, bed, water);
+                var status = TrailEnd.Resource;
+                bool tree = (s.Habitat & Rooting.Tree) != 0 && WildRange.Flies(s.Form) &&
+                    (c.Home == Refuge.Hollow || c.Home == Refuge.Hive ||
+                     c.Home == Refuge.Nest || c.Home == Refuge.Roost);
+                if (tree && trees.TryGetValue(c.Cell, out var plant))
+                {
+                    PlantSupport.Perch(plant, out var perch, out float y, out _);
+                    Point branch = frame.ToWorld(perch);
+                    home = new TrailPoint(branch, y, WildSupport.Perch);
+                }
+                else if (tree && (s.Habitat == Rooting.Tree || site.Parent > 0)) status = TrailEnd.Cleared;
+                else if (WildRange.Flies(s.Form) && home.Support == WildSupport.Ground && water > bed)
+                    home = new TrailPoint(root, water + .16f * s.Length, WildSupport.Air);
+                else if (s.Form == Creature.Fish && water - bed < .29f * s.Length) status = TrailEnd.Dry;
+                else if (home.Support == WildSupport.Ground && water - bed > Max(.07f, .26f * s.Length) &&
+                         s.Form != Creature.Crab) status = TrailEnd.Flooded;
+                if (Blocked(home.At, home.At, home.Y, .52f * s.Length)) status = TrailEnd.Obstacle;
+
+                var food = Fit(c.Food, false);
+                var drink = Fit(c.Water, true);
+                return new WildRange(i, c, site, s, facing, food, drink, status);
+
+                WildTrail Fit(int cell, bool drinking)
+                {
+                    steps.Clear();
+                    steps.Add(home);
+                    if (status != TrailEnd.Resource) return new WildTrail(steps, status);
+                    if ((uint)cell >= SurveyGrid.Count) return new WildTrail(steps, TrailEnd.Missing);
+                    corners.Clear();
+                    corners.Add(home.At);
+                    bool found = false;
+                    if (records != null)
+                    {
+                        foreach (var r in records)
+                        {
+                            if (r.Subtype != (drinking ? 2 : 1)) continue;
+                            // The first point is the geographic root. An
+                            // arboreal colony leaves from its actual branch.
+                            if (found || !r.At.Equals(c.Root)) Add(frame.ToWorld(r.At));
+                            found = true;
+                        }
+                    }
+                    if (!found) return new WildTrail(steps, TrailEnd.Missing);
+                    bool nectar = !drinking && s.Activity == Behaviour.Pollinate;
+                    bool bloom = false;
+                    float head = 0;
+                    if (nectar && PlantSupport.Flower(atlas, cell, out var flower))
+                    {
+                        PlantSupport.Bloom(flower, out var at, out head);
+                        Add(frame.ToWorld(at));
+                        bloom = true;
+                    }
+                    // A bank is the last dry point on the supplied
+                    // segment. Do not continue to the wet cell centre.
+                    bool wet = false;
+                    if (drinking)
+                    {
+                        float ground = Level(frame.ToWorld(SurveyGrid.At(cell)), out float pool);
+                        wet = pool > ground;
+                    }
+                    var end = Walk(s, drinking, bloom, head);
+                    if (drinking && !wet && end == TrailEnd.Resource) end = TrailEnd.Dry;
+                    if (nectar && !bloom && end == TrailEnd.Resource) end = TrailEnd.Missing;
+                    return new WildTrail(steps, end);
+                }
+            }
+
+            void Add(Point p)
+            {
+                if (p.Distance(corners[corners.Count - 1]) > .001f) corners.Add(p);
+            }
+
+            TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head)
+            {
+                float length = species.Length;
+                bool fly = WildRange.Flies(species.Form), fish = species.Form == Creature.Fish;
+                float span = 0;
+                for (int k = 1; k < corners.Count; k++) span += corners[k - 1].Distance(corners[k]);
+                if (span < .001f) return TrailEnd.Resource;
+                var home = steps[0];
+                Point target = corners[corners.Count - 1];
+                float floor = Level(target, out float surface);
+                if (!bloom) head = Max(floor, surface);
+                float travel = 0;
+                var prev = home;
+                for (int k = 1; k < corners.Count; ++k)
+                {
+                    Point a = corners[k - 1], delta = corners[k] - a;
+                    int count = Math.Max(fly ? 3 : 1, (int)Ceiling(delta.Length / (fly ? 1.56f : .60f)));
+                    for (int j = 1; j <= count; ++j)
+                    {
+                        Point p = a + delta * (j / (float)count);
+                        float bed = Level(p, out float water);
+                        float stride = p.Distance(prev.At);
+                        travel += stride;
+                        var next = Footing(species, p, bed, water);
+                        if (fly)
+                        {
+                            // Continuous climb and flare. Keep the wings
+                            // above the valley floor on a long crossing.
+                            float remaining = Max(0, span - travel);
+                            float climb = Min(Min(travel, remaining) * .83f, .59f + 4 * length);
+                            float y = home.Y + (head - home.Y) * (travel / span);
+                            y = Max(Max(water, bed), y) + climb;
+                            if (k == corners.Count - 1 && j == count)
+                            {
+                                if (bloom) next = new TrailPoint(p, head, WildSupport.Perch);
+                                else if (water > bed && next.Support != WildSupport.Water)
+                                    next = new TrailPoint(p, water + .16f * length, WildSupport.Air);
+                            }
+                            else next = new TrailPoint(p, y, WildSupport.Air);
+                        }
+                        else if (fish && water - bed < .29f * length) return TrailEnd.Dry;
+                        else if (next.Support == WildSupport.Ground && species.Form != Creature.Crab &&
+                                 water - bed > Max(.02f, length * .19f))
+                            return drink ? TrailEnd.Resource : TrailEnd.Flooded;
+                        else if (Abs(next.Y - prev.Y) > stride * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
+                            return TrailEnd.Grade;
+
+                        if (Blocked(prev.At, p, Min(prev.Y, next.Y), .52f * length)) return TrailEnd.Obstacle;
+                        float dy = next.Y - prev.Y;
+                        prev = new TrailPoint(p, next.Y, next.Support, prev.Along + Sqrt(stride * stride + dy * dy));
+                        steps.Add(prev);
+                    }
+                }
+                return TrailEnd.Resource;
+            }
+        }
+    }
+}
