@@ -22,14 +22,25 @@ namespace Labyrinth.Motion
         public static float Opening(float vertical, float blink) =>
             MathF.Max(0.025f, (1 - blink) * Rules.Clamp(0.98f + 0.49f * vertical, 0.77f, 1.035f));
 
+        // A closing upper lid travels farther than the lower one. As they
+        // meet, recess the iris just under the lids and keep the lashes out.
+        public static Vector3 Closure(float opening)
+        {
+            float shut = MathF.Max(0, 1 - opening);
+            float close = shut * shut;
+            return new Vector3(0, -0.81f * shut, -1.08f * close * close);
+        }
+
         // A gaze moves on the same shallow dome as the sclera. The moving
         // patch has finite width. A large turn waits for the head to follow.
+        public static float Cornea(int side, float x, float y) =>
+            -0.25f * side * x - 0.041f * x * x - 0.024f * y * y;
+
         public static Vector3 Glance(int side, float yaw, float pitch, float opening)
         {
             float x = Rules.Clamp(7.38f * yaw, -2.34f, 2.34f);
             float y = Rules.Clamp(4.16f * pitch, -0.73f, 0.73f);
-            float z = -0.25f * side * x - 0.041f * x * x - 0.024f * y * y;
-            return new Vector3(x, y * opening, z);
+            return new Vector3(x, y * opening, Cornea(side, x, y));
         }
     }
 
@@ -142,6 +153,9 @@ namespace Labyrinth.Motion
                 float brow = Falloff((y - 13) / 8);
                 float eyeBag = age * Falloff((y + 1) / 5);
                 float shade = Rules.Ease((y - 21) / 22);
+                float underJaw = Rules.Ease((-y - 43) / 19);
+                float beardLine = Falloff((y + 45) / 19);
+                float upperOrbit = Falloff((y - 9) / 7.6f);
                 for (int i = -Midline; i <= Midline; i++)
                 {
                     int j = Math.Abs(i);
@@ -168,14 +182,16 @@ namespace Labyrinth.Motion
                     float philtrum = Falloff((y + 26) / 5) * Falloff(across / 4);
                     float furrow = Falloff((y + 22) / 4) * Falloff(across / 12);
                     float depression = Falloff((y + 32) / 5) * Falloff((across - 17) / 7);
-                    float dusk = 0.06f * lower + 0.37f * socket + 0.22f * wing + 0.11f * philtrum +
+                    float beardShadow = beardLine * (0.26f + 0.74f * Rules.Ease((across - 3) / 19));
+                    float dusk = 0.04f * lower + 0.31f * socket + 0.22f * wing + 0.11f * philtrum +
                         0.21f * furrow + 0.13f * depression + 0.18f * eyeBag * orbit + 0.15f * shade +
-                        0.126f * fold + 0.088f * smile * age + 0.07f * cheek * corner * age;
+                        0.14f * fold + 0.091f * smile * age + 0.083f * cheek * corner * age +
+                        0.19f * underJaw + 0.16f * orbit * upperOrbit + 0.07f * beardShadow;
                     float flush = 0.17f * cheek * malar + 0.24f * nose * center +
                         0.09f * smile + socket * 0.17f + 0.18f * wing;
                     float grain = Rules.Unit(id, (ulong)(0x280 + r * Around + i)) - 0.5f;
-                    float spot = Rules.Ease((grain - 0.28f) / 0.21f) * cheek * malar;
-                    uint color = Tone(cloth.Skin, 1 - dusk + grain * 0.043f - 0.12f * spot, flush);
+                    float spot = Rules.Ease((grain - 0.21f) / 0.28f) * (cheek * malar + 0.63f * beardShadow);
+                    uint color = Tone(cloth.Skin, 1 - dusk + grain * 0.056f - 0.084f * spot, flush);
                     if (beard)
                     {
                         float sideburn = Rules.Ease((across - 16) / 23) * Rules.Ease((1 - y) / 25);

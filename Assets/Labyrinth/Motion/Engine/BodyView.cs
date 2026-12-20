@@ -267,6 +267,7 @@ namespace Labyrinth.Motion
             float horizontal = Mathf.Sin(pose.EyeYaw - pose.HeadYaw);
             float vertical = Mathf.Sin(pose.EyePitch - pose.HeadPitch);
             float opening = FaceRig.Opening(vertical, pose.Blink);
+            at += V(FaceRig.Closure(opening));
             var offset = V(FaceRig.Glance(side, horizontal, vertical, opening));
             Place(socket, V(pose.Head) + head * at * distance, head);
             var tilt = Quaternion.Euler(0, offset.x * 4.7f, 0);

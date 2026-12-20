@@ -226,8 +226,17 @@ namespace Labyrinth.Motion
                     }
                     else if (kind == Hide)
                         color = Tone(dye, (r == 0 ? 0.78f : 0.96f) + 0.07f * MathF.Sin(angle * 3 + r));
+                    else if (kind == Matte && bone == Bone.Neck)
+                    {
+                        // The underside of the jaw and the collar both block
+                        // ambient light. Leave a lighter band between them.
+                        float above = Rules.Ease((y + 0.031f) / 0.047f);
+                        float collar = Rules.Ease((-y - 0.003f) / 0.041f);
+                        float throat = z * z * Rules.Ease(z);
+                        color = Tone(dye, 0.83f - (0.24f + 0.14f * throat) * above - 0.22f * collar, 0.047f);
+                    }
                     else if (kind == Matte)
-                        color = Tone(dye, bone == Bone.Neck ? 0.77f : r == 0 ? 0.84f : 0.94f, 0.042f);
+                        color = Tone(dye, r == 0 ? 0.84f : 0.94f, 0.042f);
                     var at = new Vector3(row.X + row.W * x * scale, y, row.Z + row.D * z * scale);
                     if (coat) Yoke(ref at, r, i, rows[9].W / 0.544f);
                     Vertices.Add(new Sample(at * h, default, color, kind, bone));

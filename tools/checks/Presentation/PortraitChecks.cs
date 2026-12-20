@@ -81,6 +81,42 @@ namespace Labyrinth.Checks
                     FaceRig.Opening(0.5f, 1) == FaceRig.Opening(-0.5f, 1), "gaze or lid drift");
         }
 
+        // Sample the centre of each opening in eye space. When the lid
+        // closes, the lash must still have thickness in front of the iris.
+        static void CheckClosure(BodyShape shape, Tailor cut, int side)
+        {
+            float unit = shape.Height * 0.001f;
+            var eye = side < 0 ? Bone.EyeL : Bone.EyeR;
+            var center = new FaceRig(shape.Identity).Eye(side);
+            Require(Vector3.Distance(SkinBinding.Origin(shape, eye) - SkinBinding.Origin(shape, Bone.Head),
+                                     center * unit) < 1e-6f && FaceRig.Closure(1) == Vector3.Zero,
+                    "eyelids detached from the head");
+            float open = FaceRig.Opening(0, 1);
+            var shift = FaceRig.Closure(open);
+            float iris = float.MinValue, top = float.MinValue, bottom = float.MaxValue, edge = float.MinValue;
+            foreach (var sample in cut.Vertices)
+            {
+                if (sample.Joint != eye && sample.Joint != eye + 1) continue;
+                var p = sample.At / unit;
+                if (MathF.Abs(p.X) > 0.1f) continue;
+                var shut = new Vector3(p.X, p.Y * open, p.Z) + shift;
+                if (sample.Joint == eye + 1)
+                {
+                    iris = MathF.Max(iris, shut.Z);
+                    continue;
+                }
+                float weight = SkinBinding.Share(shape, eye, sample.At, false, out var joint);
+                if (weight > 0) Require(joint == Bone.Head, "unsupported lash");
+                shut = Vector3.Lerp(shut, p, weight);
+                top = MathF.Max(top, shut.Y);
+                bottom = MathF.Min(bottom, shut.Y);
+                edge = MathF.Max(edge, shut.Z);
+            }
+            Require(iris > -0.3f && iris < 0 && edge > iris + 0.8f &&
+                    bottom < -0.6f && top - bottom > 0.55f && top - bottom < 1.34f,
+                    "bright or missing lash at full blink");
+        }
+
         static float CheckJaw(BodyShape shape, Tailor cut)
         {
             float h = shape.Height;
@@ -151,6 +187,9 @@ namespace Labyrinth.Checks
             Require(pose.Observe(view, person, 1.1, contacts) == 0.55f, "missed the resident's greeting");
             var checkpoint = pose;
             var silent = Array.Empty<PlayContact>();
+            var replying = new BodyMotion(BodyShape.Resident(7, 1.69f));
+            var walking = replying.Copy();
+            float nod = 0;
             for (int i = 0; i < 90; ++i)
             {
                 float t = i / 60f;
@@ -158,7 +197,18 @@ namespace Labyrinth.Checks
                 Require(mouth == checkpoint.Observe(view, person, 1.1 + t, contacts) &&
                         MathF.Abs(mouth - 0.55f * CallShape.At(0.1f + t)) < 0.00001f,
                         "repeat packet or checkpoint changed the greeting");
+                var travel = Point.Forward(0);
+                var at = source + travel * t;
+                var input = new BodyInput(at, 0, 0, travel, default, default) { Gaze = other - at };
+                var a = walking.Step(input, 1f / 60);
+                input.Speaking = mouth;
+                var b = replying.Step(input, 1f / 60);
+                nod = MathF.Max(nod, MathF.Abs(b.HeadPitch - a.HeadPitch));
+                Require(a.Mouth == 0 && b.Mouth == mouth && a.Blink == b.Blink &&
+                        a.LeftFoot.Sole == b.LeftFoot.Sole && a.RightFoot.Sole == b.RightFoot.Sole,
+                        "reply moved the feet, reset the blink or lost the spoken accent");
             }
+            Require(nod > 0.008f && nod < 0.04f, "missing or excessive speaking nod");
             Require(CallShape.At(0.37f) < 0.01f && CallShape.At(0.5f) == 1 && CallShape.At(0.88f) == 0,
                     "two-syllable greeting lost its rest, release or second accent");
             ++view.Run;
@@ -220,6 +270,8 @@ namespace Labyrinth.Checks
                 var a = new Tailor(shape, light);
                 var b = new Tailor(shape, dark);
                 CheckNape(a, height);
+                CheckClosure(shape, a, -1);
+                CheckClosure(shape, a, 1);
                 jaw = MathF.Max(jaw, CheckJaw(shape, a));
                 float spacing = Vector3.Distance(rig.Eye(-1), rig.Eye(1)) * height;
                 min = MathF.Min(min, spacing);

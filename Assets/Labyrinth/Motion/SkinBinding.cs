@@ -17,6 +17,9 @@ namespace Labyrinth.Motion
             {
                 case Bone.Head:
                     return BodyMotion.HeadRest * shape.Height;
+                case Bone.EyeL: case Bone.EyeR:
+                    var rig = new FaceRig(shape.Identity);
+                    return (BodyMotion.HeadRest + rig.Eye(joint == Bone.EyeL ? -1 : 1) * 0.001f) * shape.Height;
                 case Bone.Mouth:
                     return (BodyMotion.HeadRest + FaceRig.Mouth * 0.001f) * shape.Height;
                 case Bone.ArmL: case Bone.ArmR:
@@ -41,6 +44,15 @@ namespace Labyrinth.Motion
             float h = shape.Height;
             switch (joint)
             {
+                // Above the corneal dome, the upper lash keeps a little
+                // thickness as the aperture closes. It remains attached
+                // to the same rim on both an open and a blinking eye.
+                case Bone.EyeL: case Bone.EyeR:
+                    if (at.Y < 0) return 0;
+                    float u = at.X * 1000 / h;
+                    float depth = at.Z * 1000 / h - FaceRig.Cornea(joint == Bone.EyeL ? -1 : 1, u, 0);
+                    other = Bone.Head;
+                    return 0.22f * Rules.Ease((depth - 1.34f) / 0.56f);
                 // Keep the corners against the cheeks and let the jaw
                 // carry the chin, including any beard, on the same arc.
                 case Bone.Mouth:
