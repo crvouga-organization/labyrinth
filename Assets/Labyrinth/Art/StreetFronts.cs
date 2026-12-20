@@ -31,11 +31,38 @@ namespace Labyrinth.Art
             Panel(a-u+rise,a+u+rise,b+u+rise,b-u+rise,Y,paint);
         }
 
+        void Floorboards(V p, V u, V n, float width, float depth, ulong key)
+        {
+            // Keep the finished faces on the household's floor level. The
+            // joint backing sits just below, leaving a narrow dark reveal.
+            Slab(p-Y*.03f,u*(2*width),Y*.052f,n*(2*depth),Umber);
+            int count = (int)Rules.Clamp(Ceiling(depth*2/.265f),5,28);
+            for (int i = 0; i < count; ++i)
+            {
+                V start = p+n*((i*2f/count-1)*depth+.003f);
+                V span = n*(2*depth/count-.006f);
+                float seam = width*(.48f-.95f*Rules.Unit(key,(ulong)(389+i)));
+                foreach (int s in Sides)
+                {
+                    V a = start+u*(seam+.003f*s), b = start+u*(width*s);
+                    int c = Tint(Teak,.84f+.28f*Rules.Unit(key,(ulong)(527+i*3+s)));
+                    Panel(a,b,b+span,a+span,Y,c,Wood);
+                }
+            }
+        }
+
         void Lining(V p, V n, float width, float eave)
         {
             V u = V.Cross(Y,n)*width;
             V top = p+Y*eave;
-            Panel(p-u,p+u,top+u,top-u,n,0x352923,Wood,0x594239);
+            Panel(p-u,p+u,top+u,top-u,n,0x584031,Wood,0xad8a60);
+            int bays = (int)Rules.Clamp(Ceiling(width*2/.34f),2,24);
+            for (int i = 0; i < bays; ++i)
+            {
+                V start = p+u*(i*2f/bays-1)+n*.011f;
+                V end = start+u*(2f/bays-.006f);
+                Panel(start,end,end+Y*.91f,start+Y*.91f,n,0x36261d,Wood,i%3 == 1 ? Teak : Umber);
+            }
             Slab(p+Y*.912f+n*.018f,u*2,Y*.091f,n*.067f,Umber);
             Slab(p+Y*1.434f+n*.018f,u*2,Y*.074f,n*.128f,Teak);
         }
@@ -69,11 +96,51 @@ namespace Labyrinth.Art
             V latch = hinge+Y*1.038f+along*.906f;
             Spar(latch,latch+face*.134f,.046f,.058f,Brass,Metal);
 
-            // A low woven sleeping mat at the household's bed position.
+            // The sleeping mat follows the household's measured bed. Round
+            // its rolled edges and drape the cover over the foot.
             float length = Min(1.9f,2*depth-.67f);
-            Slab(bed+Y*.014f,u*.84f,Y*.028f,n*length,0xab7957,Cloth);
-            Slab(bed+Y*.0435f+n*(length*.124f),u*.799f,Y*.031f,n*(length*.723f),trim,Cloth);
-            Slab(bed+Y*.084f-n*(length*.5f-.2f),u*.572f,Y*.112f,n*.32f,Linen,Cloth);
+            Slab(bed+Y*.009f,u*.836f,Y*.018f,n*length,0x6b4231,Cloth);
+            V pad = bed+Y*.018f;
+            V crown = pad+Y*.036f;
+            V half = n*(length*.5f);
+            Panel(crown-u*.368f-half,crown+u*.368f-half,crown+u*.368f+half,crown-u*.368f+half,Y,0xb28b63,Cloth);
+            foreach (int s in Sides)
+            {
+                V end = half*s;
+                Panel(pad+end-u*.42f,pad+end+u*.42f,crown+end+u*.368f,crown+end-u*.368f,n*s,Umber,Cloth,0xb28b63);
+                Panel(pad+u*(s*.42f)-half,pad+u*(s*.42f)+half,crown+u*(s*.368f)+half,
+                      crown+u*(s*.368f)-half,u*s,Umber,Cloth,0xd8a47b);
+            }
+            V Edge(int i, float z)
+            {
+                bool side = i == 0 || i == 6;
+                float x = side ? (i-3)*.141f : (i-3)*.187f;
+                float loft = side ? -.021f : .016f+.011f*Cos(1.86f*i)*Sin(4*PI*z);
+                return crown+n*(z*length)+u*x+Y*loft;
+            }
+            void Band(float a, float b, int color)
+            {
+                for (int i = 0; i < 6; i++)
+                    Panel(Edge(i,a),Edge(i+1,a),Edge(i+1,b),Edge(i,b),Y,color,Cloth,Tint(color,.92f));
+            }
+            Band(-.234f,-.193f,Linen);
+            Band(-.193f,-.063f,trim);
+            Band(-.063f,.137f,trim);
+            Band(.137f,.321f,trim);
+            Band(.321f,.341f,0xe7b465);
+            Band(.341f,.389f,trim);
+            Band(.389f,.41f,Linen);
+            Band(.41f,.491f,trim);
+            V head = crown-n*(length*.5f-.212f);
+            V Pillow(float x, float z) => head+u*(x*.312f)+n*(z*.173f)+
+                Y*(.008f+.091f*(1-x*x)*(1-z*z));
+            for (int i = -2; i < 2; ++i)
+            for (int j = -2; j < 2; ++j)
+            {
+                float x = i*.5f, z = j*.5f;
+                Panel(Pillow(x,z),Pillow(x+.5f,z),Pillow(x+.5f,z+.5f),Pillow(x,z+.5f),Y,
+                      j == -2 ? 0xccb284 : Linen,Cloth,j == 1 ? 0xccb284 : Linen);
+            }
         }
 
         void Roof(V heel, float rise, V across, V run, float w, float d, Trade trade,
@@ -272,21 +339,34 @@ namespace Labyrinth.Art
             int first = vertices.Count;
             for (int i = 0; i < 13; i++)
             {
-                V root = box+u*((i-6)*.078f)+Y*.14f;
-                float h = .108f+.214f*Rules.Unit(key,(ulong)(i+67));
-                for (int j = -1; j <= 1; j++)
-                {
-                    V tip = root+u*(j*.148f)+n*((i%2 == 1 ? .06f : .18f))+Y*(h-.091f*Abs(j));
-                    Tri(root-u*.075f,root+u*.084f,tip,n,0x315d45,Leaf,0x92ae52);
-                }
-                if (i%2 != 0) continue;
-                V bloom = root+n*.154f+Y*h;
-                int petal = i%3 == 0 ? 0xffdb81 : 0xf66b46;
+                V root = box+u*((i-6)*.076f)+Y*.14f+n*(.122f*Rules.Unit(key,(ulong)(i+97))-.036f);
+                float h = .136f+.182f*Rules.Unit(key,(ulong)(i+67));
                 for (int j = 0; j < 5; j++)
                 {
-                    float a = j*Tau/5;
-                    V d = (u*Cos(a)+Y*Sin(a))*.081f, v = V.Cross(n,d)*.55f;
-                    Tri(bloom-v,bloom+v,bloom+d,n,Gold,Leaf,petal);
+                    float angle = j*.61f-1.23f+i*.143f;
+                    V dir = u*Sin(angle)+n*Cos(angle);
+                    V curl = dir*(.145f+.053f*Sin(j*1.68f+i));
+                    V ridge = root+curl*.47f+Y*(h*.56f);
+                    V outmost = root+curl+Y*(j%2 == 0 ? h*.66f : h*.27f);
+                    V spread = V.Cross(Y,dir)*(.036f+.013f*Sin(i+j));
+                    int light = j%2 == 0 ? 0x749040 : 0x448347;
+                    Tri(root,ridge-spread-Y*.026f,outmost,n+Y*.7f,0x284732,Leaf,light);
+                    Tri(root,ridge+spread-Y*.026f,outmost,n+Y*.7f,0x376240,Leaf,light);
+                }
+                if (i%2 != 0) continue;
+                V bloom = root+n*.134f+Y*h+u*(.031f*Sin(i));
+                Panel(root-u*.008f,root+u*.008f,bloom+u*.005f,bloom-u*.005f,n,0x2c5943,Leaf,0x608341);
+                int petal = i%3 == 0 ? 0xffde92 : 0xe86736;
+                V face = V.Normalize(n+Y*(.32f+.23f*Sin(i*1.17f)));
+                V up = V.Cross(face,u);
+                for (int j = 0; j < 7; j++)
+                {
+                    float a = j*Tau/7+i;
+                    V d = u*Cos(a)+up*Sin(a);
+                    V v = V.Cross(face,d);
+                    V tip = bloom+d*(.053f+.007f*Sin(i+j))+face*(.019f+.006f*Cos(j));
+                    Panel(bloom-v*.007f,bloom+v*.007f,tip+v*.021f,tip-v*.021f,face,0xa9471e,Leaf,petal);
+                    Tri(bloom+d*.017f+v*.009f,bloom+d*.017f-v*.009f,bloom+face*.02f,face,0x824a1f,Leaf,Gold);
                 }
             }
             Bend(first,box+Y*.14f,Y,.322f,.25f);

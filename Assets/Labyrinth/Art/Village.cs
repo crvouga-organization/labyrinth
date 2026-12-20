@@ -82,8 +82,7 @@ namespace Labyrinth.Art
             V door = At(at,sill);
             // The door and room share the resident's clear passage, sill and floor.
             Slab(basePoint-Y*1.548f,across*(2*w),Y*3.096f,outwards*(2*d),0x877665,Matte);
-            Slab(At(wall.Center,floor)-Y*.026f-outwards*.1f,across*(2*w-.124f),Y*.052f,
-                 outwards*(2*d-.2f),Teak);
+            Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
             Limewall(basePoint-outwards*d,-outwards,2*w-.042f,eave,finish,wet);
             Lining(basePoint-outwards*(d-.16f),outwards,w-.159f,eave);
             // A recessed transom over the clear passage separates the two
@@ -284,18 +283,40 @@ namespace Labyrinth.Art
             Panel(pane-u*(w*.5f)-Y*.499f,pane+u*(w*.5f)-Y*.499f,
                   pane+u*(w*.5f)+Y*.499f,pane-u*(w*.5f)+Y*.499f,n,
                   closed ? trim : 0x21353c,Matte,closed ? Tint(trim,.83f) : 0x729899);
-            Slab(p+n*.109f,u*.048f,Y*1.03f,n*.046f,Oak);
-            foreach (int s in Sides)
-                Slab(p+n*.109f+Y*(s*.167f),u*w,Y*.043f,n*.046f,Oak);
             Slab(p-Y*.579f+n*.057f,u*(w+.31f),Y*.117f,n*.339f,Teak);
-            if (closed || narrow) return;
+            Slab(p-Y*.627f+n*.177f,u*(w+.336f),Y*.031f,n*.104f,Oak);
+            if (!closed)
+            {
+                Slab(p+n*.109f,u*.048f,Y*1.03f,n*.046f,Oak);
+                foreach (int s in Sides)
+                    Slab(p+n*.109f+Y*(s*.167f),u*w,Y*.043f,n*.046f,Oak);
+                if (narrow) return;
+            }
             foreach (int s in Sides)
             {
-                V q = p+u*(s*(w*.5f+.248f))+n*.057f;
-                Slab(q,u*.347f,Y*1.134f,n*.083f,trim);
-                Beam(q-u*(s*.13f)+Y*.37f+n*.046f,q+u*(s*.13f)-Y*.37f+n*.046f,.052f,Tint(trim,.78f));
+                float span = closed ? w*.5f-.008f : .347f;
+                V q = p+u*(s*(closed ? w*.25f : w*.5f+.248f))+n*(closed ? .122f : .057f);
+                Slab(q,u*span,Y*1.134f,n*.083f,trim);
+                // Recessed joints run the full height of the three boards.
+                V front = q+n*.043f;
                 foreach (int r in Sides)
-                    Slab(q+n*.052f+Y*(r*.319f),u*.355f,Y*.071f,n*.047f,Tint(trim,.697f));
+                {
+                    V joint = front+u*(span*r/6);
+                    Panel(joint-u*.004f-Y*.566f,joint+u*.004f-Y*.566f,
+                          joint+u*.004f+Y*.566f,joint-u*.004f+Y*.566f,n,Umber,Wood);
+                }
+                Beam(front-u*(s*.13f)+Y*.35f,front+u*(s*.13f)-Y*.35f,.052f,Tint(trim,.78f));
+                foreach (int r in Sides)
+                {
+                    V rail = front+n*.022f+Y*(r*.319f);
+                    Slab(rail,u*(span+.008f),Y*.071f,n*.047f,Tint(trim,.697f));
+                    V hinge = rail+u*(s*(closed ? 1 : -1)*(span*.5f-.047f))+n*.026f;
+                    V pin = u*.059f;
+                    Panel(hinge-pin-Y*.023f,hinge+pin-Y*.023f,hinge+pin+Y*.023f,hinge-pin+Y*.023f,n,Iron,Metal);
+                    hinge += n*.003f;
+                    pin = u*.016f;
+                    Panel(hinge-pin-Y*.042f,hinge+pin-Y*.042f,hinge+pin+Y*.042f,hinge-pin+Y*.042f,n,Brass,Metal);
+                }
             }
         }
 
@@ -317,22 +338,29 @@ namespace Labyrinth.Art
                     Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:color);
                 return;
             }
+            // The boltrope holds the back tight. Each unsupported width
+            // develops a shallow pocket between its sewn edges.
             V Edge(float x, float t) => root+u*((x-.5f)*width)+n*(length*t)-
-                Y*(.184f*t+.096f*Sin(PI*t)+.117f*Sin(PI*x));
+                Y*(.184f*t+.096f*Sin(PI*t)+.117f*t*Sin(PI*x)+.017f*t*Abs(Sin(12*PI*x)));
+            V Hem(float x) => Edge(x,1)+n*.017f-Y*(.101f+.06f*Abs(Sin(12*PI*x)));
+            V Front(int k) => k%2 == 0 ? Edge(k/48f,1) : (Edge((k-1)/48f,1)+Edge((k+1)/48f,1))*.5f;
             for (int i = 0; i < 12; i++)
             {
-                float a = i/12f, b = (i+1)/12f;
                 int c = i%2 == 0 ? color : 0xf4d9a7;
                 foreach (int s in Sides)
                 {
+                    for (int k = 0; k < 2; ++k)
                     for (int j = 0; j < 3; j++)
                     {
+                        float a = (2*i+k)/24f, b = (2*i+k+1)/24f;
                         float v = j/3f, w = (j+1)/3f;
                         Panel(Edge(a,v),Edge(b,v),Edge(b,w),Edge(a,w),Y*s,c,Cloth,Tint(c,.86f));
                     }
-                    V l = Edge(a,1), r = Edge(b,1);
-                    Panel(l,r,r-Y*.107f,l-Y*.107f,n*s,c,Cloth);
-                    Tri(l-Y*.107f,r-Y*.107f,(l+r)*.5f-Y*.182f,n*s,c,Cloth);
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        float a = (4*i+k)/48f, b = (4*i+k+1)/48f;
+                        Panel(Front(4*i+k),Front(4*i+k+1),Hem(b),Hem(a),n*s,Tint(c,.86f),Cloth,c);
+                    }
                 }
             }
             foreach (int s in Sides)
