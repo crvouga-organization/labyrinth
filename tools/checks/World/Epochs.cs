@@ -49,6 +49,8 @@ namespace Labyrinth.Checks
                 CheckShoreFittings(island);
                 CheckOutcrops(island);
                 CheckPlants(island);
+                if (args.Contains("--canopy")) CheckCanopy(island);
+                if (args.Contains("--meadow")) CheckMeadow(island);
                 CheckAnimals(island);
                 CheckAncients(island);
                 CheckRuins(island);
@@ -142,6 +144,8 @@ namespace Labyrinth.Checks
         static partial void CheckMarket(SurveyedIsland island);
         static partial void CheckLand(SurveyedIsland island);
         static partial void CheckPlants(SurveyedIsland island);
+        static partial void CheckCanopy(SurveyedIsland island);
+        static partial void CheckMeadow(SurveyedIsland island);
         static partial void CheckAnimals(SurveyedIsland island);
         static partial void CheckAncients(SurveyedIsland island);
         static partial void CheckRuins(SurveyedIsland island);
