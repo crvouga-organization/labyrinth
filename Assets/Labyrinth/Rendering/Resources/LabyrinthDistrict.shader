@@ -82,19 +82,18 @@ Shader "Labyrinth/Tide and Timber"
             float3 phase = float3(dot(p, dir) * 1.13, dot(p, crosswind) * 2.71, dot(p, third) * 4.23)
                          - _Weather.w * float3(2.73, 4.65, 5.91);
             float3 amplitude = float3(0.042, 0.019, 0.009) * (0.46 + 0.54 * saturate(length(_Weather.xy) / 11));
-            float3 slope = cos(phase) * amplitude * float3(1.13, 2.71, 4.23);
-            return float3(dir * slope.x + crosswind * slope.y + third * slope.z, dot(sin(phase), amplitude));
+            return float3(dir, dot(sin(phase), amplitude));
         }
 
-        float3 Displaced(InputVertex v, uint family, out float2 slope)
+        float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
         {
             float3 p = TransformObjectToWorld(v.position.xyz);
-            slope = 0;
+            waveDirection = 0;
             if (family == 6)
             {
                 float3 wave = SurfaceWaves(p.xz);
                 p.y += wave.z;
-                slope = wave.xy;
+                waveDirection = wave.xy;
             }
             if (family == 4 && v.surface.x > 0)
             {
@@ -150,8 +149,8 @@ Shader "Labyrinth/Tide and Timber"
             DistrictVaryings o;
             UNITY_TRANSFER_INSTANCE_ID(v, o);
             uint family = MaterialId(v);
-            float2 slope;
-            o.world = Displaced(v, family, slope);
+            float2 waveDirection;
+            o.world = Displaced(v, family, waveDirection);
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             uint row = (uint)round(255.0 * saturate(v.surface.y));
             #if defined(_FOLIAGE)
@@ -168,7 +167,7 @@ Shader "Labyrinth/Tide and Timber"
                 o.coating = family | (row << 3u) | (v.surface.z > 0 ? 128u : 0u) |
                             (plane << 8u) | (body << 10u) | ((detail >> 2u) << 13u);
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
-                if (family == 6u) o.local = float4(slope, 0, 0);
+                if (family == 6u) o.local = float4(waveDirection, 0, 0);
                 // Reuse the spare fourth components for distances to joints.
                 uint corner = detail & 3u;
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
@@ -191,8 +190,8 @@ Shader "Labyrinth/Tide and Timber"
         {
             UNITY_SETUP_INSTANCE_ID(v);
             DepthVaryings o;
-            float2 slope;
-            float3 p = Displaced(v, MaterialId(v), slope);
+            float2 waveDirection;
+            float3 p = Displaced(v, MaterialId(v), waveDirection);
             o.clip = TransformWorldToHClip(p);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, p);
@@ -570,57 +569,57 @@ Shader "Labyrinth/Tide and Timber"
             return lerp(sky, coast, max(intercept.x, intercept.y));
         }
 
-        half3 Water(float3 p, float2 swell, float3 eye, half3 pigment, Light sun, float direct,
-                    float3 dx, float3 dy, float footprint)
+        half3 Water(float3 p, float2 dir, float3 eye, half3 pigment, Light sun, float direct,
+                    float3 dx, float3 dy)
         {
-            // Geometry carries long wave slopes. Advect two shorter wave trains
-            // at different speeds across them, using the same incident wind.
-            float2 dir = SwellDirection();
+            // Offshore triangles span many wave crests. Interpolating their
+            // slopes draws spokes across the sea. Keep swell in the geometry
+            // and derive the optical slope from both filtered wave trains.
             float2x2 wind = float2x2(dir.x, dir.y, -dir.y, dir.x);
             float2 uv = mul(wind, p.xz), du = mul(wind, dx.xz), dv = mul(wind, dy.xz);
             half4 chop = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                uv / 5 - float2(0.157, 0.006) * _Weather.w, 7, du / 5, dv / 5);
+                uv / 10.8 - float2(0.142, 0.006) * _Weather.w, 7, du / 10.8, dv / 10.8);
             // The larger wave displaces the capillaries. Return the second
             // gradient from its rotated coordinates to the wind frame.
-            float2 flow = (chop.ba - 0.5) * float2(0.29, 0.21);
+            float2 flow = (chop.ba - 0.5) * float2(0.19, 0.16);
             half4 ripple = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes,
-                FoldField(uv) * 0.431 + flow - float2(0.264, -0.018) * _Weather.w, 7,
-                FoldField(du) * 0.431, FoldField(dv) * 0.431);
+                FoldField(uv) * 0.472 + flow - float2(0.295, -0.026) * _Weather.w, 7,
+                FoldField(du) * 0.472, FoldField(dv) * 0.472);
             float gust = saturate(length(_Weather.xy) / 8);
-            float2 slope = (chop.rg - 0.5) * (0.245 + 0.20 * gust);
+            float2 slope = (chop.rg - 0.5) * (0.25 + 0.35 * gust);
             float2 fine = mul(ripple.rg - 0.5, float2x2(.8, .6, -.6, .8));
-            slope += fine * (0.165 + 0.083 * _Weather.z);
-            slope = swell * (1 - smoothstep(0.21, 1.2, footprint)) + mul(slope, wind);
+            slope += fine * (0.27 + 0.17 * _Weather.z);
+            slope = mul(slope, wind);
             // Grazing rays cover several crests across a single pixel.
-            slope *= saturate(0.46 + 2.57 * eye.y);
+            slope *= saturate(0.65 + 1.51 * eye.y);
             float3 n = normalize(float3(-slope.x, 1, -slope.y));
             float3 ray = reflect(-eye, n);
             float facing = dot(ray, _SkySun.xyz);
             half3 reflected = Vault(max(0.018, ray.y), facing);
             half4 field = SAMPLE_TEXTURE2D_LOD(_Clouds, sampler_Clouds, CloudUV(p, ray), 2.7);
             half cover = CloudCover(field.r) * smoothstep(0.026, 0.19, ray.y);
-            half3 cloud = lerp(half3(0.023, 0.037, 0.057), half3(1.02, 0.99, 0.97), _SkySun.w);
-            cloud *= 1.23 - 0.42 * field.g - 0.53 * _Weather.z;
+            half3 cloud = lerp(half3(0.023, 0.037, 0.057), half3(0.92, 0.946, 0.97), _SkySun.w);
+            cloud *= 1.41 - 0.76 * field.g - 0.64 * _Weather.z;
             reflected = ShoreReflection(p, ray, eye.y, lerp(reflected, cloud, cover * 0.72));
             // The water mesh encodes shoaling from the surveyed bed in its
             // green channel. Deep water absorbs red, foam forms at the dry edge.
             half shoal = saturate((sqrt(pigment.g) - 0.301) * 2.45);
             half inland = smoothstep(0.1, 0.95, p.y - _Air.w);
-            half3 volume = pigment * lerp(half3(0.37, 0.59, 0.94), half3(0.93, 0.98, 0.90), shoal);
+            half3 volume = pigment * lerp(half3(0.27, 0.67, 0.86), half3(0.86, 0.88, 0.73), shoal);
             // Beyond the mouth the shallow, silty race admits little swell.
             volume *= lerp(half3(1, 1, 1), half3(.87, .64, .52), inland);
             volume *= (0.059 + 0.70 * _SkySun.w) * (0.52 + 0.48 * direct) * (1 - 0.43 * _Weather.z);
             half grazing = 1 - saturate(dot(eye, n));
-            half fresnel = 0.022 + 0.696 * grazing * grazing * grazing * grazing * grazing;
+            half fresnel = 0.022 + 0.557 * grazing * grazing * grazing * grazing * grazing;
             // Crests conceal most of the sky from a downward reflected ray.
-            fresnel *= (0.25 + 0.75 * saturate(4.65 * ray.y + 0.5)) * (1 - 0.33 * shoal);
+            fresnel *= (0.46 + 0.54 * saturate(3.88 * ray.y + 0.68)) * (1 - 0.33 * shoal);
             half3 water = lerp(volume, reflected, fresnel);
             float miss = max(0, 1 - dot(ray, sun.direction));
-            float sunDisk = 1 / (1 + 2750 * miss);
-            float glitter = 0.145 / (1 + 55 * miss) + 5.7 * sunDisk * sunDisk;
-            water += glitter * sun.color * direct;
-            float wash = shoal + 0.23 * (chop.b - 0.5) + 0.45 * (chop.a - 0.5) - 0.17 * inland;
-            half froth = smoothstep(0.85, 1.01, wash) * smoothstep(0.39, 0.65, ripple.a + 0.34 * (ripple.b - 0.5));
+            float sunDisk = 1 / (1 + 1860 * miss);
+            float glitter = 0.155 / (1 + 38 * miss) + 6.8 * sunDisk * sunDisk;
+            water += glitter * sun.color * direct * (1 - .74 * _Weather.z);
+            float wash = shoal + 0.27 * (chop.b - 0.5) + 0.51 * (chop.a - 0.5) - 0.19 * inland;
+            half froth = smoothstep(0.804, 1.03, wash) * smoothstep(0.426, 0.65, ripple.a + 0.47 * (ripple.b - 0.5));
             half3 foam = half3(0.78, 0.89, 0.91) * (0.064 + 0.45 * _SkySun.w + 0.43 * direct * sun.color);
             return lerp(water, foam, froth);
         }
@@ -740,7 +739,7 @@ Shader "Labyrinth/Tide and Timber"
             #if !defined(_FOLIAGE)
                 if (family == 6u)
                 {
-                    half3 sea = Water(p, i.local.xy, eye, baseColor, sun, direct, dx, dy, footprint);
+                    half3 sea = Water(p, i.local.xy, eye, baseColor, sun, direct, dx, dy);
                     return half4(Haze(sea + 0.13 * LanternLight(p, i.clip, n, eye), p, eye), 1);
                 }
                 if (body != 0u)
@@ -894,8 +893,8 @@ Shader "Labyrinth/Tide and Timber"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 DepthVaryings o;
-                float2 slope;
-                float3 p = Displaced(v, MaterialId(v), slope);
+                float2 waveDirection;
+                float3 p = Displaced(v, MaterialId(v), waveDirection);
                 float3 n = TransformObjectToWorldNormal(v.normal);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                     float3 light = normalize(_LightPosition - p);

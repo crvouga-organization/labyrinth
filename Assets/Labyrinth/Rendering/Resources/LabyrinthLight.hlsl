@@ -31,10 +31,12 @@ float2 FoldField(float2 p)
     return float2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x);
 }
 
-// Intersect the same moving deck for the sky, cast shade and water reflection.
+// Sky, cast shade and reflection share the same moving bank. Model a
+// finite visible range of 5.65 deck heights through low air. Interpolating
+// the reciprocal path preserves the exact overhead projection.
 float2 CloudUV(float3 origin, float3 ray)
 {
-    float distanceToDeck = max(0, _CloudDeck.w - origin.y) / max(ray.y, 0.045);
+    float distanceToDeck = max(0, _CloudDeck.w - origin.y) / max(0.177 + 0.823 * ray.y, 0.177);
     return (origin.xz + ray.xz * distanceToDeck) * _CloudDeck.z - _CloudDeck.xy;
 }
 
@@ -55,24 +57,24 @@ half3 Expose(half3 color)
 
 half3 Horizon()
 {
-    half3 color = lerp(half3(0.032, 0.055, 0.104), half3(0.68, 0.806, 0.879), _SkySun.w);
-    color = lerp(color, half3(1.14, 0.652, 0.363), _Air.y * (0.28 + 0.37 * _SkySun.w));
-    return lerp(color, half3(0.38, 0.47, 0.55) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
+    half3 color = lerp(half3(0.032, 0.055, 0.104), half3(0.54, 0.695, 0.817), _SkySun.w);
+    color = lerp(color, half3(0.95, 0.49, 0.218), _Air.y * (0.27 + 0.32 * _SkySun.w));
+    return lerp(color, half3(0.295, 0.382, 0.45) * (0.17 + _SkySun.w * 0.83), _Weather.z * 0.77);
 }
 
 half3 Zenith()
 {
-    half3 high = lerp(half3(0.0034, 0.009, 0.028), half3(0.025, 0.171, 0.456), _SkySun.w);
-    high = lerp(high, half3(0.143, 0.202, 0.285) * (0.11 + _SkySun.w * 0.89), _Weather.z);
+    half3 high = lerp(half3(0.0034, 0.009, 0.028), half3(0.008, 0.124, 0.347), _SkySun.w);
+    high = lerp(high, half3(0.083, 0.124, 0.183) * (0.11 + _SkySun.w * 0.89), _Weather.z);
     return high;
 }
 
 half3 SkyGradient(half3 high, half3 band, half daylight, float rise, float facing)
 {
-    half air = exp2(-5.2 * saturate(rise));
+    half air = exp2(-7.1 * saturate(rise));
     half forward = saturate(facing);
     half3 color = lerp(high, band, air);
-    color += half3(0.41, 0.35, 0.257) * forward * forward * daylight * (0.35 + 0.65 * air);
+    color += half3(0.301, 0.202, 0.113) * (forward * forward * forward * daylight * (0.22 + 0.78 * air));
     return color;
 }
 

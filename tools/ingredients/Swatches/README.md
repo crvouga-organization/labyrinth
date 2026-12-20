@@ -162,7 +162,13 @@ Fresnel models described in [Physically Based Rendering in Filament](https://goo
 Skin uses a wider diffuse lobe for red light. The wave split between
 geometric swell and shorter slope trains follows [Mark Finch's water model](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models).
 Shorter waves spread farther across the wind. The workshop bends their
-crests in a periodic height field before deriving slopes. The sea reflects
+crests in a periodic height field before deriving slopes. Three superposed
+waves displace the water by at most 7 cm. The wet line follows that height.
+Wide triangle fans cover many crests offshore, so the fragment combines
+filtered 10.8 m and 2.12 m tiles in the same wind frame to resolve the
+reflected direction independently of triangle spacing. The coarser train
+breaks up the finer one. Rain increases the finer slopes and attenuates
+glitter from the key light. The sea reflects
 the sky, moving clouds and the banks, following the height-map idea in
 [Approximate Terrain Reflections](https://blog.uhawkvr.com/rendering/approximate-terrain-reflections/).
 At island load the renderer fits just the exposed terrain to a 512²
@@ -173,7 +179,16 @@ and mechanisms never enter the map. The green channel of the depth-tinted
 water mesh supplies the shoal fraction. Foam follows the bank and
 does not track individual object contacts. The periodic cloud bank and
 fine erosion layers draw on the [SIGGRAPH 2015 cloudscape course](https://advances.realtimerendering.com/s2015/).
-The sky lights the edges by projecting the central differences of cloud
-mass onto the sun direction. Six texels span about 23 metres on the
-advected deck. A second, rotated sample breaks up the edges with smaller
-wisps. This approximates cloud thickness on a single layer.
+The sky projects the central differences of cloud mass toward the sun
+to light the rim and toward the viewer to estimate relief. Six texels
+span about 23 metres on the advected deck. A second, rotated sample
+at ten times the frequency breaks up the wisps. Both tile axes wrap.
+
+[Sébastien Hillaire’s sky model](https://doi.org/10.1111/cgf.14050)
+informed the separation of the low air gradient from the glow around
+the sun. This approximation uses one layer at 164 m and a finite optical
+path through the bank. The overhead height stays exact. A reciprocal
+interpolation limits the horizon to about 5.65 times that height above
+the observer, keeping the distant sky, cloud shadows and reflection
+in agreement. Daylight and rain drive the colour and opacity. The model
+does not integrate scattering through a volume.
