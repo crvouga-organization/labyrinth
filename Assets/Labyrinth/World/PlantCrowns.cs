@@ -7,7 +7,9 @@ namespace Labyrinth.World
 {
     internal sealed partial class Succession
     {
-        // The measured resource gradient shifts a root within its own node.
+        // Roots anchor in the deeper, less exposed soil within their node.
+        // Seasonal moisture and fertility affect establishment and growth,
+        // but a change in them must not slide a surviving tree along a slope.
         // Wet and intertidal roots stay on the sounding that supports them.
         // The widest trunk collider is 55 cm in radius. Like the rocks
         // in RockSites, a trunk stays wholly within its own half-cell.
@@ -32,7 +34,7 @@ namespace Labyrinth.World
         }
 
         static float Anchorage(in LandCell l) =>
-            .009f * l.SoilCm + .003f * l.Fertility + .002f * l.Moisture - .44f * l.Slope;
+            .009f * l.SoilCm - .002f * l.Wind - .001f * l.Resistance - .44f * l.Slope;
 
         Point Root(int i, in PlantHabitat h, in PlantSpecies s)
         {

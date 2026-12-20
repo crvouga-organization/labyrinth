@@ -110,21 +110,43 @@ namespace Labyrinth.Checks
             var low = dry.Sample(island.Frame, s.Wheel);
             float reduced = s.Power * low.Flow.Length / wheel.Flow.Length;
             var site = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, s.Shelter, reduced, s.Gap);
-            var plan = new Plan(dry, island.Region, site, island.Offers, new System.Collections.Generic.List<string>())
-            {
-                Farm = island.Farm
-            };
-            Settlement.History(plan);
+            // A bad harvest happens after the old road was cut. Hold its
+            // bearing, the established soil and the existing jobs' resource
+            // sites constant. Replay the same founding rules as the worker.
+            var atlas = island.Atlas;
+            var early = new Plan(wet, island.Region, s, island.Offers, new System.Collections.Generic.List<string>());
+            var built = BeforeTime.Raise(early, atlas.Land, atlas.Plants, atlas.Animals, default);
+            AfterTime.Age(early, atlas.Land, atlas.Plants, atlas.Animals, built, default);
+            var plan = new Plan(dry, island.Region, site, island.Offers, early.Failures, early.Ground)
+            { Works = early.Works };
+            plan.Walls.AddRange(early.Walls);
+            var town = new TownSurvey(plan, atlas.Land, atlas.Regrowth, atlas.Wildlife, atlas.Ancients, atlas.Ruins);
+            Settlement.Found(town, default);
+            Require(plan.Farm.Crop.Equals(island.Farm.Crop) && plan.Plots.Take(6).SequenceEqual(island.Plots.Take(6)),
+                    "An isolated harvest change moved the charter addresses or planted field");
             int before = island.History.Sum(c => c.Grain), after = plan.History.Sum(c => c.Grain);
             int families = island.History.Sum(c => c.Occupied), now = plan.History.Sum(c => c.Occupied);
             Console.WriteLine($"Seasonal fork {island.Seed} rain={wet.Climate.RainMm}/{dry.Climate.RainMm}mm, " +
                 $"wheel={s.Power:F2}/{reduced:F2}kW, grain={before}/{after} sacks, occupied seasons={families}/{now}.");
-            Require(reduced < s.Power && after < before && families != now, "Missing supply or livelihood response");
+            // Imports can cover a short harvest without evicting a household.
+            // Population is checked after the ecological fork below.
+            Require(reduced < s.Power && after < before && plan.History.Count == island.History.Count,
+                    "Missing seasonal response in power or food");
             var second = Surveyor.Survey(island.Seed, 1, null, CancellationToken.None, 0.5f);
             var aTown = (ISettlement)island;
             var bTown = (ISettlement)second;
             Require(aTown.Farm.Farmer == bTown.Farm.Farmer, "Rain reassigned the farmer's identity");
             int common = Math.Min(aTown.Homes.Count, bTown.Homes.Count);
+            if (common == 0)
+            {
+                // Residents can leave. The charter buildings and the sea
+                // connection must still exist for the returning player.
+                ISettlement vacant = aTown.Homes.Count == 0 ? aTown : bTown;
+                Require(vacant.Plots.Count >= 6 && vacant.Port.Abandoned &&
+                        vacant.Port.Supplier == Supplier.TradingBoat && vacant.Port.Stock > 0 &&
+                        vacant.Attendant < 0 && new Harbor(vacant.Port.Landing).Ship.Finite,
+                        "A collapsed town lost shelter or remaining trade");
+            }
             int moved = 0;
             for (int id = 0; id < common; id++)
             {
@@ -143,7 +165,7 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"Occupied fork {island.Seed} keeps {retained} stem identities in place, " +
                 $"moves {moved}/{common} addresses, occupied homes {aTown.Homes.Count} to {bTown.Homes.Count}.");
-            Require(retained > 0 && common > 0 && (moved > 0 || aTown.Homes.Count != bTown.Homes.Count),
+            Require(retained > 0 && (moved > 0 || aTown.Homes.Count != bTown.Homes.Count),
                     "Reduced rain had no local effect or rerolled the population");
         }
     }

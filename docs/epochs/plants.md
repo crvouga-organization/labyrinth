@@ -65,8 +65,11 @@ camera, route or future building chooses a wild plant.
 ## How a stand changes
 
 Trees compete first for rooting space. A deep, sheltered soil can carry
-a wider, taller crown. A dry root can shift towards better anchorage
-within its 4 m quadrat. The trunk stays in that quadrat with up to 55 cm
+a wider, taller crown. A dry root seeks deeper soil and lee shelter on
+a stable grade within its 4 m quadrat. Wind exposure and rock resistance
+describe lasting differences in anchorage. Seasonal water and nutrients
+can change which species survives, but a surviving trunk keeps its
+geographic position. The trunk stays in that quadrat with up to 55 cm
 of clearance for its radius. Exclude rock footprints and the whole tunnel
 from the approach apron to the back of the roof. Mangroves stay on the
 surveyed sounding. They need saline fine sediment or marsh, tidal flooding,
