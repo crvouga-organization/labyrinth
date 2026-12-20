@@ -62,9 +62,36 @@ summarises many small plants. The model cannot resolve individual roots,
 annual growth, nutrient cycling or a complete dispersal history. No seed,
 camera, route or future building chooses a wild plant.
 
+## How a stand changes
+
+Trees compete first for rooting space. A deep, sheltered soil can carry
+a wider, taller crown. A dry root can shift towards better anchorage
+within its 4 m quadrat. The trunk stays in that quadrat with up to 55 cm
+of clearance for its radius. Exclude rock footprints and the whole tunnel
+from the approach apron to the back of the roof. Mangroves stay on the
+surveyed sounding. They need saline fine sediment or marsh, tidal flooding,
+and no current. A dry tidal bank can have a flooded neighbour. Use that
+same bank test after rotating a stem into the port frame.
+
+Rank suitable patches by resource supply and fit. Nearby adults can tip
+the contest between the two best candidates. A propagule has to reach
+the node and, for trees, the displaced root. Break exact ties in survey
+order and then guide order. Once the upper canopy has intercepted light,
+let shade-dependent trees that tolerate litter compete for smaller gaps.
+Shrubs intercept another share before herbs and climbers establish.
+Climbers use the actual tree position or a point on a surviving wall,
+with a one-based reference to the supporting masonry record.
+
+Regrowth copies the first survey and reopens disturbed patches and the
+footprints of lost or new crowns. A surviving tree can become its own
+seed source if its parent is lost. The town then tests the actual stem
+against grading, clearing, traffic, buildings and the swept boat lane.
+Only the remaining stems enter the physical inventory. The old chart
+recipe remains callable separately.
+
 ## Falsifiable checks
 
-Run `./lab check world --epochs --seed 0 --count 20` in a private export.
+Run `./lab check world --epochs --seed 0 --count 40 --archive` in a private export.
 Hold the land fixed. Block one occupied site with masonry, check that the
 bole goes away and compare the understory with an unchanged distant cell.
 Remove support and check its climber. Give the same pool a current or salt
@@ -72,3 +99,13 @@ and check its lilies. Verify donors, crown separation, height, light,
 resources and the final exclusions against the actual maps. Keep the first
 survey byte-for-byte intact across regrowth and retries. Report both
 growth costs separately from the full two-island creation ceiling of 20 s.
+
+In the offline survey at `b3d0d6b`, seeds 0–39 supported all 74 species
+in each cohort. Brook beard first appeared on seed 21. Its nine original
+and ten renewed patches occupied five islands. The largest renewed map
+had 3,760 sites. A separate survey of unoccupied seeds 0–99 at each of
+the four scales peaked at 6,063 original sites. The measured maxima
+can change on other islands. On a shared Linux host, 51 first passes averaged 59 ms and
+119 regrowth passes averaged 7.3 ms across twenty first-and-successor
+pairs including retries. The slowest pair took 8.59 s through encoding
+and reload. This measures offline creation only.
