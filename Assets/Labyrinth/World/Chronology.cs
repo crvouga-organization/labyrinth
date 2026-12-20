@@ -41,9 +41,11 @@ namespace Labyrinth.World
                 var offers = Coast.Rank(terrain, reserve, token);
                 var routes = Approach.Find(offers, land, plants, animals);
                 int attempts = 0;
-                foreach (var route in routes)
+                const int fitLimit = 96;
+                for (int index = 0; index < routes.Count && attempts < fitLimit; index++)
                 {
-                    if (attempts == 96) break;
+                    var route = routes[index];
+                    int stop = attempts + Approach.Allowance(routes, index, fitLimit - attempts);
                     try
                     {
                         var early = new Plan(terrain, reserve, route.Inlet, offers.Count, failures);
@@ -56,7 +58,7 @@ namespace Labyrinth.World
                         Phase("Growing the settlement");
                         foreach (var shore in route.ForSettlement(land, regrowth, wildlife, ruins))
                         {
-                            if (attempts == 96) break;
+                            if (attempts == stop) break;
                             token.ThrowIfCancellationRequested();
                             attempts++;
                             var plan = early.Settle(shore);

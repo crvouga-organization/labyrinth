@@ -14,6 +14,22 @@ namespace Labyrinth.World
         internal Offer Inlet { get; private set; }
         int merit = int.MinValue;
 
+        // Guarantee the strongest remaining bank on each distinct bearing
+        // a hearing. Beyond that, share fits among bearings in rank order,
+        // skipping short coasts as soon as their soundings are exhausted.
+        // All trials on one bearing reuse the same aged landscape.
+        internal static int Allowance(List<Approach> routes, int index, int budget)
+        {
+            int limit = routes[index].Shores.Count;
+            for (int rank = 0; rank < limit; rank++)
+                for (int i = index; i < routes.Count; i++)
+                {
+                    if (routes[i].Shores.Count <= rank) continue;
+                    if (--budget == 0) return rank + 1;
+                }
+            return limit;
+        }
+
         internal static List<Approach> Find(List<Offer> offers, LayerMap<LandCell> land,
                                              LayerMap<PlantCell> plants, AnimalMap animals)
         {
