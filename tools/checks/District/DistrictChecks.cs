@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Labyrinth.Art;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
@@ -54,6 +55,52 @@ namespace Labyrinth.Checks
                         V.Dot(normal,Normal(c)) > 0 && a.Material == b.Material && a.Material == c.Material,
                         "district winding, area or material seam");
             }
+        }
+
+        // Same wall, course spacing and high cross-section. Slide a single
+        // return off the joint without moving the listener or opening.
+        internal static void UpperCourses()
+        {
+            var span = new Point(6.65f, .65f);
+            var rise = new Point(.65f, 6.65f);
+            var main = new Block(new Point(0, 24), span, 24);
+            var west = new Block(new Point(-6, 30), rise, 22);
+            Yard Bay(float x) => new Yard(walls: new[] { main, west, new Block(new Point(x, 30), rise, 22) });
+            var held = Bay(6);
+            var free = Bay(8);
+            Block cap = held.FittedWalls()[0];
+            Require(held.Walls[0].Equals(main) && free.FittedWalls()[0].Equals(main) &&
+                    cap.Center.Equals(main.Center) && cap.Half.Equals(main.Half) &&
+                    MathF.Abs(cap.Top - 29.2f) < .001f && held.FittedWalls()[1].Equals(west) &&
+                    held.Works.Entrance.Equals(free.Works.Entrance), "upper courses changed the survey or lost a return");
+
+            float Height(Yard site)
+            {
+                var workshop = new Workshop(site);
+                workshop.SurveyWalls();
+                workshop.Masonry();
+                var mesh = workshop.Take();
+                CheckMesh(mesh);
+                return mesh.Vertices.Where(v => MathF.Abs(v.X) < 4 && MathF.Abs(v.Z - 24) < .65f)
+                    .Max(v => v.Y);
+            }
+            Require(MathF.Abs(Height(held) - cap.Top) < .001f && MathF.Abs(Height(free) - main.Top) < .001f,
+                    "coping misses its contact surface");
+
+            var from = new Point(0, 22);
+            var to = new Point(0, 26);
+            void Check(Yard site, float y, bool clear)
+            {
+                var scene = new AcousticScene(from, y, 0);
+                var call = new SoundContact(Cue.Bird, to, y).Screened(site, scene);
+                Require((call.Obstruction == 0) == clear &&
+                        new Life.Ground(site, false).Visible(from, y, to, y) == clear,
+                        "masonry disagrees with sight or acoustic screen");
+            }
+            Check(held, 26, false);
+            Check(free, 26, true);
+            Check(held, 30, true);
+            Check(free, 2, false);
         }
 
         static void Clearances(Yard yard, Chunk[] chunks)

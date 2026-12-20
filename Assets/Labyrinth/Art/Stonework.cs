@@ -11,16 +11,18 @@ namespace Labyrinth.Art
         // each coplanar strip to one wall so two faces never fight in the light.
         const float Mortar = .055f;
         readonly Dictionary<(int, int), List<int>> courses = new Dictionary<(int, int), List<int>>();
+        IReadOnlyList<Block> finishedWalls;
         float bond;
 
-        static int Bay(float x) => (int)Floor(x / 12);
+        static int Bay(float x) => (int)Floor(x / Stonework.Bay);
 
-        void SurveyWalls()
+        internal void SurveyWalls()
         {
+            finishedWalls = island.FittedWalls();
             float metres = 0;
-            for (int i = 0; i < island.Walls.Count; i++)
+            for (int i = 0; i < finishedWalls.Count; i++)
             {
-                Block b = island.Walls[i];
+                Block b = finishedWalls[i];
                 metres += 2 * Max(b.Half.X, b.Half.Z);
                 Point a = b.Center - b.Half, c = b.Center + b.Half;
                 for (int z = Bay(a.Z - 9); z <= Bay(c.Z + 9); z++)
@@ -38,7 +40,7 @@ namespace Labyrinth.Art
 
         void TrimFace(int index, Point normal, Point right, float extent, ref float left, ref float end)
         {
-            Block wall = island.Walls[index];
+            Block wall = finishedWalls[index];
             float lo = left, hi = end;
             Point Mid(float s) => wall.Center + normal * extent + right * s;
             void Trim(Point sample)
@@ -47,7 +49,7 @@ namespace Labyrinth.Art
                 foreach (int other in neighbours)
                 {
                     if (index == other) continue;
-                    Block b = island.Walls[other];
+                    Block b = finishedWalls[other];
                     if (b.Top < wall.Top || b.Top == wall.Top && index < other) continue;
                     Point dp = b.Center - wall.Center;
                     float x = dp.Dot(right), r = Abs(b.Half.Dot(right));
@@ -63,15 +65,15 @@ namespace Labyrinth.Art
 
         internal void Masonry()
         {
-            for (int i = 0; i < island.Walls.Count; i++)
+            for (int i = 0; i < finishedWalls.Count; i++)
             {
-                Block block = island.Walls[i];
+                Block block = finishedWalls[i];
                 Point a = block.Center - block.Half, b = block.Center + block.Half;
                 float foot = Min(Min(island.Sample(a).Y, island.Sample(b).Y),
                                  Min(island.Sample(new Point(a.X,b.Z)).Y, island.Sample(new Point(b.X,a.Z)).Y));
                 Surface ground = island.Sample(block.Center);
                 foot = Min(foot, ground.Y) - .47f;
-                float rise = block.Top - foot;
+                float rise = island.Walls[i].Top - foot;
                 if (rise < .04f) continue;
                 ulong key = Rules.Stream(island.Seed, (ulong)i + 0x53746f6e65);
                 int chalk = Mix(0xb69b73, 0x818679, .15f + .43f * ground.Moisture + .29f * Rules.Unit(key,1));
@@ -100,24 +102,29 @@ namespace Labyrinth.Art
         void Facing(int index, Point normal, Point right, float extent, float half, float foot, float lip,
                     int rows, int chalk, ulong key)
         {
-            Block block = island.Walls[index];
+            Block block = finishedWalls[index];
             float start = Mortar - half, end = half - Mortar;
             TrimFace(index, normal, right, extent, ref start, ref end);
             float span = end - start;
             if (span <= .015f) return;
             Point mid = block.Center + normal * (extent-Mortar);
             V u = At(right,0), n = At(normal,0);
-            float h = block.Top - lip - foot;
+            // Keep the lower work at its original height. Each additional
+            // through-stone course lies directly under the finished coping.
+            float bed = island.Walls[index].Top - lip;
+            float h = bed - foot;
+            int upper = (int)Round((block.Top - island.Walls[index].Top) / Stonework.Thickness);
             // Low, close courses carry the heavier lifts. Broken vertical
             // joints keep a continuous load path from the cap down to rock.
             int count = (int)Rules.Clamp(Round(span/(2.03f*bond)),1,14);
             float pitch = span / count;
             float low = foot;
-            for (int j = 0; j < rows; j++)
+            for (int j = 0; j < rows + upper; j++)
             {
                 ulong row = Rules.Stream(key,(ulong)j+10);
                 float t = (j+1f) / rows;
-                float high = foot + h * t * (.735f + .265f*t);
+                float high = j < rows ? foot + h * t * (.735f + .265f*t) :
+                    bed + (j + 1 - rows) * Stonework.Thickness;
                 bool shift = j % 2 == 1 && count > 1;
                 float x = start;
                 for (int k = 0; k < count + (shift ? 1 : 0); k++)

@@ -72,7 +72,7 @@ namespace Labyrinth.Persistence
             s.Field.Write(w, port.Center);
         }
 
-        sealed class Island : IArchivedSurvey
+        sealed class Island : IArchivedSurvey, IStonework
         {
             public ulong Seed { get; }
             public uint SurveyRevision { get; }
@@ -81,6 +81,7 @@ namespace Labyrinth.Persistence
             public Port Port { get; }
             public IReadOnlyList<Plot> Plots { get; }
             public IReadOnlyList<Block> Walls { get; }
+            public IReadOnlyList<Block> FinishedWalls { get; }
             public IReadOnlyList<Stem> Trees { get; }
             public IReadOnlyList<Point> Road { get; }
             public Works Works { get; }
@@ -127,6 +128,7 @@ namespace Labyrinth.Persistence
                 Climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 Field = SurveyField.Read(r, Port.Center);
                 foundations = new Foundations(Works, Field.Sample(Works.Chest).Y, Field.Sample(Works.Plate).Y);
+                FinishedWalls = Stonework.Fit(this);
             }
         }
     }

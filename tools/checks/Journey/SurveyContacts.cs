@@ -30,7 +30,7 @@ namespace Labyrinth.Checks.Journey
             harbor = new Harbor(island.Port.Landing);
             boat = start.Boat;
             solids.Clear();
-            foreach (var wall in site.Walls) Add(wall);
+            foreach (var wall in site.FittedWalls()) Add(wall);
             foreach (var plot in site.Plots) Add(plot.Walls);
             foreach (var tree in site.Trees)
             {

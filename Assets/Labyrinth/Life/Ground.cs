@@ -96,7 +96,7 @@ namespace Labyrinth.Life
                 Block plot = map.Plots[i].Walls;
                 Add(new Solid(plot.Center, plot.Half, plot.Top, north, i), plot.Center, plot.Half);
             }
-            foreach (Block wall in map.Walls)
+            foreach (Block wall in map.FittedWalls())
             {
                 bool plot = false;
                 for (int i = 0; i < map.Plots.Count; i++)

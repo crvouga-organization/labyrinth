@@ -107,7 +107,7 @@ namespace Labyrinth.Persistence
             public bool Contains(ulong seed) => catalogue.Contains(seed);
         }
 
-        class OccupiedIsland : IArchivedSurvey, ISettlement
+        class OccupiedIsland : IArchivedSurvey, ISettlement, IStonework
         {
             readonly IArchivedSurvey page;
             public MillDrive Drive { get; }
@@ -136,6 +136,7 @@ namespace Labyrinth.Persistence
             public Port Port => page.Port;
             public IReadOnlyList<Plot> Plots => page.Plots;
             public IReadOnlyList<Block> Walls => page.Walls;
+            public IReadOnlyList<Block> FinishedWalls => page.FittedWalls();
             public IReadOnlyList<Stem> Trees => page.Trees;
             public IReadOnlyList<Point> Road => page.Road;
             public Works Works => page.Works;

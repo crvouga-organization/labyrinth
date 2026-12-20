@@ -31,7 +31,7 @@ namespace Labyrinth.Art
                 if (Max(w,h) > 2) fine[a] = true;
             }
             foreach (var stem in island.Trees) Fit(stem.At);
-            foreach (Block wall in island.Walls)
+            foreach (Block wall in finishedWalls)
             {
                 Point pad = wall.Half + new Point(2,2);
                 int i0 = System.Math.Max(1,Cell(x,wall.Center.X-pad.X));

@@ -34,7 +34,7 @@ namespace Labyrinth.Simulation
             var plots = new HashSet<Block>();
             foreach (Plot plot in island.Plots)
                 if (plots.Add(plot.Walls)) House(plot);
-            foreach (Block wall in island.Walls)
+            foreach (Block wall in island.FittedWalls())
             {
                 if (plots.Contains(wall)) continue;
                 Slab(wall.Center, wall.Half, wall.Top, MathF.Max(1, wall.Top + 64), Support.Other);

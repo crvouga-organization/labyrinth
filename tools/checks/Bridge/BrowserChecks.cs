@@ -8,11 +8,39 @@ using Labyrinth.Tests.Journey;
 
 namespace Labyrinth.Checks
 {
+    internal static partial class WorldSuite
+    {
+        // Use precisely the survey's fixed station. The captain must still
+        // walk there and confirm the view with the room's own eye and tilt.
+        internal sealed class BrowserSight
+        {
+            readonly Approach observer;
+            internal readonly Point Station, Forward;
+
+            internal BrowserSight(IIsland island)
+            {
+                observer = new Approach(island);
+                var best = observer.Walk().Best;
+                Program.Require(best.Open, $"No confirmed station on {island.Seed}");
+                Station = best.At;
+                Forward = best.Forward;
+            }
+
+            internal object Read(Sailor sailor)
+            {
+                if (!sailor.Active || sailor.Position.Distance(Station) > 10) return null;
+                float eye = sailor.Y + 1.60f;
+                var view = observer.Observe(sailor.Position, Point.Forward(sailor.Yaw), eye, sailor.Pitch, out _);
+                return new { eye, rays = view.Rays, adjacent = view.Run, open = view.Open };
+            }
+        }
+    }
+
     internal static partial class Program
     {
         // Chart coordinates in the observer process only. No destination or
         // progress messages are sent to the island, server or Unity player.
-        static object LandingCourse(IIsland island, bool inland)
+        static object LandingCourse(IIsland island, bool inland, WorldSuite.BrowserSight sight = null)
         {
             static object At(Point p) => new { x = p.X, z = p.Z };
             var port = island.Port;
@@ -30,6 +58,31 @@ namespace Labyrinth.Checks
             Require(exit < road.Count - 1, "Missing exit from the village");
             var works = island.Works;
             var country = new System.Collections.Generic.List<object>();
+            if (sight != null)
+            {
+                Point p = sight.Station, forward = sight.Forward;
+                for (int i = exit + 1; i < road.Count; i++)
+                {
+                    Point leg = road[i] - road[i - 1];
+                    float along = (p - road[i - 1]).Dot(forward);
+                    if (leg.Unit.Dot(forward) > 0.9999f && along >= 0 && along <= leg.Length &&
+                        (road[i - 1] + forward * along).Distance(p) < 0.01f)
+                    {
+                        // Include an uninterrupted walk through the view, without cutting a bend.
+                        if (along > 4) country.Add(At(p - forward * 4));
+                        country.Add(At(p));
+                        return new {
+                            path, seller, street = street.ConvertAll(At), country,
+                            // A distant aim keeps the heading within one mouse pixel
+                            // of the road tangent even after a 0.58 m stopping error.
+                            station = At(p), yaw = forward.Yaw, pitch = 0f, look = At(p + forward * 500),
+                            beyond = At(p + forward * MathF.Min(4, p.Distance(road[i])))
+                        };
+                    }
+                    country.Add(At(road[i]));
+                }
+                throw new InvalidDataException("Sight station was off the approach road");
+            }
             for (int i = exit + 1; i < road.Count - 1; i++) country.Add(At(road[i]));
             country.Add(At(works.Entrance.Along(-3)));
             var inside = works.Entrance.Along(3);
@@ -61,8 +114,18 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Planned {count} walks to market and the first lock. No browser input.");
                 return;
             }
-            bool market = args.Length == 3 && args[2] is "market" or "ruins";
-            Require(args.Length == 2 || market, "Expected browser-frames SEED [market|ruins] or --index ISLANDS_INDEX");
+            if (args.Length is 3 or 4 && args[1] == "--sight")
+            {
+                ulong seed = Rules.ParseSeed(args[2]);
+                IIsland island = args.Length == 4
+                    ? RoomCharts.Read(seed, RoomFiles.Read(args[3], Rules.ChartLimit)).First
+                    : World.Surveyor.Survey(seed, 1, null, default);
+                Console.WriteLine(JsonSerializer.Serialize(LandingCourse(island, true, new WorldSuite.BrowserSight(island))));
+                return;
+            }
+            bool market = args.Length == 3 && args[2] is "market" or "ruins" or "sight" or "sight-plan";
+            Require(args.Length == 2 || market,
+                "Expected browser-frames SEED [market|ruins|sight|sight-plan], --sight SEED [CHART] or --index ISLANDS_INDEX");
             using var input = new BinaryReader(Console.OpenStandardInput());
             byte[] Record(int limit, bool end = false)
             {
@@ -75,7 +138,10 @@ namespace Labyrinth.Checks
             }
             var charts = RoomCharts.Read(Rules.ParseSeed(args[1]), Record(Rules.ChartLimit), false);
             var harbor = new Harbor(charts.First.Port.Landing);
-            object course = market ? LandingCourse(charts.First, args[2] == "ruins") : null;
+            var observer = market && args[2] is "sight" or "sight-plan" ? new WorldSuite.BrowserSight(charts.First) : null;
+            object course = market ? LandingCourse(charts.First, args[2] != "market", observer) : null;
+            // Walk an older player to the same point without attributing new geometry to it.
+            if (market && args[2] == "sight-plan") observer = null;
             using var welcome = RoomWire.Reader(Record(RoomLimits.Message));
             var frame = RoomWire.ReadFrame(welcome);
             var offers = new PlayOffer[Rules.Crew][];
@@ -96,7 +162,7 @@ namespace Labyrinth.Checks
                     yaw = captain.Yaw, pitch = captain.Pitch, call = captain.Voice,
                     ahead = offset.Z, bearing = MathF.Atan2(offset.X, offset.Z),
                     aboard = harbor.OnBoat(captain.Position, view.Phase),
-                    course, selected = captain.Selected, gear = (byte)captain.Gear,
+                    course, sight = observer?.Read(captain), selected = captain.Selected, gear = (byte)captain.Gear,
                     job = (byte)captain.Commission, purse = captain.Purse,
                     offer = market && offers[0].Length > 0 ? offers[0][0].Kind.ToString() : null,
                     price = market && offers[0].Length > 0 ? offers[0][0].Price : 0,

@@ -10,9 +10,9 @@ namespace Labyrinth.World
     // and actual objects survive in the chart, never a player solution.
     internal sealed class Masonry
     {
-        const int Side = 19, Count = Side * Side, Pitch = 12;
+        const int Side = 19, Count = Side * Side, Pitch = Stonework.Bay;
         const int ShelteredDepth = 3 * Pitch;
-        const float Thickness = 1.30f;
+        const float Thickness = Stonework.Thickness;
         const byte Lower = 1, Upper = 2, Cistern = 3;
         static readonly int[] Step = { 1, Side, -1, -Side };
         readonly Plan plan;

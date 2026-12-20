@@ -25,7 +25,7 @@ namespace Labyrinth.Art
             float nearest = 100;
             foreach (int index in list)
             {
-                Block b = island.Walls[index];
+                Block b = finishedWalls[index];
                 Point delta = p - b.Center;
                 float x = Max(0,Abs(delta.X)-b.Half.X), z = Max(0,Abs(delta.Z)-b.Half.Z);
                 nearest = Min(nearest,x*x+z*z);

@@ -18,7 +18,7 @@ namespace Labyrinth.World
         }
     }
 
-    public class SurveyedIsland : IIsland, IIslandLevels
+    public class SurveyedIsland : IIsland, IIslandLevels, IStonework
     {
         internal readonly Terrain Land;
         internal readonly Occupation Ground;
@@ -33,6 +33,7 @@ namespace Labyrinth.World
         public Farm Farm { get; }
         public IReadOnlyList<Plot> Plots { get; }
         public IReadOnlyList<Block> Walls { get; }
+        public IReadOnlyList<Block> FinishedWalls { get; }
         public IReadOnlyList<Stem> Trees { get; }
         public IReadOnlyList<Point> Road { get; }
 
@@ -66,6 +67,7 @@ namespace Labyrinth.World
             Rejections = Array.AsReadOnly(plan.Failures.ToArray());
             Bays = Array.AsReadOnly(Region.Bays);
             Bands = Array.AsReadOnly(Region.Bands);
+            FinishedWalls = Stonework.Fit(this);
         }
 
         // Both queries take game metres in the same frame. Sample is allocation

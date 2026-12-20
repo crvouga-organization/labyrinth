@@ -101,7 +101,7 @@ namespace Labyrinth.Audio
             Point path = At - scene.Listener;
             if (path.Squared < 1) return this;
             float blocked = Obstruction;
-            var walls = island.Walls;
+            var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count && blocked < 0.98f; ++i)
             {
                 // The vibrating leaf is itself audible on both sides.

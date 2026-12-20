@@ -8,13 +8,14 @@ namespace Labyrinth.Checks
     {
         // One sloping bank, an offset front door, both crown tiers and a
         // working opening. Controls change one fact without a new survey.
-        sealed class Yard : IIsland
+        sealed class Yard : IIsland, IStonework
         {
             public ulong Seed => 18410066248515093445UL;
             public Geography Frame => new Geography(default,new Point(.6f,.8f));
             public Port Port { get; }
             public IReadOnlyList<Plot> Plots { get; }
             public IReadOnlyList<Block> Walls { get; }
+            public IReadOnlyList<Block> FinishedWalls { get; }
             public IReadOnlyList<Stem> Trees { get; }
             public IReadOnlyList<Point> Road { get; }
             public Works Works { get; }
@@ -24,7 +25,7 @@ namespace Labyrinth.Checks
             public Climate Climate { get; }
 
             readonly float ruinWear;
-            public Yard(float rain = 215, bool vacant = false, float ruinWear = 0)
+            public Yard(float rain = 215, bool vacant = false, float ruinWear = 0, Block[] walls = null)
             {
                 this.ruinWear = ruinWear;
                 Climate = new Climate(rain,.55f,13,.82f,24);
@@ -39,11 +40,12 @@ namespace Labyrinth.Checks
                 };
                 Trees = new[] { new Stem(new Point(21.25f,8.25f),8,13), new Stem(new Point(-125,43),6,37) };
                 Road = new[] { Port.Landing,default,Port.Exit };
-                Walls = new[]
+                Walls = walls ?? new[]
                 {
                     new Block(new Point(-8,52),new Point(6,.65f),6),
                     new Block(new Point(8,52),new Point(6,.65f),6)
                 };
+                FinishedWalls = Stonework.Fit(this);
                 var gate = new Portal(new Point(0,52),new Point(0,1),0);
                 Works = new Works(gate,default,default,default,default,default,default,
                                   default,default,default,default,default,default);

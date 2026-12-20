@@ -249,6 +249,8 @@ namespace Labyrinth.Checks
                     town.Grazing is IList<Point> grazing && grazing.IsReadOnly, "Mutable settlement facts");
             Require(guest.First.Plots is IList<Plot> homes && homes.IsReadOnly &&
                     guest.First.Walls is IList<Block> stone && stone.IsReadOnly &&
+                    guest.First.FittedWalls() is IList<Block> caps && caps.IsReadOnly &&
+                    guest.First.FittedWalls().SequenceEqual(chart.First.FittedWalls()) &&
                     guest.First.Road is IList<Point> route && route.IsReadOnly &&
                     guest.First.Trees is IList<Stem> stems && stems.IsReadOnly, "Mutable island bank");
         }

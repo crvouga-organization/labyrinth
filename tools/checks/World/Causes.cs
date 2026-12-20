@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
     {
         static void RetainingCourses()
         {
+            DistrictChecks.UpperCourses();
             // Raise one bank by three metres, keeping both returns and
             // the same two bays of shelter. The exposed edge stays broken.
             float level = Masonry.RetainedHeight(24, 2, 14, 14);
