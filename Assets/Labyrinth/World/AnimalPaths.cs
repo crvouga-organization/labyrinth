@@ -29,22 +29,46 @@ namespace Labyrinth.World
             internal readonly Leg[] Drink = new Leg[Count];
         }
 
-        // Build each movement graph once. All prospective territories share
-        // the same shortest approaches to water, including failed proposals.
+        // A graph belongs to one measured surface. All territories share it.
+        // Between surfaces only unchanged links can survive. A new spring
+        // can change the shortest drink even on the far side of the island.
         sealed class Paths
         {
-            readonly Patch[] ground;
-            readonly CancellationToken token;
-            readonly Dictionary<Passage, Network> networks = new Dictionary<Passage, Network>();
+            Patch[] ground;
+            CancellationToken token;
+            Dictionary<Passage, Network> networks = new Dictionary<Passage, Network>();
+            Dictionary<Passage, Network> previous = new Dictionary<Passage, Network>();
+            readonly bool[] changed = new bool[Count];
             readonly Queue<int> open = new Queue<int>();
             readonly byte[] onward = new byte[Count];
             internal readonly Leg[] Feed = new Leg[Count];
-            internal readonly List<int> Range = new List<int>();
+            readonly int[] range = new int[Count];
+            int visited;
+            internal ReadOnlySpan<int> Range => range.AsSpan(0, visited);
 
-            internal Paths(Patch[] ground, CancellationToken token)
+            internal void Prepare(Patch[] next, CancellationToken token)
             {
-                this.ground = ground;
+                (previous, networks) = (networks, previous);
+                networks.Clear();
+                open.Clear();
                 this.token = token;
+                if (previous.Count != 0)
+                {
+                    // An axial step reads two endpoints. A diagonal also
+                    // needs the other corners of its square. These are
+                    // all within one step. The outer ring never opens.
+                    Array.Clear(changed, 0, Count);
+                    for (int i = Side + 1; i < Count - Side - 1; i++)
+                    {
+                        if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
+                        ref readonly Patch a = ref ground[i];
+                        ref readonly Patch b = ref next[i];
+                        if (a.Pass == b.Pass && a.Bed == b.Bed && a.Depth == b.Depth) continue;
+                        changed[i] = true;
+                        foreach (int step in Steps) changed[i + step] = true;
+                    }
+                }
+                ground = next;
             }
 
             static bool StepAllowed(in Patch a, in Patch b, Passage mode)
@@ -58,17 +82,26 @@ namespace Labyrinth.World
             internal Network Access(Passage mode)
             {
                 if (networks.TryGetValue(mode, out var net)) return net;
-                net = new Network();
-                networks.Add(mode, net);
+                bool reuse = previous.TryGetValue(mode, out net);
+                if (reuse) Array.Clear(net.Drink, 0, Count);
+                else net = new Network();
+
                 for (int i = 0; i < Count; i++)
                 {
                     if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
                     ref readonly Patch a = ref ground[i];
-                    if ((a.Pass & mode) == 0) continue;
-                    int links = 0;
-                    for (int d = 0; d < 4; d++)
-                        if (StepAllowed(a, ground[i + Steps[d]], mode)) links |= 1 << d;
-                    net.Links[i] = (byte)links;
+                    if ((a.Pass & mode) == 0)
+                    {
+                        net.Links[i] = 0;
+                        continue;
+                    }
+                    if (!reuse || changed[i])
+                    {
+                        int links = 0;
+                        for (int d = 0; d < 4; d++)
+                            if (StepAllowed(a, ground[i + Steps[d]], mode)) links |= 1 << d;
+                        net.Links[i] = (byte)links;
+                    }
 
                     // Sea fish live in the sea. Every other movement graph
                     // needs an actual inland source or an accessible bank.
@@ -76,7 +109,7 @@ namespace Labyrinth.World
                     {
                         net.Drink[i].Next = i;
                         // Every swimming node already has water.
-                        if (mode != Passage.Sea && mode != Passage.Stream) open.Enqueue(i);
+                        if (mode != Passage.Sea && mode != Passage.Stream) Start(i);
                     }
                     else if (mode == Passage.Foot)
                     {
@@ -86,7 +119,7 @@ namespace Labyrinth.World
                             ref readonly Patch b = ref ground[j];
                             if (!b.Fresh || b.Depth == 0 || Math.Abs(a.Bed - b.Bed) > 240) continue;
                             net.Drink[i] = new Leg { Next = j, Cm = AxialCm };
-                            open.Enqueue(i);
+                            Start(i);
                             break;
                         }
                     }
@@ -96,7 +129,7 @@ namespace Labyrinth.World
                 for (int i = Side + 1; i < Count - Side; i++)
                 {
                     int links = net.Links[i];
-                    if (links == 0) continue;
+                    if (links == 0 || (reuse && !changed[i])) continue;
                     for (int d = 0; d < 4; d++)
                     {
                         int e = (d + 1) & 3;
@@ -116,24 +149,43 @@ namespace Labyrinth.World
                     net.Links[i] = (byte)links;
                 }
                 Expand(net.Links, net.Drink, int.MaxValue);
+                networks.Add(mode, net);
                 return net;
             }
 
             internal void Forage(Network net, int source, int metres)
             {
                 foreach (int cell in Range) Feed[cell] = default;
-                Range.Clear();
+                visited = 0;
                 Feed[source].Next = source;
-                Range.Add(source);
-                onward[source] = 255;
-                open.Enqueue(source);
+                range[visited++] = source;
+                Start(source);
                 Expand(net.Links, Feed, metres * 100);
             }
 
-            // At the next step, omit the return and any destination that
-            // the previous cell already reached in one move. Keep the turn
-            // around a blocked diagonal. Preserve order on equal-cost paths.
+            void Start(int source)
+            {
+                onward[source] = byte.MaxValue;
+                open.Enqueue(source);
+            }
+
+            // Even the longest direct step costs less than two axial
+            // steps. The previous expansion already offered every such
+            // destination, for both food and water. Keep turns around a
+            // blocked diagonal and preserve order on equal-cost paths.
             static readonly byte[] Forward = ForwardLinks();
+            static readonly byte[] Direction = FirstLink();
+
+            // Index of the lowest set bit. Visiting only present edges
+            // still gives the original order, axial before diagonal.
+            static byte[] FirstLink()
+            {
+                var first = new byte[256];
+                for (int mask = 2; mask < first.Length; mask += 2)
+                    first[mask] = (byte)(1 + first[mask >> 1]);
+                return first;
+            }
+
             static byte[] ForwardLinks()
             {
                 var next = new byte[256 * 8];
@@ -162,19 +214,17 @@ namespace Labyrinth.World
                     int i = open.Dequeue();
                     int length = to[i].Cm;
                     if (length + AxialCm > limit) continue;
-                    int mask = feeding ? links[i] & onward[i] : links[i];
-                    for (int d = 0; mask != 0; d++, mask >>= 1)
+                    int mask = links[i] & onward[i];
+                    if (length + DiagonalCm > limit) mask &= 15;
+                    for (; mask != 0; mask &= mask - 1)
                     {
-                        if ((mask & 1) == 0) continue;
+                        int d = Direction[mask];
                         int j = i + Steps[d];
                         int cost = length + (d < 4 ? AxialCm : DiagonalCm);
                         ref Leg prior = ref to[j];
-                        if (cost > limit || (prior.Next != 0 && prior.Cm <= cost)) continue;
-                        if (feeding)
-                        {
-                            if (prior.Next == 0) Range.Add(j);
-                            onward[j] = Forward[links[i] * 8 + d];
-                        }
+                        if (prior.Next != 0 && prior.Cm <= cost) continue;
+                        if (feeding && prior.Next == 0) range[visited++] = j;
+                        onward[j] = Forward[links[i] * 8 + d];
                         prior = new Leg { Cm = cost, Next = i };
                         open.Enqueue(j);
                     }

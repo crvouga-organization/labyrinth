@@ -8,13 +8,23 @@ namespace Labyrinth.World
 {
     internal static partial class FoodWeb
     {
-        // All seed-dependent inputs are already in the two predecessor maps.
-        // Regrowth gets fresh ledgers. Nothing survives a rejected ruin layout.
+        // All seed-dependent inputs are already in the predecessor maps.
+        // Each population gets fresh claims, harvests and hunting budgets.
         internal static AnimalMap Settle(ulong seed, LayerMap<LandCell> land,
-            LayerMap<PlantCell> plants, LayerMap<RuinCell> ruins, CancellationToken token)
+            LayerMap<PlantCell> plants, LayerMap<RuinCell> ruins, CancellationToken token,
+            Workspace workspace = null)
         {
             token.ThrowIfCancellationRequested();
-            return new Communities(land, plants, ruins, token).Establish();
+            return (workspace ?? new Workspace()).Populate(land, plants, ruins, token);
+        }
+
+        // Owned by one survey scale. The paths never enter an AnimalMap.
+        internal sealed class Workspace
+        {
+            readonly Paths paths = new Paths();
+            internal AnimalMap Populate(LayerMap<LandCell> land, LayerMap<PlantCell> plants,
+                LayerMap<RuinCell> ruins, CancellationToken token) =>
+                new Communities(land, plants, ruins, token, paths).Establish();
         }
 
         // Grass, roots and browse draw on the same living crop. A station
@@ -55,14 +65,15 @@ namespace Labyrinth.World
             readonly byte[] claimed = new byte[Count];
 
             internal Communities(LayerMap<LandCell> land, LayerMap<PlantCell> plants,
-                LayerMap<RuinCell> ruins, CancellationToken token)
+                LayerMap<RuinCell> ruins, CancellationToken token, Paths paths)
             {
                 this.land = land;
                 this.plants = plants;
                 this.token = token;
                 origin = ruins == null ? Epoch.Plants : Epoch.Ruins;
                 ground = Measure(land, plants, ruins, token);
-                paths = new Paths(ground, token);
+                this.paths = paths;
+                paths.Prepare(ground, token);
                 for (int i = 0; i < Count; i++)
                 {
                     PlantCell p = plants[i];
@@ -160,7 +171,7 @@ namespace Labyrinth.World
             bool Room(in AnimalSpecies animal, Passage mode)
             {
                 if (mode == Passage.Foot)
-                    return paths.Range.Count * Step * Step >= MathF.PI * .25f * animal.Radius * animal.Radius;
+                    return paths.Range.Length * Step * Step >= MathF.PI * .25f * animal.Radius * animal.Radius;
                 if (mode != Passage.Stream && mode != Passage.Sea) return true;
                 foreach (int cell in paths.Range)
                     if (paths.Feed[cell].Cm >= 25 * animal.Radius) return true;
@@ -173,20 +184,22 @@ namespace Labyrinth.World
                 float score = float.NegativeInfinity;
                 foreach (int i in paths.Range)
                 {
+                    ref readonly Patch g = ref ground[i];
+                    // Slope and both journey costs only subtract. Without
+                    // a trunk, even perfect access cannot beat this bound.
+                    if (g.Tree == 0 && g.Cover <= score) continue;
                     int resident = cells[i].Home;
                     if (resident != 0 && homes[resident - 1].Cell == i) continue;
                     Leg water = net.Drink[i];
                     if (water.Next == 0 || water.Cm > 100 * animal.WaterRange) continue;
-                    ref readonly Patch g = ref ground[i];
                     LandCell l = land[i];
-                    if (!Shelter(animal, g, l, plants[i])) continue;
                     int trunk = Tree(animal, g);
                     float offset = trunk == 0 ? 0 : 100 * plants.Sites[trunk - 1].At.Distance(At(i));
                     float toFood = paths.Feed[i].Cm + offset, toWater = water.Cm + offset;
                     if (toFood > 100 * animal.Radius || toWater > 100 * animal.WaterRange) continue;
                     float cover = trunk > 0 ? 255 : g.Cover;
                     float merit = cover - 80 * l.Slope - toFood / animal.Radius - toWater / animal.WaterRange;
-                    if (merit > score)
+                    if (merit > score && Shelter(animal, g, l, plants[i]))
                     {
                         score = merit;
                         best = i;

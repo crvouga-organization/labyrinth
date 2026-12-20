@@ -46,7 +46,8 @@ namespace Labyrinth.World
                 Phase("Growing the first plant communities");
                 var plants = Succession.Grow(seed, land, null, null, token);
                 Phase("Following forage, water and prey");
-                var animals = FoodWeb.Settle(seed, land, plants, null, token);
+                var fauna = new FoodWeb.Workspace();
+                var animals = FoodWeb.Settle(seed, land, plants, null, token, fauna);
                 Phase("Comparing ancient access to fresh water");
                 var routes = Approach.Find(offers, land, plants, animals);
                 int attempts = 0;
@@ -63,7 +64,7 @@ namespace Labyrinth.World
                         Phase("Weathering the works");
                         var ruins = AfterTime.Age(early, land, plants, animals, ancients, token);
                         var regrowth = Succession.Grow(seed, land, plants, ruins, token);
-                        var wildlife = FoodWeb.Settle(seed, land, regrowth, ruins, token);
+                        var wildlife = FoodWeb.Settle(seed, land, regrowth, ruins, token, fauna);
                         Phase("Growing the settlement");
                         foreach (var shore in route.ForSettlement(land, regrowth, wildlife, ruins))
                         {

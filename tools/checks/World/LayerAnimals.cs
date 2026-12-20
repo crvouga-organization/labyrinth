@@ -30,9 +30,7 @@ namespace Labyrinth.Checks
             // after land and succession have been measured.
             var token = CancellationToken.None;
             AnimalMap replay = FoodWeb.Settle(Rules.Successor(island.Seed), a.Land, a.Regrowth, a.Ruins, token);
-            Require(replay.Homes.SequenceEqual(a.Wildlife.Homes) &&
-                    replay.Map.Sites.SequenceEqual(a.Wildlife.Map.Sites) &&
-                    replay.Map.Cells.SequenceEqual(a.Wildlife.Map.Cells), "Animal survey depends on caller or history");
+            Require(SamePopulation(replay, a.Wildlife), "Animal survey depends on caller or history");
 
             // Close a real, busy step. Leave the bed, yields, and original
             // journeys intact. A loss of habitat is a valid response.
@@ -64,6 +62,10 @@ namespace Labyrinth.Checks
                 $"{a.Wildlife.Map[step].Trail} wear at {step} closed, {changed.Homes.Count} groups remain");
         }
 
+        static bool SamePopulation(AnimalMap a, AnimalMap b) =>
+            a.Homes.SequenceEqual(b.Homes) && a.Map.Sites.SequenceEqual(b.Map.Sites) &&
+            a.Map.Cells.SequenceEqual(b.Map.Cells);
+
         // Seed 20 exposed sedges exactly at sea level. Change only the
         // marine designation between paired sites. Both ponds support
         // midges, but only the landward bank can shelter a fen darter.
@@ -83,8 +85,26 @@ namespace Labyrinth.Checks
                 plants[i + 1].Litter = 96;
             }
             land[flat].Form = Landform.Sea;
-            var web = FoodWeb.Settle(0, new LayerMap<LandCell>(land), new LayerMap<PlantCell>(plants),
-                                     null, CancellationToken.None);
+            var shore = new LayerMap<LandCell>(land);
+            var reeds = new LayerMap<PlantCell>(plants);
+            var web = FoodWeb.Settle(0, shore, reeds, null, CancellationToken.None);
+
+            // Close the only inland pond and reopen it in the same search
+            // workspace. The other pond still feeds its own midges.
+            var wall = new RuinCell[Count];
+            wall[bank + 1].WallCm = 300;
+            var closed = new LayerMap<RuinCell>(wall);
+            var paths = new FoodWeb.Workspace();
+            var cut = FoodWeb.Settle(0, shore, reeds, closed, CancellationToken.None, paths);
+            var open = FoodWeb.Settle(0, shore, reeds, null, CancellationToken.None, paths);
+            var again = FoodWeb.Settle(0, shore, reeds, closed, CancellationToken.None, paths);
+            Require(cut.Homes.Count(c => FieldGuide.Animal(c.Species).Form == Creature.Fly) == 1 &&
+                    cut.Homes.All(c => FieldGuide.Animal(c.Species).Form != Creature.Dragonfly) &&
+                    cut.Map[bank + 1].Equals(default(AnimalCell)) && cut.Map[flat + 1].Insects > 0,
+                    "A closed pond fed a group or displaced the other pond's midges");
+            Require(SamePopulation(web, open) && SamePopulation(cut, again),
+                    "Old links, drinks or claims survived a change to the pond");
+
             var darters = web.Homes.Where(c => FieldGuide.Animal(c.Species).Form == Creature.Dragonfly).ToArray();
             return web.Homes.Count(c => FieldGuide.Animal(c.Species).Form == Creature.Fly) == 2 &&
                    darters.Length == 1 && darters[0].Cell == bank && darters[0].Food == bank + 1;
