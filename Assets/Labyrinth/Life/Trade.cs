@@ -117,15 +117,19 @@ namespace Labyrinth.Life
                 if (here == Errand.Serve)
                 {
                     m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
-                    m.Visit = true;
+                    if (m.Site != null) m.Visit = true;
                 }
                 if (shift) m.Visit = true;
                 if (!shift || r.Role != MarketRole.Hunter)
                     Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
-            Point face = shift ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
+            bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
+            Point face = shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
-            Pause(ref r, m, Job.Tend, face);
+            // Short pauses between bouts stay at the same place and leave
+            // enough time for the final handling before a collection.
+            bool breathe = shift && m.Work > 2 * Hz && m.Work <= (2 + r.Patience) * Hz;
+            Pause(ref r, m, breathe ? Job.Rest : Job.Tend, face);
             if (here == Errand.Serve)
             {
                 if (m.Work > 1) m.Work--;

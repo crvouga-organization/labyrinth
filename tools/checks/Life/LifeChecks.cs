@@ -32,6 +32,7 @@ namespace Labyrinth.Checks
         static void LifeChecks(string[] args)
         {
             ReciprocalSteps();
+            if (args.Length == 2 && args[1] == "--occupations") { OccupationChecks(); return; }
             if (args.Length > 1 && (args[1] == "--index" || args[1] == "--survey"))
             {
                 SettlementDays(args[1..]);

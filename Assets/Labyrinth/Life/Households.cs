@@ -124,7 +124,7 @@ namespace Labyrinth.Life
                 r = new Resident
                 {
                     Id = i, Identity = new Identity(island.Seed, i), Home = home, Occupation = trade,
-                    Role = market.Role(i),
+                    Role = settlement == null ? MarketRole.None : market.Role(i),
                     CapacityKg = i == Farmer ? Math.Max(ability.kg, 5) : ability.kg, Job = Job.Sleep,
                     Destination = home.Bed, Curiosity = ability.interest,
                     Patience = 0.65f + 0.7f * Rules.Unit(random, 79),
@@ -294,7 +294,8 @@ namespace Labyrinth.Life
             Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
             Face(ref r.Motion, target, 3.6f);
             r.Job = job;
-            float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f : 0.58f;
+            float cadence = job == Job.Rest ? 0.21f : job == Job.Sleep ? 0.085f :
+                            job == Job.Tend && r.LoadKg == 0 ? WorkRate(r) : 0.58f;
             r.Motion.Phase = Wrap(r.Motion.Phase + cadence * m.Tempo * Dt);
         }
 
@@ -414,6 +415,15 @@ namespace Labyrinth.Life
                 Point spot = ground.Stand(target, r.Position - target, Shoulder + Basket, reach);
                 Walk(ref r, m, spot, 0.01f);
                 return false;
+            }
+            // The nearest place in plan view can be down a steep bank or
+            // behind a post. Close the last gap under the same shoulder
+            // and traffic rules instead of waiting there with a full load.
+            if (r.Position.Distance(target) <= reach && !Contact(r, target, reach))
+            {
+                reach = MathF.Min(reach, 0.045f);
+                var path = m.Path;
+                if (!path.Waiting && path.Points[path.Count - 1].Distance(target) > reach) path.Reset();
             }
             return Walk(ref r, m, target, reach);
         }

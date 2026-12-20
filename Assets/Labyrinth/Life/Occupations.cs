@@ -52,8 +52,9 @@ namespace Labyrinth.Life
                 int end = reverse ? 0 : Trail.Count - 1;
                 if (!goal.Equals(Trail[end]))
                 {
-                    end = Trail.IndexOf(goal);
-                    if (end <= 0) return;
+                    for (end = 0; end < Trail.Count; end++)
+                        if (goal.Distance(Trail[end]) < 0.001f) break;
+                    if (end == 0 || end == Trail.Count) return;
                 }
                 int first = reverse ? Trail.Count - 1 : 0;
                 if (Math.Abs(first - end) > path.Points.Length) return;
@@ -74,25 +75,27 @@ namespace Labyrinth.Life
 
         void MountWork(Market market)
         {
-            if (!market.HasLedger || people.Length == 0) return;
+            if (!market.HasLedger || people.Length == 0 || settlement == null) return;
             var map = (ILayeredIsland)island;
             var bank = map.Atlas.Town.Sites;
             int count = 0;
+            var assigned = new int[people.Length];
             for (int i = 0; i < bank.Count; i++)
             {
                 var record = bank[i];
                 if (record.Kind == Feature.Resident)
                 {
+                    if (count >= people.Length) throw new InvalidDataException("Extra work assignment");
                     var job = bank[record.Parent - 1];
                     var lease = settlement.Homes[count];
                     if (map.Frame.ToWorld(job.At).Distance(lease.Workplace) > 0.001f)
                         throw new InvalidDataException("Household and workshop disagree");
                     minds[count].Site = new Workshop(lease, market.Role(count), job, map);
-                    count++;
+                    assigned[count++] = i + 1;
                 }
                 if (record.Kind != Feature.Trail || record.Why != Cause.Occupation) continue;
                 int id = record.Subtype - 1;
-                if ((uint)id >= count || bank[record.Parent - 1].Kind != Feature.Resident)
+                if ((uint)id >= count || record.Parent != assigned[id])
                     throw new InvalidDataException("Unassigned work trail");
                 minds[id].Site.Trail.Add(map.Frame.ToWorld(record.At));
             }
@@ -123,6 +126,21 @@ namespace Labyrinth.Life
             MarketRole.Sailor => Ashore,
             MarketRole.Forester or MarketRole.Hunter => Camp,
             _ => Trades[(int)r.Occupation]
+        };
+
+        // Full cycles per second. A quiet scan and a repeated sifting
+        // motion need different tempos even for the same person.
+        static float WorkRate(in Resident r) => r.Role switch
+        {
+            MarketRole.Hunter => 0.18f,
+            MarketRole.Forester => 0.32f,
+            MarketRole.Sailor => 0.44f,
+            MarketRole.Miller => 0.82f,
+            MarketRole.Farmer when r.Errand == Errand.Reap => 0.72f,
+            MarketRole.Gardener => 0.63f,
+            MarketRole.Merchant => 0.36f,
+            MarketRole.Shopkeeper => 0.30f,
+            _ => 0.58f
         };
 
         bool TimeForWork(in Resident r, Mind m)
