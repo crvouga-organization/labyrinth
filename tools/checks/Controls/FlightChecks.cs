@@ -11,6 +11,7 @@ using Labyrinth.Simulation;
 using Labyrinth.Tests.Journey;
 using Labyrinth.World;
 using static System.MathF;
+using Vector3 = System.Numerics.Vector3;
 
 namespace Labyrinth.Checks
 {
@@ -42,7 +43,39 @@ namespace Labyrinth.Checks
                 var mesh = (library == null ? District.Build(island) :
                     District.Build(island, library, groupByStreet: true, wildlife: routes))
                     .SelectMany(District.VisibleSections).ToArray();
+                CheckFlightSweeps(island, mesh);
                 for (int chapter = 1; chapter <= 6; chapter++) Fly(chapter, island, routes, mesh);
+            }
+        }
+
+        // Apply the renderer's transforms independently. A protruding oar
+        // or shaft can lie outside a nominal hull or paddle footprint.
+        static void CheckFlightSweeps(IIsland island, Chunk[] mesh)
+        {
+            Require(Mechanics.EntranceTravel <= GateSize.Outer.Height &&
+                Mechanics.LockTravel <= GateSize.Grille.Height && Mechanics.SluiceTravel <= GateSize.Sluice.Height,
+                "Gate travel exceeds the reserved leaf height");
+            var harbor = new Harbor(island.Port.Landing);
+            var wheel = District.Wheel(island);
+            var axle = new Vector3(wheel.Center.X, wheel.Axle, wheel.Center.Z);
+            var axis = new Vector3(wheel.Axis.X, 0, wheel.Axis.Z);
+            foreach (var chunk in mesh)
+            {
+                if (chunk.Group != 1 && chunk.Group != 3) continue;
+                var surface = new AtlasPilot.Clearance(chunk.Group == 1 ? harbor.Berth : wheel.Center);
+                surface.Read(chunk, harbor, wheel);
+                for (int step = 0; step <= 4; step++)
+                {
+                    var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(axis, step * 1.3f);
+                    var boat = harbor.Boat(step * Harbor.Journey / 4);
+                    foreach (var v in chunk.Vertices)
+                    {
+                        var p = chunk.Group == 1 ? new Vector3(v.X + boat.X, v.Y, v.Z + boat.Z) :
+                            axle + Vector3.Transform(new Vector3(v.X, v.Y, v.Z) - axle, rotation);
+                        float top = surface.At(new Point(p.X, p.Z), false);
+                        Require(Rules.Finite(top) && top + .001f >= p.Y, "Incomplete flight sweep");
+                    }
+                }
             }
         }
 
@@ -109,6 +142,7 @@ namespace Labyrinth.Checks
                 }
             }
             Console.WriteLine($"Wildlife {island.Seed}, near detail in frustum {seen}/{total} samples before occlusion");
+            Require(seen != 0, "No nearby wildlife projected at any arrival time");
         }
 
         static void Fly(int chapter, IIsland island, WildlifeRoutes routes, Chunk[] mesh)

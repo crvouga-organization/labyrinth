@@ -7,7 +7,8 @@ import { chapterOf, observeReview, pages, prepareFlight, review } from "./flight
 
 function rig(chapter = 0, won = false) {
   const keys = new Set(), frames = [], names = [];
-  const seat = { tick: 10, ack: 5, x: 4, z: -6, yaw: .2, pitch: .1, state: { won } };
+  const seat = { tick: 10, ack: 5, x: 4, z: -6, yaw: .2, pitch: .1, run: 0, phase: 0,
+    selected: 0, state: { won } };
   const peer = { last: seat, samples: new Map([[10, seat]]) };
   let listener;
   const api = {}, context = {
@@ -96,7 +97,9 @@ test("reject a missing pilot, a displaced sailor or a leaked key", async () => {
   assert.equal(bad.keys.size, 0);
   await assert.rejects(prepareFlight(bad.page, 3, async () => { throw Error("dropped"); }), /dropped/);
   assert.equal(bad.keys.size, 0);
-  const moved = rig(5);
-  moved.peer.samples.set(500, { tick: 500, x: 12 });
-  await assert.rejects(moved.shoot, /sailor's x/);
+  for (const key of ["x", "z", "yaw", "pitch", "run", "phase", "selected"]) {
+    const moved = rig(5);
+    moved.peer.samples.set(500, { ...moved.peer.last, tick: 500, [key]: 12 });
+    await assert.rejects(moved.shoot, new RegExp("sailor's " + key));
+  }
 });

@@ -13,10 +13,11 @@ namespace Labyrinth.Player
     {
         internal const int Duration = 32;
         const int Rate = 24, Last = Duration * Rate;
+        const float Climb = 1.25f;
         readonly float[] lift = new float[Last + 1];
         readonly Subject first, second;
         readonly Point landing;
-        readonly float bearing;
+        readonly float bearing, sweep;
         internal readonly int Chapter;
 
         internal readonly struct Sight
@@ -65,11 +66,40 @@ namespace Labyrinth.Player
                 for (int i = j * Side + west; i <= j * Side + east; i++) top[i] = Max(top[i], y);
             }
 
-            internal void Read(Chunk mesh)
+            internal void Read(Chunk mesh, Harbor harbor, WheelMount wheel)
             {
-                // Handle translated hulls and the rotating wheel by sweep below.
-                if (mesh.Group == 1 || mesh.Group == 3) return;
                 var v = mesh.Vertices;
+                // DistrictView translates the launch in boat space. Reserve
+                // both endpoints and every position between them.
+                if (mesh.Group == 1)
+                {
+                    float x = 0, z = 0, height = Harbor.Sea;
+                    foreach (var p in v)
+                    {
+                        x = Max(x, Abs(p.X)); z = Max(z, Abs(p.Z));
+                        height = Max(height, p.Y);
+                    }
+                    var size = new Point(x, z);
+                    Cover(harbor.Boat(0) - size, harbor.Berth + size, height);
+                    return;
+                }
+                // Measure the entire shaft and the radial sweep of the
+                // paddles in the same world frame as the rendering pivot.
+                if (mesh.Group == 3)
+                {
+                    float span = 0, radius = 0;
+                    foreach (var p in v)
+                    {
+                        var delta = new Point(p.X, p.Z) - wheel.Center;
+                        span = Max(span, Abs(delta.Dot(wheel.Axis)));
+                        float y = p.Y - wheel.Axle, z = delta.Dot(wheel.Axis.Right);
+                        radius = Max(radius, Sqrt(y * y + z * z));
+                    }
+                    var axis = new Point(Abs(wheel.Axis.X), Abs(wheel.Axis.Z));
+                    var size = axis * span + new Point(axis.Z, axis.X) * radius;
+                    Cover(wheel.Center - size, wheel.Center + size, wheel.Axle + radius);
+                    return;
+                }
                 var indices = mesh.Indices;
                 float maxX = origin.X + Side * .5f, maxZ = origin.Z + Side * .5f;
                 for (int k = 0; k < indices.Length; k += 3)
@@ -108,20 +138,16 @@ namespace Labyrinth.Player
             Point outward;
             (first, second, outward) = Subjects(chapter, island, atlas, wildlife);
             var surface = new Clearance((first.At + second.At) * .5f);
-            for (int i = 0; i < chunks.Count; i++) surface.Read(chunks[i]);
             var harbor = new Harbor(landing);
-            var hull = new Point(Harbor.BoatHalfWidth, Harbor.BoatHalfLength);
-            surface.Cover(harbor.Boat(0) - hull, harbor.Berth + hull, Harbor.Deck + 3);
             var wheel = District.Wheel(island);
-            float span = island is ISettlement settlement ? settlement.Drive.HalfSpan + .2f : 1;
-            var wheelSize = new Point(span, wheel.Radius + .2f);
-            surface.Cover(wheel.Center - wheelSize, wheel.Center + wheelSize, wheel.Axle + wheel.Radius + .2f);
+            for (int i = 0; i < chunks.Count; i++) surface.Read(chunks[i], harbor, wheel);
             void Leaf(Portal portal, GateSize size)
             {
                 float x = Abs(portal.Outward.X), z = Abs(portal.Outward.Z);
                 var gate = new Point(x * size.HalfDepth + z * portal.HalfWidth,
                                      z * size.HalfDepth + x * portal.HalfWidth);
-                surface.Cover(portal.Center - gate, portal.Center + gate, portal.Base + size.Height);
+                // Allow the whole leaf to rise clear of the opening.
+                surface.Cover(portal.Center - gate, portal.Center + gate, portal.Base + 2 * size.Height);
             }
             Leaf(island.Works.Entrance, GateSize.Outer);
             Leaf(island.Works.Lock, GateSize.Grille);
@@ -130,11 +156,16 @@ namespace Labyrinth.Player
             inspect?.Invoke(surface);
 
             float best = float.PositiveInfinity;
+            // Walk the arc in both directions. A clear eye beside a crown
+            // may be forced high if the departure passes through branches.
+            bool underCover = chapter == 2 || chapter == 3 || chapter == 5;
+            for (int pass = 0; pass < (underCover ? 2 : 1); pass++)
             for (int i = -8; i < 8; i++)
             {
                 float yaw = outward.Yaw + i * (PI / 8);
-                float score = Score(yaw, surface) + i * i * (chapter == 4 || chapter == 6 ? 3f : .15f);
-                if (score < best) { best = score; bearing = yaw; }
+                float arc = chapter == 4 ? 1.1f : pass == 0 ? 1.8f : -1.8f;
+                float score = Score(yaw, arc, surface) + i * i * (chapter == 4 || chapter == 6 ? 3f : .15f);
+                if (score < best) { best = score; bearing = yaw; sweep = arc; }
             }
             if (!Rules.Finite(best)) throw new InvalidOperationException("Flight outside the measured district.");
             Fit(surface);
@@ -267,7 +298,7 @@ namespace Labyrinth.Player
 
         // The approach, move between details and rising departure overlap a
         // continuous arc. Aim at the subject independently of the eye's rise.
-        Sight Track(float seconds, float yaw, float extra)
+        Sight Track(float seconds, float yaw, float arc, float extra)
         {
             float wide = 1 - Ease(seconds / 14), leave = Ease((seconds - 24) / 8);
             float pan = Ease((seconds - 12) / 12);
@@ -276,7 +307,7 @@ namespace Labyrinth.Player
             float distance = first.Range + (second.Range - first.Range) * pan;
             float rise = first.Rise + (second.Rise - first.Rise) * pan;
             float turn = Ease(seconds / Duration) - .5f;
-            float angle = yaw + (Chapter == 4 ? 1.1f : 1.8f) * turn;
+            float angle = yaw + arc * turn;
             if (Chapter == 6)
             {
                 at += (landing - at) * wide;
@@ -288,14 +319,17 @@ namespace Labyrinth.Player
             return new Sight(at + Point.Forward(angle) * distance, level + rise + extra, at, level);
         }
 
-        float Score(float yaw, Clearance surface)
+        float Score(float yaw, float arc, Clearance surface)
         {
-            float score = 0;
+            float score = 0, crest = 0;
             for (int i = 0; i <= Duration * 4; i++)
             {
-                var pose = Track(i * .25f, yaw, 0);
+                var pose = Track(i * .25f, yaw, arc, 0);
                 float high = Max(0, surface.At(pose.Eye) + 1 - pose.Height);
                 score += high * high;
+                // The climb limit carries some obstacles into
+                // the close view. Avoid a steep look down onto the subject.
+                crest = Max(crest, high - Climb * Max(0, Abs(24 - i * .25f) - 1));
                 // Prefer a clear face, ignoring the subject's own last metre.
                 float range = pose.Eye.Distance(pose.Target);
                 for (float d = 1.5f; d < range; d += .65f)
@@ -305,7 +339,9 @@ namespace Labyrinth.Player
                         pose.Level + t * (pose.Height - pose.Level)) { score += 8; break; }
                 }
             }
-            return score;
+            if (Chapter == 6) return score;
+            float steep = Max(0, crest + second.Rise - .75f * second.Range);
+            return score + 80 * steep * steep;
         }
 
         void Fit(Clearance surface)
@@ -316,13 +352,13 @@ namespace Labyrinth.Player
             var crest = new float[Last + 1];
             for (int i = 0; i <= Last; i++)
             {
-                var p = Track(i / (float)Rate, bearing, 0);
+                var p = Track(i / (float)Rate, bearing, sweep, 0);
                 need[i] = Max(0, surface.At(p.Eye) + .9f - p.Height);
                 if (!Rules.Finite(need[i])) throw new InvalidOperationException("Unmeasured flight segment.");
             }
             // Give the lens time to climb ahead of a protruding branch or
             // parapet, even when its footprint is just one sample wide.
-            const float slope = 1.25f / Rate;
+            const float slope = Climb / Rate;
             for (int i = 1; i <= Last; i++) need[i] = Max(need[i], need[i - 1] - slope);
             for (int i = Last; i > 0; i--) need[i - 1] = Max(need[i - 1], need[i] - slope);
             const int span = Rate;
@@ -343,7 +379,7 @@ namespace Labyrinth.Player
             seconds = Rules.Clamp(seconds, 0, Duration);
             float sample = seconds * Rate;
             int i = Math.Min(Last - 1, (int)sample);
-            return Track(seconds, bearing, lift[i] + (lift[i + 1] - lift[i]) * (sample - i));
+            return Track(seconds, bearing, sweep, lift[i] + (lift[i + 1] - lift[i]) * (sample - i));
         }
     }
 }
