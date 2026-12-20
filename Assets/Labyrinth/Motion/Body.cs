@@ -122,6 +122,7 @@ namespace Labyrinth.Motion
         public FootSupport Left, Right;
         public Handholds Handles;
         public HandWork Work;
+        public BedSupport Bed;
         public SpearMotion Spear;
         public Condition Life;
 
@@ -168,6 +169,7 @@ namespace Labyrinth.Motion
         public Vector3 Pelvis, Chest, Neck, Head;
         public Vector3 SpearAxis;
         internal Point RailForward;
+        public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;
         public FootPose LeftFoot, RightFoot;
         public ArmPose LeftArm, RightArm;

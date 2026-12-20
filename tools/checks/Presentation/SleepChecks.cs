@@ -1,0 +1,229 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Life;
+using Labyrinth.Motion;
+using Labyrinth.Player;
+using static System.MathF;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Observe the tailored surface in the same joint frames and two-bone
+        // weights that BodyView uses. Joint centres would miss loose sleeves,
+        // a braid behind the head and the back of each boot.
+        sealed class SleepClearance
+        {
+            readonly Matrix4x4[] joints = new Matrix4x4[(int)Bone.Count];
+            public float Width, Foot, Crown, Head, Hand, Elbow, Shoulder, Heel, Low;
+            public string Lowest;
+
+            void Place(Bone bone, Vector3 at, Vector3 axis, Vector3 forward)
+            {
+                var y = Vector3.Normalize(axis);
+                var x = Vector3.Normalize(Vector3.Cross(y, forward));
+                var z = Vector3.Cross(x, y);
+                joints[(int)bone] = new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0,
+                                                  z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
+            }
+
+            public void Observe(Outfit cut, BodyPose p, BedSupport bed, bool settled = true)
+            {
+                var up = Vector3.UnitY;
+                var shape = cut.Shape;
+                var spine = p.Chest - p.Pelvis;
+                var hips = Vector3.Lerp(BodyMotion.XYZ(Point.Forward(p.HipYaw)), up, p.Recline);
+                var torso = Vector3.Lerp(BodyMotion.XYZ(Point.Forward(p.ChestYaw)), up, p.Recline);
+                Place(Bone.Pelvis, p.Pelvis, spine, hips);
+                Place(Bone.Chest, p.Chest, spine, torso);
+                Place(Bone.Neck, p.Neck, spine, torso);
+                var q = Quaternion.CreateFromYawPitchRoll(p.HeadYaw, -p.HeadPitch, 0);
+                var face = Vector3.Transform(Vector3.UnitZ, q);
+                var crown = Vector3.Transform(up, q);
+                Place(Bone.Head, p.Head, crown, face);
+                Place(Bone.Mouth, p.Head + Vector3.Transform(FaceRig.Mouth * (shape.Height * 0.001f), q), crown, face);
+                void Side(Bone arm, Bone leg, ArmPose hand, FootPose foot)
+                {
+                    var wrist = new Forearm(p, arm == Bone.ArmR);
+                    Place(arm, hand.Shoulder, hand.Shoulder - hand.Elbow, wrist.UpperForward);
+                    Place(arm + 1, hand.Elbow, wrist.Up, wrist.SleeveForward);
+                    Place(arm + 2, hand.Hand, wrist.PalmUp, wrist.PalmForward);
+                    Place(leg, foot.Hip, foot.Hip - foot.Knee, hips);
+                    Place(leg + 1, foot.Knee, foot.Knee - foot.Ankle, hips);
+                    Place(leg + 2, foot.Ankle, foot.Normal, foot.Forward);
+                }
+                Side(Bone.ArmL, Bone.ThighL, p.LeftArm, p.LeftFoot);
+                Side(Bone.ArmR, Bone.ThighR, p.RightArm, p.RightFoot);
+                Span<float> nearest = stackalloc float[(int)Bone.Count];
+                nearest.Fill(10);
+                float shoulder = 1;
+                for (int i = 0; i < cut.Count; i++)
+                {
+                    var v = cut[i];
+                    if (v.Joint >= Bone.EyeL && v.Joint <= Bone.IrisR) continue;
+                    float weight = SkinBinding.Share(shape, v.Joint, v.At, false, out var other);
+                    Fingers.Relax(v, shape.Height, out var relax, out _);
+                    var at = v.At + relax;
+                    var world = Vector3.Transform(at, joints[(int)v.Joint]);
+                    if (weight > 0)
+                    {
+                        var b = at + SkinBinding.Origin(shape, v.Joint) - SkinBinding.Origin(shape, other);
+                        world = Vector3.Lerp(world, Vector3.Transform(b, joints[(int)other]), weight);
+                    }
+                    var offset = new Point(world.X, world.Z) - bed.Bed;
+                    float along = offset.Dot(bed.Headward);
+                    float across = Abs(offset.Dot(bed.Headward.Right));
+                    Width = Max(Width, across);
+                    Foot = Max(Foot, -along);
+                    Crown = Max(Crown, along);
+                    bool pillow = Abs(along - (bed.Pillow - bed.Bed).Dot(bed.Headward)) <= Interior.PillowLength / 2 &&
+                                  across <= Interior.PillowWidth / 2;
+                    float clearance = world.Y - (pillow ? bed.PillowY : bed.MatY);
+                    if (v.Joint == Bone.Chest && v.At.Y >= -0.10f * shape.Height)
+                        shoulder = Min(shoulder, clearance);
+                    if (v.Joint != Bone.Head || pillow)
+                        nearest[(int)v.Joint] = Min(nearest[(int)v.Joint], clearance);
+                    if (clearance < Low)
+                        Lowest = $"{shape.Identity} {v.Joint} at {along:F3}/{across:F3}m";
+                    Low = Min(Low, clearance);
+                }
+                if (!settled) return;
+                Head = Max(Head, Abs(nearest[(int)Bone.Head]));
+                Hand = Max(Hand, Max(Abs(nearest[(int)Bone.HandL]), Abs(nearest[(int)Bone.HandR])));
+                Shoulder = Max(Shoulder, Abs(shoulder));
+                Elbow = Max(Elbow, Max(Abs(nearest[(int)Bone.SleeveL]), Abs(nearest[(int)Bone.SleeveR])));
+                Heel = Max(Heel, Max(Abs(nearest[(int)Bone.BootL]), Abs(nearest[(int)Bone.BootR])));
+            }
+        }
+
+        static void CheckRestObservation(ISettlement town, in Resident resident)
+        {
+            var r = resident;
+            ActorPose Pose(Job job, Point at, float kg = 0) =>
+                new ActorPose(r.Id, ActorKind.Resident, new PropPose(at, r.Y, r.Yaw),
+                              r.Velocity, r.Gaze, kg, r.Phase, pose: (byte)job);
+            var bed = WorkObservation.Rest(town, Pose(r.Job, r.Position));
+            var home = town.Homes[r.Id];
+            Require(r.InBed && bed.Active && bed.Bed.Equals(home.Bed), $"lost sleeping resident {r.Id}");
+            if (Interior.TryGet(town, r.Id, out var room))
+                Require(bed.Pillow.Equals(room.Pillow) && bed.Headward.Equals(room.Headward) &&
+                        bed.MatY == room.MatY && bed.PillowY == room.PillowY, "sleep missed fitted mat");
+            else
+                Require(bed.Headward.Equals(-home.Outward) && bed.MatY == home.Floor + 0.054f &&
+                        bed.PillowY == home.Floor + 0.153f, "changed the issued sleeping place");
+            foreach (var other in new[] { Pose(Job.Rest, home.Bed), Pose(Job.Startled, home.Bed),
+                         Pose(Job.Walk, home.Bed), Pose(Job.Sleep, home.Door), Pose(Job.Sleep, home.Bed, 1) })
+                Require(!WorkObservation.Rest(town, other).Active, "resident lay down without a confirmed sleep");
+        }
+
+        static void CheckSleep()
+        {
+            const int residents = 36;
+            var fit = new SleepClearance();
+            float down = 0, rise = 0, stretch = 0, breath = 1;
+            long allocated = 0;
+            for (int id = 0; id < residents; id++)
+            {
+                int hz = 30 << ((id / 2 + id / 7) % 3);
+                float dt = 1f / hz;
+                ulong face = Rules.Stream(2047, (ulong)id);
+                float h = id % 3 == 0 ? 1.49f : id % 3 == 1 ? 1.92f : 1.72f;
+                var shape = BodyShape.Resident(face, h);
+                var cut = new Outfit(shape, Wardrobe.For(face, 321, 20 + id, 0.3f, (Trade)(id / 6)));
+                var motion = new BodyMotion(cut);
+                var at = new Point(517, -387);
+                var axis = Point.Forward(id * 0.65f);
+                const float y = -3.5f;
+                var bed = id % 2 == 0
+                    ? new BedSupport(at, axis, y + 0.070f, at + axis * 0.78f, y + 0.155f)
+                    : new BedSupport(at, axis, y + 0.054f, at + axis * 0.738f, y + 0.153f);
+                var feet = new FootSupport(at, y);
+                float yaw = id % 4 == 0 ? axis.Yaw : (Rules.Unit(face, 7) - 0.5f) * 2 * PI;
+                var input = new BodyInput(at, y, yaw, default, feet, feet) { Bed = bed };
+                var direct = motion.Step(input, dt);
+                Require(direct.Life == Condition.Asleep && direct.Blink == 1 && direct.Mouth == 0 &&
+                        direct.HeadPitch > 1.4f && direct.Head.Y > bed.PillowY,
+                        "a restored resident stood on the pillow");
+                fit.Observe(cut, direct, bed);
+                motion.Reset();
+                input.Bed = default;
+                var last = motion.Step(input, dt);
+                input.Bed = bed;
+                BodyMotion copy = null;
+                float low = 10, high = -10;
+                for (int n = 1; n <= 8 * hz; n++)
+                {
+                    if (n == hz)
+                    {
+                        copy = motion.Copy();
+                        var paused = motion.Copy();
+                        var wake = input;
+                        wake.Bed = default;
+                        for (int j = 0; j < hz; j++) paused.Step(wake, dt);
+                        Require(paused.Step(wake, dt).Recline == 0 &&
+                                paused.Step(input, 0.3f).Life == Condition.Asleep,
+                                "interrupted turn or a cut replayed a stale pose");
+                    }
+                    if (n > 6 * hz)
+                    {
+                        input.Bed = default;
+                        input.Velocity = axis.Right * Min(2.35f * (n * dt - 6), 1.02f);
+                        input.Position += input.Velocity * dt;
+                        input.Yaw = axis.Right.Yaw;
+                    }
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    var p = motion.Step(input, dt);
+                    allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+                    if (copy != null && n <= hz * 3)
+                    {
+                        var repeated = copy.Step(input, dt);
+                        if (n % (hz / 3) == 0) Require(p.Equals(repeated), "changed posture on presentation replay");
+                    }
+                    if (n == 3 * hz || n == 6 * hz) fit.Observe(cut, p, bed);
+                    if (n == hz || n == hz * 3 / 2) fit.Observe(cut, p, bed, false);
+                    if (n >= hz * 3 && n <= hz * 6)
+                    {
+                        Require(p.Life == Condition.Asleep && p.Blink == 1 &&
+                                Vector3.Distance(p.Head, direct.Head) < 0.0002f &&
+                                !p.LeftFoot.Landed && !p.RightFoot.Landed, "sleeping head or feet drifted");
+                        low = Min(low, p.Chest.Y);
+                        high = Max(high, p.Chest.Y);
+                    }
+                    void Speed(Vector3 a, Vector3 b)
+                    {
+                        float speed = Vector3.Distance(a, b) * hz;
+                        if (n <= 6 * hz) down = Max(down, speed);
+                        else rise = Max(rise, speed);
+                    }
+                    void Side(ArmPose arm, FootPose leg, ArmPose old, FootPose was)
+                    {
+                        Speed(arm.Elbow, old.Elbow); Speed(arm.Hand, old.Hand);
+                        Speed(leg.Ankle, was.Ankle); Speed(leg.Knee, was.Knee);
+                        stretch = Max(stretch, Abs(Vector3.Distance(arm.Shoulder, arm.Elbow) - shape.Arm));
+                        stretch = Max(stretch, Abs(Vector3.Distance(arm.Elbow, arm.Hand) - shape.Forearm));
+                        stretch = Max(stretch, Abs(Vector3.Distance(leg.Hip, leg.Knee) - shape.Thigh));
+                        stretch = Max(stretch, Abs(Vector3.Distance(leg.Knee, leg.Ankle) - shape.Shin));
+                    }
+                    Side(p.LeftArm, p.LeftFoot, last.LeftArm, last.LeftFoot);
+                    Side(p.RightArm, p.RightFoot, last.RightArm, last.RightFoot);
+                    Speed(p.Head, last.Head);
+                    last = p;
+                }
+                breath = Min(breath, high - low);
+                Require(last.Life == Condition.Awake && last.Recline == 0 && last.Head.Y > y + h * 0.75f,
+                        "confirmed wake did not rejoin the walk");
+            }
+            Console.WriteLine($"Sleeping {residents} residents at 30/60/120 Hz, extent {fit.Width:F3}m per side, " +
+                $"{fit.Foot:F3}m foot, {fit.Crown:F3}m head. Gaps in mm, pillow {fit.Head * 1000:F2}, " +
+                $"shoulder {fit.Shoulder * 1000:F2}, sleeve {fit.Elbow * 1000:F2}, palm {fit.Hand * 1000:F2}, " +
+                $"heel {fit.Heel * 1000:F2}, lowest {fit.Low * 1000:F2}, breath {breath * 1000:F2}. " +
+                $"Down/up {down:F2}/{rise:F2} m/s, limb error {stretch * 1000:F3} mm, {allocated} B managed");
+            Require(fit.Width < Interior.MatWidth * 0.5f && Max(fit.Crown, fit.Foot) < Interior.MatLength * 0.5f &&
+                    fit.Low > -0.002f && fit.Head < 0.012f && fit.Shoulder < 0.009f && fit.Elbow < 0.012f &&
+                    fit.Hand < 0.003f && fit.Heel < 0.0002f, $"missed mat or pillow, lowest at {fit.Lowest}");
+            Require(allocated == 0 && stretch < 0.0002f && down < 4 && rise < 6 && breath > 0.001f,
+                    "sleep transition jumped, stretched or stopped breathing");
+        }
+    }
+}

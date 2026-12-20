@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
             if (GuardianStudy(args)) return;
             CheckBodyMotion();
             CheckHandWork();
+            CheckSleep();
             CheckHands();
             CheckFittings();
             CheckApple();

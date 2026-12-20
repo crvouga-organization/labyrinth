@@ -220,6 +220,11 @@ namespace Labyrinth.Motion
             Vector3 chestUp = V(pose.Chest - pose.Pelvis);
             Vector3 hipForward = pose.Life == Condition.Awake ? Forward(pose.HipYaw) : Vector3.up;
             Vector3 chestForward = pose.Life == Condition.Awake ? Forward(pose.ChestYaw) : Vector3.up;
+            if (pose.Recline > 0)
+            {
+                hipForward = Vector3.Lerp(hipForward, Vector3.up, pose.Recline);
+                chestForward = Vector3.Lerp(chestForward, Vector3.up, pose.Recline);
+            }
             var torso = Align(chestUp, chestForward);
             Place(Bone.Pelvis, V(pose.Pelvis), Align(chestUp, hipForward));
             Place(Bone.Chest, V(pose.Chest), torso);

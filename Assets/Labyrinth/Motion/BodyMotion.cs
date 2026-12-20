@@ -7,7 +7,7 @@ namespace Labyrinth.Motion
 {
     // Per-actor, cosmetic state only. Keep a copy of this solver for an exact
     // presentation replay. No controller displacement is fed back to the room.
-    public sealed class BodyMotion
+    public sealed partial class BodyMotion
     {
         internal static readonly Vector3 HeadRest = new Vector3(0, 0.069f, 0.019f);
         readonly BodyShape shape;
@@ -52,6 +52,7 @@ namespace Labyrinth.Motion
             railForward = reachLean = default;
             reachDrop = railTime = 0;
             workTime = work = stoop = 0;
+            settling = 0;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -389,6 +390,7 @@ namespace Labyrinth.Motion
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
             if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed);
+            if (input.Bed.Active || settling > 0) Settle(ref pose, input, dt, cut);
             return pose;
         }
 
@@ -615,6 +617,7 @@ namespace Labyrinth.Motion
             var shoulder = pose.Chest + across * (shape.Shoulders * 0.5f) +
                            forward * (0.047f * h * grip) + up * (roll * h);
             float reachSwing = -side * swing * swingRange * walking;
+            if (settling > 0) reachSwing *= 1 - Ease(settling * 4);
             // Open the elbow on the backswing. A fixed lift proportional to
             // travel would fold it out to the side twice on every stride.
             float distance = 0.381f - 0.032f * Ease(reachSwing / 0.18f);

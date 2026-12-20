@@ -19,7 +19,7 @@ namespace Labyrinth.Player
 
             public Person(Outfit outfit, Material surface, Mesh spear = null)
             {
-                Motion = new BodyMotion(outfit.Shape);
+                Motion = new BodyMotion(outfit);
                 View = new BodyView(outfit, surface, spear);
             }
 
@@ -114,8 +114,11 @@ namespace Labyrinth.Player
                                       before[prior].Velocity.Squared > 0
                         ? Walking.Blend(before[prior].Phase, actor.Phase, frame.Alpha) : actor.Phase % 1;
                 else
+                {
+                    input.Bed = WorkObservation.Rest(current.Island, actor);
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
+                }
                 person.Show(input, null, current.Grip == Grip.Resident && current.Holder == actor.Id, frame, dt, shade);
             }
             foreach (var pair in residents)

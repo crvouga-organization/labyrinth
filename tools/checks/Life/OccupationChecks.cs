@@ -221,6 +221,7 @@ namespace Labyrinth.Checks
             var charts = Surveyor.Create(1, null, default);
             var town = (ISettlement)Surveyor.Read(charts.Encode(), 1).First;
             var village = new Village(town);
+            foreach (var resident in village.Residents) CheckRestObservation(town, resident);
             var crew = Array.Empty<Sailor>();
             int Id(MarketRole role) => Array.FindIndex(village.Residents.ToArray(), r => r.Role == role);
             int sailor = Id(MarketRole.Sailor), hunter = Id(MarketRole.Hunter), forester = Id(MarketRole.Forester);
@@ -266,8 +267,11 @@ namespace Labyrinth.Checks
                     if (village.Clock == Rules.Night) village = Reload(town, village);
                 } while (village.Clock != 0 && village.Tick - start < 3 * Rules.Day);
                 foreach (var r in village.Residents)
+                {
+                    CheckRestObservation(town, r);
                     Require(visits[r.Id] >= Rules.Hz && r.InBed, $"day {day} lost {r.Id} {r.Role}, " +
                             $"{visits[r.Id]} ticks of work, {r.Job}/{r.Errand} at {r.Position}");
+                }
                 Console.WriteLine($"  day {day} seed {town.Seed} {visits.Length} workers, shortest duty {visits.Min()} ticks, " +
                                   $"harvests {village.Harvests}, meals {village.Meals}, bed through dawn {village.Tick}");
             }
