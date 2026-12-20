@@ -49,6 +49,7 @@ namespace Labyrinth.Checks
 
         internal static void Run(string[] args)
         {
+            if (args.Contains("--maps")) { MapExport(args); return; }
             if (args.Contains("--epochs")) { Epochs(args); return; }
             bool sweep = args.Contains("--sweep"), study = args.Contains("--study");
             int seedAt = Array.IndexOf(args, "--seed"), stageAt = Array.IndexOf(args, "--stage");
