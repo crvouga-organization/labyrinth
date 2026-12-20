@@ -24,6 +24,7 @@ namespace Labyrinth.Checks
                 float shift = h.At.Distance(center);
                 Surface at = island.Sample(h.At), feet = island.Sample(h.Visitor);
                 bool gallery = h.Kind == GuardianKind.Vey;
+                PaymentBounds(h);
                 int exposure = gallery ? island.Atlas.Ruins[s.Cell].Damp : island.Atlas.Land[s.Cell].Wind;
                 bool grazing = !gallery && island.Atlas.Animals.Map[s.Source].Grazers > 0;
                 Require(s.Kind == Feature.Guardian && s.Subtype == (byte)h.Kind &&
@@ -41,6 +42,27 @@ namespace Labyrinth.Checks
             ChangeDamp(island, homes.Single(h => h.Kind == GuardianKind.Vey), homes.Single(h => h.Kind == GuardianKind.Orro));
             var second = Chronology.Survey(Rules.Successor(island.Seed), null, CancellationToken.None);
             JourneyDriver.VisitRefuges(new Chart(island, second));
+        }
+
+        static void PaymentBounds(GuardianHome home)
+        {
+            var p = new Sailor { Online = true, Life = Condition.Awake, Selected = Outfitter.TalkSlot };
+            if (home.Kind == GuardianKind.Vey) p.Gear = Gear.Spear;
+            else p.Provisions = home.RationSeconds;
+            Require(home.CanTrade(p), "Full payment refused");
+            p.StrikeTicks = 1;
+            Require(!home.CanTrade(p), "Trade during a thrust");
+            p.StrikeTicks = 0;
+            if (home.Kind == GuardianKind.Vey)
+            {
+                p.Provisions = 1;
+                Require(!home.CanTrade(p), "Existing pack discarded");
+                return;
+            }
+            p.WorkTicks = 1;
+            Require(!home.CanTrade(p), "Partly spent ration accepted as a full second");
+            p.Provisions++;
+            Require(home.CanTrade(p), "Unspent seconds lost");
         }
 
         // Hold the real supports, obstacles and history fixed. Only the

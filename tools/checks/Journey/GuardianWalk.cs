@@ -160,7 +160,8 @@ namespace Labyrinth.Tests.Journey
                 game.PaidMask == 0 && game.Hold.Count == 0 && game.Grip == Grip.Free && !game.Won,
                 "wrong payment or independent state changed");
             ConfirmTrade(pair, saved, trade, h);
-            if (!gallery) CompareSteps(screened, h.At);
+            if (gallery) CompareCarry(screened);
+            else CompareSteps(screened, h.At);
             Reload();
             Step(trade);
             Check(!Heard(h, GuardianMood.Exchange) && game[0].Gear == p.Gear &&
@@ -175,6 +176,32 @@ namespace Labyrinth.Tests.Journey
                 "lost trade on reconnect");
             Console.WriteLine($"Visit {Site.Seed} {h.Kind} walked {walked:F1}m from counter, tick {game.Tick}, " +
                 $"gear {original.Gear} to {p.Gear}, provisions {original.Provisions}s to {p.Provisions}s");
+        }
+
+        // Start both players at the same tick, in the same gallery, one
+        // still armed. Lower the screen before solving either mechanism.
+        void CompareCarry(JourneyDriver screened)
+        {
+            using var fed = Fork();
+            using var armed = new JourneyDriver(chart, digest, contacts, null, screened.game.Checkpoint());
+            armed.foot = fed.foot;
+            armed.loaded = fed.loaded = Passages.District(Site, .5f, 1.35f);
+            ulong Return(JourneyDriver walk)
+            {
+                walk.Step(walk.Input(0, slot: Outfitter.FoodSlot));
+                walk.RaiseLock();
+                walk.Retrieve();
+                walk.stage = "Carry past the sluice";
+                ulong start = walk.game.Tick;
+                walk.CarryOut(true);
+                return walk.game.Tick - start;
+            }
+            ulong provisioned = Return(fed), unassisted = Return(armed);
+            Check(provisioned < unassisted && fed.game[0].Provisions < game[0].Provisions &&
+                armed.game[0].Provisions == 0 && armed.game[0].Gear == Gear.Spear,
+                "food did not help the loaded return");
+            Console.WriteLine($"  Carry from the chest to the entrance in {provisioned} ticks with Vey's food, " +
+                $"{unassisted} keeping the spear.");
         }
 
         void CompareSteps(JourneyDriver bare, Point root)
