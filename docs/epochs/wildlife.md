@@ -40,11 +40,32 @@ the wall to complete the scene.
   can phase their two wing pairs separately. At rates faster than a
   display can resolve, use the swept area of the stroke. Do not slow
   the flight path to make individual wingbeats visible.
+- Use the [finch](https://www.allaboutbirds.org/guide/Purple_Finch/id)
+  as a guide to a short seed bill. Distinguish the
+  [kestrel](https://www.allaboutbirds.org/guide/American_Kestrel/id)
+  cheek bars from the [osprey](https://www.allaboutbirds.org/guide/Osprey/id)
+  eye stripe. The [teal](https://www.allaboutbirds.org/guide/Green-winged_Teal/id/)
+  carries green behind the eye and on the wing. The
+  [owl](https://www.allaboutbirds.org/guide/Barred_Owl/id) has a rounded
+  crown and dark eyes. Its [outer toe](https://academy.allaboutbirds.org/all-about-raptor-feet/)
+  can face backwards. These observations inform original geometry and
+  pigments for the local birds. No photographs ship.
+- [Head saccades](https://pmc.ncbi.nlm.nih.gov/articles/PMC4481315/)
+  separate steadier periods of gaze. Use brief turns when perched and
+  a narrower range in flight. During feeding, tilt the breast and solve
+  the neck arc for the tip of that bird's bill. On a level support, leave
+  six thousandths of an adult length for the seed or other morsel.
+  A drink reaches the water surface from the measured draft or
+  `WildTrail.Hover` clearance. Feet stay put during a peck. The sloping
+  path of a landing bird gives no information about the slope of the
+  perch. These poses approximate posture, not the grip of each talon.
 - [Bat landing studies](https://pubmed.ncbi.nlm.nih.gov/26569116/) show
   that changes in the distribution of wing mass help a bat turn to land.
   The rig approximates that turn with folded wrists, hind claws against
   the underside of a surviving branch and a downward swing on release.
-  It does not solve angular momentum.
+  At open water lower the muzzle to the same surface used by the
+  route and carry the tips higher at the bottom of the stroke. The rig
+  approximates these motions without solving angular momentum.
 - [Aquatic locomotion](https://journals.aps.org/prfluids/abstract/10.1103/PhysRevFluids.2.083102)
   relates tail frequency and excursion to length and cruising speed.
   Increase lateral amplitude toward the tail. A [snake](https://pmc.ncbi.nlm.nih.gov/articles/PMC2700932/)

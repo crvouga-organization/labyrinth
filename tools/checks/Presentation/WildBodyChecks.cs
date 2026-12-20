@@ -42,6 +42,55 @@ namespace Labyrinth.Checks
             Require(turning && previous == 0, "bat never rotated into flight");
         }
 
+        static void CheckFeedingReach(WildBody bird)
+        {
+            var species = bird.Species;
+            var frame = new AnimalSkin.Frame[bird.Coat.Length];
+            float scale = species.Length;
+            // Identify the bill once. The webbed toes can reach forward
+            // past the shoulder on the recovery stroke.
+            var anchor = new AnimalSkin.Frame[frame.Length];
+            var rest = new WildPose(default, 0, new Point(0, 1), 0, 0, 0, WildAction.Rest, WildSupport.Ground, 0);
+            bird.Pose(rest, 0, 0, anchor);
+            foreach (var support in new[] { WildSupport.Ground, WildSupport.Perch, WildSupport.Air, WildSupport.Water })
+            {
+                bool wet = WildTrail.Immersion(species.Form) > 0;
+                if (support == (wet ? WildSupport.Air : WildSupport.Water) ||
+                    species.Form == Creature.Bat && support != WildSupport.Air) continue;
+                float height = support == WildSupport.Air ? WildTrail.Hover * scale : 0;
+                bool feet = support == WildSupport.Ground || support == WildSupport.Perch;
+                float contact = float.PositiveInfinity, lift = 0;
+                for (int phase = 0; phase <= 72; ++phase)
+                {
+                    var pose = new WildPose(default, height, new Point(0, 1), -.83f, 0, 0,
+                        feet ? WildAction.Feed : WildAction.Drink, support, MathF.Min(1, phase / 16f));
+                    bird.Pose(pose, phase / 30f, 0, frame);
+                    float toe = float.PositiveInfinity, bill = float.PositiveInfinity;
+                    for (int i = 0; i < frame.Length; ++i)
+                    {
+                        float y = frame[i].At.Y / scale;
+                        if (support == WildSupport.Air)
+                            Require(y > -.002f, "hover stroke crossed open water");
+                        if (bird.Coat[i].Family != 1) continue;
+                        if (anchor[i].At.Z > .2f * scale) bill = MathF.Min(bill, y);
+                        else toe = MathF.Min(toe, y);
+                    }
+                    if (feet) Require(MathF.Abs(toe) < .009f, "peck moved a foot off its support");
+                    contact = MathF.Min(contact, bill);
+                    if (phase > 16) lift = MathF.Max(lift, bill);
+                }
+                Require(MathF.Abs(contact) < .009f, $"bill missed {support} for {species.Name} by {contact} lengths");
+                if (!feet) continue;
+                Require(lift > .091f, "no lift between pecks");
+                // Same stop and effort, but a blocked route ends in a search.
+                bird.Pose(new WildPose(default, height, new Point(0, 1), -.83f, 0, 0,
+                    WildAction.Search, support, 1), 1, 0, frame);
+                for (int i = 0; i < frame.Length; ++i)
+                    if (bird.Coat[i].Family == 1 && anchor[i].At.Z > .2f * scale)
+                        Require(frame[i].At.Y > .091f * scale, "pecked without food");
+            }
+        }
+
         static void CheckWildBodies()
         {
             int close = 0, distant = 0, triangles = 0;
@@ -63,6 +112,10 @@ namespace Labyrinth.Checks
                 foreach (var model in tiny == far ? new[] { fine, far } : new[] { fine, far, tiny })
                 {
                     if (species.Form == Creature.Bat) CheckRoost(model);
+                    if (species.Form == Creature.Songbird || species.Form == Creature.Raptor ||
+                        species.Form == Creature.Owl || species.Form == Creature.Gull ||
+                        species.Form == Creature.Waterbird || species.Form == Creature.Bat)
+                        CheckFeedingReach(model);
                     int n = model.Coat.Length;
                     var target = new AnimalSkin.Frame[n+2];
                     var first = new AnimalSkin.Frame[n+2];

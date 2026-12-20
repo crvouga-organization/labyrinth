@@ -57,11 +57,12 @@ namespace Labyrinth.Art
                 // Align the nap along the spine or flight feathers. The
                 // pattern lives on the skin, fixed through a stride.
                 V p = b.At * species.Length;
-                bool wing = Bird && b.Joint >= Leg;
+                bool wing = Bird && b.Joint >= Leg && (b.Joint - Leg) % 3 != 2;
                 V uv = wing ? new V(p.Z + .27f * p.Y, p.X, 0) :
                               new V(p.Y - .37f * Abs(p.X) + .28f * p.Z, p.Z + .18f * p.Y, 0);
                 if (b.Material == Fur)
                 {
+                    if (Bird && !Bat) b.Color = Plume(b, wing);
                     float fleck = Sin(41 * p.Z + 67 * p.X) * Cos(55 * p.Y + 37 * p.Z);
                     uv.X += .006f * fleck;
                     uv *= wing ? 4.5f : 2.8f;
@@ -89,11 +90,13 @@ namespace Labyrinth.Art
             float rise = 0;
             bool air = pose.Support == WildSupport.Air;
             if (Mammal) rise = Stride(pose, stride, time);
-            else if (Bird) rise = Flight(pose, stride, time);
+            else if (Bird) rise = Flight(pose, time);
             else if (Small) rise = Crawl(pose, stride, time);
             else rise = Swim(pose, stride, time);
             float tilt = air ? .39f : .73f;
             float pitch = -(1 - pose.Buoyancy) * Atan(Rules.Clamp(pose.Slope, -tilt, tilt));
+            // Approach grade belongs to the flight, never the perch.
+            if (Bird) pitch *= pose.Speed > 0 ? 1 - foldWeight : 0;
             float yaw = pose.Forward.Yaw + (form == Creature.Crab ? .5f * PI : 0);
             M root;
             if (Bat && pose.Roost > 0)
@@ -123,8 +126,8 @@ namespace Labyrinth.Art
                 }
                 if (folded != null && folded[i].Normal != V.Zero && foldWeight > 0)
                 {
-                    p = V.Lerp(p, V.Transform(folded[i].At, root), foldWeight);
-                    n = V.Normalize(V.Lerp(n, V.TransformNormal(folded[i].Normal, root), foldWeight));
+                    p = V.Lerp(p, V.Transform(folded[i].At, bones[Body]), foldWeight);
+                    n = V.Normalize(V.Lerp(n, V.TransformNormal(folded[i].Normal, bones[Body]), foldWeight));
                 }
                 // Scale around the support, leaving all normals unit length.
                 target[start + i] = new AnimalSkin.Frame { At = origin + p * size, Normal = n };
