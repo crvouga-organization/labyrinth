@@ -113,11 +113,20 @@ namespace Labyrinth.Player
             var hull = new Point(Harbor.BoatHalfWidth, Harbor.BoatHalfLength);
             surface.Cover(harbor.Boat(0) - hull, harbor.Berth + hull, Harbor.Deck + 3);
             var wheel = District.Wheel(island);
-            var wheelSize = new Point(1, wheel.Radius + .2f);
+            float span = island is ISettlement settlement ? settlement.Drive.HalfSpan + .2f : 1;
+            var wheelSize = new Point(span, wheel.Radius + .2f);
             surface.Cover(wheel.Center - wheelSize, wheel.Center + wheelSize, wheel.Axle + wheel.Radius + .2f);
-            var entrance = island.Works.Entrance;
-            var gate = new Point(entrance.HalfWidth + .5f, entrance.HalfWidth + .5f);
-            surface.Cover(entrance.Center - gate, entrance.Center + gate, entrance.Base + GateSize.Outer.Height);
+            void Leaf(Portal portal, GateSize size)
+            {
+                float x = Abs(portal.Outward.X), z = Abs(portal.Outward.Z);
+                var gate = new Point(x * size.HalfDepth + z * portal.HalfWidth,
+                                     z * size.HalfDepth + x * portal.HalfWidth);
+                surface.Cover(portal.Center - gate, portal.Center + gate, portal.Base + size.Height);
+            }
+            Leaf(island.Works.Entrance, GateSize.Outer);
+            Leaf(island.Works.Lock, GateSize.Grille);
+            Leaf(island.Works.Shortcut, GateSize.Grille);
+            Leaf(island.Works.Sluice, GateSize.Sluice);
             inspect?.Invoke(surface);
 
             float best = float.PositiveInfinity;
@@ -192,11 +201,21 @@ namespace Labyrinth.Player
                     foreach (var r in routes.Ranges)
                     {
                         if (r.HomeStatus != TrailEnd.Resource || r.Flying || r.Species.Form == Creature.Fish) continue;
+                        // Weight the apparent area of a visible, active body.
+                        // Many tiny visitors do not make a readable close-up.
                         float score = 0;
                         for (int tick = 10 * Rules.Hz; tick <= 40 * Rules.Hz; tick += 2 * Rules.Hz)
-                        for (int j = 0; j < r.Slots; j++)
-                            if (r.ObserveSlot(tick, j, out _, out var p))
-                                score += r.Species.Length / (1 + .04f * (p.At - r.Food[0].At).Squared);
+                        {
+                            float visible = 0;
+                            for (int j = 0; j < r.Slots; j++)
+                            {
+                                if (!r.ObserveSlot(tick, j, out _, out var p)) continue;
+                                float activity = p.Action == WildAction.Rest ? .06f : p.Speed > .05f ? 1 : .5f;
+                                if (p.Support == WildSupport.Water) activity *= .15f;
+                                visible = Max(visible, activity / (1 + .06f * (p.At - r.Food[0].At).Squared));
+                            }
+                            score += visible * r.Species.Length * r.Species.Length;
+                        }
                         if (score <= best) continue;
                         score /= 1 + .32f * Crowding(r.Food[0].At);
                         if (score > best) { best = score; range = r; }
