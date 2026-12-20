@@ -90,7 +90,7 @@ namespace Labyrinth.Life
                     var lease = settlement.Homes[count];
                     if (map.Frame.ToWorld(job.At).Distance(lease.Workplace) > 0.001f)
                         throw new InvalidDataException("Household and workshop disagree");
-                    minds[count].Site = new Workshop(lease, market.Role(count), job, map);
+                    minds[count].Site = new Workshop(lease, people[count].Role, job, map);
                     assigned[count++] = i + 1;
                 }
                 if (record.Kind != Feature.Trail || record.Why != Cause.Occupation) continue;
@@ -183,6 +183,18 @@ namespace Labyrinth.Life
         // secure lines ashore even when the fishing ground is closed.
         bool OpenWater(Workshop site, Point at) => site.Depth > 0 &&
             Weather.WindAt(at).Length * site.Exposure < 5.5f && Weather.Rain < 0.85f;
+
+        Point WatchPost => island.Port.Landing - new Point(0, Harbor.PierLength - 0.90f);
+
+        bool CanKeepWatch(in Resident r, Mind m)
+        {
+            // The household walk ends at the landing. Budget both extra
+            // legs on the boards, the watch itself and the walk home.
+            float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
+            float walk = r.Position.Distance(WatchPost) + WatchPost.Distance(island.Port.Landing) +
+                         m.Site.Lease.WorkMetres;
+            return OpenWater(m.Site, r.Position) && (Rules.Dusk - Clock) * Dt > walk * 1.35f / pace + 28;
+        }
 
         bool FieldStop(in Resident r, Mind m) => AtWorkshop(r, m) &&
             r.Role is MarketRole.Farmer or MarketRole.Forester or MarketRole.Hunter;

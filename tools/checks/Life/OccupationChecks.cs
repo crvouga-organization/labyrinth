@@ -71,6 +71,41 @@ namespace Labyrinth.Checks
         static bool Tending(in Resident r, Point at) => r.Job == Job.Tend && r.LoadKg == 0 &&
             r.Destination.Equals(at) && r.Position.Distance(at) <= 0.82f;
 
+        static void CloseWatch(ISettlement dry, Village underway, int id, Point post)
+        {
+            var fork = underway.Save();
+            var closed = Village.Restore(dry, fork);
+            Point landing = dry.Port.Landing;
+            var start = underway.Residents[id];
+            var harbor = new Harbor(landing);
+            Require(closed.Save().AsSpan().SequenceEqual(fork) && harbor.OnPier(start.Position),
+                    "changed sailor before the watch closed");
+            var crew = Array.Empty<Sailor>();
+            Village replay = null;
+            int returned = 0;
+            Point last = start.Position;
+            for (int n = 1; n <= 45 * Rules.Hz; n++)
+            {
+                LifeTick(dry, closed, crew);
+                if (replay != null)
+                {
+                    LifeTick(dry, replay, crew);
+                    SameLifeEvents(closed, replay);
+                }
+                var r = closed.Residents[id];
+                Require(!Tending(r, post) && r.LoadKg == 0 && r.Position.Distance(last) < 1.76f / Rules.Hz &&
+                        harbor.OnPier(r.Position), "closed watch left the planks or landed a catch");
+                if (n == Rules.Hz) replay = Reload(dry, closed);
+                if (r.Position.Distance(landing) < 0.9f) { returned = n; break; }
+                last = r.Position;
+            }
+            var sailor = closed.Residents[id];
+            Require(returned > 0 && replay != null && sailor.Misses == start.Misses + 1 &&
+                    closed.Save().AsSpan().SequenceEqual(replay.Save()), "abandoned watch lost a delay or return");
+            Console.WriteLine($"  Sailor {id} turned back {start.Position.Distance(landing):F2}m out, " +
+                              $"ashore +{returned} with one miss and replay");
+        }
+
         static void WorkCause(ISettlement town, ISettlement change, int id, byte[] approach, string cause)
         {
             var a = Village.Restore(town, approach);
@@ -84,7 +119,7 @@ namespace Labyrinth.Checks
                     b.Save().AsSpan().SequenceEqual(approach), "work perturbation changed a second input");
             int arrival = 0, first = 0, other = 0;
             int landed = 0, changed = 0;
-            bool pier = false, diverted = false;
+            bool pier = false, diverted = false, turned = false;
             for (int n = 1; n < 90 * Rules.Hz; n++)
             {
                 LifeTick(town, a, crew);
@@ -111,6 +146,11 @@ namespace Labyrinth.Checks
                 if (original.Role == MarketRole.Sailor)
                 {
                     Point head = site - new Point(0, Harbor.PierLength - 0.90f);
+                    if (!turned && x.Destination.Equals(head) && x.Position.Distance(site) > 5)
+                    {
+                        CloseWatch(change, a, id, head);
+                        turned = true;
+                    }
                     pier |= Tending(x, head);
                     diverted |= Tending(y, head);
                     Require(x.Load != Goods.Fish && y.Load != Goods.Fish, "lookout landed a catch");
@@ -126,7 +166,7 @@ namespace Labyrinth.Checks
             if (original.Role == MarketRole.Fisher)
                 Require(landed > 0 && changed == 0, $"catch ignored {cause}");
             else if (original.Role == MarketRole.Sailor)
-                Require(pier && !diverted && first < other, "lookout ignored the closed waterway");
+                Require(turned && pier && !diverted && first < other, "lookout ignored the closed waterway");
             else Require(first > other && landed == 0 && changed == 0, $"work ignored {cause}");
         }
 

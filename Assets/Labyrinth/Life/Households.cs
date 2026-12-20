@@ -368,6 +368,14 @@ namespace Labyrinth.Life
                 return;
             }
             if (React(ref r, m) || Pursue(ref r, m, cargo)) return;
+            // A gust or a long interruption can close a watch after
+            // departure. Keep the miss and walk back along the pier.
+            if (r.Role == MarketRole.Sailor && r.Errand == Errand.Quay && r.LoadKg == 0 &&
+                r.Destination.Equals(WatchPost) && !CanKeepWatch(r, m))
+            {
+                Miss(ref r, m);
+                Next(ref r, m);
+            }
             if (r.Errand == Errand.Return)
             {
                 if (Walk(ref r, m, r.Home.Approach, 0.045f)) Assign(ref r, m, Errand.Bed, r.Home.Bed);

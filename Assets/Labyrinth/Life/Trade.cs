@@ -157,15 +157,11 @@ namespace Labyrinth.Life
                 else Assign(ref r, m, Errand.Return);
                 return;
             }
-            if (shift && r.Role == MarketRole.Sailor && OpenWater(m.Site, r.Position))
+            if (shift && r.Role == MarketRole.Sailor && CanKeepWatch(r, m) &&
+                ground.Clear(island.Port.Landing, WatchPost, Shoulder))
             {
-                Point head = island.Port.Landing - new Point(0, Harbor.PierLength - 0.90f);
-                if (ground.Clear(island.Port.Landing, head, Shoulder) &&
-                    Fits(r, m, Errand.Market, 0) && Clock + 80 * Hz < Rules.Dusk)
-                {
-                    Assign(ref r, m, Errand.Quay, head);
-                    return;
-                }
+                Assign(ref r, m, Errand.Quay, WatchPost);
+                return;
             }
             if (r.LoadKg > 0)
             {
