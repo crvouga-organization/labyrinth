@@ -25,15 +25,17 @@ namespace Labyrinth.Checks
             public int Samples { get; private set; }
             readonly float flow;
             readonly Func<Point, bool> channel;
+            readonly Point? terrace;
 
             public static Point Read(JsonElement p) => new Point(p.GetProperty("x").GetSingle(), p.GetProperty("z").GetSingle());
 
             public FieldIsland(JsonElement reference, Supplier supplier = Supplier.Shop, bool deserted = false,
                                float flow = 0.65f, float rain = 142, ulong? seed = null, Trade? firstTrade = null,
-                               Point[] road = null, Func<Point, bool> channel = null)
+                               Point[] road = null, Func<Point, bool> channel = null, Point? terrace = null)
             {
                 this.flow = flow;
                 this.channel = channel;
+                this.terrace = terrace;
                 Seed = seed ?? Rules.ParseSeed(reference.GetProperty("seed").GetString());
                 var rows = reference.GetProperty("rows_m");
                 Point pasture = Read(reference.GetProperty("pasture_m"));
@@ -87,6 +89,7 @@ namespace Labyrinth.Checks
             {
                 Samples++;
                 float y = Level(p);
+                if (terrace is Point centre) y += 1.4f * MathF.Max(0, 1 - centre.Distance(p));
                 bool stream = MathF.Abs(p.X - 62) < 1.62f && p.Z > -412 && p.Z < -346;
                 bool pool = p.Distance(Farm.Drink - new Point(3.5f, 0)) < 3.1f;
                 float water = stream || pool ? y - 0.08f : Harbor.Sea;

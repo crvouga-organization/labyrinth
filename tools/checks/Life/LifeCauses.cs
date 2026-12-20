@@ -248,6 +248,65 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Garden grew from 6017 to 6063 ticks, harvested on visit {ripe.Tick}, capped at {Age(late)}.");
         }
 
+        static void GardenBank(JsonElement fixture, FieldIsland flat)
+        {
+            // On seed 3 a laden worker arrived within 82 cm horizontally
+            // but stood 81 cm below the garden. Raise just the last metre
+            // of a real delivery, preserving the walk and basket so far.
+            var crew = Array.Empty<Sailor>();
+            var ordinary = new Village(flat);
+            int id = -1;
+            while (id < 0 && ordinary.Clock < Rules.Dusk)
+            {
+                LifeTick(flat, ordinary, crew);
+                foreach (var r in ordinary.Residents)
+                    if (r.Errand == Errand.Garden && r.Load == Goods.Water &&
+                        r.Position.Distance(r.Destination) is > 1.5f and < 2) { id = r.Id; break; }
+            }
+            Require(id >= 0, "missing garden water carrier");
+            var first = ordinary.Residents[id];
+            Point garden = first.Destination;
+            var bank = new FieldIsland(fixture, terrace: garden);
+            var raised = Village.Restore(bank, ordinary.Save());
+            var ground = new Ground(bank, true);
+            float height = ground.Height(garden);
+            Require(flat.Sample(first.Position).Equals(bank.Sample(first.Position)) &&
+                    first.LoadKg == raised.Residents[id].LoadKg && height > flat.Sample(garden).Y + 1,
+                    "garden grade changed the approach or load");
+            Village replay = null;
+            int easy = 0, steep = 0;
+            float edge = 0, stop = 0;
+            for (int n = 1; n < 20 * Rules.Hz && steep == 0; n++)
+            {
+                LifeTick(flat, ordinary, crew);
+                LifeTick(bank, raised, crew);
+                if (replay != null)
+                {
+                    LifeTick(bank, replay, crew);
+                    SameLifeEvents(raised, replay);
+                }
+                var r = raised.Residents[id];
+                if (easy == 0 && ordinary.Residents[id].Deliveries > first.Deliveries) easy = n;
+                if (r.Deliveries > first.Deliveries)
+                {
+                    Require(MathF.Abs(height - r.Y) < 0.80f && r.LoadKg == 0, "remote garden delivery");
+                    steep = n;
+                    stop = r.Position.Distance(garden);
+                }
+                else if (r.Position.Distance(garden) <= 0.82f && height - r.Y >= 0.80f && replay == null)
+                {
+                    edge = r.Position.Distance(garden);
+                    Require(r.LoadKg == first.LoadKg && r.Job != Job.Tend, "water left the basket below the garden");
+                    replay = Reload(bank, raised);
+                }
+            }
+            Require(replay != null && easy > 0 && steep > easy && stop < edge &&
+                    ordinary.WheelPhase == raised.WheelPhase && replay.Save().AsSpan().SequenceEqual(raised.Save()),
+                    $"garden delivery failed on the bank, carrier {id}, flat +{easy}, bank +{steep}, edge {edge:F3}");
+            Console.WriteLine($"Garden carrier {id} closed from {edge:F3}m to {stop:F3}m, " +
+                              $"{first.LoadKg}kg delivered +{easy}/+{steep} ticks with replay");
+        }
+
         static void LifeCauses(JsonElement fixture, FieldIsland site, byte[] fork)
         {
             ShallowDeparture(fixture);
@@ -257,6 +316,7 @@ namespace Labyrinth.Checks
             RepeatBlockedWalk(site);
             SampledWalks(site);
             GardenRipening(site);
+            GardenBank(fixture, site);
             var wet = new Village(site);
             var still = new Village(new FieldIsland(fixture, flow: 0));
             var drySite = new FieldIsland(fixture, rain: site.Climate.RainMm / 2);
