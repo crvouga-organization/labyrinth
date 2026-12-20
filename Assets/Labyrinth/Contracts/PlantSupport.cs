@@ -20,6 +20,44 @@ namespace Labyrinth.Contracts
             radius = Min(.12f * tree.Radius, .013f * tree.Height);
         }
 
+        // Retain only the fraction left after clearing and traffic.
+        public static byte Remaining(byte cover, in TownCell town) =>
+            (byte)((cover*(255-town.Clearing)*(255-town.Traffic)+32512)/65025);
+
+        // A bee and the stem builder share one measured flower per open
+        // herb patch. The rest of the colony can branch around it. Root
+        // this head at the actual height sample so short pedicels do not
+        // acquire the elevation of a neighbouring bank. Epiphytes and
+        // water plants have their own vertical supports.
+        public static bool Flower(IslandAtlas atlas, int cell, out SiteRecord blossom, Epoch epoch = Epoch.Town)
+        {
+            blossom = default;
+            if ((uint)cell >= SurveyGrid.Count || atlas?.Land == null) return false;
+            bool first = epoch == Epoch.Plants;
+            var map = first ? atlas.Plants : atlas.Regrowth;
+            if (map == null) return false;
+            var p = map[cell];
+            if (p.Herb == 0 || p.Herb > FieldGuide.PlantCount || p.Nectar == 0) return false;
+            var type = FieldGuide.Plant(p.Herb);
+            if ((type.Form != GrowthForm.Flower && type.Form != GrowthForm.Herb) ||
+                type.Support == Rooting.Tree || type.Nectar == 0) return false;
+            byte cover = epoch == Epoch.Town && atlas.Town != null ? Remaining(p.Cover,atlas.Town[cell]) : p.Cover;
+            if (cover == 0) return false;
+            var land = atlas.Land[cell];
+            var moisture = first || atlas.Ruins == null ? land.Moisture : System.Math.Max(land.Moisture,atlas.Ruins[cell].Damp);
+            float vigour = .51f+.29f*(cover/255f)+.20f*(moisture/255f);
+            Point at = SurveyGrid.At(cell);
+            Point bearing = (uint)p.Source < SurveyGrid.Count ? (at-SurveyGrid.At(p.Source)).Unit : default;
+            blossom = new SiteRecord
+            {
+                At = at, Y = land.Height, Direction = bearing, Height = type.Height*vigour,
+                Radius = type.Spread*vigour, Kind = Feature.Flower, Subtype = p.Herb,
+                Source = cell, From = first ? Epoch.Plants : Epoch.Ruins,
+                Why = p.Source == cell ? Cause.Competition : Cause.Dispersal
+            };
+            return true;
+        }
+
         // The centre of the head at rest, before a live gust flexes the tips.
         public static void Bloom(in SiteRecord blossom, out Point at, out float y)
         {
