@@ -23,8 +23,9 @@ namespace Labyrinth.Simulation
             if (!WithinReach(p, fruit, bottom)) return false;
             if (contacts.Clear(p.Position, p.Y + 1.35f, fruit, bottom + Mechanics.FruitHeight * .5f))
                 return true;
-            return (fruit - p.Position).Squared <= Mechanics.FruitDrop * Mechanics.FruitDrop + .0002f &&
-                FruitPath(p, fruit, bottom);
+            // A returning hand need only catch the near side of the fruit.
+            const float reach = Mechanics.FruitDrop + Mechanics.FruitRadius;
+            return (fruit - p.Position).Squared <= reach * reach && FruitPath(p, fruit, bottom);
         }
 
         bool FruitPath(Sailor p, Point q, float y) => MathF.Abs(p.Y - y) < 1.25f &&
