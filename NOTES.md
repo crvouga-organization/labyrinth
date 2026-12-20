@@ -713,3 +713,7 @@ The authority holds the hunter as a 0.38 m disc beside a 0.31 m sailor, so conta
 ### Open: herds jam when a sailor stands in the lane for a day
 
 After the right-of-way change in `WildTraffic.cs` and `WildResponse.cs` a 3,500-tick stand recovers with 0 overlaps and 0 goats left delayed. A 34,100-tick stand, with the sailor stationary for a whole day, still ends with six goats stopped at the beds and never recovering. Two follow-up rules (a follower chain-back and a self-sustaining retreat ring) were tried and reverted. The herd checks live in a private harness, not in the repo. `DenDepth` is not in HEAD, so the snake head delta limits stay unmeasured. Authority creation now pays about 140 ms and 4.2 MB once for the route fit.
+
+### Terrain fold slivers
+
+`GroundFit.cs` now records each face's accepted edges and refuses a corner that sits close to one when the surface drifts from its chord by more than four times the run. Island 7 drops from 87 folded slivers to 1 and its triangles fall by 1,024. Across seeds 0–19 slivers fall from 1,400 to 26 and cracks from 6,881 to 1,532. Chart bytes and the pinned catalogue are unchanged. Kept failures: about 25 residual slivers come from `BankSites.Split` and landing cuts, seed 45 max height error rose from 126.3 to 175.8 mm, seed 0 has more probes over 92 mm near a needle ramp, and the 4:1 limit comes from a sweep, not a derivation. `./lab content NEW_DIRECTORY --rebuild` was not run.
