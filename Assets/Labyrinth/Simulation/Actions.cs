@@ -14,14 +14,15 @@ namespace Labyrinth.Simulation
         bool Near(Sailor p, Point q, float y) => WithinReach(p, q, y) &&
             contacts.Clear(p.Position, p.Y + 1.35f, q, y + 1.15f);
 
-        // A hand-height target can be above a deck while the apple lies
-        // below it. Aim at the fruit. If the rim obscures it from above,
-        // the same low sweep that set it down must work on the return.
+        // The fruit must fit on the return. Lift it one radius off its
+        // support before drawing it towards the hand. Casting to the resting
+        // centre would count contact with the floor as a blocked pickup.
         bool NearFruit(Sailor p, Point fruit)
         {
             float bottom = FruitBottom;
             if (!WithinReach(p, fruit, bottom)) return false;
-            if (contacts.Clear(p.Position, p.Y + 1.35f, fruit, bottom + Mechanics.FruitHeight * .5f))
+            float lift = bottom + Mechanics.FruitHeight * .5f + Mechanics.FruitRadius;
+            if (contacts.Clear(p.Position, p.Y + 1.35f, fruit, lift, Mechanics.FruitRadius))
                 return true;
             // A returning hand need only catch the near side of the fruit.
             const float reach = Mechanics.FruitDrop + Mechanics.FruitRadius;

@@ -39,6 +39,31 @@ namespace Labyrinth.Checks
             CheckSupport();
         }
 
+        // A clear line to the centre of an apple need not leave room for it.
+        // Move only the stone edge beside that line after the same drop.
+        static void AppleByReveal(Walk w)
+        {
+            using var start = w.Fork();
+            start.Press(Verb.Drop, look: start.Site.Side(1));
+            Point fruit = start.Game.Fruit.Value, feet = start.Game[0].Position;
+            Point middle = (feet + fruit) * .5f;
+            foreach (int side in new[] { -1, 1 })
+            foreach (float margin in new[] { -.02f, .02f })
+            {
+                using var pick = start.Fork();
+                float offset = Mechanics.FruitRadius + margin;
+                pick.Contacts.Obstruction = new Block(middle + new Point(0, side * (offset + .3f)),
+                                                     new Point(.16f, .3f), pick.Game[0].Y + 2);
+                Require(pick.Contacts.Clear(feet, pick.Game[0].Y + 1.35f, fruit,
+                            pick.Game.FruitBottom + Mechanics.FruitHeight * .5f),
+                        "stone hid the centre of the apple");
+                bool visible = pick.Game.Hint(0).Action == UseAction.TakeFruit;
+                pick.Press(Verb.Use);
+                Require(visible == (margin > 0) && pick.Game.Fruit.HasValue == (margin < 0) &&
+                        pick.Game[0].Items == (margin > 0 ? 1 : 0), "fruit ignored the width of a reveal");
+            }
+        }
+
         static void AppleByWeight(Walk w)
         {
             using var attempt = w.Fork();
@@ -110,6 +135,7 @@ namespace Labyrinth.Checks
             using var w = new Walk();
             w.Yard();
             w.TakeFruit();
+            AppleByReveal(w);
             AppleByWeight(w);
             using var kept = w.Fork();
             w.Offer();
