@@ -216,6 +216,7 @@ namespace Labyrinth.World
                 for (int j = 0; j < tile.Length; j++)
                 {
                     tile[j].Rise = r.ReadInt16();
+                    tile[j].WaterRise = 0;
                     Check(tile[j].Rise >= -1400 && tile[j].Rise <= 1400, "Earthwork beyond budget");
                     tile[j].Wear = r.ReadByte();
                     tile[j].Clear = r.ReadByte();

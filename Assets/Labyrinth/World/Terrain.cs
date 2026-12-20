@@ -113,7 +113,7 @@ namespace Labyrinth.World
     // instead of replacing rectangles gives shared borders with untouched land.
     internal struct Change
     {
-        internal short Rise;
+        internal short Rise, WaterRise; // cm relative to the unoccupied bed and water surface
         internal byte Wear, Clear;
     }
 
@@ -154,10 +154,11 @@ namespace Labyrinth.World
                 c = Get(x + 1, z + 1);
             }
             float y = s.Y + (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
-            if (levelsOnly) return new Surface(y, s.Water, 0, 0, 0, 0, 0, default);
+            float water = s.Water + (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
             float wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
             float clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
-            return new Surface(y, s.Water, s.Moisture, s.Fertility, s.Flood,
+            return new Surface(y, water, s.Moisture, s.Fertility, s.Flood,
                                s.Cover * (1 - clear), wear, s.Flow);
         }
     }

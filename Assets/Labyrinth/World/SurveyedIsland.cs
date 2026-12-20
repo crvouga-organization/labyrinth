@@ -82,8 +82,9 @@ namespace Labyrinth.World
         {
             if (!p.Finite) throw new ArgumentException("Invalid surface position", nameof(p));
             var natural = Land.Sample(Frame.ToGeographic(p), levelsOnly: true);
-            water = natural.Water;
-            return foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true)).Y;
+            var occupied = foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true));
+            water = occupied.Water;
+            return occupied.Y;
         }
 
         Bedrock IRockSurvey.RockAt(Point at) => at.Finite ? Land.RockAt(Frame.ToGeographic(at)) :
