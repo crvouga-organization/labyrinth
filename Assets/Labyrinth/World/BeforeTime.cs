@@ -145,13 +145,13 @@ namespace Labyrinth.World
 
         const int StoreyCm = 300;
 
-        // Each complete storey earns a course of through-stones
-        // connecting the faces. Count its share of the residual weakness
-        // once, in proportion to the resistance of the local dressed stone.
-        // Untied footings and paths keep the natural foundation rating.
+        // Tie the two faces together after each wall thickness of rise.
+        // Discount the residual weakness by the number of through-stone
+        // courses and the resistance of the local rock. Untied footings
+        // and paths retain the natural foundation rating.
         static byte Bond(LandCell bank, ushort wallCm)
         {
-            int ties = wallCm / StoreyCm;
+            int ties = wallCm / Round(100 * Stonework.Thickness);
             float joint = ties * bank.Resistance / 255f;
             float natural = Bearing(bank);
             return Fraction(natural + (1 - natural) * (joint / (1 + joint)));

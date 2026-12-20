@@ -95,7 +95,7 @@ namespace Labyrinth.World
                 {
                     Point a = road.A, b = road.B;
                     float diff = profile[b] - profile[a];
-                    float limit = 0.36f * a.Distance(b);
+                    float limit = 0.30f * a.Distance(b);
                     float excess = diff - Rules.Clamp(diff, -limit, limit);
                     if (MathF.Abs(excess) < 0.005f) continue;
                     bool fixedA = Rigid(a), fixedB = Rigid(b);

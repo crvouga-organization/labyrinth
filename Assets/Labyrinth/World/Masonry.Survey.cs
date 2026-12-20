@@ -10,7 +10,7 @@ namespace Labyrinth.World
     internal sealed partial class Masonry
     {
         readonly BeforeTime survey;
-        readonly int[] earthwork;
+        readonly int[] earthwork, bids;
         readonly float[] cut;
 
         internal Masonry(BeforeTime survey)
@@ -18,6 +18,7 @@ namespace Labyrinth.World
             this.survey = survey;
             plan = survey.Plan;
             earthwork = new int[Count];
+            bids = new int[Count];
             cut = new float[Count];
         }
 
@@ -103,7 +104,7 @@ namespace Labyrinth.World
             // Settle bays by the cost of getting dressed stone from the core
             // across dry, connected ground. A steep spur can lose to a distant
             // bench. Count net usable area after walls and turning clearances.
-            int[] bids = new int[Count], order = new int[Count];
+            int[] order = new int[Count];
             Array.Fill(bids, int.MaxValue);
             var open = new Frontier(Count);
             for (int i = 0; i < Count; i++)
@@ -178,7 +179,23 @@ namespace Labyrinth.World
             return (uint)x < Side && (uint)z < Side && zone[z * Side + x] != 0;
         }
 
-        int Apron(Edge e)
+        // Measure the fall inland from the original inlet, averaging
+        // every founded transect. The two-by-two cistern guarantees
+        // at least two northbound runs. One metre of braking per 8 m
+        // station costs as much as bringing the sled round the contour.
+        float ReverseGrade()
+        {
+            float drop = 0, run = 0;
+            for (int i = 0; i < Count - Side; i++)
+            {
+                if (zone[i] == 0 || zone[i + Side] == 0) continue;
+                drop += floor[i] - floor[i + Side];
+                run += Pitch;
+            }
+            return Rules.Clamp(drop / run, 0, 1f / 8);
+        }
+
+        int Apron(Edge e, float descent)
         {
             float cost = 0;
             for (int m = 2; m <= 30; m += 2)
@@ -192,9 +209,13 @@ namespace Labyrinth.World
                     plan.Natural(p + e.Normal.Right * 2).Depth > 0) return int.MaxValue;
                 cost += 4 * climb * climb + ground.Flood + survey.Clearance(p) - survey.Trail(p);
             }
-            // The apron faces a lower natural approach. No modern landing,
-            // municipal exit, proposed road or trade destination is read.
-            return Round(100 * (cost + floor[e.To] * 0.6f));
+            // Include the haul from the gate to storage in equivalent
+            // 8 m stations. A low gate behind a ridge also costs a climb
+            // above the sill and restraint on the descent. The common
+            // seaward datum cancels when comparing apron ends.
+            Point toe = e.Center - e.Normal * 30;
+            float delivery = toe.Z * descent + bids[e.To] * 0.01f / 8;
+            return Round(100 * (cost + floor[e.To] * 0.6f + delivery));
         }
 
         int Hand(Edge door)
@@ -218,6 +239,7 @@ namespace Labyrinth.World
             entry = gate = shortcut = sluice = default;
             var cuts = new List<Edge>();
             int approach = int.MaxValue, inner = int.MaxValue;
+            float descent = ReverseGrade();
             for (int i = 0; i < Count; i++)
             for (int d = 0; d < 4; d++)
             {
@@ -229,7 +251,7 @@ namespace Labyrinth.World
                     if (cost < inner) { inner = cost; sluice = e; }
                 }
                 if (zone[i] != 0 || (uint)e.To >= Count || zone[e.To] != Lower) continue;
-                int bid = Apron(e);
+                int bid = Apron(e, descent);
                 if (bid < approach) { entry = e; approach = bid; }
             }
             Unless(approach < int.MaxValue && inner < int.MaxValue, "No dry 30 m approach or inner lock");

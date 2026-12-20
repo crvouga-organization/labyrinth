@@ -31,8 +31,8 @@ two working locks is built. Keep the reader for previously issued charts.
 * A high double-faced wall needs transverse ties. The [Stone Trust's
   description of through-stones and hearting](https://thestonetrust.org/resource-information/how-to/)
   informs the distinction between the strength of a foundation and the
-  continuity of the wall above it. At each completed three-metre lift,
-  allow another course of ties across the faces. Use local resistance
+  continuity of the wall above it. At each wall thickness of rise
+  (1.30 m), allow a course of ties across the faces. Use local resistance
   to estimate how much of that course can carry load. The spacing and
   strength curve are game assumptions. The reference describes smaller
   dry-stone work and cannot certify a monumental wall.
@@ -59,8 +59,21 @@ vegetation and trails. A sheltered pair of water courts needs two further
 bays for the latch and coffer, plus a dry shoulder all round. Grow the two
 access zones by the least cost of hauling between founded neighbours.
 Keep enough turning and floor area on both sides of a closed sill. Open
-an extra crossway where it pays for itself in avoided detour. Grade the
-passages between rigid landings after fitting the shutter and load beds.
+an extra crossway where it pays for itself in avoided detour.
+
+The gate has to serve the store. Include the measured bid from the
+water courts to its first interior bay, in the eight-metre stations of
+the inlet survey. A low gate on a reverse slope can demand an extra
+climb and a descent under load. Average the inland fall over all pairs
+of occupied bays along the inlet bearing. Charge that grade over the
+distance inland to the outer end of each dry thirty-metre apron. The
+common starting datum cancels. Cap the charge at one metre of descent
+per eight metres, the assumed cost of a contour detour. This compares
+building sites. It cannot predict an actual overland journey.
+
+Fit the rigid shutter and load beds before grading the intervening
+passages. Where a pan takes half a bay, fit the free landing to the
+remaining run at 42 cm per metre before grading neighbouring links.
 A short transverse screen conceals an offering. A separate dead end
 shelters a lair.
 
@@ -70,10 +83,10 @@ actual watercourse or ravine, two dry banks, a clear underside and a
 cost advantage over reaching the same shrine by land. The deck meets
 graded bank seats. Preserve the natural channel. A rigid plinth can take
 most of a four-metre road segment. Spread any excess rise back through
-the preceding links, aiming for at most 36 cm per metre between stations.
+the preceding links, aiming for at most 30 cm per metre between stations.
 The actual walking surface still needs a separate check at both shoulders.
-A second refuge lies
-outside the works where cover, wind shelter, rock and forage support it.
+A second refuge lies outside the works where cover, wind shelter, rock
+and forage support it.
 Only a rock that intersects a work or its access is quarried. Retain the
 original rock with its one-based parent, position, dimensions and lithology.
 
@@ -103,7 +116,7 @@ habitat evidence for the next owner, never a cue to spawn an encounter.
 * `WallCm` is the tallest local run. Weathering receives one wall record
   per block, in order, with centre, half-length, base, clear rise and rock.
   The natural rating discounts stone resistance for soil and flood. For
-  a wall let `n` count complete lifts and `r` be resistance in [0, 1].
+  a wall let `n` count tie courses and `r` be resistance in [0, 1].
   Divide the remaining weakness by `1 + n × r` to estimate the bonded
   fraction. Paths and untied footings retain the natural rating.
 * Roads, causeways and stairs carry uphill direction and grade in
@@ -116,13 +129,14 @@ habitat evidence for the next owner, never a cue to spawn an encounter.
 
 Run `./lab check world --epochs --seed 0 --count 20`. Compare actual walls,
 thresholds, controls, supply, route profiles, distinct foundations and
-vertical separation. Remove a measured cause on a copy of the same survey
-and check its consequence and an independent unchanged fact. For the
+vertical separation. Halve the collector rain on a copy and check the
+water level against the same gates and walls. Place a rock under the
+tower on a second copy and demand the precise quarry record while every
+other work stays put. These interventions run in the checks only. For the
 occupied approach, export a pair with
 `./lab check world --epochs --seed 12 --archive --export .local/landfalls`.
 Run `./lab check world --seed 12 --mount .local/landfalls/12.chart --sight`
 to measure both walks, then repeat in pairs. Sight and the later town
-route stay outside the builder. Keep failed
-sites and report the slowest adjacent pair against 20 seconds for both
+route stay outside the builder. Keep failed sites and report the slowest adjacent pair against 20 seconds for both
 landfalls. A 1.60 m sightline in a portable check is a proxy. It cannot
 establish the player's view, animation, mix or frame time.
