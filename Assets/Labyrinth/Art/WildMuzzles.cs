@@ -155,7 +155,7 @@ namespace Labyrinth.Art
             b.Weight = Min(1, Abs(y)) * amount;
         }
 
-        void Ears()
+        void Ears(bool outline)
         {
             float r = cut.Cheek;
             bool round = form == Creature.Otter || form == Creature.Weasel || form == Creature.Rodent;
@@ -191,7 +191,7 @@ namespace Labyrinth.Art
                 else Blade(b, a, tip, side * width, width * .386f, cut.Pelt, edge, Fur);
                 if (form != Creature.Goat) continue;
                 var start = jaw + new V(s * r * .541f, .703f * r, .238f * r);
-                int rings = fine ? 11 : 5;
+                int rings = fine ? 11 : outline ? 3 : 5;
                 var horn = new Section[rings];
                 V Curl(float t) => start + new V(.097f * s * t, .191f * Sin(t * 2.29f),
                                                   .163f * (Cos(t * 2.29f) - 1));
@@ -204,7 +204,7 @@ namespace Labyrinth.Art
                     horn[j] = new Section(Head, Curl(t), X * radius, V.Cross(tangent, X) * radius,
                         (j & 1) == 1 ? Tint(shade, .91f) : shade);
                 }
-                mesh.Loft(fine ? 8 : 4, Hide, start - Y * .018f, Curl(1), horn);
+                mesh.Loft(fine ? 8 : outline ? 3 : 4, Hide, start - Y * .018f, Curl(1), horn);
             }
         }
     }

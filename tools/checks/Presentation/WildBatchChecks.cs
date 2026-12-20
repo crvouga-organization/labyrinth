@@ -11,6 +11,7 @@ namespace Labyrinth.Checks
         static void CheckWildBatch()
         {
             var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
+            CheckDistance(island.Frame);
             var routes = new WildlifeRoutes(island);
             var route = routes.Ranges[0];
             var batch = new WildBatch(island.Frame, routes);

@@ -28,9 +28,9 @@ namespace Labyrinth.Art
 
         public WildBody(AnimalSpecies species, bool detailed) : this(species, detailed, false) { }
 
-        // Below a few pixels a walking insect's tarsi are much narrower
-        // than one sample. Keep the thorax, head and moving abdomen.
-        public WildBody Silhouette() => !fine && (form == Creature.Ant || form == Creature.Beetle ||
+        // Keep articulated legs on mammals even in the distance.
+        // At insect scale retain the thorax, head and moving abdomen.
+        public WildBody Silhouette() => !fine && (Mammal || form == Creature.Ant || form == Creature.Beetle ||
             form == Creature.Cricket || Spider) ? new WildBody(Species, false, true) : this;
 
         WildBody(AnimalSpecies species, bool detailed, bool outline)
@@ -40,8 +40,8 @@ namespace Labyrinth.Art
             Species = species;
             form = species.Form;
             fine = detailed;
-            mesh = new AnimalForm();
-            if (Mammal) BuildMammal();
+            mesh = new AnimalForm(smooth: outline && Mammal);
+            if (Mammal) BuildMammal(outline);
             else if (Bird) BuildBird();
             else if (Small) BuildSmall(outline);
             else BuildRiver();
@@ -78,7 +78,7 @@ namespace Labyrinth.Art
             if (Bird) FoldWings();
         }
 
-        bool Mammal => form == Creature.Hare || form == Creature.Rodent || form == Creature.Deer ||
+        internal bool Mammal => form == Creature.Hare || form == Creature.Rodent || form == Creature.Deer ||
             form == Creature.Goat || form == Creature.Boar || form == Creature.Fox || form == Creature.Cat ||
             form == Creature.Wolf || form == Creature.Otter || form == Creature.Weasel;
         bool Bird => WildRange.HasWingBones(form);

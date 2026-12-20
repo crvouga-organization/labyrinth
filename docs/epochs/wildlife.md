@@ -329,9 +329,23 @@ ground. These impressions share the opaque undergrowth batches. A
 roost can be the branch itself. [WildBatch](../../Assets/Labyrinth/Art/WildBatch.cs)
 uses the swept range to gather possible visitors before testing the
 camera cone. A single mesh reserves a silhouette per visitor before
-spending any remaining detail budget. At over 120 adult lengths, a
-walking insect can use a jointed 18-vertex outline. The survey picker
-replays all available outlines and requires an exact posed vertex.
+spending the remaining part of its 12,288-vertex detail budget. A
+20,480-vertex buffer leaves additional room for passing shoals. The
+survey picker replays all available outlines and requires an exact
+posed vertex.
+
+Following [Hoppe’s screen-space refinement criterion](https://hhoppe.com/proj/vdrpm/),
+use body length divided by eye distance as the angular size estimate.
+Group full detail at four, six, ten and fourteen lengths, in that order.
+At 28 lengths a broadside body spans about 45 pixels on a 1,664-pixel
+high view with a vertical field of 1.17 radians. At that distance the
+mammal mesh can merge the shoulder, lower leg and foot into a continuous
+strip while retaining the same stride and four toe contacts. Keep the
+eyes and ears, the muzzle contact and the swinging brush. At 120 lengths
+a walking insect can use a jointed 18-vertex outline. [Distance checks](../../tools/checks/Presentation/DistanceChecks.cs)
+compare the projected stride and each planted toe, pan over sixty
+distant animals behind three nearer ones and identify each vertex of
+a compact body through the survey picker.
 
 The [grain visitors](../../Assets/Labyrinth/Life/MartinGrounds.cs)
 derive a separate capacity from fields, shelter, mill work and actual

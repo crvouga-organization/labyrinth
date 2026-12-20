@@ -16,7 +16,8 @@ namespace Labyrinth.Art
         const int Grid = SurveyGrid.Chunks;
         const int DetailBudget = 12288;
         const int Budget = 20480; // leave room for a shoal beyond the detailed animals
-        const int Buckets = 6;
+        const int CloseBands = 4;
+        const int Buckets = CloseBands + 4;
         readonly Geography frame;
         readonly WildSupports supports;
         readonly Flock[] all;
@@ -43,6 +44,7 @@ namespace Labyrinth.Art
             public readonly WildRange Route;
             public readonly WildBody Near, Far, Tiny;
             public readonly float Radius, Limit, Unit;
+            public readonly int Outline;
             public Flock(WildRange route, WildBody near, WildBody far, WildBody tiny)
             {
                 Route = route; Near = near; Far = far; Tiny = tiny;
@@ -51,6 +53,9 @@ namespace Labyrinth.Art
                 Radius = 3 * length;
                 Limit = Min(120, (length < .013f ? 295 : route.Flying ? 244 : 176) * length);
                 Unit = 1 / (length * length);
+                // A mammal can keep all four load-bearing legs beyond
+                // 28 lengths. Reserve the insect outline for 120.
+                Outline = near.Mammal ? CloseBands + 1 : Buckets - 1;
             }
         }
 
@@ -145,9 +150,13 @@ namespace Labyrinth.Art
                     float depth = d.Dot(forward) + dy * lift + f.Radius;
                     if (depth < 0 || depth * depth < square * diagonalCosine * diagonalCosine) continue;
                     float size = square * f.Unit;
-                    int k = size < 36 ? 0 : size < 196 ? 1 : size < 1024 ? 2 :
-                            size < 3600 ? 3 : size < 14400 ? 4 : 5;
-                    var coarse = k == Buckets - 1 ? f.Tiny : f.Far;
+                    // Resolve a full-body turn at four lengths before
+                    // sharing detail with more distant animals. Stable
+                    // bands keep companions from exchanging skins as
+                    // their shoulder positions cross.
+                    int k = size < 16 ? 0 : size < 36 ? 1 : size < 100 ? 2 : size < 196 ? 3 :
+                            size < 784 ? 4 : size < 3600 ? 5 : size < 14400 ? 6 : 7;
+                    var coarse = k >= f.Outline ? f.Tiny : f.Far;
                     visitors[used] = new Visitor { Near = f.Near, Far = coarse, Member = member, Pose = p, Next = -1 };
                     remaining -= coarse.Coat.Length;
                     if (heads[k] < 0) heads[k] = used;
@@ -165,7 +174,7 @@ namespace Labyrinth.Art
                 // Reserve a silhouette for every animal before spending
                 // the rest of the batch on fine joints and flight feathers.
                 int extra = v.Near.Coat.Length - v.Far.Coat.Length;
-                bool fine = k < 2 && extra <= remaining;
+                bool fine = k < CloseBands && extra <= remaining;
                 if (fine) { remaining -= extra; ++Detailed; }
                 var body = fine ? v.Near : v.Far;
                 int count = body.Coat.Length;

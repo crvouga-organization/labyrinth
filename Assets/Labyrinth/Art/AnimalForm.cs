@@ -30,6 +30,12 @@ namespace Labyrinth.Art
 
     internal sealed class AnimalForm
     {
+        // A distant coat can share one normal across the thin edge
+        // of an ear or hoof. The triangles and their joints stay put.
+        readonly bool smooth;
+
+        internal AnimalForm(bool smooth = false) { this.smooth = smooth; }
+
         readonly List<Binding> points = new List<Binding>();
         readonly List<int> faces = new List<int>();
 
@@ -128,7 +134,7 @@ namespace Labyrinth.Art
                 v.Normal = V.Normalize(v.Normal);
                 points[i] = v;
             }
-            Crease(firstFace);
+            if (!smooth) Crease(firstFace);
         }
 
         // Exchange a four by two patch of the rib cage for a limb.

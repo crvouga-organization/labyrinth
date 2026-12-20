@@ -111,7 +111,13 @@ namespace Labyrinth.Checks
                 triangles = Math.Max(triangles, fine.Indices.Length/3);
                 Require(far.Coat.Length < fine.Coat.Length, "no distant silhouette");
                 var tiny = far.Silhouette();
-                if (tiny != far) Require(tiny.Coat.Length <= 28, "unresolved limbs consume swarm detail");
+                if (far.Mammal)
+                {
+                    CheckOutline(far, tiny);
+                    Require(tiny.Coat.Length <= 164 && 4 * tiny.Coat.Length < 3 * far.Coat.Length,
+                            "distant coat displaced a closer herd member");
+                }
+                else if (tiny != far) Require(tiny.Coat.Length <= 28, "unresolved limbs consume swarm detail");
                 foreach (var model in tiny == far ? new[] { fine, far } : new[] { fine, far, tiny })
                 {
                     if (species.Form == Creature.Bat) CheckRoost(model);

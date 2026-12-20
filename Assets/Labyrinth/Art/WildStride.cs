@@ -21,7 +21,7 @@ namespace Labyrinth.Art
         }
         Limb[] legs;
 
-        void MakeLegs()
+        void MakeLegs(bool outline)
         {
             legs = new Limb[4];
             bool hoof = form == Creature.Deer || form == Creature.Goat || form == Creature.Boar;
@@ -42,6 +42,21 @@ namespace Labyrinth.Art
                 float r = Min(high * .298f, Min(front ? .074f : .106f, cut.Wide * (front ? .577f : .738f)));
                 Section Ring(int b, V at, float wide, float deep, int dye, int other = 0, float share = 0) =>
                     new Section(b, at, X * wide, Z * deep, dye, dye, other, default, share);
+                float toe = form == Creature.Hare && !front ? .164f : shortFoot ? .074f : 2.086f * g;
+                V foot = ankle - Y * ankle.Y;
+                int pad = bone + 3;
+                if (outline)
+                {
+                    // One tapered strip from the shoulder to the pad.
+                    // Keep the hock, ankle, resting tip and stride even
+                    // when the hoof itself spans one or two pixels.
+                    mesh.Loft(3, Fur, top + Y * r, foot + Z * toe * .507f,
+                        Ring(bone, V.Lerp(top, knee, .9f), r * .708f, r * .968f, pelt, Body, .125f),
+                        Ring(bone + 1, hock, g * .913f, g * 1.057f, dark),
+                        Ring(bone + 2, ankle, g * .807f, g * .898f, dark),
+                        Ring(pad, foot + Y * g * .129f + Z * toe * .357f, g * .933f, toe * .76f, dark));
+                    continue;
+                }
                 var sole = ankle - Y * g * .62f;
                 if (fine)
                 {
@@ -66,9 +81,6 @@ namespace Labyrinth.Art
                         Ring(bone, knee, r * .669f, r * .853f, pelt),
                         Ring(bone + 1, hock, g * .864f, g, dark),
                         Ring(bone + 2, ankle, g * .721f, g * .822f, dark));
-                float toe = form == Creature.Hare && !front ? .164f : shortFoot ? .074f : 2.086f * g;
-                V foot = ankle - Y * ankle.Y;
-                int pad = bone + 3;
                 if (!fine)
                     mesh.Loft(4, hoof ? Hide : Fur, ankle + Y * g * .419f, foot + Z * toe * .507f,
                         Ring(pad, ankle, g * .77f, g * .98f, dark),

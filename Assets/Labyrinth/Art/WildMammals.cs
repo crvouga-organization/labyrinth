@@ -28,7 +28,7 @@ namespace Labyrinth.Art
         V collar, jaw, hip, sweep;
         readonly V[] ears = new V[2];
 
-        void BuildMammal()
+        void BuildMammal(bool outline)
         {
             bool dormouse = (Species.Habitat & Rooting.Tree) != 0;
             var size = WildMuzzle.For(form);
@@ -103,9 +103,9 @@ namespace Labyrinth.Art
             torso = mesh.Count;
             if (fine) Face(front, snout * r);
             else foreach (int side in Sides) Socket(side);
-            Ears();
-            TailCoat(dormouse);
-            MakeLegs();
+            Ears(outline);
+            TailCoat(dormouse, outline);
+            MakeLegs(outline);
         }
 
         // A short cubic fit keeps the primary ridges of the silhouette
@@ -137,7 +137,7 @@ namespace Labyrinth.Art
             mesh.Loft(count, Fur, rear, tip, fitted);
         }
 
-        void TailCoat(bool dormouse)
+        void TailCoat(bool dormouse, bool outline)
         {
             bool brush = form == Creature.Fox || form == Creature.Wolf || form == Creature.Hare;
             bool bare = form == Creature.Boar || (form == Creature.Rodent && !dormouse);
@@ -151,6 +151,18 @@ namespace Labyrinth.Art
             V point = hip + toward + lift;
             sweep = V.Lerp(hip, point, .57f) - Y * (.097f * cut.Brush);
             float root = form == Creature.Otter ? 1.24f : .61f;
+            if (outline && form != Creature.Otter)
+            {
+                // An otter needs the thick base of its swimming tail.
+                // Hold the last ring closer to the blunt tip of a cat's
+                // striped brush. The same joints swing the long tail.
+                float distal = Cat ? .872f : .58f;
+                mesh.Loft(4, bare ? Hide : Fur, hip + Z * .03f, point,
+                    Belt(Tail, V.Lerp(hip, sweep, .839f), w, w, c, cut.Limb, Tip, .382f),
+                    Belt(Tip, V.Lerp(sweep, point, distal), (Cat ? .798f : .669f) * w,
+                         (Cat ? .798f : .762f) * w, Cat ? 0x251b15 : end));
+                return;
+            }
             if (Cat)
             {
                 var bands = new Section[fine ? 13 : 7];
