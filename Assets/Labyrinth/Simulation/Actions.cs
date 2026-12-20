@@ -148,7 +148,7 @@ namespace Labyrinth.Simulation
                 case Verb.Sleep when CanSleep(seat):
                     if (seat == ReachingSeat) CancelReach();
                     p.Life = Condition.Asleep;
-                    Notify(VoyageEventKind.Asleep, p.Position, seat);
+                    Notify(VoyageEventKind.Asleep, p.Position, seat, y: p.Y);
                     break;
                 case Verb.ResetWeight when CanResetWeight(seat):
                     ResetWeight(seat);
@@ -164,7 +164,7 @@ namespace Labyrinth.Simulation
                     {
                         p.Items &= (byte)~(1 << p.Selected);
                         Fruit = p.Position + Point.Forward(p.Yaw) * Mechanics.FruitDrop;
-                        Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat);
+                        Notify(VoyageEventKind.FruitDropped, Fruit.Value, seat, y: FruitBottom);
                     }
                     break;
             }
@@ -186,7 +186,7 @@ namespace Labyrinth.Simulation
                 case UseAction.Rescue:
                     crew.Mutable(use.Target).Life = Condition.Awake;
                     bleed[use.Target] = 0;
-                    Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target);
+                    Notify(VoyageEventKind.Rescued, crew[use.Target].Position, seat, use.Target, y: crew[use.Target].Y);
                     break;
                 case UseAction.Strike:
                     Strike(seat);
@@ -221,12 +221,12 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.TakeFruit:
                     p.Items |= (byte)(1 << p.Selected);
-                    Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat);
+                    Notify(VoyageEventKind.FruitTaken, Fruit.Value, seat, y: FruitBottom);
                     Fruit = null;
                     break;
                 case UseAction.TakeBarrel:
                     Holder = seat;
-                    Notify(VoyageEventKind.BarrelHeld, this[BodyId.Barrel].Position, seat);
+                    NotifyBody(VoyageEventKind.BarrelHeld, BodyId.Barrel, seat);
                     break;
                 case UseAction.ReleaseBarrel:
                     ReleaseBarrel();
@@ -240,14 +240,14 @@ namespace Labyrinth.Simulation
         void ReleaseBarrel()
         {
             if (Holder < 0) return;
-            Notify(VoyageEventKind.BarrelReleased, this[BodyId.Barrel].Position, Holder);
+            NotifyBody(VoyageEventKind.BarrelReleased, BodyId.Barrel, Holder);
             Holder = -1;
         }
 
         void ResetWeight(int seat)
         {
             bodies[(int)BodyId.Barrel] = Rest(Island.Works.Barrel);
-            Notify(VoyageEventKind.WeightReset, Island.Works.Barrel, seat);
+            NotifyBody(VoyageEventKind.WeightReset, BodyId.Barrel, seat);
             RefreshLoads();
         }
 

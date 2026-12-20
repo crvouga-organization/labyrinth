@@ -83,10 +83,9 @@ namespace Labyrinth.Simulation
 
             // Commit only after this step's ordinary motion and survival.
             // The new hands drive for the first time on the following step.
-            Point at = this[BodyId.Tideglass].Position;
             if (reachAction == UseAction.Pass)
-                Notify(VoyageEventKind.Passed, at, Carrier, ReachingSeat, command: reachCommand);
-            else Notify(VoyageEventKind.Lifted, at, ReachingSeat, Carrier, command: reachCommand);
+                NotifyBody(VoyageEventKind.Passed, BodyId.Tideglass, Carrier, ReachingSeat, command: reachCommand);
+            else NotifyBody(VoyageEventKind.Lifted, BodyId.Tideglass, ReachingSeat, Carrier, command: reachCommand);
             Grip = Grip.Player; Carrier = ReachingSeat; Found = true;
             CancelReach();
         }
@@ -137,7 +136,6 @@ namespace Labyrinth.Simulation
 
         void HandleCargo(int seat, Interaction use)
         {
-            Point at = this[BodyId.Tideglass].Position;
             switch (use.Action)
             {
                 case UseAction.Unseal:
@@ -154,7 +152,7 @@ namespace Labyrinth.Simulation
                     break;
                 case UseAction.Stow:
                     Grip = Grip.Stowing;
-                    Notify(VoyageEventKind.Stowing, at, seat);
+                    NotifyBody(VoyageEventKind.Stowing, BodyId.Tideglass, seat);
                     break;
                 default:
                     throw new InvalidOperationException("Unknown handling action");
@@ -164,7 +162,7 @@ namespace Labyrinth.Simulation
         void DropCargo()
         {
             CancelReach();
-            Notify(VoyageEventKind.Dropped, this[BodyId.Tideglass].Position,
+            NotifyBody(VoyageEventKind.Dropped, BodyId.Tideglass,
                    Grip == Grip.Resident ? -1 : Carrier, Carrier);
             Grip = Grip.Free; Carrier = -1;
         }
@@ -273,7 +271,7 @@ namespace Labyrinth.Simulation
                 !Reach(who, this[BodyId.Tideglass])) return;
             CancelReach();
             Grip = Grip.Resident; Carrier = id;
-            Notify(VoyageEventKind.Claimed, this[BodyId.Tideglass].Position, target: id);
+            NotifyBody(VoyageEventKind.Claimed, BodyId.Tideglass, target: id);
         }
 
         void ResolveCargo()
@@ -290,7 +288,7 @@ namespace Labyrinth.Simulation
                 bodies[(int)BodyId.Tideglass] = new Body(q, Floor(q) + Chest.Rest + 0.05f);
                 CancelReach();
                 Grip = Grip.Free; Carrier = -1;
-                Notify(VoyageEventKind.Recovered, q);
+                NotifyBody(VoyageEventKind.Recovered, BodyId.Tideglass);
                 RefreshLoads();
                 return;
             }
@@ -311,7 +309,7 @@ namespace Labyrinth.Simulation
             Grip = Grip.Secured; Carrier = -1;
             bodies[(int)BodyId.Tideglass] = new Body(item.Position, item.Y, support: Support.Cradle);
             hold.Bank(Island.Seed);
-            Notify(VoyageEventKind.Banked, item.Position, winner);
+            NotifyBody(VoyageEventKind.Banked, BodyId.Tideglass, winner);
             for (int i = 0; i < Rules.Crew; i++)
             {
                 ref Sailor p = ref crew.Mutable(i);
@@ -319,7 +317,7 @@ namespace Labyrinth.Simulation
                 PaidMask |= (byte)(1 << i);
                 if (p.Trophies != uint.MaxValue) p.Trophies++;
                 p.Credit = Outfitter.Earn(p.Credit, Outfitter.BankCredit);
-                Notify(VoyageEventKind.Paid, item.Position, i);
+                NotifyBody(VoyageEventKind.Paid, BodyId.Tideglass, i);
             }
         }
     }

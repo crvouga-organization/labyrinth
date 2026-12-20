@@ -146,12 +146,12 @@ namespace Labyrinth.Simulation
                     Point.Forward(cat.Yaw).Dot(between.Unit) > 0.45f;
                 int before = fear;
                 fear = noise >= 65 || hunting ? 5 * Rules.Hz : snatched ? 2 * Rules.Hz : Math.Max(0, fear - 1);
-                if (before == 0 && Scared) Notify(VoyageEventKind.Startled, goat.Position, value: noise);
+                if (before == 0 && Scared) Notify(VoyageEventKind.Startled, goat.Position, value: noise, y: goat.Y);
                 Point fruit = Fruit.GetValueOrDefault();
                 float distance = goat.Position.Distance(fruit);
                 bool eating = !evening && !Scared && Fruit.HasValue && distance <= 10 &&
                     contacts.Clear(goat.Position, goat.Y + 0.42f, fruit, Floor(fruit) + 0.42f);
-                if (!Feeding && eating && distance < 0.54f) Notify(VoyageEventKind.Feeding, goat.Position);
+                if (!Feeding && eating && distance < 0.54f) Notify(VoyageEventKind.Feeding, goat.Position, y: goat.Y);
                 Feeding = eating && distance < 0.54f;
                 if (eating) grazer = Seek(goat, fruit, Feeding ? 0 : 1.7f);
                 else if (Scared || evening || visitor.HasValue)
@@ -198,13 +198,13 @@ namespace Labyrinth.Simulation
                 {
                     p.Life = Condition.Down; bleed[i] = 20 * Rules.Hz;
                     Release(i);
-                    Notify(VoyageEventKind.Down, p.Position, i);
+                    Notify(VoyageEventKind.Down, p.Position, i, y: p.Y);
                 }
                 if (p.Life == Condition.Down && --bleed[i] == 0)
                 {
                     p.Life = Condition.Dead; p.Moving = false;
                     bodies[i] = default;
-                    Notify(VoyageEventKind.Dead, p.Position, i);
+                    Notify(VoyageEventKind.Dead, p.Position, i, y: p.Y);
                     RefreshLoads();
                 }
                 if (p.Life == Condition.Asleep) sleeping++;
@@ -213,7 +213,7 @@ namespace Labyrinth.Simulation
             if (!Won && awake + sleeping == 0 && !absentSurvivor)
             {
                 Wipe = true;
-                Notify(VoyageEventKind.Wipe, this[BodyId.Hunter].Position);
+                NotifyBody(VoyageEventKind.Wipe, BodyId.Hunter);
                 return;
             }
             if (Clock != 0 && !(awake == 0 && sleeping > 0)) return;

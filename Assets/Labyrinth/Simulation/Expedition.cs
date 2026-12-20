@@ -298,6 +298,15 @@ namespace Labyrinth.Simulation
             return true;
         }
 
+        // Use the same pose for all three coordinates. A release can
+        // precede motion, while a completed reach follows the contact solve.
+        void NotifyBody(VoyageEventKind kind, BodyId id, int seat = -1, int target = -1,
+                        ulong? command = null)
+        {
+            Body b = this[id];
+            Notify(kind, b.Position, seat, target, y: b.Y, command: command);
+        }
+
         void Notify(VoyageEventKind kind, Point at, int seat = -1, int target = -1,
                     float value = 0, float? y = null, ulong? command = null)
         {
