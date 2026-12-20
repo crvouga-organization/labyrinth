@@ -490,6 +490,10 @@ namespace Labyrinth.Player
             }
         }
 
+        // Review capture can advance a book it explicitly opened. This
+        // never changes the camera, player commands or authority state.
+        internal void InspectPage(AtlasPage page) => atlas?.Switch(page);
+
         void CloseAtlas()
         {
             atlas?.Dispose();

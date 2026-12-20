@@ -303,7 +303,8 @@ namespace Labyrinth.Player
                     break;
                 case AtlasPage.Town:
                     var t = atlas.Town[cell];
-                    Line($"Year {t.Year}  ·  clearing {Percent(t.Clearing)}  ·  traffic {Percent(t.Traffic)}");
+                    string founded = t.Year == 0 ? "Undated" : $"First use in year {t.Year}";
+                    Line($"{founded}  ·  clearing {Percent(t.Clearing)}  ·  traffic {Percent(t.Traffic)}");
                     Line($"Cultivation {Percent(t.Cultivation)}  ·  safety {Percent(t.Safety)}");
                     Line($"Timber {Percent(t.Timber)}  ·  fish {Percent(t.Fish)}  ·  game {Percent(t.Game)}");
                     Same(AtlasPage.Regrowth); Same(AtlasPage.Wildlife); Same(AtlasPage.Ruins); Same(AtlasPage.Land);

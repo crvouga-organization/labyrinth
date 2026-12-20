@@ -22,6 +22,7 @@ namespace Labyrinth.Player
         readonly List<(AtlasNote note, int selected)> history = new List<(AtlasNote, int)>();
         Texture2D texture;
         AtlasMap map;
+        AtlasWildlife wildlife;
         AtlasNote note;
         int selected = -1, zoom = 1;
         float left, top, edge;
@@ -76,6 +77,7 @@ namespace Labyrinth.Player
             atlas = (snapshot.Island as ILayeredIsland)?.Atlas;
             protect = hosted && !snapshot.Won;
             root.StretchToParentSize();
+            root.focusable = true;
             root.RegisterCallback<DetachFromPanelEvent>(_ => ReleaseTexture());
             book = Box(root, 0x0a2530, 16);
             book.StretchToParentSize();
@@ -158,6 +160,7 @@ namespace Labyrinth.Player
                 instruction.style.marginTop = 26;
                 var returnToMap = Press(scene, "Back to map", () => ShowScene(false));
                 returnToMap.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+                root.RegisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
                 try { Open(AtlasPage.Land); }
                 catch { ReleaseTexture(); throw; }
             }
@@ -258,10 +261,21 @@ namespace Labyrinth.Player
             if (cell >= 0) Navigate(new AtlasAddress(map.Page, cell), false);
         }
 
-        void Switch(AtlasPage page)
+        void OnKey(KeyDownEvent e)
         {
-            if (page == map.Page) return;
-            if (selected < 0) Open(page);
+            if (scene.style.display.value == DisplayStyle.Flex || e.altKey || e.ctrlKey || e.commandKey) return;
+            int page = (int)e.keyCode - (int)KeyCode.Alpha1;
+            if (e.keyCode == KeyCode.LeftArrow) page = ((int)map.Page + 7) % 8;
+            if (e.keyCode == KeyCode.RightArrow) page = ((int)map.Page + 1) % 8;
+            if ((uint)page > (int)AtlasPage.Town) return;
+            e.StopPropagation();
+            Switch((AtlasPage)page);
+        }
+
+        internal void Switch(AtlasPage page)
+        {
+            if (map == null || page == map.Page) return;
+            if (selected < 0) { Open(page); root.Focus(); }
             else Navigate(new AtlasAddress(page, selected));
         }
 
@@ -283,6 +297,7 @@ namespace Labyrinth.Player
             Open(next.At.Page);
             if (centre) Zoom(zoom); else Place();
             Explain();
+            root.Focus();
         }
 
         void Back()
@@ -304,6 +319,7 @@ namespace Labyrinth.Player
             {
                 Copy(details, "Read the island", 25, 0xffe3a2);
                 Copy(details, "Click a map point to read its measurements. Change chapters to compare the same spot. Zoom in around your selection for a closer look.");
+                Copy(details, "Use ← or → to step through time. Keys 1–8 select a pass directly.");
                 Copy(details, "Inspect scene returns to your view. Click a surface to trace the object you can see.");
                 Copy(details, "Gold links follow recorded causes. Blue links compare nearby or earlier records.", 16, 0xffe3a2);
                 return;
@@ -330,6 +346,7 @@ namespace Labyrinth.Player
             book.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
             scene.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             instruction.text = "Click a visible surface   /   Esc to resume";
+            root.Focus();
         }
 
         void SceneClick(PointerDownEvent e)
@@ -339,12 +356,18 @@ namespace Labyrinth.Player
             {
                 var uv = new Vector2(e.localPosition.x / scene.contentRect.width,
                                      1 - e.localPosition.y / scene.contentRect.height);
-                if (!AtlasPicker.TryHit(camera, uv, out var hit))
+                if (!AtlasPicker.TryHit(camera, uv, out var hit, out var vertex))
                 {
                     instruction.text = "No surface here. Try another point   /   Esc to resume";
                     return;
                 }
-                var view = current().Current;
+                var frame = current();
+                var view = frame.Current;
+                if (vertex is Vector3 v)
+                {
+                    wildlife ??= new AtlasWildlife(view.Island);
+                    hit = wildlife.Resolve(hit, new System.Numerics.Vector3(v.x, v.y, v.z), frame.Clock, (float)frame.Seconds);
+                }
                 var result = AtlasInspector.Visible(view.Island, hit, protect, view.Actors);
                 Show(result, AtlasProjection.FromScene(view.Island.Frame, hit.World));
                 ShowScene(false);

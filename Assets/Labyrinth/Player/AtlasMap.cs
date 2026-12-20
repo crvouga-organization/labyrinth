@@ -102,10 +102,18 @@ namespace Labyrinth.Player
             Counts = new int[Legend.Count];
             Regional = protect && Protected(page);
             if (Regional) regions = new int[SurveyGrid.Chunks * SurveyGrid.Chunks * Legend.Count];
+            HashSet<int> houses = null;
+            if (page == AtlasPage.Town)
+            {
+                houses = new HashSet<int>();
+                foreach (var site in atlas.Town.Sites)
+                    if (site.Kind == Feature.House) houses.Add(site.Cell);
+            }
             int wet = 0, occupied = 0, extent = 0;
             for (int i = 0; i < SurveyGrid.Count; ++i)
             {
                 int band = Band(atlas, page, i, ref extent);
+                if (houses != null && houses.Contains(i)) band = 6;
                 Counts[band]++;
                 if (atlas.Land[i].Depth > 0) wet++;
                 if (band >= 2) occupied++;
@@ -134,7 +142,7 @@ namespace Labyrinth.Player
                 AtlasPage.Animals or AtlasPage.Wildlife => Population(page == AtlasPage.Animals ? atlas.Animals : atlas.Wildlife),
                 AtlasPage.Ancients or AtlasPage.Ruins =>
                     FormattableString.Invariant($"{occupied:N0} affected nodes  /  tallest wall {extent * 0.01f:F1} m"),
-                _ => FormattableString.Invariant($"{occupied:N0} used nodes  /  last year {extent}")
+                _ => FormattableString.Invariant($"{occupied:N0} used nodes  /  latest first use in year {extent}")
             };
         }
 
@@ -189,9 +197,9 @@ namespace Labyrinth.Player
                 AtlasPage.Ruins => new[] { water, open, new Key(0x75a386, "Wear or roots"),
                     new Key(0xd3ac78, "Old road"), new Key(0xd67757, "Debris"),
                     new Key(0x54b2c5, "Flooding"), new Key(0xffe3a2, "Wall remains") },
-                AtlasPage.Town => new[] { water, open, new Key(0x73a994, "Cleared"),
-                    new Key(0xb5ce79, "Cultivated"), new Key(0xf4ac50, "Traffic"),
-                    new Key(0xffe3a2, "Dated lot") },
+                AtlasPage.Town => new[] { water, open, new Key(0x73a994, "Clearing"),
+                    new Key(0xc88b64, "Traffic < 50%"), new Key(0xf4ac50, "Traffic ≥ 50%"),
+                    new Key(0xb5ce79, "Cultivated"), new Key(0xffe3a2, "House root") },
                 _ => throw new ArgumentOutOfRangeException(nameof(page))
             };
         }
@@ -236,7 +244,10 @@ namespace Labyrinth.Player
                 default:
                     var t = a.Town[i];
                     peak = Math.Max(peak, t.Year);
-                    return t.Year > 0 ? 5 : t.Traffic > 0 ? 4 : t.Cultivation > 0 ? 3 : t.Clearing > 0 ? 2 : ground;
+                    // All stamped uses are dated. Year cannot distinguish a
+                    // house from a field or a journey between them.
+                    return t.Cultivation > 0 ? 5 : t.Traffic >= 128 ? 4 : t.Traffic > 0 ? 3 :
+                        t.Clearing > 0 || t.Year > 0 ? 2 : ground;
             }
         }
     }

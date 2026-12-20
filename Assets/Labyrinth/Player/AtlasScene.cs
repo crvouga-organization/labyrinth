@@ -7,7 +7,7 @@ namespace Labyrinth.Player
 {
     // The first eight values are the district vertex material. A tree bole
     // and a short plant can be distinguished by the uploaded detail byte.
-    public enum AtlasSurface : byte { Stone, Wood, Metal, Cloth, Leaf, Glass, Water, Earth, Bark, Meadow }
+    public enum AtlasSurface : byte { Stone, Wood, Metal, Cloth, Leaf, Glass, Water, Earth, Bark, Meadow, Animal }
 
     public readonly struct AtlasHit
     {
@@ -15,22 +15,14 @@ namespace Labyrinth.Player
         public readonly float Y;
         public readonly AtlasSurface Surface;
         public readonly string Object, Group;
-        public readonly int Colony;
-        public AtlasHit(Point world, float y, AtlasSurface surface, string name, string group = null, int colony = 0)
+        public readonly int Colony, Member;
+        public readonly WildPose? Pose;
+        public AtlasHit(Point world, float y, AtlasSurface surface, string name, string group = null, int colony = 0,
+                        int member = 0, WildPose? pose = null)
         {
             World = world; Y = y; Surface = surface; Object = name; Group = group;
-            Colony = colony > 0 ? colony : Math.Max(ColonyId(name), ColonyId(group));
-        }
-
-        // The presentation may pool and move a body. Its current survey ID
-        // travels on the renderer or parent, never inferred from a near den.
-        static int ColonyId(string name)
-        {
-            const string prefix = "Colony ";
-            if (name == null || !name.StartsWith(prefix, StringComparison.Ordinal)) return 0;
-            int end = prefix.Length;
-            while (end < name.Length && name[end] >= '0' && name[end] <= '9') end++;
-            return int.TryParse(name.Substring(prefix.Length, end - prefix.Length), out int id) ? id : 0;
+            Colony = colony;
+            Member = member; Pose = pose;
         }
     }
 
@@ -86,10 +78,16 @@ namespace Labyrinth.Player
             if (hit.Colony > 0 && hit.Colony <= atlas.Wildlife.Homes.Count)
             {
                 var h = atlas.Wildlife.Homes[hit.Colony - 1];
+                string detail = Invariant($"Distance from refuge {geo.Distance(h.Root):F1} m");
+                if (hit.Pose is WildPose pose)
+                    detail += Invariant($"\nMember {hit.Member}  ·  {pose.Action}  ·  {pose.Support}  ·  {pose.Speed:F2} m/s");
                 return Observe(Animal(h.Species), AtlasPage.Wildlife, island.Frame.ToWorld(h.Root),
-                    Feature.Colony, Invariant($"Distance from refuge {geo.Distance(h.Root):F1} m"), hit.Colony);
+                    Feature.Colony, detail, hit.Colony);
             }
             string name = hit.Object ?? "";
+            if (name == "Wildlife")
+                return Observe("Wildlife", AtlasPage.Wildlife, world,
+                    fact: "No unique colony match at this observation. Local habitat follows.");
             if (name is "Sheep" or "Hunter" or "Bird" || name.StartsWith("Island traveller ", StringComparison.Ordinal))
             {
                 ActorPose? best = null;

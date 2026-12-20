@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Player
+{
+    // All the observed animals share one dynamic draw. Only after picking
+    // that draw, match a real vertex of the winning triangle against the
+    // same immutable journeys and articulated poses at that frame's clock.
+    // Never infer the animal from the nearest home, shadow or range centre.
+    public sealed class AtlasWildlife
+    {
+        readonly WildlifeRoutes journeys;
+
+        public AtlasWildlife(IIsland island) : this(new WildlifeRoutes(island)) { }
+        public AtlasWildlife(WildlifeRoutes routes) =>
+            journeys = routes ?? throw new ArgumentNullException(nameof(routes));
+
+        public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds)
+        {
+            var skins = new Dictionary<(byte, bool), WildBody>();
+            AnimalSkin.Frame[] posed = Array.Empty<AnimalSkin.Frame>();
+            AtlasHit match = hit;
+            foreach (var route in journeys.Ranges)
+            {
+                if (route.HomeStatus != TrailEnd.Resource) continue;
+                var species = route.Species;
+                float reach = 3 * species.Length;
+                if (vertex.X + reach < route.Minimum.X || vertex.X - reach > route.Maximum.X ||
+                    vertex.Z + reach < route.Minimum.Z || vertex.Z - reach > route.Maximum.Z) continue;
+                for (int j = 0; j < route.Slots; ++j)
+                {
+                    if (!route.ObserveSlot(clock, j, out int member, out var pose)) continue;
+                    var center = new V(pose.At.X, pose.Y, pose.At.Z);
+                    if (V.DistanceSquared(vertex, center) > reach * reach) continue;
+                    if (!Contains(true) && !Contains(false)) continue;
+                    if (match.Colony != 0)
+                    {
+                        if (match.Colony != route.Index + 1) return hit;
+                        // Two overlapping bodies can share a point of contact.
+                        // Retain only their common refuge in that case.
+                        if (match.Member != member + 1)
+                            match = new AtlasHit(hit.World, hit.Y, hit.Surface, hit.Object, hit.Group, match.Colony);
+                        continue;
+                    }
+                    match = new AtlasHit(hit.World, hit.Y, hit.Surface, hit.Object, hit.Group,
+                        route.Index + 1, member + 1, pose);
+
+                    bool Contains(bool detailed)
+                    {
+                        var key = (species.Id, detailed);
+                        if (!skins.TryGetValue(key, out var skin))
+                            skins.Add(key, skin = new WildBody(species, detailed));
+                        if (posed.Length < skin.Coat.Length) posed = new AnimalSkin.Frame[skin.Coat.Length];
+                        skin.Pose(pose, seconds, member, posed);
+                        for (int i = 0; i < skin.Coat.Length; ++i)
+                            if (posed[i].At.Equals(vertex)) return true;
+                        return false;
+                    }
+                }
+            }
+            return match;
+        }
+    }
+}

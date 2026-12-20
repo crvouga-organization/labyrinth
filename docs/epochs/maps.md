@@ -36,8 +36,12 @@ generate a fact. Work began at `7b176e2` on `overhaul`.
 Press **Shift + I** in play. Choose one of six chapters. Plants and Animals
 each have **Before ruins** and **After ruins**. Click a node, use **+** or
 **−** to zoom around it and **Fit** to see the coastline. Changing chapters
-keeps the selection. Follow gold links for recorded causes and blue links
-for comparisons. **Back** retraces up to 64 selections.
+keeps the selection. **←** and **→** step through time. **1–8** select
+land, first plants, first animals, intact works, ruins, regrowth,
+returning wildlife and town, in that order. A review that already
+opened the book can call `DeckUI.InspectPage(AtlasPage)` to select a
+pass without moving the camera. Follow gold links for recorded causes
+and blue links for comparisons. **Back** retraces up to 64 selections.
 
 Choose **Inspect scene** and click the visible surface you want to examine.
 Sky leaves the picker open. **Back to map** restores the book. **Esc** or
@@ -58,6 +62,8 @@ for full detail. The original land, plants and animals predate the puzzle.
 [AtlasMap](../../Assets/Labyrinth/Player/AtlasMap.cs) owns projection,
 colour thresholds and node totals. The land legend and peak use sea level.
 Depth uses local water. The notes include the absolute chart datum.
+Town cells retain the year of first use separately from clearing,
+light and heavy traffic, cultivation and the nodes holding house roots.
 [AtlasInspector](../../Assets/Labyrinth/Player/AtlasInspector.cs) keeps
 the sampled source cell separate from the support site. Each animal trail
 points to its own bank's colony site and to a predecessor resource cell.
@@ -77,9 +83,18 @@ coverage, flags, waves and leaf motion in the [pick pass](../../Assets/Labyrinth
 aligned with the district shader.
 
 [AtlasScene](../../Assets/Labyrinth/Player/AtlasScene.cs) joins the hit
-to the chart. Moving parts use their rendered identity. Wildlife bodies
-can carry a one-based name such as `Colony 17` on the renderer or parent.
-An actor without this identity never borrows a nearby animal's refuge.
+to the chart. Moving parts use their rendered identity. All wildlife
+shares one draw. The [vertex ID](https://docs.unity.com/en-us/engine/6000.3/manual/materials-and-shaders/shaders/reference/sl-hlslsemantics)
+of a winning triangle identifies an exact [mesh vertex](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/mesh/vertices).
+Only after such a click, [AtlasWildlife](../../Assets/Labyrinth/Player/AtlasWildlife.cs)
+reads the chart journeys, poses compatible species at the observed clock
+and tests exact vertex equality at both detail levels. A missing or
+ambiguous colony gives local habitat only. Individuals sharing a vertex
+in the same colony resolve to their common refuge. No animal, active
+batch or clock is changed. This relies on the dynamic wildlife mesh remaining CPU-readable
+and below 32,769 vertices. The ordinary draw index admits 2,047 intersecting
+renderers per pick. A new mesh layout needs a new correspondence check.
+
 Merged geometry uses measured footprints, altitude, material, mounted
 relief and the nearest compatible stem. Overlapping crowns and roof edges
 are approximate. Quantised range and a single sample can differ slightly

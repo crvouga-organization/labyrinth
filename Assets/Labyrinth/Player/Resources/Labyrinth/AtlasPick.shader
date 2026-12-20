@@ -29,6 +29,7 @@ Shader "Hidden/Labyrinth/Survey hit"
 
             struct Source
             {
+                uint vertex : SV_VertexID;
                 float4 position : POSITION;
                 float4 tint : COLOR;
                 float4 detail : TEXCOORD0;
@@ -38,7 +39,7 @@ Shader "Hidden/Labyrinth/Survey hit"
                 float4 clip : SV_POSITION;
                 float3 world : TEXCOORD0;
                 float4 card : TEXCOORD1;
-                nointerpolation uint family : TEXCOORD2;
+                nointerpolation uint key : TEXCOORD2;
             };
 
             Target PickVertex(Source v)
@@ -77,7 +78,7 @@ Shader "Hidden/Labyrinth/Survey hit"
                 o.world = p;
                 o.clip = mul(_SurveyVP, float4(p, 1));
                 o.clip.xy = (o.clip.xy - _SurveyCrop.xy * o.clip.w) * _SurveyCrop.zw;
-                o.family = family == 1u && mark == 17u ? 8u : family;
+                if (family == 1u && mark == 17u) family = 8u;
                 o.card = 0;
                 if (_SurveyCards > 0)
                 {
@@ -85,8 +86,12 @@ Shader "Hidden/Labyrinth/Survey hit"
                     bool meadow = (tag & 32u) != 0u;
                     o.card = float4(corner == 1u || corner == 2u ? 1 : 0, corner >= 2u ? 1 : 0,
                         (tag >> 2u) & 3u, meadow ? smoothstep(55,74,length(_SurveyEye.xyz-p)) : 0);
-                    if (meadow) o.family = 9u;
+                    if (meadow) family = 9u;
                 }
+                // One combined wildlife mesh. A vertex from the winning
+                // triangle identifies its posed body without per-frame tags.
+                o.key = _SurveyDraw < 0 ? (32768u | v.vertex) :
+                    ((uint)_SurveyDraw * 16u + (family & 15u));
                 return o;
             }
 
@@ -101,9 +106,10 @@ Shader "Hidden/Labyrinth/Survey hit"
                         smoothstep(.14,.39,max(footprint.x, footprint.y)));
                     clip(coverage - lerp(limit,1.02,i.card.w));
                 }
-                // RG packs a 12-bit draw and 4-bit surface. BA stores square
+                // RG packs an 11-bit draw and 4-bit surface, or a wildlife
+                // flag and 15-bit vertex index. BA stores square
                 // root distance for greater precision near the observer.
-                uint key = (uint)_SurveyDraw * 16u + (i.family & 15u);
+                uint key = i.key;
                 uint d = (uint)round(sqrt(saturate(length(_SurveyEye.xyz - i.world) / _SurveyEye.w)) * 65535);
                 return float4(key >> 8u, key & 255u, d >> 8u, d & 255u) / 255.0;
             }

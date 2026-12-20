@@ -12,9 +12,10 @@ namespace Labyrinth.Player
     // No second district, collider, persistent buffer or frame callback.
     internal static class AtlasPicker
     {
-        public static bool TryHit(Camera camera, Vector2 viewport, out AtlasHit hit)
+        public static bool TryHit(Camera camera, Vector2 viewport, out AtlasHit hit, out Vector3? animalVertex)
         {
             hit = default;
+            animalVertex = null;
             var shader = Resources.Load<Shader>("Labyrinth/AtlasPick");
             if (!shader || !shader.isSupported) throw new InvalidOperationException("Survey shader unavailable");
             Ray ray = camera.ViewportPointToRay(viewport);
@@ -33,6 +34,7 @@ namespace Labyrinth.Player
                 using var commands = new CommandBuffer { name = "Inspect visible surface" };
                 commands.SetRenderTarget(target);
                 commands.ClearRenderTarget(true, true, Color.clear);
+                Mesh wildlife = null;
                 var found = new List<Renderer>();
                 var candidates = new List<Renderer>();
                 int draw = Shader.PropertyToID("_SurveyDraw");
@@ -64,15 +66,25 @@ namespace Labyrinth.Player
                                 pass.SetTexture("_Cutouts", source.GetTexture("_Cutouts"));
                             }
                         }
-                        found.Add(r);
-                        if (found.Count > 4095) throw new InvalidOperationException("Too many intersecting renderers");
-                        commands.SetGlobalFloat(draw, found.Count);
+                        if (r.gameObject.name == "Wildlife" && r is MeshRenderer)
+                        {
+                            wildlife = r.GetComponent<MeshFilter>().sharedMesh;
+                            if (!wildlife || wildlife.vertexCount > 32768)
+                                throw new InvalidOperationException("Unsupported wildlife mesh");
+                            commands.SetGlobalFloat(draw, -1);
+                        }
+                        else
+                        {
+                            found.Add(r);
+                            if (found.Count > 2047) throw new InvalidOperationException("Too many intersecting renderers");
+                            commands.SetGlobalFloat(draw, found.Count);
+                        }
                         // District chunks, tailored bodies and animals each
                         // bind a single submesh with their current transforms.
                         commands.DrawRenderer(r, pass, 0, 0);
                     }
                 }
-                if (found.Count == 0) return false;
+                if (found.Count == 0 && !wildlife) return false;
                 commands.SetGlobalFloat(draw, 0);
                 Graphics.ExecuteCommandBuffer(commands);
                 RenderTexture.active = target;
@@ -80,9 +92,16 @@ namespace Labyrinth.Player
                 sample.ReadPixels(new Rect(1, 1, 1, 1), 0, 0, false);
                 var bytes = sample.GetRawTextureData();
                 int tag = bytes[0] * 256 + bytes[1], index = (tag >> 4) - 1;
-                if ((uint)index >= found.Count) return false;
                 float depth = (bytes[2] * 256 + bytes[3]) / 65535f;
                 Vector3 point = eye + ray.direction * (depth * depth * range);
+                if ((tag & 32768) != 0 && wildlife)
+                {
+                    int vertex = tag & 32767;
+                    if (wildlife.isReadable && vertex < wildlife.vertexCount) animalVertex = wildlife.vertices[vertex];
+                    hit = new AtlasHit(new Contracts.Point(point.x, point.z), point.y, AtlasSurface.Animal, "Wildlife");
+                    return true;
+                }
+                if ((uint)index >= found.Count) return false;
                 var picked = found[index];
                 hit = new AtlasHit(new Contracts.Point(point.x, point.z), point.y, (AtlasSurface)(tag & 15),
                     picked.gameObject.name, picked.transform.parent?.name);

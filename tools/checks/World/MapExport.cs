@@ -297,6 +297,7 @@ namespace Labyrinth.Checks
             Example("Returning colony", AtlasPage.Wildlife, Feature.Colony, tree);
             Example("Returning animal trail", AtlasPage.Wildlife, Feature.Trail, tree);
             Example("Occupied plot", AtlasPage.Town, Feature.House, plot);
+            Example("Resident and livelihood", AtlasPage.Town, Feature.Resident, plot);
             // Exercise the same address lookup as a browser surface hit.
             // The workshop supplies measured chart points. It has no camera,
             // visibility conclusion, renderer, player or simulation route.
@@ -345,7 +346,7 @@ namespace Labyrinth.Checks
             if (atlas.Wildlife.Homes.Count > 0)
             {
                 var root = island.Frame.ToWorld(atlas.Wildlife.Homes[0].Root);
-                Surface(new AtlasHit(root, island.Sample(root).Y, AtlasSurface.Cloth, "Colony 1"),
+                Surface(new AtlasHit(root, island.Sample(root).Y, AtlasSurface.Animal, "Wildlife", colony: 1),
                         AtlasPage.Wildlife, Feature.Colony);
             }
             s.AppendLine("## Rejected fits").AppendLine();
@@ -367,8 +368,8 @@ namespace Labyrinth.Checks
                     AtlasProjection.FromScene(frame, frame.ToWorld(SurveyGrid.At(i))) == i, "Map inverse drift");
             }
             Require(AtlasInspector.Read(null, default).Text == AtlasInspector.Legacy, "Invented legacy survey");
-            Require(new AtlasHit(default, 0, default, "Colony 17").Colony == 17 &&
-                new AtlasHit(default, 0, default, "Wing", "Colony 54").Colony == 54 &&
+            Require(new AtlasHit(default, 0, AtlasSurface.Animal, "Wildlife", colony: 17).Colony == 17 &&
+                new AtlasHit(default, 0, AtlasSurface.Animal, "Wildlife").Colony == 0 &&
                 new AtlasHit(default, 0, default, "District 17").Colony == 0, "Actor identities aliased a colony");
             var land = new LandCell[count];
             land[middle] = new LandCell { BedCm = 1725, WaterCm = 1725, Downstream = -1, Grade = 121 };
@@ -392,16 +393,29 @@ namespace Labyrinth.Checks
                 new SiteRecord { Kind = Feature.Ruin, At = SurveyGrid.At(middle + 1), Why = Cause.Collapse,
                     From = Epoch.Ancients, Parent = 1, Source = middle + 2 } });
             var bed = new LayerMap<LandCell>(land);
+            var dated = new TownCell[count];
+            for (int i = 0; i < 5; i++) dated[middle + i] = new TownCell { Clearing = 64, Year = 7 };
+            dated[middle + 1].Traffic = 1;
+            dated[middle + 2].Traffic = 180;
+            dated[middle + 3].Cultivation = 200;
+            var town = new LayerMap<TownCell>(dated, new[] {
+                new SiteRecord { Kind = Feature.House, At = SurveyGrid.At(middle + 4), From = Epoch.Plants, Source = middle }
+            });
             IslandAtlas Fixture(int donor)
             {
                 var returned = new PlantCell[count];
                 returned[middle] = new PlantCell { Tree = 2, HeightCm = 542, Source = donor };
                 return new IslandAtlas(bed, original, animals, walls, decay, new LayerMap<PlantCell>(returned, new[] {
                     new SiteRecord { Kind = Feature.Tree, At = default, Source = middle, From = Epoch.Ruins } }),
-                    animals, new LayerMap<TownCell>(new TownCell[count]));
+                    animals, town);
             }
             var a = Fixture(35);
             var b = Fixture(36);
+            var settlement = new AtlasMap(a, AtlasPage.Town);
+            Require(settlement.Counts.Skip(2).All(x => x == 1) &&
+                AtlasInspector.Read(a, new AtlasAddress(AtlasPage.Town, middle + 4, site: 1)).Links
+                    .Any(x => x.Recorded && x.To.Page == AtlasPage.Regrowth && x.To.Cell == middle),
+                "Founding dates obscured land uses or a household lost its renewed support");
             var tree = new AtlasAddress(AtlasPage.Regrowth, middle);
             var prior = new AtlasAddress(AtlasPage.Plants, middle);
             Require(AtlasInspector.Read(a, tree).Links.Any(x => x.Recorded && x.To.Cell == 35) &&
