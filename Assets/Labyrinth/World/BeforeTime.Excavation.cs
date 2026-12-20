@@ -50,6 +50,15 @@ namespace Labyrinth.World
                 bool foundation = false, access = false;
                 foreach (Point p in benches)
                     if (Intersects(rock, p, East, 6, 6)) { foundation = true; break; }
+                // Boundary walls straddle the edge of the level bench.
+                // Include the projecting toe and the ends of short jambs.
+                if (!foundation)
+                    foreach (var wall in Plan.Walls)
+                    {
+                        if (!Intersects(rock, wall.Center, East, wall.Half.X, wall.Half.Z)) continue;
+                        foundation = true;
+                        break;
+                    }
                 if (!foundation)
                     foreach (var s in sites)
                     {

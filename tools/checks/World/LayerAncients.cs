@@ -171,6 +171,11 @@ namespace Labyrinth.Checks
         {
             var piers = new List<HistoricalSlab>();
             var cuts = new HashSet<int>();
+            // A perimeter wall extends beyond the last occupied bay.
+            // Even the outer half must be clear of unquarried projections.
+            foreach (var rock in island.Relief.Rocks)
+                Require(!built.Walls.Any(w => BeforeTime.Intersects(rock, w.Center, Geometry.East, w.Half.X, w.Half.Z)),
+                        $"Rock under a wall on {built.Seed} at {rock.Center}");
             foreach (var s in map.Sites)
             {
                 if (s.Kind == Feature.Quarry)
