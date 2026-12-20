@@ -200,6 +200,7 @@ allocation and retry counts alongside wall time.
 | `06a28b3` public | 3,665 | 895 | 3,665 | 4,501 | 4294967295 | 422 | 4.29 | 2 |
 | `93e75e0` public, now layered | 5,802 | 2,226 | 5,802 | 7,258 | 4294967295 | 980 | 19.76 | 0 |
 | `93e75e0` direct layered archive | 5,015 | 3,397 | 6,783 | 7,383 | 4294967295 | 980 | 19.76 | 0 |
+| `736e3b2` public with fitted bridges | 4,641 | 3,140 | 7,635 | 8,202 | 19 | 1,033 | 19.80 | 0 |
 
 ### Public creation with all six layers
 
@@ -251,12 +252,23 @@ intervals 2,761 ms of the cold pair. A second fresh process starting at
 6996905090718642318 with `--count 2` peaked at 9,189 ms. All eight
 additional observations passed and are outside the 54 samples.
 
+On `736e3b2` all 27 charts repeated and 32 accepted rebuilds agreed,
+including the proposed and fitted bridges. The 22 shared islands and
+1,321,848 geographic roots passed, including 127,700 roots outside the
+source chunk. Of 140 surveys, 32 were abandoned. Island 20 rejected 81
+fits on scale zero and 16 on scale one. On the slowest pair, starting at
+19, weathering and renewal took 2,934 ms and settlement took 2,389 ms.
+The 40 consecutive samples had a p95 of 5,511 ms. All 54 observations
+include the copy and read. Audits cost an additional 1,083 ms at the median.
+
 ### Earlier failures and changes in the search
 
 * In private negative tests the checker caught a cell changed after its
   handoff, a town site's year changed during quarry replay, a mounted
   land record that differed from the original and a change confined to
-  one landfall slot.
+  one landfall slot. On island 56, separate faults moved the mounted
+  deck by 1 cm, changed only its reconstructed proposal and changed
+  only the generated proposal on the second pass. All three failed.
   A simulated overrun and a thrown fit error both produced failed rows.
   The series still reached the following healthy pair. These tests are
   excluded from the timing table.
@@ -319,6 +331,12 @@ additional observations passed and are outside the 54 samples.
   site 12396479 after 25 rejected fits. Across all 54 layered pairs,
   1,316,698 roots passed. Verification added 452 ms at the median outside
   the creation interval.
+  An isolated trial let `Reservation.Find` revisit neighbouring origins
+  from scale 2 onward. The fallback had moved to scale 3 when the last
+  permitted scale changed. The trial recovered the exact 4,230,011 public
+  bytes from `b3d0d6b`. It also changed the layered site's scale and
+  physical result. The subsequent public switch to layered creation
+  closed this read failure without that search change.
 
 ### Check usable land before growing plants
 
@@ -330,6 +348,16 @@ from 805 to 745 MB. On 18446744073709551615 it fell from 386 to 366 MB.
 Start 7 still ran both producers on all three surveys. Both passes on all
 three starts preserved every chart byte, bank and rejection. The original
 54 pairs had ten surveys without connected dry bays.
+
+On `93e75e0`, ten of 136 surveys had no reserve and eight had no shore.
+The first plant and animal passes on these 18 surveys used 3,077 ms and
+360 MB. A private trial checked `Reservation.Find` and `Coast.Rank`
+immediately after geology. It kept the failure reason for an empty coast,
+and left `Approach.Find` and all site decisions after both ecology passes.
+The pair starting at 5 ran two full ecology passes per producer instead of
+four, saving 40 MB. Start 2147483647 went from five to two, saving 60 MB.
+Start 7 retained all three. All six charts, banks and rejection lists
+matched the public control.
 
 ### Cost of rejected towns
 
@@ -347,6 +375,15 @@ Total allocation fell from 3,011 to 2,764 MB for this pair, from 593 to
 rejection and bank matched the control in both passes. Elapsed time moved
 in both directions across the three starts. This trial supports deferring
 the allocation. It does not establish a wall-time improvement.
+
+A simpler trial on `93e75e0` made the dense `TownCell` array in
+`TownLedger.cs` allocate on first access. The full control series had 640
+rejections before the first grid write, mostly at the mill. Start 7
+avoided 50 allocations and saved 62.3 MB. Start 19 saved 36.1 MB on
+29 and start 1 saved 1.25 MB on one. The six charts and all bank and
+rejection hashes matched. On start 19 the cold run fell from 9,469 to
+7,725 ms while the warm run rose from 4,321 to 6,018 ms. The measured
+benefit is lower allocation pressure.
 
 A separate `bd31540` trial read only bed and water for route shoulders,
 retaining wear for the walking cost. It preserved charts, placements and
