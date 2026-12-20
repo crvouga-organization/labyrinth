@@ -9,11 +9,12 @@ namespace Labyrinth.Checks
     {
         // Synthetic measured cause. North is to the right in the game,
         // and the water source is deeper than the bank where the feet stop.
-        sealed class TrailIsland : IIsland, ILayeredIsland
+        sealed class TrailIsland : IIsland, ILayeredIsland, IIslandRelief
         {
             public ulong Seed => 17;
             public Geography Frame => new Geography(new Point(88, -132), new Point(1, 0));
-            public Port Port => default;
+            public Port Port { get; }
+            public IslandRelief Relief { get; }
             public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
             public IReadOnlyList<Block> Walls { get; }
             public IReadOnlyList<Stem> Trees { get; }
@@ -29,8 +30,12 @@ namespace Labyrinth.Checks
             }
 
             internal TrailIsland(AnimalSpecies s, bool wall = false, bool local = false,
-                                 bool felled = false, bool bloom = true, ushort population = 3)
+                                 bool felled = false, bool bloom = true, ushort population = 3,
+                                 bool buried = false, bool shrine = false, bool tent = false)
             {
+                if (tent)
+                    Port = new Port(default, default, default, default, default, default, default, default,
+                        new Point(4, 1.7f), new Point(4, 0), Supplier.Shop, 1, 1, false);
                 Walls = wall ? new[] { new Block(new Point(4, 0), new Point(.036f, 2), 12) } :
                         Array.Empty<Block>();
                 bool wing = WildRange.Flies(s.Form);
@@ -67,14 +72,18 @@ namespace Labyrinth.Checks
                 var land = new LandCell[SurveyGrid.Count];
                 if (bloom)
                 {
-                    land[colony.Food] = new LandCell { BedCm = 264, Moisture = 190 };
+                    land[colony.Food] = new LandCell { BedCm = (short)(buried ? 110 : 264), Moisture = 190 };
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
                 }
-                var ancient = new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
+                var stone = new SiteRecord { Kind = Feature.Shrine, At = Frame.ToGeographic(new Point(4, 0)),
+                    Radius = .34f, Y = 2, Height = 9 };
+                var ancient = new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count], shrine ? new[] { stone } : null);
+                var ruins = new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count]);
                 var town = new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, ancient, null,
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), null, null, ancient, ruins,
                     new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town);
+                Relief = new IslandRelief(Atlas, Frame);
             }
         }
 
@@ -102,6 +111,11 @@ namespace Labyrinth.Checks
                     obstructed.Food[0].At.Equals(route.Food[0].At) &&
                     Tip(obstructed.Water).At.Equals(Tip(route.Water).At) &&
                     obstructed.Water.Length == route.Water.Length, "an obstructed trail crossed masonry or lost its water");
+            var shrine = new WildlifeRoutes(new TrailIsland(deer, shrine: true)).Ranges[0];
+            var tent = new WildlifeRoutes(new TrailIsland(deer, tent: true)).Ranges[0];
+            Require(shrine.Food.End == TrailEnd.Obstacle && tent.Food.End == TrailEnd.Obstacle &&
+                    shrine.Water.Length == route.Water.Length && tent.Water.Length == route.Water.Length &&
+                    Tip(tent.Food).At.X < Tip(shrine.Food).At.X, "missed a freestanding wall or an occupied stall");
             int meals = 0, drink = 0, searches = 0, same = 0;
             Point previous = default;
             bool prior = false;
@@ -146,6 +160,9 @@ namespace Labyrinth.Checks
                     airborne.Food[1].Support == WildSupport.Air && tip.Support == WildSupport.Perch &&
                     lost.Food.End == TrailEnd.Missing && lost.Food[0].Y == tree,
                     "a pollinator missed its flower or left from a different stem");
+            var buried = new WildlifeRoutes(new TrailIsland(bee, buried: true)).Ranges[0];
+            Require(buried.Food.End == TrailEnd.Missing && buried.Food[0].Y == tree,
+                    "the pollinator entered a buried flower");
             var cleared = new WildlifeRoutes(new TrailIsland(bee, felled: true)).Ranges[0];
             Require(cleared.HomeStatus == TrailEnd.Cleared && !cleared.Observe(Rules.Dusk / 2, 0, out _),
                     "a felled tree supported a floating colony");

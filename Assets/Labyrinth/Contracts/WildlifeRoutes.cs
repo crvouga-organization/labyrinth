@@ -54,7 +54,23 @@ namespace Labyrinth.Contracts
             readonly Geography frame;
             readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
             readonly IslandAtlas atlas;
-            readonly Dictionary<(int, int), List<Block>> blocks = new Dictionary<(int, int), List<Block>>();
+            readonly IslandRelief relief;
+            readonly TradeStand stand;
+            readonly float standTop;
+            readonly Dictionary<(int, int), List<Barrier>> blocks = new Dictionary<(int, int), List<Barrier>>();
+
+            // Only gather nearby obstacles once, then test the actual
+            // rotated slab or tapered rock where a trip reaches its box.
+            readonly struct Barrier
+            {
+                internal readonly Block Box;
+                internal readonly int Slab, Rock;
+
+                internal Barrier(Block box, int slab, int rock)
+                {
+                    Box = box; Slab = slab; Rock = rock;
+                }
+            }
             readonly List<TrailPoint> steps = new List<TrailPoint>();
             readonly List<Point> corners = new List<Point>();
 
@@ -66,6 +82,20 @@ namespace Labyrinth.Contracts
                 var plants = atlas.Regrowth;
                 foreach (var b in island.FittedWalls()) Index(b);
                 foreach (var p in island.Plots) Index(p.Walls);
+                stand = new TradeStand(island.Port);
+                if (stand.Present) standTop = Level(stand.Center, out _) + TradeStand.Ridge;
+                relief = IslandRelief.For(island);
+                for (int j = 0; j < relief.Masonry.Count; ++j)
+                {
+                    var slab = relief.Masonry[j];
+                    Index(new Block(slab.Center, slab.Bounds, slab.Top), slab: j);
+                }
+                for (int j = 0; j < relief.Rocks.Count; ++j)
+                {
+                    var stone = relief.Rocks[j];
+                    float radius = stone.Radius * 1.42f;
+                    Index(new Block(stone.Center, new Point(radius, radius), stone.Top), rock: j);
+                }
                 if (plants == null) return;
                 // Only a surviving stem can support an arboreal home.
                 var stems = new HashSet<Point>();
@@ -84,14 +114,14 @@ namespace Labyrinth.Contracts
             }
 
             static int Bin(float n) => (int)Floor(n / 16);
-            void Index(Block block)
+            void Index(Block block, int slab = -1, int rock = -1)
             {
                 Point a = block.Center - block.Half, b = block.Center + block.Half;
                 for (int z = Bin(a.Z); z <= Bin(b.Z); ++z)
                 for (int x = Bin(a.X); x <= Bin(b.X); ++x)
                 {
-                    if (!blocks.TryGetValue((x, z), out var list)) blocks.Add((x, z), list = new List<Block>());
-                    list.Add(block);
+                    if (!blocks.TryGetValue((x, z), out var list)) blocks.Add((x, z), list = new List<Barrier>());
+                    list.Add(new Barrier(block, slab, rock));
                 }
             }
 
@@ -99,6 +129,7 @@ namespace Labyrinth.Contracts
             // height samples. High flight can clear a low wall.
             bool Blocked(Point a, Point b, float y, float pad)
             {
+                if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
                 for (int x = Bin(Min(a.X, b.X) - pad); x <= Bin(Max(a.X, b.X) + pad); ++x)
@@ -106,12 +137,22 @@ namespace Labyrinth.Contracts
                     if (!blocks.TryGetValue((x, z), out var list)) continue;
                     for (int i = 0; i < list.Count; ++i)
                     {
-                        var block = list[i];
-                        if (block.Top < y) continue;
+                        var obstacle = list[i];
+                        var block = obstacle.Box;
+                        if (block.Top < y - pad) continue;
                         var p = mid - block.Center;
                         float w = block.Half.X + pad, h = block.Half.Z + pad;
-                        if (Abs(p.X) < w + Abs(d.X) && Abs(p.Z) < h + Abs(d.Z) &&
-                            Abs(p.X * d.Z - p.Z * d.X) <= w * Abs(d.Z) + h * Abs(d.X)) return true;
+                        if (Abs(p.X) >= w + Abs(d.X) || Abs(p.Z) >= h + Abs(d.Z) ||
+                            Abs(p.X * d.Z - p.Z * d.X) > w * Abs(d.Z) + h * Abs(d.X)) continue;
+                        if (obstacle.Slab >= 0 &&
+                            !relief.Masonry[obstacle.Slab].Blocks(a, y - pad, b, y - pad, pad, pad * 2)) continue;
+                        if (obstacle.Rock >= 0)
+                        {
+                            var r = relief.Rocks[obstacle.Rock];
+                            var foot = mid - d * Rules.Clamp(p.Dot(d) / Max(.000001f, d.Squared), -1, 1);
+                            if (!r.Contains(foot, pad) || r.Roof(foot) < y - pad) continue;
+                        }
+                        return true;
                     }
                 }
                 return false;
@@ -191,7 +232,7 @@ namespace Labyrinth.Contracts
                     bool nectar = !drinking && s.Activity == Behaviour.Pollinate;
                     bool bloom = false;
                     float head = 0;
-                    if (nectar && PlantSupport.Flower(atlas, cell, out var flower))
+                    if (nectar && PlantSupport.VisibleFlower(island, atlas, cell, out var flower))
                     {
                         PlantSupport.Bloom(flower, out var at, out head);
                         Add(frame.ToWorld(at));
@@ -229,6 +270,12 @@ namespace Labyrinth.Contracts
                 float floor = Level(target, out float surface);
                 if (!bloom) head = Max(floor, surface);
                 float travel = 0;
+                // A commuting bird clears a standing adult between
+                // landing and departure. Smaller insects stay nearer
+                // the flowers. Reserve space for extended flight feathers.
+                float cruise = .59f + 4 * length;
+                if (fly && length > .08f) cruise = Max(cruise, 2.32f + length);
+                float pad = (fly ? 1.42f : .52f) * length;
                 var prev = home;
                 for (int k = 1; k < corners.Count; ++k)
                 {
@@ -246,7 +293,7 @@ namespace Labyrinth.Contracts
                             // Continuous climb and flare. Keep the wings
                             // above the valley floor on a long crossing.
                             float remaining = Max(0, span - travel);
-                            float climb = Min(Min(travel, remaining) * .83f, .59f + 4 * length);
+                            float climb = Min(Min(travel, remaining) * .83f, cruise);
                             float y = home.Y + (head - home.Y) * (travel / span);
                             y = Max(Max(water, bed), y) + climb;
                             if (k == corners.Count - 1 && j == count)
@@ -264,7 +311,7 @@ namespace Labyrinth.Contracts
                         else if (Abs(next.Y - prev.Y) > stride * (species.Form == Creature.Goat ? 1.24f : .81f) + .03f)
                             return TrailEnd.Grade;
 
-                        if (Blocked(prev.At, p, Min(prev.Y, next.Y), .52f * length)) return TrailEnd.Obstacle;
+                        if (Blocked(prev.At, p, Min(prev.Y, next.Y), pad)) return TrailEnd.Obstacle;
                         float dy = next.Y - prev.Y;
                         prev = new TrailPoint(p, next.Y, next.Support, prev.Along + Sqrt(stride * stride + dy * dy));
                         steps.Add(prev);
