@@ -41,7 +41,7 @@ namespace Labyrinth.World
             WriteGrid(w, map.Town, SameTown, WriteTown);
         }
 
-        static IslandAtlas ReadAtlas(BinaryReader r, Terrain terrain, bool jointedRock, bool channels)
+        static IslandAtlas ReadAtlas(BinaryReader r, Terrain terrain, bool jointedRock, bool channels, bool bedded)
         {
             Check(r.ReadInt32() == SurveyGrid.Count && r.ReadInt32() == SurveyGrid.Step &&
                   r.ReadInt32() == SurveyGrid.Chunk, "Invalid geographic survey");
@@ -70,7 +70,7 @@ namespace Labyrinth.World
             var regrowth = ReadGrid(r, Epoch.Ruins, ReadPlant, plants);
             var wildlife = ReadAnimals(r, animals);
             var town = ReadGrid(r, Epoch.Town, ReadTown);
-            return new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town, jointedRock);
+            return new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town, jointedRock, bedded);
         }
 
         // One byte per eight consecutive samples. No inferred struct layout,

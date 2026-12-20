@@ -36,6 +36,8 @@ namespace Labyrinth.World
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1");
         static readonly byte[] JointedBanks = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-1");
+        static readonly byte[] BeddedBanks = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -67,9 +69,15 @@ namespace Labyrinth.World
             w.Write(first.Seed);
             w.Write(second.Seed);
             Check(first.Atlas?.JointedRock == second.Atlas?.JointedRock, "Mismatched rock surfaces");
+            Check(first.Atlas?.BeddedRock == second.Atlas?.BeddedRock, "Mismatched rock bedding");
             Check(first.Land.ChannelBanks == second.Land.ChannelBanks, "Mismatched bank surfaces");
             byte[] recipe = Recipe;
-            if (layered)
+            if (first.Atlas?.BeddedRock == true)
+            {
+                Check(first.Land.ChannelBanks, "Rock bedding requires resolved channels");
+                recipe = BeddedBanks;
+            }
+            else if (layered)
                 recipe = first.Land.ChannelBanks
                     ? (first.Atlas.JointedRock ? JointedBanks : BankRecipe)
                     : (first.Atlas.JointedRock ? JointedRecipe : LayerRecipe);
@@ -127,7 +135,8 @@ namespace Labyrinth.World
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
                 bool Match(byte[] recipe) => Equal(bytes, (int)stream.Position, sha.ComputeHash(recipe));
-                bool both = Match(JointedBanks);
+                bool bedded = Match(BeddedBanks);
+                bool both = bedded || Match(JointedBanks);
                 bool jointed = both || Match(JointedRecipe);
                 bool channels = both || Match(BankRecipe);
                 bool layered = jointed || channels || Match(LayerRecipe);
@@ -157,7 +166,8 @@ namespace Labyrinth.World
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
-                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes, r => ReadAtlas(r, land, jointed, channels));
+                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
+                        r => ReadAtlas(r, land, jointed, channels, bedded));
                     // The receiver graph selects the bank triangles. Wait for it
                     // before checking any clearance above the mounted surface.
                     foreach (var wall in plan.Walls)

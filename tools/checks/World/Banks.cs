@@ -84,6 +84,8 @@ namespace Labyrinth.Checks
         static void CheckBankCopy(SurveyedIsland source, SurveyedIsland mounted)
         {
             Require(source.Land.ChannelBanks && mounted.Land.ChannelBanks, "Lost river bank recipe");
+            Require(source.Atlas.JointedRock == mounted.Atlas.JointedRock &&
+                    source.Atlas.BeddedRock == mounted.Atlas.BeddedRock, "Lost rock surface recipe");
             var first = source.Atlas.Land;
             var guest = mounted.Atlas.Land;
             for (int i = 0; i < Terrain.Length; i++)
