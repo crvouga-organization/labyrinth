@@ -92,7 +92,9 @@ namespace Labyrinth.Checks
                 var cells = new LandCell[SurveyGrid.Count];
                 cells[site.Source].Rock = Lithology.Limestone;
                 cells[site.Source].Form = Landform.Cave;
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(cells,new[] {site}),null,null,null,null,null,null,null);
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(cells,new[] {site}),null,null,
+                    new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),null,null,null,
+                    new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]));
             }
         }
 

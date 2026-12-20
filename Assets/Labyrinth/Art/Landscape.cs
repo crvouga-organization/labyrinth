@@ -120,6 +120,7 @@ namespace Labyrinth.Art
             float meadow = Vigour(s,patch);
             int c = Mix(0xcba260,0x798643,Rules.Ease(meadow*2.1f));
             c = Mix(c,0x1b432f,Rules.Ease((meadow-.32f)*1.78f));
+            if (island is ILayeredIsland { Atlas: { } }) RootPigment(s,p,normal,ref c);
             float bare = Exposure(s,normal,edge);
             V finish = normal;
             if (bare > 0) c = Mix(c,ExposedBed(p,s,normal,district,edge,out finish),bare);
@@ -151,6 +152,8 @@ namespace Labyrinth.Art
         // Surveyed communities claim their fitted supports once. Archived
         // charts without a succession layer retain the historical verge.
         partial void FitCommunities(GroundGrid grid, ref bool fitted);
+        partial void SetStoneGrid(GroundGrid grid);
+        partial void RootPigment(Surface s, Point p, V normal, ref int grass);
         Chunk atlasRock;
 
         internal IEnumerable<Chunk> Landscape()
@@ -190,6 +193,7 @@ namespace Labyrinth.Art
             FitGround(x,z,depth,cells);
             var ground = HasMesh ? TakeGround() : null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet);
+            if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } }) SetStoneGrid(grid);
             if (ground != null && parts != null)
             {
                 SeatTrees(grid);

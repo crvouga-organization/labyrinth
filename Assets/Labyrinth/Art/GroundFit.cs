@@ -7,6 +7,8 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        partial void FitAncientBeds(System.Action<Point,Point> bed);
+
         static int Cell(float[] coords, float at)
         {
             int k = System.Array.BinarySearch(coords,at);
@@ -100,6 +102,7 @@ namespace Labyrinth.Art
             var reach = new Point(Harbor.Reach,Harbor.Reach);
             static Point Bearing(float half) => new Point(half,half) +
                 new Point(2*Foundations.Cell,2*Foundations.Cell);
+            if (island is ILayeredIsland { Atlas: { } }) FitAncientBeds(Bed);
             if (works.Lock.HalfWidth > 0)
             {
                 Bed(works.Pan,Bearing(Foundations.PanHalf));
