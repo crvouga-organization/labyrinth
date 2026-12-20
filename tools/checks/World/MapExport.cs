@@ -162,7 +162,7 @@ namespace Labyrinth.Checks
                 Label(x + 33, y, key.Label + "   " + counts, 16);
             }
             string note = first.Page == AtlasPage.Land
-                ? "Land height above sea level. The bed summary uses the chart datum. The inset shows coastal detail."
+                ? "Heights above sea level. Depths below the local water surface. The inset shows coastal detail."
                 : "Later colours take precedence where processes overlap. Inspect a cell for its full measurements.";
             Label(left, 1098, note, 16);
             return svg.Append("</svg>").ToString();
@@ -292,6 +292,45 @@ namespace Labyrinth.Checks
             Example("Renewed tree", AtlasPage.Regrowth, Feature.Tree, tree);
             Example("Returning colony", AtlasPage.Wildlife, Feature.Colony, tree);
             Example("Occupied plot", AtlasPage.Town, Feature.House, plot);
+            // Exercise the same address lookup as a browser surface hit.
+            // The workshop supplies measured chart points. It has no camera,
+            // visibility conclusion, renderer, player or simulation route.
+            s.AppendLine("## Surface lookup examples").AppendLine();
+            s.AppendLine("Chart coordinates supplied directly. Occlusion and picking require a browser check.").AppendLine();
+            void Surface(AtlasHit hit, AtlasPage expected, Feature kind)
+            {
+                var note = AtlasInspector.Visible(island, hit, false);
+                var sites = AtlasMap.Sites(atlas, expected);
+                Require(note.At.Page == expected, $"Surface {hit.Object} resolved to {note.Heading} instead of {expected}");
+                if (sites.Any(x => x.Kind == kind))
+                    Require(note.At.Site > 0 && sites[note.At.Site - 1].Kind == kind,
+                        $"Surface {hit.Object} has no {kind} site at {hit.World}");
+                var publicNote = AtlasInspector.Visible(island, hit, true);
+                Require(publicNote.Links.All(x => !AtlasMap.Protected(x.To.Page) ||
+                    (!x.Recorded && x.To.Site == 0 && x.To.Home == 0 && x.To.Cell == publicNote.At.Cell)),
+                    "Click disclosed a concealed neighbouring site");
+                s.AppendLine("### " + note.Heading).AppendLine().AppendLine("~~~").AppendLine(note.Text).AppendLine("~~~");
+                foreach (var link in note.Links.Where(x => x.Recorded))
+                    s.AppendLine($"- {link.Label} → {AtlasMap.Title(link.To.Page)}, cell {link.To.Cell}");
+                s.AppendLine();
+            }
+            if (island.Trees.Count > 0)
+                Surface(new AtlasHit(tree, island.Sample(tree).Y + 0.4f, AtlasSurface.Bark, "District stem"),
+                        AtlasPage.Regrowth, Feature.Tree);
+            if (island.Plots.Count > 0)
+                Surface(new AtlasHit(plot, island.Plots[0].Walls.Top, AtlasSurface.Wood, "District plot"),
+                        AtlasPage.Town, Feature.House);
+            if (island.Walls.Count > 0)
+                Surface(new AtlasHit(wall, island.FittedWalls()[0].Top, AtlasSurface.Stone, "District wall"),
+                        AtlasPage.Ancients, Feature.Wall);
+            Surface(new AtlasHit(island.Works.Plate, island.Sample(island.Works.Plate).Y, AtlasSurface.Metal, "Scale"),
+                    AtlasPage.Ancients, Feature.Mechanism);
+            if (atlas.Wildlife.Homes.Count > 0)
+            {
+                var root = island.Frame.ToWorld(atlas.Wildlife.Homes[0].Root);
+                Surface(new AtlasHit(root, island.Sample(root).Y, AtlasSurface.Cloth, "Colony", colony: 1),
+                        AtlasPage.Wildlife, Feature.Colony);
+            }
             s.AppendLine("## Rejected fits").AppendLine();
             foreach (string reason in island.Rejections) s.AppendLine("- " + reason);
             return s.ToString();
@@ -319,9 +358,12 @@ namespace Labyrinth.Checks
             works[middle] = new AncientCell { WallCm = 430, Zone = Precinct.Gate };
             var ruins = new RuinCell[count];
             ruins[middle + 1] = new RuinCell { Debris = 212, WallCm = 129 };
-            var homes = new[] { new Colony { Cell = middle, Food = 0, Water = 2, Prey = 2, Population = 3 },
+            var homes = new[] { new Colony { Species = 1, Cell = middle, Food = 0, Water = 2, Prey = 2, Population = 3 },
                                 new Colony { Cell = 17, Food = 6, Water = 4 } };
-            var animals = new AnimalMap(new LayerMap<AnimalCell>(new AnimalCell[count]), homes);
+            var animals = new AnimalMap(new LayerMap<AnimalCell>(new AnimalCell[count], new[] {
+                new SiteRecord { Kind = Feature.Colony, Subtype = 1, At = default, Source = middle, From = Epoch.Plants, Parent = 1 },
+                new SiteRecord { Kind = Feature.Trail, At = SurveyGrid.At(7), Source = 2, From = Epoch.Land, Parent = 1 }
+            }), homes);
             var original = new LayerMap<PlantCell>(first, new[] {
                 new SiteRecord { Kind = Feature.Tree, At = default, Source = middle, From = Epoch.Land } });
             var walls = new LayerMap<AncientCell>(works, new[] {
@@ -334,7 +376,8 @@ namespace Labyrinth.Checks
             {
                 var returned = new PlantCell[count];
                 returned[middle] = new PlantCell { Tree = 2, HeightCm = 542, Source = donor };
-                return new IslandAtlas(bed, original, animals, walls, decay, new LayerMap<PlantCell>(returned),
+                return new IslandAtlas(bed, original, animals, walls, decay, new LayerMap<PlantCell>(returned, new[] {
+                    new SiteRecord { Kind = Feature.Tree, At = default, Source = middle, From = Epoch.Ruins } }),
                     animals, new LayerMap<TownCell>(new TownCell[count]));
             }
             var a = Fixture(35);
@@ -353,8 +396,19 @@ namespace Labyrinth.Checks
                 note.Links.Any(x => x.Recorded && x.To.Site == 1 && x.To.Cell == middle &&
                     AtlasInspector.Read(a, x.To).Links.Any(y => y.To.Page == AtlasPage.Plants && y.To.Site == 1)),
                 "Support root and source measurement conflated");
+            foreach (var bank in new[] { AtlasPage.Animals, AtlasPage.Wildlife })
+            {
+                var trail = AtlasInspector.Read(a, new AtlasAddress(bank, 7, site: 2));
+                var forest = bank == AtlasPage.Animals ? AtlasPage.Plants : AtlasPage.Regrowth;
+                Require(trail.Links.Any(x => x.Recorded && x.To.Cell == 2 && x.To.Page == AtlasPage.Land) &&
+                    trail.Links.Any(x => x.Recorded && x.To.Page == bank && x.To.Site == 1 &&
+                        AtlasInspector.Read(a, x.To).Links.Any(y => y.To.Page == forest && y.To.Site == 1)),
+                    "A trail lost its local colony, earlier resource or corresponding tree");
+            }
             var colony = AtlasInspector.Read(a, new AtlasAddress(AtlasPage.Wildlife, middle, home: 1));
-            Require(colony.Links.Any(x => x.To.Page == AtlasPage.Regrowth && x.To.Cell == 0) &&
+            Require(colony.Links.Any(x => x.To.Page == AtlasPage.Wildlife && x.To.Site == 1 &&
+                    AtlasInspector.Read(a, x.To).Links.Any(y => y.To.Home == 1)) &&
+                colony.Links.Any(x => x.To.Page == AtlasPage.Regrowth && x.To.Cell == 0) &&
                 colony.Links.Any(x => x.To.Page == AtlasPage.Land && x.To.Cell == 2) &&
                 colony.Links.Any(x => x.To.Home == 2 && x.To.Cell == 17), "Colony food, water or prey switched banks");
             var shield = new AtlasMap(a, AtlasPage.Ruins, true);

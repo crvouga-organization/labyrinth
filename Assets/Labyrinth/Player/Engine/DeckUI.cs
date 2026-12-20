@@ -15,6 +15,7 @@ namespace Labyrinth.Player
         readonly HeadsUp hud;
         readonly Label toast;
         Action back;
+        AtlasPanel atlas;
         Label problem, phase, percent, updates;
         Button cancel, retryUpdate, previousBuild, join, createRoom;
         TextField roomName, islandSeed;
@@ -78,6 +79,7 @@ namespace Labyrinth.Player
 
         void Page(string title, Action onBack, bool main = false, bool documents = false)
         {
+            CloseAtlas();
             back = onBack;
             home = false;
             Playing = false;
@@ -471,8 +473,32 @@ namespace Labyrinth.Player
             if (message != null) Problem(message);
         }
 
+        public void Inspect(Camera lens, Func<ViewFrame> current, bool hosted)
+        {
+            try
+            {
+                atlas = new AtlasPanel(cover.parent, lens, current, hosted, player.Resume);
+                Playing = AcceptsDocuments = false;
+                hud.Hide();
+                back = player.Resume;
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning(error.Message);
+                player.Resume();
+                Notice("Could not open the survey.");
+            }
+        }
+
+        void CloseAtlas()
+        {
+            atlas?.Dispose();
+            atlas = null;
+        }
+
         public void Enter()
         {
+            CloseAtlas();
             Playing = true;
             AcceptsDocuments = false;
             cover.style.display = DisplayStyle.None;

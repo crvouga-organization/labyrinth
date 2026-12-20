@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using Labyrinth.Contracts;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Player
+{
+    // A disposable page in the existing voyage book. No update callback.
+    internal sealed class AtlasPanel : IDisposable
+    {
+        readonly Camera camera;
+        readonly Func<ViewFrame> current;
+        readonly IslandAtlas atlas;
+        readonly bool protect;
+        readonly VisualElement root = new VisualElement(), book, scene, tabs, legend, sheet, marker;
+        readonly ScrollView details;
+        readonly Image mapImage;
+        readonly Label sheetTitle, scale, instruction;
+        readonly Button previous, closer, farther;
+        readonly List<(AtlasNote note, int selected)> history = new List<(AtlasNote, int)>();
+        Texture2D texture;
+        AtlasMap map;
+        AtlasNote note;
+        int selected = -1, zoom = 1;
+        float left, top, edge;
+
+        static Color Ink(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+
+        static VisualElement Box(VisualElement parent, int color = 0, int pad = 0, bool row = false)
+        {
+            var v = DeckUI.Add(parent, new VisualElement());
+            if (color != 0) v.style.backgroundColor = Ink(color);
+            if (row) { v.style.flexDirection = FlexDirection.Row; v.style.alignItems = Align.Center; }
+            v.style.paddingLeft = v.style.paddingRight = v.style.paddingTop = v.style.paddingBottom = pad;
+            return v;
+        }
+
+        static void Fill(VisualElement v)
+        {
+            v.style.flexBasis = 0;
+            v.style.flexGrow = 1;
+            v.style.minWidth = v.style.minHeight = 0;
+        }
+
+        static Label Copy(VisualElement parent, string text, int size = 16, int color = 0xbad3c9)
+        {
+            var label = DeckUI.Text(parent, text, null);
+            label.style.whiteSpace = WhiteSpace.Normal;
+            label.style.fontSize = size;
+            label.style.color = Ink(color);
+            label.style.flexShrink = 0;
+            label.style.marginBottom = 6;
+            return label;
+        }
+
+        static Button Press(VisualElement parent, string text, Action action, bool primary = false)
+        {
+            var b = DeckUI.Add(parent, new Button(action) { text = text, enableRichText = false }, "choice");
+            if (primary) b.AddToClassList("lab-primary");
+            b.style.height = 36;
+            b.style.flexShrink = 0;
+            b.style.fontSize = 16;
+            b.style.marginRight = 5;
+            b.style.paddingLeft = b.style.paddingRight = 11;
+            return b;
+        }
+
+        public AtlasPanel(VisualElement parent, Camera camera, Func<ViewFrame> current, bool hosted, Action resume)
+        {
+            this.camera = camera;
+            this.current = current;
+            var snapshot = current().Current;
+            atlas = (snapshot.Island as ILayeredIsland)?.Atlas;
+            protect = hosted && !snapshot.Won;
+            root.StretchToParentSize();
+            root.RegisterCallback<DetachFromPanelEvent>(_ => ReleaseTexture());
+            book = Box(root, 0x0a2530, 16);
+            book.StretchToParentSize();
+            var header = Box(book, row: true);
+            DeckUI.Text(header, "ISLAND SURVEY", "studio");
+            Fill(Copy(header, "  /  " + StartOptions.Digits(snapshot.Island.Seed) + "     ·     DEBUG", 17, 0xffe3a2));
+            if (atlas != null)
+            {
+                previous = Press(header, "Back", Back);
+                previous.SetEnabled(false);
+                Press(header, "Inspect scene", () => ShowScene(true), true);
+            }
+            var exit = Press(header, "Resume   Esc", resume);
+            if (atlas == null)
+            {
+                Copy(book, "Archived chart", 30, 0xffe3a2).style.marginTop = 54;
+                Copy(book, AtlasInspector.Legacy, 19);
+            }
+            else
+            {
+                tabs = Box(book, row: true);
+                tabs.style.marginBottom = 9;
+                var body = Box(book);
+                body.style.flexDirection = FlexDirection.Row;
+                Fill(body);
+                var rail = DeckUI.Add(body, new ScrollView(ScrollViewMode.Vertical));
+                rail.style.width = 256;
+                rail.style.flexShrink = 0;
+                legend = Box(rail, 0x123543, 12);
+                var centre = Box(body, 0x061e28, 10);
+                Fill(centre);
+                centre.style.marginLeft = centre.style.marginRight = 12;
+                var caption = Box(centre, row: true);
+                sheetTitle = Copy(caption, "", 20, 0xffe3a2);
+                Fill(sheetTitle);
+                Copy(caption, "N ↑    E →", 17, 0xffe3a2);
+                var field = Box(centre);
+                Fill(field);
+                field.style.justifyContent = Justify.Center;
+                field.style.alignItems = Align.Center;
+                sheet = Box(field);
+                sheet.style.flexShrink = 0;
+                mapImage = DeckUI.Add(sheet, new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore });
+                mapImage.StretchToParentSize();
+                marker = Box(sheet);
+                marker.pickingMode = PickingMode.Ignore;
+                marker.style.position = Position.Absolute;
+                marker.style.width = marker.style.height = 14;
+                marker.style.borderTopWidth = marker.style.borderLeftWidth =
+                    marker.style.borderBottomWidth = marker.style.borderRightWidth = 2;
+                marker.style.borderTopColor = marker.style.borderLeftColor =
+                    marker.style.borderBottomColor = marker.style.borderRightColor = Ink(0xfff6dc);
+                marker.style.display = DisplayStyle.None;
+                field.RegisterCallback<GeometryChangedEvent>(e =>
+                {
+                    edge = Mathf.Floor(Mathf.Min(e.newRect.width, e.newRect.height));
+                    sheet.style.width = sheet.style.height = edge;
+                    Place();
+                });
+                sheet.RegisterCallback<PointerDownEvent>(MapClick);
+                var bar = Box(centre, row: true);
+                scale = Copy(bar, "");
+                Fill(scale);
+                farther = Press(bar, "−", () => Zoom(zoom / 2));
+                closer = Press(bar, "+", () => Zoom(zoom * 2));
+                Press(bar, "Fit", () => Zoom(1));
+                var record = Box(body, 0x123543, 12);
+                record.style.width = 400;
+                record.style.flexShrink = 0;
+                Copy(record, "FIELD NOTES", 14, 0xf4ac50);
+                details = DeckUI.Add(record, new ScrollView(ScrollViewMode.Vertical));
+                Fill(details);
+                scene = Box(root);
+                scene.StretchToParentSize();
+                scene.style.display = DisplayStyle.None;
+                scene.style.alignItems = Align.Center;
+                scene.RegisterCallback<PointerDownEvent>(SceneClick);
+                instruction = DeckUI.Text(scene, "Click a visible surface   /   Esc to resume", "prompt");
+                instruction.pickingMode = PickingMode.Ignore;
+                instruction.style.marginTop = 26;
+                var returnToMap = Press(scene, "Back to map", () => ShowScene(false));
+                returnToMap.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+                try { Open(AtlasPage.Land); }
+                catch { ReleaseTexture(); throw; }
+            }
+            parent.Add(root);
+            exit.schedule.Execute(() => exit.Focus());
+        }
+
+        void Open(AtlasPage page)
+        {
+            if (map != null && page == map.Page) return;
+            map = new AtlasMap(atlas, page, protect);
+            if (!texture)
+            {
+                texture = new Texture2D(SurveyGrid.Side, SurveyGrid.Side, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Survey sheet"
+                };
+                mapImage.image = texture;
+            }
+            var pixels = new Color32[SurveyGrid.Count];
+            // Texture row zero is south. All pointer and export addresses
+            // have their origin in the opposite (north-west) corner.
+            for (int i = 0; i < pixels.Length; ++i) pixels[i] = Ink(map.Pixels[AtlasProjection.Pixel(i)]);
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            mapImage.MarkDirtyRepaint();
+            sheetTitle.text = AtlasMap.Title(page);
+            tabs.Clear();
+            void Tab(string caption, AtlasPage target, AtlasPage? after = null)
+            {
+                bool active = target == page || after == page;
+                var b = Press(tabs, caption, () => Switch(target), active);
+                Fill(b);
+                b.style.unityTextAlign = TextAnchor.MiddleCenter;
+            }
+            Tab("01   Land", AtlasPage.Land);
+            Tab("02   Plants", AtlasPage.Plants, AtlasPage.Regrowth);
+            Tab("03   Animals", AtlasPage.Animals, AtlasPage.Wildlife);
+            Tab("04   Ancients", AtlasPage.Ancients);
+            Tab("05   Ruins", AtlasPage.Ruins);
+            Tab("06   Town", AtlasPage.Town);
+            legend.Clear();
+            if (page is AtlasPage.Plants or AtlasPage.Regrowth or AtlasPage.Animals or AtlasPage.Wildlife)
+            {
+                var first = page is AtlasPage.Plants or AtlasPage.Regrowth ? AtlasPage.Plants : AtlasPage.Animals;
+                var last = first == AtlasPage.Plants ? AtlasPage.Regrowth : AtlasPage.Wildlife;
+                Press(legend, "Before ruins", () => Switch(first), page == first);
+                Press(legend, "After ruins", () => Switch(last), page == last);
+            }
+            Copy(legend, "SAMPLE COUNTS", 14, 0xf4ac50).style.marginTop = 9;
+            for (int i = 0; i < map.Legend.Count; ++i)
+            {
+                var key = map.Legend[i];
+                var row = Box(legend, row: true);
+                row.style.minHeight = 29;
+                var chip = Box(row, key.Rgb);
+                chip.style.width = chip.style.height = 16;
+                chip.style.marginRight = 7;
+                Fill(Copy(row, key.Label, 15, 0xffefd0));
+                Copy(row, map.Counts[i].ToString("N0"), 15);
+            }
+            Copy(legend, map.Summary, 17, 0xffe3a2).style.marginTop = 12;
+            Copy(legend, "4 m between samples\n±704 m east and north");
+            if (page == AtlasPage.Land) Copy(legend, "Land above sea level. Depth below local water.");
+            if (map.Regional) Copy(legend, "Shared voyage · 64 m sectors show the dominant activity. Inspect visible surfaces for local detail.", 15, 0xffe3a2);
+            Copy(legend, "The world keeps moving.", 15);
+            Zoom(zoom);
+            if (note == null) Explain();
+        }
+
+        void Zoom(int value)
+        {
+            zoom = Mathf.Clamp(value, 1, 16);
+            var p = selected < 0 ? new Point(.5f, .5f) : AtlasProjection.Centre(selected);
+            float span = 1f / zoom;
+            left = Mathf.Clamp(p.X - span * .5f, 0, 1 - span);
+            top = Mathf.Clamp(p.Z - span * .5f, 0, 1 - span);
+            mapImage.uv = new Rect(left, 1 - top - span, span, span);
+            scale.text = $"{zoom}×    /    {SurveyGrid.Step * (SurveyGrid.Side - 1) / zoom} m across";
+            farther.SetEnabled(zoom > 1);
+            closer.SetEnabled(zoom < 16);
+            Place();
+        }
+
+        void Place()
+        {
+            marker.style.display = selected < 0 ? DisplayStyle.None : DisplayStyle.Flex;
+            if (selected < 0) return;
+            var p = AtlasProjection.Centre(selected);
+            marker.style.left = (p.X - left) * zoom * edge - 7;
+            marker.style.top = (p.Z - top) * zoom * edge - 7;
+        }
+
+        void MapClick(PointerDownEvent e)
+        {
+            if (e.button != 0 || edge <= 0) return;
+            int cell = AtlasProjection.Cell(left + e.localPosition.x / edge / zoom, top + e.localPosition.y / edge / zoom);
+            if (cell >= 0) Navigate(new AtlasAddress(map.Page, cell), false);
+        }
+
+        void Switch(AtlasPage page)
+        {
+            if (page == map.Page) return;
+            if (selected < 0) Open(page);
+            else Navigate(new AtlasAddress(page, selected));
+        }
+
+        void Navigate(AtlasAddress at, bool centre = true)
+        {
+            Open(at.Page);
+            Show(AtlasInspector.Read(atlas, at, map), at.Cell, centre);
+        }
+
+        void Show(AtlasNote next, int cell, bool centre = true)
+        {
+            if (note != null)
+            {
+                if (history.Count == 64) history.RemoveAt(0);
+                history.Add((note, selected));
+            }
+            note = next;
+            selected = cell;
+            Open(next.At.Page);
+            if (centre) Zoom(zoom); else Place();
+            Explain();
+        }
+
+        void Back()
+        {
+            if (history.Count == 0) return;
+            (note, selected) = history[history.Count - 1];
+            history.RemoveAt(history.Count - 1);
+            Open(note.At.Page);
+            Zoom(zoom);
+            Explain();
+        }
+
+        void Explain()
+        {
+            previous.SetEnabled(history.Count != 0);
+            details.contentContainer.Clear();
+            details.scrollOffset = Vector2.zero;
+            if (note == null)
+            {
+                Copy(details, "Read the island", 25, 0xffe3a2);
+                Copy(details, "Click a map point to read its measurements. Change chapters to compare the same spot. Zoom in around your selection for a closer look.");
+                Copy(details, "Inspect scene returns to your view. Click a surface to trace the object you can see.");
+                Copy(details, "Gold links follow recorded causes. Blue links compare nearby or earlier records.", 16, 0xffe3a2);
+                return;
+            }
+            Copy(details, note.Heading, 22, 0xffe3a2);
+            Copy(details, note.Text, 16, 0xe0ede1);
+            if (note.Links.Count > 0) Copy(details, "CAUSES AND COMPARISONS", 14, 0xf4ac50).style.marginTop = 12;
+            foreach (var link in note.Links)
+            {
+                var button = Press(details, link.Label, () => Navigate(link.To), link.Recorded);
+                button.style.whiteSpace = WhiteSpace.Normal;
+                button.style.height = StyleKeyword.Auto;
+                button.style.minHeight = 37;
+                button.RegisterCallback<FocusInEvent>(_ => details.ScrollTo(button));
+            }
+        }
+
+        void ShowScene(bool show)
+        {
+            book.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
+            scene.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            instruction.text = "Click a visible surface   /   Esc to resume";
+        }
+
+        void SceneClick(PointerDownEvent e)
+        {
+            if (e.button != 0) return;
+            try
+            {
+                var uv = new Vector2(e.localPosition.x / scene.contentRect.width,
+                                     1 - e.localPosition.y / scene.contentRect.height);
+                if (!AtlasPicker.TryHit(camera, uv, out var hit))
+                {
+                    instruction.text = "No surface here. Try another point   /   Esc to resume";
+                    return;
+                }
+                var view = current().Current;
+                var result = AtlasInspector.Visible(view.Island, hit, protect, view.Actors);
+                Show(result, AtlasProjection.FromScene(view.Island.Frame, hit.World));
+                ShowScene(false);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning(error.Message);
+                instruction.text = "Scene inspection unavailable   /   Esc to resume";
+            }
+        }
+
+        void ReleaseTexture()
+        {
+            if (texture) Object.Destroy(texture);
+            texture = null;
+        }
+
+        public void Dispose()
+        {
+            ReleaseTexture();
+            root.RemoveFromHierarchy();
+        }
+    }
+}

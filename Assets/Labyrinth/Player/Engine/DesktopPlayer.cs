@@ -506,7 +506,12 @@ namespace Labyrinth.Player
             var keys = Keyboard.current;
             if (focus && !options.Offscreen && ui.Playing)
             {
-                if (keys?.f1Key.wasPressedThisFrame == true)
+                if (keys?.iKey.wasPressedThisFrame == true && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed))
+                {
+                    Release();
+                    ui.Inspect(lens, () => frame, hosted);
+                }
+                else if (keys?.f1Key.wasPressedThisFrame == true)
                 {
                     Release();
                     ui.Controls();

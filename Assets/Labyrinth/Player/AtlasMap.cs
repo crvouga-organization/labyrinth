@@ -128,7 +128,7 @@ namespace Labyrinth.Player
             }
             Summary = page switch
             {
-                AtlasPage.Land => FormattableString.Invariant($"{wet:N0} wet nodes  /  highest bed {extent * 0.01f:F1} m"),
+                AtlasPage.Land => FormattableString.Invariant($"{wet:N0} wet nodes  /  peak {extent * 0.01f - Harbor.Sea:F1} m above sea"),
                 AtlasPage.Plants or AtlasPage.Regrowth =>
                     FormattableString.Invariant($"{occupied:N0} green nodes  /  tallest {extent * 0.01f:F1} m"),
                 AtlasPage.Animals or AtlasPage.Wildlife => Population(page == AtlasPage.Animals ? atlas.Animals : atlas.Wildlife),
