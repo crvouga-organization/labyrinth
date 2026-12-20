@@ -8,7 +8,7 @@ namespace Labyrinth.World
 {
     // The graph is a construction tool. Only stone, apertures, working floors
     // and actual objects survive in the chart, never a player solution.
-    internal sealed class Masonry
+    internal sealed partial class Masonry
     {
         const int Side = 19, Count = Side * Side, Pitch = Stonework.Bay;
         const int ShelteredDepth = 3 * Pitch;
@@ -23,6 +23,8 @@ namespace Labyrinth.World
         readonly float[] floor = new float[Count];
         readonly int[] shelter = new int[Count];
 
+        // The issued chart recipe keeps its original sequence and draws.
+        // The epoch builder uses the measured bids in Masonry.Survey.
         Masonry(Plan plan, Point approachFrom)
         {
             this.plan = plan;
@@ -129,12 +131,13 @@ namespace Labyrinth.World
         bool Foundation(Point p)
         {
             if (!plan.Region.Contains(plan.Site.Frame.ToGeographic(p))) return false;
+            float dry = survey == null ? Harbor.Deck : Harbor.Sea + 0.80f;
             for (int x = -6; x <= 6; x += 3)
             for (int z = -6; z <= 6; z += 3)
             {
                 Point at = p + new Point(x, z);
                 Surface s = plan.Natural(at);
-                if (s.Depth > 0 || s.Y < Harbor.Deck ||
+                if (s.Depth > 0 || s.Y < dry ||
                     (x > -6 && MathF.Abs(s.Y - plan.Natural(at - East * 3).Y) > 1.44f) ||
                     (z > -6 && MathF.Abs(s.Y - plan.Natural(at - North * 3).Y) > 1.44f)) return false;
             }
@@ -212,9 +215,10 @@ namespace Labyrinth.World
             }
         }
 
-        int[] Distance(int start)
+        int[] Distance(int start, int[] distance = null, int[] queue = null, int stop = -1)
         {
-            int[] distance = new int[Count], queue = new int[Count];
+            distance ??= new int[Count];
+            queue ??= new int[Count];
             Array.Fill(distance, -1);
             int tail = 1;
             distance[start] = 0;
@@ -225,6 +229,7 @@ namespace Labyrinth.World
                 int i = queue[j], n = i + Step[d];
                 if ((links[i] & (1 << d)) == 0 || distance[n] != -1) continue;
                 distance[n] = distance[i] + 1;
+                if (n == stop) return distance;
                 queue[tail++] = n;
             }
             return distance;
@@ -277,23 +282,35 @@ namespace Labyrinth.World
                 }
             }
             SiteRejected.Unless(best > int.MinValue, "No separated pressure sill and faster opening");
+            Finish(entry, gate, shortcut, sluice, Signed(seed, 8) > 0 ? 1 : -1, Signed(seed, 9) > 0 ? 1 : -1);
+        }
+
+        // Both paths fit the actual swept dimensions, aperture blocks and
+        // moveable equipment once. No graph or solution enters the chart.
+        void Finish(Edge entry, Edge gate, Edge shortcut, Edge sluice, int side, int arm)
+        {
             // Pushing room behind the ballast is part of its physical court.
             Open(new Edge(gate.From, (gate.Dir + 2) % 4));
             Fit(entry, false);
             Fit(gate, true);
             Fit(sluice, true);
             Fit(shortcut, false);
+            if (survey != null)
+                for (int i = 0; i < Count; i++)
+                    if (zone[i] != 0) floor[i] = plan.Sample(At(i)).Y;
             Portal PortalAt(Edge e) => new Portal(e.Center, e.Normal, plan.Sample(e.Center).Y);
             var door = PortalAt(gate);
             var inner = PortalAt(sluice);
-            int side = Signed(seed, 8) > 0 ? 1 : -1;
-            int arm = Signed(seed, 9) > 0 ? 1 : -1;
             Point pan = door.Along(-4.8f) + door.Outward.Right * (2.6f * side);
             Point plate = inner.Along(-5) + inner.Outward.Right * (2.25f * arm);
             Point chest = default;
+            float farthest = survey == null ? chest.Distance(inner.Center) : -1;
             for (int i = 0; i < Count; i++)
-                if (zone[i] == Cistern && At(i).Distance(inner.Center) > chest.Distance(inner.Center))
+                if (zone[i] == Cistern && At(i).Distance(inner.Center) > farthest)
+                {
                     chest = At(i);
+                    farthest = chest.Distance(inner.Center);
+                }
             plan.Works = new Works(PortalAt(entry), door, PortalAt(shortcut), pan, pan - door.Outward * 6,
                 inner, plate, plate - inner.Outward * 4.2f, inner.Along(-9.8f) - inner.Outward.Right * (arm * 2),
                 inner.Along(-6.4f) + inner.Outward.Right * (arm * 4.1f),
@@ -329,12 +346,13 @@ namespace Labyrinth.World
             float half = (right - left) * 0.5f;
             float rise = MathF.Max(plan.Sample(middle).Y, MathF.Max(
                 plan.Sample(middle - across * half).Y, plan.Sample(middle + across * half).Y));
-            float height = SurvivingHeight(e, middle, left, right);
+            float height = survey == null ? SurvivingHeight(e, middle, left, right)
+                                          : BuiltHeight(e, middle, left, right);
             var size = across.X == 0 ? new Point(Thickness / 2, half) : new Point(half, Thickness / 2);
             plan.Walls.Add(new Block(middle, size, Quantize(rise + height, 100)));
         }
 
-        float SurvivingHeight(Edge e, Point middle, float left, float right)
+        int Returns(Edge e, float left, float right)
         {
             bool Return(int quarterTurn)
             {
@@ -344,7 +362,12 @@ namespace Labyrinth.World
             }
             // A return braces that end of a straight run. Jambs lose the
             // cross-brace at their opening, but retain the lintel bearing.
-            int braces = (left < -6 && Return(1) ? 1 : 0) + (right > 6 && Return(3) ? 1 : 0);
+            return (left < -6 && Return(1) ? 1 : 0) + (right > 6 && Return(3) ? 1 : 0);
+        }
+
+        float SurvivingHeight(Edge e, Point middle, float left, float right)
+        {
+            int braces = Returns(e, left, right);
             int depth = Math.Min(shelter[e.From], shelter[e.To]);
             var frame = plan.Site.Frame;
             var earth = plan.Land.Cells[Terrain.Index(frame.ToGeographic(middle))];
