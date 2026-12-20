@@ -87,3 +87,19 @@ See [shared contracts, ownership and review procedure](docs/epochs.md). This wor
 
 For the next handoff, use the command list in [the cutover notes](NOTES.md#new-rooms-and-returning-crews).
 Prove upstream chapters in order. Each sign-off needs a visual critic, the consecutive seed checks, five map plates, a recorded inspector explanation, player frames, a flythrough, creation measurements and frame intervals. Follow those with the chronological view and an uninterrupted voyage from the town to the Tideglass.
+
+## Provider handoff (2026-12-20)
+
+The Codex account driving the child agents hit its usage limit and eleven child threads failed. `overhaul` was pushed at `60c9c31f`; nothing tracked was lost. Seven workstreams were relaunched on Claude Sonnet 5.5, each recovering state from its predecessor thread and delivering a patch against `60c9c31f` that the lead lands with `git commit --only`.
+
+| Workstream | Predecessor | Status |
+|---|---|---|
+| Wild animals: herd queue, den depth, close-range responses | f94e1504 | Relaunched |
+| Creation under 20 s: Founding search, preflight timings | 824bbd1f | Relaunched, land only if it wins standalone |
+| Court A7: island 69 bypass, water-clue sightlines | c1ef805a | Relaunched |
+| Mechanisms: sluice plate feedback | 48ff05be | Relaunched |
+| Working streets: contact observation, paid reports | 5c0363cb | Relaunched |
+| Spear reach: pounce overlap | 370be9b2 | Relaunched |
+| Terrain seam slivers (87 of 486,832 triangles on 7) | d20146e8 | Relaunched as a terrain-owner fix |
+| Village at street level: gaze diagnostic | b1d48b64 | Not relaunched. 12 paths landed in 71921cb7, the diagnostic stays private |
+| Independent labyrinth review (04) | 6a477884 | Not relaunched. Rerun after the patches above land |
