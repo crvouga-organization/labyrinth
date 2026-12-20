@@ -94,12 +94,14 @@ The Codex account driving the child agents hit its usage limit and eleven child 
 
 | Workstream | Predecessor | Status |
 |---|---|---|
-| Wild animals: herd queue, den depth, close-range responses | f94e1504 | Relaunched |
+| Wild animals: herd queue, den depth, close-range responses | f94e1504 | Landed 5cc926c3. Day-long stand still leaves six goats jammed |
 | Creation under 20 s: Founding search, preflight timings | 824bbd1f | Done. The change was already landed in cb370f07. Saves about 3.4% of elapsed time, p95 flat when pooled, zero budget misses in 327 runs. Evidence in fit-time/ |
-| Court A7: island 69 bypass, water-clue sightlines | c1ef805a | Relaunched |
-| Mechanisms: sluice plate feedback | 48ff05be | Relaunched |
-| Working streets: contact observation, paid reports | 5c0363cb | Relaunched |
-| Spear reach: pounce overlap | 370be9b2 | Relaunched |
-| Terrain seam slivers (87 of 486,832 triangles on 7) | d20146e8 | Relaunched as a terrain-owner fix |
+| Court A7: island 69 bypass, water-clue sightlines | c1ef805a | Bypass fixed in 569d0c8b. Water clue and lip stay open |
+| Mechanisms: sluice plate feedback | 48ff05be | Landed 1e6a0d31 |
+| Working streets: contact observation, paid reports | 5c0363cb | Landed cf8d69cc. Worst street wait 40 s on 18. Unity test unrun |
+| Spear reach: pounce overlap | 370be9b2 | Guard landed 11355446. Hunter reach needs a simulation decision |
+| Terrain seam slivers (87 of 486,832 triangles on 7) | d20146e8 | Landed dc486f05. Island 7 down to 1 |
 | Village at street level: gaze diagnostic | b1d48b64 | Not relaunched. 12 paths landed in 71921cb7, the diagnostic stays private |
 | Independent labyrinth review (04) | 6a477884 | Not relaunched. Rerun after the patches above land |
+
+Integrated check at 3ea3cd0e: contracts, assemblies, ingredients, portable and the seed 7 overnight replay passed locally and the five PR checks succeeded. Unity Edit/Play Mode, `--sweep`, `./lab content --rebuild` and M5 frame times were not run in this handoff. Next: rerun the independent labyrinth review against this head.
