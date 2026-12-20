@@ -228,6 +228,33 @@ namespace Labyrinth.Checks
             FittedBeds(stand,library,tree.Site,flower.Site);
         }
 
+        // This check is independent of the art's tile selection. The mounted
+        // authority gives each pollinator a rest contact. Confirm the same
+        // XYZ occurs in the solid stem batch, even across the rotated frame.
+        static void CheckPollination(IIsland island, Chunk[] chunks)
+        {
+            if (!(island is ILayeredIsland layer) || layer.Atlas?.Wildlife == null) return;
+            var atlas = layer.Atlas;
+            var flowers = new HashSet<V>();
+            foreach (var home in atlas.Wildlife.Homes)
+            {
+                if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate ||
+                    !PlantSupport.VisibleFlower(island,atlas,home.Food,out var blossom)) continue;
+                PlantSupport.Bloom(blossom,out var root,out float height);
+                Point tip = island.Frame.ToWorld(root);
+                flowers.Add(new V(tip.X,height,tip.Z));
+            }
+            int contacts = flowers.Count;
+            foreach (var chunk in chunks)
+            {
+                if (flowers.Count == 0) break;
+                if (!chunk.PlantDetail || chunk.LeafCorners.Length > 0) continue;
+                foreach (var v in chunk.Vertices) flowers.Remove(new V(v.X,v.Y,v.Z));
+            }
+            Require(flowers.Count == 0,$"{flowers.Count}/{contacts} exposed pollination contacts have no stem");
+            Console.WriteLine($"Surveyed {contacts} distinct pollination contacts on fitted stems.");
+        }
+
         static void FittedBeds(Nursery stand, IngredientLibrary library, SiteRecord tree, SiteRecord flower)
         {
             var parts = new DistrictParts(library);

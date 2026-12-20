@@ -161,6 +161,7 @@ namespace Labyrinth.Checks
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
             CheckWater(island,chunks[4]);
+            CheckPollination(island,chunks);
             CheckSections(chunks,island,library);
             var bearings = new Workshop(island);
             bearings.Bearings(island.Works);
