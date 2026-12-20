@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
             CheckWaterDelta();
             CheckSpecies();
             CheckGridEdges();
+            CheckRouteFrontier();
             int first = Array.IndexOf(args, "--seed"), count = Array.IndexOf(args, "--count");
             ulong seed = first < 0 ? 0 : Rules.ParseSeed(args[first + 1]);
             int total = count < 0 ? 1 : int.Parse(args[count + 1]);
@@ -51,6 +52,7 @@ namespace Labyrinth.Checks
                 if (args.Contains("--stone-art")) CheckStoneArt(island);
                 CheckTown(island);
                 CheckInteriors(island);
+                if (args.Contains("--farm-art")) CheckFarmArt(island);
                 if (args.Contains("--day"))
                     Require(WatchVillage(island, replayAfternoon: true), $"Village day failed on {seed}");
                 if (args.Contains("--guardians")) CheckGuardians(island);
@@ -125,6 +127,8 @@ namespace Labyrinth.Checks
         static partial void CheckOutcrops(SurveyedIsland island);
         static partial void CheckInteriors(SurveyedIsland island);
         static partial void CheckBoatExchange(SurveyedIsland island);
+        static partial void CheckFarmArt(SurveyedIsland island);
+        static partial void CheckRouteFrontier();
         static partial void CheckGuardians(SurveyedIsland island);
         static partial void CheckMarket(SurveyedIsland island);
         static partial void CheckLand(SurveyedIsland island);

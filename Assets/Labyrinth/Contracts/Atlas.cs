@@ -27,6 +27,29 @@ namespace Labyrinth.Contracts
         }
         public static Point Corner(int chunk) =>
             new Point(chunk % Chunks * Chunk - Span, chunk / Chunks * Chunk - Span);
+
+        // Coordinates are fractions across the cell from its south-west
+        // sample. Terrain, roots and water read the same three vertices.
+        public static void Facet(int sw, float x, float z, bool crossBank,
+                                 out int a, out int b, out int c, out float u, out float v, out float w)
+        {
+            if (crossBank)
+            {
+                x = 1 - x;
+                a = sw + 1;
+                b = x > z ? sw : sw + Side + 1;
+                c = sw + Side;
+            }
+            else
+            {
+                a = sw;
+                b = sw + (x > z ? 1 : Side);
+                c = sw + Side + 1;
+            }
+            u = 1 - MathF.Max(x, z);
+            v = MathF.Abs(x - z);
+            w = MathF.Min(x, z);
+        }
     }
 
     public enum Epoch : byte { Land, Plants, Animals, Ancients, Ruins, Town }
@@ -50,6 +73,7 @@ namespace Labyrinth.Contracts
         public Landform Form;
         public byte Fertility, Moisture, Sun, Wind, Salt, Resistance, Flood;
         public sbyte Vx, Vz; // 0.025 m/s per unit, north-up
+        public bool CrossBank; // tile north-east of here has a NW–SE channel or bank edge
         public int Downstream; // flat index or -1 for terminal
         public float Height => BedCm * 0.01f;
         public float Depth => Math.Max(0, WaterCm - BedCm) * 0.01f;
