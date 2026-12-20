@@ -27,6 +27,21 @@ export function instrumentDetail() {
     return viewport.call(this, x, y, width, height);
   };
 
+  // A missing shadow pass can ask the driver for a new shader long
+  // after launch. Time only the game's calls. Never force a compilation
+  // status read or a flush to attribute the delay.
+  for (const key of ["compileShader", "linkProgram", "getShaderParameter", "getProgramParameter"]) {
+    const method = WebGL2RenderingContext.prototype[key];
+    if (!method) continue;
+    WebGL2RenderingContext.prototype[key] = function (...args) {
+      if (!inFrame || this !== gl) return method.apply(this, args);
+      const begin = performance.now();
+      const result = method.apply(this, args);
+      (inFrame.programCalls ??= []).push({ key, ms: performance.now() - begin });
+      return result;
+    };
+  }
+
   function collect() {
     if (!pending.length) return;
     const invalid = gl.getParameter(timer.GPU_DISJOINT_EXT);
@@ -110,6 +125,8 @@ export function detail(rows) {
   }
   return {
     mainThread: distribution(rows.map(r => r.mainMs)),
+    beforeDraw: distribution(rows.map(r => r.firstMs - r.ms)),
+    programs: distribution(rows.flatMap(r => (r.programCalls ?? []).map(call => call.ms))),
     gpu: distribution(rows.map(r => r.gpuMs)),
     triangles: distribution(rows.map(r => r.triangles)),
     trianglesByViewport: Object.fromEntries([...views].map(([name, values]) => [name, distribution(values)])),

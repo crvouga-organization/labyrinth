@@ -74,6 +74,8 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
     getQueryParameter(id, param) { return param === this.QUERY_RESULT_AVAILABLE ? true : id * 2e6; }
     deleteQuery(id) { disposed.push(id); }
     viewport() {}
+    linkProgram(program) { assert.equal(program, 7); now += 6; }
+    getProgramParameter(program, key) { assert.equal(program + key, 11); now += 3; return 1; }
     drawArrays() { now += 1; }
     drawRangeElements() { now += 1; }
     drawElementsInstanced() { now += 2; }
@@ -90,6 +92,10 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   new Canvas().getContext("webgl2");
   function frame(stamp) {
     window.requestAnimationFrame(() => {
+      if (stamp === 16.67) {
+        gl.linkProgram(7);
+        assert.equal(gl.getProgramParameter(7, 4), 1);
+      }
       gl.viewport(0, 0, 512, 512);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.viewport(0, 0, 2560, 1440);
@@ -110,6 +116,12 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.equal(rows[0].mainMs, 4);
   assert.deepEqual(disposed, [1, 2]);
   const report = detail(rows);
+  assert.equal(report.beforeDraw.max, 9);
+  assert.equal(report.programs.n, 2);
+  assert.equal(report.programs.max, 6);
+  assert.equal(rows[1].programCalls[1].key, "getProgramParameter");
+  assert.equal(rows[1].mainMs, 13);
+  assert.equal(rows[1].draws, 3);
   assert.equal(report.triangles.p95, 25);
   assert.equal(report.trianglesByViewport["512x512"].p50, 2);
   assert.equal(report.trianglesByViewport["2560x1440"].p50, 23);

@@ -235,3 +235,13 @@ decoder on the controller.
   Misses are 60 Hz slots inferred from animation timestamps. Preserve raw
   callback arrivals and their over-budget count separately. Neither proves
   scanout. Use the [performance guide](../../docs/performance.md) for review.
+
+A detailed run records milliseconds from callback entry to the first
+draw in `beforeDraw` and records any shader compilation, linking and
+status calls made by the game in that callback as `programCalls` on
+the corresponding row. The `programs` summary is per call. These are
+wall times on the issuing thread. A slow status read may include driver
+work issued earlier. The probe makes no extra status requests. Inspect
+the adjacent viewport triangle counts for a render pass appearing or
+disappearing, and repeat in timing mode before drawing conclusions
+about ordinary play.
