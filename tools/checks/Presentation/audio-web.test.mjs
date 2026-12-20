@@ -47,8 +47,8 @@ function fixture(active = false) {
       return {
         connect(gain) { this.gain = gain; },
         disconnect() { this.gain = null; },
-        start(at) { this.at = at; plays.push(this); },
-        stop() { this.stopped = true; }
+        start(at, offset) { this.at = at; this.offset = offset; plays.push(this); },
+        stop(at) { this.stopped = true; this.stopAt = at; }
       };
     }
   };
@@ -58,9 +58,28 @@ function fixture(active = false) {
   vm.LabyrinthSound = api.$LabyrinthSound;
   const id = api.LabyrinthSoundOpen(48000, 11520);
   const lead = (volume = .6, paused = 0) => api.LabyrinthSoundLead(id, volume, paused);
-  const submit = (frames = 960, ptr = 16) => api.LabyrinthSoundWrite(id, ptr, frames);
-  return { window, document, vm, contexts, lead, submit, close: () => api.LabyrinthSoundClose(id) };
+  const elapsed = () => api.LabyrinthSoundElapsed(id);
+  const submit = (frames = 960, ptr = 16, overlap = 0) => api.LabyrinthSoundWrite(id, ptr, frames, overlap);
+  return { window, document, vm, contexts, lead, elapsed, submit, close: () => api.LabyrinthSoundClose(id) };
 }
+
+test('the scheduler observes actual audio consumption through stalls and resets', () => {
+  const { contexts, lead, elapsed, close } = fixture(true);
+  lead();
+  assert.equal(elapsed(), 0);
+  const [ctx] = contexts;
+  ctx.currentTime += 1.625;
+  lead();
+  assert.equal(elapsed(), 1.625);
+  lead();
+  assert.equal(elapsed(), 0);
+  lead(0);
+  ctx.currentTime += 10;
+  assert.equal(lead(), -2);
+  assert.equal(elapsed(), 0);
+  close();
+  assert.equal(elapsed(), 0);
+});
 
 test('activation, muted start, failed resume, next gesture and disposal', () => {
   const { window, document, contexts, lead, submit, close } = fixture();
@@ -135,6 +154,41 @@ test('each stereo packet is copied once and scheduled against the audio clock', 
   assert.ok(Math.abs(ctx.plays[2].at - ctx.currentTime - .005) < 1e-8);
   close();
   assert.equal(ctx.plays[2].stopped, true);
+});
+
+test('a contact can replace only the unplayed tail without extending or doubling it', () => {
+  const { contexts, lead, submit, close } = fixture(true);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(960, 16, 960), 0);
+  assert.equal(submit(11520), 1);
+  const [first] = ctx.plays;
+  ctx.currentTime += .04;
+  const before = lead();
+  assert.equal(submit(6720, 16, -1), 0);
+  assert.equal(submit(6720, 16, 6721), 0);
+  assert.equal(submit(6720, 16, 6720), 1);
+  const second = ctx.plays[1];
+  assert.ok(Math.abs(second.at - first.at - .1) < 1e-8);
+  assert.equal(second.at, first.stopAt);
+  assert.equal(second.offset, 0);
+  assert.ok(Math.abs(lead() - before) < 1e-8);
+  // A delayed submit must not repeat the start of the old buffer or
+  // reschedule the already stopped first node to run alongside the second.
+  ctx.currentTime += .1;
+  assert.equal(submit(6720, 16, 6720), 1);
+  const third = ctx.plays[2];
+  assert.ok(Math.abs(third.at - .005 - ctx.currentTime) <= 1 / 48000);
+  assert.ok(Math.abs(third.offset - .04) <= 1 / 48000);
+  assert.equal(first.stopAt, second.at);
+  assert.equal(second.stopAt, third.at);
+  assert.ok(Math.abs(lead() - before + .1) < 1e-8);
+  ctx.currentTime += .3;
+  assert.equal(submit(6720, 16, 6720), 1);
+  assert.equal(ctx.plays.length, 3);
+  assert.equal(submit(7680, 16, 6720), 1);
+  assert.ok(Math.abs(lead() - .025) < 1e-8);
+  close();
 });
 
 test('volume, listener pause and page visibility stop queued work before resuming', () => {

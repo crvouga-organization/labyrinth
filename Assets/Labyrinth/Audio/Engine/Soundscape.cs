@@ -20,7 +20,8 @@ namespace Labyrinth.Audio
         // https://docs.unity3d.com/6000.7/Documentation/ScriptReference/MonoBehaviour.OnAudioFilterRead.html
         [DllImport("__Internal")] static extern int LabyrinthSoundOpen(int rate, int limit);
         [DllImport("__Internal")] static extern double LabyrinthSoundLead(int bus, float volume, int paused);
-        [DllImport("__Internal")] static extern int LabyrinthSoundWrite(int bus, float[] data, int frames);
+        [DllImport("__Internal")] static extern double LabyrinthSoundElapsed(int bus);
+        [DllImport("__Internal")] static extern int LabyrinthSoundWrite(int bus, float[] data, int frames, int overlap);
         [DllImport("__Internal")] static extern void LabyrinthSoundClose(int bus);
         int bus;
         BrowserMix browser;
@@ -90,7 +91,7 @@ namespace Labyrinth.Audio
         {
             if (closed) return;
             double lead = LabyrinthSoundLead(bus, AudioListener.volume, AudioListener.pause ? 1 : 0);
-            browser.Begin(observation, lead, Time.unscaledDeltaTime);
+            browser.Begin(observation, lead, LabyrinthSoundElapsed(bus));
         }
 
         public bool Emit(in SoundContact contact) => !closed && browser.Emit(contact);
@@ -98,8 +99,8 @@ namespace Labyrinth.Audio
         void LateUpdate()
         {
             if (closed) return;
-            float[] stereo = browser.Render();
-            if (stereo != null && LabyrinthSoundWrite(bus, stereo, stereo.Length / 2) != 1)
+            float[] stereo = browser.Render(out int frames, out int overlap);
+            if (stereo != null && LabyrinthSoundWrite(bus, stereo, frames, overlap) != 1)
                 browser.Pause();
         }
 

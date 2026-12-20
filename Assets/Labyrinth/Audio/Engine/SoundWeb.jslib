@@ -8,6 +8,7 @@ mergeInto(LibraryManager.library, {
     clear: function (bus) {
       bus.reset = true;
       bus.until = 0;
+      bus.last = undefined;
       if (bus.gain) bus.gain.gain.value = 0;
       while (bus.nodes.length) {
         var node = bus.nodes.pop();
@@ -91,22 +92,34 @@ mergeInto(LibraryManager.library, {
       return -1;
     }
     bus.gain.gain.value = Math.min(1, volume);
+    // Measure real consumption on the same clock as the queued samples.
+    // A display delta may be capped or calculated before a long render.
+    var now = bus.context.currentTime;
+    bus.elapsed = bus.last === undefined ? 0 : Math.max(0, now - bus.last);
+    bus.last = now;
     if (bus.reset) {
       bus.reset = false;
       return -2;
     }
-    return Math.max(0, bus.until - bus.context.currentTime);
+    return Math.max(0, bus.until - now);
+  },
+
+  LabyrinthSoundElapsed__deps: ['$LabyrinthSound'],
+  LabyrinthSoundElapsed: function (id) {
+    var bus = LabyrinthSound.buses[id];
+    return bus && bus.elapsed || 0;
   },
 
   LabyrinthSoundWrite__deps: ['$LabyrinthSound'],
-  LabyrinthSoundWrite: function (id, ptr, frames) {
+  LabyrinthSoundWrite: function (id, ptr, frames, overlap) {
     var bus = LabyrinthSound.buses[id];
     if (!bus || !bus.enabled || !bus.focus || document.hidden || !bus.context || !bus.gain ||
         bus.context.state !== 'running' || bus.reset || frames <= 0 || frames > bus.limit ||
+        overlap < 0 || overlap > frames || (overlap && !bus.until) ||
         !ptr || (ptr & 3) || (ptr >>> 2) + frames * 2 > HEAPF32.length) return 0;
     var ctx = bus.context;
     if (bus.nodes.length >= 16 || Math.max(0, bus.until - ctx.currentTime) +
-        frames / bus.rate > bus.limit / bus.rate + 0.01) return 0;
+        (frames - overlap) / bus.rate > bus.limit / bus.rate + 0.01) return 0;
     try {
       var buffer = ctx.createBuffer(2, frames, bus.rate);
       var left = buffer.getChannelData(0), right = buffer.getChannelData(1);
@@ -123,9 +136,24 @@ mergeInto(LibraryManager.library, {
         if (index !== -1) bus.nodes.splice(index, 1);
         node.disconnect();
       };
-      var start = Math.max(bus.until, ctx.currentTime + 0.005);
-      node.start(start);
-      bus.until = start + frames / bus.rate;
+      // The front of this buffer replaces the unplayed tail of the
+      // preceding mix. Cut every superseded source on the same sample.
+      // If rendering ran late, skip only the part that already played.
+      var from = bus.until - overlap / bus.rate;
+      var first = ctx.currentTime + 0.005;
+      var skip = Math.min(overlap, Math.max(0, Math.ceil((first - from) * bus.rate)));
+      var start = Math.max(first, from + skip / bus.rate);
+      if (skip === frames) { node.disconnect(); return 1; }
+      node.start(start, skip / bus.rate);
+      if (overlap > 0) {
+        for (var n = 0; n < bus.nodes.length; ++n) {
+          var old = bus.nodes[n];
+          if (old.labEnd <= start) continue;
+          old.stop(start);
+          old.labEnd = start;
+        }
+      }
+      bus.until = node.labEnd = start + (frames - skip) / bus.rate;
       bus.nodes.push(node);
       return 1;
     } catch (_) {

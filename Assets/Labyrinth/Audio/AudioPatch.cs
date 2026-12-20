@@ -57,7 +57,7 @@ namespace Labyrinth.Audio
             return true;
         }
 
-        public void Read(float[] output, int channels, long frame)
+        int Accept(long frame)
         {
             if ((Volatile.Read(ref middle) & Dirty) != 0)
             {
@@ -74,9 +74,27 @@ namespace Labyrinth.Audio
                 else Interlocked.Increment(ref dropped);
                 Volatile.Write(ref tail, (tail + 1) % events.Length);
             }
-            mix.Render(output, channels, frame);
+            return before;
+        }
+
+        void CountDiscarded(int before)
+        {
             int count = mix.Discarded - before;
             if (count > 0) Interlocked.Add(ref dropped, count);
+        }
+
+        public void Read(Span<float> output, int channels, long frame)
+        {
+            int before = Accept(frame);
+            mix.Render(output, channels, frame);
+            CountDiscarded(before);
+        }
+
+        public void InsertContacts(Span<float> stereo, long frame)
+        {
+            int before = Accept(frame);
+            mix.InsertContacts(stereo, frame);
+            CountDiscarded(before);
         }
     }
 }
