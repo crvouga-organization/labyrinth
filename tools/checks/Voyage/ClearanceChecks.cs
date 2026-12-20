@@ -23,6 +23,9 @@ namespace Labyrinth.Checks
                     "ignored the orientation of the fitting");
             Sailor(center + new Point(.46f, 0));
             Require(AtPost(frame) && !frame.Occupied(center, .2f, 1, 1.04f), "sole or shoulder clearance");
+            Require(frame.Occupied(center, .2f, 1, 1.04f, flatEnds: true) &&
+                    !frame.Occupied(center, .2f, 1, 1, flatEnds: true),
+                    "ignored the flat end of a portable cylinder or mistook contact for overlap");
             Sailor(center + new Point(.55f, .75f));
             Require(!AtCase(frame) && frame.Occupied(center, half, 1, 2.3f, squarePad: true),
                     "confused a crew capsule with portable square padding");

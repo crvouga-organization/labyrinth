@@ -89,16 +89,19 @@ namespace Labyrinth.Simulation
         // New shore fittings must clear the saved bodies where they really
         // are, including a free load or one still catching up to the hands.
         // Bounds are absolute metres. A nonzero forward is the local Z axis.
-        public bool Occupied(Point center, float radius, float bottom, float top) =>
-            Overlap(center, default, radius, bottom, top, default, false);
+        // The portable solver sweeps a cylinder with flat ends on
+        // circular fixtures. Even a shallow overlap at a boot matters.
+        public bool Occupied(Point center, float radius, float bottom, float top, bool flatEnds = false) =>
+            Overlap(center, default, radius, bottom, top, default, false, flatEnds);
 
         // The portable solver sweeps a square pad around a surveyed block.
         // Use that same pad there, including the corners, until fully clear.
         public bool Occupied(Point center, Point half, float bottom, float top, Point forward = default,
                              bool squarePad = false) =>
-            Overlap(center, half, 0, bottom, top, forward.Unit, squarePad);
+            Overlap(center, half, 0, bottom, top, forward.Unit, squarePad, false);
 
-        bool Overlap(Point center, Point half, float radius, float bottom, float top, Point forward, bool squarePad)
+        bool Overlap(Point center, Point half, float radius, float bottom, float top, Point forward,
+                     bool squarePad, bool flatEnds)
         {
             for (int i = 0; i <= (int)BodyId.Tideglass; ++i)
             {
@@ -118,7 +121,7 @@ namespace Labyrinth.Simulation
                     if (x < r && z < r) return true;
                     continue;
                 }
-                if (i < Rules.Crew)
+                if (i < Rules.Crew && !flatEnds)
                 {
                     float cap = MathF.Max(body.Y + r - top, bottom - (head - r));
                     if (cap > 0) r = MathF.Sqrt(MathF.Max(0, r * r - cap * cap));
