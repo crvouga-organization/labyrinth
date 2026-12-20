@@ -181,7 +181,7 @@ Mac and keep the validation site off the public network.
 ```sh
 ./lab verify --contracts
 ./lab check browser-frames --return-index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
-node --test tools/browser/{metrics,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+node --test tools/browser/{flight,metrics,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
 gallery="$HOME/.local/share/labyrinth/review"
 mkdir -p "$gallery"
 python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-crew" --crew 4
@@ -200,6 +200,10 @@ decoder on the controller.
 
 - `deck` records 30 seconds after warm-up. `crossing`, `market`, `watch`,
   `sight` and `ruins` use the same stops as the local review.
+- On a fresh layered chart, `flight01` through `flight06` each follow a
+  32-second path in the private validation player. `timeline` opens the
+  eight survey pages on deck. `voyage-timeline` opens them after banking.
+  See the [flight guide](../../docs/epochs/flight.md) for marks and checks.
 - `voyage` continues through the second mechanism, chest, loaded shortcut,
   home crossing and physical stow. Each player must remain connected.
   The final two observations compare every crew member's trophies and
