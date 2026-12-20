@@ -1,0 +1,72 @@
+using System;
+using Labyrinth.Contracts;
+using static Labyrinth.World.Geometry;
+
+namespace Labyrinth.World
+{
+    // Root conditions on a single survey node. Only the later cohort sees
+    // impounded water, retained moisture and shadow from damaged works.
+    internal readonly struct PlantHabitat
+    {
+        internal readonly float Soil, Fertility, Moisture, Salt, Elevation, Temperature, Slope, Depth, Wind;
+        internal readonly Rooting Ground;
+        internal readonly byte Sun;
+        internal readonly bool TidalMud;
+
+        internal PlantHabitat(in LandCell land, in RuinCell ruin, bool bank, bool stone)
+        {
+            Soil = land.SoilCm * .01f;
+            Fertility = land.Fertility / 255f;
+            Moisture = Math.Max(land.Moisture, ruin.Damp) / 255f;
+            Salt = land.Salt / 255f;
+            Elevation = land.Height - Harbor.Sea;
+            Temperature = land.Temperature10 * .1f;
+            Depth = MathF.Max(land.Depth, ruin.FloodCm * .01f);
+            Slope = land.Slope;
+            Wind = land.Wind / 255f;
+            Sun = (byte)((land.Sun * (255 - ruin.Shade) + 127) / 255);
+
+            bool sea = (land.Form & Landform.Sea) != 0;
+            bool marsh = (land.Form & Landform.Marsh) != 0;
+            bool fine = land.Rock == Lithology.Sediment || land.Rock == Lithology.Alluvium;
+            bool running = land.Vx != 0 || land.Vz != 0 || (land.Form & Landform.Channel) != 0;
+            bool tide = land.WaterCm == Terrain.Tide && land.Depth > 0;
+            TidalMud = !running && Soil > 0 && Salt > 0 && (fine || marsh) &&
+                       (tide && sea || Depth == 0 && Elevation >= 0 && Elevation <= 1.2f &&
+                        (marsh || bank) && land.Flood > 0);
+
+            Ground = land.SoilCm > 0 ? Rooting.Soil : Rooting.None;
+            if (bank || TidalMud) Ground |= Rooting.Bank;
+            if (marsh) Ground |= Rooting.Marsh;
+            if (sea) Ground |= Rooting.Sea;
+            if ((land.Form & Landform.Beach) != 0) Ground |= Rooting.Sand;
+            if (stone || (land.Form & (Landform.Cliff | Landform.Talus)) != 0 ||
+                (!fine && land.SoilCm <= 6)) Ground |= Rooting.Rock;
+            if (ruin.WallCm != 0 || ruin.Debris != 0) Ground |= Rooting.Masonry;
+            if (Depth > 0 && !sea)
+            {
+                if (running) Ground |= Rooting.Stream;
+                else if (!tide && (land.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) != 0 ||
+                         !tide && ruin.FloodCm > 0) Ground |= Rooting.StillWater;
+            }
+        }
+
+        internal bool Fits(in PlantSpecies plant, byte light, Rooting extra = Rooting.None)
+        {
+            if ((plant.Support & (Ground | extra)) == 0 || !plant.Depth.Allows(Depth) ||
+                !plant.Moisture.Allows(Moisture) || !plant.Light.Allows(light / 255f) ||
+                !plant.Salt.Allows(Salt) || !plant.Temperature.Allows(Temperature) ||
+                !plant.Soil.Allows(Soil) || !plant.Fertility.Allows(Fertility) ||
+                !plant.Slope.Allows(Slope) || !plant.Elevation.Allows(Elevation)) return false;
+
+            switch (plant.Form)
+            {
+                case GrowthForm.Mangrove: return TidalMud;
+                case GrowthForm.Lily: return (Ground & Rooting.StillWater) != 0 && Salt <= .03f;
+                case GrowthForm.Moss:
+                    return (Ground & (Rooting.Rock | Rooting.Masonry)) != 0 && Moisture >= .5f && light <= 127;
+                default: return true;
+            }
+        }
+    }
+}
