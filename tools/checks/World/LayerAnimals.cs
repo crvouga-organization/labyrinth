@@ -289,6 +289,8 @@ namespace Labyrinth.Checks
                     SiteRecord s = sites[cursor++];
                     Require(s.Source == source && s.Why == reason &&
                             s.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Incorrect trail provenance");
+                    if (a.Form == Creature.Crab)
+                        Require(s.Y == land[s.Cell].Height, "Shore crab lost contact with the bed");
                     return s;
                 }
 
@@ -343,9 +345,10 @@ namespace Labyrinth.Checks
                         if (!flying)
                         {
                             int rise = land[cell].BedCm - land[last].BedCm;
-                            if (!bank || cell != source) rise += Depth(cell) - Depth(last);
+                            if (a.Form != Creature.Crab && (!bank || cell != source))
+                                rise += Depth(cell) - Depth(last);
                             Require(Math.Abs(rise) <= (swimming ? .2f : .6f) * 100 * At(cell).Distance(At(last)),
-                                    "Excessive rise along an animal route");
+                                    $"Excessive rise of {rise} cm for {a.Name} between {last} and {cell}");
                         }
                         distance += At(cell).Distance(At(last));
                     }

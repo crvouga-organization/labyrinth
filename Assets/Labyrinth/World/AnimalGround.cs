@@ -8,7 +8,7 @@ namespace Labyrinth.World
     internal static partial class FoodWeb
     {
         [Flags]
-        enum Passage : byte { Foot = 1, Wing = 2, Shore = 4, Stream = 8, Sea = 16 }
+        enum Passage : byte { Foot = 1, Wing = 2, Shore = 4, Stream = 8, Sea = 16, Crawl = 32 }
 
         static Passage Travel(in AnimalSpecies species)
         {
@@ -20,7 +20,8 @@ namespace Labyrinth.World
                     return Passage.Wing;
                 case Creature.Fish: case Creature.Turtle:
                     return (species.Habitat & Rooting.Sea) != 0 ? Passage.Sea : Passage.Stream;
-                case Creature.Frog: case Creature.Crab: case Creature.Otter:
+                case Creature.Crab: return Passage.Crawl;
+                case Creature.Frog: case Creature.Otter:
                     return Passage.Shore;
                 default:
                     return Passage.Foot;
@@ -89,9 +90,9 @@ namespace Labyrinth.World
                 g.Pass = Passage.Wing;
                 if (g.Depth >= (sea ? coastal : inland) && (sea || g.Fresh))
                     g.Pass |= sea ? Passage.Sea : Passage.Stream;
-                if (g.Depth > 0) g.Pass |= Passage.Shore;
+                if (g.Depth > 0) g.Pass |= Passage.Shore | Passage.Crawl;
                 else if (!sea && l.Grade <= 600 && r.Debris < 192)
-                    g.Pass |= Passage.Foot | Passage.Shore;
+                    g.Pass |= Passage.Foot | Passage.Shore | Passage.Crawl;
 
                 if (sea) g.Support |= Rooting.Sea;
                 else if (g.Depth > 0)

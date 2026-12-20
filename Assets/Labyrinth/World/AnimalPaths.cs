@@ -19,6 +19,10 @@ namespace Labyrinth.World
         static readonly int DiagonalCm = (int)MathF.Ceiling(AxialCm * MathF.Sqrt(2));
         static readonly int[] Steps = { 1, Side, -1, -Side, Side + 1, Side - 1, -Side - 1, 1 - Side };
 
+        // Crabs keep their feet on the bed even when the tide is in.
+        static int Level(in Patch ground, Passage mode) =>
+            mode == Passage.Crawl ? ground.Bed : ground.Bed + ground.Depth;
+
         sealed class Network
         {
             internal readonly byte[] Links = new byte[Count];
@@ -47,7 +51,7 @@ namespace Labyrinth.World
             {
                 if ((b.Pass & mode) == 0) return false;
                 if (mode == Passage.Wing) return true;
-                int rise = b.Bed + b.Depth - a.Bed - a.Depth;
+                int rise = Level(b, mode) - Level(a, mode);
                 return Math.Abs(rise) <= (mode == Passage.Sea || mode == Passage.Stream ? 80 : 240);
             }
 
@@ -103,7 +107,7 @@ namespace Labyrinth.World
                         {
                             ref readonly Patch a = ref ground[i];
                             ref readonly Patch b = ref ground[i + Steps[d + 4]];
-                            int rise = b.Bed + b.Depth - a.Bed - a.Depth;
+                            int rise = Level(b, mode) - Level(a, mode);
                             if (Math.Abs(rise) > (mode == Passage.Sea || mode == Passage.Stream ? 113 : 339))
                                 continue;
                         }
@@ -208,7 +212,7 @@ namespace Labyrinth.World
             void Trace(Leg[] route, int index, in Colony colony, in AnimalSpecies animal,
                 Passage mode, byte kind, int source, Cause why, Point facing)
             {
-                int traffic = mode == Passage.Foot || mode == Passage.Shore ?
+                int traffic = mode == Passage.Foot || mode == Passage.Shore || mode == Passage.Crawl ?
                     (int)MathF.Round(2 * colony.Population * animal.Length * animal.Length) : 0;
                 if (!colony.Root.Equals(At(colony.Cell)))
                 {
@@ -232,7 +236,7 @@ namespace Labyrinth.World
                     if (last < 0 || end || i - last != next - i)
                     {
                         Point at = At(i);
-                        float y = .01f * (g.Bed + g.Depth);
+                        float y = .01f * Level(g, mode);
                         if (end && last >= 0 && mode == Passage.Foot && g.Depth > 0)
                         {
                             // Intersect the bed and water planes on this

@@ -86,7 +86,10 @@ identical sedges beside equally productive ponds, changing only the
 marine designation of one site.
 
 [AnimalPaths](../../Assets/Labyrinth/World/AnimalPaths.cs) builds separate
-links for walking, flight, shore travel and the two swimming environments.
+links for walking, flight, shore travel, crawling and the two swimming
+environments. A crab follows the bed even underwater. On seed 8, using
+the level surface sent one across a 3.88 m drop to food. The audit now
+checks the submerged grade and the height of the recorded corners.
 It budgets 400 cm per axial step and 566 cm per diagonal. Every side of a
 diagonal square must be passable. A wall, boulder or outcrop closes a
 sample. Ground travel needs a grade at most 0.6 and debris below 192/255.
