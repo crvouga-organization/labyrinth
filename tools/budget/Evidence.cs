@@ -333,10 +333,11 @@ namespace Labyrinth.Budget
             if (original != Works()) throw new InvalidDataException("Settlement overwrote the earlier works");
 #endif
             plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town);
-            var replay = new SettledIsland(plan);
-            Check("occupation", Occupied(replay.Ground));
-            Check("district", District(replay));
-            Check("households", Households(replay));
+            // Read the same buffers again after the last consumer. This
+            // isolated fit has no preceding search history of its own.
+            foreach (var bank in Capture(new SettledIsland(plan)))
+                if (bank.Key != "rejections" && bank.Value != final[bank.Key])
+                    throw new InvalidDataException($"Bank {bank.Key} changed after its handoff");
             return costs;
         }
     }

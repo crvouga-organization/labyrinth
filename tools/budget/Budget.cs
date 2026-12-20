@@ -97,6 +97,12 @@ namespace Labyrinth.Budget
                 foreach (ulong edge in Edges)
                     if (Rules.ParseSeed(Id(edge)) != edge || Rules.Successor(edge) != unchecked(edge + 1))
                         throw new InvalidDataException("Seed identity changed at " + Id(edge));
+                foreach (string invalid in new[] { "-1", "-9223372036854775808", "+1", "18446744073709551616" })
+                {
+                    try { Rules.ParseSeed(invalid); }
+                    catch (FormatException) { continue; }
+                    throw new InvalidDataException("Accepted invalid unsigned seed " + invalid);
+                }
                 Report(new
                 {
                     type = "run", mode = grid ? "grid" : release ? "authority" : archive ? "archive" : "candidate",
@@ -161,7 +167,7 @@ namespace Labyrinth.Budget
             return new Fit(Id(seed), scale, offers, counts.Sum(), inlets, counts);
         }
 
-        record Sample(string seed, Cost pair, Cost[] phases, bool over, bool failed,
+        record Sample(string seed, Cost pair, Cost[] phases, Cost audit, bool over, bool failed,
                       long? atlasBytes, int? chartBytes, List<Fit> fits, List<(string seed, Cost cost)> replay)
         {
             public double CreateMs => phases.Where(c => c.phase != "Encode" && c.phase != "Read").Sum(c => c.ms);
@@ -279,6 +285,7 @@ namespace Labyrinth.Budget
             }
 
             long atlasBytes = 0;
+            int measuredAtlases = 0;
             var stages = new List<(string seed, Cost cost)>();
             object Inspect(ulong expected, int slot, SurveyedIsland island, IIsland read)
             {
@@ -299,6 +306,7 @@ namespace Labyrinth.Budget
                     rawBytes = banks.Where(b => b.Key is "land" or "plants" or "animals" or "ancients"
                         or "ruins" or "regrowth" or "wildlife" or "town").Sum(b => b.Value.bytes);
                     atlasBytes += rawBytes;
+                    if (island.Atlas != null) measuredAtlases++;
                     if (read != null) Evidence.Compare(banks, evidence.Capture((SurveyedIsland)read), "mount");
                     string bare = banks["terrain"].sha256;
                     if (terrainOwners.TryGetValue(bare, out ulong owner) && owner != expected)
@@ -333,8 +341,9 @@ namespace Labyrinth.Budget
             }
             var a = Inspect(start, 1, first, mounted?.First);
             var b = Inspect(next, 2, second, mounted?.Second);
-            long? raw = first?.Atlas != null && second?.Atlas != null ? atlasBytes : null;
-            var sample = new Sample(Id(start), pair, phases, trace.OverBudget, errors.Count != 0,
+            long? raw = measuredAtlases == 2 ? atlasBytes : null;
+            var sample = new Sample(Id(start), pair, phases, audit.Until(Stamp.Now(), "audit"),
+                                    trace.OverBudget, errors.Count != 0,
                                     raw, bytes?.Length, fits, stages);
             samples.Add(sample);
             Report(new
@@ -343,7 +352,7 @@ namespace Labyrinth.Budget
                 pair.ms, pair.allocatedBytes, overBudget = trace.OverBudget,
                 createMs = sample.CreateMs,
                 chartBytes = bytes?.Length, chartHash, atlasBytes = raw, phases, first = a, second = b, failedFits, errors,
-                auditMs = audit.Until(Stamp.Now(), "audit").ms
+                auditMs = sample.audit.ms, auditAllocatedBytes = sample.audit.allocatedBytes
             });
         }
 
@@ -385,10 +394,15 @@ namespace Labyrinth.Budget
                 failedMs = Stats(rows.Where(r => r.failed).Select(r => (r.seed, r.pair.ms))),
                 createMs = Stats(rows.Select(r => (r.seed, r.CreateMs))),
                 allocatedBytes = Stats(rows.Select(r => (r.seed, (double)r.pair.allocatedBytes))),
+                auditMs = Stats(rows.Select(r => (r.seed, r.audit.ms))),
+                auditAllocatedBytes = Stats(rows.Select(r => (r.seed, (double)r.audit.allocatedBytes))),
                 atlasBytes = Stats(rows.Where(r => r.atlasBytes.HasValue).Select(r => (r.seed, (double)r.atlasBytes))),
                 chartBytes = Stats(rows.Where(r => r.chartBytes.HasValue).Select(r => (r.seed, (double)r.chartBytes))),
                 completedLandfalls = completed.Count, exhaustedLandfalls = fits.Count - completed.Count,
                 rejectedSites = fits.Sum(f => f.rejectedSites), rejectedInlets = fits.Sum(f => f.rejectedInlets),
+                rejectedByScale = Enumerable.Range(0, Surveyor.LastScale + 1)
+                    .Select(i => fits.Sum(f => f.rejectedByScale[i])),
+                rejectionsPerLandfall = Stats(fits.Select(f => (f.seed, (double)f.rejectedSites))),
                 worstFit = fits.OrderByDescending(f => f.rejectedSites).FirstOrDefault(),
                 scales = completed.GroupBy(f => f.scale.Value).ToDictionary(g => g.Key, g => g.Count()), phases, replay
             });

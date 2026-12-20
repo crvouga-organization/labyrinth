@@ -37,6 +37,9 @@ in choosing a seed, a landing or a gameplay event.
   over the same intervals. This includes progress reporting and excludes
   native memory, other threads and later audits. It measures allocation
   pressure. It cannot measure retained or peak memory.
+  `auditMs` and `auditAllocatedBytes` separately count the verification
+  work before writing the row. Audits can affect cache state and GC timing
+  for the next pair.
 * Use the project's [nearest-rank convention](../performance.md) for p50
   and p95. Keep the maximum and its seed. Include counts, failures, rejected
   sites, reasons, scales, offers and actual sealed bytes. Estimate uncompressed
@@ -50,7 +53,7 @@ second island overlaps the next first island. A different predecessor, slot
 or evaluation order must leave every cell, placement, cause, colony and
 district unchanged. Exercise starts 0 and 32, both sides of the signed and
 unsigned integer boundaries and the wrap to 0. Keep seed IDs as decimal
-strings throughout the report.
+strings throughout the report. Reject signed text and unsigned overflow.
 
 Outside the timed spans compare [atlas](../../Assets/Labyrinth/Contracts/Atlas.cs)
 banks independently, including both successions and both populations.
@@ -60,7 +63,8 @@ must leave the next fit the same bare survey. Reconstruct the ancient inlet
 from the survey bearing. Record the resulting walls, mechanisms and occupied
 ground before selecting the later settlement by its exact site ID. Verify
 those originals again after founding. Compare the new ground, district and
-households with the original accepted result. Keep the exact order of list
+households with the original accepted result. Recheck every earlier bank at
+the end of replay as well. Keep the exact order of list
 entries. Write scalar fields in a stable order using
 [BinaryWriter](https://learn.microsoft.com/dotnet/api/system.io.binarywriter.write),
 including the exact single-precision coordinates. Hash only these bytes with
@@ -125,5 +129,64 @@ cases, and the cold and warm subsets. For each phase, sum both landfalls and
 their retries within a pair before ranking pairs that reached it. Fit counts
 include repetitions and exhausted searches. Missing size measurements are
 null. Keep the final `end` row to distinguish a complete series from an
-interrupted run. Exit 1
-marks a failed check or overrun. Exit 2 marks a tool or argument error.
+interrupted run. Exit 1 marks a failed check or overrun. Exit 2 marks a tool
+or argument error.
+
+## Fixed comparisons
+
+On 20 December 2026 UTC the offline worker ran on an AMD Ryzen 9 9955HX,
+Ubuntu 26.04.1 x64, .NET 10.0.14, Release, one logical processor visible to
+.NET. Each row includes all 54 pairs from the commands above, including
+failed searches. Times are milliseconds, sizes are decimal MB. Other builders
+shared this machine. The first run of the original public path peaked at
+2,419 ms and a later run at 4,443 ms with identical chart bytes. Compare
+allocation and retry counts alongside wall time.
+
+| World and path | Cold | p50 | p95 | Worst | Start | Max allocated | Max sealed | Failed pairs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `7b176e2` public | 1,627 | 408 | 2,391 | 4,443 | 7 | 602 | 4.33 | 4 |
+| `7b176e2` survey only | 1,387 | 355 | 2,023 | 2,588 | 8 | 1,434 | — | 4 |
+| `0732d20` layered land | 1,805 | 517 | 1,573 | 1,805 | 0 | 1,297 | 10.52 | 0 |
+| `3ef0c9c` layered land, plants, works and ruins | 5,682 | 1,543 | 4,304 | 5,682 | 0 | 734 | 16.19 | 2 |
+| `7eac17a` with both animal populations, before town history | 4,073 | 2,589 | 5,669 | 9,677 | 4294967295 | 1,192 | 17.69 | 0 |
+
+* Before `d9d7581`, translating a point by 704 m in single precision
+  sometimes rounded it into the next chunk. The public baseline put island
+  15's landing just south of zero into chunk 249 instead of 227. Both slots
+  failed twice. The separate grid check also failed on `0732d20`. After the
+  correction, all 131,966 probes passed. On `3ef0c9c` all 554,868 roots
+  passed, including 34,182 with a source in another chunk.
+* At `0732d20` the pair starting at 7 rebuilt the late stages 187 times.
+  Grouping shores by ancient bearing lets later attempts reuse one aged
+  surface. Each new settlement still needs its own changes to that surface.
+* On `3ef0c9c` island 4294967296 exhausted all 96 attempts at each of three
+  scales on both passes. An isolated trial splitting the remaining fits
+  evenly among the remaining bearings found site 5721328 after 244 rejections.
+  The trial passed all 54 pairs but changed four other sites, increased
+  entries into weathering from 340 to 490 and raised worst allocation to
+  1,142 MB. Increasing the fit count alone risks exceeding the chart reader's
+  diagnostic limit. Keep this edge in the comparison when the town or
+  animal model changes.
+* With the original search order on `7eac17a`, the same island passed after
+  188 rejected fits. Drainage, weathering, plants and animals all changed
+  between those builds. All 27 chart pairs repeated byte for byte, 22
+  islands occurred in both slots, and all 32 accepted sites matched their
+  isolated rebuilds. A separate two-start run from 16491380748609205773
+  also passed both ways, peaking at 7,765 ms.
+
+### Cost of rejected towns
+
+An isolated `45a0c92` export with extra markers in the settlement and
+road builders took 20,305 ms cold and 12,555 ms warm on start 4294967295.
+Both charts mounted. The cold pair failed the budget. Fitting 226 towns
+took 5,976 ms, searching 153 country roads took 5,949 ms and rebuilding
+the wildlife of 19 inlets took 2,737 ms. Only 25 towns reached the final
+map pass. Each attempt allocated a 124,609-element town grid up front.
+
+In a second export, record only touched cells by index during fitting.
+Read unstamped traffic as zero and fill the dense grid once at finalisation.
+Total allocation fell from 3,011 to 2,764 MB for this pair, from 593 to
+509 MB for start 7 and from 429 to 409 MB for start 11. Every chart,
+rejection and bank matched the control in both passes. Elapsed time moved
+in both directions across the three starts. This trial supports deferring
+the allocation. It does not establish a wall-time improvement.
