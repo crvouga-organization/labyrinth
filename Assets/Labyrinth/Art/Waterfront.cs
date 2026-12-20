@@ -116,7 +116,9 @@ namespace Labyrinth.Art
             Bell(toe+new V(-1.44f,0,.37f),-X);
             Coil(toe+new V(1.12f,0,4.6f),.32f);
             Cask(toe+new V(-1.16f,0,11.94f),.79f);
-            Lighthouse(Ground(island.Port.Beacon));
+            var beacon = island.Port.Beacon;
+            var bank = island.Sample(beacon);
+            Lighthouse(At(beacon,bank.Y),bank);
         }
 
         const float ApronDepth = .38f, ApronOverlap = .012f;
@@ -182,105 +184,6 @@ namespace Labyrinth.Art
                     Spar(q-Y*.079f,q+Y*.069f,.062f,.054f,i%4 == 1 ? Red : Linen,Wood,6);
                 }
             }
-        }
-
-        void Lighthouse(V p)
-        {
-            // Stagger the joints over a continuous, recessed mortar bed.
-            // Darken the lowest limewash at the surveyed splash line.
-            const int count = 24;
-            float Radius(float y) => 1.846f-y*.033f;
-            Surface bank = island.Sample(island.Port.Beacon);
-            float damp = Rules.Clamp(bank.Moisture*.47f+bank.Flood*.69f,0,1);
-            Spar(p,p+Y*13.6f,Radius(0)-.086f,Radius(13.6f)-.086f,0x715d4b,Matte,count,false);
-            for (int k = 0; k < 32; k++)
-            {
-                float h = k*.425f, t = h+.418f;
-                float stain = damp*Rules.Ease(1-h/2.7f);
-                int c = k < 2 ? 0x948670 : k >= 7 && k < 12 || k >= 22 && k < 27 ? 0xaf4a34 : 0xe4cfaf;
-                for (int i = 0; i < count; i++)
-                {
-                    float u = i+.5f*(k%2);
-                    V a = Rad((u+.008f)*Tau/count), b = Rad((u+.992f)*Tau/count);
-                    float grain = Rules.Unit(island.Seed,(ulong)(k*count+i));
-                    int block = Tint(Mix(c,0x615e48,stain*(.6f+.4f*grain)),.902f+.167f*grain);
-                    Panel(p+a*Radius(h)+Y*h,p+b*Radius(h)+Y*h,p+b*Radius(t)+Y*t,p+a*Radius(t)+Y*t,
-                          a+b,Tint(block,k < 7 ? .842f : .959f),Matte,block);
-                }
-            }
-            Turn(p,Matte,24,(-5,2.18f,Iron),(.12f,2.13f,0x776956),(.35f,2.04f,0xae9878),(.62f,1.85f,0xc19a69));
-            Turn(p,Metal,24,(13.59f,1.4f,Iron),(13.77f,1.53f,Iron),(14.68f,2.12f,Jade),
-                 (14.87f,2.15f,Iron),(15.014f,2.08f,Brass),(15.16f,1.39f,Pine),(15.57f,1.28f,Red));
-            // A fixed drum with annular prisms and a brighter central belt.
-            // One contiguous volume keeps the original night light and reach.
-            for (int i = 0; i < 12; i++)
-            {
-                float h = 15.57f+.205f*i;
-                float inner = i < 5 || i >= 7 ? 1.085f : 1.138f;
-                int lens = i == 5 || i == 6 ? 0xffebb0 : i < 2 || i >= 10 ? 0xa26937 : 0xffba5d;
-                Spar(p+Y*h,p+Y*(h+.061f),inner,1.194f,Tint(lens,.72f),Glass,12,false);
-                Spar(p+Y*(h+.061f),p+Y*(h+.205f),1.194f,inner,lens,Glass,12,false);
-            }
-            foreach (float h in new[] { 15.57f,16.595f,17.005f,18.03f })
-                Spar(p+Y*(h-.024f),p+Y*(h+.024f),1.218f,1.218f,Brass,Metal,12,false);
-            Turn(p,Metal,24,(18.017f,1.031f,Tar),(18.025f,1.48f,Iron),(18.19f,1.79f,Pine),(18.29f,1.81f,Brass),
-                 (18.54f,1.49f,Jade),(19.25f,.69f,0x378981),(19.61f,.24f,Pine),(19.84f,.134f,Brass));
-            Spar(p+Y*19.8f,p+Y*20.92f,.061f,.035f,Gold,Metal);
-            for (int i = 0; i < 12; i++)
-            {
-                V u = Rad(Tau*i/12), v = V.Cross(Y,u);
-                Beam(p+u*1.2f+Y*15.51f,p+u*1.2f+Y*18.07f,.091f,Tar,Metal);
-                Beam(p+u*1.992f+Y*15.01f,p+u*1.992f+Y*16.06f,.066f,Pine,Metal);
-                Beam(p+u*1.34f+Y*13.25f,p+u*2.03f+Y*14.69f,.114f,Iron,Metal);
-                Beam(p+u*1.803f+Y*18.29f,p+u*.245f+Y*19.656f,.053f,Pine,Metal);
-                V knee = p+u*1.97f+Y*14.62f;
-                Spar(knee-u*.05f,knee+u*.135f,.093f,.072f,Brass,Metal,6);
-                if (i%3 != 0) continue;
-                for (int j = 0; j < 3; j++)
-                {
-                    float y = 4.01f+j*3.63f;
-                    V q = p+u*Radius(y)+Y*y;
-                    Slab(q,v*.69f,Y*1.46f,u*.157f,0xd3b789,Matte);
-                    Slab(q+u*.093f,v*.44f,Y*1.21f,u*.072f,Tar);
-                    V sill = q+u*.13f-Y*.58f;
-                    Panel(sill-v*.21f,sill+v*.21f,sill+v*.21f+Y*1.16f,sill-v*.21f+Y*1.16f,
-                          u,0x172026,Matte,0x5a7b91);
-                    Slab(q+u*.139f,v*.034f,Y*1.18f,u*.032f,Pine);
-                    Slab(q+u*.135f,v*.478f,Y*.067f,u*.083f,Brass,Metal);
-                    Slab(q-Y*.738f,v*.82f,Y*.165f,u*.41f,0xaf7046,Matte);
-                }
-            }
-            foreach (float h in new[] { 15.47f,16.056f }) Hoop(p+Y*h,X,Z,1.994f,.036f,Iron,Metal,24);
-            V door = p-X*1.85f;
-            Box(door+Y*1.764f,.245f,2.415f,1.49f,Umber);
-            Box(door-X*.14f+Y*1.739f,.125f,2.25f,1.26f,Pine);
-            for (int i = -3; i <= 3; ++i)
-                Box(door-X*.209f+Z*(i*.176f)+Y*1.739f,.031f,2.207f,.171f,
-                    Tint(Pine,.83f+Rules.Unit(island.Seed,(ulong)(13+i))*.21f));
-            foreach (int s in Sides)
-            {
-                V rail = door-X*.232f+Y*(1.739f+s*.76f);
-                Box(rail,.036f,.097f,1.26f,Iron,Metal);
-                foreach (int end in Sides)
-                {
-                    V q = rail-X*.015f+Z*(end*.517f);
-                    Spar(q,q-X*.018f,.027f,.021f,Brass,Metal,6);
-                }
-            }
-            V handle = door-X*.24f+Z*.425f+Y*1.69f;
-            Spar(handle+X*.03f,handle-X*.046f,.069f,.046f,Brass,Metal);
-            Hoop(handle-X*.067f-Y*.103f,Y,Z,.111f,.019f,Iron,Metal,12);
-            for (int i = 0; i < 4; i++)
-            {
-                V a = door-X*(.33f+i*.33f);
-                float height = .61f-i*.157f;
-                Box(a+Y*(height*.5f-.65f),.37f,height+1.3f,1.73f,0xb39c7f,Matte);
-                Box(a+Y*(height-.04f),.39f,.081f,1.75f,0xcfb594,Matte);
-            }
-            V lamp = door-X*.18f+Z*.923f+Y*1.942f;
-            Beam(lamp+X*.023f,lamp+X*.71f,.061f,Iron,Metal);
-            Beam(lamp+X*.074f,lamp+X*.68f-Y*.326f,.047f,Iron,Metal);
-            Lantern(lamp,.94f);
         }
 
         void Bearings(WheelMount mount)

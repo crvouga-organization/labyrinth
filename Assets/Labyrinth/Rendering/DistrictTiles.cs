@@ -111,10 +111,20 @@ namespace Labyrinth.Rendering
     // A panel in the workshop is a pair of flat triangles with four distinct
     // corners. Fit the grain to the longer edge, distinguish a tall limewash
     // panel from rough ashlar and preserve the dark-to-light glazing gradient.
-    // Shared, curved, split or partial faces keep their ordinary projection.
+    // Shared or split faces keep their ordinary projection.
     internal static class DistrictPanels
     {
-        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Stone = 48;
+        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48;
+
+        static bool TaperedWall(in Vertex a, in Vertex b, in Vertex c, in Vertex d)
+        {
+            // The daymark narrows as it rises. Ordinary blocks and rectangular
+            // courses keep their bedding even when they have the same colour.
+            if (a.Y != b.Y || c.Y != d.Y || a.Y >= c.Y ||
+                a.NX != d.NX || b.NX != c.NX || a.NZ != d.NZ || b.NZ != c.NZ) return false;
+            float x0 = b.X-a.X, z0 = b.Z-a.Z, x1 = c.X-d.X, z1 = c.Z-d.Z;
+            return x1*x1+z1*z1 < .96f*(x0*x0+z0*z0);
+        }
 
         internal static byte[] Fit(Chunk chunk)
         {
@@ -136,8 +146,10 @@ namespace Labyrinth.Rendering
                 if (marks[a] != 2 || marks[b] != 1 || marks[c] != 2 || marks[d] != 1) continue;
                 ref readonly var foot = ref v[a];
                 ref readonly var head = ref v[c];
-                if (foot.Material > 1 || head.Material != foot.Material ||
-                    foot.NX != head.NX || foot.NY != head.NY || foot.NZ != head.NZ) continue;
+                if (foot.Material > 1 || head.Material != foot.Material) continue;
+                bool flat = foot.NX == head.NX && foot.NY == head.NY && foot.NZ == head.NZ;
+                if (!flat && (foot.Material != 0 || foot.NY < .01f || foot.NY > .05f ||
+                    head.Y-foot.Y < 1.8f || !TaperedWall(foot,v[b],head,v[d]))) continue;
                 float x = MathF.Abs(foot.X - head.X), y = MathF.Abs(foot.Y - head.Y);
                 float z = MathF.Abs(foot.Z - head.Z);
                 float up = MathF.Abs(foot.NY);
@@ -147,6 +159,7 @@ namespace Labyrinth.Rendering
                     bool top = up >= MathF.Max(MathF.Abs(foot.NX), MathF.Abs(foot.NZ));
                     kind = (top ? z > x : y > MathF.Max(x, z)) ? CrossGrain : Timber;
                 }
+                else if (!flat) kind = Drum;
                 else if (up > .001f && up < .01f && y >= 1.8f && head.R > .62f && head.G > .52f)
                     kind = Plaster;
                 else if (up < .01f && foot.B > foot.R && head.B > head.R &&
@@ -159,6 +172,10 @@ namespace Labyrinth.Rendering
                 // Keep the same source for each of the four corners of a cut.
                 // The top two bits offset individual boards and masonry courses.
                 int cut = (int)(foot.X * 71 + foot.Y * 83 + foot.Z * 47);
+                // Wrap the same surface across four adjacent drum panels.
+                if (kind == Drum)
+                    cut = (int)MathF.Round(MathF.Atan2(foot.NX + head.NX,foot.NZ + head.NZ) *
+                                           (District.DaymarkFaces / (2*MathF.PI)));
                 int shift = (cut & 3) << 6;
                 // Stone uses the last four kinds for the mirror and dip of
                 // its bedding plane. All corners share the same quarry cut.

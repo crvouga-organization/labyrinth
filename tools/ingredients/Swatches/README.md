@@ -121,6 +121,15 @@ Its fixed belt approximates reflected and transmitted colour. The light still
 uses the measured glass bounds. The portable weathering check compares that
 fit on the schooner and checks the Tideglass keeps its own radiance.
 
+The [Historic Lighthouse Preservation Handbook](https://dahp.wa.gov/sites/default/files/HistoricLighthousePreservationHandbook.pdf#page=62)
+describes sacrificial lime washes on coastal masonry. The painted tower
+has a continuous curved skin. Four tapered faces share each turn of the
+existing plaster sample. The two red bands weather at the edges. Humidity
+and orientation toward the home ship approximate salt exposure. Flooding
+and local moisture darken only the foot. The portable check follows every
+paint seam with the same bank wet and dry, including where the texture
+wraps. Geometry and both light volumes stay fixed.
+
 The rough surface highlights and fabric sheen use the GGX, Smith and
 Fresnel models described in [Physically Based Rendering in Filament](https://google.github.io/filament/main/filament.html).
 Skin uses a wider diffuse lobe for red light. The wave split between

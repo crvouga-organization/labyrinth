@@ -290,6 +290,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             uint kind = finish & 15u;
             bool bark = kind == 4u;
+            bool drum = kind == 11u;
             uint slice = bark ? 5u : (family == 3u ? 2u : family);
             // A variable vector index becomes a per-fragment lookup into a
             // temporary matrix in WebGL. Select the same three means directly.
@@ -333,7 +334,17 @@ Shader "Labyrinth/Tide and Timber"
                         du.y += du.x * beddingTilt;
                         dv.y += dv.x * beddingTilt;
                     }
-                    if (kind == 8u)
+                    if (drum)
+                    {
+                        // The continuous skin winds round the tower in strips
+                        // of four faces. Never darken this virtual seam.
+                        float2 tangent = float2(normal.z, -normal.x);
+                        uv = float2(panel.x + float(finish >> 4u), local.y);
+                        du = float2(dot(dx.xz, tangent) * 1.6, dx.y);
+                        dv = float2(dot(dy.xz, tangent) * 1.6, dy.y);
+                        scale = float2(.25, .39);
+                    }
+                    else if (kind == 8u)
                     {
                         // Lime and sand are much finer than the cut stone
                         // below. Shaded edges meet the eave and sill.
@@ -348,11 +359,18 @@ Shader "Labyrinth/Tide and Timber"
                         tint *= 0.91 + 0.09 * joint;
                     }
                 }
-                if (kind == 8u)
+                if (kind == 8u || drum)
                 {
                     half4 lime = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Glazes, sampler_Glazes, uv * scale, 15,
                         du * scale, dv * scale);
                     half splash = 1 - smoothstep(.02, .61, panel.y);
+                    if (drum)
+                    {
+                        half edge = 1 - smoothstep(.002, .034, min(panel.y, 1-panel.y));
+                        half wear = edge * saturate((.36-lime.b) * 8);
+                        tint = lerp(tint, half3(.51,.415,.29), wear * .38);
+                        splash = .36 + .45 * wear;
+                    }
                     half chip = (1 - smoothstep(.16, .32, lime.b)) * (.27 + .73 * splash);
                     tile.relief = half4(lerp(half2(.5,.5), lime.xy, .54 + .43 * splash), 1, lime.a);
                     tile.dye = half4(lerp(half3(.333,.333,.333), lime.bbb, .40 + .42 * splash), 1 - .23 * chip);
@@ -378,7 +396,7 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 // The district already darkens old joints and damp feet toward
                 // blue-green. Fit lichen to that wear, sparing painted plaster.
-                if (family == 0u && kind != 8u)
+                if (family == 0u && kind != 8u && !drum)
                 {
                     half aged = smoothstep(0.02, 0.19, (tint.g - tint.r) / max(0.02, tint.r + tint.g));
                     if (aged > 0)
@@ -392,7 +410,8 @@ Shader "Labyrinth/Tide and Timber"
             float3 relief = tile.relief.rgb * 2 - 1;
             float3 axis = plane == 0u ? float3(relief.x, 0, relief.y) :
                           (plane == 1u ? float3(0, relief.y, relief.x) : float3(relief.xy, 0));
-            float3 slope = TransformObjectToWorldDir(axis, false);
+            float3 slope = drum ? float3(normal.z * relief.x, relief.y, -normal.x * relief.x)
+                                : TransformObjectToWorldDir(axis, false);
             slope -= normal * dot(normal, slope);
             normal = normalize(normal * max(0.28, relief.z) + slope * fade);
             tint *= lerp(half3(1, 1, 1), tile.dye.rgb * 3, fade);
