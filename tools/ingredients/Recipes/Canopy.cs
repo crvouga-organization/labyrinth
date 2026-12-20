@@ -100,7 +100,7 @@ namespace Labyrinth.Art
                         P root = P.Lerp(stem, tip, .13f + .124f * n);
                         P vane = Ray(a + outwards + (n % 2 == 0 ? 1 : -1) * (1.48f * Rules.Unit(bud, 1)));
                         Leaf(root, root + vane * (16 + 23 * Rules.Unit(bud, 2)),
-                            4.3f + 5.6f * Rules.Unit(bud, 3), 190 + 64 * Rules.Unit(bud, 4));
+                            3.3f + 5.3f * Rules.Unit(bud, 3), 177 + 77 * Rules.Unit(bud, 4));
                     }
                 }
             }
@@ -108,19 +108,19 @@ namespace Labyrinth.Art
             // Grasses emerge in small tussocks. The outer blades bow under
             // the weight of their seed heads. Short blades close the base.
             layer = 1;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 17; i++)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 2003);
-                float x = 48 + 32 * i + 12 * Rules.Unit(k, 1);
-                float height = (300 + 193 * Rules.Unit(k, 2)) * (1 - .0013f * Abs(x - 251));
-                for (int j = 0; j < 12; j++)
+                float x = 37 + 26 * i + 19 * Rules.Unit(k, 1);
+                float height = (350 + 143 * Rules.Unit(k, 2)) * (1 - .0013f * Abs(x - 251));
+                for (int j = 0; j < 15; j++)
                 {
                     ulong blade = Rules.Stream(k, (ulong)j + 10);
                     float lean = Rules.Unit(blade, 0) * 2 - 1;
                     float rise = height * (.44f + .56f * Rules.Unit(blade, 1)) * (1 - .44f * Abs(lean));
                     float spread = Rules.Clamp(lean * (63 + 59 * Rules.Unit(blade, 2)), 9 - x, 501 - x);
-                    float width = 2.2f + 4 * Rules.Unit(blade, 3);
-                    float dye = 180 + 74 * Rules.Unit(blade, 4);
+                    float width = 1.8f + 3.6f * Rules.Unit(blade, 3);
+                    float dye = 163 + 91 * Rules.Unit(blade, 4);
                     P prev = new P(x + 14 * (Rules.Unit(blade, 5) - .5f), 0);
                     for (int step = 1; step <= 5; step++)
                     {
@@ -129,7 +129,7 @@ namespace Labyrinth.Art
                         Stroke(prev, tip, width * (1.22f - t), width * (1.02f - t), dye);
                         prev = tip;
                     }
-                    if (j == 0 || j == 4)
+                    if (j == 0 || j == 4 && i % 2 == 0)
                     {
                         P stem = Ray(lean * .71f);
                         for (int n = 0; n < 10; n++)
@@ -144,12 +144,12 @@ namespace Labyrinth.Art
             // Branching flower sprays. A narrow, open crown leaves windows
             // through to the sod and the taller grass behind.
             layer = 2;
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 10; i++)
             {
                 ulong k = Rules.Stream(seed, (ulong)i + 3003);
-                P stem = new P(85 + i * 31, 0);
-                P bloom = new P(44 + i * 38 + 10 * Rules.Unit(k, 0), 287 + 176 * Rules.Unit(k, 1));
-                P bend = P.Lerp(stem, bloom, .57f) + new P(98 * Rules.Unit(k, 2) - 49, 0);
+                P stem = new P(85 + i * 37, 0);
+                P bloom = new P(45 + i * 46 + 10 * Rules.Unit(k, 0), 345 + 127 * Rules.Unit(k, 1));
+                P bend = P.Lerp(stem, bloom, .47f) + new P(92 * Rules.Unit(k, 2) - 46, 0);
                 Stroke(stem, bend, 3.2f, 2.2f, 184);
                 Stroke(bend, bloom, 2.2f, 1.3f, 202);
                 for (int j = 0; j < 11; j++)
@@ -157,20 +157,23 @@ namespace Labyrinth.Art
                     ulong leaf = Rules.Stream(k, (ulong)j + 12);
                     P root = P.Lerp(stem, bend, .07f + .09f * j);
                     P tip = root + new P((j % 2 == 0 ? 1 : -1) * (23 + 45 * Rules.Unit(leaf, 1)), 22 + 55 * Rules.Unit(leaf, 2));
-                    Leaf(root, tip, 5.4f + 6.2f * Rules.Unit(leaf, 3), 224);
+                    Leaf(root, tip, 4.2f + 5.7f * Rules.Unit(leaf, 3), 176 + 66 * Rules.Unit(leaf, 4));
                 }
                 for (int j = 0; j < 5; j++)
                 {
                     ulong flower = Rules.Stream(k, (ulong)j + 25);
-                    P branch = P.Lerp(bend, bloom, .11f + .215f * j);
+                    P branch = P.Lerp(bend, bloom, .37f + .1575f * j);
                     P head = j == 4 ? bloom : branch + Ray((j % 2 == 0 ? 1 : -1) *
                         (.64f + .39f * Rules.Unit(flower, 1))) * 45;
-                    head = P.Clamp(head, new P(23), new P(489));
+                    // Below .55 of the tile height, the shader keeps
+                    // everything green, right down to the coarsest mip.
+                    head = P.Clamp(head, new P(19, 302), new P(493));
                     Stroke(branch, head, 1.7f, 1, 208);
-                    for (int n = 0; n < 7; n++)
+                    int petals = 5 + (int)(Rules.Stream(flower, 31) % 3);
+                    for (int n = 0; n < petals; n++)
                     {
-                        P petal = head + Ray((n + .3f * i) * Tau / 7) * (10 + 12 * Rules.Unit(flower, (ulong)n + 2));
-                        Leaf(head, petal, 5.3f, 255);
+                        P petal = head + Ray((n + .3f * i) * Tau / petals) * (8 + 9 * Rules.Unit(flower, (ulong)n + 2));
+                        Leaf(head, petal, 4.3f, 255);
                     }
                 }
             }
@@ -197,7 +200,7 @@ namespace Labyrinth.Art
                     {
                         float spread = 29 + 46 * Sin(PI * t);
                         P end = stem + (dir * (.51f + .38f * t) + Perp(dir) * (side * (1.08f - .54f * t))) * spread;
-                        Leaf(stem, end, 10 + 3 * (1 - t), 201 + 53 * Rules.Unit(k, (ulong)(j * 2 + side + 2)));
+                        Leaf(stem, end, 4.3f + 4 * (1 - t), 173 + 81 * Rules.Unit(k, (ulong)(j * 2 + side + 2)));
                     }
                 }
             }

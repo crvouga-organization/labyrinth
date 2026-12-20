@@ -66,6 +66,9 @@ namespace Labyrinth.Checks
                     y += .65f*Max(0,1-8*(p-Trees[0].At).Squared);
                 }
                 if (p.Z > 36) y += .31f*Sin(.47f*p.X)*Cos(.63f*p.Z);
+                // A steep exposed bank away from the quay and the gate.
+                float bank = Min(17,Max(0,Min(p.X-65,Min(p.Z-24,88-p.Z))));
+                y += bank*.94f;
                 if (p.X < -7 && p.X > -20 && p.Z > 4 && p.Z < 8) y = Harbor.Sea-1.7f;
                 float moisture = garden || p.Z > 36 ? .86f : .16f;
                 return new Surface(y,Harbor.Sea,moisture,garden ? .94f : .32f,.17f,

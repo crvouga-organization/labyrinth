@@ -52,26 +52,35 @@ namespace Labyrinth.Art
                     Surface soil = island.Sample(p);
                     if (soil.Depth > .02f || soil.Y < Harbor.Sea+.19f) continue;
                     float edge = Colony(p,.243f);
-                    float patch = .43f*edge+.57f*Colony(p,.044f);
+                    float district = Colony(p,.044f);
+                    float patch = .43f*edge+.57f*district;
                     float vigour = Vigour(soil,patch);
-                    float tended = Max(Rules.Ease((74-p.Distance(port))*.035f),
-                                       Rules.Ease((27-LaneDistance(p,28))*.053f));
+                    float track = LaneDistance(p,28);
+                    float verge = Rules.Ease((12-track)*.14f);
+                    float tended = Max(Rules.Ease((70-p.Distance(port))*.035f),
+                                       Rules.Ease((25-track)*.056f));
                     float ruin = Max(Rules.Ease((55-p.Distance(entrance))*.037f),
                                      Rules.Ease((9-WallDistance(p))*.14f));
                     float focus = Max(ruin,tended);
-                    float density = .049f+.18f*soil.Cover+focus;
-                    float count = density*(1.12f+vigour*8.5f)*(.55f+edge);
+                    float density = .021f+.099f*soil.Cover+focus+.73f*verge;
+                    float count = density*(2.4f+vigour*7.2f)*(.33f+1.64f*edge);
                     int shoots = (int)(count+Rules.Unit(key,4));
 
                     // Thin, strongly weathered soil on inclined rock breaks
                     // along the local contour. Catch the detached slabs on
                     // the supporting triangle before testing their reach.
-                    bool stone = Rules.Unit(key,7) < density*.43f+.064f*(1-soil.Fertility) && soil.Wear < .2f;
-                    if (stone && Bearing(p,out V foot,out V up) && up.Y > .43f &&
-                        Rules.Unit(key,8) < .054f+.81f*Exposure(soil,up,edge))
+                    if (soil.Wear < .2f && Bearing(p,out V foot,out V up) && up.Y > .41f &&
+                        Abs(soil.Y-foot.Y) < .47f)
                     {
-                        float size = (.19f+.62f*Rules.Unit(key,9))*(1+2.8f*(1-up.Y));
-                        if (LaneDistance(p,4) > size+1.65f && ClearVerge(p,size,soil.Wear))
+                        float size = 0;
+                        float bank = Rules.Ease((.946f-up.Y)*6.4f);
+                        float ledge = bank*(.21f+.73f*HardBed(p,foot.Y,district));
+                        if (Rules.Unit(key,6) < ledge)
+                            size = 1.1f+(1.29f+.85f*bank)*Rules.Unit(key,9);
+                        else if (Rules.Unit(key,7) < density*.43f+.064f*(1-soil.Fertility) &&
+                                 Rules.Unit(key,8) < .054f+.81f*Exposure(soil,up,edge))
+                            size = .19f+.71f*Rules.Unit(key,9);
+                        if (size > 0 && track > size+1.65f && ClearVerge(p,size,soil.Wear))
                             scree.Add((foot,up,key,size,soil.Moisture));
                     }
                     for (int k = 0; k < shoots; k++)
@@ -80,22 +89,56 @@ namespace Labyrinth.Art
                         Point at = p+Point.Forward(Tau*Rules.Unit(id,1))*(1.93f*Sqrt(Rules.Unit(id,2)));
                         Surface root = island.Sample(at);
                         if (root.Depth > .01f || root.Wear > .32f || root.Y < Harbor.Sea+.19f ||
-                            !Bearing(at,out V bed,out V slope) || slope.Y < .69f || bed.Y < Max(root.Water,Harbor.Sea)) continue;
+                            !Bearing(at,out V bed,out V slope) || slope.Y < .69f || bed.Y < Max(root.Water,Harbor.Sea) ||
+                            Abs(bed.Y-root.Y) > .32f) continue;
                         float shade = root.Cover*root.Moisture*season;
                         float green = Rules.Clamp(vigour+.33f*(season-.5f)+.14f*(Rules.Unit(id,5)-.5f),0,1);
                         float lush = Rules.Unit(id,6);
                         byte mask = 5;
                         if (lush < 1.09f*shade) mask = 13;
-                        else if (lush < 1.09f*shade+.19f*green && root.Fertility > .26f) mask = 9;
-                        else if (Rules.Unit(id,7) < .36f*root.Cover && green > .34f) mask = 1;
-                        float scale = (.44f+.56f*green)*(.65f+.59f*Rules.Unit(id,8));
-                        float height = scale*(mask == 5 ? .61f : mask == 9 ? .78f : mask == 13 ? .83f : .98f);
+                        else if (lush < 1.09f*shade+.21f*green*edge && root.Fertility > .26f) mask = 9;
+                        else if (Rules.Unit(id,7) < .48f*root.Cover && green > .37f) mask = 1;
+                        float scale = (.56f+.44f*green)*(.56f+.74f*Rules.Unit(id,8));
+                        float height = scale*(mask == 5 ? .82f : mask == 9 ? .75f : mask == 13 ? .83f : 1.06f);
+                        // Short grazed grass can claim the narrow strip at
+                        // the track's edge without crossing onto the road.
+                        float clearance = LaneDistance(at,4)-1.53f;
+                        if (clearance <= .18f) continue;
+                        if (mask == 5) height = Min(height,clearance/1.59f);
                         float sweep = HerbRadius(mask,height);
-                        if (LaneDistance(at,4) <= 1.53f+sweep || !ClearVerge(at,sweep,root.Wear)) continue;
+                        if (clearance <= sweep || !ClearVerge(at,sweep,root.Wear)) continue;
                         herbs.Add((bed,slope,id,green,height,mask));
                     }
                 }
                 if (herbs.Count > start) fields.Add(herbs.Count);
+            }
+
+            // Weathered aggregate remains at the packed edges of the route.
+            // Grade every chip on the exact surface used for its parent track.
+            var road = island.Road;
+            for (int i = 1; i < road.Count; i++)
+            {
+                Point a = road[i-1], route = road[i]-a;
+                int count = (int)Ceiling(route.Length);
+                ulong segment = BlockKey(a);
+                for (int j = 0; j < count; j++)
+                {
+                    ulong key = Rules.Stream(segment,(ulong)j);
+                    var center = a+route*((j+Rules.Unit(key,0))/count);
+                    if (center.Distance(port) < 65 || Rules.Unit(key,1) > .65f) continue;
+                    var edge = center+route.Unit.Right*((Rules.Unit(key,2) < .5f ? -1 : 1)*(.62f+1.29f*Rules.Unit(key,3)));
+                    int gravel = 1+(int)(Rules.Stream(key,4)%4);
+                    for (int k = 0; k < gravel; k++)
+                    {
+                        ulong id = Rules.Stream(key,(ulong)k+5);
+                        var p = edge+Point.Forward(Tau*Rules.Unit(id,1))*(.16f*k);
+                        float size = (.038f+.099f*Rules.Unit(id,2))*(1-.18f*k);
+                        if (!Bearing(p,out V foot,out V up) || up.Y < .88f || !ClearVerge(p,size,0)) continue;
+                        Surface soil = island.Sample(p);
+                        if (soil.Depth > 0 || Abs(foot.Y-soil.Y) > .042f) continue;
+                        scree.Add((foot,up,id,size,soil.Moisture));
+                    }
+                }
             }
 
             bool Bearing(Point p, out V foot, out V up)
@@ -109,10 +152,12 @@ namespace Labyrinth.Art
         }
 
         static float HerbWidth(byte mask, float height) =>
-            height*(mask == 5 ? 1.04f : mask == 13 ? .79f : mask == 9 ? .56f : .72f);
+            height*(mask == 5 ? 1.06f : mask == 13 ? .8f : mask == 9 ? .52f : .81f);
+
+        static float HerbLean(byte mask) => mask == 5 ? .36f : mask == 9 ? .16f : .41f;
 
         static float HerbRadius(byte mask, float height) =>
-            HerbWidth(mask,height)+height*.21f+WindReach(height*.84f);
+            HerbWidth(mask,height)+height*HerbLean(mask)+WindReach(height*.84f);
 
         // Separate opaque stones and alpha-tested ground cover. Neither has
         // collision or enters the shadow map. Each field culls independently.
@@ -123,7 +168,9 @@ namespace Labyrinth.Art
             {
                 var at = new Point(stone.Foot.X,stone.Foot.Z);
                 if (!Claim(at,stone.Size)) continue;
-                FloatStone(stone.Foot,stone.Up,stone.Id,stone.Size,stone.Damp);
+                if (stone.Size > 1) Outcrop(stone.Foot,stone.Up,stone.Id,stone.Size,stone.Damp);
+                else if (stone.Size < .15f) Grit(stone.Foot,stone.Up,stone.Id,stone.Size,stone.Damp);
+                else FloatStone(stone.Foot,stone.Up,stone.Id,stone.Size,stone.Damp);
             }
             if (HasMesh) yield return Take();
             shadeMeshes = true;
@@ -152,37 +199,72 @@ namespace Labyrinth.Art
         {
             V bed = foot-Y*.022f;
             float half = HerbWidth(mask,height);
-            int low = Mix(0x746040,0x233f2a,green);
-            int blade = Mix(0xb9985b,0x43723c,Rules.Ease((green-.1f)*1.43f));
-            int tip = Mix(blade,0xe1c978,.19f+.27f*Rules.Unit(key,9));
-            if (mask == 13) tip = Mix(0x709943,0x386940,green);
-            if (mask == 1) tip = Mix(0x94a649,0x336a40,green);
+            int low = Mix(0x856940,0x244328,green);
+            int blade = Mix(0xcca966,0x497e42,Rules.Ease((green-.12f)*1.36f));
+            int tip = Mix(blade,0xebd687,.14f+.36f*Rules.Unit(key,9));
+            if (mask == 13) tip = Mix(0x8eaa4c,0x28623d,green);
+            if (mask == 1) tip = Mix(0xa5af4d,0x266044,green);
             if (mask == 9)
             {
                 low = Mix(0x7c8640,0x416333,green);
-                tip = (Rules.Stream(key,71)%3) switch
-                {
-                    1 => 0xffe7c4, 2 => 0xe4bdff, _ => 0xffbd38
-                };
+                // A colony shares a flower, with occasional pioneers from
+                // neighbouring plants along the same watercourse.
+                float bank = .83f*Colony(new Point(foot.X,foot.Z),.12f)+.17f*Rules.Unit(key,71);
+                tip = bank < .32f ? 0xc9b1e7 : bank < .66f ? 0xffe7c4 : 0xf6aa27;
             }
             float turn = Tau*Rules.Unit(key,10);
             int first = vertices.Count;
-            int sprays = mask == 1 ? 3 : mask == 5 && height < .36f ? 1 : 2;
+            int sprays = mask == 1 ? 3 : mask == 5 ? 1 : 2;
             for (int i = 0; i < sprays; i++)
             {
-                V ray = Rad(turn+i*1.84f);
+                V ray = Rad(turn+i*(1.39f+.74f*Rules.Unit(key,11)));
                 V x = V.Normalize(V.Cross(ray,up));
-                V rise = (Y+ray*.21f)*height*(1-.087f*i);
+                float lean = HerbLean(mask)*(.6f+.4f*Rules.Unit(key,(ulong)i+82));
+                V rise = (Y+ray*lean)*height*(1-.1f*i);
                 V n = V.Normalize(V.Cross(x,rise));
                 V normal = V.Normalize(n+up*.82f);
                 V side = x*(half*(1-.1f*i));
-                int a = Add(bed-side,normal,low,Leaf);
-                Add(bed+side,normal,low,Leaf);
-                Add(bed+rise+side,normal,tip,Leaf);
-                Add(bed+rise-side,normal,Tint(tip,.89f),Leaf);
+                V baseEdge = side*(mask == 5 ? .51f+.34f*Rules.Unit(key,12) : 1);
+                V skew = rise*(mask == 5 ? .21f*Rules.Unit(key,13) : 0);
+                int a = Add(bed-baseEdge,normal,low,Leaf);
+                Add(bed+baseEdge,normal,low,Leaf);
+                Add(bed+rise+side,normal,Tint(tip,1.1f-.12f*i),Leaf);
+                Add(bed+rise-skew-side,normal,Tint(tip,.87f-.041f*i),Leaf);
                 Face(a,a+1,a+2); Face(a,a+2,a+3);
             }
             WeightCards(first,mask,height*.84f);
+        }
+
+        void Grit(V foot, V up, ulong key, float size, float moisture)
+        {
+            V u = V.Normalize(V.Cross(up,Rad(Tau*Rules.Unit(key,9)))), v = V.Cross(up,u);
+            int stone = Mix(0xbda987,0x5d5347,.58f*Rules.Unit(key,10)+.42f*moisture);
+            int apex = Add(foot+up*Min(.023f,size*.28f),up,stone,Matte);
+            for (int i = 0; i < 5; i++)
+            {
+                float angle = i*Tau/5, r = size*(.74f+.26f*Rules.Unit(key,(ulong)i+11));
+                V rim = u*Cos(angle)+v*(Sin(angle)*.65f);
+                Add(foot+rim*r-up*.007f,V.Normalize(up+rim*.49f),Tint(stone,.61f),Matte);
+            }
+            for (int i = 0; i < 5; i++) Face(apex,apex+i+1,apex+(i+1)%5+1);
+        }
+
+        // The harder seams expose the same rock as the foreshore. Stretch
+        // the fractured part along the contour, limiting the outermost tip
+        // by both the reserve radius and the local change of elevation.
+        void Outcrop(V foot, V up, ulong key, float size, float moisture)
+        {
+            var part = parts.Outcrops[Rules.Stream(key,45) % (ulong)parts.Outcrops.Length];
+            var fall = new Point(up.X,up.Z);
+            V along = V.Normalize(V.Cross(up,Rad(fall.Yaw+.41f*(Rules.Unit(key,20)-.5f))));
+            V down = V.Cross(along,up);
+            float relief = .052f+Rules.Ease((.89f-up.Y)*4.6f)*.61f;
+            float span = size-Min(.42f*size,relief*fall.Length);
+            float x = span*.86f/Max(-part.Min.X,part.Max.X);
+            float z = span*(.29f+.21f*Rules.Unit(key,7))/Max(-part.Min.Z,part.Max.Z);
+            float y = Min(relief,size*.31f)/part.Max.Y;
+            int stone = Mix(0x9f8a72,0x3e554e,moisture);
+            Place(part,foot,along*x,up*y,down*z,stone,.17f);
         }
 
         // Geological float is a detached fragment of the parent bed. Fit

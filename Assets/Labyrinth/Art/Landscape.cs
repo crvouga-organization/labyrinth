@@ -52,9 +52,10 @@ namespace Labyrinth.Art
         static float WheelRuts(float d) => .84f*Rules.Ease((1.94f-d)*.79f);
 
         // Transfer the alignment of the survey road to the same ground vertices as wear.
-        float[] Traffic(float[] x, float[] z)
+        float[] LaneDistances(float[] x, float[] z)
         {
-            var traffic = new float[x.Length*z.Length];
+            var distances = new float[x.Length*z.Length];
+            System.Array.Fill(distances,2f);
             var road = island.Road;
             for (int i = 1; i < road.Count; i++)
             {
@@ -69,11 +70,11 @@ namespace Labyrinth.Art
                         Point rel = new Point(x[k],z[j])-a;
                         float d = (rel-ab*Rules.Clamp(rel.Dot(ab)*inv,0,1)).Length;
                         int id = j*x.Length+k;
-                        traffic[id] = Max(traffic[id],WheelRuts(d));
+                        distances[id] = Min(distances[id],d);
                     }
                 }
             }
-            return traffic;
+            return distances;
         }
 
         // Skewed, continuous patches in metres keep the dry sward and its
@@ -99,22 +100,50 @@ namespace Labyrinth.Art
         static float Exposure(Surface s, V normal, float patch) =>
             Rules.Ease((1-normal.Y)*4.7f+.45f*(1-s.Fertility)+.48f*(patch-.5f)-.23f);
 
-        int Soil(Surface s, Point p, V normal, float traffic)
+        // A hard bed weathers more slowly and breaks into exposed blocks.
+        // Let it dip in geographic space, independent of the landing frame.
+        float HardBed(Point p, float elevation, float patch)
+        {
+            Point site = island.Frame.ToGeographic(p);
+            float dip = site.X*.0097f-site.Z*.0043f;
+            float seam = elevation*.139f+dip+.36f*patch;
+            return .5f+.5f*Cos(Tau*seam);
+        }
+
+        int Soil(Surface s, Point p, V normal, float lane)
         {
             float edge = Colony(p,.243f), district = Colony(p,.044f);
             float patch = .43f*edge+.57f*district;
             float meadow = Vigour(s,patch);
             int c = Mix(0xbc9c5c,0x758349,Rules.Ease(meadow*2.1f));
             c = Mix(c,0x294e37,Rules.Ease((meadow-.33f)*1.7f));
-            int bedrock = Mix(0x8b8174,0x534f49,.41f*s.Moisture+.48f*district);
-            c = Mix(c,bedrock,Exposure(s,normal,edge));
+            float bare = Exposure(s,normal,edge);
+            if (bare > 0)
+            {
+                float layer = HardBed(p,s.Y,district);
+                int bedrock = Mix(0x998875,0x464644,.35f*s.Moisture+.25f*edge+.4f*layer);
+                c = Mix(c,bedrock,bare);
+            }
             float beach = Rules.Ease((Harbor.Sea+.91f-s.Y)*1.61f);
             c = Mix(c,0xc4a87c,beach*(1-s.Flood*.48f));
             c = Mix(c,0x615f48,s.Flood*.81f);
             // A dry lane picks up crushed brick and shell. Flood-prone tracks
             // compact to darker silt, even where the same number of feet pass.
-            float compacted = Rules.Ease(Max(s.Wear,traffic)*1.07f);
-            int clay = Mix(0xac784d,0x694d3c,s.Flood*.74f+s.Moisture*.42f);
+            float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
+            int clay = Mix(0xb08a60,0x644d3c,s.Flood*.74f+s.Moisture*.52f);
+            if (lane < 2)
+            {
+                // Worn strips stay legible across changes of ground pitch.
+                // Fine deposits and the edge of each wheel rut break up
+                // with the same patches of turf that carry the vegetation.
+                float dust = Colony(p,.85f);
+                float track = Abs(lane-.67f-.29f*(edge-.5f));
+                float rut = Rules.Ease((.51f-track)*2.38f);
+                float seam = Rules.Ease((.43f-lane)*2.53f)*Rules.Ease((dust-.22f)*1.47f);
+                clay = Tint(clay,.88f+.22f*dust+rut*(.1f-.32f*s.Flood));
+                clay = Mix(clay,c,seam*.65f);
+                compacted *= Rules.Clamp(1+(dust-.53f)*Rules.Ease((lane-1)*1.8f),0,1);
+            }
             c = Mix(c,clay,compacted);
             c = Mix(c,0x40615b,Rules.Ease((Max(Harbor.Sea,s.Water)-s.Y+.19f)*1.24f));
             c = WeatheredGround(p,s,normal,c);
@@ -129,7 +158,7 @@ namespace Labyrinth.Art
             float[] z = Axis(center.Z);
             int stride = x.Length, size = x.Length*z.Length;
             var samples = new Surface[size];
-            var traffic = Traffic(x,z);
+            var distance = LaneDistances(x,z);
             var wet = new bool[size];
             var depth = new float[size];
             for (int j = 0; j < z.Length; j++)
@@ -151,7 +180,8 @@ namespace Labyrinth.Art
                 V up = V.Normalize(new V((samples[j*stride+l].Y-samples[j*stride+r].Y)/(x[r]-x[l]),1,
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
                 Surface s = samples[id];
-                Add(At(p,s.Y),up,Soil(s,p,up,traffic[id]),Earth);
+                if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[id] < 3) up = Gradient(p);
+                Add(At(p,s.Y),up,Soil(s,p,up,distance[id]),Earth);
             }
             var cells = parts == null ? null : new int[size];
             FitGround(x,z,depth,cells);
@@ -159,42 +189,7 @@ namespace Labyrinth.Art
             if (ground != null && parts != null) SeatTrees(ground,x,z,cells);
             if (ground != null) yield return ground;
 
-            // One connected water sheet for the sea and the mouth. Never stretch
-            // a missing river sample up a dry bank. End the last patch under soil.
-            var waterIndex = new int[size];
-            int WaterVertex(int id)
-            {
-                if (waterIndex[id] != 0) return waterIndex[id]-1;
-                int j = id/stride, k = id%stride;
-                Surface s = samples[id];
-                float stage = Max(Harbor.Sea,s.Water);
-                if (!wet[id])
-                {
-                    float highest = Harbor.Sea;
-                    for (int row = System.Math.Max(0,j-1); row <= System.Math.Min(z.Length-1,j+1); row++)
-                    for (int col = System.Math.Max(0,k-1); col <= System.Math.Min(stride-1,k+1); col++)
-                    {
-                        int other = row*stride+col;
-                        if (wet[other]) highest = Max(highest,samples[other].Water);
-                    }
-                    stage = Min(s.Y-.018f,highest);
-                    stage = Max(stage,Harbor.Sea);
-                }
-                float shoal = 1/(1+Max(0,depth[id])*.73f);
-                int c = Mix(0x155566,0x63bca0,shoal);
-                if (stage > Harbor.Sea+.025f) c = Mix(c,0x69a992,.45f);
-                int v = Add(new V(x[k],stage,z[j]),Y,c,Water);
-                waterIndex[id] = v+1;
-                return v;
-            }
-            for (int j = 1; j < z.Length; j++)
-            for (int k = 1; k < stride; k++)
-            {
-                int i = j*stride+k;
-                if (!wet[i] && !wet[i-1] && !wet[i-stride] && !wet[i-stride-1]) continue;
-                int a = WaterVertex(i-stride-1), b = WaterVertex(i-1), c = WaterVertex(i), d = WaterVertex(i-stride);
-                Face(a,b,c); Face(a,c,d);
-            }
+            WaterSheet(x,z,samples,wet,depth);
             if (HasMesh) yield return Take(2);
 
             // Colonies, never a sheet of grass. Select from the surveyed port and
@@ -210,7 +205,7 @@ namespace Labyrinth.Art
                 if (OnTimber(p,.12f) || island.Port.Bridge.Contains(p,.25f) ||
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
                     p.Distance(island.Port.Well) < 1 || p.Distance(island.Port.Wheel) < 2.26f) continue;
-                float wear = Max(s.Wear,traffic[i]);
+                float wear = Max(s.Wear,WheelRuts(distance[i]));
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
                 bool shore = s.Y < Harbor.Sea+1.03f || margin;
                 // Keep the individually modelled seed heads and reeds
@@ -255,6 +250,84 @@ namespace Labyrinth.Art
             }
             if (HasMesh) yield return Take();
             if (parts != null && ground != null) SurveyVerge(ground,x,z,cells);
+        }
+
+        void WaterSheet(float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth)
+        {
+            int stride = x.Length;
+            // One connected water sheet for the sea and the mouth. Never stretch
+            // a missing river sample up a dry bank. End the last patch under soil.
+            var waterIndex = new int[samples.Length];
+            int WaterVertex(int id)
+            {
+                if (waterIndex[id] != 0) return waterIndex[id]-1;
+                int j = id/stride, k = id%stride;
+                Surface s = samples[id];
+                float stage = Max(Harbor.Sea,s.Water);
+                if (!wet[id])
+                {
+                    float highest = Harbor.Sea;
+                    for (int row = System.Math.Max(0,j-1); row <= System.Math.Min(z.Length-1,j+1); row++)
+                    for (int col = System.Math.Max(0,k-1); col <= System.Math.Min(stride-1,k+1); col++)
+                    {
+                        int other = row*stride+col;
+                        if (wet[other]) highest = Max(highest,samples[other].Water);
+                    }
+                    stage = Min(s.Y-.018f,highest);
+                    stage = Max(stage,Harbor.Sea);
+                }
+                float shoal = 1/(1+Max(0,depth[id])*.73f);
+                int c = Mix(0x155566,0x63bca0,shoal);
+                if (stage > Harbor.Sea+.025f) c = Mix(c,0x69a992,.45f);
+                int v = Add(new V(x[k],stage,z[j]),Y,c,Water);
+                waterIndex[id] = v+1;
+                return v;
+            }
+
+            // Preserve all banks, shoals and the full launch channel. On
+            // the open sea, a single fan can span an eight-cell square,
+            // retaining every boundary vertex so the swells never split.
+            const int width = 8;
+            bool OpenSea(int i, int j)
+            {
+                if (i+width >= stride || j+width >= z.Length) return false;
+                if (x[i] < harbor.Landing.X+24 && x[i+width] > harbor.Landing.X-24 &&
+                    z[j] < harbor.Landing.Z+8 && z[j+width] > harbor.Ship.Z-Harbor.ShipHalfLength-18) return false;
+                for (int row = j; row <= j+width; row++)
+                for (int col = i; col <= i+width; col++)
+                {
+                    int id = row*stride+col;
+                    // The chart holds centimetres. An interpolated sample
+                    // at the tide line can round a few ulps above sea level.
+                    if (depth[id] < 1.8f || samples[id].Water > Harbor.Sea+.001f) return false;
+                }
+                return true;
+            }
+            for (int row = 0; row+1 < z.Length; row += width)
+            for (int col = 0; col+1 < stride; col += width)
+            {
+                if (OpenSea(col,row))
+                {
+                    int sw = row*stride+col, nw = sw+stride*width, ne = nw+width, se = sw+width;
+                    int pivot = WaterVertex(sw+(stride+1)*(width/2));
+                    for (int k = 0; k < width; k++)
+                    {
+                        Face(pivot,WaterVertex(sw+k*stride),WaterVertex(sw+(k+1)*stride));
+                        Face(pivot,WaterVertex(nw+k),WaterVertex(nw+k+1));
+                        Face(pivot,WaterVertex(ne-k*stride),WaterVertex(ne-(k+1)*stride));
+                        Face(pivot,WaterVertex(se-k),WaterVertex(se-k-1));
+                    }
+                    continue;
+                }
+                for (int j = row+1; j <= row+width && j < z.Length; j++)
+                for (int k = col+1; k <= col+width && k < stride; k++)
+                {
+                    int i = j*stride+k;
+                    if (!wet[i] && !wet[i-1] && !wet[i-stride] && !wet[i-stride-1]) continue;
+                    int a = WaterVertex(i-stride-1), b = WaterVertex(i-1), c = WaterVertex(i), d = WaterVertex(i-stride);
+                    Face(a,b,c); Face(a,c,d);
+                }
+            }
         }
 
         // Worn setts on the busiest ground, with open seams between clusters.

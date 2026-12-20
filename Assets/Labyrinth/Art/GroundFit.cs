@@ -13,6 +13,14 @@ namespace Labyrinth.Art
             return k < 0 ? ~k-1 : k;
         }
 
+        float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p,out _) : island.Sample(p).Y;
+
+        V Gradient(Point p)
+        {
+            Point east = new Point(1,0), north = new Point(0,1);
+            return V.Normalize(new V(Level(p-east)-Level(p+east),2,Level(p-north)-Level(p+north)));
+        }
+
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
@@ -31,20 +39,33 @@ namespace Labyrinth.Art
                 if (Max(w,h) > 2) fine[a] = true;
             }
             foreach (var stem in island.Trees) Fit(stem.At);
-            // The coarse lattice can span an entire track between samples.
-            // Give every intersecting cell the same support as a tree base
-            // and retain the half-metre contact patches inside it.
+            // A hill can fold back on itself inside a long valley cell.
+            // Probe the missing diagonal against the same survey. Refine
+            // sharp changes near the occupied banks and the open country.
+            for (int j = 1; j+2 < z.Length; j++)
+            for (int i = 1; i+2 < stride; i++)
+            {
+                int a = j*stride+i, b = a+stride;
+                float span = Max(x[i+1]-x[i],z[j+1]-z[j]);
+                if (fine[a] || span <= 4 || Min(Min(depth[a],depth[b]),Min(depth[b+1],depth[a+1])) > 3) continue;
+                var mid = new Point((x[i]+x[i+1])*.5f,(z[j]+z[j+1])*.5f);
+                float distance = Min(Min(mid.Distance(island.Port.Center),mid.Distance(island.Works.Entrance.Center)),
+                                     LaneDistance(mid,141));
+                if (distance > 140) continue;
+                float y = Level(mid);
+                float error = Max(Abs(y-(vertices[a].Y+vertices[b+1].Y)*.5f),
+                                  Abs(y-(vertices[b].Y+vertices[a+1].Y)*.5f));
+                if (distance < 19+span*.5f || error > .21f+.008f*distance) fine[a] = true;
+            }
+            // Keep half-metre contact patches under the track. Its edges
+            // retain the same transition fan as the working beds below.
             var road = island.Road;
             for (int k = 1; k < road.Count; k++)
             {
-                Point a = road[k-1], b = road[k];
-                int i0 = System.Math.Max(1,Cell(x,Min(a.X,b.X)-3));
-                int i1 = System.Math.Min(stride-3,Cell(x,Max(a.X,b.X)+3));
-                int j0 = System.Math.Max(1,Cell(z,Min(a.Z,b.Z)-3));
-                int j1 = System.Math.Min(z.Length-3,Cell(z,Max(a.Z,b.Z)+3));
-                for (int j = j0; j <= j1; j++)
-                for (int i = i0; i <= i1; i++)
-                    if (x[i+1]-x[i] > 2 || z[j+1]-z[j] > 2) fine[j*stride+i] = true;
+                Point a = road[k-1], b = road[k], axis = b-a;
+                int pieces = (int)Max(1,Ceiling(axis.Length));
+                for (int i = 0; i <= pieces; i++)
+                    Bed(a+axis*(i/(float)pieces),new Point(1.56f,1.56f));
             }
             foreach (Block wall in finishedWalls)
             {
@@ -98,12 +119,9 @@ namespace Labyrinth.Art
             {
                 Point point = new Point(px,pz);
                 if (added.TryGetValue(point,out int id)) return id;
-                Point east = new Point(1,0), north = new Point(0,1);
-                V up = V.Normalize(new V(island.Sample(point-east).Y-island.Sample(point+east).Y,2,
-                                         island.Sample(point-north).Y-island.Sample(point+north).Y));
+                V up = Gradient(point);
                 var s = island.Sample(point);
-                float traffic = WheelRuts(LaneDistance(point,2));
-                id = Add(At(point,s.Y),up,Soil(s,point,up,traffic),Earth);
+                id = Add(At(point,s.Y),up,Soil(s,point,up,LaneDistance(point,2)),Earth);
                 added.Add(point,id);
                 return id;
             }

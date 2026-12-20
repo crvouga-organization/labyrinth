@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
@@ -8,6 +9,47 @@ namespace Labyrinth.Checks
 {
     internal static partial class DistrictChecks
     {
+        // Every edge in open water must still have its opposite even
+        // where the vertex shader displaces the fine and coarse patches.
+        static void CheckWater(IIsland chart, Chunk water)
+        {
+            var harbor = new Harbor(chart.Port.Landing);
+            var edges = new HashSet<(int,int)>();
+            var incident = new int[water.Vertices.Length];
+            var faces = water.Indices;
+            for (int i = 0; i < faces.Length; i += 3)
+            for (int k = 0; k < 3; k++)
+            {
+                int a = faces[i+k], b = faces[i+(k+1)%3];
+                incident[a]++;
+                Require(edges.Remove((b,a)) || edges.Add((a,b)),"non-manifold water surface");
+            }
+            Point Position(int index)
+            {
+                var v = water.Vertices[index];
+                return new Point(v.X,v.Z);
+            }
+            foreach (var edge in edges)
+            {
+                Point a = Position(edge.Item1), b = Position(edge.Item2);
+                Point delta = a-chart.Port.Center;
+                Require(MathF.Max(MathF.Abs(delta.X),MathF.Abs(delta.Z)) > 2000 ||
+                        chart.Sample(a).Depth < .0011f || chart.Sample(b).Depth < .0011f,
+                        "crack in the water sheet");
+            }
+            int fans = 0;
+            for (int i = 0; i < incident.Length; i++)
+            {
+                if (incident[i] < 16) continue;
+                Point p = Position(i);
+                Require(chart.Sample(p).Depth >= 1.8f &&
+                        (MathF.Abs(p.X-harbor.Landing.X) >= 24 || p.Z >= harbor.Landing.Z+8 ||
+                         p.Z <= harbor.Ship.Z-Harbor.ShipHalfLength-18),"lost a launch or shoal sample");
+                fans++;
+            }
+            Require(fans > 0,"open sea still pays for full shore tessellation");
+        }
+
         static void CutoutMesh(Chunk chunk)
         {
             var corners = chunk.LeafCorners;
@@ -50,6 +92,12 @@ namespace Labyrinth.Checks
                 for (int i = 0; i < tile.Vertices.Length; i++)
                 {
                     var v = tile.Vertices[i];
+                    if (i%4 == 0)
+                    {
+                        var center = (At(v)+At(tile.Vertices[i+1]))*.5f;
+                        var sample = yard.Sample(new Point(center.X,center.Z));
+                        Require(MathF.Abs(center.Y+.022f-sample.Y) < .321f,"cover grew across an eroded ledge");
+                    }
                     var at = new Point(v.X,v.Z);
                     float wind = tile.LeafFlex[i]*.111f/255;
                     var d = at-yard.Works.Entrance.Center;

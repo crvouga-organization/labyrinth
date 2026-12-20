@@ -123,3 +123,13 @@ gates and occupied sites. `./lab ingredients test` checks the mask occupancy,
 petiole and tier budgets. The district checks in `./lab verify --portable`
 change rainfall alone and test wet and dry ground cover against unchanged
 terrain, inspect the root bearings, and test the lane and gate at full sway.
+
+Where a valley folds inside a broad survey cell, compare the missing
+diagonal against the chart and split the bed before seating trees and
+stones. The road follows that same surface through the fine patches at
+the gates. Each eight by eight block of open sea can use one triangle
+fan when every sample is at least 1.8 metres deep and outside the launch
+corridor. Keeping every perimeter vertex shared avoids opening a seam
+as the surface moves. The district checks exercise both a steep test
+bank and a surveyed landing, and inspect paired edges, the shallows and
+the launch corridor.

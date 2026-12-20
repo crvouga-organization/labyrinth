@@ -67,12 +67,16 @@ namespace Labyrinth.Art
             if (WallDistance(at) < reach || WorkDistance(at) < reach+.5f || OnTimber(at,reach)) return false;
             // On the edge of a worn patch, test where the live tips can
             // reach. The stem alone can be clear while its leaves cross a lane.
-            if (wear > 0)
+            var port = island.Port;
+            if (wear > 0 || reach > .4f && at.Distance(port.Center) < 96)
             {
                 if (wear > .32f) return false;
+                float diagonal = reach*.707107f;
                 foreach (int side in Sides)
                     if (island.Sample(new Point(at.X+reach*side,at.Z)).Wear > .32f ||
-                        island.Sample(new Point(at.X,at.Z+reach*side)).Wear > .32f) return false;
+                        island.Sample(new Point(at.X,at.Z+reach*side)).Wear > .32f ||
+                        island.Sample(new Point(at.X+diagonal*side,at.Z+diagonal)).Wear > .32f ||
+                        island.Sample(new Point(at.X+diagonal*side,at.Z-diagonal)).Wear > .32f) return false;
             }
             var works = island.Works;
             if (works.Sluice.HalfWidth > 0 &&
@@ -88,7 +92,6 @@ namespace Labyrinth.Art
                     Abs(pen.Dot(farm.Outward)) < 2.11f+reach && Abs(pen.Dot(farm.Outward.Right)) < 1.51f+reach)
                     return false;
             }
-            var port = island.Port;
             if (island is ISettlement town)
             {
                 var wheel = town.Drive;

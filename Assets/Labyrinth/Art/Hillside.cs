@@ -13,8 +13,8 @@ namespace Labyrinth.Art
         static Point Toe(Stem tree, float twist, int i)
         {
             ulong root = Rules.Stream(tree.Identity,(ulong)i+901);
-            float reach = tree.Height*(.057f+.045f*Rules.Unit(root,1));
-            return tree.At+Point.Forward(twist+i*1.57f+.58f*Rules.Unit(root,2))*reach;
+            float reach = tree.Height*(.057f+.059f*Rules.Unit(root,1));
+            return tree.At+Point.Forward(twist+i*1.57f+.78f*Rules.Unit(root,2))*reach;
         }
 
         // Keep only the five bearing heights per tree after the terrain
@@ -80,26 +80,62 @@ namespace Labyrinth.Art
             static int Band(float v) => (int)Floor(v/96f);
         }
 
-        // Share both ends around a taper. A branch continues slightly into
-        // its parent so that a bend cannot expose a hollow cut end.
-        void Limb(V a, V b, float r, float t, int bark, int sides)
+        // Keep the branch continuous through the bend. Successive rings
+        // share vertices and taper into a finer petiole at the shoot.
+        void Limb(V a, V b, float r, float t, int bark, int sides, V? bend = null)
         {
             V axis = V.Normalize(b-a), u = Across(axis), v = V.Cross(axis,u);
             V tilt = axis*((r-t)/V.Distance(a,b));
-            int start = vertices.Count;
-            for (int i = 0; i < sides; i++)
+            int previous = -1;
+            void Section(V center, float radius, float light)
             {
-                float angle = i*Tau/sides;
-                V ray = u*Cos(angle)+v*Sin(angle);
-                V normal = V.Normalize(ray+tilt);
-                int color = Tint(bark,.94f+.14f*ray.Y);
-                Add(a+ray*r,normal,Tint(color,.81f),Wood);
-                Add(b+ray*t,normal,color,Wood);
+                int start = vertices.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i*Tau/sides;
+                    V ray = u*Cos(angle)+v*Sin(angle);
+                    int color = Tint(bark,light*(.94f+.14f*ray.Y));
+                    Add(center+ray*radius,V.Normalize(ray+tilt),color,Wood);
+                }
+                if (previous >= 0)
+                    for (int i = 0; i < sides; i++)
+                    {
+                        int j = (i+1)%sides;
+                        Face(previous+i,previous+j,start+j);
+                        Face(previous+i,start+j,start+i);
+                    }
+                previous = start;
             }
-            for (int i = 0; i < sides; i++)
+            Section(a,r,.82f);
+            if (bend.HasValue) Section(bend.Value,.52f*r+.48f*t,.98f);
+            Section(b,t,1.04f);
+        }
+
+        // A flared rib grows out of the lower bole. Its skirts continue
+        // into the earth on both sides, tapering below the actual bed at
+        // the tip. There is no open air between the rib and the ground.
+        void Buttress(V foot, V toe, float h, ulong key, int bark)
+        {
+            V side = V.Normalize(V.Cross(Y,toe-foot));
+            float rise = h*(.053f+.041f*Rules.Unit(key,3));
+            float width = h*(.013f+.009f*Rules.Unit(key,4));
+            int first = vertices.Count;
+            void Flare(V center, float breadth, float lift)
             {
-                int j = start+2*i, k = start+2*((i+1)%sides);
-                Face(j,k,k+1); Face(j,k+1,j+1);
+                V basePoint = center-Y*(h*.026f);
+                V ridge = center+Y*lift;
+                Add(basePoint-side*breadth,-side,Tint(bark,.42f),Wood);
+                Add(ridge-side*(.19f*breadth),V.Normalize(Y-side*.53f),Tint(bark,.77f),Wood);
+                Add(ridge+side*(.19f*breadth),V.Normalize(Y+side*.53f),Tint(bark,.84f),Wood);
+                Add(basePoint+side*breadth,side,Tint(bark,.49f),Wood);
+            }
+            Flare(foot,width,rise);
+            Flare(V.Lerp(foot,toe,.56f),width*.73f,rise*.29f+.033f);
+            Flare(toe,width*.23f,.024f);
+            for (int k = 0; k < 2; k++)
+            for (int i = first+k*4; i < first+k*4+3; i++)
+            {
+                Face(i,i+4,i+5); Face(i,i+5,i+1);
             }
         }
 
@@ -114,19 +150,19 @@ namespace Labyrinth.Art
             ulong id = tree.Identity;
             float twist = Rules.Unit(id,3)*Tau;
             bool close = Near(tree.At);
-            float upright = Rules.Ease(.46f*soil.Cover+1.12f*Rules.Unit(id,11)-.28f);
-            float broad = 1-.49f*upright;
+            float upright = Rules.Ease(.42f*soil.Cover+1.1f*Rules.Unit(id,11)-.325f);
+            float broad = 1-.45f*upright;
             float damp = Rules.Clamp(.74f*soil.Moisture+.26f*soil.Fertility,0,1);
             float exposed = (1-soil.Cover)*(.37f+.63f*Rules.Unit(id,19));
             V light = Rad(twist);
             V curl = V.Cross(Y,light);
-            V lean = light*(h*broad*(.029f+.11f*exposed));
-            V kink = curl*(h*(Rules.Unit(id,9)-.5f)*(.037f+.096f*exposed));
-            float divide = Min(.51f,Max(2.14f/h,.275f+.14f*upright+.087f*Rules.Unit(id,10)));
-            V fork = root+Y*(h*divide)+lean*.12f+kink*.37f;
-            V shoulder = root+Y*(h*(divide+.124f))+lean*.62f-kink;
-            float topSize = h*(.132f+.076f*broad);
-            float topRise = h*(.215f+.108f*upright);
+            V lean = light*(h*broad*(.046f+.152f*exposed));
+            V kink = curl*(h*(Rules.Unit(id,9)-.5f)*(.059f+.086f*exposed));
+            float divide = Min(.49f,Max(2.14f/h,.214f+.147f*upright+.12f*Rules.Unit(id,10)));
+            V fork = root+Y*(h*divide)+lean*.18f+kink*.41f;
+            V shoulder = root+Y*(h*(divide+.14f))+lean*.51f-kink*.78f;
+            float topSize = h*(.154f+.138f*broad);
+            float topRise = h*(.245f+.102f*upright);
             V leader = root+Y*(h-topRise)+lean;
             int bark = Mix(0x847465,0x423b31,.73f*damp+.27f*Rules.Unit(id,12));
             if (Rules.Unit(id,15) < .19f) bark = Mix(bark,0xb9b4a5,.51f);
@@ -160,9 +196,10 @@ namespace Labyrinth.Art
                 previous = row;
             }
             Ring(foot,TrunkRadius(h),.57f);
-            if (close) Ring(root+Y*(h*.108f)-kink*.16f,h*.031f,.81f);
-            Ring(fork,h*.025f,1);
-            Ring(shoulder,h*.017f,.94f);
+            float girth = .73f+.33f*Rules.Unit(id,16);
+            if (close) Ring(root+Y*(h*.075f)-kink*.14f,h*(.019f+.012f*girth),.75f);
+            Ring(fork,h*.0245f*girth,1);
+            Ring(shoulder,h*.016f*girth,.94f);
             Ring(leader,h*.006f,1.03f);
 
             if (close)
@@ -170,8 +207,10 @@ namespace Labyrinth.Art
                 {
                     V heel = Ground(Toe(tree,twist,i))-Y*.054f;
                     if (seats != null) heel.Y = Min(heel.Y,seats[5*index+i+1]);
-                    V knee = root+Y*(h*(.086f+.079f*Rules.Unit(id,(ulong)i+80)));
-                    Limb(knee,heel,h*.024f,.026f,Tint(bark,.72f),4);
+                    V basePoint = root;
+                    if (seats != null) basePoint.Y = seats[5*index]+.054f;
+                    var direction = V.Normalize(new V(heel.X-root.X,0,heel.Z-root.Z));
+                    Buttress(basePoint+direction*(h*.021f),heel,h,Rules.Stream(id,(ulong)i+901),bark);
                 }
 
             int count = (close ? 5 : 3)+(Rules.Unit(id,6) < .47f ? 1 : 0);
@@ -180,26 +219,30 @@ namespace Labyrinth.Art
                 ulong key = Rules.Stream(id,(ulong)j+33);
                 V ray = Rad(twist+2.39996f*j+.93f*Rules.Unit(key,3));
                 float tier = j/(float)count;
-                float reach = (.186f+.087f*Rules.Unit(key,1))*(1-.46f*tier)*broad;
+                float reach = (.22f+.129f*Rules.Unit(key,1))*(1-.45f*tier)*broad;
                 V origin = tier < .49f ? V.Lerp(fork,shoulder,tier*2) :
                                          V.Lerp(shoulder,leader,(tier-.49f)*1.34f);
-                float size = h*(.126f+.091f*Rules.Unit(key,2))*(1.02f-.39f*upright);
-                float rise = h*(.113f+.096f*Rules.Unit(key,6)+.082f*upright);
-                float lift = .045f+.116f*Rules.Unit(key,4)+.081f*tier;
+                float size = h*(.164f+.119f*Rules.Unit(key,2))*(1.02f-.32f*upright);
+                float rise = h*(.15f+.15f*Rules.Unit(key,6)+.074f*upright);
+                float lift = .035f+.142f*Rules.Unit(key,4)+.081f*tier;
                 V tip = origin+ray*(h*reach)+lean*(.24f+.25f*exposed)+
-                        Y*Min(h*lift,root.Y+h-origin.Y-rise);
+                        Y*Min(h*lift,Max(h*.026f,root.Y+h-origin.Y-rise));
+                rise = Min(rise,root.Y+h-tip.Y);
                 float r = h*.028f*(1-.4f*tier)/Sqrt(count+1);
                 if (close)
                 {
-                    V bend = V.Lerp(origin,tip,.55f)-Y*(h*.026f)+V.Cross(Y,ray)*(h*.042f);
-                    Limb(origin,bend,r*1.31f,r*.76f,bark,4);
-                    Limb(bend-ray*(r*.35f),tip,r*.84f,h*.003f,bark,3);
+                    V axis = V.Normalize(tip-origin);
+                    V away = Across(axis);
+                    float spin = Tau*Rules.Unit(key,7);
+                    V arc = away*Cos(spin)+V.Cross(axis,away)*Sin(spin);
+                    V bend = V.Lerp(origin,tip,.51f)+arc*(V.Distance(origin,tip)*.124f);
+                    Limb(origin,tip,r*1.31f,h*.003f,bark,4,bend);
                     if (j%2 == 0)
                     {
-                        float shootLift = Min(h*.073f,root.Y+h-bend.Y-rise*.57f);
-                        V secondary = bend+V.Cross(ray,Y)*(h*.103f)+Y*shootLift;
+                        float shootLift = Min(h*.04f,root.Y+h-bend.Y-rise*.68f);
+                        V secondary = bend+ray*(reach*h*.22f)+V.Cross(ray,Y)*(h*.095f)+Y*shootLift;
                         Limb(bend,secondary,r*.59f,h*.002f,bark,3);
-                        shoots.Add((secondary,size*.63f,rise*.57f,Tint(leaf,.79f),Rules.Stream(key,14),false,damp));
+                        shoots.Add((secondary,size*.74f,rise*.68f,Tint(leaf,.79f),Rules.Stream(key,14),false,damp));
                     }
                 }
                 else Limb(origin,tip,r*1.23f,h*.003f,bark,3);

@@ -159,6 +159,7 @@ namespace Labyrinth.Checks
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckWater(island,chunks[4]);
             CheckSections(chunks);
             var bearings = new Workshop(island);
             bearings.Bearings(island.Works);
@@ -199,12 +200,14 @@ namespace Labyrinth.Checks
             Require(built.Take(8).Select(c => c.Group).SequenceEqual(new byte[] { 0,1,0,0,2,0,0,3 }) &&
                     masonry > 8 && built[masonry].Group == 0,"district owners");
             foreach (var batch in built) CheckMesh(batch);
+            CheckWater(yard,built[4]);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
             var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
             bool Fitted(int i, string family, string prefix) => library.Load(family).Models.Any(
                 model => model.Name.StartsWith(prefix,StringComparison.Ordinal) && Find(built[i],model,out _,out _));
             Require(Fitted(5,"skerries","outcrop-"),"missing fitted outcrop");
+            Require(Fitted(masonry+1,"skerries","outcrop-"),"hard bed left no exposed stone");
             Require(Fitted(masonry,"ashlar","block-") &&
                     !library.Load("ashlar").Models.Any(m => Find(study[masonry],m,out _,out _)),"cut stone identity");
             bool canopy(string tier) 
