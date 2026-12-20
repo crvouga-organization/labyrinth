@@ -10,13 +10,17 @@ namespace Labyrinth.Audio
     {
         public readonly GuardianMood Mood;
         public readonly float Seconds;
-        readonly float first, second;
+        readonly float draw, first, second;
 
         public GuardianCall(GuardianKind kind, float pressure)
         {
             Mood = Guardians.MoodOf(pressure);
             bool vey = kind == GuardianKind.Vey;
-            first = vey ? .26f : .57f;
+            // A call and its answer can be confirmed in the same tick.
+            // Draw breath as the sailor starts. Leave the first syllable
+            // clear for the caller. A trade needs no such preparation.
+            draw = Mood == GuardianMood.Answer ? (vey ? .57f : .65f) : 0;
+            first = draw + (vey ? .26f : .57f);
             second = first + (vey ? .62f : .28f);
             Seconds = Mood == GuardianMood.Rest ? .60f :
                       Mood == GuardianMood.Answer ? second : second + (vey ? .35f : .56f);
@@ -24,11 +28,14 @@ namespace Labyrinth.Audio
 
         public float Mouth(float seconds) => Shape(seconds, out _, out _);
 
+        public float Intake(float seconds) => seconds <= 0 || seconds >= draw ? 0 :
+            Ease(1.8f * seconds / draw) * Ease(4 * (draw - seconds) / draw);
+
         internal float Shape(float t, out int syllable, out float u)
         {
-            if (t <= 0 || t >= Seconds) { syllable = 0; u = 0; return 0; }
+            if (t <= draw || t >= Seconds) { syllable = 0; u = 0; return 0; }
             syllable = Mood == GuardianMood.Rest || t < first ? 0 : t < second ? 1 : 2;
-            float start = syllable == 0 ? 0 : syllable == 1 ? first : second;
+            float start = syllable == 0 ? draw : syllable == 1 ? first : second;
             float end = Mood == GuardianMood.Rest ? Seconds : syllable == 0 ? first : syllable == 1 ? second : Seconds;
             u = (t - start) / (end - start);
             float stress = Mood == GuardianMood.Rest ? .55f : syllable == 1 ? 1 : syllable == 2 ? .78f : .84f;
@@ -105,7 +112,14 @@ namespace Labyrinth.Audio
             float t = age * tick;
             float open = call.Shape(t, out int syllable, out float u);
             float source = 0;
-            if (open > 0)
+            float intake = call.Intake(t);
+            if (intake > 0)
+            {
+                float n = noise.Next();
+                wind += air * (n - wind);
+                source = intake * (.45f * wind + .115f * (n - wind));
+            }
+            else if (open > 0)
             {
                 // Short, unpitched breath at the onset. Excite two modes
                 // as pressure unseats the lip, then let the material ring.

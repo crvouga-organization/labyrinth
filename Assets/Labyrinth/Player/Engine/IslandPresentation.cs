@@ -13,6 +13,7 @@ namespace Labyrinth.Player
         readonly DistrictView district;
         readonly People people;
         readonly Animals animals;
+        readonly GuardianView[] guardians;
         readonly Soundscape sound;
         readonly WheelMount wheel;
         readonly Harbor harbor;
@@ -35,6 +36,9 @@ namespace Labyrinth.Player
                 district = new DistrictView(Island, camera, start.Game.Library, start.Chunks);
                 people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh);
                 animals = new Animals(district.SurfaceMaterial, start.Wildlife, camera);
+                guardians = new GuardianView[start.Guardians.Length];
+                for (int i = 0; i < guardians.Length; ++i)
+                    guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
                 if (!silent)
                 {
                     wheel = district.Wheel;
@@ -62,6 +66,7 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts);
+            foreach (var guardian in guardians) guardian.Show(f, contacts, district.Contacts);
             district.ShowContacts();
         }
 
@@ -165,6 +170,7 @@ namespace Labyrinth.Player
         public void Dispose()
         {
             sound?.Dispose();
+            if (guardians != null) foreach (var guardian in guardians) guardian?.Dispose();
             animals?.Dispose();
             people?.Dispose();
             district?.Dispose();

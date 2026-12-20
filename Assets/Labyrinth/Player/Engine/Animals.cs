@@ -12,7 +12,7 @@ namespace Labyrinth.Player
     // vertices and normals change after the first upload for an individual.
     internal sealed class Animals : IDisposable
     {
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
