@@ -72,9 +72,15 @@ time. A Mesa study cannot verify the M5 target or engine contacts.
   and soil depth determine the stopping point. Bound the radius with the
   volume stripped at the source. For overlapping falls from neighbouring
   scar cells compare drop × radius² × height, a proxy for impact energy
-  at equal density. A weaker block can break into a thinner, deflected
-  chip or be lost as fines. Two arrivals competing for one root leave
-  only the stronger block. Recheck the displaced footprint for support.
+  at equal density. Adjacent scar cells can measure the same slip.
+  Count them together when the falls run within about 24 degrees of one
+  another, maintain their lateral order and reach the same toe within
+  six metres. An energy maximum can retain an intact block. Its weaker
+  neighbours confined on both sides grind down to fines, while a free
+  shoulder can shed a thinner, deflected chip. Two arrivals competing
+  for one root leave only the stronger block. Recheck each displaced
+  footprint for support. Treating a slip as local keeps distant changes
+  from cascading along an entire escarpment.
 * A river deposit requires a loss of stream power. Sample the submerged
   footing and use flow and change in direction to fit its size and
   bearing. A tip may break the water surface. Abrasion cuts a second
@@ -116,7 +122,7 @@ makes no claim about passage connectivity below it.
 
 ## Offline survey
 
-The trial on the `48c598b` banks used consecutive seeds 0 through 19
+The trial on the `a2596ff` banks used consecutive seeds 0 through 19
 and 32, 33, 67, 11051827116961782724, 18446744073709551615, 4294967296
 and 97133660481176983. The earlier survey used `dd63f2f`. Changes in
 which sites survive occupation also reflect intervening settlement and
@@ -125,24 +131,47 @@ their own axes. At 24 bearings, measure radius and five roof ordinates
 from centre to edge. Divide by site radius and height respectively.
 Group observations within 0.001 on all 144 channels.
 
-| Measurement over 27 occupied islands | Earlier survey | Jointed rock |
-|---|---:|---:|
-| Exposed blocks | 2,076 | 2,236 |
-| Distinct profiles | 7 | 2,236 |
-| Triangles across all blocks | 116,256 | 104,563 |
-| Fallen pairs within 2 mm of 4 m apart | 284 | 6 |
-| Fallen pairs within 15 cm of 4 m apart | 433 | 305 |
-| Dry recesses | 28 | 17 |
-| Closest two mouths on one island | 4.00 m | 24.86 m |
+| Measurement over 27 occupied islands | Earlier survey | Individual falls | Shared slips |
+|---|---:|---:|---:|
+| Exposed blocks | 2,076 | 2,236 | 1,728 |
+| Distinct profiles | 7 | 2,236 | 1,728 |
+| Triangles across all blocks | 116,256 | 104,563 | 80,792 |
+| Fallen pairs within 2 mm of 4 m apart | 284 | 6 | 1 |
+| Fallen pairs within 15 cm of 4 m apart | 433 | 305 | 7 |
+| Four-stone windows within 15 cm of 4 m grid | 86 | 21 | 0 |
+| Dry recesses | 28 | 17 | 17 |
+| Closest two mouths on one island | 4.00 m | 24.86 m | 24.86 m |
 
-The closest pair in shape was sites 92 and 93 on 11051827116961782724,
-with a maximum channel difference of 0.01237. Survey pitch still affects
-the distribution. Neighbouring scars can leave similarly oriented chips.
-On 0 through 19 the 1,578 exposed blocks passed the shared contact tests.
-The worst roof difference was 0.206 mm on 13. All ten recesses cleared
-the sampled approach, with 1.832 m least headroom on 14. Reading the
-earlier seed 13 chart preserved its exact bytes, 117 exposed profiles
-and three cave sections.
+The individual falls on `225c418` passed the profile check. Looking
+along the slope on 1, 11 and 32 revealed near-regular ranks, including
+a shrub behind each block on 1. A single slip now yields a core and
+possible edge chips. The new check rejects a run of four fallen blocks
+at 4 m pitch within 15 cm of the same geographic grid, in either
+direction. It finds no such run in these 27 surveys. This is a test
+of the output. The release rule never consults a pattern detector.
+
+The closest pair in shape was sites 37 and 36 on 0, with a maximum
+channel difference of 0.01529. On 0 through 19 the 1,221 exposed blocks
+passed the shared contact tests. The worst roof difference was 0.206 mm
+on 13. All ten recesses cleared the sampled approach, with 1.832 m least
+headroom on 14. Reading the earlier seed 13 chart preserved its exact
+bytes, 117 exposed profiles and three cave sections.
+
+Hold `a2596ff` fixed and change only the slip rule on 1, 3, 7, 8, 11,
+32 and 67. At the original 454 exposed fall centres, the sailor contact
+predicate now blocks 217. Sweep a 3.2 m transverse walk through each of
+those original positions with the mounted pedestrian query and a
+sailor’s radius. Check water every 20 cm. The number of dry crossings
+passable both ways rises from zero to 187. Arrival positions, road
+lengths to a millimetre and house counts stay fixed. This measures local
+access, without inferring a connected route. A separate two-island trip
+on 7 and 8 replays 33,810 steps with the same cargo and checkpoints and
+returns after both nights.
+
+Two failures remain useful controls. A wider run found the same 0.345 m
+road step on 93 with either slip rule at this revision. Reducing the
+number of rock roots on 1 exposed a long coarse ground triangle outside
+the fitted rock patch. Keep both for the road and ground owners.
 
 The local review gallery `overhaul/outcrops-01` keeps the offline camera
 positions, survey traces, command scripts and matched Mesa studies.

@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
             var land = island.Atlas.Land;
             var relief = island.Relief;
             int blocks = 0, caves = 0, faces = 0;
+            var falls = new List<Point>();
             float residual = 0, clearance = float.PositiveInfinity;
             var forms = new HashSet<(int Sides, int Width, int Height, int Cut, int Rise)>();
             Require(island.Atlas.JointedRock, "New survey fitted historical rock contacts");
@@ -34,6 +35,7 @@ namespace Labyrinth.Checks
                         r.Contains(r.Center) && r.Intersects(r.Center, r.Axis, .02f, .02f),
                         $"Missing block at {site.Cell}");
                 Access(island, r, i);
+                if (site.Why == Cause.Rockfall) falls.Add(site.At);
                 JointBlock mesh = r.Joints;
                 faces += mesh.Triangles;
                 for (int j = 0; j < mesh.Sides; j++)
@@ -68,12 +70,32 @@ namespace Labyrinth.Checks
                            Relative(r.Edge(1).Distance(r.Edge(0))), Relative(r.Roof(r.Center)-r.Base)));
                 if (blocks == 1) CheckSourceChange(island, site, r);
             }
+            CheckFallSpacing(island.Seed, falls);
             Require(blocks == relief.Rocks.Count && caves == relief.Caves.Count &&
                     forms.Count * 20 >= blocks * 19 && faces <= blocks * 84,
                     "Repeated rock form, missing contact or excessive joint mesh");
             string cover = caves == 0 ? "no dry recess" : $"{caves} dry, least headroom {clearance:F3} m";
             Console.WriteLine($"Outcrops {island.Seed} {forms.Count}/{blocks} profiles, {faces} faces, " +
                               $"{residual*1000:F3} mm worst roof difference, {cover}");
+        }
+
+        // A pair of falls can share the grid pitch by chance. Three
+        // intervals in a row are evidence of a sampled cliff shedding
+        // a copy at each sounding. Measure in geographical metres.
+        static void CheckFallSpacing(ulong seed, List<Point> falls)
+        {
+            bool Near(Point p)
+            {
+                foreach (Point at in falls)
+                    if (at.Distance(p) < .15f) return true;
+                return false;
+            }
+            foreach (Point at in falls)
+            {
+                bool Row(Point d) => Near(at+d) && Near(at+d*2) && Near(at+d*3);
+                Require(!Row(new Point(SurveyGrid.Step,0)) && !Row(new Point(0,SurveyGrid.Step)),
+                        $"Repeated fall down a continuous scarp on {seed} at {at}");
+            }
         }
 
         static void CheckSourceChange(SurveyedIsland island, SiteRecord site, RockProfile original)

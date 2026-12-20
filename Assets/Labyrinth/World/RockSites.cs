@@ -258,32 +258,53 @@ namespace Labyrinth.World
             }
         }
 
-        // Broad scars shed a fan of overlapping falls. Compare all
-        // trajectories first. The more energetic fall keeps its intact
-        // core. A glancing impact breaks a smaller clast off to one side.
+        // A continuous slip can cover several adjacent soundings.
+        // Compare trajectories before release. Within a coherent sheet
+        // the strongest local fall keeps its core. Confined neighbours
+        // grind to fines. At a free edge a chip can escape sideways.
         void Talus()
         {
             foreach (var (block, spread, energy) in falls)
             {
                 SiteRecord obstacle = default;
                 float impact = energy;
+                bool left = false, right = false, struck = false;
                 foreach (var other in falls)
                 {
                     SiteRecord b = other.Block;
-                    if (other.Energy < energy || other.Energy == energy && b.Source >= block.Source)
-                        continue;
-                    if (block.Cell == b.Cell) { impact = float.PositiveInfinity; break; }
-                    if (other.Energy <= impact || block.Direction.Dot(b.Direction) < .74f ||
-                        At(block.Source).Distance(At(b.Source)) > Step * 1.5f ||
-                        block.At.Distance(b.At) >= spread + other.Spread) continue;
+                    if (block.Source == b.Source) continue;
+                    bool stronger = other.Energy > energy ||
+                                    other.Energy == energy && b.Source < block.Source;
+                    if (block.Cell == b.Cell)
+                    {
+                        if (!stronger) continue;
+                        impact = float.PositiveInfinity;
+                        break;
+                    }
+                    Point gap = At(b.Source) - At(block.Source);
+                    if (gap.Squared > Step * Step * 2) continue;
+                    float parallel = block.Direction.Dot(b.Direction);
+                    if (parallel < .74f) continue;
+                    Point apart = b.At - block.At;
+                    float flank = gap.Dot(block.Direction.Right);
+                    bool joined = parallel > .91f && gap.Dot(apart) > 0 &&
+                                  apart.Length < Step * 1.5f && MathF.Abs(flank) > .4f * Step;
+                    if (joined)
+                    {
+                        left |= flank < 0;
+                        right |= flank > 0;
+                    }
+                    else if (apart.Length >= spread + other.Spread) continue;
+                    if (!stronger || struck && other.Energy <= impact) continue;
+                    struck = true;
                     impact = other.Energy;
                     obstacle = b;
                 }
                 float ratio = energy / impact;
-                if (ratio < .24f) continue;
+                if (ratio < .24f || struck && left && right) continue;
                 Point at = block.At;
                 float radius = block.Radius, height = block.Height;
-                if (ratio < 1)
+                if (struck)
                 {
                     float retained = .36f + .32f * ratio;
                     Point drift = (at - obstacle.At).Unit * (radius * (1.51f - retained));
