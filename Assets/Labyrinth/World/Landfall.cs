@@ -41,10 +41,10 @@ namespace Labyrinth.World
 
         internal static LayerMap<TownCell> Occupy(Plan plan, LayerMap<LandCell> land,
             LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<AncientCell> ancients,
-            LayerMap<RuinCell> ruins, CancellationToken token)
+            LayerMap<RuinCell> ruins, CancellationToken token, Travel.Workspace scratch = null)
         {
             token.ThrowIfCancellationRequested();
-            var town = new TownSurvey(plan, land, regrowth, wildlife, ancients, ruins);
+            var town = new TownSurvey(plan, land, regrowth, wildlife, ancients, ruins) { Routes = scratch };
             Settlement.Found(town, token);
             Settlement.SeatBuildings(plan);
             plan.Drive = Millrace.Fit(plan);
