@@ -103,9 +103,16 @@ namespace Labyrinth.Art
                 V where = new V(v.X,v.Y,v.Z);
                 int baseTint = Byte(v.R*255)<<16 | Byte(v.G*255)<<8 | Byte(v.B*255);
                 int salt = Tint(Pigment(cave,where),1.03f-.25f*line-.18f*edge);
-                float turn = x < 0 ? 1 : -1;
-                Point up = cave.Inward.Right*(turn*(.47f+.12f*vein))-cave.Inward*.18f;
-                var n = V.Normalize(new V(v.NX,v.NY,v.NZ)+At(up,Max(-v.NY*.43f,.16f*vein))*edge);
+                // A stain on an uncut bank follows its bearing.
+                // Turning the normal toward the opening can switch the
+                // rock projection partway across the same triangle.
+                var n = new V(v.NX,v.NY,v.NZ);
+                if (!cave.Bedded)
+                {
+                    float turn = x < 0 ? 1 : -1;
+                    Point up = cave.Inward.Right*(turn*(.47f+.12f*vein))-cave.Inward*.18f;
+                    n = V.Normalize(n+At(up,Max(-v.NY*.43f,.16f*vein))*edge);
+                }
                 weather.Add((id,new Vertex(where,n,Mix(baseTint,salt,edge),Earth)));
                 return id;
             }
