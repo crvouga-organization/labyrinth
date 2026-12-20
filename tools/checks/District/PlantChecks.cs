@@ -15,8 +15,6 @@ namespace Labyrinth.Checks
         // sheltered wall, a sparse meadow and three ownership boundaries.
         sealed class Nursery : Yard, IIsland, ILayeredIsland
         {
-            static readonly LayerMap<AncientCell> unbuilt =
-                new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]);
             public IslandAtlas Atlas { get; }
             public readonly int Grove, Pool, Meadow, Joint, Verge;
             readonly bool wet, buried;
@@ -30,7 +28,7 @@ namespace Labyrinth.Checks
             }
 
             public Nursery(bool flow = false, bool stone = true, bool paved = false, bool wet = false,
-                           bool buried = false)
+                           bool buried = false) : base(walls:stone ? null : Array.Empty<Block>())
             {
                 this.wet = wet;
                 this.buried = buried;
@@ -73,15 +71,61 @@ namespace Labyrinth.Checks
                 {
                     WaterCm = 56, Form = Landform.Pond, Vx = (sbyte)(flow ? 1 : 0), Moisture = 252
                 };
-                Joint = SurveyGrid.Index(Frame.ToGeographic(new Point(8,51.35f)));
+                var front = new Point(8,51.35f);
+                Joint = SurveyGrid.Index(Frame.ToGeographic(front));
                 growth[Joint] = new PlantCell { Herb = 54, Climber = 58, Cover = 191, Light = 68, Source = Joint };
                 soil[Joint].Moisture = 156;
-                if (stone) wreck[Joint].WallCm = 602;
+                var courses = new AncientCell[SurveyGrid.Count];
+                var foundation = new SiteRecord[Walls.Count];
+                var remnant = new SiteRecord[Walls.Count];
+                // The opening splits this wall into two east-west runs.
+                // Both banks keep the chart order and its one-based links.
+                for (int i = 0; i < Walls.Count; i++)
+                {
+                    var wall = Walls[i];
+                    Point center = Frame.ToGeographic(wall.Center);
+                    int cell = SurveyGrid.Index(center);
+                    float bed = Sample(wall.Center).Y;
+                    float rise = wall.Top-bed;
+                    soil[cell].Rock = Lithology.Limestone;
+                    var block = new SiteRecord
+                    {
+                        Kind = Feature.Wall, At = center, Source = cell, Y = bed, Height = rise+.37f,
+                        Direction = new Point(Frame.North.Z,Frame.North.X), Radius = wall.Half.X,
+                        Subtype = (byte)soil[cell].Rock, From = Epoch.Land, Why = Cause.Foundation
+                    };
+                    foundation[i] = block;
+                    block.Kind = Feature.Ruin;
+                    block.From = Epoch.Ancients;
+                    block.Why = Cause.Weather;
+                    block.Height = rise;
+                    block.Parent = i+1;
+                    block.Year = 3200;
+                    remnant[i] = block;
+                    void Record(Point contact)
+                    {
+                        int here = SurveyGrid.Index(Frame.ToGeographic(contact));
+                        ushort height = (ushort)MathF.Round(100*(wall.Top-Sample(contact).Y));
+                        courses[here] = new AncientCell { WallCm = (ushort)(height+37), Bond = 205 };
+                        wreck[here] = new RuinCell { WallCm = height, Shade = 179, Fracture = 22, Damp = 156 };
+                    }
+                    for (int metre = -6; metre <= 6; metre += 2)
+                        Record(wall.Center+new Point(metre,0));
+                    if (wall.Center.X != front.X) continue;
+                    Record(front);
+                    sites.Add(new SiteRecord
+                    {
+                        Kind = Feature.Vine, At = Frame.ToGeographic(front), Y = bed, Height = 3,
+                        Direction = block.Direction, From = Epoch.Ruins, Source = Joint, Parent = i+1,
+                        Radius = .58f, Why = Cause.Support, Subtype = growth[Joint].Climber
+                    });
+                }
                 foreach (int i in new[] { 0, SurveyGrid.Count-1 })
                     growth[i] = new PlantCell { Herb = 26, Cover = 230, Nectar = 132, Source = i };
                 var plants = new LayerMap<PlantCell>(growth,sites.ToArray());
-                Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,unbuilt,
-                    new LayerMap<RuinCell>(wreck),plants,null,new LayerMap<TownCell>(occupation));
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(soil),plants,null,
+                    new LayerMap<AncientCell>(courses,foundation),new LayerMap<RuinCell>(wreck,remnant),
+                    plants,null,new LayerMap<TownCell>(occupation));
             }
         }
 
@@ -133,7 +177,9 @@ namespace Labyrinth.Checks
                     a.SequenceEqual(flowing.Resolve(north)), "lily in moving water or dry growth moved");
             int joint = SurveyGrid.Owner(SurveyGrid.At(stand.Joint));
             var cleared = new PlantCut(new Nursery(stone:false));
-            Require(cut.Resolve(joint).Any(p => p.Site.Kind == Feature.Vine && p.Support == Rooting.Masonry) &&
+            var runner = cut.Resolve(joint).Single(p => p.Site.Kind == Feature.Vine && p.Support == Rooting.Masonry);
+            var support = stand.Atlas.Ruins.Sites[runner.Site.Parent-1];
+            Require(support.Kind == Feature.Ruin && stand.Atlas.Ancients.Sites[support.Parent-1].Kind == Feature.Wall &&
                     !cleared.Resolve(joint).Any(p => p.Sample == stand.Joint && p.Site.Kind == Feature.Vine),
                     "climber supported by missing wall");
             var road = new Nursery(paved:true);
