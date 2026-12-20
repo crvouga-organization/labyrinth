@@ -63,7 +63,8 @@ namespace Labyrinth.World
                 case GrowthForm.Mangrove: return TidalMud;
                 case GrowthForm.Lily: return (Ground & Rooting.StillWater) != 0 && Salt <= .03f;
                 case GrowthForm.Moss:
-                    return (Ground & (Rooting.Rock | Rooting.Masonry)) != 0 && Moisture >= .5f && light <= 127;
+                    return (plant.Support & Ground & (Rooting.Rock | Rooting.Masonry)) != 0 &&
+                           Moisture >= .5f && light <= 127;
                 default: return true;
             }
         }
