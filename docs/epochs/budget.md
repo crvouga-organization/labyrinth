@@ -359,6 +359,30 @@ four, saving 40 MB. Start 2147483647 went from five to two, saving 60 MB.
 Start 7 retained all three. All six charts, banks and rejection lists
 matched the public control.
 
+### A failing start beyond the signed boundary
+
+Run `dotnet "$exe" --release --seed 2147483648 --count 1 --passes 1`
+in a fresh process. The standard series covers 2147483648 as a second
+landfall. This additional start exposes 2147483649. Keep both checks.
+In a private cancellation fixture the separate cold public controls
+**failed the 20 s budget** on both `55af9d8` (29,088 ms, 1,913 MB) and
+`88f8a7c` (25,322 ms, 1,853 MB). The first island lacked a reserve on
+three scales. The second rejected 96 fits on scale zero and seven more
+on scale one, including 60 disconnected 2 m freight searches. Settlement
+on its first scale alone took 14,227 ms on `55af9d8`. These observations
+were under shared load. Neither the 54-pair series nor a faster rerun
+establishes that every pair meets the ceiling.
+
+Both versions cancelled before work, on measuring the reserve, on a
+resurvey, at the first plant and animal phases, at ancient access, on
+entering the second island and before sealing. Each raised cancellation
+with the caller's token and no further callbacks. The two retries and
+the two independent controls returned the same 19,593,732 bytes. All
+banks and ordered rejections agreed. On `88f8a7c` each initial ecology
+producer ran three times instead of six. The reserve interval now also
+includes coast ranking. Cancellation at a callback does not test a
+cancellation arriving after the final terrain check during exhaustion.
+
 ### Cost of rejected towns
 
 An isolated `45a0c92` export with extra markers in the settlement and
@@ -391,3 +415,48 @@ rejections on starts 1, 4294967295 and 7. Across both passes the road and
 route intervals fell from 12.04 to 9.04 s, but the remainder fell from
 35.03 to 25.90 s too. The share of time in those intervals went from 25.6%
 to 25.9%. The shared machine makes that speed comparison inconclusive.
+
+### Isolating dry route cost
+
+On `5b3b09f` use `--release --count 1 --passes 2` in a fresh process per
+start for 3, 7, 19, 89, 4294967295 and 16491380748609205773. In private
+exports, time field construction and search with the Linux calling
+thread CPU clock. Include reverse search and bench fitting once in the
+country road interval. Leave the accepted replay outside creation.
+
+Across 12 pairs the control used 15.31 CPU seconds for routes, 8.93 of
+them for country roads. A trial reused a cleared frontier inside each town
+attempt, skipped neighbours with a positive cost no greater than the current
+cost, separated cached visits from first visits and sampled bed and water
+while retaining wear at the centre. It deferred reverse search until a
+forward bank qualified. Route CPU fell to 11.37 s, country roads to 6.39 s,
+and pair allocation from 9.15 to 8.45 GB in total. Whole-pair CPU fell from
+72.77 to 70.77 s. All chart bytes, banks, rejections and 22 successful
+benches agreed. Only two of 82 reverse searches were avoided.
+
+To isolate the changes, rotate eight versions of the search on each of
+the 75 two-metre fields from starts 4294967295 and 89. Compare every
+cost, predecessor, state, height and effort before bench fitting. All
+6,872,569 cells agreed. The original searches used 2,231 ms of thread
+CPU. Checking the cost and separating cached visits used 1,772 ms.
+Sampling just the natural levels and keeping the full occupation overlay
+at centres, with only levels at shoulders, used 1,589 ms alone and
+1,158 ms combined with the visit changes. Specialising integer centres
+saved only another 2 ms. Keep the shared interpolation rule. These are
+isolated CPU measurements. With eight extra searches per field and
+comparisons enabled, start 4294967295 took 31,023 ms and failed the
+wall-time ceiling. The ordinary instrumented control took 15,664 ms cold.
+
+A further private trial reused cleared arrays for short walks, jobs and
+the freight lane. Reverse search shared the forward survey's height,
+effort and passability while retaining separate costs and predecessors.
+On starts 19, 89 and 4294967295, two passes each, total pair allocation
+fell from 4.47 to 3.95 GB compared with the first trial. All six charts
+and histories agreed. Start 19 still **failed** at 20,682 ms cold. These
+changes reduce allocations without guaranteeing the time limit.
+
+The sealing interval on `736e3b2` allocated a median 43.43 MB beyond the
+returned array. All 54 charts exceeded the initial 14,473,306-byte stream.
+A 16 MiB layered allowance in addition to both natural banks would fit all
+54 and avoid the first doubling. The estimated net saving is 22.66 MB per
+pair. This is a capacity calculation. The modified codec was not timed.
