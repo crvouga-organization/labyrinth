@@ -137,27 +137,43 @@ namespace Labyrinth.Art
             }
             float cover = depth - beam;
             V bed = mid + Y * beam;
-            Slab(bed + Y * (cover * .79f), u * span, Y * (cover * .42f), v * length, 0x615542, Matte);
-            int boards = (int)Max(1, Round(span / .42f));
+            // A common fascia binds the plank ends. Carry just the outer
+            // shell of the weathering course over the boards. Its underside
+            // and the individual end grain are buried in the assembly.
+            V edge = u * roof.Half.Z, eave = v * roof.Half.X, cap = Y * cover;
+            V reach = eave - v * .12f;
+            Panel(bed - edge - eave + cap, bed + edge - eave + cap, bed + edge + eave + cap,
+                  bed - edge + eave + cap, Y, 0x615542);
+            foreach (int side in Sides)
+            {
+                V end = bed + eave * side, lip = bed + reach * side, verge = bed + edge * side;
+                Panel(end - edge, end + edge, end + edge + cap, end - edge + cap,
+                      v * side, wet, Wood, planks);
+                Panel(end - edge, end + edge, lip + edge, lip - edge, -Y, wet, Wood, Tint(wet, .78f));
+                Panel(lip - edge, lip + edge, lip + edge + cap * .58f, lip - edge + cap * .58f,
+                      -v * side, wet, Wood);
+                Panel(verge - eave, verge + eave, verge + eave + cap, verge - eave + cap,
+                      u * side, wet, Wood, planks);
+            }
+            // Four boards to a two-metre bay. The two sides of a cut meet
+            // at the same recessed joint all the way between the fascias.
+            int boards = (int)Max(1, Round(span * 2));
             float width = span / boards;
             for (int j = 0; j < boards; ++j)
             {
-                V strip = bed + u * ((j + .5f) * width - span * .5f);
+                V start = bed + u * (j * width - roof.Half.Z);
+                V end = bed + u * ((j + 1) * width - roof.Half.Z);
                 float tone = Abs(2 * j + 1 - boards) / (float)boards;
-                V a = strip - v * roof.Half.X, b = strip + v * roof.Half.X;
-                V edge = u * (width * .5f - .014f);
+                V a = j == 0 ? start : start + u * .014f;
+                V b = j + 1 == boards ? end : end - u * .014f;
                 int cut = Mix(planks, wet, tone);
-                Panel(a - edge, a + edge, b + edge, b - edge, -Y, cut, Wood, Tint(cut, .88f));
-                foreach (int side in Sides)
-                {
-                    V joint = u * (side * width * .5f) + Y * (cover * .58f);
-                    V lip = edge * side;
-                    Panel(a + lip, b + lip, b + joint, a + joint, -Y, wet, Wood, Tint(wet, .51f));
-                    V at = side < 0 ? a : b;
-                    V upper = u * (width * .5f) + Y * (cover * .58f);
-                    Panel(at - edge, at + edge, at + upper, at + upper - u * width,
-                          v * side, wet, Wood, cut);
-                }
+                Panel(a - reach, b - reach, b + reach, a + reach, -Y, cut, Wood, Tint(cut, .88f));
+                if (j + 1 == boards) break;
+                V recess = end + cap * .58f, next = end + u * .014f;
+                Panel(b - reach, b + reach, recess + reach, recess - reach,
+                      -Y, wet, Wood, Tint(wet, .51f));
+                Panel(next - reach, next + reach, recess + reach, recess - reach,
+                      -Y, wet, Wood, Tint(wet, .51f));
             }
         }
 
