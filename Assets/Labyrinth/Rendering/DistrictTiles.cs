@@ -166,8 +166,12 @@ namespace Labyrinth.Rendering
                 else if (!flat) kind = Drum;
                 else if (up > .001f && up < .01f && y >= 1.8f && head.R > .62f && head.G > .52f)
                     kind = Plaster;
+                // A wet lining can have the same blue gradient as glass.
+                // The smallest casement light stands 330 mm high. Measure
+                // both jambs, since a sloping paving edge can rise end to end.
                 else if (up < .01f && foot.B > foot.R && head.B > head.R &&
-                         head.G - foot.G > .24f && head.B - foot.B > .22f)
+                         head.G - foot.G > .24f && head.B - foot.B > .22f &&
+                         v[d].Y - foot.Y >= .30f && head.Y - v[b].Y >= .30f)
                     kind = Pane;
                 else if (foot.NY > .49f && foot.NY < .9999f && y < .42f &&
                          head.G > foot.G && head.R > foot.R)

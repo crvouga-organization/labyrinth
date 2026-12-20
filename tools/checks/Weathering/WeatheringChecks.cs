@@ -321,6 +321,21 @@ namespace Labyrinth.Checks
                 Require(a.Position == b.Position && a.Normal == b.Normal && a.Pigment == b.Pigment &&
                         a.Material == b.Material && b.Detail == pole[i], "grain changed an uploaded beam");
             }
+            // The same stone colours from a wet cut can also occur across
+            // a long diagonal. Only the heights of the uprights vary here.
+            static int Finish(float left, float right, float climb)
+            {
+                Vertex At(float x, float y, int dye) => new Vertex(new V(x, y, 0), V.UnitZ, dye, 0);
+                var v = new[] { At(0, 0, 0x373c3a), At(.45f, climb, 0x373c3a),
+                    At(.45f, climb+right, 0x7b817f), At(0, left, 0x7b817f) };
+                return Kind(DistrictPanels.Fit(new Chunk(0, v, new[] { 0, 1, 2, 0, 2, 3 }))[0]);
+            }
+            Require(Finish(.33f, .33f, 0) == DistrictPanels.Pane &&
+                    Finish(.012f, .012f, 0) >= DistrictPanels.Stone &&
+                    Finish(.012f, .012f, .5f) >= DistrictPanels.Stone &&
+                    Finish(.012f, .33f, 0) >= DistrictPanels.Stone &&
+                    Finish(.33f, .012f, .33f) >= DistrictPanels.Stone,
+                    "the blue edge of a watercourse received window glass");
             byte[] glazed = DistrictPanels.Fit(houses.Model("casement").Geometry);
             byte[] closed = DistrictPanels.Fit(houses.Model("shutter").Geometry);
             Require(Array.Exists(glazed, tag => Kind(tag) == DistrictPanels.Pane) &&
