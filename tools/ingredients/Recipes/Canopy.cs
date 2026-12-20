@@ -129,7 +129,7 @@ namespace Labyrinth.Art
                     float spread = lean * (head ? 43 : 65 + 106 * age);
                     float limit = head ? 69 : 13 + 19 * Rules.Unit(blade, 6);
                     spread = Rules.Clamp(spread, limit - x, size - limit - x);
-                    float width = head ? 2.54f : 2.37f + 1.75f * age + 1.74f * Rules.Unit(blade, 3);
+                    float width = head ? 4.06f : 2.37f + 1.75f * age + 1.74f * Rules.Unit(blade, 3);
                     float dye = 158 + 66 * Rules.Unit(blade, 4);
                     P root = new P(x + (13 + 22 * Rules.Unit(k, 6)) * (Rules.Unit(blade, 5) - .5f), 0);
                     P previous = root;
@@ -141,8 +141,13 @@ namespace Labyrinth.Art
                         // unfolds and curls away from the enclosing sheath.
                         P tip = new P(root.X + (x + spread - root.X) * t * (.32f + .68f * t),
                                       heightAtTip * t * (1 + (1 - t) * (head ? 0 : .38f + 2.12f * age)));
-                        float radius = head ? width - .94f * t :
-                            Max(.86f, .18f + width * (1 - t) * (.85f + .66f * Sin(PI * t)));
+                        float radius = head ? width - .68f * t :
+                            Max(1.35f, .22f + width * (1 - t) * (.85f + .66f * Sin(PI * t)));
+                        // Preserve a sample of the stem at lower mip
+                        // levels. The fringe alone falls below the clip
+                        // threshold and cannot widen a blade up close.
+                        if (head) Stroke(previous, tip, 23, 20, 79);
+                        else Stroke(previous, tip, girth + 6.7f, radius + 6.4f, 78);
                         Stroke(previous, tip, girth, radius, dye + 21 * t);
                         Stroke(previous, tip, .27f * girth, .27f * radius, dye + 31);
                         girth = radius;
@@ -151,12 +156,14 @@ namespace Labyrinth.Art
                     if (!head) continue;
                     P stem = Ray(.57f * lean);
                     float length = 35 + 19 * Rules.Unit(blade, 8);
-                    Stroke(previous, previous + stem * length, 1.35f, .96f, 222);
+                    Stroke(previous, previous + stem * length, 10, 9, 71);
+                    Stroke(previous, previous + stem * length, 2.83f, 1.47f, 222);
                     for (int n = 0; n < 11; ++n)
                     {
                         float t = n / 10f;
                         P joint = previous + stem * (t * length);
                         P spike = stem * (12 - 6 * t) + Perp(stem) * ((n % 2 == 0 ? 1 : -1) * (8 - 5 * t));
+                        Stroke(joint, joint + spike * 1.36f, 6.5f, 3.8f, 72);
                         Leaf(joint, joint + spike, 2.49f, 215 + 36 * Rules.Unit(k, (ulong)n + 22));
                         Stroke(joint + spike * .72f, joint + spike * 1.55f, .93f, .82f, 236);
                     }
@@ -173,7 +180,8 @@ namespace Labyrinth.Art
                 P stem = new P(117 + 34 * i + 18 * (Rules.Unit(k, 0) - .5f), 0);
                 float x = 75 + 45 * i + 49 * (Rules.Unit(k, 1) - .5f);
                 P bend = new P(x + 38 * (Rules.Unit(k, 2) - .5f), 131 + 94 * Rules.Unit(k, 3));
-                Stroke(stem, bend, 4.1f, 2.52f, 183);
+                Stroke(stem, bend, 26, 25, 74);
+                Stroke(stem, bend, 4.8f, 4.1f, 183);
                 for (int j = 0; j < 9; ++j)
                 {
                     ulong leaf = Rules.Stream(k, (ulong)j + 12);
@@ -207,7 +215,8 @@ namespace Labyrinth.Art
                 {
                     float t = step / 8f;
                     P branch = P.Lerp(P.Lerp(bend, elbow, t), P.Lerp(elbow, bloom, t), t);
-                    Stroke(basePoint, branch, 2.65f - t, 2.46f - t, 189 + 23 * t);
+                    Stroke(basePoint, branch, 26, 25, 76);
+                    Stroke(basePoint, branch, 4.17f - t, 4.06f - t, 189 + 23 * t);
                     basePoint = branch;
                     if (step < 4) continue;
                     int j = step - 4;
@@ -215,7 +224,8 @@ namespace Labyrinth.Art
                     P direction = Ray((j % 2 == 0 ? 1 : -1) * (.57f + .65f * Rules.Unit(flower, 1)));
                     P head = j == 4 ? bloom : branch + direction * (51 - j * 6);
                     head = P.Clamp(head, new P(23, 311), new P(489));
-                    Stroke(branch, head, 1.6f, 1.01f, 204);
+                    Stroke(branch, head, 13, 12, 72);
+                    Stroke(branch, head, 2.99f, 2.17f, 204);
                     int petals = 5 + (int)(Rules.Stream(flower, 31) % 3);
                     float sizeAtNode = 11 + 9 * Rules.Unit(flower, 10);
                     for (int n = 0; n < petals; ++n)

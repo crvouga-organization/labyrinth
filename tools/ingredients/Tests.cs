@@ -15,39 +15,58 @@ namespace Labyrinth.Baking
             finally { Directory.Delete(work, true); }
         }
 
-        // Inspect the two actual shader cutoffs. A single unsupported
-        // head can have hundreds of opaque texels but no living stem.
+        // A thin stalk can vanish before the head as the cutout
+        // shrinks. Inspect the supported area at the two clip levels
+        // after each reduction to a 32 px spray.
         static void CheckMeadow(IngredientTile tile, int layer)
         {
             int size = tile.Width, cutoff = layer == 1 ? 95 : 87;
-            var seen = new bool[size * size];
-            var queue = new int[seen.Length];
-            int count = 0, visible = 0, high = 0;
-            bool Live(int i) => tile.Rgba[4 * i + layer] >= cutoff;
-            void Add(int i)
+            var alpha = new byte[size * size];
+            for (int i = 0; i < alpha.Length; ++i) alpha[i] = tile.Rgba[4 * i + layer];
+            var queue = new int[alpha.Length];
+            while (size >= 32)
             {
-                if (!seen[i] && Live(i))
+                int count = 0, visible = 0, high = 0;
+                var seen = new bool[size * size];
+                void Add(int i)
                 {
-                    seen[i] = true;
-                    queue[count++] = i;
+                    if (!seen[i] && alpha[i] >= cutoff)
+                    {
+                        seen[i] = true;
+                        queue[count++] = i;
+                    }
                 }
+                for (int x = 0; x < size; ++x) Add(x);
+                if (size == tile.Width) Check(count > 12 && count < size * 2 / 3);
+                for (int i = 0; i < seen.Length; ++i)
+                {
+                    if (alpha[i] < cutoff) continue;
+                    if (size == tile.Width)
+                        Check(i % size > 0 && i % size < size - 1 && i < seen.Length - size);
+                    ++visible;
+                    if (i >= 3 * seen.Length / 4) ++high;
+                }
+                for (int j = 0; j < count; ++j)
+                {
+                    int i = queue[j], x = i % size, y = i / size;
+                    for (int v = Math.Max(0, y - 1); v <= Math.Min(size - 1, y + 1); ++v)
+                        for (int u = Math.Max(0, x - 1); u <= Math.Min(size - 1, x + 1); ++u)
+                            Add(v * size + u);
+                }
+                if (size == tile.Width) Check(high > 500 && visible == count);
+                else Check(high > 0 && 100 * count >= 97 * visible);
+
+                // Approximate the bilinear mip chain in linear UNorm8.
+                int next = size / 2;
+                for (int j = 0; j < next; ++j)
+                for (int i = 0; i < next; ++i)
+                {
+                    int p = 2 * (size * j + i);
+                    alpha[next * j + i] =
+                        (byte)((alpha[p] + alpha[p + 1] + alpha[p + size] + alpha[p + size + 1] + 2) / 4);
+                }
+                size = next;
             }
-            for (int x = 0; x < size; x++) Add(x);
-            Check(count > 12 && count < size * 2 / 3);
-            for (int i = 0; i < seen.Length; ++i)
-            {
-                if (!Live(i)) continue;
-                Check(i % size > 0 && i % size < size - 1 && i < seen.Length - size);
-                ++visible;
-                if (i >= 3 * seen.Length / 4) ++high;
-            }
-            for (int j = 0; j < count; ++j)
-            {
-                int i = queue[j];
-                for (int row = i >= size ? -size : 0; row <= size; row += size)
-                    for (int dx = -1; dx <= 1; ++dx) Add(i + row + dx);
-            }
-            Check(high > 500 && visible == count);
         }
 
         static object Exercise(string work)
